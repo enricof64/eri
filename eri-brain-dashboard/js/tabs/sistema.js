@@ -23,6 +23,7 @@ import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
 import { mountSetupChat } from '../chat/setup-chat.js';
 import { renderIstanza } from './istanza.js';
+import { renderModuli } from '../settings/moduli.js';
 import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
@@ -79,6 +80,8 @@ const SECTIONS = [
   // voice, STT vocabulary): they used to live in the compose file or the source.
   // See js/tabs/istanza.js and packages/brain_core/instance.py.
   { id: 'istanza',      admin: true,  group: 'admin' },
+  // Which optional modules the install shows (a saved toggle; env pins win). See js/settings/moduli.js.
+  { id: 'moduli',       admin: true,  group: 'admin' },
   // SERVICES: the connector catalog, the add-on server tools, and the state of
   // the ingest. One section for the sources, the shared connectors
   // (Paperless, SiYuan, AFFiNE) and the server integrations.
@@ -236,6 +239,7 @@ async function renderLegacyInto(id, body) {
     else if (id === 'automazioni') renderAutomazioni(body);
     else if (id === 'aggiornamenti') await renderAggiornamenti(body, { fmtDt, fmtAgo, copyable });
     else if (id === 'istanza')     await renderIstanza(body);
+    else if (id === 'moduli')      await renderModuli(body);
     else if (id === 'aspetto')     renderAspetto(body);
     else if (id === 'app')         await renderCollegaApp(body, await getMe());
     else if (id === 'spazi')       await renderSpazi(body, await getMe());

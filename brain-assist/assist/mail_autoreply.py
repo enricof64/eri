@@ -77,6 +77,7 @@ from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 from .lang import default_lang, localize
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.mail-autoreply")
 _LOCK = asyncio.Lock()
@@ -109,7 +110,7 @@ def _deprecated(what: str, use: str) -> None:
 def env(key: str, default: str = "") -> str:
     """`MAIL_AUTOREPLY_<key>`, otherwise the historical name `MAIL_JARVIS_<key>` (read-only fallback, logged)."""
     e = os.environ
-    v = e.get(PREFIX + key)
+    v = _inst.getenv(PREFIX + key)
     if v is None:
         v = e.get(LEGACY_PREFIX + key)
         if v is not None:

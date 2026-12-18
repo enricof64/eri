@@ -28,7 +28,32 @@ _TRUE = ("1", "true", "yes", "on")
 def wiki_enabled(env: Optional[Mapping[str, str]] = None) -> bool:
     """`WIKI_ENABLED` is on. Default off; anything unrecognised is off (the same rule as SPACES_ENABLED)."""
     e = os.environ if env is None else env
-    return str(e.get("WIKI_ENABLED", "") or "").strip().lower() in _TRUE
+    raw = str(e.get("WIKI_ENABLED", "") or "").strip()
+    if not raw and env is None:
+        saved = _saved_toggle()          # the Modules setting stands in for an unset switch (SPEC 0841)
+        if saved is not None:
+            return saved
+    return raw.lower() in _TRUE
+
+
+_SAVED = {"at": 0.0, "v": None}
+
+
+def _saved_toggle() -> Optional[bool]:
+    """The saved `modules.wiki` toggle, read at most every 5 s (this runs on every wiki request). None = not set."""
+    import time
+    now = time.monotonic()
+    if now - _SAVED["at"] > 5.0:
+        _SAVED["at"] = now
+        try:
+            import instance_settings
+            values, _pins = instance_settings.stored_and_pins()
+            mods = values.get("modules")
+            on = mods.get("wiki") if isinstance(mods, dict) else None
+            _SAVED["v"] = on if isinstance(on, bool) else None
+        except Exception:  # noqa: BLE001 - the settings store never decides whether the wiki answers
+            _SAVED["v"] = None
+    return _SAVED["v"]
 
 
 def _err(e: WikiError) -> JSONResponse:

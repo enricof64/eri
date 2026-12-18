@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Principal, require_principal
 from .errors import ApiError
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.inbox")
 
@@ -81,7 +82,7 @@ PURGE_EVERY_S = 3600.0
 def _cfg() -> Dict[str, Any]:
     e = os.environ
     try:
-        days = float(e.get("NOTIFY_INBOX_RETENTION_DAYS", "90"))
+        days = float(_inst.getenv("NOTIFY_INBOX_RETENTION_DAYS", "90"))
     except ValueError:
         days = 90.0
     return {"store": e.get("NOTIFY_INBOX_STORE", "/data/notifications.sqlite"),

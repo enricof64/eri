@@ -44,6 +44,7 @@ from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.himalaya")
 
@@ -157,7 +158,7 @@ def autoreply_accounts() -> tuple:
     """Every mailbox the assistant may answer from unattended: `MAIL_AUTOREPLY_ACCOUNTS` (comma separated) plus the single
     `MAIL_AUTOREPLY_ACCOUNT`. Set by the OPERATOR in the environment only: the web settings pick among these names, they
     never add one (a profile cannot point the unattended sender at a person's mailbox)."""
-    names = [a.strip().lower() for a in os.getenv("MAIL_AUTOREPLY_ACCOUNTS", "").split(",") if a.strip()]
+    names = [a.strip().lower() for a in _inst.getenv("MAIL_AUTOREPLY_ACCOUNTS", "").split(",") if a.strip()]
     one = autoreply_account()
     if one and one not in names:
         names.insert(0, one)
@@ -180,6 +181,19 @@ def is_autoreply(acc: Account) -> bool:
     return acc.source == "legacy" and acc.name.lower() in autoreply_accounts()
 
 
+def host_account_names() -> List[str]:
+    """Every mailbox name of the host's own config, NOT narrowed by `MAIL_ACCOUNTS_ENABLED`: the list the admin page
+    offers for the assistant-mailbox setting (SPEC 0841). Names only; a person's linked mailbox is never here."""
+    import tomllib
+    try:
+        with open(config_path(), "rb") as f:
+            data = tomllib.load(f)
+    except (OSError, ValueError):
+        return []
+    accs = data.get("accounts") if isinstance(data.get("accounts"), dict) else {}
+    return sorted(str(n).lower() for n, a in accs.items() if isinstance(a, dict))
+
+
 def accounts() -> List[Account]:
     """Mailboxes from the TOML config (only name, address, default: secrets are
     read but do not leave this function), filtered by MAIL_ACCOUNTS_ENABLED."""
@@ -191,7 +205,7 @@ def accounts() -> List[Account]:
         log.error("config himalaya illeggibile (%s): %s", config_path(), type(e).__name__)
         return []
     accs = data.get("accounts") if isinstance(data.get("accounts"), dict) else {}
-    want = [a.strip().lower() for a in os.getenv("MAIL_ACCOUNTS_ENABLED", "").split(",") if a.strip()]
+    want = [a.strip().lower() for a in _inst.getenv("MAIL_ACCOUNTS_ENABLED", "").split(",") if a.strip()]
     out = []
     for name, a in accs.items():
         if not isinstance(a, dict) or (want and name.lower() not in want):

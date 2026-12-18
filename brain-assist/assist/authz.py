@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import os
 from typing import Any, Dict, Optional, Sequence, Tuple
+from . import instance as _inst
 
 
 def _cached() -> Dict[str, Any]:
@@ -49,7 +50,7 @@ def _users(reg: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 
 
 def _csv(name: str) -> Tuple[str, ...]:
-    return tuple(x.strip().lower() for x in (os.getenv(name) or "").split(",") if x.strip())
+    return tuple(x.strip().lower() for x in (_inst.getenv(name) or "").split(",") if x.strip())
 
 
 # ── people ──────────────────────────────────────────────────────────────────

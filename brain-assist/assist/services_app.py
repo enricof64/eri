@@ -25,6 +25,7 @@ from . import http
 from .brain import _m, _req
 from .config import agent_user_ids
 from .errors import ApiError
+from . import instance as _inst
 
 
 # ── Connector registry (plaintext credentials, server side only) ───────────
@@ -359,7 +360,7 @@ def home() -> Optional[Dict[str, Any]]:
         return None
     if lat != lat or lon != lon:          # NaN: not set
         return None
-    return {"name": (os.getenv("WEATHER_HOME_NAME") or "").strip() or None, "lat": lat, "lon": lon}
+    return {"name": (_inst.getenv("WEATHER_HOME_NAME") or "").strip() or None, "lat": lat, "lon": lon}
 
 
 async def weather(lat: float, lon: float, place: Optional[str], days: int = 4) -> dict:

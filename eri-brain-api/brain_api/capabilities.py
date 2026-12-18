@@ -94,6 +94,28 @@ def core_signals(assist: Optional[Dict[str, Any]]) -> Dict[str, Optional[bool]]:
     return sig
 
 
+#: modules whose real switch lives in brain-assist: it applies the saved toggle itself (its signal is authoritative),
+#: so eri-brain-api never overrides it. finance is not switchable from the UI at all.
+_ASSIST_OWNED = ("mail", "crews", "needs_you", "finance")
+
+
+def _saved_toggles() -> tuple:
+    """(saved module toggles, modules a saved toggle must not change here). A module is pinned when its own switch
+    variable is set in eri-brain-api's environment (wiki) or a service reported one (`modules.<name>` pin)."""
+    try:
+        import instance_settings
+        values, pins = instance_settings.stored_and_pins()
+    except Exception:  # noqa: BLE001 - never block the page on the settings store
+        return {}, ()
+    stored = values.get("modules") if isinstance(values.get("modules"), dict) else {}
+    pinned = set(_ASSIST_OWNED)
+    if _env("WIKI_ENABLED"):
+        pinned.add("wiki")
+    for rep in pins.values():
+        pinned.update(k.split(".", 1)[1] for k in (rep or {}) if k.startswith("modules."))
+    return stored, tuple(sorted(pinned))
+
+
 async def build() -> Dict[str, Any]:
     assist = await _assist_report()
     results = await asyncio.to_thread(_addons.fetch_all)
@@ -101,7 +123,8 @@ async def build() -> Dict[str, Any]:
     for c in ((assist or {}).get("addon_capabilities") or []):
         if isinstance(c, str) and c not in caps:
             caps.append(c)
-    res = _modules.resolve(core_signals(assist), addon_capabilities=caps)
+    stored, pinned = _saved_toggles()
+    res = _modules.resolve(core_signals(assist), addon_capabilities=caps, stored=stored, pinned=pinned)
     cats = _categories.categories()
     return {
         "version": VERSION,

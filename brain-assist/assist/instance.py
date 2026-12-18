@@ -53,6 +53,30 @@ def resolved_full(env=None) -> Dict[str, Any]:
     return spec.resolve(_STATE["stored"], os.environ if env is None else env)
 
 
+def getenv(name: str, default: Optional[str] = None, env=None) -> Optional[str]:
+    """`os.environ.get(name, default)`, except that a SAVED value stands in for a variable nobody set (SPEC 0841).
+
+    The drop-in for the readers of the switches and windows the admin page edits. The environment always wins and
+    a reader keeps its own parsing, so with nothing saved the answer is byte for byte the one `os.getenv` gave.
+    `env` is a mapping a test passes: it is read as it is, nothing saved applies."""
+    e = os.environ if env is None else env
+    if e is os.environ:
+        raw = spec.stored_raw(name, _STATE["stored"], e)
+        if raw is not None:
+            return raw
+    return e.get(name, default)
+
+
+def flag_on(name: str, env=None) -> bool:
+    """The truthiness of a module switch (`1|true|yes|on`), through `getenv`."""
+    return (getenv(name, "", env) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def pins() -> Dict[str, Dict[str, Any]]:
+    """What this service's environment sets, for the pin report."""
+    return spec.pin_values(os.environ)
+
+
 def stt_prompt(vals: Dict[str, Any]) -> str:
     return spec.stt_prompt(vals, household=_STATE["household"])
 
@@ -107,15 +131,33 @@ async def seed() -> List[str]:
     return out
 
 
-async def _loop() -> None:
+async def report_pins() -> int:
+    """Tell eri-brain-api which fields this service's environment pins (guarded ones included). A report, not a seed: it
+    replaces this service's previous one, so removing a variable and restarting unlocks the field on the admin page."""
+    from . import brain
+    from .errors import ApiError
+    p = pins()
     try:
-        await seed()
-    except Exception:  # noqa: BLE001 — never fatal
-        log.exception("instance settings: seed")
+        await brain._req("PUT", brain._m("/v1/internal/instance/pins"), timeout=5,
+                         json={"service": "brain-assist", "pins": p})
+    except ApiError as e:
+        log.info("instance settings: pin report skipped (%s)", e.code)
+        return 0
+    return len(p)
+
+
+async def _loop() -> None:
+    seeded = reported = False
     while True:
         try:
-            await refresh()
-        except Exception:  # noqa: BLE001
+            ok = await refresh()
+            # eri-brain-api may start after us: seed and report on the first answer, not only at boot
+            if ok and not seeded:
+                seeded = True
+                await seed()
+            if ok and not reported:
+                reported = bool(await report_pins()) or not pins()
+        except Exception:  # noqa: BLE001 — never fatal
             log.exception("instance settings: refresh")
         await asyncio.sleep(REFRESH_S)
 

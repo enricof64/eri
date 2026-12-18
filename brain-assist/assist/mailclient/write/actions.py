@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import backend as B
 from .. import settings as cfg
+from ... import instance as _inst
 
 log = logging.getLogger("brain-assist.mailclient.write")
 MAX_IDS = 200
@@ -37,7 +38,7 @@ class WriteError(Exception):
 
 
 def operator_released() -> bool:
-    return (os.getenv("MAIL_CLIENT_WRITES") or "").strip().lower() in ("1", "true", "yes", "on")
+    return (_inst.getenv("MAIL_CLIENT_WRITES") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def gate(user: str, mailbox: str, writer: Any) -> None:

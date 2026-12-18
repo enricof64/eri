@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from . import datadir, http
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.share-links")
 
@@ -106,7 +107,7 @@ def person_account(person: str, conf: Dict[str, Any]) -> Optional[Account]:
 
 def max_days() -> int:
     try:
-        return max(1, int(os.getenv("SHARE_MAX_EXPIRY_DAYS", "") or MAX_DAYS_DEFAULT))
+        return max(1, int(_inst.getenv("SHARE_MAX_EXPIRY_DAYS", "") or MAX_DAYS_DEFAULT))
     except ValueError:
         return MAX_DAYS_DEFAULT
 

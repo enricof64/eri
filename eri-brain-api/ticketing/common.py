@@ -42,9 +42,21 @@ BOARD = {"on": False}
 BOARD_VERSION = "0022_ticket_board"
 
 
+def _saved_trash_days() -> str:
+    try:
+        import instance_settings
+        values, _pins = instance_settings.stored_and_pins()
+        v = values.get("trash_retention_days")
+        return str(v) if isinstance(v, int) and not isinstance(v, bool) else ""
+    except Exception:  # noqa: BLE001 - never decides retention by accident
+        return ""
+
+
 def trash_retention_days(env: Optional[Mapping[str, str]] = None) -> int:
     """`TRASH_RETENTION_DAYS` (default 30, 1–3650; garbage = the default)."""
     raw = str((os.environ if env is None else env).get("TRASH_RETENTION_DAYS") or "").strip()
+    if not raw and env is None:
+        raw = _saved_trash_days()       # the Retention setting stands in for an unset variable (SPEC 0841)
     try:
         v = int(raw)
     except ValueError:

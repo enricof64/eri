@@ -4,7 +4,8 @@ import { api, errMessage } from '../api.js';
 import { assist } from '../chat/client.js';
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
-import { sect } from './core.js';
+import { getMe, sect } from './core.js';
+import { renderInstanceFields } from './instance-fields.js';
 import { normalizeRetention, parseDays, withCallsPreview, MAX_DAYS } from './retention-model.js';
 
 function previewLine(c) {
@@ -45,6 +46,17 @@ export async function renderRetention(body) {
     note('tab.sistema.retention.intro') + model.classes.map(classRow).join('')
     + note('tab.sistema.retention.zero') + modeNote + note('tab.sistema.retention.who') + note('tab.sistema.retention.backups')
     + `<div class="settings-row"><button class="btn btn-sm" data-retention-refresh>${escHtml(t('tab.sistema.retention.preview_btn'))}</button></div>`);
+
+  // Administrators: the GLOBAL operational windows (not per person), through the shared instance editor.
+  if ((await getMe()).is_admin) {
+    const box = document.createElement('div');
+    box.dataset.retentionWindows = '';
+    body.appendChild(box);
+    await renderInstanceFields(box, {
+      page: 'retention',
+      before: '<div class="settings-note">' + escHtml(t('tab.sistema.retention.windows_note')) + '</div>',
+    });
+  }
 
   body.querySelector('[data-retention-refresh]')?.addEventListener('click', () => renderRetention(body));
   body.querySelectorAll('[data-retention]').forEach(el => el.addEventListener('change', async () => {

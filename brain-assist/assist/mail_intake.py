@@ -35,6 +35,7 @@ from . import approvals, himalaya, job_models, mail_profile_attach as att, mail_
 from .errors import ApiError
 from .lang import default_lang, person_language
 from .untrusted import wrap_untrusted
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.mail-intake")
 KIND = "mail_intake_tx"
@@ -119,7 +120,7 @@ def tx(key: str, lang: str, **kw: Any) -> str:
 
 # ── configuration ───────────────────────────────────────────────────────────────────────────────────────────────────
 def _env(key: str, default: str = "") -> str:
-    return os.environ.get("MAIL_INTAKE_" + key, default)
+    return _inst.getenv("MAIL_INTAKE_" + key, default)
 
 
 def mode() -> str:

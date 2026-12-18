@@ -83,6 +83,7 @@ from .errors import ApiError
 from .history import service as history
 from brain_core import categories as _categories
 from brain_core.llm_text import completion_text
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.memory_end")
 
@@ -151,7 +152,7 @@ def _cfg() -> Dict[str, Any]:
         except ValueError:
             return default
     idle = num("MEMORY_END_SESSION_IDLE_S", 1200)
-    mode = (e.get("MEMORY_END_SESSION_MODE", "dry_run") or "dry_run").strip().lower()
+    mode = (_inst.getenv("MEMORY_END_SESSION_MODE", "dry_run") or "dry_run").strip().lower()
     return {
         "enabled": (e.get("MEMORY_END_SESSION", "on") or "on").strip().lower()
         not in ("off", "0", "false", "no"),

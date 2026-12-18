@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional
 from .. import brain, llm
 from ..errors import ApiError
 from . import fever, prefs, rank, store
+from .. import instance as _inst
 
 log = logging.getLogger("brain-assist.news")
 
@@ -38,7 +39,7 @@ INTERESTS_QUERY = "interessi, passioni, lavoro, temi seguiti, notizie che intere
 
 def _env_i(name: str, default: int) -> int:
     try:
-        return int(os.getenv(name, "") or default)
+        return int(_inst.getenv(name, "") or default)
     except ValueError:
         return default
 

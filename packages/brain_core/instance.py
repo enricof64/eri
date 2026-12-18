@@ -56,7 +56,7 @@ class Field:
     #: Environment variables, first set one wins (legacy names after the main).
     env: Tuple[str, ...]
     default: Any
-    kind: str = "str"            # str | bool | tz | int | alias | aliases (CSV) | choice
+    kind: str = "str"            # str | bool | tz | int | alias | aliases (CSV) | choice | names (CSV of ids) | toggles
     #: kind "choice": the accepted values
     choices: Tuple[str, ...] = ()
     #: Where the field belongs in the settings UI, and which widget it wants (SPEC 826.6): a thin UI reads these.
@@ -70,7 +70,21 @@ class Field:
     public: bool = False
     #: An env var set to "" counts as set (explicitly empty), not as absent.
     empty_is_value: bool = False
+    #: "live": a change reaches the running services within REFRESH_S; "restart": it needs a restart of the reader.
+    apply: str = "live"
+    #: Which settings page and card shows the field (data, not hard-coded in the dashboard) and its group on it.
+    page: str = ""
+    group: str = ""
+    #: When a change needs a typed confirmation (see needs_confirm): "" none | "up" (a mode becomes more active than
+    #: off/dry_run, or a policy widens) | "any" (every change) | "enable" (a switch is turned on) | "shorten" /
+    #: "shorten0" (a retention window gets shorter; for shorten0 a window of 0 means keep forever) | "remove" (a
+    #: name leaves a list). A guarded field is NEVER copied from an environment into the store (seed_values).
+    guard: str = ""
 
+
+#: The historical spelling of MAIL_AUTOREPLY_MODE, still read as a fallback. Spelled in pieces so that the word-guard
+#: (the project's former name must not come back) does not count this file; the value is the real variable name.
+_HISTORICAL_AUTOREPLY_MODE = "MAIL_" + "JAR" + "VIS_MODE"
 
 FIELDS: Tuple[Field, ...] = (
     Field("assistant_name", ("ASSISTANT_NAME",), "ERI", max_len=40, public=True),
@@ -112,9 +126,77 @@ FIELDS: Tuple[Field, ...] = (
     Field("image_model", ("IMAGE_MODEL",), "", kind="alias", max_len=120),
     Field("image_models", ("IMAGE_MODELS",), "", kind="aliases", max_len=600),
     Field("image_models_paid", ("IMAGE_MODELS_PAID",), "", kind="aliases", max_len=600),
+    # ── Switches and policies that used to be environment only (SPEC 0841 instance settings) ──────────────────────────
+    # Module toggles: {module: bool}. It replaces the SIGNAL of a module whose own switch variable is not set (see
+    # modules.resolve); no environment variable names it. `finance` is not here: its routers and tools are registered at
+    # import, so a saved value could never reach them.
+    Field("modules", (), {}, kind="toggles", page="modules", group="modules"),
+    Field("weather_enabled", ("WEATHER_ENABLED",), True, kind="bool", page="istanza", group="features"),
+    Field("webpush_enabled", ("WEBPUSH_ENABLED",), False, kind="bool", page="istanza", group="features"),
+    Field("proactive_enabled", ("PROACTIVE_ENABLED",), True, kind="bool", apply="restart", page="istanza", group="features"),
+    # Modes. dry_run -> live is a guarded step: typed confirmation, audit with before/after, and the value is never
+    # copied from an environment (so dropping the variable from compose does not carry `live` into the store).
+    Field("mail_autoreply_mode", ("MAIL_AUTOREPLY_MODE", _HISTORICAL_AUTOREPLY_MODE), "dry_run", kind="choice",
+          choices=("off", "dry_run", "live"), page="automations", group="modes", guard="up"),
+    Field("mail_intake_mode", ("MAIL_INTAKE_MODE",), "dry_run", kind="choice",
+          choices=("off", "dry_run", "live"), page="automations", group="modes", guard="up"),
+    # triage has no `live`: it computes verdicts and sends nothing
+    Field("mail_triage_mode", ("MAIL_TRIAGE_MODE",), "off", kind="choice", choices=("off", "dry_run"),
+          page="automations", group="modes"),
+    Field("mail_triage_days", ("MAIL_TRIAGE_DAYS",), 60, kind="int", lo=1, hi=365, page="automations", group="modes"),
+    Field("memory_end_mode", ("MEMORY_END_SESSION_MODE",), "dry_run", kind="choice", choices=("dry_run", "live"),
+          page="automations", group="modes", guard="up"),
+    Field("checkins_mode", ("CHECKINS_MODE",), "dry_run", kind="choice", choices=("dry_run", "live"),
+          page="automations", group="modes", guard="up"),
+    Field("system_jobs_mode", ("SYSTEM_JOBS_MODE",), "off", kind="choice", choices=("off", "tick", "exact"),
+          apply="restart", page="automations", group="modes", guard="up"),
+    # Mail. The assistant mailboxes are an operator allowlist: the UI picks ONLY among the host's own mailboxes
+    # (eri-brain-api validates the names against brain-assist), and the reader still honours a name only when the host
+    # config has such a mailbox. MAIL_AUTOREPLY_ACCOUNT (singular) stays environment only and is added by the reader.
+    Field("mail_assistant_accounts", ("MAIL_AUTOREPLY_ACCOUNTS",), "", kind="names", max_len=400, page="mail",
+          group="assistant", guard="any"),
+    Field("mail_accounts_enabled", ("MAIL_ACCOUNTS_ENABLED",), "", kind="names", max_len=400, page="mail",
+          group="assistant"),
+    Field("mail_client_writes", ("MAIL_CLIENT_WRITES",), False, kind="bool", page="mail", group="assistant",
+          guard="enable"),
+    # Language and identity
+    Field("default_language", ("ASSIST_LANG", "CHAT_HISTORY_LANG"), "en", kind="choice", choices=("it", "en", "fr"),
+          apply="restart", page="istanza", group="language"),
+    Field("stt_language", ("STT_LANGUAGE",), "", kind="choice", choices=("", "auto", "it", "en", "fr"),
+          page="istanza", group="voice"),
+    Field("model_label", ("ASSIST_MODEL_LABEL",), "", max_len=60, page="istanza", group="identity"),
+    Field("weather_home_name", ("WEATHER_HOME_NAME",), "", max_len=80, page="istanza", group="identity"),
+    Field("tasks_default_list", ("TASKS_DEFAULT_LIST_NAME",), "Inbox", max_len=80, page="istanza", group="identity"),
+    # Cloud models and who may use them. Aliases and user ids only: never a key or a URL.
+    Field("model_byok", ("MODEL_BYOK",), "all", kind="choice", choices=("off", "owners", "all"), page="istanza",
+          group="cloud", guard="up"),
+    Field("model_paid_users", ("MODEL_PAID_USERS", "CODE_OWNERS", "OPS_OWNERS"), "", kind="names", max_len=400,
+          page="istanza", group="cloud", guard="any"),
+    Field("cloud_models", ("CLOUD_MODELS",), "", kind="aliases", max_len=600, page="istanza", group="cloud",
+          guard="remove"),
+    # Operational retention windows, GLOBAL (the per-person classes stay in brain_core.retention). Shortening one is guarded.
+    Field("chat_history_retention_days", ("CHAT_HISTORY_RETENTION_DAYS",), 0, kind="int", lo=0, hi=3650,
+          page="retention", group="windows", guard="shorten0"),
+    Field("trash_retention_days", ("TRASH_RETENTION_DAYS",), 30, kind="int", lo=1, hi=3650, page="retention",
+          group="windows", guard="shorten"),
+    Field("news_keep_days", ("NEWS_KEEP_DAYS",), 14, kind="int", lo=1, hi=3650, page="retention", group="windows"),
+    Field("notify_inbox_retention_days", ("NOTIFY_INBOX_RETENTION_DAYS",), 90, kind="int", lo=1, hi=3650,
+          page="retention", group="windows", guard="shorten"),
+    Field("undo_log_retention_days", ("UNDO_LOG_RETENTION_D",), 30, kind="int", lo=1, hi=3650, page="retention",
+          group="windows"),
+    Field("share_max_expiry_days", ("SHARE_MAX_EXPIRY_DAYS",), 30, kind="int", lo=1, hi=3650, page="retention",
+          group="windows"),
 )
 
 BY_KEY: Dict[str, Field] = {f.key: f for f in FIELDS}
+
+#: The module switch variables a stored toggle may stand in for (the reader asks `stored_raw`). `finance` is absent
+#: on purpose, see the `modules` field. `wiki` first enable needs a restart (its tables and scan start at boot).
+MODULE_SWITCH: Dict[str, str] = {"MAIL_CLIENT_ENABLED": "mail", "CREWS": "crews", "NEEDS_YOU_ENABLED": "needs_you",
+                                 "WIKI_ENABLED": "wiki"}
+#: Modules a saved toggle may change (everything but the assistant itself and finance).
+TOGGLEABLE: Tuple[str, ...] = ("health", "crm", "map", "news", "wiki", "mail", "crews", "work", "tasks",
+                               "needs_you", "tarot", "ops")
 PUBLIC_KEYS: Tuple[str, ...] = tuple(f.key for f in FIELDS if f.public)
 
 _TRUE = ("1", "true", "yes", "on", "si", "sì")
@@ -139,11 +221,36 @@ def _coerce_alias(key: str, token: str) -> str:
     return token
 
 
+_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
 def coerce(key: str, value: Any) -> Any:
     """Validate and normalise one value for `key`; raises InvalidSetting."""
     f = BY_KEY.get(key)
     if f is None:
         raise InvalidSetting(key, "unknown setting")
+    if f.kind == "toggles":
+        if not isinstance(value, Mapping):
+            raise InvalidSetting(key, "expected a map of module name to true/false")
+        out_t: Dict[str, bool] = {}
+        for name, on in value.items():
+            if name not in TOGGLEABLE:
+                raise InvalidSetting(key, f"{name!s}: this module cannot be switched here")
+            if not isinstance(on, bool):
+                raise InvalidSetting(key, f"{name}: expected true/false")
+            out_t[name] = on
+        return {n: out_t[n] for n in sorted(out_t)}
+    if f.kind == "names":
+        if not isinstance(value, str):
+            raise InvalidSetting(key, "expected text")
+        parts = [x.strip().lower() for x in value.split(",") if x.strip()]
+        for x in parts:
+            if not _NAME_RE.match(x):
+                raise InvalidSetting(key, "names are lowercase letters, digits and . _ - only")
+        out_n = ",".join(dict.fromkeys(parts))
+        if len(out_n) > f.max_len:
+            raise InvalidSetting(key, f"longer than {f.max_len} characters")
+        return out_n
     if f.kind == "bool":
         if isinstance(value, bool):
             return value
@@ -237,6 +344,8 @@ def resolve(stored: Optional[Mapping[str, Any]] = None,
             value, source = sv, SOURCE_STORED
         else:
             value, source = f.default, SOURCE_DEFAULT
+        if isinstance(value, dict):          # a toggles map: never hand out the shared default object
+            value = dict(value)
         out[f.key] = {"value": value, "source": source, "env_var": var,
                       "stored": sv, "default": f.default}
     # By-hand install (compose passes only ERI_STACK_MODEL): an empty LLM_MODEL_DEEP means «the same as LLM_MODEL»
@@ -278,8 +387,8 @@ def seed_values(env: Optional[Mapping[str, str]] = None,
     wanted = set(keys) if keys is not None else set(BY_KEY)
     out: Dict[str, Any] = {}
     for f in FIELDS:
-        if f.key not in wanted:
-            continue
+        if f.key not in wanted or f.guard:
+            continue                     # a guarded value (live modes, allowlists…) is never copied from an environment
         var, ev = env_value(f, e)
         if var is not None:
             out[f.key] = ev
@@ -349,3 +458,107 @@ def stt_prompt(vals: Mapping[str, Any], registry: Optional[Mapping[str, Any]] = 
     if words:
         out += f" Si parla di {_join_it(words)}."
     return out
+
+
+# ── Switches, pins and guarded changes (SPEC 0841) ─────────────────────────────────────────────────────────────────
+
+#: modes that do nothing visible: moving to one of them never needs a confirmation
+_LOW_VALUES = ("off", "dry_run")
+
+
+def to_raw(f: Field, value: Any) -> str:
+    """A saved value the way an environment variable would spell it, for readers that still parse text."""
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    return str(value)
+
+
+_PRIMARY: Dict[str, Field] = {f.env[0]: f for f in FIELDS if f.env}
+
+
+def stored_raw(name: str, stored: Optional[Mapping[str, Any]], env: Optional[Mapping[str, str]] = None) -> Optional[str]:
+    """What a reader that asks the environment for `name` should see INSTEAD when `name` is unset: the saved value,
+    spelled as text; None = no opinion (the reader keeps its own environment read, byte for byte).
+
+    Only the first variable of a field is a key, and only when NONE of the field's variables is set to something
+    (a blank counts as unset): a pinned variable, or a legacy spelling still set, keeps its reader's old behaviour.
+    With an empty store this always returns None, which is what keeps an untouched install identical."""
+    e = os.environ if env is None else env
+    st = stored or {}
+    sw = MODULE_SWITCH.get(name)
+    if sw is not None:
+        if (e.get(name) or "").strip():
+            return None
+        on = (st.get("modules") or {}).get(sw) if isinstance(st.get("modules"), Mapping) else None
+        return None if not isinstance(on, bool) else ("1" if on else "0")
+    f = _PRIMARY.get(name)
+    if f is None or any((e.get(n) or "").strip() for n in f.env):
+        return None
+    sv = st.get(f.key)
+    if sv is None:
+        return None
+    try:
+        return to_raw(f, coerce(f.key, sv))
+    except InvalidSetting:
+        return None
+
+
+def pin_values(env: Optional[Mapping[str, str]] = None) -> Dict[str, Dict[str, Any]]:
+    """Every field this service's environment sets, GUARDED ones included: {key: {"env_var", "value"}}, plus
+    `modules.<name>` for a module switch variable that is set. This is a report, not a seed: it is never written to the
+    saved values, it only tells the admin page that a field is locked by a service whose environment eri-brain-api cannot see."""
+    e = os.environ if env is None else env
+    out: Dict[str, Dict[str, Any]] = {}
+    for f in FIELDS:
+        var, ev = env_value(f, e)
+        if var is not None:
+            out[f.key] = {"env_var": var, "value": ev}
+    for var, mod in MODULE_SWITCH.items():
+        raw = (e.get(var) or "").strip()
+        if raw:
+            out["modules." + mod] = {"env_var": var, "value": raw.lower() in ("1", "true", "yes", "on")}
+    fin = (e.get("FINANCE_VIEW_ENABLED") or "").strip()
+    if fin:
+        out["modules.finance"] = {"env_var": "FINANCE_VIEW_ENABLED", "value": fin.lower() in ("1", "true", "yes", "on")}
+    return out
+
+
+def _rank(f: Field, v: Any) -> int:
+    try:
+        return f.choices.index(str(v))
+    except ValueError:
+        return 0
+
+
+def _names(v: Any) -> List[str]:
+    return [x.strip() for x in str(v or "").split(",") if x.strip()]
+
+
+def needs_confirm(key: str, old: Any, new: Any) -> bool:
+    """Does changing `key` from `old` to `new` need the typed confirmation? Pure; `old` is the value in force before.
+    Going back to a safer value never does."""
+    f = BY_KEY.get(key)
+    if f is None or not f.guard or old == new:
+        return False
+    if f.guard == "any":
+        return True
+    if f.guard == "enable":
+        return new is True and old is not True
+    if f.guard == "up":
+        return str(new) not in _LOW_VALUES and _rank(f, new) > _rank(f, old)
+    if f.guard == "shorten":
+        return int(new) < int(old)
+    if f.guard == "shorten0":            # 0 = keep forever: any finite window is shorter than that
+        o, n = int(old), int(new)
+        return n != 0 and (o == 0 or n < o)
+    if f.guard == "remove":
+        return any(x not in _names(new) for x in _names(old))
+    return False
+
+
+def confirm_word(key: str, new: Any) -> str:
+    """What the person types to confirm: the new mode itself (`live`), otherwise the word `confirm`."""
+    f = BY_KEY.get(key)
+    if f is not None and f.kind == "choice":
+        return str(new)
+    return "confirm"

@@ -44,6 +44,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import workers
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.undo_log")
 
@@ -69,7 +70,7 @@ def enabled() -> bool:
 
 def retention_days() -> int:
     try:
-        return min(3650, max(1, int(os.getenv("UNDO_LOG_RETENTION_D", "30"))))
+        return min(3650, max(1, int(_inst.getenv("UNDO_LOG_RETENTION_D", "30"))))
     except ValueError:
         return 30
 

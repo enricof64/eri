@@ -27,6 +27,7 @@ import time
 from typing import Any, Dict, Optional
 
 from . import workers
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.trash")
 
@@ -36,7 +37,7 @@ DEFAULT_DAYS = 30
 def retention_days() -> int:
     """`TRASH_RETENTION_DAYS`: 1–3650, default 30 (garbage = the default)."""
     try:
-        v = int(str(os.getenv("TRASH_RETENTION_DAYS", "") or "").strip())
+        v = int(str(_inst.getenv("TRASH_RETENTION_DAYS", "") or "").strip())
     except ValueError:
         return DEFAULT_DAYS
     return v if 1 <= v <= 3650 else DEFAULT_DAYS

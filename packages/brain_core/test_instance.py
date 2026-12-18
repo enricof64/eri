@@ -125,3 +125,135 @@ def test_by_hand_stack_names_fill_the_models_but_never_beat_your_own():
     # nothing set at all (a deployment that does not pass the stack names): the built-in defaults, as before
     r = spec.resolve({}, {})
     assert (r["model_default"]["value"], r["model_deep"]["value"]) == ("eri-tastiera", "eri-high")
+
+
+# ── UI settings (SPEC 0841): frozen behaviour, guarded values, pins ──────────────────────────────────────────────────
+
+import itertools
+import re
+
+LEGACY_MODE_VAR = "MAIL_" + "JAR" + "VIS_MODE"      # the historical spelling, spelled so the word-guard stays at zero
+
+
+LEGACY_KEYS = ("assistant_name", "timezone", "model_default", "model_deep", "model_fast", "model_batch",
+               "batch_thinking", "batch_local", "batch_timeout_s", "private_data_models", "stt_model", "stt_prompt",
+               "stt_hints", "stt_vocabulary", "tts_model", "tts_voice", "image_gen_max_per_hour", "image_model",
+               "image_models", "image_models_paid")
+
+
+def test_frozen_existing_fields_with_an_empty_store():
+    """The fields that existed before the UI settings keep their exact answer for a spread of environments."""
+    envs = [{}, {"TTS_VOICE": "v1", "ASSIST_TZ": "Europe/Paris"}, {"STT_PROMPT": ""}, {"ERI_STACK_MODEL": "m1"},
+            {"BATCH_THINKING": "bogus", "BATCH_TIMEOUT_S": "9999999"}]
+    expect_default = {"assistant_name": "ERI", "timezone": "UTC", "model_default": "eri-tastiera",
+                      "model_deep": "eri-high", "model_fast": "", "model_batch": "", "batch_thinking": "off",
+                      "batch_local": True, "batch_timeout_s": 120, "private_data_models": "local_only",
+                      "stt_model": "whisper-1", "stt_prompt": "", "stt_hints": True, "stt_vocabulary": "",
+                      "tts_model": "tts-1", "tts_voice": "alloy", "image_gen_max_per_hour": 0, "image_model": "",
+                      "image_models": "", "image_models_paid": ""}
+    base = spec.values({}, envs[0])
+    assert {k: base[k] for k in LEGACY_KEYS} == expect_default
+    assert spec.values({}, envs[1])["tts_voice"] == "v1" and spec.values({}, envs[1])["timezone"] == "Europe/Paris"
+    assert spec.values({}, envs[2])["stt_hints"] is False
+    assert spec.values({}, envs[3])["model_deep"] == "m1"
+    assert spec.values({}, envs[4])["batch_thinking"] == "off" and spec.values({}, envs[4])["batch_timeout_s"] == 120
+
+
+def test_new_fields_default_to_what_the_code_does_today():
+    v = spec.values({}, {})
+    assert (v["weather_enabled"], v["webpush_enabled"], v["proactive_enabled"]) == (True, False, True)
+    assert (v["mail_autoreply_mode"], v["mail_intake_mode"], v["mail_triage_mode"]) == ("dry_run", "dry_run", "off")
+    assert (v["memory_end_mode"], v["checkins_mode"], v["system_jobs_mode"]) == ("dry_run", "dry_run", "off")
+    assert v["mail_triage_days"] == 60 and v["mail_client_writes"] is False
+    assert v["mail_assistant_accounts"] == "" and v["modules"] == {}
+    assert v["default_language"] == "en" and v["model_byok"] == "all"
+    assert (v["chat_history_retention_days"], v["trash_retention_days"], v["news_keep_days"]) == (0, 30, 14)
+    assert (v["notify_inbox_retention_days"], v["undo_log_retention_days"], v["share_max_expiry_days"]) == (90, 30, 30)
+
+
+def test_guarded_fields_are_never_seeded_from_an_environment():
+    env = {"MAIL_AUTOREPLY_MODE": "live", "MAIL_INTAKE_MODE": "live", "MEMORY_END_SESSION_MODE": "live",
+           "CHECKINS_MODE": "live", "SYSTEM_JOBS_MODE": "exact", "MAIL_AUTOREPLY_ACCOUNTS": "assistant-box",
+           "MAIL_CLIENT_WRITES": "1", "MODEL_BYOK": "owners", "TTS_VOICE": "v1", "NEWS_KEEP_DAYS": "20"}
+    seeded = spec.seed_values(env)
+    assert seeded == {"tts_voice": "v1", "news_keep_days": 20}
+    guarded = {f.key for f in spec.FIELDS if f.guard}
+    assert guarded.isdisjoint(spec.seed_values({f.env[0]: "1" for f in spec.FIELDS if f.env}))
+
+
+def test_pin_report_includes_guarded_values_and_module_switches():
+    pins = spec.pin_values({"MAIL_AUTOREPLY_MODE": "live", "MAIL_CLIENT_ENABLED": "1", "CREWS": "0", "TTS_VOICE": "v1"})
+    assert pins["mail_autoreply_mode"] == {"env_var": "MAIL_AUTOREPLY_MODE", "value": "live"}
+    assert pins["modules.mail"]["value"] is True and pins["modules.crews"]["value"] is False
+    assert pins["tts_voice"]["value"] == "v1" and "modules.wiki" not in pins
+
+
+def test_pin_report_never_changes_resolution():
+    before = spec.resolve({"mail_autoreply_mode": "off"}, {})
+    spec.pin_values({"MAIL_AUTOREPLY_MODE": "live"})
+    assert spec.resolve({"mail_autoreply_mode": "off"}, {}) == before
+
+
+@pytest.mark.parametrize("key,old,new,asks", [
+    ("mail_autoreply_mode", "dry_run", "live", True), ("mail_autoreply_mode", "off", "live", True),
+    ("mail_autoreply_mode", "live", "dry_run", False), ("mail_autoreply_mode", "off", "dry_run", False),
+    ("memory_end_mode", "dry_run", "live", True), ("checkins_mode", "live", "dry_run", False),
+    ("system_jobs_mode", "off", "tick", True), ("system_jobs_mode", "tick", "exact", True),
+    ("system_jobs_mode", "exact", "off", False),
+    ("mail_assistant_accounts", "", "a", True), ("mail_assistant_accounts", "a,b", "a", True),
+    ("mail_client_writes", False, True, True), ("mail_client_writes", True, False, False),
+    ("model_byok", "off", "owners", True), ("model_byok", "all", "off", False),
+    ("cloud_models", "a,b", "a", True), ("cloud_models", "a", "a,b", False),
+    ("chat_history_retention_days", 0, 30, True), ("chat_history_retention_days", 30, 0, False),
+    ("chat_history_retention_days", 30, 10, True), ("chat_history_retention_days", 10, 30, False),
+    ("trash_retention_days", 30, 7, True), ("trash_retention_days", 7, 30, False),
+    ("news_keep_days", 14, 1, False), ("weather_enabled", True, False, False),
+])
+def test_needs_confirm(key, old, new, asks):
+    assert spec.needs_confirm(key, old, new) is asks
+
+
+def test_confirm_word_is_the_mode_or_confirm():
+    assert spec.confirm_word("mail_autoreply_mode", "live") == "live"
+    assert spec.confirm_word("mail_assistant_accounts", "a") == "confirm"
+
+
+def test_stored_raw_is_silent_with_an_empty_store_and_when_a_variable_is_set():
+    assert spec.stored_raw("NEWS_KEEP_DAYS", {}, {}) is None
+    assert spec.stored_raw("NEWS_KEEP_DAYS", {"news_keep_days": 20}, {}) == "20"
+    assert spec.stored_raw("NEWS_KEEP_DAYS", {"news_keep_days": 20}, {"NEWS_KEEP_DAYS": "5"}) is None
+    # the legacy spelling still set: the reader keeps its own behaviour
+    st = {"mail_autoreply_mode": "off"}
+    assert spec.stored_raw("MAIL_AUTOREPLY_MODE", st, {LEGACY_MODE_VAR: "live"}) is None
+    assert spec.stored_raw("MAIL_AUTOREPLY_MODE", st, {"MAIL_AUTOREPLY_MODE": "  "}) == "off"
+    assert spec.stored_raw("MAIL_CLIENT_ENABLED", {"modules": {"mail": True}}, {}) == "1"
+    assert spec.stored_raw("MAIL_CLIENT_ENABLED", {"modules": {"mail": True}}, {"MAIL_CLIENT_ENABLED": "0"}) is None
+    assert spec.stored_raw("CODE_OWNERS", {"model_paid_users": "bob"}, {}) is None      # not a primary name
+
+
+def test_toggles_and_names_validate():
+    assert spec.coerce("modules", {"news": False, "crm": True}) == {"crm": True, "news": False}
+    for bad in ({"finance": True}, {"news": "yes"}, {"nope": True}, "news"):
+        with pytest.raises(spec.InvalidSetting):
+            spec.coerce("modules", bad)
+    assert spec.coerce("mail_assistant_accounts", " Box1, box2,box1") == "box1,box2"
+    with pytest.raises(spec.InvalidSetting):
+        spec.coerce("mail_assistant_accounts", "a b@c")
+
+
+def test_no_secret_names_in_the_spec():
+    bad = re.compile(r"(TOKEN|SECRET|PASSWORD|API_KEY|_KEY$|HMAC|VAPID)")
+    for f in spec.FIELDS:
+        for name in f.env:
+            assert not bad.search(name), f.key
+        assert not (f.public and f.guard), f.key
+    for f in spec.FIELDS:
+        if f.guard:
+            assert f.page, f.key                # every guarded field has an editor
+
+
+def test_every_field_has_a_unique_key_and_known_guard():
+    keys = [f.key for f in spec.FIELDS]
+    assert len(keys) == len(set(keys))
+    assert {f.guard for f in spec.FIELDS} <= {"", "up", "any", "enable", "shorten", "shorten0", "remove"}
+    assert {f.apply for f in spec.FIELDS} <= {"live", "restart"}

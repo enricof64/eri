@@ -20,70 +20,11 @@
  * Data: GET/PATCH /v1/admin/instance (administrators only).
  */
 import { api } from '../api.js';
-import { escHtml, toast } from '../ui.js';
+import { escHtml } from '../ui.js';
 import { t } from '../i18n.js';
-import { collectChanges } from './istanza-model.js';
+import { fieldsHtml, saveButton, section, wireFields } from '../settings/instance-fields.js';
 
-// Order and type of the fields on the page. The keys are the API's.
-const GROUPS = [
-  { id: 'identity', keys: ['assistant_name', 'timezone'] },
-  { id: 'models', keys: ['model_default', 'model_deep'] },
-  { id: 'voice', keys: ['stt_model', 'stt_hints', 'stt_vocabulary', 'stt_prompt', 'tts_model', 'tts_voice'] },
-  { id: 'images', keys: ['image_model', 'image_models', 'image_models_paid', 'image_gen_max_per_hour'] },
-];
-const LONG = new Set(['stt_prompt', 'stt_vocabulary']);
-const BOOL = new Set(['stt_hints']);
-
-let last = null;   // ultima risposta di GET /v1/admin/instance
-
-function sourceBadge(f) {
-  if (f.source === 'env') {
-    return '<span class="badge" title="' + escHtml(t('tab.sistema.instance.env_hint', { var: f.env_var || '' })) + '">'
-      + escHtml(t('tab.sistema.instance.source.env', { var: f.env_var || '' })) + '</span>';
-  }
-  if (f.source === 'stored') {
-    const seeded = f.seeded ? ' · ' + t('tab.sistema.instance.seeded') : '';
-    return '<span class="badge">' + escHtml(t('tab.sistema.instance.source.stored') + seeded) + '</span>';
-  }
-  return '<span class="badge">' + escHtml(t('tab.sistema.instance.source.default')) + '</span>';
-}
-
-function inputFor(key, f) {
-  const locked = f.source === 'env';
-  const dis = locked ? ' disabled' : '';
-  const id = 'inst-' + key;
-  if (BOOL.has(key)) {
-    const on = f.value === true;
-    return '<select id="' + escHtml(id) + '" data-inst="' + escHtml(key) + '"' + dis + '>'
-      + '<option value="true"' + (on ? ' selected' : '') + '>' + escHtml(t('tab.sistema.instance.on')) + '</option>'
-      + '<option value="false"' + (on ? '' : ' selected') + '>' + escHtml(t('tab.sistema.instance.off')) + '</option>'
-      + '</select>';
-  }
-  const shown = f.stored ?? (locked ? f.value : '');
-  const ph = String(f.value ?? '');
-  if (LONG.has(key)) {
-    return '<textarea id="' + escHtml(id) + '" data-inst="' + escHtml(key) + '" rows="3" placeholder="'
-      + escHtml(ph) + '"' + dis + '>' + escHtml(String(shown ?? '')) + '</textarea>';
-  }
-  return '<input id="' + escHtml(id) + '" type="text" data-inst="' + escHtml(key) + '" value="'
-    + escHtml(String(shown ?? '')) + '" placeholder="' + escHtml(ph) + '"' + dis + '>';
-}
-
-function fieldRow(key, f) {
-  const forget = f.stored != null && f.source !== 'env'
-    ? '<button class="sb-btn" type="button" data-inst-forget="' + escHtml(key) + '">'
-      + escHtml(t('tab.sistema.instance.forget')) + '</button>'
-    : '';
-  return '<div class="settings-row">'
-    + '<label class="settings-key" for="inst-' + escHtml(key) + '">' + escHtml(t(`tab.sistema.instance.field.${key}`)) + '</label>'
-    + '<span class="settings-val">' + inputFor(key, f) + ' ' + sourceBadge(f) + ' ' + forget
-    + '<div class="settings-note">' + escHtml(t(`tab.sistema.instance.help.${key}`, { default: String(f.default ?? '') })) + '</div>'
-    + '</span></div>';
-}
-
-function section(title, body) {
-  return '<div class="settings-section"><div class="settings-title">' + escHtml(title) + '</div>' + body + '</div>';
-}
+let last = null;   // last answer of GET /v1/admin/instance
 
 function registryBox(reg) {
   const row = (k, v) => '<div class="settings-row"><span class="settings-key">' + escHtml(k)
@@ -96,39 +37,13 @@ function registryBox(reg) {
 
 export async function renderIstanza(body) {
   last = await api('/v1/admin/instance');
-  const fields = last.fields || {};
   let html = '<div class="settings-note">' + escHtml(t('tab.sistema.instance.intro')) + '</div>';
-  for (const g of GROUPS) {
-    const rows = g.keys.filter(k => fields[k]).map(k => fieldRow(k, fields[k])).join('');
-    html += section(t(`tab.sistema.instance.group.${g.id}`), rows);
-  }
+  html += fieldsHtml(last, { page: 'istanza' });
   html += section(t('tab.sistema.instance.stt_preview'),
     '<div class="settings-row"><span class="settings-val settings-mono">'
     + escHtml(last.stt_prompt_preview || t('tab.sistema.instance.stt_none')) + '</span></div>');
   html += section(t('tab.sistema.instance.registry'), registryBox(last.registry || {}));
-  html += '<div class="settings-inline"><button id="inst-save" class="sb-btn" type="button">'
-    + escHtml(t('tab.sistema.instance.save')) + '</button></div>';
+  html += saveButton();
   body.innerHTML = html;
-
-  body.querySelector('#inst-save')?.addEventListener('click', () => save(body));
-  body.querySelectorAll('[data-inst-forget]').forEach(btn =>
-    btn.addEventListener('click', () => patch(body, { [btn.dataset.instForget]: null })));
-}
-
-async function save(body) {
-  const inputs = [...body.querySelectorAll('[data-inst]')]
-    .map(el => ({ key: el.dataset.inst, value: el.value }));
-  const values = collectChanges(last?.fields || {}, inputs);
-  if (!Object.keys(values).length) { toast(t('tab.sistema.instance.nothing')); return; }
-  await patch(body, values);
-}
-
-async function patch(body, values) {
-  try {
-    await api('/v1/admin/instance', { method: 'PATCH', body: { values } });
-    toast(t('tab.sistema.instance.saved'));
-    await renderIstanza(body);
-  } catch (e) {
-    toast(t('tab.sistema.instance.error', { message: e.message }));
-  }
+  wireFields(body, { get: () => last, reload: () => renderIstanza(body) });
 }

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from ..auth import Principal
+from .. import instance as _inst
 
 MAX_RESULT_CHARS = 4000
 
@@ -444,7 +445,7 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
             elif feature == "kiwix":
                 checks[feature] = bool(s.kiwix_url)
             elif feature == "wiki":
-                checks[feature] = str(os.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
+                checks[feature] = str(_inst.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
             elif feature == "valhalla":
                 checks[feature] = bool(s.valhalla_url)
             elif feature == "python":

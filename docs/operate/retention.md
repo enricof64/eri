@@ -45,3 +45,12 @@ containers say `live`, so a fresh install keeps everything. Per-person days are 
 
 A new exporter of chats or recordings must write under `ERI_RAW_DIR` through `brain_core.rawpaths.raw_path()`
 and be listed in `tests/test_raw_convention.py`.
+
+## Operational windows (Settings > Retention, administrators)
+
+Separate from the tiered per-person classes above, six **global** windows decide how long the server keeps its own working data:
+`CHAT_HISTORY_RETENTION_DAYS` (0 = keep), `TRASH_RETENTION_DAYS`, `NOTIFY_INBOX_RETENTION_DAYS`, `NEWS_KEEP_DAYS`, `UNDO_LOG_RETENTION_D` and
+`SHARE_MAX_EXPIRY_DAYS`. They are not per person. An administrator can set them in Settings; the variable wins and locks the field, then the saved
+value, then the default; a change applies within two minutes. Shortening the chat history, trash or notification windows asks for a typed
+confirmation because the next purge deletes what falls outside it. `RETENTION_MODE` (the destructive purge of the tiered classes) stays in the
+environment and is shown read-only.

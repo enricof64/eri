@@ -156,3 +156,26 @@ gate for the sources (generators render, `.env.essential` names only known varia
 is deterministic. **Not verified:** the class of each variable (heuristic), that every class D name is
 really unread (dynamic names exist, for example the per-person `PUSH_ROUTE_SECRET_*`), and any behaviour of
 the proposed store: nothing was implemented.
+
+### 837.8 Switches, modes and windows in the admin UI (2026-12-18, branch `feat/ui-settings`)
+
+The first stage of 837.5: the switches, modes, mail lists, retention windows and cloud policies below (plus a module toggle map with no variable) become fields of the instance spec (`packages/brain_core/instance.py`), edited by administrators in Settings.
+
+**Precedence and defaults.** One rule for all of them: environment variable, then saved value, then default; an environment variable locks the field. With nothing saved every reader answers exactly what it did (frozen-behaviour tests in `brain-assist/tests/test_instance_ui_settings.py` and `packages/brain_core/test_instance.py`). A field's env tuple carries the reader's whole chain (`MAIL_AUTOREPLY_MODE` then its historical spelling, `ASSIST_LANG` then `CHAT_HISTORY_LANG`, `MODEL_PAID_USERS` then `CODE_OWNERS` then `OPS_OWNERS`): a saved value applies only when none of them is set.
+
+**Field metadata** (`GET /v1/admin/instance`): `apply` (`live` within 120 s, or `restart`), `page` and `group` (where the dashboard shows it), `guard`, `kind`, `choices`, `lo`, `hi`, `max_len`, `pinned_by`, `locked`. New kinds: `names` (a CSV of ids) and `toggles` (`{module: bool}`).
+
+**Guarded changes.** `guard` is `up` (a mode moves above `off`/`dry_run`, a policy widens), `any`, `enable`, `shorten`, `shorten0` (0 = keep forever) or `remove`; `needs_confirm(key, old, new)` decides. A guarded `PATCH` answers `409 instance.confirm_required` with `{token, word, expires_in, changes: [{key, from, to, impact}]}`; the same `PATCH` with `confirm_token` and `confirm_text` equal to `word` (the new mode, else `confirm`) is applied. The token is one-time, kept in the memory of the single eri-brain-api process, bound to the admin and the exact change, valid 120 s (`instance.confirm_expired` otherwise). A confirmed change is audited as `instance.guarded_change`, every change with `changes: {key: {from, to}}`.
+
+**The seed never carries a guarded value.** `seed_values` skips every guarded field and `POST /v1/internal/instance/seed` answers `422 instance.guarded_seed` for one. Dropping `MAIL_AUTOREPLY_MODE=live` from compose therefore leaves the install at `dry_run` until an administrator confirms.
+
+**Pin reports.** At start (and until eri-brain-api answers) each service sends `PUT /v1/internal/instance/pins` `{service, pins: {key: {env_var, value}}}` for every field its own environment sets, guarded ones and `modules.<name>` switches included. The report replaces that service's previous one, lives in its own row (`instance_pins`), is never read by `resolve()` and never written to the saved values. The admin view shows `pinned_by` and `locked`; a guarded field or module pinned by a service refuses a save (`409 instance.locked`).
+
+**Assistant mailboxes.** `mail_assistant_accounts` is validated against `GET /v1/internal/mail/host-accounts` (brain-assist, names of the host's mail config, not narrowed by `MAIL_ACCOUNTS_ENABLED`); unknown names are `422 instance.unknown_mailbox`, an unreachable brain-assist is `503 instance.host_accounts_unavailable`. The reader (`himalaya.is_autoreply`) still honours a name only for a `legacy` mailbox of that config; `MAIL_AUTOREPLY_ACCOUNT` (singular) stays environment only and is added by the reader.
+
+**Module toggles.** `modules.resolve(..., stored=, pinned=)`: a saved bool replaces only the signal of a module whose switch is not pinned (source `stored`); an add-on and an `ERI_MODULES` list still win. brain-assist reads its switches through `instance.getenv`, eri-brain-api applies the map to the modules it signals itself and clears its capabilities cache on save. `finance` is not toggleable.
+
+**Reachability.** Writing is `PATCH /v1/admin/instance` (administrators) only. `tests/test_instance_writes_unreachable.py` fails when a tool, the settings chat, an MCP server or a tool server names a write route or calls the instance module's writing functions. `auto_send_enabled()` stays hard False.
+
+**Not done here (kept as `restart`).** Always-on proactive and system-jobs workers, lazy wiki start-up and a per-request language rule; `ASSIST_LANG`, `PROACTIVE_ENABLED` and `SYSTEM_JOBS_MODE` apply after a restart, and `wiki` toggles the routes live but its background indexer starts at boot. The ingest windows stay environment only.
+

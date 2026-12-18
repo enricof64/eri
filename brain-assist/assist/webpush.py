@@ -55,6 +55,7 @@ from pydantic import BaseModel, Field
 from . import http, push
 from .auth import Principal, require_principal
 from .errors import ApiError
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.webpush")
 
@@ -104,7 +105,7 @@ def _cfg() -> Dict[str, Any]:
     e = os.environ
     extra = [h.strip().lower() for h in e.get("WEBPUSH_ALLOWED_HOSTS", "").split(",") if h.strip()]
     return {
-        "flag": _truthy(e.get("WEBPUSH_ENABLED", "0")),
+        "flag": _truthy(_inst.getenv("WEBPUSH_ENABLED", "0")),
         "store": e.get("WEBPUSH_STORE", "/data/webpush.json"),
         "subject": e.get("WEBPUSH_SUBJECT", "").strip(),
         "ttl": int(float(e.get("WEBPUSH_TTL_S", "86400"))),

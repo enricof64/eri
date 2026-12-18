@@ -47,3 +47,33 @@ def test_enabled_helper_and_flag():
     assert m.enabled("finance", {"finance": False}, env={}) is False
     assert m.enabled("nonexistent", env={}) is True
     assert m.flag("On") and m.flag("1") and not m.flag("") and not m.flag("no")
+
+
+# ── a saved toggle (SPEC 0841) ────────────────────────────────────────────────────────────────────────────────────────
+import itertools
+
+
+def test_stored_empty_changes_nothing_for_every_combination():
+    for sig, words, addon in itertools.product((None, True, False), ("", "all", "news", "crm"), ((), ("news",))):
+        env = {"ERI_MODULES": words} if words else {}
+        s = {"news": sig}
+        assert m.resolve(s, env=env, addon_capabilities=addon) == \
+            m.resolve(s, env=env, addon_capabilities=addon, stored={}, pinned=())
+
+
+def test_stored_replaces_only_the_signal():
+    res = m.resolve({"crm": True}, env={}, stored={"crm": False, "news": False})
+    assert res["crm"] == {"on": False, "source": "stored"} and res["news"] == {"on": False, "source": "stored"}
+    assert res["map"]["source"] == "default"
+
+
+def test_stored_loses_to_addon_list_and_pin():
+    assert m.resolve({}, env={}, addon_capabilities=("news",), stored={"news": False})["news"]["source"] == "addon"
+    assert m.resolve({}, env={"ERI_MODULES": "crm"}, stored={"news": True, "crm": False})["crm"] == {"on": True, "source": "env"}
+    assert m.resolve({}, env={"ERI_MODULES": "crm"}, stored={"news": True})["news"] == {"on": False, "source": "env"}
+    pinned = m.resolve({"wiki": True}, env={}, stored={"wiki": False}, pinned=("wiki",))
+    assert pinned["wiki"] == {"on": True, "source": "config"}
+
+
+def test_stored_ignores_non_booleans():
+    assert m.resolve({}, env={}, stored={"news": "no"})["news"]["source"] == "default"

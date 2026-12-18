@@ -7,6 +7,7 @@ import { integrationChipClass, integrationReason, integrationStateKey, integrati
 import { S, cText, fmtAgo, getCatalog, getIntegrations, getMe, getOverview, sect, userColor } from './core.js';
 import { renderSharedConnectors } from './connector-forms.js';
 import { renderMailProfiles } from './mail-profiles.js';
+import { renderMailAdmin } from './mail-admin.js';
 
 // ── 1b. Servizi — connectors, server add-ons, sources ───────────────────────
 // Unified section: the connector catalog (what the brain can link), the server
@@ -71,12 +72,14 @@ async function renderSorgenti(body) {
     ${sect(t('tab.sistema.coverage_by_user'), coverageTable(ov))}
 
     ${sect(t('tab.sistema.mailprof.title'), `<div id="mail-profiles-box"></div>`)}
+    ${sect(t('tab.sistema.mailadmin.title'), `<div id="mail-admin-box"></div>`)}
 
     ${sect(t('tab.sistema.siyuan.title'), `
       <p class="settings-note">${escHtml(t('tab.sistema.siyuan.note'))}</p>
       <div id="siyuan-notebook-list">${spinner()}</div>`)}`;
 
   renderMailProfiles(body.querySelector('#mail-profiles-box'));
+  renderMailAdmin(body.querySelector('#mail-admin-box'));
   await loadSiyuanNotebookOwners();
 }
 

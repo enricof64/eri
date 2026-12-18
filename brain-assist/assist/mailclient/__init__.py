@@ -12,10 +12,11 @@ frame), `audience` (who may use a mailbox besides the person), `discovery` (prov
 from __future__ import annotations
 
 import os
+from .. import instance as _inst
 
 _TRUE = ("1", "true", "yes", "on")
 
 
 def enabled() -> bool:
     """The master switch. Default off: no route answers, no store is opened, no provider is called."""
-    return (os.getenv("MAIL_CLIENT_ENABLED") or "").strip().lower() in _TRUE
+    return (_inst.getenv("MAIL_CLIENT_ENABLED") or "").strip().lower() in _TRUE

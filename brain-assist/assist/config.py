@@ -280,7 +280,7 @@ class Settings:
             llm_max_tokens_retry_cap=int(_f("LLM_MAX_TOKENS_RETRY_CAP", 4096)),
             thinking_budget_tokens=max(0, int(_f("THINKING_BUDGET_TOKENS", 0))),
             prefetch=e.get("BRAIN_PREFETCH", "1") not in ("0", "false", "no"),
-            weather_enabled=e.get("WEATHER_ENABLED", "1") not in ("0", "false", "no"),
+            weather_enabled=instance.getenv("WEATHER_ENABLED", "1", e) not in ("0", "false", "no"),
             tool_packs="on" if e.get("TOOL_PACKS", "").strip().lower() in ("1", "on", "true", "yes") else "off",
             tool_packs_users=tuple(u.strip().lower() for u in e.get("TOOL_PACKS_USERS", "").split(",")
                                    if u.strip()),
