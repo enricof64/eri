@@ -300,16 +300,16 @@ gh workflow run android-promote.yml -f app=chat -f version=1.1.25 -f channel=dev
 
 Every release published before channels existed is stable.
 
-**Obtainium (per app, once).** Checked in Obtainium's source (`github.dart`,
+**Obtainium (per app, once).** User-facing guide: [docs/guide/obtainium.md](../guide/obtainium.md). Checked in Obtainium's source (`github.dart`,
 `apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
 the update test is «installed versionName differs from that string», and nothing is read
 from the APK. So set, for each of the six entries:
 
 | Setting | Value |
 |---|---|
-| Filter APKs by regular expression | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
+| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
 | Fallback to older releases | on (the newest release is often another app's) |
-| Trim version string with RegEx | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
+| Version regex (older builds: Trim version string with RegEx) | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
 | Reconcile version string with version detected from OS | on (default) |
 
 Add **Include prereleases** only to follow the dev channel. Each app's Obtainium entry sees only its own releases moving, so an app that was not updated
