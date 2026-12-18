@@ -28,9 +28,10 @@ already self-hosts a few things.
 
 ## Pick your entry point
 
-| | I want the assistant | I want to self-host and run the memory |
+| | **I use ERI** (user) | **I run ERI** (admin) |
 |---|---|---|
-| **Product** | **ERI Chat** (ERI Work and ERI Code are part of it; `eri` is its terminal) | **ERI Brain** (memory, documents, MCP) and its modular install |
+| **Product** | **ERI Chat**: the assistant you talk to, with its projects, agents and ERI Code; `eri` is its terminal | **ERI Brain**: the memory, documents and MCP layer, and the modular install the assistant runs on |
+| **Needs** | A server set up by the admin (you, on a home install). `eri` in a terminal and the phone's on-device mode work without one | A machine with Docker |
 | **Start here** | [ERI Chat guide](docs/guide/eri-chat.md) | [Quickstart](#quickstart) below, then [Install](docs/install/README.md) |
 | **Then** | [Apps and clients](#apps-and-clients), [Using ERI](docs/guide/using-eri.md) | [Self-hosting](docs/self-hosting.md), [Modular install](docs/operate/modular-core.md), [Configuration](docs/operate/configuration.md) |
 
