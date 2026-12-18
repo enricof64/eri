@@ -388,7 +388,7 @@ jobs:
               echo
               echo "**$title $NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
               echo
-              echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL, then in the app's settings set *Filter APKs by regular expression* to \`^$app_pub-\`, turn on *Fallback to older releases* and set *Trim version string with RegEx* to \`\\d+\\.\\d+\\.\\d+\`. Every ERI app has its own release; this one carries only $title."
+              echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL, then in the app's settings set *Filter links by regex* to \`^$app_pub-\`, turn on *Fallback to older releases* and set *Version regex* to \`\\d+\\.\\d+\\.\\d+\`. Every ERI app has its own release; this one carries only $title."
               echo
               echo "Check the download against \`SHA256SUMS\`. Signed with the same release certificate as the other ERI apps."
               echo
