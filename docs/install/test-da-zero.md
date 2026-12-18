@@ -45,7 +45,6 @@ every friction**, not to work around it silently.
    asks for something like that, stop and ask the owner.
 6. Ask the owner only for what a new user would have on their own:
    - the endpoint URL, the key and the model names;
-   - access to the repository if it is private;
    - personal choices (name, e-mail).
 
 ### Data the owner will give you
@@ -55,8 +54,7 @@ every friction**, not to work around it silently.
 - `LLM_API_KEY`: the key. Secret.
 - `LLM_MODEL` and, if present, `LLM_MODEL_DEEP`: the model names.
 - `EMBED_MODEL`: the embedding model (it must give 1024 dimensions).
-- Access to the GitHub repository (today it is private): `gh auth login` or an
-  SSH key.
+- The repository is public (MPL-2.0) and its images pull anonymously from GHCR: no GitHub login is needed.
 - If the endpoint requires a particular network (e.g. a VPN), they will tell you.
   Note it: for a real user it would be a requirement to document.
 

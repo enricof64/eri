@@ -26,7 +26,7 @@ provider  ──JWT──▶  oauth2-proxy  ──X-Forwarded-Email──▶  ng
 2. **oauth2-proxy** validates it and sets `X-Forwarded-Email` on the upstream
    request. `--pass-user-headers` and `--pass-basic-auth` are both `true` by
    default in oauth2-proxy v7, so this happens whether or not you asked for it
-   ([`docs/identity/oauth2-proxy.md:23-35`](../identity/oauth2-proxy.md)).
+   ([`docs/identity/oauth2-proxy.md`](../identity/oauth2-proxy.md)).
 3. **eri-brain-api** reads that header *only* if `BRAIN_TRUST_IDENTITY_HEADER=1`
    ([`packages/brain_core/auth/actor.py`](../../packages/brain_core/auth/actor.py) ·
    `ActorResolver._from_identity()`)
@@ -100,10 +100,10 @@ Why these, beyond the obvious:
 
 | Flag | Reason |
 |---|---|
-| `--upstream=…:8770` | Points at the port that believes identity. Pointing it at `8769` produces a system that logs in and then treats everyone as the administrator ([`oauth2-proxy.md:68-80`](../identity/oauth2-proxy.md)). |
-| `--pass-basic-auth=false` | Left `true`, oauth2-proxy sets `Authorization: Basic …`. The `/api/` location overwrites it with the service bearer, but any route that does not would forward that Basic upstream ([`oauth2-proxy.md:58-62`](../identity/oauth2-proxy.md)). |
+| `--upstream=…:8770` | Points at the port that believes identity. Pointing it at `8769` produces a system that logs in and then treats everyone as the administrator ([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). |
+| `--pass-basic-auth=false` | Left `true`, oauth2-proxy sets `Authorization: Basic …`. The `/api/` location overwrites it with the service bearer, but any route that does not would forward that Basic upstream ([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). |
 | `--skip-auth-strip-headers=true` | Already the default; it deletes identity headers the client sent. It is the second line of defence behind the edge strip, not a replacement for it. |
-| `--prefer-email-to-user=true` | Cosmetic here — the binding is on `X-Forwarded-Email` regardless — but it keeps a readable address in the logs instead of a provider UUID ([`oauth2-proxy.md:64-67`](../identity/oauth2-proxy.md)). |
+| `--prefer-email-to-user=true` | Cosmetic here — the binding is on `X-Forwarded-Email` regardless — but it keeps a readable address in the logs instead of a provider UUID ([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). |
 | `--email-domain=*` | Authorisation is not oauth2-proxy's job in this design: an authenticated address that is not in `brain_users` gets a 403 from the API anyway. Restricting the domain here as well is a reasonable belt-and-braces choice; restricting it *instead* is not, because it grants everyone in the domain. |
 | `--reverse-proxy=true` | Required so oauth2-proxy builds correct redirect URLs behind TLS termination. It is also a precondition of GHSA-7x63-xv5r-3p2x — see §5.4. |
 
@@ -129,7 +129,7 @@ from grant rows in `brain_scope_grants`, one per relationship:
 | `reader` | the subject may read another account's data | granted one person at a time; this is how an agent becomes visible |
 
 Neither is transitive
-([`packages/brain_core/scopes/README.md:29-51`](../../packages/brain_core/scopes/README.md)).
+([`packages/brain_core/scopes/README.md`](../../packages/brain_core/scopes/README.md)).
 `OIDC_SCOPE_MAP` has no effect on this path at all. If you set it and wonder why
 the dashboard ignores it, this is why.
 
@@ -137,16 +137,16 @@ the dashboard ignores it, this is why.
 
 The MCP servers (`eri-brain-mcp`, `eri-coding-mcp`) can accept provider JWTs
 directly, with `AUTH_MODE=oidc` or `oidc-direct`
-([`shared/brain_oauth.py:20-61`](../../shared/brain_oauth.py)). There the email
+([`shared/brain_oauth.py`](../../shared/brain_oauth.py)). There the email
 comes out of the JWT and `_email_scopes()` resolves it
-([`shared/brain_auth.py:102-119`](../../shared/brain_auth.py)):
+([`shared/brain_auth.py`](../../shared/brain_auth.py)):
 
 1. `GET /v1/users/by-email/{email}` on eri-brain-api — the registry, authoritative,
    cached 60 s;
 2. if that returns nothing, `OIDC_SCOPE_MAP`;
 3. if the address is not in the map either, `OIDC_DEFAULT_SCOPE`.
 
-Syntax ([`brain_auth.py:58-76`](../../shared/brain_auth.py)):
+Syntax ([`brain_auth.py`](../../shared/brain_auth.py)):
 
 ```
 OIDC_SCOPE_MAP=alice@example.org=alice+assistant,bob@example.org=bob
@@ -279,16 +279,15 @@ The provider the author runs. Issuer is the bare base URL:
 4. Make sure the user account has an email address set, and that the same
    address exists on the ERI user.
 
-One Pocket ID quirk worth knowing if you also expose the **MCP servers** over
-OIDC: its token endpoint is `/api/oidc/token`, not the more common
-`/oauth2/token`, and `shared/brain_oauth.py` hard-codes that path for the
-`AUTH_MODE=oidc` proxy flow
-([`brain_oauth.py:49-50`](../../shared/brain_oauth.py)). Authorization endpoint
-is `/authorize` and JWKS is at `/.well-known/jwks.json`
-([`brain_oauth.py:35`](../../shared/brain_oauth.py)). **Another provider will not
-work in `AUTH_MODE=oidc` without changing that file** — a real portability gap,
-listed in [`README.md`](README.md). It does not affect the dashboard login,
-which goes through oauth2-proxy and uses standard discovery.
+If you also expose the **MCP servers** over OIDC (`AUTH_MODE=oidc` or `oidc-direct`), the
+authorization, token and JWKS endpoints are resolved once at start-up by
+`oidc_endpoints()` in [`shared/brain_oauth.py`](../../shared/brain_oauth.py), in this order:
+the `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT` and `OIDC_JWKS_URI` variables, then
+the provider's discovery document (`<issuer>/.well-known/openid-configuration`, accepted only
+if its `issuer` matches), then Pocket ID's paths (`/authorize`, `/api/oidc/token`,
+`/.well-known/jwks.json`) as a last resort. A provider that publishes discovery works without
+extra settings; one that does not, set the three variables. The dashboard login is separate:
+it goes through oauth2-proxy and uses standard discovery.
 
 ### 4.2 Authentik
 
@@ -419,7 +418,7 @@ Authentik, an email-verification stage in the enrollment flow.
 GHSA-7x63-xv5r-3p2x affects oauth2-proxy **7.5.0 – 7.15.1** when
 `--reverse-proxy` is on **and** a skip-auth rule exists. All three conditions
 held here. Measured live, read-only
-([`oauth2-proxy.md:82-106`](../identity/oauth2-proxy.md)):
+([`oauth2-proxy.md`](../identity/oauth2-proxy.md)):
 
 ```
 $ curl -o /dev/null -w '%{http_code}\n' http://192.0.2.10:4180/api/v1/me
@@ -437,7 +436,7 @@ identity door.
 Three remedies, and **the upgrade alone is not one of them**: from 7.15.2 the
 default remains permissive for backwards compatibility, so you must also set
 `--trusted-proxy-ip` to your edge proxy's address
-([`oauth2-proxy.md:108-137`](../identity/oauth2-proxy.md)). The immediate fix is
+([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). The immediate fix is
 stripping at the edge ([`reverse-proxy.md`](reverse-proxy.md) §2). Dropping
 `--skip-auth-route` also closes it, at the cost of the service-worker deadlock
 it was added for: `/sw.js` starts answering 302 and the browser can no longer
@@ -515,7 +514,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://192.0.2.10:8050/v1/me
 # should not be published at all (reverse-proxy.md §2).
 ```
 
-Test 2 has a subtlety [`verify.sh:141-148`](../identity/verify.sh) is explicit
+Test 2 has a subtlety [`verify.sh`](../identity/verify.sh) is explicit
 about: with `BRAIN_TRUST_IDENTITY_HEADER=0`, eri-brain-api never reads the header, so
 a "correct" answer proves nothing about your proxy. The test is only meaningful
 once identity is on.
@@ -524,13 +523,13 @@ An intermediate result worth recognising: **403 `nessun utente corrisponde`** on
 test 2 means the header *is* being read from the client. The forgery failed only
 because the address was not in the registry — with a valid address it would have
 succeeded. Treat that as a bypass, not a pass
-([`verify.sh:135-138`](../identity/verify.sh)).
+([`verify.sh`](../identity/verify.sh)).
 
 ### 6.3 Observing the header on the wire
 
 Before depending on it, watch it arrive. Add a temporary `log_format` to the
 dashboard's nginx that prints what came in next to what goes out
-([`oauth2-proxy.md:152-160`](../identity/oauth2-proxy.md)):
+([`oauth2-proxy.md`](../identity/oauth2-proxy.md)):
 
 ```nginx
 log_format ident '$remote_addr $server_port "$request" '
@@ -558,14 +557,14 @@ one line is the entire design, visible.
   redirect-URI matching rules to be where they bite; use §6.3 to see what the
   provider actually sends before you flip `BRAIN_TRUST_IDENTITY_HEADER`.
 - The compose fragment in §2 is illustrative. At the time of writing,
-  [`README.md:242-249`](../../README.md) recorded that no publishable
+  [`README.md`](../../README.md) recorded that no publishable
   `docker-compose.yml` was in the repository. If one has since landed, **it is
   authoritative over this fragment** for service names, variable names and
   profiles — check it before copying anything here.
 - The oauth2-proxy defaults in §2 are from the 7.7.x documentation as recorded
-  in [`oauth2-proxy.md:23-35`](../identity/oauth2-proxy.md) — that document is
+  in [`oauth2-proxy.md`](../identity/oauth2-proxy.md) — that document is
   explicit that it did not observe them on the wire
-  ([`oauth2-proxy.md:37-41`](../identity/oauth2-proxy.md)). If you pin a newer
+  ([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). If you pin a newer
   version, re-read the flag table for that release.
 - `v7.15.2` is named because it is the first release past the advisory range. No
   claim is made that it is the current release, or that it is free of other
