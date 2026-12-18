@@ -27,7 +27,8 @@ export async function api(path, { method, body, abortKey, space = true, archive 
   });
   if (!res.ok) {
     let detail = res.status;
-    try { detail = (await res.json()).detail || detail; } catch {}
+    let errBody = null;
+    try { errBody = await res.json(); detail = (errBody && errBody.detail) || detail; } catch {}
     const err = new Error(typeof detail === 'string' ? detail : `HTTP ${res.status}`);
     // The status code travels with the error, and not just the message.
     //
@@ -43,6 +44,9 @@ export async function api(path, { method, body, abortKey, space = true, archive 
     //
     // It is additive: whoever reads only `e.message` notices nothing.
     err.status = res.status;
+    // The parsed JSON body of the refusal, for answers that carry data (a guarded settings change returns the
+    // confirmation token and the word to type there). Additive, like `status`.
+    err.body = errBody;
     // The machine-readable error code, when there is one (docs/i18n.md §6).
     //
     // The `detail` of an HTTP exception is diagnostics: it is in English, not

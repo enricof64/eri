@@ -4,6 +4,7 @@ import { api, errMessage } from '../api.js';
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { copyable, row, sect } from './core.js';
+import { renderInstanceFields } from './instance-fields.js';
 
 // ── 5. Automazioni ───────────────────────────────────────────────────────────
 // The spec wants a grid of cards with a switch per automation. The switch is
@@ -122,6 +123,8 @@ export function renderAutomazioni(body) {
       <h4>${escHtml(t('tab.sistema.cron.extract_title'))}</h4>
       <div id="extract-limits-box" class="settings-inline"></div>`)}
 
+    ${sect(t('tab.sistema.modes.title'), `<div class="settings-note">${escHtml(t('tab.sistema.modes.intro'))}</div><div id="modes-box"></div>`)}
+
     ${sect(t('tab.sistema.routing.title'), `
       ${row('Nextcloud', t('tab.sistema.routing.nextcloud'))}
       ${row('Paperless', t('tab.sistema.routing.paperless'))}
@@ -135,6 +138,7 @@ export function renderAutomazioni(body) {
       ${row(escHtml(t('tab.sistema.paths.services')), '<span data-path="install_dir">…</span>')}
       ${row(escHtml(t('tab.sistema.paths.env')), escHtml(t('tab.sistema.paths.env_v')))}
       <div class="settings-note">${escHtml(t('tab.sistema.paths.note'))}</div>`)}`;
+  renderInstanceFields(body.querySelector('#modes-box'), { page: 'automations' });
   renderIngestHour(body.querySelector('#ingest-hour-box'));
   renderExtractLimits(body.querySelector('#extract-limits-box'));
   renderInstallPaths(body);

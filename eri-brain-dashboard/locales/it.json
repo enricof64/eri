@@ -308,7 +308,8 @@
         "importchats": "Importa le chat",
         "funzioni": "Funzioni",
         "setup": "Chat di configurazione",
-        "sicurezza": "Sicurezza di ERI Code"
+        "sicurezza": "Sicurezza di ERI Code",
+        "moduli": "Moduli"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1308,7 +1309,13 @@
           "identity": "Assistente",
           "models": "Modelli di chat",
           "voice": "Voce e trascrizione",
-          "images": "Generazione immagini"
+          "images": "Generazione immagini",
+          "language": "Lingua",
+          "features": "Funzioni",
+          "cloud": "Modelli cloud e privacy",
+          "modes": "Modalità delle automazioni",
+          "assistant": "Caselle dell'assistente",
+          "windows": "Finestre operative di conservazione"
         },
         "field": {
           "assistant_name": "Nome dell'assistente",
@@ -1324,7 +1331,34 @@
           "image_gen_max_per_hour": "Immagini per persona all'ora",
           "image_model": "Modello immagini predefinito",
           "image_models": "Altri modelli immagine",
-          "image_models_paid": "Modelli immagine a pagamento"
+          "image_models_paid": "Modelli immagine a pagamento",
+          "weather_enabled": "Meteo",
+          "webpush_enabled": "Notifiche del browser",
+          "proactive_enabled": "ERI proattivo",
+          "mail_autoreply_mode": "Risposte mail dell'assistente",
+          "mail_intake_mode": "Acquisizione della posta",
+          "mail_triage_mode": "Smistamento della posta",
+          "mail_triage_days": "Finestra di smistamento (giorni)",
+          "memory_end_mode": "Memoria a fine conversazione",
+          "checkins_mode": "Check-in",
+          "system_jobs_mode": "Esecuzione dei job sul server",
+          "mail_assistant_accounts": "Caselle dell'assistente",
+          "mail_accounts_enabled": "Caselle dell'host in uso",
+          "mail_client_writes": "Lascia che ERI modifichi la posta",
+          "default_language": "Lingua del server",
+          "stt_language": "Lingua del parlato",
+          "model_label": "Nome mostrato del modello",
+          "weather_home_name": "Luogo di ripiego del meteo",
+          "tasks_default_list": "Lista attività predefinita",
+          "model_byok": "Chiavi API personali",
+          "model_paid_users": "Modelli a pagamento: persone ammesse",
+          "cloud_models": "Modelli cloud",
+          "chat_history_retention_days": "Cronologia chat (giorni)",
+          "trash_retention_days": "Cestino (giorni)",
+          "news_keep_days": "Cache notizie (giorni)",
+          "notify_inbox_retention_days": "Posta in arrivo delle notifiche (giorni)",
+          "undo_log_retention_days": "Registro annullamenti (giorni)",
+          "share_max_expiry_days": "Link di condivisione: scadenza massima (giorni)"
         },
         "help": {
           "assistant_name": "Come si presenta l'assistente e come lo mostrano le app. Default: {default}.",
@@ -1340,7 +1374,84 @@
           "image_gen_max_per_hour": "Massimo di immagini che ogni persona può generare all'ora. 0 = nessun limite (predefinito).",
           "image_model": "Alias LiteLLM usato quando nessuno ne sceglie un altro (per esempio local-image). Vuoto: nessuna immagine può essere generata.",
           "image_models": "Altri alias che le persone possono scegliere in «Genera immagine», separati da virgola. Solo questi sono accettati.",
-          "image_models_paid": "Quali degli alias sopra sono a pagamento: l'app li segna «a pagamento» e ERI chiede un sì prima di spendere."
+          "image_models_paid": "Quali degli alias sopra sono a pagamento: l'app li segna «a pagamento» e ERI chiede un sì prima di spendere.",
+          "weather_enabled": "Permette a ERI di rispondere sul meteo.",
+          "webpush_enabled": "Notifiche web push dal server ai browser. Le chiavi restano nell'ambiente.",
+          "proactive_enabled": "Interruttore generale dei messaggi proattivi (ogni persona ha le sue preferenze). Accenderlo dopo che era spento all'avvio richiede un riavvio.",
+          "mail_autoreply_mode": "spento, prova (calcola, non invia) o attivo (risponde dalla sua casella senza chiedere).",
+          "mail_intake_mode": "Cosa fa l'assistente con documenti e ordini che arrivano per posta. Attivo richiede anche le risposte attive.",
+          "mail_triage_mode": "spento o prova: lo smistamento calcola solo verdetti, non invia né sposta nulla.",
+          "mail_triage_days": "Quanti giorni indietro guarda lo smistamento.",
+          "memory_end_mode": "prova riporta solo cosa ricorderebbe; attivo scrive fatti nel Brain.",
+          "checkins_mode": "prova registra cosa invierebbe; attivo invia i check-in alle persone.",
+          "system_jobs_mode": "spento, ogni 15 minuti o al minuto esatto. Accenderlo dopo che era spento all'avvio richiede un riavvio.",
+          "mail_assistant_accounts": "Le caselle da cui ERI può rispondere senza chiedere. Si sceglie solo tra le caselle dell'host; le caselle collegate dalle persone non compaiono mai.",
+          "mail_accounts_enabled": "Limita ERI ad alcune caselle dell'host (nessuna scelta = tutte).",
+          "mail_client_writes": "Permette a ERI Mail di spostare, contrassegnare ed eliminare messaggi per tuo conto.",
+          "default_language": "La lingua di ciò che il server dice quando non conosce quella della persona. Si applica dopo un riavvio.",
+          "stt_language": "Fissa la lingua della trascrizione o rilevala in automatico.",
+          "model_label": "Come si chiama il modello base nei selettori (fino a 60 caratteri). Vuoto = ERI.",
+          "weather_home_name": "Usato quando una persona non ha impostato casa. La posizione di ciascuno resta sua.",
+          "tasks_default_list": "Nome della lista usata quando non se ne sceglie una.",
+          "model_byok": "Chi può usare chiavi proprie per i modelli cloud: nessuno, solo i titolari o tutti.",
+          "model_paid_users": "Id utente (separati da virgola) che possono spendere sui modelli a pagamento. Vuoto = nessuno.",
+          "cloud_models": "Alias che girano fuori da questa macchina. I lavori in background non vi mandano contenuti privati.",
+          "chat_history_retention_days": "0 conserva tutto. Vale per tutta l'installazione, non per una persona.",
+          "trash_retention_days": "Quanto restano gli elementi eliminati prima della pulizia giornaliera.",
+          "news_keep_days": "Per quanto si tengono gli articoli scaricati.",
+          "notify_inbox_retention_days": "Quanto restano le notifiche nella casella.",
+          "undo_log_retention_days": "Per quanto si tengono i registri di annullamento.",
+          "share_max_expiry_days": "Nessun link di condivisione può durare più di così."
+        },
+        "pinned_by": "fissato da {var} in {service}",
+        "pinned_hint": "{service} imposta {var} nel suo ambiente: toglila lì e riavvia per gestire il valore da qui.",
+        "restart": "si applica dopo un riavvio",
+        "locked": "Bloccato: togli {var} dal compose per gestirlo da qui.",
+        "host_unavailable": "Le caselle dell'host non si possono elencare ora (brain-assist non ha risposto). Finché non risponde non si può salvare nulla qui.",
+        "host_none": "L'host non ha nessuna casella configurata.",
+        "confirm": {
+          "title": "Conferma questa modifica",
+          "expired": "La conferma è scaduta: conferma di nuovo.",
+          "type": "Scrivi \"{word}\" per confermare",
+          "ok": "Conferma",
+          "cancel": "Annulla"
+        },
+        "choice": {
+          "default": "(nessuno)",
+          "off": "spento",
+          "dry_run": "prova (nessun effetto)",
+          "live": "attivo",
+          "tick": "ogni 15 minuti",
+          "exact": "al minuto esatto",
+          "owners": "solo i titolari",
+          "all": "tutti",
+          "auto": "rileva in automatico",
+          "it": "italiano",
+          "en": "inglese",
+          "fr": "francese"
+        },
+        "invalid": {
+          "int": "Un numero intero.",
+          "range": "Tra {lo} e {hi}.",
+          "choice": "Uno tra: {list}.",
+          "names": "Solo lettere minuscole, cifre e . _ - separati da virgole.",
+          "alias": "Solo lettere, cifre e . _ : / @ + - separati da virgole.",
+          "long": "Al massimo {max} caratteri."
+        },
+        "guard": {
+          "mail_autoreply_mode": "Passare ad attivo fa rispondere ERI da sola alla posta in arrivo, dalla sua casella, senza chiedere.",
+          "mail_intake_mode": "Passare ad attivo fa agire ERI su documenti e ordini che arrivano per posta.",
+          "memory_end_mode": "Passare ad attivo scrive nel Brain fatti tratti dalle conversazioni.",
+          "checkins_mode": "Passare ad attivo invia messaggi di check-in alle persone.",
+          "system_jobs_mode": "Accenderlo avvia l'esecuzione dei job sul server.",
+          "mail_assistant_accounts": "Cambiarlo decide da quali caselle ERI può rispondere senza chiedere.",
+          "mail_client_writes": "Permette a ERI di spostare ed eliminare la posta per tuo conto.",
+          "model_byok": "Allargarlo permette a più persone di collegare chiavi cloud proprie.",
+          "model_paid_users": "Queste persone possono spendere denaro sui modelli a pagamento.",
+          "cloud_models": "Togliere un nome può far arrivare contenuti privati a quel modello.",
+          "chat_history_retention_days": "Una finestra più corta elimina le chat più vecchie alla prossima pulizia.",
+          "trash_retention_days": "Una finestra più corta elimina gli elementi nel cestino alla prossima pulizia.",
+          "notify_inbox_retention_days": "Una finestra più corta elimina le notifiche più vecchie alla prossima pulizia."
         }
       },
       "spazi": {
@@ -2378,7 +2489,8 @@
         "mode_dry_run": "La cancellazione automatica è in prova su questo server: conta cosa cancellerebbe, per ora non cancella nulla.",
         "saved": "Salvato",
         "invalid": "Inserisci un numero intero di giorni, da 0 a {max}.",
-        "error": "Impossibile caricare le impostazioni di conservazione: {message}"
+        "error": "Impossibile caricare le impostazioni di conservazione: {message}",
+        "windows_note": "Queste finestre sono globali: valgono per tutta l'installazione, non per una persona. Accorciarne una chiede conferma."
       },
       "mailprof": {
         "title": "Profili email",
@@ -2540,6 +2652,43 @@
           "default_autonomy": "livello predefinito",
           "human_gate_default": "predefinito del gate"
         }
+      },
+      "modules": {
+        "title": "Moduli",
+        "intro": "Scegli quali aree opzionali mostra questa installazione. Un add-on, ERI_MODULES o una variabile nel compose prevale su ciò che salvi qui e appare bloccata.",
+        "readonly": "Solo nell'ambiente",
+        "unset": "non impostato",
+        "pinned": "fissato da {var} in {service}",
+        "locked_by": "bloccato ({source})",
+        "source": {
+          "stored": "salvato qui",
+          "default": "predefinito"
+        },
+        "presentation": "Nasconde solo la scheda e le sue carte; l'API risponde comunque. Non è un'impostazione di sicurezza.",
+        "mcp_note": "L'elenco degli strumenti MCP segue ERI_MODULES e cambia solo dopo un riavvio.",
+        "finance_note": "Finanza e l'interruttore degli spazi restano nell'ambiente: le loro rotte e i loro strumenti si registrano all'avvio.",
+        "name": {
+          "health": "Salute",
+          "crm": "Contatti (CRM)",
+          "map": "Mappa",
+          "news": "Notizie",
+          "wiki": "Wiki",
+          "mail": "Posta",
+          "crews": "Squadre",
+          "work": "Lavoro",
+          "tasks": "Attività",
+          "needs_you": "Serve a te",
+          "tarot": "Tarocchi",
+          "ops": "Operazioni"
+        }
+      },
+      "modes": {
+        "title": "Modalità delle automazioni",
+        "intro": "Passare una modalità ad attivo chiede una conferma scritta e viene registrato nel log di audit. Una modalità impostata nell'ambiente appare bloccata."
+      },
+      "mailadmin": {
+        "title": "Caselle dell'assistente e interruttori della posta",
+        "intro": "Si possono scegliere solo le caselle dell'host. Salvare l'elenco chiede una conferma scritta."
       }
     },
     "journal": {
@@ -9319,6 +9468,11 @@
         "sub": "Cosa fa senza chiedere",
         "help": "Le stesse scelte valgono in ERI Chat, ERI Code e QuERI. Le protezioni che nulla può abbassare sono elencate sotto, non modificabili.",
         "keywords": "approvazioni conferma sicurezza rischio strumenti fidato scrittura"
+      },
+      "modules": {
+        "title": "Moduli",
+        "sub": "Quali aree opzionali si mostrano",
+        "keywords": "moduli funzioni schede interruttore finanza posta wiki squadre tarocchi"
       }
     }
   },

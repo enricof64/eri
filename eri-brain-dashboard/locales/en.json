@@ -306,7 +306,8 @@
         "importchats": "Import chats",
         "funzioni": "Features",
         "setup": "Setup chat",
-        "sicurezza": "Safety of ERI Code"
+        "sicurezza": "Safety of ERI Code",
+        "moduli": "Modules"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1293,7 +1294,13 @@
           "identity": "Assistant",
           "models": "Chat models",
           "voice": "Voice and transcription",
-          "images": "Image generation"
+          "images": "Image generation",
+          "language": "Language",
+          "features": "Features",
+          "cloud": "Cloud models and privacy",
+          "modes": "Automation modes",
+          "assistant": "Assistant mailboxes",
+          "windows": "Operational retention windows"
         },
         "field": {
           "assistant_name": "Assistant name",
@@ -1309,7 +1316,34 @@
           "image_gen_max_per_hour": "Images per person per hour",
           "image_model": "Default image model",
           "image_models": "Extra image models",
-          "image_models_paid": "Billed image models"
+          "image_models_paid": "Billed image models",
+          "weather_enabled": "Weather",
+          "webpush_enabled": "Browser notifications",
+          "proactive_enabled": "Proactive ERI",
+          "mail_autoreply_mode": "Assistant mail replies",
+          "mail_intake_mode": "Mail intake",
+          "mail_triage_mode": "Mail triage",
+          "mail_triage_days": "Triage window (days)",
+          "memory_end_mode": "Memory at the end of a conversation",
+          "checkins_mode": "Check-ins",
+          "system_jobs_mode": "Server-side job runner",
+          "mail_assistant_accounts": "Assistant mailboxes",
+          "mail_accounts_enabled": "Host mailboxes in use",
+          "mail_client_writes": "Let ERI change mail",
+          "default_language": "Server language",
+          "stt_language": "Speech language",
+          "model_label": "Model display name",
+          "weather_home_name": "Weather fallback place",
+          "tasks_default_list": "Default task list",
+          "model_byok": "Own API keys",
+          "model_paid_users": "Paid models: allowed people",
+          "cloud_models": "Cloud models",
+          "chat_history_retention_days": "Chat history (days)",
+          "trash_retention_days": "Trash (days)",
+          "news_keep_days": "News cache (days)",
+          "notify_inbox_retention_days": "Notification inbox (days)",
+          "undo_log_retention_days": "Undo log (days)",
+          "share_max_expiry_days": "Share links: longest expiry (days)"
         },
         "help": {
           "assistant_name": "How the assistant introduces itself and how the apps show it. Default: {default}.",
@@ -1325,7 +1359,84 @@
           "image_gen_max_per_hour": "Maximum pictures each person can generate per hour. 0 = no limit (the default).",
           "image_model": "LiteLLM alias used when nobody picks one (for example local-image). Empty: no picture can be drawn.",
           "image_models": "Other aliases people can pick in «Generate image», comma-separated. Only these are accepted.",
-          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and ERI asks for a yes before spending."
+          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and ERI asks for a yes before spending.",
+          "weather_enabled": "Lets ERI answer weather questions.",
+          "webpush_enabled": "Web push from this server to browsers. The keys stay in the environment.",
+          "proactive_enabled": "Master switch for proactive messages (each person still has their own preferences). Turning it on after it was off at start needs a restart.",
+          "mail_autoreply_mode": "off, dry run (computes, sends nothing) or live (answers from its own mailbox without asking).",
+          "mail_intake_mode": "What the assistant does with documents and orders that arrive by mail. Live also needs the reply mode live.",
+          "mail_triage_mode": "off or dry run: triage only computes verdicts, it never sends or moves anything.",
+          "mail_triage_days": "How many days back triage looks.",
+          "memory_end_mode": "dry run only reports what would be remembered; live writes facts into the Brain.",
+          "checkins_mode": "dry run records what would be sent; live sends check-ins to people.",
+          "system_jobs_mode": "off, every 15 minutes, or at the exact minute. Turning it on after it was off at start needs a restart.",
+          "mail_assistant_accounts": "The mailboxes ERI may answer from without asking. Pick only among the host's own mailboxes; a person's linked mailbox is never listed.",
+          "mail_accounts_enabled": "Limit ERI to some of the host mailboxes (none picked = all).",
+          "mail_client_writes": "Allows ERI Mail to move, flag and delete messages on your behalf.",
+          "default_language": "The language of what the server says when it does not know the person's. Applies after a restart.",
+          "stt_language": "Pin the transcription language, or detect it automatically.",
+          "model_label": "How the base model is called in pickers (up to 60 characters). Empty = ERI.",
+          "weather_home_name": "Used when a person has set no home. Each person's own location stays theirs.",
+          "tasks_default_list": "Name of the list used when none is chosen.",
+          "model_byok": "Who may use their own keys for cloud models: nobody, owners only, or everyone.",
+          "model_paid_users": "User ids (comma separated) who may spend on paid models. Empty = nobody.",
+          "cloud_models": "Aliases that run off this machine. Private content is never sent to them by background jobs.",
+          "chat_history_retention_days": "0 keeps everything. Applies to the whole install, not to one person.",
+          "trash_retention_days": "How long deleted items stay before the daily purge.",
+          "news_keep_days": "How long fetched articles are kept.",
+          "notify_inbox_retention_days": "How long notifications stay in the inbox.",
+          "undo_log_retention_days": "How long undo records are kept.",
+          "share_max_expiry_days": "No share link can last longer than this."
+        },
+        "pinned_by": "pinned by {var} in {service}",
+        "pinned_hint": "{service} sets {var} in its environment: remove it there and restart to manage the value from here.",
+        "restart": "applies after a restart",
+        "locked": "Locked: remove {var} from the compose file to manage this here.",
+        "host_unavailable": "The host mailboxes cannot be listed right now (brain-assist did not answer). Nothing can be saved here until it does.",
+        "host_none": "The host has no mailbox configured.",
+        "confirm": {
+          "title": "Confirm this change",
+          "expired": "The confirmation expired: confirm again.",
+          "type": "Type \"{word}\" to confirm",
+          "ok": "Confirm",
+          "cancel": "Cancel"
+        },
+        "choice": {
+          "default": "(none)",
+          "off": "off",
+          "dry_run": "dry run (no effect)",
+          "live": "live",
+          "tick": "every 15 minutes",
+          "exact": "at the exact minute",
+          "owners": "owners only",
+          "all": "everyone",
+          "auto": "detect automatically",
+          "it": "Italian",
+          "en": "English",
+          "fr": "French"
+        },
+        "invalid": {
+          "int": "A whole number.",
+          "range": "Between {lo} and {hi}.",
+          "choice": "One of: {list}.",
+          "names": "Lowercase letters, digits and . _ - only, separated by commas.",
+          "alias": "Letters, digits and . _ : / @ + - only, separated by commas.",
+          "long": "At most {max} characters."
+        },
+        "guard": {
+          "mail_autoreply_mode": "Going live lets ERI answer incoming mail on its own, from its mailbox, without asking.",
+          "mail_intake_mode": "Going live lets ERI act on documents and orders that arrive by mail.",
+          "memory_end_mode": "Going live writes facts from conversations into the Brain.",
+          "checkins_mode": "Going live sends check-in messages to people.",
+          "system_jobs_mode": "Turning it on starts the server-side job runner.",
+          "mail_assistant_accounts": "Changing this decides which mailboxes ERI may answer from without asking.",
+          "mail_client_writes": "Lets ERI move and delete mail on your behalf.",
+          "model_byok": "Widening this lets more people connect their own cloud keys.",
+          "model_paid_users": "These people can spend money on paid models.",
+          "cloud_models": "Removing a name may let private content reach that model.",
+          "chat_history_retention_days": "A shorter window deletes older chats at the next purge.",
+          "trash_retention_days": "A shorter window deletes trashed items at the next purge.",
+          "notify_inbox_retention_days": "A shorter window deletes older notifications at the next purge."
         }
       },
       "spazi": {
@@ -2363,7 +2474,8 @@
         "mode_dry_run": "Automatic deletion is in trial mode on this server: it counts what it would delete, and deletes nothing yet.",
         "saved": "Saved",
         "invalid": "Enter a whole number of days, from 0 to {max}.",
-        "error": "Cannot load the retention settings: {message}"
+        "error": "Cannot load the retention settings: {message}",
+        "windows_note": "These windows are global: they apply to the whole install, not to one person. Shortening one asks for confirmation."
       },
       "mailprof": {
         "title": "Mail profiles",
@@ -2525,6 +2637,43 @@
           "default_autonomy": "default level",
           "human_gate_default": "gate default"
         }
+      },
+      "modules": {
+        "title": "Modules",
+        "intro": "Choose which optional areas this install shows. An add-on, ERI_MODULES or a variable set in compose wins over what you save here and shows as locked.",
+        "readonly": "Set in the environment only",
+        "unset": "not set",
+        "pinned": "pinned by {var} in {service}",
+        "locked_by": "locked ({source})",
+        "source": {
+          "stored": "saved here",
+          "default": "default"
+        },
+        "presentation": "Hides the tab and its cards only; the API still answers. This is not a security setting.",
+        "mcp_note": "The MCP tool list follows ERI_MODULES and changes only after a restart.",
+        "finance_note": "Finance and the spaces switch stay in the environment: their routes and tools are registered at start.",
+        "name": {
+          "health": "Health",
+          "crm": "Contacts (CRM)",
+          "map": "Map",
+          "news": "News",
+          "wiki": "Wiki",
+          "mail": "Mail",
+          "crews": "Crews",
+          "work": "Work",
+          "tasks": "Tasks",
+          "needs_you": "Needs you",
+          "tarot": "Tarot",
+          "ops": "Operations"
+        }
+      },
+      "modes": {
+        "title": "Automation modes",
+        "intro": "Switching a mode to live asks for a typed confirmation and is recorded in the audit log. A mode set in the environment is shown locked."
+      },
+      "mailadmin": {
+        "title": "Assistant mailboxes and mail switches",
+        "intro": "Only the host's own mailboxes can be picked. Saving the list needs a typed confirmation."
       }
     },
     "journal": {
@@ -9206,6 +9355,11 @@
         "sub": "What it does without asking",
         "help": "The same choices apply in ERI Chat, ERI Code and QuERI. Protections that nothing can lower are listed below, not editable.",
         "keywords": "approvals confirm safety risk tools trusted write"
+      },
+      "modules": {
+        "title": "Modules",
+        "sub": "Which optional areas are shown",
+        "keywords": "modules features tabs switch toggle finance mail wiki crews tarot"
       }
     }
   },

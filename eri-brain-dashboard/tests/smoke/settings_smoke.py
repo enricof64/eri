@@ -53,6 +53,16 @@ def fixtures(persona):
         # an install that has every module (SPEC §950): the settings pages and the shell must be what they were without the route
         "/v1/capabilities": {"version": 1, "modules": {k: True for k in ("assist", "finance", "health", "crm", "map", "news", "wiki", "mail", "crews", "work", "tasks", "needs_you")},
                              "sources": {}, "addons": [], "assist": {"reachable": True}, "categories": ["personal", "work"], "categories_configured": False},
+        # instance settings (SPEC 0841): the new metadata, so the Modules / Automations / Retention / Mail blocks draw
+        "/v1/admin/instance": {"fields": {
+            "assistant_name": {"kind": "str", "value": "ERI", "stored": None, "source": "default", "default": "ERI", "apply": "live", "page": "", "group": "", "guard": "", "pinned_by": {}, "locked": False},
+            "mail_autoreply_mode": {"kind": "choice", "choices": ["off", "dry_run", "live"], "value": "dry_run", "stored": None, "source": "default", "default": "dry_run", "apply": "live", "page": "automations", "group": "modes", "guard": "up", "pinned_by": {}, "locked": False},
+            "mail_assistant_accounts": {"kind": "names", "value": "", "stored": None, "source": "default", "default": "", "apply": "live", "page": "mail", "group": "assistant", "guard": "any", "pinned_by": {}, "locked": False},
+            "trash_retention_days": {"kind": "int", "lo": 1, "hi": 3650, "value": 30, "stored": None, "source": "default", "default": 30, "apply": "live", "page": "retention", "group": "windows", "guard": "shorten", "pinned_by": {}, "locked": False},
+            "modules": {"kind": "toggles", "value": {}, "stored": None, "source": "default", "default": {}, "apply": "live", "page": "modules", "group": "modules", "guard": "", "pinned_by": {}, "locked": False}},
+            "module_pins": {}, "toggleable_modules": ["health", "crm", "map", "news", "wiki", "mail", "crews", "work", "tasks", "needs_you", "tarot", "ops"],
+            "readonly": {"ERI_MODULES": "", "SPACES_ENABLED": ""}, "registry": {"owner": "owner", "admins": ["owner"], "household": ["Owner"]}, "stt_prompt_preview": ""},
+        "/v1/admin/mail/host-accounts": {"accounts": ["assistant-box", "other-box"]},
         "/v1/health/services": {"services": [{"name": "eri-brain-api", "ok": True}]},
         "/v1/ingest/overview": {"sources": [], "totals": {}, "distill_totals": {}, "recent_failures": [], "memories_by_user": {}},
     }
