@@ -71,10 +71,18 @@ metadata step and its header comment):
 
 | Tag | Published when | Use it for |
 |---|---|---|
+| `dev` | a push to `main` (only for the services whose files changed) | developers who want the newest main; moves at every merge |
 | `sha-<7 chars>` | a push to `main` (only for the services whose files changed) | an exact commit; immutable |
-| `1.4.2`, `1.4`, `1` | a `v*` tag, e.g. `v1.4.2` (all services are built) | a release; the safe pin for a whole-stack upgrade |
-| `latest` | a push to the default branch | nothing you deploy: it moves |
+| `1.4.2` | a stable `v*` tag, e.g. `v1.4.2` (all services are built together) | a release; the safe pin for a whole-stack upgrade |
+| `1.4`, `1` | the same tag, not for a pre-release (`v1.5.0-rc.1`) | follow a minor or a major line |
+| `latest` | the newest **stable** release: only a plain `vX.Y.Z` tag that is the highest stable `v*` tag moves it | the default of `${SB_TAG:-latest}`: fine to try, still pin it for an install that restarts by itself |
 | `pr-<N>` | a pull request | testing only |
+
+`latest` never follows `main` (that is `dev`), never moves for a pre-release tag
+and never moves backwards when an older tag is republished
+(`.github/scripts/image-channel.sh`). Until the first stable tag exists it stays
+at the last image the previous pipeline published. A stable install pins
+`X.Y.Z`; a developer install pins `dev` or `sha-<commit>`.
 
 Caveat from the CI header (`images.yml`): after a merge, only the services
 that changed receive the new `sha-` tag; the others keep their last one. An
