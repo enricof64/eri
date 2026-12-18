@@ -11,6 +11,7 @@ repository itself records. Rules for this page:
 - The **trade-off** part is meant to be honest, including the places where a
   critic of the choice is right.
 - Names, hosts and addresses are examples (`alice`, `example.org`).
+- Last verified against `main` at `eec48c33e` (2026-12-18).
 - The map of the code is [ARCHITECTURE.md](ARCHITECTURE.md); this page is the
   "why". When the two disagree, the code and ARCHITECTURE.md win: open a pull
   request against this page.
@@ -21,7 +22,7 @@ repository itself records. Rules for this page:
   Q5 one repository · Q6 Unraid
 - **Services:** Q7 `eri-brain-api` as the hub · Q8 `eri-rag-api` · Q9 `eri-brain-ingest` · Q10 dashboard ports ·
   Q11 the browser
-- **MCP:** Q12 two MCP servers · Q13 four MCP containers and how to publish them
+- **MCP:** Q12 two MCP servers · Q13 one MCP image, up to four listeners, and how to publish them
 - **Storage and search:** Q14 PostgreSQL only? · Q15 the mem0 library · Q16 Kuzu · Q17 hybrid search
 - **Models:** Q18 any OpenAI-compatible endpoint · Q19 local-first and llama-swap ·
   Q20 local versus cloud quality, BYOK
@@ -35,12 +36,15 @@ repository itself records. Rules for this page:
 - **Privacy:** Q36 how it is enforced · Q37 scopes · Q38 telemetry
 - **Project:** Q39 language policy · Q40 licence and contributions · Q41 AI-written code · Q42 CI runners
 - **Limits:** Q43 known limits · Q44 running it small · Q45 where next
+- **Add-ons, auth, channels:** Q46 add-ons · Q47 keys and tokens · Q48 apps and "ERI Work" · Q49 images and channels
 
 ## The services on one screen
 
-Core = what `./install.sh` starts by default (the `essential` profile in
-[`install/quickstart.md`](install/quickstart.md)). Everything else is a Compose
-profile or an overlay file. Ports are the host defaults of
+ERI has three classes: the **core** (memory: API, document search, dashboard, MCP), the **assistant**
+(`brain-assist`) and **add-ons** (optional agents such as Finance, Health and Chef). `./install.sh --profile`
+picks `memory` (core only), `essential` (the default: core, assistant, ingest) or `full`. Container counts
+(memory 2, 3 with documents; essential 4 with `--topology core`, 7 split today; full 8 core / 11 split) are kept
+in [one table](operate/modular-core.md#counts). Everything else is a Compose profile or an overlay file. Ports are the host defaults of
 [`docker-compose.yml`](../docker-compose.yml) and
 [`docker-compose.code.yml`](../docker-compose.code.yml), bound to `127.0.0.1`
 unless you change them; "none" means nothing is published on the host.
@@ -48,11 +52,12 @@ unless you change them; "none" means nothing is published on the host.
 | Service | Port | Role | Why it is separate (see the question) |
 |---|---|---|---|
 | `postgres` (pgvector) | none | The main database: memories, documents, people, tokens, scopes | Only stateful part that matters (Q14) |
+| `eri-core` (new memory installs) | 8050, 8769, 8767-8778 | One image that runs the roles `api`, `rag`, `dashboard`, `mcp` of the four rows below under a small supervisor | Fewer containers, one restart unit (`--topology core`; `split` keeps four containers) |
 | `eri-brain-api` | 8050 | People, tokens, scopes, memories, journal, `/v1/ask` | Hub every other service depends on (Q7) |
 | `eri-rag-api` | none | Chunks, hybrid search, rerank | Split not recorded (Q8) |
-| `eri-brain-ingest` | none | Scheduled connector import | Background job (Q9) |
+| `eri-brain-ingest` | none | Nightly connector import (not a role of `eri-core`) | Parses untrusted files (Q9) |
 | `eri-mcp` | 8767 (Brain), 8768 (Coding) | The two MCP servers in one container and one process (`MCP_ENDPOINTS`): personal memory, and coding sessions + code graph; bearer tokens | Entry point for outside AI clients; run it twice for split exposure (Q12, Q13) |
-| `brain-assist` | 8790 | The assistant and the gateway the apps talk to | Single harness (Q21) |
+| `brain-assist` | 8790 | The assistant and the gateway the apps talk to; absent in the `memory` profile | Single harness (Q21) |
 | `eri-brain-dashboard` | 8769 (8770 internal) | Web UI and nginx reverse proxy | Identity by listening port (Q10) |
 | `wa-bridge` (profile `whatsapp`) | none | WhatsApp linked device, Go | Own lifecycle (Q24) |
 | `browser-agent` + `browser-egress` (profile `browser`) | none | Headless browser and its vetting proxy | Keeps a browser out of the process holding tokens (Q11) |
@@ -60,9 +65,10 @@ unless you change them; "none" means nothing is published on the host.
 | `code-runner`, `code-docker-proxy`, `code-egress`, `code-sandbox` (overlay) | internal | ERI Code | Each holds one power (Q31) |
 | `code-hostd` (overlay, profile `code-host`) | none | Root broker for server tools | Off by default, root (Q33) |
 
-Optional extras (`reranker`, `searxng`, `radicale`/`caldav`, `gotenberg`,
-`chef-agent`, `finance-agent`, `health-agent`, `codegraph`) are profiles, see
-[`deploy/README.md`](deploy/README.md).
+Optional extras (`reranker`, `searxng`, `radicale`/`caldav`, `gotenberg`, `codegraph`, the attachment gate and
+the add-ons `chef-agent`, `finance-agent`, `health-agent`) are profiles, see
+[`deploy/README.md`](deploy/README.md). The two explainers
+[memory through MCP](how-it-works/memory-via-mcp.md) and [the full stack](how-it-works/full-stack.md) show how they connect.
 
 ---
 
@@ -113,7 +119,7 @@ questions are Q2 and Q43, and the Team edition (Q35) is where the corporate-grad
 README is the place to judge whether the scope fits you.
 **See** [`../README.md`](../README.md), [`guide/features.md`](guide/features.md).
 
-### Q3. Why a dozen containers instead of one application?
+### Q3. Why several containers instead of one application?
 
 **Why.** The repository records reasons per piece, not one general argument for
 splitting. What it does record: the compose file is built so that nothing is
@@ -121,8 +127,11 @@ mandatory except the core services, and the rest are profiles you add
 ([`../docker-compose.yml`](../docker-compose.yml) header, "Optional profiles").
 Five Python services share code from `shared/` and `packages/`, which is why
 every image builds from the repository root.
-**Trade-off.** More containers to start, update and back up; the compose header
-itself says the pairs of MCP containers "must be updated TOGETHER". A critic who
+**Update 2026-12.** The core services now also ship as **one image with roles** (`eri-core`, SPEC §950.11): a new
+memory install is two containers (PostgreSQL and `eri-core`). The costs are recorded in
+[modular-core.md](operate/modular-core.md#costs-honestly): one restart and rollback unit, one memory cgroup, and ingest
+stays separate because it parses untrusted files.
+**Trade-off.** More containers to start, update and back up in the split topology. A critic who
 says a modular monolith would be simpler to run has a point for the core services;
 the strongest recorded isolation reasons are for the optional, risky pieces
 (browser, ERI Code, WhatsApp).
@@ -260,9 +269,9 @@ image (about 1 GB). Steps that are hard to undo (payments, sends) need a phone a
 
 **Scope of the question.** This is about the two MCP servers ERI itself provides, not about MCP servers
 in general. They are:
-- the **memory server** (`eri-brain-mcp`, "MCP server of the personal world": memories, documents, journal,
+- the **memory server** (the `brain` listener of `eri-mcp`, "MCP server of the personal world": memories, documents, journal,
   tasks, contacts);
-- the **code server** (`eri-coding-mcp`: coding sessions, the code graph and work tickets).
+- the **code server** (the `coding` listener: coding sessions, the code graph and work tickets).
 
 **Why.** The compose file calls one "the personal world" and the other "the code world"
 ([`../docker-compose.yml`](../docker-compose.yml) comments). The recorded difference in access: some tools
@@ -272,9 +281,11 @@ of the memory server are owner-only (`BRAIN_MCP_OWNERS`), while the whole code s
 **Trade-off.** A client configures two endpoints and two tokens. A single server with per-tool permissions
 would be simpler for the client.
 **Not recorded:** an explicit statement that access, volumes or something else is why they were split.
-**See** the `eri-brain-mcp` and `eri-coding-mcp` blocks of [`../docker-compose.yml`](../docker-compose.yml).
+**See** the `eri-mcp` block of [`../docker-compose.yml`](../docker-compose.yml) and [modular-core.md](operate/modular-core.md#one-mcp-image-and-how-to-split-it).
 
 ### Q13. How are the MCP servers run, and how do I publish them?
+
+On a core-topology install the `mcp` role of `eri-core` is this process; an internet-facing MCP belongs in its own container of the same image (`--separate-mcp`, `docker-compose.core-mcp.yml`).
 
 **Topology, as the compose file defines it.** Two servers, ONE image (`eri-mcp`), one container, one process, up to
 four listeners (`python -m eri_mcp`; `MCP_ENDPOINTS` names the servers, default `brain,coding`):
@@ -311,13 +322,13 @@ not named is never imported.
 
 **Publishing.** Put a TLS reverse proxy of your choice in front of the two OAuth ports (8777 and 8778).
 Any reverse proxy works, a tunnel included, as long as it forwards to those two upstreams, terminates TLS
-and cleans incoming `X-Forwarded-*` headers. `PUBLIC_BASE_URL` of each OAuth container must be the URL as
+and cleans incoming `X-Forwarded-*` headers. `BRAIN_MCP_PUBLIC_URL` and `CODING_MCP_PUBLIC_URL` (the older single `PUBLIC_BASE_URL` is still read as a fallback) must be the URLs as
 seen from outside, because it is announced in the OAuth metadata; if it does not match, "login starts and
 never comes back" (compose comment). The hardening guide publishes only those two ports, and only if you
 use such connectors; "never publish 8769, 8050, 8767, 8768 or 8791 directly". The repository documents a
 Caddy example and does not recommend one provider.
-**Trade-off.** Four containers for two servers, and the OAuth pair "must be updated TOGETHER" with the
-bearer pair, or two versions of the same server diverge.
+**Trade-off.** One process holds both servers, so a Brain listener published to the internet shares a process with the
+coding listener unless you run the image twice; the old four-container layout is gone.
 **See** [`operate/hardening.md`](operate/hardening.md), [`guide/modules/oidc.md`](guide/modules/oidc.md),
 [`deploy/reverse-proxy.md`](deploy/reverse-proxy.md).
 
@@ -844,7 +855,7 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 ### Q44. How do I run it with fewer services?
 
 **Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`,
-`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`. Without the assistant, `./install.sh --profile memory` runs
+`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`: 7 containers in the split topology that existing installs keep, 4 with `--topology core` (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`); `full` is 11 split or 8 core. Without the assistant, `./install.sh --profile memory` runs
 two containers on a new install (PostgreSQL and `eri-core`, the API, search, dashboard and MCP as roles of one image; three with the ingest container, `--with-documents`; five or six with `--topology split`): the memory layer and the MCP endpoint for the AI
 tools you already use ([`install/memory-profile.md`](install/memory-profile.md)). It needs only Docker and an OpenAI-compatible endpoint;
 no GPU and no local model. Six variables are mandatory, and compose refuses to start without them
@@ -853,7 +864,7 @@ Start from [`../.env.essential`](../.env.essential) and `./install.sh`. Add piec
 (`--with-search`, `--with-calendar`, `--with-rerank`, `--with-models`) or take `--profile full`
 ([`install/quickstart.md`](install/quickstart.md)).
 **Trade-off.** The core has no web search, calendar or tasks store; the reranker is off, so the final
-order of results is worse. There is no database-free or single-container mode (Q14).
+order of results is worse. There is no database-free mode (Q14); the memory profile is two containers (PostgreSQL and `eri-core`).
 Two core services can be left out on purpose: `brain-assist` (the memory profile, `ERI_MODULES=memory`) and
 `eri-brain-ingest` (no connectors and no folder of notes, so no new documents; the memory profile starts without it
 until `--with-documents`). `eri-mcp` and the dashboard are wired to `eri-brain-api` with health dependencies and are not
@@ -867,3 +878,46 @@ optional in the per-service topology. The API, RAG, dashboard and MCP also run a
 [`dev/getting-started.md`](dev/getting-started.md) to build and test,
 [`brain-assist/SPEC.md`](brain-assist/SPEC.md) for the contract, and
 [`adr/`](adr/) for the decisions that are expensive to reverse.
+
+---
+
+## Add-ons, auth, channels
+
+### Q46. What is an add-on, and how does Finance work as one?
+
+**Answer.** An add-on is a service that brings a capability (and optionally dashboard pages) and describes itself at
+`GET /.well-known/eri-addon.json` (SPEC §950.4). It is registered with `ERI_ADDONS`, `ERI_ADDON_<ID>_URL` and
+`ERI_ADDON_<ID>_TOKEN`, or `./install.sh --add`; `eri-brain-api` (`GET /v1/capabilities`) and brain-assist read the
+manifest and the dashboard shows or hides tabs from it. Finance, Health and Chef are the packaged ones
+(`finance-agent`, `health-agent`, `chef-agent`, experimental). They are OpenAPI tool servers: brain-assist calls them
+with a signed identity (`X-Brain-Identity`) and, for trusted servers, the person's own connector credentials. What is
+external is what they wrap: Wealthfolio, Open Wearables, Mealie, and in Finance's native mode the bank-data providers
+(Enable Banking, Powens). brain-assist also has a built-in finance module that forwards the screens' reads to
+`finance-agent`; the core keeps a legacy feed behind `ERI_LEGACY_FEEDS`. Tool registration is still `register.py`.
+**See** [Architecture, section 6](ARCHITECTURE.md#6-modules-and-add-ons), [modular-core.md](operate/modular-core.md),
+[`dev/tool-servers.md`](dev/tool-servers.md).
+
+### Q47. Which keys and tokens exist, and who holds them?
+
+**Answer.** Per-person `sbmcp_` tokens (shown once, hash stored) for MCP clients and for devices (pairing QR with a
+one-time code, or sign-in with an identity provider; up to 365 days); OIDC for the dashboard and for the MCP OAuth
+front; an admin token; a service token between containers; an internal token for calls into brain-assist; proxy
+secrets for the dashboard; per-add-on tokens; and the connector key file. Instance settings resolve as environment,
+then saved value, then default, and the dashboard shows an environment-pinned value as locked.
+**See** the table in [Architecture, section 4](ARCHITECTURE.md#4-keys-tokens-and-sign-in-in-one-place).
+
+### Q48. How do the apps relate to each other, and what is "ERI Work"?
+
+**Answer.** ERI Brain is the hub app: it holds the server profile and can share it with the other apps ("Use the ERI
+Brain profile", confirmed each time, same signing key only). Every app also pairs and runs on its own. "ERI Work" is not
+a product: it is the projects view of the assistant (module `work`). The Team edition (Q35) is a separate product.
+**See** [`guide/modules/android-apps.md`](guide/modules/android-apps.md), [README, apps](../README.md#apps-and-clients).
+
+### Q49. Which image tags and install channels exist?
+
+**Answer, as of `eec48c33e`.** Images are `ghcr.io/enricof64/eri/<service>`; the tags this repository's workflows and docs
+record are `latest`, `sha-<commit>`, `pr-<n>`, version tags and `multiarch` (arm64) ([`install/images.md`](install/images.md)).
+The Android apps have stable and dev channels (pre-releases) per app ([`guide/obtainium.md`](guide/obtainium.md)).
+**Not verified:** the server-side `dev` / `X.Y.Z` channel scheme with `latest` meaning the last stable release, and the
+`get.sh` bundle installer (pull requests #49 and #48) were not on `main` when this page was checked; read the
+quickstart of your version. The repository is public and licensed MPL-2.0 (Q40).

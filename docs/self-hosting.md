@@ -11,6 +11,8 @@ links to the page that holds the detail.
   `brain-assist` and ingest (4 with `--topology core`, 7 with the split topology that existing installs
   keep). Counts: [Modular install](operate/modular-core.md#counts). The reranker is optional and large (about 5 GB image, amd64 only).
 
+See how it fits together before you choose: [memory layer through MCP](how-it-works/memory-via-mcp.md) (core only) and [the full stack](how-it-works/full-stack.md).
+
 ## 2. Pick a model
 
 | You have | Do this |

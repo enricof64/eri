@@ -1,27 +1,28 @@
 # Architecture and the brain-assist request lifecycle
 
-The component diagram lives in the README: [Architecture](../ARCHITECTURE.md).
+The component diagrams are in [Architecture](../ARCHITECTURE.md); two short explainers are
+[memory through MCP](../how-it-works/memory-via-mcp.md) and [the full stack](../how-it-works/full-stack.md).
 This page explains how the parts talk to each other, and then follows one chat
 turn through `brain-assist`.
 
 ## The layers
 
 ```
-clients        browser (eri-brain-dashboard)   Android apps   MCP clients   tool-calling LLM apps
-                   │ 8769 LAN / 8770 OIDC        │ sbmcp_ token    │ sbmcp_ / OAuth
-edge           nginx in eri-brain-dashboard  ──────────┼─────────────────┤
-                   │ /api  /rag  /assist          │                 │
-services       eri-brain-api ◄── eri-brain-mcp, eri-coding-mcp            brain-assist ──► LiteLLM (any OpenAI-compatible)
-                   │  ▲                                              │  ├─► eri-brain-api /v1/ask, memories, users, token verify
-                   │  └── eri-brain-ingest (connectors, scheduled)        │  ├─► built-in tools (HA, CalDAV, mail, web…)
-               eri-rag-api ── reranker                            │  └─► tool servers: chef/finance/health-agent, any MCP/OpenAPI
-storage        PostgreSQL + pgvector (one DB), named volumes          └── SQLite stores in /data (agents, history, mcp…)
+clients        browser            apps / CLI / desktop shell          MCP clients
+                   │ 8769 LAN / 8770 OIDC       │ sbmcp_ device token        │ sbmcp_ / OAuth
+edge           nginx (dashboard role) ─────────┼────────────────────────────┤
+                   │ /api  /rag  /assist        │                            │
+core           eri-brain-api ◄── eri-mcp (8767 brain, 8768 coding)   brain-assist ──► any OpenAI-compatible endpoint
+(eri-core or       │  ▲                                                  │  ├─► eri-brain-api /v1/ask, memories, users, token verify
+ 4 containers)     │  └── eri-brain-ingest (connectors, nightly)          │  ├─► built-in tools (HA, CalDAV, mail, web…)
+               eri-rag-api ── reranker (optional)                        │  └─► add-ons: finance/health/chef-agent, any MCP/OpenAPI
+storage        PostgreSQL + pgvector (one DB), named volumes             └── SQLite stores in /data (agents, history, schedules…)
 ```
 
 - **eri-brain-api** owns people, tokens, scopes, connector credentials and the
   memory and journal layers. `/v1/ask` fans out to the four layers: memories,
   documents (via eri-rag-api), coding sessions and journal.
-- **eri-brain-ingest** reads each person's connector credentials from eri-brain-api
+- **eri-brain-ingest** (a nightly cycle) reads each person's connector credentials from eri-brain-api
   (`/v1/internal/connections/{service}`, service token) and imports documents.
   Each document is owned by the credential holder, or by a routing rule for
   shared connectors.
