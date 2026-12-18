@@ -19,6 +19,7 @@ from . import http, model_sampling, trace, sampling, stt_filter, thinking, think
 from .config import settings
 from .errors import ApiError
 from .lang import SERVER_DEFAULT, resolve
+from . import instance as _inst
 
 
 _DATA_URL = re.compile(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]*")
@@ -91,7 +92,7 @@ def public_data() -> Iterator[None]:
 
 
 def _csv(name: str) -> set:
-    return {x.strip() for x in os.getenv(name, "").split(",") if x.strip()}
+    return {x.strip() for x in (_inst.getenv(name, "") or "").split(",") if x.strip()}
 
 
 def is_local_model(model: Optional[str]) -> bool:
@@ -652,7 +653,7 @@ def stt_language(lang: Optional[str]) -> Optional[str]:
     """The language hint sent to Whisper. `STT_LANGUAGE=auto` (or `detect`) drops the hint for every
     transcription, so a speaker mixing languages (Italian with French or English names and terms) is
     not forced into one phonetic system; a language code pins it; unset keeps what the caller asked."""
-    v = (os.getenv("STT_LANGUAGE") or "").strip().lower()
+    v = (_inst.getenv("STT_LANGUAGE") or "").strip().lower()
     if v in ("auto", "detect"):
         return None
     return v[:2] if v[:2] in ("it", "en", "fr") else lang

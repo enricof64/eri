@@ -44,6 +44,7 @@ from email.utils import getaddresses, parseaddr
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from . import mail_rules
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.mail-triage")
 
@@ -594,7 +595,7 @@ def triage_dir() -> str:
 
 
 def mode() -> str:
-    m = os.getenv("MAIL_TRIAGE_MODE", "off").strip().lower()
+    m = _inst.getenv("MAIL_TRIAGE_MODE", "off").strip().lower()
     return m if m in ("off", "dry_run") else "off"
 
 
@@ -747,7 +748,7 @@ async def job_mail_triage(params: Dict[str, Any]) -> Dict[str, Any]:
         r["imap_port"] = int(r.get("imap_port") or 993)
     except (TypeError, ValueError):
         r["imap_port"] = 993
-    days = int(params.get("days") or os.getenv("MAIL_TRIAGE_DAYS", "60"))
+    days = int(params.get("days") or _inst.getenv("MAIL_TRIAGE_DAYS", "60"))
     d = triage_dir()
     fb = Feedback(os.path.join(d, "feedback.json"))
     cache = _load_cache(os.path.join(d, "l3_cache.json"))
@@ -789,7 +790,7 @@ async def _job_gmail(box: Any, params: Dict[str, Any]) -> Dict[str, Any]:
     free baseline, read with the read-only API (metadata + snippet, never a full message), same layers,
     same review file, same aggregates. Nothing is written to the mailbox: the client cannot."""
     from . import gmail_api
-    days = int(params.get("days") or os.getenv("MAIL_TRIAGE_DAYS", "60"))
+    days = int(params.get("days") or _inst.getenv("MAIL_TRIAGE_DAYS", "60"))
     d = triage_dir()
     fb = Feedback(os.path.join(d, "feedback.json"))
     cache = _load_cache(os.path.join(d, "l3_cache.json"))

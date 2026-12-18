@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends
 from . import brain, config, integrations, websearch
 from .auth import Principal, require_principal
 from .errors import ApiError
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.features")
 router = APIRouter(prefix="/v1/app")
@@ -188,7 +189,7 @@ async def gather(p: Principal) -> Facts:
         log.warning("features: notes backend not readable")
     flags = {
         "notes_internal": notes_internal,
-        "wiki": str(os.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on"),
+        "wiki": str(_inst.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on"),
         "document_sources": sources,
         "weather": bool(s.weather_enabled),
         "searxng": websearch.configured(s),

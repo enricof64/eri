@@ -20,6 +20,8 @@ from typing import Any, Dict, Optional, Tuple
 from brain_core import addons as _addons
 from brain_core import modules as _modules
 
+from . import instance as _inst
+
 flag = _modules.flag
 
 
@@ -51,7 +53,9 @@ def switch_signals(env: Optional[Dict[str, str]] = None) -> Dict[str, Optional[b
     out: Dict[str, Optional[bool]] = {}
     for m in TABLE.values():
         if m.switch:
-            out[m.name] = flag(e.get(m.switch))
+            # the live process asks through the instance shim: a module toggle saved in the dashboard stands in for an
+            # unset switch (SPEC 0841); a mapping a test passes is read as it is
+            out[m.name] = flag(_inst.getenv(m.switch, None, env))
     return out
 
 

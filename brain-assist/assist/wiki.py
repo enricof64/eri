@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 from . import brain, http
 from .auth import Principal, require_principal
 from .errors import ApiError
+from . import instance as _inst
 
 router = APIRouter(prefix="/v1/wiki")
 TIMEOUT_S = 60.0
@@ -34,7 +35,7 @@ _PASS_OUT = ("etag", "content-type", "content-disposition")
 
 
 def enabled() -> bool:
-    return str(os.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
+    return str(_inst.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
 
 
 @router.api_route("/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])

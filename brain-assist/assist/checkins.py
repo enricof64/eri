@@ -62,6 +62,7 @@ from . import apns, brain, notify, push, workers
 from .server_texts import t
 from .auth import Principal, require_principal
 from .errors import ApiError
+from . import instance as _inst
 
 log = logging.getLogger("brain-assist.checkins")
 
@@ -79,7 +80,7 @@ def _cfg() -> Dict[str, Any]:
             return float(e.get(k, d))
         except ValueError:
             return d
-    return {"mode": "live" if (e.get("CHECKINS_MODE") or "dry_run").strip().lower() == "live" else "dry_run",
+    return {"mode": "live" if (_inst.getenv("CHECKINS_MODE") or "dry_run").strip().lower() == "live" else "dry_run",
             "tick": max(1.0, num("CHECKINS_TICK_S", 20)),
             "late_grace": num("CHECKINS_LATE_GRACE_S", 3 * 3600),
             "reply_window": num("CHECKINS_REPLY_WINDOW_S", 4 * 3600),

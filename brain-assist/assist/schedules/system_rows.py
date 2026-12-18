@@ -43,6 +43,7 @@ from zoneinfo import ZoneInfo
 from .. import workers
 from .cron import DAY_KEYS, Cron, CronError, to_cron
 from .store import path as store_path   # not `from . import store`: that is an edge to the package (import-cycle ratchet)
+from .. import instance as _inst
 
 log = logging.getLogger("brain-assist.system-jobs")
 
@@ -54,7 +55,7 @@ ALL_DAYS = (0, 1, 2, 3, 4, 5, 6)            # 0 = Monday, as in the Agenda prefe
 def mode() -> str:
     """`off` (default: no worker, no rows, the API answers 503), `tick` (every 15 minutes, like the host cron, the
     handler's own due test decides) or `exact` (the person's own minute). Anything else is `off`."""
-    v = os.getenv("SYSTEM_JOBS_MODE", "off").strip().lower()
+    v = _inst.getenv("SYSTEM_JOBS_MODE", "off").strip().lower()
     return v if v in MODES else "off"
 
 

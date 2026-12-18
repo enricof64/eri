@@ -56,6 +56,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import model_blurbs, model_sampling, thinking_presets
 from .config import settings
+from . import instance as _inst
 
 log = logging.getLogger(__name__)
 
@@ -600,7 +601,7 @@ BYOK_MODES = ("all", "owners", "off")
 
 
 def byok_mode() -> str:
-    m = os.getenv("MODEL_BYOK", "").strip().lower() or "all"
+    m = _inst.getenv("MODEL_BYOK", "").strip().lower() or "all"
     return m if m in BYOK_MODES else "off"           # a typo never opens it wider
 
 
@@ -670,7 +671,7 @@ def default_document() -> Dict[str, Any]:
     s = settings()
     executor = os.getenv("CODE_MODEL", "").strip() or "eri-nothink"
     planner = s.model_deep
-    raw_name = os.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or "ERI"
+    raw_name = _inst.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or "ERI"
     name = display_name(raw_name, False)
     models = []
     if local_variant(executor) and s.model_default not in (executor, planner):
@@ -796,7 +797,7 @@ def default_row(reg: Registry) -> Dict[str, Any]:
     mid = settings().model_default
     m = reg.models.get(mid)
     label = display_name(
-        os.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or (m.label if m and m.label != mid else "") or mid,
+        _inst.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or (m.label if m and m.label != mid else "") or mid,
         bool(m and m.paid))
     vision = bool(m and m.vision) or mid.lower() in _csv("MODEL_VISION_IDS")
     return {"id": mid, "label": label, "default": True, "paid": False, "available": True,

@@ -40,6 +40,7 @@ from ..untrusted import wrap_untrusted
 from . import prefs as prefs_mod
 from . import funnel, handoff, rules, store
 from brain_core.llm_text import completion_text
+from .. import instance as _inst
 
 log = logging.getLogger("brain-assist.proactive")
 
@@ -69,7 +70,7 @@ def cfg() -> Dict[str, float]:
 
 
 def enabled() -> bool:
-    return os.getenv("PROACTIVE_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
+    return _inst.getenv("PROACTIVE_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _tz() -> ZoneInfo:

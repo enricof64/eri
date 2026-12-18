@@ -24,6 +24,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .lang import default_lang
+from . import instance as _inst
 
 log = logging.getLogger("assist.needs_you")
 
@@ -75,7 +76,7 @@ def t(key: str, lg: str, **kw: Any) -> str:
 # ── flags, read at call time ────────────────────────────────────────────────
 
 def _flag(name: str) -> bool:
-    return os.getenv(name, "0").strip().lower() in ("1", "true", "yes", "on")
+    return _inst.getenv(name, "0").strip().lower() in ("1", "true", "yes", "on")
 
 
 def enabled() -> bool:

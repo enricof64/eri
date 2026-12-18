@@ -23,3 +23,12 @@ async def capabilities() -> Dict[str, Any]:
     import asyncio
     # manifest fetches are blocking urllib calls (cached for a minute, 3 s timeout): keep them off the event loop
     return await asyncio.to_thread(modules.report)
+
+
+@router.get("/mail/host-accounts")
+async def mail_host_accounts() -> Dict[str, Any]:
+    """The mailbox names of the host's own mail config: what eri-brain-api checks the assistant-mailbox setting against
+    (SPEC 0841). Names only, read-only, internal token."""
+    import asyncio
+    from . import himalaya
+    return {"accounts": await asyncio.to_thread(himalaya.host_account_names)}

@@ -54,6 +54,7 @@ from ..lang import default_lang
 from .store import CATEGORIES, HistoryStore, Reach, category_for, new_id, open_store  # noqa: F401 (CATEGORIES: re-exported, routes/importers read service.CATEGORIES)
 from brain_core import llm_guard
 from brain_core.llm_text import completion_text
+from .. import instance as _inst
 
 log = logging.getLogger("brain-assist.history")
 
@@ -76,7 +77,7 @@ _LAST_PURGE = {"t": 0.0}
 
 def _num(name: str, default: float) -> float:
     try:
-        return float(os.environ.get(name, default))
+        return float(_inst.getenv(name, default))
     except ValueError:
         return default
 

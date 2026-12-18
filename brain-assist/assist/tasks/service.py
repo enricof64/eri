@@ -23,6 +23,7 @@ from ..errors import ApiError
 from . import recur, resolve, shared
 from .backend import TaskBackend
 from .model import Task, TaskList, clean_changes, format_when, parse_when
+from .. import instance as _inst
 
 _UID_RE = re.compile(r"^[A-Za-z0-9._@-]{8,200}$")
 DEFAULT_NAMES = ("inbox", "attivita", "attività", "tasks", "task", "promemoria", "reminders",
@@ -91,7 +92,7 @@ async def default_list(ctx: Ctx, lists: Optional[List[TaskList]] = None) -> Task
         return own[0]
     if writable:
         return writable[0]
-    return await ctx.backend.create_list(os.getenv("TASKS_DEFAULT_LIST_NAME", "Inbox"))
+    return await ctx.backend.create_list(_inst.getenv("TASKS_DEFAULT_LIST_NAME", "Inbox"))
 
 
 async def all_tasks(ctx: Ctx, lists: Optional[List[TaskList]] = None) -> Tuple[List[TaskList], List[Task]]:

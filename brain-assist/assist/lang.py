@@ -9,6 +9,7 @@ this default changed must set `ASSIST_LANG=it` in its environment."""
 from __future__ import annotations
 
 import os
+from . import instance as _inst
 
 SUPPORTED = ("it", "en", "fr")
 DEFAULT = "en"
@@ -18,7 +19,7 @@ SERVER_DEFAULT = "server-default"
 
 
 def default_lang() -> str:
-    v = (os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or DEFAULT).strip().lower()[:2]
+    v = (_inst.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or DEFAULT).strip().lower()[:2]
     return v if v in SUPPORTED else DEFAULT
 
 

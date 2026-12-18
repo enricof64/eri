@@ -14,6 +14,7 @@ from .. import http, osm
 from ..lang import default_lang
 from ..config import settings
 from . import HERE_HINT, ServerTool, ToolContext, register, report
+from .. import instance as _inst
 
 WMO = {0: "sereno", 1: "quasi sereno", 2: "parzialmente nuvoloso", 3: "coperto",
        45: "nebbia", 48: "nebbia con brina", 51: "pioviggine debole", 53: "pioviggine",
@@ -47,7 +48,7 @@ async def _geocode(place: str) -> dict:
 def _default_place() -> str:
     """`WEATHER_DEFAULT_LOCATION`, otherwise the home name (WEATHER_HOME_NAME)."""
     return ((os.getenv("WEATHER_DEFAULT_LOCATION") or "").strip()
-            or (os.getenv("WEATHER_HOME_NAME") or "").strip())
+            or (_inst.getenv("WEATHER_HOME_NAME") or "").strip())
 
 
 # SPEC §40: «che tempo fa?» without a place = where the person IS (here.py),

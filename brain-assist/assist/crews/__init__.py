@@ -3,8 +3,9 @@
 
 Off unless `CREWS` is on: every route answers 404 `crews.off`, nothing is created on disk."""
 import os
+from .. import instance as _inst
 
 
 def enabled() -> bool:
     """Read at call time (a test or an operator flips it without a restart)."""
-    return os.getenv("CREWS", "").strip().lower() in ("1", "true", "yes", "on")
+    return _inst.getenv("CREWS", "").strip().lower() in ("1", "true", "yes", "on")
