@@ -161,7 +161,7 @@ the proposed store: nothing was implemented.
 
 The first stage of 837.5: the switches, modes, mail lists, retention windows and cloud policies below (plus a module toggle map with no variable) become fields of the instance spec (`packages/brain_core/instance.py`), edited by administrators in Settings.
 
-**Precedence and defaults.** One rule for all of them: environment variable, then saved value, then default; an environment variable locks the field. With nothing saved every reader answers exactly what it did (frozen-behaviour tests in `brain-assist/tests/test_instance_ui_settings.py` and `packages/brain_core/test_instance.py`). A field's env tuple carries the reader's whole chain (`MAIL_AUTOREPLY_MODE` then `MAIL_JARVIS_MODE`, `ASSIST_LANG` then `CHAT_HISTORY_LANG`, `MODEL_PAID_USERS` then `CODE_OWNERS` then `OPS_OWNERS`): a saved value applies only when none of them is set.
+**Precedence and defaults.** One rule for all of them: environment variable, then saved value, then default; an environment variable locks the field. With nothing saved every reader answers exactly what it did (frozen-behaviour tests in `brain-assist/tests/test_instance_ui_settings.py` and `packages/brain_core/test_instance.py`). A field's env tuple carries the reader's whole chain (`MAIL_AUTOREPLY_MODE` then its historical spelling, `ASSIST_LANG` then `CHAT_HISTORY_LANG`, `MODEL_PAID_USERS` then `CODE_OWNERS` then `OPS_OWNERS`): a saved value applies only when none of them is set.
 
 **Field metadata** (`GET /v1/admin/instance`): `apply` (`live` within 120 s, or `restart`), `page` and `group` (where the dashboard shows it), `guard`, `kind`, `choices`, `lo`, `hi`, `max_len`, `pinned_by`, `locked`. New kinds: `names` (a CSV of ids) and `toggles` (`{module: bool}`).
 

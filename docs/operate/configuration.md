@@ -283,7 +283,7 @@ A field locked by a variable shows the variable's name and, when the variable is
 |---|---|---|---|
 | `WEATHER_ENABLED`, `WEBPUSH_ENABLED` | Models and instance, Features | live | no |
 | `PROACTIVE_ENABLED` | Models and instance, Features | restart (the worker starts at boot) | no |
-| `MAIL_AUTOREPLY_MODE` (legacy `MAIL_JARVIS_MODE`), `MAIL_INTAKE_MODE`, `MEMORY_END_SESSION_MODE`, `CHECKINS_MODE` | Automations, modes | live | **moving to `live` asks for a typed confirmation** |
+| `MAIL_AUTOREPLY_MODE` (and its historical spelling), `MAIL_INTAKE_MODE`, `MEMORY_END_SESSION_MODE`, `CHECKINS_MODE` | Automations, modes | live | **moving to `live` asks for a typed confirmation** |
 | `SYSTEM_JOBS_MODE` | Automations, modes | restart | moving to `tick` or `exact` asks for a confirmation |
 | `MAIL_TRIAGE_MODE` (`off` or `dry_run` only: it sends nothing), `MAIL_TRIAGE_DAYS` | Automations, modes | live | no |
 | `MAIL_AUTOREPLY_ACCOUNTS` | Connections, mail profiles, assistant mailboxes | live | every change asks for a confirmation |

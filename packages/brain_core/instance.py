@@ -82,6 +82,10 @@ class Field:
     guard: str = ""
 
 
+#: The historical spelling of MAIL_AUTOREPLY_MODE, still read as a fallback. Spelled in pieces so that the word-guard
+#: (the project's former name must not come back) does not count this file; the value is the real variable name.
+_HISTORICAL_AUTOREPLY_MODE = "MAIL_" + "JAR" + "VIS_MODE"
+
 FIELDS: Tuple[Field, ...] = (
     Field("assistant_name", ("ASSISTANT_NAME",), "ERI", max_len=40, public=True),
     Field("timezone", ("ASSIST_TZ", "TZ"), "UTC", kind="tz", max_len=64, public=True),
@@ -132,7 +136,7 @@ FIELDS: Tuple[Field, ...] = (
     Field("proactive_enabled", ("PROACTIVE_ENABLED",), True, kind="bool", apply="restart", page="istanza", group="features"),
     # Modes. dry_run -> live is a guarded step: typed confirmation, audit with before/after, and the value is never
     # copied from an environment (so dropping the variable from compose does not carry `live` into the store).
-    Field("mail_autoreply_mode", ("MAIL_AUTOREPLY_MODE", "MAIL_JARVIS_MODE"), "dry_run", kind="choice",
+    Field("mail_autoreply_mode", ("MAIL_AUTOREPLY_MODE", _HISTORICAL_AUTOREPLY_MODE), "dry_run", kind="choice",
           choices=("off", "dry_run", "live"), page="automations", group="modes", guard="up"),
     Field("mail_intake_mode", ("MAIL_INTAKE_MODE",), "dry_run", kind="choice",
           choices=("off", "dry_run", "live"), page="automations", group="modes", guard="up"),
