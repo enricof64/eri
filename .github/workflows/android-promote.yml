@@ -1,0 +1,84 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Android PROMOTE: move an EXISTING release of one app between the two channels, without
+# rebuilding anything (same APK, same signature, same tag).
+#   channel=stable  dev release -> normal release: everyone following the releases gets it.
+#   channel=dev     stable release -> pre-release: pulls a bad stable back to opt-in only.
+# Only flips the GitHub "pre-release" flag (`gh release edit`) and the "Channel:" first line
+# of the notes. Needs no secrets and no Actions: only the GitHub CLI of the runner.
+#
+# Gate: the `release` environment, exactly like the release job of android-release.yml (its
+# reviewer, set in Settings, approves a promotion too: a promotion is a publication). The
+# environment's deployment policy lists `main` for manual runs (docs/dev/go-public-checklist.md),
+# so a dispatch from main is allowed.
+#   gh workflow run android-promote.yml -f app=chat -f version=1.1.25
+#   gh workflow run android-promote.yml -f app=chat -f version=1.1.25 -f channel=dev   # demote
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🚦 Android promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app's release to move.
+        required: true
+        type: choice
+        options: [brain, chat, note, task, phone, messaggi]
+      version:
+        description: "Version of that release, e.g. 1.1.25 (tag <app>-v<version>)."
+        required: true
+        type: string
+      channel:
+        description: "stable = promote (dev -> stable, the default); dev = demote (stable -> dev)."
+        required: false
+        default: stable
+        type: choice
+        options: [stable, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Move the release to the chosen channel
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      # gh release edit.
+      contents: write
+    steps:
+      - name: Promote or demote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must look like 1.1.25 (got '$VERSION')."
+            exit 1
+          fi
+          tag="$APP-v$VERSION"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::No release $tag."
+            exit 1
+          fi
+          now=$(gh release view "$tag" --json isPrerelease --jq '.isPrerelease')
+          if [ "$CHANNEL" = stable ]; then want=false; label="Channel: stable"; else want=true; label="Channel: dev (pre-release)"; fi
+          if [ "$now" = "$want" ]; then
+            echo "$tag is already on the $CHANNEL channel: nothing to do."
+            exit 0
+          fi
+          notes=$(gh release view "$tag" --json body --jq '.body')
+          case "$notes" in Channel:*) notes="${notes#*$'\n'}" ;; esac
+          notes="${notes#$'\n'}"
+          printf '%s\n\n%s\n' "$label" "$notes" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$tag" --prerelease="$want" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "- $tag is now on the **$CHANNEL** channel: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

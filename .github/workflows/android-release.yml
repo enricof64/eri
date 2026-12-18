@@ -52,6 +52,13 @@
 # the version trim regex `\d+\.\d+\.\d+` (docs/dev/android.md, "Obtainium"). Logic and
 # tests: .github/scripts/release-plan.py (tests/test_release_plan.py), android-release-carry.py.
 #
+# Channels: input `channel` (dev | stable, DEFAULT dev). Same app, same applicationId, same
+# signing key, same tag `<app>-vX.Y.Z` and versionName in both: only the GitHub Release flag
+# differs. dev = pre-release (Obtainium and similar trackers skip it unless the user turns on
+# "Include prereleases" for that app); stable = normal release. The first line of the notes
+# says which. Pre-release tags are ordinary git tags, so the plan keeps raising versions across
+# channels. `android-promote.yml` flips an existing release between the two (docs/dev/android.md).
+#
 # Runner: GitHub-hosted ubuntu-24.04 unless the repository variable CI_RUNNER
 # says otherwise (same rule as every other workflow).
 # ─────────────────────────────────────────────────────────────────────────────
@@ -76,6 +83,12 @@ on:
         required: false
         default: ""
         type: string
+      channel:
+        description: "dev = GitHub pre-release (only people who ask for pre-releases get it, e.g. Obtainium 'Include prereleases'); stable = normal release (everyone following the releases). Promote later with android-promote.yml."
+        required: false
+        default: dev
+        type: choice
+        options: [dev, stable]
       draft:
         description: Create the Release as a draft.
         required: false
@@ -347,6 +360,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CODICE: ${{ steps.versione.outputs.codice }}
           DRAFT: ${{ inputs.draft && 'true' || 'false' }}
+          CHANNEL: ${{ inputs.channel || 'dev' }}
         run: |
           set -euo pipefail
           rel_tags=$(jq -r '.build[].tag' "$PLAN_FILE")
@@ -370,6 +384,8 @@ jobs:
             (cd "$dir" && sha256sum ./*.apk ./mapping-*.txt | sed 's# \./# #' > SHA256SUMS)
             notes="$dir/notes.md"
             {
+              if [ "$CHANNEL" = stable ]; then echo "Channel: stable"; else echo "Channel: dev (pre-release)"; fi
+              echo
               echo "**$title $NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
               echo
               echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL, then in the app's settings set *Filter APKs by regular expression* to \`^$app_pub-\`, turn on *Fallback to older releases* and set *Trim version string with RegEx* to \`\\d+\\.\\d+\\.\\d+\`. Every ERI app has its own release; this one carries only $title."
@@ -381,6 +397,8 @@ jobs:
             args=(--title "$title $NOME" --notes-file "$notes" --target "$GITHUB_SHA")
             if git ls-remote --exit-code --tags origin "refs/tags/$rtag" > /dev/null; then args+=(--verify-tag); fi
             if [ "$DRAFT" = true ]; then args+=(--draft); fi
+            # dev = pre-release: trackers skip it unless the user opts in. stable = normal release.
+            if [ "$CHANNEL" != stable ]; then args+=(--prerelease); fi
             # Not the repository's "Latest": the six releases would fight over the badge.
             gh release create "$rtag" "${args[@]}" --latest=false "$dir/$app_pub-$NOME.apk" "$dir/mapping-$app_pub-$NOME.txt" "$dir/SHA256SUMS"
             echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$rtag" >> "$GITHUB_STEP_SUMMARY"

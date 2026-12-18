@@ -14,6 +14,11 @@ Source and the honest status table (what was compiled, tested, and run): [`apps/
 - There is no store listing. Each app has its own [GitHub Release](https://github.com/enricof64/eri/releases)
   (tags `<app>-v1.1.N`, for example `chat-v1.1.24`) with a signed release APK and `SHA256SUMS`. CI also builds a
   versioned **debug** APK per app and keeps it as a build artifact for 3 days (`.github/workflows/_android-app.yml`).
+- Step by step: [Install with Obtainium](../obtainium.md).
+- Two channels, same app and signing key: **stable** (the default for everyone following the releases) and **dev**
+  (a GitHub pre-release, only for people who ask). In Obtainium, turn on *Include prereleases* in an app's entry to
+  get dev builds. The owner promotes a dev release with `gh workflow run android-promote.yml -f app=chat -f version=1.1.25`.
+  Releases published so far are stable.
 - A server can host the APKs for you. Obtainium matches the file names (see the apps README).
 - If you do not have an APK from your server, **build from source**: see [`docs/dev/android.md`](../../dev/android.md).
 

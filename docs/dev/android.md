@@ -284,19 +284,35 @@ released whether or not they changed. The planner is reusable for other platform
 prints the JSON plan (`.github/scripts/release-plan.py --help`). Tests:
 `tests/test_release_plan.py`, `tests/test_android_release_carry.py`, `tests/test_android_affected.py`.
 
-**Obtainium (per app, once).** Checked in Obtainium's source (`github.dart`,
+**Channels (stable and dev).** Same app, same package name, same signing key, same tag and version
+scheme: only the GitHub Release flag differs. A **dev** release is a GitHub *pre-release*; a **stable**
+release is a normal one. The `android-release.yml` input `channel` is `dev` by default, so nothing reaches
+everyone by accident, and the first line of the release notes says `Channel: dev (pre-release)` or
+`Channel: stable`. Obtainium and similar trackers skip pre-releases unless asked, so everyone gets stable
+and only people who opt in get dev. To follow dev, open the app's entry in Obtainium and turn on
+**Include prereleases**. The workflow `android-promote.yml` (gated by the `release` environment like the release job; a dispatch from `main` is allowed by its deployment policy) promotes a tested dev release without rebuilding it, and can pull a bad
+stable back to dev:
+
+```
+gh workflow run android-promote.yml -f app=chat -f version=1.1.25
+gh workflow run android-promote.yml -f app=chat -f version=1.1.25 -f channel=dev
+```
+
+Every release published before channels existed is stable.
+
+**Obtainium (per app, once).** User-facing guide: [docs/guide/obtainium.md](../guide/obtainium.md). Checked in Obtainium's source (`github.dart`,
 `apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
 the update test is «installed versionName differs from that string», and nothing is read
 from the APK. So set, for each of the six entries:
 
 | Setting | Value |
 |---|---|
-| Filter APKs by regular expression | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
+| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
 | Fallback to older releases | on (the newest release is often another app's) |
-| Trim version string with RegEx | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
+| Version regex (older builds: Trim version string with RegEx) | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
 | Reconcile version string with version detected from OS | on (default) |
 
-Each app's Obtainium entry sees only its own releases moving, so an app that was not updated
+Add **Include prereleases** only to follow the dev channel. Each app's Obtainium entry sees only its own releases moving, so an app that was not updated
 shows no update.
 
 **What is pinned.** The repo pins every version: Gradle in

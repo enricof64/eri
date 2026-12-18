@@ -128,7 +128,7 @@ The full table with every provider and the policy: [What ERI can do](docs/guide/
 
 | Client | State |
 |---|---|
-| Android: **ERI Brain**, **Chat**, **Note**, **Task**, **Message**, **Telefono** | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](apps/README.md#install-the-apps) |
+| Android: **ERI Brain**, **Chat**, **Note**, **Task**, **Message**, **Telefono** | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
 | iOS | Internal TestFlight testing; not on the App Store and not yet a daily driver |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
