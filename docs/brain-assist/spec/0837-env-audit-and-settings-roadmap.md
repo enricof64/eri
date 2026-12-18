@@ -179,3 +179,4 @@ The first stage of 837.5: the switches, modes, mail lists, retention windows and
 
 **Not done here (kept as `restart`).** Always-on proactive and system-jobs workers, lazy wiki start-up and a per-request language rule; `ASSIST_LANG`, `PROACTIVE_ENABLED` and `SYSTEM_JOBS_MODE` apply after a restart, and `wiki` toggles the routes live but its background indexer starts at boot. The ingest windows stay environment only.
 
+**Mail reading page (2026-12-18).** `mail_read_page_chars` (`MAIL_READ_PAGE_CHARS`, default 8000, 1000-30000, live) is the size of one `mail_read` page. It lives in Settings, Mail, «Reading messages» (page `mail`, group `reading`). The reader (`tools/mail.py: read_page_chars`) goes through `instance.getenv` and clamps; an unreadable value gives 8000. `mail_read` takes `offset` and ends a cut page with `[continues: call mail_read again with offset=N]`; headers and the attachment list come only with the first page.

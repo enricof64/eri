@@ -289,6 +289,7 @@ A field locked by a variable shows the variable's name and, when the variable is
 | `MAIL_AUTOREPLY_ACCOUNTS` | Connections, mail profiles, assistant mailboxes | live | every change asks for a confirmation |
 | `MAIL_ACCOUNTS_ENABLED` | same block | live | no |
 | `MAIL_CLIENT_WRITES` | same block | live | turning it on asks for a confirmation |
+| `MAIL_READ_PAGE_CHARS` (default 8000, 1000-30000) | Mail, reading messages | live | no |
 | `ASSIST_LANG` (legacy `CHAT_HISTORY_LANG`) | Models and instance, Language | restart (the system prompt is built at start) | no |
 | `STT_LANGUAGE`, `ASSIST_MODEL_LABEL`, `WEATHER_HOME_NAME`, `TASKS_DEFAULT_LIST_NAME` | Models and instance | live | no |
 | `MODEL_BYOK`, `MODEL_PAID_USERS` (then `CODE_OWNERS`, `OPS_OWNERS`), `CLOUD_MODELS` | Models and instance, Cloud and privacy | live | widening `MODEL_BYOK`, any change to the paid users, and removing a name from `CLOUD_MODELS` ask for a confirmation |

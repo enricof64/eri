@@ -157,6 +157,9 @@ FIELDS: Tuple[Field, ...] = (
           group="assistant", guard="any"),
     Field("mail_accounts_enabled", ("MAIL_ACCOUNTS_ENABLED",), "", kind="names", max_len=400, page="mail",
           group="assistant"),
+    # Characters of a message body one mail_read call returns (the model pages through the rest with `offset`).
+    Field("mail_read_page_chars", ("MAIL_READ_PAGE_CHARS",), 8000, kind="int", lo=1000, hi=30000, page="mail",
+          group="reading"),
     Field("mail_client_writes", ("MAIL_CLIENT_WRITES",), False, kind="bool", page="mail", group="assistant",
           guard="enable"),
     # Language and identity
