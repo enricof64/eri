@@ -31,9 +31,13 @@ cp .env.essential .env     # fill the model lines
 ./install.sh             # secrets, start, end-to-end check
 ```
 
-Sizes: `--profile core` (default), `--profile full` (adds web search, a CalDAV calendar and tasks
-server, file conversion), `--with-rerank`, `--with-models`. Details and the manual path:
+Sizes: `--profile essential` (default; `core` is the old name), `--profile memory` (memory layer only, 2 containers),
+`--profile full` (adds web search, a CalDAV calendar and tasks server, file conversion), plus `--with-rerank`,
+`--with-models`. `./install.sh --dry-run` prints what it would do (profile, topology, ports, images) and changes nothing. Details and the manual path:
 [Quickstart](install/quickstart.md), [Manual install](install/manual-install.md).
+
+Add-ons (finance, health, chef…) are registered with `./install.sh --add NAME --addon-url URL`, which reads the
+add-on's manifest at `/.well-known/eri-addon.json` and starts nothing ([Modular install](operate/modular-core.md)).
 
 ## 4. Expose it safely (only if you need to)
 
@@ -48,5 +52,5 @@ and the Markdown mirror are **not** covered by them. Read
 
 ## 6. Keep it up to date
 
-`git pull && bash install/upgrade.sh`, with an immutable `SB_TAG`: [Upgrade guide](operate/upgrade.md).
+`git pull && bash install/upgrade.sh`, with an immutable `SB_TAG` (a `sha-<7>` or version tag): [Upgrade guide](operate/upgrade.md).
 Retention (chat history, trash) and every other option: [Configuration, incl. the generated list of every variable](operate/configuration.md#complete-variable-list-generated).
