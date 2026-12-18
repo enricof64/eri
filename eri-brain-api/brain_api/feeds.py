@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Personal data feeds for the dashboard: location (Dawarich), finance (Wealthfolio), wearables (/v1/location, /v1/finance, /v1/health/wearables)."""
+"""Personal data feeds: location (the generic `where_am_i` feed, Dawarich or the phone), and the LEGACY finance (Wealthfolio) and wearables routes, served only while `legacy_feeds` says so."""
 
 import httpx
 import os
@@ -24,6 +24,7 @@ from .config import (
     _WF_PASSWORD_FILE,
 )
 from . import connector_guard as _cg
+from . import legacy_feeds as _legacy
 from .identity import _memberships, known_users, require_service_user, service_config
 
 router = APIRouter()
@@ -280,6 +281,7 @@ async def finance_overview(user_id: str = "", act = Depends(any_actor)):
     yesterday, and whoever shows the data must be able to say so instead of making people believe it is
     of the instant.
     """
+    _legacy.require("finance")
     user = require_service_user(user_id)      # a reader grant does not open somebody's net worth
     if not _wealthfolio_password_for(user):
         raise HTTPException(404, f"no Wealthfolio connection for '{user}'")
@@ -358,6 +360,7 @@ async def health_wearables(user_id: str = "", limit: int = 30,
     passed through as they are instead of being reduced to one number: the score alone
     says «55», the components say why.
     """
+    _legacy.require("health")
     user = require_service_user(user_id)      # sleep and HRV are not part of a reader grant
     url, token, uid = _wearables_conf(user)
     if not (url and token and uid):

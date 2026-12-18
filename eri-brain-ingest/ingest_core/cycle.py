@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
 """One ingest cycle: runs every source in order, records its status and pings Healthchecks."""
 
+import importlib
 import logging
 from datetime import datetime
 
 import httpx
+from brain_core.connectors import registry as connector_registry
 
 from ingest_core import config as _cfg
 from ingest_core.config import HC_PING_URL
@@ -107,20 +109,47 @@ async def _run_source(name: str, func) -> bool:
         log.warning(f"{name}: status publish failed: {e}")
     return True
 
+# Sources that have no connector card, with their place in the cycle. Everything else is declared by the
+# connectors (`Connector.ingest_sources`, read through the registry): gdrive is a plugin, digest is derived.
+_SOURCES_WITHOUT_CONNECTOR = (("gdrive", 140, "ingest_gdrive"), ("digest", 10**9, "ingest_daily_digest"))
+_BUILTIN_MODULE_PREFIX = "ingest_core.sources."
+
+
+def _resolve(source_id: str, target: str):
+    """The coroutine function of a declared source.
+
+    A built-in one (module under `ingest_core.sources`) is read from THIS module's own names, exactly as
+    the literal list used to: the functions imported above are the ones the tests stub. Any other
+    `module:function` (an add-on's source) is imported on the spot; if that fails the source becomes a job
+    that raises, so the cycle records it as failed instead of dying."""
+    module, _, func = target.partition(":")
+    if module.startswith(_BUILTIN_MODULE_PREFIX) and func in globals():
+        return globals()[func]
+    try:
+        return getattr(importlib.import_module(module), func)
+    except Exception as e:  # noqa: BLE001 - one broken add-on never stops the other sources
+        err = f"source {source_id}: cannot load {target}: {type(e).__name__}: {e}"
+
+        async def _broken():
+            raise RuntimeError(err)
+        return _broken
+
+
+def _jobs() -> list:
+    """`[(source_id, coroutine function), ...]` in cycle order: connectors' declared sources by `order`,
+    plus the two that have no connector."""
+    entries = [(order, sid, target) for sid, target, order, _key in connector_registry.ingest_sources()]
+    entries += [(order, sid, f"{_BUILTIN_MODULE_PREFIX}-:{fn}") for sid, order, fn in _SOURCES_WITHOUT_CONNECTOR]
+    entries.sort(key=lambda e: (e[0], e[1]))
+    return [(sid, _resolve(sid, target)) for _order, sid, target in entries]
+
+
 async def run_all():
     log.info(f"=== Ingest avviato {datetime.now().isoformat()} ===")
     refresh_shared_config()
     sweep_erased(fetch_erased())     # people erased since the last cycle: their Markdown mirror goes (audit P-1)
     await _hc_ping("/start")
-    jobs = [
-        ("paperless", ingest_paperless), ("affine", ingest_affine),
-        ("nextcloud", ingest_nextcloud), ("hinotes", ingest_hinotes),
-        ("siyuan", ingest_siyuan), ("notes", ingest_notes), ("monica", ingest_monica),
-        ("dawarich", ingest_dawarich), ("immich", ingest_immich),
-        ("monica-photo-link", link_photos_to_monica), ("wearables", ingest_wearables),
-        ("calendar", ingest_calendar), ("local_folder", ingest_local_folder), ("gdrive", ingest_gdrive),
-        ("digest", ingest_daily_digest),
-    ]
+    jobs = _jobs()
     _degraded_sources.clear()
     failed = [name for name, func in jobs if not await _run_source(name, func)]
     now = datetime.now()

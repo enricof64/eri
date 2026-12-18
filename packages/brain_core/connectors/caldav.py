@@ -231,6 +231,9 @@ class CalDAV(Connector):
     env = {"days_back": "CALDAV_DAYS_BACK", "days_forward": "CALDAV_DAYS_FORWARD"}
     source = "calendar"
     consumers = ["eri-brain-api", "eri-brain-ingest"]
+    ingest_sources = (
+        ("calendar", "ingest_core.sources.calendar:ingest_calendar", 120),
+    )
 
     # TODO(migration): port `ingest_calendar` here. `list()` = REPORT
     # calendar-query over the window [today-days_back, today+days_forward], with

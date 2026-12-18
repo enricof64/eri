@@ -102,7 +102,7 @@ CALDAV_FAMILY_CALENDARS = _labels.parse_list(os.getenv("CALDAV_FAMILY_CALENDARS"
 # finance layer of ask_brain. The password does not live in code: it comes from env
 # (when the compose exports it) or from a root-only secrets file
 # on the already mounted volume (/data/kuzu → second-brain/kuzu on the host).
-WEALTHFOLIO_URL = os.getenv("WEALTHFOLIO_URL", f"http://wealthfolio_{DEFAULT_USER}:8088")
+WEALTHFOLIO_URL = os.getenv("WEALTHFOLIO_URL", "")
 WEALTHFOLIO_OWNER = (os.getenv("WEALTHFOLIO_OWNER") or DEFAULT_USER).strip().lower()
 _WF_PASSWORD_FILE = os.getenv("WEALTHFOLIO_PASSWORD_FILE", "/data/kuzu/.wealthfolio-password")
 

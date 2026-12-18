@@ -393,6 +393,9 @@ class LocalFolder(Connector):
     # operator (ERI_LOCAL_FOLDERS_ROOT), not to the person.
     env = {}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("local_folder", "ingest_core.sources.local_folder:ingest_local_folder", 130),
+    )
 
     def problems(self, cfg: dict) -> list:
         """Reject what can never work or never be safe, as the person types it."""

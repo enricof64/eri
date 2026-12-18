@@ -27,6 +27,9 @@ class AFFiNE(Connector):
     routing = {"kind": "workspace", "env": "AFFINE_WS_OWNERS",
                "label": "ID workspace"}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("affine", "ingest_core.sources.affine:ingest_affine", 20),
+    )
 
     # TODO(migration): port `ingest_affine` here. GraphQL API: `list()` =
     # workspaces + documents, `fetch()` = markdown export of a single doc.
