@@ -15,11 +15,11 @@ shared core and the first app, an iOS target, several apps on a shared core —
 | **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API |
 | **ERI Message** | Messaging on your own Matrix server |
-| **ERI Telefono** *(prototype)* | A secondary dialer with a call plan, a Brain card for the contact and experimental call recording |
+| **ERI Telefono** | A secondary dialer with a call plan, a Brain card for the contact and experimental call recording (released as `phone-v1.1.N`) |
 
 CI builds each app on every change that touches it and produces a versioned,
-consistently signed **debug APK**. Each version tag `v*` also builds the
-apps in **release** (R8, signed with the project's release key) and attaches
+consistently signed **debug APK**. Each app version tag (`<app>-v*`, for example `chat-v1.1.24`) also builds the
+app in **release** (R8, signed with the project's release key) and attaches
 them to a [GitHub Release](https://github.com/enricof64/eri/releases). Many
 parts have been run on an emulator only — the app README has an honest
 *compiles / tested / executed* table.

@@ -12,7 +12,7 @@ server: [`docs/brain-assist/SPEC.md`](../../docs/brain-assist/SPEC.md).
 | **ERI Chat** | `app-chat` | Chat by projects on the server's history (SPEC §16); the only ERI in Android Auto (SPEC §179) |
 | **ERI Note** | `app-notes` | Offline-first notes on the user's Nextcloud Notes or ERI's own notes store (SPEC §24) |
 | **ERI Task** | `app-tasks` | Offline-first tasks behind brain-assist's `TaskBackend` (SPEC §36) |
-| **ERI Telefono** | `app-phone` | Prototype P1, not published: secondary dialer with T9, recents, contacts, WhatsApp "Call with", experimental recording (SPEC §189) |
+| **ERI Telefono** | `app-phone` | Released as `phone-v1.1.N`: secondary dialer with T9, recents, contacts, WhatsApp "Call with", experimental recording (SPEC §189) |
 | **ERI Message** | `app-messaggi` | Messaging client (SPEC 530+) |
 | **ERI Auto** | `app-auto` | ERI in Android Auto only, a small companion app meant for Google Play: microphone, calls and contacts, no SMS (SPEC §901) |
 | iOS entry points | `app-ios-*` | iOS shells over the same KMP modules (nothing of them is built on Linux) |

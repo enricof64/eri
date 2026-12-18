@@ -7,8 +7,9 @@ links to the page that holds the detail.
 
 - Linux, macOS (Docker Desktop) or a NAS such as Unraid; 8 GB of RAM for Docker is a comfortable
   floor for the core. Platform notes: [Install by platform](install/README.md).
-- The core is eight small containers (PostgreSQL, the two APIs, ingest, dashboard, the two MCP
-  servers, brain-assist). The reranker is optional and large (about 5 GB image, amd64 only).
+- The memory core is two containers on a new install (PostgreSQL and `eri-core`); `essential` adds
+  `brain-assist` and ingest (4 with `--topology core`, 7 with the split topology that existing installs
+  keep). Counts: [Modular install](operate/modular-core.md#counts). The reranker is optional and large (about 5 GB image, amd64 only).
 
 ## 2. Pick a model
 

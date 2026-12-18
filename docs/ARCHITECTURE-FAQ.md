@@ -816,8 +816,7 @@ standard hosted minutes are free on a public repository
 ([`dev/going-public.md`](dev/going-public.md), "What changes with a public repository"). Until then
 `runner-guard-check.py` forbids `pull_request_target` and a literal `self-hosted` label, and makes fork PRs
 fall back to a hosted runner.
-**Status.** As of [`ROADMAP.md`](ROADMAP.md) (2026-11-30) the repository was still private and publishing
-was "the owner's decision"; the runbook is the plan, not a record that it happened.
+**Status.** The repository is public (MPL-2.0); the runbook describes how the switch is made.
 **Not recorded:** the owner's motive for making the repository public; the docs only describe how.
 **See** [`dev/going-public.md`](dev/going-public.md), [`dev/go-public-checklist.md`](dev/go-public-checklist.md).
 
