@@ -209,3 +209,13 @@ def test_cli_prints_json_and_summary(repo, tmp_path_factory, capsys):
     assert json.loads(capsys.readouterr().out)["any"] is False
     assert "Nothing to release" in (f / "s.md").read_text()
     assert rp.main(["--platform", "android", "--apps-json", str(cat), "--root", str(repo), "--apps", "zzz"]) == 1
+
+
+def test_channel_does_not_change_the_version_scheme(repo):
+    """A dev (pre-release) and a stable release are both just a git tag `<app>-vX.Y.Z`: the plan
+    reads tags only, so versions keep rising across channels (the same call serves both)."""
+    sh(repo, "tag", "chat-v1.1.24")  # imagine it was published as a dev pre-release
+    sh(repo, "tag", "brain-v1.1.25")  # and this one as stable
+    write(repo, f"{A}/core/model/src/Main.kt", "3")
+    commit(repo)
+    assert released(run(repo)) == {"brain": "1.1.26", "chat": "1.1.25", "phone": "1.1.25"}

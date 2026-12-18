@@ -37,7 +37,9 @@ libraries: [docs/build-and-ci.md](docs/build-and-ci.md).
 
 - Signed APKs are published in the **GitHub releases** of `enricof64/eri` (tags `v1.0.N`).
 - Point **Obtainium** at the repository to install and update all the apps in place
-  (they share one signing key). Debug APKs from CI come from the workflow artifacts.
+  (they share one signing key). You get **stable** releases by default; to try **dev** builds
+  (GitHub pre-releases, same app and key) turn on *Include prereleases* in that app's Obtainium entry.
+  Debug APKs from CI come from the workflow artifacts.
 - Assist role on the phone: Settings, Apps, Default apps, **Digital assistant**, ERI Brain.
 - Android Auto needs a Play-origin install: see [docs/android-auto.md](docs/android-auto.md).
 
