@@ -146,6 +146,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     uses: ./.github/workflows/ios-testflight-build.yml
+    secrets: inherit   # the build job reads its signing material from the `testflight-build` environment
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
@@ -188,6 +189,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.decide-1.outputs.matrix) }}
     uses: ./.github/workflows/ios-testflight-build.yml
+    secrets: inherit   # the build job reads its signing material from the `testflight-build` environment
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
@@ -230,6 +232,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.decide-2.outputs.matrix) }}
     uses: ./.github/workflows/ios-testflight-build.yml
+    secrets: inherit   # the build job reads its signing material from the `testflight-build` environment
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
@@ -272,6 +275,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.decide-3.outputs.matrix) }}
     uses: ./.github/workflows/ios-testflight-build.yml
+    secrets: inherit   # the build job reads its signing material from the `testflight-build` environment
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
@@ -314,6 +318,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.decide-4.outputs.matrix) }}
     uses: ./.github/workflows/ios-testflight-build.yml
+    secrets: inherit   # the build job reads its signing material from the `testflight-build` environment
     with:
       app: ${{ matrix.app }}
       version: ${{ matrix.version }}
