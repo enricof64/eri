@@ -1,6 +1,6 @@
 # ADR 0005: ERI Code gets full access — network, GitHub and MCP — gated by phone approval
 
-- Status: **proposed** (2026-10-17; review fixes 2026-10-18, §9)
+- Status: **accepted, implemented** (proposed 2026-10-17; review fixes 2026-10-18, §9): full-access sessions with the phone-approval wait in `code-runner/code_runner/api.py`
 - Contract: SPEC §83 (the full-access regime), amends §25.3, §25.6, §25.9
 
 ## Context

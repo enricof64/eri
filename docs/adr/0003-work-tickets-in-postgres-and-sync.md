@@ -1,6 +1,6 @@
 # ADR 0003 — Work tickets in Postgres, tracker sync in brain-assist, agents behind a policy
 
-- Status: **proposed** (2026-10-15)
+- Status: **accepted, implemented** (proposed 2026-10-15): the `0007_tickets` migration, `brain-assist/assist/tickets/` with the tracker sync engine and the GitHub provider (SPEC §68-§70)
 - Design: [`docs/design/work-phase2.md`](../design/work-phase2.md)
 - Amends: [ADR 0002](0002-spaces-and-native-ticketing.md) decision 3 (where native tickets live)
   and the phase of GitHub Issues sync. Everything else of ADR 0002 stands.

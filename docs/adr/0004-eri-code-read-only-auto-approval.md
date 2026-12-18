@@ -1,6 +1,6 @@
 # ADR 0004: ERI Code approves provably read-only commands by itself, and gets permission modes
 
-- Status: **proposed** (2026-10-15)
+- Status: **accepted, implemented** (proposed 2026-10-15): read-only command classifiers in `code-runner/code_runner/asklist.py` and the permission modes `ask|auto|plan|bypass` of the sessions API
 - Contract: SPEC §25.17 (permission modes), §27.8 (read-only commands, protected reads)
 
 ## Context

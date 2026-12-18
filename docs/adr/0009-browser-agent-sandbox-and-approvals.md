@@ -1,6 +1,6 @@
 # ADR 0009: ERI's browser — a separate sandboxed service, approvals only for consequential steps
 
-- Status: **proposed** (2026-11-05), implemented by SPEC §157
+- Status: **accepted, implemented** (proposed 2026-11-05) by SPEC §157: the `browser-agent` service
 
 ## Context
 
