@@ -214,7 +214,6 @@ jobs:
             echo "ERI_APPLE_TEAM=$APPLE_TEAM_ID"
             echo "ERI_DIST_P12=$S/dist.p12"
             echo "ERI_DIST_P12_PASS_FILE=$S/dist.pass"
-            echo "ERI_DIST_TEMP=1"
             echo "ERI_PROFILES_DIR=$S/profiles"
             echo "ERI_ASC_KEY_FILE=$S/AuthKey_$IOS_ASC_KEY_ID.p8"
             echo "ERI_ASC_KEY_ID=$IOS_ASC_KEY_ID"
