@@ -26,7 +26,7 @@ uses only that person's files, calendar and tasks.
 
 ## Setup in the dashboard
 
-1. Open the dashboard and go to **Settings → I miei collegamenti**.
+1. Open the dashboard and go to **Settings → My links**.
 2. Card **Nextcloud**: fill **URL server** (for example `https://nextcloud.example.com`),
    **Utente**, **Password app**. **Cartella radice** defaults to `/`. Press **Salva**.
 3. Card **Calendario (CalDAV)**: on Nextcloud leave **URL CalDAV** empty, so it reuses the

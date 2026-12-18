@@ -1,14 +1,16 @@
 # What ERI can do, and what it needs
 
-Moved out of the README: the feature table (what each feature needs and which provider supplies it), what is stable and what is experimental, and the four memory layers.
+Moved out of the README. ERI Chat is the assistant, ERI Brain the memory layer under it ([ERI Chat](eri-chat.md)). The feature table (what each feature needs and which provider supplies it), what is stable and what is experimental, and the four memory layers.
 
 ## What you get
 
-The **core** needs only Docker and an OpenAI-compatible model endpoint, and
+The install comes in sizes (`./install.sh --profile memory|essential|full`: memory alone in 2 containers, essential
+with the assistant, full with web search, calendar and file conversion; see
+[Modular install](../operate/modular-core.md)). The **core** needs only Docker and an OpenAI-compatible model endpoint, and
 gives chat, memories, documents, the MCP server and weather; it has **no**
 web search, calendar or tasks until you add them (`./install.sh --profile full`
 adds those three plus file conversion: nothing of yours behind them). The rest needs a **provider** (a service you run, linked by each person under
-*Settings → Connected modules*) or an optional **module** (a compose profile or
+*Settings → My links*) or an optional **module** (a compose profile or
 a side service).
 
 | Feature | Needs | Provider |
@@ -55,9 +57,14 @@ it. To add one, start from [CONTRIBUTING.md](../../CONTRIBUTING.md) and
 ### Stable and experimental
 
 **Stable** — the core: memories, documents and search (RAG), journal, tasks,
-chat and the assistant, the dashboard and the Android apps. Upgrades keep
+chat and the assistant, the dashboard and the Android apps (ERI Chat and ERI Brain are the most proven on a real phone; the
+light companions and personal extras less so: [testing status](../../apps/brain-android/docs/testing-status.md)). Upgrades keep
 their APIs and stored data working; a change that breaks them is documented in
 the [upgrade guide](../operate/upgrade.md).
+
+**Opt-in** — proactive agents (autonomy `off|read|inbox|propose`, shadow mode first, a storm guard of 12 triggers
+per hour and 60 per day per person) are off until the operator turns them on; see
+[ERI Chat](eri-chat.md#proactive-agents-and-crews).
 
 **Experimental** — the **Finance**, **Health** and **Chef** agents
 (`finance-agent`, `health-agent`, `chef-agent`), **ERI Code**, **Crews** and the

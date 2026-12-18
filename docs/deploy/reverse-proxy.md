@@ -24,16 +24,16 @@ through**.
 So the dashboard image listens on two ports and decides identity from
 `$server_port`, which nginx derives from the accepting listener and not from
 anything the client sent
-([`eri-brain-dashboard/nginx.conf:94-117`](../../eri-brain-dashboard/nginx.conf)):
+([`eri-brain-dashboard/nginx.conf`](../../eri-brain-dashboard/nginx.conf)):
 
 | Port | Published on the host? | Identity headers | Admin token injected |
 |---|---|---|---|
-| `8769` | yes — LAN, unauthenticated | **never**, whatever arrives (`nginx.conf:106-117`) | yes (`nginx.conf:125-128`) |
-| `8770` | **no** — reachable only from the container network | believed (`nginx.conf:108`) | no (`nginx.conf:127`) |
+| `8769` | yes — LAN, unauthenticated | **never**, whatever arrives (the `map` blocks above `server`, `$brain_identity_*`) | yes (`$brain_admin_token`) |
+| `8770` | **no** — reachable only from the container network | believed (`$brain_identity_email`) | no (`$brain_admin_token` is empty there) |
 
 Both are declared by the same `server` block
-([`nginx.conf:130-132`](../../eri-brain-dashboard/nginx.conf)) and both are exposed
-by the image ([`eri-brain-dashboard/Dockerfile:36`](../../eri-brain-dashboard/Dockerfile)).
+([`nginx.conf` (`listen 8769;` and `listen 8770;`)](../../eri-brain-dashboard/nginx.conf)) and both are exposed
+by the image ([`eri-brain-dashboard/Dockerfile`](../../eri-brain-dashboard/Dockerfile)).
 `EXPOSE` publishes nothing by itself; what matters is that your compose file
 maps `8769` and **not** `8770`.
 
@@ -46,7 +46,7 @@ Consequences you have to accept before exposing anything:
   old break-glass behaviour comes back with `BRAIN_LAN_NARROW=0` on both
   services. What follows describes that legacy mode.
 - **(Legacy mode)** The LAN port is an administrator. `8769` injects `X-Admin-Token`
-  (`nginx.conf:202`), and `_from_admin_token()` returns
+  (`proxy_set_header X-Admin-Token $brain_admin_token`), and `_from_admin_token()` returns
   `is_admin=True` for the primary user
   ([`packages/brain_core/auth/actor.py`](../../packages/brain_core/auth/actor.py) ·
   `ActorResolver._from_admin_token()`).
@@ -57,7 +57,7 @@ Consequences you have to accept before exposing anything:
   forge an identity. That is the residual trust boundary of the whole scheme,
   and it is the same level of trust the containers already have by holding
   `BRAIN_ADMIN_TOKEN` and `BRAIN_REST_TOKEN` in their environment
-  ([`docs/identity/oauth2-proxy.md:76-80`](../identity/oauth2-proxy.md)).
+  ([`docs/identity/oauth2-proxy.md`](../identity/oauth2-proxy.md)).
 - **Identity beats the admin token.** `resolve_headers()` tries identity first
   and only then the admin token
   ([`actor.py`](../../packages/brain_core/auth/actor.py) ·
@@ -67,16 +67,16 @@ Consequences you have to accept before exposing anything:
 ### The header list
 
 The bundled nginx overwrites the believable three and *erases* the rest of the
-family on every proxied location (`nginx.conf:204-220`). The authoritative list
+family on every proxied location (the `proxy_set_header X-Forwarded-… ""` lines of each proxied `location`). The authoritative list
 of names that count as an identity assertion lives in
-[`packages/brain_core/auth/headers.py:33-45`](../../packages/brain_core/auth/headers.py):
+[`packages/brain_core/auth/headers.py`](../../packages/brain_core/auth/headers.py):
 every `X-Forwarded-*`, plus `X-Auth-Request-Email`, `X-Auth-Request-User`,
 `X-Auth-Request-Preferred-Username`, `X-Auth-Request-Groups`,
 `X-Auth-Request-Access-Token` and `X-Real-Ip`.
 
 Two nginx behaviours make the "erase" part non-obvious, both verified against
 the nginx documentation rather than from memory
-([`nginx.conf:36-55`](../../eri-brain-dashboard/nginx.conf)):
+([the header comment of `nginx.conf`](../../eri-brain-dashboard/nginx.conf)):
 
 1. **Deleting the `proxy_set_header` line does not close the hole.** nginx
    forwards every client header to the upstream except `Host` and `Connection`.
@@ -87,7 +87,7 @@ the nginx documentation rather than from memory
 3. **`proxy_set_header` does not accumulate across levels.** One
    `proxy_set_header` inside a `location` discards the entire `server`/`http`
    list. This is why the bundled config repeats the whole block in every
-   `location` that proxies (`nginx.conf:49-55`) — verbose on purpose.
+   `location` that proxies (see the header comment of `nginx.conf`) — verbose on purpose.
 
 ---
 
@@ -103,17 +103,17 @@ Whatever proxy you run, it must do these and only these:
 3. **Never route to `8769` from outside the trusted network**, and never
    publish `8770` at all.
 4. **Do not buffer `/api/v1/ask/answer`** — it is a Server-Sent Events stream
-   (`nginx.conf:153-166`). A buffering proxy still "works": the whole answer
+   (`location /api/v1/ask/answer` in `nginx.conf`). A buffering proxy still "works": the whole answer
    arrives at once, ten seconds late, with no error anywhere. That defect is
    why an earlier proxy in this project was retired
-   ([`nginx.conf:155-158`](../../eri-brain-dashboard/nginx.conf)).
+   ([`nginx.conf`](../../eri-brain-dashboard/nginx.conf)).
 
 Rule 2 is not paranoia about a theoretical bug. With oauth2-proxy 7.5.0–7.15.1,
 `--reverse-proxy=true` and any skip-auth rule, a single inbound
 `X-Forwarded-Uri: /sw.js` skipped authentication entirely, and the nginx behind
 it still injected the admin token — administrator access to the whole brain,
 from the internet, with no credentials
-([`docs/identity/oauth2-proxy.md:82-106`](../identity/oauth2-proxy.md), advisory
+([`docs/identity/oauth2-proxy.md`](../identity/oauth2-proxy.md), advisory
 GHSA-7x63-xv5r-3p2x). Stripping at the edge is the fix that took thirty seconds;
 the version upgrade is the fix that takes a maintenance window. Do both.
 
@@ -130,7 +130,7 @@ the version upgrade is the fix that takes a maintenance window. Do both.
   location that reaches `eri-brain-api` or `eri-rag-api`, authenticated listener only). The secret never
   reaches a browser. Still bind `:8050` to `127.0.0.1` or drop the mapping: defence in depth.
 - `/api/v1/internal/*` returns credentials in cleartext and is already refused
-  with a 404 by the bundled config (`nginx.conf:148-152`). If you write your own
+  with a 404 by the bundled config (`location /api/v1/internal/ { return 404; }`). If you write your own
   front config, keep that refusal.
 
 ---
@@ -171,7 +171,7 @@ brain.example.org {
 
 The first eight `header_up -` lines are the ones applied in production on
 2026-07-28 and reproduced in
-[`docs/identity/oauth2-proxy.md:116-130`](../identity/oauth2-proxy.md); the
+[`docs/identity/oauth2-proxy.md`](../identity/oauth2-proxy.md); the
 remaining three cover the rest of `EXTRA_IDENTITY_HEADERS`.
 
 Reload without restarting:
@@ -237,7 +237,7 @@ server {
 
 If you split this into several `location` blocks, **repeat the whole
 `proxy_set_header` list in each one**. Inheritance stops at the first
-`proxy_set_header` in the block (`nginx.conf:49-55`); a location that sets one
+`proxy_set_header` in the block (see the header comment of `nginx.conf`); a location that sets one
 header and forgets the rest silently reopens the bypass on that route.
 
 ---
@@ -249,7 +249,7 @@ Traefik's entrypoint `forwardedHeaders` setting governs the standard
 project cares about — `X-Forwarded-Email`, `-User`, `-Groups`, `-Uri`,
 `X-Auth-Request-*` — are **not** in that set and pass through like any other
 client header, exactly as they do in Caddy
-([`oauth2-proxy.md:131-132`](../identity/oauth2-proxy.md)). You need an explicit
+([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). You need an explicit
 middleware.
 
 In Traefik, a `customRequestHeaders` entry with an empty value removes the
@@ -375,7 +375,7 @@ effect and you have an authentication bypass — turn
 > ([`actor.py`](../../packages/brain_core/auth/actor.py) · the
 > `trust_identity_header` guard at the top of `_from_identity()`), so a
 > "correct" result proves nothing about your proxy —
-> [`verify.sh:141-145`](../identity/verify.sh) says so in as many words.
+> [`verify.sh`](../identity/verify.sh) says so in as many words.
 
 ### 6.2 The skip-auth smuggling check
 
@@ -395,12 +395,12 @@ If you want to see exactly what reaches the upstream, point oauth2-proxy's
 `--upstream` at a container that echoes headers back
 (`mendhak/http-https-echo`) and load the site. It is conclusive and it takes the
 dashboard offline for the duration
-([`oauth2-proxy.md:162-166`](../identity/oauth2-proxy.md)). Do it out of hours,
+([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). Do it out of hours,
 and use it to settle the Traefik question in §5.
 
 A non-invasive alternative is to add a temporary `log_format` to the dashboard's
 nginx that prints the inbound header next to the mapped variable, showing the
-overwrite happening ([`oauth2-proxy.md:152-160`](../identity/oauth2-proxy.md)).
+overwrite happening ([`oauth2-proxy.md`](../identity/oauth2-proxy.md)).
 
 ---
 
@@ -411,24 +411,24 @@ author's host. Specifically:
 
 - **The Caddy block** is a generalisation of a configuration that was applied
   and verified in a real deployment
-  ([`oauth2-proxy.md:116-130`](../identity/oauth2-proxy.md)). The three extra
+  ([`oauth2-proxy.md`](../identity/oauth2-proxy.md)). The three extra
   `header_up` lines beyond that original set have not been run anywhere.
 - **The edge nginx block and both Traefik forms have never been run.** They are
   derived from the rules in §1, not from a working deployment. The nginx
   semantics they depend on (empty value removes, no inheritance, underscores
   dropped) *are* verified — against the nginx documentation, in
-  [`nginx.conf:36-62`](../../eri-brain-dashboard/nginx.conf).
+  [the header comment of `nginx.conf`](../../eri-brain-dashboard/nginx.conf).
 - **Traefik's empty-value removal** comes from Traefik's own documentation. No
   measurement backs it here. Treat §6.3 as mandatory if you deploy the Traefik
   variant.
 - **Service names, network names and port mappings are not stated here.** At the
-  time of writing, [`README.md:242-249`](../../README.md) recorded that no
+  time of writing, [`README.md`](../../README.md) recorded that no
   publishable `docker-compose.yml` was in the repository; if one has since
   landed it is authoritative over the placeholders used above. Port
   numbers (`8769`, `8770`, `8050`, `8771`, `4180`) come from the image and the
-  code ([`Dockerfile:36`](../../eri-brain-dashboard/Dockerfile),
-  [`eri-brain-api/Dockerfile:24`](../../eri-brain-api/Dockerfile),
-  [`eri-brain-ingest/ingest_core/config.py:11-13`](../../eri-brain-ingest/ingest_core/config.py)); the mappings
+  code ([`Dockerfile`](../../eri-brain-dashboard/Dockerfile),
+  [`eri-brain-api/Dockerfile`](../../eri-brain-api/Dockerfile),
+  [`eri-brain-ingest/ingest_core/config.py`](../../eri-brain-ingest/ingest_core/config.py)); the mappings
   are yours to choose.
 - **TLS, certificate issuance and DNS are out of scope.** Nothing in this
   project depends on how you obtain a certificate.

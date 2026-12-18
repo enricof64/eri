@@ -13,7 +13,7 @@ npm install -g ./enricof64-eri-0.5.0.tgz                               # or from
 eri login https://<your-server>                # «Accedi con Pocket ID»: open the URL, enter the code
 eri                                            # interactive; eri -p "…" prints one answer
 eri update                                     # the latest release of your ERI server
-eri doctor                                     # server, token, models, advisor, spend, sync
+eri doctor                                     # server, token, models, advisor, spend, session mirror
 eri about                                      # what eri is built on, and the licences
 eri logout                                     # revokes the token on the server, then forgets it
 ```
@@ -27,6 +27,18 @@ a first `eri login` (SPEC §140).
 `eri --help` lists eri's own commands, then the options of the agent engine.
 Contract: SPEC §93, §94.6, §480 (advisor and spend) and §481 (this file's
 naming) of the ERI repository; design: ADR 0006.
+
+Other commands (`eri <command> --help` prints each one's usage):
+
+| Command | What it does |
+|---|---|
+| `eri model [status\|use\|add-endpoint\|rm-endpoint\|doctor]` | where the model comes from: the ERI server, a local model, or your own API key; works with the server off |
+| `eri key set\|rm\|status PROVIDER` | your own API keys (OpenRouter, Anthropic, Google, Mistral, OpenAI) in the system keychain, never as an argument |
+| `eri budget [show\|set]` | spending caps for your own API models (default $2 per conversation, $20 per month), the same file the desktop apps use |
+| `eri sync status\|pause\|resume\|enable\|disable\|purge` | the read-only mirror of this terminal's sessions to ERI Code (`--here` for this folder) |
+| `eri remote enable\|disable\|status\|log` | see and drive a session from ERI Chat and the web (off by default, typed confirmation) |
+| `eri brain`, `eri ask`, `eri task`, `eri note`, `eri agenda` | the Brain from a shell (below) |
+| `eri profile`, `eri docs`, `eri acp`, `eri completion`, `eri about` | described in the sections below |
 
 **Where things live.** `~/.eri/agent` (sessions, settings, `eri.json`, the
 token in a 0600 file, `advisor.json`); a project's own settings in `.eri/`.
@@ -140,8 +152,10 @@ still looks like a secret:
 
 At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, no end-of-session summary.
 
-**Phone control** (driving a running session from the app) does not exist yet; the design is in
-`docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
+**Remote control** (SPEC §580, §771): mirrored sessions can be watched from the apps (SPEC §495), and a session can be seen and driven from ERI Chat and
+the web once `eri remote enable` has been typed on that machine (off by default, refused with `-p`, in a pipe or with `ERI_TOKEN`). The server must allow it
+(`CODE_CLI_REMOTE=1` and `CODE_CLI_SYNC=1`); a remote turn follows the session's permission mode and approval requests expire after 45 s.
+Design notes: `docs/design/2026-11-25-eri-cli-remote-control.md`.
 
 ## Checklist and questions (SPEC §662)
 
@@ -158,10 +172,10 @@ Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`
 A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
 `.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
 
-## Approving from the phone (SPEC §677, not available yet)
+## Signed approvals from the phone (SPEC §677, experimental)
 
-The CLI side of approving a remote command with a signed approval from the phone exists (`eri remote pair|unpair`), behind `ERI_REMOTE_APPROVALS=1`
-and a pinned key. The server route and the app card are not written yet: with them missing a remote turn stays read-only, as before.
+The CLI side of approving a remote command with a key-signed approval from the phone exists (`eri remote pair|unpair`), behind `ERI_REMOTE_APPROVALS=1`
+and a pinned key. Not described here as working end to end: without a pinned key a remote turn asks for approval the normal way (SPEC §771).
 
 ## Windows
 
@@ -280,7 +294,7 @@ the ERI repository lists everything else.
 - **In your editor** (SPEC §675): `eri acp`, for editors that speak the Agent Client Protocol (Zed, JetBrains, Neovim, VS Code via an ACP client).
 - **Windows** (SPEC §672): fixes for paths, process handling and sign-in; still not run on a real Windows machine.
 - **Remote control, phase 2, CLI side** (SPEC §677): approving a remote command with a key-signed approval from the phone. Off: it needs
-  `ERI_REMOTE_APPROVALS=1` and a pinned key (`eri remote pair`), and the server and app halves do not exist yet.
+  `ERI_REMOTE_APPROVALS=1` and a pinned key (`eri remote pair`).
 
 ## 0.4.0
 

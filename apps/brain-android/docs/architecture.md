@@ -55,7 +55,7 @@ Rules:
   engine and the Keychain.
 - **Packages are `io.github.enricof64.eri.shared.*`** (a name born before the
   split into modules): moving between modules did not change code. Since
-  #384 applicationId and package are `io.github.enricof64.eri[.chat|.notes|.tasks]`: from here on they must not be changed again.
+  #384 applicationId and package are `io.github.enricof64.eri[.chat|.notes|.tasks|.phone|.messaggi|.auto]`: from here on they must not be changed again.
 - **No personal values in the code of the new apps**: default server,
   app and assistant name come from Gradle properties / environment variables
   (`brain.defaultServerUrl`, `brain.chat.appName`,
@@ -68,8 +68,8 @@ Rules:
 
 ### Profile sharing between the apps
 
-ERI Chat, ERI Note and ERI Task can use ERI Brain's active profile without
-pasting the token again: tap "Use ERI Brain's profile" → explicit intent
+ERI Chat, ERI Note, ERI Task, ERI Telefono and ERI Message can use ERI Brain's active profile without
+pasting the token again (every app can also pair on its own, with a QR code or a token): tap "Use ERI Brain's profile" → explicit intent
 to ERI Brain's package → `ShareProfileActivity`, exported
 **only** behind a `signature` permission (only apps signed with our
 key have it) → re-checks the caller's signature → **asks the user**

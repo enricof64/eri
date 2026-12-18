@@ -9,7 +9,7 @@ is credited by `eri about` (`eri --help` itself speaks only of `eri`, by design:
 
 - Node.js 22.19 or newer (`engines` in `eri-pi/cli/package.json`). It also runs on Termux.
 - A model, from any of three sources (see «Where the model comes from»): an ERI server and a way to sign in (a
-  provider button, see [OIDC](oidc.md), a pairing code, or a token from the dashboard «Collega l'app»), or a model
+  provider button, see [OIDC](oidc.md), a pairing code, or a token from the dashboard "Link the app"), or a model
   on your own computer, or your own API key. The server is optional.
 
 ## Install
@@ -25,12 +25,12 @@ The package is not published on the public npm registry yet: install the tarball
 ## Setup and basic use
 
 1. Sign in: `eri login https://<your-server>`. If the server has a provider, `eri` offers «Accedi con <provider>»
-   first. `--provider <id>` picks one; `--no-provider` goes straight to pasting the «Collega l'app» QR text or code.
+   first. `--provider <id>` picks one; `--no-provider` goes straight to pasting the "Link the app" QR text or code.
 2. Start it: `eri` (interactive), or `eri -p "…"` to print one answer.
 3. Keep it current: `eri update` installs the latest release of your ERI server.
 4. Sign out: `eri logout` revokes the token on the server, then forgets it locally.
 
-To get a pairing code, open the dashboard's «Collega l'app» page.
+To get a pairing code, open the dashboard's "Link the app" page.
 
 Signing in from inside a session with `/login` instead of `eri login` on the command line offers ERI's own
 sign-in (Pocket ID or the server's provider, else pasting a token), not Pi's AI-model providers — and works

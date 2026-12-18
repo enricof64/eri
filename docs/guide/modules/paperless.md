@@ -21,7 +21,7 @@ Only an administrator can change it.
 
 ## Setup in the dashboard
 
-1. Go to **Settings → I miei collegamenti** and open the card **Paperless-ngx**. If you are not an
+1. Go to **Settings → My links** and open the card **Paperless-ngx**. If you are not an
    administrator, you cannot save it.
 2. **Instance URL**: the address of the instance.
 3. **API token**: paste the token. It is shown masked afterwards.

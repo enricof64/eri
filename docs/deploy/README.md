@@ -21,17 +21,27 @@ before you have data worth restoring.
 
 ## What is in the compose files, and what is optional
 
-`docker-compose.yml` is the core: PostgreSQL, eri-brain-api, eri-rag-api, eri-mcp (the Brain
-and the Coding MCP servers, one container), brain-assist, eri-brain-dashboard,
-eri-brain-ingest. Everything else is off until you ask for it. Overlay files change the set:
-`docker-compose.memory.yml` (no assistant: [`../install/memory-profile.md`](../install/memory-profile.md)),
-`docker-compose.mcp-split.yml` (the two MCP servers in two containers, for split exposure:
-[`../operate/modular-core.md`](../operate/modular-core.md)).
+`docker-compose.yml` is the per-service stack (the **split** topology): PostgreSQL, eri-brain-api,
+eri-rag-api, eri-mcp (the Brain and the Coding MCP servers, one container), brain-assist,
+eri-brain-dashboard, eri-brain-ingest. `./install.sh` writes `COMPOSE_FILE` and `ERI_TOPOLOGY` to `.env`, so
+plain `docker compose` commands see the same set. Everything else is off until you ask for it. Overlay files
+change the set:
+
+- `docker-compose.core.yml` (topology `core`): the API, search, dashboard and MCP in ONE container, `eri-core`;
+  the old service names keep resolving on the network ([`../operate/modular-core.md`](../operate/modular-core.md)).
+  `docker-compose.core-mcp.yml` adds the MCP in a container of its own (`eri-core-mcp`) for an endpoint you publish.
+- `docker-compose.memory.yml` (no assistant: [`../install/memory-profile.md`](../install/memory-profile.md)).
+- `docker-compose.mcp-split.yml` (split topology only): the two MCP servers in two containers
+  (`eri-mcp` for the Brain, `eri-mcp-coding` for the Coding MCP), for split exposure.
+- `docker-compose.models.yml` (+ `docker-compose.models-gpu.yml`): the bundled models, added by `install.sh --with-models`
+  ([`../install/models.md`](../install/models.md)).
 
 | How you turn it on | Services | What for |
 |---|---|---|
 | `--profile auth` | `brain-auth` (and the OAuth fronts of `eri-mcp`, which start by themselves when `OIDC_*` and the public URLs are set) | OIDC login, MCP over OAuth ([`oidc.md`](oidc.md)) |
 | `--profile rerank` | `reranker` | cross-encoder rerank of search results |
+| `--profile search` | `searxng` | web search ([`../install/web-search.md`](../install/web-search.md)) |
+| `--profile calendar` | `radicale`, `caldav` (CalDAV) | calendar and tasks without Nextcloud |
 | `--profile code` | `codegraph` | code graph for the coding MCP |
 | `--profile whatsapp` | `wa-bridge` | WhatsApp channel ([`../brain-assist/whatsapp-pairing.md`](../brain-assist/whatsapp-pairing.md)) |
 | `--profile convert` | `gotenberg` | office/HTML → PDF conversion |
@@ -105,11 +115,11 @@ not fixed here:
    fallback in the project. Kept here because the guide was written against the
    old behaviour, and because it is the clearest example of what this list is
    for: documenting a system honestly is a way of finding its defects.
-2. **Pocket ID's non-standard token endpoint is hard-coded** —
-   `AUTH_MODE=oidc` on the MCP servers builds `{issuer}/api/oidc/token`, so no
-   other provider works in that mode without a code change
-   ([`shared/brain_oauth.py:49-50`](../../shared/brain_oauth.py)). The dashboard
-   login is unaffected.
+2. ~~**Pocket ID's non-standard token endpoint is hard-coded**~~ — **fixed
+   2026-10-20**: `AUTH_MODE=oidc` on the MCP servers now reads the provider's discovery
+   document (or `OIDC_AUTHORIZATION_ENDPOINT` / `OIDC_TOKEN_ENDPOINT` / `OIDC_JWKS_URI`)
+   and keeps Pocket ID's paths only as the fallback
+   ([`shared/brain_oauth.py`](../../shared/brain_oauth.py), [`oidc.md`](oidc.md)).
 3. **No automated backup of most persistent state** — the Markdown mirror,
    Kuzu, Monica's attachment store and vdirsyncer's sync state
    have no script at all. Two of those cannot be reconstructed from anything
@@ -123,8 +133,10 @@ not fixed here:
 6. **Backups are unencrypted, single-copy, on the same host as the data**, and
    contain every connector credential in cleartext
    ([`backup-restore.md`](backup-restore.md) §6).
-7. **Both backup scripts hard-code container names, database names and paths**
-   from one host and depend on Unraid-specific helpers; neither reads `.env`
+7. **The backup scripts still fix some names.** The postgres container is
+   configurable (`PG_CONTAINER`, plus `BACKUP_DIR` and `CRON_MONITOR`, read from
+   the environment or `SB_HOST_ENV`), but the database and role names (`mem0`),
+   the Monica container, and the default Unraid notification command are fixed
    ([`backup-restore.md`](backup-restore.md) §4.1).
 8. **If the API port is published on the LAN**, it
    lets anyone holding a valid MCP token forge an identity header and bypass

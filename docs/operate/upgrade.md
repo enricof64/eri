@@ -121,7 +121,7 @@ Three mechanisms apply schema changes, all in the code:
 - **eri-brain-api, on every start.** The `ensure_*` calls in `eri-brain-api/brain_api/mounts.py`
   apply the schema of spaces (0006),
   tickets (0007), project docs (0008), token binding (0009), ticket sync (0010)
-  and trash (0011) when its schema is missing. Each one probes first, then runs
+  trash (0011) and the later ones the same file lists (notes, wiki, goals, board, project faces...) when its schema is missing. Each one probes first, then runs
   its SQL file in one transaction and records it in `schema_migrations`.
   Existing schemas are left alone. The `_ensure_*` functions in `eri-brain-api/brain_api/`
   (`CREATE TABLE IF NOT EXISTS`) also run on every start.
@@ -167,7 +167,7 @@ the backup, not a script):
 | `0001_baseline` | none | the schema everything else stands on; undoing it drops the whole database |
 | `0003_scope_grants` | none | grants given or taken away after it live only in `brain_scope_grants`; dropping the table silently changes who can read whose memories |
 
-Every other migration (0004-0014) has a `rollback/` file, proven by CI to restore
+Every other migration has a `rollback/` file (or an `-- irreversible` line, which adds a row to the table above), proven by CI to restore
 the exact previous schema. `python3 scripts/migrations_gate.py --table` prints the
 current table; a new irreversible migration adds its row here.
 

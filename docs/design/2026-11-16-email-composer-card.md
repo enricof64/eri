@@ -1,5 +1,7 @@
 # Email composer card: ERI prepares, the person presses Send (2026-11-16)
 
+Status: **design** (2026-11-16). The English reading of the contract is in the SPEC; the Italian summary below is kept as written. Check the SPEC for what shipped.
+
 ## Riassunto (italiano)
 
 Quando chiedi a ERI di mandare una mail **dalla tua casella**, ERI non la manda più:

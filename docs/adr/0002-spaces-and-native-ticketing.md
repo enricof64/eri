@@ -1,6 +1,7 @@
 # ADR 0002 — One harness, spaces, native ticketing with bring-your-own-tool plugins
 
 - Status: **accepted** (2026-10-14); implementation started with Phase 1 PR 1 (SPEC §46)
+- Amended by: [ADR 0003](0003-work-tickets-in-postgres-and-sync.md) (decision 3, where native tickets live) and [ADR 0008](0008-the-project-is-the-unit.md) (the space switcher)
 - Design: [`docs/design/spaces-and-work.md`](../design/spaces-and-work.md)
 
 ## Context
