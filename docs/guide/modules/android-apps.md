@@ -34,6 +34,11 @@ Source and the honest status table (what was compiled, tested, and run): [`apps/
 2. In the app, scan the QR. In ERI Chat or ERI Note, use **Cambia token** and choose the QR, or paste the text.
 3. The app sends the one-time code to brain-assist (`POST /v1/app/pair`), which exchanges it for your device token.
 
+**Pair once, reuse everywhere.** Every app can pair on its own and works without the others. If ERI Brain is
+installed and paired, another ERI app (Chat, Note...) can take its profile instead: in the app, use
+**Use the ERI Brain profile**. Only apps signed with the same key can ask, and ERI Brain shows a dialog naming the
+app each time before it shares the server and the token.
+
 The code is valid for 5 minutes and works only once. The device token lasts up to 365 days. The apps can also
 sign in with a provider, if the server has one: see [OIDC](oidc.md).
 
