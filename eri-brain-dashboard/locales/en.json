@@ -1300,7 +1300,8 @@
           "cloud": "Cloud models and privacy",
           "modes": "Automation modes",
           "assistant": "Assistant mailboxes",
-          "windows": "Operational retention windows"
+          "windows": "Operational retention windows",
+          "reading": "Reading messages"
         },
         "field": {
           "assistant_name": "Assistant name",
@@ -1329,6 +1330,7 @@
           "system_jobs_mode": "Server-side job runner",
           "mail_assistant_accounts": "Assistant mailboxes",
           "mail_accounts_enabled": "Host mailboxes in use",
+          "mail_read_page_chars": "Characters per page when ERI reads a message",
           "mail_client_writes": "Let ERI change mail",
           "default_language": "Server language",
           "stt_language": "Speech language",
@@ -1372,6 +1374,7 @@
           "system_jobs_mode": "off, every 15 minutes, or at the exact minute. Turning it on after it was off at start needs a restart.",
           "mail_assistant_accounts": "The mailboxes ERI may answer from without asking. Pick only among the host's own mailboxes; a person's linked mailbox is never listed.",
           "mail_accounts_enabled": "Limit ERI to some of the host mailboxes (none picked = all).",
+          "mail_read_page_chars": "How much of a message ERI sees in one read (1000-30000). A longer message is read in pages. Default 8000.",
           "mail_client_writes": "Allows ERI Mail to move, flag and delete messages on your behalf.",
           "default_language": "The language of what the server says when it does not know the person's. Applies after a restart.",
           "stt_language": "Pin the transcription language, or detect it automatically.",

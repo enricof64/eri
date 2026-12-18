@@ -96,6 +96,7 @@ The renderer is only given the card's sandboxed page, which cannot load anything
 | Variable | Default | What it does |
 |---|---|---|
 | `ASSIST_APP` | `assist.main:app` | The ASGI application the server entry point (`assist/serve.py`) runs. Do not change it. Related: `ASSIST_HOST` (`0.0.0.0`), `ASSIST_PORT` (8000). |
+| `MAIL_READ_PAGE_CHARS` | `8000` | Characters of a message body one `mail_read` call returns, clamped to 1000-30000 (anything unreadable gives 8000). A longer message is read in pages with `offset`. Also editable in Settings, Mail. |
 | `OPS_SSH_BIN` | unset: `ssh` from the `PATH` | Path of the ssh client used by the operations tool. The tool counts as configured only if this binary exists and the key and target are set. Mostly for tests. |
 | `NEVER_REPLY` | unset: none | Read as `MAIL_AUTOREPLY_NEVER_REPLY` (the prefix of the former product name is still read as a fallback). Comma-separated full addresses the mail auto-reply never answers; entries without an `@` are ignored. Addresses are matched lowercased. See [mail profiles](../mail-profiles.md). |
 

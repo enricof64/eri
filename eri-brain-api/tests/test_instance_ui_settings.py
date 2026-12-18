@@ -181,6 +181,18 @@ def test_pin_report_locks_the_field_without_writing_values(client, store):
     assert not d["fields"]["mail_autoreply_mode"]["locked"]
 
 
+def test_mail_read_page_chars_is_editable_and_a_pin_locks_it(client, store):
+    f = client.get("/v1/admin/instance", headers=ADMIN).json()["fields"]["mail_read_page_chars"]
+    assert f["value"] == 8000 and f["page"] == "mail" and not f["locked"]
+    assert patch(client, {"mail_read_page_chars": 500}).status_code == 422          # below the range
+    assert patch(client, {"mail_read_page_chars": 4000}).status_code == 200
+    assert store["instance"]["values"]["mail_read_page_chars"] == 4000
+    client.put("/v1/internal/instance/pins", headers=SERVICE, json={
+        "service": "brain-assist", "pins": {"mail_read_page_chars": {"env_var": "MAIL_READ_PAGE_CHARS", "value": 6000}}})
+    f = client.get("/v1/admin/instance", headers=ADMIN).json()["fields"]["mail_read_page_chars"]
+    assert f["locked"] and f["pinned_by"]["brain-assist"]["env_var"] == "MAIL_READ_PAGE_CHARS"
+
+
 def test_module_toggle_reaches_capabilities_and_clears_the_cache(client, store):
     from brain_api import capabilities
     capabilities._CACHE.update(exp=1e18, doc={"stale": True})

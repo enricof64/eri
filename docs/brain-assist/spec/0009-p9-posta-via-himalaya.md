@@ -39,7 +39,7 @@ canale ≠ `owner`). Nei lavori in background solo quelli di lettura.
 |---|---|---|
 | `mail_accounts` | — | nome, indirizzo, cosa si può fare |
 | `mail_search` | `query?`, `account?`, `folder?` (INBOX), `since?` (YYYY-MM-DD, default −30 g), `limit?` (10, max 25) | query himalaya `after … and (subject "q" or from "q" or body "q")`; testo ripulito da `"`, `\`, parentesi e controlli; tutte le caselle in parallelo; casella giù → «non raggiungibili: …» (una riga di stderr, troncata) |
-| `mail_read` | `account`, `id`, `folder?` | `message read --preview` (mai `\Seen`), HTML → testo, ≤ 3.000 caratteri + «[testo troncato]», allegati **elencati** (nome) e mai scaricati |
+| `mail_read` | `account`, `id`, `folder?`, `offset?` | `message read --preview` (mai `\Seen`), HTML → testo, a pagine di `MAIL_READ_PAGE_CHARS` (8.000; §837.8) con «[continues: call mail_read again with offset=N]», intestazioni e allegati solo nella prima pagina, allegati **elencati** (nome) e mai scaricati |
 | `mail_triage` | `account?`, `since?` (−2 g), `limit?` (20, max 40) | euristiche (filtro antispam, SPF/DKIM/DMARC, `List-Unsubscribe`/`List-Id`/`Precedence`, `Auto-Submitted`, mittenti `noreply`, mittente in rubrica Monica) → **una** chiamata LLM senza strumenti per i rimasti → `important`/`personal`/`work`/`notification`/`newsletter`/`spam` (o «da guardare» se l'LLM non risponde) |
 | `mail_send` | `account`, `to`, `subject`, `body`, `reply_to_id?`, `confirm_id?` | vedi §9.3 |
 

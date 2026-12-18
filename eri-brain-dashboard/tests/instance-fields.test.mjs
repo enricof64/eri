@@ -107,3 +107,17 @@ test('rendering: locked and pinned rows, restart badge, guard note, host mailbox
   assert.ok(!/type="text"[^>]*mail_assistant_accounts/.test(mail));
   assert.match(fieldsHtml(data, { page: 'mail', hostAccounts: null }), /data-host-unavailable/);
 });
+
+test('mail read page size: shown on the Mail page, locked when an environment pins it', async () => {
+  installDomStub();
+  const { fieldsHtml } = await import('../js/settings/instance-fields.js');
+  const f = { kind: 'int', value: 8000, stored: null, source: 'default', lo: 1000, hi: 30000, page: 'mail', group: 'reading', pinned_by: {}, locked: false };
+  const free = fieldsHtml({ fields: { mail_read_page_chars: f } }, { page: 'mail' });
+  assert.match(free, /id="inst-mail_read_page_chars"/);
+  assert.ok(!/id="inst-mail_read_page_chars"[^>]*disabled/.test(free));
+  const pinned = { ...f, value: 6000, source: 'env', env_var: 'MAIL_READ_PAGE_CHARS', locked: true };
+  assert.deepEqual(M.lockInfo(pinned), { var: 'MAIL_READ_PAGE_CHARS', service: '' });
+  const html = fieldsHtml({ fields: { mail_read_page_chars: pinned } }, { page: 'mail' });
+  assert.match(html, /data-locked/);
+  assert.match(html, /id="inst-mail_read_page_chars"[^>]*disabled/);
+});

@@ -243,11 +243,79 @@ def test_read_peeks_truncates_and_lists_attachments(mbox):
     out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5"}))
     assert "From: Fisco <a@impots.fr>" in out and "Subject: Avviso" in out
     assert "<p>" not in out and "Gentile Erin" in out
-    assert "[text truncated]" in out and len(out) < mail.READ_CHARS + 900
+    assert "[text truncated]" not in out and "[continues" not in out      # 900 words fit in one 8000-char page
     assert "Attachments (1, not downloaded): fattura.pdf" in out and "<#part" not in out
     reads = [c["argv"] for c in mbox.calls() if "read" in c["argv"]]
     assert reads and all("--preview" in a for a in reads)
     assert mbox.flags()["5"] == []                      # nessun \Seen
+
+
+def _long_body(n=40):
+    return "<p>Gentile Erin,</p>" + "".join(f"Risposta {i}: " + "testo " * 120 + "\n" for i in range(1, n + 1))
+
+
+def test_read_pages_reach_the_end(mbox, monkeypatch):
+    import re
+    monkeypatch.delenv("MAIL_READ_PAGE_CHARS", raising=False)
+    mbox.set({"work": {"INBOX": [_m(5, ("Assicurazione", "a@example.com"), "Esito", body=_long_body(),
+                                    )]}, "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    off, pages, seen = 0, 0, ""
+    while True:
+        out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5", "offset": off}))
+        pages += 1
+        assert out.startswith("<dati_esterni")
+        assert ("From: " in out) == (off == 0)                       # headers only on the first page
+        m = re.search(r"\[continues: call mail_read again with offset=(\d+)\]", out)
+        body = out.split(">\n", 1)[1].rsplit("\n[continues", 1)[0] if m else out
+        seen += body
+        assert "[text truncated]" not in out
+        if not m:
+            break
+        assert int(m.group(1)) == off + mail.READ_CHARS
+        off = int(m.group(1))
+        assert pages < 20
+    assert pages >= 3 and "Risposta 40:" in seen and "Risposta 1:" in seen
+    assert all(f"Risposta {i}:" in seen for i in range(1, 41))
+
+
+def test_read_offset_beyond_the_end(mbox):
+    mbox.set({"work": {"INBOX": [_m(5, ("A", "a@example.com"), "S", body="<p>corto</p>")]},
+              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5", "offset": 9999}))
+    assert "beyond the end" in out and out.startswith("<dati_esterni")
+    bad = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5", "offset": "x"}))
+    assert "corto" in bad and "From: " in bad                          # a bad offset is the first page
+
+
+def test_read_page_size_clamped_and_env_wins(monkeypatch):
+    from assist import instance as inst
+    monkeypatch.delenv("MAIL_READ_PAGE_CHARS", raising=False)
+    inst._STATE.update(stored={}, household=[], loaded=False)
+    assert mail.read_page_chars() == 8000                              # empty store, no env: the new default
+    for raw, want in (("50", 1000), ("999999", 30000), ("2500", 2500), ("abc", 8000), ("", 8000)):
+        monkeypatch.setenv("MAIL_READ_PAGE_CHARS", raw)
+        assert mail.read_page_chars() == want
+    monkeypatch.delenv("MAIL_READ_PAGE_CHARS")
+    inst._STATE.update(stored={"mail_read_page_chars": 4000})
+    try:
+        assert mail.read_page_chars() == 4000                          # saved from the UI
+        monkeypatch.setenv("MAIL_READ_PAGE_CHARS", "6000")
+        assert mail.read_page_chars() == 6000                          # the environment pins it
+    finally:
+        inst._STATE.update(stored={}, household=[], loaded=False)
+
+
+def test_read_page_size_follows_the_setting(mbox, monkeypatch):
+    monkeypatch.setenv("MAIL_READ_PAGE_CHARS", "1000")
+    mbox.set({"work": {"INBOX": [_m(5, ("A", "a@example.com"), "S", body=_long_body(5))]},
+              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#5"}))
+    assert "[continues: call mail_read again with offset=1000]" in out and len(out) < 2500
+
+
+def test_mail_read_declares_offset_and_a_cap_that_fits_a_page():
+    t = next(x for x in mail.TOOLS if x.name == "mail_read")
+    assert "offset" in t.schema()["function"]["parameters"]["properties"] and t.max_chars >= mail.READ_CHARS_MAX + 4000
 
 
 def test_wrapper_refuses_dangerous_commands(mbox):

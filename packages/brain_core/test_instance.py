@@ -165,6 +165,7 @@ def test_new_fields_default_to_what_the_code_does_today():
     assert (v["mail_autoreply_mode"], v["mail_intake_mode"], v["mail_triage_mode"]) == ("dry_run", "dry_run", "off")
     assert (v["memory_end_mode"], v["checkins_mode"], v["system_jobs_mode"]) == ("dry_run", "dry_run", "off")
     assert v["mail_triage_days"] == 60 and v["mail_client_writes"] is False
+    assert v["mail_read_page_chars"] == 8000
     assert v["mail_assistant_accounts"] == "" and v["modules"] == {}
     assert v["default_language"] == "en" and v["model_byok"] == "all"
     assert (v["chat_history_retention_days"], v["trash_retention_days"], v["news_keep_days"]) == (0, 30, 14)
@@ -257,3 +258,16 @@ def test_every_field_has_a_unique_key_and_known_guard():
     assert len(keys) == len(set(keys))
     assert {f.guard for f in spec.FIELDS} <= {"", "up", "any", "enable", "shorten", "shorten0", "remove"}
     assert {f.apply for f in spec.FIELDS} <= {"live", "restart"}
+
+
+def test_mail_read_page_chars_range_and_pin():
+    assert spec.coerce("mail_read_page_chars", 4000) == 4000
+    for bad in (999, 30001, "x"):
+        with pytest.raises(spec.InvalidSetting):
+            spec.coerce("mail_read_page_chars", bad)
+    r = spec.resolve({"mail_read_page_chars": 4000}, {"MAIL_READ_PAGE_CHARS": "6000"})["mail_read_page_chars"]
+    assert (r["value"], r["source"], r["env_var"]) == (6000, "env", "MAIL_READ_PAGE_CHARS")
+    r = spec.resolve({"mail_read_page_chars": 4000}, {})["mail_read_page_chars"]
+    assert (r["value"], r["source"]) == (4000, "stored")
+    assert spec.resolve({}, {"MAIL_READ_PAGE_CHARS": "abc"})["mail_read_page_chars"]["value"] == 8000
+    assert spec.FIELDS and spec.BY_KEY["mail_read_page_chars"].page == "mail"
