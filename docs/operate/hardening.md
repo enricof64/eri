@@ -189,6 +189,7 @@ From the directory with `docker-compose.yml` and `.env`. Expected result in bold
    ```
    **`closed` (connection refused / timeout) for every port.**
 4. **REST auth is enforced inside the containers:**
+   (In the core topology the API runs inside `eri-core`: use that service name instead of `eri-brain-api`.)
    ```bash
    docker compose exec -T eri-brain-api printenv REST_AUTH_MODE      # enforce
    docker compose exec -T eri-brain-api python -c "import urllib.request as u,urllib.error as e

@@ -30,6 +30,18 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [map.md](map.md) | The Map tab's basemap: your own server's tiles by default, plugging an external provider, privacy, attribution, building the PMTiles extract. |
 | [post-quantum.md](post-quantum.md) | Post-quantum status: what is hybrid (TLS, SSH, VPN), what is not and why, sealed-secret format and crypto-agility, how to verify. |
 | [memories-from-documents.md](memories-from-documents.md) | How documents become memories, the proposals queue, and keeping a folder or a course out of the distiller (`nodistill`). |
+| [modular-core.md](modular-core.md) | The three classes (core, assistant, add-ons), `ERI_MODULES`, `/v1/capabilities`, module toggles in Settings, the `eri-core` image and `ERI_ROLES`, topologies and container counts, one MCP image and how to split it. |
+| [legacy-core-feeds.md](legacy-core-feeds.md) | `ERI_LEGACY_FEEDS`: the finance and health routes of the core API, kept behind one switch; ingest sources from connectors. |
+| [model-names.md](model-names.md) | Connecting an LLM endpoint and choosing the models. |
+| [privacy.md](privacy.md) | Where your private data goes. |
+| [finance-native.md](finance-native.md) | ERI Finance in native mode, with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |
+| [google-calendar-mirror.md](google-calendar-mirror.md) | The Google calendar mirror: operator guide. |
+| [vikunja-migration.md](vikunja-migration.md) | Migrating tasks from Vikunja to CalDAV (optional). |
+| [web-messages.md](web-messages.md) | Web Messages (Matrix): host steps. |
+| [tool-display.md](tool-display.md) | Showing progress from an external tool (`display`). |
+| [crews-real-runner-check.md](crews-real-runner-check.md) | Checking a crew's coding slot on the real ERI Code runner. |
+| [voice-test-recordings.md](voice-test-recordings.md) | Test recordings: ERI's voice in noise. |
+| [rename-rag-table.md](rename-rag-table.md) | Renaming the RAG table: rollout and host checklist. |
 
 Related:
 
