@@ -323,7 +323,10 @@ def test_shipped_presets_carry_the_eval_rosters_summary_and_keywords():
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
     roster = {a["name"]: a["keywords"] for a in routing_eval.load()["agents"]}
-    for f in ("brain-assist/presets/eri-agenda.json", "brain-assist/presets/eri-tarot.json",
+    # the Tarot agent is an optional bundle: its roster line lives in the bundle's routing fragment
+    frag = json.loads((root / "brain-assist/bundles/tarot/routing_cases.fragment.json").read_text(encoding="utf-8"))
+    roster.update({a["name"]: a["keywords"] for a in frag["agents"]})
+    for f in ("brain-assist/presets/eri-agenda.json", "brain-assist/bundles/tarot/presets/eri-tarot.json",
               "integrations/mealie/agent/eri-chef.json", "integrations/wealthfolio/agent/eri-finance.json",
               "integrations/open-wearables/agent/eri-health.json"):
         d = json.loads((root / f).read_text(encoding="utf-8"))
@@ -344,22 +347,22 @@ def test_an_agent_stopped_by_its_loop_guard_is_not_relayed(client, fam, monkeypa
 
 
 def test_two_fiscal_agents_are_told_apart_and_both_consultable_in_one_turn():
-    """ERI Fiscale Italia / ERI Fiscale Francia: separate corpora, routed by their own words; a cross-border
+    """ERI Tax A / ERI Tax B: separate corpora, routed by their own words; a cross-border
     question hints both, and the main turn may consult both (per-turn limit of ERI itself is >= 2)."""
     data = routing_eval.load()
     rows = [{"name": a["name"], "meta": {"keywords": a["keywords"]}} for a in data["agents"]]
 
     def who(q):
         return {n for n, _ in consult.matches(rows, q, limit=2)}
-    assert who("Regime forfettario: come si calcola l'imposta sostitutiva?") == {"ERI Fiscale Italia"}
-    assert who("Franchise en base de TVA per una micro-entreprise") == {"ERI Fiscale Francia"}
-    assert who("Reddito da lavoro in Francia e in Italia: IVA e TVA come funzionano?") == {"ERI Fiscale Italia", "ERI Fiscale Francia"}
+    assert who("Regime forfettario: come si calcola l'imposta sostitutiva?") == {"ERI Tax A"}
+    assert who("Franchise en base de TVA per una micro-entreprise") == {"ERI Tax B"}
+    assert who("Reddito da lavoro in Francia e in Italia: IVA e TVA come funzionano?") == {"ERI Tax A", "ERI Tax B"}
     assert consult.cfg()["per_turn"] >= 2
 
 # ── strong match → firm nudge, once per agent per conversation ──────────────
 
 def fisc(client, **kw):
-    return mk(client, name="Fiscale", description="Italian tax law.", keywords=["iva", "tasse", "forfettari*"], **kw)
+    return mk(client, name="Tax", description="Italian tax law.", keywords=["iva", "tasse", "forfettari*"], **kw)
 
 
 

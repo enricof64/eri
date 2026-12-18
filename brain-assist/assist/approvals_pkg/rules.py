@@ -198,7 +198,7 @@ def can_approve(p: Optional[Principal]) -> bool:
 # ── signature for the broker ────────────────────────────────────────────────
 
 def sign(key: bytes, aid: str, verb: str, arg: str, exp: int) -> str:
-    """Same message as the broker patch (hermes-ops-approvazione.patch)."""
+    """Same message as the broker patch (docs/examples/ops-broker/hermes-ops-approvazione.patch)."""
     msg = f"v1|brain-assist|{aid}|{verb}|{arg}|{exp}".encode()
     return hmac.new(key, msg, hashlib.sha256).hexdigest()
 

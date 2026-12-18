@@ -3,8 +3,8 @@
 
 `spaces.for_person(who, sid, ...)` (an approval's continuation) builds a Principal whose
 `user_id` is the PERSON and runs it through `stub`, whose placeholder context carried that
-person as its `scope_id`. `_learn` then remembered «enrico -> ws_Lavoro» in a process-wide
-map, and from then on every service call naming `user_id=enrico` (Oggi, Agenda, the widget
+person as its `scope_id`. `_learn` then remembered «ellis -> ws_Lavoro» in a process-wide
+map, and from then on every service call naming `user_id=ellis` (Oggi, Agenda, the widget
 watch, phone-index...) went to eri-brain-api with `X-Brain-Space: ws_Lavoro`: 403 on the
 person's own data until brain-assist restarted. Fictional people only."""
 import pytest
@@ -55,7 +55,7 @@ def test_stored_work_principal_keeps_working():
     assert spaces.header_for(SC) == {"X-Brain-Space": WS}
 
 
-@pytest.mark.parametrize("scope,ok", [(SC, True), (AG, True), ("alice", False), ("enrico", False),
+@pytest.mark.parametrize("scope,ok", [(SC, True), (AG, True), ("alice", False), ("ellis", False),
                                       ("", False), (None, False), ("w-", False), ("family", False)])
 def test_is_work_scope(scope, ok):
     assert spaces.is_work_scope(scope) is ok

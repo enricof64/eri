@@ -6,8 +6,8 @@ Three reports of one evening, one cause each; all three were found in production
 
 `spaces.for_person(who, sid, …)` (an approval's continuation in a work space) builds a Principal whose `user_id` is
 the PERSON and runs it through `stub`. The placeholder `SpaceContext` carried that person as its `scope_id`, and `_learn`
-stored «enrico → ws_Lavoro» in the process-wide `_scope_space` map. From then on `header_for(["enrico"])` answered
-`X-Brain-Space: ws_Lavoro` for every service call naming `user_id=enrico` (Oggi, Agenda, the widget watch, phone-index,
+stored «ellis → ws_Lavoro» in the process-wide `_scope_space` map. From then on `header_for(["ellis"])` answered
+`X-Brain-Space: ws_Lavoro` for every service call naming `user_id=ellis` (Oggi, Agenda, the widget watch, phone-index,
 memory search): mem0-api narrowed the service token to the work space and refused the person's own data with 403 —
 for the app, the web and the background jobs, until brain-assist restarted. 592 refusals in 28 hours.
 

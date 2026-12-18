@@ -83,8 +83,9 @@ def _tool_outs(fam):
 
 def test_the_data_is_valid_and_every_group_has_words():
     t = subpacks.table()
-    assert {"api-chef", "api-media", "mcp-fisco-fr", "api-finance", "api-health", "mcp-tarot",
+    assert {"api-chef", "api-media", "mcp-fisco-fr", "api-finance", "api-health",
             "mcp-server-ops", "api-trip"} <= set(t)
+    assert "mcp-tarot" not in t                                    # an optional bundle (bundles/tarot)
     for cid, gs in t.items():
         ids = [g.id for g in gs]
         assert len(ids) == len(set(ids)) and subpacks.OTHER not in ids, cid
@@ -97,8 +98,6 @@ def test_classify_first_group_wins_and_the_unknown_falls_in_other():
     assert subpacks.classify("api-chef", "oapi__chef__cerca_ricette") == "recipes"
     assert subpacks.classify("api-chef", "oapi__chef__aggiungi_ricetta_alla_spesa") == "shopping"
     assert subpacks.classify("api-chef", "oapi__chef__novita") == subpacks.OTHER
-    assert subpacks.classify("mcp-tarot", "mcp__tarot__analyze_reading") == "analysis"      # before «reading»
-    assert subpacks.classify("mcp-tarot", "mcp__tarot__add_reading_to_topic") == "topics"
     assert subpacks.classify("api-trip", "oapi__trip__read_packing_lists_api_trips__trip_id__pac_73a237b3") == "packing"
     assert subpacks.classify("api-nothing", "oapi__nothing__x") == subpacks.OTHER
 
@@ -273,3 +272,8 @@ def test_load_tools_by_short_tool_name_opens_its_theme(client, fam, servers):
     _say(client, fam, cid, "x", ("load_tools", {"packs": ["pianifica_pasto"]}), ("load_tools", {"packs": ["recipes"]}))
     outs = _tool_outs(fam)
     assert outs[0].startswith(packs.HEAD + "api-chef.menu.") and outs[1].startswith(packs.HEAD + "api-chef.recipes.")
+
+
+def test_the_tarot_bundle_subpacks_classify_when_enabled(tarot_bundle):
+    assert subpacks.classify("mcp-tarot", "mcp__tarot__analyze_reading") == "analysis"      # before «reading»
+    assert subpacks.classify("mcp-tarot", "mcp__tarot__add_reading_to_topic") == "topics"

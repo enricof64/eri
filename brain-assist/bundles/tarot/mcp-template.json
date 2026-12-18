@@ -1,0 +1,58 @@
+{
+ "_doc": "Optional bundle: the Tool sources template of a Tarot MCP server (a project outside this repository). Enable with MCP_EXTRA_TEMPLATES_FILE.",
+ "templates": [
+  {
+   "id": "eri-tarot",
+   "group": "eri",
+   "per_person": true,
+   "emoji": "🔮",
+   "name": "ERI Tarot",
+   "slug": "tarot",
+   "type": "mcp",
+   "transport": "auto",
+   "url": "{base}/mcp",
+   "offer_to_eri": false,
+   "timeout_s": 120,
+   "description": {
+    "it": "Letture di tarocchi: spread, carte, analisi e percorsi del server Tarot (tarot-mcp).",
+    "en": "Tarot readings: spreads, cards, analysis and paths of the Tarot server (tarot-mcp)."
+   },
+   "fields": [
+    {
+     "key": "base",
+     "kind": "url",
+     "label": {
+      "it": "Indirizzo del server",
+      "en": "Server address"
+     },
+     "placeholder": "http://tarot-mcp:8766",
+     "required": true,
+     "help": {},
+     "default": "http://tarot-mcp:8766"
+    },
+    {
+     "key": "token",
+     "kind": "secret",
+     "label": {
+      "it": "Token del server MCP di Tarot",
+      "en": "Tarot MCP server token"
+     },
+     "placeholder": "",
+     "required": true,
+     "help": {
+      "it": "Un token sbmcp_ creato per ERI (Impostazioni → Sistema → Token MCP).",
+      "en": "An sbmcp_ token created for ERI (Settings → System → MCP tokens)."
+     },
+     "default": ""
+    }
+   ],
+   "auth": {
+    "header": "Authorization",
+    "value": "Bearer {token}"
+   },
+   "agent": {
+    "preset": "eri-tarot"
+   }
+  }
+ ]
+}

@@ -116,12 +116,12 @@ def test_session_is_read_only_and_role_checked(monkeypatch):
     conn, seen = FakeConn({"rolsuper": False, "can_write": False}, data_rows=data), {}
     _install_fake_psycopg(monkeypatch, conn, seen)
     src = PgSource("postgresql://ro@db/mautrix_whatsapp")
-    out = asyncio.run(src.preferred_login("!room:matrix", "@enrico:matrix"))
+    out = asyncio.run(src.preferred_login("!room:matrix", "@ellis:matrix"))
     assert out == {"status": "set", "login_id": "wa-fr"}
     assert seen["options"] == pgsource.CONN_OPTIONS
     assert conn.read_only is True and conn.closed
     assert [s for s, _ in conn.executed] == [pgsource.SQL_ROLE_CHECK, pgsource.SQL_PREFERRED_LOGIN]
-    assert conn.executed[1][1] == {"room_id": "!room:matrix", "owner_mxid": "@enrico:matrix"}
+    assert conn.executed[1][1] == {"room_id": "!room:matrix", "owner_mxid": "@ellis:matrix"}
 
 
 @pytest.mark.parametrize("role", [{"rolsuper": True, "can_write": False}, {"rolsuper": False, "can_write": True}])

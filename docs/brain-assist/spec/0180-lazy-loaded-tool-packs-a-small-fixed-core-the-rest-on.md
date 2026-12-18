@@ -571,7 +571,7 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
 
 ```
 python3 brain-assist/scripts/packs_latency_report.py \
-    --db /mnt/cache/appdata/brain-assist/data/history.sqlite --split 2026-11-08T15:50 [--owner enrico] \
+    --db /mnt/cache/appdata/brain-assist/data/history.sqlite --split 2026-11-08T15:50 [--owner ellis] \
     [--baseline-ms <p50 ms>] [--budget-ms 200] [--json]
 ```
 

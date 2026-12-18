@@ -35,7 +35,7 @@ A1 entity, register, `equity_stake` asset, declared value, totals. A2 distributi
 
 Planned, none run (documentation). Invented golden vectors (stake value, net equity floored at 0, cost basis, yields, multiple, money-weighted return with fewer than two flows refused) shared with the Kotlin `commonTest`; register checks (Σ ≤ 100, under 100 not scaled, over refused, own-row editing only); the stake counted once and the entity content never added; household counts only consenting stakes; **privacy on the serialised JSON of every route, tool result, log line and push**: an external label, a percentage and a loan amount planted in the data never appear outside the members' responses; a non-member gets 404 on an entity, a register or a stake; the schema applies twice; flag off gives 404.
 
-**Not included, on purpose**: everything in the Team boundary above, automatic valuation without approval, any company-valuation provider, consolidation of an entity into personal totals, tax computation. **Open decision (Enrico)**: what an accepted member sees by default (the whole entity page, recommended, or only the register and their own stake).
+**Not included, on purpose**: everything in the Team boundary above, automatic valuation without approval, any company-valuation provider, consolidation of an entity into personal totals, tax computation. **Open decision (owner)**: what an accepted member sees by default (the whole entity page, recommended, or only the register and their own stake).
 
 ### 926.7 Implementation status of phases A1-A5 (2026-12-17, branch `feat/finance-participations-926`; server and web only, A6 is the apps and is NOT started)
 

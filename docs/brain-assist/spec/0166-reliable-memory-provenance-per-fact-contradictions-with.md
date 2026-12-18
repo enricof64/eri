@@ -23,7 +23,7 @@ Recorded: `metadata.provenance`, written by brain-assist's end-of-conversation m
 
 **Weight.** Retrieval multiplies a memory's score: confirmed ×1.12, stated ×1.05, a chat fact ×0.9 (×0.8 when the assistant said it), a conflicting one ×0.75 (in `/v1/memories/search/`'s `score_boosted` and in `/v1/ask`'s fusion).
 
-**Prefetch.** The data, not the prompt: every memory line the model receives carries its label — the prefetch block (`- (enrico 2026-11-05; remembered from a chat, unconfirmed) …`) and `ask_brain`'s `[memory …] (from document "…" p.4) …`. The precedence rule's wording stays §163's.
+**Prefetch.** The data, not the prompt: every memory line the model receives carries its label — the prefetch block (`- (ellis 2026-11-05; remembered from a chat, unconfirmed) …`) and `ask_brain`'s `[memory …] (from document "…" p.4) …`. The precedence rule's wording stays §163's.
 
 **Measured on the real archive** (read-only, 2026-11-06, 4,217 live memories): `document` 3,871 (91.8%; 269 of them known by title only, 0 with a page — distillation never recorded pages), `scenario` 142, `conversation` 64, `derived` 56, `imported` 44, `unknown` 40 (0.9%). 64 enter «Da rivedere» today, all chat facts.
 

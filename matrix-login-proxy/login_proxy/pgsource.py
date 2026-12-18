@@ -19,7 +19,7 @@ the bridge:
 `user_portal.preferred` is mautrix-whatsapp's bridgev2 answer to "which login
 sends for this portal", one row per (bridge_id, user_mxid, login_id,
 portal_id, portal_receiver). A portal can have more than one login mapped to
-it (a WhatsApp group both of the owner's numbers are members of): normally
+it (a WhatsApp group several of the owner's numbers are members of): normally
 zero of those rows carry `preferred=true` (nobody has run
 `!wa set-preferred-login` for that room yet) and the caller must not guess;
 after the command exactly one does. More than one `preferred=true` row for

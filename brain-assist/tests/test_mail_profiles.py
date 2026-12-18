@@ -81,7 +81,7 @@ def _principal(monkeypatch, owner: bool, person=True):
     def rp(p):
         if not person:
             raise ApiError(403, "mail.person_only", "x")
-        return "enrico"
+        return "ellis"
     monkeypatch.setattr(mail_card, "require_person", rp)
     monkeypatch.setattr(mp.authz, "is_owner", lambda *a, **k: owner)
 

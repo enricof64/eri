@@ -13,9 +13,10 @@ import pytest
 import fake_mcp
 from test_agent_studio import A, B, PACKAGED_KEYS, fam, mcp_url  # noqa: F401 - fixtures
 
+from assist.agents import routing_eval
 from assist.mcp_client import registry, templates
 
-PRESET = json.loads((Path(__file__).resolve().parents[1] / "presets" / "eri-tarot.json")
+PRESET = json.loads((Path(__file__).resolve().parents[1] / "bundles" / "tarot" / "presets" / "eri-tarot.json")
                     .read_text(encoding="utf-8"))
 
 # What the agent needs from tarot-mcp, and what it must never reach.
@@ -61,7 +62,7 @@ def test_preset_tools_reach_what_is_needed_and_nothing_destructive():
     assert all(fnmatch.fnmatchcase(t, "mcp__tarot__*") for t in PRESET["tools"] if t.startswith("mcp__"))
 
 
-def test_template_builds_the_tarot_mcp_server():
+def test_template_builds_the_tarot_mcp_server(tarot_bundle):
     tp = templates.get("eri-tarot")
     assert tp["group"] == "eri" and tp["agent"]["preset"] == "eri-tarot"
     body = templates.build(tp, {"token": "sbmcp_fake"})
@@ -79,7 +80,7 @@ def test_template_builds_the_tarot_mcp_server():
     assert "sbmcp" not in json.dumps(pub["fields"][0]) and pub["agent_preset"] == "eri-tarot"
 
 
-def test_preset_is_on_the_shelf_and_installs_once_per_person(client, fam):  # noqa: F811
+def test_preset_is_on_the_shelf_and_installs_once_per_person(client, fam, tarot_bundle):  # noqa: F811
     d = client.get("/v1/agents/templates?lang=it", headers=A).json()
     tarot = next(p for p in d["presets"] if p["id"] == "eri-tarot")
     assert tarot["servers"] == ["tarot"] and tarot["missing_servers"] == ["tarot"]
@@ -94,7 +95,7 @@ def test_preset_is_on_the_shelf_and_installs_once_per_person(client, fam):  # no
     assert rb.status_code == 201 and rb.json()["id"] != a["id"]
 
 
-def test_template_server_drafts_the_tarot_preset(client, fam, mcp_url):  # noqa: F811
+def test_template_server_drafts_the_tarot_preset(client, fam, mcp_url, tarot_bundle):  # noqa: F811
     r = client.post("/v1/mcp/templates/eri-tarot",
                     json={"values": {"base": mcp_url, "token": "sbmcp_fake"}, "enabled": False}, headers=A)
     assert r.status_code == 201, r.text
@@ -107,3 +108,36 @@ def test_template_server_drafts_the_tarot_preset(client, fam, mcp_url):  # noqa:
     assert client.post("/v1/mcp/templates/eri-tarot", json={"values": {"token": "x"}},
                        headers=B).status_code == 403
     fake_mcp.STATE.reset()
+
+
+# ── the bundle is optional: nothing of it is loaded by default ──────────────
+
+def test_nothing_of_the_bundle_is_loaded_by_default():
+    from assist.agents import studio
+    from assist.tools import subpacks
+    assert templates.get("eri-tarot") is None
+    assert "eri-tarot" not in {p["id"] for p in studio.packaged()}
+    assert "mcp-tarot" not in subpacks.table()
+    assert "ERI Tarot" not in {a["name"] for a in routing_eval.load()["agents"]}
+
+
+def test_the_bundle_files_are_valid_and_consistent(tarot_bundle):
+    from assist.eval import cases
+    from assist.tools import subpacks
+    root = Path(tarot_bundle)
+    assert "mcp-tarot" in subpacks.table()
+    frag = json.loads((root / "routing_cases.fragment.json").read_text(encoding="utf-8"))
+    merged = routing_eval.load()
+    merged["agents"] += frag["agents"]
+    merged["cases"] += frag["cases"]
+    assert routing_eval.offline(merged)["accuracy"] == 1.0           # the Tarot case routes, the others still do
+    ev = cases.load(str(root / "eval" / "agent-packs-tarot.json"))
+    assert ev["cases"] and {c["as_agent"] for c in ev["cases"]} == {"ERI Tarot"}
+
+
+def test_a_bad_extra_templates_file_is_skipped(tmp_path):
+    f = tmp_path / "t.json"
+    f.write_text(json.dumps([{"id": "x"}, {"id": "chef-copy", "group": "nope"}]))
+    n = len(templates.TEMPLATES)
+    assert templates.load_extra(str(f)) == 0 and templates.load_extra(str(tmp_path / "missing.json")) == 0
+    assert templates.load_extra("") == 0 and len(templates.TEMPLATES) == n

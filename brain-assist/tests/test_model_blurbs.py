@@ -28,7 +28,7 @@ def test_the_registry_file_carries_the_description_to_the_picker_row():
                                   {"id": "m2", "provider": "litellm", "label": "Foo Flash", "uses": ["chat"]},
                                   {"id": "m3", "provider": "litellm", "label": "Quiet", "uses": ["chat"]}],
                        "defaults": {}})
-    rows = {r["id"]: r for r in mr.visible("enrico", "chat", reg)}
+    rows = {r["id"]: r for r in mr.visible("ellis", "chat", reg)}
     assert rows["m1"]["description"] == {"it": "uno", "en": "one"}
     assert "Flash" not in rows["m2"]["description"]["en"] and rows["m2"]["description"]["it"]
     assert "description" not in rows["m3"]

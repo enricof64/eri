@@ -2,6 +2,8 @@
 /** Commands in the background: the job table, the three tools, and the permissions that treat `bash_bg` as `bash`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { existsSync } from "node:fs";
+import { SHELL_COMMAND_ENV_VAR } from "@earendil-works/pi-coding-agent";
 import { BackgroundJobs, jobCommand, killPlan, policyTool, type ShellSpec } from "../src/background.ts";
 import { createEriExtension } from "../src/index.ts";
 
@@ -12,8 +14,13 @@ const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("spawn plan (no platform needed)", () => {
   it("passes the command as the last argument, or on stdin when the shell asks", () => {
-    assert.deepEqual(jobCommand({ shell: "C:\\Git\\bin\\bash.exe", args: ["-c"] }, "npm test"), { cmd: "C:\\Git\\bin\\bash.exe", args: ["-c", "npm test"], stdin: null });
-    assert.deepEqual(jobCommand({ shell: "pwsh", args: ["-Command", "-"], commandTransport: "stdin" }, "ls"), { cmd: "pwsh", args: ["-Command", "-"], stdin: "ls" });
+    assert.deepEqual(jobCommand({ shell: "C:\\Git\\bin\\bash.exe", args: ["-c"] }, "npm test"), { cmd: "C:\\Git\\bin\\bash.exe", args: ["-c", "npm test"], stdin: null, env: null });
+    assert.deepEqual(jobCommand({ shell: "pwsh", args: ["-Command", "-"], commandTransport: "stdin" }, "ls"), { cmd: "pwsh", args: ["-Command", "-"], stdin: "ls", env: null });
+  });
+  it("hands the command over in Pi's environment variable when the shell asks (Git Bash on Windows)", () => {
+    assert.equal(SHELL_COMMAND_ENV_VAR, "PI_BASH_COMMAND");
+    const spec: ShellSpec = { shell: "C:\\Git\\bin\\bash.exe", args: ["-c", "RUNNER"], commandTransport: "env" };
+    assert.deepEqual(jobCommand(spec, "echo 'a b'\nls"), { cmd: "C:\\Git\\bin\\bash.exe", args: ["-c", "RUNNER"], stdin: null, env: { [SHELL_COMMAND_ENV_VAR]: "echo 'a b'\nls" } });
   });
   it("ends the whole tree: a process group on POSIX, taskkill /T on Windows", () => {
     assert.deepEqual(killPlan(4321, "linux"), { group: -4321 });
@@ -28,6 +35,18 @@ describe("spawn plan (no platform needed)", () => {
 });
 
 describe("BackgroundJobs", { skip: !posix }, () => {
+  // the runner is written for bash (`eval --` is not in dash, which is /bin/sh on Debian/Ubuntu runners)
+  const bash = ["/bin/bash", "/usr/bin/bash"].find((b) => existsSync(b));
+  it("runs a command through the env transport: whole, multi-line, quoted, and not left in the job's environment", { skip: !bash }, async () => {
+    // the same runner Pi's getShellConfig() gives Git Bash
+    const V = SHELL_COMMAND_ENV_VAR;
+    const runner = `: "\${${V}?missing}"; eval -- "unset ${V}; $${V}"`;
+    const js = mk({ shell: () => ({ shell: bash!, args: ["-c", runner], commandTransport: "env" }) });
+    const j = js.start(`echo "it's $((1+1))"\nenv | grep -c ${V} || true`);
+    assert.equal(await js.wait(j.id, 3000, /\u0000/), "ended");
+    assert.equal(js.read(j.id)!.text, "it's 2\n0\n");
+  });
+
   it("reads only what is new since the last read", async () => {
     const js = mk();
     const j = js.start("echo one; sleep 0.2; echo two");
