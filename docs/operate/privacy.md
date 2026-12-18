@@ -35,5 +35,10 @@ therapy tools) are refused on a non-local turn model even when the person picked
 private data lifts that too. Not covered yet: mail, camera and location tools on a cloud turn model (they need a per-class
 confirmation in the apps); `docs/privacy/OWNER-ACTIONS.md` lists it.
 
+`CLOUD_MODELS`, `MODEL_BYOK` and `MODEL_PAID_USERS` can also be set by an administrator in Settings > Models and instance > Cloud and privacy
+(precedence: the variable wins and locks the field, then the saved value, then the default; live within two minutes). Widening `MODEL_BYOK`,
+changing the paid users and removing a name from `CLOUD_MODELS` each ask for a typed confirmation and are audited, because they decide where
+private data may go and who spends money.
+
 `CAPTURE_LLM_ALLOW_CLOUD` is the older spelling of `allow_cloud` and still forces it: set `PRIVATE_DATA_MODELS` instead and remove it.
 Details and the role table: SPEC 826 and [model-names.md](model-names.md).

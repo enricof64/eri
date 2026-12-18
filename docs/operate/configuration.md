@@ -271,6 +271,47 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `TTS_MODEL` | no | `tts-1` | Text-to-speech model |
 | `TTS_VOICE` | no | `alloy` | Text-to-speech voice |
 
+## Settings you can change from the UI (SPEC §837.8)
+
+Administrators can change a set of switches, modes and windows from **Settings** instead of editing compose. The rule is the one of
+the instance settings above: **the environment variable wins and locks the field; otherwise the saved value; otherwise the default.**
+A field locked by a variable shows the variable's name and, when the variable is set in another service's file (for example
+`brain-assist.env`), the service that pins it. With nothing saved, behaviour is exactly what the variables alone give.
+"Live" means a running service picks the change up within two minutes; "restart" means the reader needs a restart.
+
+| Variable (the field it belongs to) | Where in Settings | Applies | Confirmation |
+|---|---|---|---|
+| `WEATHER_ENABLED`, `WEBPUSH_ENABLED` | Models and instance, Features | live | no |
+| `PROACTIVE_ENABLED` | Models and instance, Features | restart (the worker starts at boot) | no |
+| `MAIL_AUTOREPLY_MODE` (legacy `MAIL_JARVIS_MODE`), `MAIL_INTAKE_MODE`, `MEMORY_END_SESSION_MODE`, `CHECKINS_MODE` | Automations, modes | live | **moving to `live` asks for a typed confirmation** |
+| `SYSTEM_JOBS_MODE` | Automations, modes | restart | moving to `tick` or `exact` asks for a confirmation |
+| `MAIL_TRIAGE_MODE` (`off` or `dry_run` only: it sends nothing), `MAIL_TRIAGE_DAYS` | Automations, modes | live | no |
+| `MAIL_AUTOREPLY_ACCOUNTS` | Connections, mail profiles, assistant mailboxes | live | every change asks for a confirmation |
+| `MAIL_ACCOUNTS_ENABLED` | same block | live | no |
+| `MAIL_CLIENT_WRITES` | same block | live | turning it on asks for a confirmation |
+| `ASSIST_LANG` (legacy `CHAT_HISTORY_LANG`) | Models and instance, Language | restart (the system prompt is built at start) | no |
+| `STT_LANGUAGE`, `ASSIST_MODEL_LABEL`, `WEATHER_HOME_NAME`, `TASKS_DEFAULT_LIST_NAME` | Models and instance | live | no |
+| `MODEL_BYOK`, `MODEL_PAID_USERS` (then `CODE_OWNERS`, `OPS_OWNERS`), `CLOUD_MODELS` | Models and instance, Cloud and privacy | live | widening `MODEL_BYOK`, any change to the paid users, and removing a name from `CLOUD_MODELS` ask for a confirmation |
+| `CHAT_HISTORY_RETENTION_DAYS`, `TRASH_RETENTION_DAYS`, `NOTIFY_INBOX_RETENTION_DAYS` | Retention, operational windows | live | shortening a window asks for a confirmation |
+| `NEWS_KEEP_DAYS`, `UNDO_LOG_RETENTION_D`, `SHARE_MAX_EXPIRY_DAYS` | Retention, operational windows | live | no |
+| (no variable) module switches for `health`, `crm`, `map`, `news`, `work`, `tasks`, `tarot`, `ops`, `wiki`, `mail`, `crews`, `needs_you`; the existing switch variable of the last four still wins | Modules | live (`wiki`: the background indexer starts at boot) | no |
+
+Rules that do not bend:
+
+- **A value that makes ERI act on its own is never copied from the environment into the saved values.** The start-up seed skips every
+  confirmed field, so removing `MAIL_AUTOREPLY_MODE=live` from compose does **not** carry `live` into the settings: the install falls back to
+  `dry_run` until an administrator confirms `live` in the UI. While the variable is set the page shows the field locked, with its value and
+  the service that pins it (each service reports at start which of these variables its own environment sets; the report is shown, never saved).
+- **Writing is for administrators only, over the REST route `PATCH /v1/admin/instance`.** No assistant tool, the settings chat, an MCP
+  server or a tool server can change these values (`tests/test_instance_writes_unreachable.py`). A confirmed change needs the one-time token
+  the server issues, the word the person types, and is written to the admin audit log with the values before and after.
+- The assistant mailboxes are chosen among the mailboxes of the host's own mail config, never typed; a name the host does not have is refused,
+  and the reader still honours a name only for a mailbox of that config.
+- The operational retention windows are **global**; the per-person classes (`docs/operate/retention.md`) stay per person.
+- Not editable here, on purpose: `ERI_MODULES`, `SPACES_ENABLED`, `FINANCE_VIEW_ENABLED` (its routes and tools are registered at start),
+  `RETENTION_MODE`, `OUTBOUND_GUARD_MODE`, `MAIL_AUTOREPLY_DIRECT_SEND`, the mail auto-send policy, and the owner's name (it is the user registry).
+  The page shows them read-only where useful.
+
 ## brain-assist: specialist consult sessions (SPEC §154.12)
 
 | Variable | Required? | Default / example | What it does |

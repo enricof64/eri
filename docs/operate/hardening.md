@@ -251,3 +251,10 @@ its `.env`. Changes you may notice on upgrade:
   weak `POSTGRES_PASSWORD` of a database that already exists is only reported,
   with the safe rotation steps.
 - `--lan` together with `--no-harden` is refused.
+
+## Settings the assistant cannot change
+
+The switches, modes and windows an administrator edits in Settings (`docs/operate/configuration.md`, "Settings you can change from the UI") are written by one REST
+route, `PATCH /v1/admin/instance`, for a signed-in administrator. A tool, the settings chat, an MCP server or a tool server has no way to call it, so a prompt
+injection cannot turn a mode to `live` or add a mailbox to the allowlist; `tests/test_instance_writes_unreachable.py` fails if one is added. Moving a value to `live`,
+the assistant mailbox list and similar widening changes need a one-time token plus a typed word, and are audited with before and after.

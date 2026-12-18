@@ -11,7 +11,9 @@ Design and contract: [SPEC §845](../brain-assist/spec/0845-mail-profiles.md). S
 
 ## Turning it on
 
-1. Operator, in the environment: `MAIL_AUTOREPLY_ACCOUNTS=assistant,assistant-docs` (names in the himalaya config; `MAIL_AUTOREPLY_ACCOUNT` still works for
+1. Operator, in the environment (or, as an administrator, in Settings > Connections > mail profiles > Assistant mailboxes, which lists only the
+   mailboxes of the host's own config and asks for a confirmation on every change; a variable set in the environment wins and locks that block):
+   `MAIL_AUTOREPLY_ACCOUNTS=assistant,assistant-docs` (names in the himalaya config; `MAIL_AUTOREPLY_ACCOUNT` still works for
    one). The web page can only *choose among these*: it can never point the unattended sender at a person's mailbox.
 2. An owner (`MAIL_PROFILES_OWNERS`, else `MAIL_OWNERS`/`OPS_OWNERS`, else the primary user) signs in with their own session and adds profiles. Tokens,
    agents, MCP clients and the LAN break-glass cannot edit them. The profiles hold no secret.

@@ -170,3 +170,15 @@ The container diet analysis proposed dropping the Caddy sidecar in front of Radi
 - Radicale strips a configured `script_name` only when the request *looks proxied* (an `X-Forwarded-*` header). Set directly, `/dav/alice/` with valid credentials answers **403**; `/alice/` answers 207. Verified with `script_name = /dav` and with an `X-Script-Name` header alone.
 - Every consumer (`brain_core.dav`, the ingest connector, brain-assist's tasks) reads a URL containing `/dav/` as "the calendar home, as written" and any other URL as Nextcloud. Pointing them at `http://radicale:5232/<user>/` would be taken for a Nextcloud.
 - Dropping the container therefore means something else must add the header: the dashboard's nginx (a new route in the file that is the identity gate, on a port that is "everyone is admin" on the LAN, and a changed URL for every phone set up on `:5233`), or a change to the DAV URL convention in three services. Both are bigger and riskier than one 128 MB container, so the sidecar stays and nothing changes here.
+
+## Switching a module from Settings (SPEC §837.8)
+
+An administrator can switch `health`, `crm`, `map`, `news`, `work`, `tasks`, `tarot`, `ops`, `wiki`, `mail`, `crews` and `needs_you` in Settings > Modules.
+A saved toggle replaces only the *signal* of rule 3 above and only for a module whose own switch variable is not set, so the order is unchanged:
+an add-on that declares the capability wins; `ERI_MODULES` set to a list ignores the saved toggles (the table is then the operator's); a set switch variable
+(`MAIL_CLIENT_ENABLED`, `CREWS`, `NEEDS_YOU_ENABLED`, `WIKI_ENABLED`) keeps its value and locks the toggle. `/v1/capabilities` reports the new source `stored`.
+With nothing saved every answer is unchanged. `finance` is not switchable here (its routers and tools are registered at start).
+
+`mail`, `crews`, `needs_you` and `wiki` already answer 404 when off, so their toggles close the feature. The others (`health`, `crm`, `map`, `news`, `work`, `tasks`,
+`tarot`, `ops`) are **presentation only**: they hide the tab and the cards but the API route still answers, so do not rely on them as a security control.
+The MCP tool list of `eri-mcp` is built once at start from `ERI_MODULES` and does not follow these toggles.
