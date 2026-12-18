@@ -55,6 +55,8 @@ already self-hosts a few things.
 - **Use agents.** Build your own in the Studio; packaged Chef, Finance and Health agents are experimental.
 - **Talk to it.** Voice in and out over any OpenAI-compatible audio API.
 - **Triage mail.** It reads and sorts mailboxes; it sends only after you approve.
+- **Let agents work in the background (opt-in).** Proactive agents react to mail, events and webhooks. They start in shadow mode (they log what they would do), a storm guard caps the triggers, and anything that writes or sends waits for your approval on a chat card or a phone notification. Crews (experimental) put several agents on one goal.
+- **Work on projects and code.** Projects keep chats, tickets and folders together; ERI Code runs sandboxed coding sessions from the chat, and the `eri` terminal brings the same agent with the same approval policy (experimental).
 
 Principles: local models first, cloud only on your click; you own the data (PostgreSQL plus a Markdown mirror);
 per-person privacy; anything that writes or sends waits for approval; what comes from outside reaches the model
@@ -115,7 +117,7 @@ the move between topologies: [Modular install](docs/operate/modular-core.md#coun
 | Memories, journal, documents (hybrid RAG), MCP server, dashboard | **Stable** | core |
 | Chat and the assistant | **Stable** | essential |
 | Tasks, calendar, files, notes, scans, photos, contacts, mail, home | Stable | the matching [connector](packages/brain_core/connectors/README.md) |
-| Android apps | **Released**, signed APKs | many features have only run on an emulator: [testing status](apps/brain-android/docs/testing-status.md) |
+| Android apps | **Released**, signed APKs | ERI Chat and Brain are used every day on a real phone; the satellite apps (Note, Task, Message, Phone) and other hardware are less proven: [testing status](apps/brain-android/docs/testing-status.md) |
 | Chef, Finance and Health agents, ERI Code, offline phone mode, **Crews** | **Experimental** | APIs and data can change between releases |
 
 The full table with every provider and the policy: [What ERI can do](docs/guide/features.md).
@@ -126,7 +128,7 @@ The full table with every provider and the policy: [What ERI can do](docs/guide/
 |---|---|
 | Android: **ERI Brain**, **Chat**, **Note**, **Task**, **Message**, **Telefono** | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](apps/README.md#install-the-apps) |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
-| iOS | Internal TestFlight testing; not on the App Store |
+| iOS | Internal TestFlight testing; not on the App Store and not yet a daily driver |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
 | MCP clients (Claude Code, Cursor...) | `:8767/mcp` and `:8768/mcp`, bearer token from the dashboard |
 
