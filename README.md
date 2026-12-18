@@ -126,11 +126,19 @@ The full table with every provider and the policy: [What ERI can do](docs/guide/
 
 ## Apps and clients
 
-| Client | State |
+You do not need all of them. ERI is one server with a few small clients: start with **ERI Chat** or the web UI, and add the rest only if you want them.
+
+| Tier | Clients | What they are |
+|---|---|---|
+| **Core** | **ERI Chat**, **ERI Brain**, the web UI (and its desktop wrapper) | Chat is the assistant you talk to every day; Brain is the full app with the Today view and the side-key assistant. This is the whole product for most people. |
+| **Light companions** (optional) | **ERI Note**, **ERI Task** | Small dedicated clients on the same server (notes on your Nextcloud Notes, tasks on CalDAV), so the chat app stays lean. |
+| **Personal extras** (optional) | **ERI Message**, **ERI Telefono** | Android only, and not part of the base stack. Message is a client for your own Matrix server (you need one); Telefono is a secondary dialer with a call plan and a Brain card for the contact. |
+
+| Platform | State |
 |---|---|
-| Android: **ERI Brain**, **Chat**, **Note**, **Task**, **Message**, **Telefono** | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
+| Android (all six apps) | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
+| iOS (Brain, Chat, Note, Task) | Internal TestFlight testing; not on the App Store and not yet a daily driver |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
-| iOS | Internal TestFlight testing; not on the App Store and not yet a daily driver |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
 | MCP clients (Claude Code, Cursor...) | `:8767/mcp` and `:8768/mcp`, bearer token from the dashboard |
 
