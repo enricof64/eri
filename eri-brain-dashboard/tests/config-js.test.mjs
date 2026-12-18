@@ -85,10 +85,10 @@ test('MATRIX_HOMESERVER_ORIGIN: one plain origin reaches config.js and the CSP; 
   assert.equal(run({}).printed, '');
 });
 
-test('the page CSP allows the homeserver in connect-src only; Dockerfile substitutes the variable', () => {
+test('the page CSP allows the homeserver in connect-src only; start.sh substitutes the variable', () => {
   const csp = conf.split('\n').filter(l => /add_header Content-Security-Policy "default-src 'self'/.test(l));
   assert.equal(csp.length, 1);
   assert.match(csp[0], /connect-src 'self' \$\{MATRIX_HOMESERVER_ORIGIN\};/);
   assert.equal((csp[0].match(/MATRIX_HOMESERVER_ORIGIN/g) || []).length, 1, 'not in img-src, media-src or script-src');
-  assert.match(readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8'), /\$\{MATRIX_HOMESERVER_ORIGIN\}/);
+  assert.match(readFileSync(new URL('../start.sh', import.meta.url), 'utf8'), /\$\{MATRIX_HOMESERVER_ORIGIN\}/);
 });

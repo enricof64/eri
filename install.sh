@@ -44,7 +44,7 @@ BUILT="eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-br
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 ADD_NAME=; ADD_URL=; ADD_TOKEN_FILE=
-MEMORY=0; WITH_CODING_MCP=0; WITH_DOCUMENTS=0
+MEMORY=0; WITH_CODING_MCP=0; WITH_DOCUMENTS=0; TOPOLOGY_ARG=""; SEPARATE_MCP=0
 HARDEN=auto; HARDEN_ONLY=0; DISCOVER=0; DISCOVER_ROOT=; APPLY_CHANGES=
 DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
 MODELS=0; WITH_EMB=0; EMBED_ONLY=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
@@ -64,6 +64,11 @@ Usage: ./install.sh [options]
                           memories, document search, dashboard and the MCP
                           endpoint for your AI clients; docs/install/memory-profile.md)
       --with-coding-mcp   also serve the Coding MCP (code graph, coding sessions) from the eri-mcp container
+      --topology T        core (the API, document search, dashboard and MCP in ONE container, `eri-core`: a memory install is then
+                          2 containers) or split (one container each, what every install made before this option has). A NEW memory
+                          install defaults to core, every other install stays as it is: docs/operate/modular-core.md
+      --separate-mcp      with the core topology: the MCP in a container of its own (same image, ERI_ROLES=mcp), for an MCP you
+                          publish to the internet
       --with-documents    with --profile memory: also start the ingest container (connectors, folder of notes)
       --with-rerank       also start the reranker (~5 GB, amd64 only)
       --with-convert      also start file conversion (PDF and Office, ~1 GB)
@@ -123,6 +128,8 @@ while [ $# -gt 0 ]; do
     --profile) shift; CHOICE="${1:?--profile needs essential, full, custom or memory}" ;;
     --with-coding-mcp) WITH_CODING_MCP=1 ;;
     --with-documents) WITH_DOCUMENTS=1 ;;
+    --topology) shift; TOPOLOGY_ARG="${1:?--topology needs core or split}" ;;
+    --separate-mcp) SEPARATE_MCP=1 ;;
     --with-rerank) RERANK=1 ;;
     --with-convert) CONVERT=1 ;;
     --with-search) SEARCH=1 ;;
@@ -175,6 +182,7 @@ if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   echo "--lan and --no-harden do not go together: opening the ports to the network with REST auth in \`log\` lets anyone read and write your memories without a token." >&2
   exit 2
 fi
+case "$TOPOLOGY_ARG" in ""|core|split) ;; *) echo "Unknown --topology '$TOPOLOGY_ARG' (core or split)" >&2; exit 2 ;; esac
 case "$MODELS_TIER_ARG" in ""|tiny|cpu|cpu-moe|8gb|16gb|24gb|32gb) ;; *) echo "Unknown --models-tier '$MODELS_TIER_ARG' (tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb)" >&2; exit 2 ;; esac
 [ "$CHOICE" = core ] && CHOICE=essential   # `core` is the former name of `essential`, still accepted
 case "$CHOICE" in ""|essential|full|custom|memory) ;; *) echo "Unknown --profile '$CHOICE' (essential, full, custom or memory)" >&2; exit 2 ;; esac
@@ -208,6 +216,31 @@ if [ "$MEMORY" = 1 ]; then
   CORE="postgres eri-brain-api eri-rag-api eri-mcp eri-brain-dashboard"
   BUILT="eri-brain-api eri-rag-api eri-mcp eri-brain-dashboard"
   [ "$SEARCH$CALENDAR$CONVERT" = 000 ] || die "--with-search, --with-calendar and --with-convert belong to the assistant, which a memory install does not run. Use --profile essential or full."
+fi
+
+FIRST_DB=1
+# (grep without -q: with pipefail an early exit of grep fails the pipe)
+PROJECT="${COMPOSE_PROJECT_NAME:-$(get_kv "$ENV_FILE" COMPOSE_PROJECT_NAME)}"; PROJECT="${PROJECT:-second_brain}"
+if docker volume ls -q 2>/dev/null | grep -x "${PROJECT}_postgres-data" > /dev/null; then FIRST_DB=0; fi
+
+# The topology (docs/operate/modular-core.md): core = ONE container (eri-core) runs the API, the search, the dashboard and the MCP
+# as roles of one image; split = one container each (every install made before this option). Decided ONCE: an explicit
+# --topology wins, then what .env remembers, then the default, which is core only for a NEW memory install. An existing install is
+# never moved without being asked: its volumes would need a new owner (see the note printed when it is).
+PERSISTED_TOPOLOGY="$(get_kv "$ENV_FILE" ERI_TOPOLOGY)"
+TOPOLOGY="${TOPOLOGY_ARG:-$PERSISTED_TOPOLOGY}"
+if [ -z "$TOPOLOGY" ]; then
+  if [ "$MEMORY" = 1 ] && [ "$FIRST_DB" = 1 ] && [ "$MODELS" = 0 ] && [ -f "$ROOT/docker-compose.core.yml" ]; then TOPOLOGY=core; else TOPOLOGY=split; fi
+fi
+if [ "$TOPOLOGY" = core ]; then
+  [ -f "$ROOT/docker-compose.core.yml" ] || die "docker-compose.core.yml is missing: run ./install.sh from a clone of the repository."
+  [ "$MODELS" = 0 ] || die "--with-models does not combine with the core topology yet (the bundled models would not be waited for): use --topology split."
+  [ "$SEPARATE_MCP" = 0 ] || [ -f "$ROOT/docker-compose.core-mcp.yml" ] || die "docker-compose.core-mcp.yml is missing."
+elif [ "$SEPARATE_MCP" = 1 ]; then die "--separate-mcp is for the core topology (--topology core); the split topology already has the MCP in its own container."; fi
+if [ "$TOPOLOGY" = core ]; then
+  if [ "$MEMORY" = 1 ]; then CORE="postgres eri-core"; BUILT="eri-core"
+  else CORE="postgres eri-core brain-assist eri-brain-ingest"; BUILT="eri-core brain-assist eri-brain-ingest"; fi
+  [ "$SEPARATE_MCP" = 0 ] || CORE="$CORE eri-core-mcp"
 fi
 
 # ask VAR "question" DEFAULT [secret]
@@ -286,7 +319,7 @@ if [ "$HARDEN_ONLY" = 1 ]; then
   [ -f "$ENV_FILE" ] || die ".env is missing: run ./install.sh first."
   say "take a database backup first (docs/deploy/backup-restore.md §4): the key and the token change what eri-brain-api reads."
   bash "$ROOT/install/harden.sh" key adopt || die "connector key step failed."
-  compose up -d eri-brain-api >/dev/null || die "docker compose up eri-brain-api failed."
+  compose up -d "$(svc_of eri-brain-api)" >/dev/null || die "docker compose up $(svc_of eri-brain-api) failed."
   bash "$ROOT/install/harden.sh" auth || exit 1
   exit 0
 fi
@@ -334,10 +367,26 @@ elif [ "$PERSISTED_PROFILE" = memory ]; then
   warn "switching from the memory profile to $CHOICE: brain-assist starts too (ERI_MODULES cleared)."
 fi
 
-FIRST_DB=1
-# (grep without -q: with pipefail an early exit of grep fails the pipe)
-PROJECT="${COMPOSE_PROJECT_NAME:-$(get_kv "$ENV_FILE" COMPOSE_PROJECT_NAME)}"; PROJECT="${PROJECT:-second_brain}"
-if docker volume ls -q 2>/dev/null | grep -x "${PROJECT}_postgres-data" > /dev/null; then FIRST_DB=0; fi
+# ── topology bookkeeping: ERI_TOPOLOGY and the overlays in COMPOSE_FILE ──
+CORE_OVERLAY="docker-compose.core.yml"; CORE_MCP_OVERLAY="docker-compose.core-mcp.yml"
+_cf="$(get_kv "$ENV_FILE" COMPOSE_FILE)"; _cf="${_cf:-${COMPOSE_FILE:-docker-compose.yml}}"
+_drop_overlay() { echo ":$1:" | sed "s#:$2:#:#; s#^:##; s#:\$##"; }
+if [ "$TOPOLOGY" = core ]; then
+  case ":$_cf:" in *":$CORE_OVERLAY:"*) ;; *) _cf="$_cf:$CORE_OVERLAY" ;; esac
+  if [ "$SEPARATE_MCP" = 1 ]; then case ":$_cf:" in *":$CORE_MCP_OVERLAY:"*) ;; *) _cf="$_cf:$CORE_MCP_OVERLAY" ;; esac; fi
+  set_kv "$ENV_FILE" ERI_TOPOLOGY core
+  set_kv "$ENV_FILE" COMPOSE_FILE "$_cf"
+  export COMPOSE_FILE="$_cf"
+  if [ "$PERSISTED_TOPOLOGY" != core ] && [ "$FIRST_DB" = 0 ]; then
+    warn "moving an existing install to the core topology: stop the old containers first (docker compose stop eri-brain-api eri-rag-api eri-mcp eri-brain-dashboard; they hold the same ports), and the kuzu and wiki volumes keep root as owner, which is what the API role runs as. docs/operate/modular-core.md"
+  fi
+elif [ -n "$PERSISTED_TOPOLOGY" ] && [ "$PERSISTED_TOPOLOGY" != split ] || [ "$TOPOLOGY_ARG" = split ]; then
+  _cf="$(_drop_overlay "$_cf" "$CORE_MCP_OVERLAY")"; _cf="$(_drop_overlay "$_cf" "$CORE_OVERLAY")"
+  set_kv "$ENV_FILE" ERI_TOPOLOGY split
+  set_kv "$ENV_FILE" COMPOSE_FILE "${_cf:-docker-compose.yml}"
+  export COMPOSE_FILE="${_cf:-docker-compose.yml}"
+  [ "$PERSISTED_TOPOLOGY" != core ] || warn "split topology: stop the core container first (docker compose stop eri-core eri-core-mcp): the ports are the same."
+fi
 SECRET_KEYS="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN"
 [ "$MEMORY" = 1 ] && SECRET_KEYS="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN BRAIN_PROXY_SECRET"
 for k in $SECRET_KEYS; do
@@ -873,7 +922,7 @@ b=(os.environ.get("LITELLM_BASE") or os.environ.get("LLM_BASE_URL") or "").rstri
 try: urllib.request.urlopen(b+"/models",timeout=8)
 except urllib.error.HTTPError: pass
 except Exception as e: print(type(e).__name__+": "+str(e)[:160]); sys.exit(1)'
-PROBE_SVC=brain-assist; [ "$MEMORY" = 1 ] && PROBE_SVC=eri-brain-api
+PROBE_SVC=brain-assist; [ "$MEMORY" = 1 ] && PROBE_SVC="$(svc_of eri-brain-api)"
 llm_ok=0; llm_err=""
 for _i in 1 2 3 4 5 6; do
   if llm_err="$(compose exec -T "$PROBE_SVC" python -c "$LLM_PROBE" 2>&1)"; then llm_ok=1; break; fi
@@ -884,7 +933,7 @@ if [ "$llm_ok" = 0 ]; then
   say "networks of $PROBE_SVC: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(compose ps -q "$PROBE_SVC" | head -1)" 2>/dev/null)"
   die "the services run but they cannot reach the LLM. A published port already in use (SB_HOOKS_PUBLISH 8791, SB_BRAIN_ASSIST_PORT 8790...)? Free it or set another in .env, then: docker compose up -d --force-recreate $PROBE_SVC. An endpoint on this machine: use host.docker.internal, not localhost."
 fi
-if [ "$MEMORY" = 1 ]; then ok "all services healthy; eri-brain-api reaches the model endpoint"
+if [ "$MEMORY" = 1 ]; then ok "all services healthy; $PROBE_SVC reaches the model endpoint"
 else ok "all services healthy; brain-assist reaches the model endpoint"; fi
 
 # ── database schema ───────────────────────────────────────────────────────────
@@ -899,18 +948,18 @@ from brain_core.db import migrate
 c=psycopg2.connect(migrate.resolve_dsn())
 try: print(json.dumps(migrate.pending_report(c)))
 finally: c.close()'
-mig_report="$(compose exec -T eri-brain-api python -c "$MIG_PY" 2>/dev/null || true)"
+mig_report="$(compose exec -T "$(svc_of eri-brain-api)" python -c "$MIG_PY" 2>/dev/null || true)"
 mig_n() { printf '%s' "$mig_report" | sed -n "s/.*\"$1\": *\([0-9]*\).*/\1/p"; }
 if [ -z "$mig_report" ]; then
-  warn "could not read the migration state from eri-brain-api; check: docker compose exec eri-brain-api python /app/packages/brain_core/db/migrate.py --dry-run"
+  warn "could not read the migration state from eri-brain-api; check: docker compose exec $(svc_of eri-brain-api) python /app/packages/brain_core/db/migrate.py --dry-run"
 elif [ "$(mig_n pending)" -gt 0 ] 2>/dev/null; then
   if [ "$(mig_n applied)" = 0 ]; then
     step "Database schema: applying the $(mig_n pending) migrations of a new database"
-    compose exec -T eri-brain-api python /app/packages/brain_core/db/migrate.py || die "the database migrations failed (see above). Nothing is half-applied: each runs in one transaction. Re-run ./install.sh after fixing the cause."
+    compose exec -T "$(svc_of eri-brain-api)" python /app/packages/brain_core/db/migrate.py || die "the database migrations failed (see above). Nothing is half-applied: each runs in one transaction. Re-run ./install.sh after fixing the cause."
     # eri-brain-api and the others probed the schema at start; restart them so they see the tables.
-    compose restart eri-brain-api >/dev/null 2>&1 || warn "could not restart eri-brain-api after the migrations: docker compose restart eri-brain-api"
+    compose restart "$(svc_of eri-brain-api)" >/dev/null 2>&1 || warn "could not restart $(svc_of eri-brain-api) after the migrations: docker compose restart $(svc_of eri-brain-api)"
     for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q eri-brain-api | head -1)" 2>/dev/null)" = healthy ] && break; sleep 5
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q "$(svc_of eri-brain-api)" | head -1)" 2>/dev/null)" = healthy ] && break; sleep 5
     done
     ok "database schema is up to date"
   else
@@ -928,13 +977,13 @@ fi
 CAL_PY="$ROOT/install/calendar_provision.py"
 provision_calendar() {
   [ -f "$CAL_PY" ] || { warn "install/calendar_provision.py is missing: calendar accounts not created."; return 1; }
-  people="$(compose exec -T eri-brain-api python -c "$(cat "$CAL_PY")" pending)" || return 1
+  people="$(compose exec -T "$(svc_of eri-brain-api)" python -c "$(cat "$CAL_PY")" pending)" || return 1
   n=0
   for u in $people; do
     case "$u" in *[!a-z0-9_-]*|"") warn "calendar: skipping the id '$u' (only a-z, 0-9, - and _ are allowed)"; continue ;; esac
     pw="$(gen_secret)"
     if printf '%s\n' "$pw" | compose exec -T radicale htpasswd -B -i /var/lib/radicale/users "$u" >/dev/null 2>&1 \
-       && printf '%s' "$pw" | compose exec -T eri-brain-api python -c "$(cat "$CAL_PY")" link "$u" >/dev/null; then
+       && printf '%s' "$pw" | compose exec -T "$(svc_of eri-brain-api)" python -c "$(cat "$CAL_PY")" link "$u" >/dev/null; then
       ok "calendar: account created for $u (password sealed in Settings → Connected modules, not shown)"
       n=$((n + 1))
     else
@@ -957,13 +1006,13 @@ if [ "$SMOKE_ON" = 1 ]; then
   # checks from inside the container instead (CI, where Docker runs elsewhere).
   for p in / /js/app.js /locales/en.json; do
     if [ "${ERI_SMOKE_DASHBOARD:-host}" = container ]; then
-      if compose exec -T eri-brain-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then ok "dashboard $p (inside the container)"
+      if http_ok eri-brain-dashboard "http://127.0.0.1:8769$p"; then ok "dashboard $p (inside the container)"
       else warn "dashboard $p does not answer inside the container"; FAIL=1; fi
     elif curl -fsS -o /dev/null "http://127.0.0.1:$DASH$p"; then ok "dashboard $p"
     else warn "dashboard $p does not answer on http://127.0.0.1:$DASH (port published? see SB_DASHBOARD_PORT)"; FAIL=1; fi
   done
   run_check() { # service check
-    out="$(compose exec -T "$1" python - "$2" < "$SMOKE" 2>&1 | tail -1)" || true
+    out="$(compose exec -T "$(svc_of "$1")" python - "$2" < "$SMOKE" 2>&1 | tail -1)" || true
     case "$out" in ok*) ok "${out#ok }" ;; *) warn "$out"; FAIL=1 ;; esac
   }
   if [ "$MEMORY" = 1 ]; then run_check eri-brain-api llm
@@ -976,7 +1025,7 @@ if [ "$SMOKE_ON" = 1 ]; then
   if [ "$CALENDAR" = 1 ] && [ "$MEMORY" = 0 ]; then
     user="$(get_kv "$ENV_FILE" BRAIN_DEFAULT_USER)"
     for c in "eri-brain-api events" "brain-assist tasks"; do
-      out="$(compose exec -T ${c% *} python - ${c#* } "$user" < "$ROOT/install/calendar_check.py" 2>&1 | tail -1)" || true
+      out="$(compose exec -T "$(svc_of "${c% *}")" python - ${c#* } "$user" < "$ROOT/install/calendar_check.py" 2>&1 | tail -1)" || true
       case "$out" in ok*) ok "${out#ok }" ;; *) warn "$out"; FAIL=1 ;; esac
     done
   fi
@@ -1013,7 +1062,7 @@ fi
 # is a registered token only once REST auth is enforced).
 if [ "$MEMORY" = 1 ] && [ "$SMOKE_ON" = 1 ]; then
   if [ "$HARD_STATE" = enforce ]; then
-    _out="$(compose exec -T eri-mcp python - mcp < "$SMOKE" 2>&1 | tail -1)" || true
+    _out="$(compose exec -T "$(svc_of eri-mcp)" python - mcp < "$SMOKE" 2>&1 | tail -1)" || true
     case "$_out" in ok*) ok "${_out#ok }" ;; *) warn "$_out"; FAIL=1 ;; esac
   else
     say "MCP check skipped: it needs REST auth enforced (./install.sh --harden, then ./install.sh re-checks)."
@@ -1069,7 +1118,7 @@ if [ "$MEMORY" = 1 ]; then
   Assistant      not installed (this is the memory profile): no chat, agents, tasks or voice.
                  Switch later:  ./install.sh --profile essential
   Status         docker compose ps
-  Logs           docker compose logs -f eri-brain-api eri-mcp
+  Logs           docker compose logs -f $(map_svcs eri-brain-api eri-mcp)
   Stop / start   docker compose stop   |   ./install.sh  (re-checks everything)
   Settings       .env (secrets: never share it)
   REST auth      ${HARD_STATE:-log}      Images  SB_TAG=$(get_kv "$ENV_FILE" SB_TAG)

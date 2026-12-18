@@ -33,7 +33,10 @@ on:
       - docker-compose.yml
       - docker-compose.memory.yml
       - docker-compose.mcp-split.yml
+      - docker-compose.core.yml
+      - docker-compose.core-mcp.yml
       - eri-mcp/**
+      - eri-core/**
       - .github/install-smoke/**
       - .github/workflows/install-smoke.yml
   workflow_dispatch:
@@ -349,18 +352,36 @@ jobs:
   # tool list without the assistant's tools, hardening to `enforce`, and a second run that stays
   # a memory install. Compose combinations that must parse are checked first (seconds).
   memory:
-    name: install.sh --profile memory (local build, fake LLM)
+    name: install.sh --profile memory, ${{ matrix.topology }} topology (local build, fake LLM)
     if: >-
       github.event_name != 'pull_request' ||
       github.event.action == 'ready_for_review' ||
       contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 40
+    # core = the new default for a memory install: postgres + ONE eri-core container (the API, the search, the dashboard and
+    # the MCP as roles of one image). split = the per-service topology every earlier install has, kept working.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - topology: core
+            compose_file: docker-compose.yml:docker-compose.memory.yml:docker-compose.core.yml:.github/install-smoke/compose.keys.yml:.github/install-smoke/compose.keys-core.yml
+            services: eri-core postgres
+            api: eri-core
+            mcp: eri-core
+            dash: eri-core
+          - topology: split
+            compose_file: docker-compose.yml:.github/install-smoke/compose.keys.yml
+            services: eri-brain-api eri-brain-dashboard eri-mcp eri-rag-api postgres
+            api: eri-brain-api
+            mcp: eri-mcp
+            dash: eri-brain-dashboard
     env:
-      COMPOSE_PROJECT_NAME: eri-cim-${{ github.run_id }}
+      COMPOSE_PROJECT_NAME: eri-cim-${{ matrix.topology }}-${{ github.run_id }}
       SB_IMAGE_PREFIX: eri-ci-local
       ERI_SMOKE_DASHBOARD: container
-      COMPOSE_FILE: docker-compose.yml:.github/install-smoke/compose.keys.yml
+      COMPOSE_FILE: ${{ matrix.compose_file }}
       BASH32: bash:3.2.57@sha256:0fd7cb8499c63a3c9345e7088a9cd83bb69f6e895e83833859aff838a0312091
       PY: python:3.14.8-slim-trixie@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
     steps:
@@ -378,9 +399,19 @@ jobs:
           svc() { COMPOSE_FILE="$1" docker compose config --services | sort | tr '\n' ' ' | sed 's/ $//'; }
           [ "$(svc docker-compose.yml:docker-compose.memory.yml)" = "eri-brain-api eri-brain-dashboard eri-mcp eri-rag-api postgres" ]
           [ "$(COMPOSE_PROFILES=documents svc docker-compose.yml:docker-compose.memory.yml)" = "eri-brain-api eri-brain-dashboard eri-brain-ingest eri-mcp eri-rag-api postgres" ]
+          [ "$(svc docker-compose.yml:docker-compose.memory.yml:docker-compose.core.yml)" = "eri-core postgres" ]
+          [ "$(COMPOSE_PROFILES=documents svc docker-compose.yml:docker-compose.memory.yml:docker-compose.core.yml)" = "eri-brain-ingest eri-core postgres" ]
+          [ "$(svc docker-compose.yml:docker-compose.core.yml)" = "brain-assist eri-brain-ingest eri-core postgres" ]
+          [ "$(svc docker-compose.yml:docker-compose.memory.yml:docker-compose.core.yml:docker-compose.core-mcp.yml)" = "eri-core eri-core-mcp postgres" ]
           [ "$(svc docker-compose.yml)" = "brain-assist eri-brain-api eri-brain-dashboard eri-brain-ingest eri-mcp eri-rag-api postgres" ]
           [ "$(svc docker-compose.yml:docker-compose.mcp-split.yml)" = "brain-assist eri-brain-api eri-brain-dashboard eri-brain-ingest eri-mcp eri-mcp-coding eri-rag-api postgres" ]
           COMPOSE_FILE=docker-compose.yml:docker-compose.memory.yml:docker-compose.mcp-split.yml docker compose config --services > /dev/null
+          # `config -q` loads the required `.env` of the services that read it; the install step below creates the real one
+          [ -e .env ] || { : > .env; made_env=1; }
+          for cf in docker-compose.yml:docker-compose.core.yml docker-compose.yml:docker-compose.memory.yml:docker-compose.core.yml:docker-compose.core-mcp.yml; do
+            for pr in "" auth,documents,search,calendar,convert,rerank; do COMPOSE_PROFILES=$pr COMPOSE_FILE=$cf docker compose config -q 2>/dev/null; done
+          done
+          [ -z "${made_env:-}" ] || rm -f .env
 
       - name: bash 3.2 (macOS)
         run: |
@@ -408,7 +439,7 @@ jobs:
           tar cf - -C secrets/connectors connector.key |
             docker run -i --rm -v "${COMPOSE_PROJECT_NAME}-keys:/k" "$PY" sh -c 'tar xf - -C /k && chmod 600 /k/connector.key'
 
-      - name: ./install.sh -y --build --profile memory
+      - name: ./install.sh -y --build --profile memory --topology ${{ matrix.topology }}
         env:
           LLM_BASE_URL: http://fake-llm:8000/v1
           LLM_API_KEY: test-key-123
@@ -420,7 +451,7 @@ jobs:
         run: |
           set -o pipefail
           start=$(date +%s)
-          ./install.sh -y --build --profile memory 2>&1 | tee /tmp/install-mem.log
+          ./install.sh -y --build --profile memory --topology ${{ matrix.topology }} 2>&1 | tee /tmp/install-mem.log
           echo "Memory install: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
           if grep -q 'sbmcp_' /tmp/install-mem.log; then echo "::error::a token was printed"; exit 1; fi
           grep -q 'ok  *mcp brain: handshake' /tmp/install-mem.log
@@ -430,12 +461,16 @@ jobs:
           set -eo pipefail
           got="$(docker compose ps --services --status running | sort | tr '\n' ' ' | sed 's/ $//')"
           echo "running: $got"
-          [ "$got" = "eri-brain-api eri-brain-dashboard eri-mcp eri-rag-api postgres" ] || { echo "::error::memory must start exactly that"; exit 1; }
+          [ "$got" = "${{ matrix.services }}" ] || { echo "::error::memory must start exactly: ${{ matrix.services }}"; exit 1; }
+          [ "$(docker compose ps --services --status running | wc -l)" = "$(echo '${{ matrix.services }}' | wc -w)" ]
           ! docker ps -a --format '{{.Names}}' | grep -q "${COMPOSE_PROJECT_NAME}.*brain-assist"
           [ ! -e brain-assist.env ]
           [ "$(grep -E '^ERI_PROFILE=' .env | cut -d= -f2)" = memory ]
           [ "$(grep -E '^ERI_MODULES=' .env | cut -d= -f2)" = memory ]
           [ "$(grep -E '^MCP_ENDPOINTS=' .env | cut -d= -f2)" = brain ]
+          if [ "${{ matrix.topology }}" = core ]; then
+            [ "$(grep -E '^ERI_TOPOLOGY=' .env | cut -d= -f2)" = core ]; grep -E '^COMPOSE_FILE=' .env | grep -q 'docker-compose.core.yml'
+          else ! grep -qE '^ERI_TOPOLOGY=core' .env; ! grep -E '^COMPOSE_FILE=' .env | grep -q 'docker-compose.core.yml'; fi
           grep -E '^COMPOSE_FILE=' .env | grep -q 'docker-compose.memory.yml'
           [ "$(grep -E '^REST_AUTH_MODE=' .env | cut -d= -f2)" = enforce ]
           ! grep -qE '^(ASSIST_PROXY_SECRET|ASSIST_INTERNAL_TOKEN)=.' .env
@@ -448,9 +483,9 @@ jobs:
       - name: MCP endpoint and tool list
         run: |
           set -eo pipefail
-          docker compose exec -T eri-mcp python - mcp < install/smoke.py
-          docker compose exec -T eri-mcp python - probe-mcp < install/harden_token.py
-          docker compose exec -T eri-mcp python - <<'PY'
+          docker compose exec -T ${{ matrix.mcp }} python - mcp < install/smoke.py
+          docker compose exec -T ${{ matrix.mcp }} python - probe-mcp < install/harden_token.py
+          docker compose exec -T ${{ matrix.mcp }} python - <<'PY'
           import json, os, sys, urllib.request
           tok = os.environ["BRAIN_REST_TOKEN"]
           def post(payload, sid=None):
@@ -477,14 +512,16 @@ jobs:
           print("mcp: %d tools, none of the assistant's; search_memories answers" % len(names))
           PY
           # the Coding MCP is not served in this install
-          ! docker compose exec -T eri-mcp python -m eri_mcp --plan | cut -f1 | grep -qx coding
+          ! docker compose exec -T ${{ matrix.mcp }} python -m eri_mcp --plan | cut -f1 | grep -qx coding
 
       # The dashboard answers, and never asks the assistant for anything it should not have.
       - name: Dashboard and capabilities
         run: |
           set -eo pipefail
-          for p in / /js/app.js /locales/en.json; do docker compose exec -T eri-brain-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; done
-          docker compose exec -T eri-brain-api python - <<'PY'
+          for p in / /js/app.js /locales/en.json; do
+            docker compose exec -T ${{ matrix.dash }} sh -c 'wget -q -O /dev/null "$0" 2>/dev/null || curl -fsS -o /dev/null "$0"' "http://127.0.0.1:8769$p"
+          done
+          docker compose exec -T ${{ matrix.api }} python - <<'PY'
           import json, os, urllib.request
           r = urllib.request.Request("http://127.0.0.1:8050/v1/capabilities", headers={"Authorization": "Bearer " + os.environ["BRAIN_REST_TOKEN"]})
           d = json.load(urllib.request.urlopen(r, timeout=20))
@@ -501,8 +538,83 @@ jobs:
           after=$(grep -E '^(POSTGRES_PASSWORD|BRAIN_ADMIN_TOKEN|BRAIN_PROXY_SECRET)=' .env | sha256sum)
           [ "$before" = "$after" ] || { echo "::error::the second run changed the generated secrets"; exit 1; }
           got="$(docker compose ps --services --status running | sort | tr '\n' ' ' | sed 's/ $//')"
-          [ "$got" = "eri-brain-api eri-brain-dashboard eri-mcp eri-rag-api postgres" ] || { echo "::error::the second run changed the service set: $got"; exit 1; }
+          [ "$got" = "${{ matrix.services }}" ] || { echo "::error::the second run changed the service set: $got"; exit 1; }
           [ ! -e brain-assist.env ]
+
+      # What the core image adds over four containers: a supervisor. Prove it does its job in the real stack.
+      - name: Core container - every role healthy, a dead role restarts, a subset runs on its own, stop is graceful
+        if: matrix.topology == 'core'
+        run: |
+          set -eo pipefail
+          docker compose exec -T eri-core python -m eri_core --status | tee /tmp/roles.txt
+          [ "$(grep -c ' ok  ' /tmp/roles.txt)" = 4 ]
+          # every role in the logs carries its prefix
+          logs="$(docker compose logs --no-color eri-core 2>&1)"
+          for r in supervisor rag api mcp dashboard; do grep -q "\[$r\] " <<<"$logs" || { echo "::error::no [$r] lines"; exit 1; }; done
+          # the exposed role cannot see the database password: its own account, its own environment
+          docker compose exec -T eri-core python - <<'PY'
+          import json, os
+          from eri_core import roles
+          st = json.load(open('/tmp/eri-core/state.json'))['roles']['mcp']
+          pid = st['pid']
+          assert st['state'] == 'running' and pid > 0, st
+          uid = [l for l in open(f'/proc/{pid}/status') if l.startswith('Uid:')][0].split()[1]
+          assert uid != '0', 'the MCP role runs as root'
+          # what the supervisor hands the role (the same function it calls)
+          given = roles.mcp_env(os.environ)
+          assert not any(k in given for k in ('POSTGRES_PASSWORD', 'BRAIN_ADMIN_TOKEN', 'BRAIN_PROXY_SECRET')), 'the MCP role is given a secret it should not have'
+          # and what the process really holds, when the container lets root read it (it needs CAP_SYS_PTRACE, which Docker does not grant by default)
+          try:
+              env = open(f'/proc/{pid}/environ').read().split('\0')
+              assert not any(e.startswith(('POSTGRES_PASSWORD=', 'BRAIN_ADMIN_TOKEN=')) for e in env), 'the MCP role holds a secret'
+              print('mcp role: uid', uid, 'environment read from /proc: no database password')
+          except PermissionError:
+              print('mcp role: uid', uid, 'environment not readable from here (isolated); the allow-list gives it no database password')
+          PY
+          # kill the rag role: the supervisor restarts it, the others never notice
+          docker compose exec -T eri-core python - <<'PY'
+          import glob, os, signal
+          for p in glob.glob('/proc/[0-9]*'):
+              try:
+                  c = open(p + '/cmdline').read()
+              except OSError:
+                  continue
+              if 'uvicorn' in c and '8771' in c:
+                  os.kill(int(p.split('/')[-1]), signal.SIGKILL)
+          PY
+          for i in $(seq 1 30); do
+            docker compose exec -T eri-core python -m eri_core --check >/tmp/after.txt 2>&1 && break
+            sleep 2
+          done
+          grep -q 'rag .*restarted 1x' /tmp/after.txt
+          docker compose exec -T eri-core python -m eri_core --check
+          # graceful stop: well under the grace period, exit status 0, roles stopped in reverse order
+          docker compose stop eri-core
+          [ "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq eri-core | head -1)")" = 0 ]
+          docker compose logs --no-color eri-core 2>&1 | grep -q 'signal 15: shutting down'
+          docker compose up -d eri-core
+          for i in $(seq 1 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q eri-core | head -1)")" = healthy ] && break; sleep 3; done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q eri-core | head -1)")" = healthy ]
+
+      - name: Core container - the MCP in a container of its own (same image, ERI_ROLES=mcp)
+        if: matrix.topology == 'core'
+        run: |
+          set -eo pipefail
+          # before the key overrides: they must stay the last word on the key mount
+          export COMPOSE_FILE="${COMPOSE_FILE/docker-compose.core.yml:/docker-compose.core.yml:docker-compose.core-mcp.yml:}"
+          docker compose up -d
+          for i in $(seq 1 40); do
+            n=$(docker compose ps --format '{{.Health}}' | grep -c '^healthy$' || true); [ "$n" = 3 ] && break; sleep 3
+          done
+          [ "$(docker compose ps --services --status running | sort | tr '\n' ' ' | sed 's/ $//')" = "eri-core eri-core-mcp postgres" ]
+          docker compose exec -T eri-core python -m eri_core --status | tee /tmp/roles2.txt
+          ! grep -q '^mcp ' /tmp/roles2.txt
+          # the exposed container holds neither the database password nor the admin token
+          [ "$(docker compose exec -T eri-core-mcp sh -c 'env | grep -cE "^(POSTGRES_PASSWORD|BRAIN_ADMIN_TOKEN|BRAIN_PROXY_SECRET)="' || true)" = 0 ]
+          docker compose exec -T eri-core-mcp python - mcp < install/smoke.py
+          docker compose exec -T eri-core-mcp python - probe-mcp < install/harden_token.py
+          # the names the others use now point at it, and the API still answers under its own
+          docker compose exec -T eri-core python -c "import socket; a=socket.gethostbyname('eri-mcp'); b=socket.gethostbyname('eri-brain-api'); assert a != b, (a, b)"
 
       - name: State and logs (if something goes wrong)
         if: failure()

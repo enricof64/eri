@@ -131,7 +131,7 @@ and trigger the first ingest. No services to connect? The
 Choose the size when the installer asks, or with flags: `--profile essential` (default, `core` still accepted; eight
 containers), `--profile full` (adds web search, a bundled CalDAV calendar and tasks server,
 file conversion), `--profile custom` with `--with-search --with-calendar --with-convert --with-rerank`,
-`--profile memory` (no assistant: only the memory layer and the MCP endpoint, [details](docs/install/memory-profile.md)),
+`--profile memory` (no assistant: only the memory layer and the MCP endpoint, two containers: PostgreSQL and one `eri-core`, [details](docs/install/memory-profile.md)),
 and `--with-models` to run local models (hardware tiers in [docs/install/models.md](docs/install/models.md)).
 The reranker is optional and large (about 5 GB image, amd64 only, about 2 GB of weights at first
 start). `-y` never asks and installs ERI essential. A casual visitor can keep the download small with

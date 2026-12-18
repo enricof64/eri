@@ -44,7 +44,7 @@ test('only the LAN port rejects; the OIDC port 8770 is not affected', () => {
 
 test('the extra host list is substituted by envsubst, or it would stay literal', () => {
   assert.match(conf, /"~\^\(\$\{DASHBOARD_LAN_HOSTS\}\)\$"\s+1;/);
-  const docker = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  const docker = readFileSync(new URL('../start.sh', import.meta.url), 'utf8');   // the one copy of the whitelist
   assert.match(docker, /envsubst '[^']*\$\{DASHBOARD_LAN_HOSTS\}[^']*'/);
 });
 

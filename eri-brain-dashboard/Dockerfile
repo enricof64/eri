@@ -47,22 +47,6 @@ COPY eri-brain-dashboard/fonts/ /usr/share/nginx/html/fonts/
 # brain-auth). EXPOSE non apre nulla, ma dichiararne una sola era fuorviante.
 EXPOSE 8769 8770
 
-# La whitelist di envsubst è esplicita di proposito: protegge le $variable di
-# nginx. Rovescio della medaglia: una variabile assente diventa stringa vuota,
-# e su VOICE_URL un proxy_pass senza URL impedisce a nginx di
-# partire. Vanno verificate nel .env prima di ricreare il container.
-# MAP_TILE_URL / MAP_TILE_ATTRIBUTION / MAP_TILE_ORIGIN sono le tre variabili
-# dello sfondo raster della mappa. A differenza delle altre cinque, restare
-# vuote è il comportamento corretto e non un errore di configurazione: la mappa
-# disegna heatmap e marcatori dai nostri dati, e senza tile non contatta nessuno.
-# ASSIST_URL / ASSIST_PROXY_SECRET / ASSIST_LAN_EMAIL / ASSIST_REASONING_MODEL
-# belong to the chat tab (location /assist/ in nginx.conf). All may be empty:
-# then the chat answers "unavailable" / "sign-in required" and nothing else
-# changes. The secret must equal brain-assist's ASSIST_PROXY_SECRET.
-# VOICE_CHAT_VOICE / VOICE_CHAT_MODEL: voice and model of the browser voice
-# chat (/voice/ proxy). Empty = alloy / tts-1.
-# DASHBOARD_LAN_HOSTS: extra host names (regex) the LAN port 8769 answers;
-# empty = IP literals, localhost and private LAN names only (#380).
-# ERI_PUBLISHED (set by the compose file from SB_DASHBOARD_PORT) is only used for the warning below: port 8769
-# grants administrator rights without a login, so say so in the logs when it is published beyond loopback.
-CMD ["/bin/sh", "-c", "case \"${ERI_PUBLISHED:-127.0.0.1}\" in 127.*|localhost:*|\\[::1\\]:*) ;; *) echo \"WARNING: the dashboard admin port 8769 is published as '${ERI_PUBLISHED}': anyone who reaches it is an ADMINISTRATOR, there is no login. Put it behind TLS and authentication or bind it to 127.0.0.1 (docs/operate/hardening.md).\" >&2 ;; esac; export RAG_UPSTREAM=\"${RAG_UPSTREAM:-http://eri-rag-api:8771}\" BRAIN_PROXY_SECRET=\"${BRAIN_PROXY_SECRET:-$ASSIST_PROXY_SECRET}\" && . /etc/nginx/gen-config.sh && envsubst '${RAG_UPSTREAM} ${BRAIN_ADMIN_TOKEN} ${BRAIN_REST_TOKEN} ${VOICE_URL} ${MAP_TILE_ORIGIN} ${MATRIX_HOMESERVER_ORIGIN} ${ASSIST_URL} ${ASSIST_PROXY_SECRET} ${BRAIN_PROXY_SECRET} ${ASSIST_LAN_EMAIL} ${DASHBOARD_LAN_HOSTS}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf && exec nginx -g 'daemon off;'"]
+# The start sequence and the envsubst whitelist live in start.sh (also used by the core image's `dashboard` role): one copy.
+COPY eri-brain-dashboard/start.sh /etc/nginx/start.sh
+CMD ["/bin/sh", "/etc/nginx/start.sh"]

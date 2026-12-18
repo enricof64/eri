@@ -342,6 +342,11 @@ build tools only, not shipped.
 client binary), `iiidev/iii:0.22.1` (see §2.1). Each image carries the licences
 of its distribution packages under `/usr/share/doc` or equivalent.
 
+The `eri-core` image (`eri-core/Dockerfile`, SPEC §950.11) is a `python:3.14-slim` (Debian) image with `nginx` and `gettext-base`
+(`envsubst`, used as a stand-alone program) installed from the distribution, plus the **unmodified `oauth2-proxy` v7.15.5 binary**
+(Go, MIT, © the oauth2-proxy authors) copied from the pinned upstream image for the opt-in `auth` role; the licences of what is
+installed are in `/usr/share/doc`, and the binary's own notices are in the upstream image it is copied from.
+
 ---
 
 ## 3. Runs alongside, not included
@@ -371,7 +376,7 @@ licences bind whoever deploys them; read them before you do.
 | [ClamAV](https://www.clamav.net) (`clamav/clamav`, pinned by digest) | The optional `attachments` compose profile: antivirus daemon (`clamd`) and signature updater (`freshclam`) for inbound e-mail attachments, run as separate containers talking over a socket; pulled from upstream at `up`, never modified, rebuilt or redistributed here. The signatures are downloaded at runtime from the ClamAV mirrors | GPL-2.0-only (separate process, no linking: no effect on ERI's licence) |
 | [Alpha Vantage](https://www.alphavantage.co), [MarketData.app](https://www.marketdata.app), [Metal Price API](https://metalpriceapi.com), [US Treasury interest-rate data](https://home.treasury.gov), Boerse Frankfurt | Optional market-data providers of the Finance agent (`market/providers/`), called over HTTPS with the person's **own** key (host file), only when switched on; nothing is bundled or redistributed | Their own terms of service (free plans are often non-commercial or need attribution): check them before a public installation |
 | `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
-| `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy | MIT |
+| `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy: the `brain-auth` container (the same pinned binary is also copied, unmodified, into the `eri-core` image for its opt-in `auth` role, §2.6) | MIT |
 | `michaelf34/infinity` | Reranker server | MIT; the model it serves has its own licence |
 | Open Wearables, Mealie, Vikunja, Nextcloud, Paperless-ngx, Immich, Dawarich, Monica, SiYuan, AFFiNE, Linkding, Miniflux, Karakeep, Wealthfolio, Home Assistant, Jellyfin & the media stack, Pocket ID, Hermes Agent, Open WebUI, llama.cpp/LiteLLM | Services ERI connects to with your credentials | Their own licences (several are AGPL or carry branding clauses; running them unmodified is unaffected) |
 

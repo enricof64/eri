@@ -121,11 +121,13 @@ check_key_perms() {
 }
 
 # ── auth ────────────────────────────────────────────────────────────────────
-svc_exec() { # service script command
-  compose exec -T "$1" python - "$3" < "$2"
+svc_exec() { # service script command   (the service is a role name: svc_of says where it runs)
+  compose exec -T "$(svc_of "$1")" python - "$3" < "$2"
 }
 
-wait_healthy() { # services...
+wait_healthy() { # services...   (role names: each container is waited for once)
+  # shellcheck disable=SC2046
+  set -- $(map_svcs "$@")
   deadline=$(( $(date +%s) + WAIT_S ))
   while :; do
     pending=""
@@ -142,12 +144,12 @@ wait_healthy() { # services...
 }
 
 effective_mode() { # service -> the mode the process really runs with
-  compose exec -T "$1" printenv REST_AUTH_MODE 2>/dev/null | tr -d '\r\n'
+  compose exec -T "$(svc_of "$1")" printenv REST_AUTH_MODE 2>/dev/null | tr -d '\r\n'
 }
 
 # is_running SERVICE -> 0 when it is in $RUNNING (set by cmd_auth). A stack without the assistant (`--profile memory`)
 # has no brain-assist: asking it anything would roll a healthy install back to `log` forever.
-is_running() { case " ${RUNNING:-} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+is_running() { case " ${RUNNING:-} " in *" $(svc_of "$1") "*) return 0 ;; *) return 1 ;; esac; }
 
 # the services of the core that this stack runs and that must be healthy after a change
 core_running() {
@@ -172,10 +174,10 @@ run_probes() {
   # The dashboard proxy: what your browser does. nginx adds the service token.
   puser="$(get_kv "$ENV_FILE" BRAIN_DEFAULT_USER)"; puser="${puser:-owner}"
   for p in "/api/v1/stats?user_id=$puser" /rag/sources; do
-    if compose exec -T eri-brain-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then echo "      ok   dashboard proxy $p"
+    if http_ok eri-brain-dashboard "http://127.0.0.1:8769$p"; then echo "      ok   dashboard proxy $p"
     else echo "      FAIL dashboard proxy $p"; rc=1; fi
   done
-  out="$(compose exec -T eri-brain-api python - memory < "$SMOKE" 2>&1 | tail -1)" || true
+  out="$(compose exec -T "$(svc_of eri-brain-api)" python - memory < "$SMOKE" 2>&1 | tail -1)" || true
   case "$out" in ok*) echo "      ok   ${out#ok }" ;; *) echo "      FAIL $out"; rc=1 ;; esac
   if [ "${ERI_HARDEN_TEST_FAIL:-}" = 1 ]; then echo "      FAIL (ERI_HARDEN_TEST_FAIL: failure injected on purpose)"; rc=1; fi
   return "$rc"
@@ -183,12 +185,13 @@ run_probes() {
 
 set_mode_and_recreate() { # log|enforce
   set_kv "$ENV_FILE" REST_AUTH_MODE "$1"
-  compose up -d --force-recreate eri-brain-api eri-rag-api >/dev/null
+  # shellcheck disable=SC2046
+  compose up -d --force-recreate $(map_svcs eri-brain-api eri-rag-api) >/dev/null
   wait_healthy eri-brain-api eri-rag-api
 }
 
 cmd_auth() {
-  [ -n "$(compose ps -q eri-brain-api 2>/dev/null | head -1)" ] || die "the stack is not running: ./install.sh first."
+  [ -n "$(compose ps -q "$(svc_of eri-brain-api)" 2>/dev/null | head -1)" ] || die "the stack is not running: ./install.sh first."
   [ -z "${REST_AUTH_MODE:-}" ] || die "REST_AUTH_MODE is exported in your shell and would override .env for docker compose: unset it and run again."
   prev="$(get_kv "$ENV_FILE" REST_AUTH_MODE)"; prev="${prev:-log}"
   [ "$prev" != off ] || warn "REST_AUTH_MODE was 'off' in .env (no checks at all); the rollback target is 'log'."

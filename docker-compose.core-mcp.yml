@@ -1,0 +1,100 @@
+# Split exposure for the CORE topology: the MCP role in a container of its own.
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.core.yml:docker-compose.core-mcp.yml   # in .env
+#   docker compose up -d eri-core eri-core-mcp
+#
+# (docker-compose.mcp-split.yml is the same idea for the per-service topology; it does not combine with the core overlay.)
+#
+# Why: the roles of `eri-core` share a uid, a network namespace and /proc. An MCP endpoint you publish to the internet (an OAuth
+# connector, a Claude.ai custom connector) should not sit in the container that holds the database password and the
+# connector keys. The SAME image, run again with ERI_ROLES=mcp, is that second container:
+#
+#   eri-core      ERI_ROLES=api,rag,dashboard   no MCP listener, the four MCP host ports are not published from it
+#   eri-core-mcp  ERI_ROLES=mcp                 env_file-less (only what the MCP needs: BRAIN_REST_TOKEN, OIDC_*, names),
+#                                               no database password, no connector keys, no volumes except repos/graphs (read only)
+#
+# The names eri-mcp and eri-brain-mcp (and the older alias) move to the new container: they must NOT stay on eri-core, or Docker's DNS
+# would send calls to a container that does not listen on those ports. The MCP still reaches the API as `eri-brain-api:8050`
+# (an alias of eri-core). Host ports, tokens and OAuth URLs are the ones clients already know. Publish only what you want exposed
+# (override `ports:` of eri-core-mcp in your own overlay); the Coding listener should stay on loopback or a private network.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  eri-core:
+    logging: *default-logging
+    networks: !override
+      default:
+        aliases: [eri-brain-api, eri-rag-api, eri-brain-dashboard, mem0-api, mem0-dashboard]  # compat:old-name
+    environment:
+      ERI_ROLES: api,rag,dashboard
+    ports: !override
+      - "127.0.0.1:${SB_API_PORT:-8050}:8050"
+      - "${SB_DASHBOARD_PORT:-127.0.0.1:8769}:8769"
+    volumes: !override
+      - kuzu:/data/kuzu
+      - wiki:/data/wiki
+      - ${CONNECTOR_SECRETS_DIR:-./secrets/connectors}:/run/secrets/connectors:ro
+      - graphs:/graphs:ro
+      - graphs-global:/graphs-global:ro
+
+  eri-core-mcp:
+    logging: *default-logging
+    networks:
+      default:
+        aliases: [eri-mcp, eri-brain-mcp, mem0-mcp]  # compat:old-name
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-core:${SB_TAG:-latest}
+    pull_policy: missing
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 40s
+    mem_limit: ${ERI_CORE_MCP_MEM_LIMIT:-768m}
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      eri-core:
+        condition: service_healthy
+    environment:
+      ERI_ROLES: mcp
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      MCP_ENDPOINTS: ${MCP_ENDPOINTS:-brain,coding}
+      ERI_MODULES: ${ERI_MODULES:-}
+      MCP_AUTH_MODE: ${MCP_AUTH_MODE:-bearer}
+      MCP_OAUTH: ${MCP_OAUTH:-auto}
+      MCP_OAUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      BRAIN_MCP_PUBLIC_URL: ${BRAIN_MCP_PUBLIC_URL:-}
+      CODING_MCP_PUBLIC_URL: ${CODING_MCP_PUBLIC_URL:-}
+      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      ERI_CATEGORIES: ${ERI_CATEGORIES:-}
+      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
+      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
+      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
+      CODING_OWNERS: ${CODING_OWNERS:-}
+      BRAIN_DISPLAY_NAME: ${BRAIN_DISPLAY_NAME:-}
+      MCP_SERVER_NAME: ${MCP_SERVER_NAME:-}
+      BRAIN_MCP_SERVER_NAME: ${BRAIN_MCP_SERVER_NAME:-}
+      CODING_MCP_SERVER_NAME: ${CODING_MCP_SERVER_NAME:-}
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+    volumes:
+      - repos:/repos:ro
+      - graphs:/graphs:ro
+    ports:
+      - "${SB_BRAIN_MCP_PORT:-${SB_MEM0_MCP_PORT:-127.0.0.1:8767}}:8766"  # compat:old-name
+      - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8767"
+      - "${SB_BRAIN_MCP_OAUTH_PORT:-${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}}:8776"  # compat:old-name
+      - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8777"
+    healthcheck:
+      test: ["CMD", "python", "-m", "eri_core", "--check"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 30s

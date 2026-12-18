@@ -20,7 +20,7 @@ set -o pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 ENV_FILE="$ROOT/.env"
-BUILT="eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+BUILT="eri-core eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 YES=0; WANT=""; CHECK_NAMES=0
 for a in "$@"; do
   case "$a" in
