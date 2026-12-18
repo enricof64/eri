@@ -340,7 +340,7 @@ tool servers run on the internal Docker network.
   
   In a comment, document the `MCP_BROKER_TRUSTED` line the operator must add
   to brain-assist. New variables go in `.env.example`.
-- **`.github/workflows/images.yml`**: add one entry to `CATALOGO` that lists
+- **`.github/workflows/images.yml`**: add one entry to `.github/images.json` (read by `images.yml`) that lists
   every path the Dockerfile copies, including the `brain_core` files:
 
   ```json
@@ -407,6 +407,6 @@ Run the tests: `cd integrations/pantry/server && python -m pytest tests -q`.
 - [ ] Connectors are declared in `x-second-brain`, optional operations are derived, and connector URLs are allowlisted.
 - [ ] Every operation has an explicit `operation_id`, a clear `summary` and parameter descriptions, and returns text under 3800 characters.
 - [ ] Writes are non-GET, are untrusted by default in `register.py`, and have a server-side preview/confirm gate when they matter.
-- [ ] The Dockerfile, the compose service (own profile), `.env.example`, the `CATALOGO` entry and the `checks.yml` step are in place.
+- [ ] The Dockerfile, the compose service (own profile), `.env.example`, the `.github/images.json` entry and the `checks.yml` step are in place.
 - [ ] Offline tests cover identity, isolation between two people, the declaration and writes.
 - [ ] SPEC: a new numbered section for the agent, if it adds anything to the contract (`python3 scripts/spec-new.py "slug"`, see AGENTS.md).

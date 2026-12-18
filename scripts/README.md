@@ -30,6 +30,7 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 - `connectors-catalog.py`: generate the catalogue of connectors.
 - `render-diagrams.sh`: regenerate the README diagrams (`docs/img/*.mmd` to light/dark SVG).
 - `make-install-demo.py`, `readme-demo/`, `readme-gifs/`: record the README and install GIFs.
+- `rename-codemod.py`: the one-off codemod of the `mem0-*` to `eri-*` service rename (SPEC 947); kept so a branch that predates it can be re-run.
 - `repo-inventory.py`: the repository inventory report (what is primary, what is a mirror).
 - `finance-contract-kt.py`: embed the finance contract's example responses in the Kotlin demo source.
 - `fetch-dashboard-fonts.mjs`: download the dashboard's self-hosted fonts.

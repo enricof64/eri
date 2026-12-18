@@ -5,13 +5,13 @@ The whole flow in ten lines. Policy and details: [ci-policy.md](ci-policy.md).
 1. Run `scripts/precheck.sh` locally, then push. One feature, one pull request.
 2. Every push runs only the **light checks** (about a minute; `Gates` and friends).
 3. When the branch is ready, add the label `ci:full` **once** (or mark the draft ready).
-4. That starts **Full CI**: `Tests / ...`, `Build images / ...` and `Android / ...`, queued on a single runner.
+4. That starts **Full CI**: `Tests / ...`, `Build images / ...` and `Android / ...`, run on GitHub-hosted runners.
 5. `Checks result` is the one job that summarises everything. It sets the commit status `Full CI`.
 6. Merge only when `Full CI` is green. Pull requests are merged one at a time (the merge train was removed).
 7. Fork pull requests run the light checks only; a maintainer reads the diff, adds `ci:full` and merges by hand.
 8. Docs-only changes need no heavy run: `Full CI` is set to success ("not needed").
 9. Red run: see below. Fixed? Push; do **not** add `ci:full` again, the label is still there.
-10. Never re-run a red heavy job without reading why: the runner is shared.
+10. Never re-run a red heavy job without reading why: minutes are limited.
 
 ## What each check means
 

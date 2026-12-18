@@ -1,11 +1,11 @@
 # Replacing pymupdf, ebooklib and extract-msg: benchmark
 
-Three dependencies would have made the published `mem0-ingest` and
+Three dependencies would have made the published `eri-brain-ingest` and
 `eri-rag-api` images (A)GPL: `pymupdf` (AGPL-3.0, PDF), `ebooklib`
 (AGPL-3.0, EPUB) and `extract-msg` (GPL-3.0, Outlook `.msg`). The rule was **no
 quality loss**. A replacement went in only where it measured equal or better on
 real documents. This page has the numbers. The code is in
-[`mem0-ingest/extractors/`](../../eri-brain-ingest/extractors/) and the scripts are in
+[`eri-brain-ingest/extractors/`](../../eri-brain-ingest/extractors/) and the scripts are in
 [`tools/`](tools/).
 
 | Format | Before | Now (default image) | Verdict |
@@ -38,7 +38,7 @@ English text, tables, forms, and an OCR'd scan whose text layer is garbage.
 File names and contents stay private; documents are `d00…d47` below.
 
 Plus **9 ground-truth fixtures**, committed in
-[`mem0-ingest/fixtures/`](../../eri-brain-ingest/fixtures/): LibreOffice exports of
+[`eri-brain-ingest/fixtures/`](../../eri-brain-ingest/fixtures/): LibreOffice exports of
 Italian prose, a two-column article and a table, and reportlab drawings of a
 form, slide badges («1» + «Plan» as two text objects 1.5 pt apart), an OCR'd
 scan (image + invisible text), rotated text, hard hyphenation and ligature
@@ -245,7 +245,7 @@ requested but not installed, the olefile reader is used with a warning.
 
 ## Reproduce
 
-[`tools/`](tools/) holds the scripts. They import `mem0-ingest/extractors/`,
+[`tools/`](tools/) holds the scripts. They import `eri-brain-ingest/extractors/`,
 and the reference engines must be installed alongside (`pymupdf`, `pypdf`,
 `ebooklib`, `extract-msg`, `rapidfuzz`, `reportlab`; for measuring only, not
 shipped):

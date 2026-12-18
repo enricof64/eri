@@ -62,7 +62,7 @@ minor is a deliberate PR, made only once every lock has wheels for it (the
 slim images have no compiler).
 
 A new Python service gets a line in `TARGETS`. Its Dockerfile then copies and
-installs `requirements.lock`, and its `images.yml` `CATALOGO` entry lists the
+installs `requirements.lock`, and its entry in `.github/images.json` lists the
 `.lock`, not the `.txt`.
 
 CI fails («Pinned versions») when a lock no longer satisfies its
