@@ -41,7 +41,7 @@ host, one token. What it does today, all verifiable in
 - **Skills** — text-only guidance in the Agent Skills format that shapes how the
   assistant works for each person: built-in, install-wide or personal, always in
   the prompt or read on request; the built-in «ADHD / focus» skill (short, actionable,
-  one step at a time, no guilt) is on by default and can be turned off; skills can be
+  one step at a time, no guilt) is off until you choose it; skills can be
   imported from a GitHub URL after review, text only (§42).
 - **Sources and reasoning** — numbered inline citations pointing at what a tool
   really returned, and a collapsible reasoning block (§37).
@@ -88,6 +88,9 @@ host, one token. What it does today, all verifiable in
   resolved to a real element and goes through the same policy and approvals as
   any click; never for logins or payments (§223).
 
+- **Proactive agents and Crews** *(opt-in; Crews experimental)* — agents that react to mail, events and webhooks,
+  with an autonomy level, a shadow mode and a storm guard, and teams of agents on one goal; every write waits for
+  your approval. Details: [ERI Chat](eri-chat.md#proactive-agents-and-crews).
 - **Projects you can share** — a work project can be shared with chosen people,
   with its own chats, tasks and tickets, and a project page that links its chat,
   Brain and wiki; each person keeps their own personal space

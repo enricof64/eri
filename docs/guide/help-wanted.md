@@ -7,9 +7,9 @@ Moved out of the README.
 Concretely, in rough order of usefulness:
 
 1. **Somebody installing this on a machine that isn't the author's, and saying
-   what happened.** One clean install on an Apple-Silicon Mac has worked;
-   Linux hosts, Intel
-   Macs and NAS boxes have no report yet. A bug report from such a run — the
+   what happened.** One clean install on an Apple-Silicon Mac has worked, and the
+   `memory` and `essential` profiles were run on one Linux x86_64 host; other
+   Linux hosts, Intel Macs, Windows and NAS boxes have no report yet. A bug report from such a run — the
    variable that was unclear, the container that never went healthy, the step
    the README skips — is worth more than any new feature. Same for the parts
    deliberately left out of the compose file (`vdirsyncer`, `agentmemory`,

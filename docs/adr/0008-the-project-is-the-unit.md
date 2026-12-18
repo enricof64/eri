@@ -1,6 +1,6 @@
 # ADR 0008: The project is the unit; a space is for sharing
 
-- Status: **proposed** (2026-10-29), implemented by SPEC §126–§131
+- Status: **accepted** (proposed 2026-10-29), implemented by SPEC §126–§131
 - Amends: [ADR 0002](0002-spaces-and-native-ticketing.md) and the space switcher of
   [`docs/design/spaces-and-work.md`](../design/spaces-and-work.md) §7.1
 

@@ -10,7 +10,7 @@ and does nothing on your behalf.
 ## Where to do it
 
 1. Open the ERI dashboard and sign in with your account.
-2. **Settings → My connections** (these are the "connected modules").
+2. **Settings → My links** (these are the "connected modules").
 3. Find the service's card, fill in the fields and press **Save**.
 4. If there is a **Test** button, press it: it tells you whether the URL and key work.
 
