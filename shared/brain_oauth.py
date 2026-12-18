@@ -61,6 +61,14 @@ def oidc_endpoints(issuer: str, fetch=None) -> dict:
     return out
 
 
+def forward_resource_enabled() -> bool:
+    """Whether the OAuth proxy forwards the RFC 8707 `resource` parameter upstream.
+    Off by default: Pocket ID v2 rejects any `resource` (invalid_request) and the
+    connector login then fails. Set OIDC_FORWARD_RESOURCE=1 for a provider that
+    supports RFC 8707."""
+    return os.getenv("OIDC_FORWARD_RESOURCE", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bool = False,
                mode: str | None = None, public_base_url: str | None = None):
     """Return the FastMCP auth provider for `mode` (default: the process-wide AUTH_MODE)."""
@@ -104,6 +112,7 @@ def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bo
             base_url=public,
             redirect_path="/auth/callback",
             valid_scopes=["openid", "profile", "email"],
+            forward_resource=forward_resource_enabled(),
         )
     # SPEC §65: only a server that enforces a token's project binding and
     # capabilities accepts narrowed tokens (eri-coding-mcp, SPEC §67)

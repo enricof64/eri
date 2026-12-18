@@ -39,6 +39,12 @@ Keep the passwords out of version control (`.env` is not committed). The user, d
 fixed by the overlay on purpose: changing only one half (for example `DB_USERNAME` without `MYSQL_USER`) breaks the
 connection, and the data volume keeps the old user until you recreate it.
 
+## MCP OAuth front (`AUTH_MODE=oidc`)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OIDC_FORWARD_RESOURCE` | `0` | `1` or `true` makes the MCP OAuth front forward the RFC 8707 `resource` parameter of the connector's authorization request to the identity provider. Leave it off for Pocket ID v2, which rejects any `resource` (`invalid_request`) and breaks connector login; turn it on only for a provider that supports RFC 8707. |
+
 ## Sign-in proxy (`brain-auth`, profile `auth`)
 
 The `brain-auth` service is the [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy) project in front of
