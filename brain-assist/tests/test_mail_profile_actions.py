@@ -136,7 +136,7 @@ def test_archive_trusted_sender_at_once_untrusted_waits_for_owner(w):  # noqa: F
     assert [n for n, _ in arch.stored] == ["a.pdf"] and arch.stored[0][1]["sender_domain"] == "trusted.example"
     pend = mr.list_pending_archive()
     assert len(pend) == 1 and pend[0]["name"] == "b.pdf"
-    run(mr.confirm_archive("enrico", pend[0]["id"], pa.Sinks(archive=arch), Src(), Gate()))
+    run(mr.confirm_archive("ellis", pend[0]["id"], pa.Sinks(archive=arch), Src(), Gate()))
     assert [n for n, _ in arch.stored] == ["a.pdf", "b.pdf"] and not mr.list_pending_archive()
 
 

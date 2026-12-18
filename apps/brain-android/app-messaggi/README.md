@@ -1,7 +1,7 @@
 # ERI Message
 
 A unified chat list + conversation over the personal Matrix homeserver (LAN/Tailscale only),
-bridging the owner's two personal WhatsApp accounts and his two SMS/RCS numbers
+bridging the owner's personal WhatsApp accounts and SMS/RCS numbers
 (`mautrix-whatsapp` + `mautrix-gmessages`). Talks to the plain Matrix Client-Server REST API
 directly over `ktor` — no `matrix-rust-sdk` Kotlin bindings (those pull in native UniFFI
 bindings and sliding-sync machinery built for E2EE clients; both bridges run with

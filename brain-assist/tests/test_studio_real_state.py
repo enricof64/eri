@@ -48,7 +48,7 @@ def test_hand_made_agent_reads_as_installed_and_install_never_duplicates(client,
     assert [x["name"] for x in agents.store().list(["alice"])].count("ERI Chef") == 1
 
 
-def test_reconcile_links_once_and_is_idempotent(fam):  # noqa: F811
+def test_reconcile_links_once_and_is_idempotent(fam, tarot_bundle):  # noqa: F811
     chef = legacy_agent("alice", "ERI Chef")
     health = legacy_agent("alice", "eri health ")               # case and spaces do not matter
     tarot = agents.store().create("alice", {"name": "ERI Tarot", "instructions": "x"},
@@ -86,7 +86,7 @@ def _server(slug, kind, template=None):
                              "url": f"http://{slug}.example.com", "template": template})
 
 
-def test_eri_servers_without_template_count_as_added_and_are_backfilled(client, fam):  # noqa: F811
+def test_eri_servers_without_template_count_as_added_and_are_backfilled(client, fam, tarot_bundle):  # noqa: F811
     _server("chef", "openapi")
     _server("health", "openapi")
     _server("media", "openapi")                                # not a template: stays NULL

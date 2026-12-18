@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
-"""One-shot migration Vikunja → CalDAV (SPEC §36.7, ADR 0001). Never deletes.
+"""Optional one-shot migration Vikunja → CalDAV (SPEC §36.7, ADR 0001). Never deletes.
+Only for someone who already has tasks in Vikunja; nothing else depends on it. See
+docs/operate/vikunja-migration.md.
 
     docker exec -e VIKUNJA_TOKEN=… brain-assist python -m assist.tasks.migrate \
         --user alice --vikunja-url http://vikunja:3456             # dry run (add --apply to write)
@@ -9,7 +11,7 @@ Source: a Vikunja account, `--vikunja-url URL` with the token in
 (their `tasks`, `caldav` or `nextcloud` connector).
 
 - project → list with the same name (accents/case ignored), created if missing;
-  `--map "Inbox=Promemoria"` sends a project to an existing list instead;
+  `--map "Inbox=Reminders"` sends a project to an existing list instead;
 - labels → CATEGORIES, due/start, reminders (absolute and relative to due),
   priority, repeat (DAILY/WEEKLY/MONTHLY/YEARLY), done + completion time,
   description (HTML → text), position;

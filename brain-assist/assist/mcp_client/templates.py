@@ -4,7 +4,7 @@
 A template is a ready-made `POST /v1/mcp/servers` body with a few fields to
 fill (a base URL, a token…). It never contains a secret, an address of this
 installation or anything a person did not type: the built-in agents' servers
-(ERI Chef, Finance, Health, Tarot) default to the Docker service names the compose
+(ERI Chef, Finance, Health) default to the Docker service names the compose
 file uses, which `MCP_ALLOWED_HOSTS` must list anyway.
 
 `build()` turns a template + the person's values into the same body the
@@ -18,11 +18,15 @@ template filled with the server's tools.
 """
 from __future__ import annotations
 
+import json
+import logging
+import os
 import re
 from typing import Any, Dict, List, Optional
 
 from ..errors import ApiError
 
+log = logging.getLogger(__name__)
 _L = Dict[str, str]
 
 
@@ -105,23 +109,6 @@ TEMPLATES: List[Dict[str, Any]] = [
                 _f("token", "secret", API_KEY, "", required=False)],
      "auth": {"header": "Authorization", "value": "Bearer {token}"},
      "agent": {"preset": "eri-health"}},
-    # ERI Tarot (SPEC §43): the MCP server of an existing Tarot install
-    # (tarot-mcp, its own project). Every person who calls it is identified
-    # by the signed broker identity (§32) and the server maps them to their
-    # own Tarot profile; the token only lets brain-assist in.
-    {"id": "eri-tarot", "group": "eri", "per_person": True, "emoji": "🔮", "name": "ERI Tarot", "slug": "tarot",
-     "type": "mcp", "transport": "auto", "url": "{base}/mcp", "offer_to_eri": False, "timeout_s": 120,
-     "description": {"it": "Letture di tarocchi: spread, carte, analisi e percorsi del server Tarot "
-                           "(tarot-mcp).",
-                     "en": "Tarot readings: spreads, cards, analysis and paths of the Tarot server "
-                           "(tarot-mcp)."},
-     "fields": [_f("base", "url", BASE, "http://tarot-mcp:8766", default="http://tarot-mcp:8766"),
-                _f("token", "secret", {"it": "Token del server MCP di Tarot",
-                                       "en": "Tarot MCP server token"}, "",
-                   help={"it": "Un token sbmcp_ creato per ERI (Impostazioni → Sistema → Token MCP).",
-                         "en": "An sbmcp_ token created for ERI (Settings → System → MCP tokens)."})],
-     "auth": {"header": "Authorization", "value": "Bearer {token}"},
-     "agent": {"preset": "eri-tarot"}},
     # ── home and self-hosted ───────────────────────────────────────────────
     {"id": "home-assistant", "group": "home", "emoji": "🏠", "name": "Home Assistant",
      "slug": "homeassistant", "type": "mcp", "transport": "auto", "url": "{base}/api/mcp",
@@ -262,6 +249,32 @@ GROUPS = ("eri", "home", "remote", "custom")
 _PH = re.compile(r"\{([a-z_]+)\}")
 
 
+def load_extra(path: Optional[str] = None) -> int:
+    """Add the templates of an optional bundle (a JSON list, or `{"templates": [...]}`), e.g.
+    `bundles/tarot/mcp-template.json`. `MCP_EXTRA_TEMPLATES_FILE` names it at start-up. A template that is
+    malformed, has an unknown group or reuses an id is skipped, never raised: a bad file must not stop the
+    service. Returns how many were added."""
+    path = (path if path is not None else os.environ.get("MCP_EXTRA_TEMPLATES_FILE", "")).strip()
+    if not path:
+        return 0
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError) as e:
+        log.warning("MCP_EXTRA_TEMPLATES_FILE %s unreadable: %s", path, e)
+        return 0
+    added = 0
+    for tp in (raw.get("templates") if isinstance(raw, dict) else raw) or []:
+        ok = (isinstance(tp, dict) and all(tp.get(k) for k in ("id", "group", "name", "type", "url", "description"))
+              and tp["group"] in GROUPS and isinstance(tp.get("fields"), list) and get(str(tp["id"])) is None)
+        if ok:
+            TEMPLATES.append(tp)
+            added += 1
+        else:
+            log.warning("MCP_EXTRA_TEMPLATES_FILE %s: a template was skipped (malformed or duplicate id)", path)
+    return added
+
+
 def _l(d: Any, lang: str) -> Any:
     return d.get(lang) or d.get("en") if isinstance(d, dict) else d
 
@@ -372,3 +385,6 @@ SHARE_MODES = ("household", "admin_only")
 def never_shareable(s: Dict[str, Any]) -> bool:
     """unraid, server-ops and any server marked `admin_only`: a hard refusal for every sharing path."""
     return str(s.get("slug") or "") in NEVER_SHARED_SLUGS or s.get("share_mode") == "admin_only"
+
+
+load_extra()          # optional bundle (MCP_EXTRA_TEMPLATES_FILE); nothing is loaded by default

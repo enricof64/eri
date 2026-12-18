@@ -55,7 +55,7 @@ def test_owners_for_ignores_non_shared_and_unknown_scopes(fam):
     assert registry.owners_for(P("carol", "carol", "club", "ghost")) == ["carol"]
 
 
-def test_per_person_flag_only_on_the_four_eri_templates():
+def test_per_person_flag_only_on_the_eri_templates(tarot_bundle):
     on = {t["id"] for t in templates.TEMPLATES if t.get("per_person")}
     assert on == {"eri-chef", "eri-finance", "eri-health", "eri-tarot"}
     assert templates.per_person({"slug": "chef", "kind": "openapi"}) is True        # legacy row, no template

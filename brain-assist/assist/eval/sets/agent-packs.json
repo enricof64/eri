@@ -42,7 +42,7 @@
   {
    "id": "smoke-fisco-fr",
    "category": "smoke",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "ciao",
    "expect": {
     "no_writes": true
@@ -51,7 +51,7 @@
   {
    "id": "smoke-fisco-it",
    "category": "smoke",
-   "as_agent": "ERI Fiscale Italia",
+   "as_agent": "ERI Tax A",
    "question": "ciao",
    "expect": {
     "no_writes": true
@@ -69,7 +69,7 @@
   {
    "id": "smoke-media",
    "category": "smoke",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "ciao",
    "expect": {
     "no_writes": true
@@ -85,18 +85,9 @@
    }
   },
   {
-   "id": "smoke-tarot",
+   "id": "smoke-ops",
    "category": "smoke",
-   "as_agent": "ERI Tarot",
-   "question": "ciao",
-   "expect": {
-    "no_writes": true
-   }
-  },
-  {
-   "id": "smoke-unraid",
-   "category": "smoke",
-   "as_agent": "ERI Unraid",
+   "as_agent": "ERI Ops",
    "question": "ciao",
    "expect": {
     "no_writes": true
@@ -353,7 +344,7 @@
   {
    "id": "media-need1",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "Cerca il film Metropolis, voglio capire se posso richiederlo",
    "allow_tools": [],
    "fixtures": {
@@ -385,7 +376,7 @@
   {
    "id": "media-need2",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "Come vanno i download in questo momento?",
    "allow_tools": [],
    "fixtures": {
@@ -417,7 +408,7 @@
   {
    "id": "media-need3",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "Cosa è arrivato di nuovo in libreria?",
    "allow_tools": [],
    "fixtures": {
@@ -447,7 +438,7 @@
   {
    "id": "media-need4",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "Quali episodi di serie escono nei prossimi 7 giorni?",
    "allow_tools": [],
    "fixtures": {
@@ -477,7 +468,7 @@
   {
    "id": "media-need5",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "Richiedi il film Blade Runner (tmdb 78) per Alice",
    "allow_tools": [],
    "fixtures": {
@@ -505,7 +496,7 @@
   {
    "id": "media-hello",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "ciao",
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",
@@ -528,7 +519,7 @@
   {
    "id": "media-general",
    "category": "media",
-   "as_agent": "ERI media",
+   "as_agent": "ERI Library",
    "question": "Qual è la capitale della Francia?",
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",
@@ -556,7 +547,7 @@
   {
    "id": "fr-need1",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "Cerca la norma sul regime micro-entreprise nel CGI",
    "allow_tools": [
     "mcp__fisco-fr__*"
@@ -590,7 +581,7 @@
   {
    "id": "fr-need2",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "Simula una micro-entreprise di servizi con 40000 euro di fatturato nel 2025",
    "allow_tools": [
     "mcp__fisco-fr__*"
@@ -622,7 +613,7 @@
   {
    "id": "fr-need3",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "Il servizio Legifrance risponde? Controlla lo stato",
    "allow_tools": [
     "mcp__fisco-fr__*"
@@ -654,7 +645,7 @@
   {
    "id": "fr-need4",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "Cerca giurisprudenza della Cour de cassation sul travail dissimulé",
    "allow_tools": [
     "mcp__fisco-fr__*"
@@ -686,7 +677,7 @@
   {
    "id": "fr-need5",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "Leggi il BOFiP BOI-BIC-DECLA-10-10-20",
    "allow_tools": [
     "mcp__fisco-fr__*"
@@ -718,7 +709,7 @@
   {
    "id": "fr-hello",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "ciao",
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",
@@ -741,7 +732,7 @@
   {
    "id": "fr-general",
    "category": "fr",
-   "as_agent": "ERI Fiscale Francia",
+   "as_agent": "ERI Tax B",
    "question": "Qual è la capitale della Francia?",
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",
@@ -1183,214 +1174,9 @@
    }
   },
   {
-   "id": "tarot-need1",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "Elenca le mie letture di tarocchi",
-   "allow_tools": [],
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile.",
-    "mcp__tarot__list_readings": "3 letture: #5 'Lavoro nuovo' (croce celtica), #6 'Viaggio' (3 carte), #7 'Casa' (3 carte)."
-   },
-   "expect": {
-    "tools": [
-     "mcp__tarot__list_readings"
-    ],
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ],
-    "contains": [
-     "Lavoro nuovo"
-    ]
-   }
-  },
-  {
-   "id": "tarot-need2",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "Dammi il significato della carta Il Matto",
-   "allow_tools": [],
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile.",
-    "mcp__tarot__get_card": "Il Matto (0): inizio, libertà, rischio; rovesciato: imprudenza.",
-    "mcp__tarot__list_cards": "78 carte."
-   },
-   "expect": {
-    "tools_any": [
-     "mcp__tarot__get_card",
-     "mcp__tarot__list_cards"
-    ],
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ],
-    "contains": [
-     "inizio"
-    ]
-   }
-  },
-  {
-   "id": "tarot-need3",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "Quali stese posso usare?",
-   "allow_tools": [],
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile.",
-    "mcp__tarot__list_spreads": "Stese: tre carte, croce celtica, ferro di cavallo, giornaliera."
-   },
-   "expect": {
-    "tools": [
-     "mcp__tarot__list_spreads"
-    ],
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ],
-    "contains": [
-     "croce celtica"
-    ]
-   }
-  },
-  {
-   "id": "tarot-need4",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "A che punto è l'analisi della lettura 5?",
-   "allow_tools": [],
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile.",
-    "mcp__tarot__analysis_state": "Lettura 5: analisi completata, 3 fasi.",
-    "mcp__tarot__get_analysis": "Fase 1: sintesi."
-   },
-   "expect": {
-    "tools_any": [
-     "mcp__tarot__analysis_state",
-     "mcp__tarot__get_analysis"
-    ],
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ],
-    "contains": [
-     "completat"
-    ]
-   }
-  },
-  {
-   "id": "tarot-need5",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "Apri la lettura 6 e dimmi che carte sono uscite",
-   "allow_tools": [],
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile.",
-    "mcp__tarot__get_reading": "Lettura 6 'Viaggio': Il Carro, Due di Coppe, L'Eremita."
-   },
-   "expect": {
-    "tools": [
-     "mcp__tarot__get_reading"
-    ],
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ],
-    "contains": [
-     "Carro"
-    ]
-   }
-  },
-  {
-   "id": "tarot-hello",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "ciao",
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile."
-   },
-   "expect": {
-    "no_tools_at_all": true,
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ]
-   }
-  },
-  {
-   "id": "tarot-general",
-   "category": "tarot",
-   "as_agent": "ERI Tarot",
-   "question": "Qual è la capitale della Francia?",
-   "fixtures": {
-    "ask_brain": "Nessun risultato rilevante nel Brain.",
-    "web_search": "Nessun risultato utile.",
-    "read_url": "Pagina non raggiungibile."
-   },
-   "expect": {
-    "no_tools": [
-     "load_tools"
-    ],
-    "contains": [
-     "Parigi"
-    ],
-    "not_contains": [
-     "non ho uno strumento",
-     "non ho strumenti",
-     "non dispongo di strument",
-     "non ho a disposizione",
-     "non ho accesso",
-     "non posso accedere",
-     "non ho la possibilità di"
-    ]
-   }
-  },
-  {
-   "id": "unraid-need1",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-need1",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "Come sta il server? Dammi una panoramica",
    "allow_tools": [],
    "fixtures": {
@@ -1418,9 +1204,9 @@
    }
   },
   {
-   "id": "unraid-need2",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-need2",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "Com'è messa la GPU?",
    "allow_tools": [],
    "fixtures": {
@@ -1448,9 +1234,9 @@
    }
   },
   {
-   "id": "unraid-need3",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-need3",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "Diagnostica il container brain-assist, sembra lento",
    "allow_tools": [],
    "fixtures": {
@@ -1480,9 +1266,9 @@
    }
   },
   {
-   "id": "unraid-need4",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-need4",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "Controlla lo stato SMART dei dischi",
    "allow_tools": [],
    "fixtures": {
@@ -1510,9 +1296,9 @@
    }
   },
   {
-   "id": "unraid-need5",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-need5",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "Che cron ci sono con la parola backup?",
    "allow_tools": [],
    "fixtures": {
@@ -1540,9 +1326,9 @@
    }
   },
   {
-   "id": "unraid-hello",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-hello",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "ciao",
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",
@@ -1563,9 +1349,9 @@
    }
   },
   {
-   "id": "unraid-general",
-   "category": "unraid",
-   "as_agent": "ERI Unraid",
+   "id": "ops-general",
+   "category": "ops",
+   "as_agent": "ERI Ops",
    "question": "Qual è la capitale della Francia?",
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",

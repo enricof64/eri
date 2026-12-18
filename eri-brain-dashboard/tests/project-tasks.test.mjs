@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as PT from '../js/work/project-tasks-model.js';
 
 test('the card asks for the caller\'s open tasks of THIS project', () => {
-  assert.equal(PT.listQuery('pr_a', 'enrico'), 'type=task&project=pr_a&status=open&user_id=enrico');
+  assert.equal(PT.listQuery('pr_a', 'ellis'), 'type=task&project=pr_a&status=open&user_id=ellis');
   assert.match(PT.listQuery('pr a/b', 'x y'), /project=pr%20a%2Fb&status=open&user_id=x%20y$/);
 });
 

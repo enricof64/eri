@@ -18,7 +18,7 @@ and change the SPEC in the same commit.
   `internal.py` the cron jobs and push routes, `/v1/internal/*`).
 - `tests/` — pytest; every HTTP call goes through an `httpx.MockTransport`
   (`tests/conftest.py`), no network, no database.
-- `presets/` — built-in agents (ERI Agenda, ERI Tarot).
+- `presets/` — built-in agents (ERI Agenda, ERI Architect, ERI Posta); `bundles/` — optional example bundles (not in the image).
 - `scripts/` — `run-job.sh` (host cron → `/v1/internal/jobs/{name}`),
   importers, benchmarks.
 - `ops/` — patches for the optional read-only ops broker (SPEC §12, §15).
