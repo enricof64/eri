@@ -22,9 +22,17 @@ memory layer for the AI tools you already use (no chat, no agents), see
 
 | | Services | What it gives |
 |---|---|---|
-| **core** (default) | `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`, `brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
-| **full** (`./install.sh --profile full`) | core + `searxng`, `radicale` + `caldav`, `gotenberg` | core + web search and deep research, calendar, «Today» and tasks (a bundled CalDAV server, so no Nextcloud is needed; phones sync over CalDAV), conversion of files to PDF. The memory limits of the added containers sum to about 1.9 GB (actual use not measured). |
+| **essential** (default; `core` is the older name of the same profile) | `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`, `brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest` (7 containers: the default **split** topology) | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
+| **full** (`./install.sh --profile full`) | essential + `searxng`, `radicale` + `caldav`, `gotenberg` | core + web search and deep research, calendar, «Today» and tasks (a bundled CalDAV server, so no Nextcloud is needed; phones sync over CalDAV), conversion of files to PDF. The memory limits of the added containers sum to about 1.9 GB (actual use not measured). |
 | **custom** (`--profile custom`, or the questions at the first interactive install) | core + the pieces you pick | Any of the above, plus the reranker (`--with-rerank`: image ~5 GB, amd64 only, plus ~2 GB of model weights at first start). |
+
+**How many containers.** The profile says what you get; the *topology* says how it is packaged. A new
+`--profile memory` install defaults to the **core** topology (`postgres` + one `eri-core` container that runs the API,
+document search, dashboard and MCP as roles): **2 containers, 3 with `--with-documents`**. Every other install
+(`essential`, `full`, `custom`) defaults to the **split** topology, one container per service: **7** for `essential`.
+`./install.sh --topology core` packs the same essential install into **4** (`postgres`, `eri-core`, `brain-assist`,
+`eri-brain-ingest`); `--topology split` gives memory its older 5 (6 with documents). An existing install keeps the topology
+it has. Details: [modular-core.md](../operate/modular-core.md#counts).
 
 Not in `full`, on purpose: login with your identity provider (`auth`, needs
 an OIDC provider), the reranker (image about 5 GB, amd64 only, plus about 2 GB of weights), and everything that is **your**
@@ -36,9 +44,9 @@ for you: what works now, what is missing and the one thing to do.
 
 **Which one?** On a terminal the installer recommends **full** when at least 8 GB of RAM
 are free (and offers core otherwise); the question is never asked with `-y`, and
-`-y` without `--profile` installs **core**, on purpose: an unattended run does not
+`-y` without `--profile` installs **essential**, on purpose: an unattended run does not
 silently start more containers. Say `--profile full` to get web search and tasks unattended.
-(The README calls the base package *ERI essential*: it is this `core`.)
+(The README calls the base package *ERI essential*; `core` is the older name of the same profile.)
 
 Re-running `./install.sh` keeps whatever profiles `.env` already has
 (`COMPOSE_PROFILES`); `--profile essential` never switches a piece off, it only
@@ -168,7 +176,7 @@ Then it:
    generated on your machine, and nothing secret is printed;
 2. downloads the prebuilt images, or **builds them on your machine** (15-25
    minutes) if the download is refused, and tells you which and why ([images.md](images.md));
-3. starts the seven services and waits for their health checks;
+3. starts the services (7 containers in the default split topology, 4 with `--topology core`) and waits for their health checks;
 4. runs the smoke checks:
    - the dashboard answers;
    - brain-assist is healthy;
@@ -210,6 +218,30 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 `./install.sh --help` lists every option: `--profile essential|full|custom`, `--build`, `--pull`,
 `--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`,
 `--no-harden`, `--harden` (only the hardening, on a running stack), `--wait`.
+
+**Look before you install.** `./install.sh --dry-run` (alias `--check`) takes the same options, validates them and
+prints what the real run would do: profile, topology, project name, services, compose files, images, restart policy,
+memory limits, host ports and the keys it would write to `.env`. It exits 0 and writes nothing, pulls nothing and starts
+nothing. Example: `./install.sh --dry-run --profile memory --topology core`.
+
+### Restart policy, memory limits and your own overrides
+
+The installer lists the compose files it uses in `COMPOSE_FILE` (in `.env`), so Compose does **not** pick up
+`docker-compose.override.yml` by itself. The installer now adds that file, **last**, whenever it exists next to
+`docker-compose.yml`: put your changes there and re-run `./install.sh`.
+
+For the two most common changes there is a setting, no override needed (all optional, in `.env` or the shell):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `SB_RESTART_POLICY` | `unless-stopped` | Restart policy of every service (`no`, `on-failure`, `always`, `unless-stopped`). `no` is handy on a laptop you do not want to start containers at boot. |
+| `SB_POSTGRES_MEM_LIMIT` | `1g` | Memory limit of `postgres` (idle use measured ~0.15 GiB). |
+| `SB_ASSIST_MEM_LIMIT` | `1g` | Memory limit of `brain-assist` (idle ~0.17 GiB). |
+| `SB_INGEST_MEM_LIMIT` | `2g` | Memory limit of `eri-brain-ingest` (idle ~0.04 GiB; parsing a large file peaks near 1 GiB). |
+| `ERI_CORE_MEM_LIMIT` | `3g` | Memory limit of `eri-core` (core topology; idle ~0.37 GiB). |
+
+The limits are ceilings, not reservations: they are conservative and well above the measured idle use. Raise one
+if a container is killed for memory (`docker inspect <container> --format '{{.State.OOMKilled}}'`).
 
 ### Ports and project name
 
@@ -298,7 +330,7 @@ setup chat says so if you ask it to connect something.
   (*Settings → Resources*). The installer warns when it sees less.
 - **A model server on the Mac itself** (Ollama, LM Studio, llama.cpp):
   - inside a container `localhost` is the container, not your Mac. Use
-    `http://host.docker.internal:<port>/v1`.
+    `http://host.docker.internal:<port>/v1` (Docker Desktop resolves that name; **Linux does not**, see below).
   - The installer rewrites `localhost` / `127.0.0.1` to it.
   - Make the server listen on all interfaces if it only accepts loopback
     (for Ollama: `OLLAMA_HOST=0.0.0.0`).
@@ -307,6 +339,22 @@ setup chat says so if you ask it to connect something.
 - **Sleep.** The containers stop while the Mac sleeps and resume when it
   wakes. The scheduled jobs (morning briefing, ingest) run at the next
   occasion.
+
+## Notes for Linux: a model server on the same machine
+
+`host.docker.internal` does **not** exist on Linux Docker Engine unless you add it, and `localhost` inside a
+container is the container itself. For a model server running on the Linux host (Ollama, llama.cpp, vLLM, a test stub):
+
+1. Make the server listen beyond loopback (`0.0.0.0`, or the `docker0` address), and mind your firewall.
+2. Put one of these in `LLM_BASE_URL` (and `EMBED_BASE_URL` if it is separate):
+   - the **`docker0` gateway address** of the host, as `http://<docker0 address>:<port>/v1`
+     (`docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}'` prints it; a Compose project
+     network has its own gateway, shown by `docker network inspect <project>_default`), or
+   - `http://host.docker.internal:<port>/v1` **after** adding the name yourself: in `docker-compose.override.yml`
+     give the services that call the model (`brain-assist`, `eri-brain-api`, `eri-core`, `eri-brain-ingest`)
+     `extra_hosts: ["host.docker.internal:host-gateway"]` (the same as `docker run --add-host=host.docker.internal:host-gateway`).
+     The installer includes that override file automatically (see above).
+3. A LAN address of the machine, or a server on another host, needs none of this.
 
 ## Calendar and tasks without Nextcloud
 
@@ -453,7 +501,7 @@ Re-running `./install.sh` is always safe:
 | `the pull failed … building locally instead` | The registry gave no images (no network to it, packages still private, or none for your CPU). The build takes 15-25 minutes and the result is the same; why and how an owner fixes it: [images.md](images.md). |
 | `FAIL chat … HTTP 401` / `refuses the key` | Wrong or expired API key: fix `LLM_API_KEY` in `.env`, then `./install.sh`. |
 | `FAIL chat … HTTP 404` | Wrong model name for that provider (`LLM_MODEL`). |
-| `FAIL chat … URLError` / `ConnectError` | The containers cannot reach the endpoint. Check the URL from the Mac, use `host.docker.internal` for a server on the Mac, and check that a VPN or firewall is not in the way. |
+| `FAIL chat … URLError` / `ConnectError` | The containers cannot reach the endpoint. Check the URL from the Mac, use `host.docker.internal` for a server on the Mac (on Linux use the `docker0` gateway address or add the name with `host-gateway`: [see above](#notes-for-linux-a-model-server-on-the-same-machine)), and check that a VPN or firewall is not in the way. |
 | `FAIL embeddings … answers N dimensions, ERI stores 1024` | The message names the setting: [embeddings.md](embeddings.md). Fix it **before** indexing anything. |
 | `FAIL embeddings … HTTP 404` | The endpoint has no such model (OpenAI has no bge-m3): pick the model or `--with-embeddings`, see above. |
 | `not healthy: eri-brain-api …` | The installer prints the last log lines. `docker compose logs eri-brain-api` shows the rest. |

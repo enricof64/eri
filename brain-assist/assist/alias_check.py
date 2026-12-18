@@ -20,7 +20,12 @@ from .config import settings
 log = logging.getLogger("brain-assist.aliases")
 
 RECHECK_S = 6 * 3600
-_state: Dict[str, object] = {"missing": [], "checked": 0.0, "task": None}
+_state: Dict[str, object] = {"missing": [], "checked": 0.0, "task": None, "absent_defaults": set()}
+
+
+def absent_defaults() -> set:
+    """Built-in default aliases (text tools) that the endpoint does not serve: callers use another model."""
+    return set(_state["absent_defaults"])  # type: ignore[arg-type]
 
 
 def configured() -> Dict[str, str]:
@@ -77,6 +82,14 @@ async def check() -> List[str]:
     for a in missing:
         log.error("model alias %r (%s) is not served by LiteLLM: turns that use it fail with HTTP 400",
                   a, configured().get(a))
+    # The built-in text-tool aliases are optional: a plain endpoint does not have them, and nothing is wrong.
+    # One INFO line, the first time each is seen absent; the feature falls back to the fast model.
+    from . import text_transform
+    absent = {a for a in text_transform.default_models() if a not in have and a not in configured()}
+    for a in sorted(absent - _state["absent_defaults"]):  # type: ignore[operator]
+        log.info("model alias %r (default of %s) is not served by this endpoint: the text tools use the fast model instead",
+                 a, text_transform.default_models().get(a))
+    _state["absent_defaults"] = absent
     return missing
 
 

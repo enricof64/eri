@@ -97,7 +97,7 @@ def test_core_mcp_overlay_moves_the_mcp_names_and_ports_and_leaves_no_secrets_be
 def test_core_service_is_hardened_like_the_services_it_replaces():
     s = CORE["eri-core"]
     assert "no-new-privileges:true" in s["security_opt"]
-    assert s["init"] is True and s["restart"] == "unless-stopped" and s.get("mem_limit")
+    assert s["init"] is True and s["restart"] == "${SB_RESTART_POLICY:-unless-stopped}" and s.get("mem_limit")
     assert "privileged" not in s and "cap_add" not in s and "user" not in s
 
 

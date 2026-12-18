@@ -46,7 +46,7 @@ CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDA
 ADD_NAME=; ADD_URL=; ADD_TOKEN_FILE=
 MEMORY=0; WITH_CODING_MCP=0; WITH_DOCUMENTS=0; TOPOLOGY_ARG=""; SEPARATE_MCP=0
 HARDEN=auto; HARDEN_ONLY=0; DISCOVER=0; DISCOVER_ROOT=; APPLY_CHANGES=
-DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
+DRY_RUN=0; DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
 MODELS=0; WITH_EMB=0; EMBED_ONLY=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
 
 usage() {
@@ -107,12 +107,16 @@ Usage: ./install.sh [options]
       --add NAME          register an add-on (finance, health, chef...) with --addon-url URL [--addon-token-file FILE]
                           (writes .env and brain-assist.env, starts nothing; docs/design SPEC «Add-on manifest»)
       --wait SECONDS      how long to wait for the health checks (default 420)
+      --dry-run, --check  validate the options, print what would be done (profile, topology, project, ports, compose files,
+                          images, what is written to .env) and exit 0: nothing is written, pulled or started
   -h, --help              this help
 
 Values can come from the environment (first) or from .env (then):
   LLM_BASE_URL  LLM_API_KEY  LLM_MODEL  LLM_MODEL_DEEP  LLM_MODEL_FAST
   EMBED_MODEL  EMBED_BASE_URL  EMBED_API_KEY  EMBED_DIMENSIONS_MODE (auto|api|truncate|off)
   ERI_USER  ERI_NAME  ERI_EMAIL  TZ  SB_TAG  COMPOSE_PROJECT_NAME  ERI_PROFILE
+  SB_RESTART_POLICY (restart policy of every service, default unless-stopped; no, on-failure, always)
+  SB_POSTGRES_MEM_LIMIT  SB_ASSIST_MEM_LIMIT  SB_INGEST_MEM_LIMIT  ERI_CORE_MEM_LIMIT  (memory limits, docs/operate/env/)
 
 Example, without questions:
   LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=... LLM_MODEL=my-model \
@@ -156,6 +160,7 @@ while [ $# -gt 0 ]; do
     --addon-url) shift; ADD_URL="${1:?--addon-url needs an address}" ;;
     --addon-token-file) shift; ADD_TOKEN_FILE="${1:?--addon-token-file needs a file}" ;;
     --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
+    --dry-run|--check) DRY_RUN=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -183,6 +188,7 @@ if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   exit 2
 fi
 case "$TOPOLOGY_ARG" in ""|core|split) ;; *) echo "Unknown --topology '$TOPOLOGY_ARG' (core or split)" >&2; exit 2 ;; esac
+case "${SB_RESTART_POLICY:-}" in ""|no|always|unless-stopped|on-failure|on-failure:[0-9]*) ;; *) echo "Unknown SB_RESTART_POLICY '$SB_RESTART_POLICY' (no, always, unless-stopped or on-failure)" >&2; exit 2 ;; esac
 case "$MODELS_TIER_ARG" in ""|tiny|cpu|cpu-moe|8gb|16gb|24gb|32gb) ;; *) echo "Unknown --models-tier '$MODELS_TIER_ARG' (tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb)" >&2; exit 2 ;; esac
 [ "$CHOICE" = core ] && CHOICE=essential   # `core` is the former name of `essential`, still accepted
 case "$CHOICE" in ""|essential|full|custom|memory) ;; *) echo "Unknown --profile '$CHOICE' (essential, full, custom or memory)" >&2; exit 2 ;; esac
@@ -290,7 +296,63 @@ free_ram_gb() {
   fi
   echo "${_d:-0}"
 }
+eff_kv() { eval "_ev=\${$1:-}"; [ -n "$_ev" ] || _ev="$(get_kv "$ENV_FILE" "$1")"; printf '%s' "$_ev"; }   # the value Compose will use: shell, then .env
 port_of() { echo "${1##*:}"; }   # "127.0.0.1:8769" -> 8769
+
+# ═════════════════════════════════════════════════════════════════════════════
+# --dry-run / --check: say what would happen, change nothing (no file written, no image pulled, no container started).
+# The options were validated above; the profile, topology, project and ports are the ones the real run would use.
+if [ "$DRY_RUN" = 1 ]; then
+  _eff() { # VAR DEFAULT -> environment, then .env, then the default
+    eval "_e=\${$1:-}"; [ -n "$_e" ] || _e="$(get_kv "$ENV_FILE" "$1")"; echo "${_e:-$2}"
+  }
+  _base="${CHOICE:-essential}"
+  _cf="$(get_kv "$ENV_FILE" COMPOSE_FILE)"; _cf="${_cf:-${COMPOSE_FILE:-docker-compose.yml}}"
+  if [ "$MEMORY" = 1 ]; then case ":$_cf:" in *":docker-compose.memory.yml:"*) ;; *) _cf="$_cf:docker-compose.memory.yml" ;; esac; fi
+  if [ "$TOPOLOGY" = core ]; then
+    case ":$_cf:" in *":docker-compose.core.yml:"*) ;; *) _cf="$_cf:docker-compose.core.yml" ;; esac
+    if [ "$SEPARATE_MCP" = 1 ]; then case ":$_cf:" in *":docker-compose.core-mcp.yml:"*) ;; *) _cf="$_cf:docker-compose.core-mcp.yml" ;; esac; fi
+  fi
+  if [ -f "$ROOT/docker-compose.override.yml" ]; then case ":$_cf:" in *":docker-compose.override.yml:"*) ;; *) _cf="$_cf:docker-compose.override.yml" ;; esac; fi
+  _prefix="$(_eff SB_IMAGE_PREFIX ghcr.io/enricof64/eri)"; _tag="$(_eff SB_TAG "")"
+  [ -n "$_tag" ] || _tag="<pinned to this checkout when installing>"
+  _img=""; for _s in $BUILT; do _img="$_img $_prefix/$_s:$_tag"; done
+  _mem="postgres $(_eff SB_POSTGRES_MEM_LIMIT 1g)"
+  [ "$TOPOLOGY" != core ] || _mem="$_mem, eri-core $(_eff ERI_CORE_MEM_LIMIT 3g)"
+  _ports="REST 127.0.0.1:$(port_of "$(_eff SB_API_PORT 8050)"), dashboard $(_eff SB_DASHBOARD_PORT 127.0.0.1:8769), MCP $(_eff SB_BRAIN_MCP_PORT 127.0.0.1:8767)"
+  _secrets="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN"
+  if [ "$MEMORY" = 1 ]; then _secrets="$_secrets BRAIN_PROXY_SECRET"
+  else
+    _secrets="$_secrets ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN"
+    _mem="$_mem, brain-assist $(_eff SB_ASSIST_MEM_LIMIT 1g), ingest $(_eff SB_INGEST_MEM_LIMIT 2g)"
+    _ports="$_ports, assistant $(_eff SB_BRAIN_ASSIST_PORT 127.0.0.1:8790)"
+  fi
+  echo "${B}ERI install: dry run${N} (nothing is written, pulled or started)"
+  echo
+  echo "  Profile        $_base$([ -n "$CHOICE" ] || echo " (the default)")"
+  echo "  Topology       $TOPOLOGY"
+  echo "  Services       $CORE"
+  echo "  Project        $PROJECT"
+  echo "  Compose files  $_cf"
+  echo "  Images        $_img  (+ postgres: pgvector, pinned in docker-compose.yml)"
+  echo "  Restart policy $(_eff SB_RESTART_POLICY unless-stopped)"
+  echo "  Mem limits     $_mem"
+  echo "  Ports (host)   $_ports"
+  [ "$LAN" = 0 ] || echo "  Network        --lan: ports opened to your network (REST auth is enforced after the install)"
+  echo "  Model endpoint $(_eff LLM_BASE_URL "(asked at install time)")"
+  echo
+  if [ -f "$ENV_FILE" ]; then echo "  Would write    $ENV_FILE (exists: only empty values are filled)"
+  else echo "  Would write    $ENV_FILE (new, from install/$(basename "$TEMPLATE"))"; fi
+  echo "                 keys: ERI_PROFILE, ERI_TOPOLOGY, COMPOSE_FILE, ERI_MODULES, SB_TAG, LLM_*, EMBED_*"
+  echo "                 generated secrets (never printed): $_secrets"
+  if [ "$MEMORY" = 0 ]; then echo "                 $BA_FILE (brain-assist settings, synced from .env)"; fi
+  echo "                 secrets/connectors/connector.key (a new database only)"
+  echo
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then echo "  Docker         reachable (compose $(docker compose version --short 2>/dev/null || echo missing))"
+  else echo "  Docker         NOT reachable here: the real install would stop at step 1"; fi
+  echo "  Then           run the same command without --dry-run."
+  exit 0
+fi
 
 # ═════════════════════════════════════════════════════════════════════════════
 step "1/6 Checking the machine"
@@ -387,6 +449,16 @@ elif [ -n "$PERSISTED_TOPOLOGY" ] && [ "$PERSISTED_TOPOLOGY" != split ] || [ "$T
   export COMPOSE_FILE="${_cf:-docker-compose.yml}"
   [ "$PERSISTED_TOPOLOGY" != core ] || warn "split topology: stop the core container first (docker compose stop eri-core eri-core-mcp): the ports are the same."
 fi
+# docker-compose.override.yml: Compose reads it by itself only when COMPOSE_FILE is not set, and this script always sets it. So it
+# is listed here, last (it wins over every overlay), whenever the file exists; settle_override re-applies that after a later overlay.
+settle_override() {
+  [ -f "$ROOT/docker-compose.override.yml" ] || return 0
+  _cf="$(get_kv "$ENV_FILE" COMPOSE_FILE)"; _cf="${_cf:-docker-compose.yml}"
+  _cf="$(_drop_overlay "$_cf" docker-compose.override.yml):docker-compose.override.yml"
+  set_kv "$ENV_FILE" COMPOSE_FILE "$_cf"
+  export COMPOSE_FILE="$_cf"
+}
+settle_override
 SECRET_KEYS="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN"
 [ "$MEMORY" = 1 ] && SECRET_KEYS="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN BRAIN_PROXY_SECRET"
 for k in $SECRET_KEYS; do
@@ -491,7 +563,7 @@ case "$LLM_BASE_URL" in
   *://localhost*|*://127.0.0.1*)
     NEW="$(echo "$LLM_BASE_URL" | sed -e 's#://localhost#://host.docker.internal#' -e 's#://127\.0\.0\.1#://host.docker.internal#')"
     warn "localhost inside a container is the container itself: using $NEW"
-    [ "$OS" = Linux ] && warn "on Linux host.docker.internal needs Docker 20.10+ and an extra_hosts entry; a LAN IP is simpler."
+    [ "$OS" = Linux ] && warn "on Linux host.docker.internal does not exist by default: use the docker0 gateway IP (`ip addr show docker0`), a LAN IP, or add extra_hosts host.docker.internal:host-gateway in docker-compose.override.yml (docs/install/quickstart.md)."
     LLM_BASE_URL="$NEW" ;;
 esac
 set_kv "$ENV_FILE" LLM_BASE_URL "$LLM_BASE_URL"
@@ -603,6 +675,7 @@ if [ "$LAN" = 1 ]; then
 fi
 # COMPOSE_PROFILES is a comma list: the flags ADD to what .env already has
 # (never overwrite a profile you set by hand).
+settle_override   # the bundled-models overlays above were added after the first call
 PROFILES="$(get_kv "$ENV_FILE" COMPOSE_PROFILES)"
 has_profile() { case ",$PROFILES," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 add_profile() { has_profile "$1" || PROFILES="${PROFILES:+$PROFILES,}$1"; }
@@ -931,7 +1004,7 @@ done
 if [ "$llm_ok" = 0 ]; then
   warn "$PROBE_SVC cannot reach the model endpoint ($LLM_BASE_URL) from inside its container: $llm_err"
   say "networks of $PROBE_SVC: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(compose ps -q "$PROBE_SVC" | head -1)" 2>/dev/null)"
-  die "the services run but they cannot reach the LLM. A published port already in use (SB_HOOKS_PUBLISH 8791, SB_BRAIN_ASSIST_PORT 8790...)? Free it or set another in .env, then: docker compose up -d --force-recreate $PROBE_SVC. An endpoint on this machine: use host.docker.internal, not localhost."
+  die "the services run but they cannot reach the LLM. A published port already in use (SB_HOOKS_PUBLISH 8791, SB_BRAIN_ASSIST_PORT 8790...)? Free it or set another in .env, then: docker compose up -d --force-recreate $PROBE_SVC. An endpoint on this machine: use host.docker.internal (Linux: the docker0 gateway IP or an extra_hosts entry), not localhost."
 fi
 if [ "$MEMORY" = 1 ]; then ok "all services healthy; $PROBE_SVC reaches the model endpoint"
 else ok "all services healthy; brain-assist reaches the model endpoint"; fi
@@ -1001,7 +1074,7 @@ if [ "$CALENDAR" = 1 ]; then
 fi
 if [ "$SMOKE_ON" = 1 ]; then
   step "6/6 Smoke checks"
-  DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
+  DASH="$(port_of "$(eff_kv SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
   # From this machine, as your browser will. ERI_SMOKE_DASHBOARD=container
   # checks from inside the container instead (CI, where Docker runs elsewhere).
   for p in / /js/app.js /locales/en.json; do
@@ -1083,7 +1156,7 @@ if command -v python3 >/dev/null 2>&1 && [ -f "$ROOT/install/check_exposure.py" 
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
-DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
+DASH="$(port_of "$(eff_kv SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
 MEMORY_NOTE=""
 if [ "${MEMORY_LIVE_NEW:-0}" = 1 ]; then
   MEMORY_NOTE="  Memory         ERI saves the durable facts of your conversations (MEMORY_END_SESSION_MODE=live
@@ -1094,26 +1167,29 @@ fi
 echo
 if [ "$FAIL" = 0 ]; then echo "${G}${B}ERI is running${N}  ($(( $(date +%s) - T0 )) s)"
 else echo "${Y}${B}ERI is running, but some checks failed${N} (see the !! lines above; quickstart → Troubleshooting)"; fi
-if [ "$MEMORY" = 1 ]; then
-  MCP_BRAIN="$(port_of "$(get_kv "$ENV_FILE" SB_BRAIN_MCP_PORT)")"; MCP_BRAIN="${MCP_BRAIN:-8767}"
-  MCP_CODING="$(port_of "$(get_kv "$ENV_FILE" SB_CODING_MCP_PORT)")"; MCP_CODING="${MCP_CODING:-8768}"
-  _coding=""
-  case ",$(get_kv "$ENV_FILE" MCP_ENDPOINTS)," in *,coding,*) _coding="
+MCP_BRAIN="$(port_of "$(eff_kv SB_BRAIN_MCP_PORT)")"; MCP_BRAIN="${MCP_BRAIN:-8767}"
+MCP_CODING="$(port_of "$(eff_kv SB_CODING_MCP_PORT)")"; MCP_CODING="${MCP_CODING:-8768}"
+API_PORT="$(port_of "$(eff_kv SB_API_PORT)")"; API_PORT="${API_PORT:-8050}"
+_coding=""
+case ",$(get_kv "$ENV_FILE" MCP_ENDPOINTS)," in *,coding,*) _coding="
   Coding MCP     http://localhost:$MCP_CODING/mcp   (code graph and coding sessions: add it the same way, name it eri-coding)" ;; esac
+# The same MCP steps on every profile: eri-core / eri-mcp serves the Brain MCP in all of them.
+MCP_BLOCK="  MCP endpoint   http://localhost:$MCP_BRAIN/mcp   (streamable-http, Bearer token)$_coding
+  Token          Dashboard -> Settings -> Memory, access & spaces -> MCP tokens -> new token (shown once, one per client).
+                 Then, for example:
+                   claude mcp add --transport http eri-brain http://localhost:$MCP_BRAIN/mcp --header \"Authorization: Bearer <token>\"
+                 or, in a client that reads a JSON file (.mcp.json, Cursor, Pi):
+                   {\"mcpServers\": {\"eri-brain\": {\"type\": \"http\", \"url\": \"http://localhost:$MCP_BRAIN/mcp\",
+                                                  \"headers\": {\"Authorization\": \"Bearer <token>\"}}}}
+                 Call how_this_brain_works first, then search_memories (docs/guide/authentication.md)."
+if [ "$MEMORY" = 1 ]; then
   _docs="not installed (./install.sh --profile memory --with-documents adds the connectors and the folder of notes)"
   has_profile documents && _docs="running (eri-brain-ingest: connectors and ERI_FOLDERS_DIR)"
   cat <<EOF
 
   Dashboard      http://localhost:$DASH        (memories, documents, search, journal, graph)
-  MCP endpoint   http://localhost:$MCP_BRAIN/mcp   (streamable-http, Bearer token)$_coding
-  Token          Dashboard -> Settings -> Memory, access & spaces -> MCP tokens -> new token (shown once, one per client).
-                 Then, for example:
-                   claude mcp add --transport http eri-brain http://localhost:$MCP_BRAIN/mcp --header "Authorization: Bearer <token>"
-                 or, in a client that reads a JSON file (.mcp.json, Cursor, Pi):
-                   {"mcpServers": {"eri-brain": {"type": "http", "url": "http://localhost:$MCP_BRAIN/mcp",
-                                                  "headers": {"Authorization": "Bearer <token>"}}}}
-                 Call how_this_brain_works first, then search_memories (docs/guide/authentication.md).
-  REST API       http://127.0.0.1:8050 (loopback only; Authorization: Bearer <token>)
+$MCP_BLOCK
+  REST API       http://127.0.0.1:$API_PORT (loopback only; Authorization: Bearer <token>)
   Documents      $_docs
   Assistant      not installed (this is the memory profile): no chat, agents, tasks or voice.
                  Switch later:  ./install.sh --profile essential
@@ -1132,6 +1208,7 @@ fi
 cat <<EOF
 
   Open           http://localhost:$DASH        (dashboard and Chat tab)
+$MCP_BLOCK
   Status         docker compose ps
   Logs           docker compose logs -f brain-assist
   Stop / start   docker compose stop   |   ./install.sh  (re-checks everything)

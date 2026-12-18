@@ -39,7 +39,7 @@ services:
     build:
       context: .
       dockerfile: eri-core/Dockerfile
-    restart: unless-stopped
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
     # tini as PID 1 reaps what a role leaves behind (graphify runs as a child of the MCP role); the supervisor does it too.
     init: true
     # The supervisor stops the roles in reverse order and waits ERI_STOP_TIMEOUT (25 s) before SIGKILL.

@@ -25,6 +25,7 @@ def env(code_env, fake, monkeypatch):  # noqa: F811
     config.reset()
     model_registry.reset()
     yield fake
+    alias_check._state["absent_defaults"] = set()
     config.reset()
     model_registry.reset()
 
@@ -63,3 +64,27 @@ def test_the_batch_alias_is_checked_too(env, caplog):
         missing = asyncio.run(alias_check.check())
     assert missing == ["role-batch-fixture"]
     assert "BATCH_MODEL" in caplog.text
+
+
+def test_a_plain_endpoint_without_the_text_aliases_logs_no_error(env, caplog):
+    """A plain OpenAI-compatible endpoint has no `locale-1-tastiera` / `locale-1-low`: the built-in defaults of the text tools
+    are optional, so there is no ERROR, one INFO per alias, and the tools use the fast model."""
+    from assist import text_transform
+    _serve(env, ["role-batch-fixture", "eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b"])
+    with caplog.at_level(logging.INFO, logger="brain-assist.aliases"):
+        missing = asyncio.run(alias_check.check())
+        asyncio.run(alias_check.check())          # a second pass says nothing more
+    assert missing == []
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    infos = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert len(infos) == 2 and all("locale-1" in m for m in infos)
+    assert text_transform.model_for("correct") == "role-batch-fixture"
+    assert text_transform.model_for("rewrite") == "role-batch-fixture"
+
+
+def test_an_explicit_text_alias_that_is_missing_is_still_an_error(env, caplog, monkeypatch):
+    monkeypatch.setenv("TEXT_FIX_MODEL", "my-fixer")
+    _serve(env, ["role-batch-fixture", "eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b"])
+    with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
+        missing = asyncio.run(alias_check.check())
+    assert missing == ["my-fixer"] and "TEXT_FIX_MODEL" in caplog.text
