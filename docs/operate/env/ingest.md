@@ -1,0 +1,106 @@
+[Index](README.md)
+
+# Ingest, OCR and media pipeline
+
+`eri-brain-ingest` pulls documents from Paperless, Nextcloud, AFFiNE, Immich, calendars and other connectors, turns them into text (OCR, audio transcription, video frame descriptions), mirrors them as Markdown and sends them to the RAG. It runs one nightly cycle plus a durable queue worker. The service is defined in the root `docker-compose.yml` with `env_file: .env`, so every variable below can be set in `.env` (see `.env.example` and [configuration](../configuration.md)) and reaches the container. The last section covers the `docs-index` service and a few variables read only by helper tools. Unset means the built-in default shown, unless stated.
+
+## Schedule, liveness and monitoring
+
+The cycle runs at a fixed hour, not on an interval, so it cannot drift into working hours. The hour is read first from the instance settings (System > Jobs); the environment variable is only the fallback when `eri-brain-api` does not answer.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INGEST_HOUR` | `1` | Hour of day (cron `hour` field, local time of the container, for example `1` or `1,13`) at which the nightly cycle starts. Used only when the instance setting cannot be read. Prefer changing the hour in the settings page. |
+| `INGEST_CATCHUP_DELAY_SECONDS` | `300` | After a restart, if the last scheduled hour passed without a cycle, the missed cycle starts this many seconds after startup (not immediately, so deploy smoke tests do not compete for the LLM). It uses the same job, so two cycles never overlap. |
+| `INGEST_LIVENESS_FILE` | `/tmp/ingest-alive` | File the live process touches every minute while the scheduler and queue worker run. The image healthcheck reads it. Keep it in `/tmp`: it describes this container only. |
+| `HC_PING_URL` | unset: no ping | Healthchecks-style URL pinged at the start and end of each cycle (`/start`, `/fail` suffixes are appended). The compose file fills it from `HC_PING_URL_INGEST` in `.env`, so set that name, not this one. This is the real "did the nightly cycle run" alarm. |
+| `RAG_QUEUE_POLL_SECONDS` | `15` | Seconds the queue worker sleeps when no `rag_ingest` job is waiting. Lower means faster pickup and more idle requests to the RAG API. |
+
+`HC_PING_URL_INGEST` is a secret-like value (anyone who knows the URL can fake a heartbeat): keep it in `.env` or a secret store and never commit it.
+
+## Sync windows and retention of the incremental scan
+
+Daily-style sources (digest, Paperless, Immich links, calendars) are rescanned over a short rolling window each cycle and reconciled over the whole history now and then. These windows control scanning, not deletion of your stored data; for data expiry see [retention](../retention.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INCREMENTAL_SYNC_DAYS` | `7` | On a normal cycle a source is rescanned only this many days back (never more than its own configured window). Integer days. |
+| `FULL_RESCAN_DAYS` | `7` | A source gets a full-window scan again when its last full scan is at least this many days old. With both values at 7 every cycle is effectively a full scan of the window; raise this to scan less. |
+| `DIGEST_DAYS` | `60` | Window, in days, of the digest connector (daily summaries pushed to the RAG). Subject to the two values above. |
+| `PHOTO_LINK_INCREMENTAL_DAYS` | `3` | Immich-to-contacts photo linking: on a non-full cycle only photos of the last N days are re-examined. Full-scan cycles use the Immich window from the connection settings. |
+| `IMMICH_SELF_NAMES` | unset: nobody is skipped | Comma-separated person names, as you labelled your own face in Immich, that are ignored when counting people per day (appearing in all your own photos carries no information). Matched case-insensitively. Example: `Alex,Alexandra`. |
+| `CONN_CACHE_TTL` | `300` | Seconds the ingest caches the per-service connection settings fetched from `eri-brain-api`. On API failure the stale copy is used. Lower it only while testing connector changes. |
+
+## File size limits and exclusions
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INGEST_MAX_DOC_MB` | `150` | Largest file, in megabytes, read for document-type files (PDF, Office, images, media). Bigger files are skipped and listed in the cycle log. |
+| `INGEST_MAX_DATA_MB` | `10` | Same limit for data-type files (`.csv`, `.json`, `.xml`, `.yaml`, `.yml`, `.html`, `.htm`, `.txt`), lower because large data dumps are usually noise that floods the index. |
+| `INGEST_EXCLUDED_TAGS` | `nobrain` | Comma-separated Nextcloud system tags (case-insensitive). A folder or file carrying one is skipped, and a tagged folder prunes its whole subtree. |
+| `MARKDOWN_DIR` | `/data/markdown` | Where the Markdown mirror of every ingested document is written (the compose file mounts the `markdown` volume there). It also holds the sync state and heartbeat, and the per-person folders removed on erasure. It is not fully rebuildable: back it up and do not delete it. Change it only if you also move the volume mount. |
+
+## Distillation (memories from documents)
+
+The weekly distillation reads the Markdown mirror and extracts memories; the model is chosen in Settings > Models > Background jobs, not here. See [memories from documents](../memories-from-documents.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DISTILL_MAX_DOCS` | `0` | Maximum documents processed in one distillation run. `0` means no limit. Set a small number to pilot a few documents and inspect the yield before letting the whole queue run. |
+| `DISTILL_FULL_DOC_MAX_CHARS` | `350000` | Safety ceiling, in characters. A document longer than this is skipped (with a warning) rather than truncated, because facts must never be invented from a prefix. It also bypasses the classifier for such documents. |
+
+## Auto-tagging
+
+One cheap LLM call per document (title plus the first characters) assigns a category and tags. A failure never blocks ingest. By default it reuses the main LLM endpoint. Only the endpoint overrides are listed here; the on/off switch and the model are configured elsewhere (Settings).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AUTOTAG_BASE_URL` | the value of `LLM_BASE_URL` | OpenAI-compatible base URL (ending in `/v1`) used for the tagging call. Set it to send this high-volume, low-difficulty job to a smaller or cheaper endpoint. |
+| `AUTOTAG_API_KEY` | the value of `LLM_API_KEY` | Bearer token for that endpoint. A secret: put it in `.env` or a secret store, never in a committed file. Only needed when `AUTOTAG_BASE_URL` points to a different provider. |
+
+## OCR, vision and speech endpoints
+
+PDF and image text comes from the OCR proxy (`OCR_PROXY_URL`; without it files with no text layer are skipped with a warning). The variables below cover the vision model, which describes images and video frames, and the speech-to-text service for audio.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `VISION_URL` | the value of `LLM_BASE_URL` | OpenAI-compatible base URL (`/chat/completions` is appended) of a vision-capable model, used to describe video frames. Unset (not defined at all), it falls back to `LLM_BASE_URL`. Caution: the compose file passes `VISION_URL: ${VISION_URL:-}`, so when it is not set in `.env` the container receives an empty string, the fallback does not apply and video frame descriptions fail. Set it explicitly (usually to the same value as `LLM_BASE_URL`). |
+| `SPEACHES_URL` | unset: audio is not transcribed | Base URL of an OpenAI-compatible speech service (Speaches or similar) exposing `/v1/audio/transcriptions`; a trailing slash is stripped. Unset, audio and the sound track of videos are indexed without a transcript and a warning is logged per file. |
+| `ASR_MODEL` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Model name sent to the speech service with each transcription request. Must be a model the service at `SPEACHES_URL` serves. |
+
+URLs may carry internal hostnames; keep them in `.env`. If the speech or vision service needs authentication it is the one in `LLM_API_KEY`, not a separate secret.
+
+## Audio and video
+
+Media files are converted with `ffmpeg` to 16 kHz mono audio for transcription; videos also get a few still frames described by the vision model.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MEDIA_MAX_SECONDS` | `1800` | Seconds of audio kept from a media file before transcription (ffmpeg `-t`). Longer recordings are cut, not skipped. |
+| `MEDIA_TRANSCRIBE_TIMEOUT` | `900` | Seconds allowed for the ffmpeg conversion and, separately, for the transcription HTTP request. Raise it for slow CPU speech services; a timeout drops that file's transcript with a warning. |
+| `VIDEO_FRAME_COUNT` | `6` | Number of frames sampled from each video for description (minimum 1). Frames are spread evenly across the duration. |
+| `VIDEO_FRAME_INTERVAL_SECONDS` | `30` | Spacing between frames, in seconds, used only when the video duration cannot be read (ffprobe fails or reports under 1 s). Otherwise the frames are evenly spread and this is ignored. |
+
+## Connector endpoints and one-off tools
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AFFINE_MCP_URL` | unset: derived from `AFFINE_URL` | Template of the AFFiNE MCP endpoint, containing `/workspaces/<id>/mcp`; the workspace id is replaced per workspace. Unset, it is built as `<AFFINE_URL>/api/workspaces/<AFFINE_WORKSPACE_ID>/mcp`. Set it only for a non-standard path or reverse proxy. May include a host on your network: do not commit real hosts. |
+| `BACKFILL_PAGES_STATE` | `/tmp/backfill-pages.json` | State file of the one-off `eri-brain-ingest/backfill_pages.py` tool (documents already tried without result). It is the default of its `--state` option; the nightly cycle does not read it. Point it at a persistent path to resume across container restarts. |
+
+## docs-index and helper tools
+
+`DOCS_EMBED_ID` belongs to the optional `docs-index` service (`docs-index/deploy/docker-compose.docs.yml`). The other three variables are read only by benchmark scripts under `docs/benchmarks/tools/`, not by a running service.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DOCS_EMBED_ID` | `bge-m3-fp16` | Label of the vector space recorded in the index manifest. The index build and the service must use the same value, or the service refuses to mix query vectors with the stored ones. Change it (in both places) only when you switch to a different embedding model; it does not select the model, `EMBED_MODEL` does. |
+| `INGEST_ONLY` | all benchmark variants | Benchmark helper: comma-separated variant names to ingest in `docs/benchmarks/tools/retrieval.py`. Test only. |
+| `PER_DOC` | `3` | Benchmark helper: number of generated questions per document in `docs/benchmarks/tools/retrieval.py`. Test only. |
+| `OCR_THREADS` | `8` | Benchmark helper: CPU threads for PaddleOCR in `docs/benchmarks/tools/ocr_max_side.py` (see [OCR max side](../../benchmarks/ocr-max-side.md)). Test only. |
+
+## Unused
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OCR_URL` | the value of `VISION_URL` | No reader in the code (it is parsed in `eri-brain-ingest/ingest_core/config.py` and imported by `ingest.py`, but never used). Real OCR goes through `OCR_PROXY_URL`. Setting it has no effect. |

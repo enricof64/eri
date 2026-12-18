@@ -117,6 +117,13 @@ One repository, one folder per part. The long version, with the files that matte
   `python3 scripts/env-audit.py --write`. A new variable goes in `.env.example`,
   `docker-compose.yml` or the code that reads it; CI checks the sources and
   publishes the generated files as an artifact.
+- **A new environment variable is documented in the same PR.** `python3
+  scripts/env-audit.py --check` (part of `scripts/precheck.sh` and CI) fails when
+  a variable that the code or a compose file reads is named in no Markdown page
+  and not in `.env.example`. Add a row (`Variable | Default | What it does`) to
+  the page for its area in [`docs/operate/env/`](docs/operate/env/README.md), or
+  a commented example in `.env.example` for a setting people are expected to
+  change. Verify the default against the code; do not guess.
 - **Never commit personal data.** Read `.gitignore` before adding paths: it
   excludes live datadirs that contain third-party personal information. A secret
   can be rotated; other people's data, once published, cannot be withdrawn.

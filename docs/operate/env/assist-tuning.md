@@ -1,0 +1,113 @@
+[Index](README.md)
+
+# brain-assist: workers, budgets and tuning
+
+These variables tune the `brain-assist` container: its background workers, the time budgets of a chat turn, preview limits, the camera tool, the voice (STT) filter, the OpenUI cards and the evaluation scripts. They are read from the container environment, which in the stock `docker-compose.yml` means the `brain-assist` service block (only the OpenUI variables are passed through there; for the others add them to that block or to a compose override). Almost all of them are optional and have a safe default; change one only when you have measured a reason. Values that are malformed fall back to the default, they never stop the service.
+
+Boolean switches accept `1`, `true`, `yes`, `on` (turn on) and `0`, `false`, `no` (turn off), case-insensitive, unless a row says otherwise. For model aliases see [model names](../model-names.md); for the voice stack see [voices](../voices.md); for general configuration see [configuration](../configuration.md).
+
+## Background workers and sweepers
+
+Each worker is started in the service lifespan. Setting its switch to `0` keeps the loop from starting at all; the test suite does this and drives the loops by hand. In production leave them on.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `APPROVALS_SWEEP` | `1` | The approvals sweeper (expires and closes pending approvals). Only `0`, `false` or `no` turn it off. |
+| `CALLS_WORKER` | `1` | The worker that processes recorded calls. Only `0`, `false` or `no` turn it off. |
+| `CHECKINS_WORKER` | `1` | The check-in sweeper that sends due check-ins. Only `0`, `false` or `no` turn it off. |
+| `MEMORY_END_WORKER` | `1` | The worker that distils a finished conversation into the Brain. Off with `0`, `false` or `no`; it also stays off when the memory-end feature itself is disabled. |
+| `CODE_SCHEDULES_WORKER` | `1` | The scheduler loop for scheduled ERI Code sessions. It only matters when `CODE_SCHEDULES=1` (that feature is off by default); set this to `0` to keep the feature enabled but not run the loop in this process. |
+| `INSTANCE_SETTINGS_SYNC` | `1` | The loop that periodically refreshes the instance-wide settings from the Brain API. Off with `0`, `false` or `no`; settings are then only what the environment says. |
+| `BRIEFING_SLEEP` | `1` | Whether the morning briefing includes a sleep line taken from the wearables data. `0`, `false` or `no` remove it. |
+
+## Time budgets of a turn
+
+These cap how long a chat turn waits for optional context. When a budget runs out the turn goes on without that context and logs a warning, so a slow dependency costs a little quality instead of a hung reply.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PREFETCH_BUDGET_S` | `5` | Seconds the whole prefetch (tools, history, knowledge, notes, project folders) may hold a turn. Minimum 0.1. The Brain memory lane has its own, shorter, fixed 0.8 s. |
+| `PERSONA_BUDGET_S` | `2` | Seconds a turn waits for one user's persona text. Lookups for several users run one after the other, each capped by this value. Minimum 0.1. |
+| `PERSONA_NEGATIVE_TTL_S` | `45` | Seconds an empty persona (Brain API down, or none written yet) is remembered, so a failure does not stick for the hours a real persona is cached. `0` disables the negative cache. |
+| `BG_WAIT_POLL_S` | `1.0` | Seconds between polls while a turn waits on a background task. Minimum 0.05. Related: `BG_WAIT_IN_TURN_S`, `BG_STATUS_WAIT_S` (read in the same module, not covered here). |
+| `WORK_STATUS_TIMEOUT_S` | `90` | Seconds allowed for generating a project status when it is refreshed. Minimum 10. Related: `WORK_STATUS_MIN_REFRESH_S` (default 300). |
+| `CREWS_CODE_TIMEOUT_S` | `1800` | Seconds a crew waits for an ERI Code session slot to finish. Clamped to 60-14400. Only used when crew code slots are on (`CREWS_CODE_SLOTS`). |
+| `CODE_CLI_STREAM_TICK_S` | `1.0` | Seconds between polls of a remote CLI session stream. Minimum 0.02. Lower means snappier output and more load. |
+| `HEALTH_GEN_TIMEOUT_S` | `30` | Seconds the health endpoint's generation probe waits for a model; it must leave room for a cold model load. |
+| `HEALTH_GEN_CACHE_S` | `300` | Seconds the generation probe result is cached. Keep it long: the probe is a real (tiny) completion and can wake or swap a local model. |
+| `HEALTH_GEN_MODELS` | unset: the default chat model and the batch model | Comma-separated model aliases the generation probe tests. Paid (cloud) models are never probed. If your roles are different models of one swap group, list only one here so the probe cannot make the GPUs swap back and forth. |
+
+## Autonomy and loop budgets
+
+Autonomous agent runs and the per-turn tool guards. The autonomy caps can only be lowered: a value above the built-in cap is ignored.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AGENT_AUTONOMY_MAX_STEPS` | `8` | Maximum steps of one autonomous agent run. A positive number below 8 lowers it; higher values are clamped to 8. |
+| `AGENT_AUTONOMY_MAX_TOKENS` | `60000` | Maximum tokens of one autonomous run. Same rule: it can only go down. Related: `AGENT_AUTONOMY_MAX_RUNTIME_S` (built-in 600 s, also lower-only). |
+| `AGENT_TRIGGERS_PER_DAY` | `60` | Per-person daily budget of runs started by agent triggers (events), counted separately from other jobs. Minimum 1. Related: `AGENT_TRIGGERS_PER_HOUR` (12). |
+| `SEARCH_TURN_CAP` | `8` | Maximum Brain search calls (memories, documents, ask, knowledge, taken together) in one turn before the model is told to answer from what it has. |
+| `TEXT_TOOL_CALLS` | `local` | Whether a tool call written as text in the model's answer may be executed. `local` = only models served by the local llama.cpp, `off` = never, `all` = any model, or a comma list of model-id globs (for example `qwen*, gemma-4*`). Paid cloud models never use it. |
+| `TOOL_PACKS_PLACEMENT` | `head` | Where the pinned tool-pack block goes in the user message: `head` or `tail`. `tail` is an experiment, changes the cached prompt prefix; leave it unless you are running the evaluation. |
+
+## Previews, GIFs and project folders
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ARTIFACT_PREVIEW_SHEET_MAX_ROWS` | `500` | Rows shown per sheet when previewing a spreadsheet. Clamped to 10-20000. |
+| `ARTIFACT_PREVIEW_SHEET_MAX_COLS` | `30` | Columns shown per sheet. Clamped to 2-200. |
+| `ARTIFACT_PREVIEW_SHEET_CELL_CHARS` | `120` | Characters kept per cell. Clamped to 20-2000. |
+| `GIF_MAX_CALLS_PER_HOUR` | `80` | Calls per sliding hour to the GIF provider. Identical searches are served from a short cache first. Keep it under your provider key's quota. Minimum 1. |
+| `PROJECT_FOLDER_LOCAL_GREP_MATCHES` | `40` | Maximum matches returned by a text search in a locally mounted project folder. Related: `PROJECT_FOLDER_LOCAL_GREP_FILES`, `PROJECT_FOLDER_LOCAL_GREP_TIMEOUT_S`. |
+
+## Camera
+
+The camera tool can take a short burst of frames to see what is happening. The values are read at call time.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CAMERA_BURST_FRAMES` | `4` | Frames per burst. Clamped between 2 and the maximum number of images the tool puts in one vision call. |
+| `CAMERA_BURST_WINDOW_MIN_S` | `3` | Lower bound in seconds of the watch window a request is clamped into. Minimum 1. |
+| `CAMERA_BURST_WINDOW_MAX_S` | `10` | Upper bound in seconds of that window; never below the minimum. |
+
+## Voice and speech-to-text
+
+| Variable | Default | What it does |
+|---|---|---|
+| `STT_MIN_SPEECH_MS` | `250` | Milliseconds of detected voice below which a voice turn is treated as empty (stops the speech model inventing a "thank you" from a bump or noise). `0` turns the voice check off. |
+| `LOG_STT_TEXT` | unset: off | `1`, `true`, `yes` or `on` writes what people said into the log, for tuning the hallucination filter. Off by default because it is personal text: the log then only shows the length. Never in a temporary chat. |
+| `STT_MODEL_OVERRIDE` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Test only: read by `brain-assist/scripts/stt-noise-bench/evalstt.py` to choose the Whisper model it benchmarks. The service itself uses `STT_DIRECT_MODEL`. |
+
+## OpenUI cards
+
+OpenUI lets ERI answer with a small read-only visual card (the `mostra_ui` tool). WhatsApp cannot run the viewer, so a card can be drawn as a PNG by the Gotenberg service of the convert profile. All four are passed through by the `brain-assist` block of `docker-compose.yml`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OPENUI_ENABLED` | unset: off | `1`, `true`, `yes` or `on` enables the `mostra_ui` tool for chat clients. |
+| `OPENUI_WHATSAPP` | unset: off | Also send cards on WhatsApp as a PNG image with the short text as caption. Needs a renderer URL. |
+| `OPENUI_RENDER_URL` | unset: falls back to `CONVERT_URL` | Base URL of the Gotenberg renderer, for example `http://gotenberg:3000`. Without any URL cards stay text on WhatsApp. |
+| `OPENUI_PNG_TIMEOUT_S` | `8` | Seconds to wait for the PNG; clamped to 1-30. If the image is not ready the text is sent instead. |
+
+The renderer is only given the card's sandboxed page, which cannot load anything from the network. Point `OPENUI_RENDER_URL` at an internal service, not at a public one.
+
+## Operations and mail
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ASSIST_APP` | `assist.main:app` | The ASGI application the server entry point (`assist/serve.py`) runs. Do not change it. Related: `ASSIST_HOST` (`0.0.0.0`), `ASSIST_PORT` (8000). |
+| `OPS_SSH_BIN` | unset: `ssh` from the `PATH` | Path of the ssh client used by the operations tool. The tool counts as configured only if this binary exists and the key and target are set. Mostly for tests. |
+| `NEVER_REPLY` | unset: none | Read as `MAIL_AUTOREPLY_NEVER_REPLY` (the prefix of the former product name is still read as a fallback). Comma-separated full addresses the mail auto-reply never answers; entries without an `@` are ignored. Addresses are matched lowercased. See [mail profiles](../mail-profiles.md). |
+
+The real environment name of `NEVER_REPLY` carries the `MAIL_AUTOREPLY_` prefix, like every other mail auto-reply setting.
+
+## Evaluation scripts
+
+Used only by the evaluation tooling, never by the running service.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `EVAL_MODEL` | `local` | The model alias under test. Read by `brain-assist/scripts/architect_eval.py` (default `local`), by `scripts/eval/run.py` (`--model`, default empty) and required by `scripts/eval/nightly.sh` (see `scripts/eval/nightly.cron.example`). |
+| `EVAL_DRY` | unset | Test only: any non-empty value makes `architect_eval.py` skip the model and use a canned answer, to check the wiring. |
+| `EVAL_POCKET` | `http://pocket-tts-proxy:8000/v1` | Text-to-speech endpoint `scripts/stt-eval/gen_corpus.py` uses to synthesise the voice corpus. |
+| `EVAL_KOKORO` | `http://whisper-gpu:8000/v1` | Second text-to-speech endpoint (Kokoro voices) used by the same corpus script. |

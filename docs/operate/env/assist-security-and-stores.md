@@ -1,0 +1,114 @@
+[Index](README.md)
+
+# brain-assist: stores, secrets and messaging
+
+These variables belong to the `brain-assist` container: where it keeps its small state files, which secret files it reads, how it rotates the encryption key, and the limits of the messaging (Matrix) features, the secretary log and the mail card. Set them in the brain-assist env file (`brain-assist.env`, or the `.env` that the base `docker-compose.yml` passes in as `env_file`). The Matrix and bridge variables are wired by the overlay `docker-compose.matrix.yml`. Unless a path is given, state files live in the data directory (`DATA_DIR`, default `/data`), which is the volume you back up. See [configuration](../configuration.md), [hardening](../hardening.md) and [retention](../retention.md).
+
+Secrets: pass them as a `*_FILE` mount or from your secret store, never commit them, and never put them in the compose file. Files with secrets should be mode 600.
+
+## State stores and paths
+
+Each store is a single file in `/data`. Most have a default, so you only set them to move a file (for example onto another volume). A relative or missing directory is created on first use for the SQLite stores.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AGENT_POLICY_STORE` | `agent_policy.sqlite` next to the chat history file (`CHAT_HISTORY_STORE`, default `/data/history.sqlite`) | SQLite file with the per-agent ticket policy. Set an explicit path to move it. |
+| `APPROVAL_POLICY_STORE` | `$DATA_DIR/approval_policy.json` (`/data/approval_policy.json`) | JSON file with the approval-policy configuration (which actions run automatically and which wait for a person). A missing file means an empty policy. |
+| `CHECKINS_STORE` | `/data/checkins.sqlite` | SQLite store of check-ins: the questions ERI asks on a schedule, their answers and the send log. |
+| `SAFETY_SETTINGS_STORE` | `/data/safety_settings.json` | JSON file with the safety settings, one record per person (extra known hosts, autonomy default, human-gate default). Read by the web app and the mobile apps. |
+| `SECRET_CARD_STORE` | `/data/secret_cards.sqlite` | SQLite store of secret cards (one-time secret requests with an expiry). Temporary chats use an in-memory store instead. |
+| `MESSAGING_DIGEST_DB` | `$DATA_DIR/messaging_digest.db` | SQLite file with the per-room digest of Matrix conversations (summary, awaiting-reply flag, expiry) used by the pending-replies view. |
+| `WA_ALERT_STATE` | `/data/wa_alert_state.json` | Remembers which WhatsApp outage alarms were already sent, so a restart or deploy does not repeat them. |
+| `WA_ARCHIVE_STORE` | `/data/wa_chat_archive.json` | JSON map of the WhatsApp chats the owner archived in the app. |
+| `ONBOARDING_TMP` | unset: the system temp directory | Directory where uploaded export files (chat exports, calendar files) are written during onboarding import. Point it at a volume with enough free space for large exports. |
+
+The two `*_DB` and `*_STORE` names above are the path to one file, not a directory. If you move a store, move the existing file first, otherwise brain-assist starts with an empty one.
+
+## Secretary log
+
+The secretary tools keep a local JSONL archive of messages left by outside senders (`SECRETARY_STORE`, default `/data/secretary-messages.jsonl`). The file rotates by size, and rotated generations are removed after the retention age.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SECRETARY_STORE_MAX_BYTES` | `2097152` (2 MiB) | Size in bytes at which the current file rotates to `.1`. Values below 1024 are raised to 1024. A bad value falls back to the default. |
+| `SECRETARY_STORE_GENERATIONS` | `3` | How many rotated files (`.1` to `.N`) are kept. The oldest is deleted at each rotation. `0` keeps none. |
+| `SECRETARY_RETENTION_DAYS` | `180` | Rotated files older than this many days are removed. Minimum 1. |
+
+The log holds names and message text from outside senders: lower the retention if you do not need history, and see [retention](../retention.md).
+
+## Tokens, keys and key rotation
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ATTACH_GATE_TOKEN_FILE` | unset: falls back to `ATTACH_GATE_TOKEN` | Path to a file whose content is the bearer token for the attachment gate. If the file is set but unreadable the token is empty and the gate counts as not configured. The gate also needs `ATTACH_GATE_URL`. |
+| `ATTACH_GATE_TIMEOUT_S` | `150` | Seconds to wait for a scan verdict from the attachment gate (large files and the virus scan take time). A failed or timed-out scan blocks the file. |
+| `LITELLM_ADMIN_KEY_FILE` | unset: falls back to `LITELLM_ADMIN_KEY` | Path to the file with the LiteLLM admin key, used only to create and delete paid-provider models (bring your own key). It is a different key from the chat key (`LLM_API_KEY`); keep it read-only for that one purpose. The URL comes from `LITELLM_ADMIN_URL`, or the LLM base URL without `/v1`. |
+| `MCP_SECRET_KEY_PREVIOUS` | unset: no previous keys | Comma-separated list of earlier encryption keys. Values sealed with them (MCP server auth, forge tokens, API keys) can still be opened. Same key formats as `MCP_SECRET_KEY`. |
+| `MCP_SECRET_KEY_FILE_PREVIOUS` | unset: no previous keys | Path to a file with earlier encryption keys, one per line. Added to the keys from `MCP_SECRET_KEY_PREVIOUS`. An unreadable file is logged and ignored. |
+| `ERI_AUTH_ALLOW_HTTP_ISSUER` | unset: plain-http OIDC issuers are refused | Set to exactly `1` to accept an `http://` single sign-on issuer. For tests and a closed lab LAN only: anyone on the network path could swap the signing keys. Never set it in production. |
+
+Rotating the encryption key (no flag day): generate a new key (`openssl rand -hex 32`), move the old value of `MCP_SECRET_KEY` (or the content of `MCP_SECRET_KEY_FILE`) into `MCP_SECRET_KEY_PREVIOUS` or `MCP_SECRET_KEY_FILE_PREVIOUS`, put the new key in `MCP_SECRET_KEY`, and restart. New writes use the new key; old values keep opening and are re-sealed the next time they are saved. Keep the previous keys until every secret has been re-saved, then remove them. If you drop a previous key too early those secrets fail to open and must be entered again.
+
+## Model endpoint (stack-provided names)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_STACK_LLM_BASE_URL` | unset | Last-resort name for the OpenAI-compatible endpoint. The base `docker-compose.yml` fills it from `LLM_BASE_URL`; the code uses it only if `LLM_BASE_URL` and `LITELLM_BASE` are both empty. If nothing names an endpoint, the built-in default `http://litellm:4000/v1` applies. |
+| `ERI_STACK_LLM_KEY` | unset | Same, for the API key: filled from `LLM_API_KEY` by compose, read only if `LLM_API_KEY` and `LITELLM_KEY` are empty. It is a secret: keep the real value in your `.env`, not in the compose file. |
+
+Do not set these two by hand. They exist so that the compose `environment:` block (which beats the env file) cannot silently override what you set in `brain-assist.env`. Set `LLM_BASE_URL` and `LLM_API_KEY` instead.
+
+## Owner identity
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OWNER_NAME` | see below | Display name of the owner used by the mail auto-reply. The real variable is `MAIL_AUTOREPLY_OWNER_NAME`; when it is empty the name falls back to `BRAIN_OWNER_NAME`, then to the display name in the user registry. |
+| `OWNER_MXID` | unset | Matrix ID of the one human owner, for example `@alice:chat.example.org`. On `matrix-login-proxy` it is a required variable (the proxy answers 503 without it). On brain-assist the same value is read as `MATRIX_MONICA_OWNER_MXID`: it decides whose invitations are accepted and whose bridged rooms are read; empty means invitations stay pending. |
+| `STATE_DB` | `$DATA_DIR/matrix_monica.db` | The real name is `MATRIX_MONICA_STATE_DB`: the SQLite file with the Matrix-to-CRM sync cursors and state. It lives in brain-assist's own data, never in the CRM or the memory store. |
+
+The table names are the suffixes the code appends a prefix to (`MATRIX_MONICA_` and `MAIL_AUTOREPLY_`); set the prefixed name in your env file. Mail auto-reply also still reads the former name of its prefix as a fallback.
+
+## Mail intake and mail card
+
+The mail intake job is documented in [mail-intake](../mail-intake.md); the mail composer card in [mail-client](../mail-client.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20). The prefix alone is not a variable. |
+| `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
+| `PAPERLESS_TAGS` | `mail-intake` | The real variable is `MAIL_INTAKE_PAPERLESS_TAGS`: comma-separated Paperless tags put on uploaded documents. At most the first 4 are used. |
+| `MAIL_CARD_SENDS_PER_MIN` | `5` | Per person, how many sends of mail cards are allowed in one minute. Over the limit the API answers 429. A non-numeric value falls back to 5. |
+
+The per-day limit for the same check is `MAIL_CARD_SENDS_PER_DAY` (default 100). Raise the limits only if a person legitimately sends many mails from the app; the limits are a brake against a runaway tool or a stolen token.
+
+## Matrix and messaging
+
+ERI Messaging reads Matrix rooms with brain-assist's own account. The limits below keep each request bounded. Values are read as numbers; a non-numeric value falls back to the default.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MATRIX_LOGIN_PROXY_URL` | unset: feature off | Base URL of the read-only `matrix-login-proxy` sidecar, used to find which WhatsApp number a room uses. The Matrix overlay sets it to `http://matrix-login-proxy:8000` on the `eri-bus` network. |
+| `MATRIX_LOGIN_PROXY_TOKEN` | none: required by the overlay | Shared bearer token between brain-assist and `matrix-login-proxy`. The compose overlay refuses to start without it. Generate with `openssl rand -hex 32`; the proxy also accepts `MATRIX_LOGIN_PROXY_TOKEN_FILE`. Rotate by changing it on both containers. |
+| `GMESSAGES_PROVISIONING_SECRET` | unset | Provisioning shared secret of the Google Messages bridge, used to read its login health (`GET /v1/messaging/bridge-status`). Prefer `GMESSAGES_PROVISIONING_SECRET_FILE` (mode 600, mounted into brain-assist); the plain variable wins if both are set. Needs `GMESSAGES_PROVISIONING_URL`. Never logged or returned. |
+| `MESSAGING_AUDIO_MAX_BYTES` | `26214400` (25 MiB) | Largest voice-note upload accepted for transcription. Bigger files get HTTP 413. |
+| `MESSAGING_CACHE_MAX_ENTRIES` | `2000` | Size cap of the in-memory cache of model results (summaries, translations). When full, new entries are not added until old ones expire (`MESSAGING_CACHE_TTL_S`, default 3600 seconds). |
+| `MESSAGING_PENDING_CAP` | `5` | How many conversations the "who have you not answered" view shows at most, oldest first. |
+| `MESSAGING_CHAT_ASSIST_MAX_MESSAGES` | `30` | How many of the most recent messages of a chat are sent to the model when you ask a question about it. |
+| `MESSAGING_CHAT_ASSIST_MAX_CHARS` | `6000` | Character budget for that transcript. Each message is also cut to `MESSAGING_CHAT_ASSIST_BODY_CHARS` (600). |
+| `WA_ALERT_REPEAT_S` | `86400` (24 h) | Seconds a WhatsApp outage stays quiet before the alarm is repeated. A value of zero or less, or a non-number, means the default. |
+
+Larger values cost model time and tokens on every call; lower them if a small model times out. The pending-replies and ask-panel features are single-tenant: they act for the primary user only.
+
+## Test and tooling variables
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BRAIN_ASSIST_HISTORY_DB` | `./history.sqlite` | Read only by `brain-assist/scripts/packs_latency_report.py` as the default for `--db`. Not read by the server; the server's history file is `CHAT_HISTORY_STORE`. |
+| `BRAIN_ASSIST_TOKEN_FILE` | `test-token` | Read only by the helper scripts `brain-assist/scripts/bench.py` and `ws_client.py` as the default for `--token-file`: a file holding a bearer token for a test run. Not read by the server. |
+
+## Tasks and maps
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TASKS_DEFAULT_LIST_NAME` | `Inbox` | Name of the task list that is created when a person has no writable list of their own and no default list is chosen. An existing list named like "inbox", "tasks" or "reminders" is used first, so this only applies to a fresh account. |
+| `OSM_LANGUAGE` | unset: the server language followed by `,en` | Value of the `Accept-Language` header sent to the OpenStreetMap services for place lookups, for example `fr,en`. Set it if place names should come back in a language other than the server's (`ASSIST_LANG`). |
