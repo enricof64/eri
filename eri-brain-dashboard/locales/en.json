@@ -8170,6 +8170,139 @@
           "rule_not_found": "That rule no longer exists.",
           "confirm_invalid": "The confirmation expired. Preview the import again."
         }
+      },
+      "ag": {
+        "open": "The agents' mailboxes",
+        "title": "The agents' mailboxes",
+        "intro": "What each agent did with the mail it received. This is a record, not a mailbox: you can read it and approve or reject a waiting reply, nothing else.",
+        "agents": "Agents",
+        "kind": {
+          "profile": "Mail profile",
+          "assistant": "Assistant address",
+          "intake": "Document intake",
+          "agent": "Agent address"
+        },
+        "mode": {
+          "live": "Live",
+          "dry_run": "Dry run"
+        },
+        "mode_hint": {
+          "live": "Replies and filing really happen",
+          "dry_run": "Nothing is sent or filed: the timeline shows what it would have done"
+        },
+        "pending_n": "{n} waiting for you",
+        "count": "{n} {what}",
+        "nothing_yet": "Nothing handled yet",
+        "filter": {
+          "all": "Everything",
+          "pending": "Needs approval",
+          "replied": "Replied",
+          "drafted": "Reply drafts",
+          "filed": "Filed",
+          "proposed": "Proposals",
+          "task": "Tasks",
+          "notified": "Notified me",
+          "received": "Received only",
+          "discarded": "Set aside",
+          "deferred": "Waiting",
+          "failed": "Failed",
+          "shadow": "Would have done"
+        },
+        "outcome": {
+          "replied": "replied",
+          "drafted": "reply drafts",
+          "filed": "filed",
+          "proposed": "proposals",
+          "task": "tasks",
+          "notified": "notified me",
+          "received": "received",
+          "discarded": "set aside",
+          "deferred": "waiting",
+          "failed": "failed",
+          "shadow": "would-have-done"
+        },
+        "would": {
+          "reply": "Would have replied",
+          "task": "Would have created a task",
+          "notify": "Would have notified you",
+          "archive": "Would have filed the attachment",
+          "propose": "Would have proposed a transaction",
+          "nothing": "Would have done nothing"
+        },
+        "did": {
+          "replied": "Replied to the sender",
+          "filed": "Filed {n} document(s)",
+          "task": "Created a task",
+          "notified": "Notified you",
+          "discarded": "Set it aside",
+          "deferred": "Left it for the next run",
+          "failed": "Could not finish",
+          "received": "Received it",
+          "draft": {
+            "pending": "Wrote a reply that waits for your approval",
+            "sent": "Wrote a reply, you approved it and it was sent",
+            "rejected": "Wrote a reply, you rejected it",
+            "expired": "Wrote a reply that expired unanswered"
+          },
+          "proposal": {
+            "pending": "Proposed a transaction: the approval card is waiting for you",
+            "approved": "Proposed a transaction: you approved it",
+            "executed": "Proposed a transaction: you approved it and it was recorded",
+            "failed": "Proposed a transaction: approved, but recording it failed",
+            "denied": "Proposed a transaction: you denied it",
+            "expired": "Proposed a transaction: the card expired unanswered",
+            "unknown": "Proposed a transaction"
+          }
+        },
+        "timeline": "Timeline",
+        "dry_note": "This agent runs as a dry run: nothing it shows here was sent or filed.",
+        "empty": "Nothing handled yet. Entries appear here after the next run.",
+        "empty_filter": "Nothing matches this filter.",
+        "none": "There is no agent mailbox to show.",
+        "kind_of": "kind: {k}",
+        "needs_you": "needs you",
+        "detail": "One entry",
+        "pick": "Pick an entry to see what the agent did and the mail it received.",
+        "shadow_tag": "dry run",
+        "f": {
+          "time": "When",
+          "from": "From",
+          "to": "To",
+          "subject": "Subject",
+          "date": "Date",
+          "kind": "Kind",
+          "mode": "Reply mode",
+          "actions": "Actions planned",
+          "tools": "Tools used",
+          "denied": "Tool calls refused",
+          "reason": "Why",
+          "task": "Task",
+          "warning": "Warning",
+          "error": "Error"
+        },
+        "summary": "What the agent understood",
+        "summary_note": "Written by the agent about the mail: treat it as the agent's reading, not as a fact.",
+        "texts_not_kept": "The agent's summary and reply are not kept on this server (the mail store has no key file).",
+        "reply": "The reply",
+        "approve": "Approve and send",
+        "reject": "Reject",
+        "approve_confirm": "Send this reply to the sender?",
+        "approve_done": "Approved: the reply was sent.",
+        "reject_done": "Rejected: nothing was sent.",
+        "proposed_note": "The approval card is on your phone and in Needs you; you answer it there, not here.",
+        "mail": "The mail it received",
+        "mail_gone": "This message is no longer in the mailbox. What happened to it is above.",
+        "mail_none": "The message cannot be shown for this entry.",
+        "mail_untrusted": "This is text from an outside sender, shown as plain text only: no formatting, no images, no links.",
+        "attachments": "Attachments (names only): {names}",
+        "error": {
+          "generic": "That could not be loaded. Try again in a moment.",
+          "no_agents": "There is no agent mailbox to show.",
+          "person_only": "Only you, signed in, can see the agents' mailboxes.",
+          "rate": "Too many requests. Slow down a little.",
+          "disabled": "ERI Mail is not enabled on this server."
+        },
+        "filter_label": "Show only"
       }
     }
   },

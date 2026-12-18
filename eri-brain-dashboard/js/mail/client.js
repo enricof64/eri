@@ -72,6 +72,11 @@ export function createClient({ transport } = {}) {
     exportRules: (id, opts) => call(`${box(id)}/rules/export`, opts),
     importRules: (id, body, opts) => call(`${box(id)}/rules/import`, { method: 'POST', body, ...opts }),
     compileRule: (id, rid, dialect, opts) => call(`${box(id)}/rules/${enc(rid)}/compile/${enc(dialect)}`, opts),
+    // SPEC §941.5F: the agents' mailboxes, READ ONLY (three GETs). Approving or rejecting a reply draft is the existing owner route.
+    agents: opts => call('/agents', opts),
+    agentTimeline: (id, params, opts) => call(`/agents/${enc(id)}/timeline${qs(params)}`, opts),
+    agentEntry: (id, entryId, opts) => call(`/agents/${enc(id)}/entries/${enc(entryId)}`, opts),
+    draftAction: (draftId, action, opts) => call(`/profiles-drafts/${enc(draftId)}/${action === 'approve' ? 'approve' : 'reject'}`, { method: 'POST', ...opts }),
     providers: opts => call('/providers', opts),
     discover: (address, opts) => call('/discover', { method: 'POST', body: { address }, ...opts }),
   };

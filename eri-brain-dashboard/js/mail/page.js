@@ -37,7 +37,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
   const icon = name => el('span', { class: 'ms', 'aria-hidden': 'true', text: name });
   const htmlOn = new Set();
   let timer = null, seq = '', helpOpen = false, gen = 0, destroyed = false;
-  let screen = 'mail', sub = null;                       // 'mail' | 'copy' | 'rules': the screens of slices 2-5 replace the three panes
+  let screen = 'mail', sub = null, agentsOn = false;        // agentsOn: the server has an agent mailbox this person may see (SPEC §941.5F)                       // 'mail' | 'copy' | 'rules': the screens of slices 2-5 replace the three panes
   const h = makeEl(doc);
   const org = createOrganise({ h, t, client, win, getBox: () => box(), getMailbox: () => s.mailbox, cards, redraw: () => render(),
     afterAction: (action, item) => {
@@ -57,7 +57,8 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
   const composeBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.org.compose'), 'aria-label': t('tab.posta.org.compose'), onclick: () => { setScreen('mail'); org.openCompose('new'); } }, icon('edit'));
   const copyBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.copy.open'), 'aria-label': t('tab.posta.copy.open'), onclick: () => setScreen(screen === 'copy' ? 'mail' : 'copy') }, icon('lock'));
   const rulesBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.rules.open'), 'aria-label': t('tab.posta.rules.open'), onclick: () => setScreen(screen === 'rules' ? 'mail' : 'rules') }, icon('filter_list'));
-  const head = el('div', { class: 'pm-head' }, menuBtn, search, syncText, composeBtn, copyBtn, rulesBtn, refreshBtn);
+  const agentsBtn = el('button', { type: 'button', class: 'btn pm-iconbtn pm-off', title: t('tab.posta.ag.open'), 'aria-label': t('tab.posta.ag.open'), onclick: () => setScreen(screen === 'agents' ? 'mail' : 'agents') }, icon('smart_toy'));
+  const head = el('div', { class: 'pm-head' }, menuBtn, search, syncText, composeBtn, copyBtn, rulesBtn, agentsBtn, refreshBtn);
   const side = el('nav', { class: 'pm-side', 'aria-label': t('tab.posta.mailboxes') });
   const list = el('section', { class: 'pm-list', 'aria-label': t('tab.posta.messages') });
   const pane = el('section', { class: 'pm-thread', 'aria-label': t('tab.posta.thread') });
@@ -223,6 +224,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     const b = box();
     const usable = !!(b && b.supported && b.owner_kind !== 'agent');
     for (const x of [composeBtn, copyBtn, rulesBtn]) x.className = 'btn pm-iconbtn' + (usable ? '' : ' pm-off');
+    agentsBtn.className = 'btn pm-iconbtn' + (agentsOn ? '' : ' pm-off');
     renderHead(); renderSide(); renderList(); renderThread();
   }
 
@@ -231,13 +233,17 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     if (sub) { sub.destroy(); sub = null; }
     screen = next;
     h.clear(screenRoot);
-    if (next !== 'mail' && box()) {
-      const mod = next === 'copy' ? await import('./copy-ui.js') : await import('./rules-ui.js');
+    if (next !== 'mail' && (box() || next === 'agents')) {
+      const mod = next === 'copy' ? await import('./copy-ui.js') : next === 'rules' ? await import('./rules-ui.js') : await import('./agents-ui.js');
       if (destroyed || screen !== next) return;
-      const deps = { client, t, doc, win, box: box(), onChange: () => loadMailboxes() };
-      sub = next === 'copy' ? mod.mountCopy(screenRoot, deps) : mod.mountRules(screenRoot, deps);
+      const deps = { client, t, lang, doc, win, box: box(), onChange: () => loadMailboxes() };
+      sub = next === 'copy' ? mod.mountCopy(screenRoot, deps) : next === 'rules' ? mod.mountRules(screenRoot, deps) : mod.mountAgents(screenRoot, deps);
     }
     render();
+  }
+  /** A person with an agent mailbox and no mailbox of their own lands on the agents, not on an empty list. */
+  function openAgentsIfOnlyThat() {
+    if (agentsOn && screen === 'mail' && s.mailboxes && !s.mailboxes.length) setScreen('agents');
   }
   async function refreshThread() {
     if (!s.selected || !s.thread) return;
@@ -255,6 +261,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     if (!d) return;
     s = M.reduce(s, { type: 'mailboxes', mailboxes: d.mailboxes });
     render();
+    openAgentsIfOnlyThat();
     if (s.mailbox) { loadFolders(); loadList(); }
   }
   async function loadFolders() {
@@ -344,6 +351,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
 
   render();
   loadMailboxes();
+  Promise.resolve().then(() => client.agents()).then(() => { agentsOn = true; render(); openAgentsIfOnlyThat(); }).catch(() => { /* 404 mail.no_agents: this person has no agent mailbox, the screen stays out of the way */ });
   return {
     refresh: () => loadMailboxes(),
     destroy() { destroyed = true; if (sub) sub.destroy(); win.clearInterval(timer); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVis); },

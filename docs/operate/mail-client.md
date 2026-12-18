@@ -58,6 +58,8 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `MAIL_ATTACH_MAX_MB` | already exists: the largest attachment the Mail tab will fetch for a preview or a download (default 20) |
 | `MAIL_SYNC_MAX_JOBS` | backfill jobs at once per installation, for the worker (default 2) |
 | `MAIL_WORKER` | `inline` (default): the chat process runs a backfill itself. `external`: only a separate worker runs jobs (`python -m assist.mailclient.worker`, same image; there is no compose service for it in this repository, add one that runs that command with the same environment and the same store mount) |
+| `MAIL_AGENT_LEDGER` | file of the agents' mailboxes view (default `/data/mail_agent_ledger.sqlite`): one row per mail an agent address handled, codes and counts only. With no `MAIL_STORE_KEY_FILE` the agent's summary and reply texts are not kept |
+| `MAIL_AGENT_LEDGER_MAX` | most rows the ledger keeps (default 5000, 30 days) |
 | `MAIL_CLIENT_WRITES` | `1` lets a person turn on organising for a mailbox (archive, star, read, trash, spam, rule actions that move or flag). Default off: with it off no route can change a mailbox, whatever a person ticks |
 | `MAIL_ASSIST_MODEL` | the model of the writing assistant (default `MAIL_MODEL`, else the batch model). A model counts as **local** only if the model registry says it is not a paid one, or it starts with `local`, or it is listed in `MAIL_ASSIST_LOCAL_MODELS`; anything else (an unknown alias too) is treated as cloud and is used only for a mailbox whose audience allows `ai_cloud` |
 | `MAIL_ASSIST_LOCAL_MODELS` | comma-separated model names to treat as local for the assistant (an alias of a model that runs on your own server) |
@@ -114,3 +116,9 @@ label and snooze **inside ERI**; the other actions wait for writes. «At the pro
 every answer says which model wrote it and whether it runs on your server.
 
 **Not built, to be clear.** The mobile apps; sending from a Gmail-API mailbox; installing rules at a provider; the `host` depth; JMAP; IMAP IDLE; Microsoft sign-in. **Not verified:** all of it against a real Gmail, IMAP or Stalwart server.
+
+## The agents' mailboxes (read only)
+
+The icon with the robot in the Mail header opens a **timeline per agent**: the assistant's own address, each mail profile (§845), the owner's document intake, an agent woken by mail to its own address. For each mail: when, who from (the domain), what the agent did (replied, wrote a draft that waits for you, filed documents, proposed a transaction, set it aside, failed) and, while an address runs as a dry run, what it **would have done**; filter by outcome, including «Needs approval». Open an entry to see the agent's one-paragraph reading of the mail, the tools it used, the reply and whether it was sent, and the mail itself **as plain text** (no formatting, no images, no links). It is a record, not a mailbox: the only buttons that act are **Approve** and **Reject** on a reply draft that is still waiting, and they are the existing profile routes.
+
+Only the person whose agent it is, the owners of the mail profiles (`MAIL_PROFILES_OWNERS`) for profile mailboxes, and an administrator see an agent; anyone else sees nothing, as if it did not exist. The screen exists only with `MAIL_CLIENT_ENABLED` and only for a person who has at least one agent mailbox; an install without agent mail shows nothing. What the ledger stores: no subject, no sender address, no body; the agent's own summary and reply are sealed under the key of the mail store, and are simply not kept without `MAIL_STORE_KEY_FILE`. Nothing is recorded for runs from before this release.

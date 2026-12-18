@@ -173,6 +173,7 @@ class ToolGuard:
         self.backend = backend or default_backend()
         self.calls = 0
         self.denied = 0
+        self.used: List[str] = []                  # the NAMES of the tools that ran, for the owner's timeline (SPEC §941.5F)
 
     def schemas(self) -> List[Dict[str, Any]]:
         return [SCHEMAS[t] for t in mail_profiles.TOOLS if t in self.allowed]
@@ -186,6 +187,7 @@ class ToolGuard:
         if self.calls >= MAX_CALLS:
             return "Tool call limit reached for this mail."
         self.calls += 1
+        self.used.append(name)
         try:
             args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
         except ValueError:

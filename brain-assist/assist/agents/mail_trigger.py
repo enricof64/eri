@@ -182,11 +182,17 @@ def accept(hook: Dict[str, Any], headers: Dict[str, str], body: str, *, me: Iter
     now = time.time() if now is None else now
     if not triggers.mail_enabled() or hook.get("kind") != "mail":
         return {"status": "refused", "reason": "off"}
+    from .. import mail_agent_ledger as ledger
+    low = {k.lower(): x for k, x in headers.items()}
+    mid = low.get("message-id", "") or f"{now}"
+    dom = _domain(mail_rules.addr_of(low.get("from", "")))
     v = evaluate(headers, hook, agent_address=hook.get("address") or "", me=me, own=own)
     if not v.ok:
         triggers.count("mail_" + v.reason)
-        return {"status": "refused", "reason": v.reason}
-    mid = {k.lower(): x for k, x in headers.items()}.get("message-id", "") or f"{now}"
+        out = {"status": "refused", "reason": v.reason}
+        ledger.record_trigger(hook, mid, out, dom, now=now)         # the owner's timeline says what the trigger did with it (SPEC §941.5F)
+        return out
     r = agent_events.fire(hook, fields_of(headers, body), now, dedupe=mid)
     r.pop("http", None)
+    ledger.record_trigger(hook, mid, r, dom, now=now)
     return r

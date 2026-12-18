@@ -26,6 +26,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import mail_agent_ledger as ledger
 from . import himalaya, job_models, mail_autoreply as ma, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
 from . import mail_profile_tools as tools_mod, mail_profiles as mp, mail_rules, mail_text
 from .errors import ApiError
@@ -310,7 +311,9 @@ async def job(params: Dict[str, Any], *, backend: Optional[tools_mod.ToolBackend
             if acc is None or not acc.email:
                 _skip_acc(out, account)
                 continue
+            before = len(out["items"])
             await _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, sinks)
+            ledger.record_items("profile", g["owner"], acc.name, out["items"][before:], shadow=dry)    # SPEC §941.5F: what each mail got
     out["detail"] = f"{'dry run, ' if dry else ''}{len(out['items'])} new, {out['replied']} replied, {out['drafted']} drafted"
     return out
 
@@ -350,7 +353,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
         if key in seen:
             seen[key_q] = {"ts": now, "a": "alias"}
             continue
-        item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1]}
+        item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1], "lk": ledger.key(acc.name, key), "via": "profile"}
         out["items"].append(item)
 
         def mark(action: str) -> None:
@@ -411,7 +414,8 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             continue
         outcomes = await att.process(g["owner"], acc, env.id, msg.attachments, sender, trusted, source, scanner) if msg.attachments else []
         v, guard = await compose(profile, g, acc.email, msg, env, outcomes, backend)
-        item.update(kind=v["kind"], tools_denied=guard.denied, trusted=trusted)
+        item.update(kind=v["kind"], tools_denied=guard.denied, tools_used=list(guard.used), trusted=trusted,
+                    summary=pa.sanitise(v.get("summary") or "", 300))
         if v["kind"] == "spam" and doc["spam"]["llm_verdict"] and not v["unsure"]:
             mark("skip")
             item["reason"] = "spam (model)"
@@ -441,6 +445,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
                 except himalaya.SentButNotSaved:
                     item["warning"] = "copy not saved in Sent"
                 ctx.reply_sent = True
+                item["replied"], item["reply_text"] = True, reply
                 out["replied"] += 1
                 state["sent"].setdefault(pid, []).append(now)
                 threads[th] = now
@@ -456,6 +461,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
                                     "to_domain": sender.rpartition("@")[2], "subject": subj, "reply": reply,
                                     "in_reply_to": h.get("message-id", "")[:300], "references": h.get("references", "")[:600]}
             ctx.draft_id = did
+            item["drafted"], item["reply_text"] = did, reply
             out["drafted"] += 1
             threads[th] = now
             mp.audit("mail-run", "draft.created", profile=pid, kind=v["kind"], draft=did)

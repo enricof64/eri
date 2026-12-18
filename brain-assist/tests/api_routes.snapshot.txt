@@ -382,6 +382,9 @@ GET /v1/internal/tasks
 GET /v1/internal/tasks/lists
 GET /v1/items
 GET /v1/items/projects
+GET /v1/mail/agents
+GET /v1/mail/agents/{agent_id}/entries/{entry_id}
+GET /v1/mail/agents/{agent_id}/timeline
 GET /v1/mail/cards/{card_id}
 GET /v1/mail/cards/{card_id}/attachments/{index}/{variant}
 GET /v1/mail/mailboxes
