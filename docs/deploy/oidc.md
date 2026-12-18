@@ -600,6 +600,10 @@ endpoints from its discovery document, with `OIDC_AUTHORIZATION_ENDPOINT`,
 `OIDC_TOKEN_ENDPOINT`, `OIDC_JWKS_URI` as overrides; Pocket ID's paths are only
 the fallback.
 
+With `AUTH_MODE=oidc` the front does not forward the RFC 8707 `resource`
+parameter to the provider (Pocket ID v2 rejects it with `invalid_request`).
+Set `OIDC_FORWARD_RESOURCE=1` only for a provider that supports RFC 8707.
+
 ---
 
 ## See also

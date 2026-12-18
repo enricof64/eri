@@ -42,3 +42,41 @@ def test_unreachable_or_mismatched_discovery_falls_back_to_pocket_id_paths():
     brain_oauth._endpoints_cache.clear()
     ep = brain_oauth.oidc_endpoints(iss, fetch=lambda u: {**DISC, "issuer": "https://evil.test"})
     assert ep["jwks_uri"] == f"{iss}/.well-known/jwks.json"
+
+
+def _oidc_env(monkeypatch):
+    monkeypatch.setenv("OIDC_ISSUER", ISS)
+    monkeypatch.setenv("OIDC_CLIENT_ID", "cid")
+    monkeypatch.setenv("OIDC_CLIENT_SECRET", "csecret")
+    monkeypatch.setenv("OIDC_AUTHORIZATION_ENDPOINT", f"{ISS}/authorize")
+    monkeypatch.setenv("OIDC_TOKEN_ENDPOINT", f"{ISS}/token")
+    monkeypatch.setenv("OIDC_JWKS_URI", f"{ISS}/jwks")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://mcp.example.test")
+
+
+def test_forward_resource_off_by_default(monkeypatch):
+    pytest.importorskip("fastmcp")
+    _oidc_env(monkeypatch)
+    monkeypatch.delenv("OIDC_FORWARD_RESOURCE", raising=False)
+    assert brain_oauth.build_auth("t", [], mode="oidc")._forward_resource is False
+
+
+@pytest.mark.parametrize("val", ["1", "true", "TRUE"])
+def test_forward_resource_env_on(monkeypatch, val):
+    pytest.importorskip("fastmcp")
+    _oidc_env(monkeypatch)
+    monkeypatch.setenv("OIDC_FORWARD_RESOURCE", val)
+    assert brain_oauth.build_auth("t", [], mode="oidc")._forward_resource is True
+
+
+def test_upstream_authorization_url_has_no_resource(monkeypatch):
+    pytest.importorskip("fastmcp")
+    _oidc_env(monkeypatch)
+    monkeypatch.delenv("OIDC_FORWARD_RESOURCE", raising=False)
+    proxy = brain_oauth.build_auth("t", [], mode="oidc")
+    from urllib.parse import parse_qs, urlparse
+    for forward, expect in ((False, False), (True, True)):
+        proxy._forward_resource = forward
+        url = proxy._build_upstream_authorize_url(
+            "txn1", {"scope": "openid", "resource": "https://mcp.example.test/mcp"})
+        assert ("resource" in parse_qs(urlparse(url).query)) is expect

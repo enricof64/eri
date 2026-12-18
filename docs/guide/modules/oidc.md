@@ -33,6 +33,6 @@ The phone apps and `eri login` can sign in at the provider themselves (ADR 0007,
 - Only Pocket ID has actually been run against this project (`docs/deploy/oidc.md`). The guide's Authentik
   and Keycloak sections are not a tested setup.
 - The MCP OAuth front reads the provider's discovery document and accepts `OIDC_AUTHORIZATION_ENDPOINT`,
-  `OIDC_TOKEN_ENDPOINT`, `OIDC_JWKS_URI` as overrides. Section 4.1 of the guide describes an older behaviour with fixed Pocket ID paths.
+  `OIDC_TOKEN_ENDPOINT`, `OIDC_JWKS_URI` as overrides. `OIDC_FORWARD_RESOURCE=1` makes the `oidc` front forward the RFC 8707 `resource` parameter upstream (default off: Pocket ID v2 rejects it). Section 4.1 of the guide describes an older behaviour with fixed Pocket ID paths.
 - Non-OIDC sign-in is possible through a Python module named in `ERI_AUTH_PLUGINS`. That is for developers.
 - Removing a person at the provider does not revoke device tokens already issued. Revoke them in the dashboard.
