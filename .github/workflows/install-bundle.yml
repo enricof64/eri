@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           scripts/make-install-bundle.sh --out "$RUNNER_TEMP/out" --channel dev
-          printf 'Channel: dev (pre-release)\n\nRolling install bundle of main (`%s`). Follows the newest main images; for the tested set use the stable install release.\nInstall: `curl -fsSL https://github.com/%s/releases/download/install-dev/get.sh | sh -s -- --channel dev`\n' "$(git rev-parse --short=7 HEAD)" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+          printf 'Channel: dev (pre-release)\n\nRolling install bundle of main (`%s`). Follows the newest main images; for the tested set use the stable install release.\nInstall (download, verify, run):\n```\ncurl -fsSLO https://github.com/%s/releases/download/install-dev/get.sh\ncurl -fsSLO https://github.com/%s/releases/download/install-dev/SHA256SUMS\nsha256sum --ignore-missing -c SHA256SUMS\nsh get.sh --channel dev\n```\n' "$(git rev-parse --short=7 HEAD)" "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
           gh release delete install-dev --cleanup-tag --yes 2>/dev/null || true
           gh release create install-dev --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "ERI install bundle (dev)" --notes-file "$RUNNER_TEMP/notes.md" \
