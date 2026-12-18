@@ -12,7 +12,7 @@ answers it.
 | Share projects with other people | [Spaces and projects](guide/spaces-and-projects.md) |
 | Connect Nextcloud, calendar, mail, Home Assistant or other services | [Modules](guide/modules/README.md) |
 | Know which parts are stable and which are experimental | [Stable and experimental](guide/features.md#stable-and-experimental) |
-| Understand how the parts fit together | [Architecture](ARCHITECTURE.md), [Architecture for developers](dev/architecture.md) |
+| Understand how the parts fit together | [Architecture](ARCHITECTURE.md), [memory layer through MCP](how-it-works/memory-via-mcp.md), [the full stack](how-it-works/full-stack.md), [Architecture for developers](dev/architecture.md) |
 | Upgrade, fix a problem, change a setting | [Upgrade](operate/upgrade.md), [Troubleshooting](operate/troubleshooting.md), [Configuration](operate/configuration.md) |
 | Put it on the internet or on my LAN | [Deployment and exposure](deploy/README.md) |
 | Back up and restore my data | [Backup and restore](deploy/backup-restore.md) |

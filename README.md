@@ -166,7 +166,7 @@ Full page: [ROADMAP](docs/ROADMAP.md). Next for the agents:
 | Install and run it | [Quickstart](docs/install/quickstart.md), [Self-hosting](docs/self-hosting.md), [Upgrade](docs/operate/upgrade.md) |
 | Use the assistant | [ERI Chat](docs/guide/eri-chat.md), [Using ERI](docs/guide/using-eri.md), [the assistant and agents](docs/guide/assistant.md) |
 | Know what it can do | [What ERI can do](docs/guide/features.md) |
-| Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [Architecture FAQ](docs/ARCHITECTURE-FAQ.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
+| Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [memory layer through MCP](docs/how-it-works/memory-via-mcp.md), [the full stack](docs/how-it-works/full-stack.md), [Architecture FAQ](docs/ARCHITECTURE-FAQ.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
 | Configure it | [configuration reference](docs/operate/configuration.md), [`.env.essential`](.env.essential), [`.env.example`](.env.example) |
 | Secure it and keep my data | [Privacy and security](docs/privacy-and-security.md), [authentication](docs/guide/authentication.md), [deploy and backup](docs/deploy/README.md) |
 | Connect my services or model | [Connectors and models](docs/guide/connectors-and-models.md), [connector catalog](packages/brain_core/connectors/README.md) |
