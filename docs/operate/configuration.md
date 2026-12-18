@@ -42,8 +42,6 @@ python3 scripts/env-audit.py --summary # counts per class and per service, nothi
 CI runs `python3 scripts/env-audit.py --check` (the sources are consistent) and publishes the same two files as
 the `env-reference` artifact of the Checks workflow. Never commit them.
 
-Total variables: **300** (103 active lines, 197 commented examples).
-
 
 ## Core (required)
 
