@@ -1,13 +1,13 @@
 # Roadmap
 
-**State on 2026-11-30.** What is in `main`, what is in flight, what is parked, what is decided. Every line points to the SPEC section (`docs/brain-assist/SPEC.md`), the design record (`docs/design/`) or the pull request it comes from, so you can check it. «In main» means merged; it does not mean «rolled out on every install»: many features are behind a flag that is **off by default** and say so. The design record is the long form; this page is the short one.
+**State on 2026-11-30, with the later changes marked.** Some «in flight» items below have since merged: `git log` is the authority. What is in `main`, what is in flight, what is parked, what is decided. Every line points to the SPEC section (`docs/brain-assist/SPEC.md`), the design record (`docs/design/`) or the pull request it comes from, so you can check it. «In main» means merged; it does not mean «rolled out on every install»: many features are behind a flag that is **off by default** and say so. The design record is the long form; this page is the short one.
 
 ## In main
 
 **Apps**
-- **Android**: ERI Brain, Chat, Note, Task, Message and Telefono, one release per app, tagged `<app>-v1.1.N` (for example `chat-v1.1.24`), signed. Work (a «lens» on projects, the code sessions and the board) lives inside Brain.
+- **Android**: ERI Brain, Chat, Note, Task, Message and Telefono, one release per app, tagged `<app>-v1.1.N` (for example `chat-v1.1.24`), signed, with a stable and a dev (pre-release) channel; install with [Obtainium](guide/obtainium.md). Chat and Brain are the core, Note and Task light companions, Message and Telefono optional personal extras. Work is not an app: it is the projects and tickets view (see [ERI Chat](guide/eri-chat.md#eri-work)).
 - **iOS**: ERI Brain, Chat, Note and Task, written in the shared Kotlin core with Swift hosts. They run on the simulator and, since 2026-12-03, in internal TestFlight testing on physical devices; not on the App Store yet (`docs/dev/ios-mac-verification.md`); one sign-in for the four apps through a shared Keychain group (SPEC 770), push through APNs (`docs/operate/apns-setup.md`), App Shortcuts, widgets, TestFlight tooling (`docs/dev/testflight.md`). No App Store release is recorded in the repository; the TestFlight upload script refuses to run without the owner's explicit go for each build.
-- **Desktop** (Tauri): Chat, Brain, Note and Task `0.2.2`, a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, computer control with approvals and a STOP button (SPEC 761-766, 673-680). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
+- **Desktop** (Tauri): Chat, Brain, Note and Task (`0.3.2`), a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, computer control with approvals and a STOP button (SPEC 761-766, 673-680). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
 - **ERI Message** (messaging, Matrix based) with calendar, task and contact cards, Instagram as a source, and a generic bridge proxy (SPEC 362, 706-708, 719-721).
 - **Notifications**: one owner app per event, one exit, private lock screen (SPEC 769); deduplication, synced dismiss and a digest (SPEC 775).
 
@@ -27,6 +27,7 @@
 
 **Project**
 - **Conversational setup** (SPEC 838): the Settings chat with a closed toolset and no transcript, the secure secret card on web, QuERI `/secret` and project secrets in ERI Code, the discovery file and typed host changes (8 of 12 kinds). The installer ships a local model (`--with-models`, tiers by hardware). Status on 2026-12-12: server, web, CLI and Code are in `main`; `SECRET_CARD` is on in production, `SETUP_HOST_CHANGES` is off. The card is in the Android and iOS apps since 2026-12-12 (SPEC §838.12; not yet verified on a device). **Not built:** 4 host-change kinds, the §3.6 «key pasted in a normal chat» guard, `probe_summary` for connectors other than Paperless. Phase-by-phase table: `docs/design/2026-11-17-conversational-setup.md` §20.
+- **Modular install** (December 2026): the `memory`, `essential` and `full` profiles, memory alone in two containers, the core image with roles ([Modular install](operate/modular-core.md)). **Admin settings in the dashboard**: module toggles, modes, mailboxes and retention, with the environment winning and locking a field (SPEC 837.8). **Agents' mailboxes**: a read-only view of what each agent did with each mail (SPEC 941.5F).
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
 - Licence moved to MPL-2.0 with no DCO and no CLA (ADR 0011, supersedes ADR 0010).
 - English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341, since replaced by MPL-2.0).
@@ -59,7 +60,6 @@
 - **A first real baseline of the model eval** on the model that serves the install, and again before any model or prompt change (`docs/dev/eval-ab.md`). It needs the GPU free, so it is a scheduled night, not a CI job.
 - **iOS**: a TestFlight round on real devices, then the store; Live Activity and controls are not done (widgets and App Shortcuts are).
 - **Editions** (decided 2026-12-03): ERI Brain stays a standalone product; a Team edition comes later as a separate product, not a toggle. The work/personal fence in the apps is being removed.
-- **Publishing the repository**: the runbook is ready and nothing in it is automatic; the switch is the owner's decision (`docs/dev/going-public.md`).
 - **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §5): REUSE coverage of non-source files (SPDX headers on source files are done), the Gradle licence report before the first store release.
 
 ## Open items in the code
@@ -79,7 +79,7 @@ The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each i
 ## Decided
 
 - **Licence**: MPL-2.0, no DCO, no CLA (ADR 0011; before it AGPL-3.0-only with DCO, #341).
-- **Going public**: with the full history, so that pull requests, releases and download URLs keep working; a squashed copy was rejected (`docs/dev/going-public.md`, decision A).
+- **Going public** (done: the repository is public): with the full history, so that pull requests, releases and download URLs keep working; a squashed copy was rejected (`docs/dev/going-public.md`, decision A).
 - **No DAG planner v1**, and the lazy-escalation nudge stays off, on the evidence of the benchmark (`docs/design/2026-11-15-local-dag-planning.md`, §7.2).
 - **Remote control of QuERI** trusts the VPN and the owner's own devices only; approvals stay, according to the permission mode the owner chose (SPEC 771).
 - **Merging**: one feature, one pull request, merged one at a time with the classic CI (`docs/dev/ci-policy.md`).

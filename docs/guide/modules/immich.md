@@ -19,7 +19,7 @@ ERI reads the **metadata** of your Immich photos, day by day. The photos themsel
 
 ## Setup in the dashboard
 
-1. Go to **Settings → I miei collegamenti** and open the card **Immich**.
+1. Go to **Settings → My links** and open the card **Immich**.
 2. **URL istanza**: the address of your Immich, for example `https://immich.example.com`.
 3. **API key**: paste the key. After saving it is shown masked (first 4 characters only, if it is 12 or more).
 4. **Giorni da importare**: default 45. Press **Salva**.
