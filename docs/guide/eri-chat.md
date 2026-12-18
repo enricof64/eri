@@ -8,7 +8,11 @@ ERI Chat needs a running ERI server (the `brain-assist` service). To install one
 [Install](../install/README.md); the memory layer underneath is described in
 [ERI Brain](../self-hosting.md).
 
-> **Placeholder: screenshots.** Phone screenshots of ERI Chat (conversation, agents gallery, a project, an
+![A short ERI Chat demo: a question, a memory search and a weather check, an answer that cites its memory source, the tool steps, and the projects page (synthetic data)](../assets/eri-chat.webp)
+
+*The web client, recorded from the real page with synthetic data ([how](../../scripts/readme-gifs/README.md)).*
+
+> **Placeholder: phone screenshots.** Phone screenshots of ERI Chat (conversation, agents gallery, a project, an
 > ERI Code session) are not in the repository yet. Add them under `docs/assets/` with synthetic data only.
 
 ## Where it runs

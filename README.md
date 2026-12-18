@@ -129,7 +129,14 @@ The full table with every provider and the policy: [What ERI can do](docs/guide/
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
 | MCP clients (Claude Code, Cursor...) | `:8767/mcp` and `:8768/mcp`, bearer token from the dashboard |
 
-> **Placeholder: phone screenshots** (ERI Chat and ERI Brain on Android) will go here, with synthetic data only.
+<p align="center">
+  <img src="docs/assets/eri-chat.webp" width="720" alt="A short ERI Chat demo: a question, a memory search and a weather check, an answer that cites its memory source, the tool steps, and the projects page (synthetic data)">
+</p>
+
+The web client of ERI Chat, recorded from the real page with synthetic data
+(`scripts/readme-gifs/run.sh`, see [its README](scripts/readme-gifs/README.md)).
+
+> **Placeholder: phone screenshots** (ERI Chat and ERI Brain on Android) are not in the repository yet; they will go here, with synthetic data only.
 
 ## Roadmap
 
