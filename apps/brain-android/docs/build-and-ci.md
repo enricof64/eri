@@ -32,7 +32,6 @@ docker run --rm -e ANDROID_HOME=/sdk -e ANDROID_SDK_ROOT=/sdk -e LANG=C.UTF-8 \
   :androidApp:assembleDebug :app-chat:assembleDebug :app-notes:assembleDebug
 ```
 
-Emulator: see `apps/care-android/README.md` of acme-care (same image).
 For the Assist on the emulator: `adb shell cmd role add-role-holder
 android.app.role.ASSISTANT io.github.enricof64.eri.debug 0` and then
 `adb shell input keyevent KEYCODE_ASSIST`.

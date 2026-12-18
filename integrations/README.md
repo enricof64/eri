@@ -9,6 +9,7 @@ integrations/
 ├── wealthfolio/       ERI Finance: Wealthfolio portfolio + the bank feed (n8n -> Postgres, read-only)
 ├── open-wearables/    ERI Health: Open Wearables (and noop-bridge data), labs, medicines
 ├── hermes/            optional add-on: ERI as the memory of Hermes Agent
+├── eri-capture/       records the sessions of any coding CLI into the Second Brain (client-side hooks)
 └── broker-example/    minimal tool server (broker contract, SPEC §32)
 ```
 
@@ -30,10 +31,10 @@ unchanged by this layout (`ghcr.io/enricof64/eri/chef-agent`, `finance-agent`,
 the build context moved. `.github/images.json` points at each Dockerfile with
 `dockerfile`. How to add one: [docs/dev/tool-servers.md](../docs/dev/tool-servers.md).
 
-## Host integrations (`hermes/`, `broker-example/`)
+## Host integrations (`hermes/`, `eri-capture/`, `broker-example/`)
 
-Code ERI does **not** run: another program does. They are optional, no ERI
+Code ERI does **not** run: another program does (Hermes, or the coding CLI whose hooks `eri-capture` installs). They are optional, no ERI
 service depends on them and the compose does not start them. Each host brings
 its own way of being distributed, so the procedure lives in the host's README
-([`hermes/`](hermes/README.md)). Hermes is not ERI's default assistant:
+([`hermes/`](hermes/README.md), [`eri-capture/`](eri-capture/README.md)). Hermes is not ERI's default assistant:
 brain-assist is.

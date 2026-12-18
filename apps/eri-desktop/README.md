@@ -10,7 +10,7 @@ Four apps built from this ONE codebase (Tauri v2, Rust; SPEC §289), each a nati
 | Scheme | `eri-chat://open` | `eri-brain://open` | `eri-note://open` | `eri-task://open` |
 | Installers | `ERI.Chat_<v>_aarch64.dmg`, `ERI.Chat_<v>_x64_en-US.msi` | `ERI.Brain_<v>_aarch64.dmg`, `ERI.Brain_<v>_x64_en-US.msi` | `ERI.Note_<v>_aarch64.dmg`, `ERI.Note_<v>_x64_en-US.msi` | `ERI.Task_<v>_aarch64.dmg`, `ERI.Task_<v>_x64_en-US.msi` |
 
-Both have a **tray icon**; closing a window keeps the app in the tray. They install side by side: each has its own server address and its own
+All four have a **tray icon**; closing a window keeps the app in the tray. They install side by side: each has its own server address and its own
 session (config and web-view data are keyed by the bundle identifier), so you sign in once per app: the first run offers the address of a sibling app (not stored until you press Connect), and because the system browser already holds your web login, signing in the second app is one click on the page that opens, no passkey prompt. (A shared Keychain/Credential Manager item was rejected: ad-hoc signed apps have no stable identity, SPEC §289.2.) The old **ERI Desktop** (`desktop-v0.1.x`,
 identifier `io.github.enricof64.eri.desktop`) is superseded and gets no more releases: quit and uninstall it; its settings are not migrated.
 The icons are placeholders (the old icon tinted, with a C / B / N / T badge); there is no final design asset yet.
@@ -46,7 +46,7 @@ opens one dashboard section of the app's own server (SPEC §289.5). Download che
 
 ### Installing
 
-Releases built with the Apple Developer ID secrets are **signed and notarized** (SPEC §762): open the `.dmg`, drag the app to Applications, open it. Nothing else.
+Releases built with the Apple Developer ID secrets are **signed and notarized** (SPEC §762); the public `desktop-v*` pre-releases have so far been built without them (the release page says which): open the `.dmg`, drag the app to Applications, open it. Nothing else.
 
 Builds made without those secrets (the release page says so) are **ad-hoc signed, not notarized**, so macOS blocks the first launch:
 
@@ -71,7 +71,7 @@ The Sources panel can also start and stop your own `llama-server` on request (yo
 
 ## Server side
 
-The server must serve `chat.html` (dashboard image of this repo or later). Both windows use the server's existing login:
+The server must serve `chat.html` (dashboard image of this repo or later). The windows use the server's existing login:
 OIDC behind oauth2-proxy on the authenticated port, or the LAN port. See `docs/deploy/oidc.md`.
 
 ## Signing in (passkeys)
