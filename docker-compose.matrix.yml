@@ -3,6 +3,11 @@
 #
 #      docker compose -f docker-compose.yml -f docker-compose.matrix.yml up -d
 #
+#  Generic messaging add-on: it knows nothing about how many WhatsApp accounts or
+#  SIMs you have or where they are. Account labels are derived by the app
+#  (a neutral label per account); any naming by country belongs in your own
+#  private overlay, not here.
+#
 #  Optional, and only meaningful together with TWO pieces of infrastructure
 #  this file does not create:
 #    1. A separate `matrix` Docker Compose project (Synapse + mautrix-whatsapp,
@@ -17,7 +22,7 @@
 #       either create it (`docker network create eri-bus`, joined by both
 #       projects) or do not apply this overlay: brain-assist's #268 fix
 #       degrades safely without it (an ambiguous bridged group just keeps
-#       showing the honest combined label, e.g. "WA FR + WA IT", instead of
+#       showing the honest combined label of its accounts (e.g. "WA 1 + WA 2"), instead of
 #       resolving the one that is actually sending).
 #
 #    matrix-login-proxy  the ONLY service, in this whole feature, that is

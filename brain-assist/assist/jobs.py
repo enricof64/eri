@@ -625,13 +625,16 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "notes-mirror": job_notes_mirror,
     "retention": job_retention,
     # historical name of the job, before the project's rename: the cron of
-    # an existing installation still calls it that
+    # an existing installation still calls it that (compatibility only: `run` logs a deprecation line)
     "mail-jarvis": job_mail_autoreply,
 }
+DEPRECATED_JOBS = {k: "mail-autoreply" for k, f in JOBS.items() if f is job_mail_autoreply and k != "mail-autoreply"}
 
 
 async def run(name: str, params: Dict[str, Any]) -> Dict[str, Any]:
     t0 = time.perf_counter()
+    if name in DEPRECATED_JOBS:
+        log.warning("deprecated: job %s is an alias; call %s", name, DEPRECATED_JOBS[name])
     try:
         out = await JOBS[name](params)
     except Exception as e:  # noqa: BLE001 — l'esito va registrato comunque

@@ -73,7 +73,7 @@ The same contract as §780, run when the window opens, when «Detect» is presse
 - **Context as the server runs it** (`n_ctx` from `/props`, Ollama's Modelfile `num_ctx` or its default 4096, LM Studio's loaded context, vLLM `max_model_len`; «unknown» when it does not say, never a guess). **Warning** under 16384 (a plain chat with a long conversation truncates silently on the server side without an error: the app says «this server was started with a context of N tokens; long conversations will lose their beginning. Start it with `-c 32768`» in the engine's words, §780.1), a softer note under 32768. The page also **trims by itself**: before every turn the app counts roughly (characters / 3.2, conservative) and drops the oldest turns beyond 75% of the known context, telling the person once per conversation which turns are no longer sent. Unknown context: the app assumes 4096 and says so.
 - «Check this model» runs the §780 tool-call probe in phase 2 (it is only needed when tools come into the local window; a plain chat does not need them).
 
-### 789.6a The suggested local model on the Mac (measured by Enrico, 2026-11-30)
+### 789.6a The suggested local model on the Mac (measured by the owner, 2026-11-30)
 
 On the 24 GB Mac the suggested model is **Qwen3.6-35B-A3B UD-IQ3_XXS**: 31.7 tok/s generation, 359 tok/s prefill, 11 s to the first answer at 4k context, 14 GB peak, no swap, quality 4/5 on the recovery task set. Inkling-2-Mini was discarded (2.4 tok/s). The window's Sources panel and the README say it in one line, «needs about 15 GB free, start it when the Mac is idle»; it is a suggestion, never a download or a default that starts anything (§789.10).
 

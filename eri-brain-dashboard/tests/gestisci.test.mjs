@@ -10,16 +10,16 @@ import { settingsSource } from './_settings-src.mjs';
 import * as SM from '../js/shell-model.js';
 
 const USERS = [
-  { user_id: 'enrico', kind: 'human', is_admin: true, active: true },
+  { user_id: 'ellis', kind: 'human', is_admin: true, active: true },
   { user_id: 'carol', kind: 'human', is_admin: false, active: true },
   { user_id: 'luca', kind: 'human', is_admin: true, active: true },
   { user_id: 'family', kind: 'shared', active: true },
   { user_id: 'jarvis', kind: 'agent', active: true },
 ];
-const ME = { user_id: 'enrico', is_admin: true };
+const ME = { user_id: 'ellis', is_admin: true };
 
 test('the panel opens on the signed-in person, never on somebody else', () => {
-  assert.equal(G.defaultTarget(ME), 'enrico');
+  assert.equal(G.defaultTarget(ME), 'ellis');
   assert.equal(G.defaultTarget(null), '');
 });
 
@@ -34,25 +34,25 @@ test('entering another administrator needs confirmation', () => {
 });
 
 test('no chips for other people or agents; the shared scope only where shared data shows', () => {
-  const ids = tab => SM.scopeChoices(USERS, 'enrico', tab).map(u => u.user_id);
-  assert.deepEqual(ids('oggi'), ['enrico']);
-  assert.deepEqual(ids('task'), ['enrico']);
-  assert.deepEqual(ids('memorie'), ['enrico', 'family']);
-  assert.deepEqual(ids('rag'), ['enrico', 'family']);
+  const ids = tab => SM.scopeChoices(USERS, 'ellis', tab).map(u => u.user_id);
+  assert.deepEqual(ids('oggi'), ['ellis']);
+  assert.deepEqual(ids('task'), ['ellis']);
+  assert.deepEqual(ids('memorie'), ['ellis', 'family']);
+  assert.deepEqual(ids('rag'), ['ellis', 'family']);
   for (const tab of ['oggi', 'memorie', 'rag', 'cerca', 'sistema']) {
     assert.ok(!ids(tab).includes('carol') && !ids(tab).includes('jarvis'), tab);
   }
   // a single choice is not a switch
-  assert.equal(SM.userSwitchShown(SM.scopeChoices(USERS, 'enrico', 'oggi').length, 'oggi'), false);
-  assert.equal(SM.userSwitchShown(SM.scopeChoices(USERS, 'enrico', 'memorie').length, 'memorie'), true);
+  assert.equal(SM.userSwitchShown(SM.scopeChoices(USERS, 'ellis', 'oggi').length, 'oggi'), false);
+  assert.equal(SM.userSwitchShown(SM.scopeChoices(USERS, 'ellis', 'memorie').length, 'memorie'), true);
 });
 
 test('a remembered profile of another person or an agent is discarded', () => {
-  assert.equal(SM.allowedScopeUser('carol', USERS, 'enrico'), 'enrico');
-  assert.equal(SM.allowedScopeUser('jarvis', USERS, 'enrico'), 'enrico');
-  assert.equal(SM.allowedScopeUser('ghost', USERS, 'enrico'), 'enrico');
-  assert.equal(SM.allowedScopeUser('family', USERS, 'enrico'), 'family');
-  assert.equal(SM.allowedScopeUser('enrico', USERS, 'enrico'), 'enrico');
+  assert.equal(SM.allowedScopeUser('carol', USERS, 'ellis'), 'ellis');
+  assert.equal(SM.allowedScopeUser('jarvis', USERS, 'ellis'), 'ellis');
+  assert.equal(SM.allowedScopeUser('ghost', USERS, 'ellis'), 'ellis');
+  assert.equal(SM.allowedScopeUser('family', USERS, 'ellis'), 'family');
+  assert.equal(SM.allowedScopeUser('ellis', USERS, 'ellis'), 'ellis');
 });
 
 test('the settings code never follows the header user nor preselects another person', () => {

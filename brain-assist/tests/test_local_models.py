@@ -66,8 +66,8 @@ def test_discovered_model_enters_the_registry_when_switched_on():
 
 def test_people_limit_and_household_default():
     assert "local-uncensored" in ids("chat", person="anyone")                    # everybody by default
-    asyncio.run(local_models.patch_model("owner", "local-uncensored", {"users": ["Enrico"]}))
-    assert "local-uncensored" in ids("chat", person="enrico") and "local-uncensored" not in ids("chat", person="carol")
+    asyncio.run(local_models.patch_model("owner", "local-uncensored", {"users": ["Ellis"]}))
+    assert "local-uncensored" in ids("chat", person="ellis") and "local-uncensored" not in ids("chat", person="carol")
     asyncio.run(local_models.patch_model("owner", "local-uncensored", {"users": []}))
     assert "local-uncensored" in ids("chat", person="carol")
 
@@ -149,9 +149,9 @@ def test_code_entry_reads_the_code_surface(monkeypatch):
     from assist import chat_prefs
     monkeypatch.setattr(chat_prefs, "get", lambda u: {"sampling_code": None})
     local = model_registry.load().models["local-uncensored"]
-    row = model_choice.with_sampling({"id": "x"}, local, "on", "enrico")
+    row = model_choice.with_sampling({"id": "x"}, local, "on", "ellis")
     assert row["sampling"]["temperature"] == 0.6 and row["sampling"]["min_p"] == 0.0
-    assert model_choice.with_sampling({"id": "x"}, local, "off", "enrico")["sampling"]["temperature"] == 0.3
+    assert model_choice.with_sampling({"id": "x"}, local, "off", "ellis")["sampling"]["temperature"] == 0.3
 
 
 # ── the owner's endpoints, and QuERI ────────────────────────────────────────
@@ -248,11 +248,11 @@ def test_discovery_needs_nothing_but_v1_models_and_degrades(client, api, fake):
 
 def test_a_readable_label_is_the_owners_and_old_stores_still_load(client, api, tmp_path):
     (tmp_path / "local_models.json").write_text(json.dumps({"models": {"plain-one": {
-        "chat": True, "code": False, "queri": False, "users": ["enrico"]}}, "sampling": {"chat": {"think": {"temperature": 0.9}}}}))
+        "chat": True, "code": False, "queri": False, "users": ["ellis"]}}, "sampling": {"chat": {"think": {"temperature": 0.9}}}}))
     local_models._CACHE.clear()
     model_registry.reset()
     assert local_models.sampling_for("chat", None, True)["temperature"] == 0.9      # a #968 store keeps working
-    assert "plain-one" in ids("chat", person="enrico") and "plain-one" not in ids("code")
+    assert "plain-one" in ids("chat", person="ellis") and "plain-one" not in ids("code")
     r = client.patch("/v1/models/local/models/plain-one", json={"label": "Plain - local"}, headers=OWNER)
     assert r.status_code == 200
     assert {x["id"]: x for x in r.json()["models"]}["plain-one"]["label"] == "Plain"

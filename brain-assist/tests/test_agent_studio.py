@@ -27,7 +27,7 @@ PRESET_KEYS = ["name", "emoji", "color", "description", "visibility", "model", "
 # their roster line and routing keywords (§117, §154)
 PACKAGED_KEYS = PRESET_KEYS + ["lang", "i18n", "summary", "keywords"]
 PACKAGED = {"eri-agenda": REPO / "brain-assist" / "presets" / "eri-agenda.json",
-            "eri-tarot": REPO / "brain-assist" / "presets" / "eri-tarot.json",
+            "eri-tarot": REPO / "brain-assist" / "bundles" / "tarot" / "presets" / "eri-tarot.json",
             "eri-chef": REPO / "integrations" / "mealie" / "agent" / "eri-chef.json",
             "eri-finance": REPO / "integrations" / "wealthfolio" / "agent" / "eri-finance.json",
             "eri-health": REPO / "integrations" / "open-wearables" / "agent" / "eri-health.json"}
@@ -196,7 +196,7 @@ def test_packaged_presets_ship_english_and_italian(pid):
     assert len(PACKAGED[pid].read_bytes()) <= studio.MAX_PRESET_BYTES
 
 
-def test_preset_shelf_speaks_the_callers_language(client, fam):
+def test_preset_shelf_speaks_the_callers_language(client, fam, tarot_bundle):
     def shelf(lang):
         d = client.get(f"/v1/agents/templates?lang={lang}", headers=A).json()
         return {p["id"]: p for p in d["presets"]}
@@ -208,7 +208,7 @@ def test_preset_shelf_speaks_the_callers_language(client, fam):
     assert en["eri-tarot"]["languages"] == ["en", "it"]
 
 
-def test_install_in_the_callers_language_then_switch(client, fam):
+def test_install_in_the_callers_language_then_switch(client, fam, tarot_bundle):
     r = client.post("/v1/agents/presets/eri-tarot/install", json={"lang": "en-GB"}, headers=A)
     assert r.status_code == 201, r.text
     a = r.json()

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Infrastruttura dei test: un backend finto (eri-brain-api, LiteLLM, HA, SearXNG)
 servito da httpx.MockTransport, cosi' i test non toccano la rete."""
+import glob
 import json
 import os
 import sqlite3
@@ -606,3 +607,28 @@ def _mail_card_store(tmp_path, monkeypatch):
     monkeypatch.setenv("MAIL_CARD_STORE", str(tmp_path / "mail_cards.sqlite"))
     monkeypatch.setenv("MAIL_CARD_WINDOW_S", "0.3")
     yield
+
+
+# ── optional bundles (not part of the shipped image) ────────────────────────
+BUNDLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bundles")
+
+
+@pytest.fixture
+def tarot_bundle(monkeypatch):
+    """The optional Tarot bundle (brain-assist/bundles/tarot) switched on the documented way: its preset
+    directory appended to AGENT_PRESETS_DIR, its Tool sources template in MCP_EXTRA_TEMPLATES_FILE, its
+    sub-packs in TOOL_SUBPACKS_FILE. Nothing of it is loaded without this fixture."""
+    from assist.mcp_client import templates
+    root = os.path.normpath(os.path.join(BUNDLES, "tarot"))
+    repo = os.path.normpath(os.path.join(BUNDLES, "..", ".."))
+    dirs = [os.path.join(repo, "brain-assist", "presets")]
+    dirs += sorted(glob.glob(os.path.join(repo, "integrations", "*", "agent")))
+    dirs.append(os.path.join(root, "presets"))
+    monkeypatch.setenv("AGENT_PRESETS_DIR", os.pathsep.join(dirs))
+    monkeypatch.setenv("TOOL_SUBPACKS_FILE", os.path.join(root, "subpacks.json"))
+    before = list(templates.TEMPLATES)
+    templates.load_extra(os.path.join(root, "mcp-template.json"))
+    try:
+        yield root
+    finally:
+        templates.TEMPLATES[:] = before

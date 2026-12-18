@@ -1,0 +1,84 @@
+{
+ "_doc": "Optional bundle: sub-packs of the Tarot MCP server tools. Enable with TOOL_SUBPACKS_FILE (it replaces whole connectors of the built-in data, so list here only what you add).",
+ "connectors": {
+  "mcp-tarot": {
+   "groups": [
+    {
+     "id": "reference",
+     "index": "how the service works, method, the 78 cards, spreads, users",
+     "match": [
+      "^(?:how_tarot_works|reading_guide|list_users)$",
+      "card",
+      "spread"
+     ],
+     "words": [
+      "\\bcart[ae]\\b",
+      "significato",
+      "arcan",
+      "\\bstes[ae]\\b",
+      "spread",
+      "il matto",
+      "metodolog"
+     ]
+    },
+    {
+     "id": "analysis",
+     "index": "the service's interpretation of a reading: start, progress, wait, text",
+     "match": [
+      "analy",
+      "wait_for",
+      "models"
+     ],
+     "words": [
+      "analisi",
+      "interpretazion",
+      "interpret"
+     ]
+    },
+    {
+     "id": "sessions",
+     "index": "expert sessions: list, read, summarize, link",
+     "match": [
+      "expert_session"
+     ],
+     "words": [
+      "sedut[ae]",
+      "esperto",
+      "expert"
+     ]
+    },
+    {
+     "id": "topics",
+     "index": "topics (long-running threads): create, read, link, chats, timeline, summaries",
+     "match": [
+      "topic"
+     ],
+     "words": [
+      "topic",
+      "percors[oi]",
+      "filo\\b",
+      "fili\\b"
+     ]
+    },
+    {
+     "id": "readings",
+     "index": "readings: record, open, list, correct, notes, daily draw, chats on a reading",
+     "match": [
+      "reading",
+      "note",
+      "daily",
+      "project"
+     ],
+     "words": [
+      "lettur",
+      "estrazion",
+      "carta del giorno",
+      "\\bnote?\\b",
+      "progett",
+      "domanda"
+     ]
+    }
+   ]
+  }
+ }
+}

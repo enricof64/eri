@@ -234,11 +234,11 @@ Where presets live:
   `brain-assist/scripts/register_agenda.py`.
 - `<x>-agent/agent/eri-<x>.json`: an agent backed by a tool server. Registered
   by that server's `scripts/register.py`.
-- `brain-assist/presets/eri-tarot.json`: an agent backed by an MCP server that
-  lives in another project (Tarot's `tarot-mcp`). Nothing registers it: the
-  «Sorgenti di strumenti» template `eri-tarot` adds the server and «Crea agente»
-  installs the preset (SPEC §43). Its tools are patterns only, so an install
-  made before the server exists keeps them.
+- `brain-assist/bundles/<name>/`: an optional example bundle (not in the image, not loaded by default), e.g.
+  `bundles/tarot`: an agent backed by an MCP server that lives in another project. Its README says how to
+  switch each piece on: `AGENT_PRESETS_DIR` for the preset, `MCP_EXTRA_TEMPLATES_FILE` for the «Sorgenti di
+  strumenti» template, `TOOL_SUBPACKS_FILE` for the sub-packs. Its tools are patterns only, so an install made
+  before the server exists keeps them (SPEC §43).
 
 The fields are validated by `AgentIn` in `assist/agents/routes.py`:
 
