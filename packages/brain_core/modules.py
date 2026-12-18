@@ -14,6 +14,10 @@ Decision for one module, first rule that applies:
 4. `ERI_MODULES` is set (a list, not `all`) and names no such module -> off, source `env`;
 5. otherwise -> **on**, source `default`.
 
+A saved toggle (`stored`, the `modules` instance setting) replaces only the signal of rule 3, and only for a module whose own
+switch is not pinned (`pinned`): an add-on still wins, `ERI_MODULES` set to a list ignores it, a pinned switch variable keeps
+its value. With `stored` empty every answer is the one given before the toggle existed. Source `stored`.
+
 Rule 5 is the compatibility rule: an install that sets nothing is shown everything, exactly as
 before this table existed. A signal is `True` (configured), `False` (looked and it is not) or
 `None` (no information: never hides anything). `ERI_MODULES=all` is the same as unset. Words in
@@ -32,7 +36,7 @@ KNOWN = ("assist", "finance", "health", "crm", "map", "news", "wiki", "mail", "c
          "tasks", "needs_you", "tarot", "ops")
 
 ENV = "ERI_MODULES"
-SRC_ADDON, SRC_ENV, SRC_CONFIG, SRC_DEFAULT = "addon", "env", "config", "default"
+SRC_ADDON, SRC_ENV, SRC_CONFIG, SRC_DEFAULT, SRC_STORED = "addon", "env", "config", "default", "stored"
 
 
 def declared(env: Optional[Mapping[str, str]] = None) -> Optional[List[str]]:
@@ -49,9 +53,12 @@ def declared(env: Optional[Mapping[str, str]] = None) -> Optional[List[str]]:
 
 
 def resolve(signals: Optional[Mapping[str, Optional[bool]]] = None, *, env: Optional[Mapping[str, str]] = None,
-            addon_capabilities: Iterable[str] = ()) -> Dict[str, Dict[str, Any]]:
+            addon_capabilities: Iterable[str] = (), stored: Optional[Mapping[str, Any]] = None,
+            pinned: Iterable[str] = ()) -> Dict[str, Dict[str, Any]]:
     """`{module: {"on": bool, "source": ...}}` for every name in `KNOWN` (and any extra name an add-on declares)."""
     sig = signals or {}
+    saved = {k: v for k, v in (stored or {}).items() if isinstance(v, bool)}
+    locked = set(pinned)
     words = declared(env)
     listed: Set[str] = set(words or ())
     addon = {str(c).strip().lower().replace("-", "_") for c in addon_capabilities}
@@ -61,6 +68,8 @@ def resolve(signals: Optional[Mapping[str, Optional[bool]]] = None, *, env: Opti
             out[name] = {"on": True, "source": SRC_ADDON}
         elif name in listed:
             out[name] = {"on": True, "source": SRC_ENV}
+        elif words is None and name in saved and name not in locked:
+            out[name] = {"on": saved[name], "source": SRC_STORED}
         elif sig.get(name) is True:
             out[name] = {"on": True, "source": SRC_CONFIG}
         elif sig.get(name) is False:
@@ -73,8 +82,10 @@ def resolve(signals: Optional[Mapping[str, Optional[bool]]] = None, *, env: Opti
 
 
 def enabled(name: str, signals: Optional[Mapping[str, Optional[bool]]] = None, *,
-            env: Optional[Mapping[str, str]] = None, addon_capabilities: Iterable[str] = ()) -> bool:
-    return bool(resolve(signals, env=env, addon_capabilities=addon_capabilities).get(name, {}).get("on", True))
+            env: Optional[Mapping[str, str]] = None, addon_capabilities: Iterable[str] = (),
+            stored: Optional[Mapping[str, Any]] = None, pinned: Iterable[str] = ()) -> bool:
+    return bool(resolve(signals, env=env, addon_capabilities=addon_capabilities, stored=stored,
+                        pinned=pinned).get(name, {}).get("on", True))
 
 
 def flag(raw: Optional[str]) -> bool:
