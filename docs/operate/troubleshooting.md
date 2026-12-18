@@ -30,7 +30,7 @@ and warms the embedder.
 | `Docker is installed but not running` | Docker Desktop is stopped | Start it and wait for "Engine running". [quickstart] |
 | `FAIL chat … HTTP 401` or "refuses the key" | Wrong or expired `LLM_API_KEY` | Fix it in `.env`, then `docker compose up -d` (or `./install.sh`). [quickstart] |
 | `FAIL chat … HTTP 404` | `LLM_MODEL` is not a model that provider has | Fix `LLM_MODEL`. [quickstart] |
-| `FAIL chat … URLError` / `ConnectError` | The containers cannot reach `LLM_BASE_URL`. Check a VPN or firewall. For a server on the Mac use `host.docker.internal` | Make the URL reachable from inside the containers. [quickstart] |
+| `FAIL chat … URLError` / `ConnectError` | The containers cannot reach `LLM_BASE_URL`. Check a VPN or firewall. For a server on the Mac use `host.docker.internal`; on Linux that name does not exist by default: use the `docker0` gateway address or `extra_hosts: host.docker.internal:host-gateway` | Make the URL reachable from inside the containers. [quickstart] |
 | `FAIL embeddings … N dimensions, ERI needs 1024` | `EMBED_MODEL` outputs another size | Use a 1024-dimension model before you use ERI. Changing `EMBED_MODEL` later means re-embedding the whole corpus. [quickstart; `.env.example`, "Modello linguistico"] |
 | `not healthy: eri-brain-api …` | Startup failed, or the first start is still going | `docker compose logs eri-brain-api`. [quickstart] |
 | `a postgres-data volume already exists` | `.env` was deleted but the database was kept | Restore the old `.env`, or start over with `docker compose down -v` (this deletes all data). [quickstart] |

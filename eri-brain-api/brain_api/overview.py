@@ -9,12 +9,12 @@ import time
 import traceback
 from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from typing import Any, Dict, Optional
 from .config import MONICA_URL, RAG_API, SIYUAN_URL, conn_catalog
 from .store import get_pg_conn
 from .identity import merge_scopes, require_known_user, require_owner
-from .tasks import ASSIST_URL, _own_tasks, _task_overdue
+from .tasks import ASSIST_URL, _assist_internal_token, _own_tasks, _task_overdue
 from . import swr as _swr_mod
 from .swr import swr
 
@@ -249,6 +249,8 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
         things, and an invented zero on an overdue-items KPI is the kind of
         lie that makes someone miss a deadline.
         """
+        if not _assist_internal_token():
+            return None          # no assistant here (the memory profile): there is no task store to ask, and that is normal
         try:
             items = await _own_tasks(user, "false", timeout=8.0)
             if items is None:
@@ -256,8 +258,10 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
             mine = [t for t in items if t.get("mine", True)]
             now = datetime.now(timezone.utc)
             return {"open": len(mine), "overdue": sum(1 for t in mine if _task_overdue(t, now))}
+        except HTTPException:
+            return None          # brain-assist said no or is down: «could not count», not an error of this endpoint
         except Exception:
-            print("stats: task non leggibili\n" + traceback.format_exc())
+            print("stats: tasks not readable\n" + traceback.format_exc())
             return None
 
     def _db():

@@ -48,7 +48,7 @@ services:
         aliases: [eri-mcp, eri-brain-mcp, mem0-mcp]  # compat:old-name
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-core:${SB_TAG:-latest}
     pull_policy: missing
-    restart: unless-stopped
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
     init: true
     stop_grace_period: 40s
     mem_limit: ${ERI_CORE_MCP_MEM_LIMIT:-768m}

@@ -122,15 +122,41 @@ def _rate() -> int:
     return max(1, int(os.environ.get("TEXT_RATE_PER_MIN", "30") or 30))
 
 
+def _explicit_model(action: str) -> str:
+    """The alias an operator set (TEXT_FIX_MODEL / TEXT_REWRITE_MODEL), or ''."""
+    return os.environ.get("TEXT_FIX_MODEL" if action in NO_REASONING else "TEXT_REWRITE_MODEL", "").strip()
+
+
+def _default_model(action: str) -> str:
+    return DEFAULT_FIX_MODEL if action in NO_REASONING else DEFAULT_REWRITE_MODEL
+
+
 def model_for(action: str) -> str:
-    if action in NO_REASONING:
-        return os.environ.get("TEXT_FIX_MODEL", "").strip() or DEFAULT_FIX_MODEL
-    return os.environ.get("TEXT_REWRITE_MODEL", "").strip() or DEFAULT_REWRITE_MODEL
+    explicit = _explicit_model(action)
+    if explicit:
+        return explicit
+    default = _default_model(action)
+    # A plain endpoint (no LiteLLM, or one without these aliases) does not serve the built-in default: use the
+    # fast model the stack already has, once the alias check has seen that the default is absent.
+    from . import alias_check
+    if default in alias_check.absent_defaults():
+        from .config import settings
+        return settings().batch_model or default
+    return default
 
 
 def configured_models() -> Dict[str, str]:
-    """For the alias check: the aliases this feature calls."""
-    return {model_for("correct"): "TEXT_FIX_MODEL", model_for("rewrite"): "TEXT_REWRITE_MODEL"}
+    """For the alias check: the aliases an operator SET for this feature (a missing one is an error)."""
+    out: Dict[str, str] = {}
+    for action, origin in (("correct", "TEXT_FIX_MODEL"), ("rewrite", "TEXT_REWRITE_MODEL")):
+        if _explicit_model(action):
+            out[_explicit_model(action)] = origin
+    return out
+
+
+def default_models() -> Dict[str, str]:
+    """The built-in default aliases, used when nothing is set: optional, a plain endpoint does not have them."""
+    return {_default_model("correct"): "TEXT_FIX_MODEL", _default_model("rewrite"): "TEXT_REWRITE_MODEL"}
 
 
 def build_system(action: str, target_lang: Optional[str], tone: Optional[str]) -> str:

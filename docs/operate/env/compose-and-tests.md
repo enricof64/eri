@@ -102,6 +102,10 @@ are pinned by digest, so overriding them is a reviewed change.
 | `ERI_VOICE_IMAGE` | `ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu@sha256:...` | Image of the `speaches` speech-to-text service (profile `voice`). |
 | `ERI_VOICE_MEM_LIMIT` | `3g` | Memory limit of the `speaches` container, in Docker notation (`3g`, `4096m`). Raise it for a larger Whisper model. |
 | `ERI_CORE_MCP_MEM_LIMIT` | `768m` | Memory limit of the `eri-mcp` container in the combined core and MCP Compose file, in Docker notation (`768m`, `1g`). |
+| `SB_RESTART_POLICY` | `unless-stopped` | Restart policy of every service in `docker-compose.yml` and the core overlays: `no`, `on-failure`, `always` or `unless-stopped`. `install.sh` refuses any other value. |
+| `SB_POSTGRES_MEM_LIMIT` | `1g` | Memory limit of the `postgres` container, in Docker notation. Measured idle use about 150 MiB. |
+| `SB_ASSIST_MEM_LIMIT` | `1g` | Memory limit of the `brain-assist` container. Measured idle use about 165 MiB. |
+| `SB_INGEST_MEM_LIMIT` | `2g` | Memory limit of the `eri-brain-ingest` container. Measured idle use about 40 MiB, parsing a large file peaks near 1 GiB. |
 
 `./install.sh --with-models` and `--with-rerank` write the compose-file and profile selection for you.
 

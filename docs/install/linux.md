@@ -15,6 +15,19 @@ Follow the [Quickstart](quickstart.md): `./install.sh` sets up the minimal
 profile. Your user must be able to run `docker` (member of the `docker`
 group, or rootless Docker).
 
+## A model server on the same machine
+
+`host.docker.internal` does **not** work on Linux Docker Engine out of the box, and `localhost` is the container itself.
+Use the `docker0` gateway address (`http://<docker0 address>:<port>/v1`; `ip addr show docker0` prints it), or add the name with
+`--add-host=host.docker.internal:host-gateway` (in Compose: `extra_hosts: ["host.docker.internal:host-gateway"]` in a
+`docker-compose.override.yml`, which the installer includes). The server must listen beyond loopback. Full steps:
+[Quickstart](quickstart.md#notes-for-linux-a-model-server-on-the-same-machine).
+
+## Restart policy and memory limits
+
+`SB_RESTART_POLICY` (default `unless-stopped`) and `SB_POSTGRES_MEM_LIMIT`, `SB_ASSIST_MEM_LIMIT`,
+`SB_INGEST_MEM_LIMIT`, `ERI_CORE_MEM_LIMIT` in `.env`: [Quickstart](quickstart.md#restart-policy-memory-limits-and-your-own-overrides).
+
 ## Where the data goes
 
 The databases and indexes are Docker **named volumes** (`docker volume ls`).
