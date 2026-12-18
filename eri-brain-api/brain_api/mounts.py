@@ -54,7 +54,9 @@ router.include_router(system_updates.make_router(admin_only=admin_only))
 import instance_settings  # noqa: E402
 _instance_router = instance_settings.make_router(
     get_pg_conn=get_pg_conn, any_actor=any_actor, admin_only=admin_only,
-    require_service=require_service, get_registry=lambda: registry(), audit=_audit)
+    require_service=require_service, get_registry=lambda: registry(), audit=_audit,
+    # a saved module toggle must show in /v1/capabilities at once, not after its 20 s cache
+    on_change=lambda: __import__("brain_api.capabilities", fromlist=["x"])._CACHE.update(exp=0.0))
 router.include_router(_instance_router)
 _instance_router.startup_seed("eri-brain-api")
 
