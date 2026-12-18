@@ -28,6 +28,10 @@ class Monica(Connector):
     ]
     env = {"url": "MONICA_URL", "token": "MONICA_TOKEN"}
     consumers = ["eri-brain-api", "eri-brain-ingest"]
+    ingest_sources = (
+        ("monica", "ingest_core.sources.monica:ingest_monica", 70),
+        ("monica-photo-link", "ingest_core.sources.immich:link_photos_to_monica", 100),
+    )
 
     # TODO(migration): port the logic of `ingest_monica` /
     # `link_photos_to_monica` in eri-brain-ingest/ingest.py here. `list()` = contacts
