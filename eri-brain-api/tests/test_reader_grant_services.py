@@ -208,6 +208,13 @@ def test_owner_writes_their_agenda(client, agendas):
 
 
 # ── C3(d): finance, health, location ─────────────────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def legacy_feeds_on(monkeypatch):
+    """These tests cover the legacy finance and health routes, which are served only with the switch on
+    (see test_legacy_feeds.py for the switch itself)."""
+    monkeypatch.setenv("ERI_LEGACY_FEEDS", "on")
+
+
 @pytest.fixture
 def feeds_ready(monkeypatch):
     seen = []

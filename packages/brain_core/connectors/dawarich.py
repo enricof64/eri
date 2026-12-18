@@ -26,6 +26,9 @@ class Dawarich(Connector):
     env = {"url": "DAWARICH_URL", "token": "DAWARICH_TOKEN",
            "host": "DAWARICH_HOST", "days": "DAWARICH_DAYS"}
     consumers = ["eri-brain-api", "eri-brain-ingest"]
+    ingest_sources = (
+        ("dawarich", "ingest_core.sources.feeds:ingest_dawarich", 80),
+    )
 
     # TODO(migration): port `_ingest_dawarich_one` here. `list()` = one DocRef
     # per day (`dawarich-<YYYY-MM-DD>`) derived from `/api/v1/visits`;
