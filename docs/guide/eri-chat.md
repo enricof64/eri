@@ -1,12 +1,14 @@
 # ERI Chat
 
-ERI Chat is the assistant you talk to every day. It is one product with several parts: **ERI Work** (the
-project and ticket view) and **ERI Code** (the coding agent) are part of ERI Chat, not separate products,
-and the **QuERI** command line (`eri`) is the same coding agent in a terminal.
+ERI Chat is the assistant you talk to every day. It is one product with several parts: **projects** (the
+board, tickets and linked folders, sometimes called ERI Work: it is a view, not a separate app) and **ERI Code**
+(the coding agent). The **QuERI** command line (`eri`) is the same coding agent in a terminal.
 
-ERI Chat needs a running ERI server (the `brain-assist` service). To install one, see
-[Install](../install/README.md); the memory layer underneath is described in
-[ERI Brain](../self-hosting.md).
+ERI Chat runs on top of ERI Brain: it needs a running ERI server (the `brain-assist` service, which uses the
+memory layer). To install one, see [Install](../install/README.md); the memory layer is described in
+[ERI Brain](../self-hosting.md). Two parts work without a server: `eri` in a terminal (the model can be local or
+your own API key, and the Brain is optional) and the phone app's on-device mode, which is a reduced version
+without your data.
 
 ![A short ERI Chat demo: a question, a memory search and a weather check, an answer that cites its memory source, the tool steps, and the projects page (synthetic data)](../assets/eri-chat.webp)
 
