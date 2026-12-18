@@ -5,7 +5,7 @@
 ## In main
 
 **Apps**
-- **Android**: ERI Brain, Chat, Note, Task, Message and Phone, released as `v1.0.N` (latest `v1.0.109`). Work (a «lens» on projects, the code sessions and the board) lives inside Brain.
+- **Android**: ERI Brain, Chat, Note, Task, Message and Telefono, one release per app, tagged `<app>-v1.1.N` (for example `chat-v1.1.24`), signed. Work (a «lens» on projects, the code sessions and the board) lives inside Brain.
 - **iOS**: ERI Brain, Chat, Note and Task, written in the shared Kotlin core with Swift hosts. They run on the simulator and, since 2026-12-03, in internal TestFlight testing on physical devices; not on the App Store yet (`docs/dev/ios-mac-verification.md`); one sign-in for the four apps through a shared Keychain group (SPEC 770), push through APNs (`docs/operate/apns-setup.md`), App Shortcuts, widgets, TestFlight tooling (`docs/dev/testflight.md`). No App Store release is recorded in the repository; the TestFlight upload script refuses to run without the owner's explicit go for each build.
 - **Desktop** (Tauri): Chat, Brain, Note and Task `0.2.2`, a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, computer control with approvals and a STOP button (SPEC 761-766, 673-680). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
 - **ERI Message** (messaging, Matrix based) with calendar, task and contact cards, Instagram as a source, and a generic bridge proxy (SPEC 362, 706-708, 719-721).
@@ -30,7 +30,7 @@
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
 - Licence moved to MPL-2.0 with no DCO and no CLA (ADR 0011, supersedes ADR 0010).
 - English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341, since replaced by MPL-2.0).
-- A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is still **private**.
+- A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is public (MPL-2.0).
 
 ## In flight (open pull requests on 2026-11-30)
 
@@ -51,6 +51,9 @@
 
 ## Next, when there is room
 
+- **Crews: Experimental to Beta** only after a proof on the real ERI Code runner (`docs/operate/crews-real-runner-check.md`).
+- **A cost cap for scheduled Crews.** Today a scheduled Crew run records no tokens or steps and is not bound by the per-run caps of agent autonomy (8 steps, 600 s, 60 000 tokens).
+- **Quiet hours for cron jobs and Crews.** The 22:30 to 07:30 default applies to event triggers only.
 - **Event funnel**: turn on the mail shadow mode for 14 days, then decide on the promotion path (`docs/design/2026-11-15-event-funnel-triage.md`).
 - **Undo log**: `UNDO_LOG` is off by default; turn it on for a week, then apply the decision rule in `docs/design/2026-11-15-action-undo-log.md`.
 - **A first real baseline of the model eval** on the model that serves the install, and again before any model or prompt change (`docs/dev/eval-ab.md`). It needs the GPU free, so it is a scheduled night, not a CI job.

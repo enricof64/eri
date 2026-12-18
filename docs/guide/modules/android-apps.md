@@ -11,8 +11,9 @@ Source and the honest status table (what was compiled, tested, and run): [`apps/
 
 ## Where to get the APKs
 
-- There is no store listing. CI builds a versioned **debug** APK per app (`<app>-<version>-debug.apk`) and keeps it
-  as a build artifact for 3 days (`.github/workflows/_android-app.yml`). Release signing is not in place yet.
+- There is no store listing. Each app has its own [GitHub Release](https://github.com/enricof64/eri/releases)
+  (tags `<app>-v1.1.N`, for example `chat-v1.1.24`) with a signed release APK and `SHA256SUMS`. CI also builds a
+  versioned **debug** APK per app and keeps it as a build artifact for 3 days (`.github/workflows/_android-app.yml`).
 - A server can host the APKs for you. Obtainium matches the file names (see the apps README).
 - If you do not have an APK from your server, **build from source**: see [`docs/dev/android.md`](../../dev/android.md).
 
@@ -38,6 +39,5 @@ in the apps README is **ntfy**. Install a UnifiedPush distributor on the phone f
 
 ## Limits
 
-- Debug builds only, until release signing exists.
 - Many parts were run only on an emulator, against a fake server. The apps README table lists what is
   unproven on a real phone (for example phone tools and camera features).

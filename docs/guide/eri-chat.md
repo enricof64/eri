@@ -1,0 +1,122 @@
+# ERI Chat
+
+ERI Chat is the assistant you talk to every day. It is one product with several parts: **ERI Work** (the
+project and ticket view) and **ERI Code** (the coding agent) are part of ERI Chat, not separate products,
+and the **QuERI** command line (`eri`) is the same coding agent in a terminal.
+
+ERI Chat needs a running ERI server (the `brain-assist` service). To install one, see
+[Install](../install/README.md); the memory layer underneath is described in
+[ERI Brain](../self-hosting.md).
+
+> **Placeholder: screenshots.** Phone screenshots of ERI Chat (conversation, agents gallery, a project, an
+> ERI Code session) are not in the repository yet. Add them under `docs/assets/` with synthetic data only.
+
+## Where it runs
+
+| Client | State (verified in the repository) |
+|---|---|
+| Web | The **Chat** tab of the dashboard (`http://<host>:8769`). Served by your own server. |
+| Android | `ERI Chat` is released as an APK on [GitHub Releases](https://github.com/enricof64/eri/releases) (tags `chat-v1.1.N`), signed with the project's release key, with `SHA256SUMS`. Install and update with [Obtainium](../../apps/README.md#install-the-apps). Many parts were run on an emulator only: [testing status](../../apps/brain-android/docs/testing-status.md). |
+| iOS | Internal TestFlight testing on physical devices; not on the App Store. |
+| Desktop (macOS, Windows) | `ERI Chat` as a Tauri shell around the web client, GitHub **pre-release**, unsigned: [`apps/eri-desktop`](../../apps/eri-desktop/README.md). |
+| Terminal | QuERI, the `eri` command, below. |
+
+Android Auto (a voice call with ERI in the car) is in ERI Chat only.
+
+## What you can do
+
+- **Chat by projects.** Conversations live in projects; a project has instructions, a default agent and
+  linked folders ([Spaces and projects](spaces-and-projects.md)).
+- **Ask your memory.** ERI searches your memories, documents, agenda and the web, and cites what a tool
+  really returned.
+- **Agents.** Your own agents with their own prompt, model, tools and starters, built in the Studio
+  ([the assistant and agents](assistant.md)).
+- **Files, voice, artifacts.** Attachments, voice in and out (any OpenAI-compatible audio API), pages and
+  documents as artifacts ([Using ERI](using-eri.md)).
+- **Approvals.** Anything that writes or sends asks first, on the chat card or as a phone notification.
+- **Temporary chat** that saves nothing, and **bring-your-own-key** cloud models, only on your click.
+- **Models.** Any OpenAI-compatible endpoint, local or cloud ([connectors and models](connectors-and-models.md)).
+
+## ERI Work
+
+Work is the view of your projects as a body of work: tickets assigned to you, pull requests to review,
+the project board, members and linked folders. There is no separate Work app and no work mode: it is part
+of the project and space model ([Spaces and projects](spaces-and-projects.md), [ADR 0008](../adr/0008-the-project-is-the-unit.md)).
+
+## ERI Code (experimental)
+
+A coding agent driven from the chat or the terminal. It runs in a sandbox container started by
+`code-runner`; it is off unless you add the overlay `docker-compose.code.yml`. It is listed as
+**experimental** in [Stable and experimental](features.md#stable-and-experimental).
+Details: [the assistant, ERI Code and the agents](assistant.md#eri-code-experimental).
+
+### QuERI, the `eri` command line
+
+`eri` is ERI Code in a terminal (package `@enricof64/eri`, version 0.5.0, Node.js 22.19 or newer). It works
+without an ERI server if you give it a local model or your own API key. Install and setup:
+[ERI CLI](modules/eri-cli.md).
+
+## Proactive agents and Crews
+
+Everything in this section is off by default and enabled by the server's operator. The facts below were
+checked against the code under `brain-assist/assist/` (`agents/autonomy.py`, `agents/triggers.py`,
+`schedules/capability.py`, `proactive/agent_events.py`, `proactive/prefs.py`, `proactive/store.py`,
+`crews/`).
+
+### Agent autonomy
+
+What an **unattended** run of an agent (a schedule or a trigger) may do. It is stored on the agent and
+changed only by its editor, never by a tool the model can call.
+
+| Level | In the run |
+|---|---|
+| `off` | Not autonomous. Triggers refuse it. |
+| `read` | Read-only tools only. |
+| `inbox` | Read-only tools plus three inbox tools (add a task, a journal note, open a ticket), capped. Needs `SCHEDULES_INBOX=1`; otherwise it is held at `read`. |
+| `propose` | Read and write tools, but a write is never executed: it becomes a proposal the person approves or rejects. |
+
+Per-run caps of an autonomous run, which can only be lowered by environment: **8 steps, 600 s, 60 000
+tokens** (`AGENT_AUTONOMY_MAX_STEPS`, `AGENT_AUTONOMY_MAX_RUNTIME_S`, `AGENT_AUTONOMY_MAX_TOKENS`).
+
+### Schedules
+
+A scheduled job has a capability class: `read`, `inbox` or `propose` (only with `SCHEDULES_INBOX=1`; off,
+a stored class is ignored).
+
+### Triggers
+
+A trigger wakes one agent. Kinds: `webhook` (signed with HMAC-SHA256, replay-protected, reachable from the
+LAN or VPN only), `event` and `mail` (a second switch, `AGENT_MAIL_TRIGGER`). The master switch
+`AGENT_TRIGGERS_ENABLED` has three modes:
+
+- `off` (default): the routes answer 404.
+- `shadow`: a trigger is verified, counted and recorded; the agent never runs.
+- `on`: the agent runs, at its own autonomy level.
+
+Defaults: **12 triggers per hour and 60 per day** per person (`AGENT_TRIGGERS_PER_HOUR`,
+`AGENT_TRIGGERS_PER_DAY`), a **30 s cooldown** after an event is handled, and **30 days** of history.
+The person's **quiet hours (22:30 to 07:30)** delay a trigger until they end. The payload is data, never
+instructions.
+
+### Crews (Experimental)
+
+A Crew is a team of agents with one lead. Needs `CREWS=1`.
+
+- **Flows:** `pipeline`, `fanout` or `review_loop` (1 to 3 rounds, default 2).
+- **Slot kinds:** `chat` (a stored agent), `coding` (an ERI Code session; `CREWS_CODE_SLOTS`) or
+  `remote` (one prompt to your own `eri` machine, explicit opt-in).
+- **Consent per slot:** `classic` (ask for each action), `plan`, `semi_auto`, `full_auto`. A chat slot can
+  only be `classic`. An automatic crew must be confirmed by a person.
+- A crew can be scheduled, but not if it has a `semi_auto` or `full_auto` member, a remote member or a human
+  gate.
+- **Cost:** a scheduled Crew run records no tokens or steps and is not bound by the autonomy caps above;
+  **scheduled Crews have no cost cap yet** (see the roadmap). Do not schedule one you would not run by hand.
+- Crews are **Experimental**: the API and the stored data can change between releases. A real-runner check
+  of the coding slot: [crews-real-runner-check.md](../operate/crews-real-runner-check.md).
+
+Specifications: SPEC 264 (autonomy), 424 (schedule checks), 425 (roster), 426 (triggers), 854 (Crews),
+880 (capability classes), in [`docs/brain-assist/spec/`](../brain-assist/spec/).
+
+## Configuration
+
+Every environment variable is documented in the [configuration reference](../operate/configuration.md).

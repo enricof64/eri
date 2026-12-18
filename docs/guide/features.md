@@ -60,7 +60,7 @@ their APIs and stored data working; a change that breaks them is documented in
 the [upgrade guide](../operate/upgrade.md).
 
 **Experimental** — the **Finance**, **Health** and **Chef** agents
-(`finance-agent`, `health-agent`, `chef-agent`), **ERI Code** and the
+(`finance-agent`, `health-agent`, `chef-agent`), **ERI Code**, **Crews** and the
 phone's offline mode. They work
 and are in daily use, but their APIs, tool names and stored data can change
 or be dropped between releases without a migration path, and there is no

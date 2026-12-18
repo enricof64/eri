@@ -8,7 +8,7 @@ Moved out of the README: the manual path (without `install.sh`), the optional co
 Desktop) or Linux. It asks for your OpenAI-compatible endpoint, generates the
 internal secrets, starts the services and checks them end to end. Pick the
 size when it asks, or up front with `--profile essential|full|custom` (`core` still works): **essential**
-(default: ERI Brain alone, eight containers), **full** (core plus web search,
+(default: ERI Brain alone, seven containers in the split topology, four with `--topology core`), **full** (core plus web search,
 calendar and tasks on a bundled CalDAV server, file conversion: nothing of
 yours behind them) or **custom** (asks about each piece; without a terminal
 use `--with-search`, `--with-calendar`, `--with-convert`, `--with-rerank`).
@@ -25,8 +25,8 @@ above still needs. The step-by-step guide is
 > not many: expect to hit something on other hardware. Two things worth knowing
 > in advance:
 >
-> - **The images live on GHCR and may still be private.** If `docker compose
->   up -d` reports `denied` while pulling, build them yourself — every service
+> - **The images live on GHCR and are public.** If `docker compose
+>   up -d` fails while pulling, build them yourself — every service
 >   also carries a `build:` section, so `docker compose build` needs no token.
 > - **The reranker is optional** (`rerank` profile). On first start it
 >   downloads roughly 2 GB of model weights (the image itself is about 5 GB, and
