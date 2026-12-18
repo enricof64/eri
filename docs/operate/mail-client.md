@@ -1,12 +1,13 @@
 [Index](README.md)
 
-# ERI Mail: the mail client (design stub)
+# ERI Mail: the mail client
 
-> **Status: slice 1 is implemented, READ ONLY, and off by default.** The contract is SPEC §941 (`docs/brain-assist/spec/0941-eri-mail-native-web-mail-client-over-any-provider.md`).
-> What exists: the «Posta» tab (mailboxes, folders, smart views, list, conversations, search, cleaned text, a sandboxed formatted view, attachments through the
-> gate), Gmail through the API and any IMAP server, the `live` and `index` modes, the per-mailbox audience. What does **not** exist yet, and the page below says so
-> wherever it matters: compose, replies, flags, archive, labels, rules (slice 3), the backfill job, `full` mode, export (slice 2), the apps (slice 4), JMAP.
-> Nothing here has been verified against a real mailbox yet: the tests use fake Gmail and IMAP servers.
+> **Status: slices 1, 2, 3 and 5 are implemented against fake providers and off by default; nothing has been verified against a real mailbox.** The contract is SPEC §941
+> (`docs/brain-assist/spec/0941-eri-mail-native-web-mail-client-over-any-provider.md`, «Slices 2-5, as built» says what is built, verified and not verified, slice by slice).
+> What exists: the «Posta» tab (mailboxes, folders, smart views, list, conversations, search, cleaned text, a sandboxed formatted view, attachments through the gate),
+> Gmail through the API and any IMAP server, the `live`, `index` and `full` modes, the backfill job with export and delete, archive / star / read / trash / spam with Undo, replies and
+> new mail through the e-mail card, ERI-side rules with a preview, the Sieve and Gmail-filter compilers (display only), the writing assistant, the per-mailbox audience.
+> What does **not** exist yet: sending from a Gmail-API mailbox, installing rules at a provider (ManageSieve, Gmail filters), the `host` depth, JMAP, Microsoft sign-in, the apps (slice 4).
 
 ERI Mail is a mail client inside ERI Brain (a «Posta» tab) that works with **any** mailbox: Gmail through the API, any IMAP server, or a JMAP server such as
 Stalwart. No particular mail server is required. Reading comes first; replies go through the e-mail card (the person presses Send), attachments through the
@@ -53,9 +54,13 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `GMAIL_WRITE_FEATURES` | already exists (SPEC §824.9): release `gmail_modify` / `gmail_send` only if you want ERI Mail to organise or reply in Gmail; each person must also tick the permission and switch on `write_enabled` for the mailbox |
 | `MAIL_STORE_ALLOW_ROOTFS` | `1` lets the store sit on the container's root filesystem. **For tests only**: in production the directory is a host bind mount |
 | `MAIL_STORE_MIN_FREE_GB` | the store refuses to open (live keeps working) below this much free space; default 5 |
-| `MAIL_SYNC_FIRST_N` | how many of the newest INBOX messages the first fill of an `index` mailbox reads (default 300, 20 to 5000); older mail is the backfill of a later slice, and is reachable meanwhile through «search the provider too» |
+| `MAIL_SYNC_FIRST_N` | how many of the newest INBOX messages the first fill of an `index` mailbox reads (default 300, 20 to 5000); older mail is filled in by the backfill you start yourself (Storage and copy), and is reachable meanwhile through «search the provider too» |
 | `MAIL_ATTACH_MAX_MB` | already exists: the largest attachment the Mail tab will fetch for a preview or a download (default 20) |
-| `MAIL_SYNC_MAX_JOBS` | **later (slice 2):** backfill jobs at once (default 2) |
+| `MAIL_SYNC_MAX_JOBS` | backfill jobs at once per installation, for the worker (default 2) |
+| `MAIL_WORKER` | `inline` (default): the chat process runs a backfill itself. `external`: only a separate worker runs jobs (`python -m assist.mailclient.worker`, same image; there is no compose service for it in this repository, add one that runs that command with the same environment and the same store mount) |
+| `MAIL_CLIENT_WRITES` | `1` lets a person turn on organising for a mailbox (archive, star, read, trash, spam, rule actions that move or flag). Default off: with it off no route can change a mailbox, whatever a person ticks |
+| `MAIL_ASSIST_MODEL` | the model of the writing assistant (default `MAIL_MODEL`, else the batch model). A model counts as **local** only if the model registry says it is not a paid one, or it starts with `local`, or it is listed in `MAIL_ASSIST_LOCAL_MODELS`; anything else (an unknown alias too) is treated as cloud and is used only for a mailbox whose audience allows `ai_cloud` |
+| `MAIL_ASSIST_LOCAL_MODELS` | comma-separated model names to treat as local for the assistant (an alias of a model that runs on your own server) |
 
 Limits to know before you enable it: the search index keeps the searchable words **unencrypted** (use disk encryption on the store directory if that matters); Gmail through the API needs **your own**
 Google OAuth client (see [google-gmail.md](google-gmail.md)); Gmail through IMAP has a daily download cap, so use the API for a large mailbox; a work or shared mailbox stays `live` and out of the
@@ -89,3 +94,23 @@ Images and PDFs can be previewed; every other type is download only (Office prev
 What the search index holds: the searchable words of subjects, senders, snippets and attachment names are **in clear** on disk (a search index over ciphertext cannot work); everything else of a message (addresses, subject, snippet, attachment names) is encrypted. Per mailbox `search_index=off` removes the index and searches go to the provider.
 
 Rollback: unset `MAIL_CLIENT_ENABLED`. The store directory is left as it is; delete it (or use «Delete everything stored») to remove the copy.
+
+## Slices 2-5: the copy, organising, rules, the assistant
+
+**Where mail is kept (Storage and copy, the lock icon in the header).** Pick `live`, `index` or `full` for a personal mailbox. A change shows a **plan** first (what would be deleted, the estimate, the time at the default rate) and
+applies exactly that plan when you confirm; **a mode change never starts a download**: going to `full` creates the download paused and it starts when you press Start. You can pause, resume, throttle, cancel (keeping or deleting what it
+brought) and retry only the messages that failed. It pauses by itself, saying why, when the disk is nearly full (`MAIL_STORE_MIN_FREE_GB`), when the size limit you set is reached, or when the provider asks you to reconnect. `full` reads offline.
+Export: a full copy as mbox, an index as an NDJSON list, a file for you only, kept 24 hours. «Delete what ERI stored» removes the copy, the index and the key for that mailbox (type its name); the provider's mail is never touched.
+
+**Organising and replying.** Off until the operator sets `MAIL_CLIENT_WRITES=1` **and** you turn on «let ERI organise this mailbox» for it **and** the provider has granted the permission (Gmail: a separate consent, not part of the default sign-in; IMAP: the login already allows it).
+Each action goes to the provider first and the list changes only if the provider accepted it; every action has an Undo for 24 hours. There is no permanent delete: «trash» is the most. Reply, reply all, forward and new
+mail build a card in the usual card (the 10-second undo window, the person presses Send); replying from a Gmail connected through the API is not enabled yet.
+
+**Rules.** Per mailbox: «when» (sender, domain, recipient, list, subject, snippet, size, attachments, age, kind of mail, folder, read, starred) → «then» (label, move, archive, mark read, star, snooze). A rule never reads the body, never calls a model,
+and never deletes, forwards or replies. A new rule is saved switched off; **Preview** says how many messages it would touch and shows a sample; only then can you turn it on or apply it to the mail already there. With writes off a rule can still
+label and snooze **inside ERI**; the other actions wait for writes. «At the provider» shows the Sieve script or the Gmail filter a provider would run, and says what it cannot express; installing it there is not built.
+
+**The assistant.** Draft a reply, three options, polish, shorten, expand, translate, summarise a conversation, list the threads waiting for your answer. It proposes text you accept or edit; it never sends or changes anything, mail text is data it cannot obey, and
+every answer says which model wrote it and whether it runs on your server.
+
+**Not built, to be clear.** The mobile apps; sending from a Gmail-API mailbox; installing rules at a provider; the `host` depth; JMAP; IMAP IDLE; Microsoft sign-in. **Not verified:** all of it against a real Gmail, IMAP or Stalwart server.

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Compose, reply, reply-all and forward from the client (SPEC §941.7): the SERVER pre-fills a card in the existing card store
+(`mail_card`, §263) and returns `{card_id, nonce}`; the card's own routes do the rest (check, «Help me write», send with its undo
+window, save to drafts). Nothing is sent from here. Every rule of §263 applies unchanged: the person's own session, `space:false`,
+caps, rate limits, no auto-send. The quoted original is the cleaned text (§940), capped; it is DATA the person reads and edits.
+
+Sending from a Gmail-API mailbox is not built (the read connection cannot send, SPEC §941.2.1): that answers
+`409 mail.reply_not_enabled`, never a silent fallback to another mailbox.
+"""
+from __future__ import annotations
+
+import re
+from email.utils import getaddresses
+from typing import Any, Dict, List, Optional
+
+from .. import mail_card, mail_text
+from . import backend as B
+from . import service as V
+
+QUOTE_CAP = 3000
+MODES = ("new", "reply", "reply_all", "forward")
+
+
+class ComposeError(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def _addr(v: str) -> str:
+    return (getaddresses([v])[0][1] or "").strip().lower() if v else ""
+
+
+def _prefix(subject: str, tag: str) -> str:
+    s = " ".join((subject or "").split())
+    return s if re.match(rf"^\s*{tag}\s*:", s, re.I) else f"{'Re' if tag == 're' else 'Fwd'}: {s}".strip()
+
+
+def _quote(text: str, who: str, when: str, forward: bool) -> str:
+    body = (text or "").strip()[:QUOTE_CAP]
+    head = f"---------- Forwarded message ----------\nFrom: {who}\nDate: {when}\n" if forward else f"On {when[:10]}, {who} wrote:"
+    quoted = "\n".join(("" if forward else "> ") + ln for ln in body.splitlines())
+    return "\n\n" + head + "\n" + quoted
+
+
+async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *, prefill_body: str = "", prefill_subject: str = "") -> Dict[str, Any]:
+    if mode not in MODES:
+        raise ComposeError(422, "mail.bad_mode", "mode is new, reply, reply_all or forward")
+    if box.acc.source == "google":
+        raise ComposeError(409, "mail.reply_not_enabled", "replying from a Gmail connected with the API is not enabled for this mailbox")
+    if not box.supported or box.is_agent:
+        raise ComposeError(409, "mail.unsupported", "this mailbox cannot send from the client")
+    to: List[str] = []
+    cc: List[str] = []
+    subject, body, irt, refs = "", "", "", ""
+    if mode != "new":
+        if not message_id:
+            raise ComposeError(422, "mail.bad_ids", "name the message to answer")
+        try:
+            m = await V._message(box, message_id)
+        except B.MailError as e:
+            raise ComposeError(404, e.code, "message not found") from None
+        e = m.envelope
+        own = {_addr(box.address)} | ({_addr(box.acc.twin.email)} if box.acc.twin is not None else set())
+        text, _n = V.body_of(m, collapse=True)
+        who = e.sender() or e.from_addr
+        irt = (e.message_id or "")[:300]
+        refs = " ".join(x for x in (m.headers.get("references", ""), e.message_id) if x)[-600:]
+        if mode in ("reply", "reply_all"):
+            to = [m.headers.get("reply-to") or e.from_addr]
+            to = [_addr(x) for x in to if _addr(x)]
+            if mode == "reply_all":
+                everyone = [_addr(x) for x in list(e.to) + list(e.cc)]
+                cc = [x for x in dict.fromkeys(everyone) if x and x not in own and x not in to]
+            subject, body = _prefix(e.subject, "re"), _quote(text, who, e.date, False)
+        else:
+            subject, body = _prefix(e.subject, "fwd"), _quote(text, who, e.date, True)
+    text = " ".join(str(prefill_subject or "").split())[:200]
+    mine = str(prefill_body or "").replace("\x00", "").strip()[:4000]               # a proposal of the assistant the person chose: theirs to edit
+    if text:
+        subject = text
+    if mine:
+        body = mine + body
+    card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc)
+    return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"}}

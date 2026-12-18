@@ -4,6 +4,7 @@ the IMAP adapter (a fake IMAP client that records every command). Synthetic mail
 no write verb."""
 import asyncio
 import ast
+import re
 import os
 
 import pytest
@@ -251,11 +252,15 @@ def test_the_sources_hold_no_write_verb():
     """The extended AST test: no module of the package issues a mailbox write (SPEC §941.10, acceptance 2)."""
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assist", "mailclient")
     bad_calls = {"store", "expunge", "rename", "create", "setacl", "send_message", "sendmail", "sendall"}
+    # slice 3: the WRITE half lives in `write/` (own test below); `compose.py` only fills a card of the card store (`mail_card.create`)
+    skip = {"write", "compose.py"}
     write_uid = {"STORE", "COPY", "MOVE", "EXPUNGE"}
     bad_words = {"trash", "untrash", "modify", "batchmodify", "send", "drafts", "insert", "import"}
     for dp, _d, files in os.walk(root):
+        if os.path.basename(dp) in skip:
+            continue
         for f in files:
-            if not f.endswith(".py"):
+            if not f.endswith(".py") or f in skip:
                 continue
             tree = ast.parse(open(os.path.join(dp, f), encoding="utf-8").read())
             for n in ast.walk(tree):
@@ -269,3 +274,28 @@ def test_the_sources_hold_no_write_verb():
                     if "adapters" in dp:
                         assert n.value.upper() not in ("APPEND", "STORE", "EXPUNGE", "MOVE", "COPY"), (f, n.value)
                     assert n.value not in ("POST", "PUT", "PATCH", "DELETE") or f == "routes.py", (f, n.value)
+
+
+def test_writes_are_reachable_only_through_the_actions_module():
+    """Slice 3 (SPEC §941.7): the provider writers (`write/gmail.py`, `write/imap.py`) are imported by NOTHING except `service.py`
+    (to build one) and `write/actions.py` is the only module that calls `.apply(` on a writer; the routes call `actions.apply`."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assist", "mailclient")
+    importers, appliers = set(), set()
+    for dp, _d, files in os.walk(root):
+        for f in files:
+            if not f.endswith(".py"):
+                continue
+            rel = os.path.relpath(os.path.join(dp, f), root)
+            src = open(os.path.join(dp, f), encoding="utf-8").read()
+            tree = ast.parse(src)
+            for n in ast.walk(tree):
+                if isinstance(n, ast.ImportFrom) and ((n.module or "").endswith("write.gmail") or (n.module or "").endswith("write.imap")):
+                    importers.add(rel)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "apply" \
+                        and isinstance(n.func.value, ast.Name) and n.func.value.id == "writer":
+                    appliers.add(rel)
+    assert importers == {"service.py"}, importers
+    assert appliers == {os.path.join("write", "actions.py")}, appliers
+    # the read adapters never import the writers, and the writers never import the read connection's guard
+    for rel in ("adapters/gmail.py", "adapters/imap.py", "adapters/mime.py", "backend.py", "store.py"):
+        assert "write" not in re.findall(r"^from \.+ import (\w+)", open(os.path.join(root, rel)).read(), re.M), rel

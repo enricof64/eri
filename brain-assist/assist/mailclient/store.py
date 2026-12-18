@@ -57,6 +57,19 @@ CREATE TABLE IF NOT EXISTS membership (row INTEGER NOT NULL, container TEXT NOT 
 CREATE INDEX IF NOT EXISTS membership_c ON membership(container, row);
 CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (ts INTEGER NOT NULL, event TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0);
+-- slices 2-5 (additive): full-mode blobs, backfill jobs, the undo log, ERI-side rules, local tags
+CREATE TABLE IF NOT EXISTS blob (mid TEXT PRIMARY KEY, name TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, stub INTEGER NOT NULL DEFAULT 0, job TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS job (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'backfill', state TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+  params TEXT NOT NULL DEFAULT '{}', progress TEXT NOT NULL DEFAULT '{}', lease_until REAL NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL, updated INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '',
+  want_pause INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS job_error (job TEXT NOT NULL, mid TEXT NOT NULL, code TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(job, mid));
+CREATE TABLE IF NOT EXISTS undo (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, ops TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS rule (id TEXT PRIMARY KEY, ord INTEGER NOT NULL DEFAULT 0, doc TEXT NOT NULL, ran INTEGER NOT NULL DEFAULT 0,
+  touched INTEGER NOT NULL DEFAULT 0, previewed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS local_tag (row INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(row, tag));
 """
 
 
@@ -272,6 +285,8 @@ class MailStore:
             r = self.meta.execute("SELECT row FROM message WHERE mid=?", (mid,)).fetchone()
             if r is None:
                 continue
+            self.drop_blob(mid)
+            self.meta.execute("DELETE FROM local_tag WHERE row=?", (r["row"],))
             self.meta.execute("DELETE FROM membership WHERE row=?", (r["row"],))
             self.meta.execute("DELETE FROM message WHERE row=?", (r["row"],))
             if self.fts is not None:
@@ -290,6 +305,146 @@ class MailStore:
         window can vouch for."""
         ts = _iso_ts(since + "T00:00:00+00:00") if since else 0
         return [r["mid"] for r in self.meta.execute("SELECT mid FROM message WHERE date >= ?", (ts,))]
+
+    # ── what the client changes after the provider accepted it (SPEC §941.7) ──
+    def set_flags(self, mid: str, *, seen: Optional[bool] = None, flagged: Optional[bool] = None) -> bool:
+        sets, args = [], []                                # type: List[str], List[Any]
+        if seen is not None:
+            sets.append("seen=?")
+            args.append(int(seen))
+        if flagged is not None:
+            sets.append("flagged=?")
+            args.append(int(flagged))
+        if not sets:
+            return False
+        cur = self.meta.execute(f"UPDATE message SET {', '.join(sets)} WHERE mid=?", args + [mid])
+        self.meta.commit()
+        return cur.rowcount > 0
+
+    def containers_of(self, mid: str) -> List[str]:
+        return [r["container"] for r in self.meta.execute(
+            "SELECT ms.container FROM membership ms JOIN message m ON m.row=ms.row WHERE m.mid=?", (mid,))]
+
+    def set_containers(self, mid: str, add: Sequence[str] = (), remove: Sequence[str] = ()) -> bool:
+        r = self.meta.execute("SELECT row FROM message WHERE mid=?", (mid,)).fetchone()
+        if r is None:
+            return False
+        self.meta.executemany("DELETE FROM membership WHERE row=? AND container=?", [(r["row"], c) for c in remove])
+        self.meta.executemany("INSERT OR IGNORE INTO membership(row, container) VALUES (?,?)", [(r["row"], c) for c in add])
+        self.meta.commit()
+        return True
+
+    def tag(self, mid: str, tag: str, on: bool = True) -> bool:
+        """A label that only ERI knows (an ERI-side rule at `connect` depth): never written to the provider."""
+        r = self.meta.execute("SELECT row FROM message WHERE mid=?", (mid,)).fetchone()
+        if r is None:
+            return False
+        if on:
+            self.meta.execute("INSERT OR IGNORE INTO local_tag(row, tag) VALUES (?,?)", (r["row"], tag[:60]))
+        else:
+            self.meta.execute("DELETE FROM local_tag WHERE row=? AND tag=?", (r["row"], tag[:60]))
+        self.meta.commit()
+        return True
+
+    # ── full mode: one sealed blob per message, written tmp + fsync + rename (SPEC §941.3.3, §941.4.6) ──
+    @property
+    def blob_dir(self) -> str:
+        return os.path.join(self.dir, "blobs")
+
+    def _blob_path(self, mid: str) -> str:
+        return os.path.join(self.blob_dir, crypto.mac(self.key, "blob|" + mid))
+
+    def put_blob(self, mid: str, raw: bytes, *, stub: bool = False, job: str = "") -> int:
+        """Store the message's raw bytes, sealed under the mailbox key. A stub keeps no bytes (too large: fetched on demand).
+        Returns the bytes written. The name is a keyed hash: no id and no address is in a path."""
+        name = crypto.mac(self.key, "blob|" + mid)
+        if stub:
+            self.meta.execute("INSERT INTO blob(mid, name, size, stub, job) VALUES (?,?,?,1,?) ON CONFLICT(mid) DO UPDATE SET stub=1, size=excluded.size",
+                              (mid, name, len(raw) if raw else 0, job))
+            self.meta.commit()
+            return 0
+        os.makedirs(self.blob_dir, mode=0o700, exist_ok=True)
+        data = crypto.seal(self.key, self.mailbox, "blob|" + mid, raw)
+        path = self._blob_path(mid)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+        self.meta.execute("INSERT INTO blob(mid, name, size, stub, job) VALUES (?,?,?,0,?) ON CONFLICT(mid) DO UPDATE SET size=excluded.size, stub=0",
+                          (mid, name, len(data), job))
+        self.meta.commit()
+        return len(data)
+
+    def has_blob(self, mid: str) -> bool:
+        r = self.meta.execute("SELECT stub FROM blob WHERE mid=?", (mid,)).fetchone()
+        return r is not None and not r["stub"] and os.path.isfile(self._blob_path(mid))
+
+    def blob_state(self, mid: str) -> str:
+        """`none` | `stub` | `stored` (a row whose file is missing counts as `none`: the backfill fetches it again)."""
+        r = self.meta.execute("SELECT stub FROM blob WHERE mid=?", (mid,)).fetchone()
+        if r is None:
+            return "none"
+        if r["stub"]:
+            return "stub"
+        return "stored" if os.path.isfile(self._blob_path(mid)) else "none"
+
+    def get_blob(self, mid: str) -> Optional[bytes]:
+        """The raw message, or None. A blob that fails its authentication tag is deleted (the backfill re-queues it)."""
+        if not self.has_blob(mid):
+            return None
+        try:
+            with open(self._blob_path(mid), "rb") as fh:
+                return crypto.open_sealed(self.key, self.mailbox, "blob|" + mid, fh.read())
+        except OSError:
+            return None
+        except StoreUnavailable:
+            self.drop_blob(mid)
+            return None
+
+    def drop_blob(self, mid: str) -> None:
+        try:
+            os.remove(self._blob_path(mid))
+        except OSError:
+            pass
+        self.meta.execute("DELETE FROM blob WHERE mid=?", (mid,))
+
+    def drop_all_blobs(self) -> Tuple[int, int]:
+        """(count, bytes) removed: the `full` -> `index` switch. Rows, snippets and triage stay."""
+        n, size = self.meta.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM blob WHERE stub=0").fetchone()
+        shutil.rmtree(self.blob_dir, ignore_errors=True)
+        self.meta.execute("DELETE FROM blob")
+        self.meta.commit()
+        return int(n), int(size)
+
+    def drop_job_blobs(self, job: str) -> int:
+        """`cancel?purge=true`: delete what one job brought, nothing else."""
+        mids = [r["mid"] for r in self.meta.execute("SELECT mid FROM blob WHERE job=?", (job,))]
+        for m in mids:
+            self.drop_blob(m)
+        self.meta.commit()
+        return len(mids)
+
+    def find_match(self, env: B.Envelope) -> Optional[str]:
+        """The id of a message already stored under ANOTHER id that is this very message (same Message-ID, size and date: one
+        message in two IMAP folders): the caller adds a membership instead of storing or downloading it twice."""
+        if not env.message_id:
+            return None
+        match = crypto.mac(self.key, f"{env.message_id}|{env.size}|{_iso_ts(env.date)}")
+        r = self.meta.execute("SELECT mid FROM message WHERE match_key=? AND mid<>? LIMIT 1", (match, env.id)).fetchone()
+        return r["mid"] if r else None
+
+    def blob_totals(self) -> Dict[str, int]:
+        n, size, stubs = self.meta.execute(
+            "SELECT SUM(stub=0), COALESCE(SUM(CASE WHEN stub=0 THEN size END),0), SUM(stub=1) FROM blob").fetchone()
+        return {"blobs": int(n or 0), "bytes": int(size or 0), "stubs": int(stubs or 0)}
+
+    def known(self, mids: Sequence[str]) -> set:
+        if not mids:
+            return set()
+        return {r["mid"] for r in self.meta.execute("SELECT mid FROM message WHERE mid IN (%s)" % ",".join("?" * len(mids)), list(mids))}
 
     # ── state ──────────────────────────────────────────────────────────────
     def get_state(self, k: str, default: str = "") -> str:
@@ -316,7 +471,8 @@ class MailStore:
                 "containers": [m["container"] for m in
                                self.meta.execute("SELECT container FROM membership WHERE row=?", (r["row"],))],
                 "triage": {"label": r["label"], "reason": r["reason"], "layer": r["layer"]},
-                "message_id": e.get("mi", ""), "in_reply_to": e.get("ir", ""), "list_id": e.get("li", "")}
+                "message_id": e.get("mi", ""), "in_reply_to": e.get("ir", ""), "list_id": e.get("li", ""),
+                "tags": [t["tag"] for t in self.meta.execute("SELECT tag FROM local_tag WHERE row=?", (r["row"],))]}
 
     def get(self, mid: str) -> Optional[Dict[str, Any]]:
         r = self.meta.execute("SELECT * FROM message WHERE mid=?", (mid,)).fetchone()
@@ -425,7 +581,8 @@ class MailStore:
             except OSError:
                 return 0
         return {"messages": self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0],
-                "bytes": {"metadata": size("meta.db"), "search_index": size("fts.db")},
+                "bytes": {"metadata": size("meta.db"), "search_index": size("fts.db"), "blobs": self.blob_totals()["bytes"]},
+                "blobs": self.blob_totals(),
                 "free_bytes": shutil.disk_usage(self.dir).free}
 
     # ── deleting ───────────────────────────────────────────────────────────

@@ -22,6 +22,7 @@ from .. import himalaya, mail_triage, mailboxes
 from . import audience as A
 from . import backend as B
 from . import crypto, store as S
+from . import settings as cfg
 from .adapters.gmail import GmailAdapter
 from .adapters.imap import ImapAdapter, ImapConfig
 
@@ -45,6 +46,9 @@ def reset() -> None:
                 pass
     for st in _STORES.values():
         st.close()
+    for w in _WRITERS.values():
+        getattr(w, "close", lambda: None)()
+    _WRITERS.clear()
     _BACKENDS.clear()
     _STORES.clear()
     _LOCKS.clear()
@@ -103,17 +107,20 @@ def store_ready() -> Optional[crypto.StoreUnavailable]:
         return e
 
 
+def asked_mode(box: Box) -> str:
+    """What the person chose (their own settings file first, then the connector row), `""` for «the default»."""
+    return str(cfg.get(box.user, box.id).get("mode") or box.row.get("mode") or "").lower()
+
+
 def mode_of(box: Box) -> Tuple[str, Optional[str]]:
-    """(mode, why it is not the one asked for). `index` needs a usable store and a personal mailbox."""
-    want = str(box.row.get("mode") or "").lower()
-    if want == "full":
-        return "live", "mail.full_later"
+    """(mode, why it is not the one asked for). `index` and `full` need a usable store and a personal mailbox."""
+    want = asked_mode(box)
     if box.kind != "personal" or want == "live" or not box.supported:
         return "live", None
     err = store_ready()
     if err is not None:
         return "live", err.code
-    return "index", None
+    return ("full" if want == "full" else "index"), None
 
 
 async def boxes_of(user: str) -> List[Box]:
@@ -156,6 +163,29 @@ def backend_for(box: Box) -> Any:
     return be
 
 
+writer_factory = None             # tests: `lambda user, acc, row: writer`
+_WRITERS: Dict[Tuple[str, str], Any] = {}
+
+
+def writer_for(box: Box) -> Any:
+    """The provider's write half, or None (a live agent mailbox, an unsupported source). Reached only by `write/actions.py`."""
+    if writer_factory is not None:
+        return writer_factory(box.user, box.acc, box.row)
+    if not box.supported:
+        return None
+    key = (box.user, box.id)
+    w = _WRITERS.get(key)
+    if w is None:
+        if box.acc.source == "google":
+            from .write.gmail import GmailWriter
+            w = GmailWriter(box.user, box.acc.ref)
+        else:
+            from .write.imap import ImapWriter
+            w = ImapWriter(backend_for(box))
+        _WRITERS[key] = w
+    return w
+
+
 def store_for(box: Box) -> S.MailStore:
     key = (box.user, box.id)
     st = _STORES.get(key)
@@ -195,9 +225,11 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
     `SYNC_MIN_INTERVAL_S` unless forced. Returns the status dict the UI shows. Never raises for a provider problem:
     the error code is in the status and the store keeps what it has."""
     mode, why = mode_of(box)
-    if mode != "index":
+    if mode not in ("index", "full"):
         return {"state": "live", "reason": why, "last_sync": None, "error": None}
     async with lock_for(box):
+        if mode_of(box)[0] not in ("index", "full"):                 # the person switched to live while this waited for the lock
+            return {"state": "live", "reason": None, "last_sync": None, "error": None}
         st = await asyncio.to_thread(store_for, box)
         last = float(st.get_state("last_sync", "0") or 0)
         if not force and time.time() - last < SYNC_MIN_INTERVAL_S and st.get_state("state") == "idle":
@@ -207,6 +239,11 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
         try:
             await _sync_inbox(box, be, st)
             st.set_state(state="idle", error="", last_sync=str(int(time.time())))
+            try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
+                from . import rules_run
+                await rules_run.run_new(box, st)
+            except Exception as e:  # noqa: BLE001 - a rule problem never breaks a sync
+                log.info("mail client: rules skipped (%s)", type(e).__name__)
         except B.MailError as e:
             st.set_state(state="error", error=e.code, last_sync=str(int(time.time())))
             log.info("mail client: sync of a mailbox failed (%s)", e.code)
@@ -378,7 +415,7 @@ def _synced(st: Optional[S.MailStore]) -> bool:
 
 
 def _open_store(box: Box) -> Optional[S.MailStore]:
-    if mode_of(box)[0] != "index":
+    if mode_of(box)[0] not in ("index", "full"):
         return None
     try:
         return store_for(box)
@@ -478,12 +515,36 @@ _CACHE: Dict[Tuple[str, str, str], Tuple[float, B.Message]] = {}
 CACHE_TTL_S, CACHE_MAX = 300.0, 100
 
 
+async def _from_blob(box: Box, mid: str) -> Optional[B.Message]:
+    """`full` mode: the message is read from the person's own copy, offline, when the blob is there."""
+    if mode_of(box)[0] != "full":
+        return None
+    st = await asyncio.to_thread(_open_store, box)
+    raw = await asyncio.to_thread(st.get_blob, mid) if st is not None else None
+    if raw is None:
+        return None
+    return await asyncio.to_thread(_parse_blob, raw, mid, await asyncio.to_thread(st.get, mid))
+
+
+def _parse_blob(raw: bytes, mid: str, row: Optional[Dict[str, Any]]) -> B.Message:
+    from .adapters import mime as M
+    text, html, atts, inline, hdrs, _parts = M.body_parts(raw)
+    fname, faddr = M.from_parts(hdrs.get("from", ""))
+    row = row or {}
+    env = B.Envelope(id=mid, thread_id=str(row.get("thread_id") or ""), from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")),
+                     cc=M.addrs(hdrs.get("cc", "")), subject=hdrs.get("subject", ""), date=M.iso_date(hdrs.get("date", "")),
+                     seen="seen" in (row.get("flags") or []), flagged="flagged" in (row.get("flags") or []), attachments=atts,
+                     has_attachment=bool(atts), containers=list(row.get("containers") or []), size=len(raw),
+                     message_id=hdrs.get("message-id", ""), in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""))
+    return B.Message(env, text, html, atts, hdrs, inline)
+
+
 async def _message(box: Box, mid: str) -> B.Message:
     key = (box.user, box.id, mid)
     hit = _CACHE.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_TTL_S:
         return hit[1]
-    m = await backend_for(box).message(mid, fetch="text")
+    m = await _from_blob(box, mid) or await backend_for(box).message(mid, fetch="text")
     now = time.monotonic()
     for k in [k for k, v in _CACHE.items() if now - v[0] > CACHE_TTL_S]:
         _CACHE.pop(k, None)
@@ -572,12 +633,28 @@ async def source_view(box: Box, mid: str) -> Dict[str, Any]:
     return {"headers": {k: v for k, v in m.headers.items() if k in keep}, "text": m.text or H.html_to_text(m.html or "")}
 
 
+async def _blob_raw(box: Box, mid: str) -> Optional[bytes]:
+    if mode_of(box)[0] != "full":
+        return None
+    st = await asyncio.to_thread(_open_store, box)
+    return await asyncio.to_thread(st.get_blob, mid) if st is not None else None
+
+
 async def attachment_bytes(box: Box, mid: str, aid: str, cap: int) -> Tuple[B.Attachment, bytes]:
     m = await _message(box, mid)
     att = next((a for a in m.attachments if a.id == aid), None)
     if att is None:
         raise B.MailError("mail.not_found", "unknown attachment")
     buf, n = [], 0
+    blob = await _blob_raw(box, mid)
+    if blob is not None:                                              # `full`: from the person's own copy
+        from .adapters import mime as M
+        _t, _h, _a, _i, _hd, parts = M.body_parts(blob)
+        idx = int(aid[1:]) if aid[1:].isdigit() else -1
+        data = (parts[idx].get_payload(decode=True) or b"") if 0 <= idx < len(parts) else b""
+        if len(data) > cap:
+            raise B.MailError("mail.attachment_too_large", "this attachment is over the size limit")
+        return att, data
     async for chunk in backend_for(box).attachment(mid, aid):
         n += len(chunk)
         if n > cap:

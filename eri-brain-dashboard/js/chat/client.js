@@ -48,14 +48,15 @@ export async function assist(path, { method, body, signal, raw, space = true, sp
     throw new AssistError(0, 'network', e.message);
   }
   if (!res.ok) {
-    let code = '', msg = '';
+    let code = '', msg = '', data = null;
     try {
       const d = await res.json();
       code = d?.error?.code || ''; msg = d?.error?.message || d?.detail || '';
+      data = d && typeof d === 'object' ? d : null;      // extra keys of an answer the page needs (a plan to confirm, a job id)
     } catch { /* not JSON: an nginx page (502, 404) */ }
     // oauth2-proxy answers an expired session with a redirect to the login
     // page, which fetch follows: the result is HTML with status 200 or a 401/403.
-    throw new AssistError(res.status, code || (res.status === 502 || res.status === 504 ? 'unavailable' : ''), msg);
+    throw Object.assign(new AssistError(res.status, code || (res.status === 502 || res.status === 504 ? 'unavailable' : ''), msg), { data });
   }
   if (raw) return res;
   if (res.status === 204) return null;
