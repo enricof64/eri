@@ -47,13 +47,15 @@ from typing import Any, Dict, List, Tuple
 from .. import attachments, brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mail_text, mailboxes
 from ..lang import localize
 from ..config import settings
+from .. import instance as _inst
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
 from . import ServerTool, ToolContext, clip, register, report
 
 log = logging.getLogger("brain-assist.mail")
 
-READ_CHARS = 3000
+READ_CHARS = 8000             # default size of one mail_read page; the instance setting MAIL_READ_PAGE_CHARS overrides it
+READ_CHARS_MIN, READ_CHARS_MAX = 1000, 30000
 DRAFT_TTL_S = 600.0
 MAX_TO = 5
 
@@ -278,24 +280,51 @@ def _text_of(m: Any, raw: bool = False) -> str:
     return mail_text.body_text(m.body, raw=raw)
 
 
+def read_page_chars() -> int:
+    """Characters of body per mail_read page: the instance setting (environment, else the saved value), clamped to
+    1000-30000; anything unreadable gives the default."""
+    raw = _inst.getenv("MAIL_READ_PAGE_CHARS", "")
+    try:
+        n = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return READ_CHARS
+    return max(READ_CHARS_MIN, min(READ_CHARS_MAX, n))
+
+
 async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
     acc, mid, m, err = await _load(ctx, args)
     if err:
         return err
-    h = m.headers
-    head = [f"{k.capitalize()}: {h[k][:200]}" for k in ("from", "to", "cc", "date", "subject")
-            if h.get(k)]
-    body = _text_of(m, raw=args.get("raw") is True)
-    cut = len(body) > READ_CHARS
-    body = body[:READ_CHARS] + ("…\n[text truncated]" if cut else "")
-    att = ""
-    if m.attachments:
-        more = len(m.attachments) - ATTACH_LISTED
-        att = (f"\nAttachments ({len(m.attachments)}, not downloaded): {', '.join(m.attachments[:ATTACH_LISTED])}"
-               + (f" … and {more} more" if more > 0 else ""))
+    page = read_page_chars()
+    try:
+        off = max(0, int(args.get("offset") or 0))
+    except (TypeError, ValueError):
+        off = 0
+    full = _text_of(m, raw=args.get("raw") is True)
+    if off and off >= len(full):
+        return wrap_untrusted(f"mail {acc.name} #{mid}",
+                              f"[offset {off} is beyond the end of the message ({len(full)} characters)]")
+    body = full[off:off + page]
+    more = len(full) > off + page
+    out = ""
+    if off == 0:                 # headers and the attachment list only on the first page
+        h = m.headers
+        head = [f"{k.capitalize()}: {h[k][:200]}" for k in ("from", "to", "cc", "date", "subject")
+                if h.get(k)]
+        att = ""
+        if m.attachments:
+            extra = len(m.attachments) - ATTACH_LISTED
+            att = (f"\nAttachments ({len(m.attachments)}, not downloaded): {', '.join(m.attachments[:ATTACH_LISTED])}"
+                   + (f" … and {extra} more" if extra > 0 else ""))
+        out = "\n".join(head) + "\n\n" + body + att
+    else:
+        out = f"(characters {off}-{off + len(body)} of {len(full)})\n" + body
+    # the clip leaves room for headers and the attachment list, so a page is not cut a second time
+    out = clip(out, page + 4000)
+    if more:
+        out += f"\n[continues: call mail_read again with offset={off + page}]"
     # SPEC §39: the whole message (headers included) is the sender's text
-    return wrap_untrusted(f"mail {acc.name} #{mid}",
-                          clip("\n".join(head) + "\n\n" + body + att, READ_CHARS + 900))
+    return wrap_untrusted(f"mail {acc.name} #{mid}", out)
 
 
 # ── mail_show: the message for the PERSON's eyes, never the model's ─────────
@@ -803,14 +832,19 @@ TOOLS = [
                _mail_search, timeout_s=45, untrusted="mail list (from and subjects)", max_chars=SEARCH_CHARS, **_MINE,
                ability="read and search mail", idempotency="natural"),
     ServerTool("mail_read",
-               "Read a message (text truncated, attachments only listed, doesn't mark as read). "
+               "Read a message one page at a time (attachments only listed, doesn't mark as read). A long message ends "
+               "with [continues: call mail_read again with offset=N]: call it again with that offset until the "
+               "end, before answering from a partial text. "
                "id: shown by mail_search/mail_triage after #. Links are unwrapped to their real target and "
                "tracking removed; raw=true only for verbatim evidence.",
                {"type": "object", "properties": {
                    "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"},
-                   "raw": {"type": "boolean", "description": "verbatim text, links as sent"}},
+                   "raw": {"type": "boolean", "description": "verbatim text, links as sent"},
+                   "offset": {"type": "integer", "description": "start of the page, in characters of the body "
+                              "(0 = first page; use the offset the previous page gave)"}},
                 "required": ["account", "id"]},
-               _mail_read, timeout_s=30, **_MINE, idempotency="natural"),
+               _mail_read, timeout_s=30, **_MINE, idempotency="natural",
+               max_chars=READ_CHARS_MAX + 6000),   # the central cap (6000) would cut a page again; room for headers + wrapper
     ServerTool("mail_show",
                "SHOW a message to the user in the side panel, as plain text, WITHOUT reading it yourself: you get "
                "only sender, subject and date. Use it when the user wants to see, open or look at a mail "
