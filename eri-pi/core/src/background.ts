@@ -17,7 +17,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getShellConfig } from "@earendil-works/pi-coding-agent";
+import { getShellConfig, SHELL_COMMAND_ENV_VAR } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
 
 export const BG_TOOL = "bash_bg";
@@ -35,7 +35,7 @@ export const policyTool = (tool: string): string => (tool === BG_TOOL ? "bash" :
 export interface ShellSpec {
   shell: string;
   args: string[];
-  commandTransport?: "argv" | "stdin";
+  commandTransport?: "argv" | "stdin" | "env";
 }
 
 export type JobStatus = "running" | "exited" | "stopped";
@@ -95,9 +95,21 @@ export function killTree(pid: number): void {
   }
 }
 
-/** The command line a job runs: `shell args… command` (or the command on stdin when the shell asks for it). */
-export function jobCommand(spec: ShellSpec, command: string): { cmd: string; args: string[]; stdin: string | null } {
-  return spec.commandTransport === "stdin" ? { cmd: spec.shell, args: [...spec.args], stdin: command } : { cmd: spec.shell, args: [...spec.args, command], stdin: null };
+/**
+ * The command line a job runs: `shell args… command`, or the command on stdin when the shell asks for it, or in the
+ * environment variable `SHELL_COMMAND_ENV_VAR` (Git Bash on Windows: its argv parsing cuts long or multi-line
+ * commands; the `args` of the spec already hold the runner that reads the variable, so nothing is appended).
+ * `env` is what to add to the job's environment (null when nothing).
+ */
+export function jobCommand(spec: ShellSpec, command: string): { cmd: string; args: string[]; stdin: string | null; env: Record<string, string> | null } {
+  switch (spec.commandTransport) {
+    case "stdin":
+      return { cmd: spec.shell, args: [...spec.args], stdin: command, env: null };
+    case "env":
+      return { cmd: spec.shell, args: [...spec.args], stdin: null, env: { [SHELL_COMMAND_ENV_VAR]: command } };
+    default:
+      return { cmd: spec.shell, args: [...spec.args, command], stdin: null, env: null };
+  }
 }
 
 export class BackgroundJobs {
@@ -125,11 +137,11 @@ export class BackgroundJobs {
     if (this.running().length >= max) throw new Error(`already ${max} commands running in the background: stop one (bash_stop) first`);
     const now = this.o.now ?? Date.now;
     const spec = (this.o.shell ?? (() => getShellConfig()))();
-    const { cmd, args, stdin } = jobCommand(spec, command);
+    const { cmd, args, stdin, env } = jobCommand(spec, command);
     const job: Job = { id: `j${++this.n}`, command, pid: undefined, started: now(), status: "running", exitCode: null, signal: null, buf: "", dropped: 0, cursor: 0 };
     const p = spawn(cmd, args, {
       cwd: this.o.cwd,
-      env: this.o.env ?? process.env,
+      env: env ? { ...(this.o.env ?? process.env), ...env } : (this.o.env ?? process.env),
       shell: false,
       // its own process group on POSIX so the whole tree can be signalled; Windows kills the tree by pid
       detached: process.platform !== "win32",
