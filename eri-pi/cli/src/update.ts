@@ -112,6 +112,7 @@ export function parseLatest(body: unknown): Latest | null {
 
 const M = {
   it: {
+    insecureUrl: "Rifiuto di aggiornare da {url}: serve https (http solo su localhost).",
     noSource: "Non so da dove aggiornare: esegui `eri login` o imposta ERI_UPDATE_URL.",
     unreachable: "Aggiornamenti non raggiungibili ({url}): VPN accesa?",
     upToDate: "eri {v} è l'ultima versione.",
@@ -125,6 +126,7 @@ const M = {
     failed: "npm non è riuscito a installare eri {v} (codice {code}).",
   },
   en: {
+    insecureUrl: "Refusing to update from {url}: https is required (http only on localhost).",
     noSource: "No update source: run `eri login` or set ERI_UPDATE_URL.",
     unreachable: "Updates unreachable ({url}): is the VPN on?",
     upToDate: "eri {v} is the latest version.",
@@ -139,6 +141,18 @@ const M = {
   },
 } as const;
 
+/** An update source is https, or http only on this machine (loopback): over plain http anyone on the path can swap
+ * latest.json and the tarball together, and the sha256 next to it proves nothing about who made them. */
+export function isAllowedUpdateUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol === "https:") return true;
+    return u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]");
+  } catch {
+    return false;
+  }
+}
+
 export async function update(
   o: { lang: Lang; current: string; server?: string; env: NodeJS.ProcessEnv; check: boolean; fetch?: typeof fetch },
   out: (s: string) => void,
@@ -150,6 +164,10 @@ export async function update(
   const url = o.env.ERI_UPDATE_URL || (o.server ? `${o.server.replace(/\/+$/, "")}/app/eri/latest.json` : "");
   if (!url) {
     err(s.noSource);
+    return 1;
+  }
+  if (!isAllowedUpdateUrl(url)) {
+    err(fill(s.insecureUrl, { url }));
     return 1;
   }
   const f = o.fetch ?? fetch;

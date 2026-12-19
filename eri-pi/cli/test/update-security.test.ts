@@ -110,3 +110,16 @@ describe("eri update: downgrade and size", () => {
     assert.equal(installed.length, 0);
   });
 });
+
+describe("eri update: transport", () => {
+  it("refuses a plain-http update source unless it is loopback", async () => {
+    for (const bad of ["http://192.168.1.5/app/eri/latest.json", "http://srv.example/latest.json", "ftp://x/latest.json"]) {
+      const r = await go({ ...rel }, { ERI_UPDATE_URL: bad });
+      assert.equal(r.code, 1, bad);
+      assert.equal(r.installed.length, 0);
+      assert.ok(r.lines.some((l) => /https is required/.test(l)), r.lines.join("|"));
+    }
+    const ok = await go({ ...rel }, { ERI_UPDATE_URL: "http://127.0.0.1:8080/latest.json" });
+    assert.equal(ok.code, 0, ok.lines.join("|"));
+  });
+});
