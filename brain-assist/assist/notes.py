@@ -192,7 +192,7 @@ async def status(p: Principal = Depends(require_principal)):
     b = await notes_backend.resolve(p)
     return {"configured": b.kind is not None, "reason": b.reason, "user_id": p.user_id,
             "backend": b.kind, "migration_available": b.migration_available,
-            # SPEC §988, additive: which provider, what it can do (the apps hide what it cannot), what else exists,
+            # SPEC §989, additive: which provider, what it can do (the apps hide what it cannot), what else exists,
             # what the person asked for in Settings and where the migration would take them
             **notes_providers.describe(b.kind), "desired": b.desired, "migration_to": b.migration_to,
             "space": b.space, "read_only": b.read_only}

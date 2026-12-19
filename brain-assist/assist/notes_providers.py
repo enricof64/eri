@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The notes providers ERI knows, and what each one can do (SPEC §988).
+"""The notes providers ERI knows, and what each one can do (SPEC §989).
 
 ERI Note (the apps, the dashboard, the tools) speaks `/v1/notes/*` and nothing else; WHERE a person's
 notes are is a provider chosen in configuration. A provider is one of:
@@ -12,8 +12,8 @@ notes are is a provider chosen in configuration. A provider is one of:
 The routes in `notes.py` and `notes_internal.py` are the two implementations of the contract
 (`tests/test_notes_contract.py` runs every one of them); this module is the table the status route,
 the Settings page and the tools read, so nothing outside it has to know a provider's name. What a
-provider cannot do is a FLAG here, and the app hides the feature (`GET /v1/notes/status` carries the
-flags) instead of failing on it.
+provider cannot do is a FLAG here, carried by `GET /v1/notes/status` for the apps to read (none does yet), and a route
+answers in words instead of failing on it.
 
 **Why `webdav-markdown` is declared and not built (SPEC §784.2b, still true).** The contract says a note
 missing from the list was deleted, and a phone then deletes it. A folder that Obsidian, Syncthing or a

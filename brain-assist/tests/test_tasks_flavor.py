@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""SPEC §988: what only Nextcloud has (shared lists, who changed a to-do) is a CAPABILITY of the server,
+"""SPEC §989: what only Nextcloud has (shared lists, who changed a to-do) is a CAPABILITY of the server,
 decided per instance, never assumed. No `flavor` keeps the behaviour that always was (Nextcloud layout, sharing on);
 `generic` is any other CalDAV server: lists stay personal, no Nextcloud-only request is made, nothing fails.
 No network."""

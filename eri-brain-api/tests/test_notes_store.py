@@ -410,7 +410,7 @@ def test_switching_to_nextcloud_only_while_the_person_has_nothing(env):
 
 
 def test_a_work_spaces_scope_owns_notes_apart_from_every_person(env):
-    """SPEC §988: `w-xxxxxxxx` (the shape only the spaces module makes) is an owner like a person; nobody sees across."""
+    """SPEC §989: `w-xxxxxxxx` (the shape only the spaces module makes) is an owner like a person; nobody sees across."""
     space = "w-abcdefgh"
     mine = note(env, "alice", "Mine\nprivate")
     theirs = note(env, space, "Kickoff\nnotes", category="Acme")

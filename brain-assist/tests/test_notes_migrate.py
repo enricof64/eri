@@ -300,7 +300,7 @@ def test_an_internal_edit_made_during_the_run_wins_and_is_reported(client, w, mo
 
 
 def test_there_and_back_again_keeps_every_note_once(client, w):
-    """SPEC §988: the two directions are symmetric where it matters: out and back, the notes are all there, once."""
+    """SPEC §989: the two directions are symmetric where it matters: out and back, the notes are all there, once."""
     seed_bob(client)
     status(client, B)
     w.users.update(NC_BOB)

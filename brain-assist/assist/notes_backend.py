@@ -21,11 +21,11 @@ lookup that failed) would make every phone throw its notes away. So:
   that does not have the notes routes yet (404): there is no record to
   contradict, so a person with a Nextcloud connector stays on Nextcloud;
 - WHAT a person wants on their first open is the `notes` connector (`backend`: auto | internal | nextcloud,
-  SPEC §988). It only decides the first record; afterwards it can only point at the migration
+  SPEC §989). It only decides the first record; afterwards it can only point at the migration
   (`migration_to` in the status), never move anything: a setting that flipped the store would be the
   empty-list wipe all over again;
 - a shared account (a group, an agent) has no notes, as before;
-- a WORK SPACE (SPEC §988): the space's own scope owns the notes of its projects. A space with its own
+- a WORK SPACE (SPEC §989): the space's own scope owns the notes of its projects. A space with its own
   Nextcloud account keeps them there, in Nextcloud's Notes app, as before (reason `work_space`, managed in
   Nextcloud); a space without one gets ERI's own store under the space's scope, so the project's note
   folders work with no Nextcloud at all. Nobody else's notes are reachable from a space, and a member may

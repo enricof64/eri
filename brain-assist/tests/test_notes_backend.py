@@ -43,7 +43,7 @@ class World:
                                   ("sbmcp_team", "team", ["team"])):
             fake.add_token(tok, who, allowed, name=f"app-{who}")
         monkeypatch.setenv("NEXTCLOUD_FALLBACK_ROOTS", "team=Shared Team")
-        self.notes_cfg = {}                  # the `notes` connector (SPEC §988): {user: {"backend": ...}}
+        self.notes_cfg = {}                  # the `notes` connector (SPEC §989): {user: {"backend": ...}}
         fake.routes["GET mem0/v1/internal/connections/nextcloud"] = self._connections
         fake.routes["GET mem0/v1/internal/connections/notes"] = lambda r: httpx.Response(
             200, json={"service": "notes", "scope": "per_user", "users": self.notes_cfg})
@@ -287,7 +287,7 @@ def as_space(client):
 
 
 def test_a_work_spaces_notes_are_its_own_and_only_a_writer_changes_them(client, w, as_space):
-    """SPEC §988: the space's scope owns the notes of its projects (no Nextcloud needed); personal notes never leak in."""
+    """SPEC §989: the space's scope owns the notes of its projects (no Nextcloud needed); personal notes never leak in."""
     mine = client.post("/v1/notes", json={"content": "Personal\nmine"}, headers=B).json()
     as_space(_space(writable=("w-abcdefgh",)))
     made = client.post("/v1/notes", json={"content": "Kickoff\nnotes", "category": "Acme/Meetings"})

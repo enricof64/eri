@@ -295,7 +295,7 @@ def forget(kind: str = "", url: str = "", user: str = "") -> None:
 
 def nextcloud_features(home: str, flavor: str = "") -> Dict[str, bool]:
     """What this CalDAV/CardDAV server has that only Nextcloud (sabre/dav and its apps) has: shared lists
-    (`oc:share`) and who-changed-it (OCS Activity). SPEC §988.
+    (`oc:share`) and who-changed-it (OCS Activity). SPEC §989.
 
     `flavor` is what the person said in their connector: `nextcloud` = yes, `generic` = no. Empty or `auto`
     reads the address of the calendar home: Nextcloud's `/remote.php/dav/` (the layout ERI assumes for a plain

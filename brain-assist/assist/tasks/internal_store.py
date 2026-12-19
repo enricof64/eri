@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""ERI's own task store: the `internal` task provider (SPEC §988).
+"""ERI's own task store: the `internal` task provider (SPEC §989).
 
 For a person (or an install) with no CalDAV server and no Vikunja: tasks live in a SQLite file of
 brain-assist, next to the chat history. Same contract as every other store (`backend.TaskBackend`,

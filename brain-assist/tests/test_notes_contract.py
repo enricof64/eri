@@ -134,8 +134,8 @@ def test_status_and_token(h):
 
 
 def test_status_declares_what_the_provider_can_do(h):
-    """SPEC §988: the flags the apps read. A flag that is True is a promise the rest of this suite keeps
-    (trash, images, drawings, folders, work spaces); a provider that cannot keep one must say False here."""
+    """SPEC §989: the flags the apps read. A flag that is True is a promise the rest of this suite keeps
+    (trash, images, drawings, folders, work spaces); a provider that cannot keep one must say False here (the apps will read them)."""
     d = h.client.get("/v1/notes/status", headers=A).json()
     assert d["provider"]["slug"] == h.name
     caps = d["capabilities"]

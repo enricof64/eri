@@ -21,7 +21,7 @@ the parts the apps rely on:
 Isolation: every statement takes the owner. A note id of somebody else is a 404,
 exactly as a missing one. Notes are personal: only a registry user of kind
 `human` has them (`is_personal`), a shared group or an agent gets 403, with ONE
-exception (SPEC §988): the scope of a WORK SPACE (`w-xxxxxxxx`, a shape only the
+exception (SPEC §989): the scope of a WORK SPACE (`w-xxxxxxxx`, a shape only the
 spaces module produces) owns the notes of that space's projects. It is the same
 column and the same code, the owner is just the space's scope; who may read or
 write them is brain-assist's call (membership, role), not this store's.

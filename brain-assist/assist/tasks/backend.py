@@ -24,7 +24,7 @@ from .model import Task, TaskList
 @dataclass
 class Capabilities:
     """What a store can do beyond the common core. A flag that is False means the routes, the tools and
-    the apps leave the feature out and say why (`unsupported`, 501), never fail with a provider error.
+    the routes answer in words (`unsupported`, 501) and the status says so, never fail with a provider error.
 
     `sharing`: shared lists between two people of one server (CalDAV: Nextcloud's `oc:share`).
     `attribution`: who changed a to-do in a shared list from another app (CalDAV: Nextcloud's OCS Activity)."""

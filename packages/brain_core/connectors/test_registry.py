@@ -54,7 +54,7 @@ TOOL_KEYS = {"mealie", "pingvin",
              "email",
              # SPEC §36: where the caller's tasks live (CalDAV / Vikunja)
              "tasks",
-             # SPEC §988: where the caller's notes live (ERI's own store / Nextcloud Notes)
+             # SPEC §989: where the caller's notes live (ERI's own store / Nextcloud Notes)
              "notes",
              # SPEC §96: the caller's FreshRSS feeds for ERI News
              "freshrss",

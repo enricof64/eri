@@ -5,7 +5,7 @@ Verified against Nextcloud (sabre/dav); standard CalDAV elsewhere (Radicale,
 Baïkal, iCloud). What only Nextcloud has (shared lists = `oc:share`, who changed
 a to-do = OCS Activity) are CAPABILITY FLAGS of the instance (`capabilities.sharing`,
 `.attribution`), decided per server in `discover()`: a server without them gets
-`false` and every route and tool says so instead of failing (SPEC §988).
+`false` and every route and tool says so instead of failing (SPEC §989).
 
 - A list is a calendar collection that accepts VTODO. Its id is the base64url
   of the collection href exactly as the server wrote it (see

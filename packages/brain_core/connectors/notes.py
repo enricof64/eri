@@ -2,7 +2,7 @@
 """Notes (ERI Note) — where a person's notes live. Not a document source: nothing is ingested from here.
 
 ERI Note is the same app whatever is behind it; this connector only says which provider holds a person's
-notes (SPEC §988):
+notes (SPEC §989):
 
 - empty / `auto` (default): Nextcloud Notes for a person who linked Nextcloud, ERI's own store otherwise;
 - `internal`: ERI's own store, no other service needed;

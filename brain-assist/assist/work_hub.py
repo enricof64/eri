@@ -630,7 +630,7 @@ async def _note_categories(conf) -> List[str]:
 
 
 async def _space_note_categories(p: Principal, conf) -> List[str]:
-    """The categories of the space's notes, one entry per note, from whichever provider holds them (SPEC §988):
+    """The categories of the space's notes, one entry per note, from whichever provider holds them (SPEC §989):
     the space's own Nextcloud Notes when it has an account, else ERI's own store under the space's scope.
     Raises ApiError when the provider cannot be read."""
     if conf is not None:
@@ -674,7 +674,7 @@ async def check_folder_link(space_id: str, project_id: str, kind: str, ref: str,
     r = _folder_ref(k, ref)
     out: Dict[str, Any] = {"kind": k, "ref": r}
     conf = await _space_nextcloud(p)
-    if conf is None and k == "nextcloud_folder":           # note folders also live in ERI's own store (SPEC §988)
+    if conf is None and k == "nextcloud_folder":           # note folders also live in ERI's own store (SPEC §989)
         return {**out, "ok": False, "reason": "not_configured"}
     if k == "nextcloud_folder":
         from . import project_folders

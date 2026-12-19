@@ -430,7 +430,7 @@ def test_folder_check_never_uses_the_persons_nextcloud(client, fake, world, fold
 
 
 def test_note_folder_check_without_a_nextcloud_uses_the_space_s_own_store(client, fake, world, folders):
-    """SPEC §988: the note folders of a project work with ERI's own store too; never the person's Nextcloud."""
+    """SPEC §989: the note folders of a project work with ERI's own store too; never the person's Nextcloud."""
     del folders["linked"][SC]
     seen = _internal_notes(fake, [{"name": "Lavoro/Acme Care", "count": 2}, {"name": "Lavoro/Acme Care/Riunioni", "count": 1}])
     d = _check(client, "note_folder", "Lavoro/Acme Care").json()
@@ -519,7 +519,7 @@ def test_folder_browse_without_space_nextcloud(client, fake, world, folders):
     r = _browse(client, "nextcloud_folder", "Lavoro").json()
     assert r["ok"] is False and r["reason"] == "not_configured" and r["folders"] == []
     assert folders["browse_calls"] == []
-    # the note folders come from ERI's own store (SPEC §988)
+    # the note folders come from ERI's own store (SPEC §989)
     _internal_notes(fake, [{"name": "Lavoro/Acme Care", "count": 2}, {"name": "Lavoro/Altro", "count": 1},
                            {"name": "Personale", "count": 1}])
     r = _browse(client, "note_folder", "Lavoro").json()

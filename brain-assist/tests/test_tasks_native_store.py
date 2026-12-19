@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The `internal` task provider (SPEC §988) beyond the shared contract: it keeps its data, keeps people apart, never makes a twin
+"""The `internal` task provider (SPEC §989) beyond the shared contract: it keeps its data, keeps people apart, never makes a twin
 of a retried create, and refuses sharing in plain words. No network."""
 import asyncio
 

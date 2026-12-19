@@ -59,7 +59,7 @@ _ADDITIVE = ("provider", "capabilities", "providers", "desired", "migration_to",
 
 
 def _legacy(d):
-    """The status as it was before SPEC §988; the additive fields have their own test."""
+    """The status as it was before SPEC §989; the additive fields have their own test."""
     return {k: v for k, v in d.items() if k not in _ADDITIVE}
 
 

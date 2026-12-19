@@ -81,7 +81,7 @@ def dav_root(url: str, user: str = "", flavor: str = "") -> str:
     # is not extended. Pure function: it reads only the cache, never the network.
     if user and dav.cached("caldav", url, user):
         return u
-    if (flavor or "").strip().lower() == "generic":      # SPEC §988: not Nextcloud, so never its path
+    if (flavor or "").strip().lower() == "generic":      # SPEC §989: not Nextcloud, so never its path
         return u
     # The trailing slash is put back BEFORE the comparison. Looking for `/dav/`
     # in an already cleaned URL is an edge case that fails silently: the most
