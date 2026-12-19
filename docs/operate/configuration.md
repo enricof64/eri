@@ -52,6 +52,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `POSTGRES_DB` | no | `mem0` | Database name |
 | `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
+| `BRAIN_REST_TOKEN_RO` | no | (empty = off) | Optional second, **read-only** service token (an `sbmcp_` value, e.g. `sbmcp_$(openssl rand -hex 24)`, different from `BRAIN_REST_TOKEN`). eri-brain-api registers it as `internal-services-ro`; eri-brain-api and eri-rag-api refuse every write made with it (403 `token.read_only`); brain-assist uses it for reads and searches. See [service-token narrowing](../dev/service-token-narrowing.md) |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on eri-brain-api /v1/internal/* besides BRAIN_REST_TOKEN |
 | `REST_AUTH_MODE` | no | `enforce` (SPEC §788; an explicit value wins; `./install.sh` starts in `log` and switches after probing) | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
 | `ERI_API_DOCS` | no | (empty = off) | `1` serves `/docs`, `/redoc` and `/openapi.json` on eri-brain-api, eri-rag-api, brain-assist and code-runner. Off by default: they list every route and need no login ([hardening](hardening.md)) |
