@@ -39,6 +39,13 @@ data class ProfileInvite(
     /** Per i log e la UI: mai il token intero, mai il codice. */
     override fun toString(): String =
         "ProfileInvite(server=$server, token=${token.take(10)}…, pair=${pairingCode?.take(9)}…, name=$name)"
+
+    /**
+     * The server host (with port when present) as the person must see it before confirming
+     * an invite that came from a link: never the path, never credentials in the URL.
+     */
+    fun serverHost(): String =
+        server.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@')
 }
 
 sealed interface InviteParse {

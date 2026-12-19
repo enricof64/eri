@@ -133,12 +133,14 @@ class MainActivity : ComponentActivity() {
                     var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
                     var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
                     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+                    // A `brain://add-profile` link can be fired by any page or app: it asks for a yes first.
+                    var inviteFromLink by remember { mutableStateOf(false) }
                     val nav by pendingNav.collectAsStateWithLifecycle()
 
                     fun toast(text: String) = Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
-                    fun acceptInvite(parse: InviteParse) {
+                    fun acceptInvite(parse: InviteParse, fromLink: Boolean = false) {
                         when (parse) {
-                            is InviteParse.Ok -> { invite = parse.invite; adding = true; sheet = false }
+                            is InviteParse.Ok -> { inviteFromLink = fromLink; invite = parse.invite; adding = true; sheet = false }
                             is InviteParse.Invalid -> toast(parse.reason)
                         }
                     }
@@ -183,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                 if (id != null) startActivity(io.github.enricof64.eri.approvals.ApprovalsCore.detailIntent(this@MainActivity, id, profiles.active?.id))
                                 else io.github.enricof64.eri.brainshell.nav.SectionNav.open(io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE))
                             }
-                            is BrainRoute.AddProfile -> acceptInvite(r.parse)
+                            is BrainRoute.AddProfile -> acceptInvite(r.parse, fromLink = true)
                             // SPEC §77: a work ticket (notification, ERI Task) opens in Progetti, in its space
                             is BrainRoute.WorkTicket -> {
                                 sheet = false
@@ -293,6 +295,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = if (profiles.profiles.isNotEmpty()) ({ adding = false; invite = null }) else null,
                                 onScanQr = scanQr,
                                 invite = invite,
+                                confirmInvite = inviteFromLink,
                                 firstProfileTitle = getString(R.string.first_profile_title),
                                 firstProfileSubtitle = getString(R.string.first_profile_subtitle),
                                 defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,

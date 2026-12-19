@@ -23,7 +23,8 @@ class SyncLoopTest {
         var gate: CompletableDeferred<Unit>? = null
         val reports = mutableListOf<Rep>()
         var counts = SyncCounts(pending = 3, lastSyncAt = 42, error = "x.err", conflicts = 1)
-        override suspend fun runSync(): Rep { runs++; gate?.await(); return Rep(nextOffline) }
+        var failWith: Exception? = null
+        override suspend fun runSync(): Rep { runs++; gate?.await(); failWith?.let { throw it }; return Rep(nextOffline) }
         override suspend fun counts() = counts
         override fun onReport(report: Rep) { reports += report }
     }
@@ -38,6 +39,18 @@ class SyncLoopTest {
         assertEquals(Rep(false), loop.syncNow(force = true))
         assertEquals(1, loop.runs)
         assertEquals(listOf(Rep(false)), loop.reports)
+    }
+
+    @Test fun anEngineFailureDoesNotLeaveTheLoopRunningOrCrash() = runTest {
+        val loop = Loop(null, backgroundScope)
+        loop.failWith = IllegalStateException("disk full")
+        assertNull(loop.syncNow())
+        assertFalse(loop.status.value.running)
+        assertEquals("IllegalStateException", loop.status.value.error)
+        // the next sync starts clean
+        loop.failWith = null
+        assertEquals(Rep(false), loop.syncNow())
+        assertFalse(loop.status.value.running)
     }
 
     @Test fun feedsReachabilityAndStatus() = runTest {
