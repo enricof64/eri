@@ -338,7 +338,7 @@ async def _stage(ctx: ToolContext, args: Dict[str, Any]) -> str:
     problems: List[str] = []
     try:
         if nc_paths:
-            conf = await docstores.nextcloud_conf(ctx.principal.user_id)
+            conf = await docstores.files_conf(ctx.principal.user_id)
             if conf is None:
                 problems.append(ftools.NC_NOT_LINKED)
             else:
@@ -462,7 +462,7 @@ async def _create(ctx: ToolContext, args: Dict[str, Any]) -> str:
     items = share_card.selected(d)             # what the person left ticked on the card (all of it by default)
     if not items:
         return "Nothing shared: the person unticked every file. Stage the files again."
-    conf = await docstores.nextcloud_conf(uid) if any(i["src"] == "nextcloud" for i in items) else None
+    conf = await docstores.files_conf(uid) if any(i["src"] == "nextcloud" for i in items) else None
     got: List[Tuple[str, bytes]] = []
     blocked: List[str] = []
     for it in items:

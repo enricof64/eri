@@ -127,3 +127,13 @@ def test_gather_reads_the_notes_backend(fake, monkeypatch):
     for fn, want in ((internal, True), (nextcloud, False), (none, False)):
         monkeypatch.setattr(notes_backend, "choice", fn)
         assert asyncio.run(features.gather(p)).flags["notes_internal"] is want
+
+
+def test_a_generic_webdav_server_unlocks_files_without_nextcloud():
+    r = by_id(Facts(connected=frozenset({"webdav"})))
+    assert r["files"]["state"] == READY and r["notes"]["state"] != READY
+
+
+def test_a_plain_server_folder_only_feeds_the_index():
+    r = by_id(Facts(connected=frozenset({"local_folder"})))
+    assert r["files"]["state"] == PARTIAL

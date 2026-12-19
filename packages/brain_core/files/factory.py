@@ -2,7 +2,6 @@
 """Build a FileStore from a connection (the connector registry row of a person) or from the environment."""
 from __future__ import annotations
 
-import os
 from typing import Any, Callable, Dict, Optional
 
 from .base import FileStore

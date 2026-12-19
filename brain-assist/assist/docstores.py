@@ -19,11 +19,8 @@ import logging
 import os
 import re
 import time
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, unquote, urlsplit
-from xml.etree import ElementTree as ET
 
 import httpx
 
@@ -365,10 +362,12 @@ def local_files_conf(user_id: str) -> Optional[FilesConf]:
     return None
 
 
-async def files_conf(user_id: str) -> Optional[FilesConf]:
+async def files_conf(user_id: str, *, remote_only: bool = False) -> Optional[FilesConf]:
     """The person's file provider, whichever it is (what «save to my cloud», project folders, agent backups and the
-    `file:` references use). Nextcloud-specific code keeps calling `nextcloud_conf`."""
+    `file:` references use). Nextcloud-specific code keeps calling `nextcloud_conf`. `remote_only`: skip a local folder."""
     for prov in files_provider_order():
+        if remote_only and prov == "local":
+            continue
         c = (await nextcloud_conf(user_id) if prov == "nextcloud"
              else await webdav_conf(user_id) if prov == "webdav" else local_files_conf(user_id))
         if c is not None:

@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 
-from brain_core.files import (AccessDenied, Exists, NextcloudStore, NoSpace, StoreError, Unavailable, WebDavStore)
+from brain_core.files import (AccessDenied, NextcloudStore, NoSpace, Unavailable, WebDavStore)
 from brain_core.files.testing import FakeDav
 
 

@@ -19,6 +19,7 @@ from ingest_core.sources.digest import ingest_daily_digest
 from ingest_core.sources.feeds import ingest_dawarich, ingest_hinotes, ingest_wearables
 from ingest_core.sources.gdrive import ingest_gdrive
 from ingest_core.sources.local_folder import ingest_local_folder
+from ingest_core.sources.webdav import ingest_webdav
 from ingest_core.sources.immich import ingest_immich, link_photos_to_monica
 from ingest_core.sources.monica import ingest_monica
 from ingest_core.sources.nextcloud import ingest_nextcloud

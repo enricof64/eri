@@ -22,7 +22,7 @@ a side service).
 | Weather, reading a web page | core | Open-Meteo (no key) |
 | Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja (`backend = vikunja`, per person) |
 | Calendar, «Today» | CalDAV | `calendar` profile (bundled, Radicale), or any CalDAV server; Nextcloud credentials are reused |
-| Files: «save this to my cloud», project folders, indexing of your files | a file provider: a WebDAV server (Nextcloud is the one used today; ownCloud/OpenCloud, SFTPGo, a NAS: untested) or a plain folder | `nextcloud` and `local_folder` (index only) are available; a generic `webdav` provider and write access on every provider are being added ([SPEC §784](../brain-assist/spec/0784-standard-providers-without-nextcloud.md), block B); ERI's own file system (ERI Files) comes later; attachments in chat work without any of it |
+| Files: «save this to my cloud», project folders, indexing of your files | a file provider: a WebDAV server or a plain folder (Nextcloud is one WebDAV provider with extras) | `webdav` (generic), `nextcloud` and `local_folder` are available; real-server testing so far is Nextcloud only ([SPEC §784](../brain-assist/spec/0784-standard-providers-without-nextcloud.md), block B); ERI's own file system (ERI Files) comes later; attachments in chat work without any of it |
 | Notes (ERI Note) | nothing: ERI's own notes store (`notes_backend`: `internal`); or Nextcloud Notes if you link it | works without Nextcloud (SPEC §246) |
 | Scanned documents | Paperless-ngx | — |
 | Photos | Immich | — |
@@ -50,8 +50,8 @@ IMAP/SMTP, OIDC) and Nextcloud is one provider among the others. Providers are p
 tasks go through a `TaskBackend` ([ADR 0001](../adr/0001-eri-task-backbone.md)),
 sources and accounts are connectors (one file each, see [Connectors](connectors-and-models.md#connectors)),
 sign-in is any OIDC provider ([ADR 0007](../adr/0007-pluggable-sign-in-for-apps-and-cli.md)).
-The one capability that still needs work to be provider-neutral is **files** (see the table above): a plain
-folder is already indexable, a generic WebDAV provider is in progress. Two things are still Nextcloud-only: shared task lists and the note folders of work projects. To add a provider, start from
+**Files** go through one interface with three providers (generic WebDAV, Nextcloud, a server folder); only Nextcloud has been
+used against a real server so far. Two things are still Nextcloud-only: shared task lists and the note folders of work projects. To add a provider, start from
 [CONTRIBUTING.md](../../CONTRIBUTING.md) and [`docs/dev/`](../dev/README.md).
 
 ### Stable and experimental

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import itertools
-import time
 from typing import Dict, List, Optional
 from urllib.parse import quote, unquote, urlsplit
 from xml.sax.saxutils import escape

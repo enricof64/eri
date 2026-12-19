@@ -21,7 +21,6 @@ import mimetypes
 import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
@@ -221,12 +220,11 @@ async def _remote_preview(d, it: Dict[str, Any], px: int) -> Optional[Tuple[byte
     Paperless' thumbnail. None when it has none."""
     try:
         if it["src"] == "nextcloud":
-            conf = await docstores.nextcloud_conf(d.user_id)
-            if conf is None:
+            conf = await docstores.files_conf(d.user_id)
+            if conf is None or not conf.caps.preview:      # only Nextcloud renders previews; the others fall back to an icon
                 return None
-            url = (f"{conf.url}/index.php/core/preview.png?file={quote(conf.display(it['ref']))}"
-                   f"&x={px}&y={px}&a=true&mimeFallback=false")
-            r = await docstores._dav(conf, "GET", url, timeout=30.0)
+            body, _mime = await conf.store.preview(it["ref"], px, px)
+            return _reencode(body, px) if body and len(body) <= share_links.max_file_bytes() else None
         elif it["src"] == "paperless":
             conf = await docstores.paperless_conf()
             if conf is None or not str(it["ref"]).isdigit():
@@ -252,7 +250,7 @@ async def _original(d, it: Dict[str, Any]) -> Optional[bytes]:
             from . import mail_attachments
             return await mail_attachments.artifact_bytes(d.user_id, it["ref"])
         if it["src"] == "nextcloud":
-            conf = await docstores.nextcloud_conf(d.user_id)
+            conf = await docstores.files_conf(d.user_id)
             if conf is None:
                 return None
             return (await project_folders.download(conf, it["ref"], cap))[1]

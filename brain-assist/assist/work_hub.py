@@ -598,11 +598,13 @@ def _folder_ref(kind: str, ref: str) -> str:
     return ("/" if kind == "nextcloud_folder" else "") + "/".join(segs)
 
 
-async def _space_nextcloud(p: Principal):
-    """The SPACE's Nextcloud connector (its scope's), never the person's own,
-    and never a fallback folder inside someone else's account."""
+async def _space_nextcloud(p: Principal, kind: str = "note_folder"):
+    """The SPACE's connector (its scope's), never the person's own, and never a fallback folder inside someone
+    else's account. A folder link (`nextcloud_folder`) works on any file provider of the space (SPEC §784); a note folder
+    needs Nextcloud's Notes API, so it keeps asking for the Nextcloud account."""
     from . import docstores
-    conf = await docstores.nextcloud_conf(p.space.scope_id)
+    conf = (await docstores.files_conf(p.space.scope_id, remote_only=True) if kind == "nextcloud_folder"
+            else await docstores.nextcloud_conf(p.space.scope_id))
     return conf if conf is not None and not conf.root else None
 
 
@@ -656,7 +658,7 @@ async def check_folder_link(space_id: str, project_id: str, kind: str, ref: str,
         raise ApiError(422, "project.bad_link", "kind: nextcloud_folder or note_folder")
     r = _folder_ref(k, ref)
     out: Dict[str, Any] = {"kind": k, "ref": r}
-    conf = await _space_nextcloud(p)
+    conf = await _space_nextcloud(p, k)
     if conf is None:
         return {**out, "ok": False, "reason": "not_configured"}
     if k == "nextcloud_folder":
@@ -727,7 +729,7 @@ async def browse_folder_links(space_id: str, project_id: str, kind: str, path: s
         parts = norm_path.rsplit("/", 1)
         parent = parts[0] if len(parts) > 1 else ""
 
-    conf = await _space_nextcloud(p)
+    conf = await _space_nextcloud(p, k)
     if conf is None:
         return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
                 "reason": "not_configured", "folders": []}

@@ -12,7 +12,7 @@ from unittest import mock
 from test_support import _async_stub, _IngestCase, _run
 
 # The literal list run_all used before the sources came from the connectors: same ids, same order.
-EXPECTED = ["paperless", "affine", "nextcloud", "hinotes", "siyuan", "notes", "monica",
+EXPECTED = ["paperless", "affine", "nextcloud", "webdav", "hinotes", "siyuan", "notes", "monica",
             "dawarich", "immich", "monica-photo-link", "wearables", "calendar",
             "local_folder", "gdrive", "digest"]
 

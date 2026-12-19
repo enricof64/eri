@@ -88,6 +88,10 @@ class WebDavStore(FileStore):
         """Path as the person sees it in the service's own UI (with the mandatory root)."""
         return "/" + "/".join(s for s in (self.root + "/" + path).split("/") if s)
 
+    def rel_of(self, href: str) -> str:
+        """The path (relative to the store root) of a server href; "" when the href is not below the root."""
+        return self._rel(href)
+
     def _rel(self, href: str) -> str:
         base = unquote(urlsplit(self.dav("")).path).rstrip("/")
         p = unquote(urlsplit(href).path).rstrip("/")

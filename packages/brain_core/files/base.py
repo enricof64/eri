@@ -13,7 +13,7 @@ tools), carry no secret and no URL with credentials.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, AsyncIterator, List, Optional, Sequence, Tuple
 
 
@@ -138,8 +138,13 @@ class FileStore:
     """The interface. Every method is async; every failure is a `StoreError` subclass."""
 
     provider = "files"           # short id: "webdav" | "nextcloud" | "local"
-    label = "il servizio file"   # how messages name the service
+    label = "il servizio file"   # how the (Italian) store errors name the service
+    service_name = ""            # how English tool text names it («Uploaded to <service_name>»); "" = `label`
     capabilities = Capabilities()
+
+    @property
+    def where(self) -> str:
+        return self.service_name or self.label
 
     # ── reading
     async def stat(self, path: str) -> Optional[Entry]:

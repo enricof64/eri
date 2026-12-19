@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import logging
 import unicodedata
-from typing import Any, Dict, List, Optional, Tuple
-from xml.etree import ElementTree as ET
+from typing import Any, Dict, Optional, Tuple
 
 from .. import attachments, docstores, idempotency
+from brain_core import files as _files
+
 from ..docstores import StoreError
 from ..untrusted import wrap_untrusted
 from ..tool_core import ServerTool, ToolContext, clip, register, report
@@ -35,9 +36,7 @@ LIST_MAX = 100
 READ_CHARS = 4000
 NOBRAIN_LEVELS = 10
 NOBRAIN_TAG = "nobrain"
-_NC = "http://nextcloud.org/ns"
-_TAGS_PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns">'
-                  b'<d:prop><nc:system-tags/></d:prop></d:propfind>')
+NOBRAIN_MARKER = ".nobrain"
 
 
 # ── shared helpers ──────────────────────────────────────────────────────────
@@ -64,8 +63,10 @@ def _check(ctx: ToolContext, write: bool) -> Optional[str]:
     return None
 
 
-async def _conf(ctx: ToolContext) -> Tuple[Optional[docstores.NextcloudConf], str]:
-    conf = await docstores.nextcloud_conf(ctx.principal.user_id)
+async def _conf(ctx: ToolContext, write: bool = False) -> Tuple[Optional[docstores.FilesConf], str]:
+    conf = await docstores.files_conf(ctx.principal.user_id)
+    if conf is not None and write and not conf.caps.write:
+        return None, (f"Not available: {conf.store.where} is read-only, files cannot be changed there.")
     if conf is None:
         report(source="nextcloud", err="nextcloud.not_configured")
         return None, ftools.NC_NOT_LINKED
@@ -78,27 +79,25 @@ def _label(s: str, n: int = 120) -> str:
     return name_label(s, n)
 
 
-async def tagged_nobrain(conf: docstores.NextcloudConf, path: str) -> bool:
-    """True when `path` or one of its folders carries the `nobrain` system tag."""
+async def tagged_nobrain(conf: docstores.FilesConf, path: str) -> bool:
+    """True when `path` or one of its folders keeps itself out of ERI: the `nobrain` system tag where the provider has
+    tags (Nextcloud), a `.nobrain` marker file in the folder or above it everywhere else."""
     cur = norm_path(path)
     for _ in range(NOBRAIN_LEVELS):
         if cur == "/":
             return False
-        r = await docstores._dav(conf, "PROPFIND", conf.dav(cur), headers={"Depth": "0"}, content=_TAGS_PROPFIND)
-        if r.status_code == 207:
-            try:
-                root = ET.fromstring(r.content)
-            except ET.ParseError:
-                raise StoreError("Nextcloud: unreadable WebDAV answer.")
-            if any((t.text or "").strip().lower() == NOBRAIN_TAG for t in root.iter(f"{{{_NC}}}system-tag")):
+        if conf.caps.tags:
+            if any(t.strip().lower() == NOBRAIN_TAG for t in await conf.store.tags(cur)):
                 return True
-        elif r.status_code != 404:
-            raise StoreError(f"Nextcloud: tag check failed (HTTP {r.status_code}).")
+        else:
+            folder = cur if cur == "/" else _parent(cur)
+            if await conf.store.exists(folder.rstrip("/") + "/" + NOBRAIN_MARKER):
+                return True
         cur = _parent(cur)
     return False
 
 
-async def _entry(conf: docstores.NextcloudConf, path: str):
+async def _entry(conf: docstores.FilesConf, path: str):
     from .. import project_folders
     return await project_folders.stat(conf, path)
 
@@ -134,7 +133,7 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
                 return f"Folder {conf.display(path)} does not exist.{near}"
     except StoreError as e:
         report(source="nextcloud", err="nextcloud.error")
-        return f"Nextcloud: {e}"
+        return f"{conf.store.where}: {e}"
     report(source="nextcloud", results=len(kids))
     rows = []
     for e in kids[:limit]:
@@ -147,7 +146,7 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
     return clip(head + ("\n" + wrap_untrusted("nextcloud listing", "\n".join(rows)) if rows else "") + more, 4000)
 
 
-async def _existing_file(conf: docstores.NextcloudConf, path: str) -> str:
+async def _existing_file(conf: docstores.FilesConf, path: str) -> str:
     """`path` as it exists on the server when the model's spelling differs only in case, accents (NFD vs NFC),
     or the apostrophe style; else `path` unchanged (the read then says «not found»)."""
     from .. import project_folders
@@ -183,12 +182,12 @@ async def _read(ctx: ToolContext, args: Dict[str, Any]) -> str:
             offset = 0
         path = await _existing_file(conf, path)
         if await tagged_nobrain(conf, path):
-            return ("Not read: this file or its folder carries the «nobrain» tag in Nextcloud, which keeps it "
-                    "out of ERI. Tell the user; do not try to get around it.")
+            return ("Not read: this file or its folder is marked «nobrain» (a tag in Nextcloud, a .nobrain file "
+                    "elsewhere), which keeps it out of ERI. Tell the user; do not try to get around it.")
         ft = await project_folders.file_text(conf, ctx.principal.user_id, path, offset + READ_CHARS + 1)
     except StoreError as e:
         report(source="nextcloud", err="nextcloud.error")
-        return f"Nextcloud: {e}"
+        return f"{conf.store.where}: {e}"
     e, text = ft.entry, ft.text
     meta = (f"«{_label(e.name)}» in {conf.display(_parent(path))} — {ft.mime or e.mime or 'unknown type'}, "
             f"{_size(ft.size or e.size)}, modified {e.modified or '?'}")
@@ -213,7 +212,7 @@ async def _write_tool(ctx: ToolContext, args: Dict[str, Any], tool: str, plan, d
         d, why = ftools._take_draft(ctx, tool, cid)
         if d is None:
             return why
-    conf, why = await _conf(ctx)
+    conf, why = await _conf(ctx, write=True)
     if conf is None:
         return why
     try:
@@ -224,7 +223,7 @@ async def _write_tool(ctx: ToolContext, args: Dict[str, Any], tool: str, plan, d
         res = await plan(conf, args)
     except StoreError as e:
         report(source="nextcloud", err="nextcloud.error")
-        return f"Nextcloud: {e}"
+        return f"{conf.store.where}: {e}"
     if isinstance(res, str):
         return res
     params, summary = res
@@ -244,7 +243,7 @@ async def _plan_mkdir(conf, args):
         return "Give the folder's path."
     if await _folder_exists(conf, path):
         return f"{conf.display(path)} already exists: nothing to do."
-    return {"path": path}, f"Create the Nextcloud folder {conf.display(path)}?"
+    return {"path": path}, f"Create the {conf.store.where} folder {conf.display(path)}?"
 
 
 async def _do_mkdir(conf, params):
@@ -290,8 +289,8 @@ async def _plan_write(conf, args):
     if old is not None and not overwrite:
         return (f"{conf.display(path)} already exists ({_size(old.size)}). Not overwritten: pick another name, or "
                 "ask the user whether to replace it and call again with overwrite=true.")
-    verb = f"REPLACE the existing file {conf.display(path)} (Nextcloud keeps the old version)" if old else \
-        f"Create {conf.display(path)}"
+    kept = f" ({conf.store.where} keeps the old version)" if conf.caps.versions else " (the old content is lost)"
+    verb = f"REPLACE the existing file {conf.display(path)}{kept}" if old else f"Create {conf.display(path)}"
     return ({"path": path, "content": text, "replace": old is not None},
             f"{verb} with {len(text)} characters of text?")
 
@@ -338,12 +337,11 @@ async def _plan_move(conf, args):
 
 async def _do_move(conf, params):
     src, dst = params["path"], params["to"]
-    r = await docstores._dav(conf, "MOVE", conf.dav(src), headers={"Destination": conf.dav(dst), "Overwrite": "F"})
-    if r.status_code in (201, 204):
-        return f"Moved to {conf.display(dst)}."
-    if r.status_code == 412:
+    try:
+        await conf.store.move(src, dst)
+    except _files.Exists:
         return f"Not moved: {conf.display(dst)} appeared in the meantime (nothing replaced)."
-    raise StoreError(f"move failed (HTTP {r.status_code}).")
+    return f"Moved to {conf.display(dst)}."
 
 
 async def _move(ctx, args):
@@ -365,17 +363,19 @@ async def _plan_delete(conf, args):
         kids = await project_folders.children(conf, path) or []
         n = f" with {len(kids)} items inside" if kids else " (empty)"
     what = "folder" if e.is_dir else "file"
-    return {"path": path}, (f"Delete the {what} {conf.display(path)}{n}? It goes to the Nextcloud trash bin, from "
-                            "which the user can restore it.")
+    tail = (f" It goes to the {conf.store.where} trash bin, from which the user can restore it." if conf.caps.trash
+            else f" {conf.store.where} has no trash bin: it cannot be restored.")
+    return {"path": path}, f"Delete the {what} {conf.display(path)}{n}?{tail}"
 
 
 async def _do_delete(conf, params):
-    r = await docstores._dav(conf, "DELETE", conf.dav(params["path"]))
-    if r.status_code in (200, 204):
-        return f"Deleted {conf.display(params['path'])} (it is in the Nextcloud trash bin)."
-    if r.status_code == 404:
+    try:
+        await conf.store.delete(params["path"])
+    except _files.NotFound:
         return "Already gone."
-    raise StoreError(f"delete failed (HTTP {r.status_code}).")
+    where = (f" (it is in the {conf.store.where} trash bin)" if conf.caps.trash
+             else f" ({conf.store.where} has no trash bin: this cannot be undone)")
+    return f"Deleted {conf.display(params['path'])}{where}."
 
 
 async def _delete(ctx, args):

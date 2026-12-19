@@ -67,7 +67,7 @@ person under *Settings → Connected modules*) or an optional **module**.
 | MCP server for AI clients | core | — |
 | Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja |
 | Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
-| Files: «save this to my cloud», project folders, indexing of your files | a file provider: any WebDAV server (Nextcloud is the one used today; ownCloud/OpenCloud, SFTPGo, a NAS: untested) or a plain folder | `nextcloud` (what the owner uses) and `local_folder` ship; a generic `webdav` provider is being added (SPEC §784, block B); an own file system (ERI Files) comes later |
+| Files: «save this to my cloud», project folders, indexing of your files | a file provider: any WebDAV server, or a plain folder | `webdav` (generic, RFC 4918; tried in tests against an in-memory server, **untested on real servers**), `nextcloud` (what the owner uses) and `local_folder` (index only); a server folder as a writable provider with `FILES_LOCAL_ROOTS`; an own file system (ERI Files) comes later |
 | Notes (ERI Note) | nothing (ERI's own notes store); Nextcloud Notes if linked | works without Nextcloud (SPEC §246) |
 | Scanned documents / photos | Paperless-ngx / Immich | — |
 | Contacts | Monica (CRM view), or any CardDAV server | contacts sync over CardDAV (bundled Radicale in the `calendar` profile); Monica is the only CRM view (SPEC §784) |
@@ -83,8 +83,10 @@ person under *Settings → Connected modules*) or an optional **module**.
 **ERI does not need Nextcloud.** Every provider-shaped feature is a *provider*, linked by each person: calendar,
 tasks and contacts speak CalDAV/CardDAV (the bundled Radicale in the `calendar` profile works), notes have ERI's own
 store, e-mail is IMAP/SMTP, sharing goes through Pingvin, notifications through ntfy. The one gap today is **files**:
-indexing a plain folder works now (`local_folder`), a generic WebDAV provider (save to my cloud, project folders, agent
-backups) is block B of SPEC §784 and not released yet. Nextcloud is one provider among the others, not a requirement. Two things are still Nextcloud-only: shared task lists (`oc:share`) and the note folders of work projects.
+files go through one interface (`FileStore`, SPEC §784 block B): link a **WebDAV** server under *Settings → Connected
+modules* and «save to my cloud», project folders, agent backups and the search of your files work on it; a plain
+folder can be indexed (`local_folder`) or, with `FILES_LOCAL_ROOTS`, used as a writable provider. A feature a provider
+does not have (Nextcloud's tags, trash bin and previews) is switched off with a clear message, never an error. Nextcloud is one provider among the others, not a requirement. The stock compose mounts no writable folder into `brain-assist`, so on an `essential` install without Nextcloud the way to *save* files is a WebDAV server (a folder can be *indexed* with `local_folder`). Two things are still Nextcloud-only: shared task lists (`oc:share`) and the note folders of work projects.
 Providers are pluggable (`TaskBackend`, connectors, OIDC providers). Full table and pointers: [What ERI can do](../guide/features.md#what-you-get),
 [ADR 0001](../adr/0001-eri-task-backbone.md),
 [ADR 0007](../adr/0007-pluggable-sign-in-for-apps-and-cli.md),

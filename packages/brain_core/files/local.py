@@ -19,7 +19,6 @@ from typing import Any, AsyncIterator, List, Optional
 
 from .base import (AccessDenied, Capabilities, Entry, Exists, FileStore, NoSpace, NotFound, StoreError, TooLarge,
                    norm_path, variant)
-from .util import fold
 
 SECRET_FILES = (".env", ".env.*", "*.env", "*.pem", "*.key", "id_*", "*.keystore", "*.jks",
                 "*.p12", "*.pfx", "credentials*", "*.kdbx", ".netrc", ".pgpass", ".npmrc",
@@ -36,7 +35,8 @@ def secret_name(name: str) -> bool:
 
 class LocalDirStore(FileStore):
     provider = "local"
-    label = "la cartella locale"
+    label = "la cartella del server"
+    service_name = "the server folder"
 
     def __init__(self, root: str, *, writable: bool = False, label: str = ""):
         self.root = os.path.realpath(root)

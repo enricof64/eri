@@ -11,7 +11,7 @@ import os
 import pytest
 
 from brain_core.files import (AccessDenied, Exists, LocalDirStore, NextcloudStore, NotFound, StoreError, TooLarge,
-                              Unavailable, Unsupported, WebDavStore, norm_path)
+                              Unsupported, WebDavStore, norm_path)
 from brain_core.files.testing import FakeDav
 
 

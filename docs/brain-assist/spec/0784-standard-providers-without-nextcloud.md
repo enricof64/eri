@@ -1,5 +1,11 @@
 ## 784. Standard providers: ERI without Nextcloud (2026-11-30, branch `docs/standard-providers-20261130`)
 
+> **Block B implemented (2026-12-19).** `packages/brain_core/files/` (`FileStore`, `WebDavStore`, `NextcloudStore`, `LocalDirStore`, typed errors,
+> capability flags, an in-memory WebDAV server and one conformance suite for every provider), `docstores.py` as a facade over it,
+> the `webdav` connector and ingest source, `files_conf()` (order `FILES_PROVIDER_ORDER`), `file_*` accepted aliases of the `nextcloud_*`
+> tools. Stored project-folder provider id stays `nextcloud` (it means «the person's remote file account»). Not done: the work-project
+> `files_folder` link, `file:` references in mail/share, the Settings «Test» button, rclone/SFTPGo CI jobs.
+>
 > **Update 2026-12-19.** ERI is agnostic about the file service: Nextcloud is **one** provider (the one the owner runs), next to
 > a generic WebDAV one, a local folder and, later, S3; ERI's own file system (ERI Files) will come after. Block B is split in
 > two steps: documentation first (README, quickstart, features guide say what is true), then `packages/brain_core/files/`
