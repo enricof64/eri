@@ -87,6 +87,9 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   with the images pinned to one tested set, checked anonymously on GHCR first. It is the only workflow
   that marks a release as the repository's *latest*, so `releases/latest/download/get.sh` is always the
   last stable install. Details: [../install/quickstart.md](../install/quickstart.md#install-without-git).
+- **Desktop.** `desktop-release.yml` (manual or tag `desktop-v*`): the `build` job runs in the `release`
+  environment, which holds the `APPLE_*` and `TAURI_SIGNING_*` secrets. Approval is per environment per
+  run, so a single reviewer confirmation releases all eight matrix legs.
 - **Rule:** only the apps actually updated get a release.
 
 ## What runs when (pull requests to `main`, `pr.yml`)
