@@ -344,7 +344,7 @@ def test_calendar_add_without_a_calendar_makes_no_draft(fake):
     """#377: fresh install, no CalDAV: no draft and no «lo confermi?»."""
     from assist.tools import close_report, open_report
     fake.routes["GET mem0/v1/calendar/calendars"] = lambda req: httpx.Response(
-        503, json={"detail": "CalDAV is not configured"})
+        503, json={"detail": "Nextcloud CalDAV is not configured"})
     ctx = _ctx(text="ricordami domani alle 9 di chiamare il dentista", turn="t1")
     rep, token = open_report()
     try:

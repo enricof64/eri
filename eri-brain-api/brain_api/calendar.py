@@ -143,7 +143,7 @@ def _caldav_calendars(creds: Optional[tuple] = None, only=None):
     import httpx as _httpx
     url, user, password = creds if creds is not None else (NC_URL, NC_USER, NC_PASS)
     if not (url and user and password):
-        raise HTTPException(503, "CalDAV is not configured")
+        raise HTTPException(503, "Nextcloud CalDAV is not configured")
     _dav.ensure("caldav", url, user, password)          # RFC 6764; None = the legacy rule applies
     client = caldav.DAVClient(url=_caldav_dav_root(url, user),
                               username=user, password=password)
@@ -244,7 +244,7 @@ def _cal_pick_calendar(user_id: str, name: Optional[str]):
     """
     src = _caldav_sources(user_id)
     if not src:
-        raise HTTPException(503, "CalDAV is not configured")
+        raise HTTPException(503, "Nextcloud CalDAV is not configured")
     for _owner, creds in src:
         cals = _caldav_calendars(creds, only=_cal_only(_owner))
         if not name:
@@ -265,7 +265,7 @@ def calendar_list_calendars(user_id: str = ""):
     # CONFIGURED calendar» read the same in the UI, and the second is a
     # problem to fix, not a normal state.
     if not sources:
-        raise HTTPException(503, "CalDAV is not configured")
+        raise HTTPException(503, "Nextcloud CalDAV is not configured")
     out = []
     for owner, creds in sources:
         # `owner` on the calendar, not just the name: two agendas can have two
@@ -323,7 +323,7 @@ def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
     """
     sources = _caldav_sources(user_id)
     if not sources:
-        raise HTTPException(503, "CalDAV is not configured")
+        raise HTTPException(503, "Nextcloud CalDAV is not configured")
     events: List[Dict[str, Any]] = []
     errors: List[str] = []
     res: Dict[str, Any] = {}

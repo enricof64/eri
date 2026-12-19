@@ -43,10 +43,16 @@ export function sourceHealth({ src, lastIndexed = '', status = null, overview = 
  * @param {{doc_id?:string}[]} list
  */
 export const NC_PREFIX_RE = /^\/remote\.php\/dav\/files\/[^/]+\//;
+const NC_ACCOUNT_RE = /^\/remote\.php\/dav\/files\/([^/]+)\//;
+const NC_HEAD_RE = /^\/remote\.php\/dav\/files\//;
 export function ncTree(list) {
+  const accounts = new Set();
+  for (const doc of list) { const m = NC_ACCOUNT_RE.exec(doc.doc_id || ''); if (m) accounts.add(m[1]); }
+  const keep = accounts.size > 1;   // two accounts: their folders must not merge, the account is the first level
   const rootNode = { folders: {}, files: [] };
   for (const doc of list) {
-    const path = (doc.doc_id || '').replace(NC_PREFIX_RE, '');
+    const id = doc.doc_id || '';
+    const path = id.replace(keep ? NC_HEAD_RE : NC_PREFIX_RE, '');
     const parts = path.split('/').filter(Boolean);
     const name = parts.pop() || path;
     let node = rootNode;
