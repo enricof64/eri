@@ -69,12 +69,18 @@ _caps: "OrderedDict[str, bool]" = OrderedDict()   # token hash -> "capture-only"
 CAPS_MAX = 4096
 
 
+_put_lock = threading.Lock()
+
+
 def _bounded_put(table: "OrderedDict", key, value, limit: int) -> None:
-    """Insert/refresh `key` as most recent and drop the oldest entries beyond `limit` (LRU)."""
-    table[key] = value
-    table.move_to_end(key)
-    while len(table) > limit:
-        table.popitem(last=False)
+    """Insert/refresh `key` as most recent and drop the oldest entries beyond `limit` (LRU).
+    Called from the threadpool as well as the event loop: the three steps are one critical section
+    (a concurrent eviction between the insert and `move_to_end` raised KeyError)."""
+    with _put_lock:
+        table[key] = value
+        table.move_to_end(key)
+        while len(table) > limit:
+            table.popitem(last=False)
 
 
 class FailureWindow:

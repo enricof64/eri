@@ -82,3 +82,26 @@ def test_failed_discovery_does_not_prune_other_workspaces(monkeypatch):
 
 def test_complete_discovery_still_prunes_stale_documents(monkeypatch):
     assert _run(monkeypatch, discovered=True) == ["affine:d-other-ws"]
+
+
+def test_workspace_id_is_optional(monkeypatch):
+    """Only URL and token set: the connector runs and discovers the workspaces (it used to log
+    'non configurato' and index nothing)."""
+    seen = []
+
+    async def disc():
+        seen.append(1)
+        return ["wsA"], True
+
+    _run(monkeypatch, discovered=True)            # wires every double
+    monkeypatch.setattr(config, "AFFINE_WS", "", raising=False)
+    monkeypatch.setattr(affine, "_discover_workspaces", disc)
+    asyncio.run(affine.ingest_affine())
+    assert seen, "discovery never ran: the connector was skipped as not configured"
+
+
+def test_mcp_url_without_a_configured_workspace(monkeypatch):
+    monkeypatch.setattr(config, "AFFINE_URL", "http://affine/", raising=False)
+    monkeypatch.setattr(config, "AFFINE_WS", "", raising=False)
+    monkeypatch.setattr(affine, "AFFINE_MCP_URL", "", raising=False)
+    assert affine._affine_mcp_url("wsB") == "http://affine/api/workspaces/wsB/mcp"

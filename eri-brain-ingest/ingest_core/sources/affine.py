@@ -28,7 +28,7 @@ def _affine_mcp_url(ws_id: str) -> str:
     """Per-workspace MCP endpoint, derived from the configured URL pattern."""
     # Derived from AFFINE_URL: the host used to be hard-wired, and with an empty
     # AFFINE_WORKSPACE_ID (the normal case) this branch is not reached anyway.
-    base = AFFINE_MCP_URL or (f"{config.AFFINE_URL.rstrip('/')}/api/workspaces/{config.AFFINE_WS}/mcp"
+    base = AFFINE_MCP_URL or (f"{config.AFFINE_URL.rstrip('/')}/api/workspaces/{config.AFFINE_WS or '_'}/mcp"
                               if config.AFFINE_URL else "")
     return re.sub(r'/workspaces/[^/]+/mcp', f'/workspaces/{ws_id}/mcp', base)
 
@@ -88,7 +88,8 @@ async def affine_mcp_call(method: str, params: dict, ws_id: str = "") -> dict:
         raise Exception(f"MCP: risposta senza result ne' error (HTTP {r.status_code})")
 
 async def ingest_affine():
-    if not is_configured(config.AFFINE_TOKEN, config.AFFINE_WS):
+    # The workspace id is optional (the catalog and the docs say so): the workspaces are discovered.
+    if not is_configured(config.AFFINE_TOKEN, config.AFFINE_URL):
         log.info("AFFiNE: non configurato, skip"); return
     known = await rag_fetch_known("affine")
     state = load_state()

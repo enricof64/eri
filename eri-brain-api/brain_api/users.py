@@ -281,6 +281,7 @@ def _revoke_access_of(uid: str) -> None:
                     "DELETE FROM mcp_tokens WHERE split_part(user_scope, '+', 1)=%s "
                     "OR (created_by=%s AND (user_scope='all' OR split_part(user_scope, '+', 1) = ANY(%s)))",
                     (uid, uid, owned_agents))
+            conn.commit()    # the tokens are gone for good: the rollback below must not take them back
             try:
                 import time as _t
                 cur.execute("UPDATE brain_impersonation SET ended_at=%s, end_reason='user_deactivated' "

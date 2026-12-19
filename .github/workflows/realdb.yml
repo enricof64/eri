@@ -22,6 +22,7 @@ on:
       - eri-rag-api/server.py
       - eri-brain-api/spaces.py
       - eri-brain-api/brain_api/tokens.py
+      - eri-brain-api/brain_api/users.py
       - shared/rest_auth.py
       - .github/workflows/realdb.yml
   workflow_dispatch:
