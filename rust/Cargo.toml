@@ -21,7 +21,7 @@ repository = "https://github.com/enricof64/eri"
 eri-config = { path = "crates/eri-config" }
 eri-obs = { path = "crates/eri-obs" }
 tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
-tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

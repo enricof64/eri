@@ -33,7 +33,8 @@ Anything that differs and is not listed below is a bug.
 | 8 | Health | No health check | `--health` (connects to the listen socket) and `HEALTHCHECK` in the image | There is no shell or curl in `scratch` |
 | 9 | Platform profiles | Read at start from `platforms.json`, copied into the image | `eri-pi/core/policy/platforms.json` compiled into the binary; `ERI_PLATFORMS_FILE` still overrides it; an unreadable override stops the start | Same data. The image cannot miss the file |
 | 10 | 502 text `upstream unavailable: [Errno N] <text>` | `<text>` from glibc | `<text>` from the C library of the binary (musl in the image) | Identical for ENOENT and ECONNREFUSED (checked); another errno could word it differently |
-| 11 | User | The image runs as root (no `USER`), with `cap_drop: ALL` in compose | The image runs as `10001:10001`; see "User" below | The compose block chooses |
+| 11 | `DOCKER_PROXY_MAX_CONNECTIONS` of 0 or less | 0: every request waits out the slot timeout and nothing is served. Negative: error at start | Served one connection at a time | A misconfiguration in both. The Rust proxy keeps serving rather than refusing everything |
+| 12 | User | The image runs as root (no `USER`), with `cap_drop: ALL` in compose | The image runs as `10001:10001`; see "User" below | The compose block chooses |
 
 Also checked and **identical**: every message, status and decision of the
 golden file, including:
@@ -53,25 +54,26 @@ golden file, including:
 | | code-docker-proxy (Python 3.14 image) | eri-docker-proxy (Rust image) |
 |---|---:|---:|
 | Image | 129 MB | **0.94 MB** (`scratch`, one static binary) |
-| Resident memory at rest: RssAnon / VmRSS | 18.7 MiB / 28.0 MiB | **0.13 MiB / 0.94 MiB** |
-| After 5,074 parity requests and 1,200 timed ones | 18.7 / 28.0 MiB | 0.17 / 0.98 MiB |
-| `docker stats` | 20.2 MiB | 0.8 MiB |
-| p50 / p99 `GET /_ping` (forwarded) | 0.127 / 0.234 ms | 0.068 / 0.259 ms |
-| p50 / p99 create (validated, forwarded) | 0.249 / 0.329 ms | 0.106 / 0.275 ms |
-| p50 / p99 kill (label check + forward) | 0.217 / 0.580 ms | 0.275 / 0.385 ms |
-| p50 / p99 refused (`exec`) | 0.087 / 0.221 ms | 0.016 / 0.105 ms |
-| Parity | 5,074 requests: 0 differences in answers or upstream bytes | |
+| cgroup anon at rest and after the load (`rust-bench/ram_probe.py`) | 18 MiB (the live instance: 3 MiB anon + 14 MiB swap = 18 MiB footprint) | **0 MiB** (under 1 MiB) |
+| Process RssAnon / VmRSS at rest | 18.7 MiB / 28.0 MiB | **0.13 MiB / 0.93 MiB** |
+| Process RssAnon / VmRSS after 5,074 parity + 1,200 timed requests | 18.7 / 28.0 MiB | 0.17 / 0.97 MiB |
+| p50 / p99 `GET /_ping` (forwarded) | 0.126 / 0.383 ms | 0.063 / 0.127 ms |
+| p50 / p99 create (validated, forwarded) | 0.252 / 0.507 ms | 0.104 / 0.172 ms |
+| p50 / p99 kill (label check + forward) | 0.196 / 0.541 ms | 0.117 / 0.385 ms |
+| p50 / p99 refused (`exec`) | 0.087 / 0.274 ms | 0.015 / 0.067 ms |
+| Parity | two runs of 5,074 requests (seeds 7 and 11): 0 differences in answers or upstream bytes | |
 
 - **How it was measured:** `parity/shadow.py --dir … --fuzz 5000 --bench 300`
-  with `compose.shadow.yml`.
+  with `compose.shadow.yml`, and `ram_probe.py` on the two containers.
 - **Requests:**
   - the golden wire cases;
   - 5,000 seeded mutations of real create bodies and request targets;
   - then 300 timed requests per kind and proxy.
 - **Measurement noise:** latency includes the scripted Python daemon of the
-  harness, on a shared, busy host. The differences are at the noise level
-  except for the refusals, which never reach the daemon.
-- **What matters:** RAM and image size.
+  harness, on a shared, busy host. Read it as "no regression", not as a
+  speed-up that matters: the proxy is never on a hot path.
+- **What matters:** RAM (about −18 MiB footprint per instance; there are two
+  instances) and the image (no interpreter next to the socket).
 
 ## User and permissions
 

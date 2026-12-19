@@ -13,6 +13,12 @@ import pytest
 
 import golden_harness as H
 
+# The cases are recorded from CPython 3.14, the Python of the image and of CI: Unicode tables, `json`,
+# `urllib.parse` and asyncio's stream semantics are part of what they pin. Another version can differ
+# without the proxy being wrong.
+pytestmark = pytest.mark.skipif(sys.version_info[:2] != (3, 14),
+                                reason="golden cases are recorded with Python 3.14 (the image's Python)")
+
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = ROOT / "shared" / "docker-proxy-golden" / "cases.jsonl"
 CASES = [json.loads(line) for line in GOLDEN.read_text().splitlines() if line.strip()]
