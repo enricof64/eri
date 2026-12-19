@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """A non-ASCII nonce/signature must be a clean refusal, never a TypeError (-> 500)."""
 from assist import attachment_files, secret_card, mail_card  # noqa: F401
 
