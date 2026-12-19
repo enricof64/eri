@@ -332,7 +332,7 @@ async def save(person: str, card_id: str, nonce: str, values: Any) -> Dict[str, 
     r = _expire_if_due(_get(card_id, person))
     if r["state"] == "readonly":
         raise ApiError(403, "secret_card.readonly", "only the administrator can set this up")
-    if not r["nonce"] or not hmac.compare_digest(str(nonce or ""), r["nonce"]):
+    if not r["nonce"] or not hmac.compare_digest(str(nonce or "").encode(), str(r["nonce"]).encode()):
         raise ApiError(403, "secret_card.nonce", "this card cannot be saved")
     if r["state"] != "open":
         raise ApiError(409, "secret_card.state", f"the card is {r['state']}")
@@ -388,7 +388,7 @@ async def save(person: str, card_id: str, nonce: str, values: Any) -> Dict[str, 
 
 async def cancel(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
     r = _get(card_id, person)
-    if not r["nonce"] or not hmac.compare_digest(str(nonce or ""), r["nonce"]):
+    if not r["nonce"] or not hmac.compare_digest(str(nonce or "").encode(), str(r["nonce"]).encode()):
         raise ApiError(403, "secret_card.nonce", "this card cannot be changed")
     if r["state"] in ("open", "readonly"):
         _set(card_id, "cancelled", nonce="", outcome=json.dumps({"status": "cancelled"}))

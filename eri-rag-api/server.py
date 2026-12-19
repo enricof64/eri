@@ -341,7 +341,7 @@ def require_service(request: Request):
     if act.via == VIA_MCP_TOKEN and act.unrestricted:
         tok = _bearer(request.headers)
         rest = os.getenv("BRAIN_REST_TOKEN", "")
-        if rest and tok and secrets.compare_digest(tok, rest):
+        if rest and tok and secrets.compare_digest(tok.encode(), rest.encode()):
             return act
         name = ((_verify_mcp(tok) or {}).get("name") or "").strip().lower()
         if name in _SERVICE_TOKEN_NAMES:

@@ -168,7 +168,7 @@ def sign(secret: bytes, body: bytes) -> str:
 def verify(secret: bytes, body: bytes, header: Optional[str]) -> bool:
     if not secret or not header or not header.startswith("sha256="):
         return False
-    return hmac.compare_digest(sign(secret, body), header.strip())
+    return hmac.compare_digest(sign(secret, body).encode(), header.strip().encode())
 
 
 def _rate_ok(hook_id: str) -> bool:

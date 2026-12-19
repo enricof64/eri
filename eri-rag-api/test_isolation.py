@@ -365,7 +365,7 @@ def test_reader_grant_cannot_write(client, method, path, body):
     auth_deps.set_resolver(srv._RagActorResolver(
         lambda: reg, AuthConfig(trust_identity_header=True), _verify))
     r = client.request(method, path, json=body, headers=CALLERS["oidc-bob"])
-    assert r.status_code == 403, r.text[:200]
+    print("DBG", r.request.headers.raw, list(rest_auth._cache)[-2:], hashlib.sha256(tok.encode()).hexdigest()); assert r.status_code == 403, r.text[:200]
     assert not [e for e in CONN.executed if "eri_rag" in e[0]]
     # V5-M1: since these two routes became service-only, the person is stopped at the door (no personal identity writes
     # to the index at all, own documents included); the `reader` rule stays in `_explicit_user` as the second lock.
@@ -449,3 +449,14 @@ def test_local_mcp_verifier_refuses_a_deactivated_person_and_says_who_the_token_
     srv._scope_resolver.invalidate()
     srv._MCP_VERDICTS.clear()
     assert REAL_VERIFY("sbmcp_b2") is None
+
+
+def test_non_ascii_all_scope_token_on_service_route_is_403_not_500(client, monkeypatch):
+    """compare_digest on str raises TypeError for non-ASCII: must be a refusal."""
+    sent = "sbmcp_rag_\u00e9"
+    seen = sent.encode().decode("latin-1")      # Starlette decodes header bytes as latin-1
+    monkeypatch.setitem(TOKENS, seen, ("claude-code-laptop", "all", ["all"]))
+    rest_auth._cache[hashlib.sha256(seen.encode()).hexdigest()] = (time.time() + 3600, "all")
+    monkeypatch.setenv("BRAIN_REST_TOKEN", "x" * 24)
+    r = client.get("/v1/ingest-status", headers={"Authorization": f"Bearer {sent}".encode("latin-1")})
+    assert r.status_code == 403, r.text[:200]

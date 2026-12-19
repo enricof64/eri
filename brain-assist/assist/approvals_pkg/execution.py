@@ -116,7 +116,7 @@ async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bo
         # SPEC §54.5: still a member NOW (space.member_gone otherwise)
         from .. import spaces
         await spaces.for_person(r.get("requested_by") or "", r["space_id"], p.token_name)
-    if not hmac.compare_digest(str(r["nonce"]), str(nonce or "")):
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
         bad = int(r.get("bad_nonce") or 0) + 1
         if bad >= _ap.MAX_BAD_NONCE and r["status"] == "pending":
             _ap._write("UPDATE approvals SET bad_nonce=?, status='cancelled', result=? WHERE id=?",
