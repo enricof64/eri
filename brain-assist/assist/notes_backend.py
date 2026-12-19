@@ -25,23 +25,35 @@ lookup that failed) would make every phone throw its notes away. So:
   (`migration_to` in the status), never move anything: a setting that flipped the store would be the
   empty-list wipe all over again;
 - a shared account (a group, an agent) has no notes, as before;
-- a WORK SPACE (SPEC §989): the space's own scope owns the notes of its projects. A space with its own
-  Nextcloud account keeps them there, in Nextcloud's Notes app, as before (reason `work_space`, managed in
-  Nextcloud); a space without one gets ERI's own store under the space's scope, so the project's note
-  folders work with no Nextcloud at all. Nobody else's notes are reachable from a space, and a member may
-  write only where the space lets them (`read_only` otherwise); a project-scoped member gets none (the
+- a WORK SPACE (SPEC §989, amends «a work space has none» above): the space's own scope owns the notes of
+  its projects. Like a person, a space's store is WRITTEN once and never re-derived (`space_store`): a space
+  with its own Nextcloud account keeps them there, in Nextcloud's Notes app, as before (reason `work_space`,
+  managed in Nextcloud); a space without one gets ERI's own store under the space's scope, so the project's
+  note folders work with no Nextcloud at all. Nobody else's notes are reachable from a space, a member may
+  write only where the space lets them (`read_only` otherwise) and a project-scoped member gets none (the
   store is space-wide, not filtered by project).
+  A client must ASK for the space's notes (`X-Brain-Notes-Scope: space`, `SPACE_NOTES`): the apps send
+  `X-Brain-Space` on almost every request while a work space is open, and a notes client that was answered
+  with a space's (empty) list would drop its personal notes, because a note missing from the list is a
+  deleted note. Without the header a space principal gets the 503 it always got.
 """
 from __future__ import annotations
 
+import contextvars
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 from . import brain, docstores, http, notes_providers
-from .auth import Principal
+from fastapi import Depends, Request
+
+from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError
+
+SPACE_NOTES_HEADER = "X-Brain-Notes-Scope"
+#: set for the request by `require_notes_principal` when the client asked for the SPACE's notes
+SPACE_NOTES: contextvars.ContextVar[bool] = contextvars.ContextVar("space_notes", default=False)
 
 CHOICE_TTL_S = 30.0
 STALE_OK_S = 600.0                  # how long a past good answer may stand in while eri-brain-api blinks
@@ -49,7 +61,7 @@ _CHOICE: Dict[str, Tuple[float, Dict[str, Any], float]] = {}     # (fresh until,
 
 REASONS = {
     "shared_account": "notes are personal: this profile has no Nextcloud account of its own",
-    "work_space": "this work space keeps its notes in its own Nextcloud account: open them there",
+    "work_space": "notes are personal: a work space has none here (its notes, if any, are managed apart)",
     "space_project_scope": "a project-scoped member has no space-wide notes",
     "nextcloud_unlinked": ("this person's notes are in Nextcloud, which is not linked any more: "
                            "link it again, or migrate the notes to ERI's own store"),
@@ -110,6 +122,29 @@ async def record(user_id: str, backend: str, *, force: bool = False, if_empty: b
     return r.json()
 
 
+async def require_notes_principal(request: Request, p: Principal = Depends(require_principal)) -> Principal:
+    """`require_principal` for the notes routes, plus: did this client ask for a work space's notes?"""
+    SPACE_NOTES.set(request.headers.get(SPACE_NOTES_HEADER, "").strip().lower() == "space")
+    return p
+
+
+async def space_store(scope_id: str) -> Tuple[str, Optional[NextcloudConf]]:
+    """Where a work space's notes are: `("nextcloud", conf)` or `("internal", None)`. Written on first use and
+    honoured afterwards (SPEC §246.3, for spaces too): a space whose Nextcloud is unlinked later does not flip onto
+    an empty store, one that links Nextcloud later keeps its notes. An unreadable registry or record is a 503."""
+    conf = await docstores.nextcloud_conf_strict(scope_id)
+    own = conf if conf is not None and not conf.root else None
+    ch = await choice(scope_id)
+    if ch is None:                                         # eri-brain-api without the notes routes
+        raise ApiError(503, "notes.unavailable", "the notes store is not available yet")
+    backend = ch.get("backend")
+    if backend is None:
+        backend = (await record(scope_id, "nextcloud" if own is not None else "internal")).get("backend")
+    if backend == "nextcloud":
+        return "nextcloud", own
+    return "internal", None
+
+
 async def desired(user_id: str) -> Optional[str]:
     """The provider the person asked for in the `notes` connector (a stored slug), None = auto.
     A lookup that fails reads as «auto»: it only matters before the first record, and `auto` is
@@ -134,10 +169,12 @@ async def resolve(p: Principal) -> Backend:
     uid = p.user_id
     sp = getattr(p, "space", None)
     if sp is not None:                                     # a work-space request (`p.user_id` is the space's scope)
+        if not SPACE_NOTES.get():
+            return Backend(None, None, "work_space")       # the client did not ask for the space's notes
         if sp.selected:
             return Backend(None, None, "space_project_scope")
-        nc = await docstores.nextcloud_conf_strict(sp.scope_id)
-        if nc is not None and not nc.root:
+        kind, _conf = await space_store(sp.scope_id)
+        if kind == "nextcloud":
             return Backend(None, None, "work_space")       # its Nextcloud Notes, as before
         return Backend("internal", None, None, read_only=uid not in (p.writable or ()), space=True)
     conf = await docstores.nextcloud_conf_strict(uid)

@@ -180,6 +180,9 @@ def test_the_choice_is_cached_briefly_not_asked_per_request(client, w):
     assert n == 1
 
 
+SP = {"X-Brain-Notes-Scope": "space"}          # a client that ASKS for the space's notes
+
+
 def _space(scope="w-abcdefgh", writable=(), selected=False):
     from types import SimpleNamespace
     from assist.auth import Principal
@@ -190,20 +193,25 @@ def _space(scope="w-abcdefgh", writable=(), selected=False):
 def test_a_work_space_with_its_own_nextcloud_keeps_its_notes_there_and_creates_nothing(w):
     w.users = {"w-abcdefgh": {"url": "http://nc", "user": "space-nc", "password": "pw"}}
     docstores.reset_cache()
-    b = asyncio.run(notes_backend.resolve(_space()))
+    b = _ask(_space())
     assert b.kind is None and b.reason == "work_space"
-    assert w.mem0.store.rows == {} and w.mem0.store.choices == {}
+    assert w.mem0.store.rows == {} and w.mem0.store.choices["w-abcdefgh"]["backend"] == "nextcloud"
     assert notes_backend.unavailable(b).status_code == 503
 
 
+def _ask(p):
+    notes_backend.SPACE_NOTES.set(True)
+    return asyncio.run(notes_backend.resolve(p))
+
+
 def test_a_work_space_without_nextcloud_gets_the_internal_store_under_its_scope(w):
-    b = asyncio.run(notes_backend.resolve(_space(writable=("w-abcdefgh",))))
+    b = _ask(_space(writable=("w-abcdefgh",)))
     assert (b.kind, b.space, b.read_only, b.reason) == ("internal", True, False, None)
-    ro = asyncio.run(notes_backend.resolve(_space()))                    # may read the space, not write it
+    ro = _ask(_space())                                                  # may read the space, not write it
     assert (ro.kind, ro.read_only) == ("internal", True)
-    assert w.mem0.store.choices == {}                                    # nothing recorded: no phone syncs a space
+    assert w.mem0.store.choices["w-abcdefgh"]["backend"] == "internal"   # written once, like a person's
     # a member limited to some projects has none: the store is space-wide, not filtered by project
-    none = asyncio.run(notes_backend.resolve(_space(selected=True)))
+    none = _ask(_space(selected=True))
     assert none.kind is None and none.reason == "space_project_scope"
 
 
@@ -290,24 +298,49 @@ def test_a_work_spaces_notes_are_its_own_and_only_a_writer_changes_them(client, 
     """SPEC §989: the space's scope owns the notes of its projects (no Nextcloud needed); personal notes never leak in."""
     mine = client.post("/v1/notes", json={"content": "Personal\nmine"}, headers=B).json()
     as_space(_space(writable=("w-abcdefgh",)))
-    made = client.post("/v1/notes", json={"content": "Kickoff\nnotes", "category": "Acme/Meetings"})
+    made = client.post("/v1/notes", json={"content": "Kickoff\nnotes", "category": "Acme/Meetings"}, headers=SP)
     assert made.status_code == 201, made.text
     assert [(r["owner"], r["title"]) for r in w.mem0.store.rows.values() if r["owner"] == "w-abcdefgh"] == [
         ("w-abcdefgh", "Kickoff")]
-    assert [n["title"] for n in client.get("/v1/notes").json()["notes"]] == ["Kickoff"]       # not Bob's
-    assert client.get(f"/v1/notes/{mine['id']}").status_code == 404                            # nor by id
-    assert client.get("/v1/notes/categories").json()["categories"] == [{"name": "Acme/Meetings", "count": 1}]
-    s = client.get("/v1/notes/status").json()
+    assert [n["title"] for n in client.get("/v1/notes", headers=SP).json()["notes"]] == ["Kickoff"]       # not Bob's
+    assert client.get(f"/v1/notes/{mine['id']}", headers=SP).status_code == 404                # nor by id
+    assert client.get("/v1/notes/categories", headers=SP).json()["categories"] == [{"name": "Acme/Meetings", "count": 1}]
+    s = client.get("/v1/notes/status", headers=SP).json()
     assert s["backend"] == "internal" and s["space"] is True and s["read_only"] is False
     # a member who may read the space but not write it
     as_space(_space())
-    assert client.get("/v1/notes").status_code == 200
-    for r in (client.post("/v1/notes", json={"content": "x"}),
-              client.put(f"/v1/notes/{made.json()['id']}", json={"content": "x"}),
-              client.delete(f"/v1/notes/{made.json()['id']}"),
-              client.delete("/v1/notes/trash")):
+    assert client.get("/v1/notes", headers=SP).status_code == 200
+    for r in (client.post("/v1/notes", json={"content": "x"}, headers=SP),
+              client.put(f"/v1/notes/{made.json()['id']}", json={"content": "x"}, headers=SP),
+              client.delete(f"/v1/notes/{made.json()['id']}", headers=SP),
+              client.delete("/v1/notes/trash", headers=SP)):
         assert r.status_code == 403 and r.json()["error"]["code"] == "notes.read_only", r.text
-    assert client.get("/v1/notes/status").json()["read_only"] is True
+    assert client.get("/v1/notes/status", headers=SP).json()["read_only"] is True
+
+
+def test_a_client_in_a_work_space_that_did_not_ask_for_its_notes_gets_the_old_503(client, w, as_space):
+    """The apps send `X-Brain-Space` on almost every request while a work space is open. A notes client answered
+    with the space's (empty) list would drop its personal notes: a note missing from the list is a deleted note."""
+    as_space(_space(writable=("w-abcdefgh",)))
+    for r in (client.get("/v1/notes"), client.post("/v1/notes", json={"content": "x"}),
+              client.get("/v1/notes/categories"), client.get("/v1/notes/export")):
+        assert r.status_code in (503, 409), (r.request.url, r.text)
+    st = client.get("/v1/notes/status").json()
+    assert st["configured"] is False and st["reason"] == "work_space"
+    assert w.mem0.store.rows == {} and w.mem0.store.choices == {}            # nothing written, nothing recorded
+
+
+def test_a_space_s_store_is_recorded_and_unlinking_nextcloud_never_flips_it(client, w, as_space):
+    w.users = {"w-abcdefgh": {"url": "http://nc", "user": "space-nc", "password": "pw"}}
+    docstores.reset_cache()
+    as_space(_space(writable=("w-abcdefgh",)))
+    assert client.get("/v1/notes/status", headers=SP).json()["reason"] == "work_space"      # Nextcloud Notes, recorded
+    assert w.mem0.store.choices["w-abcdefgh"]["backend"] == "nextcloud"
+    w.users = {}
+    w.refresh()
+    st = client.get("/v1/notes/status", headers=SP).json()
+    assert st["configured"] is False and st["backend"] is None                              # not an empty internal store
+    assert client.get("/v1/notes", headers=SP).status_code == 503
 
 
 def test_the_store_refuses_an_owner_that_is_neither_a_person_nor_a_space(w):

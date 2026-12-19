@@ -647,7 +647,7 @@ async def _internal_user(p: Principal, write: bool = False) -> str:
 
 
 @router.get("/export")
-async def export_notes(p: Principal = Depends(require_principal)):
+async def export_notes(p: Principal = Depends(notes_backend.require_notes_principal)):
     """The whole notes store as an Obsidian-compatible `.zip` (front matter, folders, attachments)."""
     user = await _internal_user(p)
     tmp = tempfile.NamedTemporaryFile(prefix="eri-notes-", suffix=".zip", delete=False)
@@ -665,7 +665,7 @@ async def export_notes(p: Principal = Depends(require_principal)):
 
 
 @router.post("/import")
-async def import_notes(request: Request, apply: bool = Query(False), p: Principal = Depends(require_principal)):
+async def import_notes(request: Request, apply: bool = Query(False), p: Principal = Depends(notes_backend.require_notes_principal)):
     """Body: a `.zip` (an ERI export or any Markdown / Obsidian vault). Dry run unless `apply=true`."""
     user = await _internal_user(p, write=apply)
     limit = max_import_bytes()

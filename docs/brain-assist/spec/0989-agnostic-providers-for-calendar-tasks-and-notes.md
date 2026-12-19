@@ -22,8 +22,10 @@ layout of the calendar home decides. **No `flavor` keeps the old behaviour**: a 
 `/remote.php/dav/calendars/<user>/`) when discovery says nothing, because discovery can fail on a LAN address that redirects to another origin.
 Only an explicit `flavor = generic` turns the Nextcloud guess off.
 
-`flavor` is a field of the `caldav` and `tasks` connectors (validated: empty, `auto`, `nextcloud`, `generic`). CalDAV/CardDAV discovery (RFC 6764,
-§784.8) is unchanged. A real Radicale proves it: `install/carddav_check.py` (CI job `providers.yml`) now also asserts the flags are off for it.
+`flavor` is a field of the `caldav` and `tasks` connectors (validated: empty, `auto`, `nextcloud`, `generic`) and `generic` is honoured by the task
+backend, the calendar index of the ingest (`caldav_home`) and the Google mirror worker (`collections_home(url, user, flavor)`). **Not yet** by the
+dashboard's own calendar endpoints (`eri-brain-api/brain_api/calendar.py`, which an open agenda PR is editing): there a plain URL is still guessed as
+Nextcloud when discovery says nothing. CalDAV/CardDAV discovery (RFC 6764, §784.8) is unchanged. A real Radicale proves it: `install/carddav_check.py` (CI job `providers.yml`) now also asserts the flags are off for it.
 
 **Apps.** The server side is complete: flags in the status, `501` with words, nothing Nextcloud-only requested. The Android task app does not yet
 read `capabilities.sharing`: it still draws the Share menu on a list and shows the server's `501` text when it is used (`can_share` from
@@ -54,13 +56,21 @@ flags are new and no app reads them yet.
 - Shared contract: `tests/test_notes_contract.py` (60 tests, every route against Nextcloud Notes and the internal store, plus the flags check).
 
 ### 989.4 The `space` dimension: a project's note folders with any provider
+This **amends §246.3's «work spaces have none»**: a work space now can have notes, in the store that was recorded for it, and only for a client that asks.
 A work space's scope id (`w-xxxxxxxx`, the shape only `scopes.spaces` makes) is an owner of notes in the internal store, **with no new column and no
 migration**: the owner already isolates every statement. `eri-brain-api/notes_store.py` accepts it next to a person (a shared group or an agent still gets
 `403 notes.personal_only`); its notes never reach the Brain's search (the feed is personal only).
-- A space **with its own Nextcloud** keeps its notes there, as before (`reason: work_space`).
-- A space **without** one serves `/v1/notes/*` from the internal store under its scope (same contract). Members who may write (`principal.writable`) read and
-  write, others read (`403 notes.read_only` on every write); a **project-scoped** member gets none (`space_project_scope`): the store is space-wide, not
-  filtered by project.
+- **Written once, never re-derived** (§246.3, for spaces too): the first use records the space's store (`nextcloud` if the space has its own Nextcloud
+  account, else `internal`) with the same `PUT /choice`; afterwards the record rules (`notes_backend.space_store`). Unlinking the space's Nextcloud does not put
+  its notes on an empty internal store, linking one later does not hide the notes it has. An unreadable registry or record is a 503, never «no Nextcloud».
+- A space **on Nextcloud** keeps its notes there, as before (`reason: work_space`).
+- A space **on the internal store** serves `/v1/notes/*` from it under its scope (same contract). Members who may write (`principal.writable`) read and
+  write, others read (`403 notes.read_only` on every write, the Markdown import included); a **project-scoped** member gets none (`space_project_scope`): the
+  store is space-wide, not filtered by project.
+- **Opt-in by the client.** The apps send `X-Brain-Space` on almost every request while a work space is open; a notes client answered with a space's empty list
+  would drop its personal notes (a note missing from the list is a deleted note). So `/v1/notes/*` under a space still answers the old `503 work_space`
+  unless the request also carries `X-Brain-Notes-Scope: space`. No app sends it today: the dimension serves the project note-folder pickers (`work_hub`)
+  and is ready for a space notes screen.
 - `work_hub` `links/check` and `links/browse` for `note_folder` read the categories from whichever provider holds the space's notes; before, a space with
   no Nextcloud answered `not_configured` and the picker was disabled. `nextcloud_folder` still needs a file provider (the file layer).
 - Not decided here: who may write a space's notes is `principal.writable` (the space's own rule for its scope); a finer role (for example only managers)

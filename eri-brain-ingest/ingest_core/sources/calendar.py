@@ -100,7 +100,7 @@ def caldav_creds(owner: str, cfg: dict) -> tuple:
     nc = dict(connections("nextcloud")).get(owner) or {}
     return caldav_creds_for(owner, cfg, nc, (config.NC_URL, config.NC_USER, config.NC_PASS), CALDAV_OWNER)
 
-def caldav_home(url: str, user: str) -> tuple:
+def caldav_home(url: str, user: str, flavor: str = "") -> tuple:
     """(collections home, origin used to resolve relative hrefs).
 
     The rule lives in `brain_core.connectors.caldav.collections_home` since eri-brain-api
@@ -108,7 +108,7 @@ def caldav_home(url: str, user: str) -> tuple:
     collections by href exactly as done here, and two diverging copies would give the
     ingest and the dashboard two different lists of calendars — with the gate green on
     both sides. See the docstring of `parse_collections` for why the href is the only way."""
-    return collections_home(url, user)
+    return collections_home(url, user, flavor)
 
 async def ingest_calendar():
     """One pass per user who has connected their own calendar."""
@@ -144,7 +144,7 @@ async def _ingest_calendar_one(owner: str, cfg: dict, url: str, user: str, passw
     end = (datetime.now() + timedelta(days=days_fwd)).strftime("%Y%m%dT000000Z")
     auth = (user, password)
     await _dav.aensure("caldav", url, user, password)   # RFC 6764; None = the legacy rule
-    home, origin = caldav_home(url, user)
+    home, origin = caldav_home(url, user, str(cfg.get("flavor") or ""))   # `generic`: never guess Nextcloud's path
     # `only_user` is not a detail: `known` ends up in the stale computation
     # (`set(known) - live_ids`), and without the filter one user's pass would
     # declare the whole calendar of the others stale and delete it.

@@ -221,7 +221,8 @@ class CalDAV(Connector):
         field("password", "Password", "secret"),
         field("flavor", "Server type", "text", placeholder="",
               help="Empty = automatic. \"generic\" = any CalDAV server that is not Nextcloud: the address "
-                   "is used as typed and Nextcloud's path is never guessed."),
+                   "is used as typed and Nextcloud's path is not guessed (tasks, the calendar index and the Google "
+                   "mirror; the dashboard's own calendar endpoints still follow)."),
         field("days_back", "Giorni indietro", "int", default="45"),
         field("days_forward", "Giorni avanti", "int", default="400"),
     ]

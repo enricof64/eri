@@ -384,6 +384,21 @@ def folders(fake, world, monkeypatch):
                                          {"id": 2, "category": "Lavoro/Acme Care/Riunioni"},
                                          {"id": 3, "category": "Personale"}])
     fake.routes["GET dav/index.php/apps/notes/api/v1/notes"] = notes
+
+    # which store the space's notes are in is WRITTEN once (SPEC §246.3, §989): eri-brain-api's record of it
+    box["recorded"] = {}
+
+    def choice_get(req):
+        u = req.url.params.get("user_id")
+        return httpx.Response(200, json={"user_id": u, "personal": False, "space": True,
+                                         "backend": box["recorded"].get(u), "since": None, "count": 0})
+
+    def choice_put(req):
+        u, d = req.url.params.get("user_id"), json.loads(req.content)
+        box["recorded"].setdefault(u, d["backend"])                  # first write wins
+        return httpx.Response(200, json={"user_id": u, "backend": box["recorded"][u], "since": 1})
+    fake.routes["GET mem0/v1/internal/notes/choice"] = choice_get
+    fake.routes["PUT mem0/v1/internal/notes/choice"] = choice_put
     return box
 
 
@@ -441,6 +456,20 @@ def test_note_folder_check_without_a_nextcloud_uses_the_space_s_own_store(client
     seen.clear()
     fake.routes["GET mem0/v1/internal/notes/categories"] = lambda r: httpx.Response(500, json={"detail": "x"})
     assert _check(client, "note_folder", "Lavoro").json()["reason"] == "provider_error"
+
+
+def test_a_space_s_notes_store_is_recorded_not_re_derived(client, fake, world, folders):
+    """SPEC §246.3 for spaces: unlinking the space's Nextcloud later must not put its notes on an empty internal
+    store, and linking one later must not hide the notes it already has."""
+    assert _check(client, "note_folder", "Lavoro/Acme Care").json()["notes"] == 2          # first use: Nextcloud, recorded
+    assert folders["recorded"] == {SC: "nextcloud"}
+    del folders["linked"][SC]
+    from assist import docstores
+    docstores.reset_cache()
+    _internal_notes(fake, [])
+    d = _check(client, "note_folder", "Lavoro/Acme Care").json()
+    assert d["ok"] is False and d["reason"] == "provider_error"                          # never «0 notes»
+    assert folders["recorded"] == {SC: "nextcloud"}
 
 
 def test_folder_check_refusals(client, fake, world, folders):

@@ -185,7 +185,7 @@ async def _body(request: Request) -> Dict[str, Any]:
 # ── routes ──────────────────────────────────────────────────────────────────
 
 @router.get("/status")
-async def status(p: Principal = Depends(require_principal)):
+async def status(p: Principal = Depends(notes_backend.require_notes_principal)):
     """Whether this profile has notes, and in which store (`backend`: nextcloud |
     internal), without touching Nextcloud Notes. `migration_available`: on the
     internal store with a Nextcloud connector now linked (SPEC §243)."""
@@ -203,7 +203,7 @@ async def list_notes(prune_before: Optional[int] = Query(None, ge=0, alias="prun
                      category: Optional[str] = Query(None, max_length=CATEGORY_MAX),
                      exclude: Optional[str] = Query(None, max_length=100),
                      if_none_match: Optional[str] = Header(None),
-                     p: Principal = Depends(require_principal)):
+                     p: Principal = Depends(notes_backend.require_notes_principal)):
     """Every note (incremental with `prune_before` + `If-None-Match`).
 
     `{notes, last_modified, etag}`; the same `ETag` and `X-Notes-LastModified`
@@ -262,7 +262,7 @@ def last_modified(headers: httpx.Headers) -> Optional[int]:
 
 
 @router.get("/categories")
-async def categories(p: Principal = Depends(require_principal)):
+async def categories(p: Principal = Depends(notes_backend.require_notes_principal)):
     """`{categories: [{name, count}]}` — the folders in use (Notes has no
     endpoint of its own: derived from the list without contents)."""
     conf = await _require(p)
@@ -399,7 +399,7 @@ async def _forever(conf: NextcloudConf, item: str) -> bool:
 
 
 @router.get("/trash")
-async def list_trash(p: Principal = Depends(require_principal)):
+async def list_trash(p: Principal = Depends(notes_backend.require_notes_principal)):
     """`{available, retention_days, items: [{id, title, category, deleted_at,
     purge_after, size}]}` — the person's deleted notes. Those older than
     TRASH_RETENTION_DAYS are deleted for good on the way (Nextcloud's own
@@ -423,7 +423,7 @@ async def list_trash(p: Principal = Depends(require_principal)):
 
 
 @router.post("/trash/{item}/restore")
-async def restore_note(item: str, p: Principal = Depends(require_principal)):
+async def restore_note(item: str, p: Principal = Depends(notes_backend.require_notes_principal)):
     """Back where it was (Nextcloud renames it if that name is taken now); the
     app sees it at its next pull."""
     conf = await _require(p, write=True)
@@ -438,7 +438,7 @@ async def restore_note(item: str, p: Principal = Depends(require_principal)):
 
 
 @router.delete("/trash/{item}")
-async def purge_note(item: str, p: Principal = Depends(require_principal)):
+async def purge_note(item: str, p: Principal = Depends(notes_backend.require_notes_principal)):
     conf = await _require(p, write=True)
     if conf is None:
         return await notes_internal.purge(p.user_id, item)
@@ -449,7 +449,7 @@ async def purge_note(item: str, p: Principal = Depends(require_principal)):
 
 
 @router.delete("/trash")
-async def empty_trash(p: Principal = Depends(require_principal)):
+async def empty_trash(p: Principal = Depends(notes_backend.require_notes_principal)):
     """«Svuota cestino» of the NOTES only: the rest of the account's trash bin
     (files deleted in Nextcloud) is never touched."""
     conf = await _require(p, write=True)
@@ -463,7 +463,7 @@ async def empty_trash(p: Principal = Depends(require_principal)):
 
 
 @router.get("/{note_id}")
-async def get_note(note_id: str, p: Principal = Depends(require_principal)):
+async def get_note(note_id: str, p: Principal = Depends(notes_backend.require_notes_principal)):
     conf = await _require(p)
     nid = _note_id(note_id)
     if conf is None:
@@ -489,7 +489,7 @@ def _changed(p: Principal, request: Request) -> None:
 
 
 @router.post("", status_code=201)
-async def create_note(request: Request, p: Principal = Depends(require_principal)):
+async def create_note(request: Request, p: Principal = Depends(notes_backend.require_notes_principal)):
     conf = await _require(p, write=True)
     payload = _clean(await _body(request), create=True)
     if conf is None:
@@ -512,7 +512,7 @@ async def create_note(request: Request, p: Principal = Depends(require_principal
 
 @router.put("/{note_id}")
 async def update_note(note_id: str, request: Request, if_match: Optional[str] = Header(None),
-                      p: Principal = Depends(require_principal)):
+                      p: Principal = Depends(notes_backend.require_notes_principal)):
     """Update with optimistic locking: `If-Match` (header) or `etag` (body).
     Someone changed the note meanwhile → 412 `notes.conflict` + `note` (the
     server's current version): the client keeps both, never loses text."""
@@ -557,7 +557,7 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
 
 
 @router.delete("/{note_id}", status_code=204)
-async def delete_note(note_id: str, request: Request, p: Principal = Depends(require_principal)):
+async def delete_note(note_id: str, request: Request, p: Principal = Depends(notes_backend.require_notes_principal)):
     conf = await _require(p, write=True)
     nid = _note_id(note_id)
     if conf is None:
@@ -578,7 +578,7 @@ async def delete_note(note_id: str, request: Request, p: Principal = Depends(req
 
 @router.post("/transcribe")
 async def transcribe(audio: UploadFile = File(...), lang: Optional[str] = Form(None),
-                     p: Principal = Depends(require_principal)):
+                     p: Principal = Depends(notes_backend.require_notes_principal)):
     """Dictation into a note: the server's STT, nothing stored. `{text}`."""
     raw = await audio.read(AUDIO_MAX_BYTES + 1)
     if not raw:
@@ -671,7 +671,7 @@ def eri_tasks(text: str) -> List[str]:
 
 
 @router.post("/eri")
-async def eri(req: EriIn, p: Principal = Depends(require_principal)):
+async def eri(req: EriIn, p: Principal = Depends(notes_backend.require_notes_principal)):
     """`{action: brief|summary|tasks, title, content, lang?}` → `{text}`
     (brief, summary) or `{tasks: [title…]}` (tasks). Per user (Bearer), no
     Nextcloud needed, nothing stored: the app then uses the tasks / memories
@@ -728,7 +728,7 @@ def _store_error(e: Exception) -> ApiError:
 
 @router.post("/{note_id}/attachments", status_code=201)
 async def add_image(note_id: str, file: UploadFile = File(...),
-                    p: Principal = Depends(require_principal)):
+                    p: Principal = Depends(notes_backend.require_notes_principal)):
     """An image into note `note_id` → `{path, markdown}`; the app puts
     `markdown` in the note. Only images, ≤ 10 MB, never overwrites."""
     conf = await _require(p, write=True)
@@ -799,7 +799,7 @@ async def _put_exclusive(conf: NextcloudConf, path: str, data: bytes, mime: str)
 
 @router.post("/{note_id}/drawings", status_code=201)
 async def save_drawing(note_id: str, png: UploadFile = File(...), ink: UploadFile = File(...),
-                       p: Principal = Depends(require_principal)):
+                       p: Principal = Depends(notes_backend.require_notes_principal)):
     """A drawing into note `note_id` → `{path, ink_path, markdown}`; the app puts
     `markdown` in the note (or swaps it for the line of the drawing it edited)."""
     conf = await _require(p, write=True)
@@ -838,7 +838,7 @@ async def save_drawing(note_id: str, png: UploadFile = File(...), ink: UploadFil
 
 @router.get("/{note_id}/drawing")
 async def get_drawing(note_id: str, path: str = Query(..., max_length=260),
-                      p: Principal = Depends(require_principal)):
+                      p: Principal = Depends(notes_backend.require_notes_principal)):
     """The strokes of a drawing of note `note_id` (`path` = its PNG as written in the note)."""
     conf = await _require(p)
     nid = _note_id(note_id)
@@ -865,7 +865,7 @@ async def get_drawing(note_id: str, path: str = Query(..., max_length=260),
 
 @router.get("/{note_id}/attachment")
 async def get_image(note_id: str, path: str = Query(..., max_length=260),
-                    p: Principal = Depends(require_principal)):
+                    p: Principal = Depends(notes_backend.require_notes_principal)):
     """The bytes of an image of note `note_id` (`path` as written in the note:
     `.attachments.<id>/<name>`). Images only; the note's own folder only."""
     conf = await _require(p)

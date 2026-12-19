@@ -80,3 +80,20 @@ def test_deleting_a_list_takes_its_tasks_and_a_new_list_is_empty(path):
     assert [tl.id for tl in run(a.lists())] == [first.id]
     with pytest.raises(ApiError):
         run(a.tasks(other.id))
+
+
+def test_an_erasure_removes_a_persons_tasks_and_only_theirs(path, monkeypatch):
+    """The store keys its rows by `user_id`, the column `assist.erase` looks for: forgetting a person forgets their tasks."""
+    import os
+    from assist import erase
+    monkeypatch.setenv("DATA_DIR", os.path.dirname(path))
+    monkeypatch.setenv("ERI_RAW_DIR", "/nonexistent")
+    a, b = st.InternalTasks("alice", path), st.InternalTasks("bob", path)
+    la, lb = run(a.lists())[0], run(b.lists())[0]
+    run(a.create(la.id, Task(id="", list_id=la.id, title="Mia")))
+    run(b.create(lb.id, Task(id="", list_id=lb.id, title="Sua")))
+    erase.erase(["alice"], dry_run=False)
+    c = st.db(path).conn()
+    assert c.execute("SELECT COUNT(*) FROM tasks WHERE user_id='alice'").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM task_lists WHERE user_id='alice'").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM tasks WHERE user_id='bob'").fetchone()[0] == 1

@@ -24,8 +24,8 @@ The `caldav` and `tasks` connectors have a **Server type** field: empty, `nextcl
 
 - **Empty** (what everybody has today): ERI reads the address. A plain URL is still assumed to be Nextcloud (`/remote.php/dav/…`) when the server does not
   answer discovery, so nothing that worked stops working.
-- **`generic`**: any CalDAV server that is not Nextcloud. The address is used as typed, Nextcloud's path is never guessed, and the two Nextcloud-only
-  features below are off.
+- **`generic`**: any CalDAV server that is not Nextcloud. The address is used as typed and Nextcloud's path is not guessed (tasks, the calendar index and the
+  Google mirror; the dashboard's own calendar endpoints still follow), and the two Nextcloud-only features below are off.
 - **`nextcloud`**: force them on (a Nextcloud behind a path ERI does not recognise).
 
 ## What only Nextcloud has, and what you see without it

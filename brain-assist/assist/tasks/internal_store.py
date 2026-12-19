@@ -35,16 +35,16 @@ from .registry import BuildCtx, StoreSpec
 _MIGRATIONS = [
     _sqlite_migrate.Migration(1, "base", sql="""
         CREATE TABLE IF NOT EXISTS task_lists (
-            user TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, color TEXT,
-            created REAL NOT NULL, PRIMARY KEY (user, id));
+            user_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, color TEXT,
+            created REAL NOT NULL, PRIMARY KEY (user_id, id));
         CREATE TABLE IF NOT EXISTS tasks (
-            user TEXT NOT NULL, list_id TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL,
-            data TEXT NOT NULL, PRIMARY KEY (user, list_id, id));
-        CREATE INDEX IF NOT EXISTS tasks_list ON tasks (user, list_id);
+            user_id TEXT NOT NULL, list_id TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL,
+            data TEXT NOT NULL, PRIMARY KEY (user_id, list_id, id));
+        CREATE INDEX IF NOT EXISTS tasks_list ON tasks (user_id, list_id);
     """),
 ]
-_EXPECT = {"task_lists": ("user", "id", "name", "color", "created"),
-           "tasks": ("user", "list_id", "id", "rev", "data")}
+_EXPECT = {"task_lists": ("user_id", "id", "name", "color", "created"),
+           "tasks": ("user_id", "list_id", "id", "rev", "data")}
 
 DEFAULT_LIST = "Inbox"
 LISTS_MAX = 200
@@ -131,10 +131,10 @@ class InternalTasks:
 
     # ── lists ───────────────────────────────────────────────────────────────
     def _lists(self, c: sqlite3.Connection) -> List[sqlite3.Row]:
-        return c.execute("SELECT * FROM task_lists WHERE user=? ORDER BY created, id", (self.user,)).fetchall()
+        return c.execute("SELECT * FROM task_lists WHERE user_id=? ORDER BY created, id", (self.user,)).fetchall()
 
     def _ctag(self, c: sqlite3.Connection, list_id: str) -> str:
-        rows = c.execute("SELECT id, rev, data FROM tasks WHERE user=? AND list_id=? ORDER BY id",
+        rows = c.execute("SELECT id, rev, data FROM tasks WHERE user_id=? AND list_id=? ORDER BY id",
                          (self.user, list_id)).fetchall()
         return hashlib.sha1("|".join(f"{r['id']}:{_etag(r['rev'], r['data'])}" for r in rows).encode()).hexdigest()[:16]
 
@@ -146,7 +146,7 @@ class InternalTasks:
         with self.db.lock, self.db.conn() as c:
             rows = self._lists(c)
             if not rows:                      # a person's first look: there is always a place for a task
-                c.execute("INSERT INTO task_lists (user, id, name, color, created) VALUES (?,?,?,?,?)",
+                c.execute("INSERT INTO task_lists (user_id, id, name, color, created) VALUES (?,?,?,?,?)",
                           (self.user, uuid.uuid4().hex[:12], DEFAULT_LIST, None, utc_now().timestamp()))
                 rows = self._lists(c)
             return [self._list(c, r, self._ctag(c, r["id"])) for r in rows]
@@ -156,26 +156,26 @@ class InternalTasks:
         if not name:
             raise ApiError(422, "tasks.invalid", "a list needs a name")
         with self.db.lock, self.db.conn() as c:
-            if c.execute("SELECT COUNT(*) FROM task_lists WHERE user=?", (self.user,)).fetchone()[0] >= LISTS_MAX:
+            if c.execute("SELECT COUNT(*) FROM task_lists WHERE user_id=?", (self.user,)).fetchone()[0] >= LISTS_MAX:
                 raise ApiError(422, "tasks.invalid", "too many lists")
             lid = uuid.uuid4().hex[:12]
-            c.execute("INSERT INTO task_lists (user, id, name, color, created) VALUES (?,?,?,?,?)",
+            c.execute("INSERT INTO task_lists (user_id, id, name, color, created) VALUES (?,?,?,?,?)",
                       (self.user, lid, name, color, utc_now().timestamp()))
         return TaskList(id=lid, name=name, color=color, ctag=hashlib.sha1(b"").hexdigest()[:16])
 
     async def update_list(self, list_id: str, *, name: Optional[str] = None,
                           color: Optional[str] = None) -> TaskList:
         with self.db.lock, self.db.conn() as c:
-            r = c.execute("SELECT * FROM task_lists WHERE user=? AND id=?", (self.user, list_id)).fetchone()
+            r = c.execute("SELECT * FROM task_lists WHERE user_id=? AND id=?", (self.user, list_id)).fetchone()
             if r is None:
                 raise ApiError(404, "tasks.not_found", "list not found")
             nm = " ".join((name or "").split())[:100] or r["name"]
             col = color if color is not None else r["color"]
-            c.execute("UPDATE task_lists SET name=?, color=? WHERE user=? AND id=?", (nm, col, self.user, list_id))
+            c.execute("UPDATE task_lists SET name=?, color=? WHERE user_id=? AND id=?", (nm, col, self.user, list_id))
             return TaskList(id=list_id, name=nm, color=col, ctag=self._ctag(c, list_id))
 
     def _need_list(self, c: sqlite3.Connection, list_id: str) -> None:
-        if c.execute("SELECT 1 FROM task_lists WHERE user=? AND id=?", (self.user, list_id)).fetchone() is None:
+        if c.execute("SELECT 1 FROM task_lists WHERE user_id=? AND id=?", (self.user, list_id)).fetchone() is None:
             raise ApiError(404, "tasks.not_found", "list not found")
 
     # ── tasks ───────────────────────────────────────────────────────────────
@@ -183,10 +183,10 @@ class InternalTasks:
         with self.db.lock, self.db.conn() as c:
             self._need_list(c, list_id)
             return [_task_of(r) for r in c.execute(
-                "SELECT * FROM tasks WHERE user=? AND list_id=? ORDER BY rowid", (self.user, list_id))]
+                "SELECT * FROM tasks WHERE user_id=? AND list_id=? ORDER BY rowid", (self.user, list_id))]
 
     def _row(self, c: sqlite3.Connection, list_id: str, task_id: str) -> Optional[sqlite3.Row]:
-        return c.execute("SELECT * FROM tasks WHERE user=? AND list_id=? AND id=?",
+        return c.execute("SELECT * FROM tasks WHERE user_id=? AND list_id=? AND id=?",
                          (self.user, list_id, task_id)).fetchone()
 
     async def get(self, list_id: str, task_id: str) -> Task:
@@ -208,9 +208,9 @@ class InternalTasks:
             have = self._row(c, list_id, tid)
             if have is not None:                           # same uid again in this list: idempotent, never a twin
                 return _task_of(have)
-            if c.execute("SELECT COUNT(*) FROM tasks WHERE user=?", (self.user,)).fetchone()[0] >= TASKS_MAX:
+            if c.execute("SELECT COUNT(*) FROM tasks WHERE user_id=?", (self.user,)).fetchone()[0] >= TASKS_MAX:
                 raise ApiError(422, "tasks.invalid", "too many tasks")
-            c.execute("INSERT INTO tasks (user, list_id, id, rev, data) VALUES (?,?,?,?,?)",
+            c.execute("INSERT INTO tasks (user_id, list_id, id, rev, data) VALUES (?,?,?,?,?)",
                       (self.user, list_id, tid, 1, data))
         t.etag = _etag(1, data)
         return t
@@ -227,7 +227,7 @@ class InternalTasks:
             new = apply_changes(cur, changes)
             new.modified = iso_utc(utc_now())
             data, rev = _dump(new), r["rev"] + 1
-            c.execute("UPDATE tasks SET rev=?, data=? WHERE user=? AND list_id=? AND id=?",
+            c.execute("UPDATE tasks SET rev=?, data=? WHERE user_id=? AND list_id=? AND id=?",
                       (rev, data, self.user, list_id, task_id))
         new.etag = _etag(rev, data)
         return new
@@ -239,13 +239,13 @@ class InternalTasks:
                 return
             if if_match and _strip(if_match) != _task_of(r).etag:
                 raise ConflictError(_task_of(r))
-            c.execute("DELETE FROM tasks WHERE user=? AND list_id=? AND id=?", (self.user, list_id, task_id))
+            c.execute("DELETE FROM tasks WHERE user_id=? AND list_id=? AND id=?", (self.user, list_id, task_id))
 
     async def delete_list(self, list_id: str) -> None:
         with self.db.lock, self.db.conn() as c:
             self._need_list(c, list_id)
-            c.execute("DELETE FROM tasks WHERE user=? AND list_id=?", (self.user, list_id))
-            c.execute("DELETE FROM task_lists WHERE user=? AND id=?", (self.user, list_id))
+            c.execute("DELETE FROM tasks WHERE user_id=? AND list_id=?", (self.user, list_id))
+            c.execute("DELETE FROM task_lists WHERE user_id=? AND id=?", (self.user, list_id))
 
     # ── sharing: not here ───────────────────────────────────────────────────
     async def shares(self, list_id: str) -> List[Share]:
