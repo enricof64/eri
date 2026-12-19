@@ -7,12 +7,14 @@
 #   bash install/upgrade.sh        # shows the plan, asks, backs up the .env, pins SB_TAG
 #   bash install/upgrade.sh --yes  # no questions (you already took the database backup)
 #   bash install/upgrade.sh 1.0.80 # an exact tag instead of the one of this checkout
+#   bash install/upgrade.sh --no-migrate    # skip the database migrations (run migrate.py yourself)
 #   bash install/upgrade.sh --check-names   # read-only pre-flight of the mem0-* -> eri-* rename (SPEC 947.5)
 #
 # It does NOT take the database backup for you (it prints the command and asks
 # you to confirm it): migrations are mostly forward-only. It then writes
 # SB_TAG=<tag> in .env (previous .env kept as .env.pre-upgrade), pulls, recreates
-# the services and waits for them. The way back is printed at the end and written
+# the services and waits for them. Between the pull and the recreate it applies the pending
+# versioned database migrations (packages/brain_core/db, idempotent) with the NEW image. The way back is printed at the end and written
 # in docs/operate/upgrade.md §5 (images AND schema).
 # ─────────────────────────────────────────────────────────────────────────────
 set -eu
@@ -21,12 +23,13 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 ENV_FILE="$ROOT/.env"
 BUILT="eri-core eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
-YES=0; WANT=""; CHECK_NAMES=0
+YES=0; WANT=""; CHECK_NAMES=0; MIGRATE=1
 for a in "$@"; do
   case "$a" in
     -y|--yes) YES=1 ;;
     --check-names) CHECK_NAMES=1 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --no-migrate) MIGRATE=0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     -*) echo "unknown option $a" >&2; exit 2 ;;
     *) WANT="$a" ;;
   esac
@@ -133,6 +136,19 @@ cp "$ENV_FILE" "$ENV_FILE.pre-upgrade"
 set_kv "$ENV_FILE" SB_TAG "$NEW"
 # shellcheck disable=SC2086
 docker compose pull $RUNNING || { cp "$ENV_FILE.pre-upgrade" "$ENV_FILE"; die "pull failed: .env restored (SB_TAG=$OLD)."; }
+# Versioned database migrations, with the new image and BEFORE the services are recreated (the backup was confirmed above).
+# Idempotent and one transaction per file: a failure leaves the running containers and the schema as they were.
+if [ "$MIGRATE" = 1 ]; then
+  MIG_SVC="$(svc_of eri-brain-api)"
+  case " $RUNNING " in *" $MIG_SVC "*|*" postgres "*)
+    echo "Applying pending database migrations (new image) ..."
+    if ! docker compose run --rm --no-deps -T "$MIG_SVC" python /app/packages/brain_core/db/migrate.py; then
+      cp "$ENV_FILE.pre-upgrade" "$ENV_FILE"
+      die "the database migrations failed (output above): .env restored (SB_TAG=$OLD), containers untouched. Each migration runs in one transaction, so nothing is half-applied. Fix the cause and run again, or use --no-migrate to apply them by hand."
+    fi ;;
+  *) echo "No $MIG_SVC / postgres in this stack: database migrations skipped." ;;
+  esac
+fi
 # shellcheck disable=SC2086
 docker compose up -d $RUNNING
 docker compose ps
