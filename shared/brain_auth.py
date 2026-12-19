@@ -333,6 +333,19 @@ def token_writable() -> Optional[list[str]]:
     return [w for w in (str(x).strip().lower() for x in raw) if w and w in scopes]
 
 
+def _registry_scoped(claims: dict) -> bool:
+    """True for an OIDC identity whose scopes come from the registry (its group
+    memberships already expanded), so `family` is NOT implicitly readable. Only
+    an identity named in the operator's env maps (OIDC_SUB_MAP / OIDC_SCOPE_MAP)
+    keeps the legacy implicit shared scope. A bearer token carries
+    `allowed_scopes`/`user_scope` and is handled by the caller."""
+    if "allowed_scopes" in claims or "user_scope" in claims:
+        return False
+    sub = str(claims.get("sub") or "").strip().lower()
+    email = str(claims.get("email") or "").strip().lower()
+    return not (sub in _OIDC_SUB_MAP or email in _OIDC_SCOPE_MAP)
+
+
 def effective_user(requested: str) -> str:
     """Clamp the requested user_id to the token's READ scope set.
     Raises RuntimeError if auth context is unavailable (fail-closed)."""
@@ -343,7 +356,7 @@ def effective_user(requested: str) -> str:
     try:
         claims = get_access_token().claims or {}
         primary = claims.get("primary") or ""
-        strict = bool(claims.get("allowed_scopes"))   # registry-expanded set
+        strict = bool(claims.get("allowed_scopes")) or _registry_scoped(claims)
     except Exception:
         pass
     return _clamp(requested, scopes, primary, strict)
