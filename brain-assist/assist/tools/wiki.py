@@ -27,7 +27,7 @@ import httpx
 
 from .. import brain, http, idempotency, mail_rules
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 DRAFT_TTL_S = 600
 OFF = "The wiki is not turned on on this server."
@@ -296,10 +296,6 @@ async def _do_edit(user: str, pid: str, op: Dict[str, Any]) -> str:
         return _fail(st, d)
     report(source="wiki", results=1)
     return f"Updated «{d['title']}» (now rev {d['rev']}; the previous text is kept as a version, one click restores it)."
-
-
-def _unconfirmed(a: Dict[str, Any]) -> bool:
-    return idempotency.unconfirmed(a)
 
 
 _P = {"type": "object", "properties": {}}

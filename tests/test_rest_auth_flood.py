@@ -135,3 +135,23 @@ def test_failure_window_resets():
     w = rest_auth.FailureWindow(2, window=10)
     w.note("ip", 0); w.note("ip", 1)
     assert w.tripped("ip", 2) and not w.tripped("ip", 11) and not w.tripped("other", 2)
+
+
+def test_bounded_put_is_thread_safe():
+    """The caches are written from the threadpool: without a lock `move_to_end` raised KeyError when
+    another thread had just evicted the key."""
+    table = rest_auth.OrderedDict()
+    errors = []
+
+    def worker(n):
+        try:
+            for i in range(3000):
+                rest_auth._bounded_put(table, f"{n}-{i % 50}", i, 8)
+        except Exception as e:      # noqa: BLE001
+            errors.append(e)
+
+    ts = [threading.Thread(target=worker, args=(n,)) for n in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert not errors, errors[:1]
+    assert len(table) <= 8

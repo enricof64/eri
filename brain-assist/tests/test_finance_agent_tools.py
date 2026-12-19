@@ -13,7 +13,8 @@ import httpx
 import pytest
 from test_finance_writes import CSV, SHA, cards, world  # noqa: F401  (the fixture: finance service mocked, cards captured)
 
-from assist import attachments, finance_agent_tools as fat, finance_writes, llm, tools
+from assist import attachments, llm, tools
+from assist.finance import agent_tools as fat, writes as finance_writes
 from assist.auth import Principal
 from assist.tools import ToolContext
 

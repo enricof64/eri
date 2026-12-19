@@ -120,8 +120,3 @@ class BlobChatCache(private val store: BlobStore, private val maxConversations: 
 
     private companion object { const val INDEX = "index.json"; const val LISTS = "lists.json" }
 }
-
-/** The keys the list is cached under (one per view: segment, scope, extra category). */
-object ChatCacheKeys {
-    fun list(filterName: String) = filterName.lowercase()
-}

@@ -30,7 +30,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import prompt_blocks
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 
 NAME = "mostra_ui"
 BLOCK = "openui-v1"

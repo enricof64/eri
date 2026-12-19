@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 from .. import architect as A
 from ..builder import vault
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.architect")
 

@@ -242,7 +242,7 @@ phones sync. To go back, copy the previous directory back; keep it until you are
 
 ## 6. Limits today, and the smallest follow-ups
 
-Read this before promising a household of different voices or languages. Verified in `brain-assist/assist/earcons.py`
+Read this before promising a household of different voices or languages. Verified in `brain-assist/assist/voice/earcons.py`
 and SPEC §41:
 
 | Limit | What it means |

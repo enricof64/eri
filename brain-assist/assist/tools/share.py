@@ -38,7 +38,7 @@ from .. import attachment_gate, attachments, authz, brain, docstores, doc_files,
 from ..docstores import StoreError
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import files as ftools
 from . import nextcloud as nct
 

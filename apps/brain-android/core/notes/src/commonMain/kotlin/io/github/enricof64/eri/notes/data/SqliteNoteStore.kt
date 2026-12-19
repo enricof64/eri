@@ -48,6 +48,8 @@ class SqliteNoteStore(
 
     override suspend fun dirty(): List<LocalNote> = read { notes.dirty().map { it.toLocal() } }
 
+    override suspend fun conflictCount(): Int = read { notes.conflictCount() }
+
     override suspend fun synced(): List<LocalNote> = read { notes.synced().map { it.toLocal() } }
 
     override suspend fun folders(): List<Folder> = read {

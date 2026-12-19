@@ -9,7 +9,7 @@ a tool between groups is a decision to review, not a formality.
 import pytest
 
 from assist import idempotency as idem
-from assist import finance_entity_tools
+from assist.finance import entity_tools as finance_entity_tools
 from assist import orchestrator  # noqa: F401 — imports every tools module
 from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, share, valhalla
 

@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlencode
 
 from ..errors import ApiError
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 
 NAMES = ("github_repos", "github_issues", "github_issue")
 LIMIT = 30

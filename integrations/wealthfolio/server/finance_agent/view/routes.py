@@ -120,6 +120,8 @@ def _note(stats: Dict[str, int]) -> List[str]:
         out.append(f"{stats['duplicati']} duplicates between sources dropped")
     if stats.get("trasferimenti_abbinati"):
         out.append(f"{stats['trasferimenti_abbinati']} transfers between the person's own accounts left out")
+    if stats.get("valuta_diversa"):
+        out.append(f"{stats['valuta_diversa']} movements in a currency other than EUR left out of the totals (no conversion)")
     return out
 
 

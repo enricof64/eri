@@ -15,12 +15,13 @@ import pytest
 
 from conftest import bearer
 
-from assist import bgtasks, llm, orchestrator, voice_style, ws
+from assist import bgtasks, llm, orchestrator
+from assist.voice import style as voice_style, ws
 from assist.agents import consult
 from assist.agents import service as agents
 from assist.artifacts.store import store as art_store
 from assist.auth import Principal
-from assist import speech_text
+from assist.voice import speech_text
 
 A = bearer("sbmcp_alice")
 P = Principal("alice", ("alice", "family"), "app-alice", "alice")

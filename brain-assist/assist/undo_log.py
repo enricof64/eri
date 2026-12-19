@@ -42,6 +42,7 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from . import workers
 from . import instance as _inst
@@ -241,7 +242,7 @@ def inverse_of(rev: Optional[Rev], args: Dict[str, Any]) -> Tuple[str, Dict[str,
 
 # ── store ───────────────────────────────────────────────────────────────────
 
-_SCHEMA = """
+_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql="""
 CREATE TABLE IF NOT EXISTS undo_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts REAL NOT NULL,
@@ -257,7 +258,9 @@ CREATE TABLE IF NOT EXISTS undo_log (
 );
 CREATE INDEX IF NOT EXISTS ix_undo_ts ON undo_log(ts);
 CREATE INDEX IF NOT EXISTS ix_undo_person ON undo_log(person, ts);
-"""
+""")]
+_EXPECT = {"undo_log": ("id", "ts", "expires", "person", "space", "tool", "cls", "status", "idem_key", "inverse",
+                        "inverse_args")}
 
 
 def _store() -> str:
@@ -273,7 +276,7 @@ def _db() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA secure_delete=ON")
     c.execute("PRAGMA journal_mode=WAL")
-    c.executescript(_SCHEMA)
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     if new:
         try:
             os.chmod(path, 0o600)

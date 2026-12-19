@@ -4,7 +4,8 @@ import asyncio
 
 import httpx
 
-from assist import config, llm, stt_filter
+from assist import config, llm
+from assist.voice import stt_filter
 
 # Una frase come quella che brain_core.instance.stt_prompt() compone.
 PROMPT = ("Conversazione in italiano con ERI, l'assistente di casa. Si parla di Nextcloud, "

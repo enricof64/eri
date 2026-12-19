@@ -4,8 +4,9 @@ import asyncio
 
 import pytest
 
-from assist import llm, speech_text, ws
-from assist.speech_text import cardinal, speakable
+from assist import llm
+from assist.voice import speech_text, ws
+from assist.voice.speech_text import cardinal, speakable
 
 
 @pytest.mark.parametrize("n,words", [

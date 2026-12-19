@@ -34,7 +34,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 log = logging.getLogger("brain.retention")
 
@@ -261,7 +261,3 @@ def run_class(adapter: ClassAdapter, prefs_by_user: Dict[str, Dict[str, Any]], m
             if audit:
                 log.info(audit_line(adapter.cls, bucket, done, mode_))
     return rep
-
-
-def merge_reports(reports: Iterable[ClassReport]) -> List[Dict[str, Any]]:
-    return [r.as_dict() for r in reports]

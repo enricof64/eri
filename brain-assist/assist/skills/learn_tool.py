@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from ..tools import ServerTool, ToolContext, register
+from ..tool_core import ServerTool, ToolContext, register
 from . import SCOPE_PERSONAL, SCOPE_WORK
 from .learn import Refused, save, saved_line
 from .tool import _allow, person_of

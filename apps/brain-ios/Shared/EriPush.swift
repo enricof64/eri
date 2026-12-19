@@ -7,7 +7,7 @@ import UserNotifications
 // The Swift side only talks to the system: it asks for permission, registers with APNs, keeps the device token and
 // turns taps into links. The network (registering the token on the server of each profile, Deny from the lock screen)
 // is Kotlin's (core/network `ApnsSync`, `IosApns`, `PushActions`), reached through UserDefaults and NSNotificationCenter so that no
-// Kotlin symbol has to be exported to Swift. NEVER compiled on a Mac yet: see docs/operate/apns-setup.md.
+// Kotlin symbol has to be exported to Swift. Built and signed by apps/brain-ios/scripts/testflight.sh and the iOS workflows; setup: docs/operate/apns-setup.md.
 // SPEC §792 adds: check-in actions (Yes / Snooze), the synced dismiss (a silent background push + a reconcile whenever the app
 // becomes active, which is the guaranteed path), the icon badge and the delivery ack.
 
@@ -292,7 +292,10 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
            let checkin = eri["checkin"] as? [String: Any], let cid = checkin["id"] as? String, EriPush.validId(cid) {
             let answer = response.actionIdentifier == EriPush.checkinYesAction ? "yes" : "snooze"
             var task = UIBackgroundTaskIdentifier.invalid
+            var finished = false   // the answer, the 25 s timeout and the system's expiry can all arrive: UIKit wants ONE call
             let finish = {
+                if finished { return }
+                finished = true
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
                 completionHandler()
             }

@@ -9,7 +9,8 @@ import httpx
 import pytest
 
 from conftest import bearer
-from assist import approvals, finance_writes
+from assist import approvals
+from assist.finance import writes as finance_writes
 
 A, B = (bearer(f"sbmcp_{u}") for u in ("alice", "bob"))
 BASE = "http://finance:8000"

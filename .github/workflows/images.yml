@@ -134,11 +134,16 @@ jobs:
           set -uo pipefail
           SCRIPT=.github/scripts/build-una-volta.sh
           CATALOGO=$(cat .github/images.json)
-          # Paths that apply to ALL the images. The .md files do not enter any
-          # behaviour: a README in packages/ ends up in the layer but does
-          # not justify a rebuild.
+          # Paths that apply to ALL the images. Documentation .md (READMEs,
+          # docs trees, root files) does not justify a rebuild, but some .md
+          # files ARE runtime content copied into the images (prompt blocks,
+          # builtin skills, ERI Code prompts, agent manuals), so .md is NOT
+          # excluded wholesale. Keep this list in step with checks.yml
+          # (tests/test_ci_runtime_md.py).
           COMUNI=(.dockerignore .github/images.json .github/workflows/images.yml .github/actions/build-una-volta .github/scripts/build-una-volta.sh
-                  .github/scripts/images-build.sh .github/scripts/image-smoke.sh .github/scripts/image-imports.py ':(exclude,glob)**/*.md')
+                  .github/scripts/images-build.sh .github/scripts/image-smoke.sh .github/scripts/image-imports.py ':(exclude,glob)*.md' ':(exclude,glob)**/README*.md' ':(exclude,glob)**/CHANGELOG*.md'
+                  ':(exclude,glob)docs/**' ':(exclude,glob)**/docs/**' ':(exclude,glob)**/eval/results/**' ':(exclude,glob).github/**/*.md'
+                  ':(exclude,glob)weblate/*.md' ':(exclude,glob)**/VENDORED.md')
           # The smoke scripts are in COMUNI on purpose: a PR image built before
           # the smoke test existed (or with an older one) differs from main on
           # them, so the merge REBUILDS it (and smoke-tests it) instead of

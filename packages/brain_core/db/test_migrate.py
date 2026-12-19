@@ -544,3 +544,13 @@ class TestRealMigrations(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_migration_numbers_have_no_undocumented_gap():
+    """0028 is the one documented hole (see README, 'Numbering gap'); the same set in rollback/."""
+    base = Path(__file__).resolve().parent
+    for sub in ("migrations", "rollback"):
+        nums = sorted(int(p.name[:4]) for p in (base / sub).iterdir()
+                      if p.name[:4].isdigit() and p.name[4:5] == "_")
+        missing = [n for n in range(nums[0], nums[-1] + 1) if n not in nums]
+        assert missing == [28], f"{sub}: unexpected hole(s) {missing}"

@@ -29,7 +29,7 @@ from ..router import think_command
 from ..egress import PUBLIC_TOOLS
 from ..tools import CANONICAL, REGISTRY, ToolContext, enabled, schemas, visible
 from ..artifacts import tool as artifact_tool
-from .. import livebus, voice_style
+from .. import voice as _voice
 from .. import ask_user, busy_offer, chatboard, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
 from .. import context as budget
 from .. import tool_archive
@@ -44,7 +44,9 @@ from ..eval import policy as eval_policy
 from .. import ephemeral, trace
 from ..builder import turnguard
 
-from .. import orchestrator as _orch  # facade: tests patch these seams there
+from ..lazy_facade import lazy_module
+
+_orch = lazy_module("assist.orchestrator")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 log = logging.getLogger("brain-assist.turn")
 from ..agents import baseline as baseline_mod
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
@@ -610,7 +612,7 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
             mems = prefetch_safe(await brain_task)       # SPEC §727
             if mems:
                 ctx.has_private_context = True       # audit V4-C1
-                livebus.mem_hit(ctx, mems)          # SPEC §221: ids and scores only
+                _voice.live_mem_hit(ctx, mems)          # SPEC §221: ids and scores only
                 # SPEC §163: remembered, not read — a document wins
                 blocks.append("[From the Brain, most relevant memories (may be incomplete "
                               "or outdated). A document wins only on the numbers, dates and clauses of "
@@ -725,7 +727,7 @@ async def _compose_message(p: Principal, sess: Session, context: Optional[dict],
         if ctx.live_voice:
             # SPEC §892: a live spoken conversation of a chat client: speech, not Markdown. In the user
             # message (never the system prompt: the cache), and the history keeps only `asked`.
-            ctx_block += "\n" + voice_style.note(consult=consult_mod.NAME in r.server_tools,
+            ctx_block += "\n" + _voice.style_note(consult=consult_mod.NAME in r.server_tools,
                                                  artifact=artifact_tool.NAME in r.server_tools)
     img_line = vision.label(image, (context or {}).get("foreground_app")) if image else ""
     # Files: only the line with the names stays in the history; the list and
@@ -891,7 +893,7 @@ def _finish_state(st: TurnState, sess: Session, speaker: Principal, ctx: ToolCon
         ctx.packs = pk
         timings["pack_profile"] = pk.profile
         timings["packs"] = pk.loaded        # the same dict: model loads land in it
-        livebus.route(ctx, pk.loaded, pk.profile, ctx.agent_name, model,
+        _voice.live_route(ctx, pk.loaded, pk.profile, ctx.agent_name, model,
                       timings.get("tools_tokens"))      # SPEC §221
         timings["use_tool_errors"] = 0
         if pin_at == "tail":
@@ -1100,7 +1102,7 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
                                       binding, on_event, proj, agent)
         ctx.model = model or ""
         ctx.voice = input_kind == "voice"          # SPEC §843.3: no tool retries on a voice turn
-        ctx.live_voice = voice_style.is_live(context, input_kind)          # SPEC §892
+        ctx.live_voice = _voice.style_is_live(context, input_kind)          # SPEC §892
         if _image_turn(mode, deep, consult, text):
             # SPEC §712: the composer's image mode — the server draws, the model only acknowledges
             ctx.image_mode, ctx.image_model = True, (image_model or "")[:120]

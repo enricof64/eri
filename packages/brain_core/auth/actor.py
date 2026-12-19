@@ -580,7 +580,7 @@ class ActorResolver:
             return None
         # compare_digest: confronto a tempo costante, un `==` su una stringa
         # segreta perde byte per byte attraverso il tempo di risposta.
-        if not secrets.compare_digest(supplied, self.config.admin_token):
+        if not secrets.compare_digest(supplied.encode(), self.config.admin_token.encode()):
             raise HTTPException(403, "invalid administration token")
         primary = self.registry.primary or _DEFAULT_USER
         return Actor(user_id=primary, is_admin=True, via=VIA_ADMIN_TOKEN,
@@ -665,7 +665,7 @@ class ActorResolver:
         token = bearer(h)
         if not token or not self.config.rest_token:
             return None
-        if not secrets.compare_digest(token, self.config.rest_token):
+        if not secrets.compare_digest(token.encode(), self.config.rest_token.encode()):
             return None
         # Scope 'all' ma is_admin False: il token di servizio ce l'hanno tutti
         # i container (ingest, mcp, dashboard). Se desse privilegi

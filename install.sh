@@ -116,6 +116,8 @@ Values can come from the environment (first) or from .env (then):
   EMBED_MODEL  EMBED_BASE_URL  EMBED_API_KEY  EMBED_DIMENSIONS_MODE (auto|api|truncate|off)
   ERI_USER  ERI_NAME  ERI_EMAIL  TZ  SB_TAG  COMPOSE_PROJECT_NAME  ERI_PROFILE
   SB_RESTART_POLICY (restart policy of every service, default unless-stopped; no, on-failure, always)
+  ERI_HARDEN_WAIT (seconds the hardening step waits for the stack, default 300)  ERI_SMOKE_DASHBOARD=container (smoke-check the dashboard from inside the network)
+  ERI_ALLOW_WEAK_SECRETS=1 (weak generated/entered secrets become a warning; throw-away stacks only)
   SB_POSTGRES_MEM_LIMIT  SB_ASSIST_MEM_LIMIT  SB_INGEST_MEM_LIMIT  ERI_CORE_MEM_LIMIT  (memory limits, docs/operate/env/)
 
 Example, without questions:
@@ -166,7 +168,6 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-# --wait feeds shell arithmetic: a word there used to abort in step 5, after everything was started.
 if [ -n "$ADD_NAME" ]; then
   [ -f "$ROOT/install/add-addon.sh" ] || { echo "run ./install.sh --add from a clone of the repository." >&2; exit 1; }
   ADD_NAME="$ADD_NAME" ADD_URL="$ADD_URL" ADD_TOKEN_FILE="$ADD_TOKEN_FILE" ROOT="$ROOT" exec sh "$ROOT/install/add-addon.sh"
@@ -182,6 +183,7 @@ if [ "$DISCOVER" = 1 ]; then
   command -v python3 >/dev/null 2>&1 || { echo "--discover needs python3." >&2; exit 1; }
   exec python3 "$ROOT/install/discover.py" ${DISCOVER_ROOT:+--root "$DISCOVER_ROOT"}
 fi
+# --wait feeds shell arithmetic: a word there used to abort in step 5, after everything was started.
 case "$WAIT_S" in ''|*[!0-9]*) echo "--wait needs a whole number of seconds (got '$WAIT_S')" >&2; exit 2 ;; esac
 if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   echo "--lan and --no-harden do not go together: opening the ports to the network with REST auth in \`log\` lets anyone read and write your memories without a token." >&2
@@ -231,12 +233,14 @@ if docker volume ls -q 2>/dev/null | grep -x "${PROJECT}_postgres-data" > /dev/n
 
 # The topology (docs/operate/modular-core.md): core = ONE container (eri-core) runs the API, the search, the dashboard and the MCP
 # as roles of one image; split = one container each (every install made before this option). Decided ONCE: an explicit
-# --topology wins, then what .env remembers, then the default, which is core only for a NEW memory install. An existing install is
-# never moved without being asked: its volumes would need a new owner (see the note printed when it is).
+# --topology wins, then what .env remembers, then the default, which is core for a NEW memory or essential install (the two
+# profiles tested on core; full and custom stay split). An existing install is never moved without being asked: its volumes
+# would need a new owner (see the note printed when it is).
 PERSISTED_TOPOLOGY="$(get_kv "$ENV_FILE" ERI_TOPOLOGY)"
 TOPOLOGY="${TOPOLOGY_ARG:-$PERSISTED_TOPOLOGY}"
 if [ -z "$TOPOLOGY" ]; then
-  if [ "$MEMORY" = 1 ] && [ "$FIRST_DB" = 1 ] && [ "$MODELS" = 0 ] && [ -f "$ROOT/docker-compose.core.yml" ]; then TOPOLOGY=core; else TOPOLOGY=split; fi
+  if [ "$FIRST_DB" = 1 ] && [ "$MODELS" = 0 ] && [ -f "$ROOT/docker-compose.core.yml" ] \
+     && { [ "$MEMORY" = 1 ] || [ -z "$CHOICE" ] || [ "$CHOICE" = essential ]; }; then TOPOLOGY=core; else TOPOLOGY=split; fi
 fi
 if [ "$TOPOLOGY" = core ]; then
   [ -f "$ROOT/docker-compose.core.yml" ] || die "docker-compose.core.yml is missing: run ./install.sh from a clone of the repository."
@@ -355,7 +359,7 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
-step "1/6 Checking the machine"
+step "1/7 Checking the machine"
 OS="$(uname -s)"; ARCH="$(uname -m)"
 say "system: $OS $ARCH"
 command -v docker >/dev/null 2>&1 || die "Docker is not installed. macOS: install Docker Desktop (https://docs.docker.com/desktop/). Linux: Docker Engine + the compose plugin."
@@ -395,7 +399,7 @@ if [ "$DEMO_RESET" = 1 ]; then
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
-step "2/6 Configuration (.env, brain-assist.env)"
+step "2/7 Configuration (.env, brain-assist.env)"
 if [ "$NO_TTY" = 1 ]; then
   say "no terminal: non-interactive mode (values from the environment, then .env, then the defaults)."
 fi
@@ -563,7 +567,7 @@ case "$LLM_BASE_URL" in
   *://localhost*|*://127.0.0.1*)
     NEW="$(echo "$LLM_BASE_URL" | sed -e 's#://localhost#://host.docker.internal#' -e 's#://127\.0\.0\.1#://host.docker.internal#')"
     warn "localhost inside a container is the container itself: using $NEW"
-    [ "$OS" = Linux ] && warn "on Linux host.docker.internal does not exist by default: use the docker0 gateway IP (`ip addr show docker0`), a LAN IP, or add extra_hosts host.docker.internal:host-gateway in docker-compose.override.yml (docs/install/quickstart.md)."
+    [ "$OS" = Linux ] && warn "on Linux host.docker.internal does not exist by default: use the docker0 gateway IP ('ip addr show docker0'), a LAN IP, or add extra_hosts host.docker.internal:host-gateway in docker-compose.override.yml (docs/install/quickstart.md)."
     LLM_BASE_URL="$NEW" ;;
 esac
 set_kv "$ENV_FILE" LLM_BASE_URL "$LLM_BASE_URL"
@@ -872,7 +876,7 @@ SERVICES="$CORE"
 compose config -q || die "docker compose rejects the configuration (see the message above)."
 
 # ═════════════════════════════════════════════════════════════════════════════
-step "3/6 Images (tag $SB_TAG)"
+step "3/7 Images (tag $SB_TAG)"
 # 0 when every image of $BUILT already exists on this machine (built before)
 # Every image is published under its compose service name.
 have_local_images() {
@@ -928,7 +932,7 @@ if [ "$MODELS" = 1 ]; then
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
-step "4/6 Starting: $SERVICES"
+step "4/7 Starting: $SERVICES"
 # containers of the pre-merge MCP services hold the ports eri-mcp publishes (install/lib.sh)
 retire_old_mcp_containers "$PROJECT"
 if [ -n "$OLD_MCP_RETIRED" ]; then
@@ -955,7 +959,7 @@ done
 [ "$UP_FAILED" = 0 ] || warn "docker compose up still fails: checking each service…"
 
 # ═════════════════════════════════════════════════════════════════════════════
-step "5/6 Waiting for the health checks (up to ${WAIT_S}s; the first start is the slowest)"
+step "5/7 Waiting for the health checks (up to ${WAIT_S}s; the first start is the slowest)"
 deadline=$(( $(date +%s) + WAIT_S ))
 while :; do
   pending=""; broken=""
@@ -1069,11 +1073,11 @@ provision_calendar() {
 
 FAIL=0
 if [ "$CALENDAR" = 1 ]; then
-  step "5b/6 Calendar accounts (CalDAV server of this stack)"
+  step "5b/7 Calendar accounts (CalDAV server of this stack)"
   provision_calendar || { warn "calendar accounts are not ready; re-run ./install.sh once the services are healthy."; FAIL=1; }
 fi
 if [ "$SMOKE_ON" = 1 ]; then
-  step "6/6 Smoke checks"
+  step "6/7 Smoke checks"
   DASH="$(port_of "$(eff_kv SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
   # From this machine, as your browser will. ERI_SMOKE_DASHBOARD=container
   # checks from inside the container instead (CI, where Docker runs elsewhere).
@@ -1103,7 +1107,7 @@ if [ "$SMOKE_ON" = 1 ]; then
     done
   fi
 else
-  step "6/6 Smoke checks skipped (--skip-smoke)"
+  step "6/7 Smoke checks skipped (--skip-smoke)"
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════

@@ -328,6 +328,12 @@ production tables.
 
 ## Note on the baseline
 
+**Numbering gap: there is no `0028`.** The number was claimed by the memory shadow-mode work
+when the project-faces migration was already written, so faces took `0029`; the
+memory work shipped without a SQL migration. The runner orders by number and refuses only
+duplicates, so the gap is harmless. A new migration takes the next free number after the
+highest (`0031`), never `0028`. `test_migrate.py` pins the gap: any other hole fails.
+
 `0001_baseline.sql` is the snapshot of the production schema at 2026-07-28,
 taken from the live database and cross-checked with the `_ensure_*`. It was verified
 by applying it to an empty, identical Postgres (`pgvector/pgvector:pg16`) and

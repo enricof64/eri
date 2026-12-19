@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 
 from conftest import bearer
-from assist import voice_profile as vp
+from assist.voice import profile as vp
 
 KEY = "0" * 64
 

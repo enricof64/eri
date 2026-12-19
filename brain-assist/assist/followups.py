@@ -46,6 +46,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from fastapi import APIRouter, Depends, Query
 
@@ -53,7 +54,7 @@ from . import workers
 from .auth import Principal, require_principal
 from .egress import AUTORESUME_TOOLS
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.followups")
 
@@ -201,6 +202,13 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS followup_runs_f ON followup_runs(followup_id, started)",
 ]
 
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", fn=lambda c: [c.execute(s) for s in SCHEMA]),
+    # SPEC §54.5: the WORK space of a follow-up (NULL = personal)
+    _sqlite_migrate.Migration(2, "space_id", fn=lambda c: _sqlite_migrate.add_column(c, "followups", "space_id", "TEXT")),
+]
+_EXPECT = {"followups": ("id", "owner", "state", "space_id"), "followup_runs": ("id", "followup_id", "status")}
+
 
 def default_path() -> str:
     explicit = os.getenv("FOLLOWUPS_STORE", "").strip()
@@ -221,12 +229,7 @@ class FollowUpStore:
             os.makedirs(d, exist_ok=True)
         with self._conn() as c:
             c.execute("PRAGMA journal_mode=WAL")
-            for s in SCHEMA:
-                c.execute(s)
-            # SPEC §54.5: the WORK space of a follow-up (NULL = personal)
-            have = {r[1] for r in c.execute("PRAGMA table_info(followups)").fetchall()}
-            if "space_id" not in have:
-                c.execute("ALTER TABLE followups ADD COLUMN space_id TEXT")
+            _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.path, timeout=10)

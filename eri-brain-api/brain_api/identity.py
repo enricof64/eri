@@ -359,10 +359,6 @@ def require_owner():
     raise HTTPException(403, "this integration belongs to the deployment owner",
                         headers={"X-Error-Code": "auth.owner_only"})
 
-def _owns_integrations(user: str) -> bool:
-    """Is `user` the owner of the single-account integrations?"""
-    return _lc(user) == default_user()
-
 # The service tokens allowed on /v1/internal/*: by name (mcp_tokens.name),
 # plus the value of this process's BRAIN_REST_TOKEN. Any token with
 # scope 'all' is NOT enough: those routes return credentials in clear.
@@ -382,7 +378,7 @@ def require_service(request: Request, act = Depends(any_actor)):
     if act.via == VIA_MCP_TOKEN and act.unrestricted:
         tok = _bearer(request.headers)
         rest = os.getenv("BRAIN_REST_TOKEN", "")
-        if rest and tok and secrets.compare_digest(tok, rest):
+        if rest and tok and secrets.compare_digest(tok.encode(), rest.encode()):
             return act
         try:
             name = (_verify_mcp_local(tok) or {}).get("name") or ""

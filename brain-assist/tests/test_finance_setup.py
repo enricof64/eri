@@ -11,10 +11,12 @@ import httpx
 import pytest
 from conftest import bearer
 
-from assist import approvals, approval_batch, finance_source, finance_view, finance_writes, secret_card
+from assist import approvals, approval_batch, secret_card
+from assist.finance import source as finance_source, view as finance_view, writes as finance_writes
 from assist.auth import Principal
 from assist.orchestrator import Session
-from assist.tools import REGISTRY, ToolContext, finance_setup_tools
+from assist.tools import REGISTRY, ToolContext
+from assist.finance import setup_tools as finance_setup_tools
 
 FIN = Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio"
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))

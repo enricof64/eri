@@ -12,7 +12,8 @@ from typing import Any, Dict
 from .. import bgtasks, brain, extract, extract_limits
 from ..errors import ApiError
 from ..eval import policy as eval_policy
-from . import ServerTool, ToolContext, background, register
+from . import background
+from ..tool_core import ServerTool, ToolContext, register
 from .brain_tools import _DOC_FILTER_PROPS, _doc_filters, _doc_scopes, _doc_error, _fmt_doc_filters
 
 # SPEC §120: below this estimate the job just runs; above it, the model must

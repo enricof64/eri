@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,6 +57,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.enricof64.eri.core.onboarding.generated.resources.Res
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_or_token
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_confirm_body
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_confirm_no
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_confirm_title
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_confirm_yes
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_account
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_checking
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_none
@@ -132,6 +137,14 @@ fun OnboardingScreen(
      * no provider buttons. The providers come from the server.
      */
     oidcApp: String? = null,
+    /**
+     * True when [invite] came from a link another app or a web page can fire (`brain://add-profile`):
+     * nothing is contacted and no profile becomes active until the person confirms the server host.
+     * False for the in-app QR scanner, where the person pointed the camera on purpose.
+     */
+    confirmInvite: Boolean = false,
+    /** The person refused a link invite; defaults to [onBack]. */
+    onInviteRejected: (() -> Unit)? = onBack,
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
@@ -159,8 +172,27 @@ fun OnboardingScreen(
         }
     }
 
+    // A link invite waits for an explicit yes (host shown); a scanned QR connects as before.
+    var pendingConfirm by remember(invite) { mutableStateOf(if (confirmInvite) invite else null) }
     LaunchedEffect(invite) {
-        invite?.let { name = it.name.orEmpty(); accept(it) }
+        if (!confirmInvite) invite?.let { name = it.name.orEmpty(); accept(it) }
+    }
+    pendingConfirm?.let { inv ->
+        AlertDialog(
+            onDismissRequest = { pendingConfirm = null; onInviteRejected?.invoke() },
+            title = { Text(stringResource(Res.string.onboarding_confirm_title)) },
+            text = { Text(stringResource(Res.string.onboarding_confirm_body, inv.serverHost(), inv.name ?: "-")) },
+            confirmButton = {
+                TextButton(onClick = { pendingConfirm = null; name = inv.name.orEmpty(); accept(inv) }) {
+                    Text(stringResource(Res.string.onboarding_confirm_yes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingConfirm = null; onInviteRejected?.invoke() }) {
+                    Text(stringResource(Res.string.onboarding_confirm_no))
+                }
+            },
+        )
     }
 
     // «Accedi con <provider>»: which providers this server offers (after typing settles).

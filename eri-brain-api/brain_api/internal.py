@@ -279,7 +279,9 @@ def internal_connections(service: str, act = Depends(require_service)):
     env_cfg = _with_env(service, reg["services"].get((primary, service), {}))
     if env_cfg and primary not in out:
         out[primary] = env_cfg
-    return {"service": service, "scope": scope, "users": out}
+    # Who is the operator: their URLs are trusted (as in connector_guard.is_trusted); the ingest vets the rest.
+    admins = sorted(u for u, d in reg["users"].items() if d.get("is_admin") and d.get("active"))
+    return {"service": service, "scope": scope, "users": out, "admins": admins}
 
 @router.get("/v1/internal/contacts/sync-plan")
 def internal_contacts_sync_plan(act = Depends(require_service)):

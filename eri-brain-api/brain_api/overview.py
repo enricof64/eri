@@ -187,15 +187,6 @@ def _cached(key: str, ttl: float, produce):
     _SUPPORT_CACHE[key] = (time.monotonic(), val)
     return val
 
-async def _cached_async(key: str, ttl: float, produce):
-    """Like `_cached`, for producers that do network I/O."""
-    hit = _SUPPORT_CACHE.get(key)
-    if hit and time.monotonic() - hit[0] < ttl:
-        return hit[1]
-    val = await produce()
-    _SUPPORT_CACHE[key] = (time.monotonic(), val)
-    return val
-
 @router.get("/v1/stats")
 async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
     """Counts for the home KPIs, in the scope readable by the user.

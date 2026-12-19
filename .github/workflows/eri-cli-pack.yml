@@ -1,0 +1,60 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# eri CLI PACK: build the installable tarball and a SIGNED latest.json for `eri update`.
+# `eri update` refuses any release not signed by the key pinned in cli/src/update.ts, and
+# `eri-pi/scripts/pack.mjs` refuses to build without the private key, so the key comes from
+# the `release` environment secret ERI_UPDATE_SIGNING_KEY (PEM). Same gate as the other
+# release jobs (reviewer approval; manual runs from main). The files are uploaded as a
+# workflow artifact: putting them on the server (<server>/app/eri/) stays a manual step.
+# Rotation: docs/operate/update-signing.md.
+#   gh workflow run eri-cli-pack.yml
+# ─────────────────────────────────────────────────────────────────────────────
+name: 📦 eri CLI pack
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eri-cli-pack
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    name: Build and sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    defaults:
+      run:
+        working-directory: eri-pi
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - name: Pack (signed)
+        env:
+          SIGNING_KEY_PEM: ${{ secrets.ERI_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/eri-update-signing.pem"
+          printf '%s\n' "$SIGNING_KEY_PEM" > "$key"
+          trap 'rm -f "$key"' EXIT
+          ERI_UPDATE_SIGNING_KEY="$key" npm run pack -- "$RUNNER_TEMP/release"
+      - name: Check the signature against the pinned key
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { verifyUpdateSignature, parseLatest, PINNED_UPDATE_KEYS } from "./cli/src/update.ts";
+            const l = parseLatest(JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/release/latest.json", "utf8")));
+            if (!l || !verifyUpdateSignature(l, PINNED_UPDATE_KEYS)) { console.error("latest.json is not signed by the pinned key"); process.exit(1); }
+            console.log("latest.json verified against the pinned key");'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-cli-release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error

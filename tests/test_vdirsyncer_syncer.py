@@ -69,3 +69,13 @@ def test_a_changed_address_triggers_discover_again():
     assert syncer.fingerprint(a) != syncer.fingerprint(b)
     c = pair("bob", "bob@example.com", pw="new-password")
     assert syncer.fingerprint(a) == syncer.fingerprint(c)       # a new password is not a new pair
+
+
+def test_sync_never_disables_vdirsyncers_empty_side_protection(monkeypatch, tmp_path):
+    """vdirsyncer aborts when a side is completely emptied unless --force-delete is passed: we never pass it."""
+    calls = []
+    monkeypatch.setattr(syncer, "CONFIG_PATH", str(tmp_path / "config"))
+    monkeypatch.setattr(syncer, "run_vdir", lambda args, secrets, stdin=b"": calls.append(args) or True)
+    syncer.cycle([pair("bob", "bob@example.com")], {})
+    assert any(a[0] == "sync" for a in calls)
+    assert not any("--force-delete" in a for a in calls)

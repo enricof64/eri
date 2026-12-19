@@ -179,7 +179,7 @@ async def list_text(ctx: service.Ctx, args: Dict[str, Any]) -> str:
     elif when in ("week", "settimana"):
         tasks = [t for t in tasks if service.due_key(t, tz)
                  and (service.due_key(t, tz) - now).days < 7]
-    from ..tools import report          # late: tools/ imports this module
+    from ..tool_core import report          # late: tools/ imports this module
     report(results=len(tasks))          # the step timeline shows the count (SPEC §23)
     if not tasks:
         return ("Nessun task aperto." if not (q or when or want_list or shared_with or assigned)
