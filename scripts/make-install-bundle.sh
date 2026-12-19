@@ -45,7 +45,7 @@ FILES="install.sh LICENSE .env.essential .env.example
 docker-compose.yml docker-compose.memory.yml docker-compose.core.yml docker-compose.core-mcp.yml
 docker-compose.mcp-split.yml docker-compose.models.yml docker-compose.models-gpu.yml
 models/catalog.json models/eri_models.py scripts/demo-seed.py secrets/connectors/.gitignore
-$(ls install/* | tr '\n' ' ')"
+$(printf '%s ' install/*)"
 
 COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
