@@ -47,6 +47,9 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 checks[feature] = bool(s.kiwix_url)
             elif feature == "wiki":
                 checks[feature] = str(_inst.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
+            elif feature == "booking":
+                from ..booking import settings as booking_settings      # the operator published a booking address (SPEC 952)
+                checks[feature] = bool(booking_settings.public_base_url())
             elif feature == "valhalla":
                 checks[feature] = bool(s.valhalla_url)
             elif feature == "python":
@@ -84,6 +87,7 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
 from . import brain_tools, web, home, camera, weather, background, mail, location, ops, files  # noqa: E402,F401
 from . import ops_azione  # noqa: E402,F401  (dopo ops: ne usa i controlli)
 from . import agenda  # noqa: E402,F401  (ERI Agenda, SPEC §35)
+from . import booking  # noqa: E402,F401  (ERI Booking, SPEC 952)
 from . import places  # noqa: E402,F401  (nearby_places, SPEC §40)
 from . import terapia  # noqa: E402,F401  (ERI Health: therapy reminders, outside CANONICAL)
 from ..channels import secretary_tools  # noqa: E402,F401  (secretary tools, outside CANONICAL)

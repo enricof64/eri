@@ -165,6 +165,12 @@ REVERSIBILITY: Dict[str, Rev] = {
     "browser_select": Rev(IRREVERSIBLE),
     "browser_login": Rev(IRREVERSIBLE),
     "browser_point": Rev(IRREVERSIBLE),
+    # SPEC 952: each is a draft + the owner's yes; undoing is done on the Booking page (types, invites and holds can be removed there)
+    "booking_types": Rev(IRREVERSIBLE),
+    "booking_link": Rev(IRREVERSIBLE),
+    "booking_open": Rev(IRREVERSIBLE),
+    "booking_decide": Rev(IRREVERSIBLE),
+    "booking_block": Rev(IRREVERSIBLE),
 }
 
 # Read-only, or ERI-internal and already versioned (`artifact`, `mostra_ui`, `convert_file`), or a
@@ -173,7 +179,7 @@ REVERSIBILITY: Dict[str, Rev] = {
 # `browser_open/back/download...` navigate and read: the doc counts them irreversible, but that would
 # bury the signal under every page view, so they are not logged (decision recorded in the doc, P0 status).
 NO_EFFECT = (
-    "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status", "browser_back",
+    "agenda_brief", "booking_list", "artifact", "ask_brain", "ask_user", "background_task_status", "browser_back",
     "browser_close", "browser_download", "browser_look", "browser_open", "browser_read", "browser_scroll",
     "browser_wait", "credentials_for_page", "calendar_free", "calendar_list", "camera_look", "cerca_wiki", "check_availability",
     "ask_caller", "code_architecture", "consult_agent", "conta_documenti", "contact_info", "convert_file", "create_office_file",

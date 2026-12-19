@@ -47,6 +47,9 @@ EXCEPTIONS = {
        for t in ("finance_transfer_write", "finance_plan_write", "finance_rule_write")},
     "finance_asset_write": "SPEC 922.8: asks a `finance_write` approval card after the finance service validated and froze the request (flag "
                            "FINANCE_WRITES_ENABLED, the Finance agent only): an eval turn refuses writes before any card; covered by tests/test_finance_asset_tools.py",
+    **{t: "SPEC 952: offered only when the operator published a booking address (BOOKING_PUBLIC_BASE_URL); every write is a draft and a later yes: "
+          "covered by tests/test_booking_tools.py, not by an eval case"
+       for t in ("booking_types", "booking_link", "booking_open", "booking_list", "booking_decide", "booking_block")},
     "load_skill": BACKLOG,
     **{t: BACKLOG + " (SPEC §859: behaviour covered by tests/test_mail_attach_nextcloud.py)"
        for t in ("drive_search", "drive_read", "attachment_view", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
