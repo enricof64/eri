@@ -43,6 +43,7 @@ from pydantic import BaseModel, Field
 from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
 from .cashflow import Tx
 from .identity import Caller
+from .native import wfexport
 from .native.rawcrypto import RawLedgerUnavailable
 from .native.store import StoreError as native_store_error
 from .purchases import PurchaseError
@@ -1172,11 +1173,18 @@ def _row_text(a: Dict[str, Any]) -> str:
             f"comm. {fmt.num(a.get('fee'), 2)} nota «{fmt.short(a.get('comment'), 80)}» (id {str(a.get('id'))[:8]})").replace("  ", " ")
 
 
+def _is_own(comment: Any) -> bool:
+    """Written by these tools: carries the tag and is NOT a bank-feed row (those end in `[eri-feed:...]`, and the
+    payer's free text can contain anything, tag included)."""
+    c = str(comment or "")
+    return OWN_TAG in c and not wfexport.TAG_RE.search(c)
+
+
 async def _own_row(w: Wealthfolio, ident: str, riga_non_mia: bool) -> Tuple[Optional[Dict[str, Any]], str]:
     a = await w.find_activity(ident)
     if not a:
         return None, "Operazione non trovata (o id ambiguo): usa cerca_operazioni e passa almeno 8 caratteri dell'id."
-    if OWN_TAG not in str(a.get("comment") or "") and not riga_non_mia:
+    if not _is_own(a.get("comment")) and not riga_non_mia:
         return None, ("NON toccata: non l'ho scritta io (probabile import dalla banca). Se l'utente vuole davvero modificarla "
                       f"o eliminarla chiedilo esplicitamente e ripeti con riga_non_mia=true. Riga: {_row_text(a)}")
     return a, ""
@@ -1204,7 +1212,9 @@ async def modifica_operazione(body: ModificaIn, w: Wealthfolio = Depends(wf_clie
         amount = round(qta * unit, 6)
     else:
         amount = _num(a.get("amount"))
-    own = OWN_TAG in str(a.get("comment") or "")
+    if typ in ("DEPOSIT", "WITHDRAWAL", "FEE", "TAX") and not a.get("assetId") and body.importo is not None:
+        qta, unit = 1, amount                  # a cash row is stored as quantity 1 x unitPrice = amount
+    own = _is_own(a.get("comment"))
     note = a.get("comment") if body.nota is None else (f"{body.nota.strip()} {OWN_TAG}".strip() if own else body.nota.strip())
     new = {"id": a["id"], "accountId": a["accountId"], "activityType": typ, "activityDate": d.isoformat(), "quantity": qta,
            "unitPrice": unit, "amount": amount, "currency": a.get("currency") or "EUR", "fee": fee, "comment": note,

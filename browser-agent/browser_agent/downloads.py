@@ -101,6 +101,8 @@ def sniff(raw: bytes, name: str = "") -> Tuple[str, str]:
         return "text/plain", "text"
     raise Refused("unknown binary type")
 
+OFFICE_EXEC_EXT = re.compile(EXEC_EXT.pattern.replace("|bin|", "|"), re.I)
+
 
 def _zip(raw: bytes) -> Tuple[str, str]:
     try:
@@ -133,6 +135,9 @@ def _zip(raw: bytes) -> Tuple[str, str]:
             and any(n.endswith(".class") for n in names):
         raise Refused("application package")
     if "[Content_Types].xml" in names:
+        # an OOXML-looking zip still must not carry programs ('.bin' is legitimate inside Office files)
+        if any(OFFICE_EXEC_EXT.search(n) for n in names):
+            raise Refused("archive containing programs or scripts")
         if any(n.startswith("word/") for n in names):
             return "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "document"
         if any(n.startswith("xl/") for n in names):

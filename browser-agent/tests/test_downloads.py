@@ -116,3 +116,10 @@ def test_v4m3_too_many_entries_refused():
             z.writestr(f"f{i}.txt", "")
     with pytest.raises(Refused, match="too many"):
         sniff(b.getvalue())
+
+
+def test_ooxml_looking_zip_with_a_program_is_refused():
+    with pytest.raises(Refused):
+        sniff(_zip(["[Content_Types].xml", "setup.exe"]), "x.docx")
+    # a real Office file may hold .bin parts (printer settings, embeddings)
+    assert sniff(_zip(["[Content_Types].xml", "word/document.xml", "word/printerSettings/p1.bin"]))[1] == "document"

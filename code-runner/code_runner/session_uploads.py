@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import os
+import stat
 import re
 from typing import Any, Dict, List
 
@@ -71,7 +72,16 @@ class UploadsMixin:
         os.makedirs(d, exist_ok=True)
         p = self._upload_file(d, n)
         # O_NOFOLLOW: a symlink planted after the check is still never written through
-        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+        # O_NONBLOCK: a FIFO planted by the sandbox fails at once (ENXIO) instead of wedging this thread; and only a
+        # regular file is ever written (O_TRUNC is applied after the type check, so it is not used on the open).
+        try:
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+        except OSError:
+            raise PathError("path.outside", f"{n} is not a regular file in {workspace.UPLOAD_DIR}")
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise PathError("path.outside", f"{n} is not a regular file in {workspace.UPLOAD_DIR}")
+        os.ftruncate(fd, 0)
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         workspace.exclude_uploads(sess.ws, self.s)
