@@ -10,12 +10,13 @@ demo_run() {
   _cmd="$1"; shift
   _seed="$ROOT/scripts/demo-seed.py"
   [ -f "$_seed" ] || { warn "scripts/demo-seed.py is missing."; return 1; }
-  if ! compose exec -T eri-brain-api true >/dev/null 2>&1; then
+  _svc="$(svc_of eri-brain-api)"   # core topology: the API is a role of eri-core
+  if ! compose exec -T "$_svc" true >/dev/null 2>&1; then
     warn "the eri-brain-api container is not running: start the stack first (./install.sh), then run this again."
     return 1
   fi
   _rc=0
-  compose exec -T eri-brain-api python - "$_cmd" "$@" < "$_seed" || _rc=$?
+  compose exec -T "$_svc" python - "$_cmd" "$@" < "$_seed" || _rc=$?
   [ "$_cmd" = seed ] || return "$_rc"        # reset / ask / status: the seeder's own lines are enough
   case "$_rc" in
     0) return 0 ;;

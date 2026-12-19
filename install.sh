@@ -565,7 +565,7 @@ case "$LLM_BASE_URL" in
   *://localhost*|*://127.0.0.1*)
     NEW="$(echo "$LLM_BASE_URL" | sed -e 's#://localhost#://host.docker.internal#' -e 's#://127\.0\.0\.1#://host.docker.internal#')"
     warn "localhost inside a container is the container itself: using $NEW"
-    [ "$OS" = Linux ] && warn "on Linux host.docker.internal does not exist by default: use the docker0 gateway IP (`ip addr show docker0`), a LAN IP, or add extra_hosts host.docker.internal:host-gateway in docker-compose.override.yml (docs/install/quickstart.md)."
+    [ "$OS" = Linux ] && warn "on Linux host.docker.internal does not exist by default: use the docker0 gateway IP ('ip addr show docker0'), a LAN IP, or add extra_hosts host.docker.internal:host-gateway in docker-compose.override.yml (docs/install/quickstart.md)."
     LLM_BASE_URL="$NEW" ;;
 esac
 set_kv "$ENV_FILE" LLM_BASE_URL "$LLM_BASE_URL"
