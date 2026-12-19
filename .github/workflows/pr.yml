@@ -145,6 +145,8 @@ jobs:
     with:
       esegui: ${{ needs.checks.outputs.esegui == 'true' }}
       eri_pi: ${{ needs.checks.outputs.eri_pi == 'true' }}
+      rust: ${{ needs.checks.outputs.rust == 'true' }}
+      desktop: ${{ needs.checks.outputs.desktop == 'true' }}
 
   images:
     name: Build images

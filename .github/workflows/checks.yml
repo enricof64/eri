@@ -37,6 +37,12 @@ on:
       eri_pi:
         description: "eri-pi must be verified (see the `piano` job)."
         value: ${{ jobs.piano.outputs.eri_pi }}
+      rust:
+        description: "The rust/ workspace must be verified (see the `piano` job)."
+        value: ${{ jobs.piano.outputs.rust }}
+      desktop:
+        description: "apps/eri-desktop (Tauri, Rust) must be compiled and tested (see the `piano` job)."
+        value: ${{ jobs.piano.outputs.desktop }}
 
 # The effective permissions are those the calling job grants. Nothing is
 # declared here: a reusable workflow cannot ask for more than the caller gives
@@ -70,6 +76,8 @@ jobs:
       # `letti`: the few files inside the excluded folders that a test or a linter really reads (see below).
       esegui: ${{ (steps.codice.outputs.cambiato == 'true' || steps.letti.outputs.cambiato == 'true') && !(steps.codice.outputs.promuovibile == 'true' && steps.letti.outputs.promuovibile == 'true') }}
       eri_pi: ${{ steps.eripi.outputs.cambiato == 'true' && steps.eripi.outputs.promuovibile != 'true' }}
+      rust: ${{ steps.rust.outputs.cambiato == 'true' && steps.rust.outputs.promuovibile != 'true' }}
+      desktop: ${{ steps.desktop.outputs.cambiato == 'true' && steps.desktop.outputs.promuovibile != 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -156,6 +164,29 @@ jobs:
             code-runner/code_runner/policy.py
             code-runner/code_runner/sandbox.py
             code-sandbox/pi-advisor
+
+      # Rust (docs/dev/rust.md): the rust/ workspace, and the golden files its
+      # tests read, get their own job; so does the desktop app (Tauri), which
+      # takes ~10 minutes to compile cold and only runs when it is touched.
+      - name: Rust workspace - changed? already green on the PR?
+        id: rust
+        uses: ./.github/actions/build-una-volta
+        with:
+          workflow: pr.yml
+          percorsi: |
+            rust
+            shared/*-golden
+            .github/workflows/tests.yml
+
+      - name: eri-desktop (Rust) - changed? already green on the PR?
+        id: desktop
+        uses: ./.github/actions/build-una-volta
+        with:
+          workflow: pr.yml
+          percorsi: |
+            apps/eri-desktop/src-tauri
+            apps/eri-desktop/ui
+            .github/workflows/tests.yml
 
       # -- Secrets ---------------------------------------------------------------
       - name: gitleaks

@@ -301,6 +301,19 @@ Unlicense, CDLA-Permissive-2.0 (`webpki-roots`), and MPL-2.0 (`cssparser`,
 crate (`r-efi`) lists `LGPL-2.1-or-later` as one option of a triple licence and
 is used under MIT/Apache-2.0. Tauri itself is MIT OR Apache-2.0.
 
+### 2.3c Rust (`rust/` workspace: services and shared crates)
+
+Direct dependencies of the workspace (`rust/Cargo.toml`, versions pinned exactly,
+`Cargo.lock` committed). Every crate in the lock, transitive ones included, is
+checked on each pull request by `cargo deny check licenses bans sources`
+(`rust/deny.toml`): only MIT, MIT-0, Apache-2.0 (also WITH LLVM-exception),
+BSD-2/3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0 and CDLA-Permissive-2.0 pass;
+GPL/AGPL and unknown licences fail. Crates come from crates.io only.
+
+| Crate | Licence | Used by |
+|---|---|---|
+| `tracing` (with `tracing-core`, `pin-project-lite`) | MIT (`pin-project-lite`: Apache-2.0 OR MIT) | `eri-obs`: the log facade; the JSON subscriber is ours |
+
 ### 2.4 Android (the four APKs)
 
 All Apache-2.0 unless noted.

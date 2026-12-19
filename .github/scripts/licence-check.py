@@ -6,8 +6,10 @@ Two rules, both cheap:
 
 1. Every declared dependency is listed in THIRD_PARTY_NOTICES.md: Python
    requirements, Go modules (wa-bridge/go.mod), Android libraries (the Gradle
-   version catalog) and the npm packages installed by Dockerfiles. Adding a
-   dependency without adding its notice fails, offline.
+   version catalog), the npm packages installed by Dockerfiles and the direct
+   dependencies of the rust/ workspace (the transitive ones are checked by
+   cargo-deny, rust/deny.toml). Adding a dependency without adding its notice
+   fails, offline.
 2. Python requirements are looked up on PyPI; a copyleft, source-available or
    non-commercial licence (GPL/AGPL, SSPL, BUSL, Elastic, PolyForm, *-NC)
    fails unless the package is in ACCEPTED below, with the reason and the
@@ -76,6 +78,28 @@ def go_deps() -> set[str]:
     return mods
 
 
+def rust_deps() -> set[str]:
+    """Direct third-party dependencies of the rust/ workspace: [workspace.dependencies] of rust/Cargo.toml plus
+    any [dependencies] a member declares with a version instead of `workspace = true`. Path dependencies are
+    members of the workspace, not third party."""
+    import tomllib
+    crates = set()
+    for f in tracked("rust/*Cargo.toml"):
+        doc = tomllib.loads(f.read_text())
+        tables = [doc.get("workspace", {}).get("dependencies", {})]
+        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+            tables.append(doc.get(key, {}))
+        for target in doc.get("target", {}).values():
+            for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+                tables.append(target.get(key, {}))
+        for table in tables:
+            for name, spec in table.items():
+                if isinstance(spec, dict) and ("path" in spec or spec.get("workspace")):
+                    continue
+                crates.add(spec.get("package", name) if isinstance(spec, dict) else name)
+    return crates
+
+
 def android_deps() -> set[str]:
     libs = set()
     for f in tracked("*libs.versions.toml"):
@@ -125,7 +149,8 @@ def own_licence() -> list[str]:
         if m.get("name", "").startswith("@enricof64/") or m.get("name") == "eri-pi-workspace":
             if m.get("license") != "MPL-2.0":
                 errors.append(f"{f.relative_to(ROOT)}: license must be MPL-2.0, found {m.get('license')!r}")
-    for f in tracked("apps/*Cargo.toml"):  # shipped crates; docs/ spikes are not
+    for f in tracked("apps/*Cargo.toml") + [f for f in tracked("rust/*Cargo.toml") if "[package]" in f.read_text()]:
+        # shipped crates (apps/ and every member of the rust/ workspace); docs/ spikes are not
         if 'license = "MPL-2.0"' not in f.read_text():
             errors.append(f"{f.relative_to(ROOT)}: missing license = \"MPL-2.0\"")
     return errors
@@ -136,7 +161,8 @@ def main() -> int:
     notices = NOTICES.read_text().lower() if NOTICES.exists() else ""
     errors: list[str] = own_licence()
     py = python_deps()
-    declared = {"Python": py, "Go": go_deps(), "Android": android_deps(), "npm (Dockerfile)": npm_deps()}
+    declared = {"Python": py, "Go": go_deps(), "Android": android_deps(), "npm (Dockerfile)": npm_deps(),
+                "Rust (rust/)": rust_deps()}
     for kind, names in declared.items():
         for n in sorted(names):
             if n.lower() not in notices:

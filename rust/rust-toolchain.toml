@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# Same pin as .github/workflows/desktop-release.yml (RUST_VERSION). One bump a
+# year, in a PR of its own (docs/dev/rust.md, docs/dev/pinning.md).
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

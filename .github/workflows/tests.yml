@@ -19,6 +19,18 @@ on:
         description: "eri-pi must be verified (output `eri_pi` of checks.yml)."
         required: true
         type: boolean
+      # Not required, default false: a caller that does not pass them (an older
+      # branch of pr.yml/publish.yml) simply does not run the Rust jobs.
+      rust:
+        description: "The rust/ workspace must be verified (output `rust` of checks.yml)."
+        required: false
+        default: false
+        type: boolean
+      desktop:
+        description: "apps/eri-desktop must be compiled and tested (output `desktop` of checks.yml)."
+        required: false
+        default: false
+        type: boolean
 
 # Permissions: those of the calling job (`contents: read` is enough).
 
@@ -391,3 +403,143 @@ jobs:
           test -z "$(gofmt -l .)" || { echo "gofmt needs to be applied:"; gofmt -l .; exit 1; }
           go vet ./...
           go test ./... -count=1
+
+  # Rust workspace (docs/dev/rust.md): rust/ with its pinned toolchain
+  # (rust/rust-toolchain.toml). fmt, clippy with warnings as errors, the tests,
+  # and cargo-deny: licences, bans and sources are BLOCKING (deterministic: they
+  # change only with Cargo.lock); advisories are reported, not blocking, like
+  # pip-audit and npm audit (dependency-audit.yml). No third-party action:
+  # rustup is on the runner image, cargo-deny is a pinned release checked by
+  # sha256 (same pattern as gitleaks in checks.yml).
+  rust:
+    name: Rust (workspace)
+    if: inputs.rust
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "4"
+      CARGO_DENY_VERSION: "0.22.3"
+      CARGO_DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Toolchain (rust/rust-toolchain.toml)
+        id: toolchain
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$v" --profile minimal --component rustfmt,clippy
+          rustc --version && cargo --version
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Cargo cache (registry and target)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            rust/target
+          key: rust-ws-${{ runner.os }}-${{ steps.toolchain.outputs.version }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-ws-${{ runner.os }}-${{ steps.toolchain.outputs.version }}-
+      - name: cargo-deny
+        id: deps
+        run: |
+          set -euo pipefail
+          f="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$f" "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$f"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" --strip-components=1 "${f%.tar.gz}/cargo-deny"
+          mkdir -p "$HOME/.cargo/bin" && mv "$RUNNER_TEMP/cargo-deny" "$HOME/.cargo/bin/"
+          cargo deny --version
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+      - name: cargo clippy (warnings are errors)
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test --locked --workspace
+      - name: cargo deny (licences, bans, sources)
+        run: cargo deny --locked check licenses bans sources
+      - name: cargo deny (advisories, not blocking)
+        continue-on-error: true
+        run: |
+          cargo deny --locked check advisories 2>&1 | tee "$RUNNER_TEMP/advisories.txt" || {
+            { echo '### cargo deny advisories'; echo '```'; tail -c 30000 "$RUNNER_TEMP/advisories.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::cargo-deny reports advisories, see the job summary"
+            exit 1
+          }
+      - name: Explain the failure
+        if: failure()
+        working-directory: .
+        run: |
+          {
+            echo "## Rust workspace red"
+            echo
+            echo "Locally, from \`rust/\` (docs/dev/rust.md):"
+            echo '```'
+            echo "cargo fmt --all --check"
+            echo "cargo clippy --locked --workspace --all-targets -- -D warnings"
+            echo "cargo test --locked --workspace"
+            echo "cargo deny --locked check licenses bans sources"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail-fast
+        if: failure() && steps.deps.outcome == 'success'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: rust
+
+  # The desktop app (apps/eri-desktop/src-tauri, Tauri 2) is outside the
+  # workspace: its own Cargo.lock, MSRV 1.85, built with 1.100.0 like
+  # desktop-release.yml. Linux needs the WebKitGTK headers to compile it. Only
+  # the registry is cached: the target directory is several GB and would
+  # crowd the repository's cache out.
+  rust-desktop:
+    name: eri-desktop (Rust tests)
+    if: inputs.desktop
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      RUST_VERSION: "1.100.0"
+    defaults:
+      run:
+        working-directory: apps/eri-desktop/src-tauri
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Toolchain and the WebKitGTK headers
+        id: deps
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Cargo cache (registry)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: rust-desktop-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('apps/eri-desktop/src-tauri/Cargo.lock') }}
+          restore-keys: rust-desktop-${{ runner.os }}-${{ env.RUST_VERSION }}-
+      - name: cargo test
+        run: cargo "+$RUST_VERSION" test --locked
+      - name: Explain the failure
+        if: failure()
+        working-directory: .
+        run: |
+          {
+            echo "## eri-desktop red"
+            echo
+            echo "Locally, from \`apps/eri-desktop/src-tauri\`: \`cargo +1.100.0 test --locked\`"
+            echo "(Linux needs libwebkit2gtk-4.1-dev, libxdo-dev, libssl-dev, libayatana-appindicator3-dev, librsvg2-dev)."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail-fast
+        if: failure() && steps.deps.outcome == 'success'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: eri-desktop
