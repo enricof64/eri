@@ -4,6 +4,8 @@ The finance-agent container has no scheduler of its own. Everything unattended i
 (the host cron has none): the examples use `/usr/local/bin/python3` and a container named `finance-agent`; use yours. Every job is idempotent, exits 0 when its
 feature flag is off ("nothing to do") and is safe to run twice. None of them sends a PSU header, ever (SPEC §932).
 
+> Container name: no compose file sets `container_name`, so the repo's stack names it `second_brain-finance-agent-1` (project `second_brain`). `finance-agent` below is the name on the reference install; use yours (`docker ps`), or `docker compose exec -T finance-agent` from the stack folder.
+
 | Order | Job | Command (after `docker exec finance-agent /usr/local/bin/python3 -m`) | Needs | Calls out? |
 |---|---|---|---|---|
 | 1 | Bank sync | `finance_agent.native.sync` (`--dry-run`, `--person`, `--connection`) | `FINANCE_NATIVE_ENABLED`, the call ledger | the bank, within the per-connection budget |

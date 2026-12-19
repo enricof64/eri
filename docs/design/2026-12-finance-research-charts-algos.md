@@ -24,7 +24,7 @@ Privacy: every number below is invented. No real account, holding or amount appe
 | iOS shares the Kotlin core | `app-ios-*` modules | any chart code must be `commonMain` or have an iOS artifact |
 | Licence MPL-2.0 | repository licence | MIT, BSD, ISC and Apache-2.0 dependencies are compatible; CC BY-SA data stays out of the repository |
 | CPU only, no GPU | finance evolution design: the arithmetic is aggregation, baselines and a few thousand simulated paths | all algorithms below run in milliseconds to seconds on a CPU |
-| Accessibility | the UX and accessibility audit of the clients (contrast, touch targets, labels; PR #1072) | every chart gets a text summary and a table alternative; colour is never the only signal |
+| Accessibility | the UX and accessibility audit of the clients (contrast, touch targets, labels; PR `48301f25b`) | every chart gets a text summary and a table alternative; colour is never the only signal |
 
 ## 2. Charts
 

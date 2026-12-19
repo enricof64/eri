@@ -150,7 +150,7 @@ You do not need all of them. ERI is one server with a few small clients: start w
 | Tier | Clients | What they are |
 |---|---|---|
 | **Core** | **ERI Chat**, **ERI Brain**, the web UI (and its desktop wrapper) | Chat is the assistant you talk to every day. Brain is the hub app: it holds your server profile and the other apps can reuse it ("Use the ERI Brain profile", confirmed each time) instead of pairing again; it also has the Today view and the side-key assistant. Every app can also pair and run on its own. |
-| **Light companions** (optional) | **ERI Note**, **ERI Task** | Small dedicated clients on the same server (notes on your Nextcloud Notes, tasks on CalDAV), so the chat app stays lean. Each one works alone. |
+| **Light companions** (optional) | **ERI Note**, **ERI Task** | Small dedicated clients on the same server (notes in ERI's own store or in Nextcloud Notes, tasks on any CalDAV server), so the chat app stays lean. Each one works alone. |
 | **Personal extras** (optional) | **ERI Message**, **ERI Telefono** | Android only, and not part of the base stack. Message is a client for your own Matrix server (you need one); Telefono is a secondary dialer with a call plan and a Brain card for the contact. |
 
 | Platform | State |

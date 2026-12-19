@@ -34,6 +34,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [memories-from-documents.md](memories-from-documents.md) | How documents become memories, the proposals queue, and keeping a folder or a course out of the distiller (`nodistill`). |
 | [modular-core.md](modular-core.md) | The three classes (core, assistant, add-ons), `ERI_MODULES`, `/v1/capabilities`, module toggles in Settings, the `eri-core` image and `ERI_ROLES`, topologies and container counts, one MCP image and how to split it. |
 | [legacy-core-feeds.md](legacy-core-feeds.md) | `ERI_LEGACY_FEEDS`: the finance and health routes of the core API, kept behind one switch; ingest sources from connectors. |
+| [browser-crawler-cdp.md](browser-crawler-cdp.md) | The optional, off-by-default Chromium for an external crawler that speaks CDP: isolated from ERI's browser, egress through `browser-egress`, token, networks, limits, rollback. |
 | [model-names.md](model-names.md) | Connecting an LLM endpoint and choosing the models. |
 | [privacy.md](privacy.md) | Where your private data goes. |
 | [finance-native.md](finance-native.md) | ERI Finance in native mode, with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |

@@ -200,7 +200,7 @@ recommended, not scheduled): 14,378 succeeded candidates x 4.3 s (measured on th
 
 ### 827.5 What was left alone and why
 
-`calls.py`, `monica_sync.py`, `jobs.py`, `messaging_digest.py`, news and `mail_triage` are touched by #1004/#1005/#1007/#1008/#1009/#1003:
+`calls.py`, `monica_sync.py`, `jobs.py`, `messaging_digest.py`, news and `mail_triage` are touched by `b47f09d22`/#1005/#1007/#1008/#1009/`7ca64882e`:
 follow-ups after they merge (see the report). Costs of the other optional re-runs, for the record: autotag backfill 15.7k calls x ~1 s
 (about 4 h) plus a payload rewrite on ~494k chunks; classify backlog 20k x ~2 s (about 11 h), new candidates only.
 
@@ -229,7 +229,7 @@ owner rule, spelling folding inside one note). What is left is across notes, and
    when `GRAPH_CANON_RELATIONS=on` (off by default), so the dashboard can show one vocabulary before any row is re-extracted.
 6. **Safety**: merges are proposals first (dashboard review), never silent; a merge is reversible (`graph_alias` row delete);
    nothing here rewrites `mem_graph_cache`.
-Not implemented in this PR; it needs a review UI (the Graph tab is in #1002/#1006) and a decision on who confirms merges.
+Not implemented in this PR; it needs a review UI (the Graph tab is in `f3eb659a6`/#1006) and a decision on who confirms merges.
 
 
 ### 827.9 Source nature in the extraction prompts (2026-12-03, branch `fence-provenance`)

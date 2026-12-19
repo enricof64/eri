@@ -68,7 +68,7 @@ Android writes the full one, no swipe/drag, no undo snackbar, no detail sheet, n
 
 ## Update 2026-11-18: the table re-derived from the code
 
-The table above was written on 16/11 and is stale: PRs #355-#360 (parity steps 1-3), #384, #403 and #415 («Task wave 2») landed since.
+The table above was written on 16/11 and is stale: PRs #355-#360 (parity steps 1-3), #384, `60370e310` and `c1a4f0115` («Task wave 2») landed since.
 This update was made by reading `apps/brain-android/app-tasks` (Android), `apps/brain-android/core/tasks` (shared) and
 `apps/brain-android/app-ios-task` + `apps/brain-ios/ERITask` (iOS), not by trusting the old rows. **iOS = the shared screens in
 `:core:tasks` (`screens/`, `ui/TasksApp.kt`)**, so «has» below mostly means «common Compose, same code as Android's look».

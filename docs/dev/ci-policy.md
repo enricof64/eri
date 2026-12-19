@@ -1,27 +1,57 @@
-# CI policy: light on every push, heavy once
+# CI policy: full CI on every non-draft pull request
 
-## Current policy (2026-12-01): one feature, one pull request, one at a time
+## Current policy (2026-12-19): the full CI is mandatory for every ready PR
 
 - **One feature = one pull request**, even with many commits. Pull requests are
   merged **one at a time**; no batching.
-- **Classic CI.** Every push runs only the light checks (gates, lint, privacy,
-  path-scoped extras). When the branch is ready, `ci:full` is added **once**
-  (or the draft is marked ready); the heavy set (tests, images, Android) then
-  runs. Merge only when `Full CI` is green.
-- **Heavy once.** Heavy jobs cost real minutes, which is why a push must not
-  trigger them and why nobody adds the label twice. The repository is public
-  since the switch of `docs/dev/going-public.md`: the runner variables
+- **Draft = light only.** A draft PR runs the light gates (secrets, licences,
+  pins, lint, plan, plus `Privacy` and `migrations` on their own paths) and
+  nothing heavy. Work in progress belongs in a draft.
+- **Non-draft = full CI, on every push.** A PR opened ready, or a draft marked
+  ready (`gh pr ready <N>`, event `ready_for_review`), runs `Tests`, `Build
+  images`, `Android` (touched apps) and the path-scoped heavy workflows
+  (`Install smoke`, `iOS compile (Linux)`). A new push cancels the previous run
+  of the same PR (see Concurrency), so only the latest head pays.
+- **`Checks result` is the full CI.** It is red unless the gates AND tests,
+  images and Android are `success` or `skipped`. Required in branch protection
+  (see below), it is what makes the full CI mandatory for the merge.
+- **The label `ci:full` is a no-op.** It is still recognised so older merge
+  scripts (add the label, wait for `Full CI` = success) keep working, but it
+  triggers nothing: label events are not in the `pr.yml` trigger list, so adding
+  it never cancels or restarts a run, and a draft with the label stays light.
+- **Documentation-only PRs** (the same filter as before: `*.md` outside runtime
+  prompts/skills, `docs/`, `LICENSE`, GitHub templates) have nothing heavy to run:
+  no image build, no Android. `Checks result` is green with the light gates and
+  `Full CI` is success "not needed (documentation only)".
+- **No CI without a PR.** No workflow listens to pushes of arbitrary branches:
+  `push` triggers exist only for `main` and tags (a test checks it).
+- **Pull requests from forks** run the same set on GitHub-hosted runners with a
+  read-only token and no secrets, after GitHub's approval for outside
+  collaborators (that approval is the maintainer's review). The token is
+  read-only, so the `Full CI` status cannot be written there, but `Checks
+  result` is derived from the jobs' results and works.
+- Heavy jobs cost real minutes. The repository is public: the runner variables
   (`CI_RUNNER*`) are gone and the jobs run on GitHub-hosted runners, in
-  parallel. (Some measurements and notes below were taken on the earlier
-  single self-hosted runner and the host build lock; they are kept as history.)
-- **Pull requests from forks never enter the heavy CI automatically.** They run
-  the light checks (after GitHub's approval for outside collaborators) on
-  GitHub-hosted runners with a read-only token and no secrets. A maintainer
-  reviews the diff quickly, adds `ci:full`, and merges by hand once `Full CI` is
-  green. The `main` ruleset requires only `Checks result` and `Privacy guard`
-  (`scripts/public-launch.sh`): on a fork PR the token is read-only, so the
-  `Full CI` status can never be written there and cannot be a required check.
+  parallel. (Measurements below were taken on the earlier single self-hosted
+  runner and the host build lock; they are history.)
 - Before every push: `scripts/precheck.sh` (next section).
+
+### Branch protection: checks to mark as required (owner, in the repo settings)
+
+On `main`, require exactly these status checks (the names the workflows write):
+
+- `Checks result` (job `gate` of `pr.yml`): the whole full CI in one check;
+- `Privacy guard` (`privacy.yml`).
+
+Do NOT require `Full CI` (a commit status that a fork PR cannot write), nor the
+path-scoped workflows (`Install smoke`, `iOS compile (Linux)`, `migrations`,
+`providers`, `dependency-audit`): with path filters they are simply absent when
+the PR does not touch their paths, and a missing required check blocks the merge
+forever. Optionally also require "branches up to date" and keep "Do not allow
+bypassing". `scripts/public-launch.sh` already lists the first two.
+Known limit: the path-scoped heavy workflows are not part of `Checks result`;
+a maintainer reads them in the PR checks list. Folding them in (calling them from
+`pr.yml` with a path flag from `modo`) is a possible follow-up.
 
 **History: the merge train.** On 2026-11-30 a "merge train" was tried (a script
 that squashed 1..N ready PRs into a temporary branch, ran one full CI on the
@@ -68,6 +98,23 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   `latest` no longer follows `main` (since 2026-12-18): it moves only on a plain stable `vX.Y.Z` tag,
   which builds `X.Y.Z`, `X.Y` and `X`. Until the first stable `v*` tag exists, `latest` stays where it
   was. `sha-<7>` is the only immutable tag (`images.yml`, `publish.yml`).
+- **Provenance and SBOM (since 2026-12-19).** Every image pushed by `images.yml` is signed by its
+  `attest` job: a SLSA build provenance (`actions/attest-build-provenance`) and an SPDX SBOM
+  (syft run as a container by `.github/scripts/image-sbom.sh`, + `actions/attest`; no third-party Action: the repository allows only GitHub's own and a short list), as GitHub attestations on the image **digest**. The same
+  applies to the arm64 image and the `multiarch` index of `images-arm64.yml`. Why not BuildKit's
+  `--provenance=mode=max --sbom=true`: it makes every image an index with `unknown/unknown` entries
+  (the GHCR package page becomes unreadable, the reason for `--provenance=false`) and needs a second
+  `--push` after the smoke test. Attesting the digest keeps the image a single manifest, adds nothing
+  to the registry (`push-to-registry` stays off) and does not touch "build once, retag":
+  `imagetools create` keeps the digest, so the attestation of the PR image is the one of `sha-<main>`
+  and `dev`. Gate: before a retag on merge, `.github/scripts/image-attested.sh <digest>` must find both
+  attestations (and the retagged tag must resolve to the same digest); otherwise the service is
+  rebuilt, never promoted unsigned. The `attest` job also reads the attestation back by digest.
+  Verify by hand: `gh attestation verify oci://ghcr.io/<repo>/<service>:sha-<7> -R <owner>/<repo>`.
+  Callers of `images.yml` (`pr.yml`, `publish.yml`) must grant `id-token: write` and
+  `attestations: write`. Tests: `tests/test_image_attestation.py`. Limits: the provenance is
+  GitHub's (the workflow run), not BuildKit's build-step detail; fork PRs and merge trains publish
+  nothing and so attest nothing.
 - **Android.** `android-release.yml` (manual, `release` environment, reviewer approval) releases
   only the apps whose code changed, one GitHub Release per app, tag `<app>-vX.Y.N`, `channel`
   `dev` (pre-release, default) or `stable`; `android-promote.yml` moves a release between the two.
@@ -87,43 +134,50 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   with the images pinned to one tested set, checked anonymously on GHCR first. It is the only workflow
   that marks a release as the repository's *latest*, so `releases/latest/download/get.sh` is always the
   last stable install. Details: [../install/quickstart.md](../install/quickstart.md#install-without-git).
+- **Desktop.** `desktop-release.yml` (manual or tag `desktop-v*`): the `build` job runs in the `release`
+  environment, which holds the `APPLE_*` and `TAURI_SIGNING_*` secrets. Approval is per environment per
+  run, so a single reviewer confirmation releases all eight matrix legs.
 - **Rule:** only the apps actually updated get a release.
 
 ## What runs when (pull requests to `main`, `pr.yml`)
 
-| | Every push (opened / synchronize / reopened) | With label `ci:full` (event `labeled`, and every later push while the label stays) or at `ready_for_review` |
+| | Draft PR (every push) | Non-draft PR (every push, and at `ready_for_review`) |
 |---|---|---|
 | Light | `Gates` (secrets, licences, pins, commit hygiene, SPEC, migrations gate), `Lint`, `Privacy` and `migrations` on their own paths | same |
 | Heavy | not run | `Tests` (Python, Go, eri-pi, settings smoke), `Build images`, `Android` (tests + debug APK, one job), `Install smoke` (own paths), `iOS compile (Linux)` (own paths) |
 
-`Android parity shots` and the per-app `android-*-apk.yml` are manual
-(`workflow_dispatch`) and unchanged.
+Docs-only PRs skip the heavy row in both columns. `Android parity shots` and the
+per-app `android-*-apk.yml` are manual (`workflow_dispatch`) and unchanged.
 
 ## "Full CI" status and "Checks result"
 
-- **Checks result** (job `gate`): in a light run it is green when the light
-  checks are green; in a full run it also needs Tests, Images and Android to be
-  `success` or `skipped` (nothing to do).
+- **Checks result** (job `gate`): green only when the gates are green and, for a
+  non-draft PR with something to build, Tests, Images and Android are `success`
+  or `skipped` (nothing to do). Red if any is `failure` or `cancelled`, if the
+  `modo` job failed, or if a non-draft PR somehow got no full run. For a draft
+  it is green with the light gates (a draft cannot be merged; marking it ready
+  starts a new run that replaces it).
 - **Full CI** (commit status written by the `gate` job on the PR head SHA):
-  - `pending` "full CI not requested (label ci:full)" - light run on a PR that
-    touches more than documentation;
+  - `pending` "draft: full CI runs when marked ready for review" - draft PR;
   - `success` "not needed (documentation only)" - only `*.md`, `docs/`,
     `LICENSE`, GitHub templates changed;
   - `success` "full: ..." / `failure` - result of a full run.
-- A commit status (not a failing check) is used on purpose: it stays
-  `pending` without turning the run red, so no failure e-mail per push.
-- **What GitHub enforces and what the merge tool enforces.** The `main`
-  ruleset requires `Checks result` and `Privacy guard` only: the checks a PR
-  from a fork can produce. `Full CI` is NOT in the ruleset (a fork PR cannot
-  write it, see above), so the maintainer's merge routine (a private script, not in this repository) must enforce it: merge
-  only when `Full CI` is `success` on the head SHA and no check failed.
-  `Checks result` itself works for forks: it is derived from the jobs' results
-  and a failed status write is only a warning. Add the label **before** waiting:
-  `gh pr edit <N> --add-label ci:full`.
-- Renovate/dependabot PRs behave like any other: add the label (docs-only PRs
-  need nothing).
-- Do not add or remove other labels while the full run is in progress: any
-  label event restarts the run (the previous one is cancelled).
+- A commit status is kept next to the check because merge scripts and the
+  promotion on main read it: `Full CI` = `success` with a description starting
+  with `full` (the legacy `completo` prefix is still accepted).
+- **What GitHub enforces.** The `main` ruleset requires `Checks result` and
+  `Privacy guard` (see "Branch protection" above). Since `Checks result` now
+  embodies the full CI, GitHub itself enforces it; `Full CI` stays out of the
+  ruleset (a fork PR cannot write it), and the maintainer's merge routine
+  (a private script, not in this repository) may keep checking it as before.
+- **Existing merge queues keep working.** A script that adds `ci:full` and waits
+  for `Full CI` = success needs no change: the label does nothing, the full run
+  is already in progress (or finished) for the head, and the status turns
+  `success` when it is green. The one thing to avoid is running that script on a
+  draft: the status stays `pending` until the PR is marked ready.
+- Renovate/dependabot PRs behave like any other non-draft PR; docs-only PRs
+  need nothing.
+- Label events no longer restart a run. A new push or `ready_for_review` does.
 
 ## Why main trusts only a full PR run
 
@@ -137,7 +191,9 @@ published them (full run), otherwise rebuilt.
 
 ## Concurrency
 
-All PR workflows use `cancel-in-progress: true` (group per PR number). Release,
+All PR workflows use `cancel-in-progress: true` (group per PR number), which is
+what keeps the full-on-every-push policy cheap: a push, a rebase or
+`ready_for_review` cancels the run still in progress for the previous head. Release,
 tag and main groups never cancel (`publish`, `android-apk`, `android-release`,
 `desktop-release`; `privacy` on main/tags; `images-arm64` on tags). The manual
 `android-{chat,notes,tasks,phone}-apk.yml` cancel only on non-main, non-tag refs.
@@ -179,8 +235,7 @@ touches all apps).
   `android` from the PR file list (superset of the app path filter); when false
   the job is skipped instead of occupying a runner for ~10 s (about 4 in 10
   Android jobs in the sample).
-- **iOS compile (Linux)** now runs only with the `ci:full` label (or at
-  `ready_for_review`), no longer on every push, and ignores changes limited to
+- **iOS compile (Linux)** (since 2026-12-19 it runs on every non-draft PR touching its paths; between 2026-11-30 and then it needed the `ci:full` label) ignores changes limited to
   `androidMain` / `androidUnitTest` / `androidInstrumentedTest`.
 - **Gradle daemon killed from outside: one visible retry.** `android-gradle.sh`
   re-runs the build once (with `--max-workers=2`, same lock, build cache warm)
@@ -221,7 +276,7 @@ Before: 55 `PR` runs on 47 branches (1.17 runs per PR; max 3), median run 8.3 mi
 in this window (the multi-hour queues are not in the sample). Other workflows:
 Android apps (main) 10.7 median, Publish 0.9, iOS compile 3.6, Privacy 0.2.
 
-Expected after: every PR still pays the heavy set once, but a push, a rebase or a
+(History of the 2026-11-28 "heavy once" policy, replaced on 2026-12-19; re-measure from `gh run list` after a week of the new one.) Expected after: every PR still pays the heavy set once, but a push, a rebase or a
 red-gate fix no longer does: heavy runs per PR drop from 1.17 to 1.0, i.e.
 about 15% of the heavy runner time in this window (about 8 of 55 runs, roughly
 100 runner-minutes) and more where agents push 2-3 times. The saving is not

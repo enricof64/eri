@@ -18,7 +18,7 @@ runbook (in Italian) is [`docs/brain-assist/whatsapp-pairing.md`](../../brain-as
 
 - A dedicated SIM for ERI, and a primary phone or Android emulator that stays on with
   WhatsApp registered to that number. The primary must stay on.
-- The image `ghcr.io/<owner>/second-brain/wa-bridge:<tag>`, and a data folder owned by uid 10001.
+- The image `${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/wa-bridge:<tag>` (what `docker-compose.yml` pulls), and a data folder owned by uid 10001.
 - A shared secret `WA_BRIDGE_TOKEN` of at least 16 random characters, in the stack `.env`
   and in brain-assist's `.env` (the same value).
 
@@ -27,8 +27,8 @@ runbook (in Italian) is [`docs/brain-assist/whatsapp-pairing.md`](../../brain-as
 1. Create the data folder (`/srv/second-brain/wa-bridge`, owner 10001) and the secret.
 2. Start the `wa-bridge` service: it is in the main `docker-compose.yml` under the `whatsapp`
    profile (`docker compose --profile whatsapp up -d wa-bridge`), and it publishes no port.
-3. Pair the number: `docker exec -it wa-bridge wa-bridge pair-code +<ERI number>` (a code, valid
-   about 2.5 minutes), or `docker exec -it wa-bridge wa-bridge qr`.
+3. Pair the number: `docker compose --profile whatsapp exec wa-bridge wa-bridge pair-code +<ERI number>` (from the stack folder; Compose names the container `second_brain-wa-bridge-1`) (a code, valid
+   about 2.5 minutes), or `docker compose --profile whatsapp exec wa-bridge wa-bridge qr`.
 4. Check `"state":"connected"` on the bridge health endpoint. Then set `"enabled": true` for
    WhatsApp in brain-assist's `data/channels.json` and recreate brain-assist.
 

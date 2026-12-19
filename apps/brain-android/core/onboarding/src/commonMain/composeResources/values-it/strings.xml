@@ -126,7 +126,7 @@
     <!-- Onboarding screen and its messages -->
     <string name="onboarding_back">Indietro</string>
     <string name="onboarding_confirm_title">Aggiungere questo profilo?</string>
-    <string name="onboarding_confirm_body">Un link chiede di collegare l\'app al server %1$s (nome: %2$s). Messaggi, voce e dati verranno inviati a quel server. Continua solo se ti fidi.</string>
+    <string name="onboarding_confirm_body">Un link chiede di collegare l'app al server %1$s (nome: %2$s). Messaggi, voce e dati verranno inviati a quel server. Continua solo se ti fidi.</string>
     <string name="onboarding_confirm_yes">Aggiungi profilo</string>
     <string name="onboarding_confirm_no">Annulla</string>
     <string name="onboarding_new_profile">Nuovo profilo</string>
