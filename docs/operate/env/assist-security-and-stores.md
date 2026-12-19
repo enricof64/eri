@@ -20,6 +20,8 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 | `MESSAGING_DIGEST_DB` | `$DATA_DIR/messaging_digest.db` | SQLite file with the per-room digest of Matrix conversations (summary, awaiting-reply flag, expiry) used by the pending-replies view. |
 | `WA_ALERT_STATE` | `/data/wa_alert_state.json` | Remembers which WhatsApp outage alarms were already sent, so a restart or deploy does not repeat them. |
 | `WA_ARCHIVE_STORE` | `/data/wa_chat_archive.json` | JSON map of the WhatsApp chats the owner archived in the app. |
+| `WA_CURSOR_STATE` | `wa_cursor.json` next to `WA_ALERT_STATE` | Remembers how far the WhatsApp inbound poll got, so a restart does not replay or skip messages. |
+| `WA_TURN_TIMEOUT_S` | `900` | Wall-clock cap, in seconds, of handling ONE inbound WhatsApp message, so a hung turn does not hold every other chat. A value of zero or less, or a non-number, means the default. |
 | `ONBOARDING_TMP` | unset: the system temp directory | Directory where uploaded export files (chat exports, calendar files) are written during onboarding import. Point it at a volume with enough free space for large exports. |
 
 The two `*_DB` and `*_STORE` names above are the path to one file, not a directory. If you move a store, move the existing file first, otherwise brain-assist starts with an empty one.

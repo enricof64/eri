@@ -35,6 +35,7 @@ These cap how long a chat turn waits for optional context. When a budget runs ou
 | `CODE_CLI_STREAM_TICK_S` | `1.0` | Seconds between polls of a remote CLI session stream. Minimum 0.02. Lower means snappier output and more load. |
 | `HEALTH_GEN_TIMEOUT_S` | `30` | Seconds the health endpoint's generation probe waits for a model; it must leave room for a cold model load. |
 | `HEALTH_GEN_CACHE_S` | `300` | Seconds the generation probe result is cached. Keep it long: the probe is a real (tiny) completion and can wake or swap a local model. |
+| `HEALTH_GEN_FAIL_CACHE_S` | `30` | Seconds a FAILED generation probe is cached before it is retried. Shorter than `HEALTH_GEN_CACHE_S` so a recovered model is noticed quickly. |
 | `HEALTH_GEN_MODELS` | unset: the default chat model and the batch model | Comma-separated model aliases the generation probe tests. Paid (cloud) models are never probed. If your roles are different models of one swap group, list only one here so the probe cannot make the GPUs swap back and forth. |
 
 ## Autonomy and loop budgets

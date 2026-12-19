@@ -37,6 +37,8 @@ LLM_CACHE_S = 20.0
 # timeout leaves room for a cold load.
 GEN_CACHE_S = float(os.getenv("HEALTH_GEN_CACHE_S", "300"))
 GEN_TIMEOUT_S = float(os.getenv("HEALTH_GEN_TIMEOUT_S", "30"))
+_LLM_LOCKS: "Dict[Any, asyncio.Lock]" = {}   # one probe at a time per event loop: a burst after the cache expires must not fan out
+GEN_FAIL_CACHE_S = float(os.getenv("HEALTH_GEN_FAIL_CACHE_S", "30"))   # a failure is re-probed sooner
 _LLM: Dict[str, Any] = {"at": 0.0, "out": None}
 _GEN: Dict[str, Dict[str, Any]] = {}   # alias -> {"at": float, "out": dict}
 
@@ -100,7 +102,7 @@ async def _gen_probe(alias: str, now: float) -> Dict[str, Any]:
     """One tiny completion with thinking off. Success = HTTP 200 (a reasoning model may
     legitimately return an empty `content`); any 4xx/5xx or transport error = failed."""
     c = _GEN.get(alias)
-    if c and now - c["at"] < GEN_CACHE_S:
+    if c and now - c["at"] < (GEN_CACHE_S if c["out"].get("ok") else min(GEN_CACHE_S, GEN_FAIL_CACHE_S)):
         return c["out"]
     from brain_core import model_roles
     s = settings()
@@ -123,6 +125,14 @@ async def _gen_probe(alias: str, now: float) -> Dict[str, Any]:
 async def _llm(now: float) -> Dict[str, Any]:
     if _LLM["out"] is not None and now - _LLM["at"] < LLM_CACHE_S:
         return _LLM["out"]
+    loop = asyncio.get_running_loop()
+    async with _LLM_LOCKS.setdefault(loop, asyncio.Lock()):
+        if _LLM["out"] is not None and now - _LLM["at"] < LLM_CACHE_S:
+            return _LLM["out"]       # filled by a call that held the lock before us
+        return await _llm_probe(now)
+
+
+async def _llm_probe(now: float) -> Dict[str, Any]:
     s = settings()
     t0 = time.perf_counter()
     hdr = {"Authorization": f"Bearer {s.litellm_key}"} if s.litellm_key else {}
