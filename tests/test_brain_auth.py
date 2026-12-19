@@ -319,3 +319,21 @@ def test_email_is_percent_encoded_in_the_lookup_url():
     with patch("brain_auth.httpx.get", _get), patch.object(brain_auth, "_OIDC_DEFAULT_SCOPE", ""):
         brain_auth._email_lookup("a+b@example.com")
     assert seen["url"].endswith("/v1/users/by-email/a%2Bb%40example.com")
+
+
+def test_oidc_registry_identity_cannot_read_family_without_membership():
+    tok = _make_token({"email": "bob@example.com", "email_verified": True})
+    with patch("brain_auth.get_access_token", return_value=tok), \
+         patch.object(brain_auth, "_OIDC_SCOPE_MAP", {}), \
+         patch.object(brain_auth, "_OIDC_SUB_MAP", {}), \
+         patch.object(brain_auth, "_email_lookup", return_value=(["bob"], ["bob"])):
+        assert effective_user("family") == "bob"
+
+
+def test_oidc_registry_member_reads_family():
+    tok = _make_token({"email": "bob@example.com", "email_verified": True})
+    with patch("brain_auth.get_access_token", return_value=tok), \
+         patch.object(brain_auth, "_OIDC_SCOPE_MAP", {}), \
+         patch.object(brain_auth, "_OIDC_SUB_MAP", {}), \
+         patch.object(brain_auth, "_email_lookup", return_value=(["bob", "family"], ["bob"])):
+        assert effective_user("family") == "family"
