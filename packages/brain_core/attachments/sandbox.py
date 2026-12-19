@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 from typing import List, Optional, Protocol
 
+from .body import Body
 from .policy import Limits
 
 
@@ -63,19 +64,25 @@ class DockerSandbox:
             self.image, "-m", "brain_core.attachments.worker",
         ]
 
-    def run(self, name: str, data: bytes, limits: Optional[Limits] = None) -> bytes:
+    # `Pipeline` hands a `Body` (spool file) to a runner that says it can stream one; other runners get bytes.
+    accepts_body = True
+
+    def run(self, name: str, data: "bytes | Body", limits: Optional[Limits] = None) -> bytes:
         cname = f"eri-attach-{secrets.token_hex(6)}"
-        payload = json.dumps({"v": 1, "name": name}).encode() + b"\n" + data
+        header = json.dumps({"v": 1, "name": name}).encode() + b"\n"
+        body = data if isinstance(data, Body) else Body.from_bytes(data)
         cap = self.limits.max_output_bytes + 1
         p = subprocess.Popen(self.argv(cname, limits), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, close_fds=True)
 
         def feed() -> None:
-            try:
-                p.stdin.write(payload)
+            try:                                     # header, then the body in pieces: never one joined copy
+                p.stdin.write(header)
+                for chunk in body.chunks():
+                    p.stdin.write(chunk)
                 p.stdin.close()
-            except (BrokenPipeError, OSError):      # the container may exit before reading everything
-                pass
+            except (BrokenPipeError, OSError, ValueError):   # the container may exit before reading everything
+                pass                                             # (ValueError: the spool was closed after a kill)
 
         out = bytearray()
 

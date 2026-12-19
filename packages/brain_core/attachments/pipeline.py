@@ -12,7 +12,8 @@ from typing import Any, List
 from . import channels, policy, schema
 from .clamd import AvResult
 from .sandbox import Runner, SandboxError
-from .store import Audit, Store, sha256_hex
+from .body import Body
+from .store import Audit, Store
 from .textclean import one_line
 from .untrusted import render
 
@@ -35,14 +36,19 @@ class Pipeline:
         self.store, self.av, self.runner, self.limits = store, av, runner, limits
         self.trusted_mode = trusted_mode
 
-    def process(self, owner: str, name: str, data: bytes, *, sender: str = "", source: str = "email",
+    def process(self, owner: str, name: str, data: "bytes | Body", *, sender: str = "", source: str = "email",
                 channel: str = "mail", trust: str = channels.TRUST_UNKNOWN, media_kind: str = "file",
                 mime: str = "") -> Outcome:
         """`owner` is the person whose mailbox / number received the file (taken from the caller's identity, not from
         the message). `name` and `sender` are untrusted labels. `trust` is the caller's own judgement of the sender
-        (`unknown` unless it is a configured contact): see `channels.py`. The antivirus runs in EVERY mode."""
-        sha = sha256_hex(data)
-        a = Audit(owner=owner, sha256=sha, size=len(data), name=one_line(name, 80), source=source,
+        (`unknown` unless it is a configured contact): see `channels.py`. The antivirus runs in EVERY mode.
+
+        `data` is bytes or a spooled `Body` (the gate). With a `Body` nothing here loads the file whole: the type
+        checks read its first `body.HEAD` bytes, and the antivirus and the sandbox read it in chunks (a test double
+        that wants bytes gets them, see `_bytes_for`)."""
+        body = data if isinstance(data, Body) else Body.from_bytes(data)
+        size, head, sha = body.size, body.head, body.sha256
+        a = Audit(owner=owner, sha256=sha, size=size, name=one_line(name, 80), source=source,
                   channel=str(channel)[:20], trust=trust if trust == channels.TRUST_TRUSTED else channels.TRUST_UNKNOWN)
 
         def done(verdict: str, reason: str = "", **kw: Any) -> Outcome:
@@ -50,21 +56,21 @@ class Pipeline:
             self.store.record(a)
             return Outcome(verdict, reason, sha, a.kind, mode=a.mode, **kw)
 
-        plan = channels.plan(channel, trust, media_kind, mime, len(data), self.limits, self.trusted_mode)
+        plan = channels.plan(channel, trust, media_kind, mime, size, self.limits, self.trusted_mode)
         if isinstance(plan, policy.Reject):                      # 0. channel policy, before anything is read
             return done("rejected", plan.reason)
         a.mode = plan.mode
-        if len(data) > plan.limits.max_bytes:
-            return done("rejected", policy.R_TOO_LARGE)          # never even written to disk
+        if size > plan.limits.max_bytes:
+            return done("rejected", policy.R_TOO_LARGE)          # never kept (the gate's spool is removed)
         safe_name, bad = policy.check_name(name)                 # the name is checked in every mode
         if bad:
             return done("rejected", bad.reason)
 
-        self.store.put(owner, data)                              # 1. quarantine
+        self.store.put(owner, body)                              # 1. quarantine
 
         dec = None
         if plan.mode == channels.MODE_SANDBOX:
-            dec = policy.decide(name, data, plan.limits)         # 2. policy (magic bytes, allowlist)
+            dec = policy.decide(name, head, plan.limits, size=size)   # 2. policy (magic bytes, allowlist)
             if isinstance(dec, policy.Reject):
                 return done("rejected", dec.reason)
             a.kind = dec.kind
@@ -75,7 +81,7 @@ class Pipeline:
             # A trusted mail sender is not opened in the sandbox, but an executable, archive or Office file is never
             # "delivered", whoever sent it: the type allowlist applies in every mode for mail. (Chat media has its own
             # per-kind rules in channels.plan, and trusted voice notes are not a format the sandbox knows.)
-            dec = policy.decide(name, data, plan.limits)
+            dec = policy.decide(name, head, plan.limits, size=size)
             if isinstance(dec, policy.Reject):
                 return done("rejected", dec.reason)
             a.kind = dec.kind
@@ -83,11 +89,12 @@ class Pipeline:
         if plan.mode == channels.MODE_AV_ONLY and channel == "whatsapp":
             # The declared mime of trusted chat media is the sender's word: bytes that are an executable, archive,
             # Office/HTML/XML file never pass as a picture or document, whoever sent them.
-            bad = policy._deny_by_content(data)
+            bad = policy._deny_by_content(head, size)
             if bad is not None:
                 return done("rejected", bad.reason)
 
-        res: AvResult = self.av.scan(data)                       # 3. antivirus, fails closed
+        res: AvResult = (self.av.scan_body(body) if hasattr(self.av, "scan_body")   # 3. antivirus, fails closed
+                         else self.av.scan(_bytes_for(body)))
         a.av_status, a.av_signature = res.status, res.signature
         if res.status == "infected":
             return done("blocked", "malware")
@@ -101,7 +108,8 @@ class Pipeline:
             return done("delivered", "av_only")
 
         try:                                                     # 4. sandbox
-            raw = self.runner.run(dec.safe_name, data, plan.limits)
+            raw = self.runner.run(dec.safe_name, body if getattr(self.runner, "accepts_body", False)
+                                  else _bytes_for(body), plan.limits)
             ex = schema.validate(raw, plan.limits)
         except schema.Rejected as e:
             a.sandbox_status = "refused"
@@ -112,3 +120,9 @@ class Pipeline:
         a.sandbox_status = "ok"
         text = render(ex, name=dec.safe_name, sender=sender, sha256=sha, source=source)
         return done("delivered", "", text=text, extract=ex.text, images=ex.images)
+
+
+def _bytes_for(body: Body) -> bytes:
+    """The whole body for a scanner or runner that only takes bytes (test doubles, the in-process runner). The
+    production ones (`Clamd`, `DockerSandbox`) stream instead, so the gate never comes here with a large file."""
+    return body.read_all()

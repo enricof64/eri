@@ -12,10 +12,13 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import secrets
 import sqlite3
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
+
+from .body import Body
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -92,16 +95,37 @@ class Store:
             raise ValueError("bad hash")
         return os.path.join(self.root, "quarantine", owner_key(owner), sha)
 
-    def put(self, owner: str, data: bytes) -> str:
-        sha = sha256_hex(data)
+    def put(self, owner: str, data: "bytes | Body") -> str:
+        """Keep the original. A spooled `Body` is hard-linked into place (no copy, no read); bytes are written to a
+        unique temporary name and renamed. Either way the first copy wins and the same bytes arriving twice at the
+        same time (two identical uploads, or a retry) are not an error."""
+        body = data if isinstance(data, Body) else None
+        sha = body.sha256 if body is not None else sha256_hex(data)
         path = self._path(owner, sha)
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        if not os.path.exists(path):
-            tmp = f"{path}.{os.getpid()}.tmp"
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        if os.path.exists(path):
+            return sha
+        if body is not None and body.path:
+            try:
+                os.link(body.path, path)
+                return sha
+            except FileExistsError:
+                return sha
+            except OSError:
+                pass                     # e.g. a filesystem without hard links: copy it below, in chunks
+        tmp = f"{path}.{secrets.token_hex(8)}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
             with os.fdopen(fd, "wb") as f:
-                f.write(data)
+                for chunk in (body.chunks() if body is not None else (data,)):
+                    f.write(chunk)
             os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
         return sha
 
     def has(self, owner: str, sha: str) -> bool:
