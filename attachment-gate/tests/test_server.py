@@ -139,3 +139,13 @@ def test_share_channel_accepts_a_file_over_the_mail_cap_and_mail_still_413s(tmp_
     c2, _ = client(tmp_path, limits=small)
     assert c2.post("/v1/scan", content=b"x" * 101,
                    headers=hdr(extra={"X-Attach-Channel": "share"})).status_code == 413
+
+
+def test_uploads_are_refused_before_buffering_when_too_many_are_in_flight(tmp_path):
+    c, pl = client(tmp_path)
+    c.app.state.inflight = 10 ** 6
+    r = c.post("/v1/scan", content=b"hello", headers=hdr())
+    assert r.status_code == 503
+    c.app.state.inflight = 0
+    assert c.post("/v1/scan", content=b"hello", headers=hdr()).status_code == 200
+    assert c.app.state.inflight == 0

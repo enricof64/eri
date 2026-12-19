@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
 from ..auth import Principal
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.ops")
 

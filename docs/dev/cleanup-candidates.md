@@ -42,4 +42,4 @@ The items below only *look* finished. They stay until the owner decides.
   `weblate/`, `codegraph/`, `docs-index/`, `browser-agent/`, `code-docker-proxy/`.
 - Fixtures with no file-name mention (`eri-brain-ingest/fixtures/table.pdf`, `eri-pi/core/test/fixtures/docs-pack/*`,
   `integrations/wealthfolio/**/examples|fixtures/*`): all are read through their directory.
-- Directories of retired services (vllm, delegate-proxy, llama-swap, jarvis): none exist in the repo.
+- Directories of retired services (vllm, delegate-proxy, llama-swap, the former project name): none exist in the repo.

@@ -22,7 +22,7 @@ from typing import Any, List, Optional, Tuple
 
 from . import attachment_files as af
 from . import attachments
-from .tools import ToolContext
+from .tool_core import ToolContext
 from .tools import files as ftools
 
 STATEMENT_EXT = (".csv", ".tsv", ".txt", ".ofx", ".qfx", ".qif")

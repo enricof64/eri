@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .. import approval_policy, approvals
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import client, state
 from .client import BrowserError
 from .texts import t

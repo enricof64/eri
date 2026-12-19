@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 from .. import approvals, attachments, untrusted
 from ..egress import PUBLIC_TOOLS
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import client, grounding, policy, state
 from .client import BrowserError
 from .texts import t

@@ -16,7 +16,7 @@ from ..history import service as history
 from ..tools import packs as packs_mod
 from ..config import settings
 from ..errors import ApiError
-from ..tools import ToolContext
+from ..tool_core import ToolContext
 from ..artifacts import tool as artifact_tool
 from .. import livebus, tool_archive, toollog
 from brain_core import llm_guard
@@ -25,7 +25,9 @@ from .. import here as here_mod
 from .. import context as budget
 from ..agents import consult as consult_mod
 
-from .. import orchestrator as _orch  # facade: tests patch these seams there
+from ..lazy_facade import lazy_module
+
+_orch = lazy_module("assist.orchestrator")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from .context import _compact_turn, _for_llm, _max_tokens, _thought_echo, _tool_images_message, _usage_after
 from .state import DeltaCb, STATUS_TEXT, Session, StatusCb, TurnResult, TurnState, _confirm_text, log
 from . import tooling as _orch_tooling

@@ -44,7 +44,9 @@ from ..eval import policy as eval_policy
 from .. import ephemeral, trace
 from ..builder import turnguard
 
-from .. import orchestrator as _orch  # facade: tests patch these seams there
+from ..lazy_facade import lazy_module
+
+_orch = lazy_module("assist.orchestrator")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 log = logging.getLogger("brain-assist.turn")
 from ..agents import baseline as baseline_mod
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content

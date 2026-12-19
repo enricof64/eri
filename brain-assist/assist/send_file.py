@@ -41,7 +41,7 @@ from .artifacts import spec
 from .artifacts import tool as artifact_tool
 from .artifacts.store import store
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 from .tools import files as ftools
 
 log = logging.getLogger("brain-assist.send_file")

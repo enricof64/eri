@@ -21,6 +21,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -95,6 +96,18 @@ def cookie_matches(cookie_domain: str, site: str) -> bool:
     return site.endswith("." + d) and registrable_domain_ok(d)
 
 
+_INDEX_LOCK = threading.RLock()       # the index is read-modify-written: one writer at a time
+
+
+def _write_private(f: Path, data: bytes) -> None:
+    """Atomic replace through a unique temp file created 0600 (never briefly world-readable)."""
+    tmp = f.with_name(f.name + "." + secrets.token_hex(4) + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    tmp.replace(f)
+
+
 class Store:
     def __init__(self, root: str, key: Optional[bytes]):
         self.root = Path(root)
@@ -149,10 +162,7 @@ class Store:
         d = self._dir(owner)
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
         f = self._file(owner, site)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_bytes(b"EB1" + nonce + ct)
-        os.chmod(tmp, 0o600)
-        tmp.replace(f)
+        _write_private(f, b"EB1" + nonce + ct)
         return len(mine)
 
     def _read(self, owner: str, f: Path, site: str) -> Optional[Dict[str, Any]]:
@@ -187,6 +197,10 @@ class Store:
         return self._dir(owner) / "index.bin"
 
     def _index(self, owner: str, add: Optional[str] = None, remove: Optional[str] = None) -> List[Dict[str, Any]]:
+        with _INDEX_LOCK:
+            return self._index_locked(owner, add, remove)
+
+    def _index_locked(self, owner: str, add: Optional[str], remove: Optional[str]) -> List[Dict[str, Any]]:
         key = self._owner_key(owner)
         f = self._index_file(owner)
         items: Dict[str, int] = {}
@@ -204,10 +218,7 @@ class Store:
             nonce = secrets.token_bytes(12)
             ct = AESGCM(key).encrypt(nonce, json.dumps(items).encode(), f"{owner}|index".encode())
             self._dir(owner).mkdir(parents=True, exist_ok=True, mode=0o700)
-            tmp = f.with_suffix(".tmp")
-            tmp.write_bytes(b"EB1" + nonce + ct)
-            os.chmod(tmp, 0o600)
-            tmp.replace(f)
+            _write_private(f, b"EB1" + nonce + ct)
         return [{"site": s, "saved_at": t} for s, t in sorted(items.items())
                 if self._file(owner, s).is_file()]
 

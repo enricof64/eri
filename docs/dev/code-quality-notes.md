@@ -4,10 +4,9 @@ What the audit found and was **not** fixed in code, and why, so the next person 
 
 ## Import cycles
 
-`brain-assist/assist` has one strongly connected component of 76 modules, held together by function-level imports.
-`tests/test_import_cycles_ratchet.py` freezes the figures: they can shrink, never grow. Untangling it needs the hub symbols (config, store
-handles, tool registry, event bus) moved to a leaf module; that is a multi-day refactor and was left for its own change.
-Run `python tests/test_import_cycles_ratchet.py -v` to list the members.
+Broken on 2026-12-19: `brain-assist/assist` had one strongly connected component of 76 modules (plus four small ones) and now has none.
+What was done, and what is left (code-runner: 3 modules, frozen), is in [brain-assist-split.md](brain-assist-split.md), stage 1.
+`tests/test_import_cycles.py` fails if a cycle comes back. Run `python scripts/import_graph.py -v` to list the cycles.
 
 ## God functions
 
