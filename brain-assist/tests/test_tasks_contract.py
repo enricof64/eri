@@ -20,9 +20,9 @@ from conftest import bearer
 from fake_caldav import FakeCalDav
 from test_tasks_vikunja import FakeVikunja
 
-BACKENDS = ("caldav", "caldav-generic", "vikunja")
+BACKENDS = ("caldav", "caldav-generic", "internal", "vikunja")
 
-H = {"caldav": bearer("sbmcp_alice"), "caldav-generic": bearer("sbmcp_erin"), "vikunja": bearer("sbmcp_dora")}
+H = {"caldav": bearer("sbmcp_alice"), "caldav-generic": bearer("sbmcp_erin"), "internal": bearer("sbmcp_inga"), "vikunja": bearer("sbmcp_dora")}
 
 
 class WritableVikunja(FakeVikunja):
@@ -97,13 +97,17 @@ class Harness:
 
 
 @pytest.fixture(params=BACKENDS)
-def store(request, client, fake):
+def store(request, client, fake, tmp_path, monkeypatch):
     name = request.param
+    from assist.tasks import internal_store
+    monkeypatch.setenv("TASKS_STORE", str(tmp_path / "tasks.sqlite"))
+    internal_store.reset()
     fake.users = [{"user_id": "alice", "display_name": "Alice", "kind": "human"},
                   {"user_id": "dora", "display_name": "Dora", "kind": "human"},
                   {"user_id": "carol", "display_name": "Carol", "kind": "human"},
-                  {"user_id": "erin", "display_name": "Erin", "kind": "human"}]
-    for u in ("alice", "dora", "carol", "erin"):
+                  {"user_id": "erin", "display_name": "Erin", "kind": "human"},
+                  {"user_id": "inga", "display_name": "Inga", "kind": "human"}]
+    for u in ("alice", "dora", "carol", "erin", "inga"):
         fake.add_token(f"sbmcp_{u}", u, [u], name=f"app-{u}")
     fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
         200, json={"service": "nextcloud", "scope": "per_user", "users": {
@@ -113,7 +117,9 @@ def store(request, client, fake):
             "dora": {"backend": "vikunja", "vikunja_url": "http://vk", "vikunja_token": "vk-dora"},
             # a plain CalDAV server that is not Nextcloud (Radicale, Baikal...): its own layout, no extensions
             "erin": {"backend": "caldav", "url": "http://plain/dav/calendars/erin/", "user": "erin", "password": "pe",
-                     "flavor": "generic"}}})
+                     "flavor": "generic"},
+            # no server at all: ERI's own store
+            "inga": {"backend": "internal"}}})
     dav = FakeCalDav({"alice": "pa"})
     dav.add_calendar("alice", "inbox-tasks", "Inbox")
     plain = FakeCalDav({"erin": "pe"}, host="plain", plain=True)
