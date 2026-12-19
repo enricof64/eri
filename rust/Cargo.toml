@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # The one Rust workspace of ERI (docs/dev/rust.md). Members are picked up by
 # the globs below, so adding a crate never edits this file: only Cargo.lock
-# changes, and PRs that add dependencies are merged in order. The first binary
-# adds "bins/*" (a glob must match an existing directory).
+# changes, and PRs that add dependencies are merged in order.
 # apps/eri-desktop/src-tauri is NOT a member: it has its own lock and targets.
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "bins/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,7 +18,10 @@ repository = "https://github.com/enricof64/eri"
 # Exact versions only (`=x.y.z`): a dependency moves with a reviewed PR,
 # never with a rebuild. Members take them with `{ workspace = true }`.
 [workspace.dependencies]
+eri-config = { path = "crates/eri-config" }
+eri-obs = { path = "crates/eri-obs" }
 tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

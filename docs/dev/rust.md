@@ -39,6 +39,12 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
   runner. A Rust service refuses to start under the minimum schema version it
   needs.
 
+## Services in Rust
+
+| Binary | Replaces | Trust level | Contract | State |
+|---|---|---|---|---|
+| `eri-docker-proxy` (`rust/bins/eri-docker-proxy`) | `code-docker-proxy` (Python): `code-docker-proxy` and `attachment-docker-proxy` in compose, two policy profiles | T0: holds the Docker socket | `shared/docker-proxy-golden/cases.jsonl` (923 cases, Python and Rust) | shadow: `compose.shadow.yml` + `parity/shadow.py`, no real socket; cutover and rollback in its `DEVIATIONS.md` |
+
 ## Toolchain
 
 - **Pin.** `rust/rust-toolchain.toml` pins **1.100.0**, the same version as

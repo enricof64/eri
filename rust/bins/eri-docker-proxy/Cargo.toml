@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-docker-proxy"
+description = "Restrictive Docker Engine API proxy: the only holder of the Docker socket (trust level T0)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
