@@ -405,7 +405,7 @@ async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[st
     if mode not in ("now", "draft"):
         raise ApiError(422, "mail.mode", "mode must be now or draft")
     r = _get_row(card_id, person)
-    if not hmac.compare_digest(r["nonce"], str(nonce or "")):
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
         raise ApiError(403, "mail.nonce", "this card cannot be sent from here")
     if r["state"] in ("sending", "dispatching", "sent", "unknown") and mode == "now":
         return await view(card_id, person)             # a double click: the same attempt, once
@@ -492,7 +492,7 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
 
 async def undo(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
     r = _get_row(card_id, person)
-    if not hmac.compare_digest(r["nonce"], str(nonce or "")):
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
         raise ApiError(403, "mail.nonce", "this card cannot be changed from here")
     c = _db()
     try:
