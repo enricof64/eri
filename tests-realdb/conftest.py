@@ -139,3 +139,42 @@ def dsn_env(dsn: str) -> dict:
     return {"POSTGRES_HOST": kv.get("host", ""), "POSTGRES_PORT": kv.get("port", "5432"),
             "POSTGRES_USER": kv.get("user", ""), "POSTGRES_PASSWORD": kv.get("password", ""),
             "POSTGRES_DB": kv.get("dbname", "")}
+
+
+@pytest.fixture(scope="session")
+def fake_embedder():
+    """An OpenAI-style `/embeddings` on loopback: every input gets [0.1] * 1024, the vector the
+    in-process target's patched `embed` returns. Only a server that is NOT in this process
+    (RAG_TARGET=spawn) calls it; `dimensions` and the model are accepted and ignored."""
+    import json as _json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):          # noqa: N802
+            n = int(self.headers.get("Content-Length") or 0)
+            body = _json.loads(self.rfile.read(n) or b"{}")
+            inputs = body.get("input") or []
+            if isinstance(inputs, str):
+                inputs = [inputs]
+            v = [0.1] * 1024
+            out = _json.dumps({"object": "list", "model": body.get("model"),
+                               "data": [{"object": "embedding", "index": i, "embedding": v}
+                                        for i in range(len(inputs))]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}"
+    finally:
+        srv.shutdown()
+        srv.server_close()

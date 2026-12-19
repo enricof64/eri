@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 import rag_harness as h
 from rag_harness import T_ALICE, bearer
 
+pytestmark = h.py_only          # the pool is the Python module's
+
 
 @pytest.fixture
 def world(migrated_db, monkeypatch):

@@ -11,7 +11,6 @@ from __future__ import annotations
 import sys
 
 import pytest
-from fastapi.testclient import TestClient
 
 import rag_harness as h
 from conftest import ROOT
@@ -19,11 +18,11 @@ from rag_harness import T_ALICE, T_BOB, T_SERVICE, bearer, th
 
 
 @pytest.fixture
-def world(migrated_db, monkeypatch):
+def world(migrated_db, monkeypatch, fake_embedder):
     srv = h.load_server()
-    h.point_at(srv, monkeypatch, migrated_db)
+    migrated_db = h.target_db(migrated_db)
     h.seed_world(migrated_db)
-    with TestClient(srv.app, raise_server_exceptions=False) as client:
+    with h.client_for(srv, monkeypatch, migrated_db, fake_embedder) as client:
         h.forget_caches(srv)
         yield client, migrated_db, srv
 
@@ -85,6 +84,7 @@ def test_removed_group_membership_shrinks_the_token_at_once(world):
     assert client.post("/v1/documents/query", json={"user_id": "bob"}, headers=bearer(tok)).status_code == 200
 
 
+@h.py_only
 def test_a_verdict_is_cached_but_only_for_the_ttl(world):
     """Documented behaviour (60 s): until the cache entry goes, a revoked token is still believed.
     The test pins that the cache is what keeps it alive, not the row."""
