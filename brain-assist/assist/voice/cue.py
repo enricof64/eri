@@ -53,7 +53,7 @@ def predicted_slow_tool(text: str, device_tools: Sequence[str] = (),
     """The slow tool this text will most likely call, or None. Decided from the
     router's groups on the final transcript; a tool the turn is not offered
     (a pill profile's closed set) does not count."""
-    from . import router
+    from .. import router
     r = router.route(text, list(device_tools))
     srv = set(r.server_tools if server_allowed is None else
               [n for n in r.server_tools if n in server_allowed])

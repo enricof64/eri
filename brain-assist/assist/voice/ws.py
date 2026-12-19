@@ -24,18 +24,18 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
-               orchestrator, spaces, suspended, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
-from . import desktops, speech_text, voice_style
-from . import ephemeral
-from . import share as share_mod
-from . import pill_profiles
-from .history import service as history
-from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret, set_peer,
-                   verify_token)
-from . import secret_card
-from .errors import ApiError
-from .lang import default_lang
+from .. import __version__, attachments, config, lifecycle, llm, longjob, memory_end, orchestrator, spaces, suspended, turns, vision, warmcache
+from . import earcons, live_stt, livebus, cue as voice_cue, metrics as voice_metrics, rt as voice_rt
+from .. import desktops
+from . import speech_text, style as voice_style
+from .. import ephemeral
+from .. import share as share_mod
+from .. import pill_profiles
+from ..history import service as history
+from ..auth import PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret, set_peer, verify_token
+from .. import secret_card
+from ..errors import ApiError
+from ..lang import default_lang
 
 log = logging.getLogger("brain-assist.ws")
 
@@ -351,7 +351,7 @@ class Conn:
     # ── turni ───────────────────────────────────────────────────────────────
     def start(self, turn_id: str, factory: Callable[["turns.TurnRun"], Awaitable[None]],
               user_text: str = "") -> None:
-        from . import research_live
+        from .. import research_live
         if research_live.is_research(self.run) and not self.run.finished:
             # SPEC §76.5: a new message does not stop a live Deep Research;
             # it goes on detached and lands in the chat when it ends.
@@ -595,7 +595,7 @@ class Conn:
         # SPEC §165: the share mark is THIS turn's, never the connection's context
         turn_ctx = {**self.context, "share": share} if share is not None else (self.context or None)
         # SPEC §892: a spoken turn of a chat client with the voice on is a LIVE conversation (per turn, never kept)
-        from . import prompt        # function-local: the import-cycle ratchet
+        from .. import prompt  # function-local: the import-cycle ratchet
         if stt_ms is not None and self.tts and voice_style.mode_of(
                 run.client, "voice", True, prompt.style_for(run.client)) == voice_style.LIVE:
             turn_ctx = {**(turn_ctx or {}), voice_style.CONTEXT_KEY: True}
@@ -641,7 +641,7 @@ class Conn:
             return
         # SPEC §893: the pill's answer that deserves the full chat gets the `handoff` object and, on the wire only
         # (shown and spoken once, never stored, never in the prompt), one short suggestion line
-        from . import chat_handoff      # function-local: the import-cycle ratchet
+        from .. import chat_handoff  # function-local: the import-cycle ratchet
         handoff = None
         shown = res.text
         if run.client == chat_handoff.PILL_CLIENT:
@@ -1277,7 +1277,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         was = conn.cancel_turn() or stopped_job
         if not was:
             # SPEC §76.5: «Ferma» on a live Deep Search this chat is showing
-            from . import research_live
+            from .. import research_live
             was = research_live.cancel_from(conn, str(turn_id or ""))
         await conn.wait_stopped()
         conn._interrupt_note()
@@ -1405,7 +1405,7 @@ def _turn_agent(msg: dict) -> Optional[str]:
 def _turn_thinking(msg: dict) -> tuple:
     """Optional `thinking` (bool) and `reasoning_level` (str) of a `text`/`audio_end`
     (SPEC §37.3.1). Returns (thinking, level) tuple; invalid values are None."""
-    from .model_registry import LEVEL_RX
+    from ..model_registry import LEVEL_RX
     thinking = msg.get("thinking")
     thinking = thinking if isinstance(thinking, bool) else None
     level = msg.get("reasoning_level")
@@ -1435,7 +1435,7 @@ def _switch_conversation(conn: Conn, msg: dict) -> None:
 
 
 async def _replay_approvals(conn: Conn, cid: Optional[str] = None) -> None:
-    from . import approvals
+    from .. import approvals
     try:
         await approvals.replay_pending(conn, cid)
     except Exception:  # noqa: BLE001 — never break the socket for this
@@ -1443,7 +1443,7 @@ async def _replay_approvals(conn: Conn, cid: Optional[str] = None) -> None:
 
 
 async def _approvals_viewer_changed(conn: Conn) -> None:
-    from . import approvals
+    from .. import approvals
     try:
         await approvals.viewer_changed(conn)
     except Exception:  # noqa: BLE001

@@ -32,7 +32,8 @@ import time
 import weakref
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from . import events, livebus, notify
+from . import events, notify
+from . import voice as _voice
 from .history import service as history
 
 log = logging.getLogger("brain-assist.turns")
@@ -107,7 +108,7 @@ class TurnRun:
         if log.isEnabledFor(logging.DEBUG):
             for problem in events.validate(obj):
                 log.debug("event contract: %s", problem)
-        livebus.on_emit(self, obj)          # SPEC §221: one dict lookup when nobody watches
+        _voice.live_on_emit(self, obj)          # SPEC §221: one dict lookup when nobody watches
         t = obj.get("type")
         if t == "text_delta":
             self.text += str(obj.get("delta") or "")
@@ -457,7 +458,7 @@ async def finish(run: TurnRun, status: str, error: Optional[str] = None) -> None
         return
     run.finished = True
     run.status = status
-    livebus.turn_end(run, status, error)
+    _voice.live_turn_end(run, status, error)
     cid = run.conversation_id
     if not (run.background and cid):
         return

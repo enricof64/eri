@@ -33,7 +33,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
 
-from .. import livebus
+from .. import voice as _voice
 from ..tool_core import REGISTRY, ServerTool, ToolContext, register
 from . import subpacks as sub_mod
 
@@ -913,7 +913,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     ids = [i for i in ids if i not in themed]
     new = [i for i in ids if i in pk.avail and pk.load(i, "model")]
     for i in new:
-        livebus.pack(ctx, i, True, "model")             # SPEC §221
+        _voice.live_pack(ctx, i, True, "model")             # SPEC §221
     already = [i for i in ids if i in pk.avail and i not in new]
     unknown = [i for i in ids if i not in pk.avail]
     parts: List[str] = []

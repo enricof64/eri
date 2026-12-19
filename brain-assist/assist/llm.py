@@ -15,7 +15,8 @@ from brain_core import llm_guard
 
 import logging
 
-from . import http, model_sampling, trace, sampling, stt_filter, thinking, thinking_presets, toolcall_text
+from . import http, model_sampling, trace, sampling, thinking, thinking_presets, toolcall_text
+from . import voice as _voice
 from .config import settings
 from .errors import ApiError
 from .lang import SERVER_DEFAULT, resolve
@@ -747,15 +748,15 @@ async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[
     raw = str(j.get("text") or "").strip()
     segs = j.get("segments") if isinstance(j.get("segments"), list) else None
     sp: Optional[int] = None
-    if raw and stt_filter.is_short(raw):
+    if raw and _voice.stt_is_short(raw):
         sp = await speech_ms(audio, filename, mime)
-        if stt_filter.no_speech(sp, s.stt_min_speech_ms):
+        if _voice.stt_no_speech(sp, s.stt_min_speech_ms):
             _log.info("STT: scartato, turno senza voce (%s ms): %s", sp, _said(raw[:60]))
             return ""
     if segs is not None:
-        out = stt_filter.clean_segments(segs, prompt=prompt or "", speech_ms=sp)
+        out = _voice.stt_clean_segments(segs, prompt=prompt or "", speech_ms=sp)
     else:
-        out = stt_filter.clean_text(raw, prompt=prompt or "")
+        out = _voice.stt_clean_text(raw, prompt=prompt or "")
     if raw and not out:
         # only the text DISCARDED entirely (nobody said it): it is used to
         # keep the hallucination corpus up to date (scripts/stt-eval)
@@ -799,7 +800,7 @@ async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Opti
         if out is not None:
             return out
     text = await transcribe(audio, filename, lang, mime, timeout, prompt=prompt)
-    cleaned = stt_filter.clean_text(text, prompt=prompt or "")
+    cleaned = _voice.stt_clean_text(text, prompt=prompt or "")
     if cleaned != text:
         _log.info("STT: tolta allucinazione %s -> %s", _said(text[:80]), _said(cleaned[:80]))
     return cleaned
@@ -833,7 +834,7 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
         text = str(r.json().get("text") or "")
     else:
         text = await transcribe(audio, filename, lang, "audio/wav", timeout, prompt=prompt)
-    return stt_filter.clean_text(text.strip(), prompt=prompt or "")
+    return _voice.stt_clean_text(text.strip(), prompt=prompt or "")
 
 
 _tts_log = logging.getLogger("assist.tts")

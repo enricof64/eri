@@ -69,6 +69,51 @@ Reading it:
 - The **core surface** that every area reuses is small and stable: `errors` (used by the most areas), `auth`, `spaces`,
   `brain`, `http`, `config`, `history.service`, `untrusted`, `tool_core`. That list is the future "kernel" package.
 
+## Stage 4 (done): finance and voice are packages
+
+`assist/finance/` (10 modules, was `finance_*.py` + `tools/finance_setup_tools.py`) and `assist/voice/` (14 modules: `ws`,
+`dictation`, `livebus`, `live_routes`, `live_stt`, `stt_filter`, `speech_text`, `earcons`, `style`, `rt`, `metrics`, `cue`,
+`profile`, `testfiles`) are subpackages. Files moved with `git mv` and only their imports changed; no logic, no route, no
+tool name: the tool registry is the same 121 tools in the same order and the route snapshot test is unchanged.
+
+**The rule, enforced by `tests/test_import_cycles.py::test_area_boundaries`:**
+
+- From outside, import the package (`from . import voice as _voice`) and use a name of its `__init__`. Reaching a module
+  (`from .voice import ws`) fails the test. The public API is the docstring and `__all__` of each `__init__`:
+  finance has 5 names (`enabled`, `intake_hint`, `register_setup_tools`, `ROUTERS`, `REGISTERS`); voice has 26
+  (live-brain events, spoken style, STT clean-up, TTS helpers, health counters, what `main.py` mounts).
+- From inside, the area may import only the modules in `AREA_MAY_IMPORT` of that test. The lists are frozen, a second test
+  fails when an entry is no longer used (so they can only shrink), and function-level imports count.
+- Both `__init__` files import nothing at module level. `finance` because it is a conditional module (`assist/modules.py`
+  loads it only when it mounts); `voice` because `llm` imports it and the voice modules import `llm`. `voice` resolves
+  each name when it is called (`importlib` in `__getattr__`), so a test that patches `assist.voice.livebus.pack` still
+  reaches the caller. The price: the static measure cannot see through `__getattr__`, so `test_voice_exports_resolve_...`
+  imports every export and checks that callers use only exported names.
+
+**Measured (`scripts/import_graph.py`, function-level imports included), before -> after:**
+
+| | finance | voice |
+|---|---:|---:|
+| edges from outside the area into it | 3 -> 4 | 21 -> 13 |
+| distinct area modules those edges reach | 2 -> **1** (the package) | 12 -> **1** |
+| modules inside the area | 10 | 14 |
+| distinct modules outside it the area imports | 16 | 35 |
+| import cycles in `assist` | 0 | 0 |
+
+Finance has one more edge because `assist.modules` used to load it from strings the measure could not see and now reads
+`finance.ROUTERS`; the number that matters is the second row. The inside of `voice` still reaches 35 outside modules
+(`llm`, `orchestrator`, `turns`, `lifecycle`...): `voice/ws.py` is the whole assist WebSocket (1.5k lines), not only audio,
+so voice is isolated as a **package** (nothing reaches its inside) but not yet as a **leaf** (its inside reaches the turn
+machinery). Making it a leaf means cutting `ws.py` into the audio transport and the turn handler, with the turn handler
+injected; that is the next step for this area and not done here.
+
+**Not done, on purpose.** The stage-4 text above asked for a `Protocol` per dependency on `approvals`, `mcp` and `mail`.
+Finance has exactly three declared edges to them (`approvals` for cards and executors, `mcp_client` for the person's
+connector, `attachment_bridge` for the statement upload) and they are the module's job, not accidents; a Protocol in
+front of each would add indirection without removing a dependency. They stay as declared, frozen edges. The inbound
+`mail -> finance` edge now goes through `finance.intake_hint`, which is the shape a later "finance publishes, mail
+subscribes" change would replace.
+
 ## Stages
 
 Each stage is one PR, behaviour unchanged, full brain-assist suite green, `tests/test_import_cycles.py` green.
@@ -78,7 +123,7 @@ Each stage is one PR, behaviour unchanged, full brain-assist suite green, `tests
 | 1 | Break the import cycle (this page) | `assist` has 0 cycles | low |
 | 2 | **Directional rule**: `scripts/import_graph.py --areas` becomes a test with a frozen "area A may import area B" table. Start by forbidding the edges that are not there today (finance -> code, voice -> mail...) and ratchet the others down | a new cross-area import fails the test | low |
 | 3 | **Kernel package**: move the stable core surface (`errors`, `auth`, `spaces`, `http`, `config`, `untrusted`, `tool_core`...) under one name, leaving re-export shims, so an area depends on the kernel and nothing else | areas import the kernel; shims have a removal date | medium (wide rename, no logic) |
-| 4 | **Isolate finance and voice**: each into its own subpackage with a `Protocol` for what it needs from `approvals`, `mcp` and `mail` (the inbound edge, `mail -> finance`, goes the other way: finance publishes, mail subscribes) | `assist.finance.*` and `assist.voice.*` import only the kernel and their declared protocols | medium |
+| 4 | **Isolate finance and voice** (done 2026-12-19, see below): each into its own subpackage with a `Protocol` for what it needs from `approvals`, `mcp` and `mail` (the inbound edge, `mail -> finance`, goes the other way: finance publishes, mail subscribes) | `assist.finance.*` and `assist.voice.*` import only the kernel and their declared protocols | medium |
 | 5 | **Isolate mail**: `mailclient`, `mail_*`, `himalaya`, `gmail_*`, attachments. Calls out to `agents`, `approvals`, `channels`, `code` become injected callbacks or protocols; move the facade test seams (the stage 1 leftover) while at it | mail is importable without `code`, `agents`, `channels` | high (66 modules, most tests) |
 | 6 | **Isolate research and mcp client**, then **code** | same rule | medium / high |
 | 7 | **Process split**, only if still wanted: the isolated areas can run as their own service behind the add-on contract (`/.well-known/eri-addon.json`), because by then they have a narrow interface. The state split (about 45 SQLite files, no cross-store transaction) is a separate decision and is NOT implied by this plan | decided on its own merits | high |

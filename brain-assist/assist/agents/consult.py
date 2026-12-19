@@ -916,8 +916,8 @@ async def _consult_run(ctx: ToolContext, args: Dict[str, Any], a: Dict[str, Any]
     if getattr(ctx, "live_voice", False):
         # SPEC §892: the person is in a live voice conversation and this answer is relayed to be spoken:
         # the specialist writes speech, not a Markdown table
-        from .. import voice_style
-        text += "\n\n" + voice_style.note()
+        from .. import voice as _voice
+        text += "\n\n" + _voice.style_note()
     call_id = current_call_id()
     report(source=f"agent:{a['id'][:8]}")
     await _status(ctx, f"Chiedo a {name}…")
@@ -1147,8 +1147,8 @@ async def run_job(tid: str, row: Dict[str, Any], p: Any) -> Tuple[str, int]:
     as_doc = bool(meta.get("artifact")) and bool(row.get("conversation_id"))
     brief_text = str(meta.get("text") or row.get("goal") or "")
     if as_doc:
-        from .. import voice_style
-        brief_text += "\n\n" + voice_style.ARTIFACT_BRIEF
+        from .. import voice as _voice
+        brief_text += "\n\n" + _voice.ARTIFACT_BRIEF
     res = await _sub_turn(p, a, brief_text, main=main,
                           channel=channel, turn_id=f"job-{tid}", max_steps=c["bg_max_steps"],
                           timeout=c["bg_timeout_s"])

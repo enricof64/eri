@@ -366,7 +366,7 @@ def table_sentences(block: list, max_rows: int = 0) -> list:
     past `max_rows` the rest is replaced by one sentence saying it is on the screen."""
     out = _speak_table(block)
     if max_rows and len(out) > max_rows:
-        from . import server_texts
+        from .. import server_texts
         n = len(out) - max_rows
         out = out[:max_rows] + [server_texts.t("voice_table_more", n=n)]
     return out

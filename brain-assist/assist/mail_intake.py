@@ -240,9 +240,8 @@ class FinanceAssetHints:
 
     async def hint(self, person: str, subject: str) -> int:
         try:
-            from . import finance_view
-            r = await finance_view._call(_principal(person), "assets/intake-hint", {}, "POST", {"subject": subject[:200]})
-            return min(9, max(0, int(r.get("matches") or 0)))
+            from . import finance
+            return await finance.intake_hint(_principal(person), subject)
         except Exception:  # noqa: BLE001
             return 0
 

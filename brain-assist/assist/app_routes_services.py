@@ -147,12 +147,13 @@ async def app_speech(body: SpeechIn, p: Principal = Depends(require_principal)):
     `X-Sample-Rate` (the same 24 kHz as the voice socket). The app cuts the answer
     into pieces of a sentence or two and asks for them one after the other, so
     the first sound comes after ~1 s and a stop cancels the next requests."""
-    from . import llm, speech_text
+    from . import llm
+    from . import voice as _voice
     from .lang import default_lang
-    from .ws import OUT_RATE, WavStripper
+    OUT_RATE, WavStripper = _voice.OUT_RATE, _voice.WavStripper
 
     lang = body.lang or default_lang()
-    text = speech_text.speakable(body.text.strip(), lang)
+    text = _voice.speakable(body.text.strip(), lang)
     if not text.strip():
         raise ApiError(400, "speech.empty", "nothing to say")
     # SPEC §853.7: the body is streamed as the voice renders it (the voice sends a sentence at a

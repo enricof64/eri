@@ -136,5 +136,100 @@ def test_the_formerly_cyclic_modules_import_cold():
         assert r.returncode == 0, f"{m}: {r.stderr[-800:]}"
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Area boundaries (docs/dev/brain-assist-split.md, stage 4): `assist.finance` and `assist.voice` are packages with a public
+# API (their `__init__`). From outside, import the package and nothing deeper; from inside, import only what is listed here.
+# The lists are frozen at the 2026-12-19 measure: an entry may be removed, never added without a reason in the PR.
+# Function-level imports count (they are the hidden coupling stage 1 did not remove).
+# ---------------------------------------------------------------------------------------------------------------------
+AREA_MAY_IMPORT = {
+    # the declared edges: approvals (cards and executors), mcp_client (the per-person connector), attachment_bridge (the
+    # statement upload), tools / tools.files (an agent tool's file helper, function-level)
+    "finance": {"assist.auth", "assist.authz", "assist.errors", "assist.http", "assist.spaces", "assist.tool_core",
+                          "assist.secret_card", "assist.approvals", "assist.attachment_bridge", "assist.mcp_client", "assist.mcp_client.broker",
+                          "assist.mcp_client.registry", "assist.mcp_client.store", "assist.mcp_client.userconn",
+                          "assist.tools", "assist.tools.files"},
+    # voice is the assist WebSocket too, so it reaches the turn machinery; narrowing this is the next stage
+    "voice": {"assist", "assist.auth", "assist.authz", "assist.errors", "assist.config", "assist.datadir", "assist.lang",
+                        "assist.brain", "assist.spaces", "assist.secret_card", "assist.server_texts", "assist.approvals", "assist.attachments", "assist.chat_handoff", "assist.desktops",
+                        "assist.ephemeral", "assist.history", "assist.history.service", "assist.lifecycle", "assist.llm",
+                        "assist.longjob", "assist.mcp_client", "assist.mcp_client.crypto", "assist.memory_end",
+                        "assist.model_registry", "assist.orchestrator", "assist.pill_profiles", "assist.prompt",
+                        "assist.research_live", "assist.router", "assist.share", "assist.suspended", "assist.turns",
+                        "assist.vision", "assist.warmcache"},
+}
+
+
+def boundary_problems(graph, package, may_import):
+    """(outsiders reaching past the package's __init__, imports from inside that are not declared, declared but unused)."""
+    inside = {m for m in graph if m == package or m.startswith(package + ".")}
+    deep = sorted(f"{m} -> {t}" for m, ts in graph.items() if m not in inside for t in ts if t in inside and t != package)
+    out = {t for m in inside for t in graph[m] if t not in inside}
+    undeclared = sorted(out - may_import)
+    unused = sorted(may_import - out)
+    return deep, undeclared, unused
+
+
+def test_area_boundaries():
+    graph = ig.build_graph("assist", include_functions=True)
+    problems = []
+    for area, may in AREA_MAY_IMPORT.items():
+        assert any(m.startswith(f"assist.{area}.") for m in graph), f"assist.{area} is not a package any more"
+        deep, undeclared, _ = boundary_problems(graph, f"assist.{area}", may)
+        if deep:
+            problems.append(f"{area}: import the package, not its modules (`from . import {area}`, then a name of its __init__): "
+                            + "; ".join(deep))
+        if undeclared:
+            problems.append(f"{area}: the area now imports {undeclared}; keep it out of the area or add it to AREA_MAY_IMPORT with a reason")
+    assert not problems, "\n".join(problems)
+
+
+def test_area_boundaries_are_not_stale():
+    graph = ig.build_graph("assist", include_functions=True)
+    stale = []
+    for area, may in AREA_MAY_IMPORT.items():
+        _, _, unused = boundary_problems(graph, f"assist.{area}", may)
+        if unused:
+            stale.append(f"{area}: no longer imports {unused}: remove them from AREA_MAY_IMPORT")
+    assert not stale, "\n".join(stale)
+
+
+def test_the_boundary_check_finds_a_deep_import_and_an_undeclared_one(tmp_path):
+    g = _graph_of(tmp_path, {
+        "__init__.py": "",
+        "ar/__init__.py": "",
+        "ar/inner.py": "from .. import kernel\nfrom .. import other\n",
+        "ar/inner2.py": "",
+        "kernel.py": "",
+        "other.py": "",
+        "user.py": "from .ar import inner2\n",
+    })
+    deep, undeclared, unused = boundary_problems(g, "pk.ar", {"pk.kernel", "pk.gone"})
+    assert deep == ["pk.user -> pk.ar.inner2"] and undeclared == ["pk.other"] and unused == ["pk.gone"]
+
+
+def test_voice_exports_resolve_and_callers_use_only_them():
+    """`assist.voice` loads its modules on first access, so a typo in `_EXPORTS` only shows when called: check them all."""
+    import os
+    code = (
+        "import assist.voice as v\n"
+        "bad = []\n"
+        "for n in v.__all__:\n"
+        "    try:\n"
+        "        getattr(v, n)\n"
+        "    except Exception as e:\n"
+        "        bad.append(f'{n}: {e!r}')\n"
+        "assert set(v.__all__) == set(v._EXPORTS), set(v.__all__) ^ set(v._EXPORTS)\n"
+        "assert not bad, bad\n"
+    )
+    env = {**os.environ, "PYTHONPATH": f"{ROOT / 'brain-assist'}:{ROOT / 'packages'}:{ROOT / 'shared'}"}
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=180, cwd=ROOT / "brain-assist")
+    assert r.returncode == 0, r.stderr[-1500:]
+    used = {m.group(1) for p in (ROOT / "brain-assist" / "assist").rglob("*.py") if "voice" not in p.relative_to(ROOT / "brain-assist" / "assist").parts[:1]
+            for m in re.finditer(r"_voice\.(\w+)", p.read_text(encoding="utf-8"))}
+    exports = set(__import__("ast").literal_eval(re.search(r"__all__ = (\[.*?\])", (ROOT / "brain-assist/assist/voice/__init__.py").read_text(), re.S).group(1)))
+    assert used <= exports, f"used but not exported: {sorted(used - exports)}"
+
+
 if __name__ == "__main__":
     sys.exit(ig.main(sys.argv[1:] or ["-v"]))

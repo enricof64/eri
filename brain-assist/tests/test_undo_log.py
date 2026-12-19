@@ -10,7 +10,8 @@ import time
 
 import pytest
 
-from assist import finance_entity_tools, orchestrator, undo_log
+from assist import orchestrator, undo_log
+from assist.finance import entity_tools as finance_entity_tools
 from assist.auth import Principal
 from assist.tools import REGISTRY, ServerTool, ToolContext, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, report, valhalla, share
 from conftest import bearer

@@ -470,8 +470,8 @@ def setup_tools(session: Any = None) -> List[str]:
     if not enabled():
         return []
     out = ["setup_status"]
-    from . import finance_view
-    if finance_view.enabled():
+    from . import finance
+    if finance.enabled():
         out += ["setup_finance_status", "setup_finance_guide"]      # SPEC §937: read-only ERI Finance checklist and guide
     from . import discovery
     if discovery.get(getattr(session, "user_id", "") or "") is not None:

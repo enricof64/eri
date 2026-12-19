@@ -32,9 +32,10 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import approvals, finance_view, http, spaces
-from .auth import Principal, require_principal
-from .errors import ApiError
+from .. import approvals, http, spaces
+from . import view as finance_view
+from ..auth import Principal, require_principal
+from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.finance-writes")
 router = APIRouter(prefix="/v1/finance/view")

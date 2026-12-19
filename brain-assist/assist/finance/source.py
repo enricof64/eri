@@ -17,9 +17,10 @@ from typing import Any, Dict, Tuple
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
-from . import approvals, finance_view, finance_writes
-from .auth import Principal, require_principal
-from .errors import ApiError
+from .. import approvals
+from . import view as finance_view, writes as finance_writes
+from ..auth import Principal, require_principal
+from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.finance-source")
 router = APIRouter(prefix="/v1/finance/source")

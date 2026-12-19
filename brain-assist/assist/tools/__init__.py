@@ -119,13 +119,8 @@ if "artifact" in REGISTRY and not REGISTRY["artifact"].ability:
 from . import architect as _architect_tools  # noqa: E402,F401  (ERI Architect, SPEC §811; owner only, outside CANONICAL)
 from . import agent_notes  # noqa: E402,F401  (agent_notes_rewrite, SPEC §422: offered only by `offer()`)
 from . import secret_card_tool as _secret_card_tool  # noqa: E402,F401  (flag SECRET_CARD)
-from . import finance_setup_tools as _finance_setup_tools  # noqa: E402  (a leaf module, Settings chat only, SPEC §937)
-register(ServerTool(name=_finance_setup_tools.STATUS_NAME, description=_finance_setup_tools.STATUS_DESCRIPTION,
-                    parameters=_finance_setup_tools.STATUS_PARAMETERS, handler=_finance_setup_tools._status,
-                    source="finance_setup", timeout_s=30, idempotency="natural"))
-register(ServerTool(name=_finance_setup_tools.GUIDE_NAME, description=_finance_setup_tools.GUIDE_DESCRIPTION,
-                    parameters=_finance_setup_tools.GUIDE_PARAMETERS, handler=_finance_setup_tools._guide,
-                    source="finance_setup", timeout_s=5, idempotency="natural"))
+from .. import finance as _finance  # noqa: E402  (the area's public API; Settings chat only, SPEC §937)
+_finance.register_setup_tools()
 from . import history_tools as _history_tools  # noqa: E402  (a leaf module, SPEC §851)
 for _name, _desc, _params, _fn in _history_tools.SPECS:
     register(ServerTool(_name, _desc, _params, getattr(_history_tools, _fn), source="history", idempotency="natural",

@@ -18,9 +18,10 @@ import re
 from datetime import date
 from typing import Any, Dict, Optional, Tuple
 
-from . import approvals, finance_view, finance_writes
-from .errors import ApiError
-from .tool_core import ServerTool, ToolContext, register, report
+from .. import approvals
+from . import view as finance_view, writes as finance_writes
+from ..errors import ApiError
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.finance-portfolio-tools")
 KIND = finance_writes.KIND
@@ -52,7 +53,7 @@ def _decimal(v: Any, what: str, signed: bool = False) -> Tuple[Optional[str], st
 
 def _gate(ctx: ToolContext) -> Tuple[Optional[str], str]:
     """(person, "") or (None, a sentence): writes on, the person's own session, the hourly limit."""
-    from .tools import files as ftools
+    from ..tools import files as ftools
     if not finance_writes.enabled():
         return None, NOT_ON
     if not ftools.allowed(ctx):

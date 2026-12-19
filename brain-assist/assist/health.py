@@ -170,12 +170,13 @@ async def deep() -> tuple:
         names = [f"llm:{a}" for a in results["llm"].get("failed_models", [])] or ["llm"]
         (failing if _flag("HEALTH_LLM_CRITICAL") else degraded).extend(names)
     status = "fail" if failing else ("degraded" if degraded else "ok")
-    from . import __version__, voice_metrics, warmcache
+    from . import __version__, warmcache
+    from . import voice as _voice
     body: Dict[str, Any] = {"status": status, "version": __version__, "failing": failing,
                             "degraded": degraded, "checks": results, "workers": ws,
                             "lifecycle": lifecycle.snapshot(),
                             # SPEC §224: counters only, they never change `status`
-                            "voice": {"shadow_partials": voice_metrics.COUNTERS.snapshot(),
+                            "voice": {"shadow_partials": _voice.COUNTERS.snapshot(),
                                       "warm_calendar": dict(warmcache.STATS)}}
     return (503 if failing else 200), body
 

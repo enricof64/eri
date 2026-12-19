@@ -13,7 +13,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from .. import agents, history, idempotency, livebus, llm, steps, toollog, undo_log
+from .. import agents, history, idempotency, llm, steps, toollog, undo_log
+from .. import voice as _voice
 from .. import spaces as spaces_mod
 from ..tools import packs as packs_mod
 from ..mcp_client import broker as broker_mod
@@ -149,7 +150,7 @@ async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple
             # loaded yet): load its pack now and hand over the schema with the precise hint, instead of a bare refusal
             if pk.load(pid, "model"):
                 pk.autoloads += 1
-                livebus.pack(ctx, pid, True, "model")
+                _voice.live_pack(ctx, pid, True, "model")
             err = f"{err}\n\n{packs_mod.text([pid], pk.avail)}"
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, inner or packs_mod.USE, "use_tool",
                              args, None, 0, False, "use_tool.invalid")

@@ -311,7 +311,7 @@ def publish(person: str, turn: Any, kind: str, **fields: Any) -> None:
 
 
 def _person_of(p: Any) -> str:
-    from . import spaces
+    from .. import spaces
     return spaces.person(p) if p is not None else ""
 
 
@@ -444,7 +444,7 @@ def route(ctx: Any, loaded: Dict[str, str], profile: str, agent: Optional[str], 
         return
     lane = "local"
     try:
-        from . import model_registry
+        from .. import model_registry
         lane = "api" if model_registry.is_paid(model) else "local"
     except Exception:  # noqa: BLE001
         pass
@@ -471,7 +471,7 @@ def mem_hit(ctx: Any, mems: Iterable[Dict[str, Any]], lane: str = "fast") -> Non
     me = getattr(p, "user_id", "")
     kinds = {}
     try:
-        from . import brain
+        from .. import brain
         kinds = {u: d.get("kind", "human") for u, d in (brain._REG.get("users") or {}).items()}
     except Exception:  # noqa: BLE001
         pass
@@ -520,7 +520,7 @@ def late_join(person: str) -> List[Dict[str, Any]]:
     `turn.start` and the tool calls still in flight (from the steps the turn
     keeps for `attach`). Pack and cache state are NOT reconstructed: they are
     not kept when nobody watches."""
-    from . import turns
+    from .. import turns
     out: List[Dict[str, Any]] = []
     for run in list(turns._RUNS.values()):
         if run.finished or run.person != person:

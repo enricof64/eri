@@ -414,7 +414,7 @@ def test_ws_view_message_updates_viewers(client, fake):
 # ── a card pushed while the client was away comes back with it (2026-12-11) ──
 
 def test_view_visible_again_replays_cards_asked_while_away(env):
-    from assist import ws
+    from assist.voice import ws
     approvals.register_executor("demo", _demo_executor)
     conn = FakeConn(ALICE, "c-9")
     conn.sess.ephemeral = False
@@ -435,7 +435,7 @@ def test_view_visible_again_replays_cards_asked_while_away(env):
 
 
 def test_send_after_being_away_replays_pending_cards(env):
-    from assist import ws
+    from assist.voice import ws
 
     async def go(conn):
         ws._switch_conversation(conn, {"conversation_id": "c-9"})

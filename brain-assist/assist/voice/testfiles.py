@@ -29,9 +29,9 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, Request
 
-from . import datadir
-from .auth import Principal, require_principal
-from .errors import ApiError
+from .. import datadir
+from ..auth import Principal, require_principal
+from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.voice-test")
 router = APIRouter(prefix="/v1/app/voice-test")

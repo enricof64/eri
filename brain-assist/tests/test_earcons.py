@@ -134,7 +134,7 @@ def test_broken_manifest_is_unavailable(client, people, tmp_path, monkeypatch):
 
 
 def test_oversized_file_dropped(client, people, tmp_path, monkeypatch):
-    from assist import earcons
+    from assist.voice import earcons
     d = make_pack(tmp_path, monkeypatch)
     (d / "hi.mp3").write_bytes(b"x" * (earcons.MAX_FILE_BYTES + 1))
     ev = client.get("/v1/app/earcons", headers=H_ALICE).json()["pack"]["events"]
@@ -190,7 +190,7 @@ def test_manifest_script_keeps_time_tags(tmp_path):
 # ── SPEC §41.3: what a cue says, and the cue heard as the user ──────────────
 
 def test_cue_text_stays_on_the_server(client, people, tmp_path, monkeypatch):
-    from assist import earcons
+    from assist.voice import earcons
     make_pack(tmp_path, monkeypatch, events={
         "greet": [{"file": "hi.mp3", "text": "Bentornato, signore."}, "ok.mp3"],
         "done": [{"file": "done.wav", "text": "Fatto, signore.", "when": "night"}],
@@ -202,7 +202,7 @@ def test_cue_text_stays_on_the_server(client, people, tmp_path, monkeypatch):
 
 
 def test_cue_echo_removed_only_for_whom_the_pack_is_on(client, people, tmp_path, monkeypatch, caplog):
-    from assist import earcons
+    from assist.voice import earcons
     from assist.auth import Principal
     make_pack(tmp_path, monkeypatch, events={"greet": [{"file": "hi.mp3", "text": "Bentornato, signore."}]})
     alice = Principal("alice", ("alice",), "app-alice", "alice", display_name="Alice")

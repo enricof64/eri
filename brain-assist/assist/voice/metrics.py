@@ -102,7 +102,7 @@ def trailing_silence_ms(pcm: bytes, window: int = 512, rate: int = 16000) -> Opt
     """Ms of quiet at the end of the PCM16 audio of a turn: the silence the
     phone's VAD waited for before it sent ``audio_end`` (None when no voice).
     Scans from the end and stops at the first loud window (the tail is short)."""
-    from . import voice_rt
+    from . import rt as voice_rt
     try:
         n = len(pcm) - len(pcm) % 2
         step = window * 2                            # bytes per window
@@ -122,7 +122,7 @@ def persist(mid: str, voice: Dict[str, Any]) -> bool:
     if not mid or not voice:
         return False
     try:
-        from .history import service as h
+        from ..history import service as h
         st = h.store()
         m = st.get_message(mid)
         if m is None:
@@ -148,7 +148,7 @@ def route_info(text: str, device_tools: Sequence[str] = ()) -> Optional[tuple]:
     """What ``route`` decides about a text: (comparable key, prefetch calls as
     (tool, canonical args)). None when it cannot be computed."""
     try:
-        from . import router
+        from .. import router
         r = router.route(text, list(device_tools))
         pre = [(str(n), json.dumps(a, sort_keys=True, default=str)) for n, a in r.prefetch]
         return json.dumps({"g": sorted(r.groups), "p": pre}, sort_keys=True), pre

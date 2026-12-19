@@ -14,10 +14,10 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict
 
-from . import finance_view, finance_writes
-from .errors import ApiError
-from .finance_portfolio_tools import _ask, _gate, _text
-from .tool_core import ServerTool, ToolContext, register, report
+from . import view as finance_view, writes as finance_writes
+from ..errors import ApiError
+from .portfolio_tools import _ask, _gate, _text
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.finance-asset-tools")
 NOT_ON = "Not done: assets are not available for this person on this server, so nothing was asked of them."

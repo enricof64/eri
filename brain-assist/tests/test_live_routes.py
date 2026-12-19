@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from assist import livebus
+from assist.voice import livebus
 from assist.errors import ApiError
 from conftest import bearer
 
@@ -52,7 +52,7 @@ def test_too_many_streams_429(client, on):
 
 def _stream_first(headers, publish):
     """Open the endpoint's generator in-process, publish, read what arrives."""
-    from assist import live_routes
+    from assist.voice import live_routes
     from assist.auth import principal_from_headers
 
     async def go():
@@ -105,7 +105,7 @@ def test_work_space_member_gets_nothing_of_anothers_turn(on):
 
 
 def test_a_response_that_never_starts_leaks_no_subscriber(on):
-    from assist import live_routes
+    from assist.voice import live_routes
     from assist.auth import principal_from_headers
 
     async def go():
@@ -118,7 +118,7 @@ def test_a_response_that_never_starts_leaks_no_subscriber(on):
 
 def test_heartbeat_is_a_comment(on, monkeypatch):
     monkeypatch.setattr(livebus, "HEARTBEAT_S", 0.01)
-    from assist import live_routes
+    from assist.voice import live_routes
     from assist.auth import principal_from_headers
 
     async def go():
