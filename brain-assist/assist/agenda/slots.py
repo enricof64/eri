@@ -28,17 +28,27 @@ def to_local(s: str, tz: Any) -> Optional[datetime]:
     return d.replace(tzinfo=tz) if d.tzinfo is None else d.astimezone(tz)
 
 
-def busy_of(events: Iterable[dict], tz: Any, *, honor_transparent: bool = False) -> List[Interval]:
+def busy_of(events: Iterable[dict], tz: Any, *, honor_transparent: bool = False, all_day_blocks: bool = False) -> List[Interval]:
     """Busy intervals of timed events; all-day events do not block a slot
     (holidays, birthdays, «working from home»).
 
     `honor_transparent` (default False = the historical behaviour of `calendar_free`): skip events shown as «Free»
-    (TRANSP:TRANSPARENT). The booking engine (`agenda/availability.py`) always honours it."""
+    (TRANSP:TRANSPARENT). `all_day_blocks` (default False): an all-day event blocks its whole local day(s) (end exclusive).
+    The booking engine (`agenda/availability.py`) always does both; `calendar_free` keeps its historical behaviour."""
     out = []
     for ev in events:
-        if ev.get("all_day"):
-            continue
         if honor_transparent and ev.get("transparent"):
+            continue
+        if ev.get("all_day"):
+            if all_day_blocks:
+                try:
+                    d0 = date.fromisoformat(str(ev.get("start") or "")[:10])
+                    d1 = date.fromisoformat(str(ev.get("end") or "")[:10]) if ev.get("end") else d0 + timedelta(days=1)
+                except ValueError:
+                    continue
+                if d1 <= d0:
+                    d1 = d0 + timedelta(days=1)
+                out.append((datetime.combine(d0, time(0, 0), tzinfo=tz), datetime.combine(d1, time(0, 0), tzinfo=tz)))
             continue
         a = to_local(ev.get("start") or "", tz)
         if a is None:

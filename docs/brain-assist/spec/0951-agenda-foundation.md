@@ -27,8 +27,9 @@ task planner's. This spec closes those gaps **without changing what the existing
    (`owner` is what `GET /v1/calendar/calendars` already returns). With an owner, a name that agenda lacks is a 404, not a landing on another agenda.
 4. **The service credential acts for a person.** A test pins what booking relies on: the service token (scope `all`) with a `user_id` writes that person's
    agenda; a person's own token cannot write another person's, and neither can the dashboard shape (service token + a signed-in member). No permission is widened.
-5. **`slots.busy_of(honor_transparent=False)`.** The new opt-in skips «Free» events; the default is the historical behaviour, so `calendar_free` is unchanged.
-   Switching `calendar_free` to honour «Free» is a one-argument change if the owner wants it.
+5. **`slots.busy_of(honor_transparent=False, all_day_blocks=False)`.** Two opt-ins: skip «Free» events, and let an all-day event block its whole local
+   day(s). The defaults are the historical behaviour, so `calendar_free` is unchanged (switching it is a one-argument change if the owner wants it); the new
+   availability engine does both always.
 6. **`agenda/ics.py`** writes one VEVENT: CRLF, folded at 75 octets, escaped TEXT, control characters stripped, UTC times (or DATE for all-day), `SEQUENCE`,
    `STATUS`, `METHOD` PUBLISH/REQUEST/CANCEL (the last two need an organizer), http(s) `URL` only. It reuses the folding/escaping of `tasks/ical.py`, so a file parses back
    with the parser the task store trusts.
@@ -41,8 +42,9 @@ task planner's. This spec closes those gaps **without changing what the existing
 
 ### 951.3 Compatibility
 
-Every new field and parameter is optional and defaults to today's behaviour. eri-brain-api can be deployed before or after brain-assist: brain-assist only sends
-`uid` / `calendar_owner` / `calendar` filters when a caller (the booking feature, SPEC 952) asks for them.
+Every new field and parameter is optional and defaults to today's behaviour. Deploy order: **eri-brain-api first.** An older eri-brain-api ignores `uid` and
+`calendar_owner` silently (it creates the event under a random UID, in the first calendar); the booking feature (SPEC 952) compares the UID the API returns with
+the one it sent and fails the booking, removing the stray event, rather than keep a booking it could not find again.
 
 ### 951.4 Tests
 

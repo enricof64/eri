@@ -72,6 +72,15 @@ def test_busy_of_default_is_unchanged_and_transparent_can_be_honoured():
     assert len(slots.busy_of(EVS, PARIS, honor_transparent=True)) == 1
 
 
+def test_busy_of_all_day_blocking_is_opt_in():
+    evs = [{"start": "2026-12-24", "end": "2026-12-26", "all_day": True}, {"start": "2026-12-28", "end": "", "all_day": True, "transparent": True}]
+    assert slots.busy_of(evs, PARIS) == []                                  # historical: all-day events never block
+    got = slots.busy_of(evs, PARIS, all_day_blocks=True)
+    assert got == [(datetime(2026, 12, 24, tzinfo=PARIS), datetime(2026, 12, 26, tzinfo=PARIS)),
+                   (datetime(2026, 12, 28, tzinfo=PARIS), datetime(2026, 12, 29, tzinfo=PARIS))]
+    assert len(slots.busy_of(evs, PARIS, honor_transparent=True, all_day_blocks=True)) == 1       # «Free» all-day: no
+
+
 # ── the .ics writer ─────────────────────────────────────────────────────────
 
 NOW = datetime(2026, 12, 19, 8, 0, tzinfo=UTC)
