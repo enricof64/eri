@@ -221,7 +221,9 @@ def test_max_steps_of_the_consult(client, fam, monkeypatch):
     turn(client, fam)
     sub1, sub2 = fam.llm_requests[-3], fam.llm_requests[-2]
     assert sub1.get("tools") and not sub2.get("tools")
-    assert orchestrator.LAST_STEP_NOTE in json.dumps(sub2["messages"], ensure_ascii=False)
+    sent = json.dumps(sub2["messages"], ensure_ascii=False)
+    # the specialist answers ERI: it never asks «whether to go on» (that reached the person as «shall I go on?»)
+    assert orchestrator.CONSULT_LAST_STEP_NOTE in sent and orchestrator.LAST_STEP_NOTE not in sent
 
 
 def test_timeout_is_a_tool_error(client, fam, monkeypatch):

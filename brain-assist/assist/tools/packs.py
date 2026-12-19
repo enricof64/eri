@@ -129,6 +129,11 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    r"riavvia(?:re)? (?:il|lo|la|i|gli) (?:container|servizi|server|stack|modell)",
                    r"\brestart\b", r"(?:spazio|stato) (?:su|sui|dei|del|nei) disc", r"uptime",
                    r"carico del (?:server|sistema)")),
+    # a file the person names (a plan, notes, a path on the server): find and read it in the server folders
+    Pack("server-files", ("server_files",),
+         "server-files — find and read files in the server folders (plans, notes, READMEs, a path the user gives)",
+         words=_rx(r"\bfile\b", r"\bfiles\b", r"cartell", r"percors[oi] (?:del|di|al) file", r"\.md\b", r"\.txt\b",
+                   r"(?:^|\s)/\w[\w.\-]*/[\w.\-]+", r"_plans", r"\bpian[oi]\b", r"\bplan\b", r"readme", r"\bfichier", r"dossier\b")),
     Pack("research", ("deep_research", "research_status", "piano_lavoro"),
          "research — deep research, long jobs",
          rules=("research",),

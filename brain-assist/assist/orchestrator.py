@@ -155,6 +155,7 @@ from .orchestration.loop import (  # noqa: E402
     _finish_timings,
     _keep_background,
     LAST_STEP_NOTE,
+    CONSULT_LAST_STEP_NOTE,
     LENGTH_RETRY_NOTE,
     _llm_step,
     LOOP_HELP_HINT,

@@ -65,7 +65,7 @@ NATURAL = {
     "github_issue", "github_issues", "github_repo", "github_repos", "home_state", "isocrona",
     "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "attachment_view", "share_stage", "share_list", "search_history", "expand_history",
     "mail_read", "mail_read_attachment", "mail_search", "mail_show", "mail_triage", "mostra_ui", "nearby_places", "percorso",
-    "project_diagram", "project_diagrams", "project_files", "python", "read_url", "research_status",
+    "project_diagram", "project_diagrams", "project_files", "server_files", "python", "read_url", "research_status",
     "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
     "ticket_update", "weather", "web_search", "whatsapp_trust",
     "hub_search", "hub_describe", "hub_propose_install",   # SPEC §852: a proposal only shows a card (duplicates refused)

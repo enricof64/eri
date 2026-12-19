@@ -62,6 +62,8 @@ Autonomous agent runs and the per-turn tool guards. The autonomy caps can only b
 | `ARTIFACT_PREVIEW_SHEET_CELL_CHARS` | `120` | Characters kept per cell. Clamped to 20-2000. |
 | `GIF_MAX_CALLS_PER_HOUR` | `80` | Calls per sliding hour to the GIF provider. Identical searches are served from a short cache first. Keep it under your provider key's quota. Minimum 1. |
 | `PROJECT_FOLDER_LOCAL_GREP_MATCHES` | `40` | Maximum matches returned by a text search in a locally mounted project folder. Related: `PROJECT_FOLDER_LOCAL_GREP_FILES`, `PROJECT_FOLDER_LOCAL_GREP_TIMEOUT_S`. |
+| `PROJECT_FOLDER_LOCAL_HOST_PATHS` | empty | The path each local root has on the host, `name=/host/dir` (several spellings with `\|`, several roots with `;`), e.g. `projects=/srv/repos`. A path the person pastes from a terminal is then read as the root's path. Only a spelling: every path is still resolved and kept inside its root. |
+| `SERVER_FILES_READ_CHARS` | `24000` | Characters `server_files` returns per read (2000-60000). A file up to this size is read whole in one call; a longer one comes with an outline and the offset to continue. The tool exists only with `PROJECT_FOLDER_LOCAL_ROOTS` and for the people in `PROJECT_FOLDER_LOCAL_USERS`. |
 
 ## Camera
 

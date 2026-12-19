@@ -337,6 +337,24 @@ def strong(hits: Sequence[Tuple[str, List[str]]], text: str) -> List[Tuple[str, 
     return [(n, h) for n, h in hits if len(h) >= 2 or is_request(text)]
 
 
+# «trova il file X», «leggi il piano in /srv/...», «find the README»: a file lookup. When ERI itself can
+# find and read the server folders (`server_files`), an agent's keyword («server», «log») must not FORCE a
+# consult: the specialist's host tools read a few thousand characters per call and its step budget ends
+# before the file does. The soft hint stays (a real server problem still goes to the agent).
+FILE_LOOKUP = re.compile(
+    r"(?:\b(?:trova|cerca|leggi|apri|mostra|find|read|open|show|look|cherche|trouve|lis|ouvre)\w*\b"
+    r".{0,80}?\b(?:file|files|fichiers?|pian[oi]|plan|readme|cartell\w*|folder|dossier)\b)"
+    r"|(?:^|\s)/\w[\w.\-]*/[\w.\-]+|\b_plans\b|\b[\w\-]+\.(?:md|txt|pdf|docx|ya?ml|json)\b", re.I | re.S)
+
+
+def own_file_lookup(p: Any, text: str) -> bool:
+    """The message asks for a file and ERI's own `server_files` serves this person (pure but for the env)."""
+    if not FILE_LOOKUP.search(str(text or "")):
+        return False
+    from ..tools import server_files
+    return server_files._principal_ok(p)
+
+
 # Agents already nudged or consulted, per conversation (memory only, a restart nags once more:
 # harmless). A REST client builds a fresh session each turn, so the state is keyed by the
 # conversation id (the session id without one), not kept on the session.
@@ -374,7 +392,7 @@ def hint_block(p: Any, text: str, session: Any = None, mark: bool = False, can_a
     hits = matches(consultable(p), text, c["hint_max"])
     if not hits:
         return ""
-    if c["nudge"] != "off" and session is not None:
+    if c["nudge"] != "off" and session is not None and not own_file_lookup(p, text):
         seen = _conv_state(session)
         firm = [(n, h) for n, h in strong(hits, text) if " ".join(n.split()).casefold() not in seen]
         if firm:

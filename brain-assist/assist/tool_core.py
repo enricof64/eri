@@ -326,7 +326,10 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # picture generation (SPEC §711): in coda; offered only when configured and to the people enabled
              "generate_image",
              # the public Hub (SPEC §852): search, describe, offer an install card; in coda
-             "hub_search", "hub_describe", "hub_propose_install"]
+             "hub_search", "hub_describe", "hub_propose_install",
+             # find/read files in the server folders, no project link needed: in coda, only the people
+             # of PROJECT_FOLDER_LOCAL_USERS (`allow`), so nobody else's prefix changes
+             "server_files"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 

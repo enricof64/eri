@@ -130,7 +130,8 @@ def test_last_in_canonical_and_in_ops_group():
         "python", "leggi_documento",   # leggi_documento: §163
         "camera_privacy",   # camera privacy mode: §187
         "generate_image",   # picture generation: §711
-        "hub_search", "hub_describe", "hub_propose_install"]   # the public Hub: §852
+        "hub_search", "hub_describe", "hub_propose_install",   # the public Hub: §852
+        "server_files"]   # find/read the server folders without a project link
     assert "ops" in route("riavvia il container eri-brain-api").groups
 
 

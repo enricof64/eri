@@ -109,6 +109,7 @@ from . import python_tool  # noqa: E402,F401  (python, SPEC §158)
 from . import ephemeral_confirm  # noqa: E402,F401  (confirm_action, temporary chat, SPEC §713.7)
 from . import image_gen  # noqa: E402,F401  (generate_image, SPEC §711)
 from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
+from . import server_files  # noqa: E402,F401  (find/read files in the server folders without a project link)
 from . import wiki as _wiki_tools  # noqa: E402,F401  (the native wiki, SPEC §806; the `wiki` pack, outside CANONICAL)
 from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §180; outside CANONICAL)
 
