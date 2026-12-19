@@ -9,13 +9,37 @@ same migration versions; `open_store()` picks it from the URL scheme.
 Ownership filtering is NOT done here: the service (`service.py`) applies it,
 since it knows the Principal. This module only reads and writes.
 
-One connection per operation, like the other brain-assist stores: the service
-runs with ONE uvicorn worker and operations are short. WAL is enabled so reads
-do not wait for writes.
+One database thread per file (`_DbThread`), with ONE persistent connection.
+Until 2026-12 every operation opened a connection, ran `PRAGMA`, committed and
+closed it, on the event loop: the close of the last WAL connection runs a
+checkpoint, so each call cost a connect + fsync + checkpoint (2.9 ms on the
+production disk, 7.6 ms on a Docker volume, ~10 calls a turn) and the loop
+served nothing meanwhile. Now:
+
+- every operation is a unit of work queued, in order (FIFO), to the database
+  thread: reads see every write queued before them, whoever queued it;
+- consecutive writes are grouped in ONE transaction (`BEGIN IMMEDIATE`, one
+  commit, one fsync), each write in its own SAVEPOINT: a failing write is
+  rolled back alone and its error goes to its caller, exactly as when it was a
+  transaction of its own;
+- an operation that returns something waits for its unit (same results, same
+  exceptions as before); a write queued with `execute_later` (or inside
+  `deferred()`) does not wait: its error is logged and counted. Only callers
+  that never reacted to the error use it (the turn's bookkeeping);
+- `flush()` waits for everything queued; `close()` flushes, checkpoints and
+  stops the thread (the lifespan shutdown, `close_all`, and `atexit`). Nothing
+  queued is dropped: a write queued after `close()` runs on the caller's thread.
+
+WAL is enabled so readers on other connections (`_connect()`, which flushes
+first) do not wait for the writer. `PRAGMA synchronous` is NOT changed.
 """
 from __future__ import annotations
 
+import atexit
+import collections
+import contextlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -25,6 +49,8 @@ import uuid
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import migrations
+
+log = logging.getLogger("brain-assist.history.store")
 
 JSON_FIELDS = ("meta", "sender", "knowledge_folders")
 
@@ -179,15 +205,294 @@ class HistoryStore:
         raise NotImplementedError
 
 
+_READ_HEADS = ("select", "pragma", "explain", "values")
+_WRITE_WORDS = re.compile(r"\b(insert|update|delete|replace|create|drop|alter)\b", re.I)
+
+
+def is_read(sql: str) -> bool:
+    """A statement that writes nothing (runs outside a write transaction)."""
+    head = sql.lstrip().split(None, 1)[0].lower() if sql.strip() else ""
+    if head in _READ_HEADS:
+        return True
+    return head == "with" and not _WRITE_WORDS.search(sql)
+
+
+class _Job:
+    __slots__ = ("fn", "write", "wait", "what", "done", "result", "exc")
+
+    def __init__(self, fn, write: bool, wait: bool, what: str = ""):
+        self.fn, self.write, self.wait, self.what = fn, write, wait, what
+        self.done = threading.Event()
+        self.result: Any = None
+        self.exc: Optional[BaseException] = None
+
+
+class _DbThread:
+    """One thread, one connection, a FIFO of units of work (see the module
+    docstring). Started on the first operation, stopped by `close()`, started
+    again by the next operation."""
+
+    MAX_BATCH = 64            # units taken from the queue at once
+    IDLE_CHECKPOINT_S = 5.0   # an idle thread that wrote checkpoints the WAL (PASSIVE)
+
+    def __init__(self, store: "SqliteStore"):
+        self.store = store
+        self._cv = threading.Condition()
+        self._q: "collections.deque[_Job]" = collections.deque()
+        self._thread: Optional[threading.Thread] = None
+        self._stop = False
+        self._conn: Optional[sqlite3.Connection] = None
+        self._ino: Optional[Tuple[int, int]] = None
+        self._dirty = False
+        self._closed = False      # close() ran: a deferred write runs on the caller's thread
+        self._running = False     # a batch is being written
+        self.stats = {"units": 0, "batches": 0, "commits": 0, "deferred": 0,
+                      "deferred_errors": 0, "max_queue": 0}
+
+    # ── the caller's side ────────────────────────────────────────────────────
+    def in_thread(self) -> bool:
+        return threading.current_thread() is self._thread
+
+    def submit(self, fn, write: bool, wait: bool = True, what: str = "") -> Any:
+        if self.in_thread():                      # a unit that calls the store: run it inline
+            return fn(self._conn)
+        job = _Job(fn, write, wait, what)
+        with self._cv:
+            if not wait and self._closed:
+                inline = True
+            else:
+                inline = False
+                self._closed = False
+                self._q.append(job)
+                self.stats["max_queue"] = max(self.stats["max_queue"], len(self._q))
+                if not wait:
+                    self.stats["deferred"] += 1
+                if self._thread is None or not self._thread.is_alive():
+                    self._stop = False
+                    self._thread = threading.Thread(target=self._loop, name="history-db", daemon=True)
+                    self._thread.start()
+                self._cv.notify()
+        if inline:
+            self._run_inline(job)
+            return None
+        if not wait:
+            return None
+        job.done.wait()
+        if job.exc is not None:
+            raise job.exc
+        return job.result
+
+    def _run_inline(self, job: _Job) -> None:
+        """After `close()`: the unit runs at once on a connection of its own,
+        like before this thread existed. Never dropped."""
+        c = self.store._open_raw()
+        try:
+            c.isolation_level = None
+            self._run_batch_on(c, [job])
+        finally:
+            c.close()
+
+    def flush(self, timeout: Optional[float] = None) -> bool:
+        """Wait until every unit queued before this call is done. True if so."""
+        if self.in_thread():
+            return True
+        with self._cv:
+            if not self._q and not self._busy():
+                return True
+        marker = _Job(lambda c: None, False, True, "flush")
+        with self._cv:
+            if self._thread is None or not self._thread.is_alive():
+                return not self._q
+            self._q.append(marker)
+            self._cv.notify()
+        return marker.done.wait(timeout)
+
+    def pending(self) -> int:
+        with self._cv:
+            return len(self._q)
+
+    def _busy(self) -> bool:
+        return self._running
+
+    def close(self, timeout: Optional[float] = None) -> bool:
+        """Flush, checkpoint (TRUNCATE), close the connection, stop the thread.
+        True when everything queued was written."""
+        if self.in_thread():
+            return False
+        with self._cv:
+            t = self._thread
+            self._stop = True
+            self._closed = True
+            self._cv.notify()
+        if t is None:
+            return True
+        t.join(timeout)
+        ok = not t.is_alive()
+        if not ok:
+            log.warning("history: %d writes still queued at close", self.pending())
+        return ok
+
+    # ── the thread ───────────────────────────────────────────────────────────
+    def _loop(self) -> None:
+        try:
+            while True:
+                batch: List[_Job] = []
+                with self._cv:
+                    if not self._q and not self._stop:
+                        self._cv.wait(self.IDLE_CHECKPOINT_S if self._dirty else None)
+                    if not self._q and self._stop:
+                        break
+                    if self._q:
+                        batch = [self._q.popleft() for _ in range(min(len(self._q), self.MAX_BATCH))]
+                        self._running = True
+                if not batch:
+                    if self._dirty:               # idle after writing: fold the WAL back in
+                        self._checkpoint("PASSIVE")
+                    continue
+                try:
+                    self._run_batch(batch)
+                finally:
+                    with self._cv:
+                        self._running = False
+        finally:
+            self._checkpoint("TRUNCATE")
+            self._close_conn()
+            with self._cv:
+                if self._thread is threading.current_thread():
+                    self._thread = None
+                leftover = list(self._q)
+                self._q.clear()
+            for job in leftover:                  # queued during the very last instant of a close
+                self._run_inline(job)
+
+    def _connection(self) -> sqlite3.Connection:
+        """The persistent connection, opened again if the file was replaced or
+        deleted underneath (a restore, the tests)."""
+        try:
+            st = os.stat(self.store.path)
+            ino: Optional[Tuple[int, int]] = (st.st_dev, st.st_ino)
+        except OSError:
+            ino = None
+        if self._conn is not None and (ino is None or ino != self._ino):
+            self._close_conn()
+        if self._conn is None:
+            c = self.store._open_raw()
+            c.isolation_level = None              # transactions are opened and committed here
+            self._conn = c
+            try:
+                st = os.stat(self.store.path)
+                self._ino = (st.st_dev, st.st_ino)
+            except OSError:
+                self._ino = None
+        return self._conn
+
+    def _close_conn(self) -> None:
+        if self._conn is not None:
+            with contextlib.suppress(Exception):
+                self._conn.close()
+        self._conn, self._ino = None, None
+
+    def _checkpoint(self, mode: str) -> None:
+        if self._conn is None:
+            return
+        try:
+            self._conn.execute(f"PRAGMA wal_checkpoint({mode})")
+            self._dirty = False
+        except sqlite3.Error:
+            pass
+
+    def _run_batch(self, batch: List[_Job]) -> None:
+        try:
+            c = self._connection()
+        except BaseException as e:  # noqa: BLE001 — every unit of the batch gets the error
+            for job in batch:
+                self._finish(job, None, e)
+            return
+        self._run_batch_on(c, batch)
+
+    def _run_batch_on(self, c: sqlite3.Connection, batch: List[_Job]) -> None:
+        """Runs of reads in autocommit; runs of writes in one transaction,
+        one SAVEPOINT per unit. A unit's result is handed back only after the
+        COMMIT that made it durable."""
+        self.stats["batches"] += 1
+        i = 0
+        while i < len(batch):
+            if not batch[i].write:
+                job = batch[i]
+                try:
+                    res = job.fn(c)
+                except BaseException as e:  # noqa: BLE001
+                    self._finish(job, None, e)
+                else:
+                    self._finish(job, res, None)
+                i += 1
+                continue
+            j = i
+            while j < len(batch) and batch[j].write:
+                j += 1
+            self._run_writes(c, batch[i:j])
+            i = j
+
+    def _run_writes(self, c: sqlite3.Connection, jobs: List[_Job]) -> None:
+        done: List[Tuple[_Job, Any, Optional[BaseException]]] = []
+        try:
+            c.execute("BEGIN IMMEDIATE")
+        except BaseException as e:  # noqa: BLE001 — locked past the timeout, disk error
+            for job in jobs:
+                self._finish(job, None, e)
+            return
+        for job in jobs:
+            try:
+                c.execute("SAVEPOINT unit")
+            except BaseException as e:  # noqa: BLE001
+                done.append((job, None, e))
+                continue
+            try:
+                res = job.fn(c)
+            except BaseException as e:  # noqa: BLE001
+                with contextlib.suppress(Exception):
+                    c.execute("ROLLBACK TO unit")
+                    c.execute("RELEASE unit")
+                done.append((job, None, e))
+            else:
+                try:
+                    c.execute("RELEASE unit")
+                    done.append((job, res, None))
+                except BaseException as e:  # noqa: BLE001
+                    done.append((job, None, e))
+        try:
+            c.execute("COMMIT")
+            self.stats["commits"] += 1
+            self._dirty = True
+        except BaseException as e:  # noqa: BLE001 — nothing of the batch is written
+            with contextlib.suppress(Exception):
+                c.execute("ROLLBACK")
+            done = [(job, None, exc if exc is not None else e) for job, _, exc in done]
+        for job, res, exc in done:
+            self._finish(job, res, exc)
+
+    def _finish(self, job: _Job, result: Any, exc: Optional[BaseException]) -> None:
+        self.stats["units"] += 1
+        job.result, job.exc = result, exc
+        if exc is not None and not job.wait:
+            self.stats["deferred_errors"] += 1
+            log.error("history: a deferred write failed (%s): %s: %s", job.what or "write",
+                      type(exc).__name__, exc)
+        job.done.set()
+
+
 class SqliteStore(HistoryStore):
     _migrated: Dict[str, bool] = {}
     _lock = threading.Lock()
 
     def __init__(self, path: str):
         self.path = path
+        self._db = _DbThread(self)
+        self._defer = threading.local()
 
     # ── connection ──────────────────────────────────────────────────────────
-    def _connect(self) -> sqlite3.Connection:
+    def _open_raw(self) -> sqlite3.Connection:
+        """A new connection, the schema migrated once per process and file."""
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
         c = sqlite3.connect(self.path, timeout=10)
         c.row_factory = sqlite3.Row
@@ -200,8 +505,45 @@ class SqliteStore(HistoryStore):
                     self._migrated[self.path] = True
         return c
 
+    def _connect(self) -> sqlite3.Connection:
+        """A connection of the caller's own (multi-statement transactions of
+        other modules, the tests). Everything queued is written first, so it
+        reads what the store wrote."""
+        self.flush()
+        return self._open_raw()
+
+    def flush(self, timeout: Optional[float] = None) -> bool:
+        """Wait until every queued operation is written. True if so."""
+        return self._db.flush(timeout)
+
+    def close(self, timeout: Optional[float] = None) -> bool:
+        """Flush, checkpoint and close (the next operation opens it again)."""
+        return self._db.close(timeout)
+
+    def db_stats(self) -> Dict[str, Any]:
+        return {**self._db.stats, "queued": self._db.pending()}
+
+    @contextlib.contextmanager
+    def deferred(self, what: str = ""):
+        """Inside the block, on this thread, `execute` of a write statement is
+        queued without waiting (`execute_later`) and returns `[]`; reads and
+        `changed` still wait, and see the queued writes. Only for callers that
+        never reacted to a write error (they logged it and went on)."""
+        prev = getattr(self._defer, "what", None)
+        self._defer.what = what or "deferred"
+        try:
+            yield self
+        finally:
+            self._defer.what = prev
+
+    def run(self, fn, write: bool = True, wait: bool = True, what: str = "") -> Any:
+        """A unit of work `fn(conn)` on the database thread (one SAVEPOINT of
+        the batch's transaction when `write`). `conn` must not BEGIN/COMMIT."""
+        return self._db.submit(fn, write, wait, what)
+
     def migrate(self) -> List[int]:
         """Apply missing migrations (even if already done in this process)."""
+        self.flush()
         c = sqlite3.connect(self.path, timeout=10)
         try:
             applied = migrations.migrate(c)
@@ -211,27 +553,27 @@ class SqliteStore(HistoryStore):
             c.close()
 
     def version(self) -> int:
-        c = self._connect()
-        try:
-            return migrations.current_version(c)
-        finally:
-            c.close()
+        return self.run(migrations.current_version, write=False)
 
     def execute(self, sql: str, args: Sequence[Any] = ()) -> List[Dict[str, Any]]:
-        c = self._connect()
-        try:
-            with c:
-                return [_decode(r) for r in c.execute(sql, tuple(args)).fetchall()]
-        finally:
-            c.close()
+        args = tuple(args)
+        if is_read(sql):
+            return self.run(lambda c: [_decode(r) for r in c.execute(sql, args).fetchall()], write=False)
+        what = getattr(self._defer, "what", None)
+        if what is not None:
+            self.execute_later(sql, args, what)
+            return []
+        return self.run(lambda c: [_decode(r) for r in c.execute(sql, args).fetchall()])
+
+    def execute_later(self, sql: str, args: Sequence[Any] = (), what: str = "") -> None:
+        """A write that does not wait (see the module docstring): queued in
+        order, its error logged and counted, never raised."""
+        args = tuple(args)
+        self.run(lambda c: c.execute(sql, args) and None, wait=False, what=what or sql.split(None, 1)[0])
 
     def changed(self, sql: str, args: Sequence[Any] = ()) -> int:
-        c = self._connect()
-        try:
-            with c:
-                return int(c.execute(sql, tuple(args)).rowcount or 0)
-        finally:
-            c.close()
+        args = tuple(args)
+        return self.run(lambda c: int(c.execute(sql, args).rowcount or 0))
 
     def one(self, sql: str, args: Sequence[Any] = ()) -> Optional[Dict[str, Any]]:
         rows = self.execute(sql, args)
@@ -628,37 +970,36 @@ class SqliteStore(HistoryStore):
         leaves of both conversations are recomputed."""
         mids = list(mids)
         moved = set(mids)
-        c = self._connect()
-        try:
-            with c:
-                ph = ",".join("?" * len(mids))
-                c.execute(f"UPDATE messages SET conversation_id=? WHERE conversation_id=? AND id IN ({ph})",
-                          (dst, src, *mids))
-                c.execute(f"UPDATE attachments SET conversation_id=? WHERE message_id IN ({ph})",
-                          (dst, *mids))
-                c.execute("UPDATE messages SET parent_id=NULL WHERE id=?", (new_root,))
-                c.execute(f"UPDATE messages SET parent_id=? WHERE conversation_id=? AND parent_id IN ({ph})",
-                          (reattach_to, src, *mids))
-                for cid in (src, dst):
-                    row = c.execute("SELECT COUNT(*), MAX(seq) FROM messages WHERE conversation_id=?",
-                                    (cid,)).fetchone()
-                    last = c.execute("SELECT content FROM messages WHERE conversation_id=? AND "
-                                     "content <> '' ORDER BY seq DESC LIMIT 1", (cid,)).fetchone()
-                    c.execute("UPDATE conversations SET message_count=?, next_seq=MAX(next_seq, ?), "
-                              "preview=?, updated_at=? WHERE id=?",
-                              (int(row[0]), int(row[1] or 0) + 1, (last[0] if last else "")[:200],
-                               time.time(), cid))
-                c.execute("UPDATE conversations SET current_leaf_id=? WHERE id=?", (dst_leaf, dst))
-                cur = c.execute("SELECT current_leaf_id FROM conversations WHERE id=?", (src,)).fetchone()
-                if cur and cur[0] in moved:
-                    leaf = reattach_to
-                    if leaf is None:
-                        r = c.execute("SELECT id FROM messages WHERE conversation_id=? ORDER BY seq DESC "
-                                      "LIMIT 1", (src,)).fetchone()
-                        leaf = r[0] if r else None
-                    c.execute("UPDATE conversations SET current_leaf_id=? WHERE id=?", (leaf, src))
-        finally:
-            c.close()
+
+        def unit(c: sqlite3.Connection) -> None:
+            ph = ",".join("?" * len(mids))
+            c.execute(f"UPDATE messages SET conversation_id=? WHERE conversation_id=? AND id IN ({ph})",
+                      (dst, src, *mids))
+            c.execute(f"UPDATE attachments SET conversation_id=? WHERE message_id IN ({ph})",
+                      (dst, *mids))
+            c.execute("UPDATE messages SET parent_id=NULL WHERE id=?", (new_root,))
+            c.execute(f"UPDATE messages SET parent_id=? WHERE conversation_id=? AND parent_id IN ({ph})",
+                      (reattach_to, src, *mids))
+            for cid in (src, dst):
+                row = c.execute("SELECT COUNT(*), MAX(seq) FROM messages WHERE conversation_id=?",
+                                (cid,)).fetchone()
+                last = c.execute("SELECT content FROM messages WHERE conversation_id=? AND "
+                                 "content <> '' ORDER BY seq DESC LIMIT 1", (cid,)).fetchone()
+                c.execute("UPDATE conversations SET message_count=?, next_seq=MAX(next_seq, ?), "
+                          "preview=?, updated_at=? WHERE id=?",
+                          (int(row[0]), int(row[1] or 0) + 1, (last[0] if last else "")[:200],
+                           time.time(), cid))
+            c.execute("UPDATE conversations SET current_leaf_id=? WHERE id=?", (dst_leaf, dst))
+            cur = c.execute("SELECT current_leaf_id FROM conversations WHERE id=?", (src,)).fetchone()
+            if cur and cur[0] in moved:
+                leaf = reattach_to
+                if leaf is None:
+                    r = c.execute("SELECT id FROM messages WHERE conversation_id=? ORDER BY seq DESC "
+                                  "LIMIT 1", (src,)).fetchone()
+                    leaf = r[0] if r else None
+                c.execute("UPDATE conversations SET current_leaf_id=? WHERE id=?", (leaf, src))
+
+        self.run(unit)
 
     def search(self, owner: Any, fts_query: str, like: str, limit: int = 200) -> List[Dict[str, Any]]:
         """Conversations of `owner` (one user or several) matching the query
@@ -704,28 +1045,27 @@ class SqliteStore(HistoryStore):
         transaction (seq, counters, current leaf)."""
         mid = mid or new_id()
         now = created_at or time.time()
-        c = self._connect()
-        try:
-            with c:
-                row = c.execute("SELECT next_seq FROM conversations WHERE id=?", (cid,)).fetchone()
-                if row is None:
-                    raise KeyError(cid)
-                seq = int(row[0])
-                c.execute("INSERT INTO messages (id, conversation_id, seq, parent_id, role, content, "
-                          "channel, model, sender, meta, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                          (mid, cid, seq, parent_id, role, content, channel, model, _enc(sender),
-                           _enc(meta or {}), now))
-                sets = ["next_seq=?", "message_count=message_count+1", "updated_at=?"]
-                args: List[Any] = [seq + 1, now]
-                if make_leaf:
-                    sets.append("current_leaf_id=?")
-                    args.append(mid)
-                if preview and content:
-                    sets.append("preview=?")
-                    args.append(content[:200])
-                c.execute(f"UPDATE conversations SET {', '.join(sets)} WHERE id=?", (*args, cid))
-        finally:
-            c.close()
+
+        def unit(c: sqlite3.Connection) -> None:
+            row = c.execute("SELECT next_seq FROM conversations WHERE id=?", (cid,)).fetchone()
+            if row is None:
+                raise KeyError(cid)
+            seq = int(row[0])
+            c.execute("INSERT INTO messages (id, conversation_id, seq, parent_id, role, content, "
+                      "channel, model, sender, meta, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                      (mid, cid, seq, parent_id, role, content, channel, model, _enc(sender),
+                       _enc(meta or {}), now))
+            sets = ["next_seq=?", "message_count=message_count+1", "updated_at=?"]
+            args: List[Any] = [seq + 1, now]
+            if make_leaf:
+                sets.append("current_leaf_id=?")
+                args.append(mid)
+            if preview and content:
+                sets.append("preview=?")
+                args.append(content[:200])
+            c.execute(f"UPDATE conversations SET {', '.join(sets)} WHERE id=?", (*args, cid))
+
+        self.run(unit)
         return self.get_message(mid)  # type: ignore[return-value]
 
     def get_message(self, mid: str) -> Optional[Dict[str, Any]]:
@@ -960,6 +1300,7 @@ def _drop_files(ids: List[str]) -> None:
 
 
 _STORES: Dict[str, HistoryStore] = {}
+_STORES_LOCK = threading.Lock()
 
 
 def open_store(url: str) -> HistoryStore:
@@ -972,5 +1313,31 @@ def open_store(url: str) -> HistoryStore:
         path = path[1:]
     st = _STORES.get(path)
     if st is None:
-        st = _STORES[path] = SqliteStore(path)
+        with _STORES_LOCK:
+            st = _STORES.get(path)
+            if st is None:
+                st = _STORES[path] = SqliteStore(path)
     return st
+
+
+def flush_all(timeout: Optional[float] = None) -> bool:
+    """Every queued history write written (before reading the files raw)."""
+    return all([st.flush(timeout) for st in list(_STORES.values()) if isinstance(st, SqliteStore)])
+
+
+def close_all(timeout: Optional[float] = None) -> Dict[str, Any]:
+    """Shutdown: flush, checkpoint and close every history store. Returns
+    what was left (`unwritten` > 0 only when the timeout ran out)."""
+    left = 0
+    t_end = None if timeout is None else time.monotonic() + max(0.0, timeout)
+    for st in list(_STORES.values()):
+        if isinstance(st, SqliteStore):
+            rest = None if t_end is None else max(0.0, t_end - time.monotonic())
+            if not st.close(rest):
+                left += st._db.pending()
+    if left:
+        log.warning("history: %d writes not written at shutdown", left)
+    return {"unwritten": left}
+
+
+atexit.register(close_all, 5.0)
