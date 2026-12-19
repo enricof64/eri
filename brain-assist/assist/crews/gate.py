@@ -31,11 +31,6 @@ def pending(tid: str) -> List[Dict[str, Any]]:
     return [dict(v) for (t, _s), v in _INFO.items() if t == tid]
 
 
-def open_gate(tid: str, slot: str) -> Optional[Dict[str, Any]]:
-    v = _INFO.get((tid, slot))
-    return dict(v) if v else None
-
-
 async def wait(tid: str, slot: str, info: Dict[str, Any], timeout: Optional[float] = None) -> Dict[str, str]:
     key = (tid, slot)
     fut: "asyncio.Future[Dict[str, str]]" = asyncio.get_running_loop().create_future()

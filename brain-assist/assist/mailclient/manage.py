@@ -208,12 +208,6 @@ async def run_job(box: V.Box, jid: str, **kw: Any) -> str:
     return await runner.run()
 
 
-async def wait_runs() -> None:
-    for t in list(_RUNS.values()):
-        if not t.done():
-            await t
-
-
 async def job_action(box: V.Box, jid: str, action: str, *, purge: bool = False, limits: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     st = await asyncio.to_thread(_store, box)
     try:

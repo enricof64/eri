@@ -91,14 +91,6 @@ def to_gmail(q: Query) -> str:
     return " ".join(p for p in parts if p)
 
 
-def fts_terms(q: Query) -> List[str]:
-    """Words for the local index: plain words, subjects and senders (each token separately)."""
-    out: List[str] = []
-    for v in q.text + q.subject + q.from_:
-        out += re.findall(r"[\w@.+-]{2,}", v.lower())
-    return out[:12]
-
-
 def fts_parts(q: Query) -> "tuple[List[str], List[str], List[str]]":
     """(words anywhere, words of `from:`, words of `subject:`) as separate tokens, for the local index."""
     def tok(vals: List[str]) -> List[str]:
