@@ -55,7 +55,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import activity as act
 from . import tokens
@@ -187,6 +187,46 @@ async def health():
     conf = cfg()
     return {"status": "ok", "configured": bool(conf["key"] and len(conf["egress_key"]) >= 32),
             **STATS}
+
+
+#: what LiteLLM lists for OUR key, for a short while: the catalog check asks once per page, not per row
+UPSTREAM_MODELS_TTL_S = 60.0
+_UPSTREAM_MODELS: Dict[str, Any] = {"at": 0.0, "ids": None}
+
+
+@app.get("/upstream-models")
+async def upstream_models(request: Request):
+    """The models the LiteLLM key of this proxy may call (`GET {upstream}/models` with that key: LiteLLM
+    lists only the models the key allows). The runner asks it, so ERI Code's model catalog can be compared
+    with the key (a model offered but not allowed answers a bare 403 `key_model_access_denied` otherwise).
+    Ids only, never the key. Any valid session token is the credential (the runner mints one)."""
+    conf = cfg()
+    if tokens.verify(conf["egress_key"], _token_of(request)) is None:
+        return _err(401, "egress.token", "invalid or expired session token")
+    now = time.monotonic()
+    if _UPSTREAM_MODELS["ids"] is not None and now - _UPSTREAM_MODELS["at"] < UPSTREAM_MODELS_TTL_S:
+        return {"models": _UPSTREAM_MODELS["ids"], "cached": True}
+    try:
+        async with httpx.AsyncClient(transport=TRANSPORT, timeout=10) as c:
+            r = await c.get(f"{conf['upstream']}/models", headers={"Authorization": f"Bearer {conf['key']}"})
+    except httpx.HTTPError as e:
+        return _err(502, "egress.upstream", type(e).__name__)
+    if r.status_code != 200:
+        return _err(502, "egress.upstream", f"upstream answered {r.status_code}")
+    try:
+        ids = sorted({str(m.get("id")) for m in (r.json().get("data") or []) if isinstance(m, dict) and m.get("id")})
+    except ValueError:
+        return _err(502, "egress.upstream", "upstream sent no JSON")
+    _UPSTREAM_MODELS.update(at=now, ids=ids)
+    return {"models": ids, "cached": False}
+
+
+def key_denied(status: int, raw: bytes) -> bool:
+    """LiteLLM refused the model for this key (not a provider error): `key_model_access_denied`, or its message."""
+    if status not in (401, 403):
+        return False
+    text = raw[:4096].decode("utf-8", "replace")
+    return "key_model_access_denied" in text or "not available for this API key" in text
 
 
 REG_PATH = re.compile(r"^[A-Za-z0-9@%+._~/-]{1,400}$")
@@ -435,6 +475,19 @@ async def proxy(path: str, request: Request):
     if upstream.status_code >= 400:
         stop_probe()
         await tr.error(upstream.status_code)
+        if upstream.status_code in (401, 403):
+            raw = await upstream.aread()
+            await tr.end()
+            await upstream.aclose()
+            await client.aclose()
+            if key_denied(upstream.status_code, raw):
+                # a named error instead of LiteLLM's bare 403: which model, and what to change (the key's model list)
+                _UPSTREAM_MODELS.update(at=0.0, ids=None)
+                return _err(403, "egress.model_not_allowed_by_key",
+                            f"the LiteLLM key of ERI Code does not allow model {body.get('model')!r} "
+                            f"(chosen as {asked!r}): add it to that key's models, or pick another model")
+            return Response(raw, status_code=upstream.status_code,
+                            media_type=upstream.headers.get("content-type", "application/json"))
 
     async def relay():
         meter = act.StreamMeter()

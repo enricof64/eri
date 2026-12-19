@@ -183,6 +183,10 @@ async def sweep(now: Optional[float] = None) -> int:
     except Exception:  # noqa: BLE001
         log.exception("APPROVAZIONI: release of held batch outcomes failed")
     try:
+        await _ap.release_code_holds(now)
+    except Exception:  # noqa: BLE001
+        log.exception("APPROVAZIONI: release of held Code requests failed")
+    try:
         await _ap.remind(now)
     except Exception:  # noqa: BLE001
         log.exception("APPROVAZIONI: reminder pass failed")
