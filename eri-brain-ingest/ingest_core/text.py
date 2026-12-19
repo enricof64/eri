@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Text helpers: date normalisation, sanitising text for Postgres `jsonb`, hashing."""
 
+import codecs
 import hashlib
 import logging
 import re
@@ -95,6 +96,25 @@ def is_configured(*values):
 
 def _md5(text: str) -> str:
     return hashlib.md5(text.encode()).hexdigest()
+
+def md5_utf8_ignore_file(path: str, chunk: int = 1 << 20) -> str:
+    """`_md5(open(path, 'rb').read().decode(errors='ignore'))`, computed in 1 MiB steps.
+
+    It is the content_hash of every non-media Nextcloud file (the identity of 520k indexed chunks): it must be
+    bit-identical to the whole-file formula, and it is (golden vectors T1, every chunk boundary). An incremental
+    UTF-8 decoder with errors='ignore' carries a sequence split across two chunks to the next one and drops the
+    same invalid bytes the one-shot decode drops; UTF-8 encoding of the pieces concatenates to the encoding of the
+    whole. What it saves: the whole file as bytes AND as str in the resident process (up to 150 MB each)."""
+    dec = codecs.getincrementaldecoder("utf-8")("ignore")
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(chunk)
+            if not block:
+                break
+            h.update(dec.decode(block).encode())
+    h.update(dec.decode(b"", final=True).encode())
+    return h.hexdigest()
 
 # Characters that Postgres cannot fit into `jsonb`, and those that make no sense
 # inside an indexed document.

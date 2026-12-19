@@ -68,6 +68,22 @@ One cheap LLM call per document (title plus the first characters) assigns a cate
 
 The later pass runs right after each cycle, once the cycle has reported its status, so a slow or absent model delays tags, never indexing.
 
+## Memory of the resident ingest (extraction child, enrich job)
+
+The resident ingest no longer extracts files itself, and no longer runs the LLM passes itself: whatever those allocate goes back to the system when the process that did the work exits.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INGEST_EXTRACT_ISOLATION` | `child` | `child` = Nextcloud files are extracted in a child process with the limits below (the content hash is streamed from the downloaded file); `inline` = in the ingest process, as before (rollback). |
+| `INGEST_EXTRACT_MAX_MB` | `2048` | Address-space limit of the extraction child (`RLIMIT_AS`), inherited by LibreOffice and ffmpeg. A file that needs more kills the child, not the ingest. `0` = no limit. |
+| `INGEST_EXTRACT_CPU_S` | `7200` | CPU-seconds limit of one extraction child (`RLIMIT_CPU`). |
+| `INGEST_EXTRACT_TIMEOUT_S` | `1800` (or `MEDIA_TRANSCRIBE_TIMEOUT` + 300 if larger) | Wall-clock limit for one file; past it the child's whole process group is killed. |
+| `INGEST_EXTRACT_CHILD_FILES` | `1` | Files one child extracts before it exits. `1` = memory back after every file (about 0.1 s more per file). |
+| `INGEST_EXTRACT_RECYCLE_MB` | `300` | A child whose peak RSS passed this is replaced after its current file. |
+| `INGEST_EXTRACT_MAX_ATTEMPTS` | `3` | A file that killed the child this many times is left alone until its ETag changes (state `extract-failed`). |
+| `INGEST_ENRICH_MODE` | `subprocess` | Where tagging of new documents and the weekly distillation run: `subprocess` = the one-shot `python enrich.py` job in the same container, started by the scheduler; `external` = not by the ingest at all (a host cron runs `docker compose run --rm eri-brain-ingest python enrich.py all`); `inline` = inside the resident process, as before. |
+| `ENRICH_DISTILL_TIMEOUT_S` | `21600` | Longest run of the weekly distillation job before it is stopped. |
+
 ## OCR, vision and speech endpoints
 
 PDF and image text comes from the OCR proxy (`OCR_PROXY_URL`; without it files with no text layer are skipped with a warning). The variables below cover the vision model, which describes images and video frames, and the speech-to-text service for audio.

@@ -8,7 +8,7 @@ from datetime import datetime
 import httpx
 from brain_core.connectors import registry as connector_registry
 
-from ingest_core import autotag, autotag_queue
+from ingest_core import autotag, autotag_queue, enrich
 from ingest_core import config as _cfg
 from ingest_core import outcome
 from ingest_core import parity
@@ -184,11 +184,28 @@ async def run_all():
 
 async def _tag_pending():
     """After the cycle and its heartbeat, so a slow model never delays indexing or the cycle's own status:
-    the tags of new documents arrive a little later, written on the chunks already indexed."""
+    the tags of new documents arrive a little later, written on the chunks already indexed. By default in the
+    one-shot eri-brain-enrich process (`ingest_core.enrich`), so the LLM pass leaves nothing in this heap."""
     try:
-        await autotag_queue.drain()
+        if enrich.mode() == "inline":
+            await autotag_queue.drain()
+        elif autotag_queue.load_pending():
+            await enrich.launch("tags")
     except Exception as e:  # noqa: BLE001 - tags are a bonus: never fail the cycle for them
         log.warning(f"autotag queue: pass failed ({type(e).__name__} {e})".rstrip())
+    finally:
+        release_memory()
+
+
+def release_memory():
+    """Give the freed heap of the cycle back to the system (glibc keeps it otherwise, and it ends up in swap)."""
+    import gc
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:  # noqa: BLE001 - not glibc (musl, macOS): nothing to trim
+        pass
 
 
 async def _run_cycle():
