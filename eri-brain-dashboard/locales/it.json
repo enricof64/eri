@@ -4922,7 +4922,7 @@
           "full_auto_warning": "Full-auto lavora da solo fino alla fine.",
           "full_auto_confirm_body": "Non chiede nulla: snapshot, backup e registro automatici. Non tocca i servizi di ERI Code. È richiesta l'approvazione sul telefono.",
           "confirm_ok": "OK",
-          "full_auto_pending": "Approvazione in sospeso sul telefono per passare a Full-auto.",
+          "full_auto_pending": "Full-auto aspetta la tua approvazione: approva qui, o sul telefono.",
           "openspec_consent": "Crea directory openspec/ in questo progetto.",
           "openspec_note": "Questo progetto usa già OpenSpec con {n} specifiche.",
           "switch_confirm": {

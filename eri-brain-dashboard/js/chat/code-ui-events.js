@@ -9,7 +9,7 @@ import { sliderOption } from './pick-sliders.js';
 import { M, cfg, codeErr, embed, host, inWork, stream, t } from './code-ui-state.js';
 import { loadDiff, renderActivity, renderChanges, renderComposerState, renderLive, renderTerminal } from './code-ui-live.js';
 import { loadPlan, renderPlan, review } from './code-ui-plan.js';
-import { detach, isOpen, listen, openInChat, refreshApprovals, refreshSession, repaint } from './code-ui-open.js';
+import { decideCard, detach, isOpen, listen, openInChat, refreshApprovals, refreshSession, repaint } from './code-ui-open.js';
 import { refresh, render, stopIo } from './code-ui.js';
 import { changeAdvisor, changeModel, compactNow, renderCodeModeChip, renderFiles, renderHeadline, renderModelChips, revokeNet, switchCodeMode } from './code-ui-session.js';
 import { answerCliRequest, changeCliMode, deleteCli, openCli, revokeCliMachine, sendCliControl, sendCliRemote, stopCliLive } from './code-ui-cli.js';
@@ -120,6 +120,12 @@ export function onClick(e) {
   if (ans) { answerCliRequest(ans.dataset.id, ans.dataset.codeCliAnswer); return; }
   const open = x.closest('[data-code-open]');
   if (open) { openInChat(open.dataset.codeOpen); return; }
+  // 19/12: Approve / Deny on this screen — first the explicit confirmation, then the decision
+  const ap = x.closest('[data-code-appr]');
+  if (ap && M.open && e.isTrusted !== false) { M.open.apprConfirm = { id: ap.dataset.id, decision: ap.dataset.codeAppr }; renderActivity(); return; }
+  if (x.closest('[data-code-appr-cancel]') && M.open) { M.open.apprConfirm = null; renderActivity(); return; }
+  const apc = x.closest('[data-code-appr-confirm]');
+  if (apc && M.open && e.isTrusted !== false) { decideCard(apc.dataset.id, apc.dataset.codeApprConfirm); return; }
   const tab = x.closest('[data-code-tab]');
   if (tab && M.open && embed) {
     const k = tab.dataset.codeTab;

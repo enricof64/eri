@@ -7,9 +7,11 @@
  * Owner only: brain-assist answers 403 `code.forbidden` to anyone else, and
  * the page then says so in one sentence (the side-panel entry is hidden).
  *
- * Approvals are never decided here: the decision needs the approver phone's
- * unlock (SPEC §15). The page shows what is asked and «waiting for approval on
- * the phone»; the event stream says when it is answered.
+ * Approvals: the event stream is opened with `view=1` while the page is visible,
+ * so the server shows the session's requests HERE first (19/12). When this login
+ * can approve (the owner's web or desktop login, SPEC §26.3) the card has Approve /
+ * Deny behind an explicit confirmation; otherwise it says «waiting for approval on
+ * the phone». The phone keeps every request in its list either way.
  *
  * Leaving the page only stops LISTENING: the session goes on on the server and
  * its end is notified on the phone (`brain://code/<id>`).

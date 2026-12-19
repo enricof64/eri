@@ -83,6 +83,7 @@ export function tailHtml(o) {
   const active = C.isActive(o.session, o.live);
   let html = '';
   for (const k of C.pendingKeys(o.session, o.live, o.prPending && o.finishKey)) html += approvalHtml(k);
+  for (const c of o.extraCards || []) html += cardHtml(c);
   for (const sc of o.live.secrets || []) html += `<div class="code-secret-slot" data-sid="${escHtml(o.session.id)}" data-rid="${escHtml(sc.request_id)}"`
     + ` data-name="${escHtml(sc.name)}" data-purpose="${escHtml(sc.purpose)}" data-project="${escHtml(sc.project)}"></div>`;
   const q = C.queueView(o.session, o.live);
@@ -206,6 +207,7 @@ function approvalHtml(k) {
       : k === C.PUBLISH ? t('tab.chat.code.approval.publish', { repo: o.session.path || '' })
       : C.isAdvisorOffer(p) ? t('tab.chat.code.approval.advisor_crash', { reason: p.reason })
         : t('tab.chat.code.approval.tool', { reason: p ? p.reason : '?' });
+  if (v.state === 'approvable') return cardHtml(v.card, title, p && p.args ? p.args : '');
   const state = v.state === 'preparing' ? t('tab.chat.code.approval.preparing')
     : v.state === 'waiting' ? t('tab.chat.code.approval.waiting')
       : t(v.status === 'denied' ? 'tab.chat.code.approval.denied' : v.status === 'expired' ? 'tab.chat.code.approval.expired'
@@ -216,6 +218,30 @@ function approvalHtml(k) {
     + (k === C.START ? `<small>${escHtml(t('tab.chat.code.approval.start_why'))}</small>` : '')
     + (p && p.net_session ? `<small>${escHtml(t('tab.chat.code.approval.net_hint'))}</small>` : '')
     + `<span class="code-approval-state${v.state === 'waiting' ? ' code-pulse' : ''}">${escHtml(state)}</span></div>`;
+}
+
+/**
+ * 19/12: a request this login may decide (the server sent the nonce): what is asked, with Approve / Deny.
+ * The click opens an explicit confirmation repeating the action and its parameters from the SERVER's
+ * fields (SPEC §26.3 rule 4); only that second click decides. The phone keeps it in its list too.
+ */
+function cardHtml(c, title = '', args = '') {
+  const o = M.open;
+  const confirm = o.apprConfirm && o.apprConfirm.id === c.id ? o.apprConfirm.decision : '';
+  const head = title || c.title || c.text;
+  let html = `<div class="code-approval" role="group" data-approval-id="${escHtml(c.id)}"><strong>${escHtml(head)}</strong>`
+    + (c.body && c.body !== head ? `<small>${escHtml(c.body)}</small>` : '')
+    + (args ? `<code class="code-mono">${escHtml(args)}</code>` : c.paramsText ? `<pre class="code-mono">${escHtml(c.paramsText)}</pre>` : '');
+  if (confirm) {
+    html += `<p>${escHtml(t('tab.chat.approval.confirm.title'))}</p><p><strong>${escHtml(c.text || head)}</strong></p>`
+      + `<div class="code-actions"><button type="button" class="btn" data-code-appr-cancel="1">${escHtml(t('tab.chat.approval.confirm.cancel'))}</button>`
+      + `<button type="button" class="btn${confirm === 'approve' ? ' btn--primary' : ''}" data-code-appr-confirm="${escHtml(confirm)}" data-id="${escHtml(c.id)}">`
+      + `${escHtml(t(confirm === 'approve' ? 'tab.chat.approval.confirm.approve' : 'tab.chat.approval.confirm.deny'))}</button></div>`;
+  } else {
+    html += `<div class="code-actions"><button type="button" class="btn" data-code-appr="deny" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.deny'))}</button>`
+      + `<button type="button" class="btn btn--primary" data-code-appr="approve" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.approve'))}</button></div>`;
+  }
+  return html + '</div>';
 }
 
 /** SPEC §203: the model the crash offer will use: the one picked in the advisor menu, else «an API model of yours»

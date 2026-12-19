@@ -282,8 +282,8 @@ closes a quiet stream; clients resume with `?after=<last seq>` and ignore seqs a
 session list, new session (project picker, worktree/new/direct, executor + optional planner, task,
 check command), live timeline (§23) + terminal pane + follow-up/stop/resume, inline approvals,
 diff (per-file collapse), «Run the check», Keep / Discard / Push + draft PR (driven by
-`GET /v1/code/capabilities`; 404 = no forge). Approvals: the web only shows «waiting for approval
-on the phone»; the chat app approves inline (BiometricPrompt) when its token is an approver,
+`GET /v1/code/capabilities`; 404 = no forge). Approvals: the web shows «waiting for approval
+on the phone», or (since 2026-12-19, §26.3) Approve / Deny when its login can approve; the chat app approves inline (BiometricPrompt) when its token is an approver,
 otherwise opens ERI Brain (`brain://approvals/<id>`). `brain://code/<id>` opens the session
 (ERI Brain hands it to the chat app); a 403 `code.forbidden` hides the section.
 
