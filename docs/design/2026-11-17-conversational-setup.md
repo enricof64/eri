@@ -1121,7 +1121,7 @@ and **never follows a symlink out of the root**; service detection returns the c
 
 ## 20. Status on 2026-12-12 (checked against `main`)
 
-The stack of draft PRs in §17 (#1058-#1064) was closed and landed as one PR, #1065 (2026-12-03); the installer's first-run blockers as #1092 (2026-12-05). Verdict: **about 80 % done** (the phone apps landed the same day, #1218); the long tail is not.
+The stack of draft PRs in §17 (#1058-#1064) was closed and landed as one PR, `d4ebb9724` (2026-12-03); the installer's first-run blockers as `ec5fffd86` (2026-12-05). Verdict: **about 80 % done** (the phone apps landed the same day, `b9be19f23`); the long tail is not.
 
 | Phase | State on `main` |
 |---|---|

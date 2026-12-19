@@ -139,6 +139,7 @@ class Var:
         self.example: str = ""                        # "active" | "commented" | ""
         self.example_default: str = ""
         self.docs: set[str] = set()
+        self.ops_docs: set[str] = set()      # the subset of `docs` that counts as operator documentation
         self.mentioned: set[str] = set()              # any other tracked file that contains the token
         self.alias_of: str = ""                       # instance.py legacy alias
         self.interp: bool = False                     # compose uses ${NAME} for something other than passing NAME through
@@ -158,6 +159,18 @@ def clean_default(raw: str | None) -> str:
     if re.fullmatch(r"-?\d+(\.\d+)?|True|False|None", raw):
         return raw
     return ""
+
+
+OPS_DOC_PREFIXES = ("docs/operate/", "docs/deploy/", "docs/guide/", "docs/install/", "docs/security/")
+OPS_DOC_FILES = ("README.md", "AGENTS.md")
+DOC_BASELINE = ROOT / "scripts" / "env-audit-doc-baseline.txt"
+
+
+def is_ops_doc(path: str) -> bool:
+    """A page an operator reads to learn a variable (operate, deploy, guide, install, security docs).
+    SPEC sections, `docs/design`, `docs/history`, the ROADMAP and the CHANGELOG mention names but do not
+    document them."""
+    return path.startswith(OPS_DOC_PREFIXES) or path in OPS_DOC_FILES
 
 
 def scan() -> dict[str, Var]:
@@ -184,6 +197,8 @@ def scan() -> dict[str, Var]:
                 token_files[t].add(path)
                 if v_ is not None:
                     v_.docs.add(path)
+                    if is_ops_doc(path):
+                        v_.ops_docs.add(path)
             continue
         for t in set(TOKEN.findall(text)):
             token_files[t].add(path)
@@ -266,6 +281,8 @@ def scan() -> dict[str, Var]:
         for f in token_files.get(n, ()):
             if f.endswith(".md"):
                 x.docs.add(f)
+                if is_ops_doc(f):
+                    x.ops_docs.add(f)
             elif is_test(f):
                 continue
             elif not (Path(f).name.startswith("docker-compose") or Path(f).name.endswith("env.example")
@@ -413,6 +430,7 @@ def rows(vars_: dict[str, Var]) -> list[dict[str, str]]:
             "services": ", ".join(x.services) if x.readers else ("(compose only)" if x.compose and not x.test_readers else ("(tests only)" if x.test_readers else "(none)")),
             "default": default[:60],
             "documented": "; ".join(doc) if doc else "-",
+            "ops_documented": "yes" if (x.example or x.ops_docs) else "no",
             "class": cls,
             "where": why,
             "compose": str(len(x.compose)),
@@ -422,7 +440,7 @@ def rows(vars_: dict[str, Var]) -> list[dict[str, str]]:
 
 def to_csv(rs: list[dict[str, str]]) -> str:
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=["name", "services", "default", "documented", "class", "where", "compose"], lineterminator="\n")
+    w = csv.DictWriter(buf, fieldnames=["name", "services", "default", "documented", "ops_documented", "class", "where", "compose"], lineterminator="\n")
     w.writeheader()
     w.writerows(rs)
     return buf.getvalue()
@@ -584,6 +602,23 @@ def check(vars_: dict[str, Var], rs: list[dict[str, str]]) -> int:
             "\na user-facing setting. The audit counts a variable as documented when its exact name appears in either place."
             "\nIf the variable is no longer read by any code, delete it instead (scripts/env-audit.py shows who reads it)."
         )
+    # Stricter rule: a line in `.env.example` or a mention in an operator-facing page (is_ops_doc). A mention in a
+    # SPEC section, a design note, the history or the CHANGELOG is not operator documentation.
+    # Variables that today pass only through such a mention are frozen in a baseline file: new ones fail, and an
+    # entry that became properly documented (or no longer exists) must be removed from the baseline.
+    baseline = set(DOC_BASELINE.read_text(encoding="utf-8").split()) if DOC_BASELINE.exists() else set()
+    weak = {r["name"] for r in rs if r["documented"] != "-" and r["ops_documented"] == "no"}
+    new_weak = sorted(weak - baseline)
+    if new_weak:
+        problems.append(
+            f"{len(new_weak)} variable(s) are mentioned only in SPEC/design/history/CHANGELOG pages, not in an operator page"
+            f" or .env.example:\n" + "\n".join(f"  {n}" for n in new_weak)
+            + "\nAdd a row to the page for its area in docs/operate/env/ (do not add them to the baseline).")
+    stale = sorted(baseline - weak)
+    if stale:
+        problems.append(
+            f"{len(stale)} name(s) in {DOC_BASELINE.relative_to(ROOT)} no longer need to be there (now documented"
+            f" in docs/operate/env/, or not read any more): delete them from the file:\n" + "\n".join(f"  {n}" for n in stale))
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
@@ -597,6 +632,8 @@ def main() -> int:
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--write-doc-baseline", action="store_true",
+                    help="rewrite scripts/env-audit-doc-baseline.txt (names documented only in SPEC/design pages; it may only shrink)")
     a = ap.parse_args()
     rs = rows(scan())
     if a.summary:
@@ -606,6 +643,11 @@ def main() -> int:
         for path, text in ((REFERENCE, render(rs)), (ENV_FULL, render_full(rs))):
             path.write_text(text, encoding="utf-8")
             print(f"wrote {path.relative_to(ROOT)} ({len(rs)} variables; git-ignored, do not commit)")
+        return 0
+    if a.write_doc_baseline:
+        weak = sorted(r["name"] for r in rs if r["documented"] != "-" and r["ops_documented"] == "no")
+        DOC_BASELINE.write_text("\n".join(weak) + "\n", encoding="utf-8")
+        print(f"wrote {DOC_BASELINE.relative_to(ROOT)} ({len(weak)} names)")
         return 0
     if a.check:
         return check(scan(), rs)

@@ -560,7 +560,7 @@ def progress(board: Dict[str, Any]) -> Dict[str, int]:
 
 def delta(board: Dict[str, Any], changed: Optional[List[str]] = None, snapshot: bool = False) -> Dict[str, Any]:
     """The `board` event: header + the full changed cards + the order, idempotent by `rev`.
-    NOTE (B1): the shape is this PR's own; reconcile with the §778.2 contract when #897 is in main."""
+    NOTE (B1): the shape is this PR's own; reconcile with the §778.2 contract when 4c70b2133 is in main."""
     ids = [c["id"] for c in board["cards"]] if snapshot else (changed or [])
     return {"type": "board", "rev": board["rev"], "state": board["state"], "running_card": board["running_card"],
             "review_each": board["review_each"], "subagents": board["subagents"],
