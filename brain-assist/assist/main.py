@@ -288,10 +288,11 @@ async def _lifespan(_app):
             await work_folders.stop()
             await code_mod.service.stop_watchers()
             await lifecycle.stop_lag_monitor()
-            # the history store's queued writes, after every worker that could still write one
+            # the history store's queued writes, after every worker that could still write one (at least 2 s even
+            # when the turn drain used the budget: the queue empties in a few ms, the grace keeps an 8 s margin)
             from .history import store as history_store
             summary["history_unwritten"] = (await asyncio.to_thread(
-                history_store.close_all, lifecycle.remaining()))["unwritten"]
+                history_store.close_all, max(2.0, lifecycle.remaining())))["unwritten"]
             await http.aclose()
         finally:
             lifecycle.mark_clean(summary)   # a raising stop_* must not look like a SIGKILL
