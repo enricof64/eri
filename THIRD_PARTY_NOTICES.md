@@ -235,11 +235,18 @@ this scan should be repeated before each release.
 | `pyyaml` | MIT | | |
 | `pytest-xdist` | MIT | `execnet` (its dependency) | MIT |
 | `pytest-timeout` | MIT | | |
+| `pgserver` (CI only, `tests-realdb/`, never in an image) | Apache-2.0 (bundles PostgreSQL 16.2 and pgvector 0.6.2, both PostgreSQL Licence) | `fasteners`, `platformdirs`, `psutil` (its dependencies) | Apache-2.0, MIT, BSD-3-Clause |
 | `numpy` | BSD-3-Clause | `zstandard` | BSD-3-Clause |
 | `libzim` (python-libzim, docs-index build job only, not in an image) | GPL-3.0-or-later | `lxml` | BSD-3-Clause |
 
 `httpx[http2]` (brain-assist, SPEC §460: APNs speaks HTTP/2 only) adds `h2`, `hpack` and
 `hyperframe` (all MIT, python-hyper), as pure-Python dependencies.
+
+`pgserver` (the `realdb.yml` job, `tests-realdb/requirements.txt`) is an Apache-2.0
+wheel (`LICENSE` in its `dist-info`) that ships the PostgreSQL 16.2 server and the
+pgvector 0.6.2 extension as prebuilt binaries (both under the PostgreSQL Licence,
+permissive) to run the core SQL on a real database. It is a test-only dependency:
+not installed in any image, nothing of it is distributed.
 
 `pypdfium2` wheels contain a PDFium binary (BSD-3-Clause / Apache-2.0) built
 with its third-party libraries: FreeType (used under the FTL of its FTL/GPL-2.0

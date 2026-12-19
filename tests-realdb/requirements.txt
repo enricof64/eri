@@ -1,4 +1,5 @@
-# What tests-realdb needs on top of .github/requirements-ci.txt. pgserver ships a Postgres
+# What tests-realdb needs (intent). CI installs tests-realdb/requirements.lock:
+# regenerate with scripts/lock-requirements.sh tests-realdb. pgserver ships a Postgres
 # and pgvector inside the wheel (no Docker, no service container); it has wheels up to
 # Python 3.12, hence the interpreter pin in .github/workflows/realdb.yml.
 pgserver==0.1.4
