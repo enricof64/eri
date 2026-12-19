@@ -157,7 +157,7 @@ you add on purpose. It starts, in increasing order of power:
 |---|---|---|
 | `code-runner` | runs the coding sandboxes; only brain-assist may call it (bearer `CODE_RUNNER_TOKEN`) | internal network only, no `ports:` |
 | `code-docker-proxy` | the **only** holder of the Docker socket; allowlisted calls, no network of its own | whoever controls it controls the host. Never publish it, never mount the socket anywhere else |
-| `code-hostd` (profile `code-host`) | **privileged root broker for the whole host** (`pid: host`): reads and writes any file, runs any command, each step after a phone approval | leave it off unless you want ERI Code to operate the server. It logs a warning when it starts; stop it when you are done |
+| `code-hostd` (profile `code-host`) | **privileged root broker for the whole host** (`pid: host`): reads and writes any file, runs any command, each step after a phone approval | leave it off unless you want ERI Code to operate the server. It logs a warning when it starts; stop it when you are done. Its image (`code-hostd`) holds only the Python standard library, `nsenter` and the broker's modules: no pip packages, no docker CLI, no git |
 
 ERI Code and the remote control of the `eri` CLI sit behind the same account
 login as everything else (`CODE_OWNERS` is empty by default: nobody). They are
