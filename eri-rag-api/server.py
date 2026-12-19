@@ -510,6 +510,9 @@ async def lifespan(app: FastAPI):
     cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_user_idx ON eri_rag ((payload->>'user_id'))")
     cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_doc_idx ON eri_rag ((payload->>'doc_id'))")
     cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_source_idx ON eri_rag ((payload->>'source'))")
+    # The next three are also migration 0031 (same names, same definitions: a different name
+    # would build a second index): migrations are not applied at every start, so a database
+    # the runner has not reached yet still gets them here (docs/operate/rag-indexes.md).
     # Prefix search on doc_id (SPEC §21.6, a project's folders): the plain
     # btree above cannot serve `LIKE 'prefix%'` outside the C collation.
     cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_doc_prefix_idx
