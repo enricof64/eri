@@ -214,7 +214,8 @@ def _build_mem0():
 
 
 class _LazyMemory:
-    """`store.memory`: the reads from SQL, everything else from mem0, loaded on first use."""
+    """`store.memory`: the reads from SQL, everything else from mem0, loaded on first use
+    (with MEMORY_WRITES=sql also add(infer=False), update, delete, delete_all from SQL)."""
 
     _READS = ("get", "get_all", "search")
 
@@ -254,6 +255,29 @@ class _LazyMemory:
 
     def search(self, *a, **k):
         return self._sql_or_mem0("search", *a, **k)
+
+    # Writes: mem0 unless MEMORY_WRITES=sql (the replacement, step A); then only add(infer=True)
+    # (the LLM fact extraction) still needs mem0.
+    def _write(self, name, *a, **k):
+        from . import memory_sql
+        if memory_sql.writes_enabled():
+            try:
+                return getattr(memory_sql, name)(*a, **k)
+            except memory_sql.NeedsMem0:
+                pass
+        return getattr(self._mem0(), name)(*a, **k)
+
+    def add(self, *a, **k):
+        return self._write("add", *a, **k)
+
+    def update(self, *a, **k):
+        return self._write("update", *a, **k)
+
+    def delete(self, *a, **k):
+        return self._write("delete", *a, **k)
+
+    def delete_all(self, *a, **k):
+        return self._write("delete_all", *a, **k)
 
 
 memory = _LazyMemory()

@@ -73,7 +73,7 @@ def memory_with(store):
     m.embedding_model = FakeEmbedder()
     m.reranker = None
     m.api_version = "v1.1"
-    m.config = type("C", (), {"vector_store": None})()
+    m.config = type("C", (), {"vector_store": None, "llm": type("L", (), {"config": {}})()})()
     return m
 
 
@@ -125,6 +125,87 @@ for name, call in [("no_entity", lambda m: m.search("q", filters={"category": "x
         emit({"fn": "error", "name": name, "error": None})
     except Exception as e:  # noqa: BLE001
         emit({"fn": "error", "name": name, "error": type(e).__name__})
+
+# ── writes: the payload mem0 stores (clock frozen, ids replaced) ────────────────────────────────
+import datetime as _dt  # noqa: E402
+import mem0.memory.main as _mm  # noqa: E402
+
+
+class _FixedDT(_dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return _dt.datetime(2026, 12, 19, 12, 0, 0, tzinfo=tz)
+
+
+_mm.datetime = _FixedDT
+
+
+class WriteStore(FakeStore):
+    def __init__(self, existing=None):
+        super().__init__([], None, [])
+        self.rows, self.ops = dict(existing or {}), []
+
+    def insert(self, vectors, payloads=None, ids=None):
+        for i, p in zip(ids, payloads):
+            self.rows[i] = p
+            self.ops.append(("insert", p))
+
+    def update(self, vector_id, vector=None, payload=None):
+        if payload is not None:
+            self.rows[vector_id] = payload
+        self.ops.append(("update", payload, vector is not None))
+
+    def delete(self, vector_id):
+        self.rows.pop(vector_id, None)
+        self.ops.append(("delete", vector_id))
+
+    def get(self, vector_id):
+        return OutputData(id=vector_id, score=None, payload=self.rows[vector_id]) if vector_id in self.rows else None
+
+
+class _NoHistory:
+    def add_history(self, *a, **k):
+        pass
+
+
+def writer(existing=None):
+    m = memory_with(WriteStore(existing))
+    m.db = _NoHistory()
+    m._remove_memory_from_entity_store = lambda *a, **k: None
+    m._link_entities_for_memory = lambda *a, **k: None
+    return m
+
+
+ADDS = [
+    ("journal", [{"role": "user", "content": "[2026-12-01] went to the market"}], {"user_id": "alice"},
+     {"type": "journal", "date": "2026-12-01", "tags": ["diary"], "source_ui": "app"}),
+    ("identity_keys_in_metadata_dropped", [{"role": "user", "content": "fact"}], {"user_id": "alice"},
+     {"user_id": "bob", "agent_id": "x", "actor_id": "y", "project": "atlas"}),
+    ("named_and_system", [{"role": "system", "content": "ignored"}, {"role": "assistant", "content": "a", "name": "eri"},
+                          {"role": "user", "content": "b"}], {"user_id": "alice", "agent_id": "helper"}, None),
+    ("created_at_given", [{"role": "user", "content": "c"}], {"user_id": "alice"}, {"created_at": "2026-01-01T00:00:00"}),
+    ("expiration", [{"role": "user", "content": "d"}], {"user_id": "alice", "expiration_date": "2027-01-31"}, {}),
+]
+for name, msgs, ids, meta in ADDS:
+    m = writer()
+    out = m.add(msgs, metadata=meta, infer=False, **ids)
+    emit({"fn": "write_add", "name": name, "messages": msgs, "ids": ids, "metadata": meta,
+          "out": {"results": [dict(r, id="<id>") for r in out["results"]]},
+          "payloads": [op[1] for op in m.vector_store.ops]})
+
+OLD = {"u1": P("Alice lives in Lyon", tags=["home"], role="user", agent_id="helper")}
+UPDATES = [
+    ("text", {"text": "Alice lives in Paris"}),
+    ("data_alias", {"data": "Alice lives in Nice"}),
+    ("metadata_only", {"metadata": {"tags": ["home", "moved"], "user_id": "bob", "project": "atlas"}}),
+    ("text_and_metadata", {"text": "x", "metadata": {"trust": "untrusted"}}),
+    ("expiration_only", {"expiration_date": "2027-02-01"}),
+]
+for name, kw in UPDATES:
+    m = writer(json.loads(json.dumps(OLD)))
+    out = m.update("u1", **kw)
+    emit({"fn": "write_update", "name": name, "old": OLD["u1"], "kwargs": kw, "out": out,
+          "payload": m.vector_store.rows["u1"], "reembedded": m.vector_store.ops[0][2]})
 
 emit({"fn": "rows", "rows": ROWS, "mem0": getattr(mem0, "__version__", "")})
 print("ok", file=sys.stderr)

@@ -49,6 +49,7 @@ the statement timeout.
 | `RAG_PG_POOL_WAIT_S` | `0.25` | `eri-rag-api`: seconds a request waits for a pooled connection before opening its own. |
 | `RAG_PG_POOL_PING_S` | `30` | `eri-rag-api`: a pooled connection idle for longer than this is checked with `SELECT 1` before use (a database restart kills it silently). `0` never checks. |
 | `ERI_AUTH_CACHE_TTL_S` | `60` | `eri-rag-api` and the token middleware (`rest_auth`): seconds a registry snapshot and a token verdict are reused before the database is read again (a revoked token keeps working at most this long). `0` = no cache, for tests against a running server. |
+| `MEMORY_WRITES` | `mem0` | `eri-brain-api`: who stores memories. `mem0` = through mem0, as always. `sql` = verbatim adds (`infer:false`), updates and deletes with its own SQL, the same payload as mem0 2.2.1; adds with fact extraction (`infer:true`) still go through mem0 (docs/dev/mem0-replacement.md). |
 
 ## Shared REST authentication
 
