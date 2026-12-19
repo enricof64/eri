@@ -252,7 +252,7 @@ def t11(ts, ing) -> list:
                                                            ts._FakeImmichAPI(assets))})
     sleep = [{"date": d1, "duration_minutes": 420, "efficiency_percent": 90},
              {"date": d2, "duration_minutes": 361.4}]
-    wcfg = dict(cfg, user_id="u1")
+    wcfg = dict(cfg, user_id="alice")
     out.append({"source": "wearables", "docs": _capture(ts, ing, lambda: ing._ingest_wearables_one("alice", wcfg),
                                                               ts._FakeWearablesAPI(sleep))})
     mcfg = {"url": "http://monica.test", "token": "t"}
