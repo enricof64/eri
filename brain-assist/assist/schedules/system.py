@@ -256,7 +256,7 @@ def _operator(lang: str) -> List[Dict[str, Any]]:
             ("agents-backup", "backup", None, "daily at 03:23 (host cron)", [])):
         mode = (os.getenv(mode_env, "").strip().lower() or "dry_run") if mode_env else None
         if name == "mail-autoreply":
-            # what the job really runs: the admin-page value, then the legacy MAIL_JARVIS_MODE;
+            # what the job really runs: the admin-page value, then the legacy-prefixed variable;
             # anything but `live` is a dry run
             from .. import mail_autoreply
             mode = "live" if mail_autoreply.mode() == "live" else "dry_run"
