@@ -39,7 +39,7 @@ the session board's header fields; the card fields are §779.2's.
    board the loop's source is a follow-up; it was left out to keep `_apply_and_verify` byte-identical.
 5. **Priority** is the card's position (rank): «Prima di…» is a `move`; the `priority` label is display only.
 6. **Remote (§771):** `remote/*`, `approvals.ts`, `cli_remote.py`, `cli_sync.py` are not touched. The mirror derives
-   `board` events from the `eri.board` session entries once the dispatch line is added after #890/#896 (PR-B2).
+   `board` events from the `eri.board` session entries once the dispatch line is added after `6a689dec4`/`c9a084df4` (PR-B2).
 7. **`todo` is a view, not a plan.** In the terminal the model's `todo` checklist is mirrored as cards (`t_<id>`,
    `source: import`), and the OpenSpec tasks are cards of `source: openspec`; the driver never runs a card of either
    source and they never keep the board from reaching `done`. Otherwise the checklist that `working.md` asks the

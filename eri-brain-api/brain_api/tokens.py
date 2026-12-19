@@ -61,6 +61,64 @@ def _ensure_mcp_tokens_table():
 SERVICE_TOKEN_NAME = "internal-services"
 
 
+def _register_named(name: str, token: str, mode: str, label: str, any_mode: bool = False) -> str:
+    """Shared body of the two registrations: row `name`, scope `all`, no expiry, only the SHA-256 stored.
+    Idempotent and never destructive (same hash or same name = left alone)."""
+    import logging
+    log = logging.getLogger("eri-brain-api.service-token")
+    if (mode.strip().lower() != "enforce" and not any_mode) or not token.strip():
+        return "skipped"
+    h = hashlib.sha256(token.strip().encode()).hexdigest()
+    try:
+        _ensure_mcp_tokens_table()
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM mcp_tokens WHERE token_hash=%s", (h,))
+                if cur.fetchone():
+                    return "present"
+                cur.execute("SELECT 1 FROM mcp_tokens WHERE name=%s", (name,))
+                if cur.fetchone():
+                    log.warning("the token named %s is not %s: left untouched (docs/operate/hardening.md).",
+                                name, label)
+                    return "name-taken"
+                cur.execute(
+                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, expires_at, created_by) "
+                    "VALUES (%s,%s,%s,'all',NULL,'system') ON CONFLICT DO NOTHING",
+                    (name, h, token.strip()[:8]))
+            log.warning("registered %s as the token %s.", label, name)
+            return "registered"
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001 - never stop the API from starting
+        log.warning("could not register %s: %s", label, type(e).__name__)
+        return "error"
+
+
+READONLY_SERVICE_TOKEN_NAME = "internal-services-ro"
+
+
+def register_readonly_service_token(token: str = None, mode: str = None) -> str:
+    """Stage 1 of docs/dev/service-token-narrowing.md. BRAIN_REST_TOKEN_RO (optional) is a second credential of
+    scope `all` that the REST front door (shared/rest_auth.py) holds to reads: it must still be a registered row
+    to pass the front door in `enforce`. It is NOT in BRAIN_SERVICE_TOKEN_NAMES, so `/v1/internal/*` stays closed
+    to it. A value equal to BRAIN_REST_TOKEN, or without the `sbmcp_` prefix, is refused.
+    Returns: registered | present | name-taken | skipped | refused | error (skipped = unset)."""
+    if mode is None:
+        mode = os.getenv("REST_AUTH_MODE") or "enforce"
+    token = (os.getenv("BRAIN_REST_TOKEN_RO") if token is None else token) or ""
+    full = (os.getenv("BRAIN_REST_TOKEN") or "").strip()
+    if token.strip() and full and token.strip() == full:
+        return "refused"
+    if token.strip() and not token.strip().startswith("sbmcp_"):
+        # Only an `sbmcp_` token is resolved to an actor by the verify route; a bare hex value would pass the
+        # front door and then be "not authenticated" on every route that asks who is calling.
+        return "refused"
+    # any mode: an `sbmcp_` token is resolved to an actor through its row, so without the row every read would be
+    # "MCP token invalid" in `log` and `off` too (the bare-hex service token is the one that needs no row)
+    return _register_named(READONLY_SERVICE_TOKEN_NAME, token, mode, "BRAIN_REST_TOKEN_RO", any_mode=True)
+
+
 def register_service_token(rest_token: str = None, mode: str = None) -> str:
     """SPEC §788: with REST auth `enforce` the stack's own bearer (BRAIN_REST_TOKEN) must be a row of
     mcp_tokens, or the containers lock each other out. Register it at start-up: name `internal-services`,
@@ -105,6 +163,9 @@ def register_service_token(rest_token: str = None, mode: str = None) -> str:
     except Exception as e:  # noqa: BLE001 - never stop the API from starting
         log.warning("could not register the service token: %s", type(e).__name__)
         return "error"
+
+
+TOKEN_MAX_DAYS = 36500     # 100 years: beyond this the SQL interval overflows
 
 
 class TokenCreateRequest(BaseModel):
@@ -219,6 +280,10 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             raise HTTPException(403, "you can only create tokens for yourself and your shared groups "
                                      f"({'+'.join(sorted(allowed))}); not allowed: {', '.join(outside)}",
                                 headers={"X-Error-Code": "token.scope_not_allowed"})
+    if req.expires_days and req.expires_days > TOKEN_MAX_DAYS:
+        # `(N || ' days')::interval` overflows for a huge N: that was a 500 from the database
+        raise HTTPException(422, f"expires_days must be at most {TOKEN_MAX_DAYS} (or 0 for a token that never expires)",
+                            headers={"X-Error-Code": "token.expiry_too_long"})
     token = "sbmcp_" + secrets.token_hex(24)
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     prefix = token[:14]
@@ -228,33 +293,15 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             cur.execute("SELECT 1 FROM mcp_tokens WHERE name=%s", (name,))
             if cur.fetchone():
                 raise HTTPException(409, f"a token named '{name}' already exists — revoke it first")
-            if capture_only:
-                days = str(req.expires_days)       # validated above: 1..365, default 90, never forever
-                cur.execute(_spaces_api.TOKEN_INSERT_CAPS_SQL,
-                            (name, token_hash, prefix, scope, issuer, days, days, sorted(caps)))
-            elif space_id and (project_id or caps is not None):
-                # SPEC §65: the 0009 columns, only for a narrowed space token
-                days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
-                cur.execute(_spaces_api.TOKEN_INSERT_BOUND_SQL,
-                            (name, token_hash, prefix, scope, issuer, days, days, space_id,
-                             project_id or None, sorted(caps) if caps is not None else None))
-            elif space_id:
-                # The column exists only with 0006: it is inside this branch, so
-                # normal tokens stay written exactly as before.
-                days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
-                cur.execute(_spaces_api.TOKEN_INSERT_SPACE_SQL,
-                            (name, token_hash, prefix, scope, issuer, days, days, space_id))
-            elif req.expires_days and req.expires_days > 0:
-                cur.execute(
-                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by, expires_at) "
-                    "VALUES (%s,%s,%s,%s,%s, now() + (%s || ' days')::interval) RETURNING id, created_at, expires_at",
-                    (name, token_hash, prefix, scope, issuer, str(req.expires_days)))
-            else:
-                cur.execute(
-                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by) "
-                    "VALUES (%s,%s,%s,%s,%s) RETURNING id, created_at, expires_at",
-                    (name, token_hash, prefix, scope, issuer))
-            tid, created, expires_at = cur.fetchone()
+            try:
+                tid, created, expires_at = _insert_token(
+                    cur, req, name, token_hash, prefix, scope, issuer, capture_only, caps, space_id, project_id)
+            except HTTPException:
+                raise
+            except Exception as e:
+                if getattr(e, "pgcode", None) == "23505":      # unique_violation: two requests, one name
+                    raise HTTPException(409, f"a token named '{name}' already exists — revoke it first") from None
+                raise
     finally:
         conn.close()
     extra = {"space_id": space_id} if space_id else {}
@@ -266,6 +313,38 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             "user_scope": scope, "created_at": created.isoformat(),
             "expires_at": expires_at.isoformat() if expires_at else None,
             "note": "store this token now — it will never be shown again"}
+
+
+def _insert_token(cur, req, name, token_hash, prefix, scope, issuer, capture_only, caps, space_id, project_id):
+    """The INSERT of create_mcp_token, whichever shape the token has: (id, created_at, expires_at)."""
+    if capture_only:
+        days = str(req.expires_days)       # validated above: 1..365, default 90, never forever
+        cur.execute(_spaces_api.TOKEN_INSERT_CAPS_SQL,
+                    (name, token_hash, prefix, scope, issuer, days, days, sorted(caps)))
+    elif space_id and (project_id or caps is not None):
+        # SPEC §65: the 0009 columns, only for a narrowed space token
+        days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
+        cur.execute(_spaces_api.TOKEN_INSERT_BOUND_SQL,
+                    (name, token_hash, prefix, scope, issuer, days, days, space_id,
+                     project_id or None, sorted(caps) if caps is not None else None))
+    elif space_id:
+        # The column exists only with 0006: it is inside this branch, so
+        # normal tokens stay written exactly as before.
+        days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
+        cur.execute(_spaces_api.TOKEN_INSERT_SPACE_SQL,
+                    (name, token_hash, prefix, scope, issuer, days, days, space_id))
+    elif req.expires_days and req.expires_days > 0:
+        cur.execute(
+            "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by, expires_at) "
+            "VALUES (%s,%s,%s,%s,%s, now() + (%s || ' days')::interval) RETURNING id, created_at, expires_at",
+            (name, token_hash, prefix, scope, issuer, str(req.expires_days)))
+    else:
+        cur.execute(
+            "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by) "
+            "VALUES (%s,%s,%s,%s,%s) RETURNING id, created_at, expires_at",
+            (name, token_hash, prefix, scope, issuer))
+    return cur.fetchone()
+
 
 def _space_token_scope(act, space_id: str, req: "TokenCreateRequest", project_id: str = "") -> str:
     """user_scope of a token bound to `space_id`: the space's readable scopes

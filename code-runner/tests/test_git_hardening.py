@@ -294,3 +294,9 @@ def test_driver_overrides_ignore_command_scope_and_keep_names(tmp_path):
 def test_harden_is_idempotent():
     once = gitsafe.harden({})
     assert gitsafe.harden(once) == once
+
+
+def test_hardening_covers_program_running_keys():
+    keys = {k for k, _ in gitsafe.HARDENING}
+    assert {"core.alternateRefsCommand", "core.editor", "sequence.editor"} <= keys
+    assert gitsafe.HARDENING[-1][0] == "protocol.ext.allow"       # harden() detects "already applied" by the last key

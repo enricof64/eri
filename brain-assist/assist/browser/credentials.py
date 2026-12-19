@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .. import approval_policy, approvals
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import client, state
 from .client import BrowserError
 from .texts import t
@@ -318,7 +318,7 @@ async def post_envelope(aid: str, req: EnvelopeIn, p: Principal = Depends(requir
     _limit(p, "post", 6, 600.0)
     r = _row(aid, pp)
     pl = json.loads(r.get("payload") or "{}")
-    if not hmac.compare_digest(str(r["nonce"]), req.nonce):
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(req.nonce).encode()):
         bad = int(r.get("bad_nonce") or 0) + 1
         if bad >= approvals.MAX_BAD_NONCE and r["status"] == "pending":
             approvals._write("UPDATE approvals SET bad_nonce=?, status='cancelled', result=? WHERE id=?",

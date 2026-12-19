@@ -165,8 +165,19 @@ class Supervisor:
                 self._died(child, self._status(raw))
         if os.getpid() == 1:
             try:
-                while os.waitpid(-1, os.WNOHANG)[0]:
-                    pass
+                while True:
+                    pid, raw = os.waitpid(-1, os.WNOHANG)
+                    if not pid:
+                        break
+                    # a supervised role can die between the per-pid pass above and this one: it is
+                    # theirs, with its real status (the next tick would see ChildProcessError and call it 0)
+                    child = next((c for c in self.children.values() if c.pid == pid and c.proc is not None), None)
+                    if child is not None:
+                        try:
+                            child.proc.returncode = self._status(raw)
+                        except Exception:
+                            pass
+                        self._died(child, self._status(raw))
             except ChildProcessError:
                 pass
 

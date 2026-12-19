@@ -109,8 +109,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 manifestPlaceholders["brainLocalBrainEnabled"] = "true"
                 // R8: shrink + obfuscate code, drop unused resources. Rules live
                 // in each app's proguard-rules.pro and in the libraries'
-                // consumer-rules.pro. Signing: see releaseSigning above; CI
-                // publishes debug APKs only today.
+                // consumer-rules.pro. Signing: see releaseSigning above; the
+                // release workflow (android-release.yml) signs and publishes it.
                 signingConfig = releaseSigning
                 isMinifyEnabled = true
                 isShrinkResources = true

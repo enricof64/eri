@@ -123,6 +123,13 @@ class ProfileInviteTest {
         assertFalse(code in ok("""{"pair":"$code"}""").toString())
     }
 
+    @Test fun serverHostShowsOnlyTheHost() {
+        assertEquals("brain.example.org", ProfileInvite("https://brain.example.org", tok, null).serverHost())
+        assertEquals("brain.example.org:8443", ProfileInvite("https://brain.example.org:8443/x?y=1", tok, null).serverHost())
+        // credentials before the real host must never hide it
+        assertEquals("evil.example", ProfileInvite("https://brain.example.org@evil.example", tok, null).serverHost())
+    }
+
     @Test fun toStringNeverLeaksToken() {
         assertFalse(tok in ok(tok).toString())
     }

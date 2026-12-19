@@ -1,6 +1,6 @@
 # Host cron scripts and the host configuration file
 
-A few Second Brain jobs run from the host's crontab, not in a container:
+A few ERI Brain jobs run from the host's crontab, not in a container:
 `scripts/consolidate.py`, `hierarchy.py`, `memory-hygiene.py`,
 `full-consolidation.py`, `weekly-digest.py`, `health_insights.py`,
 `wealth-snapshot.py`, `backup-db.sh`, `restore-drill.sh` and the repository-root

@@ -80,3 +80,44 @@ def test_upstream_authorization_url_has_no_resource(monkeypatch):
         url = proxy._build_upstream_authorize_url(
             "txn1", {"scope": "openid", "resource": "https://mcp.example.test/mcp"})
         assert ("resource" in parse_qs(urlparse(url).query)) is expect
+
+
+def _token_handler(monkeypatch):
+    pytest.importorskip("starlette")
+    _oidc_env(monkeypatch)
+    routes = {}
+
+    class _Mcp:
+        def custom_route(self, path, methods):
+            def deco(fn):
+                routes[path] = fn
+                return fn
+            return deco
+
+    brain_oauth.register_oauth_routes(_Mcp(), mode="oidc-direct", public_base_url="https://mcp.example.test")
+    return routes["/token"]
+
+
+def _post(body: bytes, declared=None):
+    from starlette.requests import Request
+    sent = {"done": False}
+
+    async def receive():
+        if sent["done"]:
+            return {"type": "http.disconnect"}
+        sent["done"] = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    headers = [(b"content-type", b"application/x-www-form-urlencoded"),
+               (b"content-length", str(len(body) if declared is None else declared).encode())]
+    return Request({"type": "http", "method": "POST", "path": "/token", "headers": headers,
+                    "query_string": b""}, receive)
+
+
+def test_token_passthrough_refuses_an_oversized_body(monkeypatch):
+    import asyncio
+    handler = _token_handler(monkeypatch)
+    r = asyncio.run(handler(_post(b"x" * (brain_oauth.TOKEN_BODY_MAX + 1))))
+    assert r.status_code == 413
+    r = asyncio.run(handler(_post(b"grant_type=authorization_code", declared=10 * 1024 * 1024)))
+    assert r.status_code == 413

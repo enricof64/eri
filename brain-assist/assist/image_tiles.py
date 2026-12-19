@@ -172,7 +172,3 @@ def _native_boxes(w: int, h: int, side: int) -> List[Tuple[int, int, int, int]]:
 def b64(jpeg: bytes) -> str:
     return base64.b64encode(jpeg).decode("ascii")
 
-
-def budget_note(shown: int, total: int, name: str) -> str:
-    return (f"«{name}» has {total} tiles in all, {shown} sent: ask attachment_view for the others "
-            f"(parts=…) when they matter.")

@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-from assist import livebus
+from assist.voice import livebus
 
 
 @pytest.fixture(autouse=True)

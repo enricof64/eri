@@ -47,7 +47,6 @@ from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
 from .office import tool as _office_tool  # noqa: F401 — registers `create_office_file` (SPEC §435)
 from . import send_file as _send_file_tool  # noqa: F401 — registers `send_file` (SPEC §867)
-from . import livebus
 from . import ask_user, busy_offer, followups, openui, prompt_blocks, quality, skills, sources, suspended, timers, toolcall_text, untrusted, verify
 from . import here as here_mod
 from . import owner as _owner

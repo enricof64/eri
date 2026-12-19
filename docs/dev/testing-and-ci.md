@@ -15,7 +15,7 @@ code. A suite runs in seconds, anywhere, on Python 3.14.
 
 **Before you push: `scripts/precheck.sh`** runs only the checks your diff against
 `origin/main` can turn red (`--fast` for the seconds-long ones, `--all` for everything),
-offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
+offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprechecksh).
 
 ## Suites and how to run them
 
@@ -96,7 +96,7 @@ The workflows are in `.github/workflows/`:
 | `images.yml` | called by pr/publish | builds or promotes the Docker images of the touched services only |
 | `privacy.yml` | every PR; push to `main` and tags only | privacy-guard on the commits the push adds. One trigger per case: a branch push is NOT scanned separately from its PR. A new push to a PR cancels the superseded scan; on main and tags nothing is cancelled. |
 | `publish.yml` | push to `main`, tags `v*`, manual | re-runs the checks (skipped if the same tree was already green on the PR), publishes images |
-| `android-release.yml`, `android-promote.yml`, `ios-testflight.yml`, `desktop-release.yml`, `install-smoke.yml`, `migrations.yml`, `providers.yml`, `dependency-audit.yml`, `renovate.yml`, `ios-build.yml`, `ios-compile-linux.yml` | manual, tag or own paths (a few, such as `install-smoke.yml` and `ios-compile-linux.yml`, also run on every non-draft PR touching their paths) | releases and specialised checks; see [android.md](android.md), [ios-build-ci.md](ios-build-ci.md) and the header comment of each file |
+| `android-release.yml`, `android-promote.yml`, `ios-testflight.yml`, `desktop-release.yml`, `install-smoke.yml`, `migrations.yml`, `realdb.yml` (the core SQL on a real Postgres, `tests-realdb/`), `providers.yml`, `dependency-audit.yml`, `renovate.yml`, `ios-build.yml`, `ios-compile-linux.yml` | manual, tag or own paths (a few, such as `install-smoke.yml` and `ios-compile-linux.yml`, also run on every non-draft PR touching their paths) | releases and specialised checks; see [android.md](android.md), [ios-build-ci.md](ios-build-ci.md) and the header comment of each file |
 | `_android-app.yml` | PRs (from `pr.yml`) and push to `main` (from `android-apk.yml`): all touched apps in one job. The other `android-*-apk.yml` are manual only | Android tests, lint, APK. Apps, tasks and path filters: `.github/android-apps.json` |
 
 ### Selective runs ("build once, on the PR")
@@ -199,7 +199,7 @@ These tests only let a number move in the good direction, or pin a surface other
 
 | Test | What it pins | If it fails |
 |---|---|---|
-| `tests/test_import_cycles_ratchet.py` | the module-level import cycles of `assist`, `brain_core`, `code_runner` (number, largest, modules in cycles) | a new top-level import closed a cycle: import lazily inside the function, or move the shared symbol to a leaf module. If you removed a cycle, lower `BASELINE` |
+| `tests/test_import_cycles.py` | the module-level import cycles of `assist`, `brain_core`, `code_runner` (number, largest, modules in cycles; measured by `scripts/import_graph.py`). `assist` has none | a new top-level import closed a cycle: import lazily inside the function, or move the shared symbol to a leaf module. If you removed a cycle, lower `BASELINE` |
 | `tests/test_reasoning_content_ratchet.py` | no new `content or reasoning_content` fallback; the thought of a thinking model is never an answer | use `brain_core.llm_text.completion_text(message)` |
 | `brain-assist/tests/test_api_routes_snapshot.py` | `METHOD path` of every route in the OpenAPI document (`tests/api_routes.snapshot.txt`) | a route disappeared or was renamed: update the clients (Kotlin, Swift, web), then `UPDATE_ROUTE_SNAPSHOT=1 python -m pytest tests/test_api_routes_snapshot.py`. New routes never fail the test |
 | `eri-brain-mcp/tests`, `eri-coding-mcp/tests` (`tool_names.snapshot.txt`), `eri-mcp/tests` (both servers in one process: listeners, auth per listener, tools per `ERI_MODULES`) | the names of the MCP tools, a description and an object schema for each | `UPDATE_TOOL_SNAPSHOT=1 python -m pytest tests` after a deliberate removal or rename |

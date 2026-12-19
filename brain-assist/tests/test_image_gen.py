@@ -579,7 +579,7 @@ def test_image_mode_for_a_person_not_enabled_draws_nothing(client, fake, monkeyp
 
 
 def test_ws_image_mode_and_model_are_whitelisted():
-    from assist.ws import _turn_image_model, _turn_mode
+    from assist.voice.ws import _turn_image_model, _turn_mode
     assert _turn_mode({"mode": "image"}) == "image" and _turn_mode({"mode": "IMAGE"}) is None
     assert _turn_image_model({"image_model": " alt-img "}) == "alt-img"
     assert _turn_image_model({"image_model": ["x"]}) is None and _turn_image_model({}) is None

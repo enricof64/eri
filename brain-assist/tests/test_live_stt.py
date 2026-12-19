@@ -6,7 +6,8 @@ import time
 
 import pytest
 
-from assist import config, live_stt
+from assist import config
+from assist.voice import live_stt
 
 
 def _run(coro):

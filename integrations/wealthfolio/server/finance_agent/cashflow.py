@@ -95,6 +95,7 @@ class Tx:
     categoria: str = ""
     tipo: str = ""            # entrata | uscita | trasferimento | investimento
     cointestato: bool = False
+    currency: str = "EUR"
 
     @property
     def mese(self) -> str:
@@ -224,13 +225,20 @@ def _signed(row: Dict[str, Any]) -> Optional[float]:
     return amt
 
 
+BASE_CURRENCY = "EUR"
+
+
+def _cur(r: Dict[str, Any]) -> str:
+    return (str(r.get("currency") or "").strip().upper()) or BASE_CURRENCY
+
+
 def dedupe(rows: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
     """Drop the copies of one movement that came from a second source.
     Returns (rows, number dropped)."""
     groups: Dict[tuple, Dict[str, List[Dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     order = []
     for r in rows:
-        k = (r["wealthfolio_account_id"], r["date"], round(r["_amount"], 2))
+        k = (r["wealthfolio_account_id"], r["date"], round(r["_amount"], 2), _cur(r))
         if k not in groups:
             order.append(k)
         groups[k][f"{r['provider']}:{r.get('src_uid') or ''}"].append(r)
@@ -267,10 +275,16 @@ def investment_outflow(desc: str, kind: str, amount: float, cat: str, tipo: str,
 
 
 def normalize(rows: List[Dict[str, Any]], conti: Dict[str, Conto], rules: Sequence[Regola],
-              own_names: Sequence[str] = (), sec_rx: Any = None, pair: bool = True) -> Tuple[List[Tx], Dict[str, int]]:
-    stats = {"righe": len(rows), "duplicati": 0, "scartate": 0, "trasferimenti_abbinati": 0}
+              own_names: Sequence[str] = (), sec_rx: Any = None, pair: bool = True,
+              base: str = BASE_CURRENCY) -> Tuple[List[Tx], Dict[str, int]]:
+    """Rows in a currency other than `base` are NOT summed with it (no FX here): they are left out and counted in
+    stats["valuta_diversa"] so the caller can say so."""
+    stats = {"righe": len(rows), "duplicati": 0, "scartate": 0, "trasferimenti_abbinati": 0, "valuta_diversa": 0}
     keep = []
     for r in rows:
+        if _cur(r) != base.upper():
+            stats["valuta_diversa"] += 1
+            continue
         a = _signed(r)
         if a is None:
             stats["scartate"] += 1
@@ -294,7 +308,7 @@ def normalize(rows: List[Dict[str, Any]], conti: Dict[str, Conto], rules: Sequen
         c = conti.get(r["wealthfolio_account_id"])
         txs.append(Tx(r["date"], round(r["_amount"], 2), r["wealthfolio_account_id"], desc,
                       f"{r['provider']}:{r.get('src_uid') or ''}", merchant(desc), cat, tipo,
-                      bool(c and c.cointestato)))
+                      bool(c and c.cointestato), _cur(r)))
     if pair:                       # SPEC 943: with the plan's transfer links on, `plan.filters.exclude_transfers` replaces this greedy pairing
         txs, stats["trasferimenti_abbinati"] = pair_transfers(txs)
     return txs, stats
@@ -313,7 +327,7 @@ def pair_transfers(txs: List[Tx], days: int = 4) -> Tuple[List[Tx], int]:
             continue
         for j in by_amt[round(abs(t.amount), 2)]:
             u = out[j]
-            if j in used or j == i or u.amount <= 0 or u.account == t.account:
+            if j in used or j == i or u.amount <= 0 or u.account == t.account or u.currency != t.currency:
                 continue
             if abs((u.date - t.date).days) <= days:
                 used |= {i, j}

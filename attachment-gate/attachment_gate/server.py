@@ -67,6 +67,9 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
     pl = pipeline or build_pipeline()
     slots = threading.BoundedSemaphore(int(os.getenv("ATTACH_MAX_PARALLEL", "2") or 2))
     app = FastAPI(title="attachment-gate", docs_url=None, redoc_url=None, openapi_url=None)
+    # uploads buffered in RAM at once (the semaphore above only bounds the ones being processed)
+    app.state.inflight = 0
+    max_inflight = int(os.getenv("ATTACH_MAX_INFLIGHT", "0") or 0) or 3 * int(os.getenv("ATTACH_MAX_PARALLEL", "2") or 2)
 
     def auth(request: Request) -> None:
         got = request.headers.get("authorization", "")
@@ -97,14 +100,20 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
         cl = request.headers.get("content-length")
         if cl and cl.isdigit() and int(cl) > cap:
             raise HTTPException(413, "too large")
-        chunks, got = [], 0
-        async for chunk in request.stream():
-            chunks.append(chunk)
-            got += len(chunk)
-            if got > cap + 1:
-                break                                   # the pipeline records `too_large`; nothing is stored
-        data = b"".join(chunks)                         # one copy, then the chunks go (a 100 MB share must fit the container)
-        del chunks
+        if app.state.inflight >= max_inflight:
+            raise HTTPException(503, "busy")           # refuse before buffering a body nobody can process yet
+        app.state.inflight += 1
+        try:
+            chunks, got = [], 0
+            async for chunk in request.stream():
+                chunks.append(chunk)
+                got += len(chunk)
+                if got > cap + 1:
+                    break                               # the pipeline records `too_large`; nothing is stored
+            data = b"".join(chunks)                     # one copy, then the chunks go (a 100 MB share must fit the container)
+            del chunks
+        finally:
+            app.state.inflight -= 1
 
         def work():
             if not slots.acquire(timeout=120):

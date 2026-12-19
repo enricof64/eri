@@ -9,7 +9,10 @@ import time
 from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import approvals as _ap  # facade: tests patch seams there
+from brain_core import sqlite_migrate as _sqlite_migrate
+from ..lazy_facade import lazy_module
+
+_ap = lazy_module("assist.approvals")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from ..auth import Principal
 
 
@@ -34,39 +37,44 @@ def _store() -> str:
     return os.getenv("OPS_APPROVALS_STORE", "/data/ops_approvals.sqlite")
 
 
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=_SCHEMA + ";\n" + _AUDIT_SCHEMA),
+    # Approvals of other kinds (MCP write tools, SPEC §19): `kind`, the human-readable `label` and the JSON
+    # `payload` the executor needs. Routing and in-chat display (2026-10-08): the app it belongs to, where it
+    # was asked (conversation), who asked (agent), the parameters to show, the push texts (sent later if the
+    # in-chat viewer leaves), and whether it was shown in the chat (`inline`) / pushed (`pushed`).
+    _sqlite_migrate.Migration(2, "routing_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "approvals", col, ddl) for col, ddl in (
+            ("kind", "TEXT NOT NULL DEFAULT 'ops'"), ("label", "TEXT"), ("payload", "TEXT"),
+            ("app", "TEXT"), ("conversation_id", "TEXT"), ("agent", "TEXT"),
+            ("params", "TEXT"), ("title", "TEXT"), ("body", "TEXT"), ("summary", "TEXT"),
+            ("inline", "INTEGER NOT NULL DEFAULT 0"), ("pushed", "INTEGER NOT NULL DEFAULT 0"))]),
+    # 2026-10-10: the outcome was dispatched (cards, conversation, auto-resume) — at most once. Rows older
+    # than the column count as dispatched (DEFAULT 1); new rows are inserted with 0.
+    _sqlite_migrate.Migration(3, "settled", fn=lambda c: _sqlite_migrate.add_column(
+        c, "approvals", "settled", "INTEGER NOT NULL DEFAULT 1")),
+    # SPEC §54.5: the WORK space of a request (NULL = personal) and the member who asked (its `owner` is the
+    # work scope)
+    _sqlite_migrate.Migration(4, "space", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "approvals", col, "TEXT") for col in ("space_id", "requested_by")]),
+    # batch approvals: the group a request belongs to (NULL = never grouped), the key it was grouped under,
+    # its risk flag, the short fingerprint of the frozen action, and the client's batch decision id
+    _sqlite_migrate.Migration(5, "batch", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "approvals", col, "TEXT")
+        for col in ("group_id", "batch_key", "risk", "fp", "batch_id")]),
+]
+_EXPECT = {"approvals": ("id", "owner", "status", "notification_id", "kind", "label", "payload", "app",
+                         "conversation_id", "agent", "params", "title", "body", "summary", "inline", "pushed",
+                         "settled", "space_id", "requested_by", "group_id", "batch_key", "risk", "fp", "batch_id"),
+           "approval_audit": ("seq", "ts", "batch_id", "approval_id", "person", "decision", "result")}
+
+
 def _db() -> sqlite3.Connection:
     path = _store()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
-    c.execute(_SCHEMA)
-    # Approvals of other kinds (MCP write tools, SPEC §19): `kind`, the
-    # human-readable `label` and the JSON `payload` the executor needs.
-    c.execute(_AUDIT_SCHEMA)
-    cols = {r[1] for r in c.execute("PRAGMA table_info(approvals)")}
-    # Routing and in-chat display (2026-10-08): the app it belongs to, where it
-    # was asked (conversation), who asked (agent), the parameters to show, the
-    # push texts (sent later if the in-chat viewer leaves), and whether it was
-    # shown in the chat (`inline`) / pushed (`pushed`).
-    for col, ddl in (("kind", "TEXT NOT NULL DEFAULT 'ops'"), ("label", "TEXT"), ("payload", "TEXT"),
-                     ("app", "TEXT"), ("conversation_id", "TEXT"), ("agent", "TEXT"),
-                     ("params", "TEXT"), ("title", "TEXT"), ("body", "TEXT"), ("summary", "TEXT"),
-                     ("inline", "INTEGER NOT NULL DEFAULT 0"), ("pushed", "INTEGER NOT NULL DEFAULT 0"),
-                     # 2026-10-10: the outcome was dispatched (cards, conversation,
-                     # auto-resume) — at most once. Rows older than the column
-                     # count as dispatched (DEFAULT 1); new rows are inserted with 0.
-                     ("settled", "INTEGER NOT NULL DEFAULT 1"),
-                     # SPEC §54.5: the WORK space of a request (NULL = personal)
-                     # and the member who asked (its `owner` is the work scope)
-                     ("space_id", "TEXT"), ("requested_by", "TEXT"),
-                     # batch approvals: the group a request belongs to (NULL = never
-                     # grouped), the key it was grouped under, its risk flag, the
-                     # short fingerprint of the frozen action, and the client's
-                     # batch decision id that decided it
-                     ("group_id", "TEXT"), ("batch_key", "TEXT"), ("risk", "TEXT"),
-                     ("fp", "TEXT"), ("batch_id", "TEXT")):
-        if col not in cols:
-            c.execute(f"ALTER TABLE approvals ADD COLUMN {col} {ddl}")
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 

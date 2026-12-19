@@ -60,6 +60,7 @@ import uuid
 import weakref
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
+from brain_core import sqlite_migrate as _sqlite_migrate
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
@@ -190,7 +191,8 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             # (JSON; shown next to a manual price)
             ("paid_models", "price_source", "TEXT"), ("paid_models", "price_updated", "REAL"),
             ("paid_models", "price_manual", "INTEGER"), ("paid_models", "price_pending", "TEXT"),
-            ("paid_models", "price_seen", "TEXT"),
+            ("paid_models", "price_seen", "TEXT"))
+_COLUMNS_B = (
             # SPEC §373: prompt caching switch of the key (NULL = on, 0 = off)
             ("paid_providers", "prompt_cache", "INTEGER"),
             # SPEC §374: OpenRouter routing preferences of the key (JSON, whitelisted keys; NULL = the env defaults)
@@ -198,6 +200,18 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             # SPEC §373: the cached part of `input` (read: ~0.1x, write: ~1.25x on Anthropic)
             ("paid_usage", "cache_read", "INTEGER NOT NULL DEFAULT 0"),
             ("paid_usage", "cache_write", "INTEGER NOT NULL DEFAULT 0"))
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=";\n".join(_SCHEMA)),
+    _sqlite_migrate.Migration(2, "provider_and_model_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, t, col, typ) for t, col, typ in _COLUMNS]),
+    _sqlite_migrate.Migration(3, "cache_and_routing_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, t, col, typ) for t, col, typ in _COLUMNS_B]),
+]
+_EXPECT = {"paid_providers": ("id", "owner", "key_enc", "monthly_budget"),
+           "paid_models": ("id", "provider_id", "upstream", "enabled"),
+           "paid_usage": ("id", "ts", "user_id", "model", "amount")}
+for _t, _col, _ in _COLUMNS + _COLUMNS_B:
+    _EXPECT[_t] = _EXPECT[_t] + (_col,)
 _VERSION = {"n": 0}
 
 
@@ -210,12 +224,7 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
     c = sqlite3.connect(p, timeout=5)
     c.row_factory = sqlite3.Row
-    for s in _SCHEMA:
-        c.execute(s)
-    for table, col, typ in _COLUMNS:
-        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})").fetchall()}
-        if col not in have:
-            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 

@@ -6,7 +6,8 @@ import os
 import time
 
 from conftest import bearer
-from assist import erase, voice_test
+from assist import erase
+from assist.voice import testfiles as voice_test
 
 WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 40
 NAME = "voce-20261208-203000.wav"

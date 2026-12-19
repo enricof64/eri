@@ -94,10 +94,10 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
 ## Images and releases, in short
 
 - **Image tags.** PR (same repository): `pr-<N>` and `sha-<7>`. Push to `main`: the touched
-  services get `sha-<7>` and `latest` (a retag of the PR image when its paths match, else a
-  rebuild). A `vX.Y.Z` tag builds `X.Y.Z`, `X.Y` and `X`. `sha-<7>` is the only immutable tag
-  (`images.yml`, `publish.yml`). Whether `latest` should move only on a stable `vX.Y.Z` tag is
-  an open change at the time of writing: read `images.yml` for the current rule.
+  services get `sha-<7>` and `dev` (a retag of the PR image when its paths match, else a rebuild).
+  `latest` no longer follows `main` (since 2026-12-18): it moves only on a plain stable `vX.Y.Z` tag,
+  which builds `X.Y.Z`, `X.Y` and `X`. Until the first stable `v*` tag exists, `latest` stays where it
+  was. `sha-<7>` is the only immutable tag (`images.yml`, `publish.yml`).
 - **Android.** `android-release.yml` (manual, `release` environment, reviewer approval) releases
   only the apps whose code changed, one GitHub Release per app, tag `<app>-vX.Y.N`, `channel`
   `dev` (pre-release, default) or `stable`; `android-promote.yml` moves a release between the two.
@@ -105,6 +105,21 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
 - **iOS.** `ios-testflight.yml` (manual or tag `ios-<app>-vX.Y.Z`, never `chat-v*`) calls
   `ios-testflight-build.yml` on `macos-15` with `secrets: inherit`; environments `testflight`
   (approval) and `testflight-build` (secrets). Details: [ios-build-ci.md](ios-build-ci.md).
+  Without `upload=true` a run stops after `validate` and sends nothing to App Store Connect. The
+  `testflight` environment only accepts `main` and `ios-*-v*` tags: a dispatch from any other branch
+  stops at the approval job. GitHub sometimes never gives a macOS runner; the retries live inside the
+  one run (up to five attempts, one approval), so do not re-run it by hand.
+- **Install bundle.** `install-bundle.yml` builds the ~120 KB installer bundle that `get.sh` downloads
+  (a check on every pull request that touches the installer: built twice, must be identical, unpacked
+  WITHOUT the repository and run with `install.sh --dry-run`). A push to `main` that touches install
+  files re-points the rolling pre-release `install-dev` (the **dev** channel). `install-promote.yml`
+  (manual, `release` environment, reviewer approval) publishes the **stable** channel as `install-vX.Y.Z`
+  with the images pinned to one tested set, checked anonymously on GHCR first. It is the only workflow
+  that marks a release as the repository's *latest*, so `releases/latest/download/get.sh` is always the
+  last stable install. Details: [../install/quickstart.md](../install/quickstart.md#install-without-git).
+- **Desktop.** `desktop-release.yml` (manual or tag `desktop-v*`): the `build` job runs in the `release`
+  environment, which holds the `APPLE_*` and `TAURI_SIGNING_*` secrets. Approval is per environment per
+  run, so a single reviewer confirmation releases all eight matrix legs.
 - **Rule:** only the apps actually updated get a release.
 
 ## What runs when (pull requests to `main`, `pr.yml`)

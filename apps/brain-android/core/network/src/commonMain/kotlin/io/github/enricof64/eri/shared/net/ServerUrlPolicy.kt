@@ -19,10 +19,10 @@ object ServerUrlPolicy {
     fun problem(url: String): String? {
         val lower = url.trim().lowercase()
         if (lower.startsWith("https://")) return null
-        if (!lower.startsWith("http://")) return "Indirizzo del server non valido: $url"
-        val host = hostOf(lower.removePrefix("http://")) ?: return "Indirizzo del server non valido: $url"
+        if (!lower.startsWith("http://")) return "Invalid server address: $url"
+        val host = hostOf(lower.removePrefix("http://")) ?: return "Invalid server address: $url"
         return if (isPrivateHost(host)) null
-        else "http:// è ammesso solo in LAN o su VPN: per $host usa https://"
+        else "http:// is allowed only on a LAN or VPN: use https:// for $host"
     }
 
     /** Like [problem] but throws [IllegalArgumentException] (the onboarding shows its message). */

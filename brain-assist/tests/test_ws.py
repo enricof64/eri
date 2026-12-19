@@ -4,7 +4,7 @@ import os
 import time
 
 
-from assist.ws import WavStripper, split_sentences
+from assist.voice.ws import WavStripper, split_sentences
 from conftest import wav_bytes
 
 TIMER = {"name": "set_timer", "description": "timer",

@@ -73,6 +73,25 @@ You need Docker and an OpenAI-compatible model endpoint (or `--with-models`, bel
 </p>
 
 ```bash
+curl -fsSL https://github.com/enricof64/eri/releases/latest/download/get.sh | sh
+```
+
+This downloads a ~120 KB **install bundle** (the installer and its compose files, not the repository),
+checks its SHA-256 **before unpacking anything**, unpacks it into `./eri` and runs `./install.sh`
+(your options go after `sh -s --`, e.g. `| sh -s -- --profile memory --topology core`). `latest` is always
+the newest **stable** install release: images pinned to one tested set. Rather read it first?
+
+```bash
+curl -fsSLO https://github.com/enricof64/eri/releases/latest/download/get.sh
+less get.sh                                  # 40 lines of POSIX sh
+sh get.sh --dry-run                          # same options as ./install.sh; --dry-run changes nothing
+```
+
+Pin a version with `--version 1.2.0`; the **dev** channel (newest main, the owner's test channel) with
+`--channel dev`. Details, the checksum and what the bundle contains: [Install without git](docs/install/quickstart.md#install-without-git).
+The bundle installs from the published images; to build them yourself, clone instead:
+
+```bash
 git clone --depth 1 https://github.com/enricof64/eri.git && cd eri
 cp .env.essential .env        # fill the three model lines
 ./install.sh                  # generates the secrets, starts the stack, checks it end to end
@@ -95,10 +114,10 @@ ERI is three classes: the **core** (memory: API, document search, dashboard, MCP
 | Profile | What you get | Containers (core topology / split topology) |
 |---|---|---|
 | `memory` | Core only, no assistant; add `--with-documents` for ingest | 2 (3 with documents) on a new install; 5 (6) split |
-| `essential` (default) | Core plus the assistant and ingest | 4 with `--topology core`; **7 today by default** (split) |
-| `full` | Essential plus web search, CalDAV calendar and tasks, file conversion | 8 / 11 |
+| `essential` (default) | Core plus the assistant and ingest | **4** on a new install (core topology, the default); 7 with `--topology split` |
+| `full` | Essential plus web search, CalDAV calendar and tasks, file conversion | 11 (split is the default for `full`); 8 with `--topology core` |
 
-Install tested on 2026-12-18 from the published images on an Intel i7-14700K Unraid 7.3 (Linux x86_64) host with Docker 29.5.3: `--profile memory --topology core` reaches healthy in about 45 s with 2 containers and about 0.45 GiB RAM, and `--profile essential --topology core` in about 60 s with 4 containers and about 0.65 GiB RAM, both against a stand-in model endpoint. Apple Silicon and other machines were not tested in this run.
+Install tested on 2026-12-18 from the published images on an Intel i7-14700K Unraid 7.3 (Linux x86_64) host with Docker 29.5.3: `--profile memory` reaches healthy in about 45 s with 2 containers and about 0.45 GiB RAM, and the default `essential` install in about 60 s with 4 containers and about 0.65 GiB RAM (both core topology, now the default for a new install), both against a stand-in model endpoint. Apple Silicon and other machines were not tested in this run.
 
 `--with-models` runs local models for you (split topology only; [hardware tiers](docs/install/models.md)). The
 reranker is optional and large (about 5 GB image, amd64 only) and adds one container. The counting rules and
@@ -137,7 +156,7 @@ You do not need all of them. ERI is one server with a few small clients: start w
 | Platform | State |
 |---|---|
 | Android (all six apps) | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
-| iOS (Brain, Chat, Note, Task) | Internal TestFlight testing; not on the App Store and not yet a daily driver |
+| iOS (Brain, Chat, Note, Task) | Internal TestFlight testing, built and signed in CI (upload only on an explicit request, [CI policy](docs/dev/ci-policy.md)); not on the App Store and not yet a daily driver |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
 | MCP clients (Claude Code, Cursor...) | `:8767/mcp` and `:8768/mcp`, bearer token from the dashboard |

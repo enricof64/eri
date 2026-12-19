@@ -104,6 +104,8 @@ def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -
         return ""
     image_count = 0
     for msg in body["messages"]:
+        if not isinstance(msg, dict):
+            continue
         content = msg.get("content")
         if not isinstance(content, list):
             continue
@@ -113,6 +115,9 @@ def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -
                 if isinstance(url, dict):
                     url = url.get("url", "")
                 url = str(url)
+                if not url.startswith("data:"):
+                    # a remote URL would be fetched by the backend from inside the AI network (SSRF)
+                    return "only inline (data:) images are accepted"
                 if url.startswith("data:"):
                     # Estimate decoded bytes from base64 data URL
                     try:
@@ -128,6 +133,20 @@ def image_problem(body: Dict[str, Any], max_image_bytes: int, max_images: int) -
     if image_count > max_images:
         return f"too many images in one request ({image_count} > {max_images})"
     return ""
+
+
+BLOCKED_BODY_KEYS = {"api_base", "base_url", "api_key", "api_version", "custom_llm_provider", "fallbacks",
+                     "mock_response", "extra_headers", "headers", "proxy", "user_config", "model_list",
+                     "caching", "cache", "num_retries", "context_window_fallback_dict", "timeout"}
+BLOCKED_BODY_PREFIXES = ("litellm", "aws_", "vertex_", "azure_", "ad_token")
+
+
+def strip_backend_keys(body: Dict[str, Any]) -> None:
+    """A sandboxed agent must not steer the backend's own routing/credentials."""
+    for k in list(body):
+        kl = str(k).lower()
+        if kl in BLOCKED_BODY_KEYS or kl.startswith(BLOCKED_BODY_PREFIXES):
+            del body[k]
 
 
 app = FastAPI(title="code-egress")
@@ -189,6 +208,8 @@ def _token_of(request: Request) -> str:
 def registry_target(conf: Dict[str, Any], registry: str, path: str) -> Optional[Tuple[str, bool]]:
     """(upstream URL, rewrite?) for a registry route; None when not allowed."""
     if not REG_PATH.match(path) or ".." in path.split("/") or "//" in path:
+        return None
+    if re.search(r"%(25|2e|2f|5c)", path, re.I):          # an encoded dot/slash/percent decodes later upstream
         return None
     if registry == "pypi":
         if path.startswith("simple/") or path == "simple":
@@ -351,6 +372,10 @@ async def proxy(path: str, request: Request):
         body = json.loads(raw)
     except ValueError:
         return _err(400, "egress.json", "invalid JSON")
+    if not isinstance(body, dict) or not all(isinstance(m, dict) for m in (body.get("messages") or [])
+                                              if isinstance(body.get("messages"), list)):
+        return _err(400, "egress.json", "the body must be a JSON object with object messages")
+    strip_backend_keys(body)
     problem = image_problem(body, conf["max_image_bytes"], conf["max_images"])
     if problem:
         return _err(413, "egress.image_too_big", problem)

@@ -78,6 +78,9 @@ interface NoteStore {
     /** Every note the server knows (remoteId set), tombstones included. */
     suspend fun synced(): List<LocalNote>
 
+    /** How many visible notes are unresolved conflict copies, without loading any text. */
+    suspend fun conflictCount(): Int
+
     suspend fun folders(): List<Folder>
 
     suspend fun insert(note: LocalNote)
@@ -134,6 +137,7 @@ class InMemoryNoteStore : NoteStore {
     }
 
     override suspend fun dirty() = lock.withLock { rows.values.filter { it.dirty }.sortedBy { it.modified } }
+    override suspend fun conflictCount() = lock.withLock { rows.values.count { it.conflict && !it.deleted } }
     override suspend fun synced() = lock.withLock { rows.values.filter { it.remoteId != null } }
     override suspend fun folders() = lock.withLock { foldersOf(rows.values.filter { !it.deleted }) }
 

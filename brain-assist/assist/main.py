@@ -42,8 +42,7 @@ from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
 from .locked_ask import router as locked_ask_router
-from .voice_test import router as voice_test_router
-from .voice_profile import router as voice_profile_router
+from . import voice as _voice
 from .gifs import router as gifs_router
 from . import approval_policy, approvals, auth_exchange, desktop_login, desktops, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
@@ -53,7 +52,6 @@ from .history.routes import router as history_router
 from .history.attachment_routes import router as attachment_router
 from .shared_folders import router as shared_folders_router
 from .project_memory import router as project_memory_router
-from .live_routes import router as live_router
 from .feedback.routes import router as feedback_router
 from .selfreview.routes import router as self_review_router
 from .onboarding.routes import router as onboarding_router
@@ -85,7 +83,6 @@ from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
 from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, call_lookup, chat_prefs, features
-from . import earcons
 from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
 from .needs_you_routes import router as needs_you_router
@@ -133,8 +130,7 @@ async def _lifespan(_app):
     # /data stores: 0600/0700 for what exists and for what the stores create
     datadir.secure()
     try:                                      # SPEC §850.7: voice test files past their retention
-        from . import voice_test
-        voice_test.purge()
+        _voice.purge_test_files()
     except Exception:  # noqa: BLE001 — never blocks the start
         logging.getLogger("brain-assist").exception("voice-test purge")
     # a wake phrase the catalogue no longer has is rewritten once to the default (SPEC §178.5)
@@ -341,7 +337,7 @@ from . import undo_log_routes  # noqa: E402
 from .builder import routes as builder_routes  # noqa: E402
 app.include_router(builder_routes.router)  # the Studio's Architect zone: secrets vault, undo, status (SPEC §814)
 app.include_router(undo_log_routes.router)  # owner/person counts of the undo log (SPEC §235)
-app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
+app.include_router(_voice.earcons_router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)
 app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
 app.include_router(inbox.router)        # notification archive («Notifiche» section)
@@ -356,9 +352,9 @@ app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknow
 app.include_router(calls.caller_router)  # P7a: /v1/app/caller (caller card, number index)
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
-app.include_router(voice_test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
+app.include_router(_voice.test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
 app.include_router(locked_ask_router)    # SPEC §850.5: /v1/app/locked-ask (lock screen, read-only closed toolset)
-app.include_router(voice_profile_router)  # SPEC §850.6: /v1/app/voice-profile (one encrypted profile per person, all devices)
+app.include_router(_voice.profile_router)  # SPEC §850.6: /v1/app/voice-profile (one encrypted profile per person, all devices)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consent to location sharing
 app.include_router(approval_policy.router)  # SPEC §225: approval policy (owner-only settings, off by default)
@@ -391,7 +387,7 @@ app.include_router(self_review_router)  # the weekly review: recurring problems 
 app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(project_memory_router)  # memory of a shared work project, through the space scope
 app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
-app.include_router(live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
+app.include_router(_voice.live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
 app.include_router(safety_router)          # the person's safety settings (SPEC §857): BEFORE `/v1/app/settings/{…}`
 app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag
@@ -737,11 +733,8 @@ async def debug(session_id: str, p: Principal = Depends(require_principal)):
 
 
 # WebSocket (P1)
-from . import ws as _ws  # noqa: E402
 
-app.add_api_websocket_route("/v1/assist/ws", _ws.assist_ws)
+app.add_api_websocket_route("/v1/assist/ws", _voice.assist_ws)
 app.add_api_websocket_route("/v1/desktop/ws", desktops.desktop_ws)
 # SPEC §91: live dictation (partials while speaking, then the final text)
-from . import dictation_ws as _dictation_ws  # noqa: E402
-
-app.add_api_websocket_route("/v1/app/transcribe/ws", _dictation_ws.dictation_ws)
+app.add_api_websocket_route("/v1/app/transcribe/ws", _voice.dictation_ws)

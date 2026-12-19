@@ -159,7 +159,7 @@ ruff, a port of the Android hard-coded-strings ratchet, privacy-guard (generic
 rules), dashboard tests, and the pytest files for the sources you touched.
 Exit 0: push. Exit 1: fix first. A `skip` line means a tool was missing, **not**
 that the check passed. It does not run Gradle or build images; CI does. Details:
-[ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
+[ci-policy.md](ci-policy.md#before-you-push-scriptsprechecksh).
 
 ## 5. Your pull request, as seen from a fork
 

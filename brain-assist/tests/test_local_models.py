@@ -251,7 +251,7 @@ def test_a_readable_label_is_the_owners_and_old_stores_still_load(client, api, t
         "chat": True, "code": False, "queri": False, "users": ["ellis"]}}, "sampling": {"chat": {"think": {"temperature": 0.9}}}}))
     local_models._CACHE.clear()
     model_registry.reset()
-    assert local_models.sampling_for("chat", None, True)["temperature"] == 0.9      # a #968 store keeps working
+    assert local_models.sampling_for("chat", None, True)["temperature"] == 0.9      # a d5edb5ea8 store keeps working
     assert "plain-one" in ids("chat", person="ellis") and "plain-one" not in ids("code")
     r = client.patch("/v1/models/local/models/plain-one", json={"label": "Plain - local"}, headers=OWNER)
     assert r.status_code == 200

@@ -108,7 +108,7 @@ old two-step; re-run `register.py --commit` to update the preset.
    answers 503.
 3. **brain-assist**: add `http://health-agent:8000` to `MCP_BROKER_TRUSTED`
    (it receives the "wearables" connector of whoever is speaking); nothing in `MCP_USER_CONNECTORS`.
-4. **Manual**: `docker exec health-agent python -m health_agent.build_manuale`
+4. **Manual**: `docker compose exec -T health-agent python -m health_agent.build_manuale`
    (MedlinePlus; with `NHS_API_KEY` also NHS; with `HEALTH_EMBED_*` the embeddings).
 5. **Registration**: `ERI_URL=… ERI_TOKEN_FILE=… HEALTH_URL=http://health-agent:8000
    HEALTH_API_KEY_FILE=secrets/health/api_key python3 integrations/open-wearables/scripts/register.py --commit`.

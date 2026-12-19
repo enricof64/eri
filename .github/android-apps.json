@@ -54,7 +54,7 @@
       ":core:kanban:lintDebug",
       ":core:finance:lintDebug"
     ],
-    "release": false
+    "release": true
   },
   {
     "app": "eri-chat",
@@ -252,7 +252,7 @@
       ":core:store:lintDebug",
       ":core:messaggi:lintDebug"
     ],
-    "release": false
+    "release": true
   },
   {
     "app": "eri-auto",

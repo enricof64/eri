@@ -41,6 +41,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
+from brain_core import sqlite_migrate as _sqlite_migrate
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
@@ -246,15 +247,27 @@ _NOTE_COLUMNS = (
 )
 _MIGRATED: set = set()
 
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=_SCHEMA),
+    _sqlite_migrate.Migration(2, "transcript_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "calls", name, ddl)
+        for name, ddl in (("transcript_chars", "INTEGER DEFAULT 0"), ("transcript_purged_at", "REAL"),
+                          ("keep", "INTEGER DEFAULT 0"))]),
+    _sqlite_migrate.Migration(3, "note_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "calls", name, ddl) for name, ddl in _NOTE_COLUMNS]),
+]
+_EXPECT = {"calls": ("id", "user_id", "filename", "status", "transcript_chars", "transcript_purged_at", "keep")
+           + tuple(n for n, _ in _NOTE_COLUMNS)}
+
 
 def _db() -> sqlite3.Connection:
     path = _cfg()["store"]
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
-    c.execute(_SCHEMA)
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     if (path, _cfg()["raw_store"]) not in _MIGRATED:
-        _migrate(c)
+        _move_old_transcripts(c)
         _MIGRATED.add((path, _cfg()["raw_store"]))
     return c
 
@@ -262,26 +275,22 @@ def _db() -> sqlite3.Connection:
 # ── raw transcripts: a SEPARATE sqlite file under /data/raw (SPEC §822.3) ───────
 
 _RAW_SCHEMA = "CREATE TABLE IF NOT EXISTS call_transcripts (call_id TEXT PRIMARY KEY, transcript TEXT NOT NULL, stored REAL NOT NULL)"
+_RAW_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_RAW_SCHEMA)]
 
 
 def _raw() -> sqlite3.Connection:
     path = _cfg()["raw_store"]
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
-    c.execute(_RAW_SCHEMA)
+    _sqlite_migrate.migrate(c, _RAW_MIGRATIONS, expect={"call_transcripts": ("call_id", "transcript", "stored")})
     return c
 
 
-def _migrate(c: sqlite3.Connection) -> None:
-    """New columns, and the one-time move of transcripts that were stored inside `calls` (so the file that is
-    backed up holds summaries only). The freed pages are VACUUMed away: a deleted row's text would otherwise
-    stay readable in the old file."""
+def _move_old_transcripts(c: sqlite3.Connection) -> None:
+    """The one-time move of transcripts that were stored inside `calls` (so the file that is backed up holds
+    summaries only; a data move across two files, so it is not a schema step). The freed pages are VACUUMed
+    away: a deleted row's text would otherwise stay readable in the old file."""
     cols = {r[1] for r in c.execute("PRAGMA table_info(calls)").fetchall()}
-    with c:
-        for name, ddl in (("transcript_chars", "INTEGER DEFAULT 0"), ("transcript_purged_at", "REAL"),
-                          ("keep", "INTEGER DEFAULT 0")) + _NOTE_COLUMNS:
-            if name not in cols:
-                c.execute(f"ALTER TABLE calls ADD COLUMN {name} {ddl}")
     if "transcript" in cols:
         rows = c.execute("SELECT id, transcript FROM calls WHERE transcript IS NOT NULL AND transcript <> ''").fetchall()
         with _raw() as rc:

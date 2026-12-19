@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict
 
 from .. import mail_rules
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 DRAFT_TTL_S = 600.0
 NAME = "confirm_action"

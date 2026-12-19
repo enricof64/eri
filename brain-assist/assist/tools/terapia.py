@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 from .. import brain, checkins, idempotency
 from ..config import settings
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from .agenda import _draft, _take
 
 KIND = "terapia"

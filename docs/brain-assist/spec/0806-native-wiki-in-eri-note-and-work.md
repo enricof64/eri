@@ -300,7 +300,7 @@ Verified by reading: §784, §246, the dashboard wiki code and tree route, `grap
 operator names and the JSON Canvas format are from the vendor's public documentation and common knowledge and are **to be re-checked
 in W2/W11** before being written as fact in user-facing text.
 
-### 806.13 Implementation notes and contract (2026-12-01, PR #953)
+### 806.13 Implementation notes and contract (2026-12-01, PR `d6e9778e0`)
 
 Implemented behind `WIKI_ENABLED` (default off; migration `0025_wiki`, new tables only, rollback in `db/rollback`). Code: `mem0-api/wikilib/`
 (`fm` front matter and Markdown facts, `vault` safe files, `index` memory and Postgres stores, `access`, `service`, `routes`, `transfer`),

@@ -10,6 +10,9 @@ pages only add what differs per platform. No model endpoint of your own?
 | macOS (Docker Desktop, OrbStack) | [macos.md](macos.md) | `generic` (default) |
 | Unraid 7.x | [unraid.md](unraid.md) | `unraid` |
 
+No git needed: [`get.sh`](quickstart.md#install-without-git) downloads a ~120 KB checksum-verified install bundle (stable by
+default, `--channel dev` for the newest main).
+
 Record your coding sessions (Claude Code, Codex, Pi, QuERI, ERI Code):
 [code-session-capture.md](code-session-capture.md).
 
@@ -45,3 +48,5 @@ only changes the wording of the host tools. The core stack ignores it.
 **Adding a platform:** add a profile to `platforms.json`, add its cases to
 `code-runner/tests/test_hostplatform.py`, write a page here and link it in the
 table above.
+
+To check the whole path as a new user on a clean machine, a maintainer pastes [test-da-zero.md](test-da-zero.md) into a fresh agent session.

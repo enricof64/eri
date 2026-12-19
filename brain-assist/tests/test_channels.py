@@ -1171,3 +1171,40 @@ def test_wa_gate_off_keeps_the_old_behaviour(wa, fake, monkeypatch):
     fake.llm_reply("ok")
     run(wa.handle(msg(ERIN, ERIN, kind="audio", media_b64=base64.b64encode(b"OggS-finto").decode())))
     assert len(_stt_calls(fake)) == 1
+
+
+# ── audit 19/12 (medium/low) ────────────────────────────────────────────────
+
+def test_cursor_survives_a_restart_so_the_last_batch_is_not_replayed(wa, fake):
+    from assist.channels import whatsapp
+    wa.fake_bridge.boot = "boot-1"
+    fake.llm_reply("uno")
+    wa.fake_bridge.inbox = [msg(ERIN, ERIN, "ciao", seq=7)]
+    run(wa.poll_once(wait=0))
+    again = whatsapp.WhatsAppChannel(wa.conf, wa.bridge)          # same disk, fresh process
+    assert again.after == 7 and again.boot == "boot-1"
+
+
+def test_one_hung_turn_does_not_hold_the_whole_poll(wa, fake, monkeypatch):
+    monkeypatch.setenv("WA_TURN_TIMEOUT_S", "0.05")
+    handled = []
+
+    async def handle(m):
+        if m["text"] == "hang":
+            await asyncio.sleep(30)
+        handled.append(m["text"])
+    monkeypatch.setattr(wa, "handle", handle)
+    wa.fake_bridge.inbox = [msg(ERIN, ERIN, "hang", seq=1), msg(ERIN, ERIN, "ok", seq=2)]
+    assert run(asyncio.wait_for(wa.poll_once(wait=0), 5)) == 2
+    assert handled == ["ok"] and wa.stats["errors"] == 1 and wa.after == 2
+
+
+@pytest.mark.lang("it")
+def test_reconnect_notice_also_after_an_unreachable_alarm(wa, fake):
+    wa.fake_bridge.down = True
+    for _ in range(3):
+        run(wa.check_health())
+    assert len(wa.notified) == 1
+    wa.fake_bridge.down = False
+    run(wa.check_health())
+    assert len(wa.notified) == 2 and "di nuovo collegato" in wa.notified[1][1]["title"]

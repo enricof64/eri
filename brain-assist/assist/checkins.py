@@ -320,9 +320,11 @@ async def own_route(owner: str, pref: str = "auto") -> Route:
 
 # ── sending ──────────────────────────────────────────────────────────────────
 
-YES = re.compile(r"^\s*(s[iì]|yes|ok|okay|fatto|fatta|presa|preso|l'?ho pres[ao]|presa!|✅|👍|✔️?)\b", re.I)
+# A word alternative needs the trailing \b; an emoji has no word character
+# after it, so it must sit OUTSIDE the \b group.
+YES = re.compile(r"^\s*(?:(?:s[iì]|yes|ok|okay|fatto|fatta|presa|preso|l'?ho pres[ao]|presa!)\b|✅|👍|✔️?)", re.I)
 SNOOZE = re.compile(r"^\s*(rimanda|dopo|più tardi|piu tardi|snooze|fra poco|tra poco|aspetta|⏰)", re.I)
-NO = re.compile(r"^\s*(no|non l'?ho pres[ao]|salta|saltata|saltato|❌)\b", re.I)
+NO = re.compile(r"^\s*(?:(?:no|non l'?ho pres[ao]|salta|saltata|saltato)\b|❌)", re.I)
 
 
 def _message(row: Dict[str, Any], attempt: int) -> str:
@@ -487,7 +489,8 @@ def classify(text: str) -> Optional[str]:
     return None
 
 
-async def inbound_reply(owner: str, chat: str, text: str, now: Optional[float] = None) -> Optional[str]:
+async def inbound_reply(owner: str, chat: str, text: str, now: Optional[float] = None,
+                        last_reply_at: float = 0.0) -> Optional[str]:
     """A WhatsApp DM. Returns the short acknowledgement when it answered a
     check-in (the model is then NOT called), None otherwise. Only the owner's
     OWN number, in a DM, can answer the owner's check-ins."""
@@ -496,6 +499,11 @@ async def inbound_reply(owner: str, chat: str, text: str, now: Optional[float] =
         return None
     row = latest_open(owner, now, channel="whatsapp")
     if row is None:
+        return None
+    if ans in ("yes", "no") and last_reply_at > float(row.get("sent_at") or 0):
+        # ERI said something else in this chat after the check-in: a bare
+        # «sì»/«no» answers THAT, not the therapy (it would record a wrong
+        # health event and swallow the answer). Explicit «rimanda» still works.
         return None
     try:
         _whatsapp_route(owner)                  # the owner still has a valid own identity

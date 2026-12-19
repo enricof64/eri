@@ -8,7 +8,10 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import notify, notify_owner, workers, approvals as _ap  # facade: tests patch seams there
+from .. import notify, notify_owner, workers
+from ..lazy_facade import lazy_module
+
+_ap = lazy_module("assist.approvals")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from .rules import log
 
 

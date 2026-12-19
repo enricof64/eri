@@ -18,7 +18,7 @@ from ..untrusted import wrap_untrusted
 from ..mcp_client import netguard
 from ..config import settings
 from ..lang import default_lang
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 
 
 # What the model reads when the search service is not there. «do not retry»

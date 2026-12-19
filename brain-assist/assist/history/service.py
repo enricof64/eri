@@ -495,7 +495,7 @@ def context_messages(cid: str, upto: Optional[str], turns: int,
         cut = (m.get("meta") or {}).get("interrupted") if m["role"] == "assistant" else None
         if isinstance(cut, dict) and cut.get("not_heard"):
             # SPEC §161: a spoken answer the user talked over
-            from ..voice_rt import interrupted_text
+            from ..voice import interrupted_text
             m = {**m, "content": interrupted_text(str(cut.get("heard") or ""), str(cut["not_heard"]))}
         ask = (m.get("meta") or {}).get("ask") if m["role"] == "assistant" else None
         if ask:
