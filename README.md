@@ -156,7 +156,7 @@ You do not need all of them. ERI is one server with a few small clients: start w
 | Platform | State |
 |---|---|
 | Android (all six apps) | Signed APKs on [GitHub Releases](https://github.com/enricof64/eri/releases), one release per app (tags `<app>-v1.1.N`, for example `chat-v1.1.24`); install with [Obtainium](docs/guide/obtainium.md); stable by default, dev builds are pre-releases (opt in) |
-| iOS (Brain, Chat, Note, Task) | Internal TestFlight testing; not on the App Store and not yet a daily driver |
+| iOS (Brain, Chat, Note, Task) | Internal TestFlight testing, built and signed in CI (upload only on an explicit request, [CI policy](docs/dev/ci-policy.md)); not on the App Store and not yet a daily driver |
 | Desktop (macOS, Windows) | Unsigned pre-releases: [`apps/eri-desktop`](apps/eri-desktop/README.md) |
 | `eri` CLI (QuERI), version 0.5.0 | [ERI CLI](docs/guide/modules/eri-cli.md) |
 | MCP clients (Claude Code, Cursor...) | `:8767/mcp` and `:8768/mcp`, bearer token from the dashboard |
