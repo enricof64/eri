@@ -240,3 +240,16 @@ def test_api_does_not_serve_a_symlinked_upload(client, env, tmp_path):
     os.symlink(secret, p)
     r = client.get(f"/sessions/{sid}/files/a.png", headers=H)
     assert r.status_code == 422 and b"SECRET" not in r.content
+
+
+@requires_git
+def test_a_fifo_planted_in_uploads_does_not_block_the_runner(client, env):
+    import stat
+    sid = _sid(client, env)
+    m = api.MANAGER
+    d = m._uploads(m.get(sid))
+    os.makedirs(d, exist_ok=True)
+    os.mkfifo(os.path.join(d, "pic.png"))
+    assert stat.S_ISFIFO(os.stat(os.path.join(d, "pic.png")).st_mode)
+    with pytest.raises(PathError):
+        m.store_file(sid, "pic.png", b"x")

@@ -434,3 +434,9 @@ def test_tmpfs_options_that_real_callers_send_are_accepted(cfg, roots):
     for opts in ("", "rw", "rw,size=8m", "rw,nosuid,nodev,size=1g", "rw,noexec,nosuid,nodev,size=512m",
                  "rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0700", "RW,NOSUID,SIZE=8M"):
         check_create(good_body(roots, hc_Tmpfs={"/tmp": opts}), cfg)
+
+
+def test_name_patterns_do_not_accept_a_trailing_newline():
+    from docker_proxy import rules
+    assert rules._NAME.match("eri-attach-1\n") is None and rules._REF.match("x\n") is None
+    assert rules._NUM_USER.match("1000\n") is None

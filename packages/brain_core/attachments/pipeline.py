@@ -80,6 +80,13 @@ class Pipeline:
                 return done("rejected", dec.reason)
             a.kind = dec.kind
 
+        if plan.mode == channels.MODE_AV_ONLY and channel == "whatsapp":
+            # The declared mime of trusted chat media is the sender's word: bytes that are an executable, archive,
+            # Office/HTML/XML file never pass as a picture or document, whoever sent them.
+            bad = policy._deny_by_content(data)
+            if bad is not None:
+                return done("rejected", bad.reason)
+
         res: AvResult = self.av.scan(data)                       # 3. antivirus, fails closed
         a.av_status, a.av_signature = res.status, res.signature
         if res.status == "infected":

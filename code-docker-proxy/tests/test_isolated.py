@@ -88,6 +88,13 @@ def test_from_env_isolated_defaults_to_no_network():
     ({"Entrypoint": None, "Cmd": None}, "pinned command"),
     ({"Volumes": {"/data": {}}}, "Volumes"),
     ({"Hostname": "x"}, "Hostname"),
+    ({"Env": ["PYTHONPATH=/tmp"]}, "environment"),
+    ({"Env": ["ld_preload=/x.so"]}, "environment"),
+    ({"WorkingDir": "/tmp"}, "WorkingDir"),
+    ({"StopSignal": "SIGUSR1"}, "StopSignal"),
+    ({"Healthcheck": {"Test": ["CMD", "id"]}}, "Healthcheck"),
+    ({"hc_Tmpfs": {"/tmp": "rw,size=0"}}, "tmpfs size"),
+    ({"hc_Tmpfs": {"/tmp": "rw,size=1m,nr_inodes=0"}}, "nr_inodes"),
 ])
 def test_isolated_mode_denies(over, match):
     with pytest.raises(Denied, match=match):

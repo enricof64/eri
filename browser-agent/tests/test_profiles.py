@@ -105,3 +105,15 @@ def test_v4m4_a_public_suffix_is_not_a_site_and_labels_are_proper(tmp_path):
     for bad in ("..", "a..com", "-a.com", "a-.com", "a/b.com", "%2e%2e"):
         with _pytest.raises(ValueError):
             _p.site_of(bad)
+
+
+def test_concurrent_remembers_keep_every_site(tmp_path):
+    import threading
+    st = _store(tmp_path)
+    sites = [f"s{i}.example.com" for i in range(12)]
+    ts = [threading.Thread(target=st.remember, args=("alice", s, [{"name": "a", "value": "1", "domain": s, "path": "/"}]))
+          for s in sites]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert sorted(x["site"] for x in st.sites("alice")) == sorted(sites)
+    assert not list(tmp_path.rglob("*.tmp"))

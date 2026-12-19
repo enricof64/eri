@@ -231,3 +231,14 @@ def test_share_names_are_still_checked(tmp_path):
     p, av, rn = pl(tmp_path)
     assert p.process("alice", "../x.pdf", b"x", channel="share").reason == "path_traversal"
     assert av.calls == 0
+
+
+def test_trusted_whatsapp_media_is_type_checked_by_content_even_in_av_only(tmp_path):
+    """The declared mime of chat media is the sender's word: an executable never passes as a PDF."""
+    p, _, rn = pl(tmp_path)
+    o = p.process("alice", "doc.pdf", b"MZ" + b"\0" * 60, sender="x", source="whatsapp", channel="whatsapp",
+                  trust="trusted", media_kind="document", mime="application/pdf")
+    assert o.verdict == "rejected" and rn.calls == 0
+    o = p.process("alice", "n.txt", b"plain note", sender="x", source="whatsapp", channel="whatsapp",
+                  trust="trusted", media_kind="document", mime="text/plain")
+    assert o.verdict == "delivered" and o.mode == "av_only"
