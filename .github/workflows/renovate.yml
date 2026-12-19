@@ -100,11 +100,11 @@ jobs:
           enable-cache: false
       - name: Refresh locks
         run: UV_NATIVE=1 UPGRADE=all ./scripts/lock-requirements.sh
-      # The ONLY step that sees RENOVATE_TOKEN. The token must NOT have the
-      # "Workflows" scope here: this job only changes requirements.lock files,
-      # and without that scope a bug (or a poisoned lock script) cannot rewrite
-      # .github/workflows. (The "renovate" job above needs Workflows to update
-      # action pins: give that to a separate token if you split them.)
+      # The ONLY step that sees RENOVATE_TOKEN. This job uses the same token as the
+      # "renovate" job (which needs the Workflows scope), so the scope cannot protect
+      # .github/workflows here: the step below refuses to commit anything but
+      # requirements*.lock files instead. (A token without the Workflows scope for this
+      # job would be stronger: split the secret if you can.)
       - name: Open or update the PR
         env:
           GH_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
@@ -115,8 +115,15 @@ jobs:
           fi
           git config user.name "Renovate"
           git config user.email "29139614+renovate[bot]@users.noreply.github.com"
+          # Only lock files may change: a poisoned lock script must not be able to rewrite workflows or code on a branch pushed with this token.
+          others=$(git status --porcelain | awk '{print $2}' | grep -Ev '(^|/)[^/]*requirements[^/]*\.lock$' || true)
+          if [ -n "$others" ]; then
+            echo "::error::lock refresh touched files other than *.lock: $others"
+            exit 1
+          fi
           git switch -C "$BRANCH"
-          git commit -qam "chore(deps): refresh Python locks"
+          git add -- $(git status --porcelain | awk '{print $2}')
+          git commit -qm "chore(deps): refresh Python locks"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
           body="Weekly \`UPGRADE=all scripts/lock-requirements.sh\` (workflow Renovate, job python-locks). Review the diff of each requirements.lock; CI rebuilds the images. Not merged automatically."
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then

@@ -10,7 +10,7 @@
 #                          and `export` signs it with codesign (xcodebuild's own manual signing rejects the push capabilities on Xcode 26.6)
 #                          none: unsigned archive (compile/link/privacy checks only, cannot be exported)
 #                          auto: Xcode cloud signing with the App Store Connect key (needs a key with the Admin or App Manager role)
-#   ERI_DIST_P12, ERI_DIST_P12_PASS_FILE   manual: the Apple Distribution .p12 and a file with its password (deleted after the run if ERI_DIST_TEMP=1)
+#   ERI_DIST_P12, ERI_DIST_P12_PASS_FILE   manual: the Apple Distribution .p12 and a file with its password, mode 600, never put on a command line (deleted after the run if ERI_DIST_TEMP=1)
 #   ERI_PROFILES_DIR      manual: folder with the App Store .mobileprovision files, each NAMED as its bundle id in the portal
 #   ERI_ASC_KEY_FILE, ERI_ASC_KEY_ID, ERI_ASC_ISSUER   App Store Connect API key (.p8, key id, issuer id): auto signing, validate, upload
 #   ERI_MARKETING_VERSION  optional X.Y.Z, default: apps/brain-ios/VERSION (the ONE source, = the Android release of the moment). It must never go
@@ -92,7 +92,19 @@ setup_manual_signing() {
   security create-keychain -p "$pw" "$KC"
   security set-keychain-settings -lut 7200 "$KC"
   security unlock-keychain -p "$pw" "$KC"
-  security import "$ERI_DIST_P12" -k "$KC" -P "$(cat "$ERI_DIST_P12_PASS_FILE")" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
+  # The real .p12 password never goes on a command line (`ps` shows argv to every user of this shared Mac): it is read by openssl from its
+  # file (-passin file:), the key is re-wrapped in a throw-away .p12 under a random one-shot password kept in a 0600 file, and only that
+  # random value reaches `security import -P` (the tool has no stdin/file option); both temporary files are deleted right after the import.
+  local pf_mode; pf_mode="$(stat -f %Lp "$ERI_DIST_P12_PASS_FILE" 2>/dev/null || stat -c %a "$ERI_DIST_P12_PASS_FILE")"
+  case "$pf_mode" in 400|600) ;; *) echo "$ERI_DIST_P12_PASS_FILE must be mode 600 (is $pf_mode)" >&2; exit 1 ;; esac
+  local tmp_p12="$KC_DIR/wrap.p12" tmp_pass="$KC_DIR/wrap.pass" tmp_pem="$KC_DIR/wrap.pem"
+  ( umask 077; openssl rand -hex 24 > "$tmp_pass"
+    openssl pkcs12 -in "$ERI_DIST_P12" -passin "file:$ERI_DIST_P12_PASS_FILE" -nodes -out "$tmp_pem" 2>/dev/null \
+      && openssl pkcs12 -export -in "$tmp_pem" -passout "file:$tmp_pass" -out "$tmp_p12" 2>/dev/null ) \
+    || { rm -f "$tmp_p12" "$tmp_pass" "$tmp_pem"; echo "cannot read the .p12 with the password file" >&2; exit 1; }
+  rm -f "$tmp_pem"
+  security import "$tmp_p12" -k "$KC" -P "$(cat "$tmp_pass")" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
+  rm -f "$tmp_p12" "$tmp_pass"
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$KC" >/dev/null
   eval "security list-keychains -d user -s \"$KC\" $OLD_KEYCHAINS"
   security find-identity -v -p codesigning "$KC" | grep -q "Apple Distribution" || { echo "no Apple Distribution identity in the .p12" >&2; exit 1; }
