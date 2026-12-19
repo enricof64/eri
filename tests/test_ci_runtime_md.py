@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """CI path filters must not treat runtime .md (prompts, skills, manuals) as inert docs,
 and the PR gate must fail when the mode job did not succeed."""
 import re
