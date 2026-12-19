@@ -255,6 +255,11 @@ def _operator(lang: str) -> List[Dict[str, Any]]:
             ("retention", "retention", "RETENTION_MODE", "daily at 06:20 (host cron)", []),
             ("agents-backup", "backup", None, "daily at 03:23 (host cron)", [])):
         mode = (os.getenv(mode_env, "").strip().lower() or "dry_run") if mode_env else None
+        if name == "mail-autoreply":
+            # what the job really runs: the admin-page value, then the legacy MAIL_JARVIS_MODE;
+            # anything but `live` is a dry run
+            from .. import mail_autoreply
+            mode = "live" if mail_autoreply.mode() == "live" else "dry_run"
         it = _system(name, _tx(tk, lang), _tx(tk + "_d", lang), scope="operator", enabled=None,
                      cadence=cadence, cadence_source="documented", delivery=delivery,
                      state={"mode": mode} if mode else {},

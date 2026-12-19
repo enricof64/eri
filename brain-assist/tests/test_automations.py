@@ -200,3 +200,11 @@ def test_the_list_runs_nothing(client, env, monkeypatch):
     monkeypatch.setitem(jobs.JOBS, "briefing", boom)
     client.get("/v1/automations", headers=HA)
     assert called == []
+
+
+def test_mail_autoreply_mode_shown_is_the_one_the_job_runs(client, env, monkeypatch):
+    monkeypatch.delenv("MAIL_AUTOREPLY_MODE", raising=False)
+    monkeypatch.setenv("MAIL_JARVIS_MODE", "live")          # the legacy name still drives the job
+    assert by_id(client.get("/v1/automations", headers=HA).json())["system:mail-autoreply"]["state"]["mode"] == "live"
+    monkeypatch.setenv("MAIL_JARVIS_MODE", "off")           # anything but live is a dry run
+    assert by_id(client.get("/v1/automations", headers=HA).json())["system:mail-autoreply"]["state"]["mode"] == "dry_run"
