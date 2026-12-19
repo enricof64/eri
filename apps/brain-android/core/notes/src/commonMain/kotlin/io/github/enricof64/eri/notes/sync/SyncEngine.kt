@@ -94,7 +94,8 @@ class SyncEngine(
             pull(r)   // a failed list stops the sync here: the creates in doubt wait for the next one
             pushAfterPull(inDoubt, r)
             store.setMeta(META_LAST_SYNC, clock().toString())
-            store.setMeta(META_LAST_ERROR, null)
+            // a note the server refused (4xx) stays dirty: its error must stay visible, not be cleared
+            store.setMeta(META_LAST_ERROR, r.refusedCode)
         } catch (s: Stop) {
             val e = s.error
             store.setMeta(META_LAST_ERROR, if (e.isNetwork) null else e.code)
@@ -392,6 +393,8 @@ class SyncEngine(
         } catch (e: BrainApiException) {
             if (e.isNetwork || e.isAuth || e.code == "notes.not_configured" || e.code == "notes.unavailable") throw Stop(e)
             r.failed++
+            // only a definite refusal (4xx): a gateway timeout or 5xx is transient and may be adopted by the next sync
+            if (r.refusedCode == null && e.status in 400..499 && e.status != 408 && e.status != 429) r.refusedCode = e.code
         }
     }
 
@@ -411,6 +414,8 @@ class SyncEngine(
         var conflicts = 0
         var restored = 0
         var failed = 0
+        /** Error code of the first note the server refused in this sync. */
+        var refusedCode: String? = null
         var adopted = 0
         val copies = ArrayList<String>()
         fun report(offline: Boolean = false, error: BrainApiException? = null) =

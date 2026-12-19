@@ -93,6 +93,15 @@ class AndroidMigrationTest {
     private fun sqlOfRaw(db: SQLiteDatabase, name: String) =
         db.rawQuery("SELECT sql FROM sqlite_master WHERE name = ?", arrayOf(name)).use { it.moveToFirst(); it.getString(0) }
 
+    @Test fun conflictCountCountsOnlyVisibleConflictCopies() {
+        val s = NotesDb(openAndroidSqlDb(context, tmp("notes.db").absolutePath, NotesSchema))
+        s.insert(NoteRow(localId = "a", title = "a", body = "x", modified = 1, conflict = true))
+        s.insert(NoteRow(localId = "b", title = "b", body = "x", modified = 1, conflict = true, deleted = true))
+        s.insert(NoteRow(localId = "c", title = "c", body = "x", modified = 1))
+        assertEquals(1, s.conflictCount())
+        s.close()
+    }
+
     @Test fun notesV1UpgradesWithoutLosingARow() {
         val file = tmp("notes.db")
         LegacyNotesHelper(context, file, 1).using { h ->

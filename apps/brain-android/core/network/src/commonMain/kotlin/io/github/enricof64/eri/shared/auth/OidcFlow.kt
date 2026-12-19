@@ -50,7 +50,7 @@ class OidcFlow(private val api: AuthApi, private val store: OidcPendingStore, pr
             is OidcCallback.Code -> cb.code
             OidcCallback.Cancelled -> throw BrainApiException(0, "oidc.cancelled", "Accesso annullato")
             OidcCallback.StateMismatch -> throw BrainApiException(0, "oidc.state", "Risposta di accesso non riconosciuta")
-            is OidcCallback.Error -> throw BrainApiException(0, "oidc.error", "Il provider di accesso ha risposto: ${cb.error}")
+            is OidcCallback.Error -> throw BrainApiException(0, "oidc.error", "The sign-in provider answered: ${cb.error}")
         }
         val idToken = api.redeemCode(pending.tokenEndpoint, pending.clientId, code, pending.redirectUri, pending.verifier)
         val app = Oidc.appOf(pending.redirectUri) ?: "brain"
