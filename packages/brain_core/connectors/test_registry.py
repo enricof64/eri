@@ -58,6 +58,8 @@ TOOL_KEYS = {"mealie", "pingvin",
              "email",
              # SPEC §36: where the caller's tasks live (CalDAV / Vikunja)
              "tasks",
+             # SPEC §989: where the caller's notes live (ERI's own store / Nextcloud Notes)
+             "notes",
              # SPEC §96: the caller's FreshRSS feeds for ERI News
              "freshrss",
              # SPEC §640: the caller's own TRIP token (header mapped by the operator)
@@ -344,7 +346,7 @@ class TestBaseTypes(unittest.TestCase):
         services are per-person credential holders. No `env` mapping: their
         legacy keys live in brain-assist / media-agent, which apply them to the
         primary user only. Secrets masked; key-only services require the key."""
-        for key in TOOL_KEYS - {"mealie", "email", "trip"}:      # email: test_email.py
+        for key in TOOL_KEYS - {"mealie", "email", "trip", "notes"}:      # email: test_email.py; notes: a choice, no credential
             meta = registry.CONNECTORS[key]
             self.assertEqual(meta["scope"], registry.SCOPE_PER_USER, key)
             self.assertEqual(meta["env"], {}, key)

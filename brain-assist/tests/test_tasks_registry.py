@@ -59,7 +59,7 @@ def extra(tmp_path):
 
 
 def test_discovers_the_shipped_stores_and_one_default():
-    assert registry.slugs() == ["caldav", "vikunja"]
+    assert registry.slugs() == ["caldav", "internal", "vikunja"]
     assert registry.default().slug == "caldav"
     assert registry.get(" CalDAV ").slug == "caldav" and registry.get("nope") is None
 

@@ -7,7 +7,8 @@
 # is off so the ntfy-run wrapper alerts.
 #
 # Settings (environment or SB_HOST_ENV file): BACKUP_DIR [$BRAIN_DIR/backups],
-# PG_CONTAINER [second_brain-postgres-1], CRON_MONITOR. The postgres dump is
+# PG_CONTAINER [second_brain-postgres-1], MONICA_CONTAINER [monica-db; skipped when neither the
+# container nor a monica dump exists], CRON_MONITOR. The postgres dump is
 # found as mem0-*.sql.gz or mem0_*.sql.gz, so a dump made by another job that
 # names files with an underscore is accepted too.
 set -euo pipefail
@@ -120,13 +121,17 @@ done
 
 # --- Monica (MariaDB) drill: restore latest dump into a scratch DB ---
 MONICA_DRILL_DB=monica_drill
+# Monica's MariaDB container (an install without the contacts overlay has none; its dump is then not needed)
+MONICA_CONTAINER="${MONICA_CONTAINER:-monica-db}"
 _monica_sql() {  # root creds from the container's own env; $1 = optional db
-    docker exec -i monica-db sh -c "MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" exec mariadb -uroot ${1:-}"
+    docker exec -i "$MONICA_CONTAINER" sh -c "MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" exec mariadb -uroot ${1:-}"
 }
 _monica_cleanup() { echo "DROP DATABASE IF EXISTS $MONICA_DRILL_DB;" | _monica_sql 2>/dev/null || true; }
 
 LATEST_MONICA=$(ls -1t "$BACKUP_DIR"/monica-*.sql.gz 2>/dev/null | head -1 || true)
-if [ -z "$LATEST_MONICA" ]; then
+if [ -z "$LATEST_MONICA" ] && ! docker inspect "$MONICA_CONTAINER" >/dev/null 2>&1; then
+    echo "restore-drill: no Monica container and no monica dump: skipped"
+elif [ -z "$LATEST_MONICA" ]; then
     echo "restore-drill: no monica backup found"; FAIL=1
 else
     echo "restore-drill: using $LATEST_MONICA"

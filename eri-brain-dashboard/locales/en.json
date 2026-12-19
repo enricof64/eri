@@ -8577,6 +8577,9 @@
     "tasks": {
       "unlocks": "Tasks and reminders: ERI Task, the task tools in chat and the morning briefing."
     },
+    "notes": {
+      "unlocks": "ERI Note in the apps and on the web: where its notes are kept."
+    },
     "freshrss": {
       "unlocks": "ERI News: the filtered news feed and the curated newsletter."
     },

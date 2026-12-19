@@ -211,7 +211,7 @@ NOT tested: a real LLM following the «temporary» block (the fake LLM replays a
 ### 713.4 Client (Android and iOS)
 
 **Superseded by 713.10 and the blocks B1-B9.** The first client (a separate `chat/temporary` module: a controller over one socket and a text-only
-screen, PRs #788/#792) was removed on 2026-11-28 once the temporary chat ran in `ConversationViewModel` on the shared pane. What holds
+screen, PRs `741ebea38`/`18648d054`) was removed on 2026-11-28 once the temporary chat ran in `ConversationViewModel` on the shared pane. What holds
 today: `ConversationViewModel(temporaryMode = true)` with every persistence cut (`TemporaryMode.kt`: `EphemeralSource`, `NoSaveChatCache`,
 `NoSaveOutbox`, read-only prefs, in-memory model choice, private bus; the constructor refuses real stores), the transport rules (nothing sent before
 `ready.ephemeral == true`, no conversation, resume of the same RAM session for five minutes, «End» sends `end_session`), the pane (banner with

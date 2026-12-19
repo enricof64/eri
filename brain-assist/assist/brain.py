@@ -308,17 +308,32 @@ async def today(user_id: str) -> Any:
 
 # ── Calendario, contatti, posizione ─────────────────────────────────────────
 async def calendar_events(user_id: str, start: Optional[str] = None,
-                          end: Optional[str] = None) -> dict:
+                          end: Optional[str] = None, *, calendar: Optional[str] = None,
+                          calendar_owner: Optional[str] = None) -> dict:
+    """Events of every calendar `user_id` can read. `start`/`end`: a bare date or a date-time; an offset
+    (`+02:00`, `Z`) is honoured, a value without one is read in eri-brain-api's zone. `calendar` + `calendar_owner`
+    narrow the read to one calendar of one agenda (a calendar is identified by owner AND name)."""
     params = {"user_id": user_id}
     if start:
         params["start"] = start
     if end:
         params["end"] = end
+    if calendar:
+        params["calendar"] = calendar
+    if calendar_owner:
+        params["calendar_owner"] = calendar_owner
     return await _req("GET", _m("/v1/calendar/events"), params=params, timeout=15)
 
 
+async def calendar_get(user_id: str, uid: str) -> dict:
+    """One event by UID (404 `not_found` when it does not exist)."""
+    return await _req("GET", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
+                      params={"user_id": user_id}, timeout=15)
+
+
 async def calendar_create(user_id: str, fields: Dict[str, Any]) -> dict:
-    """New event in `user_id`'s writable calendar (eri-brain-api picks it)."""
+    """New event in `user_id`'s writable calendar (eri-brain-api picks it unless `calendar` [+ `calendar_owner`] is
+    given). `uid` (optional) becomes the VEVENT UID; an existing one is a 409 `calendar.uid_exists`, never an overwrite."""
     warmcache.invalidate()          # SPEC §224: a write forgets the warm calendar reads
     try:
         return await _req("POST", _m("/v1/calendar/events"), json={**fields, "user_id": user_id},

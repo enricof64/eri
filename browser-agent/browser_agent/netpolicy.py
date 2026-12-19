@@ -30,6 +30,17 @@ ALWAYS_BLOCKED = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 MAX_HOST = 253
 
+# Chromium flags that keep EVERY byte on the egress proxy, shared by the agent's browser
+# (`sessions.Manager`) and the crawler's (`crawler_cdp`) so the two cannot drift: QUIC and
+# WebRTC UDP would otherwise leave outside the HTTP proxy, DNS over HTTPS would resolve
+# outside it, and background services would open connections nobody asked for.
+CHROMIUM_EGRESS_ARGS = (
+    "--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking",
+    "--no-pings", "--disable-breakpad", "--disable-crash-reporter", "--password-store=basic",
+    "--disable-save-password-bubble",
+    "--disable-features=DnsOverHttps,AutofillServerCommunication,PasswordLeakDetection")
+
 
 class Blocked(ValueError):
     """The destination is not allowed (the message says why, no secrets)."""

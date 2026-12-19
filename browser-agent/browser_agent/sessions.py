@@ -154,11 +154,7 @@ class Manager:
     async def start(self) -> None:
         from playwright.async_api import async_playwright
         self._pw = await async_playwright().start()
-        args = ["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking",
-                "--no-pings", "--disable-breakpad", "--disable-crash-reporter", "--password-store=basic",
-                "--disable-save-password-bubble",
-                "--disable-features=DnsOverHttps,AutofillServerCommunication,PasswordLeakDetection"]
+        args = list(netpolicy.CHROMIUM_EGRESS_ARGS)
         self._browser = await self._pw.chromium.launch(
             headless=self.headless, args=args,
             # EVERY request through the proxy, localhost included (`<-loopback>`

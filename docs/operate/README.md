@@ -11,6 +11,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [configuration.md](configuration.md) | What the common variables do, by section. The complete list of every variable is generated on demand, not stored in git: [how](configuration.md#complete-variable-list-generated). |
 | [env/README.md](env/README.md) | Every other environment variable, by area (brain-assist, ingest, APIs, integrations, ERI Code, host scripts, compose and tests): default and what it does. A new variable is documented there in the same PR. |
 | [hardening.md](hardening.md) | Before ERI is reachable from anything but your own computer: what is safe by default, reverse proxy with TLS, VPN, firewall (Docker bypasses ufw), rotating every secret, what never to expose (ERI Code, hostd, docker-proxy), and a checklist with commands. |
+| [providers.md](providers.md) | What is behind the calendar, tasks, notes and contacts (Nextcloud is one provider among others), how to choose per person, what turns off without Nextcloud, moving notes, an 8 GB install without it. |
 | [update-signing.md](update-signing.md) | How `eri update` verifies who built the CLI (pinned Ed25519 key, mandatory signature), where the signing key lives, and how to rotate it. |
 | [mailbox-connect.md](mailbox-connect.md) | Each person connecting their own mailbox (Gmail first), what is stored, revoking, what an administrator can and cannot do. |
 | [mail-profiles.md](mail-profiles.md) | Several assistant addresses, each with a profile: prompt, read-only tools, reply mode, trusted/blocked lists, triage actions, project scope. |
@@ -33,6 +34,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [memories-from-documents.md](memories-from-documents.md) | How documents become memories, the proposals queue, and keeping a folder or a course out of the distiller (`nodistill`). |
 | [modular-core.md](modular-core.md) | The three classes (core, assistant, add-ons), `ERI_MODULES`, `/v1/capabilities`, module toggles in Settings, the `eri-core` image and `ERI_ROLES`, topologies and container counts, one MCP image and how to split it. |
 | [legacy-core-feeds.md](legacy-core-feeds.md) | `ERI_LEGACY_FEEDS`: the finance and health routes of the core API, kept behind one switch; ingest sources from connectors. |
+| [browser-crawler-cdp.md](browser-crawler-cdp.md) | The optional, off-by-default Chromium for an external crawler that speaks CDP: isolated from ERI's browser, egress through `browser-egress`, token, networks, limits, rollback. |
 | [model-names.md](model-names.md) | Connecting an LLM endpoint and choosing the models. |
 | [privacy.md](privacy.md) | Where your private data goes. |
 | [finance-native.md](finance-native.md) | ERI Finance in native mode, with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |

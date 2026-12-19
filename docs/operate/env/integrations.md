@@ -141,6 +141,27 @@ The bridge alerts ntfy directly when WhatsApp gets unlinked, even if brain-assis
 | `ERI_SELFTEST_BREAK_SCRUB` | unset | Test only: set to `1` by `browser_agent/credential_selftest.py` for its negative control, which runs a deliberately leaky agent. Never set it in production. |
 | `GROUNDING_EVAL_VERBOSE` | unset | Test only: any non-empty value makes `browser_agent/grounding_eval.py` print its full log even when it passes. |
 
+## External-crawler CDP endpoint
+
+`browser-crawler` (overlay `docker-compose.browser-crawler.yml`, profile `crawler-cdp`, SPEC §953) is a Chromium from the browser image for an external crawler that speaks CDP. Off by default. Operator guide: [browser-crawler-cdp.md](../browser-crawler-cdp.md). It also reads `BROWSER_PROXY` and `BROWSER_PROXY_SECRET` (`_FILE`) like `browser-agent`, and refuses to start if `BROWSER_PROFILE_KEY`, `BROWSER_AGENT_TOKEN` (or their `_FILE`), `CREDENTIAL_HANDOFF` or a mounted `/data` is present.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BROWSER_CRAWLER_CDP` | `0` | `1` turns the endpoint on. Anything else: the process prints why and exits 0 without listening. |
+| `BROWSER_CRAWLER_CDP_TOKEN` | empty: refuses to start | Token the crawler sends as `?token=` or `Authorization: Bearer`, at least 24 characters (`openssl rand -hex 32`). `BROWSER_CRAWLER_CDP_TOKEN_FILE` reads it from a file instead. |
+| `BROWSER_CRAWLER_CDP_LISTEN` | `0.0.0.0` | Address the front listens on inside the container (the container is only on internal networks). |
+| `BROWSER_CRAWLER_CDP_PORT` | `9222` | Port of the front. Never publish it on the host. |
+| `BROWSER_CRAWLER_IDLE_S` | `60` | Seconds without clients before Chromium stops and its profile directory is deleted (minimum 5). |
+| `BROWSER_CRAWLER_MAX_CLIENTS` | `4` | Simultaneous CDP connections; more get HTTP 503. |
+| `BROWSER_CRAWLER_MAX_CONTEXTS` | `8` | Browser contexts across all clients. |
+| `BROWSER_CRAWLER_MAX_PAGES` | `8` | Pages across all clients, popups included. |
+| `BROWSER_CRAWLER_PAGE_TIMEOUT_S` | `120` | A page older than this is closed by the front. |
+| `BROWSER_CRAWLER_MAX_CONN_S` | `900` | A client connection older than this is closed. |
+| `BROWSER_CRAWLER_MAX_RSS_MB` | `1024` | Resident memory of Chromium's process group; over it Chromium is restarted and the clients disconnected. |
+| `BROWSER_CRAWLER_MAX_MESSAGE_MB` | `64` | Largest CDP message in either direction (screenshots are the big ones). |
+| `BROWSER_CRAWLER_CHROME` | the image's headless shell | Path of the Chromium executable. Leave unset in the image. |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/ms-playwright` (set by the image) | Where Playwright installed its browsers; the crawler looks for the headless shell there when `BROWSER_CRAWLER_CHROME` is unset. |
+
 ## Shared logging
 
 | Variable | Default | What it does |
