@@ -28,7 +28,7 @@ log = logging.getLogger("rest_auth")
 # SPEC §788: `enforce` unless the operator says otherwise. An EXPLICIT value (`.env`, compose) always wins,
 # so an installation that wrote `log` or `enforce` itself keeps what it wrote. Unset or empty = enforce.
 MODE = (os.getenv("REST_AUTH_MODE") or "enforce").strip().lower()
-CACHE_TTL = float(os.getenv("ERI_AUTH_CACHE_TTL_S", "60") or 0)   # 0: no cache (tests against a running server)
+CACHE_TTL = float(os.getenv("ERI_AUTH_CACHE_TTL_S") or "60")   # 0: no cache (tests against a running server)
 # Verdicts per token hash. Bounded and LRU: a flood of random tokens (each one a unique hash) must neither
 # grow memory without limit nor push the legitimate entries out, so DENIALS live in their own, smaller,
 # short-lived table and the grants are never evicted by them.

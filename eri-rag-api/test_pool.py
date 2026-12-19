@@ -201,3 +201,15 @@ def test_a_failed_connect_frees_the_slot(pool, monkeypatch):
         with pytest.raises(RuntimeError, match="could not connect"):
             srv.get_conn()
     assert srv._POOL["pool"].stats["overflow"] == 0
+
+
+def test_an_empty_setting_means_the_default_not_off(monkeypatch):
+    """`RAG_PG_POOL_MAX=` (an empty line in an env file) must not silently turn the pool or the caches off."""
+    monkeypatch.setenv("RAG_PG_POOL_MAX", "")
+    assert srv._env_num("RAG_PG_POOL_MAX", "8", int) == 8
+    monkeypatch.delenv("RAG_PG_POOL_MAX")
+    assert srv._env_num("RAG_PG_POOL_MAX", "8", int) == 8
+    monkeypatch.setenv("RAG_PG_POOL_MAX", "0")
+    assert srv._env_num("RAG_PG_POOL_MAX", "8", int) == 0
+    monkeypatch.setenv("ERI_AUTH_CACHE_TTL_S", "")
+    assert srv._env_num("ERI_AUTH_CACHE_TTL_S", "60") == 60.0

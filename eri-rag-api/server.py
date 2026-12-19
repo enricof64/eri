@@ -61,9 +61,15 @@ def _open_conn(long_running: bool = False):
 #   before use (a Postgres restart or an idle-session timeout kills it silently).
 # * Long-running work (startup DDL, prune) never uses the pool: it has no statement_timeout.
 # * RAG_PG_POOL_MAX=0 turns the pool off (a new connection per request, as before).
-PG_POOL_MAX = max(0, int(os.getenv("RAG_PG_POOL_MAX", "8") or 0))
-PG_POOL_WAIT_S = float(os.getenv("RAG_PG_POOL_WAIT_S", "0.25") or 0)
-PG_POOL_PING_S = float(os.getenv("RAG_PG_POOL_PING_S", "30") or 0)
+def _env_num(name: str, default: str, cast=float):
+    """A numeric setting; unset OR EMPTY means the default (an empty line in an env file must not
+    silently turn the pool or a cache off). "0" is an explicit value."""
+    return cast(os.getenv(name) or default)
+
+
+PG_POOL_MAX = max(0, _env_num("RAG_PG_POOL_MAX", "8", int))
+PG_POOL_WAIT_S = _env_num("RAG_PG_POOL_WAIT_S", "0.25")
+PG_POOL_PING_S = _env_num("RAG_PG_POOL_PING_S", "30")
 
 
 class _PooledConn:
@@ -268,7 +274,7 @@ from brain_core.scopes import spaces as _spaces  # noqa: E402
 
 # The cache windows between a database change and a verdict (registry, token verdicts): 60 s.
 # ERI_AUTH_CACHE_TTL_S=0 turns them off (tests-realdb against a running server, D0 (e)).
-AUTH_CACHE_TTL_S = float(os.getenv("ERI_AUTH_CACHE_TTL_S", "60") or 0)
+AUTH_CACHE_TTL_S = _env_num("ERI_AUTH_CACHE_TTL_S", "60")
 _REG: dict = {"exp": 0.0, "users": {}, "groups": {}, "grants": [], "primary": "",
               "spaces": {}, "space_members": {}, "projects": {}}
 
