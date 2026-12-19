@@ -86,6 +86,8 @@ export function bind() {
     if (boardCard) { stopCard(boardCard.dataset.board, boardCard.dataset.boardStopCard); return; }
     const consultOpen = x.closest('[data-consult-open]');
     if (consultOpen) { e.preventDefault(); openConsultPanel(consultOpen.dataset.consultOpen); return; }
+    // the consult card's Stop: the same as the composer's (the turn stops, and the consult with it)
+    if (x.closest('[data-consult-stop]')) { e.preventDefault(); stop(); return; }
     const agentPick = x.closest('[data-agent-pick]');
     if (agentPick) { setAgentFilter(AF.narrow(S.agentFilter, agentPick.dataset.agentPick)); return; }
     // the «⋯» menu closes on a click outside it, and after picking an item
