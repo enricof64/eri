@@ -51,18 +51,6 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The frame of a section: its title (as on Android: screen title, 30 sp), then [content] under it. */
-@Composable
-internal fun SectionFrame(title: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
-            trailing()
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-    }
-}
-
 /** Loading / failed / loaded around a list; [onRefresh] is the pull-to-refresh. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,10 +71,6 @@ internal fun <T> LoadBox(load: Load<T>, onRefresh: () -> Unit, content: @Composa
         }
     }
 }
-
-@Composable
-internal fun EmptyText(text: String) =
-    Text(text, style = BrainType.bodySmall, color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
 
 /** «Mon 16 Nov» from `YYYY-MM-DD`; the date itself when it does not parse. */
 @Composable

@@ -1035,10 +1035,6 @@ async def _outflows(w: Wealthfolio, importo: float, giorno: date, hints: List[st
     return out
 
 
-def _link_ref(c: Dict[str, Any]) -> str:
-    return f"Collegata all'uscita {c['conto']} del {c['data']} di {fmt.num(c['importo'], 2)} (id {c['id'][:8]})"
-
-
 async def _outflow_candidates(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn) -> List[Dict[str, Any]]:
     """The probable bank outflows behind a TRANSFER_IN, best first: amount = price x quantity + fees within the tolerance, in the
     date window, in another account; the instrument name / ISIN / quantity in the description ranks a candidate first."""

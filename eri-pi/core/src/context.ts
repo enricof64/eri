@@ -78,9 +78,6 @@ export function capText(text: string, maxChars: number): string {
   return text.slice(0, head) + note + text.slice(text.length - (keep - head));
 }
 
-export const estimateTextTokens = (text: string, charsPerToken: number = DEFAULT_CHARS_PER_TOKEN): number =>
-  Math.ceil(text.length / Math.max(1, charsPerToken));
-
 interface UsageLike {
   input?: number;
   cacheRead?: number;
