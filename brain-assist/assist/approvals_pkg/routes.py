@@ -147,7 +147,7 @@ async def _apply_batch(p: Principal, req: BatchIn, results: List[Dict[str, Any]]
             res.update(result="error", code="no_batch")
         elif it.decision == "approve" and r["status"] == "pending" and (
                 not it.fingerprint or not r.get("fp")
-                or not hmac.compare_digest(str(r["fp"]), it.fingerprint)
+                or not hmac.compare_digest(str(r["fp"]).encode(), str(it.fingerprint).encode())
                 or _ap._fp(r.get("kind") or "ops", r["verb"], r["arg"], r.get("payload"), r.get("label")) != r["fp"]):
             res.update(result="error", code="changed")
         elif it.decision == "approve" and (r.get("risk") or "normal") == "higher" and not it.confirm_higher:
