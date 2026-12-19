@@ -71,7 +71,9 @@ PRIVATE_READ_TOOLS = frozenset({"mail_read", "mail_show", "mail_search", "mail_a
                                 "task_list", "agenda_brief",
                                 # SPEC 0083 (exfiltration guard): the Brain (memories, journal, documents, finance, health)
                                 # is private data too, not only mail and calendar
-                                "ask_brain", "elenca_documenti", "conta_documenti"})
+                                "ask_brain", "elenca_documenti", "conta_documenti",
+                                # SPEC 952: names, emails and notes typed by visitors; after reading them no URL is fetched this turn
+                                "booking_list"})
 # Tools of an agent's MCP / OpenAPI servers (finance, health, Brain...): their behaviour is unknown, so, as in the
 # SPEC 0083 guard, every one counts as a private read (fail closed).
 SERVER_TOOL_PREFIXES = ("mcp__", "oapi__")

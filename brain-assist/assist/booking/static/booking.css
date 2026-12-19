@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+:root { --bg: #fafafa; --fg: #1b1b1f; --mut: #62626b; --line: #d8d8de; --acc: #2b5fd9; --acc-fg: #fff; --card: #fff; --danger: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg: #131316; --fg: #ececf0; --mut: #a0a0aa; --line: #2e2e36; --acc: #7aa2ff; --acc-fg: #0b0b0e; --card: #1b1b20; --danger: #ff8a80; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.bk { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.5rem; margin: 0 0 .25rem; } h2 { font-size: 1.1rem; margin: .5rem 0; } h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
+.who, .hint, .privacy, .tz, dt { color: var(--mut); } .privacy { font-size: .85rem; margin-top: 2rem; }
+.desc, .where { margin: .5rem 0; white-space: pre-wrap; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; } dd { margin: 0; }
+.types { list-style: none; padding: 0; } .types li { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; margin: .75rem 0; padding: .75rem 1rem; }
+.types a { color: inherit; text-decoration: none; display: flex; justify-content: space-between; gap: 1rem; } .types p { margin: .25rem 0 0; color: var(--mut); }
+.days, .times { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; } .times h3 { flex-basis: 100%; margin: .5rem 0 0; }
+.chip, .btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: .6rem; padding: .5rem .9rem; cursor: pointer; text-decoration: none; display: inline-block; min-height: 2.5rem; }
+.chip.on, .btn.primary { background: var(--acc); color: var(--acc-fg); border-color: var(--acc); } .btn.danger { color: var(--danger); } .btn.ghost { background: transparent; }
+.chip:focus-visible, .btn:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: default; }
+.bkform label { display: block; margin: .75rem 0; } .bkform input, .bkform textarea { display: block; width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .6rem; margin-top: .25rem; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.status { min-height: 1.5rem; color: var(--mut); } details { margin-top: 1.5rem; }
