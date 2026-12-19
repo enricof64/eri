@@ -374,6 +374,17 @@ class SyncEngineTest {
         assertNotNull(local(id).remoteId)
     }
 
+    @Test fun aNoteTheServerRefusesKeepsItsErrorVisible() = runTest {
+        val id = newLocal("Too big")
+        server.failNextCreate = BrainApiException(413, "notes.too_large", "too large")
+        val r = engine.sync()
+        assertEquals(1, r.failed)
+        assertEquals("notes.too_large", store.meta(SyncEngine.META_LAST_ERROR))
+        assertTrue(local(id).dirty)
+        assertTrue(engine.sync().ok)
+        assertNull(store.meta(SyncEngine.META_LAST_ERROR), "cleared once the note goes through")
+    }
+
     @Test fun createThatReallyFailedIsCreatedOnce() = runTest {
         val id = newLocal("Idea")
         server.failNextCreate = proxyTimeout
