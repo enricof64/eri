@@ -67,11 +67,6 @@ def getenv(name: str, default: Optional[str] = None, env=None) -> Optional[str]:
     return e.get(name, default)
 
 
-def flag_on(name: str, env=None) -> bool:
-    """The truthiness of a module switch (`1|true|yes|on`), through `getenv`."""
-    return (getenv(name, "", env) or "").strip().lower() in ("1", "true", "yes", "on")
-
-
 def pins() -> Dict[str, Dict[str, Any]]:
     """What this service's environment sets, for the pin report."""
     return spec.pin_values(os.environ)

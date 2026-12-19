@@ -45,7 +45,8 @@ def activity_type(row: Dict[str, Any]) -> str:
 
 def activity_for(row: Dict[str, Any], wrapper_account_id: str) -> Dict[str, Any]:
     amount = round(abs(float(row["amount"])), 2)
-    note = " ".join(TAG_RE.sub("", str(row.get("description") or "")).split())[:60]
+    # a payer-controlled text must not carry the agent's ownership tag (it would unlock the "own row" edit path)
+    note = " ".join(TAG_RE.sub("", str(row.get("description") or "")).replace("[ERI Finance]", "").split())[:60]
     day = row["date"]
     return {"accountId": wrapper_account_id, "date": day.isoformat() if isinstance(day, date) else str(day)[:10],
             "activityType": activity_type(row), "currency": row.get("currency") or "EUR", "fee": 0,

@@ -20,7 +20,9 @@ from .. import ask_user, followups, openui, prompt_blocks, secret_card, skills, 
 from .. import context as budget
 from ..agents import consult as consult_mod
 
-from .. import orchestrator as _orch  # facade: tests patch these seams there
+from ..lazy_facade import lazy_module
+
+_orch = lazy_module("assist.orchestrator")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from .state import Session, StatusCb, TurnResult, TurnState, _device_schema, _ironic
 
 

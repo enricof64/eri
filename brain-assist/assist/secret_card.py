@@ -24,6 +24,7 @@ import secrets
 import sqlite3
 import time
 from typing import Any, Dict, List, Optional
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from . import authz, brain, project_local
 from .errors import ApiError
@@ -53,7 +54,7 @@ def enabled() -> bool:
 # ── store (values are never written here) ───────────────────────────────────
 
 MIGRATIONS = [
-    (1, """
+    _sqlite_migrate.Migration(1, "base", sql="""
 CREATE TABLE secret_cards (
   id TEXT PRIMARY KEY,
   person TEXT NOT NULL,
@@ -75,6 +76,7 @@ CREATE TABLE secret_cards (
 CREATE INDEX ix_secret_cards_person ON secret_cards(person)
 """),
 ]
+EXPECT = {"secret_cards": ("id", "person", "state", "tries", "expires")}
 
 
 def _store() -> str:
@@ -124,19 +126,7 @@ def _open(path: str, check_same_thread: bool = True) -> sqlite3.Connection:
     c = sqlite3.connect(path, timeout=5, isolation_level=None, check_same_thread=check_same_thread)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
-    ver = c.execute("PRAGMA user_version").fetchone()[0]
-    for v, sql in MIGRATIONS:
-        if v > ver:
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                if v > c.execute("PRAGMA user_version").fetchone()[0]:
-                    for stmt in [s for s in sql.split(";") if s.strip()]:
-                        c.execute(stmt)
-                    c.execute(f"PRAGMA user_version = {int(v)}")
-                c.execute("COMMIT")
-            except sqlite3.Error:
-                c.execute("ROLLBACK")
-                raise
+    _sqlite_migrate.migrate(c, MIGRATIONS, expect=EXPECT)
     return c
 
 

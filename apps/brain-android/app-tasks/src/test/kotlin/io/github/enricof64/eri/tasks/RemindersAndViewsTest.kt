@@ -5,7 +5,9 @@ import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TasksApi
+import io.github.enricof64.eri.tasks.reminders.Alarm
 import io.github.enricof64.eri.tasks.reminders.ReminderSchedule
+import io.github.enricof64.eri.tasks.reminders.Snoozes
 import io.github.enricof64.eri.tasks.reminders.toAlarm
 import kotlinx.serialization.json.JsonNull
 import java.time.LocalDateTime
@@ -40,5 +42,34 @@ class RemindersAndViewsTest {
         val json = TasksApi.fieldsJson(f, keys)
         assertEquals(JsonNull, json["due"])
         assertEquals(setOf("due"), json.keys)
+    }
+}
+
+class SnoozesTest {
+    private val now = 1_000_000L
+
+    @Test fun aSnoozeInTheFutureSurvivesARebuildAndAPastOneDoesNot() {
+        val stored = setOf(Snoozes.encode("t1", now + 3_600_000L), Snoozes.encode("t2", now - 1), "garbage", "|5", "t3|x")
+        val alarms = Snoozes.alarms(stored, now)
+        assertEquals(listOf("t1" to now + 3_600_000L), alarms.map { it.localId to it.atMillis })
+        assertEquals(Snoozes.INDEX, alarms.single().index)
+    }
+
+    @Test fun aTaskIdWithABarKeepsItsId() {
+        assertEquals("a|b", Snoozes.alarms(setOf(Snoozes.encode("a|b", now + 5)), now).single().localId)
+    }
+
+    @Test fun clearingATaskDropsOnlyItsSnooze() {
+        val stored = setOf(Snoozes.encode("t1", now + 10), Snoozes.encode("t2", now + 20))
+        assertEquals(setOf(Snoozes.encode("t2", now + 20)), Snoozes.without(stored, "t1", now))
+    }
+
+    @Test fun theAlarmCountIsCappedBelowAndroidsLimitKeepingTheEarliest() {
+        val many = (1..Snoozes.MAX_ALARMS + 150).map { Alarm("t$it", now + it, 0) }.reversed()
+        val capped = Snoozes.cap(many)
+        assertEquals(Snoozes.MAX_ALARMS, capped.size)
+        assertTrue(Snoozes.MAX_ALARMS < 500)
+        assertEquals(now + 1, capped.first().atMillis)
+        assertEquals(now + Snoozes.MAX_ALARMS, capped.last().atMillis)
     }
 }

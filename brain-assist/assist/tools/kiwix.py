@@ -16,7 +16,7 @@ import httpx
 
 from .. import http
 from ..config import settings
-from . import REGISTRY, ServerTool, ToolContext, register, report
+from ..tool_core import REGISTRY, ServerTool, ToolContext, register, report
 
 
 def timeout_s() -> float:

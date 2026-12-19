@@ -24,7 +24,7 @@ from .. import opening_hours as oh
 from .. import osm
 from ..config import settings
 from ..untrusted import wrap_untrusted
-from . import HERE_HINT, ServerTool, ToolContext, register, report
+from ..tool_core import HERE_HINT, ServerTool, ToolContext, register, report
 
 DEFAULT_RADIUS = 1000
 MAX_RADIUS = 10000

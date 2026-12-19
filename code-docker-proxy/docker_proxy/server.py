@@ -26,6 +26,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import signal
 import sys
 from typing import List, Tuple
@@ -113,10 +114,9 @@ async def read_body(reader: asyncio.StreamReader, headers: Headers, limit: int) 
         total = chunks = 0
         while True:
             size_line = (await reader.readuntil(b"\r\n"))[:-2].split(b";")[0].strip()
-            try:
-                size = int(size_line, 16)
-            except ValueError:
-                raise BadRequest("bad chunk size") from None
+            if not re.fullmatch(rb"[0-9a-fA-F]{1,8}", size_line):
+                raise BadRequest("bad chunk size")
+            size = int(size_line, 16)
             if size < 0 or total + size > limit:
                 raise BadRequest("body too large")
             if size == 0:
@@ -132,7 +132,7 @@ async def read_body(reader: asyncio.StreamReader, headers: Headers, limit: int) 
             if await reader.readexactly(2) != b"\r\n":
                 raise BadRequest("bad chunk terminator")
     if cl:
-        if len(set(cl)) != 1 or not cl[0].isdigit():
+        if len(set(cl)) != 1 or not (cl[0].isascii() and cl[0].isdigit()):
             raise BadRequest("bad Content-Length")
         n = int(cl[0])
         if n > limit:

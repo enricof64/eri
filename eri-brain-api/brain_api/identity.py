@@ -359,10 +359,6 @@ def require_owner():
     raise HTTPException(403, "this integration belongs to the deployment owner",
                         headers={"X-Error-Code": "auth.owner_only"})
 
-def _owns_integrations(user: str) -> bool:
-    """Is `user` the owner of the single-account integrations?"""
-    return _lc(user) == default_user()
-
 # The service tokens allowed on /v1/internal/*: by name (mcp_tokens.name),
 # plus the value of this process's BRAIN_REST_TOKEN. Any token with
 # scope 'all' is NOT enough: those routes return credentials in clear.

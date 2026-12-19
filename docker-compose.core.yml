@@ -78,6 +78,8 @@ services:
       RERANK_URL: ${RERANK_URL-http://reranker:7997}
       BRAIN_ADMIN_TOKEN: ${BRAIN_ADMIN_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
+      BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
       REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
       BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}

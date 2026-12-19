@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from .. import drive_api, google_mcp, mailboxes
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import files as ftools
 
 log = logging.getLogger("brain-assist.drive")

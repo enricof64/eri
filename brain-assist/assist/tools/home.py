@@ -74,7 +74,7 @@ import os
 
 from .. import brain, caller, dates, http, mail_rules
 from ..config import settings
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 
 log = logging.getLogger("brain-assist.home")
 

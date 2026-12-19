@@ -13,7 +13,7 @@ from .. import here as here_mod
 from .. import http, osm
 from ..lang import default_lang
 from ..config import settings
-from . import HERE_HINT, ServerTool, ToolContext, register, report
+from ..tool_core import HERE_HINT, ServerTool, ToolContext, register, report
 from .. import instance as _inst
 
 WMO = {0: "sereno", 1: "quasi sereno", 2: "parzialmente nuvoloso", 3: "coperto",

@@ -217,3 +217,22 @@ def test_upstream_down_is_502(tmp_path, cfg):
         finally:
             srv.close()
     assert _status(asyncio.run(go())) == 502
+
+
+def test_chunk_size_and_length_parsers_are_strict():
+    import asyncio
+    import pytest
+    from docker_proxy import server
+    from docker_proxy.server import BadRequest
+
+    async def run(raw, headers):
+        r = asyncio.StreamReader()
+        r.feed_data(raw)
+        r.feed_eof()
+        return await server.read_body(r, headers, 1024)
+
+    for size in (b"0x5", b"+5", b"5_0", b"-1"):
+        with pytest.raises(BadRequest):
+            asyncio.run(run(size + b"\r\nhello\r\n0\r\n\r\n", [("transfer-encoding", "chunked")]))
+    with pytest.raises(BadRequest):
+        asyncio.run(run(b"", [("content-length", "٥")]))

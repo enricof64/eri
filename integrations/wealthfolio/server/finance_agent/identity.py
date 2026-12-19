@@ -90,6 +90,8 @@ class Caller:
 def check_key(request: Request) -> None:
     key = _secret("FINANCE_API_KEY")
     if not key:
+        if os.environ.get("FINANCE_API_KEY_FILE", "").strip():      # a key file is configured but unreadable/empty: fail closed
+            raise HTTPException(503, "chiave di servizio non leggibile")
         return
     got = request.headers.get("authorization", "")
     if not hmac.compare_digest(got.encode(), f"Bearer {key}".encode()):

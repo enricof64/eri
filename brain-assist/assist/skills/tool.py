@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from ..auth import Principal
-from ..tools import ServerTool, ToolContext, register
+from ..tool_core import ServerTool, ToolContext, register
 from . import EXACT, TOOL_NAME, entries_for, limits, load_file_text, load_text, note_used, search
 
 NAME = TOOL_NAME

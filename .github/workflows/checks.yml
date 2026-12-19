@@ -83,8 +83,10 @@ jobs:
       # Git pathspec (see the script). Exclusion, not inclusion: ruff looks at
       # every .py in the repo, i18n-lint/ui-lint at the dashboard and scripts/,
       # the tests at six different folders: listing them all would be a list
-      # that goes stale. No test reads a .md, a Dockerfile or a compose file
-      # (verified on 2026-10-06 with grep).
+      # that goes stale. No test reads a Dockerfile or a compose file. Some
+      # tests DO read runtime .md (prompt blocks, builtin skills, ERI Code
+      # prompts, agent manuals), so only documentation .md is excluded; keep
+      # in step with images.yml (tests/test_ci_runtime_md.py).
       - name: Lint and tests - changed? already green on the PR?
         id: codice
         uses: ./.github/actions/build-una-volta
@@ -96,7 +98,14 @@ jobs:
             :(exclude)apps/brain-android
             :(exclude)apps/brain-ios
             :(exclude)apps/eri-desktop
-            :(exclude,glob)**/*.md
+            :(exclude,glob)*.md
+            :(exclude,glob)**/README*.md
+            :(exclude,glob)**/CHANGELOG*.md
+            :(exclude,glob)**/docs/**
+            :(exclude,glob)**/eval/results/**
+            :(exclude,glob).github/**/*.md
+            :(exclude,glob)weblate/*.md
+            :(exclude,glob)**/VENDORED.md
             :(exclude,glob)**/Dockerfile
             :(exclude)LICENSE
             :(exclude).env.example
@@ -182,7 +191,13 @@ jobs:
             revs="${base:+$base..}$AFTER"
           fi
           echo "Scanning: \`$revs\`" >> "$GITHUB_STEP_SUMMARY"
-          "$RUNNER_TEMP/gitleaks" git . --redact -v --exit-code 2 --no-banner --log-opts="--no-merges $revs"
+          # On a PR the allowlist is the one of the BASE branch (as in privacy.yml): a PR must not be able to allowlist its own secret.
+          cfg=()
+          if [ "$EVENT" = pull_request ] && git cat-file -e "$PR_BASE:.gitleaks.toml" 2>/dev/null; then
+            git show "$PR_BASE:.gitleaks.toml" > "$RUNNER_TEMP/gitleaks-base.toml"
+            cfg=(--config "$RUNNER_TEMP/gitleaks-base.toml")
+          fi
+          "$RUNNER_TEMP/gitleaks" git . "${cfg[@]}" --redact -v --exit-code 2 --no-banner --log-opts="--no-merges $revs"
 
       - name: Explain the failure
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'failure' }}

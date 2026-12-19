@@ -30,7 +30,7 @@ import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import datadir
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import client
 from .client import TicketError
 

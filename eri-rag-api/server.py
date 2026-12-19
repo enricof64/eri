@@ -1001,6 +1001,9 @@ def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
             conn.commit(); cur.close()
             return {"job_id": None, "status": "already_indexed", "attempts": 0, "job_key": key,
                     "meta_updated": touched}
+        # Reaching here means no RAG row exists for this exact version. A same-key job that already
+        # `succeeded`/was `superseded` is therefore stale (A -> B -> A revert, or a delete + restore): the ON
+        # CONFLICT below re-queues it, otherwise RAG would keep the old version forever.
         # A newer content version supersedes queued older versions of this document.
         cur.execute("""UPDATE ingest_jobs SET status='superseded', updated_at=now()
             WHERE logical_key=%s AND job_key<>%s AND status='queued'""", (logical_key, key))
@@ -1008,9 +1011,9 @@ def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
             VALUES (%s, %s, 'rag_ingest', %s::jsonb, %s)
             ON CONFLICT (job_key) DO UPDATE SET
               payload=EXCLUDED.payload,
-              status=CASE WHEN ingest_jobs.status='failed' THEN 'queued' ELSE ingest_jobs.status END,
-              attempts=CASE WHEN ingest_jobs.status='failed' THEN 0 ELSE ingest_jobs.attempts END,
-              run_after=CASE WHEN ingest_jobs.status='failed' THEN now() ELSE ingest_jobs.run_after END,
+              status=CASE WHEN ingest_jobs.status IN ('failed','succeeded','superseded') THEN 'queued' ELSE ingest_jobs.status END,
+              attempts=CASE WHEN ingest_jobs.status IN ('failed','succeeded','superseded') THEN 0 ELSE ingest_jobs.attempts END,
+              run_after=CASE WHEN ingest_jobs.status IN ('failed','succeeded','superseded') THEN now() ELSE ingest_jobs.run_after END,
               updated_at=now()
             RETURNING id, status, attempts""", (key, logical_key, json.dumps(req.model_dump()), req.priority))
         row = cur.fetchone(); conn.commit(); cur.close()

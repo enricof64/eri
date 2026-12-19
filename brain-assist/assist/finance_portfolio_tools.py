@@ -20,7 +20,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from . import approvals, finance_view, finance_writes
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.finance-portfolio-tools")
 KIND = finance_writes.KIND

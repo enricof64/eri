@@ -10,7 +10,9 @@ import time
 import uuid
 from typing import Any, Dict, Optional, Tuple
 
-from .. import approvals as _ap  # facade: tests patch seams there
+from ..lazy_facade import lazy_module
+
+_ap = lazy_module("assist.approvals")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from ..auth import Principal
 from .rules import log
 

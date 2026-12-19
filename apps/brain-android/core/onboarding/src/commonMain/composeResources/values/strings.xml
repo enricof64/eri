@@ -125,6 +125,10 @@
     <string name="pp_linked_web">Link a phone on the web</string>
     <!-- Onboarding screen and its messages -->
     <string name="onboarding_back">Back</string>
+    <string name="onboarding_confirm_title">Add this profile?</string>
+    <string name="onboarding_confirm_body">A link asks to sign this app in to the server %1$s (name: %2$s). Your messages, voice and data will be sent to it. Continue only if you trust it.</string>
+    <string name="onboarding_confirm_yes">Add profile</string>
+    <string name="onboarding_confirm_no">Cancel</string>
     <string name="onboarding_new_profile">New profile</string>
     <string name="onboarding_new_profile_hint">A profile is an ERI Brain token with its scope.</string>
     <string name="onboarding_profile_name">Profile name</string>

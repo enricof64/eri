@@ -194,7 +194,7 @@ def _executed(p: Any, payload: Dict[str, Any]) -> bool:
 def tool_ok(p: Any, tool: str) -> bool:
     """The caller could have this tool called for them (same filters as a turn)."""
     from . import spaces
-    from .tools import REGISTRY, visible
+    from .tool_core import REGISTRY, visible
     return tool in CARD_TOOLS and tool in REGISTRY and bool(visible([tool], p)) \
         and spaces.tool_allowed(p, tool)
 
@@ -305,7 +305,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     from . import spaces
     from .auth import Principal
     from .errors import ApiError
-    from .tools import ToolContext
+    from .tool_core import ToolContext
     pl = json.loads(row.get("payload") or "{}")
     label = row.get("label") or "azione"
     tool, args = str(pl.get("tool") or ""), pl.get("args") or {}

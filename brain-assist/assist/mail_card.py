@@ -31,6 +31,7 @@ import secrets
 import sqlite3
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from . import himalaya, idempotency, llm, mail_attachments, mailboxes, spaces, undo_log
 from .config import settings
@@ -104,7 +105,7 @@ def policy_note(person: str, account: str) -> str:
 # ── store ───────────────────────────────────────────────────────────────────
 
 MIGRATIONS = [
-    (1, """
+    _sqlite_migrate.Migration(1, "base", sql="""
 CREATE TABLE mail_cards (
   id TEXT PRIMARY KEY,
   person TEXT NOT NULL,
@@ -140,11 +141,14 @@ CREATE TABLE mail_card_events (
 CREATE INDEX ix_mail_card_events ON mail_card_events(person, kind, ts)
 """),
     # SPEC §865: the files attached to the card (references and metadata, never bytes) and the chat they came from
-    (2, """
+    _sqlite_migrate.Migration(2, "attachments", sql="""
 ALTER TABLE mail_cards ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE mail_cards ADD COLUMN session_id TEXT NOT NULL DEFAULT ''
 """),
 ]
+EXPECT = {"mail_cards": ("id", "person", "state", "attach_json", "session_id"),
+          "mail_send_policy": ("person", "account", "policy"),
+          "mail_card_events": ("person", "kind", "ts")}
 
 
 def _store() -> str:
@@ -157,19 +161,7 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(path, timeout=5, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
-    ver = c.execute("PRAGMA user_version").fetchone()[0]
-    for v, sql in MIGRATIONS:
-        if v > ver:
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                if v > c.execute("PRAGMA user_version").fetchone()[0]:
-                    for stmt in [s for s in sql.split(";") if s.strip()]:
-                        c.execute(stmt)
-                    c.execute(f"PRAGMA user_version = {int(v)}")
-                c.execute("COMMIT")
-            except sqlite3.Error:
-                c.execute("ROLLBACK")
-                raise
+    _sqlite_migrate.migrate(c, MIGRATIONS, expect=EXPECT)
     return c
 
 

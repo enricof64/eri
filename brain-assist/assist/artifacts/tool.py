@@ -21,7 +21,7 @@ import re
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..tools import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import guard, spec
 from .store import store
 from .. import quality

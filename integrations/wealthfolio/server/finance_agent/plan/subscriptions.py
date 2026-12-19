@@ -74,10 +74,6 @@ def _add_months(d: date, n: int, anchor_day: int) -> date:
     return date(y, m, min(anchor_day, calendar.monthrange(y, m)[1]))
 
 
-def _clamped_gap(a: date, b: date) -> int:
-    return abs((b - a).days)
-
-
 def cluster_amounts(rows: Sequence[Tuple[date, int, str]]) -> List[List[Tuple[date, int, str]]]:
     """1-D clusters: a payment joins the cluster when it lies within 8% of the cluster median. Clusters whose date ranges do NOT overlap
     (a price step: all of B after all of A) are merged into one stream; interleaved clusters stay separate (one processor, two services)."""

@@ -84,11 +84,17 @@ abstract class SyncLoop<R : SyncOutcome>(
         val report = try {
             runSync()
         } catch (e: CancellationException) {
-            _status.update { it.copy(running = false) }
             throw e
+        } catch (e: Exception) {
+            // The engine blew up (disk full, locked database, a bug): the indicator must stop and the
+            // app must not crash from the launch in requestSoon; the next sync starts clean.
+            _status.update { it.copy(error = e::class.simpleName ?: "sync.failed") }
+            return null
+        } finally {
+            _status.update { it.copy(running = false) }
         }
         if (report.offline) reachability?.markServerFailure() else reachability?.markServerOk()
-        _status.update { it.copy(running = false, offline = report.offline) }
+        _status.update { it.copy(offline = report.offline) }
         refresh()
         onReport(report)
         return report

@@ -77,7 +77,7 @@ def fmt_phone_event(ev: Dict[str, Any], tz: Any) -> str:
 async def _chef_tool(p: Any, op: str, args: Dict[str, Any]) -> Optional[str]:
     """Text of a read-only ERI Chef operation for this user, None without it."""
     from ..mcp_client import tools_for
-    from ..tools import ToolContext
+    from ..tool_core import ToolContext
     name = f"oapi__{chef_slug()}__{op}"
     tool = next((t for t in tools_for(p, [name]) if t.name == name), None)
     if tool is None:
@@ -122,7 +122,7 @@ async def _shopping(p: Any) -> Optional[int]:
 
 async def _mail(p: Any, day: date) -> Optional[Dict[str, Any]]:
     """Important mail since yesterday: count and the first subjects."""
-    from ..tools import REGISTRY, ToolContext, visible
+    from ..tool_core import REGISTRY, ToolContext, visible
     if "mail_triage" not in REGISTRY or not visible(["mail_triage"], p):
         return None
     from ..tools import mail as m

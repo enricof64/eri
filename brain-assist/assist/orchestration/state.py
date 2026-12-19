@@ -16,7 +16,7 @@ from ..auth import Principal
 from ..config import settings
 from ..errors import ApiError
 from ..router import Route
-from ..tools import REGISTRY, ToolContext
+from ..tool_core import REGISTRY, ToolContext
 from .. import owner as _owner
 
 
