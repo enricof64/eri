@@ -83,3 +83,28 @@ def test_pg_connection_has_connect_and_statement_timeouts(monkeypatch):
     seen.clear()
     store.get_pg_conn(long_running=True)
     assert seen["connect_timeout"] == 5 and "options" not in seen
+
+
+def test_startup_applies_pending_only_when_opted_in(client, monkeypatch):
+    from brain_core.db import migrate
+    calls = []
+    monkeypatch.setattr(migrate, "upgrade", lambda conn, migs, **k: calls.append(len(migs)) or 2)
+    ms, applied = _all_applied()
+    _applied(applied[:-2])
+    monkeypatch.delenv("ERI_AUTO_MIGRATE", raising=False)
+    assert ops.check_migrations_at_startup()["pending"] == 2 and calls == []     # default: only warns
+    ops._PENDING_CACHE.update(at=0.0, out=None)
+    monkeypatch.setenv("ERI_AUTO_MIGRATE", "1")
+    ops.check_migrations_at_startup()
+    assert calls == [len(ms)]
+
+
+def test_startup_auto_migrate_failure_never_blocks_start(client, monkeypatch):
+    from brain_core.db import migrate
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(migrate, "upgrade", boom)
+    ms, applied = _all_applied()
+    _applied(applied[:-2])
+    monkeypatch.setenv("ERI_AUTO_MIGRATE", "1")
+    assert ops.check_migrations_at_startup()["pending"] == 2
