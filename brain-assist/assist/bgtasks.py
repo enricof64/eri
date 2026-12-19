@@ -30,6 +30,7 @@ import sqlite3
 import time
 import uuid
 from typing import Any, Awaitable, Callable, Dict, List, Optional
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from fastapi import APIRouter, Depends, Query
 
@@ -100,11 +101,30 @@ def _cfg() -> Dict[str, Any]:
 
 # ── archivio ────────────────────────────────────────────────────────────────
 
-_SCHEMA = """CREATE TABLE IF NOT EXISTS bg_tasks (
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql="""CREATE TABLE IF NOT EXISTS bg_tasks (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_name TEXT, principal TEXT NOT NULL,
   goal TEXT NOT NULL, origin TEXT, status TEXT NOT NULL, created REAL NOT NULL,
   started REAL, finished REAL, result TEXT, error TEXT, attempts INTEGER DEFAULT 0,
-  steps INTEGER DEFAULT 0, delivery TEXT)"""
+  steps INTEGER DEFAULT 0, delivery TEXT)"""),
+    # Conversation history (SPEC §16): the conversation the task came from.
+    # SPEC §54.5: `space_id` (NULL = personal) and `requested_by`, the person
+    # who asked in a work space (its `user_id` is the work scope).
+    # SPEC §76: `meta` (JSON) — a research's subjects ({"entities": [...]}).
+    # SPEC §144: `ref` — what a row follows outside the worker (a code task's session).
+    # SPEC §151: `followup` — the follow-through of a finished job in its chat
+    # (NULL, `pending`, `seen` = a turn already read the result, `resumed`, `skipped`).
+    _sqlite_migrate.Migration(2, "context_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "bg_tasks", col, "TEXT")
+        for col in ("conversation_id", "space_id", "requested_by", "meta", "ref", "followup")]),
+    # SPEC §843.6: `heartbeat` (epoch seconds, a REAL column so it compares as a number) and `steps_done`
+    # (JSON: the tool results a read-only job already got, so an interrupted run does not start from zero)
+    _sqlite_migrate.Migration(3, "heartbeat", fn=lambda c: (
+        _sqlite_migrate.add_column(c, "bg_tasks", "heartbeat", "REAL"),
+        _sqlite_migrate.add_column(c, "bg_tasks", "steps_done", "TEXT"))),
+]
+_EXPECT = {"bg_tasks": ("id", "user_id", "status", "conversation_id", "space_id", "requested_by", "meta", "ref",
+                        "followup", "heartbeat", "steps_done")}
 
 
 def _db() -> sqlite3.Connection:
@@ -112,24 +132,7 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
-    c.execute(_SCHEMA)
-    # Conversation history (SPEC §16): the conversation the task came from.
-    # SPEC §54.5: `space_id` (NULL = personal) and `requested_by`, the person
-    # who asked in a work space (its `user_id` is the work scope).
-    cols = {r[1] for r in c.execute("PRAGMA table_info(bg_tasks)")}
-    # SPEC §76: `meta` (JSON) — a research's subjects ({"entities": [...]}).
-    # SPEC §144: `ref` — what a row follows outside the worker (a code task's session).
-    # SPEC §151: `followup` — the follow-through of a finished job in its chat
-    # (NULL, `pending`, `seen` = a turn already read the result, `resumed`, `skipped`).
-    for col in ("conversation_id", "space_id", "requested_by", "meta", "ref", "followup"):
-        if col not in cols:
-            c.execute(f"ALTER TABLE bg_tasks ADD COLUMN {col} TEXT")
-    # SPEC §843.6: `heartbeat` (epoch seconds, a REAL column so it compares as a number) and `steps_done`
-    # (JSON: the tool results a read-only job already got, so an interrupted run does not start from zero)
-    if "heartbeat" not in cols:
-        c.execute("ALTER TABLE bg_tasks ADD COLUMN heartbeat REAL")
-    if "steps_done" not in cols:
-        c.execute("ALTER TABLE bg_tasks ADD COLUMN steps_done TEXT")
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 
