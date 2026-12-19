@@ -6,5 +6,5 @@ storage, scope = the project. ``policy`` decides, from who speaks and through wh
 channel, which tools are declared and which memory scopes may be resolved
 (structurally, never by the prompt); ``virtual`` holds the identity, the prompt and the
 authorisation check; ``mail`` is only the interface for per-project addresses until the
-mail profiles (#1105) land.
+mail profiles (683415252) land.
 """

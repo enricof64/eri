@@ -32,7 +32,7 @@ a movement, and dropping the overlay (the rollback file of each slice) restores 
    spending nor income in the cash flow, categories, Sankey, budget, recurring and the charts (one filter, `plan.filters.exclude_transfers`). A deferred-debit
    card lump with no card account connected is **not** hidden: it stays spending and is listed as an unallocated settlement.
 4. **Keep it current.** Run the matcher after every bank sync, from the same host cron:
-   `docker exec finance-agent /usr/local/bin/python3 -m finance_agent.plan.run match` (`--dry-run` writes nothing). It makes no bank and no model call.
+   `docker compose exec -T finance-agent /usr/local/bin/python3 -m finance_agent.plan.run match` (`--dry-run` writes nothing). It makes no bank and no model call.
 5. **Before turning anything on: score your own history.** `python -m finance_agent.plan.run report` prints counts and score bands only (no merchant,
    descriptor, account or amount). Read it, adjust the thresholds if needed, then turn the flag on.
 6. **Writes.** The agent never writes directly: `finance_transfer_write`, `finance_plan_write` and `finance_rule_write` each ask the finance service to validate

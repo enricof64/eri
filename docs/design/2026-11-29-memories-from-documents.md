@@ -34,7 +34,7 @@ does not exist); contact sheets of OTHER people stored as facts about the owner;
 CV-writing guide's sample address stored as the owner's; secrets in clear (recovery codes, product keys, a PIN); the same person's
 relative with three different names. About 2,100 distilled memories are live, **0 are confirmed**. The weekly summaries (L2/L3)
 re-copied the false preferences into 11 summaries and exist in ~11 copies per category (the existing-summary lookup reads 3,000
-rows of ~6,800). Two independent reviewers added: provenance did not mark documents as unconfirmed (fixed in #823), and
+rows of ~6,800). Two independent reviewers added: provenance did not mark documents as unconfirmed (fixed in `fd443e94b`), and
 confidence (0.9 or 0.95 self-declared on 95% of rows) and `evidence` (never checked against the text) are decorative.
 
 ## 2. Principles

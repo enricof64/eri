@@ -30,19 +30,19 @@
 - **Modular install** (December 2026): the `memory`, `essential` and `full` profiles, memory alone in two containers, the core image with roles ([Modular install](operate/modular-core.md)). **Admin settings in the dashboard**: module toggles, modes, mailboxes and retention, with the environment winning and locking a field (SPEC 837.8). **Agents' mailboxes**: a read-only view of what each agent did with each mail (SPEC 941.5F).
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
 - Licence moved to MPL-2.0 with no DCO and no CLA (ADR 0011, supersedes ADR 0010).
-- English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341, since replaced by MPL-2.0).
+- English by default for the server, the web catalog and the prompts (`5f37d9c87`); AGPL-3.0-only with DCO (#341, since replaced by MPL-2.0).
 - A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is public (MPL-2.0).
 
 ## In flight (open pull requests on 2026-11-30)
 
-- **QuERI remote, the last clients**: drive a session from the web (#890) and from ERI Chat (#896), SPEC 771 phases 1c and 1d.
+- **QuERI remote, the last clients**: drive a session from the web (`6a689dec4`) and from ERI Chat (`c9a084df4`), SPEC 771 phases 1c and 1d.
 - **Session board**, the agent's own Kanban, off by default (#910, SPEC 779).
 - **Standard providers, ERI without Nextcloud**: CardDAV and DAV discovery, per-person contact sync (#911, SPEC 784).
 - **Secure defaults when the install is exposed** (#912, SPEC 788).
-- **ERI Writing Tools**, block 1: a text-transform endpoint and Mac Quick Actions (#913).
+- **ERI Writing Tools**, block 1: a text-transform endpoint and Mac Quick Actions (`24c91e8b5`).
 - **Desktop apps with a model of this computer and own API keys** (SPEC 789): implemented in the desktop app (`apps/eri-desktop/README.md`, `local_model/`); remaining work is tracked in the spec.
 - **Offline docs search for the local coding model** (#900, SPEC 781); **hands-free voice in the temporary chat** (#901, SPEC 713.17).
-- **English docs**: English twins of the Italian docs and a language ratchet (#906).
+- **English docs**: English twins of the Italian docs and a language ratchet (`331f63c78`).
 - **Model-level A/B eval**: a fixed synthetic set to compare two models or two prompts (#915, SPEC 790).
 
 ## Parked (decided, not started)
@@ -67,7 +67,7 @@
 The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each id is below.
 
 **Release and CI**
-- `go-public-release-env`: `android-release.yml` now uses the `release` environment (secrets moved); still open: the required reviewer (after the switch to public) and `desktop-release.yml` (move the `APPLE_*`/`TAURI_SIGNING_*` secrets, then add `environment: release`) (`.github/workflows/android-release.yml`, `.github/workflows/desktop-release.yml`, `docs/dev/go-public-checklist.md`).
+- `go-public-release-env`: `android-release.yml` and `desktop-release.yml` use the `release` environment; still open: delete the repository-level `APPLE_*`/`TAURI_SIGNING_*` copies after merge (`docs/dev/go-public-checklist.md`).
 - `smoke-spazi`: the settings smoke test skips the `spazi` section behind its flag; add a fixture for `/v1/spaces` and turn the flag on (`eri-brain-dashboard/tests/smoke/settings_smoke.py`, `docs/dev/good-first-issues.md`).
 
 **Apps**
