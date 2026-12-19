@@ -131,3 +131,15 @@ def test_rag_api_holds_the_stack_service_token():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
     env = compose["services"]["eri-rag-api"]["environment"]
     assert "BRAIN_REST_TOKEN" in env
+
+
+def test_smoke_job_that_execs_split_services_pins_the_split_topology():
+    """A new essential install is core (one `eri-core`, no `eri-mcp`): the from-scratch smoke job runs
+    `docker compose exec eri-mcp` / eri-brain-api, so its first install must ask for the split topology
+    (the core topology is covered by the `memory` job)."""
+    wf = yaml.safe_load((ROOT / ".github/workflows/install-smoke.yml").read_text())
+    steps = wf["jobs"]["install"]["steps"]
+    first = next(s for s in steps if "install.sh -y --build" in s.get("run", ""))
+    uses_split_services = "exec -T eri-mcp" in first["run"]
+    assert uses_split_services  # guard: if the step stops exec-ing split services this test needs revisiting
+    assert "--topology split" in first["run"]
