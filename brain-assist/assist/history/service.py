@@ -34,6 +34,7 @@ prompt (prefix cache, SPEC 1.4).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import html
 import json
 import logging
@@ -111,6 +112,13 @@ def store() -> HistoryStore:
     return open_store(cfg()["store"])
 
 
+def deferred(st: Any, what: str):
+    """The store's no-wait block for writes (`SqliteStore.deferred`), or a
+    plain block for a store without one (a test double)."""
+    cm = getattr(st, "deferred", None)
+    return cm(what) if callable(cm) else contextlib.nullcontext()
+
+
 def deep_link(cid: str) -> str:
     return f"brain://chat/{cid}"
 
@@ -119,7 +127,9 @@ def set_turn_status(cid: str, user_id: str, turn_id: str, status: str,
                     error: Optional[str] = None) -> None:
     """Status of the last turn of a conversation (SPEC §16.8). Never raises."""
     try:
-        store().set_turn_status(cid, user_id, turn_id, status, error)
+        st = store()
+        with deferred(st, "turn status"):   # queued, not waited for: an error was only ever logged
+            st.set_turn_status(cid, user_id, turn_id, status, error)
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: turn status not stored (conversation %s)", cid)
 
@@ -1251,8 +1261,10 @@ def save_usage(cid: Optional[str], usage: Dict[str, Any]) -> None:
     if not cid:
         return
     try:
-        if store().get_conversation(cid) is not None:
-            store().set_context_usage(cid, usage)
+        st = store()
+        if st.get_conversation(cid) is not None:
+            with deferred(st, "context usage"):   # queued, not waited for: an error was only ever logged
+                st.set_context_usage(cid, usage)
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: context usage not stored (%s)", cid)
 

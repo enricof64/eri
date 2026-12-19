@@ -2,6 +2,7 @@
 """App FastAPI di brain-assist: /health, /v1/me, /v1/assist*, /v1/app/*, WS."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
@@ -287,6 +288,10 @@ async def _lifespan(_app):
             await work_folders.stop()
             await code_mod.service.stop_watchers()
             await lifecycle.stop_lag_monitor()
+            # the history store's queued writes, after every worker that could still write one
+            from .history import store as history_store
+            summary["history_unwritten"] = (await asyncio.to_thread(
+                history_store.close_all, lifecycle.remaining()))["unwritten"]
             await http.aclose()
         finally:
             lifecycle.mark_clean(summary)   # a raising stop_* must not look like a SIGKILL

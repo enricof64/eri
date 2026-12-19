@@ -269,17 +269,19 @@ def note_turn(p, sess, rec: Optional["history.Recorded"],
             STATS["skipped_shared"] += 1
             return
         now = time.time()
-        rows = _exec("SELECT id FROM memory_episodes WHERE conversation_id=? AND status='open' "
-                     "ORDER BY created DESC LIMIT 1", (rec.conversation_id,))
-        if rows:
-            _exec("UPDATE memory_episodes SET last=?, session_id=? WHERE id=?",
-                  (now, sess.id, rows[0]["id"]))
-        else:
+        # the newest open episode is extended, or one is opened: two statements queued in order on the
+        # history store's thread, not waited for (an error was only ever logged, see below)
+        with history.deferred(history.store(), "memoria di fine conversazione: turno non registrato"):
+            _exec("UPDATE memory_episodes SET last=?, session_id=? WHERE id=(SELECT id FROM memory_episodes "
+                  "WHERE conversation_id=? AND status='open' ORDER BY created DESC LIMIT 1)",
+                  (now, sess.id, rec.conversation_id))
             _exec("INSERT INTO memory_episodes (id, conversation_id, session_id, user_id, token_name, "
-                  "role, channel, from_seq, created, last, status) VALUES (?,?,?,?,?,?,?,?,?,?,'open')",
+                  "role, channel, from_seq, created, last, status) SELECT ?,?,?,?,?,?,?,?,?,?,'open' "
+                  "WHERE NOT EXISTS (SELECT 1 FROM memory_episodes WHERE conversation_id=? AND status='open')",
                   (uuid.uuid4().hex, rec.conversation_id, sess.id, rec.owner or p.user_id,
                    p.token_name,
-                   role or None, channel_of(sess.id, channel), rec.user_seq, now, now))
+                   role or None, channel_of(sess.id, channel), rec.user_seq, now, now,
+                   rec.conversation_id))
         STATS["recorded_turns"] += 1
     except Exception:  # noqa: BLE001
         log.exception("memoria di fine conversazione: turno non registrato")
