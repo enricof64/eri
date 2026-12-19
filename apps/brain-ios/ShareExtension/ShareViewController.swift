@@ -49,6 +49,7 @@ final class ShareViewController: SLComposeServiceViewController {
         var files: [ManifestFile] = []
         var tooLarge = 0
         var tooMany = 0
+        var unsupported = 0
         var subject: String?
         let lock = NSLock()
         let group = DispatchGroup()
@@ -67,6 +68,7 @@ final class ShareViewController: SLComposeServiceViewController {
                         if files.count < Self.maxFiles { files.append(f) }
                         else { tooMany += 1; try? FileManager.default.removeItem(at: folder.appendingPathComponent(f.file)) }
                     case .tooLarge: tooLarge += 1
+                    case .unsupported: unsupported += 1
                     case .none: break
                     }
                     lock.unlock()
@@ -80,6 +82,12 @@ final class ShareViewController: SLComposeServiceViewController {
             if tooLarge > 0 || tooMany > 0 {
                 try? FileManager.default.removeItem(at: folder)
                 self.fail(NSLocalizedString(tooLarge > 0 ? "share.toolarge" : "share.toomany", comment: ""))
+                return
+            }
+            // Note and Task take no files: say so rather than save the typed text and lose the attachment without a word
+            if unsupported > 0 {
+                try? FileManager.default.removeItem(at: folder)
+                self.fail(NSLocalizedString("share.nofiles", comment: ""))
                 return
             }
             // a link that the text already contains is not repeated
@@ -118,14 +126,14 @@ final class ShareViewController: SLComposeServiceViewController {
         let text: String?; let subject: String?; let note: String?; let files: [ManifestFile]
     }
 
-    private enum Loaded { case text(String), url(String), file(ManifestFile), tooLarge, none }
+    private enum Loaded { case text(String), url(String), file(ManifestFile), tooLarge, unsupported, none }
 
     // MARK: reading one shared item
 
     private func load(_ p: NSItemProvider, into folder: URL, wantsFiles: Bool, done: @escaping (Loaded) -> Void) {
         let has = { (t: UTType) in p.hasItemConformingToTypeIdentifier(t.identifier) }
         if has(.fileURL) || (wantsFiles && (has(.image) || has(.pdf))) {
-            if wantsFiles { loadFile(p, into: folder, done: done) } else { done(.none) }
+            if wantsFiles { loadFile(p, into: folder, done: done) } else { done(.unsupported) }
         } else if has(.url) {
             p.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { v, _ in
                 if let u = v as? URL { done(u.isFileURL ? .none : .url(u.absoluteString)) } else { done(.none) }

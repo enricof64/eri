@@ -14,6 +14,7 @@
  * `ERI_NO_LOOPGUARD=1` turns the guard off.
  */
 import { registerModule } from "./registry.ts";
+import { safeEnv } from "./checkpoints.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -67,20 +68,16 @@ export class LoopGuard {
   }
 }
 
-const GIT_ENV = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
-  ...env,
-  GIT_OPTIONAL_LOCKS: "0",
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: "core.fsmonitor",
-  GIT_CONFIG_VALUE_0: "false",
-});
+/** The same command-scope hardening the checkpoints use: a repository's own config must not run programs here. */
+const GIT_ENV = (cwd: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => safeEnv(cwd, env);
 
 /** Hash of the git state of `cwd` (status + diff vs HEAD), or "" when there is none. */
 export function gitFingerprint(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   const h = createHash("sha1");
   let any = false;
+  const genv = GIT_ENV(cwd, env);
   for (const args of [["status", "--porcelain=v1", "-uall"], ["diff", "--no-ext-diff", "--no-textconv", "HEAD"]]) {
-    const r = spawnSync("git", args, { cwd, env: GIT_ENV(env), encoding: "buffer", timeout: 3000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    const r = spawnSync("git", args, { cwd, env: genv, encoding: "buffer", timeout: 3000, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
     if (r.error || r.status === null) return "";
     if (r.status === 0) any = true;
     h.update(r.stdout);
