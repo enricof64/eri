@@ -55,3 +55,21 @@ demo_run status
     assert "exec -T eri-core true" in calls, calls + r.stderr
     assert "exec -T eri-core python" in calls
     assert "eri-brain-api" not in calls
+
+
+def test_install_step_counter_is_consistent():
+    """Steps were announced 1/6..6/6 and then 7/7."""
+    text = (ROOT / "install.sh").read_text()
+    assert not re.search(r'step "\d[b]?/6 ', text)
+    assert 'step "7/7 ' in text
+
+
+def test_help_documents_shell_only_variables():
+    text = (ROOT / "install.sh").read_text()
+    for name in ("ERI_HARDEN_WAIT", "ERI_SMOKE_DASHBOARD", "ERI_ALLOW_WEAK_SECRETS"):
+        assert name in text.split("usage() {", 1)[1].split("\n}\n", 1)[0], name
+
+
+def test_stale_header_comments_removed():
+    assert "is today NOT in that table" not in (ROOT / "install/harden.sh").read_text()
+    assert "everything: .env.full (generated" in (ROOT / ".env.essential").read_text()
