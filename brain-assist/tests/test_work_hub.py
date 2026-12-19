@@ -411,12 +411,36 @@ def test_note_folder_check(client, fake, world, folders):
     assert users == {"work"}
 
 
+def _internal_notes(fake, rows):
+    """eri-brain-api's `/v1/internal/notes/categories`: what ERI's own store answers for a space's scope."""
+    seen = []
+
+    def cats(req):
+        seen.append(req.url.params.get("user_id"))
+        return httpx.Response(200, json={"categories": rows})
+    fake.routes["GET mem0/v1/internal/notes/categories"] = cats
+    return seen
+
+
 def test_folder_check_never_uses_the_persons_nextcloud(client, fake, world, folders):
     del folders["linked"][SC]                                     # the space has no account of its own
-    for kind in ("nextcloud_folder", "note_folder"):
-        d = _check(client, kind, "Lavoro/Acme Care").json()
-        assert d["ok"] is False and d["reason"] == "not_configured", kind
+    d = _check(client, "nextcloud_folder", "Lavoro/Acme Care").json()
+    assert d["ok"] is False and d["reason"] == "not_configured"
     assert folders["stat_users"] == [] and folders["notes_users"] == []
+
+
+def test_note_folder_check_without_a_nextcloud_uses_the_space_s_own_store(client, fake, world, folders):
+    """SPEC §988: the note folders of a project work with ERI's own store too; never the person's Nextcloud."""
+    del folders["linked"][SC]
+    seen = _internal_notes(fake, [{"name": "Lavoro/Acme Care", "count": 2}, {"name": "Lavoro/Acme Care/Riunioni", "count": 1}])
+    d = _check(client, "note_folder", "Lavoro/Acme Care").json()
+    assert d == {"kind": "note_folder", "ref": "Lavoro/Acme Care", "ok": True, "exists": True, "notes": 3}
+    assert _check(client, "note_folder", "Nuovo").json()["exists"] is False
+    assert set(seen) == {SC}                                      # the SPACE's scope, nobody else
+    assert folders["notes_users"] == []                           # Nextcloud Notes was never asked
+    seen.clear()
+    fake.routes["GET mem0/v1/internal/notes/categories"] = lambda r: httpx.Response(500, json={"detail": "x"})
+    assert _check(client, "note_folder", "Lavoro").json()["reason"] == "provider_error"
 
 
 def test_folder_check_refusals(client, fake, world, folders):
@@ -492,11 +516,15 @@ def test_notes_browse_empty_folder(client, fake, world, folders):
 
 def test_folder_browse_without_space_nextcloud(client, fake, world, folders):
     del folders["linked"][SC]
-    for kind in ("nextcloud_folder", "note_folder"):
-        r = _browse(client, kind, "Lavoro").json()
-        assert r["ok"] is False and r["reason"] == "not_configured"
-        assert r["folders"] == []
+    r = _browse(client, "nextcloud_folder", "Lavoro").json()
+    assert r["ok"] is False and r["reason"] == "not_configured" and r["folders"] == []
     assert folders["browse_calls"] == []
+    # the note folders come from ERI's own store (SPEC §988)
+    _internal_notes(fake, [{"name": "Lavoro/Acme Care", "count": 2}, {"name": "Lavoro/Altro", "count": 1},
+                           {"name": "Personale", "count": 1}])
+    r = _browse(client, "note_folder", "Lavoro").json()
+    assert r["ok"] is True and r["folders"] == [{"name": "Acme Care", "path": "Lavoro/Acme Care", "notes": 2},
+                                                {"name": "Altro", "path": "Lavoro/Altro", "notes": 1}]
 
 
 def test_folder_browse_refusals(client, fake, world, folders):

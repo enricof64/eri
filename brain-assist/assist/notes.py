@@ -43,7 +43,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Uplo
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import docstores, http, llm, notes_backend, notes_internal, notes_push, trash, untrusted
+from . import docstores, http, llm, notes_backend, notes_internal, notes_providers, notes_push, trash, untrusted
 from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError, body
@@ -75,7 +75,7 @@ async def conf_for(p: Principal) -> tuple[Optional[NextcloudConf], Optional[str]
     return conf, None
 
 
-async def _require(p: Principal) -> Optional[NextcloudConf]:
+async def _require(p: Principal, write: bool = False) -> Optional[NextcloudConf]:
     """The person's Nextcloud connector, or None when their notes are in ERI's own
     store (`notes_backend`, SPEC §243: written on first use, never re-derived).
     Raises 503 when they have no notes at all (a shared account) or the lookup failed."""
@@ -83,6 +83,8 @@ async def _require(p: Principal) -> Optional[NextcloudConf]:
     if b.kind == "nextcloud":
         return b.conf
     if b.kind == "internal":
+        if write and b.read_only:
+            raise ApiError(403, "notes.read_only", "you can read this space's notes, not change them")
         return None
     raise notes_backend.unavailable(b)
 
@@ -189,7 +191,11 @@ async def status(p: Principal = Depends(require_principal)):
     internal store with a Nextcloud connector now linked (SPEC §243)."""
     b = await notes_backend.resolve(p)
     return {"configured": b.kind is not None, "reason": b.reason, "user_id": p.user_id,
-            "backend": b.kind, "migration_available": b.migration_available}
+            "backend": b.kind, "migration_available": b.migration_available,
+            # SPEC §988, additive: which provider, what it can do (the apps hide what it cannot), what else exists,
+            # what the person asked for in Settings and where the migration would take them
+            **notes_providers.describe(b.kind), "desired": b.desired, "migration_to": b.migration_to,
+            "space": b.space, "read_only": b.read_only}
 
 
 @router.get("")
@@ -420,7 +426,7 @@ async def list_trash(p: Principal = Depends(require_principal)):
 async def restore_note(item: str, p: Principal = Depends(require_principal)):
     """Back where it was (Nextcloud renames it if that name is taken now); the
     app sees it at its next pull."""
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     if conf is None:
         return await notes_internal.restore(p.user_id, item)
     n = await _trashed_note(conf, item)
@@ -433,7 +439,7 @@ async def restore_note(item: str, p: Principal = Depends(require_principal)):
 
 @router.delete("/trash/{item}")
 async def purge_note(item: str, p: Principal = Depends(require_principal)):
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     if conf is None:
         return await notes_internal.purge(p.user_id, item)
     n = await _trashed_note(conf, item)
@@ -446,7 +452,7 @@ async def purge_note(item: str, p: Principal = Depends(require_principal)):
 async def empty_trash(p: Principal = Depends(require_principal)):
     """«Svuota cestino» of the NOTES only: the rest of the account's trash bin
     (files deleted in Nextcloud) is never touched."""
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     if conf is None:
         return await notes_internal.empty_trash(p.user_id)
     n = 0
@@ -484,7 +490,7 @@ def _changed(p: Principal, request: Request) -> None:
 
 @router.post("", status_code=201)
 async def create_note(request: Request, p: Principal = Depends(require_principal)):
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     payload = _clean(await _body(request), create=True)
     if conf is None:
         res = await notes_internal.create_note(p.user_id, payload)
@@ -510,7 +516,7 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
     """Update with optimistic locking: `If-Match` (header) or `etag` (body).
     Someone changed the note meanwhile → 412 `notes.conflict` + `note` (the
     server's current version): the client keeps both, never loses text."""
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     nid = _note_id(note_id)
     raw = await _body(request)
     payload = _clean(raw, create=False)
@@ -552,7 +558,7 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
 
 @router.delete("/{note_id}", status_code=204)
 async def delete_note(note_id: str, request: Request, p: Principal = Depends(require_principal)):
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     nid = _note_id(note_id)
     if conf is None:
         res = await notes_internal.delete_note(p.user_id, str(nid))
@@ -725,7 +731,7 @@ async def add_image(note_id: str, file: UploadFile = File(...),
                     p: Principal = Depends(require_principal)):
     """An image into note `note_id` → `{path, markdown}`; the app puts
     `markdown` in the note. Only images, ≤ 10 MB, never overwrites."""
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     nid = _note_id(note_id)
     mime = (file.content_type or "").split(";")[0].strip().lower()
     ext = IMAGE_TYPES.get(mime)
@@ -796,7 +802,7 @@ async def save_drawing(note_id: str, png: UploadFile = File(...), ink: UploadFil
                        p: Principal = Depends(require_principal)):
     """A drawing into note `note_id` → `{path, ink_path, markdown}`; the app puts
     `markdown` in the note (or swaps it for the line of the drawing it edited)."""
-    conf = await _require(p)
+    conf = await _require(p, write=True)
     nid = _note_id(note_id)
     if (png.content_type or "").split(";")[0].strip().lower() != "image/png":
         raise ApiError(415, "notes.image_type", "a drawing is a PNG")

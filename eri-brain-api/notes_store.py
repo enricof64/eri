@@ -20,7 +20,11 @@ the parts the apps rely on:
 
 Isolation: every statement takes the owner. A note id of somebody else is a 404,
 exactly as a missing one. Notes are personal: only a registry user of kind
-`human` has them (`is_personal`), a shared group or an agent gets 403.
+`human` has them (`is_personal`), a shared group or an agent gets 403, with ONE
+exception (SPEC §988): the scope of a WORK SPACE (`w-xxxxxxxx`, a shape only the
+spaces module produces) owns the notes of that space's projects. It is the same
+column and the same code, the owner is just the space's scope; who may read or
+write them is brain-assist's call (membership, role), not this store's.
 
 No psycopg2 / mem0 import at module level: brain-assist's tests run the real
 router over `MemoryNoteStore`, `PgNoteStore` only gets a connection factory.
@@ -767,11 +771,15 @@ def make_router(*, get_service: Callable[[], NoteService], require_service,
     router = APIRouter(prefix="/v1/internal/notes", dependencies=[Depends(require_service)])
     user_re = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 
+    def is_space_scope(u: str) -> bool:
+        from brain_core.scopes import spaces as _spaces      # the one place that knows the shape
+        return _spaces.is_work_scope_id(u)
+
     def owner_of(user_id: str, *, allow_other: bool = False) -> str:
         u = (user_id or "").strip().lower()
         if not user_re.match(u):
             raise NoteError(422, "notes.invalid", "user_id is required")
-        if not allow_other and not is_personal(u):
+        if not allow_other and not is_personal(u) and not is_space_scope(u):
             raise NoteError(403, "notes.personal_only", "notes are personal: this profile cannot have them")
         return u
 
@@ -798,7 +806,7 @@ def make_router(*, get_service: Callable[[], NoteService], require_service,
         u = owner_of(user_id, allow_other=True)
         svc = get_service()
         c = svc.store.choice_get(u)
-        return {"user_id": u, "personal": bool(is_personal(u)), "backend": c["backend"] if c else None,
+        return {"user_id": u, "personal": bool(is_personal(u)), "space": is_space_scope(u), "backend": c["backend"] if c else None,
                 "since": c["since"] if c else None, "count": svc.store.count(u)}
 
     @router.put("/choice")

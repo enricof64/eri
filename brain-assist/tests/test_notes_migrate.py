@@ -297,3 +297,32 @@ def test_an_internal_edit_made_during_the_run_wins_and_is_reported(client, w, mo
     rep = go("alice", "internal", apply=True)
     assert rep["conflicts"] == [{"note": a["id"], "kept": "the internal version"}] and rep["recopied"] == []
     assert w.mem0.store.live("alice")[0]["content"] == "Alpha\nthe person's own edit"
+
+
+def test_there_and_back_again_keeps_every_note_once(client, w):
+    """SPEC §988: the two directions are symmetric where it matters: out and back, the notes are all there, once."""
+    seed_bob(client)
+    status(client, B)
+    w.users.update(NC_BOB)
+    w.refresh()
+    assert go("bob", "nextcloud-notes", apply=True)["errors"] == []              # the display name is the same slug
+    w.refresh()
+    assert sorted(x["title"] for x in client.get("/v1/notes", headers=B).json()["notes"]) == ["Plain", "Trip"]
+    back = go("bob", "internal", apply=True)
+    assert back["errors"] == [] and back["switched"] is True
+    w.refresh()
+    assert w.record("bob")["backend"] == "internal"
+    listing = client.get("/v1/notes", headers=B).json()["notes"]
+    assert sorted(x["title"] for x in listing) == ["Plain", "Trip"]               # once each, no twins
+    trip = next(x for x in listing if x["title"] == "Trip")
+    refs = re.findall(r"\]\((\.attachments\.\d+/[^)]+)\)", client.get(f"/v1/notes/{trip['id']}", headers=B).json()["content"])
+    assert len(refs) == 2 and all(r.startswith(f".attachments.{trip['id']}/") for r in refs)
+    assert len(w.nc.notes) == 2                                                   # Nextcloud was only read on the way back
+
+
+def test_a_provider_that_is_not_available_is_refused_with_the_reason(client, w):
+    with pytest.raises(SystemExit) as e:
+        go("bob", "webdav-markdown", apply=False)
+    assert "re-sync" in str(e.value) and "webdav-markdown" in str(e.value)
+    with pytest.raises(SystemExit):
+        go("bob", "evernote", apply=False)

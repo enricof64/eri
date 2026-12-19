@@ -43,7 +43,10 @@ class World:
                                   ("sbmcp_team", "team", ["team"])):
             fake.add_token(tok, who, allowed, name=f"app-{who}")
         monkeypatch.setenv("NEXTCLOUD_FALLBACK_ROOTS", "team=Shared Team")
+        self.notes_cfg = {}                  # the `notes` connector (SPEC §988): {user: {"backend": ...}}
         fake.routes["GET mem0/v1/internal/connections/nextcloud"] = self._connections
+        fake.routes["GET mem0/v1/internal/connections/notes"] = lambda r: httpx.Response(
+            200, json={"service": "notes", "scope": "per_user", "users": self.notes_cfg})
         orig = fake.handler
 
         def handler(req):
@@ -177,15 +180,31 @@ def test_the_choice_is_cached_briefly_not_asked_per_request(client, w):
     assert n == 1
 
 
-def test_a_work_space_has_no_notes_and_creates_nothing(w):
+def _space(scope="w-abcdefgh", writable=(), selected=False):
     from types import SimpleNamespace
     from assist.auth import Principal
-    p = Principal(user_id="ws-scope", scopes=("ws-scope",), token_name="t", declared_scope="ws-scope",
-                  space=SimpleNamespace(id="ws_01"))
-    b = asyncio.run(notes_backend.resolve(p))
+    return Principal(user_id=scope, scopes=(scope,), token_name="t", declared_scope=scope, writable=tuple(writable),
+                     space=SimpleNamespace(id="ws_01", scope_id=scope, selected=selected))
+
+
+def test_a_work_space_with_its_own_nextcloud_keeps_its_notes_there_and_creates_nothing(w):
+    w.users = {"w-abcdefgh": {"url": "http://nc", "user": "space-nc", "password": "pw"}}
+    docstores.reset_cache()
+    b = asyncio.run(notes_backend.resolve(_space()))
     assert b.kind is None and b.reason == "work_space"
     assert w.mem0.store.rows == {} and w.mem0.store.choices == {}
     assert notes_backend.unavailable(b).status_code == 503
+
+
+def test_a_work_space_without_nextcloud_gets_the_internal_store_under_its_scope(w):
+    b = asyncio.run(notes_backend.resolve(_space(writable=("w-abcdefgh",))))
+    assert (b.kind, b.space, b.read_only, b.reason) == ("internal", True, False, None)
+    ro = asyncio.run(notes_backend.resolve(_space()))                    # may read the space, not write it
+    assert (ro.kind, ro.read_only) == ("internal", True)
+    assert w.mem0.store.choices == {}                                    # nothing recorded: no phone syncs a space
+    # a member limited to some projects has none: the store is space-wide, not filtered by project
+    none = asyncio.run(notes_backend.resolve(_space(selected=True)))
+    assert none.kind is None and none.reason == "space_project_scope"
 
 
 def test_the_connector_lookup_is_cached_briefly_and_a_failure_is_not(client, w):
@@ -253,3 +272,89 @@ def test_a_person_with_anything_internal_stays_internal_even_if_it_is_only_in_th
     s = status(client, B).json()
     assert s["backend"] == "internal" and s["migration_available"] is True
     assert len(client.get("/v1/notes/trash", headers=B).json()["items"]) == 1
+
+
+@pytest.fixture
+def as_space(client):
+    """Run requests as a work-space principal (the space's scope as the user), built directly."""
+    from assist.auth import require_principal
+    from assist.main import app
+
+    def use(p):
+        app.dependency_overrides[require_principal] = lambda: p
+    yield use
+    app.dependency_overrides.pop(require_principal, None)
+
+
+def test_a_work_spaces_notes_are_its_own_and_only_a_writer_changes_them(client, w, as_space):
+    """SPEC §988: the space's scope owns the notes of its projects (no Nextcloud needed); personal notes never leak in."""
+    mine = client.post("/v1/notes", json={"content": "Personal\nmine"}, headers=B).json()
+    as_space(_space(writable=("w-abcdefgh",)))
+    made = client.post("/v1/notes", json={"content": "Kickoff\nnotes", "category": "Acme/Meetings"})
+    assert made.status_code == 201, made.text
+    assert [(r["owner"], r["title"]) for r in w.mem0.store.rows.values() if r["owner"] == "w-abcdefgh"] == [
+        ("w-abcdefgh", "Kickoff")]
+    assert [n["title"] for n in client.get("/v1/notes").json()["notes"]] == ["Kickoff"]       # not Bob's
+    assert client.get(f"/v1/notes/{mine['id']}").status_code == 404                            # nor by id
+    assert client.get("/v1/notes/categories").json()["categories"] == [{"name": "Acme/Meetings", "count": 1}]
+    s = client.get("/v1/notes/status").json()
+    assert s["backend"] == "internal" and s["space"] is True and s["read_only"] is False
+    # a member who may read the space but not write it
+    as_space(_space())
+    assert client.get("/v1/notes").status_code == 200
+    for r in (client.post("/v1/notes", json={"content": "x"}),
+              client.put(f"/v1/notes/{made.json()['id']}", json={"content": "x"}),
+              client.delete(f"/v1/notes/{made.json()['id']}"),
+              client.delete("/v1/notes/trash")):
+        assert r.status_code == 403 and r.json()["error"]["code"] == "notes.read_only", r.text
+    assert client.get("/v1/notes/status").json()["read_only"] is True
+
+
+def test_the_store_refuses_an_owner_that_is_neither_a_person_nor_a_space(w):
+    r = w.mem0.client.get("/v1/internal/notes", params={"user_id": "team"}, headers={"Authorization": "Bearer svc"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "notes.personal_only"
+    ok = w.mem0.client.get("/v1/internal/notes", params={"user_id": "w-abcdefgh"}, headers={"Authorization": "Bearer svc"})
+    assert ok.status_code == 200
+
+
+def test_the_notes_connector_decides_only_the_first_record(client, w):
+    w.notes_cfg = {"alice": {"backend": "internal"}, "bob": {"backend": "nextcloud-notes"}}
+    w.users.update(NC_BOB)
+    w.refresh()
+    a, b = status(client, A).json(), status(client, B).json()
+    assert (a["backend"], b["backend"]) == ("internal", "nextcloud")            # asked for, though the default was the other
+    assert a["desired"] == "internal" and b["desired"] == "nextcloud"           # `nextcloud-notes` is the same slug
+    assert w.record("alice")["backend"] == "internal" and w.record("bob")["backend"] == "nextcloud"
+    # changing their mind later moves NOTHING: it points at the migration (once there are notes to lose)
+    assert client.post("/v1/notes", json={"content": "Kept\nnote"}, headers=A).status_code == 201
+    w.notes_cfg = {"alice": {"backend": "nextcloud"}, "bob": {"backend": "internal"}}
+    w.refresh()
+    a, b = status(client, A).json(), status(client, B).json()
+    assert (a["backend"], b["backend"]) == ("internal", "nextcloud")
+    assert (a["migration_to"], b["migration_to"]) == ("nextcloud", "internal")
+    assert w.record("alice")["backend"] == "internal" and w.record("bob")["backend"] == "nextcloud"
+
+
+def test_asking_for_nextcloud_notes_without_a_nextcloud_records_nothing(client, w):
+    w.notes_cfg = {"bob": {"backend": "nextcloud"}}
+    w.refresh()
+    s = status(client, B).json()
+    assert s["configured"] is False and s["reason"] == "nextcloud_unlinked" and s["desired"] == "nextcloud"
+    assert w.record("bob") is None                                                # nothing recorded: linking later just works
+    assert client.get("/v1/notes", headers=B).status_code == 503
+
+
+def test_an_explicit_internal_choice_is_not_followed_onto_a_connector_that_appears(client, w):
+    w.notes_cfg = {"bob": {"backend": "internal"}}
+    assert status(client, B).json()["backend"] == "internal"                      # opened ERI Note, wrote nothing
+    w.users.update(NC_BOB)
+    w.refresh()
+    s = status(client, B).json()
+    assert s["backend"] == "internal" and w.record("bob")["backend"] == "internal"   # the auto rule would have followed
+    assert s["migration_available"] is True
+
+
+def test_an_unknown_or_unavailable_choice_reads_as_auto(client, w):
+    w.notes_cfg = {"alice": {"backend": "webdav-markdown"}, "bob": {"backend": "evernote"}}
+    w.refresh()
+    assert status(client, A).json()["backend"] == "nextcloud" and status(client, B).json()["backend"] == "internal"

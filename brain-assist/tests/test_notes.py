@@ -55,22 +55,42 @@ def env(fake, monkeypatch):
     notes_backend.reset_cache()
 
 
+_ADDITIVE = ("provider", "capabilities", "providers", "desired", "migration_to", "space", "read_only")
+
+
+def _legacy(d):
+    """The status as it was before SPEC §988; the additive fields have their own test."""
+    return {k: v for k, v in d.items() if k not in _ADDITIVE}
+
+
 def test_status_per_user_only(client, env):
-    assert client.get("/v1/notes/status", headers=A).json() == {
+    assert _legacy(client.get("/v1/notes/status", headers=A).json()) == {
         "configured": True, "reason": None, "user_id": "alice", "backend": "nextcloud",
         "migration_available": False}
     # no Nextcloud of their own: ERI's own store (SPEC §243), not an error
-    assert client.get("/v1/notes/status", headers=B).json() == {
+    assert _legacy(client.get("/v1/notes/status", headers=B).json()) == {
         "configured": True, "reason": None, "user_id": "bob", "backend": "internal",
         "migration_available": False}
     # a shared account only has a folder inside the primary user's account:
     # the Notes API cannot be confined to it, so no notes (never the primary's)
-    assert client.get("/v1/notes/status", headers=T).json() == {
+    assert _legacy(client.get("/v1/notes/status", headers=T).json()) == {
         "configured": False, "reason": "shared_account", "user_id": "team", "backend": None,
         "migration_available": False}
     r = client.get("/v1/notes", headers=T)
     assert r.status_code == 503 and r.json()["error"]["code"] == "notes.not_configured"
     assert client.get("/v1/notes", headers=B).status_code == 200
+
+
+def test_status_names_the_provider_and_what_it_can_do(client, env):
+    a = client.get("/v1/notes/status", headers=A).json()
+    assert a["provider"] == {"slug": "nextcloud", "label": "Nextcloud Notes"}
+    assert a["capabilities"]["trash"] is True and a["capabilities"]["nobrain"] == "tag"
+    b = client.get("/v1/notes/status", headers=B).json()
+    assert b["provider"]["slug"] == "internal" and b["capabilities"]["nobrain"] == "folder"
+    assert [p["slug"] for p in b["providers"]] == ["internal", "nextcloud", "webdav-markdown"]
+    assert {p["slug"]: p["available"] for p in b["providers"]}["webdav-markdown"] is False
+    t = client.get("/v1/notes/status", headers=T).json()
+    assert t["provider"] is None and t["capabilities"] is None
 
 
 def test_requires_token(client, env):

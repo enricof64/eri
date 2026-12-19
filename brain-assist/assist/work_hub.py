@@ -629,9 +629,26 @@ async def _note_categories(conf) -> List[str]:
     return [str(n.get("category") or "") for n in rows if isinstance(n, dict)]
 
 
-async def _note_count(conf, category: str) -> int:
+async def _space_note_categories(p: Principal, conf) -> List[str]:
+    """The categories of the space's notes, one entry per note, from whichever provider holds them (SPEC §988):
+    the space's own Nextcloud Notes when it has an account, else ERI's own store under the space's scope.
+    Raises ApiError when the provider cannot be read."""
+    if conf is not None:
+        return await _note_categories(conf)
+    from . import notes_internal
+    r = await notes_internal.call("GET", "/categories", p.space.scope_id)
+    if r.status_code != 200:
+        raise ApiError(502, "notes.provider_error", f"the space's notes store answered HTTP {r.status_code}")
+    try:
+        rows = r.json().get("categories") or []
+    except ValueError:
+        raise ApiError(502, "notes.provider_error", "unreadable answer from the space's notes store")
+    return [str(x.get("name") or "") for x in rows if isinstance(x, dict) for _ in range(int(x.get("count") or 0))]
+
+
+async def _note_count(p: Principal, conf, category: str) -> int:
     """Notes in `category` or below it (Notes has no category endpoint)."""
-    categories = await _note_categories(conf)
+    categories = await _space_note_categories(p, conf)
     pre = category + "/"
     return sum(1 for c in categories
                if c == category or c.startswith(pre))
@@ -657,7 +674,7 @@ async def check_folder_link(space_id: str, project_id: str, kind: str, ref: str,
     r = _folder_ref(k, ref)
     out: Dict[str, Any] = {"kind": k, "ref": r}
     conf = await _space_nextcloud(p)
-    if conf is None:
+    if conf is None and k == "nextcloud_folder":           # note folders also live in ERI's own store (SPEC §988)
         return {**out, "ok": False, "reason": "not_configured"}
     if k == "nextcloud_folder":
         from . import project_folders
@@ -672,7 +689,7 @@ async def check_folder_link(space_id: str, project_id: str, kind: str, ref: str,
             return {**out, "ok": False, "reason": "not_a_folder"}
         return {**out, "ok": True, "exists": True, "link": project_folders.link(conf, r, True)}
     try:
-        n = await _note_count(conf, r)
+        n = await _note_count(p, conf, r)
     except ApiError:
         return {**out, "ok": False, "reason": "provider_error"}
     return {**out, "ok": True, "exists": n > 0, "notes": n}
@@ -728,7 +745,7 @@ async def browse_folder_links(space_id: str, project_id: str, kind: str, path: s
         parent = parts[0] if len(parts) > 1 else ""
 
     conf = await _space_nextcloud(p)
-    if conf is None:
+    if conf is None and k == "nextcloud_folder":
         return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
                 "reason": "not_configured", "folders": []}
 
@@ -749,7 +766,7 @@ async def browse_folder_links(space_id: str, project_id: str, kind: str, path: s
 
     # note_folder
     try:
-        categories = await _note_categories(conf)
+        categories = await _space_note_categories(p, conf)
     except ApiError:
         return {"kind": k, "path": norm_path_answer, "parent": parent, "ok": False,
                 "reason": "provider_error", "folders": []}

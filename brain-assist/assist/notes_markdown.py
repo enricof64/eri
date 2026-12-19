@@ -633,7 +633,7 @@ async def job(params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ── routes ───────────────────────────────────────────────────────────────────────────────
-async def _internal_user(p: Principal) -> str:
+async def _internal_user(p: Principal, write: bool = False) -> str:
     b = await notes_backend.resolve(p)
     if b.kind is None:
         raise ApiError(409, "notes.not_configured", "this profile has no notes")
@@ -641,6 +641,8 @@ async def _internal_user(p: Principal) -> str:
         raise ApiError(409, "notes.internal_only",
                        "your notes are in Nextcloud Notes, where they already are Markdown files in your Notes "
                        "folder; to use this, move them to ERI's own store first (assist.notes_migrate)")
+    if write and b.read_only:
+        raise ApiError(403, "notes.read_only", "you can read this space's notes, not change them")
     return p.user_id
 
 
@@ -665,7 +667,7 @@ async def export_notes(p: Principal = Depends(require_principal)):
 @router.post("/import")
 async def import_notes(request: Request, apply: bool = Query(False), p: Principal = Depends(require_principal)):
     """Body: a `.zip` (an ERI export or any Markdown / Obsidian vault). Dry run unless `apply=true`."""
-    user = await _internal_user(p)
+    user = await _internal_user(p, write=apply)
     limit = max_import_bytes()
     tmp = tempfile.NamedTemporaryFile(prefix="eri-import-", suffix=".zip", delete=False)
     try:
