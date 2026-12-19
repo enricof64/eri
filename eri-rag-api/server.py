@@ -255,6 +255,11 @@ def ensure_vector_extension():
 for _p in ("/app/packages", str(Path(__file__).resolve().parent.parent / "packages")):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
+if str(Path(__file__).resolve().parent) not in sys.path:      # ragcore.py sits next to this file
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ragcore import (CHUNK_INDEX_STRIDE, CHUNK_MIN, CHUNK_OVER, CHUNK_SIZE,  # noqa: E402,F401
+                     chunk_pages, chunk_spans, chunk_text, hit_score, job_key, logical_job_key,
+                     normalize_page_starts, rrf_fuse)
 from brain_core.auth import deps as auth_deps  # noqa: E402
 from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
                                    VIA_LAN, VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
@@ -521,8 +526,6 @@ def embed_batch(texts: list) -> list:
             out.append(_post([t], min(EMBED_TIMEOUT, remaining))[0])
         return out
 
-CHUNK_SIZE, CHUNK_OVER, CHUNK_MIN = 800, 100, 40
-
 # N9 (contextual retrieval): a chunk from «the fourth paragraph of a contract» does not say WHICH contract, so the
 # paraphrase queries (recall@10 .44, docs/benchmarks/rag-fts-relaxed.md) do not find it. With RAG_CONTEXTUAL_EMBED=1 the
 # text that is EMBEDDED starts with a one-line header (title, source, date); the stored text, the FTS and the
@@ -537,40 +540,6 @@ def embed_header(title, source, doc_date) -> str:
         return ""
     bits = [str(x).strip()[:120] for x in (title, source, doc_date) if x and str(x).strip()]
     return (" | ".join(bits) + "\n") if bits else ""
-# Spazio riservato agli indici di chunk di una singola parte. Una parte e'
-# limitata da RAG_PART_MAX_CHARS in eri-brain-ingest (400k) e dal tetto di 2M
-# caratteri del modello qui sotto: 2M / CHUNK_MIN = 50.000 chunk nel caso
-# assurdo, quindi 100.000 non puo' essere superato e le parti non si
-# accavallano mai negli indici.
-CHUNK_INDEX_STRIDE = 100_000
-
-def chunk_text(text: str):
-    """Split into ~CHUNK_SIZE chunks, preferring paragraph then sentence
-    boundaries so chunks stay semantically coherent for embedding."""
-    return [c for c, _a, _b in chunk_spans(text)]
-
-def chunk_spans(text: str):
-    """`chunk_text` with where each chunk is: [(chunk, start, end), …], with
-    `text[start:end].strip() == chunk` (SPEC §156: the pages of a chunk)."""
-    chunks, start, n = [], 0, len(text)
-    while start < n:
-        end = min(start + CHUNK_SIZE, n)
-        if end < n:
-            window = text[start:end]
-            cut = window.rfind("\n\n")
-            if cut < CHUNK_SIZE // 2:
-                cut = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind("\n"))
-            if cut >= CHUNK_SIZE // 2:
-                end = start + cut + 1
-        raw = text[start:end]
-        c = raw.strip()
-        if len(c) > CHUNK_MIN:
-            lead = len(raw) - len(raw.lstrip())
-            chunks.append((c, start + lead, start + lead + len(c)))
-        if end >= n:
-            break
-        start = max(end - CHUNK_OVER, start + 1)
-    return chunks
 
 # The table used to have another name (renamed by migration 0026). The service never
 # creates it and refuses to start while it exists: a second, empty table next to the
@@ -802,37 +771,6 @@ class IngestRequest(BaseModel):
     def _page_starts(cls, v):
         return normalize_page_starts(v)
 
-
-def normalize_page_starts(v) -> Optional[List[List[int]]]:
-    """Well-formed pairs only (offset >= 0, page >= 1), offsets increasing;
-    anything else is dropped, never repaired into a page that is not there."""
-    out: List[List[int]] = []
-    for pair in v or []:
-        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
-                or any(isinstance(x, bool) or not isinstance(x, int) for x in pair)):
-            continue
-        off, page = pair
-        if off < 0 or not 1 <= page <= 100_000 or (out and off <= out[-1][0]):
-            continue
-        out.append([off, page])
-    return out or None
-
-
-def chunk_pages(page_starts: Optional[List[List[int]]], start: int, end: int):
-    """(page_start, page_end) of the chars [start, end), or None."""
-    if not page_starts:
-        return None
-    first = last = None
-    for off, page in page_starts:
-        if off <= start:
-            first = page
-        if off < end:
-            last = page
-        else:
-            break
-    if first is None:
-        return None
-    return first, max(first, last or first)
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=8_000)
@@ -1070,18 +1008,11 @@ class DistillCandidateCompleteRequest(BaseModel):
     classification: Optional[dict] = None
 
 def _logical_job_key(req: IngestRequest) -> str:
-    # La parte entra nella chiave logica: senza, accodare la parte 2 marcherebbe
-    # 'superseded' il job ancora in coda della parte 1 dello stesso documento —
-    # che e' esattamente il modo in cui meta' libro sparisce senza un errore.
-    return hashlib.sha256("\0".join([norm_user(req.user_id), req.source, req.doc_id,
-                                     str(req.part_index)]).encode()).hexdigest()
+    return logical_job_key(norm_user(req.user_id), req.source, req.doc_id, req.part_index)
 
 def _job_key(req: IngestRequest) -> str:
-    # Same logical version must be queued only once, including after a restart.
-    raw = "\0".join([norm_user(req.user_id), req.source, req.doc_id, req.pipeline_version,
-                     req.content_hash or hashlib.sha256(req.text.encode()).hexdigest(),
-                     str(req.part_index)])
-    return hashlib.sha256(raw.encode()).hexdigest()
+    return job_key(norm_user(req.user_id), req.source, req.doc_id, req.pipeline_version,
+                   req.content_hash, req.text, req.part_index)
 
 @app.post("/v1/jobs/ingest")
 def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
@@ -1382,17 +1313,8 @@ def search(req: SearchRequest):
             conn.rollback()
         cur.close()
 
-        # Reciprocal Rank Fusion (k=60), keep the vector score for display
-        K = 60
-        fused: dict = {}
-        for rank, r in enumerate(vec_rows):
-            fused[r["id"]] = {"row": r, "rrf": 1/(K+rank+1), "vec_score": float(r["score"])}
-        for rank, r in enumerate(fts_rows):
-            if r["id"] in fused:
-                fused[r["id"]]["rrf"] += 1/(K+rank+1)
-            else:
-                fused[r["id"]] = {"row": r, "rrf": 1/(K+rank+1), "vec_score": None}
-        merged = sorted(fused.values(), key=lambda x: x["rrf"], reverse=True)
+        # Reciprocal Rank Fusion (k=60), keep the vector score for display (ragcore.rrf_fuse)
+        merged = rrf_fuse(vec_rows, fts_rows)
 
         # optional cross-encoder rerank of the top candidates (llama.cpp /v1/rerank
         # style endpoint); off unless RERANK_URL is set. Falls back silently.
@@ -1427,7 +1349,7 @@ def search(req: SearchRequest):
             # where in the document the hit is (SPEC §153.3): a cited source
             # opens at this chunk, not at the top of the document
             **_hit_position(m["row"]["payload"]),
-            "score": m["vec_score"] if m["vec_score"] is not None else round(m["rrf"]*K, 4)}
+            "score": hit_score(m)}
             for m in merged]}
     finally: conn.close()
 

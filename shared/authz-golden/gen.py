@@ -204,10 +204,10 @@ def files():
 if __name__ == "__main__":
     out = files()
     if "--check" in sys.argv:
-        stale = [n for n, body in out.items() if not (HERE / n).exists() or (HERE / n).read_text() != body]
+        stale = [n for n, body in out.items() if not (HERE / n).exists() or (HERE / n).read_text(encoding="utf-8") != body]
         for n in stale:
             print(f"stale: shared/authz-golden/{n} (run python3 shared/authz-golden/gen.py and commit it)")
         sys.exit(1 if stale else 0)
     for n, body in out.items():
-        (HERE / n).write_text(body)
+        (HERE / n).write_text(body, encoding="utf-8")
         print(f"wrote {HERE / n} ({body.count(chr(10))} cases)")

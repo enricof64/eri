@@ -21,7 +21,7 @@ _spec.loader.exec_module(gen)
 
 
 def _cases(name):
-    return [json.loads(line) for line in (GOLDEN / name).read_text(encoding="utf-8").splitlines()]
+    return [json.loads(line) for line in (GOLDEN / name).read_text(encoding="utf-8").split("\n") if line]
 
 
 def test_golden_files_are_current():
