@@ -145,7 +145,7 @@ Essential is **four, not three**, because `eri-brain-ingest` is part of it (it i
 
 ### Choosing and moving
 
-- **A new memory install** is core by default. Everything else (an existing install, `essential`, `full`) stays as it is until you pass `--topology core`. The choice is remembered in `.env` (`ERI_TOPOLOGY`) and re-running `./install.sh` keeps it; `--topology split` goes back.
+- **A new memory or essential install** is core by default. Everything else (an existing install, `full`, `custom`, anything with `--with-models`) stays as it is until you pass `--topology core`. The choice is remembered in `.env` (`ERI_TOPOLOGY`) and re-running `./install.sh` keeps it; `--topology split` goes back.
 - `--with-models` does not combine with the core topology yet (the bundled model server would not be waited for); it keeps the split one.
 - By hand: `COMPOSE_FILE=docker-compose.yml:docker-compose.core.yml` (add `:docker-compose.memory.yml` for memory, `:docker-compose.core-mcp.yml` for the separate MCP). The per-service containers are not deleted: the overlay moves them to the profile `split`. `docker-compose.mcp-split.yml` belongs to the split topology and does not combine with the core overlay (`docker-compose.core-mcp.yml` is its equivalent).
 

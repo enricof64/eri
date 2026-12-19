@@ -28,10 +28,10 @@ memory layer for the AI tools you already use (no chat, no agents), see
 
 **How many containers.** The profile says what you get; the *topology* says how it is packaged. A new
 `--profile memory` install defaults to the **core** topology (`postgres` + one `eri-core` container that runs the API,
-document search, dashboard and MCP as roles): **2 containers, 3 with `--with-documents`**. Every other install
-(`essential`, `full`, `custom`) defaults to the **split** topology, one container per service: **7** for `essential`.
-`./install.sh --topology core` packs the same essential install into **4** (`postgres`, `eri-core`, `brain-assist`,
-`eri-brain-ingest`); `--topology split` gives memory its older 5 (6 with documents). An existing install keeps the topology
+document search, dashboard and MCP as roles): **2 containers, 3 with `--with-documents`**. A new `essential` install (the
+default profile) is core too: **4** (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`). `full` and `custom`, and any
+install with `--with-models`, default to the **split** topology, one container per service. `./install.sh --topology split`
+gives `essential` its 7 and memory its older 5 (6 with documents). An existing install keeps the topology
 it has. Details: [modular-core.md](../operate/modular-core.md#counts).
 
 Not in `full`, on purpose: login with your identity provider (`auth`, needs
@@ -205,7 +205,7 @@ Then it:
    generated on your machine, and nothing secret is printed;
 2. downloads the prebuilt images, or **builds them on your machine** (15-25
    minutes) if the download is refused, and tells you which and why ([images.md](images.md));
-3. starts the services (7 containers in the default split topology, 4 with `--topology core`) and waits for their health checks;
+3. starts the services (4 containers in the default core topology, 7 with `--topology split`) and waits for their health checks;
 4. runs the smoke checks:
    - the dashboard answers;
    - brain-assist is healthy;
