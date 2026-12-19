@@ -1,0 +1,91 @@
+# =============================================================================
+#  External-crawler CDP endpoint — overlay of docker-compose.yml (SPEC §953)
+#
+#  OFF by default, twice: the service sits under its own profile `crawler-cdp`, and even when
+#  that profile is started it exits at once unless BROWSER_CRAWLER_CDP=1. Without this file
+#  (or with the flag at 0) nothing changes and no port opens.
+#
+#  What it is: a Chromium for a web crawler that renders pages over the Chrome DevTools
+#  Protocol (any crawler that speaks CDP over a WebSocket). Same image as browser-agent,
+#  but its own container: no /data volume, no saved logins, no credential hand-off, nothing
+#  of browser-agent's sessions. Chromium starts on the first request and stops after
+#  BROWSER_CRAWLER_IDLE_S seconds without clients, with a fresh profile directory in /tmp
+#  each time. All its traffic goes through browser-egress (public addresses only).
+#  Operator guide: docs/operate/browser-crawler-cdp.md.
+#
+#      docker compose -f docker-compose.yml -f docker-compose.browser-crawler.yml \
+#        --profile browser --profile crawler-cdp up -d browser-egress browser-crawler
+#
+#  The crawler joins the network `eri-crawler-cdp` (declared `external: true` in its own
+#  compose) and points at ws://browser-crawler:9222/?token=<BROWSER_CRAWLER_CDP_TOKEN>.
+#  Never publish port 9222 on the host.
+# =============================================================================
+
+x-logging: &crawler-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  browser-crawler:
+    logging: *crawler-logging
+    profiles: ["crawler-cdp"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/browser-agent:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: browser-agent/Dockerfile
+    command: ["python", "-m", "browser_agent.crawler_cdp"]
+    # Exit 0 when the flag is off (stays stopped); a misconfiguration exits 2 and is retried a few times.
+    restart: on-failure:5
+    init: true                     # reaps Chromium's children when the browser is stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m             # the ephemeral profile directory lives here, deleted at every stop
+    shm_size: 512m
+    mem_limit: 1536m               # above BROWSER_CRAWLER_MAX_RSS_MB: the front restarts Chromium first
+    pids_limit: 512
+    environment:
+      BROWSER_CRAWLER_CDP: ${BROWSER_CRAWLER_CDP:-0}
+      # Required with the flag on, at least 24 characters (openssl rand -hex 32). CDP has no
+      # authentication of its own: the front checks this (?token= or Authorization: Bearer).
+      BROWSER_CRAWLER_CDP_TOKEN: ${BROWSER_CRAWLER_CDP_TOKEN:-}
+      BROWSER_PROXY: http://browser-egress:3128
+      # The same secret as browser-agent and browser-egress (the relay adds it for Chromium).
+      BROWSER_PROXY_SECRET: ${BROWSER_PROXY_SECRET:-}
+      BROWSER_CRAWLER_IDLE_S: ${BROWSER_CRAWLER_IDLE_S:-60}
+      BROWSER_CRAWLER_MAX_CLIENTS: ${BROWSER_CRAWLER_MAX_CLIENTS:-4}
+      BROWSER_CRAWLER_MAX_CONTEXTS: ${BROWSER_CRAWLER_MAX_CONTEXTS:-8}
+      BROWSER_CRAWLER_MAX_PAGES: ${BROWSER_CRAWLER_MAX_PAGES:-8}
+      BROWSER_CRAWLER_PAGE_TIMEOUT_S: ${BROWSER_CRAWLER_PAGE_TIMEOUT_S:-120}
+      BROWSER_CRAWLER_MAX_RSS_MB: ${BROWSER_CRAWLER_MAX_RSS_MB:-1024}
+      TZ: ${TZ:-UTC}
+    healthcheck:
+      # the image's own check targets browser-agent's :8000; this one does not start Chromium
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9222/health', timeout=4)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    # No `ports:` and no `volumes:` on purpose. Two internal networks, nothing else: no route out
+    # but browser-egress, and only the crawler can reach port 9222.
+    networks: [browser-crawler-egress, crawler-cdp]
+
+  browser-egress:
+    networks:
+      browser-crawler-egress: {}
+
+networks:
+  # browser-crawler <-> browser-egress only (internal: no gateway, so no direct way out).
+  browser-crawler-egress:
+    name: eri-browser-crawler-egress
+    internal: true
+  # browser-crawler <-> the external crawler only. Fixed name so the crawler's compose can
+  # declare it `external: true`. Internal: the crawler reaches the Internet on its own networks.
+  crawler-cdp:
+    name: eri-crawler-cdp
+    internal: true
