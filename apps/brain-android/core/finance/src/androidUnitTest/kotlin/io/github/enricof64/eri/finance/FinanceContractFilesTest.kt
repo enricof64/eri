@@ -67,7 +67,7 @@ class FinanceContractFilesTest {
 
     /**
      * Shared expenses and settle-up (SPEC §920) and the per-asset read, Finance -> Beni (SPEC §922 slice 1): server and web only for now,
-     * the apps do not draw them (owner decision D5; the Beni slice landed in #1307 without the apps).
+     * the apps do not draw them (owner decision D5; the Beni slice landed in 4bc33941f without the apps).
      */
     private val NOT_IN_THE_APPS_YET = setOf(
         "HouseholdSplit", "Assets", "AssetDetail", "Liabilities",

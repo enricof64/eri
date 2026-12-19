@@ -104,4 +104,4 @@ fixtures, Studio `it` templates), or `.github/scripts/prompt-language-baseline.t
 
 The hook `/root/.claude/hooks/log-coding-session.py` and the cron copies under `/mnt/user/appdata/second-brain/scripts`
 live outside the repo (defaults to the legacy alias). `wa-analisi` is private. Prompts of calls.py, monica_sync.py, jobs.py,
-messaging_digest.py and the news prompts wait for #1004/#1005/#1007/#1008/#1009 to merge.
+messaging_digest.py and the news prompts wait for `b47f09d22`/#1005/#1007/#1008/#1009 to merge.

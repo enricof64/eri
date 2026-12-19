@@ -18,6 +18,11 @@
 #                         still dumped, a pattern that matches nothing is no error). 0 = dump
 #                         them too (a backup that must be able to restore the raw text) [1]
 #   PG_CONTAINER          postgres container [second_brain-postgres-1]
+#   BACKUP_MONICA         auto = dump Monica when its container exists (an install without the contacts
+#                         overlay has none: no dump, no alert); 1 = always dump, a missing container is a
+#                         failure; 0 = never [auto]
+#   MONICA_CONTAINER      Monica's MariaDB container [monica-db; Compose names the repo's service
+#                         second_brain-monica-db-1]
 #   CRON_MONITOR          cron_start/cron_end library [/etc/second-brain/cron-monitor.sh]
 set -euo pipefail
 
@@ -133,11 +138,21 @@ if [ "$BACKUP_PG_DUMP" != "0" ]; then
     fi
 fi
 
-# Monica CRM (MariaDB). The password comes from the container's own env, so no
+# Monica CRM (MariaDB). Skipped when the container does not exist (BACKUP_MONICA=auto), so an install
+# without Monica does not raise a failure alert every night. The password comes from the container's own env, so no
 # credential lives in this script, and it reaches mariadb-dump through the
 # environment (MYSQL_PWD), not as `-p<password>` on a command line that any
 # process on the host can read with `ps` / `docker top`.
-if docker exec monica-db sh -c \
+MONICA_CONTAINER="${MONICA_CONTAINER:-monica-db}"
+BACKUP_MONICA="${BACKUP_MONICA:-auto}"
+if [ "$BACKUP_MONICA" = "auto" ]; then
+    if docker inspect "$MONICA_CONTAINER" >/dev/null 2>&1; then BACKUP_MONICA=1; else BACKUP_MONICA=0
+        echo "backup-db: no container $MONICA_CONTAINER, Monica not dumped (BACKUP_MONICA=1 to require it)" >&2
+    fi
+fi
+if [ "$BACKUP_MONICA" = "0" ]; then
+    :
+elif docker exec "$MONICA_CONTAINER" sh -c \
     'MYSQL_PWD="$MYSQL_PASSWORD" exec mariadb-dump --single-transaction --quick -umonica monica' \
     | gzip > "${OUT_MONICA}.tmp" \
    && _finish "${OUT_MONICA}.tmp" "$OUT_MONICA"; then
@@ -145,7 +160,7 @@ if docker exec monica-db sh -c \
 else
     rm -f "$OUT_MONICA" "${OUT_MONICA}.tmp"
     "$SB_NOTIFY_CMD" -s "Second Brain Monica backup FAILED" \
-        -d "mariadb-dump of monica-db failed $(date)" -i alert
+        -d "mariadb-dump of $MONICA_CONTAINER failed $(date)" -i alert
     FAIL=1
 fi
 
