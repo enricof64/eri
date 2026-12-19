@@ -32,9 +32,10 @@ def _affine_mcp_url(ws_id: str) -> str:
                               if config.AFFINE_URL else "")
     return re.sub(r'/workspaces/[^/]+/mcp', f'/workspaces/{ws_id}/mcp', base)
 
-async def affine_list_workspaces() -> list:
-    """All workspace ids the token can access — new workspaces are picked up
-    automatically, no config change needed."""
+async def _discover_workspaces() -> tuple:
+    """(workspace ids, discovered). `discovered` is False when the list is only
+    the configured fallback because discovery failed or came back empty: the
+    other workspaces may still exist, so nothing may be pruned from it."""
     try:
         async with httpx.AsyncClient(timeout=30, base_url=config.AFFINE_URL) as c:
             r = await c.post("/graphql",
@@ -43,10 +44,15 @@ async def affine_list_workspaces() -> list:
                 json={"query": "query { workspaces { id } }"})
             ws = [w["id"] for w in r.json().get("data", {}).get("workspaces", []) if w.get("id")]
             if ws:
-                return ws
+                return ws, True
     except Exception as e:
         log.warning(f"AFFiNE workspace discovery failed ({e}), falling back to configured ws")
-    return [config.AFFINE_WS] if config.AFFINE_WS else []
+    return ([config.AFFINE_WS] if config.AFFINE_WS else []), False
+
+async def affine_list_workspaces() -> list:
+    """All workspace ids the token can access — new workspaces are picked up
+    automatically, no config change needed."""
+    return (await _discover_workspaces())[0]
 
 async def affine_mcp_call(method: str, params: dict, ws_id: str = "") -> dict:
     url = _affine_mcp_url(ws_id or config.AFFINE_WS)
@@ -91,7 +97,7 @@ async def ingest_affine():
     try:
         gql_headers = {"Authorization": f"Bearer {config.AFFINE_TOKEN}",
                        "Content-Type": "application/json"}
-        workspaces = await affine_list_workspaces()
+        workspaces, discovered = await _discover_workspaces()
         log.info(f"AFFiNE: {len(workspaces)} workspace(s)")
         docs = []
         async with httpx.AsyncClient(timeout=30, base_url=config.AFFINE_URL) as c:
@@ -171,7 +177,11 @@ async def ingest_affine():
                     await enqueue_weekly_distill("affine", title, doc_id, h, owner, updated)
             except Exception as e:
                 log.warning(f"AFFiNE '{title}': {e}")
-        stale = set(known) - live_ids
+        # A transient discovery failure leaves only the configured workspace
+        # listed: the documents of every other one would look "stale".
+        stale = set(known) - live_ids if discovered else set()
+        if not discovered and set(known) - live_ids:
+            log.warning("AFFiNE: workspace discovery incomplete, stale-document pruning skipped this cycle")
         for doc_id in stale:
             deleted = await rag_delete_known_owners(doc_id, "affine", known)
             delete_markdown("affine", doc_id)
