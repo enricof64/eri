@@ -50,7 +50,7 @@ import { RAG, api } from '../api.js';
 import { escHtml, empty, icon, agoText } from '../ui.js';
 import { state, showTab } from '../app.js';
 import { t, n, d } from '../i18n.js';
-import { sourceHealth } from './rag-source-model.js';
+import { sourceHealth, ncTree } from './rag-source-model.js';
 
 let root, kpiEl, bodyEl, inputEl;
 
@@ -380,25 +380,6 @@ function showSource(src) {
 // Nextcloud tends to be most of the index (thousands of documents): a
 // flat list of thousands of rows is not browsable, and the tree rebuilt from `doc_id`
 // is the only hierarchy available — /rag/sources does not send a path.
-const NC_PREFIX = '/remote.php/dav/files/admin/';
-
-function ncTree(list) {
-  const rootNode = { folders: {}, files: [] };
-  for (const doc of list) {
-    let path = doc.doc_id || '';
-    if (path.startsWith(NC_PREFIX)) path = path.slice(NC_PREFIX.length);
-    const parts = path.split('/').filter(Boolean);
-    const name = parts.pop() || path;
-    let node = rootNode;
-    for (const part of parts) {
-      node.folders[part] = node.folders[part] || { folders: {}, files: [] };
-      node = node.folders[part];
-    }
-    node.files.push({ name, doc });
-  }
-  return rootNode;
-}
-
 function ncChunks(node) {
   let total = node.files.reduce((s, f) => s + (Number(f.doc.chunks) || 0), 0);
   for (const sub of Object.values(node.folders)) total += ncChunks(sub);

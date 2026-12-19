@@ -22,7 +22,7 @@ a side service).
 | Weather, reading a web page | core | Open-Meteo (no key) |
 | Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja (`backend = vikunja`, per person) |
 | Calendar, «Today» | CalDAV | `calendar` profile (bundled, Radicale), or any CalDAV server; Nextcloud credentials are reused |
-| Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV) | **today: Nextcloud only.** A generic WebDAV server and a local folder are planned, not available yet ([SPEC §784](../brain-assist/spec/0784-standard-providers-without-nextcloud.md)); attachments in chat work without it |
+| Files: «save this to my cloud», project folders, indexing of your files | a file provider: a WebDAV server (Nextcloud is the one used today; ownCloud/OpenCloud, SFTPGo, a NAS: untested) or a plain folder | `nextcloud` and `local_folder` (index only) are available; a generic `webdav` provider and write access on every provider are being added ([SPEC §784](../brain-assist/spec/0784-standard-providers-without-nextcloud.md), block B); ERI's own file system (ERI Files) comes later; attachments in chat work without any of it |
 | Notes (ERI Note) | nothing: ERI's own notes store (`notes_backend`: `internal`); or Nextcloud Notes if you link it | works without Nextcloud (SPEC §246) |
 | Scanned documents | Paperless-ngx | — |
 | Photos | Immich | — |
@@ -45,14 +45,14 @@ a side service).
 Without OIDC the apps and the `eri` CLI still pair with a code from the
 dashboard.
 
-**Honestly: without Nextcloud, about half of the features are not available
-yet.** That is the current state, not the design. Providers are pluggable:
+**ERI does not depend on Nextcloud.** Every capability sits behind a standard (CalDAV, CardDAV, WebDAV,
+IMAP/SMTP, OIDC) and Nextcloud is one provider among the others. Providers are pluggable:
 tasks go through a `TaskBackend` ([ADR 0001](../adr/0001-eri-task-backbone.md)),
 sources and accounts are connectors (one file each, see [Connectors](connectors-and-models.md#connectors)),
 sign-in is any OIDC provider ([ADR 0007](../adr/0007-pluggable-sign-in-for-apps-and-cli.md)).
-Nextcloud is the first implementation; other cloud providers can sit next to
-it. To add one, start from [CONTRIBUTING.md](../../CONTRIBUTING.md) and
-[`docs/dev/`](../dev/README.md).
+The one capability that still needs work to be provider-neutral is **files** (see the table above): a plain
+folder is already indexable, a generic WebDAV provider is in progress. Two things are still Nextcloud-only: shared task lists and the note folders of work projects. To add a provider, start from
+[CONTRIBUTING.md](../../CONTRIBUTING.md) and [`docs/dev/`](../dev/README.md).
 
 ### Stable and experimental
 

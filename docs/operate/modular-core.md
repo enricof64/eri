@@ -168,7 +168,7 @@ If you keep a private compose project instead of this one, the equivalent of the
 The container diet analysis proposed dropping the Caddy sidecar in front of Radicale (`/dav/` prefix, `/.well-known/caldav`, `X-Script-Name`) and publishing Radicale directly. Checked against Radicale 3.9.1 and found not to hold:
 
 - Radicale strips a configured `script_name` only when the request *looks proxied* (an `X-Forwarded-*` header). Set directly, `/dav/alice/` with valid credentials answers **403**; `/alice/` answers 207. Verified with `script_name = /dav` and with an `X-Script-Name` header alone.
-- Every consumer (`brain_core.dav`, the ingest connector, brain-assist's tasks) reads a URL containing `/dav/` as "the calendar home, as written" and any other URL as Nextcloud. Pointing them at `http://radicale:5232/<user>/` would be taken for a Nextcloud.
+- Every consumer (`brain_core.dav`, the ingest connector, brain-assist's tasks) first runs RFC 6764 discovery; a URL containing `/dav/` is the calendar home as written, and the Nextcloud layout is only the last resort (SPEC §784.8, block C). Pointing them at `http://radicale:5232/<user>/` would be taken for a Nextcloud.
 - Dropping the container therefore means something else must add the header: the dashboard's nginx (a new route in the file that is the identity gate, on a port that is "everyone is admin" on the LAN, and a changed URL for every phone set up on `:5233`), or a change to the DAV URL convention in three services. Both are bigger and riskier than one 128 MB container, so the sidecar stays and nothing changes here.
 
 ## Switching a module from Settings (SPEC §837.8)
