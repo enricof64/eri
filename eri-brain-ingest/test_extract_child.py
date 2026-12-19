@@ -141,3 +141,5 @@ class TestNextcloudCrash(_IngestCase):
         st = ING.load_state()[f"nc:{self.BASE}/bad.pdf"]
         self.assertEqual((st["status"], st["attempts"]), ("extract-failed", ING.EXTRACT_MAX_ATTEMPTS))
         self.assertIn(f"{self.BASE}/good.md", self.ingested)
+        # the left-out document makes the source `degraded` with its reason (_run_source reads this list)
+        self.assertTrue(any(d == f"{self.BASE}/bad.pdf" for d, _ in ING._enqueue_failures))
