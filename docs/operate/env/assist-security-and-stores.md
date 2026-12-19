@@ -14,11 +14,13 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 |---|---|---|
 | `AGENT_POLICY_STORE` | `agent_policy.sqlite` next to the chat history file (`CHAT_HISTORY_STORE`, default `/data/history.sqlite`) | SQLite file with the per-agent ticket policy. Set an explicit path to move it. |
 | `APPROVAL_POLICY_STORE` | `$DATA_DIR/approval_policy.json` (`/data/approval_policy.json`) | JSON file with the approval-policy configuration (which actions run automatically and which wait for a person). A missing file means an empty policy. |
+| `BOOKING_STORE` | `/data/booking.sqlite` | SQLite store of the public booking link (profile, hours, types, invites, bookings, audit). Visitor data in it is erased after `BOOKING_PII_DAYS`. Every other `BOOKING_*` variable (public address, trusted client-address header, proof of work, limits, visitor mail caps) is in [booking](../booking.md). |
 | `CHECKINS_STORE` | `/data/checkins.sqlite` | SQLite store of check-ins: the questions ERI asks on a schedule, their answers and the send log. |
 | `SAFETY_SETTINGS_STORE` | `/data/safety_settings.json` | JSON file with the safety settings, one record per person (extra known hosts, autonomy default, human-gate default). Read by the web app and the mobile apps. |
 | `SECRET_CARD_STORE` | `/data/secret_cards.sqlite` | SQLite store of secret cards (one-time secret requests with an expiry). Temporary chats use an in-memory store instead. |
 | `MESSAGING_DIGEST_DB` | `$DATA_DIR/messaging_digest.db` | SQLite file with the per-room digest of Matrix conversations (summary, awaiting-reply flag, expiry) used by the pending-replies view. |
 | `WA_ALERT_STATE` | `/data/wa_alert_state.json` | Remembers which WhatsApp outage alarms were already sent, so a restart or deploy does not repeat them. |
+| `TASKS_STORE` | `tasks.sqlite` next to the chat history file (`CHAT_HISTORY_STORE`) | SQLite file of ERI's own task store, used only by people whose `tasks` connector says `internal` (no CalDAV or Vikunja server). Set an explicit path to move it. |
 | `WA_ARCHIVE_STORE` | `/data/wa_chat_archive.json` | JSON map of the WhatsApp chats the owner archived in the app. |
 | `WA_CURSOR_STATE` | `wa_cursor.json` next to `WA_ALERT_STATE` | Remembers how far the WhatsApp inbound poll got, so a restart does not replay or skip messages. |
 | `WA_TURN_TIMEOUT_S` | `900` | Wall-clock cap, in seconds, of handling ONE inbound WhatsApp message, so a hung turn does not hold every other chat. A value of zero or less, or a non-number, means the default. |

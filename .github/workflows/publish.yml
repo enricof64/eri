@@ -73,6 +73,9 @@ jobs:
       # tag, see images.yml). The other place with
       # this permission is pr.yml, limited to the `pr-<N>`/`sha-<head>` tags.
       packages: write
+      # `attest` job of images.yml: provenance + SBOM attestations (ci-policy.md).
+      id-token: write
+      attestations: write
 
   summary:
     name: How to pull them

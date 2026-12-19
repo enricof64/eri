@@ -48,7 +48,7 @@ async def for_user(user_id: str) -> Ctx:
     if r.backend is None:
         raise ApiError(503, "tasks.not_configured",
                        "no task store linked for this user (Settings → Connected modules → "
-                       "Nextcloud or Tasks)")
+                       "Tasks, Calendar or a file/CalDAV server)")
     return Ctx(user_id, r.backend, r.kind, r.default_list)
 
 

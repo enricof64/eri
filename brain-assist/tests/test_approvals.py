@@ -123,7 +123,8 @@ def test_last_in_canonical_and_in_ops_group():
     # offline knowledge (Kiwix), offline routing (Valhalla), document
     # listing/count (RAG) and structured extraction (SPEC §120) were
     # appended after it
-    assert CANONICAL[CANONICAL.index("azione_server") + 1:] == AGENDA_TOOL_NAMES + [
+    from assist.tools.booking import BOOKING_TOOL_NAMES
+    assert CANONICAL[CANONICAL.index("azione_server") + 1:] == AGENDA_TOOL_NAMES + BOOKING_TOOL_NAMES + [   # ERI Booking: SPEC 952
         "nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
         "percorso", "isocrona", "piano_lavoro", "github_repo",
         "elenca_documenti", "conta_documenti", "estrai_da_documenti", "save_skill",   # save_skill: §159

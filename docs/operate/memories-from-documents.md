@@ -19,7 +19,7 @@ else's contact sheet is not a fact about you. Design and numbers: [`../design/20
 
 `nobrain` removes a document from the search as well. `nodistill` keeps it searchable and only stops it from becoming memories or proposals.
 
-- **Nextcloud tag**: give the folder (or a single file) the system tag `nodistill` from any Nextcloud client. A tagged folder covers
+- **Nextcloud tag** (a Nextcloud-only capability: other file providers use a `.nobrain` marker file or the path list below): give the folder (or a single file) the system tag `nodistill` from any Nextcloud client. A tagged folder covers
   everything under it. Works from the next ingest round, no server change. The tag name can be changed with `INGEST_NODISTILL_TAGS`.
 - **Paperless tag**: tag the document `nodistill`.
 - **Path list (server side)**: `DISTILL_EXCLUDE_PATHS` on `eri-brain-ingest`, comma-separated, case-insensitive substrings of the Nextcloud path,

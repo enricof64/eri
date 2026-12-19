@@ -18,6 +18,11 @@ from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, o
 KEY = {
     "mail_send": "sends a mail (the assistant's own mailbox sends at once; the user's goes through a draft)",
     "calendar_add": "writes a calendar event (draft + confirm_id; the confirm call is single-use)",
+    "booking_types": "creates, changes or removes a public booking type (draft + confirm_id; the confirm call is single-use)",
+    "booking_link": "creates a public invite link (draft + confirm_id)",
+    "booking_open": "opens an extra bookable window (draft + confirm_id)",
+    "booking_decide": "approves, declines or cancels a booking, which may mail the visitor its fixed template (draft + confirm_id)",
+    "booking_block": "holds or releases a time on the booking page (draft + confirm_id)",
     "task_add": "creates a task in the task service",
     "remember": "writes a memory",
     "wiki_create": "creates a wiki page (own wiki at once; shared/work wiki: draft + confirm_id)",
@@ -57,7 +62,7 @@ KEY = {
 }
 # "natural": read-only, or doing it again leaves the same state.
 NATURAL = {
-    "aderenza_terapia", "agent_blueprint", "agent_draft", "agent_notes_rewrite", "agent_test", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status", "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change", "setup_finance_status", "setup_finance_guide",
+    "booking_list", "aderenza_terapia", "agent_blueprint", "agent_draft", "agent_notes_rewrite", "agent_test", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status", "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change", "setup_finance_status", "setup_finance_guide",
     "browser_back", "browser_close", "browser_download", "browser_look", "browser_open", "browser_read",
     "browser_scroll", "browser_wait", "calendar_free", "calendar_list", "calendar_move", "camera_look",
     "ask_caller", "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",

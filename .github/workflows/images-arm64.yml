@@ -66,6 +66,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.ARM64_RUNNER != '' || github.event.repository.private == false
     runs-on: ${{ fromJSON(vars.ARM64_RUNNER || (github.event.repository.private == false && '"ubuntu-24.04-arm"' || '"ubuntu-24.04"')) }}
     timeout-minutes: 150
+    outputs:
+      attest: ${{ steps.costruisci.outputs.attest }}
     permissions:
       contents: read
       packages: write
@@ -76,6 +78,9 @@ jobs:
         ${{ inputs.servizi != '' && inputs.servizi ||
         'eri-core eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest' }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/scripts
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: QEMU (only on non-arm64 runners)
@@ -97,9 +102,48 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build → smoke → push (arm64) and multiarch index
+        id: costruisci
         env:
           CACHE: gha
           # Under QEMU the services start 5-10 times slower.
           SMOKE_TIMEOUT: "300"
         run: |
           PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}" .github/scripts/images-arm64.sh $SERVIZI
+
+  # Provenance + SBOM for the arm64 image and the multiarch index just pushed
+  # (see the `attest` job of images.yml for the reasoning; same steps).
+  attest:
+    name: Attest ${{ matrix.image }}
+    needs: arm64
+    if: always() && needs.arm64.outputs.attest != '' && fromJSON(needs.arm64.outputs.attest).include[0] != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.arm64.outputs.attest) }}
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+    steps:
+      - name: Lowercase image name
+        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: SBOM (SPDX) of the pushed digest
+        run: .github/scripts/image-sbom.sh "$IMAGE@${{ matrix.digest }}" sbom.spdx.json
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ matrix.digest }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ matrix.digest }}
+          sbom-path: sbom.spdx.json

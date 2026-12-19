@@ -76,6 +76,7 @@ def test_in_canonical_last_so_prefix_changes_once():
     assert CANONICAL.index("stato_server") == CANONICAL.index("location") + 1
     from assist.tools.agenda import AGENDA_TOOL_NAMES
     tail = (["paperless_upload", "nextcloud_upload", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "mail_save_attachments", "mail_read_attachment", "drive_search", "drive_read", "attachment_view", "share_stage", "share_create", "share_list", "share_revoke", "azione_server"] + AGENDA_TOOL_NAMES
+            + ["booking_types", "booking_link", "booking_open", "booking_list", "booking_decide", "booking_block"]   # ERI Booking (SPEC 952)
             + ["nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
                "percorso", "isocrona", "piano_lavoro", "github_repo",
                "elenca_documenti", "conta_documenti", "estrai_da_documenti",

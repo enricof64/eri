@@ -36,3 +36,31 @@ export function sourceHealth({ src, lastIndexed = '', status = null, overview = 
   if (days >= STALE_DAYS) return { kind: 'stale', days };
   return null;
 }
+
+/**
+ * Folder tree of the WebDAV documents. The doc_id of a Nextcloud document is the WebDAV href
+ * (`/remote.php/dav/files/<account>/<path>`): the account is read from the href itself, never written in the code.
+ * @param {{doc_id?:string}[]} list
+ */
+export const NC_PREFIX_RE = /^\/remote\.php\/dav\/files\/[^/]+\//;
+const NC_ACCOUNT_RE = /^\/remote\.php\/dav\/files\/([^/]+)\//;
+const NC_HEAD_RE = /^\/remote\.php\/dav\/files\//;
+export function ncTree(list) {
+  const accounts = new Set();
+  for (const doc of list) { const m = NC_ACCOUNT_RE.exec(doc.doc_id || ''); if (m) accounts.add(m[1]); }
+  const keep = accounts.size > 1;   // two accounts: their folders must not merge, the account is the first level
+  const rootNode = { folders: {}, files: [] };
+  for (const doc of list) {
+    const id = doc.doc_id || '';
+    const path = id.replace(keep ? NC_HEAD_RE : NC_PREFIX_RE, '');
+    const parts = path.split('/').filter(Boolean);
+    const name = parts.pop() || path;
+    let node = rootNode;
+    for (const part of parts) {
+      node.folders[part] = node.folders[part] || { folders: {}, files: [] };
+      node = node.folders[part];
+    }
+    node.files.push({ name, doc });
+  }
+  return rootNode;
+}

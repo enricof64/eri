@@ -43,9 +43,13 @@ class Cal:
 
 
 class FakeCalDav:
-    def __init__(self, users: Dict[str, str], host: str = "dav"):
+    def __init__(self, users: Dict[str, str], host: str = "dav", *, plain: bool = False):
+        """`plain=True`: a standard CalDAV server that is not Nextcloud (Radicale, Baikal): the calendars
+        live under `/dav/calendars/<user>/`, no `oc:`/`nc:` properties, no sharing, no OCS."""
         self.users = users
         self.host = host
+        self.plain = plain
+        self.root = "/dav/calendars/" if plain else ROOT
         self.cals: List[Cal] = []
         self.requests: List[Tuple[str, str]] = []
         self.display = {u: u.capitalize() for u in users}
@@ -140,7 +144,7 @@ class FakeCalDav:
 
     def _resolve(self, user: str, path: str) -> Tuple[Optional[Cal], Optional[str], bool]:
         """(calendar, object name or None, can_write) for a path in `user`'s home."""
-        rest = path[len(ROOT) + len(user) + 1:]
+        rest = path[len(self.root) + len(user) + 1:]
         parts = [unquote(p) for p in rest.split("/") if p]
         if not parts:
             return None, None, False
@@ -152,7 +156,7 @@ class FakeCalDav:
 
     # ── XML ─────────────────────────────────────────────────────────────────
     def _cal_response(self, user: str, uri: str, c: Cal) -> str:
-        href = f"{ROOT}{user}/{uri}/"
+        href = f"{self.root}{user}/{uri}/"
         comps = "".join(f'<cal:comp name="{x}"/>' for x in c.comps)
         write = c.owner == user or c.shares.get(user, False)
         privs = ("<d:privilege><d:read/></d:privilege>"
@@ -168,13 +172,15 @@ class FakeCalDav:
                 f"<oc:access>{'<oc:read-write/>' if w else '<oc:read/>'}</oc:access></oc:user>"
                 for u, w in c.shares.items())
             invite = f"<oc:invite>{users}</oc:invite>"
+        nc_props = "" if self.plain else (
+            f"<oc:owner-principal>principals/users/{c.owner}</oc:owner-principal>"
+            f"<nc:owner-displayname>{self.display.get(c.owner, c.owner)}</nc:owner-displayname>{invite}")
         ok = (f"<d:displayname>{escape(c.name)}</d:displayname><cs:getctag>http://sabre.io/ns/sync/{c.ctag}"
               f"</cs:getctag><d:resourcetype><d:collection/><cal:calendar/>"
               f"{'<cs:shared/>' if c.owner != user else ''}</d:resourcetype>"
               f"<cal:supported-calendar-component-set>{comps}</cal:supported-calendar-component-set>"
               f"{color}<d:current-user-privilege-set>{privs}</d:current-user-privilege-set>"
-              f"<oc:owner-principal>principals/users/{c.owner}</oc:owner-principal>"
-              f"<nc:owner-displayname>{self.display.get(c.owner, c.owner)}</nc:owner-displayname>{invite}")
+              f"{nc_props}")
         missing = "" if c.color else '<x1:calendar-color xmlns:x1="http://apple.com/ns/ical/"/>'
         return (f"<d:response><d:href>{href}</d:href><d:propstat><d:prop>{ok}</d:prop>"
                 f"<d:status>HTTP/1.1 200 OK</d:status></d:propstat>"
@@ -202,8 +208,8 @@ class FakeCalDav:
         if user is None:
             return httpx.Response(401)
         if path == "/ocs/v2.php/apps/activity/api/v2/activity/calendar_todo":
-            return self._activity_api(user, req)
-        home = f"{ROOT}{user}/"
+            return httpx.Response(404) if self.plain else self._activity_api(user, req)
+        home = f"{self.root}{user}/"
         if not path.startswith(home):
             return httpx.Response(403)
         body = req.content.decode() if req.content else ""
@@ -290,6 +296,8 @@ class FakeCalDav:
             if color:
                 c.color = color.group(1)
             return self._ms(f"<d:response><d:href>{path}</d:href></d:response>")
+        if m == "POST" and self.plain:
+            return httpx.Response(405)           # no sharing extension: a POST on a collection is refused
         if m == "POST":
             c, obj, _ = self._resolve(user, path)
             if c is None:

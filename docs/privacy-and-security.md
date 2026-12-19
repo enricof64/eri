@@ -85,6 +85,8 @@ guaranteed, this page says so.
   (the reasoning is at the top of [`eri-brain-dashboard/nginx.conf`](../eri-brain-dashboard/nginx.conf)).
 - API documentation endpoints (`/docs`, `/openapi.json`) are off unless `ERI_API_DOCS=1`;
   REST authentication is `enforce` by default.
+- **The public booking page** (`/b/*`, [booking](operate/booking.md)) is the one unauthenticated surface of the assistant besides pairing and signed links. It is served from a **dedicated host** that answers only `/b/`; every other path there, and `/b/` on every other host, is a 404. It sets a strict CSP, loads nothing from a third party, answers every «not found» identically, rate-limits per address and per owner, and uses a self-hosted proof of work (no Turnstile).
+- **ERI mails someone who is not its user in exactly one case:** the confirmation of a booking, from a mailbox the owner chose for that booking type, to the address the visitor typed into the form, with a fixed text that never contains what the visitor typed, capped per recipient, per owner and per day ([ADR 0012](adr/0012-visitor-booking-confirmation-mail.md)). A type with no sender chosen sends nothing.
 - More: [hardening](operate/hardening.md).
 
 ## Retention and deletion

@@ -178,6 +178,10 @@ case "$SVC" in
     imports browser_agent.credentials browser_agent.pairing browser_agent.credential_selftest
     cmd python -m browser_agent.credential_selftest
     cmd python -m browser_agent.credential_selftest --mutation-control
+    # SPEC §953: the external-crawler CDP endpoint (off by default) end to end: token, lazy start, egress with
+    # its secret, the CDP allowlist, per-client targets, egress down = no page, idle stop, no URL in the logs
+    imports browser_agent.crawler_cdp browser_agent.crawler_selftest
+    cmd python -m browser_agent.crawler_selftest
     start -e BROWSER_AGENT_TOKEN=smoke-not-a-real-token
     ;;
   attachment-gate)

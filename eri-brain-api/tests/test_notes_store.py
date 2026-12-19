@@ -407,3 +407,21 @@ def test_switching_to_nextcloud_only_while_the_person_has_nothing(env):
     # nobody recorded: nothing to switch
     assert env.put("/v1/internal/notes/choice", params={"user_id": "bob"},
                    json={"backend": "nextcloud", "if_empty": True}).json()["backend"] is None
+
+
+def test_a_work_spaces_scope_owns_notes_apart_from_every_person(env):
+    """SPEC §989: `w-xxxxxxxx` (the shape only the spaces module makes) is an owner like a person; nobody sees across."""
+    space = "w-abcdefgh"
+    mine = note(env, "alice", "Mine\nprivate")
+    theirs = note(env, space, "Kickoff\nnotes", category="Acme")
+    assert [n["title"] for n in env.get("/v1/internal/notes", params={"user_id": space}).json()["notes"]] == ["Kickoff"]
+    assert env.get(f"/v1/internal/notes/{mine['id']}", params={"user_id": space}).status_code == 404
+    assert env.get(f"/v1/internal/notes/{theirs['id']}", params={"user_id": "alice"}).status_code == 404
+    assert env.get("/v1/internal/notes/categories", params={"user_id": space}).json()["categories"] == [
+        {"name": "Acme", "count": 1}]
+    c = env.get("/v1/internal/notes/choice", params={"user_id": space}).json()
+    assert c["personal"] is False and c["space"] is True
+    assert env.get("/v1/internal/notes/feed", params={"user_id": space}).json() == {"notes": []}   # not in the Brain's search
+    # a look-alike that is not the shape stays refused
+    for bad in ("w-short", "ws-abcdefgh", "w-abcdefgi0"):
+        assert env.get("/v1/internal/notes", params={"user_id": bad}).status_code in (403, 422), bad

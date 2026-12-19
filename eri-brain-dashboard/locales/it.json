@@ -3131,6 +3131,7 @@
         "month": "Mese"
       },
       "new_event_short": "Evento",
+      "booking": "Prenotazioni",
       "eri_label": "Chiedi a ERI o aggiungi a parole",
       "eri_placeholder": "«Dentista giovedì alle 15» o «cosa ho venerdì?»",
       "eri_week": "Riassumi la settimana",
@@ -8684,6 +8685,9 @@
     "tasks": {
       "unlocks": "Task e promemoria: ERI Task, gli strumenti dei task in chat e il briefing del mattino."
     },
+    "notes": {
+      "unlocks": "Dove stanno le note di ERI Note: nell'archivio di ERI o in Nextcloud Notes."
+    },
     "freshrss": {
       "unlocks": "ERI News: il flusso di notizie filtrate e la newsletter curata."
     },
@@ -10812,6 +10816,113 @@
         "add": "Aggiungi il finanziamento",
         "remove": "Rimuovi"
       }
+    }
+  },
+  "booking": {
+    "title": "Prenotazioni",
+    "back": "Calendario",
+    "error": "Qualcosa è andato storto",
+    "intro": "Una pagina pubblica dove le persone scelgono un orario libero con te. Ogni tipo ha orari, calendari e conferma propri. Le richieste vanno approvate da te, a meno che tu scelga l'automatico.",
+    "not_published": "La pagina di prenotazione non è ancora pubblicata su questo server: l'amministratore ne imposta l'indirizzo pubblico (BOOKING_PUBLIC_BASE_URL).",
+    "profile": "La tua pagina",
+    "handle": "Nome (l'indirizzo della tua pagina)",
+    "display_name": "Nome mostrato ai visitatori",
+    "write_calendar": "Calendario in cui scrivere le prenotazioni",
+    "enabled": "La pagina è attiva",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "save": "Salva",
+    "saved": "Salvato",
+    "done": "Fatto",
+    "cancel": "Annulla",
+    "edit": "Modifica",
+    "remove": "Rimuovi",
+    "add": "Aggiungi",
+    "new_type": "Nuovo tipo",
+    "hours": "Orari",
+    "schedule_name": "Nome",
+    "tz": "Fuso orario",
+    "overrides": "Eccezioni per un giorno",
+    "day_off": "giorno libero",
+    "no_schedule": "Nessun orario ancora.",
+    "create_hours": "Crea gli orari di lavoro",
+    "windows_placeholder": "09:00-12:00, 14:00-17:00 (vuoto = giorno libero)",
+    "bad_hours": "Controlla gli orari di {day}: scrivili così 09:00-12:00, 14:00-17:00.",
+    "bad_field": "Controlla il campo: {field}",
+    "types": "Tipi di prenotazione",
+    "minutes": "{n} min",
+    "inactive": "spento",
+    "mail_from": "mail da {box}",
+    "invite": "Link privato",
+    "invite_made": "Link (mostrato una volta):",
+    "same_as_profile": "Come la pagina",
+    "no_mail": "Nessuna mail al visitatore",
+    "mail_hint": "Con una casella scelta, il visitatore riceve una mail di conferma solo quando approvi, rifiuti o annulli (o subito per i tipi automatici). Non contiene mai ciò che ha scritto.",
+    "questions_placeholder": "Una domanda per riga; inizia con * se la risposta è obbligatoria",
+    "confirm_remove": "Rimuovere?",
+    "confirm_cancel": "Annullare questa prenotazione?",
+    "requests": "Richieste a cui rispondere",
+    "upcoming": "In arrivo",
+    "none": "Niente qui.",
+    "approve": "Approva",
+    "decline": "Rifiuta",
+    "forget": "Cancella questo indirizzo",
+    "forget_placeholder": "Email del visitatore",
+    "forgotten": "Cancellati: {n}",
+    "holds": "Orari bloccati",
+    "block": "Blocca",
+    "note": "Nota",
+    "day": {
+      "mon": "Lunedì",
+      "tue": "Martedì",
+      "wed": "Mercoledì",
+      "thu": "Giovedì",
+      "fri": "Venerdì",
+      "sat": "Sabato",
+      "sun": "Domenica"
+    },
+    "override": {
+      "replace": "altri orari:",
+      "extra": "orari in più:"
+    },
+    "vis": {
+      "public": "in elenco",
+      "secret": "solo con il link"
+    },
+    "mode": {
+      "manual": "approvi tu",
+      "auto": "automatica"
+    },
+    "status": {
+      "pending": "in attesa",
+      "confirming": "in conferma",
+      "confirmed": "confermata",
+      "declined": "rifiutata",
+      "cancelled": "annullata",
+      "expired": "scaduta",
+      "failed": "non riuscita"
+    },
+    "f": {
+      "title": "Titolo",
+      "description": "Descrizione",
+      "duration_min": "Durata (minuti)",
+      "buffer_before": "Pausa prima (minuti)",
+      "buffer_after": "Pausa dopo (minuti)",
+      "min_notice_min": "Preavviso minimo (minuti)",
+      "horizon_days": "Fin dove (giorni)",
+      "max_per_day": "Al massimo al giorno",
+      "location_text": "Luogo o link video (testo)",
+      "schedule": "Orari",
+      "visibility": "Visibilità",
+      "confirm_mode": "Conferma",
+      "write_calendar": "Scrivi nel calendario",
+      "busy_calendars": "Calendari che ti rendono occupato",
+      "include_shared": "Anche le agende condivise mi rendono occupato",
+      "sender": "Manda una mail al visitatore da",
+      "generic_title": "Non mettere il nome del visitatore nell'evento del calendario",
+      "questions": "Domande per il visitatore",
+      "active": "Attivo",
+      "slug": "Indirizzo"
     }
   }
 }

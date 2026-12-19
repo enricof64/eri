@@ -80,7 +80,7 @@ def nextcloud_account(user: str):
 async def _dav_for(user: str) -> Dav:
     url, usr, pwd = await asyncio.to_thread(nextcloud_account, user)
     await _dav.aensure("caldav", url, usr, pwd)
-    home, _origin = collections_home(url, usr)
+    home, _origin = collections_home(url, usr, str(service_config(user, "caldav").get("flavor") or ""))
     return Dav(home, usr, pwd)
 
 

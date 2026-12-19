@@ -3105,6 +3105,7 @@
         "month": "Month"
       },
       "new_event_short": "Event",
+      "booking": "Booking",
       "eri_label": "Ask ERI or add in plain words",
       "eri_placeholder": "«Dentist Thursday at 3pm» or «what do I have on Friday?»",
       "eri_week": "Summarise the week",
@@ -8584,6 +8585,9 @@
     "tasks": {
       "unlocks": "Tasks and reminders: ERI Task, the task tools in chat and the morning briefing."
     },
+    "notes": {
+      "unlocks": "ERI Note in the apps and on the web: where its notes are kept."
+    },
     "freshrss": {
       "unlocks": "ERI News: the filtered news feed and the curated newsletter."
     },
@@ -10698,6 +10702,113 @@
         "add": "Add the loan",
         "remove": "Remove"
       }
+    }
+  },
+  "booking": {
+    "title": "Booking",
+    "back": "Calendar",
+    "error": "Something went wrong",
+    "intro": "A public page where people pick a free time with you. Each type has its own hours, calendars and confirmation. Requests need your approval unless you choose automatic.",
+    "not_published": "The booking page is not published on this server yet: the administrator sets its public address (BOOKING_PUBLIC_BASE_URL).",
+    "profile": "Your page",
+    "handle": "Handle (the address of your page)",
+    "display_name": "Name shown to visitors",
+    "write_calendar": "Calendar the bookings are written to",
+    "enabled": "The page is on",
+    "copy": "Copy",
+    "copied": "Copied",
+    "save": "Save",
+    "saved": "Saved",
+    "done": "Done",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "remove": "Remove",
+    "add": "Add",
+    "new_type": "New type",
+    "hours": "Hours",
+    "schedule_name": "Name",
+    "tz": "Time zone",
+    "overrides": "Exceptions for a day",
+    "day_off": "day off",
+    "no_schedule": "No hours yet.",
+    "create_hours": "Create working hours",
+    "windows_placeholder": "09:00-12:00, 14:00-17:00 (empty = day off)",
+    "bad_hours": "Check the hours of {day}: write them like 09:00-12:00, 14:00-17:00.",
+    "bad_field": "Check the field: {field}",
+    "types": "Booking types",
+    "minutes": "{n} min",
+    "inactive": "off",
+    "mail_from": "mail from {box}",
+    "invite": "Private link",
+    "invite_made": "Link (shown once):",
+    "same_as_profile": "Same as the page",
+    "no_mail": "No mail to the visitor",
+    "mail_hint": "With a mailbox chosen, the visitor gets a confirmation mail only when you approve, decline or cancel (or at once for automatic types). It never contains what they typed.",
+    "questions_placeholder": "One question per line; start with * if the answer is required",
+    "confirm_remove": "Remove this?",
+    "confirm_cancel": "Cancel this booking?",
+    "requests": "Requests to answer",
+    "upcoming": "Upcoming",
+    "none": "Nothing here.",
+    "approve": "Approve",
+    "decline": "Decline",
+    "forget": "Erase this address",
+    "forget_placeholder": "Visitor's email",
+    "forgotten": "Erased: {n}",
+    "holds": "Blocked times",
+    "block": "Block",
+    "note": "Note",
+    "day": {
+      "mon": "Monday",
+      "tue": "Tuesday",
+      "wed": "Wednesday",
+      "thu": "Thursday",
+      "fri": "Friday",
+      "sat": "Saturday",
+      "sun": "Sunday"
+    },
+    "override": {
+      "replace": "other hours:",
+      "extra": "extra hours:"
+    },
+    "vis": {
+      "public": "listed",
+      "secret": "only by link"
+    },
+    "mode": {
+      "manual": "you approve",
+      "auto": "automatic"
+    },
+    "status": {
+      "pending": "waiting",
+      "confirming": "confirming",
+      "confirmed": "confirmed",
+      "declined": "declined",
+      "cancelled": "cancelled",
+      "expired": "expired",
+      "failed": "failed"
+    },
+    "f": {
+      "title": "Title",
+      "description": "Description",
+      "duration_min": "Length (minutes)",
+      "buffer_before": "Free time before (minutes)",
+      "buffer_after": "Free time after (minutes)",
+      "min_notice_min": "Minimum notice (minutes)",
+      "horizon_days": "How far ahead (days)",
+      "max_per_day": "At most per day",
+      "location_text": "Place or video link (text)",
+      "schedule": "Hours",
+      "visibility": "Visibility",
+      "confirm_mode": "Confirmation",
+      "write_calendar": "Write to calendar",
+      "busy_calendars": "Calendars that make you busy",
+      "include_shared": "Shared agendas also make me busy",
+      "sender": "Send the visitor a mail from",
+      "generic_title": "Keep the visitor's name out of the calendar event",
+      "questions": "Questions for the visitor",
+      "active": "Active",
+      "slug": "Address"
     }
   }
 }

@@ -296,6 +296,8 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # ERI Agenda (SPEC §35): free slots, calendar writes with
              # confirmation, tasks, overview of the day. At the tail (prefix in cache).
              "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
+             # ERI Booking (SPEC 952): the public booking link; in coda, person profiles only
+             "booking_types", "booking_link", "booking_open", "booking_list", "booking_decide", "booking_block",
              # live location (SPEC §40): places around the caller, in coda
              "nearby_places",
              # ERI Skills (SPEC §42): read an on-request skill, in coda

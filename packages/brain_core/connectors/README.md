@@ -64,6 +64,7 @@ The table below is generated from the connector files by
 | [`jellyseerr`](media_services.py) | Request films and series from chat. | account | per person | token |  |
 | [`audiobookshelf`](media_services.py) | Audiobooks and listening progress in chat. | account | per person | token |  |
 | [`tasks`](tasks.py) | Tasks and reminders: ERI Task, the task tools in chat and the morning brief. | account | per person | password + token |  |
+| [`notes`](notes.py) | ERI Note in the apps and on the web: where its notes are kept. | account | per person | none |  |
 | [`trip`](trip.py) | TRIP: your trips, places and itineraries in chat. | account | per person | token |  |
 <!-- connectors-catalog:end -->
 

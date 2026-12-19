@@ -54,7 +54,7 @@ jobs:
 
       - name: Install the test dependencies
         id: deps
-        run: pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
+        run: .github/scripts/retry-net.sh pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
       # Cleanup of the 2026-11-18 incident: an earlier settings-smoke run installed Playwright into this runner's
       # persistent site-packages. Remove once no runner has it any more (harmless when absent).
       - name: Remove Playwright left on the runner
@@ -346,7 +346,7 @@ jobs:
           node-version: "22"
       - name: npm ci
         id: deps
-        run: npm ci --no-audit --no-fund
+        run: ../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
       - name: Lint (tsc --noEmit)
         run: npm run lint
       - name: Build
