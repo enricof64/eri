@@ -26,7 +26,7 @@
  * `noAuto` (dangerous commands, the exfiltration guard), nor anything in a
  * turn started from the web. Those are filtered by the caller (approvals.ts).
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix } from "node:path";
 import type { Decision } from "./policy.ts";
@@ -354,9 +354,4 @@ export function suggestRule(tool: string, input: Record<string, unknown>, d: Dec
 
 export function defaultHome(env: NodeJS.ProcessEnv): string {
   return env.HOME || env.USERPROFILE || homedir();
-}
-
-/** Is there anything at all to read? (cheap check for `/permissions`). */
-export function hasPermissionsFile(dir: string): boolean {
-  return existsSync(join(dir, PERMISSIONS_FILE));
 }

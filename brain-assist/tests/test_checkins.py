@@ -367,3 +367,22 @@ def test_mark_taken_from_chat(wa):
     assert "Segnata come presa" in out
     assert checkins.items_of("erin", s["id"])[0]["answer"] == "yes"
     assert "Nessuna dose" in run(REGISTRY["aderenza_terapia"].handler(_ctx("cleo", "presa"), {"segna": "presa"}))
+
+
+def test_emoji_replies_are_recognised():
+    for e in ("✅", "👍", "👍 grazie", "✅ preso", "✔️", "✔"):
+        assert checkins.classify(e) == "yes", e
+    assert checkins.classify("❌") == "no"
+    assert checkins.classify("okkei") is None and checkins.classify("nono grazie") is None
+
+
+def test_short_yes_after_another_reply_is_not_the_checkin_answer(wa):
+    s = series("erin")
+    run(checkins.sweep(T0 + 1))
+    # ERI asked something else in the same chat after the check-in: «sì» is for that
+    assert run(checkins.inbound_reply("erin", ERIN, "sì", T0 + 600, last_reply_at=T0 + 300)) is None
+    assert run(checkins.inbound_reply("erin", ERIN, "no", T0 + 600, last_reply_at=T0 + 300)) is None
+    assert checkins.items_of("erin", s["id"])[0]["status"] == "waiting"
+    # nothing said since the check-in: it still answers it
+    assert run(checkins.inbound_reply("erin", ERIN, "sì", T0 + 600, last_reply_at=T0 - 5))
+    assert checkins.items_of("erin", s["id"])[0]["status"] == "answered"

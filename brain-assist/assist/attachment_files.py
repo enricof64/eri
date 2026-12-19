@@ -369,7 +369,7 @@ def sign(aid: str, variant: str, exp: int, disp: str) -> str:
 def verify(aid: str, variant: str, exp: int, disp: str, sig: str, now: Optional[float] = None) -> bool:
     if (now or time.time()) > exp:
         return False
-    return hmac.compare_digest(sign(aid, variant, exp, disp), sig or "")
+    return hmac.compare_digest(sign(aid, variant, exp, disp).encode(), (sig or "").encode())
 
 
 # ── rate limit (per person, sliding minute) ─────────────────────────────────

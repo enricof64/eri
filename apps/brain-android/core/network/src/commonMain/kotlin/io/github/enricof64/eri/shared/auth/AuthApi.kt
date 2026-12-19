@@ -40,10 +40,10 @@ class AuthApi(private val http: HttpClient) {
      * `{issuer}/.well-known/openid-configuration`, whose `issuer` must be the same.
      */
     suspend fun discover(issuer: String): OidcDiscovery {
-        if (!Oidc.isHttps(issuer)) throw BrainApiException(0, "oidc.insecure", "Il provider di accesso non usa https")
+        if (!Oidc.isHttps(issuer)) throw BrainApiException(0, "oidc.insecure", "The sign-in provider does not use https")
         val iss = issuer.trim().trimEnd('/')
         val d = decode(checked(call { http.get("$iss/.well-known/openid-configuration") }), OidcDiscovery.serializer())
-        if (d.issuer.trimEnd('/') != iss) throw BrainApiException(200, "oidc.discovery", "Il provider di accesso dichiara un altro issuer")
+        if (d.issuer.trimEnd('/') != iss) throw BrainApiException(200, "oidc.discovery", "The sign-in provider declares a different issuer")
         return d
     }
 
@@ -57,14 +57,14 @@ class AuthApi(private val http: HttpClient) {
             token = token?.takeIf { it.isNotBlank() } ?: d.tokenEndpoint
         }
         if (!Oidc.isHttps(auth) || !Oidc.isHttps(token)) {
-            throw BrainApiException(0, "oidc.insecure", "Il provider di accesso non usa https")
+            throw BrainApiException(0, "oidc.insecure", "The sign-in provider does not use https")
         }
         return auth!! to token!!
     }
 
     /** Authorization code + PKCE verifier → the provider's id_token (public client: no secret). */
     suspend fun redeemCode(tokenEndpoint: String, clientId: String, code: String, redirectUri: String, verifier: String): String {
-        if (!Oidc.isHttps(tokenEndpoint)) throw BrainApiException(0, "oidc.insecure", "Il provider di accesso non usa https")
+        if (!Oidc.isHttps(tokenEndpoint)) throw BrainApiException(0, "oidc.insecure", "The sign-in provider does not use https")
         val resp = call {
             http.submitForm(tokenEndpoint, parameters {
                 append("grant_type", "authorization_code")
@@ -79,7 +79,7 @@ class AuthApi(private val http: HttpClient) {
         if (!resp.status.isSuccess() || body == null || body.idToken.isNullOrBlank()) {
             val err = body?.error ?: "http_${resp.status.value}"
             throw BrainApiException(if (resp.status.isSuccess()) 502 else resp.status.value, "oidc.token",
-                "Il provider di accesso ha rifiutato il codice ($err)")
+                "The sign-in provider refused the code ($err)")
         }
         return body.idToken
     }

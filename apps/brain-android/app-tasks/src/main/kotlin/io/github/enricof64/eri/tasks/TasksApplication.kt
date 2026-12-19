@@ -134,8 +134,10 @@ class TasksContainer(private val context: Context) {
     }
 
     private suspend fun rescheduleNow() {
-        val tasks = activeTasks()?.store?.all() ?: run { ReminderScheduler.apply(context, emptyList()); return }
-        ReminderScheduler.apply(context, ReminderSchedule.alarms(tasks, System.currentTimeMillis(), TimeZone.currentSystemDefault(), limit = Int.MAX_VALUE).map { it.toAlarm() })
+        val snoozed = ReminderScheduler.snoozedAlarms(context)
+        val tasks = activeTasks()?.store?.all() ?: run { ReminderScheduler.apply(context, snoozed); return }
+        // ReminderScheduler.apply caps the total (Android allows 500 concurrent alarms per app)
+        ReminderScheduler.apply(context, ReminderSchedule.alarms(tasks, System.currentTimeMillis(), TimeZone.currentSystemDefault(), limit = Int.MAX_VALUE).map { it.toAlarm() } + snoozed)
     }
 
     fun snoozeAlarm(localId: String, atMillis: Long) = ReminderReceiver.ringAt(context, localId, atMillis)

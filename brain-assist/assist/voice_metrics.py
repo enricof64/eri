@@ -57,16 +57,6 @@ def _ms(v: Any) -> Optional[int]:
     return n if 0 <= n <= MAX_MS else None
 
 
-def _num_dict(d: Any, limit: int = 12) -> Dict[str, int]:
-    out: Dict[str, int] = {}
-    if isinstance(d, dict):
-        for k, v in list(d.items())[:limit]:
-            n = _ms(v)
-            if n is not None:
-                out[str(k)[:40]] = n
-    return out
-
-
 def record(timings: Dict[str, Any], *, first_delta_ms: Any = None, first_piece_ms: Any = None,
            first_audio_ms: Any = None, vad_tail_ms: Any = None, stt_end_ms: Any = None,
            endpoint_hint: Any = None, client_first_audio_ms: Any = None,

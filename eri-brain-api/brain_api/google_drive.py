@@ -109,11 +109,6 @@ async def _get(tok: str, path: str, params: Dict[str, Any]) -> Dict[str, Any]:
     raise _err(502, "google.drive_error", f"Drive answered {r.status_code}")
 
 
-def _available() -> None:
-    if not gapi.available():
-        raise _err(409, "google.unavailable", "this install does not offer «Connect Google»")
-
-
 # ── the person's own routes: pick, link, unlink, status ─────────────────────
 
 @router.get("/v1/users/{user_id}/google/accounts/{account_id}/drive/folders")

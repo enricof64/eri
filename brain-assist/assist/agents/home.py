@@ -33,14 +33,6 @@ def find(owner: str, agent_id: str, space_id: Optional[str] = None, run_as: Opti
     return conv if conv is not None and not conv.get("read_only") else None
 
 
-def is_pinned_for(conv: Dict[str, Any], viewer: str, per_member: bool) -> bool:
-    from ..history import service as history
-    st = history.store()
-    if per_member:
-        return bool(st.get_user_state(conv["id"], viewer).get("pinned"))
-    return bool(conv.get("pinned"))
-
-
 def mark(cid: str, viewer: str, per_member: bool) -> bool:
     """Idempotent: `meta.home` / `meta.pinned` on the conversation and the viewer's own pin. True when pinned."""
     from ..history import service as history

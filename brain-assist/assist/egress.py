@@ -68,16 +68,22 @@ AUTORESUME_AGENT_TOOLS = ("browser_read", "browser_look")
 PRIVATE_READ_TOOLS = frozenset({"mail_read", "mail_show", "mail_search", "mail_accounts", "mail_save_attachments", "mail_read_attachment",
                                 "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "attachment_view", "share_stage", "share_list", "send_file", "calendar_list", "calendar_free",
                                 "calendar_get", "check_availability", "contact_info", "home_state", "location",
-                                "task_list", "agenda_brief"})
+                                "task_list", "agenda_brief",
+                                # SPEC 0083 (exfiltration guard): the Brain (memories, journal, documents, finance, health)
+                                # is private data too, not only mail and calendar
+                                "ask_brain", "elenca_documenti", "conta_documenti"})
+# Tools of an agent's MCP / OpenAPI servers (finance, health, Brain...): their behaviour is unknown, so, as in the
+# SPEC 0083 guard, every one counts as a private read (fail closed).
+SERVER_TOOL_PREFIXES = ("mcp__", "oapi__")
 EGRESS_AFTER_PRIVATE = EGRESS_TOOLS | frozenset({"web_search"})
 AFTER_PRIVATE_DENIED = ("{name}: not available any more in this turn, because it already read the person's "
-                        "private data (mail, calendar, contacts...) and a web request could carry it out. "
+                        "private data (mail, calendar, contacts, Brain, finance...) and a web request could carry it out. "
                         "Answer from what you have; the person can ask for the web search in a new message.")
 
 
 def is_private_read(name: str) -> bool:
     """A tool that puts the person's private data into the turn (mail_*, calendar_*, ...)."""
-    return name in PRIVATE_READ_TOOLS or name.startswith("calendar_")
+    return name in PRIVATE_READ_TOOLS or name.startswith("calendar_") or name.startswith(SERVER_TOOL_PREFIXES)
 
 
 def unattended_tools(names: Sequence[str], others: Iterable[str] = (), *, where: str = "") -> List[str]:

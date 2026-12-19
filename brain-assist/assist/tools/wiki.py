@@ -298,10 +298,6 @@ async def _do_edit(user: str, pid: str, op: Dict[str, Any]) -> str:
     return f"Updated «{d['title']}» (now rev {d['rev']}; the previous text is kept as a version, one click restores it)."
 
 
-def _unconfirmed(a: Dict[str, Any]) -> bool:
-    return idempotency.unconfirmed(a)
-
-
 _P = {"type": "object", "properties": {}}
 register(ServerTool(
     "wiki_search",

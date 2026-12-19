@@ -43,11 +43,6 @@ class AttachmentScanner(Protocol):
     def scan(self, owner: str, name: str, data: bytes, sender: str, open_in_sandbox: bool) -> Outcome: ...
 
 
-class NoBytes:
-    async def fetch(self, acc: Any, message_id: str, name: str) -> Optional[bytes]:
-        return None
-
-
 class HimalayaSource:
     """Downloads the bytes through himalaya (private temp dir, size cap). A failure is `not_opened`, never an exception."""
 
@@ -57,13 +52,6 @@ class HimalayaSource:
             return await himalaya.fetch_attachment(acc, message_id, name)
         except himalaya.MailError:
             return None
-
-
-class BlockingScanner:
-    av_only_supported = False
-
-    def scan(self, owner: str, name: str, data: bytes, sender: str, open_in_sandbox: bool) -> Outcome:
-        return Outcome(name, "blocked", "gate_not_configured")
 
 
 class GateScanner:

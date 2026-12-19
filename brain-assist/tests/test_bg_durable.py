@@ -177,7 +177,7 @@ def test_the_new_columns_are_added_to_an_existing_store(tmp_path, monkeypatch):
     import sqlite3
     path = tmp_path / "old.sqlite"
     c = sqlite3.connect(path)
-    c.execute(bgtasks._SCHEMA)
+    c.execute(bgtasks._MIGRATIONS[0].sql)
     c.commit()
     c.close()
     monkeypatch.setenv("BG_STORE", str(path))

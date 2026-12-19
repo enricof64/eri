@@ -9,8 +9,9 @@ import UserNotifications
 //  3. sets the icon badge from the server's own count for this app.
 // It reads the login the four apps leave in the shared Keychain group (`shared.login.v1`, SPEC 770: server URL + token of the
 // active profile), so it needs no App Group and no code from the app. Never writes anything; every network call is bounded and any
-// failure just lets the notification through unchanged. NEVER compiled on a Mac yet.
+// failure just lets the notification through unchanged. Built and signed by apps/brain-ios/scripts/testflight.sh.
 final class NotificationService: UNNotificationServiceExtension {
+    private static let listLimit = 100
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var best: UNMutableNotificationContent?
     private var finished = false
@@ -25,6 +26,7 @@ final class NotificationService: UNNotificationServiceExtension {
         let session = Self.session()
         let group = DispatchGroup()
         var unreadIds: Set<String>?
+        var truncated = false
         var badge: Int?
 
         group.enter()
@@ -32,9 +34,10 @@ final class NotificationService: UNNotificationServiceExtension {
              ["ids": [nid], "platform": "ios", "shown_at": Date().timeIntervalSince1970]) { _ in group.leave() }
 
         group.enter()
-        get(session, login, "/v1/app/notifications?unread=true&limit=100&all_spaces=true") { json in
+        get(session, login, "/v1/app/notifications?unread=true&limit=\(Self.listLimit)&all_spaces=true") { json in
             if let rows = json?["results"] as? [[String: Any]] {
                 unreadIds = Set(rows.compactMap { $0["id"] as? String })
+                truncated = rows.count >= Self.listLimit   // the list may be cut: an id missing from it proves nothing
             }
             group.leave()
         }
@@ -47,8 +50,12 @@ final class NotificationService: UNNotificationServiceExtension {
 
         group.notify(queue: .global()) { [weak self] in
             guard let self = self else { return }
-            if let unread = unreadIds { self.removeReadElsewhere(unread: unread, keeping: nid) }
-            if let n = badge { self.best?.badge = NSNumber(value: max(n, 1)) }
+            // The login in the shared Keychain is the ACTIVE profile's, but a push can come from the server of another profile. This push
+            // is unread on its own server by definition, so only when its id is in the list we fetched is that list (and the badge count)
+            // of the server that sent it. Otherwise nothing is removed and the badge is left alone: never act on another server's answer.
+            let sameServer = unreadIds?.contains(nid) ?? false
+            if sameServer, !truncated, let unread = unreadIds { self.removeReadElsewhere(unread: unread, keeping: nid) }
+            if sameServer, let n = badge { self.best?.badge = NSNumber(value: max(n, 1)) }
             self.finish()
         }
     }

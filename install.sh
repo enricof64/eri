@@ -233,12 +233,14 @@ if docker volume ls -q 2>/dev/null | grep -x "${PROJECT}_postgres-data" > /dev/n
 
 # The topology (docs/operate/modular-core.md): core = ONE container (eri-core) runs the API, the search, the dashboard and the MCP
 # as roles of one image; split = one container each (every install made before this option). Decided ONCE: an explicit
-# --topology wins, then what .env remembers, then the default, which is core only for a NEW memory install. An existing install is
-# never moved without being asked: its volumes would need a new owner (see the note printed when it is).
+# --topology wins, then what .env remembers, then the default, which is core for a NEW memory or essential install (the two
+# profiles tested on core; full and custom stay split). An existing install is never moved without being asked: its volumes
+# would need a new owner (see the note printed when it is).
 PERSISTED_TOPOLOGY="$(get_kv "$ENV_FILE" ERI_TOPOLOGY)"
 TOPOLOGY="${TOPOLOGY_ARG:-$PERSISTED_TOPOLOGY}"
 if [ -z "$TOPOLOGY" ]; then
-  if [ "$MEMORY" = 1 ] && [ "$FIRST_DB" = 1 ] && [ "$MODELS" = 0 ] && [ -f "$ROOT/docker-compose.core.yml" ]; then TOPOLOGY=core; else TOPOLOGY=split; fi
+  if [ "$FIRST_DB" = 1 ] && [ "$MODELS" = 0 ] && [ -f "$ROOT/docker-compose.core.yml" ] \
+     && { [ "$MEMORY" = 1 ] || [ -z "$CHOICE" ] || [ "$CHOICE" = essential ]; }; then TOPOLOGY=core; else TOPOLOGY=split; fi
 fi
 if [ "$TOPOLOGY" = core ]; then
   [ -f "$ROOT/docker-compose.core.yml" ] || die "docker-compose.core.yml is missing: run ./install.sh from a clone of the repository."

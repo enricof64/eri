@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Lang } from "@enricof64/eri-pi";
-import { compareVersions, parseLatest, type Latest } from "./update.ts";
+import { compareVersions, isAllowedUpdateUrl, parseLatest, type Latest } from "./update.ts";
 
 export const UPDATE_CHECK_FILE = "update-check.json";
 const DAY = 24 * 3600 * 1000;
@@ -98,6 +98,7 @@ export async function updateNotice(o: NoticeOptions): Promise<string | null> {
 export function updateEnv(env: NodeJS.ProcessEnv, cfg: { updateUrl?: string; baseUrl?: string }): NodeJS.ProcessEnv {
   if (env.ERI_UPDATE_URL) return env;
   const fromBase = /^(https?:\/\/.+?)\/v1\/code\/llm\/v1\/?$/.exec(cfg.baseUrl ?? "");
-  const url = cfg.updateUrl?.startsWith("https://") ? cfg.updateUrl : fromBase ? `${fromBase[1]}/app/eri/latest.json` : "";
+  const derived = fromBase ? `${fromBase[1]}/app/eri/latest.json` : "";
+  const url = cfg.updateUrl?.startsWith("https://") ? cfg.updateUrl : derived && isAllowedUpdateUrl(derived) ? derived : "";
   return url ? { ...env, ERI_UPDATE_URL: url } : env;
 }

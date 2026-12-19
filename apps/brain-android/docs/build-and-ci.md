@@ -13,7 +13,7 @@ single job; ERI Brain → artifact `brain-android-debug`, file
 `second-brain-<ver>-debug.apk`; ERI Chat → `eri-chat-debug`, `eri-chat-<ver>-debug.apk`;
 ERI Note → `eri-note-debug`, `eri-note-<ver>-debug.apk`). The per-app workflows
 `android-{chat,notes,tasks,phone}-apk.yml` are manual only. Test → lint → `assembleDebug`
-(ERI Chat and ERI Note also the R8 release). A change in `core/`, `build-logic/` or
+(the apps released by `android-release.yml` — Brain, Chat, Note, Task, Phone, Message — also build the R8 release, unsigned, so a missing keep rule fails the PR; ERI Auto, never released on its own, does not). A change in `core/`, `build-logic/` or
 `gradle/` rebuilds both; a change in one app only that one; `.md` files
 none. On the server, without touching `docker.img` (serialised with the lock):
 
