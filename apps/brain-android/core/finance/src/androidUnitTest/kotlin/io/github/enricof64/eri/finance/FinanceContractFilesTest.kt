@@ -69,7 +69,12 @@ class FinanceContractFilesTest {
      * Shared expenses and settle-up (SPEC §920) and the per-asset read, Finance -> Beni (SPEC §922 slice 1): server and web only for now,
      * the apps do not draw them (owner decision D5; the Beni slice landed in #1307 without the apps).
      */
-    private val NOT_IN_THE_APPS_YET = setOf("HouseholdSplit", "Assets", "AssetDetail", "Liabilities")
+    private val NOT_IN_THE_APPS_YET = setOf(
+        "HouseholdSplit", "Assets", "AssetDetail", "Liabilities",
+        // Companies, participations and the per-asset reads (SPEC §922, §926): server and web only, the apps do not draw them yet.
+        "AssetDocuments", "AssetProfitability", "AssetTransactions", "AssetValuations", "DayMovements", "Entities", "EntityAccounts",
+        "EntityDetail", "EntityRegister", "HouseholdAssets", "Reconciliation", "ShareholderLoans", "StakeDetail",
+    )
 
     // ── household (SPEC §917, §923): the Kotlin classes are the schema, field for field ──────────────
 

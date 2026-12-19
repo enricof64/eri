@@ -28,8 +28,8 @@ import io.github.enricof64.eri.family.ChatHandoff
 object AskEri {
     fun open(context: Context, chatPackage: String, draft: String): Boolean = ChatHandoff.open(context, chatPackage, draft)
 
-    /** `<server>/app/eri-chat/`, where the server publishes ERI Chat. */
-    fun downloadPage(serverUrl: String): String = ChatHandoff.downloadPage(serverUrl)
+    /** Where to get ERI Chat: its GitHub releases. */
+    fun downloadPage(): String = ChatHandoff.downloadPage()
 }
 
 /**

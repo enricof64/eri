@@ -5,7 +5,7 @@ The pill (client `assist`) answers in a few words. When the answer deserves more
 ### 893.1 What already existed (not changed)
 
 - A pill turn is a normal stored turn (not ephemeral) of the person, in the day's «quick requests» conversation (category `assistant`, §16.5). `POST /v1/history/conversations/{id}/promote` moves the exchange into a real `chat` conversation of the same owner (§16.5); Chat loads any conversation by id.
-- Android: the pill panel shows a «Continue in Chat» button after a stored exchange (`VoiceState.canContinueInChat`), which starts `ContinueInChatActivity`: unlock if needed, promote, then `brain://chat/<id>` to the Chat app, or a card with the download page when Chat is not installed.
+- Android: the pill panel shows a «Continue in Chat» button after a stored exchange (`VoiceState.canContinueInChat`), which starts `ContinueInChatActivity`: unlock if needed, promote, then `brain://chat/<id>` to the Chat app, or a card linking ERI Chat's GitHub releases (`ChatLink.DOWNLOAD_URL`) when Chat is not installed.
 
 ### 893.2 The `handoff` object
 

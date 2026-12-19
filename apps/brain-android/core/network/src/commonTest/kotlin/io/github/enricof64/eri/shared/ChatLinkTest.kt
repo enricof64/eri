@@ -50,15 +50,8 @@ class ChatLinkTest {
         assertEquals(BrainRoute.Chat("abc", null), BrainRoute.parse("brain://chat/abc?task_id=../x"))
     }
 
-    @Test fun downloadPageComesFromTheConfiguredServer() {
-        assertEquals("https://assist.example.org/app/eri-chat/", ChatLink.downloadPage("https://assist.example.org"))
-        assertEquals("https://assist.example.org/app/eri-chat/", ChatLink.downloadPage(" https://assist.example.org/ "))
-        assertEquals("http://192.0.2.10:8790/app/eri-chat/", ChatLink.downloadPage("http://192.0.2.10:8790/?x=1#f"))
-        assertEquals("https://example.org/brain/app/eri-chat/", ChatLink.downloadPage("https://example.org/brain/"))
-        assertNull(ChatLink.downloadPage(null))
-        assertNull(ChatLink.downloadPage(""))
-        assertNull(ChatLink.downloadPage("assist.example.org"))
-        assertNull(ChatLink.downloadPage("javascript:alert(1)"))
-        assertNull(ChatLink.downloadPage("https://"))
+    @Test fun downloadUrlIsTheChatReleasesOnGitHub() {
+        // not a page on the user's server (the repo ships no such route): the project's releases, chat tags only
+        assertEquals("https://github.com/enricof64/eri/releases?q=chat-v", ChatLink.DOWNLOAD_URL)
     }
 }

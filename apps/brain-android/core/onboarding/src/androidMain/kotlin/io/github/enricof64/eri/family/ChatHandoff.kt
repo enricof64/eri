@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import io.github.enricof64.eri.shared.nav.BrainRoute
+import io.github.enricof64.eri.shared.nav.ChatLink
 
 /**
  * «Chiedi a ERI» from another app of the family (ERI Note, ERI Task): opens
@@ -33,6 +34,6 @@ object ChatHandoff {
         false
     }
 
-    /** `<server>/app/eri-chat/`, where the server publishes ERI Chat. */
-    fun downloadPage(serverUrl: String): String = serverUrl.trim().trimEnd('/') + "/app/eri-chat/"
+    /** Where to get ERI Chat: its GitHub releases ([ChatLink.DOWNLOAD_URL]). */
+    fun downloadPage(): String = ChatLink.DOWNLOAD_URL
 }

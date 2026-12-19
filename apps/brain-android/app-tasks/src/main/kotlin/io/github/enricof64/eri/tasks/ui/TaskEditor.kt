@@ -111,7 +111,6 @@ fun TaskEditor(
 private fun AskEriSection(app: TasksContainer, t: LocalTask, assistantName: String) {
     val ctx = LocalContext.current
     var missing by remember { mutableStateOf(false) }
-    val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val needsSync = stringResource(R.string.ask_needs_sync)
     Text(stringResource(R.string.ask_eri, assistantName), style = MaterialTheme.typography.labelLarge)
     val ref = t.ref
@@ -134,15 +133,14 @@ private fun AskEriSection(app: TasksContainer, t: LocalTask, assistantName: Stri
         }
     }
     if (missing) {
-        val server = profiles.active?.serverUrl.orEmpty()
         AlertDialog(
             onDismissRequest = { missing = false },
             title = { Text(stringResource(R.string.chat_missing_title, BuildConfig.CHAT_APP_NAME)) },
-            text = { Text(stringResource(R.string.chat_missing_text, AskEri.downloadPage(server))) },
+            text = { Text(stringResource(R.string.chat_missing_text, AskEri.downloadPage())) },
             confirmButton = {
                 TextButton(onClick = {
                     missing = false
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, AskEri.downloadPage(server).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, AskEri.downloadPage().toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }) { Text(stringResource(R.string.open_download)) }
             },
             dismissButton = { TextButton(onClick = { missing = false }) { Text(stringResource(R.string.cancel)) } },

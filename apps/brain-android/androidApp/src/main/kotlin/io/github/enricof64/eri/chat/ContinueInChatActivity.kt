@@ -59,8 +59,8 @@ import io.github.enricof64.eri.brainshell.resources.*
  * an answer notification. Not exported: only this app starts it.
  *
  * 1. invalid conversation id → nothing (closes);
- * 2. chat app missing → a short card with the download page of the configured
- *    server ([ChatLink.downloadPage]);
+ * 2. chat app missing → a short card with the download page of the chat app
+ *    (its GitHub releases, [ChatLink.DOWNLOAD_URL]);
  * 3. phone locked → [KeyguardManager.requestDismissKeyguard] first: the
  *    conversation never opens over the lock screen;
  * 4. the Assist's own turns are moved out of the day's quick requests into a
@@ -80,9 +80,8 @@ class ContinueInChatActivity : ComponentActivity() {
         // the action does not auto-cancel like a tap: the conversation is being opened
         io.github.enricof64.eri.push.Notifier.clearConversation(this, id)
         if (!ChatHandoff.isInstalled(this)) {
-            val page = ChatLink.downloadPage(runCatching { container.profiles.state.value.active?.serverUrl }.getOrNull())
-            Log.i(TAG, "continue in chat: chat app ${ChatHandoff.chatPackage} not installed (download page known=${page != null})")
-            setContent { BrainTheme { MissingCard(page) } }
+            Log.i(TAG, "continue in chat: chat app ${ChatHandoff.chatPackage} not installed")
+            setContent { BrainTheme { MissingCard(ChatLink.DOWNLOAD_URL) } }
             return
         }
         val from = intent.getStringExtra(EXTRA_FROM_MESSAGE_ID)
