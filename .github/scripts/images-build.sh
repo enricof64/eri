@@ -91,6 +91,11 @@ push() {
   for t in $(tags_of "$s"); do
     docker push -q "$t" > /dev/null 2>> "$LOGS/$s.push" || return 1
   done
+  # The digest the registry now holds: it is what images.yml's `attest` job
+  # signs (the retag on merge keeps it, so the attestation follows the image).
+  docker buildx imagetools inspect "$(tags_of "$s" | head -1)" --format '{{json .Manifest}}' 2>> "$LOGS/$s.push" \
+    | jq -r '.digest // empty' > "$LOGS/$s.digest"
+  [ -s "$LOGS/$s.digest" ] || return 1
   echo $((SECONDS - start)) > "$LOGS/$s.push_s"
 }
 if [ "$PUBBLICA" = true ]; then
@@ -103,6 +108,14 @@ if [ "$PUBBLICA" = true ]; then
     [ "${RC[$s]}" = ok ] || continue
     [ -f "$LOGS/$s.push_s" ] || { RC[$s]=push; echo "::error title=$s::push failed"; cat "$LOGS/$s.push"; }
   done
+fi
+
+# ── digests to attest (images.yml `attest` job: one matrix entry per image) ───
+if [ "$PUBBLICA" = true ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  for s in "$@"; do
+    [ "${RC[$s]}" = ok ] && [ -s "$LOGS/$s.digest" ] && printf '%s %s\n' "$s" "$(cat "$LOGS/$s.digest")"
+  done | jq -R -s -c 'split("\n") | map(select(length>0) | split(" ") | {image: .[0], digest: .[1]}) | {include: .}' \
+    | sed 's/^/attest=/' >> "$GITHUB_OUTPUT"
 fi
 
 # ── summary ──────────────────────────────────────────────────────────────────

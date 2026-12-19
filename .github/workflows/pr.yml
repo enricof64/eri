@@ -148,6 +148,9 @@ jobs:
       # unreviewed branch. From a fork the token stays read-only and
       # images.yml builds without publishing.
       packages: write
+      # `attest` job of images.yml: provenance + SBOM attestations (ci-policy.md).
+      id-token: write
+      attestations: write
       actions: write
       statuses: write
 
