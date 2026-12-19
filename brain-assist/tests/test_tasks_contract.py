@@ -20,9 +20,9 @@ from conftest import bearer
 from fake_caldav import FakeCalDav
 from test_tasks_vikunja import FakeVikunja
 
-BACKENDS = ("caldav", "vikunja")
+BACKENDS = ("caldav", "caldav-generic", "vikunja")
 
-H = {"caldav": bearer("sbmcp_alice"), "vikunja": bearer("sbmcp_dora")}
+H = {"caldav": bearer("sbmcp_alice"), "caldav-generic": bearer("sbmcp_erin"), "vikunja": bearer("sbmcp_dora")}
 
 
 class WritableVikunja(FakeVikunja):
@@ -101,17 +101,23 @@ def store(request, client, fake):
     name = request.param
     fake.users = [{"user_id": "alice", "display_name": "Alice", "kind": "human"},
                   {"user_id": "dora", "display_name": "Dora", "kind": "human"},
-                  {"user_id": "carol", "display_name": "Carol", "kind": "human"}]
-    for u in ("alice", "dora", "carol"):
+                  {"user_id": "carol", "display_name": "Carol", "kind": "human"},
+                  {"user_id": "erin", "display_name": "Erin", "kind": "human"}]
+    for u in ("alice", "dora", "carol", "erin"):
         fake.add_token(f"sbmcp_{u}", u, [u], name=f"app-{u}")
     fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
         200, json={"service": "nextcloud", "scope": "per_user", "users": {
             "alice": {"url": "http://dav", "user": "alice", "password": "pa"}}})
     fake.routes["GET mem0/v1/internal/connections/tasks"] = lambda r: httpx.Response(200, json={
         "service": "tasks", "scope": "per_user", "users": {
-            "dora": {"backend": "vikunja", "vikunja_url": "http://vk", "vikunja_token": "vk-dora"}}})
+            "dora": {"backend": "vikunja", "vikunja_url": "http://vk", "vikunja_token": "vk-dora"},
+            # a plain CalDAV server that is not Nextcloud (Radicale, Baikal...): its own layout, no extensions
+            "erin": {"backend": "caldav", "url": "http://plain/dav/calendars/erin/", "user": "erin", "password": "pe",
+                     "flavor": "generic"}}})
     dav = FakeCalDav({"alice": "pa"})
     dav.add_calendar("alice", "inbox-tasks", "Inbox")
+    plain = FakeCalDav({"erin": "pe"}, host="plain", plain=True)
+    plain.add_calendar("erin", "inbox-tasks", "Inbox")
     vk = WritableVikunja()
     vk.tasks.clear()
     orig = fake.handler
@@ -119,6 +125,8 @@ def store(request, client, fake):
     def handler(req):
         if req.url.host == "dav":
             return dav.httpx_handler(req)
+        if req.url.host == "plain":
+            return plain.httpx_handler(req)
         if req.url.host == "vk":
             return vk.handler(req)
         return orig(req)
@@ -128,8 +136,9 @@ def store(request, client, fake):
 
 
 def test_status_names_the_store_and_what_it_can_do(store):
-    assert store.status["configured"] is True and store.status["backend"] == store.name
-    assert set(store.caps) == {"sharing", "subtasks", "recurrence", "reminders", "labels", "positions"}
+    assert store.status["configured"] is True and store.status["backend"] == store.name.split("-")[0]
+    assert set(store.caps) == {"sharing", "subtasks", "recurrence", "reminders", "labels", "positions",
+                               "attribution"}
     assert store.status["reason"] is None
 
 

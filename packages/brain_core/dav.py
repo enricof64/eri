@@ -293,6 +293,24 @@ def forget(kind: str = "", url: str = "", user: str = "") -> None:
             _CACHE.pop(_key(kind, url, user), None)
 
 
+def nextcloud_features(home: str, flavor: str = "") -> Dict[str, bool]:
+    """What this CalDAV/CardDAV server has that only Nextcloud (sabre/dav and its apps) has: shared lists
+    (`oc:share`) and who-changed-it (OCS Activity). SPEC §988.
+
+    `flavor` is what the person said in their connector: `nextcloud` = yes, `generic` = no. Empty or `auto`
+    reads the address of the calendar home: Nextcloud's `/remote.php/dav/` (the layout ERI assumes for a plain
+    URL, and what discovery answers on a real Nextcloud) = yes, any other path (Radicale, Baikal, SOGo, iCloud)
+    = no. So an install that never set a flavor behaves exactly as it always did."""
+    f = (flavor or "").strip().lower()
+    if f == "generic":
+        nc = False
+    elif f == "nextcloud":
+        nc = True
+    else:
+        nc = "/remote.php/dav/" in f"{urlsplit(home or '').path.rstrip('/')}/"
+    return {"sharing": nc, "attribution": nc}
+
+
 def explicit_dav_path(url: str) -> bool:
     """`/dav/` in the PATH only (a host called `dav` is not a DAV path). For CalDAV such
     a URL is an explicit collection home and is used as typed, as it always was."""

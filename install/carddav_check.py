@@ -94,6 +94,10 @@ def main():
     if urlsplit(cal.home).path.count("/") < 2 or "remote.php" in cal.home:
         fail("CalDAV discovery returned a guessed Nextcloud path")
     print(f"ok CalDAV discovery finds the calendar home without guessing ({cal.via})")
+    feats = dav.nextcloud_features(cal.home)                  # SPEC §988: a plain server is not Nextcloud
+    if feats != {"sharing": False, "attribution": False}:
+        fail(f"a plain CalDAV server was taken for Nextcloud: {feats}")
+    print("ok task sharing and who-changed-it are declared OFF for this server (capability flags)")
 
     # 3. vCards in and out
     for k, card in VCARDS.items():

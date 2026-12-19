@@ -2,7 +2,10 @@
 """CalDAV adapter: tasks as VTODO in the person's calendars (primary backend).
 
 Verified against Nextcloud (sabre/dav); standard CalDAV elsewhere (Radicale,
-Baïkal, iCloud) except sharing, which is Nextcloud's `oc:share` extension.
+Baïkal, iCloud). What only Nextcloud has (shared lists = `oc:share`, who changed
+a to-do = OCS Activity) are CAPABILITY FLAGS of the instance (`capabilities.sharing`,
+`.attribution`), decided per server in `discover()`: a server without them gets
+`false` and every route and tool says so instead of failing (SPEC §988).
 
 - A list is a calendar collection that accepts VTODO. Its id is the base64url
   of the collection href exactly as the server wrote it (see
@@ -43,7 +46,7 @@ from brain_core import dav, netguard
 from .. import http
 from ..errors import ApiError
 from . import ical, vtodo
-from .backend import Capabilities, ConflictError, Share
+from .backend import SHARING_UNSUPPORTED, Capabilities, ConflictError, Share
 from .registry import BuildCtx, StoreSpec
 from .model import Task, TaskList, apply_changes
 
@@ -126,15 +129,28 @@ def _quoted(e: str) -> str:
     return e if e.startswith('"') or e.startswith("W/") else f'"{e}"'
 
 
+FLAVORS = ("", "auto", "nextcloud", "generic")
+
+
+def nextcloud_capabilities(home_path: str, flavor: str = "") -> Dict[str, bool]:
+    """What this server has that only Nextcloud (sabre/dav + its apps) has.
+
+    One rule for every service (`brain_core.dav.nextcloud_features`); the CI check against a real
+    Radicale asserts it too."""
+    return dav.nextcloud_features(home_path, flavor)
+
+
 class CalDavBackend:
     name = "caldav"
-    capabilities = Capabilities(sharing=True)
+    capabilities = Capabilities(sharing=True, attribution=True)     # until `discover()` knows the server
 
-    def __init__(self, url: str, user: str, password: str, tz: ZoneInfo):
+    def __init__(self, url: str, user: str, password: str, tz: ZoneInfo, flavor: str = ""):
         u = (url or "").rstrip("/")
+        self.flavor = (flavor or "").strip().lower()
+        flavor_generic = self.flavor == "generic"
         # an explicit DAV path is used as is; otherwise the Nextcloud layout.
         # Only the PATH is looked at: a host called `dav` is not a DAV path.
-        explicit = "/dav/" in f"{urlsplit(u).path}/"
+        explicit = "/dav/" in f"{urlsplit(u).path}/" or flavor_generic
         self._typed_url, self._password = u, password
         self._set_home(f"{u}/" if explicit else f"{u}/remote.php/dav/calendars/{quote(user)}/")
         self.user = user
@@ -146,6 +162,7 @@ class CalDavBackend:
         sp = urlsplit(home)
         self.origin = f"{sp.scheme}://{sp.netloc}"
         self.home_path = sp.path
+        self.capabilities = Capabilities(**nextcloud_capabilities(self.home_path, self.flavor))
 
     async def discover(self) -> "CalDavBackend":
         """RFC 6764 discovery (SPEC §784.2c): ask the server where the calendars are
@@ -516,6 +533,8 @@ class CalDavBackend:
         first. `(activities, last_given_id)`; `([], since)` when nothing is
         new (HTTP 304). None when the Activity app is not there (disabled,
         not Nextcloud, no permission)."""
+        if not self.capabilities.attribution:
+            return None                                 # not Nextcloud: nothing to ask, nothing to fail
         q = f"?limit={int(limit)}&sort=" + ("desc" if since is None else f"asc&since={int(since)}")
         url = f"{self.origin}/ocs/v2.php/apps/activity/api/v2/activity/calendar_todo{q}"
         try:
@@ -539,7 +558,13 @@ class CalDavBackend:
         return [a for a in data if isinstance(a, dict)], last_id
 
     # ── sharing (Nextcloud) ─────────────────────────────────────────────────
+    def _need_sharing(self) -> None:
+        if not self.capabilities.sharing:
+            raise ApiError(501, "tasks.unsupported", SHARING_UNSUPPORTED)
+
     async def shares(self, list_id: str) -> List[Share]:
+        if not self.capabilities.sharing:
+            return []                                   # nobody can have been invited on a server without it
         href = self._list_href(list_id)
         r = await self._req("PROPFIND", self._url(href), body=_PROPFIND_LISTS, headers={"Depth": "0"})
         if r.status_code != 207:
@@ -568,12 +593,14 @@ class CalDavBackend:
             raise ApiError(502, "tasks.provider_error", f"sharing failed (HTTP {r.status_code})")
 
     async def share(self, list_id: str, principal: str, write: bool) -> None:
+        self._need_sharing()
         rw = "<oc:read-write/>" if write else ""
         await self._share_post(list_id, (
             '<?xml version="1.0"?><oc:share xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><oc:set>'
             f'<d:href>principal:principals/users/{xml_escape(principal)}</d:href>{rw}</oc:set></oc:share>'))
 
     async def unshare(self, list_id: str, principal: str) -> None:
+        self._need_sharing()
         await self._share_post(list_id, (
             '<?xml version="1.0"?><oc:share xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><oc:remove>'
             f'<d:href>principal:principals/users/{xml_escape(principal)}</d:href></oc:remove></oc:share>'))
@@ -592,10 +619,13 @@ def _caldav_creds(*cfgs: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
 
 async def _build(ctx: BuildCtx) -> Optional[CalDavBackend]:
     """The person's `tasks` connector, else their `caldav`, else their `nextcloud` one."""
-    creds = _caldav_creds(ctx.cfg, await ctx.conf("caldav"), await ctx.conf("nextcloud"))
+    caldav_cfg = await ctx.conf("caldav")
+    creds = _caldav_creds(ctx.cfg, caldav_cfg, await ctx.conf("nextcloud"))
     if not creds:
         return None
-    return await CalDavBackend(*creds, tz=ctx.tz).discover()
+    # the server type is the person's, from the connector they filled in (tasks, else calendar)
+    flavor = str(ctx.cfg.get("flavor") or caldav_cfg.get("flavor") or "")
+    return await CalDavBackend(*creds, tz=ctx.tz, flavor=flavor).discover()
 
 
 STORE = StoreSpec("caldav", "CalDAV", _build, default=True, order=0)

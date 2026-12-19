@@ -23,12 +23,18 @@ from .model import Task, TaskList
 
 @dataclass
 class Capabilities:
+    """What a store can do beyond the common core. A flag that is False means the routes, the tools and
+    the apps leave the feature out and say why (`unsupported`, 501), never fail with a provider error.
+
+    `sharing`: shared lists between two people of one server (CalDAV: Nextcloud's `oc:share`).
+    `attribution`: who changed a to-do in a shared list from another app (CalDAV: Nextcloud's OCS Activity)."""
     sharing: bool = False
     subtasks: bool = True
     recurrence: bool = True
     reminders: bool = True
     labels: bool = True
     positions: bool = True
+    attribution: bool = False
 
     def to_json(self) -> Dict[str, bool]:
         return dict(self.__dict__)
@@ -82,3 +88,7 @@ def can_share(backend: Optional[object]) -> bool:
 
 def unsupported(what: str) -> ApiError:
     return ApiError(501, "tasks.unsupported", f"this task store does not support {what}")
+
+
+SHARING_UNSUPPORTED = ("this task server has no shared lists (that is a Nextcloud extension): "
+                       "lists stay personal here")

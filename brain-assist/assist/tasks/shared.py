@@ -378,7 +378,7 @@ async def create_household_list(p: Principal, name: str, member_ids: List[str], 
     octx = await _owner_ctx(owner)
     if not octx.backend.capabilities.sharing:
         raise ApiError(409, "tasks.owner_cannot_share",
-                       "the owner's task store cannot share lists (link Nextcloud as task store)")
+                       "the owner's task server has no shared lists (a task server with sharing, e.g. Nextcloud, is needed)")
     tl = await octx.backend.create_list(name, color)
     origin = getattr(octx.backend, "origin", "")
     out_members = [{"user_id": owner, "status": "owner"}]
