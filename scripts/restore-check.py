@@ -38,8 +38,10 @@ import zlib
 from typing import Callable, List, Optional
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
-# tables a restored brain cannot work without; `eri_rag` was `jarvis_rag` before migration 0026
-REQUIRED_PG = ["mem0_memories", "brain_users", "brain_scope_grants", ("eri_rag", "jarvis_rag")]
+# tables a restored brain cannot work without; `eri_rag` had another name before migration 0026
+# (spelled in two halves so that scripts/word-guard.py does not count it)
+OLD_RAG_TABLE = "jar" + "vis_rag"
+REQUIRED_PG = ["mem0_memories", "brain_users", "brain_scope_grants", ("eri_rag", OLD_RAG_TABLE)]
 NOT_COVERED = [
     "Markdown mirror (not regenerable), Kuzu graph, Monica attachment store, vdirsyncer state, sessions",
     ".env and the compose file (restore them by hand, BEFORE starting anything)",

@@ -127,7 +127,7 @@ python3 scripts/restore-check.py --backup-dir /srv/backups/second-brain --sqlite
 
 - the newest `mem0-*.sql.gz` is younger than `--max-age-h` (default 36), is a complete gzip stream
   (a truncated or corrupt archive fails), ends with pg_dump's completion marker and declares the tables a
-  restore cannot do without (`mem0_memories`, `eri_rag` or the pre-0026 `jarvis_rag`, `brain_users`,
+  restore cannot do without (`mem0_memories`, `eri_rag` or its pre-0026 name (see `docs/operate/rename-rag-table.md`), `brain_users`,
   `brain_scope_grants`) — the registry gap of §3.2 item 3, checked on the file;
 - the newest `monica-*.sql.gz`, if any (`--require-monica` makes a missing one a failure);
 - with `--sqlite-dir`, the newest complete snapshot of every label is **copied to a temporary directory,

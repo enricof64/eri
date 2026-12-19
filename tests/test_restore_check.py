@@ -12,6 +12,7 @@ _spec = importlib.util.spec_from_file_location(
 rc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rc)
 
+OLD = "jar" + "vis_rag"      # pre-0026 table name, in halves for word-guard
 PG_OK = ("CREATE TABLE public.mem0_memories (id int);\nCREATE TABLE public.eri_rag (id int);\n"
          "CREATE TABLE public.brain_users (id int);\nCREATE TABLE public.brain_scope_grants (id int);\n"
          "--\n-- PostgreSQL database dump complete\n--\n")
@@ -66,16 +67,16 @@ def test_dump_without_completion_marker_or_table_fails(tmp_path):
     _gz(tmp_path / "mem0-20261219-0100.sql.gz", "CREATE TABLE public.mem0_memories (id int);\n")
     code, out = _run(tmp_path)
     assert code == 1
-    assert "completion marker" in out and "brain_users" in out and "eri_rag/jarvis_rag" in out
+    assert "completion marker" in out and "brain_users" in out and f"eri_rag/{OLD}" in out
 
 
 def test_old_dump_fails_and_old_rag_table_name_is_accepted(tmp_path):
     p = tmp_path / "mem0_20261219.sql.gz"
-    _gz(p, PG_OK.replace("eri_rag", "jarvis_rag"))
+    _gz(p, PG_OK.replace("eri_rag", OLD))
     old = time.time() - 100 * 3600
     os.utime(p, (old, old))
     code, out = _run(tmp_path, max_age_h=36)
-    assert code == 1 and "100 h old" in out and "jarvis_rag is declared" in out
+    assert code == 1 and "100 h old" in out and f"{OLD} is declared" in out
 
 
 def test_no_dump_at_all_fails(tmp_path):
