@@ -317,7 +317,7 @@ async def share_list(list_id: str, user_id: str, request: Request,
     if not principal:
         if not d.get("when_linked"):
             raise ApiError(409, "tasks.share_target_unlinked",
-                           "that person has no account on the task server (link their Nextcloud first)")
+                           "that person has no account on the task server (they have to link their task server first)")
         # §36.9: shared as soon as they link their Nextcloud
         tl = await shared.list_info(ctx, list_id)
         if tl is None or tl.shared:
