@@ -229,3 +229,33 @@ def test_a_missing_account_keeps_the_role_running_and_says_so(tmp_path):
         assert "no account 'no-such-account-xyz'" in out.getvalue()
     sup.request_stop(signal.SIGTERM)
     t.join(10)
+
+
+def test_pid1_orphan_sweep_does_not_swallow_a_supervised_death(tmp_path, monkeypatch):
+    """As PID 1 `reap` also collects orphans with waitpid(-1). A role that dies between the per-pid
+    pass and that sweep must be recorded with its REAL exit status, not as 0 on the next tick."""
+    sup, _out = make(tmp_path, {"a": role("a", SLEEP)})
+    sup.start(sup.children["a"])
+    child = sup.children["a"]
+    real_pid = child.pid
+    swept = []
+
+    def fake_waitpid(pid, flags):
+        if pid == real_pid:
+            return (0, 0)                      # the per-pid pass: still running
+        if pid == -1 and not swept:
+            swept.append(1)
+            return (real_pid, 3 << 8)          # ...and it exits with 3 right before the sweep
+        return (0, 0)
+
+    real_getpid, real_waitpid = os.getpid, os.waitpid
+    try:
+        monkeypatch.setattr(os, "getpid", lambda: 1)
+        monkeypatch.setattr(os, "waitpid", fake_waitpid)
+        sup.reap()
+    finally:
+        monkeypatch.setattr(os, "getpid", real_getpid)
+        monkeypatch.setattr(os, "waitpid", real_waitpid)
+        os.killpg(real_pid, signal.SIGKILL)
+        real_waitpid(real_pid, 0)
+    assert child.last_exit == 3 and child.restarts == 1 and child.state == "backoff"

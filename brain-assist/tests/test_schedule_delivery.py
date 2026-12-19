@@ -211,7 +211,6 @@ def test_old_database_without_the_columns_migrates(tmp_path, monkeypatch):
     c.commit()
     c.close()
     monkeypatch.setenv("SCHEDULES_STORE", str(p))
-    store._MIGRATED.discard(str(p))
     s = store.insert({"owner": "alice", "name": "x", "prompt": "y", "spec": {}, "cron": "0 8 * * *", "principal": {}})
     assert s["delivery"] is None
     store.update(s["id"], {"delivery": ["push"]})

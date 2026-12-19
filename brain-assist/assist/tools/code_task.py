@@ -43,7 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import approvals, bgtasks
 from ..auth import Principal
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.code_task")
 

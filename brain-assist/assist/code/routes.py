@@ -1157,7 +1157,7 @@ async def priority(request: Request):
     want = svc.cfg()["priority_token"]
     got = request.headers.get("authorization", "")
     got = got[7:] if got.lower().startswith("bearer ") else ""
-    if not want or not hmac.compare_digest(want, got):
+    if not want or not hmac.compare_digest(want.encode(), got.encode()):
         raise ApiError(401, "auth.invalid", "invalid priority token")
     return {"interactive": svc.interactive_turns()}
 

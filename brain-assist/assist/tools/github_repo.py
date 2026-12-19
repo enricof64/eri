@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
-from . import REGISTRY, ServerTool, ToolContext, register, report
+from ..tool_core import REGISTRY, ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.github_repo")
 

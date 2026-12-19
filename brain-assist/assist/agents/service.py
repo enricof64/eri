@@ -181,7 +181,7 @@ def catalogue(p: Any, for_picker: bool = False) -> List[Dict[str, Any]]:
     tools (owner-only tools are hidden from the others), in canonical order,
     then other registered tools (e.g. MCP tools) by name. Phone actions are one
     group entry, `device:*`."""
-    from ..tools import CANONICAL, REGISTRY, visible
+    from ..tool_core import CANONICAL, REGISTRY, visible
     names = [n for n in CANONICAL if n in REGISTRY]
     names += sorted(n for n in REGISTRY if n not in CANONICAL and n not in CHANNEL_ONLY
                     and n != CONSULT_TOOL)

@@ -38,9 +38,9 @@ from urllib.parse import parse_qsl, urlencode
 from .config import Config, forbidden
 
 _VERSION = re.compile(r"^/v\d{1,2}\.\d{1,3}(?=/)")
-_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-_NAME = re.compile(r"^/?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-_NUM_USER = re.compile(r"^(\d{1,10})(?::(\d{1,10}))?$")
+_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z", re.ASCII)
+_NAME = re.compile(r"^/?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z", re.ASCII)
+_NUM_USER = re.compile(r"^(\d{1,10})(?::(\d{1,10}))?\Z", re.ASCII)
 
 
 class Denied(Exception):
@@ -262,8 +262,12 @@ def check_tmpfs_options(opts: str, cfg: Config) -> int:
         m = _TMPFS_SIZE.match(tok)
         if m:
             size = int(m.group(1)) * _TMPFS_UNITS[m.group(2).lower()]
+            if size <= 0:
+                raise Denied("tmpfs size must be positive (0 means unlimited to the kernel)")
             if size > cfg.max_memory:
                 raise Denied("tmpfs size over the memory limit")
+        elif tok.lower().startswith("nr_inodes=") and int(tok.split("=", 1)[1] or 0) == 0:
+            raise Denied("tmpfs nr_inodes must be positive (0 means unlimited to the kernel)")
         elif tok.lower() in _TMPFS_FLAGS or _TMPFS_NUM.match(tok) or _TMPFS_MODE.match(tok):
             continue
         else:
@@ -435,6 +439,9 @@ def _check_host_config(hc: Any, cfg: Config) -> None:
         raise Denied("NetworkMode must be the sandbox network or none")
 
 
+# the interpreter / loader hooks a caller could use to run other code from the image
+_ISOLATED_BAD_ENV = re.compile(r"^(LD_|PYTHON|GCONV_PATH$|LOCPATH$|NLSPATH$|MALLOC_)", re.I)
+
 _CONFIG_FIELDS = {
     "Hostname", "Domainname", "User", "AttachStdin", "AttachStdout", "AttachStderr", "Tty",
     "OpenStdin", "StdinOnce", "Env", "Cmd", "Image", "WorkingDir", "Entrypoint", "Labels",
@@ -464,6 +471,12 @@ def check_create(body: Any, cfg: Config) -> None:
         if v is not None and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
             raise Denied(f"{k} must be a list of strings")
     if cfg.isolated:
+        for e in body.get("Env") or []:
+            if _ISOLATED_BAD_ENV.match(e.split("=", 1)[0]):
+                raise Denied("environment variable not allowed in the isolated sandbox")
+        for k in ("WorkingDir", "Healthcheck", "StopSignal"):
+            if not _empty(body.get(k)):
+                raise Denied(f"{k} may not be set in the isolated sandbox")
         argv = list(body.get("Entrypoint") or []) + list(body.get("Cmd") or [])
         if tuple(argv) != cfg.pinned_argv:
             raise Denied("the sandbox image may only run its pinned command")

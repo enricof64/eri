@@ -26,7 +26,8 @@ router = APIRouter()
 
 @router.get("/v1/map/tiles/{z}/{x}/{y}.mvt")
 async def tiles(z: int, x: int, y: int) -> Response:
-    """Forward a map tile request to the upstream tiler, with validation and caching."""
+    """Forward a map tile request to the upstream tiler, with coordinate validation and a size cap.
+    No server-side cache: the client caches (Cache-Control)."""
     # Validate z, x, y: z 0-15, x and y 0 to 2^z - 1
     if not (0 <= z <= 15):
         raise ApiError(404, "tiles.out_of_range", "zoom out of range")

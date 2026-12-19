@@ -83,17 +83,20 @@ class SyncEngine(
     suspend fun sync(): Report = mutex.withLock {
         var pushed = 0
         var merged = 0
+        // tasks the server refused in THIS sync (local id -> error code): not sent a second time, and the
+        // error stays visible instead of being cleared by the end of an otherwise successful sync
+        val refused = LinkedHashMap<String, String>()
         try {
-            val first = push()
+            val first = push(refused)
             pushed += first.first; merged += first.second
             val pulled = pull()
-            if (store.dirty().isNotEmpty()) {
-                val again = push()
+            if (store.dirty().any { it.localId !in refused }) {
+                val again = push(refused)
                 pushed += again.first; merged += again.second
             }
             store.setMeta(META_LAST_SYNC, clock().toString())
-            store.setMeta(META_LAST_ERROR, null)
-            Report(pushed = pushed, pulled = pulled, merged = merged)
+            store.setMeta(META_LAST_ERROR, refused.values.firstOrNull())
+            Report(error = refused.values.firstOrNull(), pushed = pushed, pulled = pulled, merged = merged)
         } catch (e: CancellationException) {
             throw e
         } catch (e: BrainApiException) {
@@ -104,10 +107,10 @@ class SyncEngine(
     }
 
     // ── push ────────────────────────────────────────────────────────────────
-    private suspend fun push(): Pair<Int, Int> {
+    private suspend fun push(refused: MutableMap<String, String>): Pair<Int, Int> {
         var n = 0
         var merged = 0
-        val queue = store.dirty().sortedWith(compareBy<LocalTask>({ it.fields.parentUid != null }, { it.modified }))
+        val queue = store.dirty().filter { it.localId !in refused }.sortedWith(compareBy<LocalTask>({ it.fields.parentUid != null }, { it.modified }))
         for (q in queue) {
             val t = store.get(q.localId) ?: continue
             if (!t.dirty) continue
@@ -118,7 +121,7 @@ class SyncEngine(
                 // network / auth / server down: stop and keep the queue; a task the server
                 // refuses (422, read-only list) must not block the others
                 if (e.isNetwork || e.isAuth || e.status >= 500 || e.status == 503) throw e
-                store.setMeta(META_LAST_ERROR, e.code)
+                refused[q.localId] = e.code
             }
         }
         return n to merged

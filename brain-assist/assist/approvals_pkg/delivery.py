@@ -7,7 +7,10 @@ import json
 import time
 from typing import Any, Dict, Optional
 
-from .. import notify, notify_owner, approvals as _ap  # facade: tests patch seams there
+from .. import notify, notify_owner
+from ..lazy_facade import lazy_module
+
+_ap = lazy_module("assist.approvals")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from ..auth import Principal
 from .rules import log
 

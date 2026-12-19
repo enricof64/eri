@@ -42,6 +42,7 @@ import time
 import uuid
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from brain_core import sqlite_migrate as _sqlite_migrate
 from .. import brain, workers
 from .. import notify as notify_mod
 from ..auth import Principal
@@ -93,6 +94,18 @@ _SCHEMA = [
 ]
 # columns added after the first release (ALTER is a no-op when present)
 _COLUMNS = [("task_notify_events", "uid", "TEXT")]
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=";\n".join(_SCHEMA)),
+    _sqlite_migrate.Migration(2, "notify_uid", fn=lambda c: [
+        _sqlite_migrate.add_column(c, t, col, typ) for t, col, typ in _COLUMNS]),
+]
+_EXPECT = {"task_pending_shares": ("id", "owner", "list_key", "target"),
+           "task_notify_prefs": ("user_id", "list_key", "enabled"),
+           "task_notify_events": ("id", "list_key", "recipient", "kind", "uid"),
+           "task_notify_sent": ("recipient", "list_key", "last_at"),
+           "task_ext_state": ("list_key", "viewer", "list_id"), "task_ext_objects": ("list_key", "name", "etag"),
+           "task_eri_writes": ("name", "etag", "at"), "task_ext_attrib": ("list_key", "uid"),
+           "task_ext_version": ("list_key", "v"), "task_ext_cursor": ("viewer", "available")}
 EXT_TABLES = ("task_ext_state", "task_ext_objects", "task_eri_writes", "task_ext_attrib",
               "task_ext_version", "task_ext_cursor")
 _LOCK = threading.Lock()
@@ -114,11 +127,7 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
     c = sqlite3.connect(p, timeout=10, isolation_level=None)
     c.row_factory = sqlite3.Row
-    for ddl in _SCHEMA:
-        c.execute(ddl)
-    for table, col, typ in _COLUMNS:
-        if col not in {r[1] for r in c.execute(f"PRAGMA table_info({table})").fetchall()}:
-            c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 

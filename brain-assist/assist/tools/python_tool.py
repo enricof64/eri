@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.python_tool")
 

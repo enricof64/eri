@@ -24,8 +24,8 @@ export interface Latest {
   sig?: string;
 }
 
-/** Public keys eri trusts for its own updates, compiled in (PEM or base64 of the 32 raw bytes). Empty until the release key is pinned here. */
-export const PINNED_UPDATE_KEYS: readonly string[] = [];
+/** Public keys eri trusts for its own updates, compiled in (PEM or base64 of the 32 raw bytes). The release key; rotation: docs/operate/update-signing.md. */
+export const PINNED_UPDATE_KEYS: readonly string[] = ["d5UrrYVSKvqent71B8iMketR4zYjuGiHz7l6zzIQ14g="];
 /** The exact bytes that are signed: a signature over the hash alone would let an old, signed tarball be passed off as a new version. */
 export const updateMessage = (l: Pick<Latest, "version" | "tarball" | "sha256">): string => `eri-update-v1\n${l.version}\n${l.tarball}\n${l.sha256}\n`;
 /** The biggest package eri will download (the real one is a few MB). */
@@ -86,8 +86,10 @@ async function readCapped(res: Response, max: number): Promise<Buffer | null> {
 /** -1, 0, 1: semver of `a` against `b` (numbers only; a pre-release is older). */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
-    const [core, pre] = v.replace(/^v/, "").split("-", 2);
-    return { nums: core.split(".").map((x) => Number.parseInt(x, 10) || 0), pre: pre ?? null };
+    const bare = v.replace(/^v/, "");
+    const dash = bare.indexOf("-");
+    const core = dash < 0 ? bare : bare.slice(0, dash);
+    return { nums: core.split(".").map((x) => Number.parseInt(x, 10) || 0), pre: dash < 0 ? null : bare.slice(dash + 1) };
   };
   const x = parse(a);
   const y = parse(b);
@@ -98,7 +100,22 @@ export function compareVersions(a: string, b: string): number {
   if (x.pre === y.pre) return 0;
   if (x.pre === null) return 1;
   if (y.pre === null) return -1;
-  return x.pre > y.pre ? 1 : -1;
+  // semver 2.0: dot-separated identifiers; numeric ones compare as numbers and sort below text ones; fewer fields is older
+  const xs = x.pre.split(".");
+  const ys = y.pre.split(".");
+  for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
+    const p = xs[i];
+    const q = ys[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return Number(p) > Number(q) ? 1 : -1;
+    if (pn !== qn) return pn ? -1 : 1;
+    return p > q ? 1 : -1;
+  }
+  return 0;
 }
 
 export function parseLatest(body: unknown): Latest | null {
@@ -118,8 +135,7 @@ const M = {
     upToDate: "eri {v} è l'ultima versione.",
     available: "Disponibile eri {v} (hai {cur}).",
     badSum: "Il pacchetto scaricato non corrisponde allo sha256 pubblicato: niente installazione.",
-    badSig: "La firma dell'aggiornamento manca o non è valida (ERI_UPDATE_PUBKEY): niente installazione.",
-    unsigned: "Attenzione: aggiornamento non firmato. Il controllo è solo lo sha256 pubblicato dallo stesso server; imposta ERI_UPDATE_PUBKEY per verificarne l'autore.",
+    badSig: "La firma dell'aggiornamento manca, non è valida o è di una chiave non fidata: niente installazione.",
     tooBig: "Il pacchetto supera {max} MB: niente installazione.",
     installing: "Installo eri {v}…",
     done: "eri {v} installato.",
@@ -132,8 +148,7 @@ const M = {
     upToDate: "eri {v} is the latest version.",
     available: "eri {v} is available (you have {cur}).",
     badSum: "The downloaded package does not match the published sha256: not installing.",
-    badSig: "The update signature is missing or invalid (ERI_UPDATE_PUBKEY): not installing.",
-    unsigned: "Warning: unsigned update. The only check is the sha256 published by the same server; set ERI_UPDATE_PUBKEY to verify who made it.",
+    badSig: "The update signature is missing, invalid or made by an untrusted key: not installing.",
     tooBig: "The package is bigger than {max} MB: not installing.",
     installing: "Installing eri {v}…",
     done: "eri {v} installed.",
@@ -188,14 +203,12 @@ export async function update(
   }
   out(fill(s.available, { v: latest.version, cur: o.current }));
   // authenticity, not just integrity: the hash comes from the same server as the file, so it proves nothing about WHO made
-  // it. With a release key configured the signature is mandatory (fail closed); without one the person is told.
-  const keys = updateKeys(o.env);
-  if (keys.length && !verifyUpdateSignature(latest, keys)) {
+  // it. The signature is ALWAYS mandatory (fail closed): missing, malformed or made by a key we do not hold = no install.
+  if (!verifyUpdateSignature(latest, updateKeys(o.env))) {
     err(s.badSig);
     return 1;
   }
   if (o.check) return 0;
-  if (!keys.length) err(s.unsigned);
   const tarUrl = new URL(latest.tarball, url).href;
   let data: Buffer;
   try {

@@ -28,6 +28,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
+from brain_core import sqlite_migrate as _sqlite_migrate
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
@@ -69,7 +70,13 @@ _ADDED = (("space_id", "TEXT"), ("ref", "TEXT"),
           # SPEC §792: the devices a push channel took it to (`android:<id>,ios:<id>`): per-device dedup of a retry
           # and the per-platform delivery measure
           ("sent_devices", "TEXT"))
-_MIGRATED: set = set()
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=_SCHEMA),
+    _sqlite_migrate.Migration(2, "added_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "notifications", col, decl) for col, decl in _ADDED]),
+]
+_EXPECT = {"notifications": ("id", "user_id", "category", "title", "status", "read_at") + tuple(c for c, _ in _ADDED),
+           "notification_acks": ("nid", "user_id", "platform", "shown_at")}
 
 # Delivery states: `pending` (written, channels not yet tried),
 # `delivered` (at least one channel delivered), `undelivered` (none),
@@ -94,14 +101,7 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
-    c.executescript(_SCHEMA)
-    if path not in _MIGRATED:
-        have = {r[1] for r in c.execute("PRAGMA table_info(notifications)").fetchall()}
-        for col, decl in _ADDED:
-            if col not in have:
-                c.execute(f"ALTER TABLE notifications ADD COLUMN {col} {decl}")
-        c.commit()
-        _MIGRATED.add(path)
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 

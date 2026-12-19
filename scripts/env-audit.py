@@ -490,14 +490,6 @@ to move class B into the admin UI is SPEC section "env audit".
 """
 
 
-def families_table() -> str:
-    out = ["\n## Dynamic families\n\nNames built at run time or chosen by the operator; they are real even though no static scan sees them read.\n\n",
-           "| Pattern | Class | Read by / note |\n|---|---|---|\n"]
-    for _pat, shown, cls, why in DYNAMIC_FAMILIES:
-        out.append(f"| `{shown.replace('|', '/')}` | {cls} | {why.replace('|', '/')} |\n")
-    return "".join(out)
-
-
 def render(rs: list[dict[str, str]]) -> str:
     by = Counter(r["class"] for r in rs)
     out = [INTRO, f"{len(rs)} names: " + ", ".join(f"{k}={by[k]}" for k in "ABCDE") + " (class E is not listed below).\n"]

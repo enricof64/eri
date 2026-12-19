@@ -19,6 +19,8 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+from brain_core import sqlite_migrate as _sqlite_migrate
+
 RUN_STATUSES = ("queued", "running", "ok", "failed", "interrupted", "missed", "skipped")
 
 _SCHEMA = [
@@ -59,19 +61,64 @@ _ADDED = (("space_id", "TEXT"), ("project_id", "TEXT"), ("trigger", "TEXT NOT NU
           ("checks", "TEXT"), ("model_override", "TEXT"), ("failures", "INTEGER NOT NULL DEFAULT 0"),
           ("backoff_until", "REAL"), ("last_checked_at", "REAL"), ("quiet_streak", "INTEGER NOT NULL DEFAULT 0"))
 _ADDED_RUNS = (("tokens", "INTEGER"), ("checks_result", "TEXT"))
+_STEP_COLUMNS = [(_ADDED, _ADDED_RUNS)]
 # SPEC §876 (delivery per schedule, per-sink outcome of a run); NULL = today's behaviour
-_ADDED = _ADDED + (("delivery", "TEXT"),)
-_ADDED_RUNS = _ADDED_RUNS + (("delivery", "TEXT"),)
+_STEP_COLUMNS.append(((("delivery", "TEXT"),), (("delivery", "TEXT"),)))
 # SPEC §880 (capability class of the job: read | inbox | propose; what an `inbox` run did, JSON already encoded)
-_ADDED = _ADDED + (("capability", "TEXT"),)
-_ADDED_RUNS = _ADDED_RUNS + (("actions", "TEXT"),)
+_STEP_COLUMNS.append(((("capability", "TEXT"),), (("actions", "TEXT"),)))
 # SPEC §899 (mail delivery: the stored recipients and the ones a rejection switched off, both JSON lists)
-_ADDED = _ADDED + (("mail_to", "TEXT"), ("mail_off", "TEXT"))
-_MIGRATED: set = set()
+_STEP_COLUMNS.append(((("mail_to", "TEXT"), ("mail_off", "TEXT")), ()))
+
+# The two tables of the system rows (`system_rows.py`) live in this same file, so they share its version.
+SYSTEM_DDL = [
+    """CREATE TABLE IF NOT EXISTS system_rows (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, job TEXT NOT NULL, slot TEXT NOT NULL, tz TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1, spec TEXT, spec_hash TEXT, next_run REAL, last_run_at REAL,
+  last_status TEXT, last_detail TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
+  UNIQUE (owner, job, slot))""",
+    """CREATE TABLE IF NOT EXISTS system_runs (
+  id TEXT PRIMARY KEY, row_id TEXT NOT NULL, owner TEXT NOT NULL, job TEXT NOT NULL, slot TEXT NOT NULL,
+  mode TEXT NOT NULL, status TEXT NOT NULL, scheduled_for REAL NOT NULL, created REAL NOT NULL,
+  finished REAL, detail TEXT)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS system_runs_slot ON system_runs (row_id, scheduled_for)",
+    "CREATE INDEX IF NOT EXISTS system_rows_due ON system_rows (enabled, next_run)",
+]
+
+
+def _columns_step(i: int):
+    def run(c: sqlite3.Connection) -> None:
+        sched, runs = _STEP_COLUMNS[i]
+        for col, decl in sched:
+            _sqlite_migrate.add_column(c, "schedules", col, decl)
+        for col, decl in runs:
+            _sqlite_migrate.add_column(c, "schedule_runs", col, decl)
+    return run
+
+
+MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=";\n".join(_SCHEMA + SYSTEM_DDL)),
+    _sqlite_migrate.Migration(2, "space_checks_columns", fn=_columns_step(0)),
+    _sqlite_migrate.Migration(3, "delivery", fn=_columns_step(1)),
+    _sqlite_migrate.Migration(4, "capability", fn=_columns_step(2)),
+    _sqlite_migrate.Migration(5, "mail", fn=_columns_step(3)),
+]
+EXPECT = {
+    "schedules": ("id", "owner", "cron", "next_run", "principal") + tuple(c for st in _STEP_COLUMNS for c, _ in st[0]),
+    "schedule_runs": ("id", "schedule_id", "status", "created") + tuple(c for st in _STEP_COLUMNS for c, _ in st[1]),
+    "schedule_cursors": ("schedule_id", "check_id", "cursor"),
+    "schedule_mail_log": ("person", "schedule_id", "sent_at"),
+    "system_rows": ("id", "owner", "job", "slot", "next_run"),
+    "system_runs": ("id", "row_id", "scheduled_for", "status"),
+}
 
 
 def path() -> str:
     return os.getenv("SCHEDULES_STORE", "/data/schedules.sqlite")
+
+
+def open_db() -> sqlite3.Connection:
+    """The schedules file, at the latest schema (the system rows share it)."""
+    return _db()
 
 
 def _db() -> sqlite3.Connection:
@@ -79,18 +126,7 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
     c = sqlite3.connect(p, timeout=10, isolation_level=None)
     c.row_factory = sqlite3.Row
-    for ddl in _SCHEMA:
-        c.execute(ddl)
-    if p not in _MIGRATED:
-        have = {r[1] for r in c.execute("PRAGMA table_info(schedules)").fetchall()}
-        for col, decl in _ADDED:
-            if col not in have:
-                c.execute(f"ALTER TABLE schedules ADD COLUMN {col} {decl}")
-        have = {r[1] for r in c.execute("PRAGMA table_info(schedule_runs)").fetchall()}
-        for col, decl in _ADDED_RUNS:
-            if col not in have:
-                c.execute(f"ALTER TABLE schedule_runs ADD COLUMN {col} {decl}")
-        _MIGRATED.add(p)
+    _sqlite_migrate.migrate(c, MIGRATIONS, expect=EXPECT)
     return c
 
 

@@ -30,7 +30,7 @@ from .. import brain, dates
 from .. import here as here_mod
 from .. import location as loc
 from ..errors import ApiError
-from . import HERE_HINT, ServerTool, ToolContext, register, report
+from ..tool_core import HERE_HINT, ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.tools")
 

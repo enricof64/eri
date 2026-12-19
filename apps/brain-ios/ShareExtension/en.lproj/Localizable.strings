@@ -6,3 +6,4 @@
 "share.ok" = "OK";
 "share.toolarge" = "A file is larger than 50 MB, so nothing was shared. Share a smaller file.";
 "share.toomany" = "You can share at most 5 files at a time, so nothing was shared. Choose fewer files.";
+"share.nofiles" = "This app takes text and links only, not files, so nothing was shared. Share the file to ERI Chat instead.";

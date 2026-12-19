@@ -22,6 +22,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from brain_core import sqlite_migrate as _sqlite_migrate
 from . import backend as B
 from . import crypto
 from .crypto import StoreUnavailable
@@ -71,6 +72,14 @@ CREATE TABLE IF NOT EXISTS rule (id TEXT PRIMARY KEY, ord INTEGER NOT NULL DEFAU
   touched INTEGER NOT NULL DEFAULT 0, previewed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS local_tag (row INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(row, tag));
 """
+
+# One migration today: the file never needed an ALTER. A later change is the next number.
+_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_SCHEMA)]
+_EXPECT = {"message": ("row", "date", "thread", "match_key"), "membership": ("row", "container"),
+           "state": ("k", "v"), "audit": ("ts", "event", "n"), "blob": ("mid", "name", "size", "stub", "job"),
+           "job": ("id", "kind", "state", "want_pause"), "job_error": ("job", "mid", "code", "ts"),
+           "undo": ("id", "ts", "ops", "done"), "rule": ("id", "ord", "doc", "ran", "touched", "previewed"),
+           "local_tag": ("row", "tag")}
 
 
 # ── where the store may live ────────────────────────────────────────────────
@@ -190,7 +199,7 @@ class MailStore:
         self.search_index = search_index
         self.own = {crypto.mac(self.key, a) for a in own if a}
         self.meta = self._connect(os.path.join(self.dir, "meta.db"))
-        self.meta.executescript(_SCHEMA)
+        _sqlite_migrate.migrate(self.meta, _MIGRATIONS, expect=_EXPECT)
         self.fts: Optional[sqlite3.Connection] = None
         if search_index:
             self.fts = self._open_fts()

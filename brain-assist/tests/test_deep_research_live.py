@@ -6,7 +6,8 @@ import json
 import httpx
 import pytest
 
-from assist import bgtasks, research, research_live, turns, ws
+from assist import bgtasks, research, research_live, turns
+from assist.voice import ws
 from assist.auth import Principal
 from assist.mcp_client import netguard
 

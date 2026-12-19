@@ -118,10 +118,4 @@ object BoardRank {
         }
         return Reduced(out, resync)
     }
-
-    /** A drop at [index] of a column WITHOUT the moving card: the card it lands above (null = the end). */
-    fun neighbourAt(cards: List<BoardCard>, moving: String, index: Int): String? {
-        val others = cards.filter { it.id != moving }
-        return others.getOrNull(index.coerceIn(0, others.size))?.id
-    }
 }

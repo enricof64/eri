@@ -90,10 +90,6 @@ def summary(state: Dict[str, Any]) -> Dict[str, Any]:
             "block": min(state["block"], 99)}
 
 
-def _core_left(state: Dict[str, Any]) -> bool:
-    return any(q not in state["asked"] for q in bank.CORE)
-
-
 def _skippable(state: Dict[str, Any], qid: str) -> bool:
     """A core question whose slots are all settled already needs no asking (q7 and q1 always run)."""
     if qid in ("q1", "q7", "q9"):

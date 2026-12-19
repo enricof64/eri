@@ -52,6 +52,8 @@ TARGETS=(
   ".github/requirements-ci.lock          3.14.8  any  .github/requirements-ci.txt"
   ".github/requirements-smoke.lock       3.14.8  any  .github/requirements-smoke.txt"
   ".github/requirements-providers.lock   3.14.8  any  .github/requirements-providers.txt"
+  # Real-Postgres tests (realdb.yml): pgserver has wheels only up to Python 3.12, hence 3.12.
+  "tests-realdb/requirements.lock        3.12.12 gnu  tests-realdb/requirements.txt"
 )
 
 want=("$@")

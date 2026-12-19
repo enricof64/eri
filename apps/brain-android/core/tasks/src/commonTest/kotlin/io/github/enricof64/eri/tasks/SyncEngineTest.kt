@@ -55,6 +55,22 @@ class SyncEngineTest {
         assertNotNull(server.get("L1", "${t.uid}.ics"))
     }
 
+    @Test fun aTaskTheServerRefusesKeepsItsErrorVisibleAndIsSentOncePerSync() = runTest {
+        engine.sync()
+        server.refuseTitle = "Troppo lunga"
+        actions.addTitle("Troppo lunga")
+        actions.addTitle("Normale")
+        val r = engine.sync()
+        assertEquals("tasks.invalid", r.error)
+        assertEquals("tasks.invalid", store.meta(SyncEngine.META_LAST_ERROR), "the end of the sync must not erase it")
+        assertEquals(1, server.refusedCreates, "not pushed a second time in the same sync")
+        assertEquals(1, store.dirty().size, "the refused task stays queued locally")
+        assertNotNull(server.get("L1", store.visible().first { it.fields.title == "Normale" }.remoteId!!), "the others still sync")
+        server.refuseTitle = null
+        assertNull(engine.sync().error)
+        assertNull(store.meta(SyncEngine.META_LAST_ERROR))
+    }
+
     @Test fun lostCreateAnswerIsNotDuplicated() = runTest {
         engine.sync()
         val t = actions.addTitle("Una volta sola")!!

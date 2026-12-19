@@ -10,6 +10,7 @@ import re
 
 import httpx
 
+from brain_core import netguard
 from brain_core.connectors import registry as conn_catalog
 from brain_core.scopes.labels import QUARANTINE, paperless_owner, parse_list, parse_user_map
 from ingest_core import config
@@ -94,13 +95,31 @@ def connections(service: str) -> list:
     environment. If nobody has configured anything from the UI, the historical
     behaviour is preserved exactly: a single round, for the user named by
     <SERVICE>_OWNER."""
-    users = dict(_fetch_connections(service).get("users") or {})
+    data = _fetch_connections(service)
+    users = dict(data.get("users") or {})
     env = _env_config(service)
     if env:
         owner = _env_owner(service)
         merged = {**env, **{k: v for k, v in (users.get(owner) or {}).items() if v not in ("", None)}}
         users[owner] = merged
-    return sorted(users.items())
+    admins = {str(a).strip().lower() for a in (data.get("admins") or [])}
+    return sorted((u, c) for u, c in users.items() if _url_allowed(service, u, c, env, admins))
+
+def _url_allowed(service: str, owner: str, cfg: dict, env: dict, admins: set) -> bool:
+    """The periodic ingest connects to what a person typed, from a container that sees the Docker
+    network and every member's decrypted credentials: the same SSRF rules as the "Prova" button of
+    eri-brain-api apply (`brain_core.netguard`, kind `connector`). Not vetted: an administrator's
+    URL (the operator of the server) and one that comes from the environment."""
+    url = (cfg.get("url") or "").strip() if isinstance(cfg, dict) else ""
+    if not url or owner in admins or (env.get("url") and url == env["url"].strip()):
+        return True
+    try:
+        netguard.guard_sync(url, "connector")
+        return True
+    except netguard.BlockedURL as e:
+        # never the URL itself (path or token), only who and why
+        log.warning(f"{service}[{owner}]: address refused by the outbound guard ({e}), connector skipped")
+        return False
 
 def shared_config(service: str) -> dict:
     """Configuration of a single-instance connector: registry first, then environment."""

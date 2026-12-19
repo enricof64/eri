@@ -63,6 +63,10 @@ HARDENING = (
     # transport programs: a repo config that names one runs it on fetch/push
     ("core.sshCommand", "ssh"),
     ("core.gitProxy", ""),
+    # other programs a repo config can name: alternates lister, editors (run by rebase/commit -e)
+    ("core.alternateRefsCommand", "true"),
+    ("core.editor", "true"),
+    ("sequence.editor", "true"),
     ("protocol.ext.allow", "never"),
 )
 

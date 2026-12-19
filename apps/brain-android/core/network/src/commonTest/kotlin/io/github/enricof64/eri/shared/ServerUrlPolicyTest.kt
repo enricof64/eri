@@ -3,12 +3,18 @@ package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.net.ServerUrlPolicy
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** `http://` only towards LAN / Tailscale (multi-user audit, finding 21). */
 class ServerUrlPolicyTest {
+    @Test fun theReasonsAreNeutralEnglishNotItalian() {
+        assertEquals("Invalid server address: ftp://x", ServerUrlPolicy.problem("ftp://x"))
+        assertEquals("http:// is allowed only on a LAN or VPN: use https:// for example.com", ServerUrlPolicy.problem("http://example.com"))
+    }
+
     @Test fun httpsIsAlwaysFine() {
         assertNull(ServerUrlPolicy.problem("https://assist.example.com"))
         assertNull(ServerUrlPolicy.problem("https://8.8.8.8:443"))

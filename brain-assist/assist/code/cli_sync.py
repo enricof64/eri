@@ -201,10 +201,6 @@ def list_for(p: Principal, limit: int = 50) -> List[Dict[str, Any]]:
                                   (p.user_id, limit))]
 
 
-def is_cli_id(sid: str) -> bool:
-    return sid.startswith("cli-")
-
-
 # ── upload ───────────────────────────────────────────────────────────────────
 
 class SessionIn(BaseModel):
