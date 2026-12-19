@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // One installable tarball of the eri CLI with the eri-pi layer bundled inside
 // (it is not on a registry yet): `npm install -g ./enricof64-eri-X.tgz`.
-// Pi and its dependencies are ordinary dependencies, fetched from npm at
-// install time with the versions pinned in cli/package.json.
+// EVERY dependency (Pi and its whole tree) is bundled in the tarball too, installed here from the
+// workspace lock with `npm ci`, which checks each package against the integrity hash recorded in
+// package-lock.json. Nothing is resolved or fetched when the user installs, and the sha256 + Ed25519
+// signature of latest.json cover all the third-party code that runs. Why not a shrinkwrap alone: npm
+// ignores an npm-shrinkwrap.json inside a tarball installed from a file or URL (checked with npm 11:
+// a pinned older version was not honoured, a wrong integrity was not noticed), and that is how `eri
+// update` installs. npm-shrinkwrap.json is still shipped, as the record of what is inside.
 //
 //   npm run build && node scripts/pack.mjs [outdir]   (default: release/)
 //
@@ -14,6 +19,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertPortable, buildShrinkwrap } from "./shrinkwrap.mjs";
 
 // Fail before building anything: an unsigned package would be refused by every installed eri.
 const keyPath = process.env.ERI_UPDATE_SIGNING_KEY;
@@ -52,7 +58,33 @@ try {
   // dependencies as bundled too, and would leave Pi's folders empty. The CLI
   // depends on Pi itself, with the same pins.
   writeFileSync(join(bundled, "package.json"), `${JSON.stringify({ ...core, files: [...core.files, "advisor"], devDependencies: undefined, peerDependencies: undefined }, null, 2)}\n`);
-  const manifest = { ...cli, bundleDependencies: [core.name], files: ["dist", "README.md", "LICENSE", "third-party"] };
+  const manifest = { ...cli, bundleDependencies: Object.keys(cli.dependencies), files: ["dist", "README.md", "LICENSE", "third-party", "npm-shrinkwrap.json"] };
+  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  const bundledManifest = JSON.parse(readFileSync(join(bundled, "package.json"), "utf8"));
+  const shrinkwrap = buildShrinkwrap(lock, manifest, bundledManifest);
+  assertPortable(shrinkwrap);
+  writeFileSync(join(stage, "npm-shrinkwrap.json"), `${JSON.stringify(shrinkwrap, null, 2)}\n`);
+  // Install the registry dependencies into the stage from that shrinkwrap: `npm ci` fails on any integrity
+  // mismatch. eri-pi is not on a registry, so it is left out of this step and put in place afterwards.
+  const ciShrinkwrap = structuredClone(shrinkwrap);
+  delete ciShrinkwrap.packages[`node_modules/${core.name}`];
+  delete ciShrinkwrap.packages[""].dependencies[core.name];
+  delete ciShrinkwrap.packages[""].bundleDependencies;
+  writeFileSync(join(stage, "npm-shrinkwrap.json"), `${JSON.stringify(ciShrinkwrap, null, 2)}\n`);
+  const ciDeps = { ...cli.dependencies };
+  delete ciDeps[core.name];
+  writeFileSync(join(stage, "package.json"), `${JSON.stringify({ name: cli.name, version: cli.version, dependencies: ciDeps }, null, 2)}\n`);
+  // eri-pi was copied under node_modules before; `npm ci` empties that folder, so it is set aside and put back.
+  const aside = mkdtempSync(join(tmpdir(), "eri-pack-aside-"));
+  try {
+    cpSync(bundled, join(aside, "eri-pi"), { recursive: true });
+    execFileSync("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: "inherit" });
+    mkdirSync(bundled, { recursive: true });
+    cpSync(join(aside, "eri-pi"), bundled, { recursive: true });
+  } finally {
+    rmSync(aside, { recursive: true, force: true });
+  }
+  writeFileSync(join(stage, "npm-shrinkwrap.json"), `${JSON.stringify(shrinkwrap, null, 2)}\n`);
   writeFileSync(join(stage, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   mkdirSync(out, { recursive: true });
   const name = execFileSync("npm", ["pack", "--pack-destination", out], { cwd: stage, encoding: "utf8" }).trim().split("\n").pop();
