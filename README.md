@@ -73,6 +73,25 @@ You need Docker and an OpenAI-compatible model endpoint (or `--with-models`, bel
 </p>
 
 ```bash
+curl -fsSL https://github.com/enricof64/eri/releases/latest/download/get.sh | sh
+```
+
+This downloads a ~120 KB **install bundle** (the installer and its compose files, not the repository),
+checks its SHA-256 **before unpacking anything**, unpacks it into `./eri` and runs `./install.sh`
+(your options go after `sh -s --`, e.g. `| sh -s -- --profile memory --topology core`). `latest` is always
+the newest **stable** install release: images pinned to one tested set. Rather read it first?
+
+```bash
+curl -fsSLO https://github.com/enricof64/eri/releases/latest/download/get.sh
+less get.sh                                  # 40 lines of POSIX sh
+sh get.sh --dry-run                          # same options as ./install.sh; --dry-run changes nothing
+```
+
+Pin a version with `--version 1.2.0`; the **dev** channel (newest main, the owner's test channel) with
+`--channel dev`. Details, the checksum and what the bundle contains: [Install without git](docs/install/quickstart.md#install-without-git).
+The bundle installs from the published images; to build them yourself, clone instead:
+
+```bash
 git clone --depth 1 https://github.com/enricof64/eri.git && cd eri
 cp .env.essential .env        # fill the three model lines
 ./install.sh                  # generates the secrets, starts the stack, checks it end to end
