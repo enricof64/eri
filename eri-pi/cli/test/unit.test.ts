@@ -7,8 +7,8 @@ import { PassThrough } from "node:stream";
 import { after, describe, it } from "node:test";
 import { isHeadless, isPiSubcommand, isPiUtility, mayChooseModel, parseEriArgs } from "../src/args.ts";
 import { llmBase, parseInvite } from "../src/invite.ts";
-import { compareVersions, npmInstallCommand, parseLatest, update } from "../src/update.ts";
-import { createHash } from "node:crypto";
+import { compareVersions, npmInstallCommand, parseLatest, update, updateMessage } from "../src/update.ts";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { prepareEnv } from "../src/env.ts";
 import { login, logout, type Io } from "../src/login.ts";
 import {
@@ -343,11 +343,15 @@ describe("eri update", () => {
       if (u.endsWith(".tgz")) return new Response(body);
       return new Response("", { status: 404 });
     }) as typeof fetch;
-  const run = async (latest: unknown, check = false, body?: Buffer) => {
+  // `eri update` refuses an unsigned release: sign every latest.json these tests serve with a throwaway key.
+  const kp = generateKeyPairSync("ed25519");
+  const trusted = { ERI_UPDATE_PUBKEY: kp.publicKey.export({ type: "spki", format: "pem" }).toString() };
+  const signed = (l: { version: string; tarball: string; sha256: string }) => ({ ...l, sig: sign(null, Buffer.from(updateMessage(l)), kp.privateKey).toString("base64") });
+  const run = async (latest: { version: string; tarball: string; sha256: string }, check = false, body?: Buffer) => {
     const lines: string[] = [];
     const installed: string[] = [];
     const code = await update(
-      { lang: "en", current: "0.1.0", server: "https://a.example.test", env: {}, check, fetch: server(latest, body) },
+      { lang: "en", current: "0.1.0", server: "https://a.example.test", env: trusted, check, fetch: server(signed(latest), body) },
       (s) => lines.push(s),
       (s) => lines.push(`ERR ${s}`),
       (file) => (installed.push(file), 0),
@@ -379,7 +383,7 @@ describe("eri update", () => {
     const go = async (current: string, check: boolean) => {
       const lines: string[] = [];
       const installed: string[] = [];
-      const code = await update({ lang: "en", current, server: "https://a.example.test", env: {}, check, fetch: server(latest) }, (s) => lines.push(s), (s) => lines.push(`ERR ${s}`), (f) => (installed.push(f), 0));
+      const code = await update({ lang: "en", current, server: "https://a.example.test", env: trusted, check, fetch: server(signed(latest)) }, (s) => lines.push(s), (s) => lines.push(`ERR ${s}`), (f) => (installed.push(f), 0));
       return { code, lines, installed };
     };
     const c = await go("0.2.0", true);

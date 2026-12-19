@@ -135,7 +135,7 @@ describe("eri update: transport", () => {
       assert.equal(r.installed.length, 0);
       assert.ok(r.lines.some((l) => /https is required/.test(l)), r.lines.join("|"));
     }
-    const ok = await go({ ...rel }, { ERI_UPDATE_URL: "http://127.0.0.1:8080/latest.json" });
+    const ok = await go(signedRel, { ...okEnv, ERI_UPDATE_URL: "http://127.0.0.1:8080/latest.json" });
     assert.equal(ok.code, 0, ok.lines.join("|"));
   });
 });
