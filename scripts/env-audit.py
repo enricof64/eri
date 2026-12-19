@@ -348,6 +348,7 @@ DYNAMIC_FAMILIES: list[tuple[str, str, str, str]] = [
     (r"^RESEARCH_", "RESEARCH_<FIELD>", "C", "one variable per research limit, derived from the dataclass fields (research_limits.py)"),
     (r"^MAUTRIX_", "MAUTRIX_<BRIDGE>_{URL,SECRET,SECRET_FILE,METHODS}", "A", "bridge settings built as f\"{env_prefix}_{name}\" (bridge_provisioning.py), passed by docker-compose.matrix.yml"),
     (r"^MATRIX_MONICA_", "MATRIX_MONICA_<KEY>", "C", "read through the MATRIX_MONICA_ prefix helper (matrix/monica_sync.py)"),
+    (r"^MAIL_INTAKE_(STATE|MAX_PER_DAY|MAX_PER_HOUR|MAX_PER_RUN|FINANCE_SLUG|PAPERLESS_TAGS)$", "MAIL_INTAKE_<KEY>", "C", "mail intake knobs read as getenv(\"MAIL_INTAKE_\" + key) (brain-assist mail_intake.py)"),
     (r"^MAIL_(AUTOREPLY|" + LEGACY_MAIL + r")_", "MAIL_AUTOREPLY_<KEY> (fallback: the legacy prefix)", "C", "every MAIL_AUTOREPLY_<KEY> falls back to the same key under the legacy mail prefix of the former project name (mail_autoreply.py); a production env may still set the legacy names"),
 ]
 # Names that only a test sets as a persona of a family (the family itself is real).
