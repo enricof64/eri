@@ -13,6 +13,7 @@ from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fet
 from ingest_core.scopes import connections
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -22,10 +23,7 @@ async def ingest_monica():
     for owner, cfg in connections("monica"):
         if not is_configured(cfg.get("url"), cfg.get("token")):
             log.info(f"Monica[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_monica_one(owner, cfg)
-        except Exception as e:
-            log.error(f"Monica[{owner}] error: {e}")
+        await outcome.per_account("Monica", owner, _ingest_monica_one(owner, cfg))
 
 async def _ingest_monica_one(owner: str, cfg: dict):
     """Embed Monica CRM contacts (with notes + reminders) into RAG so people,
@@ -250,4 +248,4 @@ async def _ingest_monica_one(owner: str, cfg: dict):
             save_state(state)
         log.info(f"Monica[{owner}]: {n} nuovi/aggiornati, {len(stale)} eliminati")
     except Exception as e:
-        log.error(f"Monica[{owner}] error: {e}")
+        outcome.failed(f"Monica[{owner}] error: {e}")

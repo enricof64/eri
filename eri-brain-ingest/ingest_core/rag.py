@@ -21,6 +21,7 @@ from ingest_core.config import (
     RAG_PART_MAX_CHARS,
     RAG_PIPELINE_VERSION,
 )
+from ingest_core import outcome
 from ingest_core.files import delete_markdown
 from ingest_core.scopes import all_users
 from ingest_core.text import _iso_day, scrub_json, scrub_text
@@ -190,6 +191,11 @@ async def _enqueue_rag_part(payload: dict, source: str, doc_id: str, title: str,
         try:
             result = (await _rag_post("/v1/jobs/ingest", json=payload)).json()
             # A completed identical job needs no new work; queued/running work is durable.
+            if result.get("status") == "succeeded" and part_index == 0:
+                # `already_indexed` = the rows are there. `succeeded` = this exact job ran once, yet no row exists
+                # (rag-api checks the rows first): the document is NOT in the index, and only a rag-api that
+                # re-queues such jobs (#65) indexes it again. Until then: visible, not silent.
+                outcome.note_stale_success(source, doc_id or title)
             return result.get("status") not in {"succeeded", "already_indexed"}
         except httpx.HTTPStatusError as e:
             # A 4xx is deterministic: retrying it three times with 40 s of waits

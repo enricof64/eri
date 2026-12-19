@@ -21,6 +21,7 @@ from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fet
 from ingest_core.scopes import connections
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -32,10 +33,7 @@ async def ingest_local_folder():
     for owner, cfg in connections(SOURCE):
         if not is_configured(cfg.get("path")):
             log.info(f"LocalFolder[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_one(owner, cfg)
-        except Exception as e:
-            log.error(f"LocalFolder[{owner}] error: {e}")
+        await outcome.per_account("LocalFolder", owner, _ingest_one(owner, cfg))
 
 
 async def _ingest_one(owner: str, cfg: dict):
@@ -45,7 +43,7 @@ async def _ingest_one(owner: str, cfg: dict):
         refs = await connector.list(conn)
     except LocalFolderError as e:
         # Un elenco non riuscito NON è «cartella vuota»: niente cancellazioni.
-        log.error(f"LocalFolder[{owner}]: {e}; ciclo saltato, nulla viene rimosso")
+        outcome.failed(f"LocalFolder[{owner}]: {e}; ciclo saltato, nulla viene rimosso")
         return
     # The operator's INGEST_EXCLUDED_PATHS (the same list Nextcloud honours).
     refs = [r for r in refs if not _is_excluded_path("/" + r.extra.get("rel", ""))]

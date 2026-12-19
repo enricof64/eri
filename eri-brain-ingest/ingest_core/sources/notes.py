@@ -19,6 +19,7 @@ from ingest_core.rag import (
 )
 from ingest_core.scopes import all_users, connections
 from ingest_core.text import _md5, _siyuan_date, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -125,7 +126,7 @@ async def ingest_siyuan():
             log.info(f"SiYuan: deleted stale doc_id={doc_id} ({deleted} chunks)")
         log.info(f"SiYuan: {n} nuovi/aggiornati, {len(stale)} eliminati")
     except Exception as e:
-        log.error(f"SiYuan error: {e}")
+        outcome.failed(f"SiYuan error: {e}")
 
 # ── ERI Note's own store (SPEC §243) ─────────────────────────────────────────
 # Notes of a person WITHOUT Nextcloud live in eri-brain-api (`/v1/internal/notes`);
@@ -152,7 +153,7 @@ async def ingest_notes():
         except Exception as e:
             # one person's failure must not leave the others unindexed; the source
             # is still reported failed at the end
-            log.error(f"Notes[{owner}] error: {e}")
+            outcome.failed(f"Notes[{owner}] error: {e}")
             failed.append(owner)
     if failed:
         raise RuntimeError("notes: ingest failed for " + ", ".join(failed))

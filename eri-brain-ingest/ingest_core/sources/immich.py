@@ -13,6 +13,7 @@ from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fet
 from ingest_core.scopes import cfg_int, connections
 from ingest_core.state import mark_full_scan, rolling_sync_window, stale_in_window
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -21,10 +22,7 @@ async def ingest_immich():
     for owner, cfg in connections("immich"):
         if not is_configured(cfg.get("url"), cfg.get("token")):
             log.info(f"Immich[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_immich_one(owner, cfg)
-        except Exception as e:
-            log.error(f"Immich[{owner}] error: {e}")
+        await outcome.per_account("Immich", owner, _ingest_immich_one(owner, cfg))
 
 async def _ingest_immich_one(owner: str, cfg: dict):
     """Embed photo metadata (Immich) into RAG as per-day docs — dates, places and
@@ -95,7 +93,7 @@ async def _ingest_immich_one(owner: str, cfg: dict):
         log.info(f"Immich[{owner}]: {n} giorni nuovi/aggiornati "
                  f"({scan_days}g{' full' if full_scan else ' incrementale'})")
     except Exception as e:
-        log.error(f"Immich[{owner}] error: {e}")
+        outcome.failed(f"Immich[{owner}] error: {e}")
 
 async def link_photos_to_monica():
     """Runs for each user who has connected *both* Monica and Immich: a person's photos
@@ -105,10 +103,7 @@ async def link_photos_to_monica():
         i_cfg = immich_by_user.get(owner)
         if not i_cfg:
             continue
-        try:
-            await _link_photos_to_monica_one(owner, m_cfg, i_cfg)
-        except Exception as e:
-            log.error(f"Monica-link[{owner}] error: {e}")
+        await outcome.per_account("Monica-link", owner, _link_photos_to_monica_one(owner, m_cfg, i_cfg))
 
 async def _link_photos_to_monica_one(owner: str, m_cfg: dict, i_cfg: dict):
     """Active photo-linking: for each (day, named person) in the last IMMICH_DAYS
@@ -261,4 +256,4 @@ async def _link_photos_to_monica_one(owner: str, m_cfg: dict, i_cfg: dict):
         log.info(f"Monica-link: {created} attività create, {existing} già esistenti, "
                  f"{len(unmatched)} persone senza contatto ({link_days}g{' full' if link_full_scan else ' incrementale'})")
     except Exception as e:
-        log.error(f"Monica-link error: {e}")
+        outcome.failed(f"Monica-link error: {e}")

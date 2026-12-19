@@ -34,6 +34,7 @@ from ingest_core.extract import extract_text
 from ingest_core.rag import is_known_unchanged, rag_delete, rag_fetch_known, rag_ingest
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -142,8 +143,9 @@ async def ingest_gdrive():
                     log.info(f"Drive: account {acc_id} no longer linked: {len(known)} documents removed")
             elif acc.get("active"):
                 await _one_account(acc, folders.get(acc_id, []), known, seen_all.setdefault(acc_id, {}))
+            outcome.account_ok(acc_id)
         except Exception as e:
-            log.error(f"Drive[{acc_id}] error: {type(e).__name__}: {e}")
+            outcome.failed(f"Drive[{acc_id}] error: {type(e).__name__}: {e}")
         save_state(state)
 
 

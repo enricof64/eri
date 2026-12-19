@@ -12,6 +12,7 @@ from ingest_core.files import delete_markdown, md_exists, md_find_path, write_ma
 from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fetch_known, rag_ingest
 from ingest_core.state import mark_full_scan, rolling_sync_window, stale_in_window
 from ingest_core.text import _md5
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -101,4 +102,4 @@ async def ingest_daily_digest():
         if full_scan: mark_full_scan("digest")
         log.info(f"Digest: {n} giorni nuovi/aggiornati ({scan_days}g{' full' if full_scan else ' incrementale'})")
     except Exception as e:
-        log.error(f"Digest error: {e}")
+        outcome.failed(f"Digest error: {e}")
