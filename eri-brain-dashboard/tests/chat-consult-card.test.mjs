@@ -50,16 +50,16 @@ test('a specialist that asked back shows «waiting» and its question; a resumed
 const { timelineModel, nowLine, consultNow } = await import('../js/chat/steps.js');
 
 const unraid = {
-  id: 't1-c9', kind: 'tool', name: 'consult_agent', status: 'running', agent: 'ERI Unraid', at: 1_000_000,
-  args: 'agent=ERI Unraid question=Trova il piano Rust nella cartella dei piani',
-  sub: [{ id: 's1', name: 'mcp__server-ops__list_dir', args: 'path=/mnt/cache/projects/_plans', status: 'ok', ms: 300 },
-        { id: 's2', name: 'mcp__server-ops__read_file', args: 'path=/mnt/cache/projects/_plans/eri-rust-master-plan.md offset=22987', status: 'running' }],
+  id: 't1-c9', kind: 'tool', name: 'consult_agent', status: 'running', agent: 'ERI Ops', at: 1_000_000,
+  args: 'agent=ERI Ops question=Trova il piano nella cartella dei piani',
+  sub: [{ id: 's1', name: 'mcp__server-ops__list_dir', args: 'path=/srv/repos/plans', status: 'ok', ms: 300 },
+        { id: 's2', name: 'mcp__server-ops__read_file', args: 'path=/srv/repos/plans/rust-master-plan.md offset=22987', status: 'running' }],
 };
 
 test('the live line names the agent and what IT is doing, not the question ERI passed', () => {
   const v = nowLine([unraid]);
-  assert.equal(v.kind, 'consult'); assert.equal(v.agent, 'ERI Unraid');
-  assert.equal(v.sub, 'mcp__server-ops__read_file'); assert.equal(v.detail, 'eri-rust-master-plan.md');
+  assert.equal(v.kind, 'consult'); assert.equal(v.agent, 'ERI Ops');
+  assert.equal(v.sub, 'mcp__server-ops__read_file'); assert.equal(v.detail, 'rust-master-plan.md');
   assert.equal(consultNow({ ...unraid, status: 'ok' }), null);
   assert.equal(nowLine([{ id: 'x', kind: 'tool', name: 'web_search', status: 'running', args: 'query=meteo' }]).kind, 'tool');
 });
@@ -67,17 +67,17 @@ test('the live line names the agent and what IT is doing, not the question ERI p
 test('a consult is a card of its own, never folded; a turn with only a consult has no «1 step so far» fold', () => {
   const only = timelineModel([unraid]);
   assert.equal(only.work, null);
-  assert.equal(only.consults.length, 1); assert.equal(only.consults[0].calls[0].agent, 'ERI Unraid');
+  assert.equal(only.consults.length, 1); assert.equal(only.consults[0].calls[0].agent, 'ERI Ops');
   const mixed = timelineModel([{ id: 'w', kind: 'tool', name: 'web_search', status: 'ok', ms: 5 }, unraid]);
   assert.equal(mixed.work.rows.length, 1); assert.equal(mixed.work.rows[0].name, 'web_search');
-  assert.equal(mixed.work.current.agent, 'ERI Unraid');           // the fold says «· ERI Unraid», not «· agent»
+  assert.equal(mixed.work.current.agent, 'ERI Ops');           // the fold says «· ERI Ops», not «· agent»
   assert.equal(mixed.consults.length, 1);
 });
 
 test('the card says what was asked, the current call in words, how many calls, and offers Stop while running', () => {
   const m = consultModel(unraid, 1_042_000);
-  assert.equal(m.question, 'Trova il piano Rust nella cartella dei piani');
-  assert.equal(m.currentHint, 'eri-rust-master-plan.md');
+  assert.equal(m.question, 'Trova il piano nella cartella dei piani');
+  assert.equal(m.currentHint, 'rust-master-plan.md');
   const html = consultCardHtml(unraid, 'm9:0:0');
   assert.ok(html.includes('chat-consult-asked') && html.includes('consult_asked'));
   assert.ok(html.includes('data-consult-stop') && html.includes('role="status"'));
@@ -93,7 +93,7 @@ test('a failed consult shows its error and how many calls failed; the panel repe
   const html = consultCardHtml(failed, 'f1');
   assert.ok(html.includes('timeout after 240 s') && html.includes('consult_failed_n'));
   const panel = consultPanelHtml(m);
-  assert.ok(panel.includes('chat-consult-q') && panel.includes('Trova il piano Rust') && panel.includes('role="alert"'));
+  assert.ok(panel.includes('chat-consult-q') && panel.includes('Trova il piano') && panel.includes('role="alert"'));
   // a consult that only has the request to show can still be opened
   assert.ok(consultModel({ kind: 'tool', status: 'ok', agent: 'X', args: 'question=hi' }).canOpen);
 });

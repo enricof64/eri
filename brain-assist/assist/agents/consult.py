@@ -344,15 +344,28 @@ def strong(hits: Sequence[Tuple[str, List[str]]], text: str) -> List[Tuple[str, 
 FILE_LOOKUP = re.compile(
     r"(?:\b(?:trova|cerca|leggi|apri|mostra|find|read|open|show|look|cherche|trouve|lis|ouvre)\w*\b"
     r".{0,80}?\b(?:file|files|fichiers?|pian[oi]|plan|readme|cartell\w*|folder|dossier)\b)"
-    r"|(?:^|\s)/\w[\w.\-]*/[\w.\-]+|\b_plans\b|\b[\w\-]+\.(?:md|txt|pdf|docx|ya?ml|json)\b", re.I | re.S)
+    , re.I | re.S)
+_ABS_PATH = re.compile(r"(?:^|\s)(/[\w.\-]+(?:/[\w.\-]+)+)")
 
 
 def own_file_lookup(p: Any, text: str) -> bool:
-    """The message asks for a file and ERI's own `server_files` serves this person (pure but for the env)."""
-    if not FILE_LOOKUP.search(str(text or "")):
-        return False
+    """The message asks for a file ERI's own `server_files` can reach, and that tool serves this person: a
+    find/read verb with a file word, or an absolute path that lands under a server-folder root (a
+    `/var/log/...` or a container config is still the server agent's). Pure but for the env."""
+    from .. import project_local as local
     from ..tools import server_files
-    return server_files._principal_ok(p)
+    t = str(text or "")
+    if not server_files._principal_ok(p):
+        return False
+    if FILE_LOOKUP.search(t):
+        return True
+    for m in _ABS_PATH.finditer(t):
+        try:
+            local.resolve(local.logical_path(m.group(1)).rstrip("."))
+            return True
+        except local.LocalError:
+            continue
+    return False
 
 
 # Agents already nudged or consulted, per conversation (memory only, a restart nags once more:

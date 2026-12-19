@@ -159,5 +159,15 @@ def test_a_file_lookup_is_not_forced_to_the_server_agent(tree, text):
     assert not consult.own_file_lookup(BOB, text)          # without the tool, the agent stays the way
 
 
-def test_a_server_problem_still_goes_to_the_agent(tree):
-    assert not consult.own_file_lookup(ALICE, "il server è lento, controlla i container")
+@pytest.mark.parametrize("text", [
+    "il server è lento, controlla i container",
+    "il container non parte, guarda /var/log/syslog",
+    "controlla config.yaml di caddy",
+    "errore in /etc/caddy/Caddyfile dopo il reload",
+])
+def test_a_server_problem_still_goes_to_the_agent(tree, text):
+    assert not consult.own_file_lookup(ALICE, text)
+
+
+def test_a_path_under_a_server_folder_is_a_file_lookup(tree):
+    assert consult.own_file_lookup(ALICE, "cosa dice /srv/repos/_plans/audit-2026/BRIEF.md?")

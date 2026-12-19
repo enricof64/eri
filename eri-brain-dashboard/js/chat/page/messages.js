@@ -430,7 +430,7 @@ function timelineHtml(steps, scope, { totalMs, live, one }) {
   if (m.work && m.work.count) {
     const n = Math.max(1, m.work.count);
     let head = t(live ? 'tab.chat.now.steps_so_far' : 'tab.chat.now.steps', { count: n, n });
-    // «· ERI Unraid», not «· agent»: the consulted agent's name says who is working
+    // «· ERI Ops», not «· agent»: the consulted agent's name says who is working
     if (live && m.work.current?.tool) head += ' · ' + (m.work.current.agent || toolLabel(m.work.current.tool));
     if (!live) head = [head, fmtTurn(m.work.ms)].filter(Boolean).join(' · ');
     const k = `${scope}:fold`;
@@ -609,7 +609,7 @@ function nowLineHtml(tr) {
   let label, detail = '';
   if (v.kind === 'status') label = v.text;
   else if (v.kind === 'consult') {
-    // «Asking ERI Unraid… · Reading the file · offset=22987»: who, and what the specialist itself is doing
+    // «Asking ERI Ops… · read file · plan.md»: who, and what the specialist itself is doing
     label = v.agent ? t('tab.chat.steps.consulting', { agent: v.agent }) : t('tab.chat.now.tool.consult_agent');
     detail = v.sub ? [toolLabel(v.sub), v.detail].filter(Boolean).join(' · ') : t('tab.chat.steps.consult_working');
   } else if (v.kind === 'tool') {
