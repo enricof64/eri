@@ -20,7 +20,7 @@ from .. import attachments, user_texts
 from ..artifacts import spec
 from ..artifacts import tool as artifact_tool
 from ..artifacts.store import store
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import build
 
 log = logging.getLogger("brain-assist.office")

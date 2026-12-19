@@ -12,7 +12,7 @@ from typing import Any, Dict, List
 
 from ..agents import notes as N
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 NAME = N.TOOL
 

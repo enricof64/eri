@@ -19,7 +19,7 @@ from ..tools import packs as packs_mod
 from ..mcp_client import broker as broker_mod
 from ..config import settings
 from ..errors import ApiError
-from ..tools import MAX_RETRIES, REGISTRY, ToolContext, close_report, open_report
+from ..tool_core import MAX_RETRIES, REGISTRY, ToolContext, close_report, open_report
 from ..turns import BACKGROUND_CLIENTS
 from .. import egress, timers, untrusted
 from .. import here as here_mod
@@ -28,7 +28,9 @@ from ..eval import policy as eval_policy
 from .. import ephemeral, trace
 from . import hooks
 
-from .. import orchestrator as _orch  # facade: tests patch these seams there
+from ..lazy_facade import lazy_module
+
+_orch = lazy_module("assist.orchestrator")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from .state import Session, TurnState, _confirm_text, log
 
 

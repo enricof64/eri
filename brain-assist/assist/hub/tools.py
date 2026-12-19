@@ -36,7 +36,7 @@ from typing import Any, Deque, Dict, List, Tuple
 from .. import approvals
 from ..errors import ApiError
 from ..skills import tool as _skill_tool
-from ..tools import ServerTool, ToolContext, register
+from ..tool_core import ServerTool, ToolContext, register
 from ..untrusted import wrap_untrusted
 from . import catalog, discovery
 

@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import brain, sources
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from .brain_tools import _doc_scopes
 
 NAME = "leggi_documento"

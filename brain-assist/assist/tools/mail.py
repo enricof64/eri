@@ -50,7 +50,7 @@ from ..config import settings
 from .. import instance as _inst
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 
 log = logging.getLogger("brain-assist.mail")
 

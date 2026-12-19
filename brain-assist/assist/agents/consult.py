@@ -46,7 +46,7 @@ from contextvars import ContextVar
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..errors import ApiError
-from ..tools import ServerTool, ToolContext, current_call_id, register, report
+from ..tool_core import ServerTool, ToolContext, current_call_id, register, report
 from . import consult_sessions as sessions
 from .service import ASK_CALLER_TOOL, SUMMARY_CHARS
 
@@ -401,7 +401,7 @@ def offer(names: List[str], p: Any) -> List[str]:
 
 
 def _registry() -> Dict[str, Any]:
-    from ..tools import REGISTRY
+    from ..tool_core import REGISTRY
     return REGISTRY
 
 

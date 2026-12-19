@@ -54,7 +54,7 @@ from . import workers
 from .auth import Principal, require_principal
 from .egress import AUTORESUME_TOOLS
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.followups")
 

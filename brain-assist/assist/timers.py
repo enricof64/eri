@@ -54,7 +54,7 @@ from fastapi import APIRouter, Body, Depends, Query
 
 from .auth import Principal, require_principal
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, current_call_id, register, report
+from .tool_core import ServerTool, ToolContext, current_call_id, register, report
 from . import workers
 
 log = logging.getLogger("brain-assist.timers")

@@ -42,7 +42,7 @@ from . import attachments, brain, docstores
 from . import project_local as local
 from .docstores import NextcloudConf, StoreError
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 from .untrusted import wrap_untrusted
 
 log = logging.getLogger("brain-assist.project_folders")

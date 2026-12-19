@@ -380,7 +380,7 @@ def rebuild(rec: Dict[str, Any], p: Any, sess: Any, emit: Any) -> Any:
     from .history import service as history
     from .mcp_client import tools_for
     from .router import Route
-    from .tools import ToolContext
+    from .tool_core import ToolContext
     b = history.Binding(**{k: v for k, v in (rec.get("binding") or {}).items() if k in BINDING_FIELDS})
     rt = rec.get("route") or {}
     route = Route(server_tools=list(rt.get("server_tools") or []), device_tools=list(rt.get("device_tools") or []),

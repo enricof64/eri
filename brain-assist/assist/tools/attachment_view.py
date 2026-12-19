@@ -21,7 +21,7 @@ from .. import attachment_files as af
 from .. import attachments, image_tiles, vision
 from ..history import service as history
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import files as ftools
 
 log = logging.getLogger("brain-assist.attachment_view")

@@ -34,7 +34,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
 
 from .. import livebus
-from . import REGISTRY, ServerTool, ToolContext, register
+from ..tool_core import REGISTRY, ServerTool, ToolContext, register
 from . import subpacks as sub_mod
 
 LOAD = "load_tools"
@@ -655,7 +655,7 @@ def core(names: Sequence[str], avail: Dict[str, List[str]], mode: str) -> List[s
     tools (before `consult_agent`, `artifact`… — P1's place). Order otherwise kept."""
     if not avail:
         return list(names)
-    from . import CANONICAL
+    from ..tool_core import CANONICAL
     packed = {t for ts in avail.values() for t in ts}
     out = [n for n in names if n not in packed and n not in (LOAD, USE)]
     at = next((i for i, n in enumerate(out) if n not in CANONICAL), len(out))
