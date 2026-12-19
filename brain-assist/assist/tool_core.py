@@ -25,7 +25,7 @@ MAX_RESULT_CHARS = 4000
 
 # SPEC §114: the usage hint shared by the tools that find the caller's position
 # by themselves (weather, nearby_places, location): deduplicated in the prompt.
-HERE_HINT = ("«qui», «vicino a me», «dove sono», weather without a city: weather, nearby_places and "
+HERE_HINT = ("«qui», «vicino a me», «dove sono», weather without a city: weather, nearby_places and "  # i18n:allow Italian trigger phrases quoted for the model
              "location find the current position themselves (phone, then last GPS, then home). Do "
              "not ask where the user is; if the result says the position is old, imprecise or home, "
              "say so.")
