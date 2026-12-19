@@ -3,14 +3,14 @@
 The whole flow in ten lines. Policy and details: [ci-policy.md](ci-policy.md).
 
 1. Run `scripts/precheck.sh` locally, then push. One feature, one pull request.
-2. Every push runs only the **light checks** (about a minute; `Gates` and friends).
-3. When the branch is ready, add the label `ci:full` **once** (or mark the draft ready).
-4. That starts **Full CI**: `Tests / ...`, `Build images / ...` and `Android / ...`, run on GitHub-hosted runners.
-5. `Checks result` is the one job that summarises everything. It sets the commit status `Full CI`.
-6. Merge only when `Full CI` is green. Pull requests are merged one at a time (the merge train was removed).
-7. Fork pull requests run the light checks only; a maintainer reads the diff, adds `ci:full` and merges by hand.
-8. Docs-only changes need no heavy run: `Full CI` is set to success ("not needed").
-9. Red run: see below. Fixed? Push; do **not** add `ci:full` again, the label is still there.
+2. A **draft** pull request runs only the **light checks** (about a minute; `Gates` and friends). Use drafts for work in progress.
+3. A pull request that is **not a draft** (opened ready, or a draft marked ready with `gh pr ready <N>`) runs the **Full CI** on every push: `Tests / ...`, `Build images / ...` and `Android / ...`. The label `ci:full` is no longer needed (it is accepted and does nothing).
+4. A new push cancels the previous run of the same PR, so only the latest head costs minutes.
+5. `Checks result` summarises everything and is **red unless the Full CI passed**. It also sets the commit status `Full CI`.
+6. Merge only when `Checks result` is green. Pull requests are merged one at a time (the merge train was removed).
+7. Fork pull requests run the same set on GitHub-hosted runners after GitHub's approval for outside collaborators (read-only token, no secrets).
+8. Docs-only changes need no heavy run: `Checks result` is green with the light gates and `Full CI` is set to success ("not needed").
+9. Red run: see below. Fixed? Push; the full run restarts by itself.
 10. Never re-run a red heavy job without reading why: minutes are limited.
 
 ## What each check means
@@ -22,7 +22,7 @@ The whole flow in ten lines. Policy and details: [ci-policy.md](ci-policy.md).
 | `Build images / ...` | Docker build of only the images whose paths you touched. |
 | `Android / ...` | Gradle build and tests of only the Android apps you touched. |
 | `Checks result` | Summary of all the above. Required to merge. |
-| `Full CI` | Commit status. `pending` = heavy part not requested yet; `success` = all green. |
+| `Full CI` | Commit status. `pending` = the PR is a draft (heavy part not run yet); `success` = all green. |
 
 ## How to read a red run
 

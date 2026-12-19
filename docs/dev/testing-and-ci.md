@@ -90,13 +90,13 @@ The workflows are in `.github/workflows/`:
 
 | Workflow | When | What |
 |---|---|---|
-| `pr.yml` | every PR to `main` | the fast gates (`checks.yml`) first; then, only if they are green, `tests.yml`, `images.yml` and the touched Android apps (`_android-app.yml`); then **"Checks result"**, the single required status check (a job skipped because a gate failed counts as red). A new push cancels the previous run. **Heavy jobs (tests, images, Android) run only with the label `ci:full` or at `ready_for_review`**; see [ci-policy.md](ci-policy.md). |
+| `pr.yml` | every PR to `main` | the fast gates (`checks.yml`) first; then, only if they are green, `tests.yml`, `images.yml` and the touched Android apps (`_android-app.yml`); then **"Checks result"**, the single required status check (a job skipped because a gate failed counts as red). A new push cancels the previous run. **Heavy jobs (tests, images, Android) run on every non-draft PR (a draft runs the light gates only; the label `ci:full` is a no-op)**; see [ci-policy.md](ci-policy.md). |
 | `checks.yml` | called by pr/publish | the fast gates, ONE job (`piano`, shown as «Gates») with one checkout and these steps, each reporting even if an earlier one failed: the plan (does code need checking? already green on the PR?), gitleaks (full history), licences, pinned versions, the SPEC folder (`scripts/spec-sections.py`: duplicate numbers, file name = heading number, conflict markers, relative links, `SPEC.md` kept short); then `lint` (ruff, i18n-lint, ui-lint, dashboard tests) when needed. |
 | `tests.yml` | called by pr/publish, after `checks.yml` | `test` (Python 3.14), `test-eri-pi` and `test-go`, when needed |
 | `images.yml` | called by pr/publish | builds or promotes the Docker images of the touched services only |
 | `privacy.yml` | every PR; push to `main` and tags only | privacy-guard on the commits the push adds. One trigger per case: a branch push is NOT scanned separately from its PR. A new push to a PR cancels the superseded scan; on main and tags nothing is cancelled. |
 | `publish.yml` | push to `main`, tags `v*`, manual | re-runs the checks (skipped if the same tree was already green on the PR), publishes images |
-| `android-release.yml`, `android-promote.yml`, `ios-testflight.yml`, `desktop-release.yml`, `install-smoke.yml`, `migrations.yml`, `providers.yml`, `dependency-audit.yml`, `renovate.yml`, `ios-build.yml`, `ios-compile-linux.yml` | manual, tag or own paths (a few, such as `install-smoke.yml` and `ios-compile-linux.yml`, also join a `ci:full` run) | releases and specialised checks; see [android.md](android.md), [ios-build-ci.md](ios-build-ci.md) and the header comment of each file |
+| `android-release.yml`, `android-promote.yml`, `ios-testflight.yml`, `desktop-release.yml`, `install-smoke.yml`, `migrations.yml`, `providers.yml`, `dependency-audit.yml`, `renovate.yml`, `ios-build.yml`, `ios-compile-linux.yml` | manual, tag or own paths (a few, such as `install-smoke.yml` and `ios-compile-linux.yml`, also run on every non-draft PR touching their paths) | releases and specialised checks; see [android.md](android.md), [ios-build-ci.md](ios-build-ci.md) and the header comment of each file |
 | `_android-app.yml` | PRs (from `pr.yml`) and push to `main` (from `android-apk.yml`): all touched apps in one job. The other `android-*-apk.yml` are manual only | Android tests, lint, APK. Apps, tasks and path filters: `.github/android-apps.json` |
 
 ### Selective runs ("build once, on the PR")
@@ -158,8 +158,7 @@ one. `images-arm64.yml` (`ARM64_RUNNER`) has no PR trigger and is exempt.
 
 **Public repository (it is public since the switch): the real model.** A fork PR does enter CI: the light checks
 run on it (after the approval GitHub asks for, see below), on GitHub-hosted
-runners, with a read-only token and no secrets. What a fork PR never gets is the
-heavy part, which needs the `ci:full` label a maintainer adds. The runner-label
+runners, with a read-only token and no secrets. The heavy part runs on it too (GitHub-hosted runner, read-only token, no secrets, after the same approval). The runner-label
 guard above is **not** the protection to rely on: the protection is that, at the switch to public, `CI_RUNNER`, `CI_RUNNER_TESTS` and `ARM64_RUNNER`
 are deleted (or set to `ubuntu-24.04`) and the self-hosted runners are deregistered, so no workflow, whoever triggers it, can
 land on a home machine. The guard only keeps a fork PR off a self-hosted label

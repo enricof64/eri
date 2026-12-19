@@ -18,26 +18,31 @@
 # `runs-on`, checked by .github/scripts/runner-guard-check.py); on a PUBLIC
 # repository still prefer GitHub-hosted runners.
 #
-# -- POLICY (since 2026-11-28): "light on every push, heavy ONCE" -------------
-# Every push runs ONLY the light checks: `checks` (secrets, licences, pins,
-# lint, plan) plus the short workflows on their own paths (privacy, iOS compile,
-# migrations). The HEAVY checks (Tests: Python/Go/eri-pi suites, Build
-# images, Android: tests + APK) run only if the PR has the `ci:full` label
-# (`labeled` event, and every SUBSEQUENT push while the label is there) or at
-# the draft -> `ready_for_review` transition. The "Full CI" status (a commit
-# status, not a check: it stays PENDING without sending emails) says whether the
-# heavy part is green on the PR head; a merge is allowed only with "Full CI" =
-# success (see docs/dev/ci-policy.md). Promotions to main (tests/images/APK)
-# trust only a head with a complete "Full CI", not a light run.
+# -- POLICY (since 2026-12-19): "full CI on every non-draft PR" ---------------
+# A pull request in DRAFT runs only the light checks: `checks` (secrets,
+# licences, pins, lint, plan) plus the short workflows on their own paths
+# (privacy, migrations). A NON-draft pull request (opened ready, or a draft
+# marked `ready_for_review`) runs the FULL set as well: Tests (Python/Go/eri-pi
+# suites), Build images, Android (tests + APK), and the path-scoped heavy
+# workflows (install smoke, iOS compile). "Checks result" is red unless the
+# full set passed, so the required check IS the full CI. The one exception is
+# a documentation-only PR: nothing heavy to run, "Checks result" is green with
+# the light gates and "Full CI" is success "not needed (documentation only)".
+# The label `ci:full` is no longer needed; it is still recognised and does
+# nothing (merge scripts that add it and wait for "Full CI" = success keep
+# working). It is not even a trigger any more, so adding it does not restart a
+# run. The "Full CI" status (a commit status, not a check) carries the heavy
+# part's verdict on the PR head; promotions to main (tests/images/APK) trust
+# only a head with a complete "Full CI". See docs/dev/ci-policy.md.
 name: PR
 
 on:
   pull_request:
     branches: [main]
-    # `labeled`/`unlabeled`/`ready_for_review` are what starts the HEAVY run
-    # (see "Policy" above): without them the `ci:full` label
-    # would do nothing until a new push arrives.
-    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+    # `ready_for_review` is what starts the full run of a PR that was a draft
+    # (see "Policy" above). Label events are NOT listed: the `ci:full` label is
+    # a no-op and must not cancel and restart a run already in progress.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # The bare minimum at workflow level: read the code. The only write
 # permission is `packages: write` on the `images` job, below.
@@ -62,20 +67,22 @@ jobs:
     outputs:
       completo: ${{ steps.m.outputs.completo }}
       rilevante: ${{ steps.m.outputs.rilevante }}
+      bozza: ${{ steps.m.outputs.bozza }}
       android: ${{ steps.m.outputs.android }}
     steps:
       - name: Light or full run
         id: m
         env:
           GH_TOKEN: ${{ github.token }}
+          # Draft PRs run the light gates only; everything else runs the full set.
+          BOZZA: ${{ github.event.pull_request.draft }}
           ETICHETTA: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
           AZIONE: ${{ github.event.action }}
           NUMERO: ${{ github.event.pull_request.number }}
         run: |
           set -u
-          completo=false
-          [ "$ETICHETTA" = true ] && completo=true
-          [ "$AZIONE" = ready_for_review ] && completo=true
+          bozza=false
+          [ "$BOZZA" = true ] && bozza=true
           # `rilevante`: is the heavy part needed? No if the PR touches only documentation
           # (documentation .md, docs/, LICENSE, GitHub templates; NOT runtime .md such as prompts or skills, which ship in images). API error -> needed.
           rilevante=true
@@ -93,10 +100,15 @@ jobs:
               android=false
             fi
           fi
+          # Full = not a draft AND something heavy to run. The label `ci:full`
+          # plays no part (kept only so older merge scripts do not break).
+          completo=false
+          if [ "$bozza" = false ] && [ "$rilevante" = true ]; then completo=true; fi
           echo "completo=$completo" >> "$GITHUB_OUTPUT"
           echo "rilevante=$rilevante" >> "$GITHUB_OUTPUT"
+          echo "bozza=$bozza" >> "$GITHUB_OUTPUT"
           echo "android=$android" >> "$GITHUB_OUTPUT"
-          echo "Run: full=$completo (label ci:full=$ETICHETTA, action=$AZIONE), heavy checks needed=$rilevante" >> "$GITHUB_STEP_SUMMARY"
+          echo "Run: full=$completo (draft=$bozza, action=$AZIONE, heavy checks needed=$rilevante; label ci:full=$ETICHETTA is a no-op)" >> "$GITHUB_STEP_SUMMARY"
 
   # -- The gates: seconds, a minute at most -------------------------------------
   # Secrets, licences, pinned versions, lint and the "What to check" plan.
@@ -194,11 +206,14 @@ jobs:
       # Read the jobs and logs of THIS run to name the first real failure.
       actions: read
     steps:
-      # LIGHT run (no ci:full): "Checks result" says whether the light gates
-      # are green; "Full CI" stays PENDING ("full CI not requested
-      # (label ci:full)") if the PR touches more than documentation.
-      # FULL run: each of the four must be `success` (or `skipped`
-      # = nothing to do); "Full CI" becomes success/failure accordingly.
+      # FULL run (every non-draft PR that touches more than documentation):
+      # the gates AND Tests, Images and Android must each be `success` (or
+      # `skipped` = nothing to do), otherwise "Checks result" is red; "Full CI"
+      # becomes success/failure accordingly.
+      # DRAFT: only the light gates run; "Checks result" is green when they are
+      # green and "Full CI" stays PENDING ("draft") until the PR is marked ready.
+      # A draft cannot be merged anyway, and `ready_for_review` starts a new run.
+      # DOCS ONLY: nothing heavy exists; green with the gates, "Full CI" = success.
       - name: Summarise
         if: ${{ !cancelled() }}
         env:
@@ -208,6 +223,7 @@ jobs:
           MODO: ${{ needs.modo.result }}
           COMPLETO: ${{ needs.modo.outputs.completo }}
           RILEVANTE: ${{ needs.modo.outputs.rilevante }}
+          BOZZA: ${{ needs.modo.outputs.bozza }}
           CODICE: ${{ needs.checks.result }}
           TEST: ${{ needs.tests.result }}
           IMMAGINI: ${{ needs.images.result }}
@@ -216,7 +232,7 @@ jobs:
           {
             echo "## Checks result"
             echo
-            echo "Mode: **$([ "$COMPLETO" = true ] && echo full || echo light)**"
+            echo "Mode: **$([ "$COMPLETO" = true ] && echo full || { [ "$BOZZA" = true ] && echo "light (draft)" || echo "light (documentation only)"; })**"
             echo
             echo "| Check | Result |"
             echo "| --- | --- |"
@@ -297,8 +313,9 @@ jobs:
           fi
 
           if [ "$CODICE" != success ]; then
-            [ "$COMPLETO" = true ] && stato failure "full: tests=$TEST images=$IMMAGINI android=$ANDROID" \
-                                   || stato pending "light gates red; then add label ci:full"
+            if [ "$COMPLETO" = true ]; then stato failure "full: tests=$TEST images=$IMMAGINI android=$ANDROID"
+            elif [ "$BOZZA" = true ]; then stato pending "draft: light gates red"
+            else stato failure "light gates red"; fi
             {
               echo "**The PR is not ready to merge.**"
               echo
@@ -313,15 +330,21 @@ jobs:
           if [ "$COMPLETO" != true ]; then
             if [ "$RILEVANTE" = false ]; then
               stato success "not needed (documentation only)"
-              echo "Light run, docs only: nothing heavy to run. OK to merge." >> "$GITHUB_STEP_SUMMARY"
-            else
-              stato pending "full CI not requested (label ci:full)"
+              echo "Documentation only: nothing heavy to run. OK to merge." >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$BOZZA" = true ]; then
+              stato pending "draft: full CI runs when marked ready for review"
               {
-                echo "**Light checks green. Full CI not requested (label ci:full).**"
+                echo "**Light checks green. This is a draft: the full CI is not run.**"
                 echo
-                echo "Add the label (\`gh pr edit <N> --add-label ci:full\`) to run"
-                echo "tests, images and Android once; \"Full CI\" stays PENDING until then."
+                echo "Mark the PR ready for review (\`gh pr ready <N>\`) to run tests, images"
+                echo "and Android once; \"Full CI\" stays PENDING until then."
               } >> "$GITHUB_STEP_SUMMARY"
+            else
+              # Not a draft, heavy part relevant, yet no full run: never green.
+              stato failure "full CI did not run"
+              echo "**The full CI did not run on a non-draft PR.** Rerun the workflow." >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Full CI expected on a non-draft PR but the mode job did not select it"
+              exit 1
             fi
             exit 0
           fi
