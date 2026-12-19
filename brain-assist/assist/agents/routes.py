@@ -458,7 +458,7 @@ def _backup_view(d: Dict[str, Any], nextcloud: bool) -> Dict[str, Any]:
 async def _has_files(uid: str) -> bool:
     from .. import docstores
     try:
-        return await docstores.files_conf(uid) is not None
+        return await docstores.files_conf(uid, writable=True) is not None
     except Exception:  # noqa: BLE001 - the registry may be down: just say «no»
         return False
 

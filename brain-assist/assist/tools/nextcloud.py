@@ -57,7 +57,7 @@ def _leaf(path: str) -> str:
 
 def _check(ctx: ToolContext, write: bool) -> Optional[str]:
     if not ftools.allowed(ctx):
-        return "Nextcloud files are not available from this profile."
+        return "Cloud files are not available from this profile."
     if write and (ctx.session is None or not getattr(ctx.session, "id", "")):
         return "Not available here: changing files needs a conversation with the user."
     return None
@@ -384,7 +384,7 @@ async def _delete(ctx, args):
 
 # ── registry ────────────────────────────────────────────────────────────────
 
-_PATH = {"type": "string", "description": "path in the user's Nextcloud, e.g. «Documenti/Casa» or «/Lavoro/nota.md»"}
+_PATH = {"type": "string", "description": "path in the user's cloud storage, e.g. «Documenti/Casa» or «/Lavoro/nota.md»"}
 _CID = {"type": "string", "description": "only after the user's yes to the summary of the first call"}
 _TWO_STEP = ("Changes nothing on the first call: it returns a summary to read to the user; only if their NEXT "
              "message is a yes, call again with confirm_id.")
@@ -392,24 +392,24 @@ _W = dict(source="nextcloud", idempotency="key", idem_when=idempotency.unconfirm
 
 TOOLS = [
     ServerTool("nextcloud_list",
-               "List a folder of the user's Nextcloud (read-only): names, sizes, dates. path empty = the top. "
+               "List a folder of the user's cloud storage (read-only): names, sizes, dates. path empty = the top. "
                "limit up to 100.",
                {"type": "object", "properties": {"path": _PATH, "limit": {"type": "integer"}}},
                _list, timeout_s=30, source="nextcloud", idempotency="natural",
-               ability="browse and read the user's Nextcloud files"),
+               ability="browse and read the user's cloud files"),
     ServerTool("nextcloud_read",
-               "Read a file of the user's Nextcloud as text (read-only; text files, PDFs with text, DOCX, or the "
+               "Read a file of the user's cloud storage as text (read-only; text files, PDFs with text, DOCX, or the "
                "text ERI already indexed from a scan). Long files: call again with offset. Refuses files tagged "
                "«nobrain». To list folders use nextcloud_list.",
                {"type": "object", "properties": {"path": _PATH, "offset": {"type": "integer"}},
                 "required": ["path"]},
                _read, timeout_s=60, source="nextcloud", idempotency="natural"),
-    ServerTool("nextcloud_mkdir", "Create a folder in the user's Nextcloud. " + _TWO_STEP,
+    ServerTool("nextcloud_mkdir", "Create a folder in the user's cloud storage. " + _TWO_STEP,
                {"type": "object", "properties": {"path": _PATH, "confirm_id": _CID}},
-               _mkdir, timeout_s=60, idem_fields=("path",), ability="create, write, move and delete Nextcloud files",
+               _mkdir, timeout_s=60, idem_fields=("path",), ability="create, write, move and delete cloud files",
                **_W),
     ServerTool("nextcloud_write_text",
-               "Create a text or markdown file in an EXISTING folder of the user's Nextcloud. Never replaces a file: "
+               "Create a text or markdown file in an EXISTING folder of the user's cloud storage. Never replaces a file: "
                "if the name exists it says so; pass overwrite=true only when the user asked to replace it. "
                + _TWO_STEP,
                {"type": "object", "properties": {
@@ -417,14 +417,14 @@ TOOLS = [
                    "confirm_id": _CID}},
                _write, timeout_s=90, idem_fields=("path", "overwrite"), **_W),
     ServerTool("nextcloud_move",
-               "Move or rename a file or folder in the user's Nextcloud (path → to). Never replaces anything. "
+               "Move or rename a file or folder in the user's cloud storage (path → to). Never replaces anything. "
                + _TWO_STEP,
                {"type": "object", "properties": {
                    "path": _PATH, "to": {"type": "string", "description": "new path or, for a file, an existing folder"},
                    "confirm_id": _CID}},
                _move, timeout_s=60, idem_fields=("path", "to"), **_W),
     ServerTool("nextcloud_delete",
-               "Delete a file or folder of the user's Nextcloud (goes to the Nextcloud trash bin). Only when the "
+               "Delete a file or folder of the user's cloud storage (to its trash bin when it has one). Only when the "
                "user asks. " + _TWO_STEP,
                {"type": "object", "properties": {"path": _PATH, "confirm_id": _CID}},
                _delete, timeout_s=60, idem_fields=("path",), **_W),

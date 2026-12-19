@@ -284,7 +284,7 @@ async def _handler(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not attachment_gate.enabled():
         return "Attachments cannot be saved: the attachment gate is not configured (a file is never saved unscanned)."
     cid = str(args.get("confirm_id") or "").strip()
-    conf = await docstores.files_conf(ctx.principal.user_id)
+    conf = await docstores.files_conf(ctx.principal.user_id, writable=True)
     if conf is None:
         report(source="nextcloud", err="nextcloud.not_configured")
         return ftools.NC_NOT_LINKED

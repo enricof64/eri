@@ -319,7 +319,7 @@ def _named_in(text: str, seg: str) -> bool:
     return bool(seg) and _fold(seg) in _fold(text or "")
 
 
-NC_NOT_LINKED = ("Nextcloud is not linked for this user (tell them: ERI Brain settings → "
+NC_NOT_LINKED = ("Cloud storage is not linked for this user (tell them: ERI Brain settings → "
                  "«I miei collegamenti» → Nextcloud, or any WebDAV server).")
 
 
@@ -359,13 +359,13 @@ async def _nextcloud_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(source="nextcloud", err="nextcloud.not_configured")
         return NC_NOT_LINKED
     if not STORE_ORDER.search(ctx.user_text or ""):
-        return ("Not uploaded: files go to Nextcloud only when the user asks for it in this "
+        return ("Not uploaded: files go to the cloud storage only when the user asks for it in this "
                 "message. You may offer to.")
     files = _pick(ctx, args)
     if not files:
         return NO_FILE
     if not folder_in:
-        return ("Which Nextcloud folder? Ask the user (e.g. «Lavoro», "
+        return ("Which cloud folder? Ask the user (e.g. «Lavoro», "
                 "«Documenti/Casa»).")
     try:
         m = await docstores.resolve_folder(conf, folder_in)
@@ -409,7 +409,7 @@ TOOLS = [
                _paperless_upload, timeout_s=150, source="paperless",
                ability="filing attachments in Paperless", idempotency="key", idem_fields=("title", "correspondent"), idem_when=idempotency.unconfirmed),
     ServerTool("nextcloud_upload",
-               "Save to user's Nextcloud the file they attached/shared, ONLY if asked. "
+               "Save to the user's cloud storage the file they attached/shared, ONLY if asked. "
                "folder: folder name (e.g. «Lavoro», «Documenti/Casa»; case insensitive). Never overwrites. "
                "If folder doesn't exist or they didn't name it, prepares a request for confirmation: "
                "call with confirm_id after their yes.",
@@ -418,7 +418,7 @@ TOOLS = [
                    "filename": {"type": "string", "description": "new name, optional"},
                    "file": _FILE, "confirm_id": {"type": "string"}}},
                _nextcloud_upload, timeout_s=150, source="nextcloud",
-               ability="saving attachments to Nextcloud", idempotency="key", idem_fields=("folder", "filename"), idem_when=idempotency.unconfirmed),
+               ability="saving attachments to the cloud storage", idempotency="key", idem_fields=("folder", "filename"), idem_when=idempotency.unconfirmed),
 ]
 FILE_TOOL_NAMES = [t.name for t in TOOLS]
 

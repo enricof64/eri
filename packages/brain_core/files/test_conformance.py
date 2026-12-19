@@ -39,8 +39,50 @@ def _local(tmp_path):
     return None, LocalDirStore(str(tmp_path), writable=True)
 
 
+def _rclone(tmp_path):
+    """A REAL WebDAV server (`rclone serve webdav`, a plain local process) when the binary is installed: what the
+    in-memory fake cannot prove. It ignores `If-None-Match: *` (measured), which is exactly why the generic flavour
+    checks the name first."""
+    import shutil
+    import socket
+    import subprocess
+    import time
+    exe = shutil.which("rclone")
+    if not exe:
+        pytest.skip("rclone is not installed")
+    root = tmp_path / "dav-root"
+    root.mkdir()
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        port = sk.getsockname()[1]
+    proc = subprocess.Popen([exe, "serve", "webdav", str(root), "--addr", f"127.0.0.1:{port}", "--user", "u", "--pass", "p"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _PROCS.append(proc)
+    for _ in range(50):
+        try:
+            socket.create_connection(("127.0.0.1", port), 0.2).close()
+            break
+        except OSError:
+            time.sleep(0.1)
+    # a fresh client per request: every `run()` of this suite is its own event loop (a shared client would outlive it)
+    import httpx
+    return None, WebDavStore(f"http://127.0.0.1:{port}", "u", "p", client=lambda: httpx.AsyncClient(follow_redirects=False))
+
+
+_PROCS: list = []
+
+
+@pytest.fixture(autouse=True)
+def _stop_servers():
+    yield
+    while _PROCS:
+        p = _PROCS.pop()
+        p.terminate()
+        p.wait(timeout=10)
+
+
 PROVIDERS = {"generic": _generic, "generic-no-inm": _generic_ignoring_if_none_match, "nextcloud": _nextcloud,
-             "local": _local}
+             "local": _local, "rclone-real": _rclone}
 
 
 @pytest.fixture(params=sorted(PROVIDERS))
@@ -213,3 +255,16 @@ def test_local_store_hides_secrets_and_symlinks_out(tmp_path):
         run(st.read("/.env"))
     with pytest.raises(AccessDenied):
         run(st.read("/out/hostname"))
+
+
+def test_streamed_upload_never_overwrites_even_when_the_server_ignores_if_none_match():
+    srv = FakeDav("/dav/alice", honour_if_none_match=False)
+    st = WebDavStore("http://files.example/dav/alice", "alice", "pw", client=srv.client)
+    srv.put_file("/big.bin", b"original")
+
+    async def gen():
+        yield b"new-1"
+        yield b"new-2"
+    name = run(st.write_new("/", "big.bin", gen()))
+    assert name == "big (2).bin"
+    assert srv.files["/big.bin"] == b"original" and srv.files["/big (2).bin"] == b"new-1new-2"

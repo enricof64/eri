@@ -67,7 +67,7 @@ person under *Settings → Connected modules*) or an optional **module**.
 | MCP server for AI clients | core | — |
 | Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja |
 | Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
-| Files: «save this to my cloud», project folders, indexing of your files | a file provider: any WebDAV server, or a plain folder | `webdav` (generic, RFC 4918; tried in tests against an in-memory server, **untested on real servers**), `nextcloud` (what the owner uses) and `local_folder` (index only); a server folder as a writable provider with `FILES_LOCAL_ROOTS`; an own file system (ERI Files) comes later |
+| Files: «save this to my cloud», project folders, indexing of your files | a file provider: any WebDAV server, or a plain folder | `webdav` (generic, RFC 4918; passes the shared conformance suite against an in-memory server and a real `rclone serve webdav`; every other server is **untested**), `nextcloud` (what the owner uses) and `local_folder` (index only); a server folder as a writable provider with `FILES_LOCAL_ROOTS`; an own file system (ERI Files) comes later |
 | Notes (ERI Note) | nothing (ERI's own notes store); Nextcloud Notes if linked | works without Nextcloud (SPEC §246) |
 | Scanned documents / photos | Paperless-ngx / Immich | — |
 | Contacts | Monica (CRM view), or any CardDAV server | contacts sync over CardDAV (bundled Radicale in the `calendar` profile); Monica is the only CRM view (SPEC §784) |

@@ -362,15 +362,15 @@ def local_files_conf(user_id: str) -> Optional[FilesConf]:
     return None
 
 
-async def files_conf(user_id: str, *, remote_only: bool = False) -> Optional[FilesConf]:
+async def files_conf(user_id: str, *, remote_only: bool = False, writable: bool = False) -> Optional[FilesConf]:
     """The person's file provider, whichever it is (what «save to my cloud», project folders, agent backups and the
-    `file:` references use). Nextcloud-specific code keeps calling `nextcloud_conf`. `remote_only`: skip a local folder."""
+    `file:` references use). Nextcloud-specific code keeps calling `nextcloud_conf`. `remote_only`: skip a local folder. `writable`: skip a read-only one (what saving, backups and uploads need)."""
     for prov in files_provider_order():
         if remote_only and prov == "local":
             continue
         c = (await nextcloud_conf(user_id) if prov == "nextcloud"
              else await webdav_conf(user_id) if prov == "webdav" else local_files_conf(user_id))
-        if c is not None:
+        if c is not None and (not writable or c.caps.write):
             return c
     return None
 
