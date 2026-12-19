@@ -266,7 +266,7 @@ class MatrixSyncEngine(
                     // launch a fresh loop next time it is called (see the `loop?.isActive` guard).
                     throw e
                 } catch (e: MatrixApiException) {
-                    if (e.errcode == "M_UNKNOWN_TOKEN" || e.status == 401) {
+                    if (e.isUnknownToken) {
                         session.clear()
                         _signIn.value = SignInState.Expired
                         break

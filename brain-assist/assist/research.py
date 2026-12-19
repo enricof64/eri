@@ -150,26 +150,6 @@ async def _complete(stage: str, messages: List[dict], model: str, max_tokens: in
     return ""
 
 
-def _parse_queries(raw: str) -> Optional[List[str]]:
-    """A JSON array of strings (or `{"queries": [...]}`) anywhere in `raw`."""
-    raw = (raw or "").strip()
-    found = re.search(r"\[.*\]", raw, re.S)
-    candidates = [raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()]
-    if found:
-        candidates.append(found.group(0))
-    for c in candidates:
-        try:
-            data = json.loads(c)
-        except ValueError:
-            continue
-        if isinstance(data, dict):
-            data = data.get("queries")
-        if isinstance(data, list):
-            return list(dict.fromkeys(" ".join(x.split())[:300] for x in data
-                                      if isinstance(x, str) and x.strip()))
-    return None
-
-
 def _anchor(topic: str, entities: Sequence[str]) -> str:
     if entities:
         return entities[0]
@@ -229,10 +209,6 @@ def _blocked_engines(data: Any) -> List[str]:
         if isinstance(x, (list, tuple)) and x:
             out.append(f"{str(x[0])[:30]}:{str(x[1] if len(x) > 1 else '')[:30]}")
     return out
-
-
-class _NoSearx(Exception):
-    pass
 
 
 async def _search_once(query: str, stats: Dict[str, int], n: int = 8, turn: str = "") -> tuple:

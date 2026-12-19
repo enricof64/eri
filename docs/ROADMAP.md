@@ -7,7 +7,7 @@
 **Apps**
 - **Android**: ERI Brain, Chat, Note, Task, Message and Telefono, one release per app, tagged `<app>-v1.1.N` (for example `chat-v1.1.24`), signed, with a stable and a dev (pre-release) channel; install with [Obtainium](guide/obtainium.md). Chat and Brain are the core, Note and Task light companions, Message and Telefono optional personal extras. Work is not an app: it is the projects and tickets view (see [ERI Chat](guide/eri-chat.md#eri-work)).
 - **iOS**: ERI Brain, Chat, Note and Task, written in the shared Kotlin core with Swift hosts. They run on the simulator and, since 2026-12-03, in internal TestFlight testing on physical devices; not on the App Store yet (`docs/dev/ios-mac-verification.md`); one sign-in for the four apps through a shared Keychain group (SPEC 770), push through APNs (`docs/operate/apns-setup.md`), App Shortcuts, widgets, TestFlight tooling (`docs/dev/testflight.md`). No App Store release is recorded in the repository; the TestFlight upload script refuses to run without the owner's explicit go for each build.
-- **Desktop** (Tauri): Chat, Brain, Note and Task (`0.3.2`), a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, computer control with approvals and a STOP button (SPEC 761-766, 673-680). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
+- **Desktop** (Tauri): Chat, Brain, Note and Task (`0.3.2`), a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, the computer-control channel with approvals and a STOP button (SPEC 761-766, 673-680; today it carries one tool, `computer.device_info`, files / commands / screen are a later phase). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
 - **ERI Message** (messaging, Matrix based) with calendar, task and contact cards, Instagram as a source, and a generic bridge proxy (SPEC 362, 706-708, 719-721).
 - **Notifications**: one owner app per event, one exit, private lock screen (SPEC 769); deduplication, synced dismiss and a digest (SPEC 775).
 
@@ -40,7 +40,7 @@
 - **Standard providers, ERI without Nextcloud**: CardDAV and DAV discovery, per-person contact sync (#911, SPEC 784).
 - **Secure defaults when the install is exposed** (#912, SPEC 788).
 - **ERI Writing Tools**, block 1: a text-transform endpoint and Mac Quick Actions (`24c91e8b5`).
-- **Desktop apps with a model of this computer and own API keys**, specification only (#914, SPEC 789).
+- **Desktop apps with a model of this computer and own API keys** (SPEC 789): implemented in the desktop app (`apps/eri-desktop/README.md`, `local_model/`); remaining work is tracked in the spec.
 - **Offline docs search for the local coding model** (#900, SPEC 781); **hands-free voice in the temporary chat** (#901, SPEC 713.17).
 - **English docs**: English twins of the Italian docs and a language ratchet (`331f63c78`).
 - **Model-level A/B eval**: a fixed synthetic set to compare two models or two prompts (#915, SPEC 790).
@@ -67,7 +67,7 @@
 The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each id is below.
 
 **Release and CI**
-- `go-public-release-env`: `android-release.yml` now uses the `release` environment (secrets moved); still open: the required reviewer (after the switch to public) and `desktop-release.yml` (move the `APPLE_*`/`TAURI_SIGNING_*` secrets, then add `environment: release`) (`.github/workflows/android-release.yml`, `.github/workflows/desktop-release.yml`, `docs/dev/go-public-checklist.md`).
+- `go-public-release-env`: `android-release.yml` and `desktop-release.yml` use the `release` environment; still open: delete the repository-level `APPLE_*`/`TAURI_SIGNING_*` copies after merge (`docs/dev/go-public-checklist.md`).
 - `smoke-spazi`: the settings smoke test skips the `spazi` section behind its flag; add a fixture for `/v1/spaces` and turn the flag on (`eri-brain-dashboard/tests/smoke/settings_smoke.py`, `docs/dev/good-first-issues.md`).
 
 **Apps**

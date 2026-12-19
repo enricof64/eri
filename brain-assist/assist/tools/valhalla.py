@@ -20,7 +20,7 @@ import httpx
 from .. import here as here_mod
 from .. import http, osm
 from ..config import settings
-from . import REGISTRY, ServerTool, ToolContext, register, report
+from ..tool_core import REGISTRY, ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.valhalla")
 

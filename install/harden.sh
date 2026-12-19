@@ -21,8 +21,8 @@
 #        bearer token is checked, a missing one only logs). This is phase 2:
 #          1. makes BRAIN_REST_TOKEN a real row of mcp_tokens (`internal-services`,
 #             scope all, no expiry): the token every container presents to the
-#             others is today NOT in that table, so `enforce` without this
-#             would block the stack's own traffic;
+#             others. eri-brain-api also registers it at start-up (tokens.py,
+#             register_service_token), so this step is a belt-and-braces check;
 #          2. checks it against /v1/mcp-tokens/verify;
 #          3. sets REST_AUTH_MODE=enforce, recreates eri-brain-api and eri-rag-api;
 #          4. probes with real requests: no token = 401, service token = 200,

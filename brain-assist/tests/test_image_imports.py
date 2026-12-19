@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 ASSIST = HERE.parent / "assist"
 CORE = HERE.parent.parent / "packages" / "brain_core"
 # The files the Dockerfile copies into /app/brain_core/ (one COPY line): keep this list equal to it.
-IMAGE_CORE = ("instance", "netguard", "dav", "crm_facts", "retention", "rawpaths")
+IMAGE_CORE = ("instance", "netguard", "dav", "crm_facts", "retention", "rawpaths", "sqlite_migrate")
 
 IMAGE_CORE += ("model_roles",)   # its own COPY line in the Dockerfile (SPEC 826.6)
 IMAGE_CORE += ("job_models",)    # its own COPY line too (SPEC 840)
@@ -30,6 +30,7 @@ IMAGE_CORE += ("prom",)          # its own COPY line too (/metrics, reliability 
 IMAGE_CORE += ("llm_guard",)     # and this one (audit Q4-1)
 IMAGE_CORE += ("compat_env",)    # and this one (SPEC 947.2.1: old env names, stdlib only)
 IMAGE_CORE += ("categories", "modules", "addons")   # SPEC 950: the category list, the module table, the add-on manifest reader (stdlib only)
+IMAGE_CORE += ("sqlite_migrate",)   # the versioned SQLite runner of the per-feature stores (own COPY line, stdlib only)
 
 
 def _brain_core_imports(tree: ast.AST):
@@ -52,7 +53,7 @@ def test_assist_imports_only_the_brain_core_files_of_the_image():
         for name in _brain_core_imports(ast.parse(f.read_text(encoding="utf-8"), str(f))):
             if name.split(".", 1)[1] not in IMAGE_CORE:
                 bad.append(f"{f.relative_to(ASSIST.parent)}: {name}")
-    assert not bad, ("the brain-assist image has only brain_core/{instance,netguard,dav,retention,rawpaths}.py: copy what you need "
+    assert not bad, ("the brain-assist image has only brain_core/{instance,netguard,dav,retention,rawpaths,sqlite_migrate}.py: copy what you need "
                      "(see assist/tickets/sync/rules.py) instead of importing it: " + "; ".join(bad))
 
 

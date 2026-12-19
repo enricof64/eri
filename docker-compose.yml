@@ -236,6 +236,8 @@ services:
       # ── Authentication and identity ───────────────────────────────────────
       BRAIN_ADMIN_TOKEN: ${BRAIN_ADMIN_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
+      BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
       # Values accepted by shared/rest_auth.py: off | log | enforce. Nothing else.
       # `log` checks the bearer token and lets the request through, writing a warning;
       # `enforce` (the default) answers 401. The valid tokens are the rows of the
@@ -434,6 +436,8 @@ services:
       # (only `sbmcp_` tokens are looked up in the table): every internal call (ingest jobs, ingest-status, the
       # dashboard's /rag/ routes) answered 403 "not authenticated", and `install.sh` rolled the hardening back.
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
+      BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
       # Tokens allowed on the queues (jobs/distill/ingest-status), by name.
       BRAIN_SERVICE_TOKEN_NAMES: ${BRAIN_SERVICE_TOKEN_NAMES:-internal-services}
       # Workspaces (SPEC §50): same value as eri-brain-api. Off =
@@ -677,6 +681,8 @@ services:
       ERI_BRAIN_API_URL: http://eri-brain-api:8050
       RAG_API_URL: http://eri-rag-api:8771
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      # Optional read-only service token (docs/dev/service-token-narrowing.md): empty = off.
+      BRAIN_REST_TOKEN_RO: ${BRAIN_REST_TOKEN_RO:-}
       # SPEC §217: the stop_grace_period above, in seconds (the shutdown budget).
       STOP_GRACE_S: ${STOP_GRACE_S:-45}
       # The memory category list, ONE setting for the whole stack (comma-separated lowercase words).

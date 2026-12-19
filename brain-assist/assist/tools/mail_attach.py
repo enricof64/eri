@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import attachment_gate, attachments, docstores, gmail_api, gmail_errors, himalaya, idempotency, mail_profile_attach, mailboxes
 from ..docstores import StoreError
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import files as ftools
 from . import mail as mt
 

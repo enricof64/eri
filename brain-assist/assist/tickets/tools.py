@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import idempotency, mail_rules, spaces
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from ..untrusted import wrap_untrusted
 from . import client
 from .client import TicketError

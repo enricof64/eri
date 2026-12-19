@@ -26,6 +26,35 @@ def _h() -> dict:
     return {"Authorization": f"Bearer {tok}"} if tok else {}
 
 
+# Stage 1 of docs/dev/service-token-narrowing.md. With BRAIN_REST_TOKEN_RO set, DATA-PLANE reads carry that
+# read-only token (the core refuses writes made with it). Allowlist, not denylist: anything not listed keeps the
+# full token, because a non-"service" actor sees less on several routes (`/v1/users/` returns a redacted registry,
+# `/v1/internal/*` and the rag job queues are closed, work-space calls need the service narrowing header).
+# `_RO_READ_POSTS` mirrors shared/rest_auth.py: the POST routes that only search.
+_RO_READ_POSTS = ("/v1/memories/search", "/v1/ask", "/v1/search", "/v1/documents/query")
+_RO_READ_GETS = ("/v1/memories", "/v1/journal", "/v1/today", "/v1/calendar", "/v1/crm", "/v1/location",
+                 "/v1/sources", "/v1/document")
+
+
+def _is_read(method: str, url: str) -> bool:
+    path = "/" + url.split("://", 1)[-1].split("/", 1)[-1].split("?", 1)[0].strip("/")
+    m = method.upper()
+    if m == "POST":
+        return path in _RO_READ_POSTS
+    return m in ("GET", "HEAD") and any(path == p or path.startswith(p + "/") for p in _RO_READ_GETS)
+
+
+def _h_for(method: str, url: str, narrowed: bool = False) -> dict:
+    """Authorization header for one call: the read-only token for data reads when it is configured and valid, else
+    the full one. `narrowed`: the call carries a work-space header, a privilege of the full service token."""
+    s = settings()
+    ro = s.brain_rest_token_ro
+    if (ro and not narrowed and ro != s.brain_rest_token and ro.startswith("sbmcp_")
+            and _is_read(method, url)):
+        return {"Authorization": f"Bearer {ro}"}
+    return _h()
+
+
 def _named_users(kw: Dict[str, Any]) -> List[str]:
     """The `user_id` / `user_ids` a call names, in its query or JSON body."""
     out: List[str] = []
@@ -42,9 +71,15 @@ def _named_users(kw: Dict[str, Any]) -> List[str]:
 async def _req(method: str, url: str, *, timeout: float = 15.0, **kw) -> Any:
     # SPEC §53: work-space data is reachable only inside its space, also for
     # the service token (eri-brain-api / rag-api `Actor.deny`): spaces.header_for.
-    headers = {**_h(), **spaces.header_for(_named_users(kw))}
+    space_h = spaces.header_for(_named_users(kw))
+    headers = {**_h_for(method, url, narrowed=bool(space_h)), **space_h}
     try:
         r = await http.client().request(method, url, headers=headers, timeout=timeout, **kw)
+        if (r.status_code == 403 and r.headers.get("X-Error-Code") == "auth.service_only"
+                and _h() and headers.get("Authorization") != _h()["Authorization"]):
+            # a read route that turned out to be service-only: once, with the full token (never for writes: those
+            # never carry the read-only one)
+            r = await http.client().request(method, url, headers={**headers, **_h()}, timeout=timeout, **kw)
     except httpx.TimeoutException:
         raise ApiError(504, "upstream.timeout", f"timeout calling {url.split('/v1/')[-1]}")
     except httpx.HTTPError as e:

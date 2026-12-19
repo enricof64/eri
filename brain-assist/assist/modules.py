@@ -20,6 +20,7 @@ from typing import Any, Dict, Optional, Tuple
 from brain_core import addons as _addons
 from brain_core import modules as _modules
 
+from . import finance as _finance
 from . import instance as _inst
 
 flag = _modules.flag
@@ -40,8 +41,7 @@ class Module:
 #: areas (mail, crews, needs_you) already answer 404 behind their own switch and are listed for capabilities only.
 TABLE: Dict[str, Module] = {
     "finance": Module("finance", "FINANCE_VIEW_ENABLED",
-                      routers=("finance_source", "finance_writes", "finance_portfolio_switch", "finance_view"),
-                      registers=("finance_agent_tools", "finance_plan_tools", "finance_asset_tools", "finance_portfolio_tools", "finance_entity_tools")),
+                      routers=_finance.ROUTERS, registers=_finance.REGISTERS),
     "mail": Module("mail", "MAIL_CLIENT_ENABLED"),
     "crews": Module("crews", "CREWS"),
     "needs_you": Module("needs_you", "NEEDS_YOU_ENABLED"),

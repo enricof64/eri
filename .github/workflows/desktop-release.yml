@@ -103,11 +103,10 @@ jobs:
           - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    # TODO(roadmap: go-public-release-env): add `environment: release` here once the
-    # APPLE_* and TAURI_SIGNING_* secrets are moved from repository to the `release`
-    # environment (it already holds the BRAIN_RELEASE_* ones; required reviewer is
-    # set after the repository goes public). NOT enabled yet on purpose: until they
-    # are moved, the next desktop release would run without its signing secrets. Steps: docs/dev/go-public-checklist.md (section "Environments").
+    # The APPLE_* and TAURI_SIGNING_* secrets live in the `release` environment (required reviewer).
+    # Approval is per environment per run (REST: pending_deployments takes environment_ids), so ONE
+    # approval releases all eight matrix legs. The `release` job above holds no signing secret and has no environment.
+    environment: release
     steps:
       # Skip the whole build when this tag's Release already carries this product's installer for this OS (built by the other path: tag push or dispatch). A failed leg
       # has no asset, so a re-run or a new dispatch still retries it;
@@ -293,11 +292,17 @@ jobs:
           fi
           [ -f "$src" ] && [ -f "$src.sig" ] || { echo "::error::no update bundle or no .sig next to it ($src)"; exit 1; }
           mkdir -p out && cp "$src" "out/$asset" && cp "$src.sig" "out/$asset.sig"
-          python3 apps/eri-desktop/scripts/latest_json.py --version "$version" --platform "${{ matrix.plat }}" \
+          # what the feed serves now: an older tag rebuilt by hand must not move it backwards (latest_json.py leaves the file out then)
+          gh release download desktop-latest --repo "$GITHUB_REPOSITORY" --pattern "latest-${{ matrix.product }}-${{ matrix.plat }}.json" --dir feed --clobber 2>/dev/null || true
+          python3 apps/eri-desktop/scripts/latest_json.py --current "feed/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --version "$version" --platform "${{ matrix.plat }}" \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset" --sig-file "out/$asset.sig" \
             --notes "${{ matrix.pname }} $version" --out "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json"
           gh release upload "$TAG" "out/$asset" "out/$asset.sig" --repo "$GITHUB_REPOSITORY" --clobber
-          gh release upload desktop-latest "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -f "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" ]; then
+            gh release upload desktop-latest "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "feed left as it is (it already serves a newer version)"
+          fi
       - name: Remove the signing material
         if: always() && runner.os == 'macOS'
         shell: bash

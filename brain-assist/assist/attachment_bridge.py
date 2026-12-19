@@ -4,12 +4,12 @@
 Statement import (SPEC §919) takes the raw body of an upload from the apps. A chat has no such upload: the person attached a file
 to a message, and the model must never re-type it. This module turns a reference the model passes (`#2`, an id prefix, a file name,
 or nothing when only one file is attached) into the ORIGINAL bytes, which the caller then hands to the finance service for its
-read-only check and stages exactly as an app upload would be (`finance_writes._stage`, 0600, sha256 frozen on the card).
+read-only check and stages exactly as an app upload would be (`finance.writes._stage`, 0600, sha256 frozen on the card).
 
 - the attachment is the turn's own: the session's copy first (kept for ten minutes), then the stored copy of THIS conversation
   (`ctx.conversation`, set by the server, never an argument), so a statement attached a few messages ago is still reachable;
 - only a person's own session reads files here (the same rule as `attachment_view`): no secretary, no channel token;
-- only a statement file: csv, tsv, txt, ofx, qfx, qif (the formats the finance importer reads), at most `finance_writes.MAX_FILE`;
+- only a statement file: csv, tsv, txt, ofx, qfx, qif (the formats the finance importer reads), at most `finance.writes.MAX_FILE`;
   a picture or a PDF is refused with what to do instead, never guessed at;
 - nothing is read for content here, logged or returned to the model: the result is the bytes, a name and a digest.
 """
@@ -22,7 +22,7 @@ from typing import Any, List, Optional, Tuple
 
 from . import attachment_files as af
 from . import attachments
-from .tools import ToolContext
+from .tool_core import ToolContext
 from .tools import files as ftools
 
 STATEMENT_EXT = (".csv", ".tsv", ".txt", ".ofx", ".qfx", ".qif")

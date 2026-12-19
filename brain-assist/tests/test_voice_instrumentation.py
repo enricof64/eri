@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from assist import voice_cue, voice_metrics, warmcache
+from assist import warmcache
+from assist.voice import cue as voice_cue, metrics as voice_metrics
 from assist.history import service as history
 
 from test_ws import _hello, _open, _until_done

@@ -14,6 +14,8 @@ Each worker is started in the service lifespan. Setting its switch to `0` keeps 
 |---|---|---|
 | `APPROVALS_SWEEP` | `1` | The approvals sweeper (expires and closes pending approvals). Only `0`, `false` or `no` turn it off. |
 | `CALLS_WORKER` | `1` | The worker that processes recorded calls. Only `0`, `false` or `no` turn it off. |
+| `CALLS_STORE` | `/data/calls.sqlite` | SQLite file with the call summaries. |
+| `CALLS_RAW_STORE` | `calls-raw.sqlite` under the raw data folder | SQLite file with the raw call transcripts. Kept apart from the summaries because everything raw is left out of the file backups. |
 | `CHECKINS_WORKER` | `1` | The check-in sweeper that sends due check-ins. Only `0`, `false` or `no` turn it off. |
 | `MEMORY_END_WORKER` | `1` | The worker that distils a finished conversation into the Brain. Off with `0`, `false` or `no`; it also stays off when the memory-end feature itself is disabled. |
 | `CODE_SCHEDULES_WORKER` | `1` | The scheduler loop for scheduled ERI Code sessions. It only matters when `CODE_SCHEDULES=1` (that feature is off by default); set this to `0` to keep the feature enabled but not run the loop in this process. |
@@ -35,6 +37,7 @@ These cap how long a chat turn waits for optional context. When a budget runs ou
 | `CODE_CLI_STREAM_TICK_S` | `1.0` | Seconds between polls of a remote CLI session stream. Minimum 0.02. Lower means snappier output and more load. |
 | `HEALTH_GEN_TIMEOUT_S` | `30` | Seconds the health endpoint's generation probe waits for a model; it must leave room for a cold model load. |
 | `HEALTH_GEN_CACHE_S` | `300` | Seconds the generation probe result is cached. Keep it long: the probe is a real (tiny) completion and can wake or swap a local model. |
+| `HEALTH_GEN_FAIL_CACHE_S` | `30` | Seconds a FAILED generation probe is cached before it is retried. Shorter than `HEALTH_GEN_CACHE_S` so a recovered model is noticed quickly. |
 | `HEALTH_GEN_MODELS` | unset: the default chat model and the batch model | Comma-separated model aliases the generation probe tests. Paid (cloud) models are never probed. If your roles are different models of one swap group, list only one here so the probe cannot make the GPUs swap back and forth. |
 
 ## Autonomy and loop budgets

@@ -37,10 +37,10 @@ def test_dry_run_prints_the_plan_and_changes_nothing(flag):
     assert _snapshot() == before                       # no .env, no brain-assist.env, nothing touched
 
 
-def test_dry_run_of_the_default_install_says_split_and_seven_services():
+def test_dry_run_of_the_default_install_says_core_and_four_services():
     r = _run("--dry-run", "-y", env={"COMPOSE_PROJECT_NAME": "dryrun_probe"})
     assert r.returncode == 0, r.stderr
-    assert "Profile        essential (the default)" in r.stdout and "Topology       split" in r.stdout
+    assert "Profile        essential (the default)" in r.stdout and "Topology       core" in r.stdout
     assert "brain-assist" in r.stdout and "SB_ASSIST_MEM_LIMIT" not in r.stdout and "brain-assist 1g" in r.stdout
 
 

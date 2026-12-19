@@ -39,6 +39,13 @@ data class ProfileInvite(
     /** Per i log e la UI: mai il token intero, mai il codice. */
     override fun toString(): String =
         "ProfileInvite(server=$server, token=${token.take(10)}…, pair=${pairingCode?.take(9)}…, name=$name)"
+
+    /**
+     * The server host (with port when present) as the person must see it before confirming
+     * an invite that came from a link: never the path, never credentials in the URL.
+     */
+    fun serverHost(): String =
+        server.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@')
 }
 
 sealed interface InviteParse {
@@ -54,7 +61,7 @@ object ProfileInvites {
 
     fun parse(raw: String?): InviteParse {
         val s = raw?.trim().orEmpty()
-        if (s.isEmpty()) return InviteParse.Invalid("QR vuoto")
+        if (s.isEmpty()) return InviteParse.Invalid("Empty QR code")
         return when {
             s.startsWith("{") -> fromJson(s).markLegacy()
             s.startsWith("brain://", ignoreCase = true) -> fromUri(s).markLegacy()
@@ -94,13 +101,13 @@ object ProfileInvites {
             if (!PAIRING_RE.matches(code)) return InviteParse.Invalid("Codice di collegamento non valido")
         } else {
             if (t.isEmpty()) return InviteParse.Invalid("Nel QR manca il token")
-            if (!TOKEN_RE.matches(t)) return InviteParse.Invalid("Il token deve iniziare con sbmcp_")
+            if (!TOKEN_RE.matches(t)) return InviteParse.Invalid("The token must start with sbmcp_")
         }
         val srv = server.trim().trimEnd('/')
         if (srv.isEmpty()) return InviteParse.Invalid("Nel QR manca l'indirizzo del server")
         val lower = srv.lowercase()
         if (!(lower.startsWith("https://") || lower.startsWith("http://")) || srv.length < 10 || ' ' in srv) {
-            return InviteParse.Invalid("Indirizzo del server non valido: $srv")
+            return InviteParse.Invalid("Invalid server address: $srv")
         }
         ServerUrlPolicy.problem(srv)?.let { return InviteParse.Invalid(it) }
         val label = name?.trim()?.take(60)?.ifBlank { null }

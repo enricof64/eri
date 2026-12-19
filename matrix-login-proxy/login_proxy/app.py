@@ -67,7 +67,7 @@ def _check_auth(authorization: str) -> None:
         # to permissive).
         raise HTTPException(503, "MATRIX_LOGIN_PROXY_TOKEN(_FILE) is not set")
     got = authorization[7:] if authorization.startswith("Bearer ") else ""
-    if not got or not hmac.compare_digest(got, expected):
+    if not got or not hmac.compare_digest(got.encode(), expected.encode()):
         raise HTTPException(401, "missing or wrong bearer token")
 
 

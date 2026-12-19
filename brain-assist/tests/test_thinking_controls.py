@@ -348,21 +348,21 @@ class TestTurnThinking:
 
     def test_turn_thinking_bool_valid(self):
         """Valid bool -> (thinking, None)."""
-        from assist import ws
+        from assist.voice import ws
         t, l = ws._turn_thinking({"thinking": True})
         assert t is True
         assert l is None
 
     def test_turn_thinking_level_valid(self):
         """Valid level name -> (None, level)."""
-        from assist import ws
+        from assist.voice import ws
         t, l = ws._turn_thinking({"reasoning_level": "high"})
         assert t is None
         assert l == "high"
 
     def test_turn_thinking_garbage_ignored(self):
         """Garbage values -> (None, None)."""
-        from assist import ws
+        from assist.voice import ws
         t, l = ws._turn_thinking({"thinking": "yes", "reasoning_level": "TOO_LONG_OR_INVALID"})
         assert t is None
         assert l is None

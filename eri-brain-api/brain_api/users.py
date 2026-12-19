@@ -213,6 +213,10 @@ def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
         # Reactivating it would let the next ingest index the person's sources again under the same id.
         raise HTTPException(409, f"user '{uid}' was erased and cannot be changed or reactivated",
                             headers={"X-Error-Code": "user.erased"})
+    if req.active is False and uid == registry()["primary"] and not req.is_primary:
+        # same rule as DELETE: many fallbacks use the primary, it must stay active
+        raise HTTPException(422, "cannot deactivate the primary user",
+                            headers={"X-Error-Code": "user.primary"})
     # Removing the last administrator would leave the installation with nobody
     # who can create another: the only way out is from the database.
     if req.is_admin is False or req.active is False:
@@ -246,6 +250,10 @@ def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
     finally:
         conn.close()
     registry(force=True)
+    if req.active is False:
+        # same end of access as DELETE: tokens, impersonation sessions, cached verdicts
+        _scope_resolver.invalidate()
+        _revoke_access_of(uid)
     _audit(act, uid, "user.update",
            fields=sorted(k for k, v in req.model_dump().items() if v is not None))
     return {"status": "updated", "user_id": uid}
@@ -273,6 +281,7 @@ def _revoke_access_of(uid: str) -> None:
                     "DELETE FROM mcp_tokens WHERE split_part(user_scope, '+', 1)=%s "
                     "OR (created_by=%s AND (user_scope='all' OR split_part(user_scope, '+', 1) = ANY(%s)))",
                     (uid, uid, owned_agents))
+            conn.commit()    # the tokens are gone for good: the rollback below must not take them back
             try:
                 import time as _t
                 cur.execute("UPDATE brain_impersonation SET ended_at=%s, end_reason='user_deactivated' "

@@ -10,6 +10,9 @@ pages only add what differs per platform. No model endpoint of your own?
 | macOS (Docker Desktop, OrbStack) | [macos.md](macos.md) | `generic` (default) |
 | Unraid 7.x | [unraid.md](unraid.md) | `unraid` |
 
+No git needed: [`get.sh`](quickstart.md#install-without-git) downloads a ~120 KB checksum-verified install bundle (stable by
+default, `--channel dev` for the newest main).
+
 Record your coding sessions (Claude Code, Codex, Pi, QuERI, ERI Code):
 [code-session-capture.md](code-session-capture.md).
 

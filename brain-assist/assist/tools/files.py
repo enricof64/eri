@@ -37,7 +37,7 @@ from typing import Any, Dict, List, Optional
 from .. import attachments, docstores, idempotency, mail_rules
 from ..attachments import Attachment
 from ..docstores import StoreError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.files")
 

@@ -51,7 +51,7 @@ from fastapi import APIRouter, Depends
 
 from .. import authz, http, mail_rules
 from ..auth import Principal, require_principal
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.image_gen")
 

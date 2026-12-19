@@ -85,3 +85,9 @@ def test_only_the_documented_route_and_health_exist():
     # no secrets, just the shape of the one route).
     paths = {route.path for route in appmod.app.routes}
     assert paths == {"/health", "/v1/whatsapp/preferred-login", "/openapi.json"}
+
+
+def test_non_ascii_token_is_401_not_500(client):
+    r = client.get("/v1/whatsapp/preferred-login", params={"room_id": "!r:matrix"},
+                   headers={"Authorization": "Bearer café".encode("utf-8")})
+    assert r.status_code == 401

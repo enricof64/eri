@@ -135,7 +135,7 @@ place: [modular install, Counts](operate/modular-core.md#counts).
 |---|---|---|---|
 | Browser to dashboard | HTTP. Port **8769** never produces an identity; port **8770** is not published and is reached only by the OIDC proxy, so identity headers are believed only there | OIDC (`brain-auth`) or none (LAN admin) | `eri-brain-dashboard/nginx.conf`, [oidc](deploy/oidc.md), [reverse-proxy](deploy/reverse-proxy.md) |
 | Dashboard to services | reverse proxy: `/api` to the API, `/rag` to search, `/assist` to brain-assist. `/assist` is an **explicit allowlist regex**: a new browser-visible endpoint must be added there | `X-Brain-Proxy-Secret` (`BRAIN_PROXY_SECRET`, falls back to `ASSIST_PROXY_SECRET`) plus the e-mail header | `nginx.conf`, [dashboard](dev/dashboard.md) |
-| App or CLI to brain-assist | REST `/v1/*`; WebSocket `GET /v1/assist/ws`; SSE for `POST /v1/chat/completions` and the live brain view | `Bearer sbmcp_...` device token (section 4) | SPEC §1, `assist/main.py`, `assist/ws.py` |
+| App or CLI to brain-assist | REST `/v1/*`; WebSocket `GET /v1/assist/ws`; SSE for `POST /v1/chat/completions` and the live brain view | `Bearer sbmcp_...` device token (section 4) | SPEC §1, `assist/main.py`, `assist/voice/ws.py` |
 | MCP client to `eri-mcp` | MCP streamable-http on `:8767/mcp` (memory) and `:8768/mcp` (coding) | `Bearer sbmcp_...`; or OAuth on `:8777` / `:8778` | [authentication](guide/authentication.md#connecting-an-ai-client) |
 | brain-assist, `eri-mcp`, ingest to API and search | REST | service token `BRAIN_REST_TOKEN`, scope `all` on data, never admin | `assist/brain.py`, `shared/rest_auth.py` |
 | API and ingest to brain-assist | REST on `/v1/internal/*` | `ASSIST_INTERNAL_TOKEN` (brain-assist reads it as `INTERNAL_TOKEN`: the same value) | `assist/internal.py` |
@@ -396,7 +396,7 @@ rebase often.
 | `.env.example` | Every new setting is documented here (an env var that is not in it is a missing step); `docker-compose.yml` changes with it, less often |
 | `eri-pi/cli/src/run.ts` | The `eri` command: Pi's own `main()` with the ERI layer loaded in-process |
 | `brain-assist/assist/tools/__init__.py` | The built-in tool registry (`CANONICAL`) |
-| `brain-assist/assist/ws.py` | The WebSocket protocol (voice, cancel, `action_result`) |
+| `brain-assist/assist/voice/ws.py` | The WebSocket protocol (voice, cancel, `action_result`) |
 | `code-runner/code_runner/sessions.py` and `brain-assist/assist/code/service.py` | ERI Code sessions |
 | `eri-pi/core/src/index.ts` | The ERI layer's wiring, shared by CLI and ERI Code |
 

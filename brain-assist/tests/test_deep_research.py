@@ -160,7 +160,7 @@ def test_without_mode_or_with_an_unknown_one_nothing_is_queued(client, fake, mon
 
 
 def test_ws_mode_is_whitelisted():
-    from assist.ws import _turn_mode
+    from assist.voice.ws import _turn_mode
     assert _turn_mode({"mode": "deep_research"}) == "deep_research"
     assert _turn_mode({"mode": "DEEP_RESEARCH"}) is None
     assert _turn_mode({"mode": ["deep_research"]}) is None

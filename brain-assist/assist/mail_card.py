@@ -31,6 +31,7 @@ import secrets
 import sqlite3
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from . import himalaya, idempotency, llm, mail_attachments, mailboxes, spaces, undo_log
 from .config import settings
@@ -104,7 +105,7 @@ def policy_note(person: str, account: str) -> str:
 # ── store ───────────────────────────────────────────────────────────────────
 
 MIGRATIONS = [
-    (1, """
+    _sqlite_migrate.Migration(1, "base", sql="""
 CREATE TABLE mail_cards (
   id TEXT PRIMARY KEY,
   person TEXT NOT NULL,
@@ -140,11 +141,14 @@ CREATE TABLE mail_card_events (
 CREATE INDEX ix_mail_card_events ON mail_card_events(person, kind, ts)
 """),
     # SPEC §865: the files attached to the card (references and metadata, never bytes) and the chat they came from
-    (2, """
+    _sqlite_migrate.Migration(2, "attachments", sql="""
 ALTER TABLE mail_cards ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE mail_cards ADD COLUMN session_id TEXT NOT NULL DEFAULT ''
 """),
 ]
+EXPECT = {"mail_cards": ("id", "person", "state", "attach_json", "session_id"),
+          "mail_send_policy": ("person", "account", "policy"),
+          "mail_card_events": ("person", "kind", "ts")}
 
 
 def _store() -> str:
@@ -157,19 +161,7 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(path, timeout=5, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
-    ver = c.execute("PRAGMA user_version").fetchone()[0]
-    for v, sql in MIGRATIONS:
-        if v > ver:
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                if v > c.execute("PRAGMA user_version").fetchone()[0]:
-                    for stmt in [s for s in sql.split(";") if s.strip()]:
-                        c.execute(stmt)
-                    c.execute(f"PRAGMA user_version = {int(v)}")
-                c.execute("COMMIT")
-            except sqlite3.Error:
-                c.execute("ROLLBACK")
-                raise
+    _sqlite_migrate.migrate(c, MIGRATIONS, expect=EXPECT)
     return c
 
 
@@ -405,7 +397,7 @@ async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[st
     if mode not in ("now", "draft"):
         raise ApiError(422, "mail.mode", "mode must be now or draft")
     r = _get_row(card_id, person)
-    if not hmac.compare_digest(r["nonce"], str(nonce or "")):
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
         raise ApiError(403, "mail.nonce", "this card cannot be sent from here")
     if r["state"] in ("sending", "dispatching", "sent", "unknown") and mode == "now":
         return await view(card_id, person)             # a double click: the same attempt, once
@@ -492,7 +484,7 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
 
 async def undo(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
     r = _get_row(card_id, person)
-    if not hmac.compare_digest(r["nonce"], str(nonce or "")):
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
         raise ApiError(403, "mail.nonce", "this card cannot be changed from here")
     c = _db()
     try:

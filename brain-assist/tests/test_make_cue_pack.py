@@ -3,7 +3,7 @@
 
 A fake OpenAI-compatible server on loopback stands in for the speech and the
 transcription endpoints; the manifest is checked with the server's own reader
-(`assist.earcons`), so a pack this script writes is a pack brain-assist serves."""
+(`assist.voice.earcons`), so a pack this script writes is a pack brain-assist serves."""
 import hashlib
 import importlib.util
 import json
@@ -129,7 +129,7 @@ def args(tmp_path, fake_url="", **kw):
 
 
 def pack_with_earcons(path, monkeypatch):
-    from assist import earcons
+    from assist.voice import earcons
     monkeypatch.setenv("EARCONS_DIR", str(path))
     return earcons, earcons.load_pack()
 

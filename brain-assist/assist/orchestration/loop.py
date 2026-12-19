@@ -16,16 +16,19 @@ from ..history import service as history
 from ..tools import packs as packs_mod
 from ..config import settings
 from ..errors import ApiError
-from ..tools import ToolContext
+from ..tool_core import ToolContext
 from ..artifacts import tool as artifact_tool
-from .. import livebus, tool_archive, toollog
+from .. import tool_archive, toollog
+from .. import voice as _voice
 from brain_core import llm_guard
 from .. import ask_user, busy_offer, sources, suspended, timers, toolcall_text, verify
 from .. import here as here_mod
 from .. import context as budget
 from ..agents import consult as consult_mod
 
-from .. import orchestrator as _orch  # facade: tests patch these seams there
+from ..lazy_facade import lazy_module
+
+_orch = lazy_module("assist.orchestrator")  # facade, read at call time: tests patch seams there (see lazy_facade.py)
 from .context import _compact_turn, _for_llm, _max_tokens, _thought_echo, _tool_images_message, _usage_after
 from .state import DeltaCb, STATUS_TEXT, Session, StatusCb, TurnResult, TurnState, _confirm_text, log
 from . import tooling as _orch_tooling
@@ -152,7 +155,7 @@ def _packs_fallback(st: TurnState, content: str) -> bool:
         ids = [pid for pid in unloaded if not pid.startswith(tuple(packs_mod.SERVER_PREFIX.values()))] or unloaded
     for pid in ids:
         pk.load(pid, "fallback")
-        livebus.pack(st.ctx, pid, True, "fallback")
+        _voice.live_pack(st.ctx, pid, True, "fallback")
     if ids:
         body = (packs_mod.text(ids, pk.avail) if pk.mode == "dispatch" else packs_mod.native_text(ids))
     else:
@@ -413,7 +416,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 entry["cache_write_tokens"] = cw
             st.timings["llm"].append(entry)
             _spend_check(st)
-            livebus.cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
+            _voice.live_cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
             if st.step == 1 and st.ctx_est:
                 budget.calibrate(st.model, st.ctx_est, u.get("prompt_tokens"))
             tool_archive.observe(st.tool_shadow, st.timings, st.step, st.messages, None if last else st.tools,

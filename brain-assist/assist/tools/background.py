@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register
+from ..tool_core import ServerTool, ToolContext, register
 
 # SPEC §151: a tool waits for its own job inside the turn only in a text chat
 # (a voice turn or the OpenAI API must not hang for minutes), never inside a

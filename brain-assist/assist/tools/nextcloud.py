@@ -26,7 +26,7 @@ from xml.etree import ElementTree as ET
 from .. import attachments, docstores, idempotency
 from ..docstores import StoreError
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import files as ftools
 
 log = logging.getLogger("brain-assist.nextcloud")

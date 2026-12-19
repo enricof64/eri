@@ -169,7 +169,7 @@ def warm(p: Any, sess: Any, runner_factory: Callable[[], Callable[[Any, dict], A
     started = 0
     try:
         from . import router
-        from .tools import REGISTRY, ToolContext
+        from .tool_core import REGISTRY, ToolContext
         runner = runner_factory()
         calls = [("agenda_brief", {})]
         calls += [(n, a) for n, a in router._prefetch("agenda", ["calendar"], _today()) if n == "calendar_list"]

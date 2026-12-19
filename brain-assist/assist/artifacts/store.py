@@ -23,6 +23,8 @@ import time
 import uuid
 from typing import Any, Dict, Iterable, List, Optional
 
+from brain_core import sqlite_migrate as _sqlite_migrate
+
 SCHEMA = [
     """CREATE TABLE IF NOT EXISTS artifacts (
         id TEXT PRIMARY KEY,
@@ -56,6 +58,28 @@ SCHEMA = [
 ]
 
 
+MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=";\n".join(SCHEMA)),
+    # SPEC §54.5: the WORK space of an artifact (NULL = personal)
+    _sqlite_migrate.Migration(2, "space", fn=lambda c: _sqlite_migrate.add_column(c, "artifacts", "space_id", "TEXT")),
+    # SPEC §81: the bytes of a binary version (a converted PDF); NULL = text
+    _sqlite_migrate.Migration(3, "data", fn=lambda c: _sqlite_migrate.add_column(c, "artifact_versions", "data", "BLOB")),
+    # SPEC §116: in-turn amends (count of edits folded in, time of the last)
+    _sqlite_migrate.Migration(4, "edits", fn=lambda c: (
+        _sqlite_migrate.add_column(c, "artifact_versions", "edits", "INTEGER"),
+        _sqlite_migrate.add_column(c, "artifact_versions", "updated_at", "REAL"))),
+    # SPEC §867: a file handed over by `send_file`: its original name, its sniffed MIME and a raster preview
+    # (the first page of a PDF, a re-encoded image) shown on the card; all NULL for every other artifact
+    _sqlite_migrate.Migration(5, "send_file", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "artifact_versions", col, decl)
+        for col, decl in (("filename", "TEXT"), ("mime", "TEXT"), ("preview", "BLOB"), ("preview_mime", "TEXT"))]),
+]
+EXPECT = {"artifacts": ("id", "conversation_id", "owner", "latest_version", "space_id"),
+          "artifact_versions": ("artifact_id", "version", "content", "data", "edits", "updated_at", "filename",
+                                "mime", "preview", "preview_mime"),
+          "artifact_reviews": ("artifact_id", "version", "record")}
+
+
 def default_path() -> str:
     explicit = os.getenv("ARTIFACTS_STORE", "").strip()
     if explicit:
@@ -77,28 +101,13 @@ class ArtifactStore:
         d = os.path.dirname(path)
         if d:
             os.makedirs(d, exist_ok=True)
-        with self._conn() as c:
+        c = self._conn()
+        try:
             c.execute("PRAGMA journal_mode=WAL")
-            for s in SCHEMA:
-                c.execute(s)
-            # SPEC §54.5: the WORK space of an artifact (NULL = personal)
-            have = {r[1] for r in c.execute("PRAGMA table_info(artifacts)").fetchall()}
-            if "space_id" not in have:
-                c.execute("ALTER TABLE artifacts ADD COLUMN space_id TEXT")
-            # SPEC §81: the bytes of a binary version (a converted PDF); NULL = text
-            vhave = {r[1] for r in c.execute("PRAGMA table_info(artifact_versions)").fetchall()}
-            if "data" not in vhave:
-                c.execute("ALTER TABLE artifact_versions ADD COLUMN data BLOB")
-            # SPEC §116: in-turn amends (count of edits folded in, time of the last)
-            if "edits" not in vhave:
-                c.execute("ALTER TABLE artifact_versions ADD COLUMN edits INTEGER")
-            if "updated_at" not in vhave:
-                c.execute("ALTER TABLE artifact_versions ADD COLUMN updated_at REAL")
-            # SPEC §867: a file handed over by `send_file`: its original name, its sniffed MIME and a raster preview
-            # (the first page of a PDF, a re-encoded image) shown on the card; all NULL for every other artifact
-            for col, decl in (("filename", "TEXT"), ("mime", "TEXT"), ("preview", "BLOB"), ("preview_mime", "TEXT")):
-                if col not in vhave:
-                    c.execute(f"ALTER TABLE artifact_versions ADD COLUMN {col} {decl}")
+            _sqlite_migrate.migrate(c, MIGRATIONS, expect=EXPECT)
+            c.commit()
+        finally:
+            c.close()
 
     _uri = False
 
