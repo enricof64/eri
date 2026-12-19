@@ -98,7 +98,7 @@ ERI is three classes: the **core** (memory: API, document search, dashboard, MCP
 | `essential` (default) | Core plus the assistant and ingest | **4** on a new install (core topology, the default); 7 with `--topology split` |
 | `full` | Essential plus web search, CalDAV calendar and tasks, file conversion | 11 (split is the default for `full`); 8 with `--topology core` |
 
-Install tested on 2026-12-18 from the published images on an Intel i7-14700K Unraid 7.3 (Linux x86_64) host with Docker 29.5.3: `--profile memory --topology core` reaches healthy in about 45 s with 2 containers and about 0.45 GiB RAM, and `--profile essential --topology core` in about 60 s with 4 containers and about 0.65 GiB RAM, both against a stand-in model endpoint. Apple Silicon and other machines were not tested in this run.
+Install tested on 2026-12-18 from the published images on an Intel i7-14700K Unraid 7.3 (Linux x86_64) host with Docker 29.5.3: `--profile memory` reaches healthy in about 45 s with 2 containers and about 0.45 GiB RAM, and the default `essential` install in about 60 s with 4 containers and about 0.65 GiB RAM (both core topology, now the default for a new install), both against a stand-in model endpoint. Apple Silicon and other machines were not tested in this run.
 
 `--with-models` runs local models for you (split topology only; [hardware tiers](docs/install/models.md)). The
 reranker is optional and large (about 5 GB image, amd64 only) and adds one container. The counting rules and
