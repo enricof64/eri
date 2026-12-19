@@ -132,3 +132,22 @@ def test_audit_failure_never_breaks_the_change(client, aw, monkeypatch):
     client.patch(URL.format(u="bob", i="personale"), headers=BOB, json={"config": GMAIL})
     assert client.delete(URL.format(u="bob", i="personale"), headers=ALICE).status_code == 200
     assert ("bob", "email:personale") not in aw.services
+
+
+def test_patch_active_false_revokes_access_like_delete(client, aw, monkeypatch):
+    from brain_api import users
+    revoked = []
+    monkeypatch.setattr(users, "_revoke_access_of", lambda uid: revoked.append(uid))
+    assert client.patch("/v1/users/bob", headers=ALICE, json={"active": False}).status_code == 200
+    assert revoked == ["bob"]
+    revoked.clear()
+    assert client.patch("/v1/users/bob", headers=ALICE, json={"display_name": "B"}).status_code == 200
+    assert revoked == []                       # only a deactivation revokes
+
+
+def test_patch_cannot_deactivate_the_primary(client, aw, monkeypatch):
+    from brain_api import users
+    monkeypatch.setattr(users, "_revoke_access_of", lambda uid: None)
+    primary = users.registry()["primary"]
+    r = client.patch(f"/v1/users/{primary}", headers=ALICE, json={"active": False})
+    assert r.status_code == 422 and r.headers.get("X-Error-Code") == "user.primary", r.text

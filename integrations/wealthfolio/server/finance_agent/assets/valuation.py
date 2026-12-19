@@ -153,10 +153,6 @@ def provider_map(env: Optional[Dict[str, str]] = None) -> Dict[str, List[str]]:
     return out
 
 
-def installed_for(category: str) -> List[str]:
-    return sorted(i for i, p in REGISTRY.items() if category in p.categories)
-
-
 async def refresh(store: Any, person: str, rec: AssetRec, today: date) -> Dict[str, int]:
     """Ask the providers this asset opted into. Never raises: a failing provider is recorded (`last_error`) and skipped."""
     out = {"added": 0, "errors": 0, "skipped": 0}

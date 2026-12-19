@@ -449,3 +449,14 @@ def test_local_mcp_verifier_refuses_a_deactivated_person_and_says_who_the_token_
     srv._scope_resolver.invalidate()
     srv._MCP_VERDICTS.clear()
     assert REAL_VERIFY("sbmcp_b2") is None
+
+
+def test_non_ascii_all_scope_token_on_service_route_is_403_not_500(client, monkeypatch):
+    """compare_digest on str raises TypeError for non-ASCII: must be a refusal."""
+    sent = "sbmcp_rag_\u00e9"
+    seen = sent.encode().decode("latin-1")      # Starlette decodes header bytes as latin-1
+    monkeypatch.setitem(TOKENS, seen, ("claude-code-laptop", "all", ["all"]))
+    rest_auth._cache[hashlib.sha256(seen.encode()).hexdigest()] = (time.time() + 3600, "all")
+    monkeypatch.setenv("BRAIN_REST_TOKEN", "x" * 24)
+    r = client.get("/v1/ingest-status", headers={"Authorization": f"Bearer {sent}".encode("latin-1")})
+    assert r.status_code == 403, r.text[:200]

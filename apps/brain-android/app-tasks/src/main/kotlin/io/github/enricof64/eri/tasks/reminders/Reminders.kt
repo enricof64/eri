@@ -32,6 +32,33 @@ data class Alarm(val localId: String, val atMillis: Long, val index: Int) {
     val code: Int get() = (localId.hashCode() * 31 + index)
 }
 
+/** The «snooze 1 h» alarms kept across a reboot (AlarmManager forgets them): pure, so it is unit-tested. */
+object Snoozes {
+    /** [Alarm.index] of a snooze: never collides with the index of a real reminder. */
+    const val INDEX = 9999
+
+    /** Android refuses a 501st concurrent alarm (`IllegalStateException`); stay well under it. */
+    const val MAX_ALARMS = 400
+
+    fun encode(localId: String, atMillis: Long) = "$localId|$atMillis"
+
+    /** The stored entries still in the future, as alarms; a malformed entry is dropped. */
+    fun alarms(stored: Set<String>, nowMillis: Long): List<Alarm> = stored.mapNotNull { e ->
+        val i = e.lastIndexOf('|')
+        val at = if (i > 0) e.substring(i + 1).toLongOrNull() else null
+        if (at != null && at > nowMillis) Alarm(e.substring(0, i), at, INDEX) else null
+    }
+
+    /** [stored] without the entries of [localId] (task done, or it rang) and without the past ones. */
+    fun without(stored: Set<String>, localId: String?, nowMillis: Long): Set<String> {
+        val keep = alarms(stored, nowMillis).filter { it.localId != localId }
+        return keep.map { encode(it.localId, it.atMillis) }.toSet()
+    }
+
+    /** At most [MAX_ALARMS], the earliest first (snoozes have no special rank: they are just alarms). */
+    fun cap(alarms: List<Alarm>): List<Alarm> = alarms.sortedBy { it.atMillis }.take(MAX_ALARMS)
+}
+
 /** The Android request of a shared [ReminderAlarm] (the plan itself is [ReminderSchedule.alarms], tested in RemindersTest). */
 fun ReminderAlarm.toAlarm() = Alarm(localId, atMillis, index)
 
@@ -44,6 +71,26 @@ object ReminderScheduler {
     const val CHANNEL = "reminders"
     private const val PREFS = "reminders"
     private const val KEY_CODES = "codes"
+    private const val KEY_SNOOZES = "snoozes"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Remembers a snooze so [snoozedAlarms] can set it again after a reboot. */
+    fun recordSnooze(context: Context, localId: String, atMillis: Long) {
+        val p = prefs(context)
+        val kept = Snoozes.without(p.getStringSet(KEY_SNOOZES, emptySet()).orEmpty(), localId, System.currentTimeMillis())
+        p.edit().putStringSet(KEY_SNOOZES, kept + Snoozes.encode(localId, atMillis)).apply()
+    }
+
+    /** Forgets the snooze of [localId] (it rang, or the task is done) and the past ones. */
+    fun clearSnooze(context: Context, localId: String) {
+        val p = prefs(context)
+        p.edit().putStringSet(KEY_SNOOZES, Snoozes.without(p.getStringSet(KEY_SNOOZES, emptySet()).orEmpty(), localId, System.currentTimeMillis())).apply()
+    }
+
+    /** The pending snoozes, to add to the alarms rebuilt from the tasks. */
+    fun snoozedAlarms(context: Context): List<Alarm> =
+        Snoozes.alarms(prefs(context).getStringSet(KEY_SNOOZES, emptySet()).orEmpty(), System.currentTimeMillis())
 
     fun canExact(context: Context): Boolean =
         context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
@@ -72,22 +119,27 @@ object ReminderScheduler {
     /** Replaces every alarm of this app with [alarms]. */
     fun apply(context: Context, alarms: List<Alarm>) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = prefs(context)
         val old = prefs.getStringSet(KEY_CODES, emptySet()).orEmpty()
-        val new = alarms.associateBy { it.code.toString() }
+        val capped = Snoozes.cap(alarms)
+        val new = capped.associateBy { it.code.toString() }
         for (code in old - new.keys) {
             val pi = PendingIntent.getBroadcast(context, code.toInt(), Intent(context, ReminderReceiver::class.java)
                 .setAction(ReminderReceiver.ACTION_RING), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
             if (pi != null) { am.cancel(pi); pi.cancel() }
         }
         val exact = canExact(context)
-        for (a in alarms) {
+        for (a in capped) {
             val pi = pending(context, a)
             try {
-                if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.atMillis, pi)
-                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.atMillis, pi)
-            } catch (_: SecurityException) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.atMillis, pi)
+                try {
+                    if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.atMillis, pi)
+                    else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.atMillis, pi)
+                } catch (_: SecurityException) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.atMillis, pi)
+                }
+            } catch (_: IllegalStateException) {
+                break // the platform's concurrent-alarm limit: keep what is set, never crash
             }
         }
         prefs.edit().putStringSet(KEY_CODES, new.keys).apply()
@@ -107,10 +159,12 @@ class ReminderReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     ACTION_RING -> {
                         val t = tasks.store.get(localId) ?: return@launch
+                        ReminderScheduler.clearSnooze(app, localId)
                         if (t.deleted || t.fields.done) return@launch
                         notify(app, t)
                     }
                     ACTION_DONE -> {
+                        ReminderScheduler.clearSnooze(app, localId)
                         tasks.actions.setDone(localId, true)
                         NotificationManagerCompat.from(app).cancel(localId.hashCode())
                     }
@@ -165,7 +219,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
         fun ringAt(context: Context, localId: String, atMillis: Long) {
             val am = context.getSystemService(AlarmManager::class.java) ?: return
-            val pi = PendingIntent.getBroadcast(context, localId.hashCode() * 13,
+            // persisted first: a reboot within the hour must not lose it (RescheduleReceiver re-adds it)
+            ReminderScheduler.recordSnooze(context, localId, atMillis)
+            // same request code as the plan built by rescheduleNow, so the next rebuild replaces this alarm
+            val pi = PendingIntent.getBroadcast(context, Alarm(localId, atMillis, Snoozes.INDEX).code,
                 Intent(context, ReminderReceiver::class.java).setAction(ACTION_RING).putExtra(EXTRA_LOCAL_ID, localId),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             try {
@@ -173,6 +230,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
             } catch (_: SecurityException) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
+            } catch (_: IllegalStateException) {
+                // concurrent-alarm limit: the snooze stays recorded and is retried by the next rebuild
             }
         }
     }

@@ -31,11 +31,6 @@ def extend_shapes(patterns: Iterable[str]) -> None:
         _SHAPES.append(re.compile(p))
 
 
-def extend_person_words(patterns: Iterable[str]) -> None:
-    for p in patterns:
-        _PERSON_WORDS.append(re.compile(p))
-
-
 @dataclass(frozen=True)
 class Merchant:
     key: str

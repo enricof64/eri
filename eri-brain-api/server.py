@@ -77,6 +77,7 @@ async def _register_service_token():
     # SPEC §788: enforce is the default, so the stack's own bearer must be a registered token.
     import asyncio
     await asyncio.to_thread(tokens.register_service_token)
+    await asyncio.to_thread(tokens.register_readonly_service_token)      # optional BRAIN_REST_TOKEN_RO
 
 @app.on_event("startup")
 async def _google_mirror_worker():

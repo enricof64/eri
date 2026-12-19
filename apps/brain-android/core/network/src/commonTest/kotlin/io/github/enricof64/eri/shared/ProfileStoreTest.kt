@@ -22,6 +22,16 @@ class ProfileStoreTest {
         assertEquals("sbmcp_segreto", store.token("p1"))
     }
 
+    @Test fun anUnreadableProfileListIsKeptAsideBeforeTheNextSaveOverwritesIt() = runTest {
+        val kv = InMemoryKeyValueStorage(); val sec = InMemorySecretStorage()
+        kv.putString("profiles.v1", "{not json")
+        val store = PersistentProfileStore(kv, sec)
+        assertTrue(store.state.value.profiles.isEmpty())
+        store.save(Profile("p1", "Alice"), "t1")
+        assertEquals("{not json", kv.getString("profiles.v1.unreadable"))
+        assertEquals("Alice", PersistentProfileStore(kv, sec).state.value.profiles.single().name)
+    }
+
     @Test fun firstProfileBecomesActiveAndSurvivesReload() = runTest {
         val kv = InMemoryKeyValueStorage(); val sec = InMemorySecretStorage()
         val store = PersistentProfileStore(kv, sec)

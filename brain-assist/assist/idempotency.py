@@ -53,6 +53,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 log = logging.getLogger("brain-assist.idempotency")
 
@@ -99,7 +100,7 @@ def enabled() -> bool:
 # ── store ───────────────────────────────────────────────────────────────────
 
 MIGRATIONS = [
-    (1, """
+    _sqlite_migrate.Migration(1, "base", sql="""
 CREATE TABLE idem_keys (
   key_hash TEXT PRIMARY KEY,
   tool TEXT NOT NULL,
@@ -116,6 +117,7 @@ CREATE INDEX ix_idem_expires ON idem_keys(expires);
 CREATE TABLE idem_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 """),
 ]
+EXPECT = {"idem_keys": ("key_hash", "status", "expires"), "idem_meta": ("k", "v")}
 
 
 def _store() -> str:
@@ -128,20 +130,7 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(path, timeout=5, isolation_level=None)   # explicit transactions
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
-    ver = c.execute("PRAGMA user_version").fetchone()[0]
-    for v, sql in MIGRATIONS:
-        if v > ver:
-            try:
-                c.execute("BEGIN IMMEDIATE")
-                ver_now = c.execute("PRAGMA user_version").fetchone()[0]
-                if v > ver_now:             # another worker may have migrated meanwhile
-                    for stmt in [s for s in sql.split(";") if s.strip()]:
-                        c.execute(stmt)
-                    c.execute(f"PRAGMA user_version = {int(v)}")
-                c.execute("COMMIT")
-            except sqlite3.Error:
-                c.execute("ROLLBACK")
-                raise
+    _sqlite_migrate.migrate(c, MIGRATIONS, expect=EXPECT)
     return c
 
 

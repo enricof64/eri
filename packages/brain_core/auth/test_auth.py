@@ -114,6 +114,19 @@ def test_wrong_admin_token_denied():
     assert e.value.status_code == 403
 
 
+def test_non_ascii_admin_token_is_403_not_a_crash():
+    """compare_digest on str raises TypeError for non-ASCII (latin-1 headers): refuse cleanly."""
+    with pytest.raises(HTTPException) as e:
+        make_resolver().resolve_headers({"X-Admin-Token": "caf\u00e9"})
+    assert e.value.status_code == 403
+
+
+def test_non_ascii_bearer_is_not_the_service_token():
+    with pytest.raises(HTTPException) as e:
+        make_resolver().resolve_headers({"Authorization": "Bearer caf\u00e9"})
+    assert e.value.status_code in (401, 403)
+
+
 def test_admin_token_disabled_when_unset():
     """Se BRAIN_ADMIN_TOKEN non è configurato il meccanismo è spento: un header
     qualsiasi non deve diventare una credenziale valida."""

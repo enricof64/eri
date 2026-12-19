@@ -4,7 +4,11 @@ package io.github.enricof64.eri.wiki
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -22,6 +26,9 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class WikiControllerTest {
     private suspend fun WikiController.until(cond: (WikiState) -> Boolean): WikiState = state.first(cond)
+
+    /** Waits for a condition that is NOT a state change (e.g. a request seen by the fake): StateFlow does not re-emit an equal state, so `until` would hang. */
+    private suspend fun waitFor(cond: () -> Boolean) = withContext(Dispatchers.Default) { withTimeout(10_000) { while (!cond()) delay(5) } }
 
     private fun controller(fake: FakeWiki, scope: TestScope, project: String? = null): WikiController {
         val id = object : WikiIdentity {
@@ -215,7 +222,7 @@ class WikiControllerTest {
         c.until { it.route == WikiState.Route.Edit }
         val before = fake.seen.toList().count { it.url.encodedPath == "/v1/wiki/wikis" && it.method.value == "GET" }
         c.back(); c.back(); c.back(); c.until { it.route == WikiState.Route.Home }
-        c.until { fake.seen.toList().count { r -> r.url.encodedPath == "/v1/wiki/wikis" && r.method.value == "GET" } > before }   // back to the home re-reads the wikis
+        waitFor { fake.seen.toList().count { r -> r.url.encodedPath == "/v1/wiki/wikis" && r.method.value == "GET" } > before }   // back to the home re-reads the wikis
         c.newPageFromHome()
         assertEquals("notes", c.state.value.newPage?.wiki?.slug)
     }

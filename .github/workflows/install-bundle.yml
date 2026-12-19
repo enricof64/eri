@@ -1,0 +1,101 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Install bundle, DEV channel + the check that the bundle is complete.
+# The bundle (scripts/make-install-bundle.sh) is what get.sh downloads: install.sh and the files it
+# needs, about 120 KB, so a machine installs ERI without cloning the repository.
+#
+#   check  every PR that touches the installer: builds the bundle twice (must be identical), unpacks it in a
+#          temp directory WITHOUT the repository and runs `install.sh --dry-run` there: a file the installer
+#          needs and the bundle lacks fails here, not on a stranger's machine.
+#   dev    push to main that touches install files, or a manual run: re-points the rolling PRE-RELEASE
+#          `install-dev` (tag moved to this commit; assets eri-install.tar.gz, SHA256SUMS, get.sh). Its bundle
+#          installs the newest main images (image tag `latest` today, see docs/install/quickstart.md).
+#          A pre-release is never GitHub's "latest", so releases/latest/download/get.sh stays on the stable one.
+#
+# STABLE is not here: install-promote.yml (approval gate, one tested image set).
+# ─────────────────────────────────────────────────────────────────────────────
+name: Install bundle
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - get.sh
+      - install.sh
+      - install/**
+      - docker-compose*.yml
+      - models/**
+      - scripts/make-install-bundle.sh
+      - scripts/verify-install-images.sh
+      - scripts/demo-seed.py
+      - .env.essential
+      - .env.example
+      - .github/workflows/install-bundle.yml
+      - .github/workflows/install-promote.yml
+      - tests/test_install_bundle.py
+  push:
+    branches: [main]
+    paths:
+      - get.sh
+      - install.sh
+      - install/**
+      - docker-compose*.yml
+      - models/**
+      - scripts/make-install-bundle.sh
+      - scripts/demo-seed.py
+      - .env.essential
+      - .env.example
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-bundle-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Bundle is complete (dry run from the unpacked bundle)
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build twice, compare, dry-run from the bundle
+        run: |
+          set -euo pipefail
+          scripts/make-install-bundle.sh --out "$RUNNER_TEMP/a"
+          scripts/make-install-bundle.sh --out "$RUNNER_TEMP/b"
+          cmp "$RUNNER_TEMP/a/eri-install.tar.gz" "$RUNNER_TEMP/b/eri-install.tar.gz"
+          mkdir "$RUNNER_TEMP/stranger"
+          tar -xzf "$RUNNER_TEMP/a/eri-install.tar.gz" -C "$RUNNER_TEMP/stranger"
+          cd "$RUNNER_TEMP/stranger"
+          for args in "--profile memory --topology core" "--profile essential --topology core" "--profile full --topology split"; do
+            # shellcheck disable=SC2086
+            ./install.sh --dry-run -y $args > out.txt || { cat out.txt; exit 1; }
+          done
+          wc -c "$RUNNER_TEMP/a/eri-install.tar.gz"
+
+  dev:
+    name: Publish the dev bundle (rolling pre-release install-dev)
+    needs: check
+    if: github.event_name != 'pull_request' && github.repository == 'enricof64/eri'
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    permissions:
+      # gh release create / delete, and moving the install-dev tag.
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build and re-point install-dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          scripts/make-install-bundle.sh --out "$RUNNER_TEMP/out" --channel dev
+          printf 'Channel: dev (pre-release)\n\nRolling install bundle of main (`%s`). Follows the newest main images; for the tested set use the stable install release.\nInstall (download, verify, run):\n```\ncurl -fsSLO https://github.com/%s/releases/download/install-dev/get.sh\ncurl -fsSLO https://github.com/%s/releases/download/install-dev/SHA256SUMS\nsha256sum --ignore-missing -c SHA256SUMS\nsh get.sh --channel dev\n```\n' "$(git rev-parse --short=7 HEAD)" "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+          gh release delete install-dev --cleanup-tag --yes 2>/dev/null || true
+          gh release create install-dev --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "ERI install bundle (dev)" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP/out/eri-install.tar.gz" "$RUNNER_TEMP/out/SHA256SUMS" "$RUNNER_TEMP/out/get.sh"
+          echo "- install-dev now at $(git rev-parse --short=7 HEAD)" >> "$GITHUB_STEP_SUMMARY"
