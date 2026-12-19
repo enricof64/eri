@@ -39,7 +39,7 @@ or DEL anywhere in the head is 400 (a Go daemon accepts a bare LF as a line end,
 headers of 8 KiB, at most 4096 chunks and 32 trailers per body.
 
 **tmpfs options.** Whitelisting the `Tmpfs` option string (`exec,suid,dev`, unbounded `size=`) is
-done by PR #1018 (`sec-hardening`) and deliberately NOT duplicated here; the options
+done by PR `2bba6afe1` (`sec-hardening`) and deliberately NOT duplicated here; the options
 `sandbox.py` sends (`rw,nosuid,nodev,size=1g`, `…,uid=,gid=,mode=0700`) are in its whitelist.
 
 **Worktree admin dir (code-runner, `gitsafe`, `workspace.locate`).** The sandbox writes

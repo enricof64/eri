@@ -1,7 +1,7 @@
 ## 680. Desktop computer use, phase 3b: approval window, native switch, STOP, indicator, lock/idle, recent actions (2026-11-27, branch `feat/desktop-computer-use-3b`)
 
 Second half of phase 3 of `design-desktop-computer-use-20261125`: the policy and log of §674 are now in front of every action the server sends over the channel of §673. Still ONE tool
-(`computer.device_info`, metadata), still off by default. `apps/eri-desktop` only; nothing in the dashboard quick chat (`chat-quick.*`, #730) and no server change.
+(`computer.device_info`, metadata), still off by default. `apps/eri-desktop` only; nothing in the dashboard quick chat (`chat-quick.*`, `f384c593c`) and no server change.
 
 ### 680.1 What is wired
 

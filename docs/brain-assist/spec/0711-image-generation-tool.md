@@ -100,7 +100,7 @@ the picture read from the artifact's latest version). Anything else is refused.
   as `image[]`. The answer is read exactly like a generation (b64 or allowed url, size cap, format
   sniffing, artifact with the «AI-generated» caption).
 - **Any photo** may be edited, people included: it is the person's own request and the photo goes to
-  the local alias only. The earlier sentence «real people's photos are not edited» was removed in #1123.
+  the local alias only. The earlier sentence «real people's photos are not edited» was removed in `4ed4a9a1e`.
 - **Composer image mode** with a photo attached edits it by default (`source_image` empty).
 - **Paid or cloud alias** (`IMAGE_MODELS_PAID` names it, or its registry says so): the same «yes» in a
   later message as a generation, and the confirmation text says the photo is sent to that service.

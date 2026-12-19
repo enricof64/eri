@@ -1,6 +1,6 @@
 ## 945. Egress redaction: removing secrets, one-time codes and card/IBAN numbers before anything is sent to a cloud model (2026-12-15, branch `docs/cloud-egress-redaction-spec`)
 
-> Number note: 943 (finance budget, PR #1304) and 944 (open any file by reference, PR #1306) are taken by open PRs, so this is 945. Docs only: nothing in this document is built yet.
+> Number note: 943 (finance budget, PR `bc716bfe0`) and 944 (open any file by reference, PR `2addc29d0`) are taken by open PRs, so this is 945. Docs only: nothing in this document is built yet.
 
 A person may use cloud models with their own key (BYOK, SPEC 73). Everything the model sees on such a turn can hold a secret: the person's own text, a mail body, an OCR'd page, a tool result, a file read. An API key pasted into a chat, an OTP in a bank mail, a card number in a receipt, a bearer token inside a URL, an IBAN in an invoice all travel to a third party today, because **nothing filters the path to a cloud model**. This spec adds one filter, at one place, that removes those few high-risk strings, hands the model a stable placeholder instead, and puts the real value back where it is needed on the way in (the reply, the tool arguments).
 
