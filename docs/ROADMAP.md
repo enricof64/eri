@@ -67,7 +67,7 @@
 The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each id is below.
 
 **Release and CI**
-- `go-public-release-env`: `android-release.yml` now uses the `release` environment (secrets moved); still open: the required reviewer (after the switch to public) and `desktop-release.yml` (move the `APPLE_*`/`TAURI_SIGNING_*` secrets, then add `environment: release`) (`.github/workflows/android-release.yml`, `.github/workflows/desktop-release.yml`, `docs/dev/go-public-checklist.md`).
+- `go-public-release-env`: `android-release.yml` and `desktop-release.yml` use the `release` environment; still open: delete the repository-level `APPLE_*`/`TAURI_SIGNING_*` copies after merge (`docs/dev/go-public-checklist.md`).
 - `smoke-spazi`: the settings smoke test skips the `spazi` section behind its flag; add a fixture for `/v1/spaces` and turn the flag on (`eri-brain-dashboard/tests/smoke/settings_smoke.py`, `docs/dev/good-first-issues.md`).
 
 **Apps**
