@@ -195,6 +195,14 @@ def _caldav_sources(user_id: str) -> List[Tuple[str, tuple]]:
 def _cal_local_tz():
     return datetime.now().astimezone().tzinfo
 
+def _cal_bound(s: str, tz) -> datetime:
+    """A range bound: a NAIVE value (a date, or a date-time without offset) is read in the container's zone, as it always
+    was; a value that carries an offset or `Z` keeps it. Until 2026-12 every bound was `.replace(tzinfo=tz)`, which
+    silently re-labelled `10:00+05:00` as `10:00` local: a caller that sent offsets got the wrong window and no error."""
+    d = datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+    return d.replace(tzinfo=tz) if d.tzinfo is None else d
+
+
 def _cal_parse_when(s: str, all_day: bool):
     from datetime import date as _date
     s = (s or "").strip()
@@ -234,7 +242,7 @@ def _cal_find_event(uid: str, user_id: str):
     raise HTTPException(404, f"event '{uid}' not found in any calendar",
                         headers={"X-Error-Code": "calendar.event_not_found"})
 
-def _cal_pick_calendar(user_id: str, name: Optional[str]):
+def _cal_pick_calendar(user_id: str, name: Optional[str], owner: Optional[str] = None):
     """The calendar on which to create an event for `user_id`.
 
     With a name, it searches all readable agendas: an event can legitimately
@@ -245,6 +253,11 @@ def _cal_pick_calendar(user_id: str, name: Optional[str]):
     src = _caldav_sources(user_id)
     if not src:
         raise HTTPException(503, "Nextcloud CalDAV is not configured")
+    if owner:
+        # A calendar is identified by (owner, name): with the owner named, ONLY that agenda is searched, so a missing
+        # name is a 404 and never a silent landing on another agenda's calendar of the same name.
+        want = owner.strip().lower()
+        src = [(o, c) for o, c in src if (o or "").strip().lower() == want]
     for _owner, creds in src:
         cals = _caldav_calendars(creds, only=_cal_only(_owner))
         if not name:
@@ -289,12 +302,8 @@ def _calendar_events(start: Optional[str] = None, end: Optional[str] = None,
     identical to before.
     """
     tz = _cal_local_tz()
-    d_start = (datetime.fromisoformat(start).replace(tzinfo=tz) if start
-               else datetime.now(tz) - timedelta(days=7))
-    d_end = (datetime.fromisoformat(end).replace(tzinfo=tz) if end
-             else datetime.now(tz) + timedelta(days=30))
-    if d_start.tzinfo is None: d_start = d_start.replace(tzinfo=tz)
-    if d_end.tzinfo is None: d_end = d_end.replace(tzinfo=tz)
+    d_start = _cal_bound(start, tz) if start else datetime.now(tz) - timedelta(days=7)
+    d_end = _cal_bound(end, tz) if end else datetime.now(tz) + timedelta(days=30)
     out, cal_errors = [], []
     for cal in _caldav_calendars(creds, only=only):
         if calendar and cal.name != calendar:
@@ -313,7 +322,8 @@ def _calendar_events(start: Optional[str] = None, end: Optional[str] = None,
     return res
 
 def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
-                            end: Optional[str] = None, calendar: Optional[str] = None):
+                            end: Optional[str] = None, calendar: Optional[str] = None,
+                            calendar_owner: Optional[str] = None):
     """The events of ALL the agendas readable by `user_id`, in a single list.
 
     It is the entry point of the endpoints and of /v1/today. `_calendar_events` stays at one
@@ -324,6 +334,9 @@ def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
     sources = _caldav_sources(user_id)
     if not sources:
         raise HTTPException(503, "Nextcloud CalDAV is not configured")
+    if calendar_owner:
+        want = calendar_owner.strip().lower()
+        sources = [(o, c) for o, c in sources if (o or "").strip().lower() == want]
     events: List[Dict[str, Any]] = []
     errors: List[str] = []
     res: Dict[str, Any] = {}
@@ -343,7 +356,7 @@ def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
 @router.get("/v1/calendar/events")
 def calendar_list_events(start: Optional[str] = None, end: Optional[str] = None,
                          calendar: Optional[str] = None,
-                         user_id: str = ""):
+                         user_id: str = "", calendar_owner: Optional[str] = None):
     """Normalized events in the range (default today-7 → +30 days), recurrences expanded.
 
     `user_id` has no harmless default: without it, this endpoint read the compose's NC_*
@@ -351,7 +364,7 @@ def calendar_list_events(start: Optional[str] = None, end: Optional[str] = None,
     agenda as their own.
     """
     return _calendar_events_scoped(norm_user(user_id), start=start, end=end,
-                                   calendar=calendar)
+                                   calendar=calendar, calendar_owner=calendar_owner)
 
 _READ_ONLY_HINTS = ("403", "405", "forbidden", "not allowed", "read-only", "readonly", "read only", "permission")
 
@@ -365,6 +378,9 @@ def _cal_write_error(e: Exception, name: str) -> HTTPException:
     """
     # by class NAME (the whole MRO): python-caldav's AuthorizationError is the refusal, and its module is not
     # importable everywhere this runs (tests)
+    if any(c.__name__ == "ConsistencyError" for c in type(e).__mro__):      # python-caldav's no_overwrite: the UID is taken
+        return HTTPException(409, f"an event with this uid already exists in '{name}'",
+                             headers={"X-Error-Code": "calendar.uid_exists"})
     refused = any(c.__name__ == "AuthorizationError" for c in type(e).__mro__)
     text = f"{type(e).__name__} {e}".lower()
     if refused or any(h in text for h in _READ_ONLY_HINTS):
@@ -377,7 +393,10 @@ def _cal_write_error(e: Exception, name: str) -> HTTPException:
 
 @router.post("/v1/calendar/events")
 def calendar_create_event(req: CalendarEventCreate):
-    cal = _cal_pick_calendar(norm_user(req.user_id), req.calendar)
+    if req.calendar_owner:
+        cal = _cal_pick_calendar(norm_user(req.user_id), req.calendar, owner=req.calendar_owner)
+    else:
+        cal = _cal_pick_calendar(norm_user(req.user_id), req.calendar)
     dtstart = _cal_parse_when(req.start, req.all_day)
     if req.end:
         dtend = _cal_parse_when(req.end, req.all_day)
@@ -393,6 +412,11 @@ def calendar_create_event(req: CalendarEventCreate):
         kwargs["transp"] = "TRANSPARENT"
     if req.rrule:
         kwargs["rrule"] = dict(part.split("=", 1) for part in req.rrule.split(";"))
+    if req.uid:
+        # The caller chose the UID: an existing event with it is refused, never overwritten (a retry of a timed-out
+        # write reads the event with GET /v1/calendar/events/{uid} instead of clobbering whatever holds that UID).
+        kwargs["uid"] = req.uid
+        kwargs["no_overwrite"] = True
     try:
         ev = cal.save_event(**kwargs)
     except HTTPException:
@@ -421,6 +445,13 @@ def _cal_add_alarm(ev, comp, summary: str, minutes: int) -> bool:
     except Exception as e:  # noqa: BLE001
         print(f"calendar: allarme non aggiunto all evento ({type(e).__name__})")
         return False
+
+@router.get("/v1/calendar/events/{uid}")
+def calendar_get_event(uid: str, user_id: str = ""):
+    """One event by UID (any readable agenda), normalized like the list. 404 `calendar.event_not_found`."""
+    ev, cal = _cal_find_event(uid, norm_user(user_id))
+    return _cal_norm_vevent(ev.icalendar_component, cal.name)
+
 
 @router.patch("/v1/calendar/events/{uid}")
 def calendar_update_event(uid: str, req: CalendarEventUpdate):
