@@ -23,6 +23,8 @@ on:
       - eri-brain-api/spaces.py
       - eri-brain-api/brain_api/tokens.py
       - eri-brain-api/brain_api/users.py
+      - eri-brain-api/brain_api/memory_sql.py
+      - eri-brain-api/brain_api/store.py
       - shared/rest_auth.py
       - .github/workflows/realdb.yml
   workflow_dispatch:

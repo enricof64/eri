@@ -44,6 +44,7 @@ the statement timeout.
 |---|---|---|
 | `PG_CONNECT_TIMEOUT_S` | `5` | Seconds to wait when opening a database connection. Same default in `eri-brain-api` and `eri-rag-api`. |
 | `PG_STATEMENT_TIMEOUT_MS` | `120000` in `eri-brain-api`, `60000` in `eri-rag-api` | Server-side `statement_timeout` in milliseconds for request-time queries. `0` or less disables it. The two services have different defaults. |
+| `MEMORY_READS` | `sql` | `eri-brain-api`: who answers the three memory reads (get, list, search). `sql` = its own SQL on `mem0_memories`, same results as mem0 2.2.1, without importing mem0 (mem0 then loads only on the first write). `mem0` = through mem0, as before (rollback switch). |
 
 ## Shared REST authentication
 
