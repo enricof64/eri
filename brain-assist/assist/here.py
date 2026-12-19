@@ -265,7 +265,7 @@ def _prefetching() -> bool:
     """Prefetched tools run before the model, outside any step: no device
     round trip there (the router does not prefetch them when the phone can
     answer, see router.route)."""
-    from .tools import current_call_id
+    from .tool_core import current_call_id
     return current_call_id().startswith("pre")
 
 

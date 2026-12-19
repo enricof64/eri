@@ -29,7 +29,7 @@ import httpx
 
 from . import approvals, attachment_bridge, finance_view, finance_writes, http
 from .errors import ApiError
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.finance-agent-tools")
 KIND = finance_writes.KIND

@@ -22,7 +22,7 @@ from .. import attachments, user_texts
 from ..artifacts import render, spec
 from ..artifacts import tool as artifact_tool
 from ..artifacts.store import store
-from ..tools import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import engine
 
 log = logging.getLogger("brain-assist.convert")

@@ -19,7 +19,7 @@ from typing import Any, Dict
 
 from .. import approvals
 from ..auth import Principal
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from . import ops
 from .. import owner
 

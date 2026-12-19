@@ -19,7 +19,7 @@ from ..errors import ApiError
 from ..tasks import service as task_service
 from ..tasks import tools as task_tools
 from ..untrusted import wrap_untrusted
-from . import ServerTool, ToolContext, clip, register, report
+from ..tool_core import ServerTool, ToolContext, clip, register, report
 from . import packs as packs_mod
 
 log = logging.getLogger("brain-assist.tools")

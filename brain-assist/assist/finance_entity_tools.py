@@ -17,7 +17,7 @@ from typing import Any, Dict
 from . import finance_view, finance_writes
 from .errors import ApiError
 from .finance_portfolio_tools import _ask, _gate, _text
-from .tools import ServerTool, ToolContext, register, report
+from .tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.finance-entity-tools")
 NOT_ON = "Not done: participations are not available for this person on this server, so nothing was asked of them."

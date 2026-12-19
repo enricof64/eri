@@ -24,7 +24,7 @@ from .. import brain, dates, idempotency, mail_rules
 from ..agenda import slots
 from ..config import settings
 from ..errors import ApiError
-from . import ServerTool, ToolContext, register, report
+from ..tool_core import ServerTool, ToolContext, register, report
 from ..tasks import tools as task_tools
 from .brain_tools import _tasks_ctx, not_linked
 

@@ -23,6 +23,7 @@ pages assume you have read it.
 | [ci-for-humans.md](ci-for-humans.md) | read the whole CI flow in ten lines and a red run in a minute |
 | [ci-policy.md](ci-policy.md) | know what CI runs when, and what to run locally first (`scripts/precheck.sh`) |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
+| [brain-assist-split.md](brain-assist-split.md) | plan to split brain-assist by area, with the measured boundaries and what stage 1 (import cycle) did |
 | [code-quality-notes.md](code-quality-notes.md) | know what the 2026-12 code-quality audit left deliberately undone (cycles, god functions, status codes, hooks) |
 | [developer-knobs.md](developer-knobs.md) | variables only tests and benchmarks read (golden files, benchmarks, test doubles), and the operator-chosen name patterns |
 | [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |

@@ -75,7 +75,7 @@ def _text(turn_msgs: Sequence[Dict[str, Any]]) -> str:
 
 
 async def _expand(ctx: Any, args: Dict[str, Any]) -> str:
-    from . import report
+    from ..tool_core import report
     cid = getattr(ctx.session, "conversation_id", None)
     bid = str(args.get("block") or "").strip().lstrip("#")
     try:
@@ -144,7 +144,7 @@ def _hits(cid: str, words: Sequence[str], min_distinct: int = 1, limit: int = MA
 
 
 async def _search(ctx: Any, args: Dict[str, Any]) -> str:
-    from . import report
+    from ..tool_core import report
     cid = getattr(ctx.session, "conversation_id", None)
     words = [w for w in re.findall(r"\w{3,}", str(args.get("query") or "").lower())][:8]
     if not cid or not words:

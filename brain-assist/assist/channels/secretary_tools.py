@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 
 from .. import brain
 from ..config import settings
-from ..tools import ServerTool, ToolContext, register
+from ..tool_core import ServerTool, ToolContext, register
 
 log = logging.getLogger("brain-assist.secretary")
 _lock = asyncio.Lock()
