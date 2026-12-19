@@ -9,6 +9,7 @@ import re
 import secrets
 import time
 import spaces as _spaces_api
+from brain_core.auth import tokens as _tokens
 from brain_core.auth.deps import require_actor as any_actor
 from brain_core.scopes import ownership as _own
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -19,8 +20,6 @@ from .identity import (
     _actor_dict,
     _memberships,
     _refresh_registry,
-    _token_scopes,
-    _token_writable,
     default_user,
     known_users,
     merge_scopes,
@@ -514,89 +513,14 @@ def verify_mcp_token(req: TokenVerifyRequest):
 
 
 def _verify_query(req: TokenVerifyRequest):
+    """The verdict of brain_core.auth.tokens (the one eri-rag-api gives too) on the token's row;
+    this service owns the table, so the lookup also stamps last_used_at."""
     _ensure_mcp_tokens_table()
     conn = get_pg_conn()
     try:
-        with conn, conn.cursor() as cur:
-            try:
-                cur.execute(_spaces_api.TOKEN_VERIFY_BOUND_SQL, (req.token_hash,))
-            except Exception:
-                conn.rollback()     # schema without 0009: no project/capabilities
-                try:
-                    cur.execute(_spaces_api.TOKEN_VERIFY_SQL, (req.token_hash,))
-                except Exception:
-                    conn.rollback()     # schema without 0006: no space column
-                    cur.execute(_spaces_api.TOKEN_VERIFY_LEGACY_SQL, (req.token_hash,))
-            row = cur.fetchone()
+        with conn:
+            row = _tokens.fetch_row(conn, req.token_hash, touch=True)
     finally:
         conn.close()
-    scope = (row[1] or "").strip().lower() if row else ""
-    if not row or not scope:
-        # Empty scope = malformed data, not a grant: invalid.
-        return {"valid": False, "name": None, "user_scope": None}
-    space_id = (row[2] or "") if len(row) > 2 else ""
-    if space_id:
-        # Token bound to a space: scopes are decided by membership NOW
-        # (whoever was removed from the space also loses their tokens).
-        owner = ((row[3] if len(row) > 3 else "") or "").strip().lower()
-        project_id = ((row[4] if len(row) > 4 else "") or "").strip()
-        caps = list(row[5]) if len(row) > 5 and row[5] is not None else None
-        sp_ = _spaces_api.sp
-        try:
-            active = sp_.resolve_active_space(registry(), person=owner, bound=space_id,
-                                              enabled=sp_.spaces_enabled(os.environ),
-                                              bound_project=project_id)
-        except sp_.SpaceError:
-            active = None
-        if active is None or not active.readable:
-            return {"valid": False, "name": None, "user_scope": None}
-        if not _own.is_active(registry(), owner):      # the person who issued it is gone: so is the token
-            return {"valid": False, "name": None, "user_scope": None}
-        narrowed = {**({"project_id": project_id} if project_id else {}),
-                    **({"capabilities": sorted(caps)} if caps is not None else {})}
-        return {"valid": True, "name": row[0], "user_scope": scope, **narrowed,
-                "space_id": space_id, "created_by": owner,
-                "allowed_scopes": list(active.readable),
-                "writable_scopes": [w for w in active.writable if w in active.readable],
-                "primary": owner, "person": owner}
-    # SPEC §810: an unbound token may carry `code.capture`; it is returned so the
-    # actor resolver and the REST middleware can confine it.
-    ub_caps = ({"capabilities": sorted(row[5])} if len(row) > 5 and row[5] is not None else {})
-    if "code.capture" in (ub_caps.get("capabilities") or []):
-        # a capture token is its own person and nothing else: no group, no agent scope, no reader grant
-        one = [p.strip().lower() for p in scope.split("+") if p.strip()][:1]
-        if scope == "all" or not one or one[0] not in known_users():      # an unknown or deactivated person: no token
-            return {"valid": False, "name": None, "user_scope": None}
-        return {"valid": True, "name": row[0], "user_scope": one[0], "allowed_scopes": one,
-                "writable_scopes": one, "primary": one[0], "person": one[0], **ub_caps}
-    if scope == "all":
-        # the installation's service / owner credential (only an administrator mints one): its person is the
-        # registry primary, which is what `primary` has always meant for it
-        return {"valid": True, "name": row[0], "user_scope": scope,
-                "allowed_scopes": ["all"], "primary": default_user(), **ub_caps}
-    # A token speaks for the person in the first part of its scope (an agent scope acts as its owner). If that
-    # person was deactivated after the token was issued the token is dead: expanding the OTHER parts would
-    # still hand out the shared group (`bob+family` -> `family`).
-    first = next((p.strip().lower() for p in scope.split("+") if p.strip()), "")
-    person = _own.token_person(registry(), first)
-    if not person:
-        return {"valid": False, "name": None, "user_scope": None}
-    # expand each scope part with: its shared groups (family…) AND the
-    # active agents that share a group with it — agent membership in a
-    # group IS the admin's grant to that group's members
-    allowed, writable = [], []
-    for part in scope.split("+"):
-        for s in _token_scopes(part.strip().lower()):
-            if s and s not in allowed:
-                allowed.append(s)
-        for s in _token_writable(part.strip().lower()):
-            if s and s not in writable:
-                writable.append(s)
-    if not allowed:
-        return {"valid": False, "name": None, "user_scope": None}
-    # `primary` is who the token IS, never the installation owner: the MCP servers' owner gates and personal
-    # tools read it (audit 2026-12, C1). `writable_scopes` leaves out the `reader` grants; brain_core.auth uses
-    # it for Actor.write_scopes and the MCP servers for every mutating tool.
-    return {"valid": True, "name": row[0], "user_scope": scope,
-            "allowed_scopes": allowed, "primary": person, "person": person,
-            "writable_scopes": [w for w in writable if w in allowed], **ub_caps}
+    return _tokens.verdict(row, registry(), spaces_enabled=_spaces_api.sp.spaces_enabled(os.environ),
+                           default_primary=default_user())

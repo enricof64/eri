@@ -24,7 +24,7 @@ from brain_core.auth.actor import AuthConfig
 
 srv = ts.srv
 rest_auth = ts.rest_auth
-REAL_VERIFY = srv._verify_mcp
+REAL_VERIFY = srv._verify_token
 
 T_SERVICE = "sbmcp_rag_internal_services"  # gitleaks:allow
 T_ALL_PERSONAL = "sbmcp_rag_claude_code_all"  # gitleaks:allow
@@ -143,7 +143,7 @@ def world(monkeypatch):
         rest_auth._cache[hashlib.sha256(t.encode()).hexdigest()] = (now + 3600, scope)
     rest_auth._cache[hashlib.sha256(T_EMPTY.encode()).hexdigest()] = (now + 3600, None)
     auth_deps.set_resolver(resolver())
-    monkeypatch.setattr(srv, "_verify_mcp", _verify)
+    monkeypatch.setattr(srv, "_verify_token", _verify)
     monkeypatch.setattr(srv, "get_conn", lambda: CONN)
     monkeypatch.setattr(srv, "embed", lambda text: [0.1] * 4)
     monkeypatch.setattr(srv, "RERANK_URL", "")
@@ -328,7 +328,6 @@ def test_local_mcp_verifier_expands_like_mem0_api(monkeypatch):
     """The rag-api verifier reads mcp_tokens itself and expands the scope with
     the grants, exactly like eri-brain-api's /v1/mcp-tokens/verify."""
     monkeypatch.setattr(srv, "_REG", dict(REGISTRY))
-    srv._scope_resolver.invalidate()
     rows = {"good": ("app-alice", "alice+family"), "empty": ("broken", ""), "none": None}
     state = {}
 
@@ -342,7 +341,7 @@ def test_local_mcp_verifier_expands_like_mem0_api(monkeypatch):
 
     monkeypatch.setattr(srv, "get_conn", lambda: K())
     for k, want in (("good", ["alice", "family", "helper"]), ("empty", None), ("none", None)):
-        srv._MCP_VERDICTS.clear()
+        srv._TOKEN_VERDICTS.clear()
         state["k"] = k
         out = REAL_VERIFY("sbmcp_" + k)
         assert (out or {}).get("allowed_scopes") == want, k
@@ -378,7 +377,6 @@ def test_reader_grant_cannot_write(client, method, path, body):
 
 def test_local_mcp_verifier_returns_writable_scopes(monkeypatch):
     monkeypatch.setattr(srv, "_REG", dict(REGISTRY))
-    srv._scope_resolver.invalidate()
 
     class C(Cur):
         def fetchone(self):
@@ -389,7 +387,7 @@ def test_local_mcp_verifier_returns_writable_scopes(monkeypatch):
             return C(self)
 
     monkeypatch.setattr(srv, "get_conn", lambda: K())
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     out = REAL_VERIFY("sbmcp_rw")
     assert "helper" in out["allowed_scopes"]
     assert set(out["writable_scopes"]) == {"alice", "family"}
@@ -431,7 +429,6 @@ def test_local_mcp_verifier_refuses_a_deactivated_person_and_says_who_the_token_
     import copy
     reg = copy.deepcopy(REGISTRY)
     monkeypatch.setattr(srv, "_REG", reg)
-    srv._scope_resolver.invalidate()
 
     class C(Cur):
         def fetchone(self):
@@ -442,13 +439,12 @@ def test_local_mcp_verifier_refuses_a_deactivated_person_and_says_who_the_token_
             return C(self)
 
     monkeypatch.setattr(srv, "get_conn", lambda: K())
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     out = REAL_VERIFY("sbmcp_b1")
     assert out["valid"] and out["primary"] == "bob" and out["person"] == "bob"
     reg["users"]["bob"]["active"] = False
-    srv._scope_resolver.invalidate()
-    srv._MCP_VERDICTS.clear()
-    assert REAL_VERIFY("sbmcp_b2") is None
+    srv._TOKEN_VERDICTS.clear()
+    assert REAL_VERIFY("sbmcp_b2")["valid"] is False
 
 
 def test_non_ascii_all_scope_token_on_service_route_is_403_not_500(client, monkeypatch):

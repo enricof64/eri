@@ -120,9 +120,8 @@ def forget_caches(srv):
     """The 60 s caches that sit between a database change and a verdict."""
     srv.rest_auth._cache.clear()
     srv.rest_auth._neg_cache.clear()
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     srv._REG["exp"] = 0.0
-    srv._scope_resolver.invalidate()
 
 
 def point_at(srv, monkeypatch, dsn):

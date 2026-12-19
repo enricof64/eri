@@ -3,7 +3,7 @@
 
 A token is a row of `mcp_tokens`; "revoked" must mean the next verdict is a refusal, through
 the middleware (`rest_auth`, bearer -> hash -> row) and through the actor resolver
-(`_verify_mcp`, the verdict with scopes), once the 60 s caches are out of the way. The
+(`_verify_token`, the verdict of brain_core.auth.tokens), once the 60 s caches are out of the way. The
 statements eri-brain-api uses to verify and revoke (spaces.TOKEN_*_SQL, tokens.revoke_mcp_token)
 run here against the real schema as well."""
 from __future__ import annotations
@@ -93,7 +93,7 @@ def test_a_verdict_is_cached_but_only_for_the_ttl(world):
     h.run(dsn, "DELETE FROM mcp_tokens WHERE name='app-alice'")
     assert _whoami(client, T_ALICE) == 200
     srv.rest_auth._cache.clear()
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     assert _whoami(client, T_ALICE) == 401
 
 
@@ -132,3 +132,18 @@ def test_service_only_routes_refuse_every_person_token(world):
         assert client.post("/v1/jobs/claim", json={"worker_id": "w"}, headers=bearer(tok)).status_code == 403
         assert client.get("/v1/jobs/stats", headers=bearer(tok)).status_code == 403
     assert client.get("/v1/jobs/stats", headers=bearer(T_SERVICE)).status_code == 200
+
+
+def test_eri_rag_api_reads_the_token_without_stamping_it(world):
+    """One verdict, two lookups: eri-brain-api (the table's owner) stamps last_used_at, a reader does not."""
+    from brain_core.auth import tokens as t
+    _client, dsn, _ = world
+    import psycopg2
+    c = psycopg2.connect(dsn)
+    try:
+        row = t.fetch_row(c, th(T_BOB), touch=False)
+        c.commit()
+    finally:
+        c.close()
+    assert row[0] == "app-bob" and row[1] == "bob+family" and len(row) == 6
+    assert h.run(dsn, "SELECT last_used_at IS NULL FROM mcp_tokens WHERE name='app-bob'", fetch=True) == [(True,)]

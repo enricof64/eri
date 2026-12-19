@@ -259,10 +259,11 @@ from brain_core.auth import deps as auth_deps  # noqa: E402
 from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
                                    VIA_LAN, VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
 from brain_core.auth.headers import H_FORWARDED_EMAIL, bearer as _bearer  # noqa: E402
-from brain_core.scopes.resolver import ScopeResolver  # noqa: E402
-from brain_core.scopes import ownership as _own  # noqa: E402
 from brain_core.scopes import spaces as _spaces  # noqa: E402
 
+# The cache windows between a database change and a verdict (registry, token verdicts): 60 s.
+# ERI_AUTH_CACHE_TTL_S=0 turns them off (tests-realdb against a running server, D0 (e)).
+AUTH_CACHE_TTL_S = float(os.getenv("ERI_AUTH_CACHE_TTL_S", "60") or 0)
 _REG: dict = {"exp": 0.0, "users": {}, "groups": {}, "grants": [], "primary": "",
               "spaces": {}, "space_members": {}, "projects": {}}
 
@@ -312,7 +313,7 @@ def registry(force: bool = False) -> dict:
         primary = (next((u for u, d in users.items() if d["is_primary"] and d["active"]), None)
                    or next((u for u, d in users.items()
                             if d["kind"] == "human" and d["active"]), ""))
-        _REG.update({"exp": time.time() + 60, "users": users, "groups": groups,
+        _REG.update({"exp": time.time() + AUTH_CACHE_TTL_S, "users": users, "groups": groups,
                      "grants": grants, "primary": primary})
     except Exception as e:
         # Registro illeggibile: si tiene la fotografia precedente. Se non ce
@@ -324,112 +325,31 @@ def registry(force: bool = False) -> dict:
     return _REG
 
 
-_scope_resolver = ScopeResolver(registry, lambda: registry().get("grants") or [])
+from brain_core.auth import tokens as _tokens  # noqa: E402
+
+_TOKEN_VERDICTS: dict = {}
 
 
-def _token_scopes(part: str) -> List[str]:
-    """Same expansion as eri-brain-api's: the scope itself + its member groups +
-    its reader grants. Never the administrator shortcut (a token carries a
-    person's data, not their powers)."""
-    out: List[str] = []
-    for s in _scope_resolver.merge_scopes(part):
-        if s and s not in out:
-            out.append(s)
-    for g in _scope_resolver.outgoing(part):
-        if g.object not in out and _scope_resolver.is_active(g.object):
-            out.append(g.object)
-    return out
-
-
-_MCP_VERDICTS: dict = {}
-
-
-def _verify_mcp(token: str) -> Optional[dict]:
-    """sbmcp_ token → {"name", "user_scope", "allowed_scopes", "primary"} or
-    None. Cached 60 s per hash (same window as rest_auth)."""
-    h = hashlib.sha256((token or "").encode()).hexdigest()
+def _verify_token(token: str) -> dict:
+    """sbmcp_ token -> the verdict of brain_core.auth.tokens (the same one eri-brain-api's
+    /v1/mcp-tokens/verify gives the MCP servers). Read-only here: last_used_at is stamped by
+    eri-brain-api, which owns the table. Cached per hash for AUTH_CACHE_TTL_S."""
+    h = _tokens.hash_token(token)
     now = time.time()
-    hit = _MCP_VERDICTS.get(h)
+    hit = _TOKEN_VERDICTS.get(h)
     if hit and hit[0] > now:
         return hit[1]
     conn = get_conn()
     try:
-        cur = conn.cursor()
-        live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
-        try:
-            cur.execute("SELECT name, user_scope, space_id, created_by, project_id, capabilities "
-                        "FROM mcp_tokens " + live, (h,))
-        except Exception:
-            conn.rollback()     # schema without 0009: no project/capabilities
-            try:
-                cur.execute("SELECT name, user_scope, space_id, created_by FROM mcp_tokens " + live, (h,))
-            except Exception:
-                conn.rollback()     # schema without 0006: no space column
-                cur.execute("SELECT name, user_scope FROM mcp_tokens " + live, (h,))
-        row = cur.fetchone()
-        cur.close()
+        row = _tokens.fetch_row(conn, h, touch=False)
     finally:
         conn.close()
-    verdict = None
-    scope = ((row[1] if row else "") or "").strip().lower()
-    space_id = ((row[2] if row and len(row) > 2 else "") or "").strip()
-    if row and scope and space_id:
-        # Token legato a uno spazio: scope dall'appartenenza attuale di chi
-        # l'ha emesso, come eri-brain-api (SPEC §50).
-        owner = ((row[3] if len(row) > 3 else "") or "").strip().lower()
-        # SPEC §65: a space token may be narrowed to one project and to some
-        # capabilities — same verdict as eri-brain-api's /v1/mcp-tokens/verify.
-        project_id = ((row[4] if len(row) > 4 else "") or "").strip()
-        caps = list(row[5]) if len(row) > 5 and row[5] is not None else None
-        try:
-            active = _spaces.resolve_active_space(
-                registry(), person=owner, bound=space_id,
-                enabled=_spaces.spaces_enabled(os.environ), bound_project=project_id)
-        except _spaces.SpaceError:
-            active = None
-        if active is not None and active.readable and _own.is_active(registry(), owner):
-            verdict = {"valid": True, "name": row[0], "user_scope": scope,
-                       **({"project_id": project_id} if project_id else {}),
-                       **({"capabilities": sorted(caps)} if caps is not None else {}),
-                       "space_id": space_id, "created_by": owner,
-                       "allowed_scopes": list(active.readable),
-                       "writable_scopes": [w for w in active.writable if w in active.readable],
-                       "primary": owner, "person": owner}
-    elif row and scope and "code.capture" in (list(row[5]) if len(row) > 5 and row[5] is not None else []):
-        # SPEC §810: a personal capture token is its own person and nothing else (same verdict as eri-brain-api's verify);
-        # the capabilities travel with it so every consumer of this verdict can confine it
-        one = [x.strip() for x in scope.split("+") if x.strip()][:1]
-        if one and scope != "all" and _own.is_active(registry(), one[0]):     # a deactivated person has no token
-            verdict = {"valid": True, "name": row[0], "user_scope": one[0], "allowed_scopes": one,
-                       "writable_scopes": one, "primary": one[0], "person": one[0],
-                       "capabilities": sorted(row[5])}
-    elif row and scope and scope != "all" and not _own.token_person(
-            registry(), next((x.strip() for x in scope.split("+") if x.strip()), "")):
-        verdict = None      # the person the token speaks for is gone: so is the token (audit 2026-12, H1)
-    elif row and scope:
-        allowed: List[str] = ["all"] if scope == "all" else []
-        writable: List[str] = []
-        if scope != "all":
-            for part in scope.split("+"):
-                for x in _token_scopes(part.strip()):
-                    if x and x not in allowed:
-                        allowed.append(x)
-                # where it may WRITE: never through a `reader` grant
-                for x in _scope_resolver.writable_of(part.strip()):
-                    if x and x not in writable:
-                        writable.append(x)
-        verdict = {"valid": True, "name": row[0], "user_scope": scope,
-                   "allowed_scopes": allowed, "primary": registry().get("primary") or ""}
-        if scope != "all":
-            # who the token IS, not the installation owner (eri-brain-api's verify says the same)
-            verdict["primary"] = verdict["person"] = _own.token_person(
-                registry(), next((x.strip() for x in scope.split("+") if x.strip()), ""))
-            verdict["writable_scopes"] = [w for w in writable if w in allowed]
-        if len(row) > 5 and row[5] is not None:
-            verdict["capabilities"] = sorted(row[5])        # defence in depth: the verdict never hides a narrowing
-    if len(_MCP_VERDICTS) > 1000:
-        _MCP_VERDICTS.clear()
-    _MCP_VERDICTS[h] = (now + 60, verdict)
+    verdict = _tokens.verdict(row, registry(), spaces_enabled=_spaces.spaces_enabled(os.environ),
+                              default_primary=(os.getenv("BRAIN_DEFAULT_USER") or "owner").strip().lower())
+    if AUTH_CACHE_TTL_S > 0:
+        if len(_TOKEN_VERDICTS) > 1000:
+            _TOKEN_VERDICTS.clear()
+        _TOKEN_VERDICTS[h] = (now + AUTH_CACHE_TTL_S, verdict)
     return verdict
 
 
@@ -464,7 +384,7 @@ class _RagActorResolver(ActorResolver):
         return super().resolve_headers(headers, path)
 
 
-auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_mcp, _verify_imp))
+auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_token, _verify_imp))
 
 
 def _actor():
@@ -523,7 +443,7 @@ def require_service(request: Request):
         rest = os.getenv("BRAIN_REST_TOKEN", "")
         if rest and tok and secrets.compare_digest(tok.encode(), rest.encode()):
             return act
-        name = ((_verify_mcp(tok) or {}).get("name") or "").strip().lower()
+        name = ((_verify_token(tok) or {}).get("name") or "").strip().lower()
         if name in _SERVICE_TOKEN_NAMES:
             return act
     raise HTTPException(403, "service credential required",

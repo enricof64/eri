@@ -62,7 +62,7 @@ def spaces_on(monkeypatch):
     ti.rest_auth._cache.clear()
     for tok, (_n, scope, _a) in ti.TOKENS.items():
         ti.rest_auth._cache[_h.sha256(tok.encode()).hexdigest()] = (_t.time() + 3600, scope)
-    monkeypatch.setattr(srv, "_verify_mcp", _verify)
+    monkeypatch.setattr(srv, "_verify_token", _verify)
     monkeypatch.setattr(srv, "get_conn", lambda: ti.CONN)
     monkeypatch.setattr(srv, "embed", lambda text: [0.1] * 4)
     monkeypatch.setattr(srv, "RERANK_URL", "")
@@ -170,15 +170,15 @@ class _Conn:
 
 
 def test_real_verifier_derives_bound_scopes_from_membership(monkeypatch):
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "registry", lambda force=False: REG)
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("bob-work", f"{SC}+{SC}-agents", WS, "bob")))
     v = ti.REAL_VERIFY("sbmcp_x1")
     assert v["space_id"] == WS and v["allowed_scopes"] == [SC, SC + "-agents"]
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("alice-work", f"{SC}", WS, "alice")))
-    assert ti.REAL_VERIFY("sbmcp_x2") is None          # alice is not a member: dead token
-    srv._MCP_VERDICTS.clear()
+    assert ti.REAL_VERIFY("sbmcp_x2")["valid"] is False         # alice is not a member: dead token
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("app-bob", "bob+family")))
     v = ti.REAL_VERIFY("sbmcp_x3")                      # schema without 0006: as before
     assert v["valid"] and v["user_scope"] == "bob+family" and "space_id" not in v
@@ -204,7 +204,7 @@ REG["projects"][PB] = {"space_id": WS, "slug": "beta"}
 
 
 def test_real_verifier_keeps_project_and_capabilities(monkeypatch):
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "registry", lambda force=False: REG)
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(
         ("bob-proj", SC, WS, "bob", PB, ["memory.read"])))
@@ -220,7 +220,7 @@ def _rest_knows(token, scope):
 
 def test_project_bound_token_is_project_scoped_here(client, monkeypatch):
     _rest_knows("sbmcp_proj", SC)
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "registry", lambda force=False: REG)
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("bob-proj", SC, WS, "bob", PB, None)))
     verdict = ti.REAL_VERIFY("sbmcp_proj")
@@ -239,7 +239,7 @@ def test_project_bound_token_is_project_scoped_here(client, monkeypatch):
 
 def test_capability_narrowed_token_is_enforced_here(client, monkeypatch):
     _rest_knows("sbmcp_caps", SC)
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "registry", lambda force=False: REG)
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("bob-ro", SC, WS, "bob", None, ["docs.read"])))
     verdict = ti.REAL_VERIFY("sbmcp_caps")
@@ -281,12 +281,12 @@ def test_documents_query_work_scope_unreachable_outside_its_space(client):
 
 def test_a_capture_token_is_one_person_and_keeps_its_capabilities_here(monkeypatch):
     """SPEC §810 defence in depth: the verdict never expands a capture token and never drops its narrowing."""
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "registry", lambda force=False: REG)
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("capture-x", "bob+family", "", "bob", "", ["code.capture"])))
     v = ti.REAL_VERIFY("sbmcp_cap1")
     assert v["allowed_scopes"] == ["bob"] and v["writable_scopes"] == ["bob"] and v["capabilities"] == ["code.capture"]
-    srv._MCP_VERDICTS.clear()
+    srv._TOKEN_VERDICTS.clear()
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("plain", "bob", "", "bob", "", ["memory.read"])))
     assert ti.REAL_VERIFY("sbmcp_cap2")["capabilities"] == ["memory.read"]
 

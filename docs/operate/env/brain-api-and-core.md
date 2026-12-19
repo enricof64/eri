@@ -44,6 +44,10 @@ the statement timeout.
 |---|---|---|
 | `PG_CONNECT_TIMEOUT_S` | `5` | Seconds to wait when opening a database connection. Same default in `eri-brain-api` and `eri-rag-api`. |
 | `PG_STATEMENT_TIMEOUT_MS` | `120000` in `eri-brain-api`, `60000` in `eri-rag-api` | Server-side `statement_timeout` in milliseconds for request-time queries. `0` or less disables it. The two services have different defaults. |
+| `RAG_PG_POOL_MAX` | `8` | `eri-rag-api`: Postgres connections kept in its pool (request-time queries). When all are busy a request opens a plain connection, as without the pool. `0` turns the pool off (a new connection per request). |
+| `RAG_PG_POOL_WAIT_S` | `0.25` | `eri-rag-api`: seconds a request waits for a pooled connection before opening its own. |
+| `RAG_PG_POOL_PING_S` | `30` | `eri-rag-api`: a pooled connection idle for longer than this is checked with `SELECT 1` before use (a database restart kills it silently). `0` never checks. |
+| `ERI_AUTH_CACHE_TTL_S` | `60` | `eri-rag-api` and the token middleware (`rest_auth`): seconds a registry snapshot and a token verdict are reused before the database is read again (a revoked token keeps working at most this long). `0` = no cache, for tests against a running server. |
 
 ## Shared REST authentication
 
