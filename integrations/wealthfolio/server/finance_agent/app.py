@@ -297,6 +297,8 @@ def _note(stats: Dict[str, int], txs: List[Tx]) -> str:
         bits.append(f"{stats['duplicati']} doppioni fra fonti scartati")
     if stats.get("trasferimenti_abbinati"):
         bits.append(f"{stats['trasferimenti_abbinati']} giroconti fra tuoi conti esclusi da entrate/uscite")
+    if stats.get("valuta_diversa"):
+        bits.append(f"{stats['valuta_diversa']} movimenti in valuta diversa da {cashflow.BASE_CURRENCY} esclusi dai totali (nessuna conversione)")
     altro = sum(1 for t in txs if t.categoria in (cashflow.ALTRO_OUT, cashflow.ALTRO_IN))
     if altro:
         bits.append(f"{altro} movimenti senza categoria («Altro»)")
