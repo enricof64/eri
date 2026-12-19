@@ -113,3 +113,49 @@ def test_file_references_are_accepted_next_to_nextcloud_ones():
     assert send_file._split("file:/Docs/a.pdf") == ("nextcloud", "/Docs/a.pdf")
     assert send_file._split("nextcloud:/Docs/a.pdf") == ("nextcloud", "/Docs/a.pdf")
     assert mail_attachments.REF.match("file:/Docs/a.pdf").group(1) == "file"
+
+
+def test_guard_wiring_nextcloud_unguarded_webdav_enforced(webdav_only):
+    import asyncio
+    wd = asyncio.run(docstores.webdav_conf("erin"))
+    assert wd.store.guard_kind == "webdav"
+    nc = docstores.FilesConf("http://nc", "u", "p")
+    assert nc.store.guard_kind is None
+
+
+@pytest.fixture
+def local_only(fake, monkeypatch, tmp_path):
+    docstores.reset_cache()
+    ftools.DRAFTS.clear()
+    root = tmp_path / "erin-files"
+    (root / "Docs").mkdir(parents=True)
+    (root / "Docs" / "note.txt").write_text("hello local " * 20)
+    monkeypatch.setenv("FILES_LOCAL_ROOTS", f"erin={root}")
+    for svc in ("nextcloud", "webdav"):
+        fake.routes[f"GET mem0/v1/internal/connections/{svc}"] = lambda r, s=svc: httpx.Response(
+            200, json={"service": s, "scope": "per_user", "users": {}})
+    yield root
+    docstores.reset_cache()
+    ftools.DRAFTS.clear()
+
+
+def test_a_server_folder_as_a_provider_lists_reads_and_uploads_without_overwriting(client, fake, monkeypatch, local_only):
+    monkeypatch.setenv("FILES_LOCAL_RW", "erin")
+    fake.llm_reply(tool_calls=[("nextcloud_list", {"path": "Docs"}), ("nextcloud_read", {"path": "Docs/note.txt"})])
+    fake.llm_reply("ok")
+    _post(client, fake, "cosa c'è in Docs?")
+    res = _tool_results(fake)
+    assert "note.txt" in res[0] and "hello local" in res[1]
+    fake.llm_reply(tool_calls=[("nextcloud_upload", {"folder": "Docs"})])
+    fake.llm_reply("Fatto.")
+    _post(client, fake, "Mettilo nel cloud nella cartella Docs", files=[("note.txt", b"new content", "text/plain")])
+    assert (local_only / "Docs" / "note.txt").read_text().startswith("hello local")          # untouched
+    assert (local_only / "Docs" / "note (2).txt").read_bytes() == b"new content"
+
+
+def test_a_server_folder_without_write_permission_refuses_an_upload(client, fake, local_only):
+    fake.llm_reply(tool_calls=[("nextcloud_upload", {"folder": "Docs"})])
+    fake.llm_reply("ok")
+    _post(client, fake, "Mettilo nel cloud nella cartella Docs", files=[("x.txt", b"data", "text/plain")])
+    assert not (local_only / "Docs" / "x.txt").exists()
+    assert "not linked" in _tool_results(fake)[0]

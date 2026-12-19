@@ -111,7 +111,7 @@ def test_the_nextcloud_path_is_not_guarded_exactly_as_before(monkeypatch):
     """The owner's server is on the LAN and has always been reached without the guard; only NEW kinds are enforced."""
     monkeypatch.setenv("OUTBOUND_GUARD_MODE", "enforce")
     from brain_core import netguard
-    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["192.168.1.20"])
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["10.0.0.20"])
     srv = FakeDav("/remote.php/dav/files/alice", nextcloud_extras=True)
     srv.put_file("/a.txt")
     st = NextcloudStore("http://files.example", "alice", "pw", client=srv.client)

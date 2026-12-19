@@ -286,7 +286,7 @@ class WebDavStore(FileStore):
     async def write_new(self, folder: str, name: str, data: Any, mime: str = "") -> str:
         f = norm_path(folder)
         replayable = isinstance(data, (bytes, bytearray))
-        if self.flavor == "generic" and await self.exists(f"{f}/{name}"):
+        if self.flavor != "nextcloud" and await self.exists(f"{f}/{name}"):
             # Not every server honours `If-None-Match: *`: never trust it alone on an unknown one.
             name = await self.free_name(f, name)
         for _ in range(5):

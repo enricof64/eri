@@ -268,3 +268,11 @@ def test_streamed_upload_never_overwrites_even_when_the_server_ignores_if_none_m
     name = run(st.write_new("/", "big.bin", gen()))
     assert name == "big (2).bin"
     assert srv.files["/big.bin"] == b"original" and srv.files["/big (2).bin"] == b"new-1new-2"
+
+
+def test_the_owncloud_flavour_does_not_trust_if_none_match_either():
+    srv = FakeDav("/remote.php/dav/files/alice", honour_if_none_match=False)
+    st = WebDavStore("http://files.example", "alice", "pw", flavor="owncloud", client=srv.client)
+    srv.put_file("/a.txt", b"original")
+    assert run(st.write_new("/", "a.txt", b"new")) == "a (2).txt"
+    assert srv.files["/a.txt"] == b"original"
