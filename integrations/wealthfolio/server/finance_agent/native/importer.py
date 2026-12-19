@@ -74,13 +74,30 @@ def decode(data: Union[bytes, str]) -> str:
     raise ImportError_("the file is not text")
 
 
+_MINUS = "-\u2212\u2013\u2012\u2014\ufe63\uff0d"
+
+
 def parse_amount(s: str, decimal: str = ".") -> Optional[float]:
+    """A bank-export amount as a signed float. The sign is read AFTER the currency and spaces are stripped, so
+    `€ -12,50`, `€-12.50`, `EUR -12.50` and the Unicode minus all stay negative. A lone comma followed by one or two
+    digits is a decimal comma even when `decimal` is the default ".": `12,50` is 12.50, not 1250; `1,250` stays 1250."""
     t = (s or "").strip()
     if not t:
         return None
-    neg = t.startswith("(") and t.endswith(")") or t.startswith("-") or t.endswith("-") or t.upper().endswith("DR")
+    neg = t.startswith("(") and t.endswith(")") or t.upper().endswith("DR")
+    t = re.sub(r"[^0-9.,\-+" + _MINUS + "]", "", t)
+    if any(c in _MINUS for c in t):
+        neg = True
     t = re.sub(r"[^0-9.,]", "", t)
-    if decimal == ",":
+    if "," in t and "." in t:
+        dec = "," if t.rfind(",") > t.rfind(".") else "."
+    elif decimal == ",":
+        dec = ","
+    elif "," in t and t.count(",") == 1 and re.search(r",\d{1,2}$", t):
+        dec = ","
+    else:
+        dec = "."
+    if dec == ",":
         t = t.replace(".", "").replace(",", ".")
     else:
         t = t.replace(",", "")
