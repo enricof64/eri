@@ -252,15 +252,16 @@ only the checks your change can turn red (lint, i18n, SPEC numbers, privacy-guar
 the touched tests, conflicts with `origin/main`); `--fast` and `--all` are the
 shorter and the longer variants. A red CI run costs everyone queue time.
 
-A push to a PR runs only the light checks. Tests, images and the Android build
-run when the PR has the label `ci:full` (add it with
-`gh pr edit <N> --add-label ci:full` when the branch is ready; it then reruns on
-each later push) or at `ready_for_review`. The commit status `Full CI` stays
-pending ("full CI not requested") until then; merge only when it is green.
-One feature is one pull request (many commits are fine), merged one at a time:
-the label is added once, when the branch is ready, and the merge waits for a
-green `Full CI`. A pull request from a fork never enters automatically: a
-maintainer adds `ci:full` after a quick review.
+A **draft** PR runs only the light checks. A PR that is **not a draft** runs the
+full CI (tests, images, the touched Android apps, the path-scoped install smoke and
+iOS compile) on every push, and a new push cancels the previous run; `Checks result`
+is red unless that full run passed, so it is the required check. Keep work in
+progress as a draft and mark it ready (`gh pr ready <N>`) when it should be judged.
+The label `ci:full` is no longer needed (it is accepted and does nothing). A
+docs-only PR has nothing heavy to run. One feature is one pull request (many
+commits are fine), merged one at a time. A pull request from a fork runs the same
+set on GitHub-hosted runners with a read-only token and no secrets, after GitHub's
+approval for outside collaborators.
 Details: [`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
 
 ## Pull requests
