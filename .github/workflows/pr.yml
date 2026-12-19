@@ -77,11 +77,11 @@ jobs:
           [ "$ETICHETTA" = true ] && completo=true
           [ "$AZIONE" = ready_for_review ] && completo=true
           # `rilevante`: is the heavy part needed? No if the PR touches only documentation
-          # (.md, docs/, LICENSE, GitHub templates). API error -> needed.
+          # (documentation .md, docs/, LICENSE, GitHub templates; NOT runtime .md such as prompts or skills, which ship in images). API error -> needed.
           rilevante=true
           android=true
           if files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMERO}/files" --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null) && [ -n "$files" ]; then
-            if ! grep -qvE '(\.md$|^docs/|^LICENSE|^\.github/(ISSUE_TEMPLATE/|PULL_REQUEST_TEMPLATE))' <<<"$files"; then
+            if ! grep -qvE '(^[^/]*\.md$|(^|/)README[^/]*\.md$|(^|/)CHANGELOG[^/]*\.md$|(^|/)docs/|/eval/results/|^weblate/[^/]*\.md$|^\.github/.*\.md$|VENDORED\.md$|^LICENSE|^\.github/ISSUE_TEMPLATE/)' <<<"$files"; then
               rilevante=false
             fi
             # `android`: can the Android job have anything to build? A SUPERSET of
@@ -205,6 +205,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA_TESTA: ${{ github.event.pull_request.head.sha }}
           URL_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MODO: ${{ needs.modo.result }}
           COMPLETO: ${{ needs.modo.outputs.completo }}
           RILEVANTE: ${{ needs.modo.outputs.rilevante }}
           CODICE: ${{ needs.checks.result }}
@@ -285,6 +286,15 @@ jobs:
             fi
             rm -rf "$tmp"
           }
+
+          # The mode job itself failed or was cancelled: its outputs are empty, so
+          # without this the run would be taken for a green LIGHT one.
+          if [ "$MODO" != success ]; then
+            stato failure "mode job: $MODO"
+            echo "**The PR is not ready to merge.** The job that picks light or full run ended \`$MODO\`; rerun the workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Mode job did not succeed: $MODO"
+            exit 1
+          fi
 
           if [ "$CODICE" != success ]; then
             [ "$COMPLETO" = true ] && stato failure "full: tests=$TEST images=$IMMAGINI android=$ANDROID" \

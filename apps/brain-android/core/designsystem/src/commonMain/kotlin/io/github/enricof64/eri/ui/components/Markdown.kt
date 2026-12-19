@@ -14,9 +14,6 @@ import io.github.enricof64.eri.shared.text.parseWikiMarkdown
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 
-/** Inline Markdown (nested bold/italic/code/links) as styled text: the same parser as everywhere else. */
-fun inlineMarkdown(s: String, codeBg: Color = BrainColors.Surface3): AnnotatedString = chatInlineMarkdown(s, codeBg, BrainColors.Aqua)
-
 /** The labels of the code blocks when the caller has none of its own (apps pass localised ones through [ChatMarkdown]). */
 private val DefaultLabels = ChatMarkdownLabels(copyCode = "Copy code", copied = "Copied", code = "Code")
 

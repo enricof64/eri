@@ -1600,9 +1600,3 @@ def _validated_fields(d: Mapping[str, Any], creating: bool = False) -> Dict[str,
             raise _err(422, "space.bad_status", "status: active or archived")
         out["status"] = d["status"]
     return out
-
-
-def hide_space_scopes(reg: Mapping[str, Any], uids: Iterable[str]) -> List[str]:
-    """`uids` without work scopes and their agent scopes: what person-facing
-    listings (known_users, /v1/users) show."""
-    return [u for u in uids if not own.is_space_scope(reg, u)]

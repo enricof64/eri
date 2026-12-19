@@ -49,9 +49,9 @@ class BrainRepository(
      */
     suspend fun apiFor(profileId: String): BrainApi {
         val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
-            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+            ?: throw BrainApiException(0, "no_profile", "The profile no longer exists")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return BrainApi(p.serverUrl, token, http)
     }
 
@@ -60,7 +60,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return BrainApi(p.serverUrl, token, http)
     }
 
@@ -72,7 +72,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return ActiveCall(p.id, p.serverUrl, token, http)
     }
 
@@ -81,7 +81,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return AgendaApi(p.serverUrl, token, http)
     }
 
@@ -90,7 +90,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return io.github.enricof64.eri.shared.net.NeedsYouApi(p.serverUrl, token, http)
     }
 
@@ -102,7 +102,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SectionsApi(p.serverUrl, token, http, space)
     }
 
@@ -111,7 +111,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return HistoryApi(p.serverUrl, token, http)
     }
 
@@ -120,7 +120,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SharedFoldersApi(p.serverUrl, token, http)
     }
 
@@ -129,7 +129,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return io.github.enricof64.eri.shared.net.MailCardsHttp(p.serverUrl, token, http)
     }
 
@@ -138,7 +138,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return io.github.enricof64.eri.shared.net.SecretCardsHttp(p.serverUrl, token, http)
     }
 
@@ -147,7 +147,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return ProjectFoldersApi(p.serverUrl, token, http)
     }
 
@@ -159,9 +159,9 @@ class BrainRepository(
      */
     suspend fun notesFor(profileId: String): NotesApi {
         val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
-            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+            ?: throw BrainApiException(0, "no_profile", "The profile no longer exists")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return NotesApi(p.serverUrl, token, http, notesPushDevice)
     }
 
@@ -180,9 +180,9 @@ class BrainRepository(
     /** The person's server settings (SPEC §188) of EXACTLY [profileId]: ERI Note's reminders, like [notesFor], never the active profile's. */
     suspend fun personPrefsFor(profileId: String): PersonPrefsApi {
         val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
-            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+            ?: throw BrainApiException(0, "no_profile", "The profile no longer exists")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return PersonPrefsApi(p.serverUrl, token, http)
     }
 
@@ -194,7 +194,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return NotesApi(p.serverUrl, token, http, notesPushDevice)
     }
 
@@ -203,7 +203,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return AgentsApi(p.serverUrl, token, http)
     }
 
@@ -212,7 +212,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SafetyApi(p.serverUrl, token, http)
     }
 
@@ -221,7 +221,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return CrewsApi(p.serverUrl, token, http)
     }
 
@@ -230,7 +230,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return AutomationApi(p.serverUrl, token, http)
     }
 
@@ -239,7 +239,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SkillsApi(p.serverUrl, token, http)
     }
 
@@ -248,7 +248,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return CodeApi(p.serverUrl, token, http)
     }
 
@@ -257,7 +257,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return TranscribeApi(p.serverUrl, token, http)
     }
 
@@ -270,7 +270,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         val space = if (inSpace) spaces?.activeWork(p.id)?.id else null
         return AssistSocket(http, p.serverUrl, token, space)
     }
@@ -280,7 +280,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SpacesApi(p.serverUrl, token, http)
     }
 
@@ -289,7 +289,7 @@ class BrainRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return io.github.enricof64.eri.shared.net.WorkApi(p.serverUrl, token, http, spaceId)
     }
 

@@ -100,7 +100,7 @@ def _sign(st: S.MailStore, doc: Dict[str, Any]) -> str:
 def _open_token(st: S.MailStore, token: str) -> Optional[Dict[str, Any]]:
     try:
         raw, sig = token.rsplit(".", 1)
-        if not hmac.compare_digest(sig, hmac.new(st.key, raw.encode(), hashlib.sha256).hexdigest()[:32]):
+        if not hmac.compare_digest(str(sig).encode(), hmac.new(st.key, raw.encode(), hashlib.sha256).hexdigest()[:32].encode()):
             return None
         d = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
         return d if isinstance(d, dict) and float(d.get("exp", 0)) > time.time() else None
@@ -206,12 +206,6 @@ async def run_job(box: V.Box, jid: str, **kw: Any) -> str:
     st = await asyncio.to_thread(V.store_for, box)
     runner = backfill.Runner(st, V.backend_for(box), jid, verdict=lambda e: V.verdict_of(e, box), **kw)
     return await runner.run()
-
-
-async def wait_runs() -> None:
-    for t in list(_RUNS.values()):
-        if not t.done():
-            await t
 
 
 async def job_action(box: V.Box, jid: str, action: str, *, purge: bool = False, limits: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

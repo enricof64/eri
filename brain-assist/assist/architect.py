@@ -392,10 +392,6 @@ def diff_lines(before: Optional[Dict[str, Any]], after: Dict[str, Any], n: int =
     return out
 
 
-def diff_text(before: Optional[Dict[str, Any]], after: Dict[str, Any]) -> str:
-    return "\n".join(diff_lines(before, after, 220))
-
-
 def card_body(lines: Sequence[str], footer: str = "") -> str:
     """The card's body (the store keeps 1000 characters): the diff, the line budget shared fairly."""
     lines = list(lines)

@@ -3,7 +3,6 @@ package io.github.enricof64.eri.notes.sync
 
 import io.github.enricof64.eri.core.sync.SyncCounts
 import io.github.enricof64.eri.core.sync.SyncLoop
-import io.github.enricof64.eri.notes.data.NoteQuery
 import io.github.enricof64.eri.notes.data.NoteStore
 import io.github.enricof64.eri.shared.net.ServerReachability
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +36,7 @@ class SyncCoordinator(
         pending = store.dirty().size,
         lastSyncAt = store.meta(SyncEngine.META_LAST_SYNC)?.toLongOrNull(),
         error = store.meta(SyncEngine.META_LAST_ERROR),
-        conflicts = store.list(NoteQuery()).count { it.conflict },
+        conflicts = store.conflictCount(),
     )
 
     override fun onReport(report: SyncEngine.Report) {

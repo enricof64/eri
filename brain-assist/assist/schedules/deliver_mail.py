@@ -112,7 +112,7 @@ def token(person: str, addrs: List[str]) -> str:
 
 
 def verify(person: str, addrs: List[str], tok: Optional[str]) -> bool:
-    return bool(tok) and hmac.compare_digest(token(person, addrs), str(tok))
+    return bool(tok) and hmac.compare_digest(token(person, addrs).encode(), str(tok).encode())
 
 
 async def own_addresses(person: str) -> List[str]:

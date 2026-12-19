@@ -242,6 +242,9 @@ class WhatsAppChannel:
         # chat -> (sent at, [choices], card ref) of the last card (#354);
         # a choice is {"kind": "followup", "text"} or {"kind": "action", "id", "label"}
         self.choices: Dict[str, "tuple[float, List[Dict[str, str]], Dict[str, Any]]"] = {}
+        # chat -> time of the last model reply sent there (a bare «sì» after it
+        # answers that reply, not an older check-in)
+        self.last_reply_at: Dict[str, float] = {}
         # norm_id -> names seen in groups
         self.group_names: Dict[str, Set[str]] = {}
         # chat -> (fetched_at, [participants])
@@ -287,7 +290,8 @@ class WhatsAppChannel:
             if uid and (msg.get("kind") or "text") == "text":
                 from .. import checkins
                 try:
-                    ack = await checkins.inbound_reply(uid, chat, msg.get("text") or "")
+                    ack = await checkins.inbound_reply(
+                        uid, chat, msg.get("text") or "", last_reply_at=self.last_reply_at.get(chat, 0.0))
                 except Exception:  # noqa: BLE001 - never lose the message because of a check-in
                     log.exception("whatsapp: risposta a un check-in non elaborata")
                     ack = None
@@ -476,6 +480,8 @@ class WhatsAppChannel:
         else:
             out, ment = await self._mentions(chat, reply)
             ok = await self._send(chat, out, ment)
+        if ok:
+            self.last_reply_at[chat] = time.time()
         if ok and voice and w.voice_reply:
             await self._send_voice(chat, reply)
         if msg.get("id"):

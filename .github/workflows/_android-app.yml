@@ -489,7 +489,7 @@ jobs:
       # checks of every chosen app: one JVM start and one configuration
       # instead of four per app, and each core module built and tested once.
       # --continue: a failing test still lets lint and the other apps report.
-      # R8 is only used by release builds, which CI does not publish yet: the
+      # R8 is only used by release builds (published by android-release.yml, not here): the
       # apps with `"release": true` build one anyway (unsigned) so a shrinker
       # break shows up here, not on release day.
       - name: Test, lint, APK
