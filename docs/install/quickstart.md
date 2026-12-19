@@ -36,7 +36,7 @@ it has. Details: [modular-core.md](../operate/modular-core.md#counts).
 
 Not in `full`, on purpose: login with your identity provider (`auth`, needs
 an OIDC provider), the reranker (image about 5 GB, amd64 only, plus about 2 GB of weights), and everything that is **your**
-service: files (Nextcloud only today; notes work without it), scanned documents (Paperless),
+service: files (any WebDAV server or a plain folder; Nextcloud is one provider among them), scanned documents (Paperless),
 photos (Immich), contacts (Monica), e-mail, Home Assistant, WhatsApp, the
 recipe / finance / health agents, ERI Code. Link them under *Settings →
 Connected modules*. **Settings → Features** lists every row of the table below
@@ -67,7 +67,7 @@ person under *Settings → Connected modules*) or an optional **module**.
 | MCP server for AI clients | core | — |
 | Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja |
 | Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
-| Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV), or a plain folder (`local_folder` connector: Obsidian vault, NAS share) | Nextcloud and `local_folder` ship; a generic WebDAV server is planned (SPEC §784) |
+| Files: «save this to my cloud», project folders, indexing of your files | a file provider: any WebDAV server (Nextcloud, ownCloud/OpenCloud, SFTPGo, a NAS...) or a plain folder | `nextcloud` (what the owner uses) and `local_folder` ship; a generic `webdav` provider is being added (SPEC §784, block B); an own file system (ERI Files) comes later |
 | Notes (ERI Note) | nothing (ERI's own notes store); Nextcloud Notes if linked | works without Nextcloud (SPEC §246) |
 | Scanned documents / photos | Paperless-ngx / Immich | — |
 | Contacts | Monica (CRM view), or any CardDAV server | contacts sync over CardDAV (bundled Radicale in the `calendar` profile); Monica is the only CRM view (SPEC §784) |
@@ -80,10 +80,12 @@ person under *Settings → Connected modules*) or an optional **module**.
 | ERI Code *(experimental)* | `code-runner` stack | — |
 | Login for several people; «Sign in with…» in the apps and CLI | `auth` profile + OIDC | any OIDC provider |
 
-**Without Nextcloud, about half of the features are not available yet.**
-Providers are pluggable (`TaskBackend`, connectors, OIDC providers): Nextcloud
-is the first implementation, and other cloud providers can be added next to
-it. Full table and pointers: [What ERI can do](../guide/features.md#what-you-get),
+**ERI does not need Nextcloud.** Every provider-shaped feature is a *provider*, linked by each person: calendar,
+tasks and contacts speak CalDAV/CardDAV (the bundled Radicale in the `calendar` profile works), notes have ERI's own
+store, e-mail is IMAP/SMTP, sharing goes through Pingvin, notifications through ntfy. The one gap today is **files**:
+indexing a plain folder works now (`local_folder`), a generic WebDAV provider (save to my cloud, project folders, agent
+backups) is block B of SPEC §784 and not released yet. Nextcloud is one provider among the others, not a requirement.
+Providers are pluggable (`TaskBackend`, connectors, OIDC providers). Full table and pointers: [What ERI can do](../guide/features.md#what-you-get),
 [ADR 0001](../adr/0001-eri-task-backbone.md),
 [ADR 0007](../adr/0007-pluggable-sign-in-for-apps-and-cli.md),
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
