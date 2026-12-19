@@ -159,7 +159,7 @@ ruff, a port of the Android hard-coded-strings ratchet, privacy-guard (generic
 rules), dashboard tests, and the pytest files for the sources you touched.
 Exit 0: push. Exit 1: fix first. A `skip` line means a tool was missing, **not**
 that the check passed. It does not run Gradle or build images; CI does. Details:
-[ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
+[ci-policy.md](ci-policy.md#before-you-push-scriptsprechecksh).
 
 ## 5. Your pull request, as seen from a fork
 
@@ -172,19 +172,18 @@ that the check passed. It does not run Gradle or build images; CI does. Details:
 3. **What runs on your PR.** The *light* set: gates (gitleaks, licences, pinned
    versions, commit hygiene, SPEC folder, runner guard, migrations gate),
    lint and the dashboard tests when relevant, and privacy-guard (generic
-   rules). The *heavy* set (Python/Go/eri-pi suites, image builds, Android) does
-   not run on every push.
+   rules). The *heavy* set (Python/Go/eri-pi suites, image builds, Android) runs
+   on every push of a PR that is not a draft, not on drafts.
 4. **Why some things are manual.**
-   - Heavy CI runs only with the `ci:full` label or when a draft PR is marked
-     ready. Labels need write access, so for a PR from a fork a **maintainer**
-     adds `ci:full` after a quick review. Ask in the PR if it is waiting.
+   - Heavy CI runs on every non-draft PR (a draft runs only the light checks until
+     it is marked ready; the `ci:full` label is a no-op). For a PR from a fork,
+     GitHub asks a **maintainer** to approve the workflow run first. Ask in the PR if it is waiting.
    - Fork PRs run with a read-only token and on GitHub-hosted runners (a guard
      in every `runs-on` forces it; `pull_request_target` is forbidden). They cannot
      publish images or write commit statuses; some jobs only warn.
    - One feature is one pull request, merged one at a time with the classic CI:
-     light checks on every push, `ci:full` added once. A fork PR never enters
-     automatically; a maintainer merges an accepted one by hand once its full CI
-     is green.
+     draft = light checks, ready = full CI on every push. A maintainer merges an
+     accepted fork PR by hand once its `Checks result` is green.
    - iOS, desktop and per-app Android workflows are manual (`workflow_dispatch`)
      because of runner cost.
    - A docs-only PR costs about two minutes of CI.

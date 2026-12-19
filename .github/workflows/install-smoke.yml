@@ -22,10 +22,10 @@ name: Install smoke
 on:
   pull_request:
     branches: [main]
-    # Heavy (45 min cap): on a PR only with label `ci:full` (labeled event, and
-    # every later push while the label stays) or at ready_for_review; see
+    # Heavy (45 min cap): on every NON-draft PR touching these paths (a draft is
+    # skipped until `ready_for_review`; the `ci:full` label is a no-op); see
     # docs/dev/ci-policy.md.
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - install.sh
       - install/**
@@ -55,8 +55,7 @@ jobs:
     name: install.sh from scratch (local build, fake LLM)
     if: >-
       github.event_name != 'pull_request' ||
-      github.event.action == 'ready_for_review' ||
-      contains(github.event.pull_request.labels.*.name, 'ci:full')
+      !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     env:
@@ -355,8 +354,7 @@ jobs:
     name: install.sh --profile memory, ${{ matrix.topology }} topology (local build, fake LLM)
     if: >-
       github.event_name != 'pull_request' ||
-      github.event.action == 'ready_for_review' ||
-      contains(github.event.pull_request.labels.*.name, 'ci:full')
+      !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 40
     # core = the new default for a memory install: postgres + ONE eri-core container (the API, the search, the dashboard and

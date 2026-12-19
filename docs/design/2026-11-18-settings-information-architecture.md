@@ -1,7 +1,7 @@
 # Settings: an information architecture by scope (Me / Admin)
 
 - Status: **proposed, v2 (owner decisions of 2026-11-18 applied: at most 6 Me pages and 4 Admin pages, condensed cards, first-run onboarding)**; 2026-11-18
-- Grounded in `main` at `0b8502f9` (#462). Every line number below is from that commit.
+- Grounded in `main` at `0b8502f9` (`726b38e51`). Every line number below is from that commit.
 - Companion files: `docs/design/assets/settings-ia/settings-ia-mock.html` (clickable, phone + desktop, light + dark)
   and `mem0-dashboard/tests/smoke/settings_smoke.py` (the headless smoke test of §7, see `docs/dev/settings-smoke.md`).
 - Not in scope: the «Configura come» (admin acts as another person) flow itself, which is being built on
@@ -82,7 +82,7 @@ Scope key: **ME** = my account, **MYC** = my connections, **OTH** = another pers
 | `memaccess` (Accessi alle memorie) | Personale | both | ME | who may read my memories, connect an agent (`accessi.js`) | grants on my scope | `accessi`, `visibilita` | name clashes with `accessi` |
 | `gestisci` (Gestisci utenti) | **Personale** | both | OTH (admin) / ME (member: own audit) | admin picker + that person's connector forms + audit; for a member only the audit of who touched their profile (`renderGestisci` `:1008`, `gestisci.js`) | `/v1/users/<u>/services/*` | `utenti`, `collegamenti` | **admin tool in the same strip as my own settings (the reported confusion)** |
 | `importai` (Importa da un altro assistente) | Personale | both | ME | export import (`import-ai.js`) | memories | `importchats`, `interview` | none found |
-| `interview` (Conosciamoci) | Personale | both | ME | short interview (`interview.js`) | memories | onboarding trio | was «not defined» before #462 |
+| `interview` (Conosciamoci) | Personale | both | ME | short interview (`interview.js`) | memories | onboarding trio | was «not defined» before `726b38e51` |
 | `importchats` (Importa le chat) | Personale | both | ME | ChatGPT/Claude/Google exports (`import-chats.js`) | memories | onboarding trio | none found |
 | `mymodels` (I miei modelli) | Personale | both | MYC | cloud models with my own API key, per-space keys (`paid-models.js`) | per-user keys | `modelli`, `chat` | none found |
 | `spazi` (Spazi; only with spaces on) | Personale | both | ME + FAM | my spaces, members, projects, space tools, work prefs, and for admins «Amministrazione del server» (`spazi.js`) | spaces | `altro` tab (per-space members/forges/accounts/folders/agents) | admin card inside a personal page |
@@ -136,7 +136,7 @@ all call `renderConnectorForms`, which writes the module-level `svcTargetUser` (
 written. `gestisci` is `admin:false` and sits in «Personale» next to the administrator's own settings.
 
 **D4. Misleading «Fornito dal server» + «Mancano».**
-`connectorCard` was fixed in #462 (`serverProvided` guard, `:699-700`). **Possibly still open (read from the code, not reproduced; verify in PR 2):** `multiConnectorCard`
+`connectorCard` was fixed in `726b38e51` (`serverProvided` guard, `:699-700`). **Possibly still open (read from the code, not reproduced; verify in PR 2):** `multiConnectorCard`
 computes `missing` per instance without the guard (`:808-813`); only `email` is `multi` in the catalog and it is filtered out of a
 person's own page, so it can only show in the admin / acting views. `renderSharedConnectors` builds `connectorCard` with no integration
 item (`:1460`): for an administrator configuring the server service «Mancano» may even be legitimate, the defect is the missing
@@ -146,8 +146,8 @@ item (`:1460`): for an administrator configuring the server service «Mancano» 
 Telefono e app vs Collega l'app; Accessi vs Accessi alle memorie vs Visibilità (and the shell tab `accessi` means a
 third thing); models in Istanza, Modelli, I miei modelli and Chat; three import/onboarding sections; the GitHub App card
 (admin) inside the member's «mine» page; «Amministrazione del server» inside Spazi. Plus **the alias logic exists in
-nine places** (§1.3), and was already wrong in one (D1). Before #462, `collegamenti` threw «renderMailConnect is not
-defined» and `interview` «renderInterview is not defined» (reproduced with the new smoke test against the parent of #462).
+nine places** (§1.3), and was already wrong in one (D1). Before `726b38e51`, `collegamenti` threw «renderMailConnect is not
+defined» and `interview` «renderInterview is not defined» (reproduced with the new smoke test against the parent of `726b38e51`).
 
 ---
 
@@ -264,7 +264,7 @@ role-independent `legacy` id and the role-dependent step happens inside the sett
 6. **Provided-by-server:** a unit test per card builder: `state=provided_by_server` plus a non-empty `missing` must never print «Mancano».
 7. **Parity:** the existing `settings-link.test.mjs` expectation «unknown id → null» is replaced by «unknown id → notice».
 
-## 6. Migration plan (small PRs; those touching `sistema.js` wait for #471)
+## 6. Migration plan (small PRs; those touching `sistema.js` wait for `451cd8997`)
 
 | # | PR | touches `sistema.js` | why this order |
 |---|---|---|---|
@@ -272,7 +272,7 @@ role-independent `legacy` id and the role-dependent step happens inside the sett
 | 1 | `settings-routes.js` + JSON + tests; `parseSettingsLink` accepts every id (repairs the silently dropped `?settings=`) | no | fixes D1 now |
 | 2 | headless smoke test in CI (fixture: admin + member) + post-deploy live mode | no | the net for everything below |
 | 3 | onboarding state (server, no migration) + first-run flow (new files, §9) | no | independent of the strip |
-| 4 | after #471 merges and main is merged: split `sistema.js` into per-page modules + the condensed card component | yes | pure refactor under the smoke test |
+| 4 | after `451cd8997` merges and main is merged: split `sistema.js` into per-page modules + the condensed card component | yes | pure refactor under the smoke test |
 | 5 | new Me (6) and Admin (4) pages behind a flag (`localStorage sb-set-v2`); **the new layout is the default since 2026-11-18** (no value stored → new). The classic layout is kept and reachable with «Back to classic settings» in the new one (sets `sb-set-v2=0`) and «Switch to the new settings» in the classic one (sets `1`). Implemented as `tabs/settings-shell.js` + `settings-pages-model.js`: each card expands into the existing renderer of its old section, nothing is rewritten | yes | old ids alias in |
 | 6 | cleanup: remove the legacy strip and the dead alias code; emitters may switch to canonical ids | yes | last |
 
@@ -288,7 +288,7 @@ The onboarding state needs **no migration** (existing row, new `flow` key), so P
   uncaught exceptions, a `.empty.settings-err` box, or the texts «Errore nel caricamento» / «is not defined» / «Cannot read prop».
 - Section ids come from `SECTIONS` in `sistema.js`, so a new section is covered automatically.
 - **`--mode fixture`** (CI, hermetic): serves `mem0-dashboard/` itself and answers `/api/**` from fixtures; two personas (admin, member);
-  the member run also asserts no admin section is in the strip. Validated: against the parent of #462 it fails on
+  the member run also asserts no admin section is in the strip. Validated: against the parent of `726b38e51` it fails on
   `collegamenti` («renderMailConnect is not defined») and `interview` («renderInterview is not defined»); against `main` it is green for both personas.
 - **`--mode live`** (post-deploy): same checks against the real install through its authenticated edge (`--header` carries the identity;
   without it chat/proattivo/telefono report «no verified identity»). It **skips `gestisci` and `utenti`** by default, because for an

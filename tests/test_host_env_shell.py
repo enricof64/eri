@@ -19,7 +19,8 @@ GRAPHS = ROOT / "update-graphs.sh"
 FAKE_DOCKER = r"""#!/bin/bash
 echo "$*" >> "$TEST_DOCKER_LOG"
 case "$1" in
-  inspect) [ "${@: -1}" = "$TEST_IMAGE_CONTAINER" ] && echo "$TEST_IMAGE" && exit 0; exit 1 ;;
+  inspect) [ "${@: -1}" = "$TEST_IMAGE_CONTAINER" ] && echo "$TEST_IMAGE" && exit 0
+           [[ " $TEST_PRESENT " == *" ${@: -1} "* ]] && exit 0; exit 1 ;;
 esac
 [[ " $* " == *" -i "* ]] && cat > /dev/null
 echo 10
@@ -39,7 +40,8 @@ def box(tmp_path):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("BACKUP_", "SB_", "PG_", "BRAIN_", "GRAPHIFY_", "CRON_", "SECOND_BRAIN"))}
     env.update({"PATH": f"{bindir}:{os.environ['PATH']}", "TEST_DOCKER_LOG": str(tmp_path / "docker.log"),
-                "SB_HOST_ENV": str(tmp_path / "nope.env"), "SB_NOTIFY_CMD": "true", "TEST_MOUNTED": "1"})
+                "SB_HOST_ENV": str(tmp_path / "nope.env"), "SB_NOTIFY_CMD": "true", "TEST_MOUNTED": "1",
+                "TEST_PRESENT": "monica-db"})
     (tmp_path / "docker.log").write_text("")
     return tmp_path, env
 
@@ -68,6 +70,30 @@ def test_backup_defaults_dump_both_databases_into_the_brain_dir(box):
     out = sorted(f.name.split("-")[0] for f in (tmp / "brain/backups").iterdir())
     assert out == ["mem0", "monica"]
     assert any(c.startswith("exec second_brain-postgres-1 pg_dump") for c in _calls(tmp))
+
+
+def test_backup_without_monica_skips_it_quietly(box):
+    """No contacts overlay = no Monica container: no dump, no failure alert, exit 0 (it used to alert every night)."""
+    tmp, env = box
+    env["BRAIN_DIR"] = str(tmp / "brain")
+    env["TEST_PRESENT"] = ""
+    env["SB_NOTIFY_CMD"] = str(tmp / "alert.sh")
+    (tmp / "alert.sh").write_text(f"#!/bin/bash\necho \"$*\" >> {tmp}/alerts\n")
+    (tmp / "alert.sh").chmod(0o755)
+    p = _run(BACKUP, env)
+    assert p.returncode == 0, p.stderr
+    assert sorted(f.name.split("-")[0] for f in (tmp / "brain/backups").iterdir()) == ["mem0"]
+    assert not (tmp / "alerts").exists()
+    assert not any("monica" in c and c.startswith("exec") for c in _calls(tmp))
+
+
+def test_backup_monica_required_fails_when_missing_or_broken(box):
+    tmp, env = box
+    env["BRAIN_DIR"] = str(tmp / "brain")
+    env["TEST_PRESENT"] = ""
+    env["BACKUP_MONICA"] = "1"
+    (tmp / "bin" / "docker").write_text('#!/bin/bash\nexit 1\n')
+    assert _run(BACKUP, env).returncode == 1
 
 
 def test_backup_follows_the_host_file(box):

@@ -8,7 +8,7 @@ languages through a web UI, with a CI that refuses broken placeholders. The repo
 goes public under AGPL-3.0-only, so this has to work for people who never clone it.
 
 This document starts from what already exists: the web catalogs and
-`scripts/i18n-lint.mjs` (see [`docs/i18n.md`](../i18n.md)), PR #405 «Brain Android
+`scripts/i18n-lint.mjs` (see [`docs/i18n.md`](../i18n.md)), PR `71c797ac6` «Brain Android
 i18n 1» (ratchet test and string resources), and the `texts.py` dictionaries of
 brain-assist. It does not redo any of them. Counts below were measured on
 `origin/main` at 2970b10f with grep and small scripts.
@@ -20,7 +20,7 @@ brain-assist. It does not redo any of them. Counts below were measured on
 | Web dashboard and ERI Chat | `mem0-dashboard/locales/{en,it}.json` | nested JSON, `{name}` placeholders, runtime `t()` | 5568 en / 5720 it leaf keys (4917 under `tab.*`, 215 `work.*`, 96 `settings2.*`, 51 `error.*`) | en, it | `en` is the base. 152 keys exist only in `it` (leftovers), 0 missing in `it`. Lint reports 0 errors and 622 warnings (mostly unused keys). Plurals via key suffix, no ICU. |
 | Web, not yet converted | `mem0-dashboard/js/**`, `chat.html`, `desktop-login.html` | hard-coded Italian literals | not counted precisely; `docs/i18n.md` §11 estimates the dashboard at ~840 total strings with only part converted | it | The key count above already exceeds that estimate, so the remainder is probably small; re-measure in phase 1. |
 | Android apps (7 apps, 6 libs) | `apps/brain-android/*/src/main/res/values{,-it}/strings.xml` and `core/*/src/commonMain/composeResources/values{,-it}/strings.xml` | Android XML and Compose Multiplatform XML | 3321 en / 3320 it entries in 26 files; 2934 unique keys | en, it | **270 key names are defined in more than one module** and 305 English values have more than one key (copy-paste drift risk). 1 entry missing in it. |
-| Android hard-coded | `androidApp/src/test/resources/i18n-baseline.txt` | ratchet list (`NoHardCodedStringsTest`, two copies) | **674 literals** still in Kotlin sources | it | PR #405 added the ratchet (only lines may be deleted) and moved visible screens to resources, plus device locale for dates and money. Remaining literals are the backlog. |
+| Android hard-coded | `androidApp/src/test/resources/i18n-baseline.txt` | ratchet list (`NoHardCodedStringsTest`, two copies) | **674 literals** still in Kotlin sources | it | PR `71c797ac6` added the ratchet (only lines may be deleted) and moved visible screens to resources, plus device locale for dates and money. Remaining literals are the backlog. |
 | iOS | `apps/brain-ios/*` | no own strings: the four apps are thin SwiftUI shells over the shared Kotlin UI (`app-ios-*`, Compose resources) | ~0 own | follows Android/KMP | `Info.plist` permission prompts and `AppShortcuts.swift` names are the only native strings (a handful). |
 | Desktop (Tauri) | `apps/eri-desktop/ui/{index.html,setup.js}`, `src-tauri/src/*.rs` | inline JS/HTML | ~35 lines of UI in `setup.js`, 0 in Rust | it (hard-coded) | The shell loads the web dashboard, so only the setup screen is native. |
 | ERI Code (pi) header | `eri-pi/core/src/i18n.ts` | TS object | 7 keys x it/en | it, en | Comment says locales will be generated from the web keys from M1; a test keeps shared keys equal. A second copy, by design but fragile. |
@@ -36,7 +36,7 @@ error wording exists in the web `error.*`, in Android `strings.xml`, and in
 tool today detects divergence between platforms, only within the web (lint) and
 within Android (ratchet).
 
-What #405 settled and this proposal keeps: English is the base for new keys,
+What `71c797ac6` settled and this proposal keeps: English is the base for new keys,
 Italian is a full translation, strings.xml stays the Android source until the
 generator exists, and the ratchet baseline only shrinks.
 
@@ -119,7 +119,7 @@ generated files out of date; a language below the publish threshold listed as
 published. Warnings: missing translations (fall back to English, this is the
 progress report), unused keys, English text changed without a key bump.
 
-The Android hard-coded ratchet (#405) stays as is; it is the equivalent for code.
+The Android hard-coded ratchet (`71c797ac6`) stays as is; it is the equivalent for code.
 
 ### 2.5 Fallback and language detection
 

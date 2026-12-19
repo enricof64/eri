@@ -32,11 +32,10 @@ name: 🍎 iOS compile (Linux, optional)
 on:
   pull_request:
     branches: [main]
-    # Since 2026-11-30 it runs ONLY on a PR that carries the `ci:full` label
-    # (the same "heavy, once" rule as Tests/Images/Android, see
-    # docs/dev/ci-policy.md): `labeled` starts it, every later push re-runs it
-    # while the label stays. Measured before: one run per push, 3.6 min median.
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    # Since 2026-12-19 it runs on every NON-draft PR touching these paths (the
+    # same rule as Tests/Images/Android, see docs/dev/ci-policy.md); a draft is
+    # skipped until `ready_for_review`. The `ci:full` label is a no-op.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/brain-android/core/**'
       - 'apps/brain-android/app-ios-*/**'
@@ -66,11 +65,10 @@ concurrency:
 jobs:
   ios-klib:
     name: iOS klib compile (Linux)
-    # PR: only with the `ci:full` label (or at ready_for_review). Manual runs always.
+    # PR: only when not a draft. Manual runs always.
     if: >-
       github.event_name != 'pull_request' ||
-      github.event.action == 'ready_for_review' ||
-      contains(github.event.pull_request.labels.*.name, 'ci:full')
+      !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     env:

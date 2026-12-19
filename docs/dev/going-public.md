@@ -40,8 +40,8 @@ differently.
    issues and pull request comments; `docs/dev/getting-started.md` and
    `docs/dev/good-first-issues.md` say that. A second channel can be opened
    later if questions pile up.
-4. **Fork pull requests:** a maintainer adds `ci:full` after a quick review of the
-   diff, and merges it by hand once its full CI is green. The merge train is not
+4. **Fork pull requests:** a maintainer approves the workflow run after a quick review of the
+   diff (the full CI then runs by itself), and merges it by hand once its full CI is green. The merge train is not
    used any more (2026-12-01): one feature is one pull request, merged one at a
    time, with the classic CI and a single runner.
 5. **No personal name in the repository,** except the licence holder in
