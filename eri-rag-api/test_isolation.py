@@ -365,7 +365,7 @@ def test_reader_grant_cannot_write(client, method, path, body):
     auth_deps.set_resolver(srv._RagActorResolver(
         lambda: reg, AuthConfig(trust_identity_header=True), _verify))
     r = client.request(method, path, json=body, headers=CALLERS["oidc-bob"])
-    print("DBG", r.request.headers.raw, list(rest_auth._cache)[-2:], hashlib.sha256(tok.encode()).hexdigest()); assert r.status_code == 403, r.text[:200]
+    assert r.status_code == 403, r.text[:200]
     assert not [e for e in CONN.executed if "eri_rag" in e[0]]
     # V5-M1: since these two routes became service-only, the person is stopped at the door (no personal identity writes
     # to the index at all, own documents included); the `reader` rule stays in `_explicit_user` as the second lock.
