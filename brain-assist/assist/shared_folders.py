@@ -240,15 +240,6 @@ def ensure_write(pr_or_conv: Dict[str, Any], user_id: str) -> None:
         raise ApiError(403, "shared.read_only_role", "you can read this folder but not write in it")
 
 
-def may_manage_chat(conv: Dict[str, Any], user_id: str) -> bool:
-    """Rename / refile / delete a folder chat: the owner, or a writer for the
-    chats they authored."""
-    pr = _st().get_project(conv.get("project_id") or "")
-    if pr is None or pr["owner"] == user_id:
-        return True
-    return reach(user_id).get(pr["id"]) == "writer" and conv.get("author") == user_id
-
-
 def stamp_new_chat(conv: Dict[str, Any], author: str) -> Dict[str, Any]:
     """A chat created in a shared folder: `visibility='folder'`, `author`."""
     _st().changed("UPDATE conversations SET visibility=?, author=? WHERE id=?",

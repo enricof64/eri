@@ -48,6 +48,7 @@ import threading
 import time
 import uuid
 from typing import Any, Dict, Iterable, List, Optional
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 from fastapi import APIRouter, Body, Depends, Query
 
@@ -147,6 +148,9 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS timers_due ON timers(state, ends_at)",
 ]
 
+_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", fn=lambda c: [c.execute(s) for s in SCHEMA])]
+_EXPECT = {"timers": ("id", "owner", "person", "state", "ends_at", "remaining_s")}
+
 
 def default_path() -> str:
     explicit = os.getenv("TIMERS_STORE", "").strip()
@@ -167,8 +171,7 @@ class TimerStore:
             os.makedirs(d, exist_ok=True)
         with self._conn() as c:
             c.execute("PRAGMA journal_mode=WAL")
-            for s in SCHEMA:
-                c.execute(s)
+            _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
 
     def _conn(self) -> sqlite3.Connection:
         c = sqlite3.connect(self.path, timeout=10)

@@ -293,11 +293,17 @@ jobs:
           fi
           [ -f "$src" ] && [ -f "$src.sig" ] || { echo "::error::no update bundle or no .sig next to it ($src)"; exit 1; }
           mkdir -p out && cp "$src" "out/$asset" && cp "$src.sig" "out/$asset.sig"
-          python3 apps/eri-desktop/scripts/latest_json.py --version "$version" --platform "${{ matrix.plat }}" \
+          # what the feed serves now: an older tag rebuilt by hand must not move it backwards (latest_json.py leaves the file out then)
+          gh release download desktop-latest --repo "$GITHUB_REPOSITORY" --pattern "latest-${{ matrix.product }}-${{ matrix.plat }}.json" --dir feed --clobber 2>/dev/null || true
+          python3 apps/eri-desktop/scripts/latest_json.py --current "feed/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --version "$version" --platform "${{ matrix.plat }}" \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset" --sig-file "out/$asset.sig" \
             --notes "${{ matrix.pname }} $version" --out "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json"
           gh release upload "$TAG" "out/$asset" "out/$asset.sig" --repo "$GITHUB_REPOSITORY" --clobber
-          gh release upload desktop-latest "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -f "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" ]; then
+            gh release upload desktop-latest "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "feed left as it is (it already serves a newer version)"
+          fi
       - name: Remove the signing material
         if: always() && runner.os == 'macOS'
         shell: bash

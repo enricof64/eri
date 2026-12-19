@@ -10,7 +10,9 @@ only (no user, no text, no id).
 from __future__ import annotations
 
 import logging
+import os
 import time
+from pathlib import Path
 from typing import Any, Dict
 
 from fastapi import APIRouter, Request, Response
@@ -51,6 +53,24 @@ def migration_state() -> Dict[str, Any]:
 def check_migrations_at_startup() -> Dict[str, Any]:
     """Log one loud line when the database is behind the code. Never raises, never blocks start."""
     st = migration_state()
+    if st.get("ok") and st.get("pending") and os.environ.get("ERI_AUTO_MIGRATE", "").lower() in ("1", "true", "yes"):
+        # Opt-in: apply the versioned migrations here (advisory lock, one transaction per file, idempotent).
+        # Off by default: the documented path is the backup first (docs/operate/upgrade.md section 2).
+        try:
+            from brain_core.db import migrate
+            conn = store.get_pg_conn()
+            try:
+                n = migrate.upgrade(conn, migrate.discover_migrations(Path(migrate.__file__).resolve().parent / migrate.MIGRATIONS_DIRNAME),
+                                    log=lambda m: log.info("migrate: %s", m) if m else None)
+            finally:
+                conn.close()
+            log.warning("ERI_AUTO_MIGRATE: applied %d database migration(s)", n)
+            _PENDING_CACHE["out"] = None
+            st = migration_state()
+        except Exception as e:  # noqa: BLE001 - never blocks start; the warning below still fires
+            log.error("ERI_AUTO_MIGRATE failed: %s", type(e).__name__)
+            _PENDING_CACHE["out"] = None
+            st = migration_state()
     if st.get("ok") and st.get("pending"):
         log.warning("%d PENDING DATABASE MIGRATION(S): %s -- run packages/brain_core/db/migrate.py",
                     st["pending"], ", ".join(st["pending_versions"]))

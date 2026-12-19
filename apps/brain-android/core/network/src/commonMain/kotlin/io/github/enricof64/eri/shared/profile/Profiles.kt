@@ -86,9 +86,12 @@ class PersistentProfileStore(
     override val state: StateFlow<ProfilesState> = _state.asStateFlow()
 
     private fun load(): ProfilesState {
-        val profiles = kv.getString(KEY_PROFILES)
-            ?.let { runCatching { BrainJson.decodeFromString(listSer, it) }.getOrNull() }
-            .orEmpty()
+        val raw = kv.getString(KEY_PROFILES)
+        val parsed = raw?.let { runCatching { BrainJson.decodeFromString(listSer, it) } }
+        // An unreadable list must not be silently overwritten by the next save (the stored tokens would be orphaned
+        // with no way back): keep the first unreadable copy aside.
+        if (parsed != null && parsed.isFailure && kv.getString(KEY_PROFILES_UNREADABLE) == null) kv.putString(KEY_PROFILES_UNREADABLE, raw)
+        val profiles = parsed?.getOrNull().orEmpty()
         return ProfilesState(profiles, kv.getString(KEY_ACTIVE))
     }
 
@@ -128,5 +131,6 @@ class PersistentProfileStore(
     private companion object {
         const val KEY_PROFILES = "profiles.v1"
         const val KEY_ACTIVE = "profiles.active"
+        const val KEY_PROFILES_UNREADABLE = "profiles.v1.unreadable"
     }
 }

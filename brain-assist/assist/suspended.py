@@ -419,11 +419,3 @@ def rebuild(rec: Dict[str, Any], p: Any, sess: Any, emit: Any) -> Any:
     ctx.may_call = lambda n: o._callable(st, n) and o._agent_ok(st, n, sess)
     return st
 
-
-def reset_for_tests() -> None:
-    """Tests only."""
-    try:
-        with _db() as c:
-            c.execute("DELETE FROM suspended_turns")
-    except Exception:  # noqa: BLE001
-        pass

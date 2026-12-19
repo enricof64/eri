@@ -61,6 +61,8 @@ describe("where a profile without a server looks for latest.json", () => {
     assert.equal(updateEnv({}, { updateUrl: "http://x.example/l.json" }).ERI_UPDATE_URL, undefined);
     assert.equal(updateEnv({}, { baseUrl: "https://srv.example/v1/code/llm/v1" }).ERI_UPDATE_URL, "https://srv.example/app/eri/latest.json");
     assert.equal(updateEnv({}, { baseUrl: "http://172.22.0.34:8080/v1" }).ERI_UPDATE_URL, undefined);
+    assert.equal(updateEnv({}, { baseUrl: "http://192.168.1.5:8080/v1/code/llm/v1" }).ERI_UPDATE_URL, undefined);
+    assert.equal(updateEnv({}, { baseUrl: "http://127.0.0.1:8080/v1/code/llm/v1" }).ERI_UPDATE_URL, "http://127.0.0.1:8080/app/eri/latest.json");
     assert.equal(updateEnv({ ERI_UPDATE_URL: "https://env.example/l.json" }, { updateUrl: "https://x.example/l.json" }).ERI_UPDATE_URL, "https://env.example/l.json");
   });
 });

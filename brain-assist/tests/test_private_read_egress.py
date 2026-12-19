@@ -26,7 +26,7 @@ def ctx(monkeypatch):
             ran.append(name)
             return "ok"
         return h
-    for n in ("mail_read", "calendar_list", "read_url", "web_search", "weather"):
+    for n in ("mail_read", "calendar_list", "ask_brain", "elenca_documenti", "mcp__brain__search", "oapi__finance__patrimonio", "read_url", "web_search", "weather"):
         monkeypatch.setitem(REGISTRY, n, ServerTool(n, "probe", {"type": "object", "properties": {}}, fake(n)))
     c = ToolContext(principal=Principal(user_id="alice", scopes=("alice",), token_name="t",
                                         declared_scope="alice"), session=object())
@@ -38,7 +38,8 @@ def _run(c, name):
     return asyncio.run(tooling._exec_tool(c, _call(name)))
 
 
-@pytest.mark.parametrize("private", ["mail_read", "calendar_list"])
+@pytest.mark.parametrize("private", ["mail_read", "calendar_list", "ask_brain", "elenca_documenti",
+                                     "mcp__brain__search", "oapi__finance__patrimonio"])
 @pytest.mark.parametrize("egress_tool", ["read_url", "web_search"])
 def test_egress_refused_after_a_private_read(ctx, private, egress_tool):
     assert _run(ctx, private)[3] is True
@@ -69,3 +70,8 @@ def test_same_step_order_does_not_matter(ctx):
 
 def test_browser_tools_are_covered():
     assert egress.BROWSER_TOOLS <= egress.EGRESS_AFTER_PRIVATE
+
+
+def test_server_tools_are_private_reads():
+    assert egress.is_private_read("mcp__anything__x") and egress.is_private_read("oapi__finance__conti")
+    assert not egress.is_private_read("mcp_tool_lookalike") and not egress.is_private_read("web_search")

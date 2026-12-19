@@ -855,7 +855,7 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 ### Q44. How do I run it with fewer services?
 
 **Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`,
-`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`: 7 containers in the split topology that existing installs keep, 4 with `--topology core` (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`); `full` is 11 split or 8 core. Without the assistant, `./install.sh --profile memory` runs
+`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`: 7 containers in the split topology that existing installs keep, 4 with the core topology (the default for a new install) (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`); `full` is 11 split or 8 core. Without the assistant, `./install.sh --profile memory` runs
 two containers on a new install (PostgreSQL and `eri-core`, the API, search, dashboard and MCP as roles of one image; three with the ingest container, `--with-documents`; five or six with `--topology split`): the memory layer and the MCP endpoint for the AI
 tools you already use ([`install/memory-profile.md`](install/memory-profile.md)). It needs only Docker and an OpenAI-compatible endpoint;
 no GPU and no local model. Six variables are mandatory, and compose refuses to start without them
@@ -915,9 +915,11 @@ a product: it is the projects view of the assistant (module `work`). The Team ed
 
 ### Q49. Which image tags and install channels exist?
 
-**Answer, as of `eec48c33e`.** Images are `ghcr.io/enricof64/eri/<service>`; the tags this repository's workflows and docs
-record are `latest`, `sha-<commit>`, `pr-<n>`, version tags and `multiarch` (arm64) ([`install/images.md`](install/images.md)).
-The Android apps have stable and dev channels (pre-releases) per app ([`guide/obtainium.md`](guide/obtainium.md)).
-**Not verified:** the server-side `dev` / `X.Y.Z` channel scheme with `latest` meaning the last stable release, and the
-`get.sh` bundle installer (pull requests #49 and #48) were not on `main` when this page was checked; read the
-quickstart of your version. The repository is public and licensed MPL-2.0 (Q40).
+**Answer.** Images are `ghcr.io/enricof64/eri/<service>`; the tags are `sha-<commit>` (immutable), `pr-<n>`, `dev` (the
+newest `main`, for developers), `X.Y.Z`, `X.Y`, `X` and `latest` (the newest **stable** release: only a plain `vX.Y.Z`
+tag moves it) and `multiarch` (arm64) ([`install/images.md`](install/images.md), `images.yml`). The installer has two
+channels ([`install/quickstart.md`](install/quickstart.md#install-without-git)): **stable** (`get.sh`, release
+`install-vX.Y.Z`, the repository's latest release, images pinned to one tested set) and **dev** (`get.sh --channel dev`,
+the rolling pre-release `install-dev` that follows the newest `main`). The Android apps have stable and dev channels
+(pre-releases) per app ([`guide/obtainium.md`](guide/obtainium.md)). Until the first stable `v*` tag exists, `latest`
+stays frozen. The repository is public and licensed MPL-2.0 (Q40).

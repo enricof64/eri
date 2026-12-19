@@ -297,6 +297,8 @@ def _note(stats: Dict[str, int], txs: List[Tx]) -> str:
         bits.append(f"{stats['duplicati']} doppioni fra fonti scartati")
     if stats.get("trasferimenti_abbinati"):
         bits.append(f"{stats['trasferimenti_abbinati']} giroconti fra tuoi conti esclusi da entrate/uscite")
+    if stats.get("valuta_diversa"):
+        bits.append(f"{stats['valuta_diversa']} movimenti in valuta diversa da {cashflow.BASE_CURRENCY} esclusi dai totali (nessuna conversione)")
     altro = sum(1 for t in txs if t.categoria in (cashflow.ALTRO_OUT, cashflow.ALTRO_IN))
     if altro:
         bits.append(f"{altro} movimenti senza categoria («Altro»)")
@@ -1031,10 +1033,6 @@ async def _outflows(w: Wealthfolio, importo: float, giorno: date, hints: List[st
                     "nome": _hint_match(f"{cm} {a.get('assetSymbol') or ''}", hints, quantita, rules), "causale": cm, "row": a})
     out.sort(key=lambda c: (not c["nome"], abs(c["diff_pct"]), c["data"]))
     return out
-
-
-def _link_ref(c: Dict[str, Any]) -> str:
-    return f"Collegata all'uscita {c['conto']} del {c['data']} di {fmt.num(c['importo'], 2)} (id {c['id'][:8]})"
 
 
 async def _outflow_candidates(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn) -> List[Dict[str, Any]]:

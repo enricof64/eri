@@ -37,6 +37,7 @@ pages assume you have read it.
 | [apple-ids-needed.md](apple-ids-needed.md) | the Apple identifiers and profiles an account holder creates once |
 | [go-public-checklist.md](go-public-checklist.md), [going-public.md](going-public.md) | the GitHub settings the workflows depend on, and the runbook of the switch to public (done) |
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
+| [gradle-dependency-verification.md](gradle-dependency-verification.md) | sha256 of every Gradle/Android/iOS dependency, how to regenerate it, what it does not cover |
 
 The sources of truth these guides point to:
 

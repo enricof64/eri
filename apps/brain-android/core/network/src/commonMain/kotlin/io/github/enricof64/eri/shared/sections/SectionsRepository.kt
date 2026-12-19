@@ -19,9 +19,9 @@ class SectionsRepository(
     /** The client of EXACTLY [profileId], never the active one by accident (see BrainRepository.apiFor). */
     suspend fun apiFor(profileId: String): SectionsApi {
         val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
-            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+            ?: throw BrainApiException(0, "no_profile", "The profile no longer exists")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SectionsApi(p.serverUrl, token, http)
     }
 
@@ -30,7 +30,7 @@ class SectionsRepository(
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
-            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
         return SectionsApi(p.serverUrl, token, http, space)
     }
 

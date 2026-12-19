@@ -80,16 +80,8 @@ pub fn save_grant(config_path: &Path, server_origin: &str, g: &Grant) -> Result<
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string(&Stored { server: server_origin.to_string(), grant: g.clone() }).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path).map_err(|e| e.to_string())?;
-        f.write_all(text.as_bytes()).map_err(|e| e.to_string())
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(&path, text).map_err(|e| e.to_string())
-    }
+    // private_file: 0600 from the first instant AND narrowed when the file already exists with a wider mode (a restored backup)
+    crate::private_file::write_private(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// The grant, only if it was minted by THIS server and is well formed.
@@ -422,6 +414,20 @@ mod tests {
         assert!(!format!("{g:?}").contains("sbdesk_"));
         std::fs::remove_file(grant_path(&cfg)).unwrap();
         assert_eq!(load_grant(&cfg, "https://a.example.org"), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_narrows_a_grant_file_that_a_restore_made_world_readable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("eri-dc-wide-{}", std::process::id()));
+        let cfg = dir.join("config.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(grant_path(&cfg), "{}").unwrap();
+        std::fs::set_permissions(grant_path(&cfg), std::fs::Permissions::from_mode(0o644)).unwrap();
+        save_grant(&cfg, "https://a.example.org", &Grant { id: ID.into(), token: tok() }).unwrap();
+        assert_eq!(std::fs::metadata(grant_path(&cfg)).unwrap().permissions().mode() & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(dir);
     }
 

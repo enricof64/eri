@@ -86,10 +86,6 @@ _LABEL = re.compile(r"^[A-Za-z0-9_.:\- ]{1,32}$")
 _UUID = re.compile(r"^[0-9A-Fa-f\-]{8,40}$")
 
 
-def _ident(v: Any) -> Optional[str]:
-    return v if isinstance(v, str) and _IDENT.match(v) else None
-
-
 def _cid(v: Any) -> Optional[str]:
     return v if isinstance(v, str) and re.match(r"^c\d{1,6}$", v) else None
 

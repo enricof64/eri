@@ -10,7 +10,7 @@
 #                          and `export` signs it with codesign (xcodebuild's own manual signing rejects the push capabilities on Xcode 26.6)
 #                          none: unsigned archive (compile/link/privacy checks only, cannot be exported)
 #                          auto: Xcode cloud signing with the App Store Connect key (needs a key with the Admin or App Manager role)
-#   ERI_DIST_P12, ERI_DIST_P12_PASS_FILE   manual: the Apple Distribution .p12 and a file with its password (deleted after the run if ERI_DIST_TEMP=1)
+#   ERI_DIST_P12, ERI_DIST_P12_PASS_FILE   manual: the Apple Distribution .p12 and a file with its password, mode 600, never put on a command line (deleted after the run if ERI_DIST_TEMP=1)
 #   ERI_PROFILES_DIR      manual: folder with the App Store .mobileprovision files, each NAMED as its bundle id in the portal
 #   ERI_ASC_KEY_FILE, ERI_ASC_KEY_ID, ERI_ASC_ISSUER   App Store Connect API key (.p8, key id, issuer id): auto signing, validate, upload
 #   ERI_MARKETING_VERSION  optional X.Y.Z, default: apps/brain-ios/VERSION (the ONE source, = the Android release of the moment). It must never go
@@ -43,7 +43,7 @@ cleanup() {
   fi
   [ "${ERI_DIST_TEMP:-0}" = 1 ] && rm -f "${ERI_DIST_P12:-/nonexistent}" "${ERI_DIST_P12_PASS_FILE:-/nonexistent}"
   [ -n "${ASC_P8_TMP:-}" ] && rm -f "$ASC_P8_TMP"
-  [ "$HAVE_LOCK" = 1 ] && rmdir "$LOCK" 2>/dev/null
+  [ "$HAVE_LOCK" = 1 ] && rm -rf "$LOCK" 2>/dev/null
 }
 trap cleanup EXIT   # installed BEFORE anything is read or created, so every exit path (also a missing variable below) removes the temporary .p12 / password / key
 
@@ -62,7 +62,10 @@ VERSION="${ERI_MARKETING_VERSION:-$(tr -d '[:space:]' < "$IOS/VERSION" 2>/dev/nu
 STAMP_DIR="$OUT/$NAME"
 # a later step (export, check, validate) works on the newest build of the app unless ERI_BUILD_NUMBER names one
 if [ "$ACTION" != archive ] && [ -z "${ERI_BUILD_NUMBER:-}" ]; then
-  BUILD="$(ls "$STAMP_DIR" 2>/dev/null | sort -n | tail -1)"; [ -n "$BUILD" ] || { echo "no archive of $NAME in $STAMP_DIR" >&2; exit 1; }
+  # only a build that has an archive counts: a failed archive leaves an empty numbered folder that must not shadow the last good one
+  BUILD=""
+  for d in $(ls "$STAMP_DIR" 2>/dev/null | sort -n); do [ -d "$STAMP_DIR/$d/$NAME.xcarchive" ] && BUILD="$d"; done
+  [ -n "$BUILD" ] || { echo "no archive of $NAME in $STAMP_DIR" >&2; exit 1; }
 fi
 WORK="$STAMP_DIR/$BUILD"
 ARCHIVE="$WORK/$NAME.xcarchive"
@@ -75,10 +78,14 @@ take_lock() {   # one heavy job at a time on this Mac (shared with the other age
   local waited=0
   mkdir -p "$(dirname "$LOCK")"
   while ! mkdir "$LOCK" 2>/dev/null; do
+    # a holder that was killed (SIGKILL, power loss) never ran its trap: its pid is gone, so the lock is stale
+    local holder; holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
     [ "$waited" -ge 5400 ] && { echo "heavy lock still held after 90 min" >&2; exit 1; }
     sleep 30; waited=$((waited + 30))
   done
   HAVE_LOCK=1
+  echo $$ > "$LOCK/pid"
 }
 
 bundle_ids() { echo "$BUNDLE"; for e in $EXTRAS; do echo "$BUNDLE.$e"; done; }
@@ -92,7 +99,19 @@ setup_manual_signing() {
   security create-keychain -p "$pw" "$KC"
   security set-keychain-settings -lut 7200 "$KC"
   security unlock-keychain -p "$pw" "$KC"
-  security import "$ERI_DIST_P12" -k "$KC" -P "$(cat "$ERI_DIST_P12_PASS_FILE")" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
+  # The real .p12 password never goes on a command line (`ps` shows argv to every user of this shared Mac): it is read by openssl from its
+  # file (-passin file:), the key is re-wrapped in a throw-away .p12 under a random one-shot password kept in a 0600 file, and only that
+  # random value reaches `security import -P` (the tool has no stdin/file option); both temporary files are deleted right after the import.
+  local pf_mode; pf_mode="$(stat -f %Lp "$ERI_DIST_P12_PASS_FILE" 2>/dev/null || stat -c %a "$ERI_DIST_P12_PASS_FILE")"
+  case "$pf_mode" in 400|600) ;; *) echo "$ERI_DIST_P12_PASS_FILE must be mode 600 (is $pf_mode)" >&2; exit 1 ;; esac
+  local tmp_p12="$KC_DIR/wrap.p12" tmp_pass="$KC_DIR/wrap.pass" tmp_pem="$KC_DIR/wrap.pem"
+  ( umask 077; openssl rand -hex 24 > "$tmp_pass"
+    openssl pkcs12 -in "$ERI_DIST_P12" -passin "file:$ERI_DIST_P12_PASS_FILE" -nodes -out "$tmp_pem" 2>/dev/null \
+      && openssl pkcs12 -export -in "$tmp_pem" -passout "file:$tmp_pass" -out "$tmp_p12" 2>/dev/null ) \
+    || { rm -f "$tmp_p12" "$tmp_pass" "$tmp_pem"; echo "cannot read the .p12 with the password file" >&2; exit 1; }
+  rm -f "$tmp_pem"
+  security import "$tmp_p12" -k "$KC" -P "$(cat "$tmp_pass")" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
+  rm -f "$tmp_p12" "$tmp_pass"
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$KC" >/dev/null
   eval "security list-keychains -d user -s \"$KC\" $OLD_KEYCHAINS"
   security find-identity -v -p codesigning "$KC" | grep -q "Apple Distribution" || { echo "no Apple Distribution identity in the .p12" >&2; exit 1; }
@@ -151,7 +170,10 @@ do_archive() {
   cd "$IOS"
   # the projects are generated (team, entitlements, icon, privacy manifest); ERIChat.xcodeproj is tracked, so it is put back afterwards
   local aps=development; [ "$SIGNING" = manual ] && aps=production
-  ERI_APPLE_TEAM="$ERI_APPLE_TEAM" ERI_APS_ENV="$aps" ERI_MARKETING_VERSION="$VERSION" ruby generate-xcodeproj.rb "$NAME" 2>&1 | tee "$WORK/generate.log"
+  restore_tracked_project() { [ "$NAME" = ERIChat ] && git -C "$REPO" checkout -- apps/brain-ios/ERIChat.xcodeproj 2>/dev/null || true; }
+  # a failing generator may have written the team id into the tracked project: put it back before leaving
+  ERI_APPLE_TEAM="$ERI_APPLE_TEAM" ERI_APS_ENV="$aps" ERI_MARKETING_VERSION="$VERSION" ruby generate-xcodeproj.rb "$NAME" 2>&1 | tee "$WORK/generate.log" \
+    || { restore_tracked_project; echo "PROJECT GENERATION FAILED; see $WORK/generate.log" >&2; exit 1; }
   local sign=()
   if [ "$SIGNING" = none ] || [ "$SIGNING" = manual ]; then
     # manual: the archive is NOT signed by xcodebuild; `export` signs it with codesign (see do_export_manual for why)
@@ -168,7 +190,7 @@ do_archive() {
     -archivePath "$ARCHIVE" "CURRENT_PROJECT_VERSION=$BUILD" ${version[@]+"${version[@]}"} "${sign[@]}" > "$WORK/archive.log" 2>&1
   local rc=$?
   set -e
-  [ "$NAME" = ERIChat ] && git -C "$REPO" checkout -- apps/brain-ios/ERIChat.xcodeproj 2>/dev/null || true
+  restore_tracked_project
   if [ $rc -ne 0 ]; then echo "ARCHIVE FAILED (exit $rc); last lines of $WORK/archive.log:" >&2; tail -40 "$WORK/archive.log" >&2; exit $rc; fi
   echo "archive: $ARCHIVE (build $BUILD)"
 }
@@ -185,6 +207,26 @@ profile_file_for() {   # path of the installed profile named $1 (the bundle id)
     [ "$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw -o - - 2>/dev/null)" = "$1" ] && { echo "$f"; return 0; }
   done
   return 1
+}
+
+# The signature carries the PROFILE's entitlements, not the generated <App>.entitlements, so a profile that lacks a capability the
+# code relies on still exports and fails silently on a device (share sheet "unavailable", widgets empty, time-sensitive pushes downgraded).
+# Refuse here, naming the missing key and the bundle, instead. `has_key` is PlistBuddy because plutil keypaths treat the dots as levels.
+has_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$2" >/dev/null 2>&1; }
+expected_entitlements() {   # $1 = bundle id: the keys its profile must carry (same rules as generate-xcodeproj.rb)
+  local bid="$1" k
+  case "$bid" in
+    *.ios)
+      [ "${ERI_PUSH:-1}" = 0 ] || echo "aps-environment com.apple.developer.usernotifications.time-sensitive"
+      case " $EXTRAS " in *" share "*|*" widgets "*) [ "${ERI_APP_GROUP:-1}" = 0 ] || echo "com.apple.security.application-groups" ;; esac ;;
+    *.ios.share|*.ios.widgets)
+      [ "${ERI_APP_GROUP:-1}" = 0 ] || echo "com.apple.security.application-groups" ;;
+  esac
+}
+require_entitlements() {   # $1 = bundle id, $2 = the entitlements plist that is about to be signed
+  local bid="$1" ent="$2" k missing=""
+  for k in $(expected_entitlements "$bid"); do has_key "$k" "$ent" || missing="$missing $k"; done
+  [ -z "$missing" ] || { echo "the profile named '$bid' lacks:$missing (enable the capability in the portal and regenerate the profile)" >&2; exit 1; }
 }
 
 sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
@@ -208,6 +250,7 @@ sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
       # signature makes those items unreadable (the login looks lost). The profile carries the wildcard, so it is allowed.
       plutil -replace keychain-access-groups -json "[\"$team.$bid\",\"$team.io.github.enricof64.eri.shared\",\"$team.*\"]" "$ent" ;;
   esac
+  require_entitlements "$bid" "$ent"
   codesign --force --sign "$2" --keychain "$KC" --entitlements "$ent" --generate-entitlement-der "$b"
   echo "signed $bid"
 }
@@ -237,9 +280,9 @@ do_export() {
   if [ "$SIGNING" = manual ]; then do_export_manual; return; fi
   local opts; opts="$(write_export_options)"
   local sign=()
-  if [ "$SIGNING" = manual ]; then setup_manual_signing; else
-    # shellcheck disable=SC2046
-    sign=(-allowProvisioningUpdates $(auth_args)); fi
+  # (manual signing returned above: this path is none/auto only)
+  # shellcheck disable=SC2046
+  sign=(-allowProvisioningUpdates $(auth_args))
   rm -rf "$EXPORT"
   xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$opts" -exportPath "$EXPORT" ${sign[@]+"${sign[@]}"} > "$WORK/export.log" 2>&1 \
     || { echo "EXPORT FAILED; last lines of $WORK/export.log:" >&2; tail -40 "$WORK/export.log" >&2; exit 1; }
@@ -273,7 +316,7 @@ do_validate() {
   local ipa; ipa="$(echo "$EXPORT"/*.ipa)"; [ -f "$ipa" ] || { echo "no .ipa in $EXPORT: run export first" >&2; exit 1; }
   : "${ERI_ASC_KEY_FILE:?}"; : "${ERI_ASC_KEY_ID:?}"; : "${ERI_ASC_ISSUER:?ERI_ASC_ISSUER (issuer id) not set}"
   # altool looks for AuthKey_<id>.p8 in ~/.private_keys: a private temporary copy, removed on exit
-  mkdir -p "$HOME/.private_keys"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"
+  ( umask 077; mkdir -p "$HOME/.private_keys" ); ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"
   [ -e "$ASC_P8_TMP" ] && ASC_P8_TMP="" || { ( umask 077; cp "$ERI_ASC_KEY_FILE" "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8" ); chmod 600 "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; }
   if [ "$ACTION" = upload ]; then
     [ "${ERI_UPLOAD_OK:-}" = 1 ] || { echo "upload refused: set ERI_UPLOAD_OK=1 only after the owner's explicit go for this upload" >&2; exit 1; }

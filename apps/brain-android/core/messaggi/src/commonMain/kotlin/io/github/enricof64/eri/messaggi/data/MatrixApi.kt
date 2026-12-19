@@ -4,6 +4,7 @@ package io.github.enricof64.eri.messaggi.data
 import io.github.enricof64.eri.shared.net.normalizeServerUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -34,11 +35,20 @@ interface DownloadSink {
     fun close()
 }
 
+/** Media moves tens of MiB over a mobile uplink: the shared 90 s client limit is far too short (as in CodeApi). The
+ * socket limit stays finite so a stalled transfer still fails. */
+internal const val MEDIA_TRANSFER_TIMEOUT_MS = 30 * 60_000L
+internal const val MEDIA_SOCKET_TIMEOUT_MS = 120_000L
+
 @OptIn(ExperimentalUuidApi::class)
 private fun newTxnId(): String = Uuid.random().toString()
 
 /** Any non-2xx reply from the homeserver, with Synapse's own `errcode`/`error` when it sent one. */
-class MatrixApiException(val status: Int, val errcode: String?, message: String?) : Exception(message ?: "HTTP $status")
+class MatrixApiException(val status: Int, val errcode: String?, message: String?) : Exception(message ?: "HTTP $status") {
+    /** The homeserver itself said the token is dead. A bare 401 (a proxy or auth gateway in front of Synapse) does not
+     * say that: it must not delete the session. */
+    val isUnknownToken: Boolean get() = errcode == "M_UNKNOWN_TOKEN"
+}
 
 /** Thin wrapper over the plain Matrix Client-Server REST API (v1.12) — see the module README for
  * why this talks to it directly instead of the matrix-rust-sdk Kotlin bindings. */
@@ -136,6 +146,7 @@ class MatrixApi(private val client: HttpClient) {
         val response = client.post("$base/_matrix/media/v3/upload?filename=${encode(filename)}") {
             header("Authorization", "Bearer $token")
             header("Content-Type", contentType)
+            timeout { requestTimeoutMillis = MEDIA_TRANSFER_TIMEOUT_MS; socketTimeoutMillis = MEDIA_SOCKET_TIMEOUT_MS }
             setBody(bytes)
         }
         val body: UploadResponse = response.bodyOrThrow()
@@ -152,7 +163,10 @@ class MatrixApi(private val client: HttpClient) {
         val base = normalizeServerUrl(homeserverUrl)
         val response = client.get(
             "$base/_matrix/client/v1/media/download/${encode(mxcServer)}/${encode(mediaId)}",
-        ) { header("Authorization", "Bearer $token") }
+        ) {
+            header("Authorization", "Bearer $token")
+            timeout { requestTimeoutMillis = MEDIA_TRANSFER_TIMEOUT_MS; socketTimeoutMillis = MEDIA_SOCKET_TIMEOUT_MS }
+        }
         if (!response.status.isSuccess()) throw MatrixApiException(response.status.value, null, null)
         return response.body()
     }
@@ -171,7 +185,10 @@ class MatrixApi(private val client: HttpClient) {
         val base = normalizeServerUrl(homeserverUrl)
         client.prepareGet(
             "$base/_matrix/client/v1/media/download/${encode(mxcServer)}/${encode(mediaId)}",
-        ) { header("Authorization", "Bearer $token") }.execute { response ->
+        ) {
+            header("Authorization", "Bearer $token")
+            timeout { requestTimeoutMillis = MEDIA_TRANSFER_TIMEOUT_MS; socketTimeoutMillis = MEDIA_SOCKET_TIMEOUT_MS }
+        }.execute { response ->
             if (!response.status.isSuccess()) throw MatrixApiException(response.status.value, null, null)
             val channel = response.bodyAsChannel()
             val buffer = ByteArray(8192)

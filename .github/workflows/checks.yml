@@ -191,7 +191,13 @@ jobs:
             revs="${base:+$base..}$AFTER"
           fi
           echo "Scanning: \`$revs\`" >> "$GITHUB_STEP_SUMMARY"
-          "$RUNNER_TEMP/gitleaks" git . --redact -v --exit-code 2 --no-banner --log-opts="--no-merges $revs"
+          # On a PR the allowlist is the one of the BASE branch (as in privacy.yml): a PR must not be able to allowlist its own secret.
+          cfg=()
+          if [ "$EVENT" = pull_request ] && git cat-file -e "$PR_BASE:.gitleaks.toml" 2>/dev/null; then
+            git show "$PR_BASE:.gitleaks.toml" > "$RUNNER_TEMP/gitleaks-base.toml"
+            cfg=(--config "$RUNNER_TEMP/gitleaks-base.toml")
+          fi
+          "$RUNNER_TEMP/gitleaks" git . "${cfg[@]}" --redact -v --exit-code 2 --no-banner --log-opts="--no-merges $revs"
 
       - name: Explain the failure
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'failure' }}
