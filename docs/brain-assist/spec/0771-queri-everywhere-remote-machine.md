@@ -1,7 +1,7 @@
 ## 771. QuERI as a remote session: seen and driven from ERI Chat and the web, then usable as an ERI Code executor (2026-11-30, branch `docs/spec-queri-remote`)
 
 Design only, no code. Model: «Claude Remote Control». A QuERI (`eri` CLI) session runs on a device of the owner; ERI Chat (Android/iOS/desktop) and the web show it **with the same
-experience as an ERI Code chat**: message stream, write, interrupt, approve/deny requests, change the permission mode (Classic, Plan, Semi-auto, Full-auto, as in ERI Code and #852/§744).
+experience as an ERI Code chat**: message stream, write, interrupt, approve/deny requests, change the permission mode (Classic, Plan, Semi-auto, Full-auto, as in ERI Code and `a0097623b`/§744).
 Extends §580 (outbound long-poll machine, secret `ecm1.`, TTL, audit), §253/§495 (mirror and viewers), §94 (sign-in with Pocket ID). Supersedes the heavier first draft of this section.
 
 Trust model, in one line: only the owner's own devices (Pocket ID login or an existing device token of the same user) take part, authenticated on every route (the VPN is a second lock, not the security: a server exposed without one stays closed to everyone else, SPEC §788), so there is no extra
@@ -50,7 +50,7 @@ a manual run listed in the PR, not claimed.
 ### 771.3 PHASE 2 — ERI Code uses a QuERI device as executor (a simple extension)
 
 An ERI Code chat in the ERI project gets «Esegui su» (server or a device, e.g. the Mac M3). It is **the same session and the same permissions as an ERI Code chat**: same modes, same approval card, same
-read-only classifier (§744/#852); the only difference is where the tools run. The runner's existing tools (read, list, run, write) are sent as jobs to the device's QuERI over the same poll channel and run there
+read-only classifier (§744/`a0097623b`); the only difference is where the tools run. The runner's existing tools (read, list, run, write) are sent as jobs to the device's QuERI over the same poll channel and run there
 by QuERI's own policy; results come back masked and size-capped (64 KB). Rules of 771.1 apply: «Scollega» returns the chat to the server runner with a visible banner, jobs expire in seconds, every command is
 logged on both sides, a heavy job takes `~/eri-dev/.heavy.lock` (one at a time; a second answers `busy`), wall-clock limits per job. Start with the chat's mode set to Plan/Classic (reads free, writes ask), then
 the owner widens the mode as in any ERI Code chat. SSH from the server stays the fallback. No other tiers or allowlist files.

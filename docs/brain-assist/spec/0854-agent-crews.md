@@ -37,7 +37,7 @@ Findings that shape the design:
 2. **Remote control: amended (round 2).** §580.2 said «not a tool» and kept every model-facing module away from `cli_remote.py`. That
    holds: **no model of a crew reaches a machine**. What is added is one narrow door for the crew **runner** (deterministic code), `cli_remote.crew_drive`,
    under **two explicit consents** (854.4). §580.2's import test now allows exactly one other file, `crews/remote_slot.py`. It does **not depend on
-   PR #1147** (the capture resume pack in mem0-api); prod's mem0-api is untouched.
+   PR `d7a42ddf3`** (the capture resume pack in mem0-api); prod's mem0-api is untouched.
 3. **Coding slots** reuse ERI Code as it is: `code_task.checkout` (the project's checkout and §55 permissions) and `routes.create` (code permission,
    models, approvals to the phone). The slot only picks the mode (below). The run ends with the watcher's «run done» event (`code_slot.on_run_done`).
    Behind **`CREWS_CODE_SLOTS`** (default off); the crew must be attached to a project. Not verified against a real runner (tests fake ERI Code's session).

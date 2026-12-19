@@ -33,6 +33,7 @@ ALLOWED = {
     "packages/brain_core/compat_env.py": "the compat helper and its example",
     "shared/compat_env.py": "byte copy of the compat helper",
     "tests/test_compat_env.py": "tests of the compat helper",
+    "scripts/env-audit-doc-baseline.txt": "plain list of env names that exist today (one per line, no room for a marker)",
 }
 
 

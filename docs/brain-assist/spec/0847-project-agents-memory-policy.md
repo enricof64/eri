@@ -26,7 +26,7 @@ change.
   for a non-member or a malformed id. `virtual.compose_prompt` orders base rules, project instructions, face guidance
   (canonical order) and the extra prompt; it never merges project content that others wrote.
 - `mail.py` only fixes the shape of per-project addresses (`ProjectAddress`, a resolver whose default maps nothing);
-  the e-mail channel is never interactive. It waits for the mail profiles (#1105).
+  the e-mail channel is never interactive. It waits for the mail profiles (`683415252`).
 
 ### 847.2 Not done, on purpose
 

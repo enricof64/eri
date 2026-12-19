@@ -2,7 +2,7 @@
 """Interface for per-project e-mail addresses (design section 11.6). Nothing is implemented.
 
 A project may have several addresses, each mapped to an agent (the virtual default or an
-extra one) and its own prompt. That builds on the mail profiles of #1105, whose table gets a
+extra one) and its own prompt. That builds on the mail profiles of 683415252, whose table gets a
 nullable ``project_id`` and ``agent_id``; until it merges this module only fixes the shape
 and the safe default: no address belongs to any project, and a turn on the ``email`` channel
 is never interactive (``policy.decide`` resolves no memory scope for it, even for a sender
