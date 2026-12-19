@@ -305,7 +305,8 @@ function onEvent(id, ev) {
     renderCodeModeChip();
     if (C.codeModeOf(M.open.session, M.open.live) === 'plan') loadPlan(id);
   }
-  if (ev.type === 'approval_pending' || ev.type === 'approval_resolved') refreshApprovals(id);
+  // `mode`: a Full-auto request decided elsewhere (the phone) leaves this screen's card too (19/12)
+  if (ev.type === 'approval_pending' || ev.type === 'approval_resolved' || ev.type === 'mode') refreshApprovals(id);
   if (ev.type === 'done') { refreshSession(id); if (M.open.diff) loadDiff(); }
   if (ev.type === 'risky_action') {
     const what = String(ev.what || '');

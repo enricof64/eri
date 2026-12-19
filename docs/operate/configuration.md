@@ -452,6 +452,7 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_TOKEN_NAMES` | no | (empty) | Token names that count as the owner's ERI Code clients (empty = default name patterns) |
 | `CODE_LOCAL_LLM` | no | `0` | 1 = the eri CLI model calls go through code-egress |
 | `CODE_APPROVAL_HOLD_S` | no | `30` | A Code approval asked from a web/desktop login (Full-auto, host access, PR, publish, merge, direct start) waits this long for that screen (`view=1` stream) before the phone push; 0 = push at once |
+| `CODE_APPROVAL_WEB_FALLBACK_S` | no | `120` | A Code approval shown only on computer screens (no phone app viewing it) goes to the phone after this long anyway, at most half the request's life; 0 = never |
 | `CODE_EGRESS_URL` | no | `http://code-egress:8080/v1` | code-egress endpoint for the local model relay |
 | `CODE_PERMISSION_BYPASS` | no | `0` | code-runner: bypass permissions for sandbox-only sessions |
 | `CODE_FULL_ACCESS` | no | `0` | ERI Code full access (network, GitHub, MCP) with phone approval for risky actions |

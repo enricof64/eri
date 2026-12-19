@@ -284,21 +284,47 @@ def hold_for_viewer(row: Dict[str, Any], p: Optional[Principal]) -> bool:
     return n == 1
 
 
+def code_web_fallback_seconds() -> float:
+    """`CODE_APPROVAL_WEB_FALLBACK_S` (default 120, 0 = never): a Code request shown only on computer screens
+    (web / desktop logins) goes to the phone after this long anyway. A tab left visible on an unattended PC
+    still counts as «on screen» (a locked screen does not always hide the page), so without it the request
+    would wait there until it expires. Capped at half the request's life (`release_code_holds`)."""
+    try:
+        return max(0.0, min(float(os.getenv("CODE_APPROVAL_WEB_FALLBACK_S", "120")), 3600.0))
+    except ValueError:
+        return 120.0
+
+
 async def release_code_holds(now: Optional[float] = None) -> int:
-    """Held Code requests whose deadline passed with no approving screen: the push goes out now, once
-    (same rule as a viewer who leaves, `code_viewer_gone`). Run by the sweeper, so a restart loses none."""
+    """Code requests shown in line and never pushed that should reach the phone now, once (the sweeper runs
+    it, so a restart loses none):
+    - held for the screen that asked (`hold_until`) and no approving screen showed up by then;
+    - shown only on computer screens (no phone app viewing) for `code_web_fallback_seconds()`;
+    - shown in line but nobody is viewing any more (a missed hand-over) for that same time.
+    An app viewer (approver token) showing it keeps it off the phone, as before."""
     now = now if now is not None else time.time()
+    fallback = code_web_fallback_seconds()
     n = 0
     for r in _ap._rows("SELECT * FROM approvals WHERE kind='code' AND status='pending' AND inline=1 AND pushed=0", ()):
         until = _ap._meta(r).get("hold_until")
-        if not isinstance(until, (int, float)) or until > now:
-            continue
-        if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
-            continue
-        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r)):
-            continue
+        created = float(r.get("created") or now)
+        # never more than half the request's life: a tool call's 2-minute request leaves the phone a minute
+        wait = min(fallback, max(15.0, (float(r.get("expires") or created) - created) / 2))
+        late = fallback > 0 and now >= created + wait
+        approving = [q for q in _code_viewers(r) if viewer_can_approve(r, q)]
+        approving += [getattr(v, "p", None) for v in _viewers(r) if viewer_can_approve(r, getattr(v, "p", None))]
+        if approving:
+            if any(not _ap.web_approver(_ap._as_person(q)) for q in approving):
+                continue                               # the phone app shows it: no push (SPEC §26.3)
+            if not late:
+                continue                               # a computer shows it: give the person time there
+        elif isinstance(until, (int, float)):
+            if until > now:
+                continue                               # still waiting for the screen that asked
+        elif not late:
+            continue                                   # the viewer-gone hand-over normally pushes these
         res = await _ap._push_request(r, "approval_deferred")
         n += 1 if res.delivered else 0
-        log.info("APPROVAZIONE %s: nessuno schermo l'ha mostrata entro l'attesa, push %s", r["id"],
+        log.info("APPROVAZIONE %s: non decisa sullo schermo del computer, push %s", r["id"],
                  "inviato" if res.delivered else "NON consegnato")
     return n

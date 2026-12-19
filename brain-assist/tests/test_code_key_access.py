@@ -102,3 +102,11 @@ def test_doctor_names_each_refused_model(key_env):
     assert "base-nothink@high -> base-27b" in problems and "base-nothink@low -> base-27b" in problems
     assert any(p.startswith("base-high") for p in problems)
     assert key_access.status()["problems"] == problems
+
+
+def test_a_widened_key_clears_the_doctor_at_once(key_env, client):
+    key_env["allowed"]["ids"] = ["base-nothink"]
+    assert asyncio.run(key_access.check())
+    key_env["allowed"]["ids"] = ["base-nothink", "base-high", "base-27b"]
+    asyncio.run(key_access.allowed(fresh=True))
+    assert key_access.status()["problems"] == []

@@ -50,7 +50,11 @@ async def allowed(fresh: bool = False) -> Optional[frozenset]:
         return _state["ids"] if _state["ids"] is not None and now - _state["at"] < 10 * TTL_S else None
     if not ids:
         return None          # a key that lists nothing is a LiteLLM quirk, not "everything is refused"
+    changed = _state["ids"] is not None and ids != _state["ids"]
     _state.update(at=now, ids=ids)
+    if changed and _state["checked"]:
+        # the key was widened (or narrowed): the doctor's list follows now, not at its next 6-hour round
+        _state.update(problems=problems_for(ids), checked=time.time())
     return ids
 
 
@@ -159,6 +163,13 @@ async def check() -> List[str]:
     ids = await allowed(fresh=True)
     if ids is None:
         return []
+    problems = problems_for(ids, log_them=True)
+    _state.update(problems=problems, checked=time.time())
+    return problems
+
+
+def problems_for(ids: Iterable[str], log_them: bool = False) -> List[str]:
+    """`<model>[@<option>] -> <LiteLLM id>` for every Code model option the key refuses."""
     try:
         reg = mr.load()
     except mr.RegistryError:
@@ -170,10 +181,10 @@ async def check() -> List[str]:
         miss = missing(m, ids, reg)
         for o, w in sorted(miss.items(), key=lambda x: str(x[0])):
             problems.append(f"{m.id}{'@' + o if o else ''} -> {w}")
-            log.error("ERI Code offers %r%s but the runner's LiteLLM key does not allow %r: sessions with it "
-                      "fail with 403 (add it to the key, or set `uses` without code)", m.id,
-                      f" (reasoning {o})" if o else "", w)
-    _state.update(problems=problems, checked=time.time())
+            if log_them:
+                log.error("ERI Code offers %r%s but the runner's LiteLLM key does not allow %r: sessions with it "
+                          "fail with 403 (add it to the key, or set `uses` without code)", m.id,
+                          f" (reasoning {o})" if o else "", w)
     return problems
 
 

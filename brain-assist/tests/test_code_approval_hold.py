@@ -75,7 +75,7 @@ def test_the_screen_that_asked_shows_it_no_push_at_all(client, web_env):
     sid, aid = _full_auto(client, WEB)
     p = Principal("erin", ("erin", "family"), "web:erin", "erin", identity_source="oidc")
     svc.add_viewer(sid, p)                         # the session opened on the computer (SSE view=1)
-    asyncio.run(approvals.sweep(time.time() + 120))
+    asyncio.run(approvals.sweep(time.time() + 60))  # past the hold, inside the computer's time
     assert _pushes(web_env) == []
 
 
@@ -99,3 +99,37 @@ def test_hold_off(client, web_env, monkeypatch):
     monkeypatch.setenv("CODE_APPROVAL_HOLD_S", "0")
     _full_auto(client, WEB)
     assert len(_pushes(web_env)) == 1
+
+
+def _tool_approval(env, sid):
+    rid = "f" * 32
+    env["runner"].allow_approval(sid, rid)
+    asyncio.run(svc.handle(sid, {"seq": 7, "type": "approval_pending", "request_id": rid, "reason": "package install",
+                                 "tool": "bash", "args": "pip install requests"}))
+    return json.loads(svc.row(sid)["approvals"])[rid]
+
+
+def test_a_tab_left_open_on_the_computer_still_reaches_the_phone(client, web_env):
+    """The PC shows the session (visible tab, view=1) but nobody is there: after the fallback, one push."""
+    d = client.post("/v1/code/sessions", headers=WEB, json={"mode": "worktree", "path": "second-brain", "task": "x"}).json()
+    sid = d["id"]
+    svc.add_viewer(sid, Principal("erin", ("erin", "family"), "web:erin", "erin", identity_source="oidc"))
+    aid = _tool_approval(web_env, sid)
+    assert _pushes(web_env) == [] and approvals.get(aid)["inline"] == 1
+    asyncio.run(approvals.sweep(time.time() + 30))
+    assert _pushes(web_env) == []
+    # a tool call's request lives 2 minutes: the computer gets half of it, then the phone
+    asyncio.run(approvals.sweep(time.time() + 70))
+    asyncio.run(approvals.sweep(time.time() + 71))
+    sent = _pushes(web_env)
+    assert len(sent) == 1 and sent[0]["source"] == "approval_deferred"
+    assert approvals.get(aid)["pushed"] == 1
+
+
+def test_the_phone_app_showing_it_is_never_pushed(client, web_env):
+    d = client.post("/v1/code/sessions", headers=APP, json={"mode": "worktree", "path": "second-brain", "task": "x"}).json()
+    sid = d["id"]
+    svc.add_viewer(sid, Principal("erin", ("erin", "family"), "app-erin", "erin+family"))
+    _tool_approval(web_env, sid)
+    asyncio.run(approvals.sweep(time.time() + 600))
+    assert _pushes(web_env) == []
