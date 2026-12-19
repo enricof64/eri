@@ -10,10 +10,12 @@ from __future__ import annotations
 import re
 import socket
 import struct
+import time
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
-CHUNK = 64 * 1024
+from .body import CHUNK, Body
+
 _FOUND = re.compile(r"^stream: (.{1,120}) FOUND$")
 
 
@@ -25,10 +27,13 @@ class AvResult:
 
 
 class Clamd:
-    def __init__(self, address: str, timeout: float = 30.0, connect: Optional[Callable[[], socket.socket]] = None):
-        """address: `tcp://host:3310` or `unix:///path/to.sock`."""
+    def __init__(self, address: str, timeout: float = 30.0, connect: Optional[Callable[[], socket.socket]] = None,
+                 total_timeout: Optional[float] = None):
+        """address: `tcp://host:3310` or `unix:///path/to.sock`. `timeout`: each socket operation;
+        `total_timeout`: the whole scan, connection to verdict (default 4x `timeout`)."""
         self.address = address
         self.timeout = timeout
+        self.total_timeout = total_timeout if total_timeout is not None else 4 * timeout
         self._connect = connect or self._default_connect
 
     def _default_connect(self) -> socket.socket:
@@ -42,17 +47,53 @@ class Clamd:
             raise ValueError("bad clamd address")
         return socket.create_connection((m.group(1), int(m.group(2))), timeout=self.timeout)
 
-    def _command(self, cmd: bytes, payload: Optional[bytes] = None) -> str:
+    def _command(self, cmd: bytes, chunks: Optional[Iterable[bytes]] = None) -> str:
+        """Send one command (and, for INSTREAM, the stream) and return the reply.
+
+        The body is sent `CHUNK` bytes at a time straight from `chunks` (memory or a spool file): nothing is
+        joined or copied whole. `timeout` bounds every socket operation; `total_timeout` bounds the whole exchange
+        (a clamd that keeps accepting a few bytes at a time cannot hold the request for ever)."""
+        deadline = time.monotonic() + self.total_timeout
         s = self._connect()
+
+        def left() -> float:
+            r = deadline - time.monotonic()
+            if r <= 0:
+                raise TimeoutError("clamd total timeout")
+            return min(self.timeout, r)
+
         try:
-            s.settimeout(self.timeout)
+            s.settimeout(left())
             s.sendall(b"z" + cmd + b"\0")
-            if payload is not None:
-                for i in range(0, len(payload), CHUNK):
-                    chunk = payload[i:i + CHUNK]
-                    s.sendall(struct.pack("!I", len(chunk)) + chunk)
-                s.sendall(struct.pack("!I", 0))
-            buf = b""
+            if chunks is not None:
+                try:
+                    for piece in chunks:
+                        for i in range(0, len(piece), CHUNK):        # never more than CHUNK per INSTREAM frame
+                            part = piece[i:i + CHUNK]
+                            s.settimeout(left())
+                            s.sendall(struct.pack("!I", len(part)))
+                            s.sendall(part)
+                    s.settimeout(left())
+                    s.sendall(struct.pack("!I", 0))
+                except (BrokenPipeError, ConnectionResetError):
+                    # clamd closes the stream as soon as it refuses it (StreamMaxLength: "INSTREAM size limit
+                    # exceeded"). Read what it said, if anything, so the audit says why; the verdict is `error`.
+                    reply = self._read_reply(s, min(self.timeout, 2.0))
+                    raise _Interrupted(reply or "stream interrupted")
+            s.settimeout(left())
+            return self._read_reply(s, None)
+        finally:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    @staticmethod
+    def _read_reply(s: socket.socket, timeout: Optional[float]) -> str:
+        buf = b""
+        try:
+            if timeout is not None:
+                s.settimeout(timeout)
             while len(buf) < 4096:
                 part = s.recv(4096)
                 if not part:
@@ -60,12 +101,10 @@ class Clamd:
                 buf += part
                 if b"\0" in buf:
                     break
-            return buf.split(b"\0", 1)[0].decode("utf-8", "replace").strip()
-        finally:
-            try:
-                s.close()
-            except OSError:
-                pass
+        except OSError:
+            if timeout is None:
+                raise
+        return buf.split(b"\0", 1)[0].decode("utf-8", "replace").strip()
 
     def ping(self) -> bool:
         try:
@@ -73,9 +112,13 @@ class Clamd:
         except (OSError, ValueError):
             return False
 
-    def scan(self, data: bytes) -> AvResult:
+    def scan(self, data: "bytes | Body") -> AvResult:
+        """`data`: bytes, or a `Body` (streamed from its spool file, never loaded whole)."""
+        chunks = data.chunks() if isinstance(data, Body) else Body.from_bytes(data).chunks()
         try:
-            reply = self._command(b"INSTREAM", data)
+            reply = self._command(b"INSTREAM", chunks)
+        except _Interrupted as e:
+            return AvResult("error", detail=_clean_detail(str(e)))
         except (OSError, ValueError, struct.error) as e:
             return AvResult("error", detail=type(e).__name__)
         if reply == "stream: OK":
@@ -83,4 +126,15 @@ class Clamd:
         m = _FOUND.match(reply)
         if m:
             return AvResult("infected", signature=re.sub(r"[^A-Za-z0-9._:/+-]", "_", m.group(1))[:80])
-        return AvResult("error", detail=re.sub(r"[^A-Za-z0-9 ._:-]", "_", reply)[:60] or "empty reply")
+        return AvResult("error", detail=_clean_detail(reply))
+
+    # `Pipeline` passes a `Body` only to an antivirus that says it can stream one (test doubles get bytes).
+    scan_body = scan
+
+
+class _Interrupted(Exception):
+    """clamd closed the connection while the stream was still being sent."""
+
+
+def _clean_detail(reply: str) -> str:
+    return re.sub(r"[^A-Za-z0-9 ._:-]", "_", reply)[:60] or "empty reply"

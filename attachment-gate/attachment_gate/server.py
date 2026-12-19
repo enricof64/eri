@@ -13,6 +13,7 @@ none of them. Design and limits: docs/design/2026-12-06-mail-attachment-sandbox.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hmac
 import logging
@@ -25,8 +26,10 @@ from urllib.parse import unquote
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
-from brain_core.attachments import channels
+from brain_core.attachments import body, channels
+from brain_core.attachments.body import Spool
 from brain_core.attachments.clamd import Clamd
 from brain_core.attachments.pipeline import Pipeline
 from brain_core.attachments.policy import Limits
@@ -44,6 +47,17 @@ def _secret(name: str) -> str:
     return os.getenv(name, "").strip()
 
 
+async def _receive(request: Request, spool: Spool, cap: int) -> None:
+    """Copy the request body into `spool`, stopping one byte past `cap` (the pipeline then records `too_large`)."""
+    async for chunk in request.stream():
+        if not chunk:
+            continue
+        chunk = chunk[:cap + 1 - spool.size]
+        await run_in_threadpool(spool.write, chunk)
+        if spool.size > cap:
+            break
+
+
 def build_pipeline(env: Optional[Dict[str, str]] = None) -> Pipeline:
     e = os.environ if env is None else env
     limits = Limits.from_env(e)
@@ -51,7 +65,8 @@ def build_pipeline(env: Optional[Dict[str, str]] = None) -> Pipeline:
                   original_days=int(e.get("ATTACH_RETENTION_DAYS", "14") or 14),
                   audit_days=int(e.get("ATTACH_AUDIT_RETENTION_DAYS", "90") or 90))
     av = Clamd(e.get("CLAMD_ADDRESS", "tcp://attachment-clamav:3310"),
-               timeout=float(e.get("ATTACH_AV_TIMEOUT_S", "60") or 60))
+               timeout=float(e.get("ATTACH_AV_TIMEOUT_S", "60") or 60),
+               total_timeout=float(e.get("ATTACH_AV_TOTAL_TIMEOUT_S", "300") or 300))
     image = e.get("ATTACH_SANDBOX_IMAGE", "").strip()
     if not image:
         raise RuntimeError("ATTACH_SANDBOX_IMAGE is required (the gate never parses attachments itself)")
@@ -67,8 +82,11 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
     pl = pipeline or build_pipeline()
     slots = threading.BoundedSemaphore(int(os.getenv("ATTACH_MAX_PARALLEL", "2") or 2))
     app = FastAPI(title="attachment-gate", docs_url=None, redoc_url=None, openapi_url=None)
-    # uploads buffered in RAM at once (the semaphore above only bounds the ones being processed)
+    # uploads being received at once (the semaphore above only bounds the ones being processed). Bodies are spooled to
+    # the state volume, so a body that waits for a slot costs disk, not RAM.
     app.state.inflight = 0
+    upload_timeout = float(os.getenv("ATTACH_UPLOAD_TIMEOUT_S", "300") or 300)
+    body.sweep(pl.store.root)                          # spools of a previous run (crash, restart) are garbage
     max_inflight = int(os.getenv("ATTACH_MAX_INFLIGHT", "0") or 0) or 3 * int(os.getenv("ATTACH_MAX_PARALLEL", "2") or 2)
 
     def auth(request: Request) -> None:
@@ -101,29 +119,36 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
         if cl and cl.isdigit() and int(cl) > cap:
             raise HTTPException(413, "too large")
         if app.state.inflight >= max_inflight:
-            raise HTTPException(503, "busy")           # refuse before buffering a body nobody can process yet
+            raise HTTPException(503, "busy")           # refuse before receiving a body nobody can process yet
         app.state.inflight += 1
         try:
-            chunks, got = [], 0
-            async for chunk in request.stream():
-                chunks.append(chunk)
-                got += len(chunk)
-                if got > cap + 1:
-                    break                               # the pipeline records `too_large`; nothing is stored
-            data = b"".join(chunks)                     # one copy, then the chunks go (a 100 MB share must fit the container)
-            del chunks
+            # The body goes to a spool file on the state volume as it arrives (hashed on the way), never into one
+            # buffer: the memory a request needs no longer grows with the file (a 100 MiB share used ~2x that).
+            spool = await run_in_threadpool(Spool, pl.store.root)
+            try:
+                await asyncio.wait_for(_receive(request, spool, cap), timeout=upload_timeout)
+            except BaseException as e:
+                spool.discard()
+                if isinstance(e, asyncio.TimeoutError):
+                    raise HTTPException(408, "upload too slow") from None
+                if isinstance(e, ClientDisconnect):
+                    raise HTTPException(400, "upload interrupted") from None
+                raise
         finally:
             app.state.inflight -= 1
 
         def work():
-            if not slots.acquire(timeout=120):
-                raise HTTPException(503, "busy")
             try:
-                return pl.process(owner, name, data, sender=sender, source=unquote(channel)[:20],
-                                  channel=unquote(channel)[:20], trust=unquote(trust)[:10],
-                                  media_kind=unquote(media_kind)[:20], mime=unquote(mime)[:100])
+                if not slots.acquire(timeout=120):
+                    raise HTTPException(503, "busy")
+                try:
+                    return pl.process(owner, name, spool.body(), sender=sender, source=unquote(channel)[:20],
+                                      channel=unquote(channel)[:20], trust=unquote(trust)[:10],
+                                      media_kind=unquote(media_kind)[:20], mime=unquote(mime)[:100])
+                finally:
+                    slots.release()
             finally:
-                slots.release()
+                spool.discard()                         # kept only if the pipeline hard-linked it into quarantine
 
         o = await run_in_threadpool(work)
         return {"mode": o.mode, "verdict": o.verdict, "reason": o.reason, "sha256": o.sha256, "kind": o.kind, "text": o.text, "extract": o.extract,
@@ -142,6 +167,7 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
                 sweep = getattr(pl.runner, "sweep", None)
                 if sweep:
                     sweep()
+                body.sweep(pl.store.root, older_than_s=6 * 3600)
                 r = pl.store.purge()
                 if r["originals"] or r["audit_rows"]:
                     log.info("attachment retention purge: %s", r)

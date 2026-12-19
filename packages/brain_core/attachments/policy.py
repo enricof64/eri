@@ -197,14 +197,16 @@ _XML = re.compile(rb"^\s*<\?xml", re.I)
 _EMAIL = re.compile(rb"^(?:Received|Return-Path|From|MIME-Version|Message-ID|Delivered-To|X-[A-Za-z-]+):[ \t]", re.I)
 
 
-def _deny_by_content(data: bytes) -> Optional[Reject]:
+def _deny_by_content(data: bytes, size: Optional[int] = None) -> Optional[Reject]:
+    """`data` may be just the first bytes of the file (at least `body.HEAD`) when `size` gives the full length."""
+    n = len(data) if size is None else size
     head = data[:4096]
     for prefix, reason in _DENY_PREFIX:
         if head.startswith(prefix):
             return Reject(reason)
     if head[257:262] == b"ustar":
         return Reject(R_ARCHIVE)
-    if len(data) > 0x8005 and data[0x8001:0x8006] == b"CD001":
+    if n > 0x8005 and data[0x8001:0x8006] == b"CD001":
         return Reject(R_DISK)
     if _HTML.match(head):
         return Reject(R_HTML)
@@ -217,15 +219,19 @@ def _deny_by_content(data: bytes) -> Optional[Reject]:
     return None
 
 
-def decide(name: str, data: bytes, limits: Limits = Limits()) -> "Accept | Reject":
-    """The one entry point. Never raises on hostile input."""
+def decide(name: str, data: bytes, limits: Limits = Limits(), size: Optional[int] = None) -> "Accept | Reject":
+    """The one entry point. Never raises on hostile input.
+
+    `data` is the whole file, or only its first `body.HEAD` bytes with `size` = the full length: every check below
+    reads at most the first 0x8006 bytes, so the verdict is the same (a test keeps it so)."""
+    n = len(data) if size is None else size
     safe, bad = check_name(name)
     if bad:
         return bad
-    if not data:
+    if n == 0:
         return Reject(R_EMPTY)
-    if len(data) > limits.max_bytes:
-        return Reject(R_TOO_LARGE, f"{len(data)} > {limits.max_bytes}")
+    if n > limits.max_bytes:
+        return Reject(R_TOO_LARGE, f"{n} > {limits.max_bytes}")
 
     exts = _extensions(safe)
     final = exts[-1] if exts else ""
@@ -241,7 +247,7 @@ def decide(name: str, data: bytes, limits: Limits = Limits()) -> "Accept | Rejec
             return Reject(R_DOUBLE_EXT, mid)
 
     # Content first: a denylisted signature wins over any extension.
-    denied = _deny_by_content(data)
+    denied = _deny_by_content(data, n)
     if denied:
         return denied
 
@@ -259,7 +265,7 @@ def decide(name: str, data: bytes, limits: Limits = Limits()) -> "Accept | Rejec
     fmt = FORMATS[kind]
     if fmt.magic:
         return Reject(R_MISMATCH, f"{final} but no {kind} signature")
-    if len(data) > limits.max_text_bytes:
+    if n > limits.max_text_bytes:
         return Reject(R_TOO_LARGE, "text input")
     if b"\x00" in data[:8192]:
         return Reject(R_MISMATCH, f"{final} but binary content")

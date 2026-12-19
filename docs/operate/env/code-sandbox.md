@@ -42,6 +42,7 @@ The gate receives untrusted mail and chat attachments, scans them with ClamAV an
 |---|---|---|
 | `ATTACH_PURGE_LOOP` | `1` | `1` starts the background retention task that sweeps and purges old originals and audit rows about once an hour. Any other value disables it. Tests set `0`; leave it at `1` in production or retention is never enforced. |
 | `ATTACH_STATE_DIR` | `/state` | Folder where the gate keeps its originals and audit database. Compose mounts the `attachment-state` volume there. Treat it as hostile content: it holds untrusted files, so never share it with another service. |
+| `ATTACH_UPLOAD_TIMEOUT_S` | `300` | Seconds the gate waits for a whole upload body to arrive. The body is streamed to a spool file on the state volume; an upload slower than this is discarded and answered `408`. Raise it only for very slow links. |
 | `CLAMD_ADDRESS` | `tcp://attachment-clamav:3310` | Address of the ClamAV daemon, as `tcp://host:port`. Compose points it at the `attachment-clamav` container on the internal `attachments` network. Change it only to use your own clamd, which must be reachable from the gate and nowhere else. |
 
 Retention periods are set with `ATTACH_RETENTION_DAYS` and `ATTACH_AUDIT_RETENTION_DAYS` (see `.env.example`); `ATTACH_PURGE_LOOP` is what applies them. The gate has no route out and uses the isolated proxy instead of the host socket; keep it that way.
