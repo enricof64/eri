@@ -78,7 +78,10 @@ Differences from mem0, all deliberate:
 - **A text update writes the vector and the payload in one statement.** mem0 used two statements in one transaction; the end state is the same.
 - **A metadata-only update does not call the embedder.** mem0 re-embeds the unchanged text; the vector would be identical.
 - **`delete_all` is one `DELETE`** where mem0 deletes row by row. Same end state.
-- **mem0's SQLite change log is not written.** Nothing in ERI reads it (`git grep '\.history('` finds nothing). The erase path still purges it while mem0 is loaded.
+- **mem0's SQLite change log is not written.** Nothing in ERI reads it (`git grep '\.history('` finds nothing).
+  - Deleting a memory and the erase path still purge it.
+  - When mem0 is not loaded, they open the log as the file it is (`$MEM0_DIR/history.db`), or report it as unreachable when there is none. Purging never loads mem0.
+- **The retention purge of an audio diary embeds its summary with the SQL path's embedder** (same model and dimensions), not through mem0.
 
 ## 4. Extraction without mem0 (step B): the `eri-brain-enrich` job
 
@@ -115,7 +118,7 @@ Our replacement:
 
 | Step | Change | Gate |
 |---|---|---|
-| C | `MEMORY_WRITES=sql` and `MEMORY_EXTRACT=ours` by default; the change log purge reports "not kept" (0) without loading mem0 | 7 days in production with no write error in the logs; realdb green; the 24 h `ram_probe` of eri-brain-api below the 0.4 number |
+| C | `MEMORY_WRITES=sql` and `MEMORY_EXTRACT=ours` by default | 7 days in production with no write error in the logs; realdb green; the 24 h `ram_probe` of eri-brain-api below the 0.4 number |
 | D | `mem0ai` out of `requirements.txt` and the lock; `store._build_mem0`, the class patches and `MEMORY_*=mem0` removed; migration that drops `mem0migrations` (empty); `history.db` deleted at the next image | one release after C with no rollback used |
 
 ## 6. Compatibility

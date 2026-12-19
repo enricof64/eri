@@ -125,3 +125,42 @@ def test_with_sql_writes_a_verbatim_add_never_builds_mem0(monkeypatch, db):
     assert not lazy.loaded()
     with pytest.raises(ImportError):
         lazy.add([{"role": "user", "content": "x"}], user_id="alice", infer=True)     # extraction: mem0 until step B
+
+
+def test_the_delete_route_with_sql_writes_never_builds_mem0(monkeypatch, db, tmp_path):
+    """Route level: DELETE /v1/memories/{id} also purges mem0's change log. That purge used to reach it through
+    `memory.db`, which builds mem0; now an unloaded mem0's log is opened as the file it is (or skipped)."""
+    from conftest import T_SERVICE, patch_server
+    from fastapi.testclient import TestClient
+    import conftest
+    lazy = store._LazyMemory()
+    monkeypatch.setattr(store, "_build_mem0", lambda: (_ for _ in ()).throw(AssertionError("mem0 was built")))
+    patch_server(monkeypatch, "memory", lazy)
+    monkeypatch.setenv("MEMORY_READS", "sql")
+    monkeypatch.setenv("MEMORY_WRITES", "sql")
+    monkeypatch.setenv("MEM0_DIR", str(tmp_path))        # no log file: the purge reports "not reachable"
+    rows, _ = db
+    rows["11111111-1111-1111-1111-111111111111"] = {"data": "x", "user_id": "alice", "hash": "h"}
+    client = TestClient(conftest.srv.app, raise_server_exceptions=False)
+    r = client.delete("/v1/memories/11111111-1111-1111-1111-111111111111",
+                      headers={"Authorization": f"Bearer {T_SERVICE}"})
+    assert r.status_code == 200, r.text[:300]
+    assert "11111111-1111-1111-1111-111111111111" not in rows and not lazy.loaded()
+    # the route's own trail (a verbatim journal add) went through SQL too
+    assert [p.get("type") for p in rows.values()] == ["journal"]
+
+
+def test_an_unloaded_mem0_log_is_purged_as_a_file(monkeypatch, tmp_path):
+    import sqlite3
+    from brain_api import memories
+    monkeypatch.setenv("MEM0_DIR", str(tmp_path))
+    c = sqlite3.connect(tmp_path / "history.db")
+    c.execute("CREATE TABLE history (id TEXT, memory_id TEXT)")
+    c.executemany("INSERT INTO history VALUES (?, ?)", [("1", "m1"), ("2", "m1"), ("3", "m2")])
+    c.commit(); c.close()
+    lazy = store._LazyMemory()
+    monkeypatch.setattr(memories, "memory", lazy)
+    assert memories._purge_mem0_history(["m1"]) == 2 and not lazy.loaded()
+    assert sqlite3.connect(tmp_path / "history.db").execute("SELECT count(*) FROM history").fetchone() == (1,)
+    monkeypatch.setenv("MEM0_DIR", str(tmp_path / "none"))
+    assert memories._mem0_history_handle() is None          # nothing to reach: said, never skipped silently

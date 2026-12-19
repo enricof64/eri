@@ -143,7 +143,9 @@ class JournalAudio(R.ClassAdapter):
             text = f"[{day}] {summary.strip()}"
             # NOT memory.update(): mem0 rebuilds the payload from `data` alone and would drop type/tags/analysis/date.
             # One statement replaces the vector, the text and its hash and removes the raw words, all or nothing.
-            vec = "[" + ",".join(repr(float(x)) for x in memory.embedding_model.embed(text)) + "]"
+            from . import memory_sql      # mem0's embedder call (model, dimensions), without loading mem0
+            emb = memory_sql.embed(text) if memory_sql.enabled() else memory.embedding_model.embed(text)
+            vec = "[" + ",".join(repr(float(x)) for x in emb) + "]"
             return _x("UPDATE mem0_memories SET vector = %s::vector, payload = (payload - 'raw_transcript') || "
                       "jsonb_build_object('data', %s::text, 'hash', %s::text, 'transcript_purged_at', %s::text) "
                       "WHERE id = %s::uuid",
