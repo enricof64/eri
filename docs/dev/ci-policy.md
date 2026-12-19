@@ -98,6 +98,23 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   `latest` no longer follows `main` (since 2026-12-18): it moves only on a plain stable `vX.Y.Z` tag,
   which builds `X.Y.Z`, `X.Y` and `X`. Until the first stable `v*` tag exists, `latest` stays where it
   was. `sha-<7>` is the only immutable tag (`images.yml`, `publish.yml`).
+- **Provenance and SBOM (since 2026-12-19).** Every image pushed by `images.yml` is signed by its
+  `attest` job: a SLSA build provenance (`actions/attest-build-provenance`) and an SPDX SBOM
+  (syft run as a container by `.github/scripts/image-sbom.sh`, + `actions/attest`; no third-party Action: the repository allows only GitHub's own and a short list), as GitHub attestations on the image **digest**. The same
+  applies to the arm64 image and the `multiarch` index of `images-arm64.yml`. Why not BuildKit's
+  `--provenance=mode=max --sbom=true`: it makes every image an index with `unknown/unknown` entries
+  (the GHCR package page becomes unreadable, the reason for `--provenance=false`) and needs a second
+  `--push` after the smoke test. Attesting the digest keeps the image a single manifest, adds nothing
+  to the registry (`push-to-registry` stays off) and does not touch "build once, retag":
+  `imagetools create` keeps the digest, so the attestation of the PR image is the one of `sha-<main>`
+  and `dev`. Gate: before a retag on merge, `.github/scripts/image-attested.sh <digest>` must find both
+  attestations (and the retagged tag must resolve to the same digest); otherwise the service is
+  rebuilt, never promoted unsigned. The `attest` job also reads the attestation back by digest.
+  Verify by hand: `gh attestation verify oci://ghcr.io/<repo>/<service>:sha-<7> -R <owner>/<repo>`.
+  Callers of `images.yml` (`pr.yml`, `publish.yml`) must grant `id-token: write` and
+  `attestations: write`. Tests: `tests/test_image_attestation.py`. Limits: the provenance is
+  GitHub's (the workflow run), not BuildKit's build-step detail; fork PRs and merge trains publish
+  nothing and so attest nothing.
 - **Android.** `android-release.yml` (manual, `release` environment, reviewer approval) releases
   only the apps whose code changed, one GitHub Release per app, tag `<app>-vX.Y.N`, `channel`
   `dev` (pre-release, default) or `stable`; `android-promote.yml` moves a release between the two.

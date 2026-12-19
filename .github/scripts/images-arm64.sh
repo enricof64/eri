@@ -31,6 +31,7 @@ SHORT="${GITHUB_SHA:?}"; SHORT="${SHORT:0:7}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 LOGS="$(mktemp -d)"
 declare -A ESITO=() T_BUILD=() T_SMOKE=() T_PUSH=()
+ATTEST="$LOGS/attest.lines"; : > "$ATTEST"   # "<service> <digest>" lines, see the end
 
 # amd64 digest of an image reference, whether it is a plain manifest or an index.
 amd64_digest() {
@@ -70,6 +71,9 @@ for s in "$@"; do
 
   t=$SECONDS
   if ! docker push -q "$tag" > /dev/null; then ESITO[$s]="❌ push"; continue; fi
+  # Digest of the pushed arm64 image (a single manifest: --provenance=false), for the `attest` job.
+  armd="$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r '.digest // empty')"
+  [ -n "$armd" ] && echo "$s $armd" >> "$ATTEST"
   amd=""
   case "${GITHUB_REF:-}" in refs/tags/v*) amd="$(amd64_digest "$img:${GITHUB_REF#refs/tags/v}")" ;; esac
   [ -n "$amd" ] || amd="$(amd64_digest "$img:dev")"
@@ -79,12 +83,20 @@ for s in "$@"; do
   elif docker buildx imagetools create -t "$img:multiarch" -t "$img:multiarch-sha-$SHORT" \
          "$img@$amd" "$tag" > "$LOGS/$s.index" 2>&1; then
     ESITO[$s]="✅ multiarch"
+    # The index is a NEW digest (the amd64 one was attested by images.yml).
+    idxd="$(docker buildx imagetools inspect "$img:multiarch" --format '{{json .Manifest}}' | jq -r '.digest // empty')"
+    [ -n "$idxd" ] && echo "$s $idxd" >> "$ATTEST"
   else
     ESITO[$s]="❌ index"; cat "$LOGS/$s.index"
   fi
   T_PUSH[$s]=$((SECONDS - t))
   docker image rm "$tag" > /dev/null 2>&1 || true
 done
+
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  jq -R -s -c 'split("\n") | map(select(length>0) | split(" ") | {image: .[0], digest: .[1]}) | {include: .}' "$ATTEST" \
+    | sed 's/^/attest=/' >> "$GITHUB_OUTPUT"
+fi
 
 fail=0
 for s in "$@"; do case "${ESITO[$s]}" in ✅*) ;; *) fail=1 ;; esac; done
