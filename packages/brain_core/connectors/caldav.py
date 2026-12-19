@@ -246,7 +246,7 @@ class CalDAV(Connector):
     # the ETag as the version; `fetch()` = VEVENT parsing.
     def problems(self, cfg: dict) -> list:
         f = str((cfg or {}).get("flavor") or "").strip().lower()
-        return ["Tipo di server: vuoto, nextcloud o generic"] if f and f not in ("auto", "nextcloud", "generic") else []
+        return ["Server type: empty, nextcloud or generic"] if f and f not in ("auto", "nextcloud", "generic") else []
 
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("caldav.list: vedi ingest_calendar in eri-brain-ingest/ingest.py")

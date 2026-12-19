@@ -57,10 +57,10 @@ class Tasks(Connector):
         out = []
         b = str((cfg or {}).get("backend") or "").strip().lower()
         if b and b not in ("caldav", "vikunja", "internal"):
-            out.append("Archivio: caldav, vikunja oppure internal")
+            out.append("Store: caldav, vikunja or internal")
         f = str((cfg or {}).get("flavor") or "").strip().lower()
         if f and f not in ("auto", "nextcloud", "generic"):
-            out.append("Tipo di server: vuoto, nextcloud o generic")
+            out.append("Server type: empty, nextcloud or generic")
         return out
 
     async def list(self, conn: Connection) -> list:

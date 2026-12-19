@@ -21,31 +21,31 @@ CHOICES = ("", "auto", "internal", "nextcloud", "nextcloud-notes")
 
 class Notes(Connector):
     key = "notes"
-    label = "Note (ERI Note)"
+    label = "Notes (ERI Note)"
     icon = "✎"
     category = "note"
     scope = SCOPE_PER_USER
-    summary = ("Dove stanno le tue note: nell'archivio di ERI (nessun altro servizio) oppure in Nextcloud Notes. "
-               "Si sceglie una volta; per spostarle dopo c'è la migrazione, reversibile.")
+    summary = ("Where your notes live: in ERI's own store (no other service) or in Nextcloud Notes. "
+               "Chosen once; moving them later is the migration, which is reversible.")
     docs = "https://github.com/enricof64/eri/blob/main/docs/operate/providers.md"
     unlocks = "ERI Note in the apps and on the web: where its notes are kept."
     order = 301
 
     fields = [
-        field("backend", "Archivio", "text", placeholder="auto",
-              help="auto (default), internal (l'archivio di ERI) o nextcloud (Nextcloud Notes). "
-                   "Vale alla prima apertura di ERI Note; dopo, le note si spostano con la migrazione."),
+        field("backend", "Store", "text", placeholder="auto",
+              help="auto (default), internal (ERI's own store) or nextcloud (Nextcloud Notes). "
+                   "It counts the first time ERI Note is opened; after that, notes move with the migration."),
     ]
     consumers = ["brain-assist"]
 
     def problems(self, cfg: dict) -> list:
         b = str((cfg or {}).get("backend") or "").strip().lower()
         if b == "webdav-markdown":
-            return ["Archivio: una cartella Markdown viva non è disponibile (usa l'esportazione Markdown o lo specchio)"]
-        return [] if b in CHOICES else ["Archivio: auto, internal oppure nextcloud"]
+            return ["Store: a live Markdown folder is not available (use the Markdown export or the mirror)"]
+        return [] if b in CHOICES else ["Store: auto, internal or nextcloud"]
 
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("notes: nessun ingestore, solo la scelta dell'archivio delle note")
+        raise NotImplementedError("notes: no ingest, only the choice of the notes store")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("notes: nessun ingestore, solo la scelta dell'archivio delle note")
+        raise NotImplementedError("notes: no ingest, only the choice of the notes store")
