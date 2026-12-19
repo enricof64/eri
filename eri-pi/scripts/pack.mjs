@@ -7,7 +7,7 @@
 //
 //   npm run build && node scripts/pack.mjs [outdir]   (default: release/)
 //
-// Also writes latest.json ({version, tarball, sha256, pi}) for `eri update`.
+// Also writes latest.json ({version, tarball, sha256, pi, sig}) for `eri update`.
 import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,6 +15,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Fail before building anything: an unsigned package would be refused by every installed eri.
+const keyPath = process.env.ERI_UPDATE_SIGNING_KEY;
+if (!keyPath || !existsSync(keyPath)) {
+  console.error("ERI_UPDATE_SIGNING_KEY must be the path of the Ed25519 private key (PEM): refusing to build an unsigned release");
+  process.exit(1);
+}
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(process.argv[2] ?? join(root, "release"));
 const cli = JSON.parse(readFileSync(join(root, "cli/package.json"), "utf8"));
@@ -53,16 +59,11 @@ try {
   const file = join(out, name);
   const sha256 = createHash("sha256").update(readFileSync(file)).digest("hex");
   const pi = cli.dependencies["@earendil-works/pi-coding-agent"];
-  // Ed25519 signature over the same message `eri update` verifies (cli/src/update.ts `updateMessage`); the private key
-  // (PEM) is a path in ERI_UPDATE_SIGNING_KEY and never lives in the repository. Without it the release is unsigned.
-  let sig;
-  if (process.env.ERI_UPDATE_SIGNING_KEY) {
-    const message = `eri-update-v1\n${cli.version}\n${name}\n${sha256}\n`;
-    sig = sign(null, Buffer.from(message), createPrivateKey(readFileSync(process.env.ERI_UPDATE_SIGNING_KEY))).toString("base64");
-  } else {
-    console.warn("warning: ERI_UPDATE_SIGNING_KEY not set: latest.json is unsigned");
-  }
-  writeFileSync(join(out, "latest.json"), `${JSON.stringify({ version: cli.version, tarball: name, sha256, pi, ...(sig ? { sig } : {}) }, null, 2)}\n`);
+  // Ed25519 signature over the same message `eri update` verifies (cli/src/update.ts `updateMessage`). `eri update` refuses
+  // an unsigned release, so there is no unsigned build; the private key (PEM) never lives in the repository.
+  const message = `eri-update-v1\n${cli.version}\n${name}\n${sha256}\n`;
+  const sig = sign(null, Buffer.from(message), createPrivateKey(readFileSync(keyPath))).toString("base64");
+  writeFileSync(join(out, "latest.json"), `${JSON.stringify({ version: cli.version, tarball: name, sha256, pi, sig }, null, 2)}\n`);
   console.log(`${file}\nsha256 ${sha256}`);
 } finally {
   rmSync(stage, { recursive: true, force: true });
