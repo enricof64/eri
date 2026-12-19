@@ -881,6 +881,7 @@ def about():
             "DELETE /v1/source/{doc_id}": "remove a document (service only)",
             "PATCH /v1/documents/meta": "backfill doc_date/meta of indexed documents (service only)",
             "PATCH /v1/documents/pages": "backfill page_start/page_end of indexed PDF chunks (service only)",
+            "PATCH /v1/documents/tags": "set tags/category of an indexed document version, no re-embedding (service only)",
         },
     }
 
@@ -1516,6 +1517,91 @@ class DocPagesItem(BaseModel):
     # keeps its new chunks untouched
     content_hash: str = Field(min_length=1, max_length=128)
     chunks: List[ChunkPages] = Field(min_length=1, max_length=50_000)
+
+
+class DocTagsItem(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=80)
+    doc_id: str = Field(min_length=1, max_length=1000)
+    # the version the tags were computed on: a document re-indexed meanwhile keeps its chunks untouched
+    content_hash: str = Field(min_length=1, max_length=128)
+    # same limits as IngestRequest; empty = leave what the chunks have
+    tags: Optional[List[str]] = Field(default=None, max_length=50)
+    category: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v):
+        if v is None:
+            return None
+        if any(not isinstance(t, str) or len(t) > 100 for t in v):
+            raise ValueError("a tag is a string of at most 100 characters")
+        return v
+
+
+class DocTagsRequest(BaseModel):
+    items: List[DocTagsItem] = Field(min_length=1, max_length=200)
+
+
+def doc_tags_patch(tags: Optional[List[str]], category: Optional[str]) -> dict:
+    """The payload keys an item sets: `tags` and `category` exactly as /v1/ingest stores them
+    (`if req.tags`, `if req.category`), so an empty value never removes what is there."""
+    patch: dict = {}
+    if tags:
+        patch["tags"] = list(tags)
+    if category:
+        patch["category"] = category
+    return patch
+
+
+def apply_doc_tags(cur, user: str, source: str, doc_id: str, content_hash: str, patch: dict):
+    """(matched, updated) for one document version. `matched` = its chunks; `updated` = the chunks
+    rewritten, only where a key differs. The comparison is per key with IS DISTINCT FROM, never
+    `payload @> patch`: for arrays `@>` is containment, so replacing ["a", "b"] with ["a"] would
+    look already done."""
+    where = """payload->>'user_id' = %s AND payload->>'source' = %s
+          AND payload->>'doc_id' = %s AND payload->>'content_hash' = %s"""
+    args = [user, source, doc_id, content_hash]
+    if not patch:
+        cur.execute(f"SELECT count(*) FROM eri_rag WHERE {where}", args)
+        return int(cur.fetchone()[0]), 0
+    differs = " OR ".join(f"t.payload->'{k}' IS DISTINCT FROM %s::jsonb" for k in patch)
+    cur.execute(f"""WITH t AS (SELECT id, payload FROM eri_rag WHERE {where}),
+          u AS (UPDATE eri_rag r SET payload = r.payload || %s::jsonb FROM t
+                WHERE r.id = t.id AND ({differs}) RETURNING 1)
+        SELECT (SELECT count(*) FROM t), (SELECT count(*) FROM u)""",
+                args + [json.dumps(patch)] + [json.dumps(v) for v in patch.values()])
+    matched, updated = cur.fetchone()
+    return int(matched), int(updated)
+
+
+@app.patch("/v1/documents/tags")
+def patch_documents_tags(req: DocTagsRequest, act = Depends(require_service)):
+    """Tags and category on a document ALREADY INDEXED (SPEC 0.5: the ingest tags documents after
+    the cycle, when the model answers). No re-embedding: neither key is in the job keys nor in the
+    embedded text. `content_hash` guards the version: tags computed on one version never land on a
+    newer one. One result per item, in order: `matched` = chunks of that version (0 = not indexed
+    yet, try later), `updated` = chunks rewritten (0 when they already had these values).
+    Service credential only; each owner must be writable by the caller. One transaction per call."""
+    users = [_explicit_user(it.user_id) for it in req.items]
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        results = []
+        for it, user in zip(req.items, users):
+            m, u = apply_doc_tags(cur, user, it.source, it.doc_id, it.content_hash,
+                                  doc_tags_patch(it.tags, it.category))
+            results.append({"matched": m, "updated": u})
+        conn.commit(); cur.close()
+        return {"results": results}
+    except HTTPException:
+        raise
+    except Exception:
+        conn.rollback()
+        log.error(_safe_trace())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
 
 
 class DocPagesRequest(BaseModel):
