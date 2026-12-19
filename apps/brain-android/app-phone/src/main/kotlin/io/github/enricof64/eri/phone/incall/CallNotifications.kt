@@ -267,17 +267,26 @@ class CallActionReceiver : BroadcastReceiver() {
 
 /**
  * Telecom asks the DEFAULT dialer to show the missed-call notification
- * (ACTION_SHOW_MISSED_CALLS_NOTIFICATION, count 0 = clear it). Only reads two extras and
- * posts a notification, so an app spoofing it can do no more than that.
+ * (ACTION_SHOW_MISSED_CALLS_NOTIFICATION, count 0 = clear it). The receiver is exported, so
+ * any app can send the action: it is ignored unless we hold the dialer role, and only
+ * system-created PendingIntents are fired (see [MissedCallsPolicy]).
  */
 class MissedCallsReceiver : BroadcastReceiver() {
     @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION) return
+        // exported for Telecom, so any app can send it: only act while we are the default dialer
+        if (!io.github.enricof64.eri.phone.domain.MissedCallsPolicy.shouldShow(io.github.enricof64.eri.phone.data.RoleGate.isDefault(context))) return
         val count = intent.getIntExtra(TelecomManager.EXTRA_NOTIFICATION_COUNT, 0)
         val number = intent.getStringExtra(TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER)
-        val clear = intent.getParcelableExtra<PendingIntent>("android.telecom.extra.CLEAR_MISSED_CALLS_INTENT") // TelecomManager names (system API constants)
-        val callBack = intent.getParcelableExtra<PendingIntent>("android.telecom.extra.CALL_BACK_INTENT")
+        // never fire a PendingIntent an arbitrary app packed in the extras: only system-created ones
+        fun trusted(pi: PendingIntent?): PendingIntent? = pi?.takeIf { p ->
+            io.github.enricof64.eri.phone.domain.MissedCallsPolicy.trustPendingIntent(runCatching {
+                context.packageManager.getApplicationInfo(p.creatorPackage ?: "", 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+            }.getOrDefault(false))
+        }
+        val clear = trusted(intent.getParcelableExtra("android.telecom.extra.CLEAR_MISSED_CALLS_INTENT")) // TelecomManager names (system API constants)
+        val callBack = trusted(intent.getParcelableExtra("android.telecom.extra.CALL_BACK_INTENT"))
         // G3: the name from the call log (a query: off the main thread, goAsync)
         val pending = goAsync()
         kotlin.concurrent.thread(name = "eri-missed") {

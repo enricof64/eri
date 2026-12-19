@@ -8,7 +8,8 @@
  *
  * What a message from the web can do here: start ONE turn, READ-ONLY. While that turn runs the approval gate
  * (`approvals.ts`, option `remoteTurn`) denies everything that is not allowed outright, in every mode, without asking
- * the terminal. Nothing the server sends can run a command, write a file or change the mode.
+ * the terminal. Nothing the server sends can run a command or write a file. The mode can change ONLY through a SPEC 771 `mode`
+ * message, which the phone confirmed first (`drive.setMode`, `confirmed: true`, wired in `index.ts`).
  */
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -8,7 +8,7 @@ Moved out of the README: the manual path (without `install.sh`), the optional co
 Desktop) or Linux. It asks for your OpenAI-compatible endpoint, generates the
 internal secrets, starts the services and checks them end to end. Pick the
 size when it asks, or up front with `--profile essential|full|custom` (`core` still works): **essential**
-(default: ERI Brain alone, seven containers in the split topology, four with `--topology core`), **full** (core plus web search,
+(default: ERI Brain alone, four containers in the core topology (the default for a new install), seven with `--topology split`), **full** (core plus web search,
 calendar and tasks on a bundled CalDAV server, file conversion: nothing of
 yours behind them) or **custom** (asks about each piece; without a terminal
 use `--with-search`, `--with-calendar`, `--with-convert`, `--with-rerank`).

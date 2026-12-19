@@ -337,6 +337,49 @@ def run_migrations(conn, migrations: Iterable[Migration], plan: Plan, log=print)
     return applied
 
 
+class DriftError(MigrationError):
+    """An already-applied migration was edited on disk (checksum differs)."""
+
+
+def upgrade(conn, migrations: Sequence[Migration], *, allow_drift: bool = False, log=print) -> int:
+    """Bring ANY database up to date: empty, partially migrated or created by the old ``ensure_*``.
+
+    Idempotent and safe to call on every upgrade or start. Takes the advisory lock, creates
+    ``schema_migrations`` if missing, applies only the migrations not recorded (in order, one
+    transaction each, bookkeeping included), releases the lock. A database whose tables were
+    created before the runner existed has no rows: every file is applied once, which is safe
+    because each migration is written to be re-runnable (``IF NOT EXISTS``; the CI round trip
+    applies each one twice). Raises ``DriftError`` for an edited released migration unless
+    *allow_drift*; any other failure rolls back that one migration and propagates, leaving the
+    earlier ones recorded. Returns how many were applied.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_KEY,))
+    conn.commit()
+    try:
+        ensure_schema_migrations(conn)
+        plan = build_plan(migrations, read_applied(conn))
+        log(format_plan(plan))
+        log("")
+        if plan.drifted and not allow_drift:
+            raise DriftError("; ".join(m.version for m, _ in plan.drifted))
+        if not plan.pending:
+            log("database allineato, niente da applicare.")
+            return 0
+        count = run_migrations(conn, migrations, plan, log=log)
+        log("")
+        log(f"fatto: {count} migrazione/i applicata/e.")
+        return count
+    finally:
+        try:
+            conn.rollback()  # a failed statement leaves the session aborted: unlock needs a clean one
+            with conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock(%s)", (ADVISORY_LOCK_KEY,))
+            conn.commit()
+        except Exception:  # the lock dies with the session anyway; never mask the real error
+            pass
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -422,45 +465,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("DRY RUN: database allineato, niente da applicare.")
             return 0
 
-        # Da qui in poi si scrive. Il lock consultivo va preso PRIMA di leggere
+        # Da qui in poi si scrive: upgrade() prende il lock consultivo PRIMA di leggere
         # lo stato, altrimenti due container potrebbero pianificare la stessa
         # migrazione e applicarla due volte.
-        with conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_KEY,))
-        conn.commit()
-
         try:
-            ensure_schema_migrations(conn)
-            plan = build_plan(migrations, read_applied(conn))
-            print(format_plan(plan))
-            print()
-
-            if plan.drifted and not args.allow_checksum_drift:
-                print(
-                    "interrotto: una migrazione gia' applicata e' stata modificata.\n"
-                    "Correggi con una migrazione NUOVA, oppure rilancia con "
-                    "--allow-checksum-drift se sai cosa stai facendo.",
-                    file=sys.stderr,
-                )
-                return 1
-
-            if not plan.pending:
-                print("database allineato, niente da applicare.")
-                return 0
-
-            try:
-                count = run_migrations(conn, migrations, plan)
-            except Exception as exc:
-                print(f"errore: migrazione fallita, rollback eseguito: {exc}", file=sys.stderr)
-                return 1
-
-            print()
-            print(f"fatto: {count} migrazione/i applicata/e.")
-            return 0
-        finally:
-            with conn.cursor() as cur:
-                cur.execute("SELECT pg_advisory_unlock(%s)", (ADVISORY_LOCK_KEY,))
-            conn.commit()
+            upgrade(conn, migrations, allow_drift=args.allow_checksum_drift)
+        except DriftError:
+            print(
+                "interrotto: una migrazione gia' applicata e' stata modificata.\n"
+                "Correggi con una migrazione NUOVA, oppure rilancia con "
+                "--allow-checksum-drift se sai cosa stai facendo.",
+                file=sys.stderr,
+            )
+            return 1
+        except Exception as exc:
+            print(f"errore: migrazione fallita, rollback eseguito: {exc}", file=sys.stderr)
+            return 1
+        return 0
     finally:
         conn.close()
 

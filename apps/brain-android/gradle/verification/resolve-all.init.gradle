@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MPL-2.0
+// Init script for regenerating gradle/verification-metadata.xml (docs/dev/gradle-dependency-verification.md):
+//   ./gradlew -I gradle/verification/resolve-all.init.gradle --write-verification-metadata sha256 resolveAll <build tasks>
+//
+// Adds the task `resolveAll` to the root project. It
+//   1. resolves every resolvable configuration of every project and every buildscript classpath, so the checksums
+//      cover what no single build task happens to touch;
+//   2. adds the per-OS variants of the artifacts that exist per platform. Gradle records only the variant of the machine
+//      it runs on (the Mac generates the osx ones), while CI also runs on Linux x86_64: for every aapt2 and
+//      kotlin-native-prebuilt it saw (or finds in the current file), it resolves the linux one too. Windows and Intel Macs are not supported by
+//      the CI nor by this file.
+gradle.rootProject { root ->
+    root.tasks.register("resolveAll") {
+        doLast {
+            def seen = new LinkedHashSet<String>()
+            def resolve = { Project p, Configuration c ->
+                if (!c.canBeResolved) return
+                try {
+                    c.incoming.artifactView { v -> v.lenient = true }.files.files
+                    c.incoming.resolutionResult.allComponents.each { r ->
+                        def id = r.id
+                        if (id instanceof ModuleComponentIdentifier) seen << "${id.group}:${id.module}:${id.version}".toString()
+                    }
+                } catch (Throwable t) {
+                    println "resolveAll: skip ${p.path}:${c.name}: ${t.class.simpleName}"
+                }
+            }
+            root.allprojects.each { p ->
+                p.configurations.toList().each { resolve(p, it) }
+                p.buildscript.configurations.toList().each { resolve(p, it) }
+            }
+            // A task that is up to date does not resolve its classpath: also take the versions already recorded in the file.
+            def current = root.file("gradle/verification-metadata.xml")
+            if (current.exists()) {
+                current.text.eachMatch(/<component group="([^"]+)" name="(aapt2|kotlin-native-prebuilt)" version="([^"]+)"/) { m -> seen << "${m[1]}:${m[2]}:${m[3]}".toString() }
+            }
+            def extra = []
+            seen.each { gav ->
+                def (g, n, v) = gav.split(":")
+                if (g == "com.android.tools.build" && n == "aapt2") extra << "${gav}:linux@jar"
+                if (g == "org.jetbrains.kotlin" && n == "kotlin-native-prebuilt") extra << "${gav}:linux-x86_64@tar.gz"
+            }
+            if (extra.isEmpty()) throw new GradleException("resolveAll: no aapt2 or kotlin-native-prebuilt seen: the platform variants would be missing")
+            extra.each { dep ->
+                def c = root.configurations.detachedConfiguration(root.dependencies.create(dep))
+                c.transitive = false
+                println "resolveAll: platform variant ${dep}: ${c.files.collect { it.name }}"
+            }
+        }
+    }
+}

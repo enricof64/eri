@@ -63,7 +63,7 @@ private, a commit between releases). With `--build` it writes
 `bash install/upgrade.sh` (or `bash install/upgrade.sh 1.4.2`). It shows the
 current and target tag, prints the backup command, waits for you to confirm,
 keeps the old `.env` as `.env.pre-upgrade`, pulls and recreates the services.
-It does not read or apply migrations for you: §4 says what runs.
+Between the pull and the recreate it applies the pending versioned database migrations (§4) with the new image; `--no-migrate` skips that step.
 
 Every project image uses `${SB_TAG:-latest}` in `docker-compose.yml`. Set
 `SB_TAG` in `.env`. The tags CI publishes (`.github/workflows/images.yml`,
@@ -141,12 +141,14 @@ Three mechanisms apply schema changes, all in the code:
   in every log, HTTP 500 on `/v1/memory-proposals/queue`). After the health checks the installer reads the state with
   `migrate.pending_report`; when **nothing** is recorded yet it runs `migrate.py` (idempotent, each file in one
   transaction) and restarts eri-brain-api. A database that already has migrations recorded is an upgrade: the installer only
-  warns, you back up and run the runner yourself (below).
+  warns; `bash install/upgrade.sh` applies them (after your backup confirmation, before recreating the services), or run the runner yourself (below).
+  Opt-in alternative: `ERI_AUTO_MIGRATE=1` makes eri-brain-api apply the pending ones at start.
 - **`packages/brain_core/db/migrate.py`**, a versioned runner for
   `packages/brain_core/db/migrations/`. Its `--dry-run` writes nothing and lists
   what is pending. The repo says it does not run when containers start
   (`eri-brain-api/brain_api/insights.py`, a comment in the startup code). If a release adds a file to
-  that folder, run `--dry-run` before and after the upgrade.
+  that folder, `install/upgrade.sh` applies it for you; with a manual upgrade run `--dry-run` before and after.
+  `migrate.upgrade()` works on any database: a pre-runner install whose tables came from the old `ensure_*` (nothing recorded) gets every file applied once, safely, because each migration is re-runnable.
 
 Every migration of `packages/brain_core/db` is **reversible or says it is
 not** (the convention and the CI gate are in that folder's README): it has a

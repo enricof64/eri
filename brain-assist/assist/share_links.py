@@ -30,6 +30,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
+from brain_core import sqlite_migrate as _sqlite_migrate
 
 import httpx
 
@@ -313,13 +314,19 @@ async def views_of(ids: List[str], acct: Optional[Account] = None) -> Dict[str, 
 
 # ── the ownership ledger ────────────────────────────────────────────────────
 
-_SCHEMA = """
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql="""
 CREATE TABLE IF NOT EXISTS share_links (
     id TEXT PRIMARY KEY, person TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL,
-    files_json TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0, revoked REAL, acct TEXT NOT NULL DEFAULT 'eri'
+    files_json TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0, revoked REAL
 );
 CREATE INDEX IF NOT EXISTS ix_share_links_person ON share_links(person, expires);
-"""
+"""),
+    # SPEC §863: which Pingvin account holds the share (a ledger made before it has no column)
+    _sqlite_migrate.Migration(2, "acct", fn=lambda c: _sqlite_migrate.add_column(
+        c, "share_links", "acct", "TEXT NOT NULL DEFAULT 'eri'")),
+]
+_EXPECT = {"share_links": ("id", "person", "created", "expires", "files_json", "protected", "revoked", "acct")}
 
 
 def _path() -> str:
@@ -333,9 +340,7 @@ def _conn() -> sqlite3.Connection:
         os.makedirs(d, exist_ok=True)
     c = sqlite3.connect(p, timeout=10)
     c.row_factory = sqlite3.Row
-    c.executescript(_SCHEMA)
-    if "acct" not in {r[1] for r in c.execute("PRAGMA table_info(share_links)")}:      # a ledger made before SPEC §863
-        c.execute("ALTER TABLE share_links ADD COLUMN acct TEXT NOT NULL DEFAULT 'eri'")
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 

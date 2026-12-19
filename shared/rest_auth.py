@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import secrets
 import threading
 import time
 from collections import OrderedDict
@@ -134,6 +135,42 @@ def verify_bounded(conn_factory: Callable, token_hash: str, wait: float = 2.0) -
         return _verify_hash(conn_factory, token_hash)
     finally:
         _db_gate.release()
+
+
+# Stage 1 of docs/dev/service-token-narrowing.md: an optional READ-ONLY credential for the callers that only
+# need to read (brain-assist's data-plane reads). BRAIN_REST_TOKEN_RO is the token itself; the front door
+# refuses every write made with it, on both REST services, before any route (or actor) runs. Unset = off.
+# It is enforced in every mode but `off`, registered or not, so `log` mode cannot be a way around it.
+_RO_READ_POSTS = ("/v1/memories/search", "/v1/ask", "/v1/search", "/v1/documents/query")   # POSTs that only read
+_RO_SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+_ro_warned = False
+_ro_cache: "tuple[str, str]" = ("", "")          # (env value, its sha-256)
+
+
+def read_only_hash() -> str:
+    """sha-256 of BRAIN_REST_TOKEN_RO, or "" when it is unset/blank (read on each call: cheap, testable)."""
+    global _ro_cache
+    raw = (os.getenv("BRAIN_REST_TOKEN_RO") or "").strip()
+    if not raw:
+        return ""
+    if raw == (os.getenv("BRAIN_REST_TOKEN") or "").strip():
+        # the same value as the full token would turn every writer away: treat as unset, loudly (once per process)
+        global _ro_warned
+        if not _ro_warned:
+            _ro_warned = True
+            log.error("BRAIN_REST_TOKEN_RO equals BRAIN_REST_TOKEN: ignored (a read-only token must be a different value)")
+        return ""
+    if _ro_cache[0] != raw:
+        _ro_cache = (raw, hashlib.sha256(raw.encode()).hexdigest())
+    return _ro_cache[1]
+
+
+def read_only_allows(method: str, path: str) -> bool:
+    """May the read-only token make this request? Reads, and the POST routes that only search (exact paths)."""
+    if (method or "GET").upper() in _RO_SAFE_METHODS:
+        return True
+    p = "/" + (path or "").split("?", 1)[0].strip("/")
+    return (method or "").upper() == "POST" and p in _RO_READ_POSTS
 
 
 def capture_only_allows(path: str) -> bool:
@@ -260,6 +297,12 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
             token = ""                                # absurd size: same answer as no token, no hashing, no lookup
         if token:
             h = hashlib.sha256(token.encode()).hexdigest()
+            ro = read_only_hash()
+            if ro and secrets.compare_digest(h, ro) and not read_only_allows(request.method, request.url.path):
+                from fastapi.responses import JSONResponse
+                log.warning(f"REST auth: read-only token refused on {request.method} {request.url.path}")
+                return JSONResponse({"detail": "this token is read-only"}, status_code=403,
+                                    headers={"X-Error-Code": "token.read_only"})
             now = time.time()
             cached = _cache.get(h)
             neg = _neg_cache.get(h)

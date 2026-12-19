@@ -186,11 +186,6 @@ def enabled() -> bool:
                                     or os.environ.get("MAIL_OWNER_ADDRESSES_FILE", "").strip())
 
 
-def owner_exempt() -> Tuple[str, ...]:
-    """Owner addresses: the callers keep them out of the «our own mailbox / never reply» list so intake can see the mail."""
-    return tuple(owner_addresses()[0]) if enabled() else ()
-
-
 def match_owner(headers: Dict[str, str], env_from: str) -> Optional[str]:
     """The person whose address wrote this mail, or None. The From header alone (Reply-To/Sender never count), exact match, and the
     envelope's address must agree with it."""

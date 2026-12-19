@@ -358,6 +358,10 @@ describe("eri update", () => {
   it("compares versions like semver", () => {
     assert.equal(compareVersions("0.2.0", "0.1.9"), 1);
     assert.equal(compareVersions("0.1.0", "0.1.0"), 0);
+    assert.equal(compareVersions("0.6.0-rc.10", "0.6.0-rc.9"), 1);
+    assert.equal(compareVersions("0.6.0-rc.1", "0.6.0"), -1);
+    assert.equal(compareVersions("0.6.0-rc.1-x", "0.6.0-rc.1"), 1);
+    assert.equal(compareVersions("0.6.0-rc", "0.6.0-rc.1"), -1);
     assert.equal(compareVersions("0.1.0-rc.1", "0.1.0"), -1);
     assert.equal(compareVersions("1.0.0", "0.99.99"), 1);
   });

@@ -14,8 +14,3 @@ class ApiSafetySource(private val repository: BrainRepository) : SafetySource {
     override suspend fun get() = repository.safety().get()
     override suspend fun set(field: String, value: Any) = repository.safety().set(field, value)
 }
-
-object NoSafetySource : SafetySource {
-    override suspend fun get(): SafetyView = SafetyView()
-    override suspend fun set(field: String, value: Any): SafetyView = error("no safety settings")
-}

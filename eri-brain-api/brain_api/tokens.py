@@ -61,6 +61,64 @@ def _ensure_mcp_tokens_table():
 SERVICE_TOKEN_NAME = "internal-services"
 
 
+def _register_named(name: str, token: str, mode: str, label: str, any_mode: bool = False) -> str:
+    """Shared body of the two registrations: row `name`, scope `all`, no expiry, only the SHA-256 stored.
+    Idempotent and never destructive (same hash or same name = left alone)."""
+    import logging
+    log = logging.getLogger("eri-brain-api.service-token")
+    if (mode.strip().lower() != "enforce" and not any_mode) or not token.strip():
+        return "skipped"
+    h = hashlib.sha256(token.strip().encode()).hexdigest()
+    try:
+        _ensure_mcp_tokens_table()
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM mcp_tokens WHERE token_hash=%s", (h,))
+                if cur.fetchone():
+                    return "present"
+                cur.execute("SELECT 1 FROM mcp_tokens WHERE name=%s", (name,))
+                if cur.fetchone():
+                    log.warning("the token named %s is not %s: left untouched (docs/operate/hardening.md).",
+                                name, label)
+                    return "name-taken"
+                cur.execute(
+                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, expires_at, created_by) "
+                    "VALUES (%s,%s,%s,'all',NULL,'system') ON CONFLICT DO NOTHING",
+                    (name, h, token.strip()[:8]))
+            log.warning("registered %s as the token %s.", label, name)
+            return "registered"
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001 - never stop the API from starting
+        log.warning("could not register %s: %s", label, type(e).__name__)
+        return "error"
+
+
+READONLY_SERVICE_TOKEN_NAME = "internal-services-ro"
+
+
+def register_readonly_service_token(token: str = None, mode: str = None) -> str:
+    """Stage 1 of docs/dev/service-token-narrowing.md. BRAIN_REST_TOKEN_RO (optional) is a second credential of
+    scope `all` that the REST front door (shared/rest_auth.py) holds to reads: it must still be a registered row
+    to pass the front door in `enforce`. It is NOT in BRAIN_SERVICE_TOKEN_NAMES, so `/v1/internal/*` stays closed
+    to it. A value equal to BRAIN_REST_TOKEN, or without the `sbmcp_` prefix, is refused.
+    Returns: registered | present | name-taken | skipped | refused | error (skipped = unset)."""
+    if mode is None:
+        mode = os.getenv("REST_AUTH_MODE") or "enforce"
+    token = (os.getenv("BRAIN_REST_TOKEN_RO") if token is None else token) or ""
+    full = (os.getenv("BRAIN_REST_TOKEN") or "").strip()
+    if token.strip() and full and token.strip() == full:
+        return "refused"
+    if token.strip() and not token.strip().startswith("sbmcp_"):
+        # Only an `sbmcp_` token is resolved to an actor by the verify route; a bare hex value would pass the
+        # front door and then be "not authenticated" on every route that asks who is calling.
+        return "refused"
+    # any mode: an `sbmcp_` token is resolved to an actor through its row, so without the row every read would be
+    # "MCP token invalid" in `log` and `off` too (the bare-hex service token is the one that needs no row)
+    return _register_named(READONLY_SERVICE_TOKEN_NAME, token, mode, "BRAIN_REST_TOKEN_RO", any_mode=True)
+
+
 def register_service_token(rest_token: str = None, mode: str = None) -> str:
     """SPEC §788: with REST auth `enforce` the stack's own bearer (BRAIN_REST_TOKEN) must be a row of
     mcp_tokens, or the containers lock each other out. Register it at start-up: name `internal-services`,

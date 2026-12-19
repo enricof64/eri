@@ -2,10 +2,12 @@
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.data.MatrixApi
+import io.github.enricof64.eri.messaggi.data.MatrixApiException
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -52,6 +54,29 @@ class MatrixApiTest {
         assertEquals("Bearer sbmcp_t", req.headers[HttpHeaders.Authorization])
         assertTrue(req.body.contentType.toString().startsWith("application/json"))
         assertEquals("{}", req.body.toByteArray().decodeToString())
+    }
+
+    @Test fun mediaTransfersOverrideTheSharedNinetySecondTimeout() = runTest {
+        val a = api()
+        runCatching { a.uploadMedia("https://matrix.example", "sbmcp_t", ByteArray(4), "a.bin", "application/octet-stream") } // the canned "{}" reply is not an upload response
+        a.mediaDownload("https://matrix.example", "sbmcp_t", "matrix.example", "abc")
+        a.downloadMediaStreaming("https://matrix.example", "sbmcp_t", "matrix.example", "abc") {
+            object : io.github.enricof64.eri.messaggi.data.DownloadSink {
+                override fun write(buffer: ByteArray, length: Int) {}
+                override fun close() {}
+            }
+        }
+        assertEquals(3, seen.size)
+        for (req in seen) {
+            val cfg = req.getCapabilityOrNull(HttpTimeoutCapability)
+            assertTrue((cfg?.requestTimeoutMillis ?: 0L) >= 10 * 60_000L, "request ${req.url} keeps the 90 s limit")
+        }
+    }
+
+    @Test fun onlyTheHomeserversUnknownTokenAnswerKillsTheSession() {
+        assertTrue(MatrixApiException(401, "M_UNKNOWN_TOKEN", "gone").isUnknownToken)
+        assertEquals(false, MatrixApiException(401, null, "gateway login page").isUnknownToken)
+        assertEquals(false, MatrixApiException(401, "M_FORBIDDEN", "x").isUnknownToken)
     }
 
     @Test fun sendReadReceiptNormalizesABareHostnameHomeserverUrl() = runTest {

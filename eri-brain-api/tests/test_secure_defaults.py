@@ -120,3 +120,54 @@ def test_a_db_error_never_stops_the_api(monkeypatch):
     from brain_api import tokens
     monkeypatch.setattr(tokens, "get_pg_conn", lambda: (_ for _ in ()).throw(RuntimeError("down")))
     assert tokens.register_service_token(SERVICE, "enforce") == "error"
+
+
+# ── stage 1 of docs/dev/service-token-narrowing.md: the read-only service token ───────────────────────────────
+RO_TOKEN = "sbmcp_" + "r" * 48      # invented, not a real token
+
+
+def test_read_only_token_is_registered_under_its_own_name():
+    from brain_api import tokens
+    FAKE_DB.handler = _handler()
+    assert tokens.register_readonly_service_token(RO_TOKEN, "enforce") == "registered"
+    (sql, params), = _inserts()
+    assert params[0] == "internal-services-ro" and params[1] == hashlib.sha256(RO_TOKEN.encode()).hexdigest()
+    assert RO_TOKEN not in str(params)
+
+
+def test_read_only_registration_is_idempotent_and_never_overwrites():
+    from brain_api import tokens
+    FAKE_DB.handler = _handler(hash_row=True)
+    assert tokens.register_readonly_service_token(RO_TOKEN, "enforce") == "present"
+    FAKE_DB.handler = _handler(name_row=True)
+    assert tokens.register_readonly_service_token(RO_TOKEN, "enforce") == "name-taken"
+    assert not _inserts()
+
+
+def test_read_only_registration_is_off_when_unset(monkeypatch):
+    from brain_api import tokens
+    monkeypatch.delenv("BRAIN_REST_TOKEN_RO", raising=False)
+    assert tokens.register_readonly_service_token(None, "enforce") == "skipped"
+    assert not FAKE_DB.executed
+
+
+def test_read_only_token_is_registered_in_log_mode_too():
+    # an sbmcp_ token reaches its actor through the row: no row = "MCP token invalid" on every read
+    from brain_api import tokens
+    FAKE_DB.handler = _handler()
+    assert tokens.register_readonly_service_token(RO_TOKEN, "log") == "registered"
+
+
+def test_read_only_token_equal_to_the_full_one_is_refused(monkeypatch):
+    # the same value would make the "read-only" credential a full one: never register it
+    from brain_api import tokens
+    monkeypatch.setenv("BRAIN_REST_TOKEN", RO_TOKEN)
+    assert tokens.register_readonly_service_token(RO_TOKEN, "enforce") == "refused"
+    assert not FAKE_DB.executed
+
+
+def test_read_only_token_without_the_mcp_prefix_is_refused():
+    # a bare hex value is not resolved to an actor by the verify route: it would pass the front door and fail after
+    from brain_api import tokens
+    assert tokens.register_readonly_service_token("a" * 64, "enforce") == "refused"
+    assert not FAKE_DB.executed

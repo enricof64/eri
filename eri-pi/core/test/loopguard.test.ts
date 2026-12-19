@@ -2,7 +2,7 @@
 /** Loop guard: the vectors of code-runner's test_loop_guard_counts_only_unchanged_tree, and the extension. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -109,5 +109,20 @@ describe("gitFingerprint", () => {
     assert.notEqual(gitFingerprint(d), a);
     writeFileSync(join(d, "new.txt"), "n");
     assert.notEqual(gitFingerprint(d), a);
+  });
+
+  it("does not run a clean filter defined in the repository's own config", () => {
+    const d = mkdtempSync(join(tmpdir(), "eri-loop-"));
+    const marker = join(mkdtempSync(join(tmpdir(), "eri-loop-m-")), "ran");
+    const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...a], { cwd: d, stdio: "ignore" });
+    g("init", "-q");
+    writeFileSync(join(d, ".gitattributes"), "*.txt filter=x\n");
+    writeFileSync(join(d, "a.txt"), "1");
+    g("add", ".");
+    g("commit", "-qm", "x");
+    g("config", "filter.x.clean", `touch ${marker}; cat`);
+    utimesSync(join(d, "a.txt"), new Date(), new Date(Date.now() + 5000)); // stat-dirty, same content: status re-hashes it
+    gitFingerprint(d);
+    assert.equal(existsSync(marker), false);
   });
 });

@@ -31,6 +31,9 @@ class FakeTasksServer : TasksRemote {
     var me: String? = null
     /** Set = the server refuses a project on a task with this error code (it is gone / the list is shared). */
     var refuseProject: String? = null
+    /** Set = the server refuses creating a task with this title (422 `tasks.invalid`); [refusedCreates] counts the attempts. */
+    var refuseTitle: String? = null
+    var refusedCreates = 0
     private fun check() { calls++; if (offline) throw BrainApiException(0, "network", "down") }
 
     /** What another client (Apple, Tasks.org, an ERI agent) writes. */
@@ -59,6 +62,7 @@ class FakeTasksServer : TasksRemote {
         check()
         val l = listId ?: "L1"
         listOrThrow(l)
+        if (f.title == refuseTitle) { refusedCreates++; throw BrainApiException(422, "tasks.invalid", "refused") }
         tasks.values.firstOrNull { it.listId == l && it.uid == uid }?.let { return it }
         if (f.projectId != null) refuseProject?.let { throw BrainApiException(422, it, "project refused") }
         return put(l, "$uid.ics", f, uid)

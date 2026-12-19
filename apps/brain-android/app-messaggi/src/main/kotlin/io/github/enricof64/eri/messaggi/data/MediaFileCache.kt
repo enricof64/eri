@@ -7,6 +7,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
+ * The cache file name of an `mxc://` file. `mxc://` parts come from the sender: a `/` or an over-long id would make the
+ * download fail for good (no such directory, name too long). Ordinary ids keep their historical name `msg-<server>-<id>`
+ * (files already cached stay valid); anything else is replaced by a hash of the whole id.
+ */
+internal fun cacheFileName(server: String, mediaId: String): String {
+    val plain = Regex("[A-Za-z0-9._:-]{1,100}")
+    if (plain.matches(server) && plain.matches(mediaId) && server != ".." && mediaId != "..") return "msg-$server-$mediaId"
+    val h = java.security.MessageDigest.getInstance("SHA-256").digest("$server/$mediaId".toByteArray()).joinToString("") { "%02x".format(it) }
+    return "msg-h-" + h.take(40)
+}
+
+/**
  * Downloads an `mxc://` audio/video file to a local cache file and hands back the [File] (P1
  * points 2-3: voice-note/audio and video playback) — never a direct streaming URL+headers handed
  * to [android.media.MediaPlayer]/`VideoView`, even though both support that (`setDataSource`/
@@ -36,7 +48,7 @@ class MediaFileCache(private val api: MatrixApi, private val session: MatrixSess
      * 404, disk full, ...) — callers show a retry affordance, never a silent empty player. */
     suspend fun fileFor(mxcUrl: String, expectedSize: Long? = null): File? {
         val (server, mediaId) = parseMxcUrl(mxcUrl) ?: return null
-        val dest = File(cacheDir, "msg-$server-$mediaId")
+        val dest = File(cacheDir, cacheFileName(server, mediaId))
         if (isComplete(dest, expectedSize)) return dest
         val account = session.current() ?: return null
         val token = session.accessToken() ?: return null
@@ -78,7 +90,7 @@ class MediaFileCache(private val api: MatrixApi, private val session: MatrixSess
      * to call [fileFor] (and pay for a real fetch) just because the bubble recomposed. */
     fun cachedFileFor(mxcUrl: String, expectedSize: Long? = null): File? {
         val (server, mediaId) = parseMxcUrl(mxcUrl) ?: return null
-        return File(cacheDir, "msg-$server-$mediaId").takeIf { isComplete(it, expectedSize) }
+        return File(cacheDir, cacheFileName(server, mediaId)).takeIf { isComplete(it, expectedSize) }
     }
 
     /**

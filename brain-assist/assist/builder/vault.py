@@ -59,10 +59,6 @@ def ref(name: str) -> str:
     return "{{secret:%s}}" % name
 
 
-def refs_in(text: Any) -> List[str]:
-    return REF_RX.findall(str(text or ""))
-
-
 def _name(raw: Any) -> str:
     n = str(raw or "").strip().lower()
     if not NAME_RX.match(n):

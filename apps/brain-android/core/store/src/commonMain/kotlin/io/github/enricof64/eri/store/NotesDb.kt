@@ -63,6 +63,10 @@ class NotesDb(private val db: SqlDb) {
     /** Notes to push (dirty, tombstones included), oldest change first. */
     fun dirty(): List<NoteRow> = db.query("SELECT * FROM notes WHERE dirty = 1 ORDER BY modified ASC") { it.note() }
 
+    /** How many visible notes are unresolved conflict copies (a `COUNT`: no note body is read). */
+    fun conflictCount(): Int =
+        db.query("SELECT COUNT(*) AS n FROM notes WHERE conflict = 1 AND deleted = 0") { it.int("n") }.single()
+
     /** Every note the server knows (remote id set), tombstones included. */
     fun synced(): List<NoteRow> = db.query("SELECT * FROM notes WHERE remote_id IS NOT NULL") { it.note() }
 

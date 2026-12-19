@@ -179,12 +179,6 @@ async def augment(request: Request, snap) -> None:
     snap.stake_hook = hook
 
 
-def held_note(snap) -> List[str]:
-    """What the asset totals leave out because an entity holds it (named in `basis.excludes`, SPEC 926.1)."""
-    names = [r.name for r in snap.recs if r.id in getattr(snap, "held", set())]
-    return [f"{n} (held by an entity: counted through the stake)" for n in names]
-
-
 # ── returns of a stake ──────────────────────────────────────────────────────
 
 def stake_profit(request: Request, snap, r, d1: date, d2: date) -> C.AssetProfitability:

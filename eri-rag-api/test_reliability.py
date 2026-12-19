@@ -93,3 +93,19 @@ def test_pg_clients_get_connect_and_statement_timeouts(monkeypatch):
     srv.get_conn()
     assert seen["connect_timeout"] == 5
     assert "statement_timeout=" in seen["options"]
+
+
+def test_enqueue_requeues_a_stale_succeeded_or_superseded_job_on_revert(monkeypatch):
+    """A -> B -> A: the job of version A is `succeeded`/`superseded` but its chunks are gone (no RAG row),
+    so the same-key insert must put it back in the queue instead of leaving it as it is."""
+    conn = FakeConn()
+    monkeypatch.setattr(srv, "get_conn", lambda: conn)
+    monkeypatch.setattr(srv, "_explicit_user", lambda u: u)
+    monkeypatch.setattr(srv, "norm_user", lambda u, **k: u)
+    req = srv.IngestRequest(text="a", source="t", doc_id="d", user_id="enrico", content_hash="h")
+    with pytest.raises(TypeError):      # the double returns no RETURNING row; the SQL is what we assert
+        srv.enqueue_ingest(req, act=None)
+    sql = " ".join(q for q, _ in conn.executed if "INSERT INTO ingest_jobs" in q)
+    assert sql, conn.executed
+    assert "IN ('failed','succeeded','superseded') THEN 'queued'" in sql
+    assert "THEN 0 ELSE ingest_jobs.attempts" in sql
