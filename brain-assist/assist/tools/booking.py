@@ -20,7 +20,7 @@ from .. import idempotency, mailboxes
 from ..agenda import availability as av
 from ..booking import busy, manage, rules, service, settings, store
 from ..errors import ApiError
-from . import ServerTool, register, report
+from ..tool_core import ServerTool, register, report
 from .agenda import _draft, _take
 
 UTC = timezone.utc
