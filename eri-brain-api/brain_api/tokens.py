@@ -107,6 +107,9 @@ def register_service_token(rest_token: str = None, mode: str = None) -> str:
         return "error"
 
 
+TOKEN_MAX_DAYS = 36500     # 100 years: beyond this the SQL interval overflows
+
+
 class TokenCreateRequest(BaseModel):
     name: str
     # "@me" = the issuer + their shared groups. 'all' must be asked for
@@ -219,6 +222,10 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             raise HTTPException(403, "you can only create tokens for yourself and your shared groups "
                                      f"({'+'.join(sorted(allowed))}); not allowed: {', '.join(outside)}",
                                 headers={"X-Error-Code": "token.scope_not_allowed"})
+    if req.expires_days and req.expires_days > TOKEN_MAX_DAYS:
+        # `(N || ' days')::interval` overflows for a huge N: that was a 500 from the database
+        raise HTTPException(422, f"expires_days must be at most {TOKEN_MAX_DAYS} (or 0 for a token that never expires)",
+                            headers={"X-Error-Code": "token.expiry_too_long"})
     token = "sbmcp_" + secrets.token_hex(24)
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     prefix = token[:14]
@@ -228,33 +235,15 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             cur.execute("SELECT 1 FROM mcp_tokens WHERE name=%s", (name,))
             if cur.fetchone():
                 raise HTTPException(409, f"a token named '{name}' already exists — revoke it first")
-            if capture_only:
-                days = str(req.expires_days)       # validated above: 1..365, default 90, never forever
-                cur.execute(_spaces_api.TOKEN_INSERT_CAPS_SQL,
-                            (name, token_hash, prefix, scope, issuer, days, days, sorted(caps)))
-            elif space_id and (project_id or caps is not None):
-                # SPEC §65: the 0009 columns, only for a narrowed space token
-                days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
-                cur.execute(_spaces_api.TOKEN_INSERT_BOUND_SQL,
-                            (name, token_hash, prefix, scope, issuer, days, days, space_id,
-                             project_id or None, sorted(caps) if caps is not None else None))
-            elif space_id:
-                # The column exists only with 0006: it is inside this branch, so
-                # normal tokens stay written exactly as before.
-                days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
-                cur.execute(_spaces_api.TOKEN_INSERT_SPACE_SQL,
-                            (name, token_hash, prefix, scope, issuer, days, days, space_id))
-            elif req.expires_days and req.expires_days > 0:
-                cur.execute(
-                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by, expires_at) "
-                    "VALUES (%s,%s,%s,%s,%s, now() + (%s || ' days')::interval) RETURNING id, created_at, expires_at",
-                    (name, token_hash, prefix, scope, issuer, str(req.expires_days)))
-            else:
-                cur.execute(
-                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by) "
-                    "VALUES (%s,%s,%s,%s,%s) RETURNING id, created_at, expires_at",
-                    (name, token_hash, prefix, scope, issuer))
-            tid, created, expires_at = cur.fetchone()
+            try:
+                tid, created, expires_at = _insert_token(
+                    cur, req, name, token_hash, prefix, scope, issuer, capture_only, caps, space_id, project_id)
+            except HTTPException:
+                raise
+            except Exception as e:
+                if getattr(e, "pgcode", None) == "23505":      # unique_violation: two requests, one name
+                    raise HTTPException(409, f"a token named '{name}' already exists — revoke it first") from None
+                raise
     finally:
         conn.close()
     extra = {"space_id": space_id} if space_id else {}
@@ -266,6 +255,38 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             "user_scope": scope, "created_at": created.isoformat(),
             "expires_at": expires_at.isoformat() if expires_at else None,
             "note": "store this token now — it will never be shown again"}
+
+
+def _insert_token(cur, req, name, token_hash, prefix, scope, issuer, capture_only, caps, space_id, project_id):
+    """The INSERT of create_mcp_token, whichever shape the token has: (id, created_at, expires_at)."""
+    if capture_only:
+        days = str(req.expires_days)       # validated above: 1..365, default 90, never forever
+        cur.execute(_spaces_api.TOKEN_INSERT_CAPS_SQL,
+                    (name, token_hash, prefix, scope, issuer, days, days, sorted(caps)))
+    elif space_id and (project_id or caps is not None):
+        # SPEC §65: the 0009 columns, only for a narrowed space token
+        days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
+        cur.execute(_spaces_api.TOKEN_INSERT_BOUND_SQL,
+                    (name, token_hash, prefix, scope, issuer, days, days, space_id,
+                     project_id or None, sorted(caps) if caps is not None else None))
+    elif space_id:
+        # The column exists only with 0006: it is inside this branch, so
+        # normal tokens stay written exactly as before.
+        days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
+        cur.execute(_spaces_api.TOKEN_INSERT_SPACE_SQL,
+                    (name, token_hash, prefix, scope, issuer, days, days, space_id))
+    elif req.expires_days and req.expires_days > 0:
+        cur.execute(
+            "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by, expires_at) "
+            "VALUES (%s,%s,%s,%s,%s, now() + (%s || ' days')::interval) RETURNING id, created_at, expires_at",
+            (name, token_hash, prefix, scope, issuer, str(req.expires_days)))
+    else:
+        cur.execute(
+            "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by) "
+            "VALUES (%s,%s,%s,%s,%s) RETURNING id, created_at, expires_at",
+            (name, token_hash, prefix, scope, issuer))
+    return cur.fetchone()
+
 
 def _space_token_scope(act, space_id: str, req: "TokenCreateRequest", project_id: str = "") -> str:
     """user_scope of a token bound to `space_id`: the space's readable scopes

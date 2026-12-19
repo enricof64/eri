@@ -119,6 +119,9 @@ def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bo
     return BrainTokenVerifier(scopes=bearer_scopes, accept_narrowed=accept_narrowed)
 
 
+TOKEN_BODY_MAX = 64 * 1024     # bytes accepted by the /token passthrough
+
+
 def register_oauth_routes(mcp, mode: str | None = None, public_base_url: str | None = None) -> None:
     """mode (default AUTH_MODE) = oidc-direct only (no-op otherwise): some OAuth clients
     (Claude connectors with legacy MCP-auth behavior, or with cached
@@ -162,7 +165,15 @@ def register_oauth_routes(mcp, mode: str | None = None, public_base_url: str | N
 
     @mcp.custom_route("/token", methods=["POST"])
     async def _token_proxy(request: Request) -> Response:
-        body = await request.body()
+        # unauthenticated and forwarded to the IdP: a token request is a few hundred bytes
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > TOKEN_BODY_MAX:
+            return Response("request body too large", status_code=413)
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > TOKEN_BODY_MAX:
+                return Response("request body too large", status_code=413)
         fwd = {k: v for k, v in request.headers.items()
                if k.lower() in ("content-type", "authorization")}
         async with httpx.AsyncClient(timeout=30) as c:
