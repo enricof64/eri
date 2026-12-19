@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 
 from .. import workers
 from .cron import DAY_KEYS, Cron, CronError, to_cron
-from .store import path as store_path   # not `from . import store`: that is an edge to the package (import-cycle ratchet)
+from .store import SYSTEM_DDL, open_db, path as store_path   # not `from . import store`: that is an edge to the package (import-cycle ratchet)
 from .. import instance as _inst
 
 log = logging.getLogger("brain-assist.system-jobs")
@@ -181,29 +181,13 @@ def spec_hash(sl: Slot, tz: str, md: str) -> str:
 
 # ── store (own tables in the schedules SQLite file) ─────────────────────────
 
-_DDL = [
-    """CREATE TABLE IF NOT EXISTS system_rows (
-  id TEXT PRIMARY KEY, owner TEXT NOT NULL, job TEXT NOT NULL, slot TEXT NOT NULL, tz TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 1, spec TEXT, spec_hash TEXT, next_run REAL, last_run_at REAL,
-  last_status TEXT, last_detail TEXT, created_at REAL NOT NULL, updated_at REAL NOT NULL,
-  UNIQUE (owner, job, slot))""",
-    """CREATE TABLE IF NOT EXISTS system_runs (
-  id TEXT PRIMARY KEY, row_id TEXT NOT NULL, owner TEXT NOT NULL, job TEXT NOT NULL, slot TEXT NOT NULL,
-  mode TEXT NOT NULL, status TEXT NOT NULL, scheduled_for REAL NOT NULL, created REAL NOT NULL,
-  finished REAL, detail TEXT)""",
-    "CREATE UNIQUE INDEX IF NOT EXISTS system_runs_slot ON system_runs (row_id, scheduled_for)",
-    "CREATE INDEX IF NOT EXISTS system_rows_due ON system_rows (enabled, next_run)",
-]
+_DDL = SYSTEM_DDL   # created and versioned by schedules/store.py: one file, one version
 
 
 def _db() -> sqlite3.Connection:
     p = store_path()
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-    c = sqlite3.connect(p, timeout=10, isolation_level=None)
-    c.row_factory = sqlite3.Row
-    for ddl in _DDL:
-        c.execute(ddl)
-    return c
+    return open_db()
 
 
 def _rows(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:

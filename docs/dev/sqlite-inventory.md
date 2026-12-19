@@ -31,12 +31,12 @@ skills and crews: it works and moving them would change their version bookkeepin
 | File | Module | Store (env) | Schema evolution today | Priority | What it holds |
 |---|---|---|---|---|---|
 | `agents/store.py` | agents | `AGENTS_STORE` | history runner (schema_migrations) | done-other | per-person agents |
-| `approvals_pkg/store.py` | approvals | `OPS_APPROVALS_STORE` | inline CREATE + ALTER | high | approvals of operator actions |
+| `approvals_pkg/store.py` | approvals | `OPS_APPROVALS_STORE` | MIGRATED (v5) | done | approvals of operator actions |
 | `apns.py` | apns | `APNS_STORE` | inline CREATE | low | push tokens |
-| `artifacts/store.py` | artifacts | `ARTIFACTS_STORE` | inline CREATE + ALTER | high | user-made artifacts, 5 ALTERs |
+| `artifacts/store.py` | artifacts | `ARTIFACTS_STORE` | MIGRATED (v5) | done | user-made artifacts, 5 ALTERs |
 | `bgtasks.py` | bgtasks | `BG_STORE` | MIGRATED (v3) | done | background jobs |
 | `builder/vault.py` | builder | `BUILDER_STORE` | inline CREATE | medium | builder vault |
-| `calls.py` | calls | `CALLS_STORE, CALLS_RAW_STORE` | inline CREATE + ALTER | high | call transcripts, two files |
+| `calls.py` | calls | `CALLS_STORE, CALLS_RAW_STORE` | MIGRATED (v3; raw file v1) | done | call transcripts, two files |
 | `checkins.py` | checkins | `CHECKINS_STORE` | inline CREATE | medium | check-ins |
 | `code/cli_sync.py` | code | `CODE_CLI_STORE` | inline CREATE + ALTER | medium | CLI session sync |
 | `code/github_app.py` | code | `GITHUB_APP_STORE` | inline CREATE + ALTER x2 | medium | forge installation |
@@ -50,27 +50,27 @@ skills and crews: it works and moving them would change their version bookkeepin
 | `followups.py` | followups | `FOLLOWUPS_STORE` | MIGRATED (v2) | done | scheduled follow-ups |
 | `history/store.py` | history | `CHAT_HISTORY_STORE` | history runner | done-other | conversations (the model runner) |
 | `idempotency.py` | idempotency | `IDEMPOTENCY_STORE` | MIGRATED (v1; was hand-rolled user_version) | done | tool idempotency keys |
-| `inbox.py` | inbox | `NOTIFY_INBOX_STORE` | inline CREATE + ALTER | high | notification inbox |
+| `inbox.py` | inbox | `NOTIFY_INBOX_STORE` | MIGRATED (v2) | done | notification inbox |
 | `mail_agent_ledger.py` | mail | `(mail_agent_ledger.sqlite)` | inline CREATE | medium | mail agent ledger |
 | `mail_card.py` | mail | `MAIL_CARD_STORE` | MIGRATED (v2; was hand-rolled user_version) | done | mail cards, send policy |
-| `mailclient/store.py` | mailclient | `MAIL_STORE (meta.db, fts.db)` | inline CREATE, 11 tables | high | mail cache; rebuildable from IMAP, so lower urgency |
+| `mailclient/store.py` | mailclient | `MAIL_STORE (meta.db, fts.db)` | MIGRATED (v1; `fts.db` stays a rebuildable index) | done | mail cache; rebuildable from IMAP, so lower urgency |
 | `matrix/monica_sync.py` | matrix | `(matrix_monica.db)` | inline CREATE | low | sync cursor |
-| `mcp_client/store.py` | mcp | `MCP_STORE` | inline CREATE + ALTER | high | MCP servers and tokens |
+| `mcp_client/store.py` | mcp | `MCP_STORE` | MIGRATED (v2) | done | MCP servers and tokens |
 | `messaging_digest.py` | messaging | `DIGEST_STORE` | inline CREATE | low | digest |
 | `news/store.py` | news | `NEWS_STORE` | inline CREATE + ALTER | medium | news feeds |
 | `onboarding/importjob.py` | onboarding | `ONBOARDING_IMPORT_STORE` | inline CREATE | low | import job |
 | `ops_devices.py` | ops | `OPS_DEVICES_STORE` | inline CREATE | low | operator devices |
-| `paid_models.py` | paid models | `PAID_MODELS_STORE` | inline CREATE + ALTER | high | BYOK spend ledger |
+| `paid_models.py` | paid models | `PAID_MODELS_STORE` | MIGRATED (v3) | done | BYOK spend ledger |
 | `proactive/store.py` | proactive | `PROACTIVE_STORE` | inline CREATE + ALTER | medium | proactive suggestions |
 | `project_move.py` | projects | `PROJECT_MOVES_STORE` | inline CREATE | low | move journal |
-| `schedules/store.py` | schedules | `SCHEDULES_STORE` | inline CREATE + ALTER x2 | high | user schedules |
-| `schedules/system_rows.py` | schedules | `(same file as schedules)` | inline CREATE | high | same file as schedules/store.py |
+| `schedules/store.py` | schedules | `SCHEDULES_STORE` | MIGRATED (v5, shared with system_rows) | done | user schedules |
+| `schedules/system_rows.py` | schedules | `(same file as schedules)` | MIGRATED (same file and version as schedules/store.py) | done | same file as schedules/store.py |
 | `secret_card.py` | secret card | `SECRET_CARD_STORE` | MIGRATED (v1; was hand-rolled user_version) | done | secret-entry cards (no secret values) |
 | `selfreview/store.py` | selfreview | `SELF_REVIEW_STORE` | inline CREATE | low | self review |
 | `share_links.py` | share links | `SHARE_LINKS_STORE` | MIGRATED (v2) | done | ownership ledger of shares |
 | `skills/__init__.py` | skills | `SKILLS_STORE` | history runner + 14 ALTER/user_version hits | done-other | per-person skills (own runner) |
 | `suspended.py` | suspended turns | `SUSPENDED_TURNS_STORE` | inline CREATE | medium | turns waiting on a person |
-| `tasks/shared.py` | tasks | `TASKS_SHARED_STORE` | inline CREATE + ALTER | high | shared tasks, 10 tables |
+| `tasks/shared.py` | tasks | `TASKS_SHARED_STORE` | MIGRATED (v2) | done | shared tasks, 10 tables |
 | `tickets/agent_gateway.py` | tickets | `AGENT_POLICY_STORE` | inline CREATE | medium | agent policy |
 | `tickets/inbox.py` | tickets | `INBOX_TICKETS_STORE` | inline CREATE | medium | inbox tickets |
 | `tickets/report.py` | tickets | `AGENT_TICKETS_STORE` | inline CREATE | medium | agent tickets |
@@ -84,9 +84,14 @@ skills and crews: it works and moving them would change their version bookkeepin
 
 ## Not done here, on purpose
 
-- Every "high" row is a mechanical copy of what was done for `share_links.py` / `bgtasks.py`: write the
-  current DDL as migration 1 with `IF NOT EXISTS`, each shipped `ALTER` as `add_column`, list the final shape in
-  `expect`, and add a legacy-file case to `test_sqlite_adoption.py`.
-- Files shared by two modules (`github_app`+`github_users`, `schedules/store`+`system_rows`) must move together.
+- The remaining "medium" and "low" rows are the same mechanical copy of what was done for `share_links.py` /
+  `bgtasks.py`: write the current DDL as migration 1 with `IF NOT EXISTS`, each shipped `ALTER` as `add_column`,
+  list the final shape in `expect`, and add a legacy-file case to `tests/test_sqlite_adoption_more.py` (it builds
+  the old file at every historical level by running the first k steps by hand, with `user_version` left at 0).
+  `code/github_app.py` + `code/github_users.py` share a file and must move together.
+- `calls.py`: the one-time move of transcripts that the oldest files kept inside `calls` is a data move across two
+  files plus a VACUUM, so it stays a plain function run after the runner, not a migration step.
+- `mailclient/store.py`: only `meta.db` is versioned. `fts.db` is a contentless FTS5 index that is rebuilt from the
+  mail provider, with no history of schema changes.
 - The cross-store transaction gap (an approval, its undo-log row and its history row can disagree after a crash)
   is a design change, not a migration, and is not touched.
