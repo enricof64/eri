@@ -87,5 +87,5 @@ def test_arm64_workflow_attests():
 
 def test_actions_are_pinned_by_sha():
     for text in (IMAGES, ARM):
-        for m in re.finditer(r"uses:\s*(actions/attest[\w-]*|anchore/sbom-action)@(\S+)", code(text)):
+        for m in re.finditer(r"uses:\s*(actions/attest[\w-]*)@(\S+)", code(text)):
             assert re.fullmatch(r"[0-9a-f]{40}", m.group(2)), m.group(0)

@@ -70,7 +70,7 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   an open change at the time of writing: read `images.yml` for the current rule.
 - **Provenance and SBOM (since 2026-12-19).** Every image pushed by `images.yml` is signed by its
   `attest` job: a SLSA build provenance (`actions/attest-build-provenance`) and an SPDX SBOM
-  (`anchore/sbom-action` + `actions/attest`), as GitHub attestations on the image **digest**. The same
+  (syft run as a container by `.github/scripts/image-sbom.sh`, + `actions/attest`; no third-party Action: the repository allows only GitHub's own and a short list), as GitHub attestations on the image **digest**. The same
   applies to the arm64 image and the `multiarch` index of `images-arm64.yml`. Why not BuildKit's
   `--provenance=mode=max --sbom=true`: it makes every image an index with `unknown/unknown` entries
   (the GHCR package page becomes unreadable, the reason for `--provenance=false`) and needs a second

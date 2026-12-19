@@ -79,6 +79,9 @@ jobs:
         'eri-core eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: QEMU (only on non-arm64 runners)
         if: runner.arch != 'ARM64'
@@ -133,13 +136,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        with:
-          image: ${{ env.IMAGE }}@${{ matrix.digest }}
-          format: spdx-json
-          output-file: sbom.spdx.json
-          upload-artifact: false
-          upload-release-assets: false
+      - name: SBOM (SPDX) of the pushed digest
+        run: .github/scripts/image-sbom.sh "$IMAGE@${{ matrix.digest }}" sbom.spdx.json
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
