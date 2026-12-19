@@ -7,18 +7,17 @@ leans on exactly these state transitions."""
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
 
 import rag_harness as h
 from rag_harness import T_ALICE, T_SERVICE, bearer
 
 
 @pytest.fixture
-def q(migrated_db, monkeypatch):
+def q(migrated_db, monkeypatch, fake_embedder):
     srv = h.load_server()
-    h.point_at(srv, monkeypatch, migrated_db)
+    migrated_db = h.target_db(migrated_db)
     h.seed_world(migrated_db)
-    with TestClient(srv.app, raise_server_exceptions=False) as client:
+    with h.client_for(srv, monkeypatch, migrated_db, fake_embedder) as client:
         h.forget_caches(srv)
         yield client, migrated_db, srv
 

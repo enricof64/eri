@@ -9,18 +9,16 @@ denied must not even reach the table."""
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 import rag_harness as h
 from rag_harness import T_ALICE, T_BOB, T_PERSONAL_ALL, T_SERVICE, bearer
 
 
 @pytest.fixture
-def world(migrated_db, monkeypatch):
+def world(migrated_db, monkeypatch, fake_embedder):
     srv = h.load_server()
-    h.point_at(srv, monkeypatch, migrated_db)
+    migrated_db = h.target_db(migrated_db)
     h.seed_world(migrated_db)
-    with TestClient(srv.app, raise_server_exceptions=False) as client:   # the lifespan creates eri_rag
+    with h.client_for(srv, monkeypatch, migrated_db, fake_embedder) as client:   # the lifespan creates eri_rag
         h.add_doc(migrated_db, "alice", "a1", "alpha secret of alice", title="Alice contract")
         h.add_doc(migrated_db, "alice", "a2", "second alice note", source="paperless")
         h.add_doc(migrated_db, "bob", "b1", "bravo secret of bob", title="Bob invoice", hot=1)

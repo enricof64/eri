@@ -9,6 +9,7 @@ and the checks scattered endpoint by endpoint).
 | `actor.py` | `Actor`, `ActorResolver`, `AuthConfig`, `Registry` | no (optional) |
 | `deps.py` | ready-to-use `Depends(...)` dependencies | yes |
 | `headers.py` | header names + `strip_forwarded()` | no |
+| `tokens.py` | the MCP token verdict (row + registry snapshot → verdict), shared by eri-brain-api and eri-rag-api ([docs/dev/token-verdict.md](../../../docs/dev/token-verdict.md)) | no |
 | `test_auth.py` | unit tests, no network/DB/containers | no (targeted skip) |
 
 `actor.py` and `headers.py` do not import FastAPI: the same logic runs in the
