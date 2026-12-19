@@ -57,6 +57,16 @@ One cheap LLM call per document (title plus the first characters) assigns a cate
 |---|---|---|
 | `AUTOTAG_BASE_URL` | the value of `LLM_BASE_URL` | OpenAI-compatible base URL (ending in `/v1`) used for the tagging call. Set it to send this high-volume, low-difficulty job to a smaller or cheaper endpoint. |
 | `AUTOTAG_API_KEY` | the value of `LLM_API_KEY` | Bearer token for that endpoint. A secret: put it in `.env` or a secret store, never in a committed file. Only needed when `AUTOTAG_BASE_URL` points to a different provider. |
+| `AUTOTAG_TIMEOUT_S` | `10` | Longest wait for the tagging call on the enqueue path, in seconds. A document that gets no answer is indexed without tags and queued for tagging later. |
+| `AUTOTAG_BREAKER_FAILS` | `2` | Failed tagging calls in a row after which the model is treated as down for the rest of the cycle: the remaining documents go straight to the queue. |
+| `AUTOTAG_ASYNC` | `off` | `on` = no tagging call on the enqueue path at all; every new document is tagged by the later pass. Needs the eri-rag-api tags route (below) to have any effect on the index. |
+| `AUTOTAG_TAGS_ROUTE` | `/v1/documents/tags` | eri-rag-api route the later pass uses to write tags and category on chunks already indexed (no re-embedding). While the route does not exist the queue is kept, not lost. |
+| `AUTOTAG_DRAIN_TIMEOUT_S` | `60` | Wait for one tagging call in the later pass (300 s when the model chosen in Settings is a thinking model). |
+| `AUTOTAG_DRAIN_BUDGET_S` | `600` | Wall-clock budget of one later pass; what is left waits for the next cycle. |
+| `AUTOTAG_MAX_ATTEMPTS` | `6` | Passes after which a document whose tags still cannot be written is dropped from the queue (logged). |
+| `AUTOTAG_PENDING_MAX` | `5000` | Size cap of the queue (`.autotag-pending.json` next to the ingest state; it holds document identities and titles, never text). |
+
+The later pass runs right after each cycle, once the cycle has reported its status, so a slow or absent model delays tags, never indexing.
 
 ## OCR, vision and speech endpoints
 

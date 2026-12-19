@@ -8,6 +8,7 @@ from datetime import datetime
 import httpx
 from brain_core.connectors import registry as connector_registry
 
+from ingest_core import autotag, autotag_queue
 from ingest_core import config as _cfg
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
@@ -145,7 +146,25 @@ def _jobs() -> list:
 
 
 async def run_all():
+    """One cycle, then the tagging pass for the documents that got no tags on the way in."""
+    try:
+        await _run_cycle()
+    finally:
+        await _tag_pending()
+
+
+async def _tag_pending():
+    """After the cycle and its heartbeat, so a slow model never delays indexing or the cycle's own status:
+    the tags of new documents arrive a little later, written on the chunks already indexed."""
+    try:
+        await autotag_queue.drain()
+    except Exception as e:  # noqa: BLE001 - tags are a bonus: never fail the cycle for them
+        log.warning(f"autotag queue: pass failed ({type(e).__name__} {e})".rstrip())
+
+
+async def _run_cycle():
     log.info(f"=== Ingest avviato {datetime.now().isoformat()} ===")
+    autotag.SYNC_BREAKER.reset()
     refresh_shared_config()
     sweep_erased(fetch_erased())     # people erased since the last cycle: their Markdown mirror goes (audit P-1)
     await _hc_ping("/start")

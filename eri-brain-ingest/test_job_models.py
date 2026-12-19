@@ -59,7 +59,12 @@ def test_a_choice_changes_model_thinking_and_room(monkeypatch):
     assert asked == ["distill"] and b["model"] == "chosen" and b["reasoning_effort"] == "low" and "chat_template_kwargs" not in b
     assert out == '{"category": "other", "tags": []}'                     # content, never the thought
     asyncio.run(autotag.auto_tag("a long enough excerpt of a document about electricity", "bill"))
-    assert asked[-1] == "autotag" and _Client.sent[1]["body"]["model"] == "chosen" and _Client.sent[1]["timeout"] == 300
+    # on the enqueue path the wait is capped (AUTOTAG_TIMEOUT_S) even for a thinking model: a slow answer goes to
+    # the pending queue instead of holding the cycle
+    assert asked[-1] == "autotag" and _Client.sent[1]["body"]["model"] == "chosen" and _Client.sent[1]["timeout"] == 10
+    # the later pass (off the enqueue path) gives the owner's thinking model its room
+    asyncio.run(autotag.tag_document("a long enough excerpt of a document about electricity", "bill"))
+    assert _Client.sent[2]["body"]["model"] == "chosen" and _Client.sent[2]["timeout"] == 300
 
 
 def test_ingest_has_no_built_in_endpoint_or_model(monkeypatch):
