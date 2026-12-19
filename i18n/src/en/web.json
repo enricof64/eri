@@ -6684,6 +6684,7 @@
   "connector.jellyseerr.unlocks": "Request movies and series from chat.",
   "connector.audiobookshelf.unlocks": "Audiobooks and listening progress in chat.",
   "connector.tasks.unlocks": "Tasks and reminders: ERI Task, the task tools in chat and the morning briefing.",
+  "connector.notes.unlocks": "ERI Note in the apps and on the web: where its notes are kept.",
   "connector.freshrss.unlocks": "ERI News: the filtered news feed and the curated newsletter.",
   "connector.trip.unlocks": "TRIP: your trips, places and itineraries in chat.",
   "common.cancel": "Cancel",
