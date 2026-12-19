@@ -15,7 +15,7 @@ code. A suite runs in seconds, anywhere, on Python 3.14.
 
 **Before you push: `scripts/precheck.sh`** runs only the checks your diff against
 `origin/main` can turn red (`--fast` for the seconds-long ones, `--all` for everything),
-offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
+offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprechecksh).
 
 ## Suites and how to run them
 
