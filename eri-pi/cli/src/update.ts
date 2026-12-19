@@ -86,8 +86,10 @@ async function readCapped(res: Response, max: number): Promise<Buffer | null> {
 /** -1, 0, 1: semver of `a` against `b` (numbers only; a pre-release is older). */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
-    const [core, pre] = v.replace(/^v/, "").split("-", 2);
-    return { nums: core.split(".").map((x) => Number.parseInt(x, 10) || 0), pre: pre ?? null };
+    const bare = v.replace(/^v/, "");
+    const dash = bare.indexOf("-");
+    const core = dash < 0 ? bare : bare.slice(0, dash);
+    return { nums: core.split(".").map((x) => Number.parseInt(x, 10) || 0), pre: dash < 0 ? null : bare.slice(dash + 1) };
   };
   const x = parse(a);
   const y = parse(b);
@@ -98,7 +100,22 @@ export function compareVersions(a: string, b: string): number {
   if (x.pre === y.pre) return 0;
   if (x.pre === null) return 1;
   if (y.pre === null) return -1;
-  return x.pre > y.pre ? 1 : -1;
+  // semver 2.0: dot-separated identifiers; numeric ones compare as numbers and sort below text ones; fewer fields is older
+  const xs = x.pre.split(".");
+  const ys = y.pre.split(".");
+  for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
+    const p = xs[i];
+    const q = ys[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return Number(p) > Number(q) ? 1 : -1;
+    if (pn !== qn) return pn ? -1 : 1;
+    return p > q ? 1 : -1;
+  }
+  return 0;
 }
 
 export function parseLatest(body: unknown): Latest | null {
