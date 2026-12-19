@@ -16,7 +16,9 @@ module is the single place that knows:
   `action_result_without_pending` (a phone answer that found no suspended turn;
   the gate of docs/design/2026-11-15-resilient-session-state.md for persisting
   suspended turns).
-- **event-loop lag**: a worker that measures how late `asyncio.sleep` wakes.
+- **event-loop lag**: a worker that measures how late `asyncio.sleep` wakes,
+  and warns (one JSON line, throttled) when the loop stayed blocked longer than
+  `LOOP_LAG_WARN_MS` (default 50), naming the route templates in flight.
 
 Nothing here stores conversation content: counters and timestamps only.
 """
@@ -55,6 +57,9 @@ _streams: Dict[str, int] = {}         # long-lived streams by kind (ERI Code eve
 _lag: Deque[float] = deque(maxlen=LAG_WINDOW)
 _lag_max_ms = 0.0
 _lag_task: Optional["asyncio.Task[None]"] = None
+LAG_WARN_EVERY_S = 10.0               # at most one blocked-loop warning per this many seconds
+_lag_warn_at: Optional[float] = None  # time.monotonic() of the last warning
+_lag_warn_skipped = 0                 # samples over the threshold not logged since then
 
 
 # ── configuration (all in seconds, all optional) ───────────────────────────
@@ -275,6 +280,36 @@ def lag_sample(ms: float) -> None:
     _lag_max_ms = max(_lag_max_ms, ms)
 
 
+def lag_warn_ms() -> float:
+    """`LOOP_LAG_WARN_MS` (default 50; 0 = never warn)."""
+    return _env_float("LOOP_LAG_WARN_MS", 50.0)
+
+
+def lag_warn(ms: float) -> bool:
+    """A sample over `LOOP_LAG_WARN_MS`: one warning line with the routes in
+    flight (templates only, from `access_log`), at most one per
+    `LAG_WARN_EVERY_S`; the samples in between are counted in `skipped`.
+    Returns True when it logged. Never raises."""
+    global _lag_warn_at, _lag_warn_skipped
+    limit = lag_warn_ms()
+    if limit <= 0 or ms < limit:
+        return False
+    now = time.monotonic()
+    if _lag_warn_at is not None and now - _lag_warn_at < LAG_WARN_EVERY_S:
+        _lag_warn_skipped += 1
+        return False
+    try:
+        from . import access_log
+        line = {"event": "loop_blocked", "lag_ms": round(ms, 1), "threshold_ms": limit,
+                "skipped": _lag_warn_skipped, "interval_s": LAG_INTERVAL_S,
+                "inflight": access_log.inflight(), "loop_lag": lag_stats()}
+        log.warning(json.dumps(line, separators=(",", ":")))
+    except Exception:  # noqa: BLE001 — a measurement must never stop the sampler
+        return False
+    _lag_warn_at, _lag_warn_skipped = now, 0
+    return True
+
+
 def lag_stats() -> Dict[str, Any]:
     s = sorted(_lag)
     if not s:
@@ -289,7 +324,9 @@ async def _lag_loop() -> None:
     while True:
         t0 = time.perf_counter()
         await asyncio.sleep(LAG_INTERVAL_S)
-        lag_sample(max(0.0, (time.perf_counter() - t0 - LAG_INTERVAL_S) * 1000))
+        ms = max(0.0, (time.perf_counter() - t0 - LAG_INTERVAL_S) * 1000)
+        lag_sample(ms)
+        lag_warn(ms)
         workers.beat("loop_lag")
 
 
@@ -324,8 +361,9 @@ def snapshot() -> Dict[str, Any]:
 
 def reset() -> None:
     """Tests only."""
-    global _drain_mono, _api_turns, _lag_max_ms, _data
+    global _drain_mono, _api_turns, _lag_max_ms, _data, _lag_warn_at, _lag_warn_skipped
     _drain_mono, _api_turns, _lag_max_ms, _data = None, 0, 0.0, {}
+    _lag_warn_at, _lag_warn_skipped = None, 0
     _streams.clear()
     _lag.clear()
     _report.clear()
