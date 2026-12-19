@@ -27,9 +27,10 @@ from typing import Any, Dict, Optional, Tuple
 
 import httpx
 
-from . import approvals, attachment_bridge, finance_view, finance_writes, http
-from .errors import ApiError
-from .tool_core import ServerTool, ToolContext, register, report
+from .. import approvals, attachment_bridge, http
+from . import view as finance_view, writes as finance_writes
+from ..errors import ApiError
+from ..tool_core import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.finance-agent-tools")
 KIND = finance_writes.KIND
@@ -42,7 +43,7 @@ KINDS = ("bank", "savings", "cash", "investment", "loan")
 
 def _gate(ctx: ToolContext) -> Tuple[Optional[str], str]:
     """(person, "") or (None, a sentence). The same gate as the apps' routes: writes on, own session, 20 an hour."""
-    from .tools import files as ftools
+    from ..tools import files as ftools
     if not finance_writes.enabled():
         return None, NOT_ON
     if not ftools.allowed(ctx):

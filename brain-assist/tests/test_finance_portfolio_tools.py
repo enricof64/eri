@@ -14,7 +14,8 @@ import pytest
 from conftest import bearer
 from test_finance_writes import cards, world  # noqa: F401  (the fixture: finance service mocked, cards captured)
 
-from assist import finance_portfolio_switch as fps, finance_portfolio_tools as fpt, finance_writes, llm, tools
+from assist import llm, tools
+from assist.finance import portfolio_switch as fps, portfolio_tools as fpt, writes as finance_writes
 from assist.auth import Principal
 from assist.tools import ToolContext
 

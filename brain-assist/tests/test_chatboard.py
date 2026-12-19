@@ -508,7 +508,8 @@ def test_a_card_that_asked_for_approval_says_so_and_still_ends(client, fake, mon
 def test_the_real_announce_sends_the_snapshot_to_a_chat_on_screen(client, fake, monkeypatch):
     """`turns.announce` must carry `board_id`, `rev` and `board` into the frame the clients receive."""
     import json
-    from assist import turns, ws
+    from assist import turns
+    from assist.voice import ws
     sent = []
 
     class FakeWS:

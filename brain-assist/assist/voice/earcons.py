@@ -49,9 +49,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
-from . import authz, stt_filter
-from .auth import Principal, require_principal
-from .errors import ApiError
+from .. import authz
+from . import stt_filter
+from ..auth import Principal, require_principal
+from ..errors import ApiError
 
 log = logging.getLogger("brain-assist.earcons")
 

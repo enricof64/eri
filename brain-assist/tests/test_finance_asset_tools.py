@@ -12,7 +12,8 @@ import pytest
 from conftest import bearer
 from test_finance_writes import cards, world  # noqa: F401
 
-from assist import finance_asset_tools as fat, finance_view, finance_writes, llm, tools
+from assist import llm, tools
+from assist.finance import asset_tools as fat, view as finance_view, writes as finance_writes
 from assist.auth import Principal
 from assist.tools import ToolContext
 

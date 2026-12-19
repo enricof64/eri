@@ -9,7 +9,7 @@ from assist import events, turns
 
 ASSIST = pathlib.Path(__file__).resolve().parent.parent / "assist"
 # other WebSocket protocols with their own messages (not a turn stream)
-OTHER_PROTOCOLS = {"dictation_ws.py"}
+OTHER_PROTOCOLS = {"dictation.py"}
 SENDERS = {"emit", "on_event", "_emit", "send", "send_json", "_send"}
 
 

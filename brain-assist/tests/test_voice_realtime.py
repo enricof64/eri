@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from assist import voice_rt
+from assist.voice import rt as voice_rt
 from assist.history import service as history
 
 from test_ws import _hello, _open, _until_done

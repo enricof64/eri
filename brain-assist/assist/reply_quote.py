@@ -41,7 +41,7 @@ def _plain(m: Dict[str, Any]) -> str:
                 text = text.replace(block, "[work section omitted]")
         cut = meta.get("interrupted")
         if isinstance(cut, dict) and cut.get("not_heard"):
-            from .voice_rt import interrupted_text
+            from .voice import interrupted_text
             text = interrupted_text(str(cut.get("heard") or ""), str(cut["not_heard"]))
         if meta.get("ask"):
             from .ask_user import as_text

@@ -6,7 +6,8 @@ import json
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from assist import serve, ws as wsmod
+from assist import serve
+from assist.voice import ws as wsmod
 
 
 def _connect(client, fake, hello, tok="sbmcp_w"):

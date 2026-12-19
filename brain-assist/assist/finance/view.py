@@ -28,10 +28,10 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, Request
 
-from . import http
-from .auth import Principal, require_principal
-from .errors import ApiError
-from .mcp_client import broker, registry, store, userconn
+from .. import http
+from ..auth import Principal, require_principal
+from ..errors import ApiError
+from ..mcp_client import broker, registry, store, userconn
 
 log = logging.getLogger("brain-assist.finance")
 
@@ -166,7 +166,7 @@ async def status(p: Principal = Depends(require_principal)):
         d = await _call(p, "status", {})
     except ApiError as e:
         return {"available": False, "reason": e.code}
-    from . import finance_writes               # SPEC §919: imported here, it imports this module
+    from . import writes as finance_writes  # SPEC §919: imported here, it imports this module
     return {"available": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
             "provider": d.get("provider"), "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled()}}
 

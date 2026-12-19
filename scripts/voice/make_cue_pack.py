@@ -51,7 +51,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 HERE = os.path.dirname(os.path.abspath(__file__))
 PHRASES_DIR = os.path.join(HERE, "cue-phrases")
 
-# The pack format of brain-assist/assist/earcons.py (SPEC §41.1).
+# The pack format of brain-assist/assist/voice/earcons.py (SPEC §41.1).
 EVENTS: Tuple[str, ...] = ("greet", "ack", "done", "error")
 DAY_PARTS: Tuple[str, ...] = ("morning", "afternoon", "evening", "night")
 FILE_PREFIX = {"greet": "greet", "ack": "ack", "done": "done", "error": "error"}

@@ -123,7 +123,8 @@ def render(d: Dict[str, Any], admin: bool, flags: Dict[str, bool]) -> str:
 
 async def _status(ctx: Any, args: Dict[str, Any]) -> str:
     from ..tool_core import report
-    from .. import authz, finance_view, finance_writes, secret_card
+    from .. import authz, secret_card
+    from . import view as finance_view, writes as finance_writes
     from ..errors import ApiError
     if not secret_card.enabled() or not finance_view.enabled():
         return "Not available."

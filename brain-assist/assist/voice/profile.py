@@ -33,10 +33,10 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import datadir
-from .auth import Principal, require_principal
-from .errors import ApiError
-from .mcp_client import crypto
+from .. import datadir
+from ..auth import Principal, require_principal
+from ..errors import ApiError
+from ..mcp_client import crypto
 
 audit = logging.getLogger("brain-assist.voice_profile.audit")
 router = APIRouter(prefix="/v1/app")

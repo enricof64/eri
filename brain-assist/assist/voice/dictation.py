@@ -27,11 +27,12 @@ from typing import Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import config, live_stt, llm
-from .auth import cross_site, principal_from_headers, set_peer, verify_token
-from .errors import ApiError
+from .. import config, llm
+from . import live_stt
+from ..auth import cross_site, principal_from_headers, set_peer, verify_token
+from ..errors import ApiError
 from .ws import _close, _proxied, pcm_to_wav
-from .lang import default_lang
+from ..lang import default_lang
 
 log = logging.getLogger("brain-assist.dictation_ws")
 

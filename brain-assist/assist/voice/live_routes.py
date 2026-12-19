@@ -17,9 +17,10 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import brain, livebus, spaces
-from .auth import Principal, require_principal
-from .errors import ApiError
+from .. import brain, spaces
+from . import livebus
+from ..auth import Principal, require_principal
+from ..errors import ApiError
 
 router = APIRouter()
 

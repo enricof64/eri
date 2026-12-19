@@ -7,7 +7,8 @@ import json
 import httpx
 import pytest
 
-from assist import bgtasks, extract, extract_limits, project_folders, sources, steps, turns, ws
+from assist import bgtasks, extract, extract_limits, project_folders, sources, steps, turns
+from assist.voice import ws
 from assist.auth import Principal
 from assist.tools import close_report, open_report, report
 from assist.tools import brain_tools

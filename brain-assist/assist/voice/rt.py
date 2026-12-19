@@ -21,7 +21,7 @@ import array
 import math
 import re
 from typing import List, Optional, Sequence, Tuple
-from .lang import default_lang
+from ..lang import default_lang
 
 IN_RATE = 16000
 OUT_RATE = 24000

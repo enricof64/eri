@@ -59,7 +59,7 @@ The entry points are in `brain-assist/assist/main.py`:
 
 - `POST /v1/assist`: JSON, or multipart with audio, images or files.
 - `WS /v1/assist/ws`: streaming text and voice, with cancel (barge-in) and
-  `action_result`. Implemented in `assist/ws.py`.
+  `action_result`. Implemented in `assist/voice/ws.py`.
 - `POST /v1/chat/completions`: OpenAI-compatible SSE. Accepts optional
   `reasoning_effort` and `thinking` fields (SPEC §37.3.2). Implemented in
   `assist/openai_compat.py`.

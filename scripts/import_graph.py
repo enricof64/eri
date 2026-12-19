@@ -169,7 +169,7 @@ AREAS = [
     ("mail", ("mail", "mailclient", "mailboxes", "himalaya", "gmail", "attachment", "drive_api", "google_mcp", "tools.mail",
               "tools.drive", "tools.nextcloud", "tools.attachment_view", "tools.share", "send_file", "share_card")),
     ("voice", ("voice", "ws", "stt", "tts", "audio", "speech", "wake", "live", "livebus", "earcons", "dictation_ws")),
-    ("finance", ("finance", "tools.finance_setup_tools")),
+    ("finance", ("finance",)),
     ("code", ("code", "tools.code_", "tools.github", "forges", "tickets")),
     ("mcp", ("mcp_client", "mcp_")),
     ("approvals", ("approvals", "approvals_pkg")),
