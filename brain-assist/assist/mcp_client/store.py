@@ -12,6 +12,8 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
+from brain_core import sqlite_migrate as _sqlite_migrate
+
 JSON_COLS = ("tool_allow", "tool_deny", "tool_settings", "tools_cache", "server_info")
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS mcp_servers (
@@ -57,7 +59,14 @@ _OAUTH_TABLES = (
       resource TEXT NOT NULL, scopes TEXT NOT NULL DEFAULT '', iss_supported INTEGER NOT NULL DEFAULT 0,
       token_endpoint TEXT NOT NULL, revocation_endpoint TEXT, auth_method TEXT, created_at REAL NOT NULL)""",
 )
-_MIGRATED: set = set()
+_MIGRATIONS = [
+    _sqlite_migrate.Migration(1, "base", sql=";\n".join((_SCHEMA,) + _OAUTH_TABLES)),
+    _sqlite_migrate.Migration(2, "added_columns", fn=lambda c: [
+        _sqlite_migrate.add_column(c, "mcp_servers", col, decl) for col, decl in _ADDED]),
+]
+_EXPECT = {"mcp_servers": ("id", "owner", "slug", "url", "tools_cache") + tuple(c for c, _ in _ADDED),
+           "mcp_oauth": ("server_id", "status", "access_enc", "refresh_enc", "notified"),
+           "mcp_oauth_states": ("state_hash", "server_id", "person", "verifier_enc")}
 KINDS = ("mcp", "openapi")
 
 
@@ -70,16 +79,7 @@ def _db() -> sqlite3.Connection:
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
     c = sqlite3.connect(p, timeout=5)
     c.row_factory = sqlite3.Row
-    c.execute(_SCHEMA)
-    for ddl in _OAUTH_TABLES:
-        c.execute(ddl)
-    if p not in _MIGRATED:
-        have = {r[1] for r in c.execute("PRAGMA table_info(mcp_servers)").fetchall()}
-        for col, decl in _ADDED:
-            if col not in have:
-                c.execute(f"ALTER TABLE mcp_servers ADD COLUMN {col} {decl}")
-        c.commit()
-        _MIGRATED.add(p)
+    _sqlite_migrate.migrate(c, _MIGRATIONS, expect=_EXPECT)
     return c
 
 
