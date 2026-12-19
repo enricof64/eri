@@ -291,7 +291,7 @@ go in the issue or the pull request.
 > - `docs/brain-assist/spec/0784-standard-providers-without-nextcloud.md`
 > - `brain-assist/assist/notes_backend.py`
 >
-> **Done when:** Wherever the docs say notes need Nextcloud, they say instead that a person without a Nextcloud connector uses ERI's own notes store (SPEC §246), and Nextcloud Notes remains available. Files stay "Nextcloud only" (that is still true). Check open PRs touching those files first and keep your diff to the affected lines.
+> **Done when:** Wherever the docs say notes need Nextcloud, they say instead that a person without a Nextcloud connector uses ERI's own notes store (SPEC §246), and Nextcloud Notes remains available. Files: say they work with Nextcloud or a plain folder today and that a generic WebDAV provider is coming (SPEC §784). Check open PRs touching those files first and keep your diff to the affected lines.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 

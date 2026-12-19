@@ -36,7 +36,7 @@ person says yes. Contract: [SPEC §861](../brain-assist/spec/0861-share-links-pi
   password. Anyone holding the link can download until it expires or is revoked. Tell people to send a password by a different channel than the link.
 - Links expire: 7 days by default, 30 at most. `share_revoke` ends one early; Pingvin deletes the expired ones and their files.
 - **Who:** only the people in `SHARE_OWNERS`, only in their own private conversation. Not the secretary, not a couple group, not a `family` or channel token.
-  Files are the caller's own: their Nextcloud account, the files attached to the conversation, Paperless documents the Brain lets them read. A file
+  Files are the caller's own: their file provider (today their Nextcloud account), the files attached to the conversation, Paperless documents the Brain lets them read. A file
   tagged `nobrain` in Nextcloud is never shared.
 - **One account, many people:** Pingvin sees only `eri_service`. Who created what is the ledger in `/data/share_links.sqlite`; people list and revoke only
   their own. Do not hand out the service account's password; links made by hand in Pingvin's UI under that account are not in the ledger and ERI cannot revoke them.
