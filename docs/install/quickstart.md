@@ -114,7 +114,7 @@ Health agents (experimental, profiles in `docker-compose.yml`).
    - Linux: Docker Engine with the compose plugin.
    - Docker Compose **2.24 or newer** (`docker compose version`).
 2. **At least 6 GB of RAM for Docker** and about 15 GB of free disk.
-3. **git**, to clone the repository.
+3. **curl** (or **git**, to clone the repository instead).
 4. **An OpenAI-compatible endpoint** and four facts about it:
 
    | What | Example |
@@ -152,6 +152,35 @@ Health agents (experimental, profiles in `docker-compose.yml`).
 >
 > The installer checks the size and stops you before anything is indexed, with
 > the exact setting to change.
+
+## Install without git
+
+You do not need the repository (about 100 MB): the installer only needs a small bundle (~120 KB).
+
+```bash
+curl -fsSL https://github.com/enricof64/eri/releases/latest/download/get.sh | sh -s -- --profile memory --topology core
+```
+
+`get.sh` (40 lines, POSIX `sh`, no sudo, writes only into `./eri`, or `ERI_DIR`) downloads
+`eri-install.tar.gz` and `SHA256SUMS` over HTTPS, **verifies the checksum before extracting anything**, refuses
+to unpack into a non-empty directory (`--force` to override), prints what it fetched and runs `./install.sh` with
+your options (`--profile`, `--topology`, `--dry-run`, `--with-models`...). The two-step form:
+
+```bash
+curl -fsSLO https://github.com/enricof64/eri/releases/latest/download/get.sh
+less get.sh && sh get.sh --dry-run
+```
+
+| Channel | What | How |
+|---|---|---|
+| **stable** (default) | release `install-vX.Y.Z`, the repository's *latest* release. Its images are pinned to ONE tested set (`SB_TAG` = `X.Y.Z` or `sha-xxxxxxx`), checked anonymously on GHCR before publishing | `get.sh`, or `--version 1.2.0` to pin |
+| **dev** | rolling pre-release `install-dev`, rebuilt on every push to main that touches install files; follows the newest main images. The owner's test channel | `get.sh --channel dev` (or `--version dev`), from `.../releases/download/install-dev/get.sh` |
+
+A pre-release is never GitHub's *latest*, so the one-liner above is always stable. The checksum is in the release
+(`SHA256SUMS`, also in the release notes); verify by hand with `sha256sum -c SHA256SUMS`. Every install release's
+bundle has the same file layout; `BUNDLE` inside records version, channel, commit and image tag.
+The bundle pulls the published images: it has no Dockerfiles, so `--build` needs the clone below.
+Maintainers: `scripts/make-install-bundle.sh` builds it (reproducible), `install-promote.yml` publishes stable.
 
 ## Install
 
