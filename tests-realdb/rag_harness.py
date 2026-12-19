@@ -135,4 +135,5 @@ def point_at(srv, monkeypatch, dsn):
     monkeypatch.setattr(srv, "embed_batch", lambda texts: [[0.1] * DIM for _ in texts])
     monkeypatch.setattr(srv, "RERANK_URL", "")
     monkeypatch.setattr(srv.rest_auth, "MODE", "enforce")
+    srv._reset_pool()          # pooled connections still point at the previous test's database
     forget_caches(srv)

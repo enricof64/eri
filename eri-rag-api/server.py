@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-import os, re, sys, time, uuid, json, logging, traceback, hashlib, secrets
+import os, re, sys, time, uuid, json, logging, traceback, hashlib, secrets, threading
 from pathlib import Path
 from typing import Optional, List
 from contextlib import asynccontextmanager
@@ -36,13 +36,193 @@ PG_CONNECT_TIMEOUT_S = int(os.getenv("PG_CONNECT_TIMEOUT_S", "5"))
 PG_STATEMENT_TIMEOUT_MS = int(os.getenv("PG_STATEMENT_TIMEOUT_MS", "60000"))
 
 
-def get_conn(long_running: bool = False):
+def _open_conn(long_running: bool = False):
+    """A new connection with the request-time timeouts and the vector type registered."""
     opts = {"connect_timeout": PG_CONNECT_TIMEOUT_S}
     if not long_running and PG_STATEMENT_TIMEOUT_MS > 0:
         opts["options"] = f"-c statement_timeout={PG_STATEMENT_TIMEOUT_MS}"
     conn = psycopg2.connect(**DB, **opts)
     register_vector(conn)
     return conn
+
+
+# ── Connection pool (D0 of the data plane) ───────────────────────────────────
+# A new connection per request cost ~9-10 ms (TCP + auth + register_vector's type lookup), on
+# every search, every registry refresh and every token verdict. Now request-time connections
+# come from a psycopg2 ThreadedConnectionPool and go back to it on `close()`.
+#
+# * Sized for the sync routes (anyio's thread pool, ~40 threads): RAG_PG_POOL_MAX connections
+#   are kept (default 8; the database allows 100). When all are busy a request waits at most
+#   RAG_PG_POOL_WAIT_S and then opens a plain connection, closed after use: exactly today's
+#   behaviour, so a burst never fails on the pool.
+# * Reset: `close()` rolls back whatever the route left open (a read-only route never commits),
+#   so a connection never goes back "idle in transaction"; a broken one is discarded.
+# * Health: a connection idle for more than RAG_PG_POOL_PING_S is checked with `SELECT 1`
+#   before use (a Postgres restart or an idle-session timeout kills it silently).
+# * Long-running work (startup DDL, prune) never uses the pool: it has no statement_timeout.
+# * RAG_PG_POOL_MAX=0 turns the pool off (a new connection per request, as before).
+PG_POOL_MAX = max(0, int(os.getenv("RAG_PG_POOL_MAX", "8") or 0))
+PG_POOL_WAIT_S = float(os.getenv("RAG_PG_POOL_WAIT_S", "0.25") or 0)
+PG_POOL_PING_S = float(os.getenv("RAG_PG_POOL_PING_S", "30") or 0)
+
+
+class _PooledConn:
+    """The pool's connection as the routes see it: everything is the real connection's, except
+    `close()`, which hands it back to the pool (rolled back) instead of closing it."""
+
+    __slots__ = ("_conn", "_owner", "_returned")
+
+    def __init__(self, conn, owner):
+        object.__setattr__(self, "_conn", conn)
+        object.__setattr__(self, "_owner", owner)
+        object.__setattr__(self, "_returned", False)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._conn, name, value)
+
+    def __enter__(self):
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._conn.__exit__(*exc)
+
+    @property
+    def closed(self):
+        return 1 if self._returned else self._conn.closed
+
+    def close(self):
+        if not self._returned:
+            object.__setattr__(self, "_returned", True)
+            self._owner.release(self._conn)
+
+
+class _RagPool:
+    """A ThreadedConnectionPool behind a semaphore (it raises PoolError when exhausted, it
+    never waits), with a ping after a long idle and a reset on the way back."""
+
+    def __init__(self, size: int):
+        import psycopg2.pool as _pgpool      # here, not at import: the unit tests' psycopg2 double has no pool
+
+        class _Pool(_pgpool.ThreadedConnectionPool):
+            def _connect(self, key=None):      # psycopg2's own, plus timeouts and register_vector
+                conn = _open_conn()
+                if key is not None:
+                    self._used[key] = conn
+                    self._rused[id(conn)] = key
+                else:
+                    self._pool.append(conn)
+                return conn
+
+        self.size = size
+        self._pool = _Pool(0, size)          # nothing opened before the first request...
+        self._pool.minconn = size            # ...and up to `size` idle connections kept afterwards
+        self._slots = threading.BoundedSemaphore(size)
+        self._idle_since: dict = {}
+        self.stats = {"hits": 0, "opened": 0, "overflow": 0, "discarded": 0}
+
+    def acquire(self):
+        if not self._slots.acquire(timeout=PG_POOL_WAIT_S):
+            self.stats["overflow"] += 1
+            return _open_conn()             # all busy: a plain connection, as before the pool
+        try:
+            for _ in range(self.size + 1):
+                conn = self._pool.getconn()
+                since = self._idle_since.pop(id(conn), None)
+                if since is None:
+                    self.stats["opened"] += 1
+                    return _PooledConn(conn, self)
+                if not conn.closed and (PG_POOL_PING_S <= 0 or time.monotonic() - since < PG_POOL_PING_S
+                                        or self._alive(conn)):
+                    self.stats["hits"] += 1
+                    return _PooledConn(conn, self)
+                self.stats["discarded"] += 1
+                self._pool.putconn(conn, close=True)
+            raise RuntimeError("no usable pooled connection")
+        except BaseException:
+            self._slots.release()
+            raise
+
+    @staticmethod
+    def _alive(conn) -> bool:
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+            cur.close()
+            conn.rollback()
+            return True
+        except Exception:
+            return False
+
+    def release(self, conn):
+        try:
+            broken = bool(conn.closed)
+            if not broken:
+                try:
+                    conn.rollback()      # what a read-only route left open; a no-op when idle
+                    broken = conn.info.transaction_status != _TX_IDLE
+                except Exception:
+                    broken = True
+            if broken:
+                self.stats["discarded"] += 1
+            else:
+                self._idle_since[id(conn)] = time.monotonic()
+            try:
+                self._pool.putconn(conn, close=broken)
+            except Exception:       # the pool was closed meanwhile (shutdown): just close it
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        finally:
+            self._slots.release()
+
+    def close(self):
+        try:
+            self._pool.closeall()
+        except Exception:
+            pass
+
+
+_TX_IDLE = getattr(getattr(psycopg2, "extensions", None), "TRANSACTION_STATUS_IDLE", 0)
+_POOL = {"pool": None}
+_POOL_LOCK = threading.Lock()
+
+
+def _pool():
+    if PG_POOL_MAX <= 0:
+        return None
+    p = _POOL["pool"]
+    if p is None:
+        with _POOL_LOCK:
+            p = _POOL["pool"]
+            if p is None:
+                try:
+                    p = _POOL["pool"] = _RagPool(PG_POOL_MAX)
+                except ImportError:
+                    return None
+    return p
+
+
+def _reset_pool() -> None:
+    """Close every idle pooled connection and start afresh (shutdown; a test aiming at another database)."""
+    with _POOL_LOCK:
+        p, _POOL["pool"] = _POOL["pool"], None
+    if p is not None:
+        p.close()
+
+
+def get_conn(long_running: bool = False):
+    """A connection for one request: from the pool, or new for long-running work. Callers
+    `close()` it as before; for a pooled one that is a rollback and a return to the pool."""
+    pool = None if long_running else _pool()
+    if pool is None:
+        return _open_conn(long_running)
+    return pool.acquire()
 
 
 def ensure_vector_extension():
@@ -595,6 +775,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.warning(f"warmup failed: {e}")
     yield
+    _reset_pool()
 
 app = FastAPI(title="ERI RAG API", lifespan=lifespan, **rest_auth.docs_kwargs())
 CORS_ORIGINS = [o.strip() for o in os.getenv(
