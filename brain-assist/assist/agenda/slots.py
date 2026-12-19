@@ -28,12 +28,17 @@ def to_local(s: str, tz: Any) -> Optional[datetime]:
     return d.replace(tzinfo=tz) if d.tzinfo is None else d.astimezone(tz)
 
 
-def busy_of(events: Iterable[dict], tz: Any) -> List[Interval]:
+def busy_of(events: Iterable[dict], tz: Any, *, honor_transparent: bool = False) -> List[Interval]:
     """Busy intervals of timed events; all-day events do not block a slot
-    (holidays, birthdays, «working from home»)."""
+    (holidays, birthdays, «working from home»).
+
+    `honor_transparent` (default False = the historical behaviour of `calendar_free`): skip events shown as «Free»
+    (TRANSP:TRANSPARENT). The booking engine (`agenda/availability.py`) always honours it."""
     out = []
     for ev in events:
         if ev.get("all_day"):
+            continue
+        if honor_transparent and ev.get("transparent"):
             continue
         a = to_local(ev.get("start") or "", tz)
         if a is None:

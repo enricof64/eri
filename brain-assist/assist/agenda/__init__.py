@@ -8,6 +8,8 @@
              list from ERI Chef, important mail), the full text and the
              «ERI Agenda» conversation it is posted to
 - `slots`  — free-slot arithmetic (pure)
+- `availability` — bookable start times across zones and DST (pure; SPEC 951)
+- `ics`    — a VEVENT writer for downloads and invitations (pure; SPEC 951)
 - `routes` — `/v1/agenda/*`
 
 The scheduling is the existing morning briefing job (`jobs.job_briefing`,
