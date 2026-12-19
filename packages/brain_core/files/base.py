@@ -65,8 +65,8 @@ class Unsupported(StoreError):
     code = "store.unsupported"
 
     def __init__(self, capability: str, provider: str = ""):
-        who = provider or "questo provider di file"
-        super().__init__(f"{who} non offre «{capability}»: la funzione non è disponibile con questo servizio.")
+        who = provider or "this file provider"
+        super().__init__(f"{who} does not offer «{capability}»: this feature is not available with this service.")
         self.capability = capability
 
 
@@ -112,7 +112,7 @@ def norm_path(path: str) -> str:
         if not seg:
             continue
         if seg in (".", "..") or re.search(r"[\x00-\x1f\x7f]", seg):
-            raise StoreError(f"Percorso non valido: «{seg[:40]}».")
+            raise StoreError(f"Invalid path: «{seg[:40]}».")
         out.append(seg)
     return "/" + "/".join(out)
 
@@ -209,17 +209,17 @@ class FileStore:
                 continue
             if not await self.exists(norm_path(folder) + "/" + cand):
                 return cand
-        raise StoreError("Troppi file con lo stesso nome in quella cartella.")
+        raise StoreError("Too many files with the same name in that folder.")
 
     # ── optional features (capability flags say which exist; the others raise Unsupported)
     async def tags(self, path: str) -> List[str]:
-        raise Unsupported("tag", self.label)
+        raise Unsupported("tags", self.label)
 
     async def preview(self, path: str, width: int = 512, height: int = 512) -> Tuple[bytes, str]:
-        raise Unsupported("anteprima", self.label)
+        raise Unsupported("previews", self.label)
 
     async def list_trash(self) -> List[Entry]:
-        raise Unsupported("cestino", self.label)
+        raise Unsupported("trash bin", self.label)
 
     def deep_link(self, folder: str, name: str = "") -> Optional[str]:
         """A link that opens the folder/file in the provider's own UI, or None (not an error: a link is a courtesy)."""

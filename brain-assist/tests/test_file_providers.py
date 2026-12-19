@@ -72,7 +72,7 @@ def test_missing_optional_features_say_so_instead_of_failing(webdav_only):
     assert docstores.nextcloud_link(conf, "/Lavoro", "a.pdf") is None            # no deep link: None, not an error
     with pytest.raises(Unsupported) as e:
         asyncio.run(conf.store.tags("/x"))
-    assert "non offre" in str(e.value)
+    assert "does not offer" in str(e.value)
 
 
 def test_neutral_tool_names_are_accepted_aliases_of_the_old_ones(client, fake, webdav_only):

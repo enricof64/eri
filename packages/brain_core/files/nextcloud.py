@@ -35,11 +35,11 @@ class NextcloudStore(WebDavStore):
         if r.status_code == 404:
             return []
         if r.status_code != 207:
-            raise self._fail("controllo dei tag non riuscito", r)
+            raise self._fail("tag check failed", r)
         try:
             root = ET.fromstring(r.content)
         except ET.ParseError:
-            raise BadResponse(f"{self.label}: risposta WebDAV illeggibile.")
+            raise BadResponse(f"{self.label}: unreadable WebDAV response.")
         return [(t.text or "").strip() for t in root.iter(f"{{{NC_NS}}}system-tag") if (t.text or "").strip()]
 
     async def preview(self, path: str, width: int = 512, height: int = 512) -> Tuple[bytes, str]:
@@ -47,7 +47,7 @@ class NextcloudStore(WebDavStore):
                f"&x={width}&y={height}&a=true&mimeFallback=false")
         r = await self.request("GET", url, timeout=30.0)
         if r.status_code != 200 or not r.content:
-            raise self._fail("anteprima non disponibile", r)
+            raise self._fail("preview not available", r)
         return r.content, r.headers.get("content-type", "image/png")
 
     async def list_trash(self) -> List[Entry]:
@@ -56,11 +56,11 @@ class NextcloudStore(WebDavStore):
         if r.status_code in (404, 405, 501):
             return []                                # the trash app is off: deletes there are permanent
         if r.status_code != 207:
-            raise self._fail("cestino non leggibile", r)
+            raise self._fail("trash bin not readable", r)
         try:
             root = ET.fromstring(r.content)
         except ET.ParseError:
-            raise BadResponse(f"{self.label}: risposta WebDAV illeggibile.")
+            raise BadResponse(f"{self.label}: unreadable WebDAV response.")
         out = []
         for resp in root.findall("{DAV:}response")[1:]:
             href = (resp.findtext("{DAV:}href") or "").strip()

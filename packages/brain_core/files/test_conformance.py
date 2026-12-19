@@ -179,7 +179,7 @@ def test_optional_features_follow_the_capability_flags(store):
     else:
         with pytest.raises(Unsupported) as e:
             run(store.tags("/F/p.png"))
-        assert "tag" in str(e.value)               # a readable message, not an error code
+        assert "tags" in str(e.value)              # a readable message, not an error code
     if caps.preview:
         assert run(store.preview("/F/p.png"))[0]
     else:

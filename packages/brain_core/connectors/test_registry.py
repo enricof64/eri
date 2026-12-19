@@ -641,6 +641,6 @@ class TestWebdavConnector(unittest.TestCase):
         c = registry.CONNECTORS["webdav"]
         self.assertEqual(c["category"], "documenti")
         self.assertEqual(c["scope"], registry.SCOPE_PER_USER)
-        self.assertEqual(registry.missing_required("webdav", {}), ["URL della cartella WebDAV", "Utente", "Password"])
+        self.assertEqual(registry.missing_required("webdav", {}), ["WebDAV folder URL", "User", "Password"])
         self.assertTrue(registry.is_secret("webdav", "password"))
         self.assertIn("webdav", [sid for sid, _t, _o, _k in registry.ingest_sources()])

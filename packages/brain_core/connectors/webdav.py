@@ -16,20 +16,20 @@ class WebDav(Connector):
     icon = "📁"
     category = "documenti"
     scope = SCOPE_PER_USER
-    summary = ("File e cartelle su un server WebDAV qualsiasi (SFTPGo, NAS, rclone, Apache). "
-               "Per Nextcloud usa il collegamento Nextcloud.")
+    summary = ("Files and folders on any WebDAV server (SFTPGo, a NAS, rclone, Apache). "
+               "For Nextcloud use the Nextcloud connector.")
     docs = "https://www.rfc-editor.org/rfc/rfc4918"
     unlocks = "Your files in search, «save this to my cloud», project folders and agent backups, without Nextcloud."
     order = 91
 
     fields = [
-        field("url", "URL della cartella WebDAV", "url", required=True,
-              help="L'indirizzo della TUA cartella radice, come lo mostra il server (non l'indirizzo del sito)."),
-        field("user", "Utente", "text", required=True),
+        field("url", "WebDAV folder URL", "url", required=True,
+              help="The address of YOUR root folder as the server shows it (not the address of the site)."),
+        field("user", "User", "text", required=True),
         field("password", "Password", "secret", required=True),
-        field("flavor", "Tipo di server", "text", default="generic",
-              help="generic (predefinito) oppure owncloud se l'indirizzo è quello del sito e i file stanno sotto /remote.php/dav/files/<utente>."),
-        field("path", "Cartella da indicizzare", "text", default="/"),
+        field("flavor", "Server type", "text", default="generic",
+              help="generic (default), or owncloud when the address is the site's and the files live under /remote.php/dav/files/<user>."),
+        field("path", "Folder to index", "text", default="/"),
     ]
     env: dict = {}
     consumers = ["eri-brain-ingest"]

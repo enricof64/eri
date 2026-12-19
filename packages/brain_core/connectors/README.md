@@ -40,6 +40,7 @@ The table below is generated from the connector files by
 | [`caldav`](caldav.py) | Your calendar in chat and on Today: read, add and move events. | source | per person | password |  |
 | [`hermes-push`](hermes_push.py) | Proactive notifications (reminders, the brief) sent to your phone. | outbound | per person | token |  |
 | [`nextcloud`](nextcloud.py) | Your files in search, «save this to my cloud» and notes; tasks and calendar reuse its login. | source | per person | password |  |
+| [`webdav`](webdav.py) | Your files in search, «save this to my cloud», project folders and agent backups, without Nextcloud. | source | per person | password |  |
 | [`paperless`](paperless.py) | Scanned documents, searchable and quotable in chat. | source | shared | token |  |
 | [`siyuan`](siyuan.py) | Your SiYuan wiki in search and memory. | source | shared | token |  |
 | [`affine`](affine.py) | AFFiNE notes and whiteboards in search. | source | shared | token |  |

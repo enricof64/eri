@@ -35,9 +35,8 @@ def secret_name(name: str) -> bool:
 
 class LocalDirStore(FileStore):
     provider = "local"
-    label = "la cartella del server"
-    service_name = "the server folder"
-
+    label = "the server folder"
+    
     def __init__(self, root: str, *, writable: bool = False, label: str = ""):
         self.root = os.path.realpath(root)
         self.writable = writable
@@ -50,15 +49,15 @@ class LocalDirStore(FileStore):
         rel = norm_path(path).lstrip("/")
         for seg in rel.split("/"):
             if seg and (seg.lower() in SECRET_DIRS or secret_name(seg)):
-                raise AccessDenied("Questo percorso è escluso (sembra contenere segreti).")
+                raise AccessDenied("This path is excluded (it looks like it holds secrets).")
         full = os.path.realpath(os.path.join(self.root, rel))
         if full != self.root and not full.startswith(self.root + os.sep):
-            raise AccessDenied("Percorso fuori dalla cartella consentita.")
+            raise AccessDenied("Path outside the allowed folder.")
         return full
 
     def _need_write(self) -> None:
         if not self.writable:
-            raise AccessDenied(f"{self.label.capitalize()} è in sola lettura: non si può modificare.")
+            raise AccessDenied(f"{self.label.capitalize()} is read-only: it cannot be changed.")
 
     def _entry(self, full: str, st: os.stat_result) -> Entry:
         rel = os.path.relpath(full, self.root)
@@ -103,7 +102,7 @@ class LocalDirStore(FileStore):
             cur = queue.pop(0)
             seen += 1
             if seen > max_dirs:
-                raise StoreError(f"{self.label.capitalize()}: troppe cartelle (limite {max_dirs}), passata interrotta.")
+                raise StoreError(f"{self.label.capitalize()}: too many folders (limit {max_dirs}), pass interrupted.")
             kids = await self.children(cur)
             if kids is None:
                 continue
@@ -119,18 +118,18 @@ class LocalDirStore(FileStore):
     async def read(self, path: str, max_bytes: Optional[int] = None) -> bytes:
         full = self._abs(path)
         if not os.path.isfile(full):
-            raise NotFound("File non trovato.")
+            raise NotFound("File not found.")
         if max_bytes is not None and os.path.getsize(full) > max_bytes:
-            raise TooLarge(f"File troppo grande ({os.path.getsize(full)} byte).")
+            raise TooLarge(f"File too large ({os.path.getsize(full)} bytes).")
         return await asyncio.to_thread(lambda: open(full, "rb").read())
 
     async def download_to(self, path: str, dest: str, max_bytes: Optional[int] = None) -> int:
         full = self._abs(path)
         if not os.path.isfile(full):
-            raise NotFound("File non trovato.")
+            raise NotFound("File not found.")
         size = os.path.getsize(full)
         if max_bytes is not None and size > max_bytes:
-            raise TooLarge("File troppo grande.")
+            raise TooLarge("File too large.")
         await asyncio.to_thread(shutil.copyfile, full, dest)
         return size
 
@@ -145,9 +144,9 @@ class LocalDirStore(FileStore):
         except FileExistsError:
             return
         except FileNotFoundError:
-            raise NotFound("La cartella superiore non esiste.")
+            raise NotFound("The parent folder does not exist.")
         except OSError as e:
-            raise StoreError(f"{self.label.capitalize()}: cartella non creata ({type(e).__name__}).")
+            raise StoreError(f"{self.label.capitalize()}: folder not created ({type(e).__name__}).")
 
     @staticmethod
     async def _bytes(data: Any) -> bytes:
@@ -174,20 +173,20 @@ class LocalDirStore(FileStore):
             except FileExistsError:
                 continue
             except FileNotFoundError:
-                raise NotFound("La cartella non esiste.")
+                raise NotFound("The folder does not exist.")
             except OSError as e:
                 raise self._oserr(e)
             with os.fdopen(fd, "wb") as fh:
                 fh.write(raw)
             return cand
-        raise Exists("Troppi file con lo stesso nome in quella cartella.")
+        raise Exists("Too many files with the same name in that folder.")
 
     @staticmethod
     def _oserr(e: OSError) -> StoreError:
         import errno
         if e.errno == errno.ENOSPC:
-            return NoSpace("Spazio esaurito.")
-        return StoreError(f"Scrittura non riuscita ({type(e).__name__}).")
+            return NoSpace("Out of space.")
+        return StoreError(f"Write failed ({type(e).__name__}).")
 
     async def write_replace(self, folder: str, name: str, data: Any, mime: str = "") -> str:
         self._need_write()
@@ -199,7 +198,7 @@ class LocalDirStore(FileStore):
                 fh.write(raw)
             os.replace(tmp, full)
         except FileNotFoundError:
-            raise NotFound("La cartella non esiste.")
+            raise NotFound("The folder does not exist.")
         except OSError as e:
             raise self._oserr(e)
         return name
@@ -208,9 +207,9 @@ class LocalDirStore(FileStore):
         self._need_write()
         a, b = self._abs(src), self._abs(dst)
         if not os.path.lexists(a):
-            raise NotFound("File non trovato.")
+            raise NotFound("File not found.")
         if os.path.lexists(b) and not overwrite:
-            raise Exists("La destinazione esiste già.")
+            raise Exists("The destination already exists.")
         try:
             os.replace(a, b)
         except OSError as e:
@@ -220,9 +219,9 @@ class LocalDirStore(FileStore):
         self._need_write()
         full = self._abs(path)
         if full == self.root:
-            raise AccessDenied("La cartella radice non si elimina.")
+            raise AccessDenied("The root folder cannot be deleted.")
         if not os.path.lexists(full):
-            raise NotFound("File non trovato.")
+            raise NotFound("File not found.")
         try:
             shutil.rmtree(full) if os.path.isdir(full) and not os.path.islink(full) else os.unlink(full)
         except OSError as e:

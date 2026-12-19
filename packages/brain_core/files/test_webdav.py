@@ -18,7 +18,7 @@ def test_wrong_password_is_a_typed_access_error_without_the_password():
     st = WebDavStore("http://files.example/dav/alice", "alice", "WRONG-secret", client=srv.client)
     with pytest.raises(AccessDenied) as e:
         run(st.children("/"))
-    assert "WRONG-secret" not in str(e.value) and "credenziali" in str(e.value)
+    assert "WRONG-secret" not in str(e.value) and "credentials" in str(e.value)
 
 
 def test_quota_is_a_typed_no_space_error():
@@ -88,7 +88,7 @@ def test_new_kind_goes_through_the_ssrf_guard(monkeypatch):
     st = WebDavStore("http://files.example/dav/alice", "alice", "pw", client=srv.client, guard_kind="webdav")
     with pytest.raises(Unavailable) as e:
         run(st.children("/"))
-    assert "guardia" in str(e.value)
+    assert "guard" in str(e.value)
     assert srv.log == []                         # nothing was sent
 
 

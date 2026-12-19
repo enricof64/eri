@@ -44,7 +44,7 @@ _RAW_RESPONSE = re.compile(r"<(?:[\w.-]+:)?response[ >].*?</(?:[\w.-]+:)?respons
 _RAW_HREF = re.compile(r"<(?:[\w.-]+:)?href[^>]*>([^<]*)</(?:[\w.-]+:)?href>")
 
 UPLOAD_TIMEOUT_S = 120.0
-GUARD_REFUSED = "indirizzo non consentito dalla guardia di rete (OUTBOUND_ALLOWED_NETWORKS)"
+GUARD_REFUSED = "address not allowed by the network guard (OUTBOUND_ALLOWED_NETWORKS)"
 
 
 def _origin_of(url: str):
@@ -122,7 +122,7 @@ class WebDavStore(FileStore):
 
     def _same_origin(self, url: str) -> None:
         if _origin_of(url) != self._origin:
-            raise Unavailable(f"{self.label}: indirizzo fuori dal server collegato, richiesta annullata.")
+            raise Unavailable(f"{self.label}: address outside the linked server, request cancelled.")
 
     async def request(self, method: str, url: str, *, timeout: Optional[float] = None, **kw) -> httpx.Response:
         """One request with the account's Basic auth. `url` must be on the origin of the store."""
@@ -132,20 +132,20 @@ class WebDavStore(FileStore):
             return await self._client().request(method, url, auth=httpx.BasicAuth(self.user, self.password),
                                                 timeout=timeout or self.timeout, **kw)
         except httpx.TimeoutException:
-            raise Unavailable(f"{self.label} non risponde (timeout).")
+            raise Unavailable(f"{self.label} is not answering (timeout).")
         except httpx.HTTPError as e:
-            raise Unavailable(f"{self.label} non raggiungibile ({type(e).__name__}).")
+            raise Unavailable(f"{self.label} is unreachable ({type(e).__name__}).")
 
     def _fail(self, what: str, r: httpx.Response) -> StoreError:
         c = r.status_code
         if c == 401:
-            return AccessDenied(f"{self.label} ha rifiutato le credenziali del connettore.", status=c)
+            return AccessDenied(f"{self.label} refused the connector's credentials.", status=c)
         if c == 403:
             return AccessDenied(f"{self.label}: {what} (HTTP 403, permessi insufficienti).", status=c)
         if c == 404:
             return NotFound(f"{self.label}: {what} (HTTP 404).", status=c)
         if c == 507:
-            return NoSpace(f"{self.label}: spazio esaurito.", status=c)
+            return NoSpace(f"{self.label}: out of space.", status=c)
         return StoreError(f"{self.label}: {what} (HTTP {c}).", status=c)
 
     # ── listing ─────────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ class WebDavStore(FileStore):
         try:
             root = ET.fromstring(content)
         except ET.ParseError:
-            raise BadResponse(f"{self.label}: risposta WebDAV illeggibile.")
+            raise BadResponse(f"{self.label}: unreadable WebDAV response.")
         # The RAW text of each <href> (entities undecoded) is what the ingest stores as a document id.
         raws = []
         for block in _RAW_RESPONSE.findall(text):
@@ -192,7 +192,7 @@ class WebDavStore(FileStore):
         if r.status_code == 404:
             return None
         if r.status_code != 207:
-            raise self._fail("elenco non riuscito", r)
+            raise self._fail("listing failed", r)
         return self._parse(r.content, r.text)
 
     async def stat(self, path: str) -> Optional[Entry]:
@@ -212,7 +212,7 @@ class WebDavStore(FileStore):
             return True
         if r.status_code == 404:
             return False
-        raise self._fail("controllo del file non riuscito", r)
+        raise self._fail("file check failed", r)
 
     async def walk(self, path: str = "/", *, max_dirs: int = 5000, skip_dir=None,
                    marker: str = "") -> AsyncIterator[Entry]:
@@ -223,7 +223,7 @@ class WebDavStore(FileStore):
                 continue
             seen.add(cur)
             if len(seen) > max_dirs:
-                raise StoreError(f"{self.label}: troppe cartelle (limite {max_dirs}), passata interrotta.")
+                raise StoreError(f"{self.label}: too many folders (limit {max_dirs}), pass interrupted.")
             kids = await self.children(cur)
             if kids is None:
                 continue
@@ -240,11 +240,11 @@ class WebDavStore(FileStore):
     async def read(self, path: str, max_bytes: Optional[int] = None) -> bytes:
         r = await self.request("GET", self.dav(path), timeout=60.0)
         if r.status_code == 404:
-            raise NotFound("File non trovato.", status=404)
+            raise NotFound("File not found.", status=404)
         if r.status_code != 200:
-            raise self._fail("lettura non riuscita", r)
+            raise self._fail("read failed", r)
         if max_bytes is not None and len(r.content) > max_bytes:
-            raise TooLarge(f"File troppo grande ({len(r.content)} byte).")
+            raise TooLarge(f"File too large ({len(r.content)} bytes).")
         return r.content
 
     async def download_to(self, path: str, dest: str, max_bytes: Optional[int] = None) -> int:
@@ -256,19 +256,19 @@ class WebDavStore(FileStore):
             async with self._client().stream("GET", url, auth=httpx.BasicAuth(self.user, self.password),
                                              timeout=60.0) as r:
                 if r.status_code == 404:
-                    raise NotFound("File non trovato.", status=404)
+                    raise NotFound("File not found.", status=404)
                 if r.status_code != 200:
-                    raise self._fail("lettura non riuscita", r)
+                    raise self._fail("read failed", r)
                 with open(dest, "wb") as fh:
                     async for chunk in r.aiter_bytes():
                         n += len(chunk)
                         if max_bytes is not None and n > max_bytes:
-                            raise TooLarge("File troppo grande.")
+                            raise TooLarge("File too large.")
                         fh.write(chunk)
         except httpx.TimeoutException:
-            raise Unavailable(f"{self.label} non risponde (timeout).")
+            raise Unavailable(f"{self.label} is not answering (timeout).")
         except httpx.HTTPError as e:
-            raise Unavailable(f"{self.label} non raggiungibile ({type(e).__name__}).")
+            raise Unavailable(f"{self.label} is unreachable ({type(e).__name__}).")
         return n
 
     # ── writing ─────────────────────────────────────────────────────────────
@@ -277,7 +277,7 @@ class WebDavStore(FileStore):
         if r.status_code in (201, 405):                    # 405 = it already exists
             return
         seg = norm_path(path).rsplit("/", 1)[-1]
-        raise StoreError(f"{self.label}: cartella «{seg}» non creata (HTTP {r.status_code}).", status=r.status_code)
+        raise StoreError(f"{self.label}: folder «{seg}» not created (HTTP {r.status_code}).", status=r.status_code)
 
     async def _put(self, path: str, data: Any, mime: str, headers: Dict[str, str]) -> httpx.Response:
         return await self.request("PUT", self.dav(path), timeout=self.upload_timeout, content=data,
@@ -295,17 +295,17 @@ class WebDavStore(FileStore):
                 return name
             if r.status_code == 412:
                 if not replayable:
-                    raise Exists(f"{self.label}: «{name}» esiste già.", status=412)
+                    raise Exists(f"{self.label}: «{name}» already exists.", status=412)
                 name = await self.free_name(f, name)
                 continue
-            raise self._fail("caricamento non riuscito", r)
-        raise Exists(f"{self.label}: il nome continua a risultare occupato, caricamento annullato.")
+            raise self._fail("upload failed", r)
+        raise Exists(f"{self.label}: the name keeps being taken, upload cancelled.")
 
     async def write_replace(self, folder: str, name: str, data: Any, mime: str = "") -> str:
         r = await self._put(f"{norm_path(folder)}/{name}", data, mime, {})
         if r.status_code in (200, 201, 204):
             return name
-        raise self._fail("caricamento non riuscito", r)
+        raise self._fail("upload failed", r)
 
     async def move(self, src: str, dst: str, *, overwrite: bool = False) -> None:
         r = await self.request("MOVE", self.dav(src),
@@ -313,11 +313,11 @@ class WebDavStore(FileStore):
         if r.status_code in (201, 204):
             return
         if r.status_code == 412:
-            raise Exists(f"{self.label}: la destinazione esiste già.", status=412)
-        raise self._fail("spostamento non riuscito", r)
+            raise Exists(f"{self.label}: the destination already exists.", status=412)
+        raise self._fail("move failed", r)
 
     async def delete(self, path: str) -> None:
         r = await self.request("DELETE", self.dav(path))
         if r.status_code in (200, 204):
             return
-        raise self._fail("eliminazione non riuscita", r)
+        raise self._fail("delete failed", r)
