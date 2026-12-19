@@ -32,10 +32,6 @@ def lineage_of(source: Optional[str], doc: Optional[str]) -> Optional[Lineage]:
     return (s, d) if s and d else None
 
 
-def same_lineage(a: Optional[Lineage], b: Optional[Lineage]) -> bool:
-    return a is not None and b is not None and a == b
-
-
 _DATES = re.compile(r"\b\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\b|\b(?:19|20)\d{2}\b")
 
 

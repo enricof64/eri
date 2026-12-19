@@ -75,12 +75,6 @@ def take_state(user_id: str, state: str) -> Optional[Dict[str, str]]:
     return _run(go)
 
 
-def drop_state(state: str) -> None:
-    """The provider answered with an error for a state that is nobody's to take."""
-    _run(lambda cur: cur.execute("DELETE FROM brain_google_oauth_states WHERE state_hash=%s",
-                                 (state_hash(state),)))
-
-
 # ── accounts ─────────────────────────────────────────────────────────────────
 
 _ACC_COLS = "id, user_id, sub, secrets, scopes, needs_reauth, reauth_reason, reauth_notified"
@@ -270,11 +264,6 @@ def drive_set_status(account_id: str, folder_id: str, state: str, error: str, fi
                     (state, error[:80], files, indexed, account_id, folder_id))
         return cur.fetchone() is not None
     return _run(go)
-
-
-def drop_feature(account_id: str, feature: str) -> None:
-    _run(lambda cur: cur.execute("DELETE FROM brain_google_features WHERE account_id=%s AND feature=%s",
-                                 (account_id, feature)))
 
 
 def set_reauth(user_id: str, account_id: str, reason: str) -> bool:
