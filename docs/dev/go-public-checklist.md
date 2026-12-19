@@ -42,11 +42,10 @@ The secrets must NOT be on `testflight`, otherwise the gate job would be able to
 holds the `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD` and
 `BRAIN_RELEASE_KEY_ALIAS` secrets; `android-release.yml` and
 `android-promote.yml` declare `environment: release`.
-`desktop-release.yml` does NOT declare it yet (a
-`TODO(roadmap: go-public-release-env)` marks the line): first move the
-`APPLE_*` and `TAURI_SIGNING_*` secrets into the environment, then add the line
-in a pull request; the other order makes the next desktop release run without
-its secrets.
+`desktop-release.yml` declares it on the `build` job (the only one reading the `APPLE_*` and
+`TAURI_SIGNING_*` secrets; the `release` job that only creates the Release has none). Approval is per
+environment per run, so one confirmation releases all eight matrix legs. After the PR is merged, delete
+the repository-level copies of those secrets.
 `ios-testflight.yml` declares `environment: testflight` (gate) and its build workflow `testflight-build`; the build
 fails with the list of the missing secret names until `testflight-build` holds them.
 

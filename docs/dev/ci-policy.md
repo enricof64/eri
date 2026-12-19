@@ -75,6 +75,9 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
 - **iOS.** `ios-testflight.yml` (manual or tag `ios-<app>-vX.Y.Z`, never `chat-v*`) calls
   `ios-testflight-build.yml` on `macos-15` with `secrets: inherit`; environments `testflight`
   (approval) and `testflight-build` (secrets). Details: [ios-build-ci.md](ios-build-ci.md).
+- **Desktop.** `desktop-release.yml` (manual or tag `desktop-v*`): the `build` job runs in the `release`
+  environment, which holds the `APPLE_*` and `TAURI_SIGNING_*` secrets. Approval is per environment per
+  run, so a single reviewer confirmation releases all eight matrix legs.
 - **Rule:** only the apps actually updated get a release.
 
 ## What runs when (pull requests to `main`, `pr.yml`)
