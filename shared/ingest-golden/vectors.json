@@ -1,0 +1,7916 @@
+{
+ "T1": [
+  {
+   "in": {
+    "hex": "",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "706c61696e206173636969",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "751db9ac78866a3e5fb299aba02c9479"
+   }
+  },
+  {
+   "in": {
+    "hex": "616363656e746920c3a0c3a8c3acc3b2c3b9206520e282ac20e29c93",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "7cd63e38d34e192adaa1da7961a228df"
+   }
+  },
+  {
+   "in": {
+    "hex": "656d6f6a6920f09f9982206f6b",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "514bc127b9ac2f2048ac43df47f6a1c8"
+   }
+  },
+  {
+   "in": {
+    "hex": "eda080206c6f6e6520737572726f67617465",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "0028314a0dcf6ff4e4a42a40e8ab4e67"
+   }
+  },
+  {
+   "in": {
+    "hex": "c0af206f7665726c6f6e67",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "6993b4888179695efb919b6082e9c4db"
+   }
+  },
+  {
+   "in": {
+    "hex": "efbbbf424f4d206669727374",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "9f744fceac3cc28bd85fbc5cfa3b465e"
+   }
+  },
+  {
+   "in": {
+    "hex": "7472756e636174656420e282",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "0b65762e47bd1d57ea18f3e9f4910bd6"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2822073706c697420ac",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "3ebb6ec89394b9b827b1828425aebc7c"
+   }
+  },
+  {
+   "in": {
+    "hex": "6c6174696e2d3120636166e9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "8af197ca1650a53e88f931c3f9cb4635"
+   }
+  },
+  {
+   "in": {
+    "hex": "6e756c200020696e73696465",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "cb7c4bd19aff901e961fff2acc9582a6"
+   }
+  },
+  {
+   "in": {
+    "hex": "fffefd20696e76616c6964207374617274657273",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "0518ab2d7e049cc2c21b59716d8bf570"
+   }
+  },
+  {
+   "in": {
+    "hex": "f09f992063757420656d6f6a69",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "bec6d84291c307631df28aeaca40173f"
+   }
+  },
+  {
+   "in": {
+    "hex": "c46dba2e7e047b1b866240cc35cc9fb774e2e6dfba15913c3482f103d01466953d342ad93c32cc1c59a2a261ce4bedbbda42c23ae70e3c",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "c1af572b2b1a617a9f7c83b85aba2e51"
+   }
+  },
+  {
+   "in": {
+    "hex": "7be8498bc8554a80fda32e115e0a0efded4d2ee61a7d62bcdef29f",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "5f1854587491e4d98a90616f04a7ac15"
+   }
+  },
+  {
+   "in": {
+    "hex": "372e0bd4f646e65c296df60fba28edbbd5d6e7ae21d1a7c421b2d8c1a94a54c462",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "b022ff6b045cd2bc60eed8f1a609fd94"
+   }
+  },
+  {
+   "in": {
+    "hex": "334b8a7632972f7a6298b57a87e9d81665af59fccdc96421387d0d410c96ebea1bbf14dd01438a",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "f04094966d4603a4dcd26e07deecb166"
+   }
+  },
+  {
+   "in": {
+    "hex": "900dd964d031e2b51f551044f9",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "f21a8417fb449e26b060b5837358faf9"
+   }
+  },
+  {
+   "in": {
+    "hex": "4eadcb729606ea87c316c8a5dd3d9712f7b541949563a3cf1a2e5cf1f4965fb6567a347c3c2f428ecf26be3266511e3cf5900d47542fee",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "e7e337e44388b99c1f2b83fd2921d12b"
+   }
+  },
+  {
+   "in": {
+    "hex": "18da5bf09033ca163755c26b67571dafb323162aa6da460ef8d33311144d",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "a62a9cfe8d246bb8c7897f398f96707d"
+   }
+  },
+  {
+   "in": {
+    "hex": "dbeea12790c2194edcfa163896c13d4960ba0110bfac608e83e11aa6015fe2d0123742a5467c5aad0433ff8ecd89b888852ce91689d5c8f5ecdebdc4cf",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "9b1ad368d504b5227714d2db03cd4c6f"
+   }
+  },
+  {
+   "in": {
+    "hex": "d0836c3ec178eb7f14096553787629c946c054b92b9456121a39e8b0ca26d38b8229ff4a9c7a41",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "e7bb2dcf47ed4996afdb6ea1dee5322e"
+   }
+  },
+  {
+   "in": {
+    "hex": "e6a3f9a3f2a2f42b2063dd695a52afd50d00af84f949514a70411b3fb801736ca4173f93b3880f98313a893e5a51",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "2e7abc37df77db3018d507d9607b4de4"
+   }
+  },
+  {
+   "in": {
+    "hex": "d2b3c6effa19ff69b2f2f12b5a47175483acfe",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "044b6b9109dbaf59c85a52273661d2f5"
+   }
+  },
+  {
+   "in": {
+    "hex": "e0aa025648c7e039c91dfa29aa7a9d9b4b12c2e469c804e0dcbf104ada476849ec665887f006e3c2",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "749a3a9725a9d710a01850cf0b8efa98"
+   }
+  },
+  {
+   "in": {
+    "hex": "c56baf9b871be99df59b8778afcfd80b61fb5d49af89c5e2bb54428281f5f4fc086312eeee11e6d66a13143faba589a80326b40d671dfd301af5fa12ada2",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "df951d088e4b9df80da9a7fd74df34b9"
+   }
+  },
+  {
+   "in": {
+    "hex": "66c667b0ff641a3e7cf8b9a3484b76b38d583f212a76ec",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "21a444eba6686e3d1506c4235aed0f57"
+   }
+  },
+  {
+   "in": {
+    "hex": "16fc6e9d21b9460a93add21fa98efa486db3f09c9f57e3bb530b2c87c7e16143b314a15ee6b04386a5a71a0e50a6a2e7cfa1a938",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "db29a2026d8e0aac175337847b30d612"
+   }
+  },
+  {
+   "in": {
+    "hex": "de264fb182dba27f8ff92324fe39adbeedeab90af97f0f7395147e1c0e395b42",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "3a1d2009ed7c4b592633610ea57568fb"
+   }
+  },
+  {
+   "in": {
+    "hex": "a42d239372505b",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "271ccc71d9d33e173dad59082b082636"
+   }
+  },
+  {
+   "in": {
+    "hex": "dd47755b545e4ea3",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "61d75b29f1f14f2116971b1392aba1e4"
+   }
+  },
+  {
+   "in": {
+    "hex": "3ace74d9e00967eb89a9e87a8569349cb1346443308aba90cfd079b2b327c87d75e3f3689aca5072c318312bc89e6b15a588cdd4f49b11",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "7042641cd203249f73fcc1450b9366c5"
+   }
+  },
+  {
+   "in": {
+    "hex": "d96139f17c906d25fa28ca43ac6c3ba01a4b4fe030069759434a05c1b32d693b36be9b5e5bfb09caa7685577d0e1f4db1bcad05c4d9d56478ddd233d69b1",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "0e7914fc0112d5702f93b6c2cdfd674f"
+   }
+  },
+  {
+   "in": {
+    "hex": "98",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "7099ae1706914cb78235bf4f4a5307184eb49c4ca835cc0fc524e05d4f479b3a54bc4ead8249821c3349d62ee038463e07e5",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "1b20b37a070d019d9a7009642c2a0d32"
+   }
+  },
+  {
+   "in": {
+    "hex": "87",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "2ed8ac24e09fe88fa75ab43226ac",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "e37d9ee3ef2957d8f935da72bd0e6f84"
+   }
+  },
+  {
+   "in": {
+    "hex": "ca94d3030669ac0396",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "b0abeb8aa9bf2fdc5170a5a7510309d3"
+   }
+  },
+  {
+   "in": {
+    "hex": "ff6d3ea1741628cdf3e96e711f631d577b9d72e0bbbd12693fd8bd97b80a1c630ad8f04e48",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "173f6fdc8da21192837fab7fdddb95e0"
+   }
+  },
+  {
+   "in": {
+    "hex": "d7c7966ac4321025f9ada0d177b0c29289698fe3b744a1a0019ff7e346b489f29a37d05ebd7fc01325cdc09a8f",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "5d5a60c01bf490cf3dfe7faaa4f0dd63"
+   }
+  },
+  {
+   "in": {
+    "hex": "05fc42e006dad479480a421c66abf2d5e285e91ff18201c0d494b67d",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "7ee16f547665c1322c4c5dda09b00a4a"
+   }
+  },
+  {
+   "in": {
+    "hex": "df72b709980785a81893c169116b939412408c2e57c9e39a113d5c59856a8e",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "e42bfc18e3e129c7e985db1035663bb5"
+   }
+  },
+  {
+   "in": {
+    "hex": "2d8959c55bd0ae04f9670c956eeb0653871ff0794e09c0558c94c208629f84c71a6395b41317bc5306477aae5a17c057ff7449",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "6ae1f1ce7d9e6eabf748711ecfce49f8"
+   }
+  },
+  {
+   "in": {
+    "hex": "667604c0c9108d684d7ea41b9d221d6c653fd41ab86702581b596773cc811cdb5228a0a0b2c1b56a09645f006e9aaac36e8aa2c1b9f02729",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "25195ea21268d4a8e48d357b89815a3b"
+   }
+  },
+  {
+   "in": {
+    "hex": "18cd2cd89ff5",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "ce1af9bae91854a4a12396f5e9873b25"
+   }
+  },
+  {
+   "in": {
+    "hex": "3377c05d67b173e7be44c09120f3a0ce369d0b8d4ea2ef0baf03abea9d094a48c581a06bd123e680d5ff",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "a83b5ced4f966b6384101eac4b7331bc"
+   }
+  },
+  {
+   "in": {
+    "hex": "59144eb2fc89afbf1fe8fec16145ece723aee47a7b0c6be29fc2a587fcc9a5b550f6ef28845d3b2e333bb6fc654e6033f0",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "eb8ae86f16963de28cb04f3ae66fe200"
+   }
+  },
+  {
+   "in": {
+    "hex": "54c0b79c7836df2df17f280212bbb32f987deae482dd2e37ad1a503c5aad589570794dd894e18ed28d65d0",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "5ee7d921dffd6913670f9048698e8d44"
+   }
+  },
+  {
+   "in": {
+    "hex": "b90df6d681b9a8ef68ffd983a518f7f6a568948362344b0815fbf0a370a1ed4fe02cee37037715fb8475e459e11672ec567094edc07601356232de",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "a4e3449acf0632d1cf8fe259c8b1b574"
+   }
+  },
+  {
+   "in": {
+    "hex": "05c02d820c28c16bf6be17ddb11d1062d10a6b8d19b1845a20b6",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "1a8de9f98da3d15ed79c73ec9c76f8d0"
+   }
+  },
+  {
+   "in": {
+    "hex": "13cbde8a31adaa19d670",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "996765bd3bb2be9507ef151edc2e08fb"
+   }
+  },
+  {
+   "in": {
+    "hex": "ade3700aad243a683a2ba8149f204d5fcf0391d70e",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "e267ffe38e18ebd18a05fa8b0da0030b"
+   }
+  },
+  {
+   "in": {
+    "hex": "fdf5d4282b44ddf1bacdacb197913d04152e724cd424e27544f5be9a4fa3813342e62d52f86e891742f85c5b5c56d56b43f7987435f344cc",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "28e9910927464c65d0a8aee276698be1"
+   }
+  },
+  {
+   "in": {
+    "hex": "8e4c21ae91763b122ab8c2775d20c7e9200ec815f03220304845ec86efd788c02ca938add874",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "3db2234908476f57741fa1d6007aa233"
+   }
+  },
+  {
+   "in": {
+    "hex": "20e1669dc88f9c02c681aa3c1d79c83bb48d2aebf0657b46760bcb6df3f510495a4e67b7cb2859844c",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "8ed7d3f29e669328571d4ceb9eee0f5c"
+   }
+  },
+  {
+   "in": {
+    "hex": "70",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "83878c91171338902e0fe0fb97a8c47a"
+   }
+  },
+  {
+   "in": {
+    "hex": "cd08dc5940fb91f7e15edb8adb7dfb1c3d9534ebcc1637f158033816f8e4d101fc26940735088e98cbfb13db3ccfab91c39967bada4b51",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "941fdfd51529bd8e50c923caaa2ba3c6"
+   }
+  },
+  {
+   "in": {
+    "hex": "6c2aa7cd72f1b871c0bb36a58216a36cca703c3cc7d6e0244eca8f6942835facac145c02",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "b7e6729088f3485f48a8bd87feb77b34"
+   }
+  },
+  {
+   "in": {
+    "hex": "8ad941d57e3dadd793e08bff69fca1e6ede28141fd3e3e0f5a84dc6066c280aca74c736e29baf941c3",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "638c7f156a9221c6d05dfa0534f4a085"
+   }
+  },
+  {
+   "in": {
+    "hex": "0219e97baa2db32447b8e3b8ea0f42c4",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "aaaaf910e04eb67dfb82f702825d3734"
+   }
+  },
+  {
+   "in": {
+    "hex": "2cc85670f11abc6a805e273f432875",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "3b273a72a55882d379da6fe4662f99f7"
+   }
+  },
+  {
+   "in": {
+    "hex": "08a0e743fc",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "b9530a5f862ff180032d7c2069ffba7a"
+   }
+  },
+  {
+   "in": {
+    "hex": "8352fadd8a1b89604a77dbafe1e0f3c174e19b33c6",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "c3324dd39d119a465923dffdbdbd723e"
+   }
+  },
+  {
+   "in": {
+    "hex": "6d8141176204e09cfe4e29f236bd3e6582d7464815",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "9de2d3ca3fbd665ae39a3ec7fab66afe"
+   }
+  },
+  {
+   "in": {
+    "hex": "8809bf6092bc31ff500d2daa552474b5c4c7fbed477b83a4c7ff27f198404114c36973a34d6ca89dd1b89e57d60b2870",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "c0f6d588d87e2c789c4444cd9e6245f9"
+   }
+  },
+  {
+   "in": {
+    "hex": "26",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "6cff047854f19ac2aa52aac51bf3af4a"
+   }
+  },
+  {
+   "in": {
+    "hex": "4a79835edfb8427a693243e98f2cc81c198698",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "78839a85498b9e0a809c58ea7157f81e"
+   }
+  },
+  {
+   "in": {
+    "hex": "32793a06265fce2e78d90fe38182b40daab2",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "0c54a00b0fce21cf2c4d0bdf0c6861a3"
+   }
+  },
+  {
+   "in": {
+    "hex": "8a8f941ef8657e311e25ad02473567a6cc091f",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "78c6223739b299493a8e92f40918fb9b"
+   }
+  },
+  {
+   "in": {
+    "hex": "2d67d629818be858059d0d1d1fee2845ad2e0e8b91",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "cbbad7d87fa508cd4e9b7eff9102a51c"
+   }
+  },
+  {
+   "in": {
+    "hex": "9d30ae5fea4b0ca8987dec9ab4beca8edd2e9ee5ec05e2342dac854b52505bbf4e4069ca9e296340560b46433254e63c4646a4aecd79",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "e4c98d771b49081e2381324f979db8fe"
+   }
+  },
+  {
+   "in": {
+    "hex": "64d3c5a95c6520f1f29959f7ae1ae7530ac51d403ad6930a5c4ec0276b34802323013cc950a0ab6b10f5271e09a277ca43f8bd99bcbe",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "59ad1deadd53134f7ad4f27833da1676"
+   }
+  },
+  {
+   "in": {
+    "hex": "d5c9b1d06c0a35fe0497161e9e89d3aa168be5d496ea9a7568545b35",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "01246636a8aa50a658f3d10e994260c0"
+   }
+  },
+  {
+   "in": {
+    "hex": "d983ab41e1fb8bc45d7171b5f7a55ffd7940fe0b4c1f8c05a5351e6d66794b4ebbb8237dbbf4bd498dc61466cd46fd3f23462412b0acfd73c462f4",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "3fc5388518797b61f6d7e96fead4e1be"
+   }
+  },
+  {
+   "in": {
+    "hex": "ff093bf414f2976c5e4dea79323a6ac014e1c250c8143b307fe21115fd49d90f9f1fd01941a4523be7c8a5b4be81b5bf951f74d1d3ce6cc545b266060159",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "3b8df856168db2b368b4cb9485024c9b"
+   }
+  },
+  {
+   "in": {
+    "hex": "ecc83ad0af",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "cc69db185c9447ba181484737ffc5d74"
+   }
+  },
+  {
+   "in": {
+    "hex": "e8fd80dc4aa7434b8afc13",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "b4da186e3db6e05dd07a167bd81acfcd"
+   }
+  },
+  {
+   "in": {
+    "hex": "b4c310f38c0b48a560413c7420ae6d06e37155de1317aeff80237db4f0",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "6606c6ea8a880de0fa6e72ee967312ca"
+   }
+  },
+  {
+   "in": {
+    "hex": "d9",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "03f41be9ce6c95302518eadba1faea2546",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "0f37a045bea874e5496c5e99f309b84b"
+   }
+  },
+  {
+   "in": {
+    "hex": "265049430b36c12b21a3cfbf832de5de7e4a26cbec969a694683bcc0b0a6eb5008dc5249d4a90e883011",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "6d21aeb983b2a7c1d624a35d772677b1"
+   }
+  },
+  {
+   "in": {
+    "hex": "c07d1a674b229ec52fb3e86fae76700846f7119a0ea4e176b4bb1bfb66c2a39f8270f3e1ab17bbf33b377db2785d66",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "de65ffa65a31e431c11036dbf39b457f"
+   }
+  },
+  {
+   "in": {
+    "hex": "07624c4e52f85d6710125a4d369544",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "5df002cb647fa6571dd2577279aa9564"
+   }
+  },
+  {
+   "in": {
+    "hex": "0ffacf5dd2e7a9848e90",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "0669d915d8cee3f30865a5b6e8e53f4d"
+   }
+  },
+  {
+   "in": {
+    "hex": "81351e5987b6c8f2f3b870b48d761f2e5d968d14fff40d660bac4b",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "6340473720965312827291dfa07a9b92"
+   }
+  },
+  {
+   "in": {
+    "hex": "43c5af430e536136939900452c67582251663836805576e95e4041032d8763859fbf5fbdbad40ec06e135dbdec11c0b424428d136b48a1",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "00e4999b46ebc055f5d9bec9b718edab"
+   }
+  },
+  {
+   "in": {
+    "hex": "14",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "15f41a2e96bae341dde485bb0e78f485"
+   }
+  },
+  {
+   "in": {
+    "hex": "00514ec049330a9a8317069a38d9a9be82f0",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "4347e576611da5b9c91e12c987d4a1d8"
+   }
+  },
+  {
+   "in": {
+    "hex": "a09a622022e9ddee047027f9a453c4d03d464843f9af29b308d8e4ca39f84798c6deb833ef44a3af169fa936f941",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "6ad96c27787dc060307d31d9b258a8b8"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0c545a4",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "3a3ea00cfc35332cedf6e5e9a32e94da"
+   }
+  },
+  {
+   "in": {
+    "hex": "45b05b5793d62e48ca4f4aa3bb43041c0274899b68f73d89",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "1d8eb37399265b662f37178d7912848c"
+   }
+  },
+  {
+   "in": {
+    "hex": "4ed2c0c84d",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "ef5b131ee2c197d58212dafb065fd14e"
+   }
+  },
+  {
+   "in": {
+    "hex": "7eec8c0ed4a3b6985463ceb626c5eed1944bf3602dc57d0e6324c679eccd647f434e085ee3b5bb650bd412190eb244d343601cc8d3620080fa63",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "ba2b4e7e3f99ffc476f634996e165247"
+   }
+  },
+  {
+   "in": {
+    "hex": "a3e4f8a39bb168c563fde7a281292147ad1245cb6b6d43412783fdfba84f90d69efc9bd107",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "1606b78fdeb80852c4ebe701bb331e75"
+   }
+  },
+  {
+   "in": {
+    "hex": "fbd4e53642bf10412693fd31fbc1d02dbf6953dd64e5304272a2",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "c7c88184967cf429ebe001522d2c576f"
+   }
+  },
+  {
+   "in": {
+    "hex": "b4a40180d607bbf26f7d3c6d93fa226cc0f4ec58347c2d3e447a4ec76aded8a0dd53576a72c01d2946af6c4de2fe30229803e84f65c84b7dc2077ad4e5df",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "88c2b0dccb2f2c4e2d2bc712bb8f7b8a"
+   }
+  },
+  {
+   "in": {
+    "hex": "3d36e7f63bf3bf33040a9edb15f4f469eacec9c04054b9a42bfd864b9b2b61",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "5b5b6f57f626e4065fd6efce174f8fa3"
+   }
+  },
+  {
+   "in": {
+    "hex": "99032e54f55d1768721a98d48459",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "364adc64a02faa4424b541ae9765f12d"
+   }
+  },
+  {
+   "in": {
+    "hex": "a2580a4ce142e1781062b2da381b4aee",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "d00472494270fdc91392697854cf347c"
+   }
+  },
+  {
+   "in": {
+    "hex": "6fb2f15fa53961f0d4f181d3",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "4db0f794ed22bb5b14f1876d6de59e15"
+   }
+  },
+  {
+   "in": {
+    "hex": "afee9be4eb7126f8f66daefbb6c1f60c0f2af0ad005c6f7db638841adcec18cc395c1f5a432a2882",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "a94341976fa1f4b437537fcd71791d17"
+   }
+  },
+  {
+   "in": {
+    "hex": "fc3e0d86617acba5543aebd2b284105301f0e7fb771de527a1dbf4d64ce0da7a9f191ecc726cc6bbe64539876184e534d670",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "88b7d3111a11e8074073231d2e77fdd6"
+   }
+  },
+  {
+   "in": {
+    "hex": "d6a753bff0a1b62d42d9f59ffeac14f16d7554442d74d077854b3ec0fe1709e3ba352c8df5c76cd6a19782cbc061444c2a9c1b85",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "ec9e617395257d704a69ad967593f9d8"
+   }
+  },
+  {
+   "in": {
+    "hex": "5b6c0ea0f1a5d5f1bfafed429e2ec36d84b9a0934101fdea8c10606e",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "6b011e61ea53893baf748badeed780d9"
+   }
+  },
+  {
+   "in": {
+    "hex": "b6e1ccf4de8a75ebe995f743137ac67239fa64ad6d9ad75512d87263",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "46f39a18632ac1d294b1773764ade2d4"
+   }
+  },
+  {
+   "in": {
+    "hex": "45981175dfba270ece6d6cf96307",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "907109934d753be7b9db7fbfb0a824b7"
+   }
+  },
+  {
+   "in": {
+    "hex": "9eefba75544fa58501f307a0180b969ef26258f5c650",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "31cb85f3c33cdb86547d8d9189ba158f"
+   }
+  },
+  {
+   "in": {
+    "hex": "fa92de55aa1dc828b59e7140f61407040a34afbf1e9ba739f2e98f4fdbea54",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "14fd1692307b13ef7a46e59fe3e9cfc4"
+   }
+  },
+  {
+   "in": {
+    "hex": "3429fd96c6a5ec8e2a09f960cb4dd5c6c0",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "35a29cb0c90a1e535125042537f6436c"
+   }
+  },
+  {
+   "in": {
+    "hex": "d5d8cbb2e3f65defb3977130ed989bbc0f7fa4788a92178e99479bf307520b4a50f24d155f6551cb7907624d27e41b977d74427f628bb6711d5f3e6b",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "75edc12d1ddaabc8d52378651d6dd626"
+   }
+  },
+  {
+   "in": {
+    "hex": "6fd04e15e8f7beafe2e75d445a5f67d7c1a45dbc6f15198170485a2cd3a3a55e9805becf92021133e0cf131e31ce52b1b1f2",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "e96eff4773fb769cb662b7e65ed1d819"
+   }
+  },
+  {
+   "in": {
+    "hex": "916b754557e772dd52097c4504c61cbcb69028e8ec",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "a584b6ec3f9ba33ce0ed31c186573a32"
+   }
+  },
+  {
+   "in": {
+    "hex": "d12c0f21e8ef4ba623c4c26c544ec52c77b17f54c6217fd924e848e14db10ecf74566f495da287eedd4967201f8297343743ceee04870620df",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "c15c0e85b6f8c92f80170c453c89e908"
+   }
+  },
+  {
+   "in": {
+    "hex": "8fafec40c786767c4469907ce1",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "09441b43d8705fbc797b3ac446f7fe3c"
+   }
+  },
+  {
+   "in": {
+    "hex": "93002762992285250246de5a126b63be66c498",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "e2b6b67bf8903981f8eda9a265e47f2d"
+   }
+  },
+  {
+   "in": {
+    "hex": "c444ae9e6b801f8bd4e992d5865f637d166fb1e9644dd9f8cf1f900410effa07528aeee026e56373037e500adc24b1c88d258bac0c46",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "6beedb5c1aab0e7848539eac44fd61f4"
+   }
+  },
+  {
+   "in": {
+    "hex": "ff8688ad075727c29171b33949dfd70d40a82043e54f3298ad062fb1ca930a865352db13cb8070",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "d77ef8bdfdae0d617f10a4872385316d"
+   }
+  },
+  {
+   "in": {
+    "hex": "b56a",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "363b122c528f54df4a0446b6bab05515"
+   }
+  },
+  {
+   "in": {
+    "hex": "974b848a10d51d41ab7f413f0dc777c88e5c",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "a898bccce0ed1c2d71367f45ee5ad9e3"
+   }
+  },
+  {
+   "in": {
+    "hex": "7db2fa300d6abfee74a947945986c74aa6bc9a86d7e38af3cd81ba7f894584fe1cc4d9c56a32",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "d6633464a2fa1dadd0b76858de3081a6"
+   }
+  },
+  {
+   "in": {
+    "hex": "7443e08ff8824da610e3f0215d2f570b524f2f0d3633f3d0b70c83839bd4c1646515cda0d990896e37736384a9fc",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "db4fd5e269be667e592af9db8122bc1e"
+   }
+  },
+  {
+   "in": {
+    "hex": "609df09c0fb45982e342db9a53984b5ddb7b1ca8c3abdd9cb05f6c1223c83feaa5304989bb04d6698ae9d31ab93625455a7eea1935493a4f3e2419ba5e32a3",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "09bbc69d010b12905d75e05f8e320b10"
+   }
+  },
+  {
+   "in": {
+    "hex": "c1f17bbb534e3f19ebac14ea374fad697eb676d1838b26b29c240bfb7ba583e65b7148b87add8e30ffdb6f9cc9133edbef618b38e43ff1f83f808b",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "753517ae8e2ce959b08faf5c8c815dc8"
+   }
+  },
+  {
+   "in": {
+    "hex": "44ca5daae54e96b9f6e5",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "cc63734b59d0459dc8aa2a8dd1802e37"
+   }
+  },
+  {
+   "in": {
+    "hex": "053bd4f89d85ba864509fc074a037b573a6e82565aeec5bfef3d6e0ca9933057fc84ac2528",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "cbaf335b17b849838f60e676e7529333"
+   }
+  },
+  {
+   "in": {
+    "hex": "d87c08a85da95189a4522436ff4b9a0ccd9e2eeb85",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "cc6d8f3cfb5b239fa76e9c1e7fea5a1b"
+   }
+  },
+  {
+   "in": {
+    "hex": "42641f7206d03837bf51b279a109bfea8f3e1a1f9e0357be009a88d7b03da981901a3918",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "fe7f93fb81000c69fc8933c901a35471"
+   }
+  },
+  {
+   "in": {
+    "hex": "16a6620f7229a2cdea300e93c20f0703f4d6997717af4ecfdcbb95c9cba26b2423e5",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "837a827afd440e1ac2a2dee4fa02c5fb"
+   }
+  },
+  {
+   "in": {
+    "hex": "a83cc563b4a349c2351ea7fd81",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "89d45c483dd9d9feb9e352502d1749f5"
+   }
+  },
+  {
+   "in": {
+    "hex": "3c3c465fc50055faa4d70cf1d0fce33c958dcc97ec7c237adc7ea13b9c61e4711b81c8088a3899302c127445b3",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "5adf015ffc785a2cbc8b16c869db0f51"
+   }
+  },
+  {
+   "in": {
+    "hex": "d1fea57a3490e67265ea941b6b03f9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "00eca8ec3653afc794ec77337beef36b"
+   }
+  },
+  {
+   "in": {
+    "hex": "f7",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "1932a6849c6f575ca360266cc3f9a466"
+   }
+  },
+  {
+   "in": {
+    "hex": "090e6117c74f0d0795218e3e2cb6458fcf3484e5b83883b236d3b44983292d195e3db1c5855a4ce4b6e0746d18ef",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "ae76f7f20aaaabde56dcfb3e32ce9a16"
+   }
+  },
+  {
+   "in": {
+    "hex": "4c2387a5182003edaa1ee00ded511a0209623815c79f28e69e54f70c34dd6a27402f7e3cd595bd9d753eb0ab9e36a2f3f87cf2ad",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "4e0f3b39dd9b55885a919bb14176d274"
+   }
+  },
+  {
+   "in": {
+    "hex": "63640cbc8008489225d2887c13d9f15b68dad584a0c6a21a0ba9474df9632d85e9aa6d6b285072b8ed5633c41547b4c8123bcc3895c73e",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "3f970e7f5a84a282740c935f12ab59e4"
+   }
+  },
+  {
+   "in": {
+    "hex": "79b56d",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "b48001aaddb2cb00965c2c46c57d18fc"
+   }
+  },
+  {
+   "in": {
+    "hex": "582655a2a5a0fced1fcb",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "de8abc9185e32631a9d50552745c237a"
+   }
+  },
+  {
+   "in": {
+    "hex": "80cbe05ab08e23577edd1148610ad69a0c99007b34cc4d8679ddea07d3ef2e0780d5407bcedd9a114c5f26a5f21c98fa2c79802fd6dac3922f",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "be0d74d1f0d570da75f48082d2288d3d"
+   }
+  },
+  {
+   "in": {
+    "hex": "45c36a762ee85758b1ce1cdfca886d28e6c7",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "06d84d56b9b0d39df7b090bcd350cf7d"
+   }
+  },
+  {
+   "in": {
+    "hex": "a6a9",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "b0f00ea5ef47269b7c686be885861751b6f71110ff9294b47e0f4faae51ea2df2ce891",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "59cb8a6a1d937f58fda020c393d915a3"
+   }
+  },
+  {
+   "in": {
+    "hex": "d8cc515805eb8ab8ce5f1ad5b4588909833a17acacd0d42274c0df9dfc32967c52976215b806a448b34f6c4ebb8c2191",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "803974ccfd168f629f15a0011bbd3313"
+   }
+  },
+  {
+   "in": {
+    "hex": "c4f99a017ae728f71bdaab5c3b738fc41a2dc6a3c9cf2d464c8c351b785269929b2021cf920ed7a640e79169774dc6f669c6520b4d169d7b44348c",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "831abcc8acc4f0cba6735d3173f19805"
+   }
+  },
+  {
+   "in": {
+    "hex": "c130f01e5b3e26b37bedbb",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "cff4094b2d690511a0222849d96a77a3"
+   }
+  },
+  {
+   "in": {
+    "hex": "8f860fee882b329662e4b26eed95ea6ff4ba37bf9fccd17fb927962769d1129fb7fdb1325740b5c9e9362e695647855be7ddabaf5abd232673dec5b210b010",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "1f4bc935e03493c3f2958abb9c4ce527"
+   }
+  },
+  {
+   "in": {
+    "hex": "e7385c25cad9aa99b873a394b03784110bba7bb7d725fd8a747c02e538628d04f22604afe3",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "116dea81d0e8e773abc689a32e29764e"
+   }
+  },
+  {
+   "in": {
+    "hex": "215ad0e10856d908a21c81c4ec9f71e0e2a776eeb499a388623567fa4b637c351a650b30b132232cac8185e4c70f8859c7d87a2de6f076637aebadbd0b",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "644fe97b9c1ff97a17c37eb59be91c3a"
+   }
+  },
+  {
+   "in": {
+    "hex": "520de63fb9182a063032c64befbd",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "b880896fcb8051e1c892f8978a3aef27"
+   }
+  },
+  {
+   "in": {
+    "hex": "ef8b02245d42480184d131",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "c3ae43a04da8de188a9e82c94338ffac"
+   }
+  },
+  {
+   "in": {
+    "hex": "9da833cad347b6fb046d9c908b33f57e6572d8127fd0119f2f94d65b288839996643f046331358b91749c8c6d385",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "483f3770c9bcf657a05f2a2201a35c72"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f60649dbb7ca575a6eb463109bb499d0a53aa1b5c4852c64817bf",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "7af13376f8f1f74ba615eb3446de1856"
+   }
+  },
+  {
+   "in": {
+    "hex": "455274364c8ea1fe8f324aa24a1fc84119c633da3c",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "80db1bec7a455422a0673b9eba27e318"
+   }
+  },
+  {
+   "in": {
+    "hex": "dec082ab44846f0f07a81cc125f3220036a6c7",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "02a7752ac62c536ab2467aeecd436995"
+   }
+  },
+  {
+   "in": {
+    "hex": "ee5f4d2fd57f7e51b2bb57287c52dc1abae7018bbb2bf2",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "6ac05f6e5f0fd144d433513f2febd667"
+   }
+  },
+  {
+   "in": {
+    "hex": "bb3439a122cc8eae23594c22268648276a11d86adbe7",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "3f886cbcb30a2f22bcd25b2cb3cb9915"
+   }
+  },
+  {
+   "in": {
+    "hex": "ad2fe2817f41f2013d3b235f95147b44469da65d6722ba01caa80e60",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "7c4fd63982df82fc5cbba404ef8a2b26"
+   }
+  },
+  {
+   "in": {
+    "hex": "300d",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "ec8759d9fbf9764cf399e5c804bdd323"
+   }
+  },
+  {
+   "in": {
+    "hex": "0acd548c9c3673",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "64d29a5c413d205facdedb566461658b"
+   }
+  },
+  {
+   "in": {
+    "hex": "b11ee68ed2a5bd252d5c0ce65dfbfe789b782f586e80799d4fdce862e4ffca920b32b4442c37016c422c59609a",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "73a4a2e0dffca5f64e3bb2e7af774dfc"
+   }
+  },
+  {
+   "in": {
+    "hex": "442edb740a58692368ca65d0e3a93c12dc2592404c6b2761202d7c798e3ee932fce043ad",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "f65a62b0321862fce207f88504431fe0"
+   }
+  },
+  {
+   "in": {
+    "hex": "a3a05706",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "137db8fbff54757aee104844052bd4d1"
+   }
+  },
+  {
+   "in": {
+    "hex": "882456b5b6903d3824d5e6cff78f5164625da1984c42230805a34b948104f643371d2fda61d74a55983396",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "f8a4bdc37096d0623825e714877144fe"
+   }
+  },
+  {
+   "in": {
+    "hex": "2625d31469e76744a6cb2542aa43e6e7625a26386845c0f003fbf4243e9ef33bfe5636656c4e",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "380b94cd4c45d8e4bb399078db7c4f8f"
+   }
+  },
+  {
+   "in": {
+    "hex": "db89ebb91210daeea6",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "0c2ff74acbda9d28e7d8857f9eef335d"
+   }
+  },
+  {
+   "in": {
+    "hex": "71b6fac35a92c9f7297a12f260b1dc54d584c11bfb",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "8f8f03ade391fa89bc0b3227577013ff"
+   }
+  },
+  {
+   "in": {
+    "hex": "cbd900e703f5dd9c444a20bca73edd7a1cd51ef58b291d841f5e8dce65e2",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "ed0ea661b98bb2ae92811b27e9a1b776"
+   }
+  },
+  {
+   "in": {
+    "hex": "d505e5",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "8bb6c17838643f9691cc6a4de6c51709"
+   }
+  },
+  {
+   "in": {
+    "hex": "ea4796476652dc35cbce6a220d4fa04f55b4af077fb6fd602a1b64de1631237f70a9bdbc9f67f57dc685d63d7292285f8589ac0bba",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "ff22bc8d7ed7f00bf3423acb00a598d2"
+   }
+  },
+  {
+   "in": {
+    "hex": "3a8309c31cdb0c1bbc45d53f427a4e5129c56b0ceed423f9abac5626b872eb39464f06a17b",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "e9a9597b79530ebd5db00dbc208c0f90"
+   }
+  },
+  {
+   "in": {
+    "hex": "a47fc3de79ef496568e209b6e00aba565374b4",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "ba536fbe4e24738cd6ad47525a5d03e6"
+   }
+  },
+  {
+   "in": {
+    "hex": "a8b5d3c7f287c43efc48bb44996bc8b98d81fdf339f3",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "b57080485c5104d13c985317ec89093b"
+   }
+  },
+  {
+   "in": {
+    "hex": "d33d20a597f286d53af02fdc74524049ae06ffdf98aa0794f88290fa042d45f71a48d9",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "d0e37c053347b1686abb8db967fa35d7"
+   }
+  },
+  {
+   "in": {
+    "hex": "da267f2819cf93ba6be26253385fd6cfadfda476c8fd5b553f6c66ab87add2982789d69834604a8d171d0799e35ba06df0379cc676",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "732e905c799f3571eba8ed83d60dccf2"
+   }
+  },
+  {
+   "in": {
+    "hex": "77493c6d515f87b3ca48f54d67d940b46a1ea8f743d8cd23e84ebb722d58dd1592421cc605dfd1c3ee71f19e9119867350e78f30173a1c9f84f1d5e7",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "1d90d35e4611e895ccf81107eaba678c"
+   }
+  },
+  {
+   "in": {
+    "hex": "bfc3f6051366b8bedacff2bb23d7051d9500cbf8d16cbea4b6e6e560726ad0976ce0544aee1752293790dac521f95b",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "0997be2669efa031dd33c11d0c272bc8"
+   }
+  },
+  {
+   "in": {
+    "hex": "2ea72463651f2bae",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "0e91e34ed98a8a72e5ffa0a39f9b252e"
+   }
+  },
+  {
+   "in": {
+    "hex": "a6",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "8a67271e931b01661f6de81c5b55413334efddb27fb4e086976959c686bf084c0c8ee35091e9e916ab547a",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "842d7cd781a7d519e77fde35faa4789f"
+   }
+  },
+  {
+   "in": {
+    "hex": "09e2f37c4036ff85e5b1158e90caef9c64c2388359",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "c0620b9ce9f22b403a41253ae35c0ee5"
+   }
+  },
+  {
+   "in": {
+    "hex": "3f946e2501c4bbedab75bf7bbedd662ac7fbc6d618c94bd92edbaf5a13aaad15bb9a1565ef614b5a",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "78ce5590683fbedc532d634968acffbc"
+   }
+  },
+  {
+   "in": {
+    "hex": "cb80af3a9333fa70384e0aecb9fb5720ccc23629c11e5865e20834cf83396a44",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "33c6cf52ec652e6cb719add97d852cfe"
+   }
+  },
+  {
+   "in": {
+    "hex": "ddbeb1d12999a0",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "820213d04e615e25e6e2d8e879e0ca47"
+   }
+  },
+  {
+   "in": {
+    "hex": "34287155498ffc3f3f584dff531e479f4aca7bf6b760028c22cefaa5c28ccf7ca55bf78f0fe517d46145e548",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "8675c7238d1fe3436b72d4c85c34cfa0"
+   }
+  },
+  {
+   "in": {
+    "hex": "a186fc007b08",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "1b05207bcec70a6aa3bd0d01f39ed4be"
+   }
+  },
+  {
+   "in": {
+    "hex": "f04fa1c4008531ac5003f99bccaba9bc6c0c473e020d882b5124c5",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d25c0407f481164b9f8f4306d685825a"
+   }
+  },
+  {
+   "in": {
+    "hex": "fd1ff625c6e94d75199e82212f9afe50e455be685306",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "769632d55f4435086b20795d525490c9"
+   }
+  },
+  {
+   "in": {
+    "hex": "67704e26c23ab3f616e6ef5feb93a2215e31ecb3d444c68b983201b4a0301d9488d3f59f87596da3508821e25f87f721f34907b02127f389",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "b84e69d75fc9033f2f29f07bbe6ec6fa"
+   }
+  },
+  {
+   "in": {
+    "hex": "353b9c1dbd528af35cfe2c2f9957d769e2b9709c0caab50f0b24725c",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "33067b8526637001e7df67478197979f"
+   }
+  },
+  {
+   "in": {
+    "hex": "420727e10886e7c0877f5e58709bd557515ad2aa2294328f168e037e6f5e6b9778d08591f8",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "631e682106f1c55971f9ec6527638861"
+   }
+  },
+  {
+   "in": {
+    "hex": "fdf17f5429310d032891258ae3",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "ba1239984af4ef0ed150dbd7352a5a5d"
+   }
+  },
+  {
+   "in": {
+    "hex": "15409b066c7476316d921a877cbbc3fbc280f7e1ff3d2d6a90031f342a9214b09dbfaebdd9997d551165b7ee78a6e52580",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "8c3a5d9cc4fc8e11f8fa05904330b1c9"
+   }
+  },
+  {
+   "in": {
+    "hex": "fc6e43efa1d7812677a3c6bd8bdb7011cfe2951bf5b465d3657539f3bc08f59a33765894db00",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "fec3fd1efb8bfcbaca92ce31ac0a28f5"
+   }
+  },
+  {
+   "in": {
+    "hex": "2a",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "3389dae361af79b04c9c8e7057f60cc6"
+   }
+  },
+  {
+   "in": {
+    "hex": "7516895e928d6d805e08bf036484fddbed5a86afafd1b57b65c17ff0b61106a723ed6a2529c1a2148d94bebbda6ef190a10e8692f1",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "0182a6316a953bb2a80b56a27d04aa14"
+   }
+  },
+  {
+   "in": {
+    "hex": "251d68fbe0ba75e0a9a8ab1234c3f2a3839bc377aee141ff6d7872",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "fd460796be153723e412575c18eae4ff"
+   }
+  },
+  {
+   "in": {
+    "hex": "033db16df6d3048586a97b0acb74a60003e831c1cb025e525365dab7ad38ff394305fd7084fd3fcf315b3e3b5d719c9b1ee173",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "c0f1a6be068ff581f9ee84a4f8dd14c9"
+   }
+  },
+  {
+   "in": {
+    "hex": "6944957a91481e3496026fb174061d7caa38581ea5e5ebeb830db11c0d9d09a89ab8e1bc84b0c5d72629e36bad05427f552e",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "bc745160c8c8c83d603b23f31665fbf2"
+   }
+  },
+  {
+   "in": {
+    "hex": "baff5c7e3b56e8639247cfd3915836eabf536c513d775280fcf56ed3ea3d2e3f427099e4",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "1f192d4ab3a705055b7c18d968e5a3c0"
+   }
+  },
+  {
+   "in": {
+    "hex": "5d806db9c6570b000dd036b317c12bad518f584e537d6e0a603ece55f26adcfecb98b94af76d61f29e12dcaf14",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "5f2934ce2376c647b2dc6ef9237c37cd"
+   }
+  },
+  {
+   "in": {
+    "hex": "3dcea32ecfdb5cdfb70fed6c051709cda5b1a1ade52bb456e455f5ec3c844b35a6",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "ae48477d2addff1d9ed4865b3cc75270"
+   }
+  },
+  {
+   "in": {
+    "hex": "067ac483a4585b9a86f04038e80d2f5081ba",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "b2af3ce6f56da583e7e8f885291ab6ce"
+   }
+  },
+  {
+   "in": {
+    "hex": "25bc674927ab6909818ae329d4e26af5fb3bb44b333ad71ab39c0839c245",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "33c99c392b83dcbf360de510b5128213"
+   }
+  },
+  {
+   "in": {
+    "hex": "864c26397436702beb21f0bf4ae6a2d1891fc52ca610b78aeaa6ad477888b827adc348defb3c",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "ea1544d94d721207ed64a321f887957f"
+   }
+  },
+  {
+   "in": {
+    "hex": "fc46611627e9adc4334a4253a5175cc8fff2d636f973ef426652ca6079bfdaec1f8e",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "0fe05dadd8d839be7bfa5fed948c3f0f"
+   }
+  },
+  {
+   "in": {
+    "hex": "d208f172bcbdaea4a3e98a8ee7cf7650a620ef9bfc2223e832b7b27025a279dd31a71672dcd468ec16c574092637da",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "7fdac094932cb770be40653dae3622ae"
+   }
+  },
+  {
+   "in": {
+    "hex": "f58b63b9f29fb8b5442fa7bc7f0ba56c228adafc440f",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "9e0ce93bf3610582b5325d1ecb664c96"
+   }
+  },
+  {
+   "in": {
+    "hex": "414f7b6fca27d7be0ae9cd29e723a9e6df7ad66604d4785d88d33b25245e6971c293c7",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "b5bd60f0af5b1d37adb78ae536b0eb28"
+   }
+  },
+  {
+   "in": {
+    "hex": "ee08b442c8642b0aaaa1c344a5da183e11158b6a9ac3719e22ae0520c29d71c52b3721215d1b26b5775869337752ebdc9999de9d0ba6dc",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "1920f0e6b423683becd84494a95c0010"
+   }
+  },
+  {
+   "in": {
+    "hex": "a2149f2c07fbd42de5485a69db687afb1a2ffbad6149f26cb1268258fa7288ae8a",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "2c46f00b806287301f014d3c01fa6e7b"
+   }
+  },
+  {
+   "in": {
+    "hex": "3a344d3bdc16fb5ec0775a0aa108f25f",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "7b985d409387e3fa217683b78ad012cc"
+   }
+  },
+  {
+   "in": {
+    "hex": "aec605a7cc69be653b9dc8fb9cb2405ce9513b8048326cbf6798b180",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "ebac591e51401b2b50a16a968e676a57"
+   }
+  },
+  {
+   "in": {
+    "hex": "3daae7f5ddca751ed95af3ada9210061fe6e093b8810",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "2cbfbdcc5a8ef89548097244cd59b793"
+   }
+  },
+  {
+   "in": {
+    "hex": "5fc993cf5e04add8831df8871e544fdabafca22f50b643db1f",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "a8163a4df4e281224f1419b4cd98a62a"
+   }
+  },
+  {
+   "in": {
+    "hex": "505c7e34a79a909e99c3541fee8b330e32040d589aeee1376724a406bc",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "389866f9c961d6f96a166a01d55dd6bc"
+   }
+  },
+  {
+   "in": {
+    "hex": "17c502ee9d1f86cfef5694bef1a6d926d070028e1df8122141f958283c847add17ec1e0a7fcd5fcc5d586e7a598d952748ae75e1bd678995e2e9497581f31c",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "51d7d53b30175132dd6aca9c141ef2d0"
+   }
+  },
+  {
+   "in": {
+    "hex": "9b4cc704685e02a1d14b675a750fc01be0e7f2f2690b8349c50db4dce40f",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "b61a046d5293a93b2123f66c08d543b5"
+   }
+  },
+  {
+   "in": {
+    "hex": "b06582c9f579675fe781b43d0abb2f2c992b3f714e0449",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "d51ce8d6ea0104daa2fc725f192f6c0c"
+   }
+  },
+  {
+   "in": {
+    "hex": "c6",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "b33e65f280d7a7c0b291f0ceecbffb7d5bb7eeba2ea9477f015c60",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "3e788def5e54f7ab163ceea879dd71fd"
+   }
+  },
+  {
+   "in": {
+    "hex": "3730b057b370a2ccaeefce4701cfa73600c5c5007a14043d49aebaf67eaaa1c22f",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "e2761611939e296b0beae16f90ae151e"
+   }
+  },
+  {
+   "in": {
+    "hex": "a45b24bbbeb052d14cae7ae9e0e51d00cc679b28124f9c6fae8a0c664c8fde9f54103fe611c77a023726f17c4250a0e9e1cd889f",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "4c3cee57be1fda9d1cae56ada280eaf2"
+   }
+  },
+  {
+   "in": {
+    "hex": "11750dc4c20aee345005a0c780de15bb416ef4dd77b58d7dbf0b8d33da58c6f3bd2bc7105a670217c0a002fc1dcef685026ab783ba1e75809ce14594",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "de73cd084f7b17b309fb408f50ab1dd1"
+   }
+  },
+  {
+   "in": {
+    "hex": "58485df4f2c057203da4f739f6f90a990e67fd21bc0039f9ee5ab2790e3eef562d3eb8953c88032f4a",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "f686427494f54af60748758f27591fa1"
+   }
+  },
+  {
+   "in": {
+    "hex": "fb37cf54bba38b5ce8d0f453158505db339da45a537a0b2742bf30ac8dcab3fb8fb731c8ec8358f52b904f9785ac8accd87a10c51e04335ae932b1",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "271ea4e2b3bf7436c7e7960eecb4dec8"
+   }
+  },
+  {
+   "in": {
+    "hex": "f7008cffbeadd57aff33ea4d20f6e5fdb02d",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "2a1bd7be26bcff6ec1fe839f2942c431"
+   }
+  },
+  {
+   "in": {
+    "hex": "3164cf45c9bba0764eba93b8791640c7852fb59177edb96405066a8c9ec15342",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "a268b15ecdc9684bb1c638c3ccd7660f"
+   }
+  },
+  {
+   "in": {
+    "hex": "2fd94a98856b32eef638cddc44ff618b5db54f174be8de526653f3fa975f993f39b2f22f0d01682d45e85e307f88add5697f33392a42dc",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "27866e90b76634cff771e158cb2b89e4"
+   }
+  },
+  {
+   "in": {
+    "hex": "c0338ac8f22b29d43b9eb4051bb11bf082bdc7679e9e78a73c0500518f34241312ffef790e49d3a1854bf8b4e3e419de76c6ac0693c71c3c32a73f7230",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "8fafd3bfae19d2b61ee76c1f5c547db4"
+   }
+  },
+  {
+   "in": {
+    "hex": "dcef31fe00db66ff7bc3047c54e85eaa633105c47ab4ed5dccfb2cf0a5d06e3d9ba0b802bfa9f3a5768d6da6d566",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "68c221f18390319449177d993739560c"
+   }
+  },
+  {
+   "in": {
+    "hex": "8019cc37599ae35cb61d9a3b1207cd7a2bf5fa5319cad9d7b214eb09c11cb0b588fe03e1271e5242a2cb8a30c0bfb8",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "409b256e8cc581ce5caed9b733676790"
+   }
+  },
+  {
+   "in": {
+    "hex": "8b92",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "290a92a9e7b12fa08368038a1ebadf86"
+   }
+  },
+  {
+   "in": {
+    "hex": "31976b523df606acb2d5b70785165ad7334e92e0",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "a3679df3f07405287175ea5fed7cd972"
+   }
+  },
+  {
+   "in": {
+    "hex": "5f09",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "e50580c60c4c536cb4c660347ccdc881"
+   }
+  },
+  {
+   "in": {
+    "hex": "c8faa74d7ea271e7f5e4b08a1b6b224fe723438cceab3ade3032b3d2b6e379d84f1db5c0584cf8dbf7039c74",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "76e8f1349442ab456a04ada8898dd0cb"
+   }
+  },
+  {
+   "in": {
+    "hex": "819ed1ed99fac09b58b0553d50e93620d1a656963961b5a86feb0ee31d3ce5cbbb30ea07b817e9c4d7c99369e581020d01d434499a0a9c",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "e3814f854e78206bb25ba532af5241b1"
+   }
+  },
+  {
+   "in": {
+    "hex": "e91061d6c63aabfe446a1fae5422ff3455eca8969339b2cac7a836e8b97bb9cd",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "4abac692793baea304af901583888966"
+   }
+  },
+  {
+   "in": {
+    "hex": "57941eace66708af60cb25b577eed935afb09e9a7195819410b1d0a6dd055b34c552f329adcfcc",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "3cfef32aefc32bc0950bcaee0c503ed1"
+   }
+  },
+  {
+   "in": {
+    "hex": "6239506ac449e069fa3e7e68643306cdb88098748a94b5e8c56587",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "e4a54b1ab48e99bf1e0d3e60667e85e8"
+   }
+  },
+  {
+   "in": {
+    "hex": "f42b5cd9f0f900ffbc9359477b00c4a5cbc17c396808e3b25e3303e14e7f76b24b6fbe24c5b96956f55164700bb4fa212b29",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "bf451c771ce5e35aa0c956b0dc405602"
+   }
+  },
+  {
+   "in": {
+    "hex": "db9aa4cb747042f5a32dbbc84f338b",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d4250222a062c0c92c3783d694fa4595"
+   }
+  },
+  {
+   "in": {
+    "hex": "5fbfdeaa3a9d8ee853ac",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "94845e964c83d413e7af1868b6f05310"
+   }
+  },
+  {
+   "in": {
+    "hex": "42008ff1cfae138c43562a712c92cdd2b3c977f6361a8c5ba2faa92f2e7e4d48002b3baab3ca",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "a4e81485df2cd165c3c716d3086d5641"
+   }
+  },
+  {
+   "in": {
+    "hex": "df61713c2f79daf73025f6d0558740984ccbc6e7d8",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "bad8cd9167ade2ceddf092bc3e13dd21"
+   }
+  },
+  {
+   "in": {
+    "hex": "9df363cb23bd6f7f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "d55e25796b7d71de4444bffdd4fc275a"
+   }
+  },
+  {
+   "in": {
+    "hex": "34",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "a87ff679a2f3e71d9181a67b7542122c"
+   }
+  },
+  {
+   "in": {
+    "hex": "21b9e14d389d0901ad53da494d32f7dd76d2b23672b86e93bf465849df1d05a951c621afe7f49b5c6ff4d55f8feb5b55d4e1cc",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "b2fe2504e0f7a82ca97d10fb8441bbf4"
+   }
+  },
+  {
+   "in": {
+    "hex": "6031aad9ba635d2d8b3564a4b47a0766dcd192b0230bc7351c",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "099eb11ec578e3aff4f8082b273a64a1"
+   }
+  },
+  {
+   "in": {
+    "hex": "1ec3144634bd14b1db66cc84f721949d2d77e5e340cf05d56cd5993682646fc2b03c",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "8a58b23187a353760e8214aaea88807c"
+   }
+  },
+  {
+   "in": {
+    "hex": "69d45965f0f6abe455910f8e87effe7b91e3a17bd22e4f85e89c0f1a3f187975240faf575d2cd2d039add8b2d2e5f25f49d9d270",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "50e1e33d8583e89b6386c1df5d2c6817"
+   }
+  },
+  {
+   "in": {
+    "hex": "622dcb04a484100c17a6ba6c5e265a52cbca20f936725aaac37fbc25",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "547613f2352a5f9900c388ef461d79f9"
+   }
+  },
+  {
+   "in": {
+    "hex": "da411e1c6e62790e1a3fbf91d9cdaadc017be566c63cec4a496cd5a51be53cdcc9721d412015805403c6a3",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "ee02d92241207410ffd3469586a96c51"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2611b0cbb2f79a0d1c0f0b2579d627e26f1a7cb1c3ea4d182b5a841aa0a024ebd009b565c4925c7526ca579",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "e82f2ea4af185d61c0baa42a66195d9a"
+   }
+  },
+  {
+   "in": {
+    "hex": "c0e699d26c18b1cf04",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "a354e9fd090ff5eeec107c4dd2e0cb68"
+   }
+  },
+  {
+   "in": {
+    "hex": "a3f18c6296daba67482acc3ce9cfa14047d932160264e5ee",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "34b1b029a4099ba8d850d7a2c6e9553f"
+   }
+  },
+  {
+   "in": {
+    "hex": "8a22ceeb0bbd86d4fa8cef67481c961b393b363870169542697818",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "694ac93cda906e95aeedc9b505ddc127"
+   }
+  },
+  {
+   "in": {
+    "hex": "6d225472632f4c467cc240",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "57357d52f2d2e2946814d2bb003fc2f2"
+   }
+  },
+  {
+   "in": {
+    "hex": "2673f4a9a4281785e97138f2549258482780d70d1d45",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "ebb01dbb4013bd605c8b584773c87c03"
+   }
+  },
+  {
+   "in": {
+    "hex": "8d569281d2eb3a5165976aed7823444a740e87061e1afdb637b53babcd774a7f45ff2611e4",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "8ac2f2964d5ddee0205171bfc0645ed3"
+   }
+  },
+  {
+   "in": {
+    "hex": "3451f841285e3d7ac4880219c25b169b20ae1517d6d294b24a6b067a4d4151c69ae3a5bee906e9a9b4a96fba6493fbc04d",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "6cf77c10cb1457af7f2371a2b5c8db85"
+   }
+  },
+  {
+   "in": {
+    "hex": "f6ee07bf5f191d524b420490afd0bc8563feb214110643",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "f1f4dfcd8e5e94c56b4fc68a9e3ee373"
+   }
+  },
+  {
+   "in": {
+    "hex": "3859a79b20c767d155311762e67b9311c947d3",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "c9b98cea30c44072fe465184b97e5532"
+   }
+  },
+  {
+   "in": {
+    "hex": "61963bf4bf8829056b5d46132b66ed881fe8badafe50bd9220ba650d268fcb385592f7d8e25fed9501f3558e9077dc837fa18dd383d713614ce3",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "ccab155448fa28c3b886b996948bf096"
+   }
+  },
+  {
+   "in": {
+    "hex": "d2a4507006243d4fc655a431628b3ff42a8701aec3b79610b2119d70a26a2ced77820c9942",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "f2bc6a20fbf6e83dcd81e9343e33ec12"
+   }
+  },
+  {
+   "in": {
+    "hex": "c9d4fa4c538e89dbd98d8afd20303858e69bdf72",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "7e3498c81a545ea5ae95781a068a3ef6"
+   }
+  },
+  {
+   "in": {
+    "hex": "71280549acc9fc6c832bd50ed388c3ac892f657dcadae08ea1",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "cf7a2a62478678f9ff8c8f33eab0a381"
+   }
+  },
+  {
+   "in": {
+    "hex": "ecc74825f5b11dc2e824a6a850b29991f585134e0a95162d908ecce6d94b620ebbddcc09b21f8bdbd00aeea090e93e4bc9240749",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "b3b3ccdfcf82c74353059c4e60994596"
+   }
+  },
+  {
+   "in": {
+    "hex": "f5fb11da583d42bc52a8cfbbdadc1322b9c8f4e778aa7d31d0510f9efcfb061d2cf4d10865df0070",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "f8980536903937756dce08b377a39614"
+   }
+  },
+  {
+   "in": {
+    "hex": "753c48395104356e51b8794cb8520ec23bff69956f25b84c29056efafcad31f7ff2b4b",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "42107cf558539d5f9aa9bb769a0116c2"
+   }
+  },
+  {
+   "in": {
+    "hex": "0924b87a7442907204291cd404b237c17b4f3cfeaac401c9ff96a2784c71bc95dcb98cd318",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "6832dd96086a9fa675810c768e9fdf25"
+   }
+  },
+  {
+   "in": {
+    "hex": "2193f1014c1bd5e116fb63f4e5eaba82c8ff06651dd9165fd5e3b7372ee5d86014c4c677da9a06952fd5074dc48411c569b973fd2644ebc56b7470",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "36e57adbd401f595c1a8150a96a5c64d"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2bc97fc4a82349ab8ae5f3d1c85",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "ef1fcd1a5e08a14bbf5b0eb8744529df"
+   }
+  },
+  {
+   "in": {
+    "hex": "ffdca94282b0d52440345bc6ecba7a951bdf6699ad9ab55e02af",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "8e6d720db01d706b9616ce93d0090c98"
+   }
+  },
+  {
+   "in": {
+    "hex": "a80393ae32ad270524b68c",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "52d45271532d78b76656048c1d8595b2"
+   }
+  },
+  {
+   "in": {
+    "hex": "5d4f4f26d61d6e693178225f7de9a4da227eb8b108eac15507edf11f7cd645270a4f846dbb2bbb24b75206a3941e290d531bc271ff84",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "6401a917b834843eaa11daf3b0fd2bae"
+   }
+  },
+  {
+   "in": {
+    "hex": "412380e03c2b353c",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "72d417b30c67e4fdc0131ed0eac59eb6"
+   }
+  },
+  {
+   "in": {
+    "hex": "f97cfdf6db95ba8843808de947bffe1b7c2acec7",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "e5a497df7d6013630bf07ddd051dc0fd"
+   }
+  },
+  {
+   "in": {
+    "hex": "cfe880c04700d7cfecd0c7368c0e5ea5a0d79d7bae",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "1cc078b1c3d388f89d4d29e1122ae846"
+   }
+  },
+  {
+   "in": {
+    "hex": "b00bca1d938f46a8878686ff03fa370207cc815c48b4a8bf7e3837dc36cd512d840312f24254b3182942c664ddfb47",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "178983eb524653b6aeca3a637b73c367"
+   }
+  },
+  {
+   "in": {
+    "hex": "60da248d3ee746dd94b237f5f7151be1674d9f4af2",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "2595f41913ea5b59fcea56d8d1eebefe"
+   }
+  },
+  {
+   "in": {
+    "hex": "fdab97fcb9f8623fc3",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "3b85002d4c94c2844c7e5d750b689edf"
+   }
+  },
+  {
+   "in": {
+    "hex": "c05d6211bb61d4d12462e9c7ca28f1e3820aeb17d68e8f199e1cf67d88cde2",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "5a61c2dcfd385573ebe2aa8d4569e778"
+   }
+  },
+  {
+   "in": {
+    "hex": "81dbca5f",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "b14a7b8059d9c055954c92674ce60032"
+   }
+  },
+  {
+   "in": {
+    "hex": "58713fcb273986e2f4a68f258f30462ddedbfa534f1e671e3776c8cb67cf",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "799a544f4f1987eb18209d40caf132fb"
+   }
+  },
+  {
+   "in": {
+    "hex": "522ae72a7b09aeaaede0e4db3f59616270aef531aaf75eca78c62c424b09916b809ba02fdcdfc52c3d33e2b0026d371460e0e806",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "ecca9773e867a9234b43fe38100713ab"
+   }
+  },
+  {
+   "in": {
+    "hex": "f839b33dc8eb1a",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "2c1597141bf834b2083f6bd1c98720e2"
+   }
+  },
+  {
+   "in": {
+    "hex": "1fc54d88cad90f2d71d59b0252",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "2970caac830e5849f8aa3d805612b992"
+   }
+  },
+  {
+   "in": {
+    "hex": "0671d4708dfc89dba2d27a488b",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "bcad21ce956c9592cb9b0b4a0173c39b"
+   }
+  },
+  {
+   "in": {
+    "hex": "905ce90631df39b202f3ee7a278a8384dd",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "53e28217257fcd2144c2cce66ee3df96"
+   }
+  },
+  {
+   "in": {
+    "hex": "8b55c5dcf4d9bf152ae7f1ea91254e2203008a1bb07259f4a203f7bb1cd996f3",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "c26e9b2210be6eb204a081b9b6c716f0"
+   }
+  },
+  {
+   "in": {
+    "hex": "d865d11ac5d882e9560a0940aca8b0337fa778c59d6de719ae",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "81c1b6917b898398b1d130eff0bdb814"
+   }
+  },
+  {
+   "in": {
+    "hex": "6861c50315978fd0fada016d931e7b3369144df83f2f9c46aba8f12f10d383d9a29415533cbde627ac83079f77f4a92d870e73dd",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "e60867b96ee39e509be736066a532cf7"
+   }
+  },
+  {
+   "in": {
+    "hex": "d32119a62a1ab4f3769b326a93eccf8d5e36ea82921034154b4a80c55754c0aa6b637f7efe005bcc762754",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "af09c7a6815e5d74ca3577fe9bfbd859"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3705632c8c14533c65efa9f5680ced2",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "5ef3158c9c12fb574d1a8e6a9889be30"
+   }
+  },
+  {
+   "in": {
+    "hex": "53144bb2e957395b96f921484f52e3749a013b7eaff5789d8fdd15b9c0956a0859544619f6379ce14c76465d5e2e",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "e400463d3a922a53b5be323423ceca55"
+   }
+  },
+  {
+   "in": {
+    "hex": "0994e09529718d711ac8720190d4faa7ef953ed1e170553d0e26829ac0f83ab5379cc3498fd8e6",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "ecb6b133842683c122d65f5eb66e560e"
+   }
+  },
+  {
+   "in": {
+    "hex": "4b8c032bfb0efd210b42afbc019355489f370a8eeadfb449f6467dfab0f49029b314a15cf09bc96209b3c2c10bbf5bfaa88a905c8a9993e86a",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "f2e72d086a589b429dc6709b2e0089a5"
+   }
+  },
+  {
+   "in": {
+    "hex": "b0ba0bbd8587d8b9",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "0d971bf0f08db13da0bd8c06cea7a982"
+   }
+  },
+  {
+   "in": {
+    "hex": "db06809402b5f0cddc563c56b5d2a67fc6bea9f4e319b628a41899415ed2caaa65421d63b76d424abdee6ee156c4fe8b7b7f8cb415ac33c2",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "8f9602d8514279def3ac0756ec1282ef"
+   }
+  },
+  {
+   "in": {
+    "hex": "73d5",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "03c7c0ace395d80182db07ae2c30f034"
+   }
+  },
+  {
+   "in": {
+    "hex": "b178a39bdd739544ba974bdf1acf3d43754a3fc833a57b330947ecad277e43f084a9b05e",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "5fa345013252721dcf39686f2b54e430"
+   }
+  },
+  {
+   "in": {
+    "hex": "0e7af35c253179d09cf7d3ebc3e906a5bc9dca5fd5ce82a10a906de48c5dd27380763fbbe8d29c577c202a77f414cd5777009e",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "d65c4bc72eff4c13419446ec10fc6325"
+   }
+  },
+  {
+   "in": {
+    "hex": "4e481d1be132f08ee3540bd2e5e623d00c81db049a3557f2410e0d4aa51e92cdd3d5e851b8009d",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "1841b6662792bfaa4e2cf5c57a93ac32"
+   }
+  },
+  {
+   "in": {
+    "hex": "841a89e133530c64a26b31b2ba59beab27d51f21af",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "af020b781c00055dda3af51fcf258eec"
+   }
+  },
+  {
+   "in": {
+    "hex": "4e70b6e8f35cac85d06ee3036a1af051d36cea20dfc929aee29fb94844182193ca5f86bf8a8c155f04f7e84eff100ad60ed81f49db2aafe7dbc784b1",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "f4f63a600b163e421f5a8352c4ea6f17"
+   }
+  },
+  {
+   "in": {
+    "hex": "02b463a3bf1a5d48d28a2eb91757ad231898cd156e50d1d948f0123a018615a5a08c2871089b1667e32492b26669c93a64",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "03099269da4cfa89ab175f1342603d6e"
+   }
+  },
+  {
+   "in": {
+    "hex": "310f755e8ab61860b1ea2eb79429ec35887b0313bea74cdf2ca9133289cd8e81",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "914679cdd0e8d4b67e540af39c825ef2"
+   }
+  },
+  {
+   "in": {
+    "hex": "d59b9f64f193db534133e3799492e6ed50533874cc",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "568e2ff332da9624c6c920731471fc94"
+   }
+  },
+  {
+   "in": {
+    "hex": "24a327c7f4a440e0fe6195debb5f843a0354bc45ed3d36ea913e0db034edacf66c21c66fd2d4e75c",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "ce85b8893800930d7e93b8d4a3c4ceee"
+   }
+  },
+  {
+   "in": {
+    "hex": "6bbc9236da594234326f8b50b66bbe67caafc869e035f4f62ef28fb7d4d4c99893ad2cdfaeec099a70e2fc68",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "6329ff9f42e40a178804c04ad303c01c"
+   }
+  },
+  {
+   "in": {
+    "hex": "730a6315c48ec8305ba506b15bc0e49a9d42e578f09ee69cb6b331",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "b6870c0c69afdc9e047aa5ceaf128eab"
+   }
+  },
+  {
+   "in": {
+    "hex": "50af4ed5c5dff76c336062e9cb967228996c65d5",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "7d35062c1c3afa15c04025dfcbf1e53e"
+   }
+  },
+  {
+   "in": {
+    "hex": "b595f22a4a5abce618fe71b1312f15c873718876d9f1f3012380fc590f07732dac0d9d03dc641447f66d93327a60f263e984508fa072e041",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "f5d24d62dfa28add4b963dc96d75a257"
+   }
+  },
+  {
+   "in": {
+    "hex": "5cee3fadb31a1770b03364f6ccbf5ce0a7a4a6eca2a3d925e7ab56",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "4bc3ed6e0c6d67fb70deb65d58672727"
+   }
+  },
+  {
+   "in": {
+    "hex": "73ae085dc783d578351d11ca317c6ceb219eab022c22255cb2401245f47564063aa60127db5eed16fe6b66bce191ee6b5307133163f566c82e20a97481",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "5fd588acda51a86ff79c587a47f37ac0"
+   }
+  },
+  {
+   "in": {
+    "hex": "f6c4decf801e565f3716d2edb33d04a6",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "97abcde8ef1d38783732a08463a6c2d5"
+   }
+  },
+  {
+   "in": {
+    "hex": "26a6085a4d0a3ec41a55ba1c0da802bc1f3f039bbf050a31545f93c45cc42164999c5fc7a269d1d72b784107c9dd283fb8ee",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "0e4e805b336258bf7b4436a99e60120b"
+   }
+  },
+  {
+   "in": {
+    "hex": "b8cf340ea3844b71f8c408f2637150d3874d45c679889cd8878f2cd58afa88140210843e314f981a52afc845d8fad2c815829f56",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "55fc92277c8ba0909b9b598b9e2e0bcd"
+   }
+  },
+  {
+   "in": {
+    "hex": "e3a8ddd5e49e07226a82472437c38b8742fa80e306166dbc",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "61cb2c14057ba9edba346b9484b532d7"
+   }
+  },
+  {
+   "in": {
+    "hex": "a0818158124e18a1ee607e723c30cc8507419cb5b386f22ee44b2bb46b562f632c36e1adfe82968994355a32557b06fc28954383cb447afc753ff5f9a0",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "045fabd7aa60f44e1aef8f7554a762c9"
+   }
+  },
+  {
+   "in": {
+    "hex": "b0582a27d1a2c8b1",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "1d09edded5d3f8aa3ec2be75f9407627"
+   }
+  },
+  {
+   "in": {
+    "hex": "0e98a941feb14ef65f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "52bcb67fae3dfd899d20877a024451df"
+   }
+  },
+  {
+   "in": {
+    "hex": "ca5609bfdfe7c8877fd0681ac37c",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "3012c2492507a419cd465eba9b68f9c1"
+   }
+  },
+  {
+   "in": {
+    "hex": "b3d181ae4a0682059b34b249cf32b3d39539d96ff72fc36b86893848fdc3",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "d7c5523d56e8b93a5b45d5c193b18a05"
+   }
+  },
+  {
+   "in": {
+    "hex": "02bcb1924a614dc44223939bf13581c3",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "20a2f2b087e0fc7dc9d7775ee1fdc205"
+   }
+  },
+  {
+   "in": {
+    "hex": "0d1b3fb09ff26951eab1949f990fc25670cbe9d5114e621e8d75afe0e508cd025b7e6be6623b66a8c055293d1d31",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "883b30e4a71ebddeabeaaa5106e7ec75"
+   }
+  },
+  {
+   "in": {
+    "hex": "0c222de9a31a81eabfad2f20307814847e1319c2996a4d435a2333da7c6ec0bd2468cb97748cd2031aa2335eea",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "654fcb3f232d7141132d530e67386c51"
+   }
+  },
+  {
+   "in": {
+    "hex": "c454f1f1a45b28b61a75d16efc63135d728ec1f12ac9dfd358188a5717de14fd5dbb2c8c9083991c49e6cfedf882f0ae71",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "d257aa45eeb37ebd741ce64d8328d90e"
+   }
+  },
+  {
+   "in": {
+    "hex": "a965d5a7d7dcde5ef4ab95d08bbaceb6da5ecdb3442e3bbf8c8def6e90a2071032125ad0f3f104ece444",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d076b0deb3978663218a7edf9bd9d031"
+   }
+  },
+  {
+   "in": {
+    "hex": "31e5faccb97f2046541f83f0f57722f6d084207f9c1176a4cc8e9cb352b7ef409daf3c8e6bd5ff0cdc9879a2cc98421e761e56e36533e3dddc41",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "ac973e627265cf1e501564b69a64c5f6"
+   }
+  },
+  {
+   "in": {
+    "hex": "0c57305de5edd0bdd10414efa8a17aa7bfa2a2ec0e7e",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "5d3f9081bf1e32882ca0c46245330fda"
+   }
+  },
+  {
+   "in": {
+    "hex": "ebe2b31c",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "0398b4090f24adbccc218219f5746b10"
+   }
+  },
+  {
+   "in": {
+    "hex": "141445667c9d9bae11b0480d4dacc30140d97c850e8ef8ee3b4e19d303add21f746a914bb2aaae8200ed2959efcb",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "7ceb7b5521c67117dec49dc25b56924a"
+   }
+  },
+  {
+   "in": {
+    "hex": "e8bde33c90eb5e34d5f2a1607d929a46fc7ec1f812a7c3bfba4b1ca6",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "b06776ca5b968a716aaf0d4fb9c3e3c8"
+   }
+  },
+  {
+   "in": {
+    "hex": "0b6f3517a691b651b234dc7a916a57d1558da75a6a90f07a65869562b7146635b4457dbdf33e5ad8a8fa7967e2e25b2d9e55",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "56e6ef941e63a569ada5f04ad8fa24ab"
+   }
+  },
+  {
+   "in": {
+    "hex": "388d59646b9439bf4495a12b8a125f",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "d402e1a27f5baa53761cbee98de7140e"
+   }
+  },
+  {
+   "in": {
+    "hex": "9dc860de616b6f0653f1630c354d59fb6365d0733e45b27e",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "44facecabd01de959f9973d5ede6822e"
+   }
+  },
+  {
+   "in": {
+    "hex": "2651b4a7d4dcb3fc798e95f6c2",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "c8bb3fc7818ea1ed58c4e757d7692654"
+   }
+  },
+  {
+   "in": {
+    "hex": "8a0c8cb188176d816a0168f05a502acbcb480e23ff15821117e992ca6ac4feeba7497ddf9dd0ea74eac2556de1288b1081",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "befaf00263de55186201a5ce3061807e"
+   }
+  },
+  {
+   "in": {
+    "hex": "af",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "5b1711b16522d956cc277f5f0181686e60d8ad9f494392b46244cfe92f37fca213e7939182d5fd043f2bfb1622fee463487f",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "36a00dc34dbd81e7351b7da806169a58"
+   }
+  },
+  {
+   "in": {
+    "hex": "6c63767c5dbd8c83a7474e11bd9276ae116c85f099706c",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "9a8fb78b99d2f83079557b9b14f35b32"
+   }
+  },
+  {
+   "in": {
+    "hex": "2e9953f38ecb6efd2db1d5a573b742a6",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "b17c68a30ffc3fb98ae3dd7849f2a1ab"
+   }
+  },
+  {
+   "in": {
+    "hex": "7d339bb99c333595f1374a760c0df8dbdcb6425c416eacdfa88df3e9df9a3174766957f76303a949526e5f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "12ab5db01f0c7d67e4aa095cfa781996"
+   }
+  },
+  {
+   "in": {
+    "hex": "3af11b",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "0410666d6367bd0554981a297d4230f9"
+   }
+  },
+  {
+   "in": {
+    "hex": "720e",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "d892fc5101b56f6665060e81e9ab356f"
+   }
+  },
+  {
+   "in": {
+    "hex": "443bbd2435ece405c68d9d573281c6abffa760cbbbae8087dd051460abc51841b2a30e4f945865",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "7ac33057fcc719e25749de5230f90237"
+   }
+  },
+  {
+   "in": {
+    "hex": "2321dc75488c180d08dec0dc635fedb8847c7c90f4706e5de5c45077",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "476eaf32fc4d8dfaef1a5a946b343a49"
+   }
+  },
+  {
+   "in": {
+    "hex": "444ea3b56fa172cdeda47c0e9758cf5ef7ad478cb45665536b9003d6a5af34caf28ede98d3d7223b97f14e25e7f073495393",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "c64b79366d72b8ecd33d29c7fc35758d"
+   }
+  },
+  {
+   "in": {
+    "hex": "8a1c4be1d50f5521def13c",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "9f7d153e0b1a201ab8095c1e45d56c2f"
+   }
+  },
+  {
+   "in": {
+    "hex": "3a043bb07928dd7c3c9f699051759281adae86efce",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "e754cb3117e24a1d7059358c567dff85"
+   }
+  },
+  {
+   "in": {
+    "hex": "5c33ea8ea8b2ecc08812098c7cedf79485937778552cf21e8b7d6f8475",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "cd663eb4e716fdb994c82f2abeb9f945"
+   }
+  },
+  {
+   "in": {
+    "hex": "f3f7bd6ed21f9ab26f9e1b2726ade7c0fe39b0e9245b6dc64faea6ee310e1daab9138bfd92a4a7",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "949c39c5e04eebe183e9b2f16161c3f5"
+   }
+  },
+  {
+   "in": {
+    "hex": "b27d7d4256d1e7f3eff50dafc9f5496478f1534f7af7cb47a97f3de3345cd4716624c827f8e2f588c6dd5a947d448dea8a1473",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "012a7da20fa05b1283af9bda432e9617"
+   }
+  },
+  {
+   "in": {
+    "hex": "29c75e3082523741b70bc287cd327a973bc5d168a0b0d42bf80f477819c0bde253ce5e53b7d32377b0",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "f173b21a8d823f60b8df610c50e4ef79"
+   }
+  },
+  {
+   "in": {
+    "hex": "dd05e71c81e1974958200ca6ba81f7e46e2d5065fbe64f6a7dd74106f12ab297b79e00bd4e01a73deef28054",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "b93baf2a1382c1f7fd49a4acac5eba4b"
+   }
+  },
+  {
+   "in": {
+    "hex": "bcd849921a100ebf6d1e257e2f2d5e642d0ce083405ecbf9ae30bf5cd8f5de9b7382c48286b4c28a57567e986643121e987a1380",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "7df7b400f348e940a307467e93b9a26c"
+   }
+  },
+  {
+   "in": {
+    "hex": "071b10b15329b377da1fc6abfc",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "69b7f7a9e2d48eebbe8f4f901ff8568c"
+   }
+  },
+  {
+   "in": {
+    "hex": "7922e456d870474121e8e631d2c364835ea822f075114cfa6c1f868cbc93b56566e06055bd5292af1593e0207a6acf5279d59fccfdf70538c7d2a5237e",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "5202285285cc2d6e81e82ae1279b3083"
+   }
+  },
+  {
+   "in": {
+    "hex": "e3b9f80110976ad9c9ed8b1fa5835914887b67bb548b68769c239971f35d46b6f33d0ed2ba73",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "1c8c924cbde4205f9fbc42baa8dde0de"
+   }
+  },
+  {
+   "in": {
+    "hex": "19b17fa824cdb77b2209",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "fc65026be36fb494dd56ad37a8cb8bb7"
+   }
+  },
+  {
+   "in": {
+    "hex": "0edb12e7e9e7a93195cf0bd6d4c91e13126750a8eaa58beb89",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "aa60dbb7b8012b3f61c34224b2b34954"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a10e997",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "e3982fea07b395f3690b2e46cbf5bff8"
+   }
+  },
+  {
+   "in": {
+    "hex": "6de488cfcd5a6ec6e8f0bf7147dcf2c1f90047f4747a4d45062ec7741c37a5dc14",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "0475c5c96a127868534eab9c744fe026"
+   }
+  },
+  {
+   "in": {
+    "hex": "f24f366ec1e7b2fa758089031f181cf76c5e1b624a5a811afef38db42c0319db096ac18a82ef",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "0ae56be6d11f51a9c6b301c501fa2773"
+   }
+  },
+  {
+   "in": {
+    "hex": "f890a24f29c70c99fba853f47e825cf5814754c61d6da2ac96ad429730",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "3f219e9d74b3b765847ce11ae2eed2fd"
+   }
+  },
+  {
+   "in": {
+    "hex": "d1f71f7f9ce3226bbb7b3ae17cf3b959",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "846c70c0d75a12202644e52f88cdc7fa"
+   }
+  },
+  {
+   "in": {
+    "hex": "2ebc4d3221c22cdd18ff11eca2019c70abb441ca406903b267f085c260f685f7c08a8bf64ec415ac10",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "877939bb1a0de1aeb82547bf8996414c"
+   }
+  },
+  {
+   "in": {
+    "hex": "741a38621d7e1c201e91f971c82d46e8956f05c9e5c4d8a5e1fbe7afee8853babe15b5e0e372c0",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "d2c80505da959dbc817bf6bbc50a9343"
+   }
+  },
+  {
+   "in": {
+    "hex": "43ba75988995faf5d9a28f1e9e42311ef91331295d2331c24ba12b41f91320983b2a482772935fa351659a5a187d",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "9dd169b676dc740fb3a39ec99dc9b0d2"
+   }
+  },
+  {
+   "in": {
+    "hex": "6fcea4a73354aab5c50857c35772ec9fd302bec2b2891ad3572af7",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "c08d8ca054cafcf0788bf85e49738f65"
+   }
+  },
+  {
+   "in": {
+    "hex": "8b49ec57b79d40eb7462951fd5a9a9",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "451547b5a679fc8a1466df99d10ff801"
+   }
+  },
+  {
+   "in": {
+    "hex": "ae21ce",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "9033e0e305f247c0c3c80d0c7848c8b3"
+   }
+  },
+  {
+   "in": {
+    "hex": "235b150e591e519530a387c299bdb0a5c96dc7fb08f0f62f4054c3bbea6c0c4a731bc2561e5e32dbc3c987ba3c7e40db4e",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "fc823a7c0bc649a4b5ab12b2360c883d"
+   }
+  },
+  {
+   "in": {
+    "hex": "495bc1ff78b85c26191dcfc84101c77bcc629adb54dfa6c1bc14ca08d99e6fbc",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "4fb83b9374f518ce4f58cf99bb104439"
+   }
+  },
+  {
+   "in": {
+    "hex": "46ede8de47930c9c5e91dfb2fe1079c97df9c8812cc2432df9feb696",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "80fc733ca8ad3edd0894101b2107c829"
+   }
+  },
+  {
+   "in": {
+    "hex": "40adea538c5274a020f12f223a9207d427ba0ff4c16f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "62bfb9ded8f65b0339dd4ce5050959dc"
+   }
+  },
+  {
+   "in": {
+    "hex": "b07a25",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "a7ea51c56e26ec66328f217428d29133"
+   }
+  },
+  {
+   "in": {
+    "hex": "e1df",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "69eb986089bcde30e58eee315974415d"
+   }
+  },
+  {
+   "in": {
+    "hex": "c513cb",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "b1c63d1087fa20fb1da523c9c5618b63"
+   }
+  },
+  {
+   "in": {
+    "hex": "620417",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "d44b8f2e9101efdbaebfde3ea2bea06e"
+   }
+  },
+  {
+   "in": {
+    "hex": "ea2845475b7dc93e29",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "fdb44e8721e27fecabea8db58354579f"
+   }
+  },
+  {
+   "in": {
+    "hex": "c5bf34864a338877f8ddb4eb580b59e431324746625af1",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "99de92b5e9ea7cb66f4b0ba8edc5124f"
+   }
+  },
+  {
+   "in": {
+    "hex": "f71dd500a88464545bb5fa1492de48beb281a293256fff8ae6",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "853b598551b8d35f4f2afb1e116e506b"
+   }
+  },
+  {
+   "in": {
+    "hex": "bf",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "d6e4a86e03b9b1f0bbf5d9582a4ae8ef"
+   }
+  },
+  {
+   "in": {
+    "hex": "ef6244",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "3c9a45e0f0ee2b5718cc0606a411cf4c"
+   }
+  },
+  {
+   "in": {
+    "hex": "eaa101aae17c6d70fca007ce360fdf553ffd",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "7fc7921602eb4b15bb502a0fb1946b77"
+   }
+  },
+  {
+   "in": {
+    "hex": "c754a4919daf065fea184eb948a670cbad5db0d853f0c146e05db9e372b40c4f97",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "9df099aa7387cb01923180af4a5c10cc"
+   }
+  },
+  {
+   "in": {
+    "hex": "b55b6fcf7694964e30044230f45780079fc5fb4f13420c5e34e75f135aa26c3dc2e2911a3af23d60d24537be8b0b0a9f6100a7e88776",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "2aaf66ca45fc4e475adac54be2670912"
+   }
+  },
+  {
+   "in": {
+    "hex": "7f1b9f411ab59e2e18bc41b1b4ad38b965f405",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "79480d9fa5a1c6af2a461ad0e0f875f6"
+   }
+  },
+  {
+   "in": {
+    "hex": "46eec74b603b6c317aed7a03fa323f49110cd702f406e6306e708d27111a4a65184ef7feed703bfede5226bde58a87ce02b797d6e1abae7104",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "51e61202f0dce3c64f73e958eb60fabb"
+   }
+  },
+  {
+   "in": {
+    "hex": "a24caedd9a5a3c4cc95755630590682757409e1d06926ff7ae8ca78f61d4ee0ee10fbcf6a3d56d21f96f33cfe0e247",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "0d64cfe3026533049cfcdf88b965b0a1"
+   }
+  },
+  {
+   "in": {
+    "hex": "9749000fd4b6ebf4cc5e2f",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "715ccfcaa318fac628f9fcac7bf45985"
+   }
+  },
+  {
+   "in": {
+    "hex": "d8270d5710ac448ccf41a677a447",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "22b0a776e5563fc39e9f6a33ddfcbbdd"
+   }
+  },
+  {
+   "in": {
+    "hex": "a5f6ef30f7ece889f744dbb736f1e441bef965b4935f8d73e0ed7cb08e760fea39e67e0b21cefc2f564e8ff549c02591",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "bed0e01ce75ce8beb60fa8ce1f1a077c"
+   }
+  },
+  {
+   "in": {
+    "hex": "e85c33ccc58dd9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "ab21c6887ed17d7471b468b0ee4a6c72"
+   }
+  },
+  {
+   "in": {
+    "hex": "e0d3a70aa80c365120f07d1f2ebdfef1d7ece8d25921cad2d6132e1779ce5ca535ff7477c96fdc8b0ff4540ea30d6d",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "74a53ee22fc5edf406a55eae8aea792c"
+   }
+  },
+  {
+   "in": {
+    "hex": "63ba43ae743f9f52359b33811123b600528850a75061b79708be2776dd159a",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "bf2e7492be8db9e77b4966c5baf38bd9"
+   }
+  },
+  {
+   "in": {
+    "hex": "78cb7bbca56d5e71c51e7254303742c578f7691989b737c112183f307aea800cadb00085ef11f141be035add62df589ef94e729fb8dbb0fab44a0754c7",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "8652d7309d353b5edacb8a7a8b71659f"
+   }
+  },
+  {
+   "in": {
+    "hex": "3c0ec7aeebcbd4633f004b4f2999ee382cb04994a17c1c02cfc2f6a79fc91ed7c431056f6d0d035fca48f9c8a947a26b81be140f78ffa3567b",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "db5efd72aea69506ebc2a0dacf279798"
+   }
+  },
+  {
+   "in": {
+    "hex": "7d804fc8",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "8f554af74545211f8af66f1fda42c833"
+   }
+  },
+  {
+   "in": {
+    "hex": "4524e8f1a0b78831142d371dc9c93ae23a570729dc4208b571e36cf10bfc837c4bc0e89370ea430daf1d7116d4175d242dd1f156e8131f3708baf5627bda",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "26c14d85e412b2f061bff4eaa4641ae2"
+   }
+  },
+  {
+   "in": {
+    "hex": "0b26db9d691286db1996773c15201685b79154a1379e0baf23632b9851380777e8c0834cd93e4903c9daa0cc8c51f37208e5",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "297db71a84844330bd9b592251b8725b"
+   }
+  },
+  {
+   "in": {
+    "hex": "e4f5be7ab003",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "e429d09ba2356d872dcb07acb68fd87a"
+   }
+  },
+  {
+   "in": {
+    "hex": "75da1ea6cc96b9c918b21933354d9f69878a1e98530e29df71b344c28fbca676e0cf659fd91e83657e08f8fd",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "23481f2b70ca1d4dc1b62a00f55e104b"
+   }
+  },
+  {
+   "in": {
+    "hex": "5f1445833cc19515bc0b5492517cab14d7fd65ae7d82",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "8a9a2e0e4f260fb76d09f583e367f444"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0c852e90a6f6dc3495af0c9d554cf7e52be3e096850f007b2",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "db82e1a8fee0d715b3ea7833e56dc15a"
+   }
+  },
+  {
+   "in": {
+    "hex": "5b3d924ee28835f7f14468398b83e1bd4e84b0b105d632be2dbebcb270e9aa135dc9c5db77b133ef3ce77cfe4553d830130067007946e1bc",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "68d296773e5953f5d8b1718c8227c7f8"
+   }
+  },
+  {
+   "in": {
+    "hex": "74",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "e358efa489f58062f10dd7316b65649e"
+   }
+  },
+  {
+   "in": {
+    "hex": "70246dfee55c78d11e2ebbd306390792d830c2ab7088c0ced2e7a4dedc414593bc92dbf3",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "241c2d42ba53c5ff4110337e070cacbf"
+   }
+  },
+  {
+   "in": {
+    "hex": "e072b2674ed63f69049dd74cc102f31b0aa318db9ad04e4dff215ef70f659bcdd0c9f72e7447c461a7284ea8728934b1",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "fbd25afe8ec44bd5bfc3c084a399a16d"
+   }
+  },
+  {
+   "in": {
+    "hex": "2bd0cb1769ca72b163a48ef9d9c96e03c1c3e55d4885f396c768ee71ba4a12776f8abc077a",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "1a79c61fa4d6482119ce6e8966669a50"
+   }
+  },
+  {
+   "in": {
+    "hex": "e11c890eaa1bb6",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "4ce53dc2b9c97e6a8aec25cde5e03fc2"
+   }
+  },
+  {
+   "in": {
+    "hex": "b94852376b184da246d967abbda8e30942c7b9caec3967182c",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "69b1c44a0dbfd3a1ef113c873cf272cc"
+   }
+  },
+  {
+   "in": {
+    "hex": "999982ac62c39f2062f0f09961f0a98299",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "80f16c77f5121716b7812300e81d38e2"
+   }
+  },
+  {
+   "in": {
+    "hex": "9fe2e282c382e2829ff00aa9829999e2998220828261ac9f9fa982",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "5bd966bcba593d13279ab4f4f9d76b3c"
+   }
+  },
+  {
+   "in": {
+    "hex": "20a9f082990a9fe2",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d784fa8b6d98d27699781bd9a7cf19f0"
+   }
+  },
+  {
+   "in": {
+    "hex": "2082618282f0a96262ace299",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "63b78c4723c8d88a8c1089d3bd6ebb80"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9e2f0c320828262999fa9998220c399",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "1807289f41cc678715e3c9648195110c"
+   }
+  },
+  {
+   "in": {
+    "hex": "61e2",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "0cc175b9c0f1b6a831c399e269772661"
+   }
+  },
+  {
+   "in": {
+    "hex": "998282a9c39fe20af0620aac82ac82e282f0996282ac82820a6161e262f0a90a0a826282628282c3f0c3c361",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "ab0f7d6d3f9355275342a8ed0debda7c"
+   }
+  },
+  {
+   "in": {
+    "hex": "610a99f09f620ae20a2020f0a9a999acacacac",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "65241b75119a31aab7cfe729db006707"
+   }
+  },
+  {
+   "in": {
+    "hex": "992062a9c3c39fa9c30a9f829f9f",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "6e8dc623da6b78e270922e40bf29c7db"
+   }
+  },
+  {
+   "in": {
+    "hex": "82a99f6261c3f099f061ac9f0a2062629fe20a620a2099ace261619f9fa962822099829f8261a999e2c3999f20c3c3",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "77302a223af51da9909ef092aad17e24"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f2061c362acf0e282e2a9e2ac6282200ac3998261e2a961c3e26299ac619ff061c3e2829f",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "7334bd5880fc87e599ea87bef3fa8326"
+   }
+  },
+  {
+   "in": {
+    "hex": "828220629facf0ac0a20c361a961e26120a9ac61c320c30a61f0f0200ac39f829f2062c3",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "db590a63ef90a263f30eaacab08be92f"
+   }
+  },
+  {
+   "in": {
+    "hex": "8282829f9f99e282aca9f09f62f099206282",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "6d34c277494be36f4c78c0156abc3d0e"
+   }
+  },
+  {
+   "in": {
+    "hex": "c320e282e299c39fac82820aa9629f8282a9ac82620ac3f09fc3209f82a9f0f082acc3",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "deb36b6fee004b5ae67f584047d8ecab"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3e299e20ac3992082c3820a99",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "a4e948de688623cc5663fdabfc752f16"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9c3f00a",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "37b236dcc34b1ab8077279bfcdaf7dbe"
+   }
+  },
+  {
+   "in": {
+    "hex": "618282e2206282826162c3a9e2e2a9",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "7668ac8be68debbe8262d37df527cf7a"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0e2200a829f6199620a620a0a629f0a626299",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "292dad6a83048f45121c3b75b46ac3c6"
+   }
+  },
+  {
+   "in": {
+    "hex": "829982e29f206161f020822062f06120209962ac62c3a9a982c320e2",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "65b055eee29c300aaad212ff59b96193"
+   }
+  },
+  {
+   "in": {
+    "hex": "619920208282820a620a82829f9982a982629920e2f09f82ac2082f0200a82a99962c382f099820a",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "96f72e714d5af617b3041988a93eca87"
+   }
+  },
+  {
+   "in": {
+    "hex": "e282a9ac0ae20aa96182ac0ae2aca9f0a9a9c3a9",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "2ea3b1eeddf1339bccb09f36e8526256"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0acac99a9e20af0e262e282c30ac39f0a990a6162999f0a820af020c3619f",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "778374c2991ccbb8ec506fd6da356d41"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0c3828282f0c3",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "a0adf5761d7834da1b1902c5a2df4e88"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a62200a6161200a9f0a0a9f626261998220820a996299ac8282a9820a826120",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "32b5d57e7c68d30db1c878df5404fd88"
+   }
+  },
+  {
+   "in": {
+    "hex": "82a9",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "c362c3ac0aace2ac629f0a0ac382610ac3a99faca961",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "01917818f418211f6ee6996b22c10cf2"
+   }
+  },
+  {
+   "in": {
+    "hex": "8262c3820ac3f09f62f0c3610a82a90a990a20c3f0620a6161f0acf06262200aac",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "bc203c64ede38234f486e67f5a92cba2"
+   }
+  },
+  {
+   "in": {
+    "hex": "61828262999ff0a982f0629f9962c30ae29982e2992020820a0aa961f00a618261e28262",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "e9a552caeb9a8474f38ae305d42bab29"
+   }
+  },
+  {
+   "in": {
+    "hex": "e29f9961f0c3e2829f990a9f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "74b9243bea323bc78d8710075c16342c"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9626262c361f0ac82",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "79f12d0fef2b80a52050ac2e172d58a7"
+   }
+  },
+  {
+   "in": {
+    "hex": "62829facc3e2a9a961622062e2acf099c3c36299209f208299619fa99f0ae282",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "30354dc1e14226d931bda1174ae7711f"
+   }
+  },
+  {
+   "in": {
+    "hex": "61820ae282e2f06220e2822082f0c382",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "009a77140c0b161d9c3ad9dd07852556"
+   }
+  },
+  {
+   "in": {
+    "hex": "99f0e2f0a98282ac9f2082ac990aa9a96220610ac399ace282ac6161a9996161a962a9a9ac",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "a63bd94ab0b78a886503316f0ff66995"
+   }
+  },
+  {
+   "in": {
+    "hex": "0af020619f62ac82629f82829962a982a9c3209fac6162619f82e2",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "8dde6c98ca36e789a5c55fc4dc2b234c"
+   }
+  },
+  {
+   "in": {
+    "hex": "8261a9e29999a9f06161ac99208261992099820a829982a9a9f0",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "a576a4ae17e36622929b729e6839befc"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a82f0a9e282a9c30a62820a2082a99f",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "5676be82837c56ee68b9160f2e0a4999"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0a9aca961f062ac99c30a996220f0f0e262f0c30aaca982e261619fe2829f619f620a0ac3f020",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "efa396160eb5e1a32402b5105a46fb7f"
+   }
+  },
+  {
+   "in": {
+    "hex": "c38282e2c362f0e262a9ace262ac82c399f06182209ff00a9f0ac3629f82ac82828282209f999f62",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "64df0421e7384b0afc7ed7ea96b3c87a"
+   }
+  },
+  {
+   "in": {
+    "hex": "ac62a9c382",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "edb50a7bd8e0cf81fd28a0a5e9491a50"
+   }
+  },
+  {
+   "in": {
+    "hex": "aca982c39f8262990a8282202020ac99828299200a8282a9622062c399f0c3a9f0f09fe2e2c3f082",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "6767b44ca15f841bcfe90f597e0accde"
+   }
+  },
+  {
+   "in": {
+    "hex": "82",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "61200af06120628261ac61f06199c39fa982990af0610a9f61c382",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "05105b9ab4de661e5bb45be751acbb24"
+   }
+  },
+  {
+   "in": {
+    "hex": "82a962a90aac82829920acac999f82209f20c3e2acf0f082e262ac20",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "65fcb686a7021df3c8a862e65d288173"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f0a99829f0a82ac209f62e2f062acf0f0c3e2acc362829982e20a8282619f20822020629f829f61c39fe2a96282",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "375d2c476889f7f67b41e0b624b05f75"
+   }
+  },
+  {
+   "in": {
+    "hex": "82a982e20af06220c361e2e2f082a9e28282f0629f62c30a",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "b3fe649b92214a12d23f58e3e1509163"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2f08261f082ac61200aa9ac629999c39f9fe20ac382a982e262820a99619f829f0a828262e29f0a9fa9e2",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "216be3d437cf757e431365b097c7d4c5"
+   }
+  },
+  {
+   "in": {
+    "hex": "9fc3f0c382e26120a9a9829999f082",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "274801f335f38ea282639879071e917a"
+   }
+  },
+  {
+   "in": {
+    "hex": "62",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "92eb5ffee6ae2fec3ad71c777531578f"
+   }
+  },
+  {
+   "in": {
+    "hex": "f08282f0acac610a9f99990a629ff0822020619f61829fc3999ff062ac610a8299",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "3d61c030e1cb28f10d95319ed466bbcb"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a619f6261f0a9ac6282ac62f082626282826161ac9961e20a82",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "33a72ced5eafa237aa46413f1c8f273c"
+   }
+  },
+  {
+   "in": {
+    "hex": "82628261a9aca999e2a99f820ac382",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "787e1b3746d7a0482db2aff45a3efc01"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2c320e2ac9fa9a999c32099c3616182202082ac0ae2",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "fabdf9786d72016391a43ab395270a5a"
+   }
+  },
+  {
+   "in": {
+    "hex": "c382e2820af0c3c361610a6262f08262820ac3ac0a998262209982",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "a84631a827817f3f78866e646a3951c3"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "d81fd9b26fd0e89a61b65229aac286e5"
+   }
+  },
+  {
+   "in": {
+    "hex": "0aacac82e2610ac3a9f0ac6182f099f099ac9f",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "a95324b2b0ed7af9b8acd581a974caf7"
+   }
+  },
+  {
+   "in": {
+    "hex": "826161e2e282a9f0acac9f9fac20f0e2c362",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "7261dffca5b59a6578e453488bb09818"
+   }
+  },
+  {
+   "in": {
+    "hex": "61e2",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "0cc175b9c0f1b6a831c399e269772661"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f0af0a982628282f061e2209f620af08282e2a9999f9f61ac99",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "2f18e6126c80b42ec4cb805f9d2afc5d"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f6162a9c3c361ac0ae20a0a620a20a99920829fac610a82f0ac0aac2082200a2099209fac829962ac209f20acac99",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "0b52a706172c2529736eccae6175cf96"
+   }
+  },
+  {
+   "in": {
+    "hex": "62c3998220e2a962f0f0a9619f82f06162c3c3c30aacf082ac20",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "789b2b97a0a83ac2943cc1ac02e363dc"
+   }
+  },
+  {
+   "in": {
+    "hex": "f061a982829f82a9a9c39f20829ff0c30a61820a826199ac9982f099acf020e20a",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "d39ab9050a2b92c44f79585da81d6dcc"
+   }
+  },
+  {
+   "in": {
+    "hex": "99616299f0f09f829ff00a62",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "753dd3c275c2db51b081c13d78de18a8"
+   }
+  },
+  {
+   "in": {
+    "hex": "6282f00aace2",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "3b5d5c3712955042212316173ccf37be"
+   }
+  },
+  {
+   "in": {
+    "hex": "62e29f99f0f02062c36282e2ac9f6262619f826120ac0a",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "604125194d2206dff70a69b2c45940dc"
+   }
+  },
+  {
+   "in": {
+    "hex": "829f99ac0a200ac30aac62a9828282ac62829fac9fe261",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "376d4ec2d8d6522cdea76e5e0f789710"
+   }
+  },
+  {
+   "in": {
+    "hex": "0aa961e282c3208261acf0a9628282829f208261c382c399f09f99e220ac9ff0",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "d9239550f01d4e285ac070cd03589d6a"
+   }
+  },
+  {
+   "in": {
+    "hex": "c30a0aaca9828282e2f082ac0a822082209982626199619f82c36182828220628299",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "434c8bfd6185490e41a9aac3c2a1dc3a"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2a9f0620a9fe2ac9f",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "5ea1263947b2ad933a3abf44fc171d0a"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a20f061f0a9f0610a6262e20af020a9a962c362acc3c3610ae26282e2ace29f6282a96261",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "fdee0676b29c45de3f4b1b3a2ec94255"
+   }
+  },
+  {
+   "in": {
+    "hex": "200ae261ac62a9c399a9820a82e26161ace2a9f0f09f0ac3a9e29982ac",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "76edc6854c151d27d1be61a47991b56d"
+   }
+  },
+  {
+   "in": {
+    "hex": "82e2c3acf099f09f61aca99f62e220e2828282628282aca982f0f08282f0a98262",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "a57bae750434d70f4a3854b0e7b0045a"
+   }
+  },
+  {
+   "in": {
+    "hex": "f08299206282990a612062e2ac628282990a620a82a982c3a99f20a99fc3c30a8282c320620a829f",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "a5a9a6634c588226ca6cf08a5c7566c1"
+   }
+  },
+  {
+   "in": {
+    "hex": "998299f0e2e28261ace220f099ac9f82990a2020e29fac62628262c30ac3e28282c30a99a9f099acf082e282c3f0",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "200022a1e4d1f1641bb3c08fe55e16d0"
+   }
+  },
+  {
+   "in": {
+    "hex": "200a99ac9f628282",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "29bcd652d1058eb0eabd7cba347ac10b"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a99829f0a20a90a99990af00a2099a9e28282c38299e2",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "740179b84f2eed8e650dd4faba0630e5"
+   }
+  },
+  {
+   "in": {
+    "hex": "c39f99e2ace29fe2c382a962ac9f",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "a0ead612521e2a01e8c8fc6e87a1910b"
+   }
+  },
+  {
+   "in": {
+    "hex": "20a9e2f0e2f082820af0ac99a962999ff0c3c3822082c3e220f099e20a999fe20ac38299aca9828299",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "ae371cccf5bef2d09cad0fe3a784b653"
+   }
+  },
+  {
+   "in": {
+    "hex": "acc38282a90a6161e26282a9829f629982612082822020f020e2a9e2619961a90a82ac8261ac99ac2061",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "ff0c1bb5d1ec4e38587b051f14af8209"
+   }
+  },
+  {
+   "in": {
+    "hex": "610ac3a9ac8282e29920c3c3629ff099f08299",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "74267b9528f2382475f63ab969878035"
+   }
+  },
+  {
+   "in": {
+    "hex": "61e20a61a962e2ac9f0aacacc3a9a9ac992061a96162a9e26120c39f209fe29962c3",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "80e8f54e1df290d6dc29249f58a57651"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9999fac62a9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "4fb49d7db59d6ed85551443599c60eaf"
+   }
+  },
+  {
+   "in": {
+    "hex": "82628220629f2082ac0a61826299990a",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "ae5e9562af5237872dd2715bcfe9084f"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f8282c38282f0e2990af099ac0a0af00aa90ae2619f990a8282acf0ac",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "238bd12a6c49e38612407fc6bc4fb500"
+   }
+  },
+  {
+   "in": {
+    "hex": "629f9facf0e29982",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "17ebb541deed9eff99efb809127ba88a"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3f0a9a9a9f0a9f062ac9ff00ae2ac200a6282e2a9200a999f82a999a9c3acf0f061620a0a829f626261",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "38e45e147e0a90821926fa006ae340f9"
+   }
+  },
+  {
+   "in": {
+    "hex": "629facaca90a0a8282209fe2c36282629fe2610a62ac62c3e28282992082a961a9f00a8262",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "ac797066e6803350bb9dfeb22a01a5ee"
+   }
+  },
+  {
+   "in": {
+    "hex": "61c3ace2999ff09920e20a82f0e2ac82820a998261ac9f61ac62",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "f9072ff4748831bd2faf4340caf60a05"
+   }
+  },
+  {
+   "in": {
+    "hex": "f082820ac399e29982ac0a619f9f8220e2e20ae2619f0a62",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "26de34adf0cb80a5dd52b94e95bd2419"
+   }
+  },
+  {
+   "in": {
+    "hex": "20ace2829ff0f061828299629f20e2acf0e282a90ac3f082c362c3a92082e2c3c382",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "c825cca5fd0a529d242b3bcf10c195db"
+   }
+  },
+  {
+   "in": {
+    "hex": "2082f0f00a82f0f061ac0ae2ac610a8261a962c320",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "7645cd705fcd54659e830c2f88e24c04"
+   }
+  },
+  {
+   "in": {
+    "hex": "f020f0820a62",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "29bcd652d1058eb0eabd7cba347ac10b"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0c399c36182e2a961a982a99920c382a99f62e26182f0a9f0",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "f0578ca327a64cb630302304555b7538"
+   }
+  },
+  {
+   "in": {
+    "hex": "8220c382a9f06282c3f0f0209f200ac39982e262618282c3c39f",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "81827527c9220db7d69241cfd57032e5"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a99e2ac61c382a9e2c3999facac6282a9",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "4fbf15d20ed1d8ff6dc1cab9b9d59706"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a999f62acac61e2ac9f826120ac0a",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "a09aee504323cdec9633779b5c2701e3"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2f0c382c39f0a9920a9629fa90a61c3acf0209fa982c3622020f0c382e2f082c361f0ac0a62",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "147d67e1aab39aa263295ddd32cc72ba"
+   }
+  },
+  {
+   "in": {
+    "hex": "f062200a826182a9e2e2",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "4bc944919a7f0e6226586d3519fef593"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2610ae2f0a9f099ac82e2acacac62f09982e2c3a9e2f09f82618261",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "9aa4a33097487435066a53af135a54fe"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0e2200aace20aa999e2",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "f05537681bae4e83a9f9cceba33557ab"
+   }
+  },
+  {
+   "in": {
+    "hex": "9f9fa9c3e2620a99ac99c3c362a99962ac992082e299a99f99a99961f08261e2828262aca99f20619f",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "f5391a6172c027b7254f48894a8574c0"
+   }
+  },
+  {
+   "in": {
+    "hex": "20f0a9a982c3ac826162ac2062ac82ac82f0820a0ac320209982c30a",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "97178157da4e9e740d7f032375855284"
+   }
+  },
+  {
+   "in": {
+    "hex": "62ac8282f0f08282acac0aa9a982",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "3b5d5c3712955042212316173ccf37be"
+   }
+  },
+  {
+   "in": {
+    "hex": "e28220f09f0aa9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "d2eee89f48e2b479f553340c81522404"
+   }
+  },
+  {
+   "in": {
+    "hex": "99e2f08299a9999f9999ac8282",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "cc31193e5241ca295d057dc45a791303"
+   }
+  },
+  {
+   "in": {
+    "hex": "e282829962ace2c3a96299ac9fa982ac20e20aa9209ff061aca9aca9a9a9f0ac2062620ae2c3a982990a61a999",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "fa076efff43e47b690a3d284d2dd3352"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9c382e2f082610ae282a9a9ac820a61829f82f0f0998282622082acf082e20a62ac9f2099",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "1f3cad6cb71221a052c3fd61964a7b80"
+   }
+  },
+  {
+   "in": {
+    "hex": "ac9f619f62f0629982aca9990aace2a90a9999a96262",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "c12e45cfe5bce6b42373da1564e1fa1f"
+   }
+  },
+  {
+   "in": {
+    "hex": "9982c3619fe2a982626199aca961c362aca9f09fa920c399e2a96261c3e2206261e26282",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "fd2eefc5079777338f6769310ca4fe08"
+   }
+  },
+  {
+   "in": {
+    "hex": "61c30a9f0a61209f61a982ace29f9f82f00a8262f0618282820aac6220f0626299a9c39f61c38261",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "2f78c3c688810b0966a4e409fb2fe8a0"
+   }
+  },
+  {
+   "in": {
+    "hex": "ac2020aca9829facf061ac0ae29f9961f0629fa962a9a9ac6120a9",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "f09b4d22b47aefe5126db8cac2e45392"
+   }
+  },
+  {
+   "in": {
+    "hex": "9fa9ac62",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "92eb5ffee6ae2fec3ad71c777531578f"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3c3e299c3ace2a982200aa9a9a9f062990a996282f0999ff0ac0a0a62e2f0c3629ff06282200a99ac9f826299ac0a",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "c3032fb53c6656364e37f4286e740e7f"
+   }
+  },
+  {
+   "in": {
+    "hex": "626162e2990ac3f020f00a99c39fc30a6282619ff0a9e261f082ace2",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "b7ffc7badb4c420e29503a1f15db2f49"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2aca99f99a9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "6b7a3060ab995ea2391949e89580c237"
+   }
+  },
+  {
+   "in": {
+    "hex": "20829f8282826161a9990a829fe2c3992020ac61f0f02082f0f020999f999f6162822082828262610a61c3",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "c3c81702e9fab092482345d695e625b5"
+   }
+  },
+  {
+   "in": {
+    "hex": "f06261e2f0a9ac82612020f082822061f09f0ac3828282620ac3f06261ac8282",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "4313f0597fc41d6095acf120686bd66f"
+   }
+  },
+  {
+   "in": {
+    "hex": "9fe262626282626182ac2099f0829ff0208261a962a9ac0a9f20acf0a9",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "137e5eb5d0c7e711f6e103fc8389c18e"
+   }
+  },
+  {
+   "in": {
+    "hex": "6161e20af0c3a9c32061618262a9f06261c3f0820a9f610a610a62a9f0ac829f61829920992082c382628262",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "fc7eff94f3b436b4b79d089258d1e5f6"
+   }
+  },
+  {
+   "in": {
+    "hex": "8261200a202082c362f09ff0e262a99999e26220c3a961c3999fe261e29fe2c3a9f0f0c362",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "b29b5c29765b780dc0eafb9f923cd710"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0aca9990aaca9",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "32bea131f85ead45e7500b321a9a7d4f"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9f06182c39fc3998262a9822082ac9fa9acaca9c3f08262f09f9f200a9961c3c3826220c36282820a",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "1be1b64c929d018310351bc387468476"
+   }
+  },
+  {
+   "in": {
+    "hex": "208299e26282c362f0ac61f0820aa90a9962a9ac9fe299990aac20628282ac0a8282ac820aac9fa9c39f",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "752962f84fd13c6ab4b737de1568ce2c"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2628282",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "92eb5ffee6ae2fec3ad71c777531578f"
+   }
+  },
+  {
+   "in": {
+    "hex": "6182610aac9fe26299ac202082e2ac99a9c39920f0999920acf0a9",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "4df949948d91b876e77b329fe36a2ee7"
+   }
+  },
+  {
+   "in": {
+    "hex": "f09ff082208220c320ac9f0ac382999999c3f082c362f020826162e2c3ac82",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "9a2d6b0494e1745e6f25ca9be78d831b"
+   }
+  },
+  {
+   "in": {
+    "hex": "62616161628282f082",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "9c5624db92e6422386ebf392940c8713"
+   }
+  },
+  {
+   "in": {
+    "hex": "82ac9961a99999619f62999999a99f8282c30a0a82a9e2c399c3619fe2ace2a9a9a9",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "da1e4ed061557151726943f0c000a411"
+   }
+  },
+  {
+   "in": {
+    "hex": "f09f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "d41d8cd98f00b204e9800998ecf8427e"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3f0996220a9992020820a99f06220209f618220e2622099f0e262c3a9a962a96182826120c38282",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "b6f1762612258ee6e3bd5a0419d68b45"
+   }
+  },
+  {
+   "in": {
+    "hex": "2082aca9e29fa9820a99f00a82f0a9619f8299a9e261ace29f20e2f0826299e29999a9",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "e1c1d9b7d236fd8abc9dde70a2af5f30"
+   }
+  },
+  {
+   "in": {
+    "hex": "e20ac39f61f0f0626261999f99a99fc3829f",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "f39d80390c2f56c1a2d9dea565b3c26d"
+   }
+  },
+  {
+   "in": {
+    "hex": "99ac9f9961a9200a0ae2f061",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "5f6f8e51dae60d5270328d8be8f3643b"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3208261e2829961629ff08220208220ac0ac3a9",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "71b8a6a7ff8f676c4ffbdf1faf9cf0be"
+   }
+  },
+  {
+   "in": {
+    "hex": "82209fc362e2e2e261998282ac829f",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "28db9db4c1e219181e77df8b4eaf0b49"
+   }
+  },
+  {
+   "in": {
+    "hex": "829fa9c382e282ac629f999ff0f082c38282e2f0e2",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "6ca4cf590a8a62f52b3968c6eb2803e9"
+   }
+  },
+  {
+   "in": {
+    "hex": "82c3ac",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "4a6ba26cd9f3ff20d596cad94e6133a9"
+   }
+  },
+  {
+   "in": {
+    "hex": "82626262c32082e2c3992082c39f",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "192e6d27402ec589ce496889f3c8c8b1"
+   }
+  },
+  {
+   "in": {
+    "hex": "e26182629999f0f0619f8262a99fe2998262208261f0a961209fe2ac829961c3996182f062",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "ff7bb6a2b36d3982bf822533a2f11b19"
+   }
+  },
+  {
+   "in": {
+    "hex": "c38299ac0a61820ac3e29fac9f",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "cce0f1e8be519dd4849c5e7ec3f38f67"
+   }
+  },
+  {
+   "in": {
+    "hex": "f062f0a9c361ace2",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "07159c47ee1b19ae4fb9c40d480856c4"
+   }
+  },
+  {
+   "in": {
+    "hex": "a920829f20c39f9f20ac0a62a9c3f099",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "7a64a87d847a0250177cdee481d4ec90"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a820a",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "063b0ca93d48d617ebc97688cbed76b9"
+   }
+  },
+  {
+   "in": {
+    "hex": "8261",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "830621296360d5549e712c200b1304d3"
+   }
+  },
+  {
+   "in": {
+    "hex": "9faca9826161829ff0206199a9c361e20a0a82610aacac",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "f653055a35d453156db5434a315ae66d"
+   }
+  },
+  {
+   "in": {
+    "hex": "820a0a0ae20aacf0",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "ff4c8ff01d544500ea4bfea43e6108c1"
+   }
+  },
+  {
+   "in": {
+    "hex": "829fa961",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "0cc175b9c0f1b6a831c399e269772661"
+   }
+  },
+  {
+   "in": {
+    "hex": "8262200af082826162ac6182a961f082f08262f06182e2e2619961c38282a999208299999f",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "9ccc4cad0b20f1fcbcd6201d1a588ba6"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "d78276f56f8ec8d4f8cca375e4534366"
+   }
+  },
+  {
+   "in": {
+    "hex": "829920f0c320c3f0e299ace299",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "1d77daa3dbf697174a313b02e2dee39a"
+   }
+  },
+  {
+   "in": {
+    "hex": "8282c3820a626120f0f09982f02082a9990a61acac610a0a",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "6ed995b320b35cbbd3bd13bdf5f84699"
+   }
+  },
+  {
+   "in": {
+    "hex": "8282c3f0f0a982a99f0a9fe2e282f0e2e262c3ac9fa9a9e2f0c382e2c382acac996220aca9a9a9",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "c28f9dbcaca9776991e65e85facbaa43"
+   }
+  },
+  {
+   "in": {
+    "hex": "0aac8299e20a0a828261e2c30a82829f0a0a82990a20828261820a209fa9c362e262ac208282f0ac610ac3",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "d2b0c94c1c2c82530403dc47de6d734f"
+   }
+  },
+  {
+   "in": {
+    "hex": "62f0a9c3c36299629f61e2828299c320999f9f8262c382610a82",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "79492622ea415e34ffd932f3bcfcb862"
+   }
+  },
+  {
+   "in": {
+    "hex": "2099acc382e2ac0a826182629920ac829f62f0",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "513ed67fbfc40933c346123057462c2e"
+   }
+  },
+  {
+   "in": {
+    "hex": "a982a96182209fc382c3c382620ac3829999c3e299f0ac8282acac62e2f0",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "a8adb73ce9bee78ed59aeb855483c6a3"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a82e2a9c32099",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "8d8203473e40e5ad94fb4606ee48b8cd"
+   }
+  },
+  {
+   "in": {
+    "hex": "62c3998282208220a9e220620a9f6220f09f829920e299ac629f20c3829faca999ac61f0",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "8cef695f62e979bfde133b4127939e01"
+   }
+  },
+  {
+   "in": {
+    "hex": "f09961c382822061",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "9d0592d908b811d623e2336101650cd7"
+   }
+  },
+  {
+   "in": {
+    "hex": "a982",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "5b8e8fa86fff8219f2adf46ccc12a79d"
+   }
+  },
+  {
+   "in": {
+    "hex": "829f829ff0820a61e2820ac3c39982",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "3c4e3e15cd30226b5ea419a241d7b20c"
+   }
+  },
+  {
+   "in": {
+    "hex": "e2820a0ae220e2c3f061a982a9619fe2c36261f0e282826282a9a99f8282f061c36262e282a9",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "43c71cd9c8a045111cd4bf55099bafa9"
+   }
+  },
+  {
+   "in": {
+    "hex": "618282820a8282c3e2ac9f9f",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "080d74759f1e98b76e4fc72f2f511a5e"
+   }
+  },
+  {
+   "in": {
+    "hex": "8220a9c3c3826261e2acacc3f06182ac9f62a9f0f061990a",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "f465d3102ea126f33cd76a487a5bb06b"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a9999a90aa9f06220a90ae282202099ac0a999fc399829f62e2e29f9f0a9f82aca920c3a9f0",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "5c6c6005549c7be1d2d3dbeff4afb19f"
+   }
+  },
+  {
+   "in": {
+    "hex": "62626182f0acc3f00a9fac82209920e299c3820aa961e2c36199ac82ac0a20e2",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "5bc7941d294c7bde98cd6054db62f144"
+   }
+  },
+  {
+   "in": {
+    "hex": "82e220c39982f020c3c30a62829fa9ac62e22099f082209fc3c38299206282a99f8220f0c32062",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "27fdc09d2a1d2b7a499bcf10b61f4eb5"
+   }
+  },
+  {
+   "in": {
+    "hex": "f00a9f61f0e2e2c3ac629f61",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "51963b4b55912169888ec760548db7be"
+   }
+  },
+  {
+   "in": {
+    "hex": "992062c3f0c3826282626182999f208262f06282c382ac0aac8299e2ac999982",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "243775a345953a3d758abfbc8fb40c01"
+   }
+  },
+  {
+   "in": {
+    "hex": "99618262a98262aca99920f0820a9ff0629f200a828299208299820aace2e28282a98262f020f061829f",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "9773422802762a4aa9a3135f45bb5fa0"
+   }
+  },
+  {
+   "in": {
+    "hex": "c3e2f00a61f0e220a9e2f00a0a629982a90ae2a982a9e261f09fac99ac9982f0ac200ac3f08282acc361c3ac820a0a",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "e06bcaeff9c6cb5a296caadda66f372c"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0c30ae2f0ac206262a9ac6262610a9fe29999acc3c30a0a8282e2",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "3b3f47b2464fa0ec69d53b2f08338338"
+   }
+  },
+  {
+   "in": {
+    "hex": "f00a20992099620aac8299ac9fc382ac99f0c30aac619fa9c3a96282",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "a2e1df7b95cceb0be86b848250e23db9"
+   }
+  },
+  {
+   "in": {
+    "hex": "f06199996262e220f0999f9fa9f06161829f",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "ef29b8f2c380c405c802ec8739917ac4"
+   }
+  },
+  {
+   "in": {
+    "hex": "f00af0a9ac61e20a82a99ff0c361c39920829fc3a9e26182c3820a9f9f",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "33092cb96e351b40bfb74ef74befb12b"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a6299e29f20f099209facc3e29f99f099629f82f0e2209f82a9ac20",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "5ecfd6cfa68992640cff3fc307cccf59"
+   }
+  },
+  {
+   "in": {
+    "hex": "2082c38282619f8220619f82ac62",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "7822d4f3df92570a13d0a16716cf65d0"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0999f0a82e262ac829f6262e2a9a9a9e2f082a9829f99f00a629f9fa961e2ac9961a920e2820a62e2",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "d3c6d6a8242c2d4366ffdd702d1a216b"
+   }
+  },
+  {
+   "in": {
+    "hex": "619face261ace2c3f00a6220e2ac61629962e28282e262620a8220e220c3a99f6161629f61616220",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "6e79193dbd6e4c8901150f46817b3e10"
+   }
+  },
+  {
+   "in": {
+    "hex": "8282aca982826299f06282829f82a9f0a9a999f06262a9ac9f82c362a920f0f0c3c38282a98262f09fe2ac61",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "fdaeee82f56e706fbf8e809c33d4b1fd"
+   }
+  },
+  {
+   "in": {
+    "hex": "829961c3a9e2f0f082ac99e299e299ac0ae299f0",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "45db9298402a1e32a20ade449d2caf40"
+   }
+  },
+  {
+   "in": {
+    "hex": "99a9ac6162e261a90a82e2c30a99ace2c30aace282aca90ae2c30ac39fe2829f0ac3ac82e2a962",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "b48946efbecc03f775f0a4f4a8ef8295"
+   }
+  },
+  {
+   "in": {
+    "hex": "9fc3a9626120e2c36162ace2f0629982c382aca98282f0f09fac9f0a82e282a9f082200a",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "afe32bcd0dbad35ff64166c410fcf874"
+   }
+  },
+  {
+   "in": {
+    "hex": "2082628262f0e2a9a92062e28282",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "9b267770a239b98359c5d1667ef19a14"
+   }
+  },
+  {
+   "in": {
+    "hex": "9fc3ac82618262826161f00aa9c39f2061619facc361829f82acf06182c39f829fac20c399999982f0a9",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "eb6f6e96fd4a282b218b41a624649a4e"
+   }
+  },
+  {
+   "in": {
+    "hex": "e29f0aac620a",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "d8683cc5c75b27097219a30f0cc26976"
+   }
+  },
+  {
+   "in": {
+    "hex": "e26199a999610af061a90ae20a9f0aacf08282",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "586991932671c25b483bcd29ff46e568"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9ac9f0a0a61acc39f82acf0990aa9990a829999e20a",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "3be2ad8e64644bc708b65454cfbf173d"
+   }
+  },
+  {
+   "in": {
+    "hex": "616282c36199acc382629f0ae28261e29f82aca962828299e282c39f0a0a8299",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "db6ec193b0d1126d038194b877965aa0"
+   }
+  },
+  {
+   "in": {
+    "hex": "829962ac20ac82f0aca9e2c36162c362e2616182209f0a82f062",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "490334c7815453ac8cd81696a66ba7ef"
+   }
+  },
+  {
+   "in": {
+    "hex": "acc3e2e20ac362e2f0f0f0626261acacacace2629999c320",
+    "name": "data.csv"
+   },
+   "out": {
+    "ext": ".csv",
+    "formula": "utf8-ignore",
+    "md5": "e905217d5d7f47179a71c92f04c4a365"
+   }
+  },
+  {
+   "in": {
+    "hex": "20a9",
+    "name": "talk.wav"
+   },
+   "out": {
+    "ext": ".wav",
+    "formula": "bytes",
+    "md5": "968e6c38db0ef20ac9f02cecf3b1dd9a"
+   }
+  },
+  {
+   "in": {
+    "hex": "618262ac2082629f82a920829f82f0619f82e29fc3618282e28282f0619ff0209f6282c3f061e2e299",
+    "name": "movie.mp4"
+   },
+   "out": {
+    "ext": ".mp4",
+    "formula": "bytes",
+    "md5": "a0194c422eac3f957f98ad2ca80a0ca4"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a0a99209fc30a990aac820a62a96220e262e262f08261f0629f0ac3",
+    "name": "note.md"
+   },
+   "out": {
+    "ext": ".md",
+    "formula": "utf8-ignore",
+    "md5": "052308ddab83aae17fe1ca0b0fb87936"
+   }
+  },
+  {
+   "in": {
+    "hex": "e261209962ac6182e2ac2062a920c3c36299",
+    "name": "scan.PDF"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "91930181dc9b3cce9bd9dbea1b3fffd9"
+   }
+  },
+  {
+   "in": {
+    "hex": "8282ac61209fc3c3a90a612020629f61a9acc399ac99ac9f20f0998261e2c3629f61acacc3a9e2f00a0a",
+    "name": "photo.jpg"
+   },
+   "out": {
+    "ext": ".jpg",
+    "formula": "utf8-ignore",
+    "md5": "9650f31a84dc9c23ef05fea6effeb591"
+   }
+  },
+  {
+   "in": {
+    "hex": "99f0c3a98299822082acf0ac9f82829fe2f09f9920a9a961f0a9c36282f02082f00aac82ac99209f822020e2",
+    "name": "voice.m4a"
+   },
+   "out": {
+    "ext": ".m4a",
+    "formula": "bytes",
+    "md5": "430dbb5038e3c45899e61491d0207238"
+   }
+  },
+  {
+   "in": {
+    "hex": "0a6182a9c30a618282a9822062e2c3f0c30a62c382e26282999ff0e2a99961829faca90a82e2f0acacac8262",
+    "name": "clip.MOV"
+   },
+   "out": {
+    "ext": ".mov",
+    "formula": "bytes",
+    "md5": "f743d28b8631d1b58919d1d86b8eef2a"
+   }
+  },
+  {
+   "in": {
+    "hex": "829f82629f9fe29fc3e26261acac6282628282c399",
+    "name": "song.mp3"
+   },
+   "out": {
+    "ext": ".mp3",
+    "formula": "bytes",
+    "md5": "398f8bc1b3c6f7eb67c53af503baaecd"
+   }
+  },
+  {
+   "in": {
+    "hex": "f0ac62e2f0ac82ac0a61ac9fc3829f990a62acf0f0ac2061f061620a82f09f61ac999f6161",
+    "name": "archive.tar.gz"
+   },
+   "out": {
+    "ext": ".tar.gz",
+    "formula": "utf8-ignore",
+    "md5": "7ed224031fd046d9ef00b90ebc86b1a4"
+   }
+  },
+  {
+   "in": {
+    "hex": "a9ac828282acac20a9f0f00aac61992099f0a962e2e299829fc361",
+    "name": "noext"
+   },
+   "out": {
+    "ext": "",
+    "formula": "utf8-ignore",
+    "md5": "cecd437d14b6cb7e4b79aa0d4f95c701"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/ansi_html.msg",
+    "name": "ansi_html.msg"
+   },
+   "out": {
+    "ext": ".msg",
+    "formula": "utf8-ignore",
+    "md5": "c6cb5be769036127ff749e9e8f8133f6"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/form.pdf",
+    "name": "form.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "32eeee6ac880743c01fbcfeefd08cf16"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/hyphen.pdf",
+    "name": "hyphen.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "69c8f5afcc7381c87674df10cb35af55"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/ligature.pdf",
+    "name": "ligature.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "cccc598b8f53063efa0ae316958ca5ab"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/pdf_truth.json",
+    "name": "pdf_truth.json"
+   },
+   "out": {
+    "ext": ".json",
+    "formula": "utf8-ignore",
+    "md5": "f348e036378b9c6ecda20c23b7069628"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/plain_unicode.msg",
+    "name": "plain_unicode.msg"
+   },
+   "out": {
+    "ext": ".msg",
+    "formula": "utf8-ignore",
+    "md5": "5b974488d19e14a9d422741315ac9f69"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/prose_it.pdf",
+    "name": "prose_it.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "d7f3e0f2efe281fa361f5f43957fe84e"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/rotated.pdf",
+    "name": "rotated.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "13d92734e1b4713ba1cf67a389008067"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/rtf_only.msg",
+    "name": "rtf_only.msg"
+   },
+   "out": {
+    "ext": ".msg",
+    "formula": "utf8-ignore",
+    "md5": "c135118a6faa79ad05c43a5c3654c40f"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/scan_ocr.pdf",
+    "name": "scan_ocr.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "011613c7f6bb54a00911e68d6fcecdfb"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/slide.pdf",
+    "name": "slide.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "f4f16349e0b6e041071135a7bcbdf343"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/table.pdf",
+    "name": "table.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "9ddc61e929087d25a164b08ded89f7de"
+   }
+  },
+  {
+   "in": {
+    "fixture": "eri-brain-ingest/fixtures/twocol.pdf",
+    "name": "twocol.pdf"
+   },
+   "out": {
+    "ext": ".pdf",
+    "formula": "utf8-ignore",
+    "md5": "a248a08605e66a704ba7cfae3ea2cc90"
+   }
+  }
+ ],
+ "T10": [
+  {
+   "in": [
+    110,
+    117,
+    108,
+    0,
+    104,
+    101,
+    114,
+    101
+   ],
+   "out": [
+    110,
+    117,
+    108,
+    104,
+    101,
+    114,
+    101
+   ]
+  },
+  {
+   "in": [
+    102,
+    111,
+    114,
+    109,
+    12,
+    102,
+    101,
+    101,
+    100,
+    32,
+    97,
+    110,
+    100,
+    32,
+    118,
+    116,
+    97,
+    98,
+    11
+   ],
+   "out": [
+    102,
+    111,
+    114,
+    109,
+    10,
+    102,
+    101,
+    101,
+    100,
+    32,
+    97,
+    110,
+    100,
+    32,
+    118,
+    116,
+    97,
+    98,
+    10
+   ]
+  },
+  {
+   "in": [
+    99,
+    48,
+    32,
+    1,
+    2,
+    31,
+    127,
+    32,
+    101,
+    110,
+    100
+   ],
+   "out": [
+    99,
+    48,
+    32,
+    32,
+    101,
+    110,
+    100
+   ]
+  },
+  {
+   "in": [
+    107,
+    101,
+    101,
+    112,
+    32,
+    9,
+    10,
+    13,
+    32,
+    116,
+    97,
+    98,
+    115
+   ],
+   "out": [
+    107,
+    101,
+    101,
+    112,
+    32,
+    9,
+    10,
+    13,
+    32,
+    116,
+    97,
+    98,
+    115
+   ]
+  },
+  {
+   "in": [
+    108,
+    111,
+    110,
+    101,
+    32,
+    55296,
+    32,
+    115,
+    117,
+    114,
+    114,
+    111,
+    103,
+    97,
+    116,
+    101
+   ],
+   "out": [
+    108,
+    111,
+    110,
+    101,
+    32,
+    32,
+    115,
+    117,
+    114,
+    114,
+    111,
+    103,
+    97,
+    116,
+    101
+   ]
+  },
+  {
+   "in": [
+    97,
+    99,
+    99,
+    101,
+    110,
+    116,
+    105,
+    32,
+    232,
+    32,
+    128578,
+    32,
+    111,
+    107
+   ],
+   "out": [
+    97,
+    99,
+    99,
+    101,
+    110,
+    116,
+    105,
+    32,
+    232,
+    32,
+    128578,
+    32,
+    111,
+    107
+   ]
+  }
+ ],
+ "T11": [
+  {
+   "docs": [
+    {
+     "content_hash": "31036166b6437b475107f6d38f729dca",
+     "doc_date": "2026-03-15T10:00:00+01:00",
+     "doc_id": "paperless:42",
+     "meta": {
+      "correspondent": "acme",
+      "document_type": "invoice"
+     },
+     "source": "paperless",
+     "text": "Fornitura di energia elettrica, periodo di dicembre. Fornitura di energia elettrica, periodo di dicembre. Fornitura di energia elettrica, periodo di dicembre.",
+     "title": "Bolletta luce",
+     "user": "alice"
+    }
+   ],
+   "source": "paperless"
+  },
+  {
+   "docs": [
+    {
+     "content_hash": "bb61e6c64bfc13a7c12467f12c6ad955",
+     "doc_date": "2026-12-09",
+     "doc_id": "dawarich-2026-12-09",
+     "meta": {},
+     "source": "dawarich",
+     "text": "On 2026-12-09, places visited (location timeline via Dawarich): Ufficio (45min).",
+     "title": "Places 2026-12-09",
+     "user": "alice"
+    },
+    {
+     "content_hash": "f99ee9dbddb0c96bd8eb3505ff51319f",
+     "doc_date": "2026-12-08",
+     "doc_id": "dawarich-2026-12-08",
+     "meta": {},
+     "source": "dawarich",
+     "text": "On 2026-12-08, places visited (location timeline via Dawarich): luogo 45.1,7.6, luogo sconosciuto.",
+     "title": "Places 2026-12-08",
+     "user": "alice"
+    }
+   ],
+   "source": "dawarich"
+  },
+  {
+   "docs": [
+    {
+     "content_hash": "9b3f2a95ca6bf1404c4f0f9a9e4b1b4c",
+     "doc_date": "2026-12-09",
+     "doc_id": "immich-2026-12-09",
+     "meta": {},
+     "source": "immich",
+     "text": "On 2026-12-09 (Wednesday), 2 photo(s) were taken and saved to the photo library (Immich) in Torino with Bob.",
+     "title": "Photos 2026-12-09",
+     "user": "alice"
+    },
+    {
+     "content_hash": "5a3f50bf18bcedbe76f9bb3c775f52c9",
+     "doc_date": "2026-12-08",
+     "doc_id": "immich-2026-12-08",
+     "meta": {},
+     "source": "immich",
+     "text": "On 2026-12-08 (Tuesday), 1 photo(s) were taken and saved to the photo library (Immich) in Parigi.",
+     "title": "Photos 2026-12-08",
+     "user": "alice"
+    }
+   ],
+   "source": "immich"
+  },
+  {
+   "docs": [
+    {
+     "content_hash": "9f1d2107d1152e37cf0cb32a9078dd6f",
+     "doc_date": "2026-12-09",
+     "doc_id": "wearables-2026-12-09",
+     "meta": {},
+     "source": "wearables",
+     "text": "On 2026-12-09 (health via Open-Wearables/wearable): Slept 7h00m (efficiency 90%).",
+     "title": "Health 2026-12-09",
+     "user": "alice"
+    },
+    {
+     "content_hash": "c8e95caa3308a4536bf422ba604511ab",
+     "doc_date": "2026-12-08",
+     "doc_id": "wearables-2026-12-08",
+     "meta": {},
+     "source": "wearables",
+     "text": "On 2026-12-08 (health via Open-Wearables/wearable): Slept 6h01m.",
+     "title": "Health 2026-12-08",
+     "user": "alice"
+    }
+   ],
+   "source": "wearables"
+  },
+  {
+   "docs": [
+    {
+     "content_hash": "f3fc15e038fcac7d72e51f28f9d90ba7",
+     "doc_date": "2026-03-21T10:00:00Z",
+     "doc_id": "monica:2",
+     "meta": {},
+     "source": "monica",
+     "text": "# Bob Esempio (Bob)\nAmica di famiglia, vive in citta', lavora in un negozio.\nBirthday: 1990-01-01T00:00:00Z",
+     "title": "Bob Esempio (Bob)",
+     "user": "alice"
+    },
+    {
+     "content_hash": "71ba617941c16b5f41807c4dbdf7972e",
+     "doc_date": "2026-03-21T11:00:00Z",
+     "doc_id": "monica:280",
+     "meta": {},
+     "source": "monica",
+     "text": "# Mario Rossi\nTitolare dell'account, gestisce il server di casa.",
+     "title": "Mario Rossi",
+     "user": "alice"
+    },
+    {
+     "content_hash": "c8cafed0c7b61c39c73c9a3a6ebe453a",
+     "doc_date": "2026-03-02",
+     "doc_id": "monica:activity:2",
+     "meta": {},
+     "source": "monica",
+     "text": "# 2026-03-02 📸 2 foto insieme\nData: 2026-03-02\nCon: Bob Esempio (Bob)\n📸 2 foto insieme",
+     "title": "2026-03-02 📸 2 foto insieme",
+     "user": "alice"
+    },
+    {
+     "content_hash": "42df2e5ace57a5efe5f8c988d68b6f1e",
+     "doc_date": "2026-03-09",
+     "doc_id": "monica:activity:6",
+     "meta": {},
+     "source": "monica",
+     "text": "# 2026-03-09 📸 46 foto insieme a Exempleville\nData: 2026-03-09\nCon: Bob Esempio (Bob)\n📸 46 foto insieme a Exempleville",
+     "title": "2026-03-09 📸 46 foto insieme a Exempleville",
+     "user": "alice"
+    },
+    {
+     "content_hash": "428a29fda7866994a5f0afb5296ed694",
+     "doc_date": "2026-04-20",
+     "doc_id": "monica:activity:8",
+     "meta": {},
+     "source": "monica",
+     "text": "# 2026-04-20 📸 2 foto insieme\nData: 2026-04-20\nCon: Mario Rossi\n📸 2 foto insieme",
+     "title": "2026-04-20 📸 2 foto insieme",
+     "user": "alice"
+    }
+   ],
+   "source": "monica"
+  }
+ ],
+ "T2": [
+  {
+   "in": {
+    "body": "<?xml version=\"1.0\"?>\n<d:multistatus xmlns:d=\"DAV:\" xmlns:nc=\"http://nextcloud.org/ns\" xmlns:oc=\"http://owncloud.org/ns\">\n<d:response><d:href>/remote.php/dav/files/alice/Docs/</d:href><d:propstat><d:prop>\n<d:getetag>&quot;6750a1&quot;</d:getetag><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf</d:href><d:propstat><d:prop>\n<d:getetag>&quot;abc123&quot;</d:getetag><d:resourcetype/><d:getcontentlength>2048</d:getcontentlength>\n<d:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</d:getlastmodified><nc:system-tags/></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Nota%20%C3%A8.md</d:href><d:propstat><d:prop>\n<d:getetag>\"plain-etag\"</d:getetag><d:resourcetype/><d:getlastmodified>not a date</d:getlastmodified>\n<nc:system-tags><nc:system-tag>nobrain</nc:system-tag></nc:system-tags></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Private/</d:href><d:propstat><d:prop>\n<d:resourcetype><d:collection /></d:resourcetype><nc:system-tags><nc:system-tag>nodistill</nc:system-tag></nc:system-tags>\n</d:prop></d:propstat></d:response>\n<D:response><D:href>https://cloud.example/remote.php/dav/files/alice/Docs/abs.txt</D:href><D:propstat><D:prop>\n<D:getetag></D:getetag><D:getcontentlength></D:getcontentlength></D:prop></D:propstat></D:response>\n<d:response><d:propstat><d:prop><d:getetag>\"no-href\"</d:getetag></d:prop></d:propstat></d:response>\n</d:multistatus>"
+   },
+   "out": [
+    {
+     "etag": "6750a1",
+     "excluded_tag": false,
+     "href": "/remote.php/dav/files/alice/Docs/",
+     "is_dir": true,
+     "lastmodified": null,
+     "length": null,
+     "nodistill_tag": false
+    },
+    {
+     "etag": "abc123",
+     "excluded_tag": false,
+     "href": "/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf",
+     "is_dir": false,
+     "lastmodified": "Mon, 26 Jul 2026 20:12:16 GMT",
+     "length": "2048",
+     "nodistill_tag": false
+    },
+    {
+     "etag": "plain-etag",
+     "excluded_tag": true,
+     "href": "/remote.php/dav/files/alice/Docs/Nota%20%C3%A8.md",
+     "is_dir": false,
+     "lastmodified": "not a date",
+     "length": null,
+     "nodistill_tag": false
+    },
+    {
+     "etag": "",
+     "excluded_tag": false,
+     "href": "/remote.php/dav/files/alice/Docs/Private/",
+     "is_dir": true,
+     "lastmodified": null,
+     "length": null,
+     "nodistill_tag": true
+    },
+    {
+     "etag": "",
+     "excluded_tag": false,
+     "href": "https://cloud.example/remote.php/dav/files/alice/Docs/abs.txt",
+     "is_dir": false,
+     "lastmodified": null,
+     "length": "",
+     "nodistill_tag": false
+    }
+   ]
+  }
+ ],
+ "T3": [
+  {
+   "fn": "split_spans",
+   "in": {
+    "limit": 1000,
+    "text": "Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. Primo paragrafo.\n\nSecondo è qui. "
+   },
+   "out": [
+    [
+     0,
+     974
+    ],
+    [
+     974,
+     1320
+    ]
+   ]
+  },
+  {
+   "fn": "split_spans",
+   "in": {
+    "limit": 1000,
+    "text": "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂\r\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "out": [
+    [
+     0,
+     902
+    ],
+    [
+     902,
+     1602
+    ]
+   ]
+  },
+  {
+   "fn": "split_spans",
+   "in": {
+    "limit": 1000,
+    "text": "riga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\nriga\r\n"
+   },
+   "out": [
+    [
+     0,
+     996
+    ],
+    [
+     996,
+     1992
+    ],
+    [
+     1992,
+     2988
+    ],
+    [
+     2988,
+     3000
+    ]
+   ]
+  },
+  {
+   "fn": "split_spans",
+   "in": {
+    "limit": 1000,
+    "text": "senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore senza alcun separatore "
+   },
+   "out": [
+    [
+     0,
+     1000
+    ],
+    [
+     1000,
+     2000
+    ],
+    [
+     2000,
+     2760
+    ]
+   ]
+  },
+  {
+   "fn": "split_spans",
+   "in": {
+    "limit": 1000,
+    "text": "àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. àèì. "
+   },
+   "out": [
+    [
+     0,
+     999
+    ],
+    [
+     999,
+     1994
+    ],
+    [
+     1994,
+     2989
+    ],
+    [
+     2989,
+     3000
+    ]
+   ]
+  },
+  {
+   "fn": "page_starts",
+   "in": {
+    "pages": [
+     [
+      1,
+      "Pagina uno con l'àccento"
+     ],
+     [
+      2,
+      "Seconda   pagina\ncon a capo"
+     ],
+     [
+      3,
+      "🙂 terza"
+     ]
+    ],
+    "text": "Pagina uno con l'àccento\n\nSeconda pagina con a capo\f🙂 terza"
+   },
+   "out": [
+    [
+     0,
+     1
+    ],
+    [
+     26,
+     2
+    ]
+   ]
+  }
+ ],
+ "T4": [
+  {
+   "in": "\t\n\u000b\f\r\u001c\u001d\u001e\u001f        　﻿testo\t\n\u000b\f\r\u001c\u001d\u001e\u001f        　﻿",
+   "splitlines": [
+    "\t",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "\u001f ",
+    "   ",
+    "",
+    "  　﻿testo\t",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "\u001f ",
+    "   ",
+    "",
+    "  　﻿"
+   ],
+   "strip": "﻿testo\t\n\u000b\f\r\u001c\u001d\u001e\u001f        　﻿"
+  },
+  {
+   "in": "a\u001cb\u001dc\u001ede f g\r\nh\ri\u000bj\fk",
+   "splitlines": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k"
+   ],
+   "strip": "a\u001cb\u001dc\u001ede f g\r\nh\ri\u000bj\fk"
+  },
+  {
+   "in": "\u001f\u001fsolo-x1f\u001f",
+   "splitlines": [
+    "\u001f\u001fsolo-x1f\u001f"
+   ],
+   "strip": "solo-x1f"
+  },
+  {
+   "in": "nessun separatore",
+   "splitlines": [
+    "nessun separatore"
+   ],
+   "strip": "nessun separatore"
+  }
+ ],
+ "T5": [
+  {
+   "in": {
+    "DTSTART": "20261224",
+    "LOCATION": "Piazza 🙂",
+    "SUMMARY": "Cena con è e ü"
+   },
+   "json": "{\"DTSTART\": \"20261224\", \"LOCATION\": \"Piazza \\ud83d\\ude42\", \"SUMMARY\": \"Cena con \\u00e8 e \\u00fc\"}",
+   "uid": "0be8978302847b26632906008dfc72d2"
+  },
+  {
+   "in": {
+    "SUMMARY": "nested",
+    "X": {
+     "a": true,
+     "b": [
+      1,
+      2,
+      {
+       "ä": null
+      }
+     ]
+    }
+   },
+   "json": "{\"SUMMARY\": \"nested\", \"X\": {\"a\": true, \"b\": [1, 2, {\"\\u00e4\": null}]}}",
+   "uid": "3169406746a9de042549d3d297f946c0"
+  },
+  {
+   "in": {
+    "DTSTART": "20260101T090000Z"
+   },
+   "json": "{\"DTSTART\": \"20260101T090000Z\"}",
+   "uid": "72e3fe79e3b9852f6ae3428eccb2f70e"
+  }
+ ],
+ "T6": [
+  {
+   "fn": "http_date_to_iso",
+   "in": "Mon, 26 Jul 2026 20:12:16 GMT",
+   "out": "2026-07-26"
+  },
+  {
+   "fn": "http_date_to_iso",
+   "in": "Tue, 29 Feb 2028 00:00:00 GMT",
+   "out": "2028-02-29"
+  },
+  {
+   "fn": "http_date_to_iso",
+   "in": "26 Jul 2026",
+   "out": ""
+  },
+  {
+   "fn": "http_date_to_iso",
+   "in": "",
+   "out": ""
+  },
+  {
+   "fn": "http_date_to_iso",
+   "in": "Mon, 26 Jul 2026 20:12:16 UTC",
+   "out": "2026-07-26"
+  },
+  {
+   "fn": "http_date_to_iso",
+   "in": "  Mon, 26 Jul 2026 20:12:16 GMT  ",
+   "out": "2026-07-26"
+  },
+  {
+   "fn": "iso_day",
+   "in": "2026-07-26T10:00:00+02:00",
+   "out": "2026-07-26"
+  },
+  {
+   "fn": "iso_day",
+   "in": "2026-07-26",
+   "out": "2026-07-26"
+  },
+  {
+   "fn": "iso_day",
+   "in": "1899-12-31",
+   "out": ""
+  },
+  {
+   "fn": "iso_day",
+   "in": "2101-01-01",
+   "out": ""
+  },
+  {
+   "fn": "iso_day",
+   "in": "garbage",
+   "out": ""
+  },
+  {
+   "fn": "iso_day",
+   "in": null,
+   "out": ""
+  },
+  {
+   "fn": "iso_day",
+   "in": "20260726",
+   "out": "2026-07-26"
+  },
+  {
+   "fn": "title",
+   "in": "/remote.php/dav/files/alice/Docs/Nota%20%C3%A8.md",
+   "out": "Nota%20%C3%A8.md"
+  },
+  {
+   "fn": "title",
+   "in": "/remote.php/dav/files/alice/a%2Fb.txt",
+   "out": "a%2Fb.txt"
+  }
+ ],
+ "T7": [
+  {
+   "in": {
+    "doc_id": "/remote.php/dav/files/alice/Docs/Nota%20%C3%A8.md",
+    "source": "nextcloud",
+    "user": "alice"
+   },
+   "out": "nextcloud/5830c1197b4c85c7.md"
+  },
+  {
+   "in": {
+    "doc_id": "/remote.php/dav/files/bob/x.pdf",
+    "source": "nextcloud",
+    "user": "bob"
+   },
+   "out": "bob/nextcloud/8acfda00898517e1.md"
+  },
+  {
+   "in": {
+    "doc_id": "paperless:42",
+    "source": "paperless",
+    "user": "family"
+   },
+   "out": "family/paperless/98b72ef387833402.md"
+  },
+  {
+   "in": {
+    "doc_id": "calendar-uid-20260101",
+    "source": "calendar",
+    "user": "alice"
+   },
+   "out": "calendar/994f8e9bc209c657.md"
+  }
+ ],
+ "T8": [
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": true,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/Bob/a.pdf"
+   },
+   "out": "bob"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": false,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/Bob/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": true,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/family/a.pdf"
+   },
+   "out": "family"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": false,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/family/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": true,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/Famiglia/x/y.pdf"
+   },
+   "out": "family"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": false,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/Famiglia/x/y.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": true,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": false,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": true,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/BOB/a.pdf"
+   },
+   "out": "bob"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": false,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/BOB/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": true,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/Other/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "user_for_nc",
+   "in": {
+    "apply_rules": false,
+    "default": "alice",
+    "href": "/remote.php/dav/files/alice/Other/a.pdf"
+   },
+   "out": "alice"
+  },
+  {
+   "fn": "nc_folder_rules_apply",
+   "in": {
+    "cfg": {},
+    "owner": "alice",
+    "shared": [
+     "alice"
+    ]
+   },
+   "out": true
+  },
+  {
+   "fn": "nc_folder_rules_apply",
+   "in": {
+    "cfg": {},
+    "owner": "alice",
+    "shared": []
+   },
+   "out": false
+  },
+  {
+   "fn": "nc_folder_rules_apply",
+   "in": {
+    "cfg": {
+     "shared_account": "yes"
+    },
+    "owner": "bob",
+    "shared": []
+   },
+   "out": true
+  },
+  {
+   "fn": "nc_folder_rules_apply",
+   "in": {
+    "cfg": {},
+    "owner": "bob",
+    "shared": [
+     "Bob "
+    ]
+   },
+   "out": true
+  },
+  {
+   "fn": "nc_folder_rules_apply",
+   "in": {
+    "cfg": {
+     "shared_account": "0"
+    },
+    "owner": "bob",
+    "shared": []
+   },
+   "out": false
+  },
+  {
+   "fn": "paperless_route",
+   "in": {
+    "owner": "",
+    "tags": [
+     "bob"
+    ],
+    "token_user": "alice"
+   },
+   "out": [
+    "bob",
+    "tag"
+   ]
+  },
+  {
+   "fn": "paperless_route",
+   "in": {
+    "owner": "",
+    "tags": [
+     "Famiglia"
+    ],
+    "token_user": "alice"
+   },
+   "out": [
+    "family",
+    "tag"
+   ]
+  },
+  {
+   "fn": "paperless_route",
+   "in": {
+    "owner": "alice",
+    "tags": [],
+    "token_user": "alice"
+   },
+   "out": [
+    "alice",
+    "token-owner"
+   ]
+  },
+  {
+   "fn": "paperless_route",
+   "in": {
+    "owner": "",
+    "tags": [],
+    "token_user": "alice"
+   },
+   "out": [
+    "alice",
+    "unowned"
+   ]
+  },
+  {
+   "fn": "paperless_route",
+   "in": {
+    "owner": "stranger",
+    "tags": [],
+    "token_user": "alice"
+   },
+   "out": [
+    "",
+    "unmatched"
+   ]
+  },
+  {
+   "fn": "paperless_route",
+   "in": {
+    "owner": "alice",
+    "tags": [
+     "bob",
+     "family"
+    ],
+    "token_user": "alice"
+   },
+   "out": [
+    "bob",
+    "tag"
+   ]
+  }
+ ],
+ "T9": [
+  {
+   "in": {
+    "full": false,
+    "known": [
+     "immich-2026-01-01",
+     "immich-2026-02-10",
+     "immich-2026-02-20",
+     "other-2026-02-15"
+    ],
+    "live": [
+     "immich-2026-02-20"
+    ],
+    "prefix": "immich-",
+    "start": "2026-02-01"
+   },
+   "out": [
+    "immich-2026-02-10"
+   ]
+  },
+  {
+   "in": {
+    "full": true,
+    "known": [
+     "immich-2026-01-01",
+     "immich-2026-02-10",
+     "immich-2026-02-20",
+     "other-2026-02-15"
+    ],
+    "live": [
+     "immich-2026-02-20"
+    ],
+    "prefix": "immich-",
+    "start": "2026-02-01"
+   },
+   "out": [
+    "immich-2026-01-01",
+    "immich-2026-02-10",
+    "other-2026-02-15"
+   ]
+  }
+ ],
+ "format": 1
+}

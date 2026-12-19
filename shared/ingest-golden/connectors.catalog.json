@@ -1,0 +1,2206 @@
+{
+ "connectors": {
+  "affine": {
+   "category": "note",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://affine.pro/",
+   "env": {
+    "token": "AFFINE_TOKEN",
+    "url": "AFFINE_URL",
+    "workspace_id": "AFFINE_WORKSPACE_ID"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "token",
+     "label": "Token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "workspace_id",
+     "label": "Workspace predefinito",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "▦",
+   "ingest_sources": [
+    {
+     "id": "affine",
+     "order": 20,
+     "target": "ingest_core.sources.affine:ingest_affine"
+    }
+   ],
+   "label": "AFFiNE",
+   "routing": {
+    "env": "AFFINE_WS_OWNERS",
+    "kind": "workspace",
+    "label": "ID workspace"
+   },
+   "scope": "shared",
+   "source": "affine",
+   "summary": "Note e lavagne, instradate per workspace.",
+   "unlocks": "AFFiNE notes and whiteboards in search."
+  },
+  "audiobookshelf": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://www.audiobookshelf.org/docs",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://audiobookshelf:80",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Audiobookshelf → Impostazioni → Utenti → il tuo utente → token API.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "A",
+   "ingest_sources": [],
+   "label": "Audiobookshelf",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "audiobookshelf",
+   "summary": "Audiolibri: ricerca, avanzamento e scansioni con il TUO utente Audiobookshelf.",
+   "testable": true,
+   "unlocks": "Audiobooks and listening progress in chat."
+  },
+  "aurral": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://wiki.servarr.com/lidarr",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://aurral:3050",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave API di Aurral che ti ha dato l'amministratore.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "♪",
+   "ingest_sources": [],
+   "label": "Aurral (musica)",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "aurral",
+   "summary": "Musica: ricerca e download di album e brani (Aurral, sopra Lidarr) per ERI media.",
+   "unlocks": "Search and download music from chat (ERI media)."
+  },
+  "caldav": {
+   "category": "eventi",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest"
+   ],
+   "docs": "https://docs.nextcloud.com/server/latest/user_manual/en/groupware/calendar.html",
+   "env": {
+    "days_back": "CALDAV_DAYS_BACK",
+    "days_forward": "CALDAV_DAYS_FORWARD"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "Su Nextcloud lascia vuoto per riusare le credenziali Nextcloud.",
+     "key": "url",
+     "label": "URL CalDAV",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user",
+     "label": "Utente",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "45",
+     "help": "",
+     "key": "days_back",
+     "label": "Giorni indietro",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    },
+    {
+     "default": "400",
+     "help": "",
+     "key": "days_forward",
+     "label": "Giorni avanti",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    }
+   ],
+   "icon": "▦",
+   "ingest_sources": [
+    {
+     "id": "calendar",
+     "order": 120,
+     "target": "ingest_core.sources.calendar:ingest_calendar"
+    }
+   ],
+   "label": "Calendario (CalDAV)",
+   "reuses": "nextcloud",
+   "scope": "per_user",
+   "source": "calendar",
+   "summary": "Appuntamenti passati e futuri, ancorati nel tempo.",
+   "unlocks": "Your calendar in chat and on Today: read, add and move events."
+  },
+  "carddav": {
+   "category": "contatti",
+   "consumers": [
+    "eri-brain-api",
+    "vdirsyncer"
+   ],
+   "docs": "https://datatracker.ietf.org/doc/html/rfc6352",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Il server o la rubrica stessa: ERI trova il resto.",
+     "key": "url",
+     "label": "Indirizzo CardDAV",
+     "placeholder": "https://dav.example.org",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user",
+     "label": "Utente",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password (or app password)",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Only if the server has more than one: its name or the last part of its address.",
+     "key": "addressbook",
+     "label": "Address book",
+     "placeholder": "contacts",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "address_book",
+     "help": "address_book (default: the address book is the original, Monica enriches it) or monica.",
+     "key": "master",
+     "label": "Which side wins on a conflict",
+     "placeholder": "address_book",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Empty = automatic discovery. \"nextcloud\" falls back to the Nextcloud path when the server does not answer discovery.",
+     "key": "flavor",
+     "label": "Server type",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "☎",
+   "ingest_sources": [],
+   "label": "Rubrica (CardDAV)",
+   "scope": "per_user",
+   "source": "carddav",
+   "summary": "La tua rubrica su un server CardDAV (Nextcloud, Radicale, Baikal, SOGo, iCloud…), tenuta allineata al tuo Monica.",
+   "testable": true,
+   "unlocks": "Contacts: your address book and Monica stay in step, in People and in chat."
+  },
+  "dawarich": {
+   "category": "posizione",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest"
+   ],
+   "docs": "https://dawarich.app/",
+   "env": {
+    "days": "DAWARICH_DAYS",
+    "host": "DAWARICH_HOST",
+    "token": "DAWARICH_TOKEN",
+    "url": "DAWARICH_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://192.0.2.10:3750",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Dawarich → Account → API key.",
+     "key": "token",
+     "label": "API key",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Serve solo se Dawarich sta dietro a un reverse proxy.",
+     "key": "host",
+     "label": "Host header",
+     "placeholder": "dawarich.example.org",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "60",
+     "help": "",
+     "key": "days",
+     "label": "Giorni da importare",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    }
+   ],
+   "icon": "🌍",
+   "ingest_sources": [
+    {
+     "id": "dawarich",
+     "order": 80,
+     "target": "ingest_core.sources.feeds:ingest_dawarich"
+    }
+   ],
+   "label": "Dawarich",
+   "scope": "per_user",
+   "source": "dawarich",
+   "summary": "Cronologia degli spostamenti: dove sei stato e quando.",
+   "unlocks": "Questions like «where was I last Tuesday?» and the Map."
+  },
+  "deluge": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://deluge-torrent.org/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://deluge:8112",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La password della web UI di Deluge, se l'amministratore te l'ha data.",
+     "key": "password",
+     "label": "Password della web UI",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "D",
+   "ingest_sources": [],
+   "label": "Deluge",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "deluge",
+   "summary": "Torrent: stato, pausa, ripresa e rimozione per ERI media.",
+   "testable": true,
+   "unlocks": "Torrent status and control in chat (ERI media)."
+  },
+  "email": {
+   "category": "posta",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://support.google.com/accounts/answer/185833",
+   "env": {},
+   "exclusive": [
+    "default"
+   ],
+   "fields": [
+    {
+     "default": "",
+     "help": "Come la chiami parlando con ERI (personale, lavoro…).",
+     "key": "label",
+     "label": "Nome della casella",
+     "placeholder": "personale",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "address",
+     "label": "Indirizzo",
+     "placeholder": "nome@example.com",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Gmail/iCloud/Yahoo: una password per le app (richiede la verifica in due passaggi), mai la password dell'account.",
+     "key": "password",
+     "label": "Password per le app",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "gmail, icloud, yahoo, fastmail, generic (lo imposta la procedura guidata).",
+     "key": "provider",
+     "label": "Provider",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "app_password",
+     "help": "app_password (oggi). oauth2 è previsto ma non ancora disponibile.",
+     "key": "auth",
+     "label": "Metodo di accesso",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Lascia vuoto se coincide con l'indirizzo.",
+     "key": "login",
+     "label": "Utente IMAP/SMTP",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "display_name",
+     "label": "Nome del mittente",
+     "placeholder": "Mario Rossi",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Vuoto per Gmail, iCloud, Yahoo e Fastmail (impostazioni note).",
+     "key": "imap_host",
+     "label": "Server IMAP",
+     "placeholder": "imap.example.com",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "imap_port",
+     "label": "Porta IMAP",
+     "placeholder": "993",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "smtp_host",
+     "label": "Server SMTP",
+     "placeholder": "smtp.example.com",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "smtp_port",
+     "label": "Porta SMTP",
+     "placeholder": "465",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    },
+    {
+     "default": "",
+     "help": "Vuoto = quella del provider (Gmail in inglese: [Gmail]/Sent Mail; in italiano: [Gmail]/Posta inviata).",
+     "key": "sent_folder",
+     "label": "Cartella «Inviati»",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "La casella da cui ERI propone di inviare quando non dici quale.",
+     "key": "default",
+     "label": "Mittente predefinito",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    }
+   ],
+   "icon": "📧",
+   "ingest_sources": [],
+   "label": "Email",
+   "max_instances": 10,
+   "multi": true,
+   "provided_by": "brain-assist",
+   "scope": "per_user",
+   "source": "email",
+   "summary": "Le tue caselle di posta (IMAP/SMTP), quante vuoi: ERI le legge e le smista senza segnare nulla come letto, e invia solo dopo una tua conferma esplicita.",
+   "unlocks": "ERI reads and sorts your mail and answers questions about it."
+  },
+  "embeddings": {
+   "category": "ai",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest",
+    "eri-rag-api"
+   ],
+   "docs": "https://platform.openai.com/docs/guides/embeddings",
+   "env": {
+    "api_key": "EMBED_API_KEY",
+    "base_url": "EMBED_BASE_URL",
+    "dims": "EMBED_DIMS",
+    "model": "EMBED_MODEL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "Deve finire con /v1. Può essere lo stesso endpoint del modello generativo, o un altro.",
+     "key": "base_url",
+     "label": "URL dell'API",
+     "placeholder": "https://api.openai.com/v1",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Lasciare vuoto per i server locali che non la richiedono.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "model",
+     "label": "Modello",
+     "placeholder": "text-embedding-3-small",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "1024",
+     "help": "ATTENZIONE: deve corrispondere al modello. Cambiarlo su un archivio già indicizzato rende la ricerca inaffidabile finché non si reindicizza tutto. bge-m3 = 1024, text-embedding-3-small = 1536, -3-large = 3072, nomic-embed-text = 768.",
+     "key": "dims",
+     "label": "Dimensioni del vettore",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "int"
+    }
+   ],
+   "icon": "🧭",
+   "ingest_sources": [],
+   "label": "Modello di embedding",
+   "scope": "shared",
+   "source": "embeddings",
+   "summary": "Trasforma i documenti in vettori per la ricerca semantica. Si sceglie all'installazione: cambiarlo dopo impone di reindicizzare l'intero corpus.",
+   "unlocks": "Semantic search over your documents and memories."
+  },
+  "freshrss": {
+   "category": "note",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://freshrss.github.io/FreshRSS/en/users/06_Mobile_access.html",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "Instance URL",
+     "placeholder": "http://freshrss:80",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user",
+     "label": "User",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "FreshRSS → Settings → Profile → API password (also enable the API in Administration → Authentication).",
+     "key": "api_password",
+     "label": "API password",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "📰",
+   "ingest_sources": [],
+   "label": "FreshRSS",
+   "scope": "per_user",
+   "source": "freshrss",
+   "summary": "Your FreshRSS feeds for ERI News: a filtered stream and a morning/evening newsletter.",
+   "unlocks": "ERI News: the filtered news stream and the curated newsletter."
+  },
+  "hermes-push": {
+   "category": "notifiche",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest"
+   ],
+   "docs": "https://github.com/enricof64/eri/blob/main/docs/operate/configuration.md",
+   "env": {
+    "secret": "ERI_PUSH_SECRET",
+    "url": "ERI_PUSH_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL webhook",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "secret",
+     "label": "HMAC secret",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "🔔",
+   "ingest_sources": [],
+   "label": "Notifiche push",
+   "scope": "per_user",
+   "source": "hermes-push",
+   "summary": "Recapito delle notifiche proattive (webhook push di ERI, o un ricevitore compatibile).",
+   "unlocks": "Proactive notifications (reminders, the brief) sent to your phone."
+  },
+  "hinotes": {
+   "category": "note",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://www.hidock.com/",
+   "env": {
+    "email": "HINOTES_EMAIL",
+    "password": "HINOTES_PASSWORD",
+    "url": "HINOTES_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "email",
+     "label": "Email",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "🎙",
+   "ingest_sources": [
+    {
+     "id": "hinotes",
+     "order": 40,
+     "target": "ingest_core.sources.feeds:ingest_hinotes"
+    }
+   ],
+   "label": "HiNotes",
+   "provided_by": "eri-brain-ingest",
+   "scope": "per_user",
+   "source": "hinotes",
+   "summary": "Registrazioni e trascrizioni dal registratore HiDock.",
+   "unlocks": "Your voice recordings, transcribed and searchable."
+  },
+  "home_assistant": {
+   "category": "casa",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://www.home-assistant.io/docs/authentication/#your-account-profile",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza di casa configurata sul server. Un altro indirizzo funziona solo se l'amministratore l'ha autorizzato.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://homeassistant:8123",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Home Assistant → il tuo profilo (in basso a sinistra) → Sicurezza → Token di accesso a lunga durata → Crea token.",
+     "key": "token",
+     "label": "Token di accesso a lunga durata",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "⌂",
+   "ingest_sources": [],
+   "label": "Home Assistant",
+   "provided_by": "brain-assist",
+   "scope": "per_user",
+   "source": "home_assistant",
+   "summary": "Luci, clima, sensori e telecamere per ERI, con il TUO utente Home Assistant: vedi e comandi solo ciò che il tuo account può.",
+   "testable": true,
+   "unlocks": "Lights, climate, sensors and cameras from chat and voice."
+  },
+  "immich": {
+   "category": "foto",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://immich.app/",
+   "env": {
+    "days": "IMMICH_DAYS",
+    "token": "IMMICH_API_KEY",
+    "url": "IMMICH_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://192.0.2.10:2283",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Immich → Account → API Keys.",
+     "key": "token",
+     "label": "API key",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "45",
+     "help": "",
+     "key": "days",
+     "label": "Giorni da importare",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    }
+   ],
+   "icon": "📷",
+   "ingest_sources": [
+    {
+     "id": "immich",
+     "order": 90,
+     "target": "ingest_core.sources.immich:ingest_immich"
+    }
+   ],
+   "label": "Immich",
+   "provided_by": "eri-brain-ingest",
+   "scope": "per_user",
+   "source": "immich",
+   "summary": "Metadati delle foto giorno per giorno: luoghi, persone, didascalie.",
+   "unlocks": "Places, people and captions of your photos in search and the journal."
+  },
+  "jellyfin": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://jellyfin.org/docs/general/server/users/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://jellyfin:8096",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Facoltativa se indichi utente e password. Una chiave API (Dashboard → Chiavi API) vale per tutto il server: usala solo se sei amministratore di Jellyfin.",
+     "key": "api_key",
+     "label": "Chiave API o token",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Il tuo nome utente Jellyfin: ERI accede come te (consigliato).",
+     "key": "username",
+     "label": "Utente",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "▶",
+   "ingest_sources": [],
+   "label": "Jellyfin",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "jellyfin",
+   "summary": "Film e serie per ERI media, con il TUO utente Jellyfin: vedi solo le librerie e le azioni che il tuo account può.",
+   "testable": true,
+   "unlocks": "Films and series: ask what is new and what to watch (ERI media)."
+  },
+  "jellyseerr": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://docs.jellyseerr.dev/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://jellyseerr:5055",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave API di Jellyseerr che ti ha dato l'amministratore (Impostazioni → Generale).",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "?",
+   "ingest_sources": [],
+   "label": "Jellyseerr",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "jellyseerr",
+   "summary": "Richieste di film e serie per ERI media.",
+   "testable": true,
+   "unlocks": "Request films and series from chat."
+  },
+  "karakeep": {
+   "category": "note",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://docs.karakeep.app/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "Instance URL",
+     "placeholder": "http://karakeep:3000",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Karakeep → Settings → API keys.",
+     "key": "token",
+     "label": "API key",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "false",
+     "help": "",
+     "key": "archived",
+     "label": "Include archived bookmarks",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    },
+    {
+     "default": "true",
+     "help": "Costs one extra request per changed bookmark.",
+     "key": "highlights",
+     "label": "Import highlights",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    }
+   ],
+   "icon": "📌",
+   "ingest_sources": [],
+   "label": "Karakeep",
+   "scope": "per_user",
+   "source": "karakeep",
+   "summary": "Saved links, text notes and the passages you highlighted.",
+   "unlocks": "Saved links, notes and highlights in search and chat."
+  },
+  "linkding": {
+   "category": "note",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://linkding.link/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "Instance URL",
+     "placeholder": "http://linkding:9090",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Linkding → Settings → Integrations → REST API.",
+     "key": "token",
+     "label": "API token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Optional. Same syntax as the search box: «#reading» imports only the bookmarks tagged reading.",
+     "key": "query",
+     "label": "Search filter",
+     "placeholder": "#reading",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "false",
+     "help": "",
+     "key": "archived",
+     "label": "Include archived bookmarks",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    }
+   ],
+   "icon": "🔗",
+   "ingest_sources": [],
+   "label": "Linkding",
+   "scope": "per_user",
+   "source": "linkding",
+   "summary": "Bookmarks with their tags, descriptions and personal notes.",
+   "unlocks": "Your bookmarks in search and chat."
+  },
+  "llm": {
+   "category": "ai",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest"
+   ],
+   "docs": "https://platform.openai.com/docs/api-reference/chat",
+   "env": {
+    "api_key": "LLM_API_KEY",
+    "autotag_model": "AUTOTAG_MODEL",
+    "base_url": "LLM_BASE_URL",
+    "distill_model": "DISTILL_MODEL",
+    "model": "LLM_MODEL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "Deve finire con /v1. Per un modello locale: http://localhost:11434/v1 (Ollama) o http://localhost:8080/v1 (llama.cpp).",
+     "key": "base_url",
+     "label": "URL dell'API",
+     "placeholder": "https://api.openai.com/v1",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Lasciare vuoto per i server locali che non la richiedono.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Il nome esatto atteso dall'endpoint.",
+     "key": "model",
+     "label": "Modello",
+     "placeholder": "gpt-4o-mini",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Facoltativo. Se vuoto usa il modello qui sopra. Utile per affidare il lavoro di volume a un modello più economico.",
+     "key": "distill_model",
+     "label": "Modello per la distillazione",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Facoltativo. Come sopra: l'assegnazione dei tag è la chiamata più frequente e la meno esigente.",
+     "key": "autotag_model",
+     "label": "Modello per i tag",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "🧠",
+   "ingest_sources": [],
+   "label": "Modello generativo",
+   "scope": "shared",
+   "source": "llm",
+   "summary": "Il modello che distilla i documenti in memorie, assegna i tag e riassume. Qualunque endpoint compatibile con l'API OpenAI: OpenAI, Ollama, llama.cpp, vLLM, LiteLLM, OpenRouter.",
+   "unlocks": "Turns your documents into memories, tags and summaries."
+  },
+  "local_folder": {
+   "category": "note",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://github.com/enricof64/eri/blob/main/docs/install/quickstart.md#index-a-folder-of-notes-obsidian-logseq-nas",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Path inside the folder the administrator mounted for ERI (ERI_FOLDERS_DIR), e.g. «my-vault» or «nas/documents». «.» is the whole mounted folder.",
+     "key": "path",
+     "label": "Folder",
+     "placeholder": "my-vault",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "true",
+     "help": "Uses the text layer, and OCR for scans when an OCR service is configured.",
+     "key": "pdf",
+     "label": "Include PDF files",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    },
+    {
+     "default": "true",
+     "help": "",
+     "key": "docx",
+     "label": "Include Word (.docx) files",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    },
+    {
+     "default": "",
+     "help": "Optional, comma-separated folder names. Always skipped: names starting with «.» (.obsidian, .git, .trash), node_modules, NAS recycle bins, and any folder that contains an empty file called .nobrain.",
+     "key": "ignore",
+     "label": "More folders to skip",
+     "placeholder": "Templates, Archive",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "25",
+     "help": "Bigger files are skipped.",
+     "key": "max_mb",
+     "label": "Largest file (MB)",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    },
+    {
+     "default": "20000",
+     "help": "If the folder holds more, the pass stops with an error instead of indexing part of it.",
+     "key": "max_files",
+     "label": "Maximum files",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    }
+   ],
+   "icon": "📁",
+   "ingest_sources": [
+    {
+     "id": "local_folder",
+     "order": 130,
+     "target": "ingest_core.sources.local_folder:ingest_local_folder"
+    }
+   ],
+   "label": "Folder of notes",
+   "scope": "per_user",
+   "source": "local_folder",
+   "summary": "A folder on the server — an Obsidian vault, a Logseq graph, a NAS share, Markdown, text and PDF files — read-only, with no other service.",
+   "unlocks": "The notes and documents in a folder of yours, in search and in chat."
+  },
+  "mealie": {
+   "category": "cucina",
+   "consumers": [
+    "brain-assist",
+    "chef-agent"
+   ],
+   "docs": "https://docs.mealie.io/",
+   "env": {
+    "token": "MEALIE_TOKEN"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza predefinita del server. ERI Chef accetta solo gli URL che l'amministratore ha autorizzato.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://mealie:9000",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Mealie → Profilo → API Tokens → crea un token.",
+     "key": "token",
+     "label": "API token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "🍳",
+   "ingest_sources": [],
+   "label": "Mealie",
+   "scope": "per_user",
+   "source": "mealie",
+   "summary": "Ricettario, menu e lista della spesa per ERI Chef. Ognuno usa il proprio account Mealie (e quindi la propria household).",
+   "unlocks": "ERI Chef: recipes, meal plan and shopping list in chat."
+  },
+  "miniflux": {
+   "category": "note",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://miniflux.app/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "Instance URL",
+     "placeholder": "http://miniflux:8080",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Miniflux → Settings → API keys → Create a new API key.",
+     "key": "token",
+     "label": "API key",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "30",
+     "help": "",
+     "key": "days",
+     "label": "Days to import",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    },
+    {
+     "default": "false",
+     "help": "Narrows the import to what you flagged as worth keeping.",
+     "key": "starred",
+     "label": "Only starred entries",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "bool"
+    }
+   ],
+   "icon": "📰",
+   "ingest_sources": [],
+   "label": "Miniflux",
+   "scope": "per_user",
+   "source": "miniflux",
+   "summary": "Articles from the RSS feeds you follow, as readable text.",
+   "unlocks": "Articles from your feeds in search and chat."
+  },
+  "monica": {
+   "category": "contatti",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest"
+   ],
+   "docs": "https://www.monicahq.com/",
+   "env": {
+    "token": "MONICA_TOKEN",
+    "url": "MONICA_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza predefinita del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://monica:80",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Monica → Impostazioni → API → crea un token.",
+     "key": "token",
+     "label": "API token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Only for the address-book sync (CardDAV connector): the e-mail you log in to Monica with. The token is the CardDAV password.",
+     "key": "dav_email",
+     "label": "Monica login e-mail",
+     "placeholder": "alice@example.com",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "☺",
+   "ingest_sources": [
+    {
+     "id": "monica",
+     "order": 70,
+     "target": "ingest_core.sources.monica:ingest_monica"
+    },
+    {
+     "id": "monica-photo-link",
+     "order": 100,
+     "target": "ingest_core.sources.immich:link_photos_to_monica"
+    }
+   ],
+   "label": "Monica CRM",
+   "scope": "per_user",
+   "source": "monica",
+   "summary": "Contatti, note, ricorrenze e promemoria personali.",
+   "unlocks": "Contacts, birthdays and notes about people, in chat and in People."
+  },
+  "navidrome": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://www.navidrome.org/docs/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://navidrome:4533",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "username",
+     "label": "Utente",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "N",
+   "ingest_sources": [],
+   "label": "Navidrome",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "navidrome",
+   "summary": "La tua musica e le tue playlist su Navidrome, con il TUO utente.",
+   "testable": true,
+   "unlocks": "Your music and playlists in chat."
+  },
+  "nextcloud": {
+   "category": "documenti",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://nextcloud.com/",
+   "env": {
+    "password": "NEXTCLOUD_PASSWORD",
+    "path": "NEXTCLOUD_INGEST_PATH",
+    "url": "NEXTCLOUD_URL",
+    "user": "NEXTCLOUD_USER"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL server",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user",
+     "label": "Utente",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Nextcloud → Sicurezza → password applicazione.",
+     "key": "password",
+     "label": "Password app",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "/",
+     "help": "",
+     "key": "path",
+     "label": "Cartella radice",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "☁",
+   "ingest_sources": [
+    {
+     "id": "nextcloud",
+     "order": 30,
+     "target": "ingest_core.sources.nextcloud:ingest_nextcloud"
+    },
+    {
+     "id": "notes",
+     "order": 60,
+     "target": "ingest_core.sources.notes:ingest_notes"
+    }
+   ],
+   "label": "Nextcloud",
+   "routing": {
+    "env": "NC_USER_RULES",
+    "help": "Es. la cartella «Alice» assegna i suoi file a alice. Tutto il resto va all'utente predefinito.",
+    "kind": "folder",
+    "label": "Cartella di primo livello"
+   },
+   "scope": "per_user",
+   "source": "nextcloud",
+   "summary": "File e cartelle del proprio account. Le regole per cartella restano utili su un account condiviso di famiglia.",
+   "unlocks": "Your files in search, «save this to my cloud» and notes; tasks and calendar reuse its login."
+  },
+  "paperless": {
+   "category": "documenti",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://docs.paperless-ngx.com/",
+   "env": {
+    "token": "PAPERLESS_TOKEN",
+    "url": "PAPERLESS_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "Instance URL",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "token",
+     "label": "API token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "🗄",
+   "ingest_sources": [
+    {
+     "id": "paperless",
+     "order": 10,
+     "target": "ingest_core.sources.paperless:ingest_paperless"
+    }
+   ],
+   "label": "Paperless-ngx",
+   "routing": {
+    "env": "PAPERLESS_TAG_USERS",
+    "help": "A document tagged «maria» goes to the user maria.",
+    "kind": "tag",
+    "label": "Paperless tag"
+   },
+   "scope": "shared",
+   "source": "paperless",
+   "summary": "Scanned and archived documents, routed by tag.",
+   "testable": true,
+   "unlocks": "Scanned documents, searchable and quotable in chat."
+  },
+  "pingvin": {
+   "category": "documenti",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://github.com/smp46/pingvin-share-x",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "The address brain-assist reaches Pingvin at.",
+     "key": "url",
+     "label": "Pingvin URL",
+     "placeholder": "http://pingvin:3000",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Base of the links people receive; leave empty to use the URL above.",
+     "key": "public_url",
+     "label": "Public URL",
+     "placeholder": "https://share.example",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Your Pingvin username. An account with two-factor (TOTP) is refused: ERI cannot answer the prompt.",
+     "key": "username",
+     "label": "Username",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Your Pingvin password. Stored sealed; ERI never shows it to the model.",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "🔗",
+   "ingest_sources": [],
+   "label": "Pingvin Share",
+   "scope": "per_user",
+   "source": "pingvin",
+   "summary": "Your own Pingvin Share X account, so ERI can make public download links as you (links appear under your account in Pingvin). Without it ERI uses the server's shared account.",
+   "unlocks": "Share links made as you, with your own Pingvin quota."
+  },
+  "prowlarr": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://wiki.servarr.com/prowlarr",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://prowlarr:9696",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave che ti ha dato l'amministratore (nel servizio: Impostazioni → Generale → Chiave API). Dà accesso all'intero servizio.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "P",
+   "ingest_sources": [],
+   "label": "Prowlarr",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "prowlarr",
+   "summary": "Indexer Usenet/torrent: ricerca delle release per ERI media.",
+   "testable": true,
+   "unlocks": "Release search across your indexers (ERI media)."
+  },
+  "radarr": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://wiki.servarr.com/radarr",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://radarr:7878",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave che ti ha dato l'amministratore (nel servizio: Impostazioni → Generale → Chiave API). Dà accesso all'intero servizio.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "R",
+   "ingest_sources": [],
+   "label": "Radarr",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "radarr",
+   "summary": "Film: ricerca, aggiunta, download e libreria per ERI media.",
+   "testable": true,
+   "unlocks": "Search and add films from chat (ERI media)."
+  },
+  "sabnzbd": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://sabnzbd.org/wiki/",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://sabnzbd:8080",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave che ti ha dato l'amministratore (SABnzbd → Config → General → API Key).",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "⇣",
+   "ingest_sources": [],
+   "label": "SABnzbd",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "sabnzbd",
+   "summary": "Download Usenet: coda, falliti, pausa e invio NZB per ERI media.",
+   "testable": true,
+   "unlocks": "Your Usenet download queue in chat (ERI media)."
+  },
+  "siyuan": {
+   "category": "wiki",
+   "consumers": [
+    "eri-brain-api",
+    "eri-brain-ingest"
+   ],
+   "docs": "https://b3log.org/siyuan/en/",
+   "env": {
+    "token": "SIYUAN_TOKEN",
+    "url": "SIYUAN_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://siyuan:6806",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "token",
+     "label": "API token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "📚",
+   "ingest_sources": [
+    {
+     "id": "siyuan",
+     "order": 50,
+     "target": "ingest_core.sources.notes:ingest_siyuan"
+    }
+   ],
+   "label": "SiYuan",
+   "routing": {
+    "help": "Si configura taccuino per taccuino, con la possibilità di attivare la distillazione in memorie.",
+    "kind": "notebook",
+    "label": "Taccuino"
+   },
+   "scope": "shared",
+   "source": "siyuan",
+   "summary": "Wiki personale. L'instradamento è per taccuino, e ogni taccuino decide se produrre anche memorie.",
+   "unlocks": "Your SiYuan wiki in search and memory."
+  },
+  "slskd": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://github.com/slskd/slskd",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://slskd:5030",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave API di slskd che ti ha dato l'amministratore.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "~",
+   "ingest_sources": [],
+   "label": "slskd (Soulseek)",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "slskd",
+   "summary": "Download Soulseek della musica per ERI media.",
+   "testable": true,
+   "unlocks": "Soulseek music downloads from chat (ERI media)."
+  },
+  "sonarr": {
+   "category": "media",
+   "consumers": [
+    "brain-assist",
+    "media-agent"
+   ],
+   "docs": "https://wiki.servarr.com/sonarr",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Lascia vuoto per usare l'istanza del server.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://sonarr:8989",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "La chiave che ti ha dato l'amministratore (nel servizio: Impostazioni → Generale → Chiave API). Dà accesso all'intero servizio.",
+     "key": "api_key",
+     "label": "Chiave API",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "S",
+   "ingest_sources": [],
+   "label": "Sonarr",
+   "provided_by": "media-agent",
+   "scope": "per_user",
+   "source": "sonarr",
+   "summary": "Serie TV: ricerca, stagioni, episodi e download per ERI media.",
+   "testable": true,
+   "unlocks": "Search and add series from chat (ERI media)."
+  },
+  "tasks": {
+   "category": "eventi",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://docs.nextcloud.com/server/latest/user_manual/en/groupware/sync_android.html",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "caldav (predefinito) oppure vikunja per usare il tuo Vikunja. Vuoto = CalDAV con le credenziali del calendario o di Nextcloud.",
+     "key": "backend",
+     "label": "Archivio",
+     "placeholder": "caldav",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Vuoto = le credenziali del calendario o di Nextcloud.",
+     "key": "url",
+     "label": "URL CalDAV",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user",
+     "label": "Utente CalDAV",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password app CalDAV",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Dove finiscono i task senza lista (nome della lista).",
+     "key": "default_list",
+     "label": "Lista predefinita",
+     "placeholder": "Inbox",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "Solo con Archivio = vikunja: l'indirizzo del TUO Vikunja.",
+     "key": "vikunja_url",
+     "label": "URL Vikunja",
+     "placeholder": "https://vikunja.example.org",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "Solo con Archivio = vikunja. Vikunja → Impostazioni → Token API (permessi task, progetti, etichette).",
+     "key": "vikunja_token",
+     "label": "Token API Vikunja",
+     "placeholder": "",
+     "required": false,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "✓",
+   "ingest_sources": [],
+   "label": "Attività (ERI Task)",
+   "scope": "per_user",
+   "source": "tasks",
+   "summary": "Dove stanno i tuoi task: CalDAV sul tuo Nextcloud (predefinito, funziona anche con DAVx5/Tasks.org e Promemoria di Apple) oppure, se lo usi già, il tuo Vikunja.",
+   "unlocks": "Tasks and reminders: ERI Task, the task tools in chat and the morning brief."
+  },
+  "trip": {
+   "category": "viaggi",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://github.com/itskovacs/trip",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "Facoltativo: il server di strumenti usa l'indirizzo scelto dall'amministratore, non questo.",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://trip:8000",
+     "required": false,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "TRIP → Impostazioni → API token → crea un token.",
+     "key": "token",
+     "label": "API token",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "🧭",
+   "ingest_sources": [],
+   "label": "TRIP",
+   "scope": "per_user",
+   "source": "trip",
+   "summary": "Pianificatore di viaggi: ognuno usa il proprio account TRIP (e quindi i propri viaggi e luoghi).",
+   "unlocks": "TRIP: your trips, places and itineraries in chat."
+  },
+  "wealthfolio": {
+   "category": "finanza",
+   "consumers": [
+    "eri-brain-api"
+   ],
+   "docs": "https://wealthfolio.app/",
+   "env": {
+    "password": "WEALTHFOLIO_PASSWORD",
+    "url": "WEALTHFOLIO_URL"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    }
+   ],
+   "icon": "€",
+   "ingest_sources": [],
+   "label": "Wealthfolio",
+   "scope": "per_user",
+   "source": "wealth",
+   "summary": "Patrimonio, conti e investimenti.",
+   "unlocks": "Net worth, accounts and investments in ERI Finance."
+  },
+  "wearables": {
+   "category": "salute",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://github.com/the-momentum/open-wearables",
+   "env": {
+    "days": "WEARABLES_DAYS",
+    "token": "WEARABLES_TOKEN",
+    "url": "WEARABLES_URL",
+    "user_id": "WEARABLES_USER_ID"
+   },
+   "fields": [
+    {
+     "default": "",
+     "help": "",
+     "key": "url",
+     "label": "URL istanza",
+     "placeholder": "http://192.0.2.10:8010",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "token",
+     "label": "API key",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user_id",
+     "label": "ID utente sulla piattaforma",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "21",
+     "help": "",
+     "key": "days",
+     "label": "Giorni da importare",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "int"
+    }
+   ],
+   "icon": "❤",
+   "ingest_sources": [
+    {
+     "id": "wearables",
+     "order": 110,
+     "target": "ingest_core.sources.feeds:ingest_wearables"
+    }
+   ],
+   "label": "Open Wearables",
+   "provided_by": "eri-brain-ingest",
+   "scope": "per_user",
+   "source": "wearables",
+   "summary": "Sonno, attività e parametri vitali dai dispositivi indossabili.",
+   "unlocks": "Sleep, activity and vitals in ERI Health and the morning brief."
+  }
+ },
+ "format": 1,
+ "ingest_cycle": [
+  {
+   "connector": "paperless",
+   "order": 10,
+   "source": "paperless",
+   "target": "ingest_core.sources.paperless:ingest_paperless"
+  },
+  {
+   "connector": "affine",
+   "order": 20,
+   "source": "affine",
+   "target": "ingest_core.sources.affine:ingest_affine"
+  },
+  {
+   "connector": "nextcloud",
+   "order": 30,
+   "source": "nextcloud",
+   "target": "ingest_core.sources.nextcloud:ingest_nextcloud"
+  },
+  {
+   "connector": "hinotes",
+   "order": 40,
+   "source": "hinotes",
+   "target": "ingest_core.sources.feeds:ingest_hinotes"
+  },
+  {
+   "connector": "siyuan",
+   "order": 50,
+   "source": "siyuan",
+   "target": "ingest_core.sources.notes:ingest_siyuan"
+  },
+  {
+   "connector": "nextcloud",
+   "order": 60,
+   "source": "notes",
+   "target": "ingest_core.sources.notes:ingest_notes"
+  },
+  {
+   "connector": "monica",
+   "order": 70,
+   "source": "monica",
+   "target": "ingest_core.sources.monica:ingest_monica"
+  },
+  {
+   "connector": "dawarich",
+   "order": 80,
+   "source": "dawarich",
+   "target": "ingest_core.sources.feeds:ingest_dawarich"
+  },
+  {
+   "connector": "immich",
+   "order": 90,
+   "source": "immich",
+   "target": "ingest_core.sources.immich:ingest_immich"
+  },
+  {
+   "connector": "monica",
+   "order": 100,
+   "source": "monica-photo-link",
+   "target": "ingest_core.sources.immich:link_photos_to_monica"
+  },
+  {
+   "connector": "wearables",
+   "order": 110,
+   "source": "wearables",
+   "target": "ingest_core.sources.feeds:ingest_wearables"
+  },
+  {
+   "connector": "caldav",
+   "order": 120,
+   "source": "calendar",
+   "target": "ingest_core.sources.calendar:ingest_calendar"
+  },
+  {
+   "connector": "local_folder",
+   "order": 130,
+   "source": "local_folder",
+   "target": "ingest_core.sources.local_folder:ingest_local_folder"
+  }
+ ]
+}

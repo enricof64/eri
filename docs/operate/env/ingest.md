@@ -91,6 +91,19 @@ Media files are converted with `ffmpeg` to 16 kHz mono audio for transcription; 
 | `VIDEO_FRAME_COUNT` | `6` | Number of frames sampled from each video for description (minimum 1). Frames are spread evenly across the duration. |
 | `VIDEO_FRAME_INTERVAL_SECONDS` | `30` | Spacing between frames, in seconds, used only when the video duration cannot be read (ffprobe fails or reports under 1 s). Otherwise the frames are evenly spread and this is ignored. |
 
+## Handing a source to another engine (parity tools)
+
+All off by default. Used to run a second ingest engine on one source at a time and compare it with this one before switching (eri-rust plan, connectors P0). The log and the recordings hold real document identities: they are written `0600` in `0700` folders, refused inside a git checkout, and stay on the server.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `INGEST_EXTERNAL_SOURCES` | unset | Comma-separated source names (`paperless,monica`) that another engine runs. This service does not run them at all (no listing, no state write, no stale deletion) and publishes their status as `delegated`. Remove a name to give the source back. |
+| `INGEST_DECISION_LOG` | unset | Path of a JSON-lines file: one line per decision of the pass (`enqueue` per part, `delete` stale, `evict` on owner change, `distill` candidate) with user, source, doc_id, content_hash, pipeline_version and part index. |
+| `INGEST_DECISION_INPUTS` | unset | `1` = next to the decision log, save per cycle the inputs of those decisions (the known-documents map read from eri-rag-api for each source, and the state at cycle start), so a dry run can replay the same snapshot. |
+| `INGEST_RECORD_DIR` | unset | Folder where the raw WebDAV PROPFIND answers of each cycle are saved (`<cycle>/<source>-<account>/NNNNN.body` + `index.jsonl`), to replay a listing byte for byte. |
+
+The connector catalogue a non-Python engine reads is `shared/ingest-golden/connectors.catalog.json` (`cd packages && python -m brain_core.connectors.export_catalog --write`), and the golden vectors of the re-embedding traps are `shared/ingest-golden/vectors.json` (`python3 shared/ingest-golden/gen.py`); both are checked by the test suites.
+
 ## Connector endpoints and one-off tools
 
 | Variable | Default | What it does |
