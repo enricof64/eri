@@ -184,7 +184,7 @@ def area_of(mod: str) -> str:
     rest = mod[len("assist."):] if mod.startswith("assist.") else mod
     for area, prefixes in AREAS:
         for p in prefixes:
-            if rest == p or rest.startswith(p + ".") or (not "." in p and rest.startswith(p + "_")):
+            if rest == p or rest.startswith(p + ".") or ("." not in p and rest.startswith(p + "_")):
                 return area
     return "core"
 
