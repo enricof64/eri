@@ -915,9 +915,11 @@ a product: it is the projects view of the assistant (module `work`). The Team ed
 
 ### Q49. Which image tags and install channels exist?
 
-**Answer, as of `eec48c33e`.** Images are `ghcr.io/enricof64/eri/<service>`; the tags this repository's workflows and docs
-record are `latest`, `sha-<commit>`, `pr-<n>`, version tags and `multiarch` (arm64) ([`install/images.md`](install/images.md)).
-The Android apps have stable and dev channels (pre-releases) per app ([`guide/obtainium.md`](guide/obtainium.md)).
-**Not verified:** the server-side `dev` / `X.Y.Z` channel scheme with `latest` meaning the last stable release, and the
-`get.sh` bundle installer (pull requests #49 and #48) were not on `main` when this page was checked; read the
-quickstart of your version. The repository is public and licensed MPL-2.0 (Q40).
+**Answer.** Images are `ghcr.io/enricof64/eri/<service>`; the tags are `sha-<commit>` (immutable), `pr-<n>`, `dev` (the
+newest `main`, for developers), `X.Y.Z`, `X.Y`, `X` and `latest` (the newest **stable** release: only a plain `vX.Y.Z`
+tag moves it) and `multiarch` (arm64) ([`install/images.md`](install/images.md), `images.yml`). The installer has two
+channels ([`install/quickstart.md`](install/quickstart.md#install-without-git)): **stable** (`get.sh`, release
+`install-vX.Y.Z`, the repository's latest release, images pinned to one tested set) and **dev** (`get.sh --channel dev`,
+the rolling pre-release `install-dev` that follows the newest `main`). The Android apps have stable and dev channels
+(pre-releases) per app ([`guide/obtainium.md`](guide/obtainium.md)). Until the first stable `v*` tag exists, `latest`
+stays frozen. The repository is public and licensed MPL-2.0 (Q40).
