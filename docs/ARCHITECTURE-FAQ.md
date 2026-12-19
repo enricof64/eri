@@ -855,7 +855,7 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 ### Q44. How do I run it with fewer services?
 
 **Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`,
-`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`: 7 containers in the split topology that existing installs keep, 4 with `--topology core` (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`); `full` is 11 split or 8 core. Without the assistant, `./install.sh --profile memory` runs
+`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`: 7 containers in the split topology that existing installs keep, 4 with the core topology (the default for a new install) (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`); `full` is 11 split or 8 core. Without the assistant, `./install.sh --profile memory` runs
 two containers on a new install (PostgreSQL and `eri-core`, the API, search, dashboard and MCP as roles of one image; three with the ingest container, `--with-documents`; five or six with `--topology split`): the memory layer and the MCP endpoint for the AI
 tools you already use ([`install/memory-profile.md`](install/memory-profile.md)). It needs only Docker and an OpenAI-compatible endpoint;
 no GPU and no local model. Six variables are mandatory, and compose refuses to start without them
