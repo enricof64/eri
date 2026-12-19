@@ -17,6 +17,7 @@ pages assume you have read it.
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
 | [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
+| [ui-parity-web-vs-app.md](ui-parity-web-vs-app.md) | see what the web chat and agent screens have that the apps lack (and the reverse), with priorities |
 | [eval.md](eval.md) | write or run an answer-quality eval case (fixtures, memories, writes, repetitions, smoke set) |
 | [eval-ab.md](eval-ab.md) | compare two models or two prompts on a fixed synthetic set (`scripts/eval/run.py`, no ERI needed) |
 | [manual-device-checklist.md](manual-device-checklist.md) | run the 15 by-hand checks on real devices after a release (30 minutes; also for contributors) |

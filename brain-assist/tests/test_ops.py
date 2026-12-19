@@ -84,7 +84,8 @@ def test_in_canonical_last_so_prefix_changes_once():
                "leggi_documento",  # reading inside one document (SPEC §163)
                "camera_privacy",  # camera privacy mode (SPEC §187)
                "generate_image",  # picture generation (SPEC §711)
-               "hub_search", "hub_describe", "hub_propose_install"])  # the public Hub (SPEC §852)
+               "hub_search", "hub_describe", "hub_propose_install",  # the public Hub (SPEC §852)
+               "server_files"])  # server folders without a project link
     # ERI Agenda (SPEC §35), nearby_places (§40), load_skill (§42), whatsapp_trust (2026-10-22)
     # offline knowledge (Kiwix), offline routing (Valhalla), document listing/count (RAG)
     assert CANONICAL[-len(tail):] == tail
