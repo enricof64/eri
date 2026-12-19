@@ -11,7 +11,7 @@ Two background tasks, started in the lifespan if `whatsapp.enabled`:
 - `poll_loop`: reads messages and replies;
 - `monitor_loop`: checks the bridge's /health. `logged_out`/`banned` or bridge
   unreachable for 3 checks in a row -> notify() to the owner, repeated every
-  6 h while it lasts. Never silent: a link lost silently can
+  24 h while it lasts (`WA_ALERT_REPEAT_S`). Never silent: a link lost silently can
   stay so for days.
 """
 from __future__ import annotations
@@ -75,6 +75,46 @@ def _save_alerted(d: Dict[str, float]) -> None:
         os.replace(tmp, _alert_state_path())
     except OSError:
         log.warning("whatsapp: alarm state not saved")
+
+
+def _cursor_path() -> str:
+    return os.environ.get("WA_CURSOR_STATE") or os.path.join(
+        os.path.dirname(_alert_state_path()) or ".", "wa_cursor.json")
+
+
+def _load_cursor() -> "tuple[int, str]":
+    """The last acknowledged `after` and the bridge boot it belongs to. The bridge only drops a
+    message when it is acknowledged on the NEXT poll, so a restart that forgot `after` re-read, and
+    answered a second time, the last batch."""
+    try:
+        with open(_cursor_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        after = d.get("after")
+        if isinstance(after, int) and not isinstance(after, bool) and after >= 0:
+            return after, str(d.get("boot") or "")
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return 0, ""
+
+
+def _save_cursor(after: int, boot: str) -> None:
+    tmp = _cursor_path() + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"after": after, "boot": boot}, f)
+        os.replace(tmp, _cursor_path())
+    except OSError:
+        log.warning("whatsapp: cursor not saved")
+
+
+def turn_timeout_s() -> float:
+    """Wall-clock cap of ONE inbound message's handling: the poll round (and the ack) waits for
+    the slowest message of the batch, so a hung turn must not hold every other chat."""
+    try:
+        v = float(os.environ.get("WA_TURN_TIMEOUT_S", "") or 900)
+    except ValueError:
+        return 900.0
+    return v if v > 0 else 900.0
 
 
 NOTE_PRIVATE = ("WhatsApp, text chat (not read aloud): short replies; short lists are fine; "
@@ -229,8 +269,7 @@ class WhatsAppChannel:
         # contatti fidati: stessa finestra scorrevole, limiti piu' alti
         self.media = wa_media.MediaVetter()
         self.limiter_trusted = identity.RateLimiter(sec.trusted_rate_per_hour, sec.trusted_rate_per_day)
-        self.after = 0
-        self.boot = ""          # B4: the bridge process our `after` belongs to
+        self.after, self.boot = _load_cursor()   # B4: `boot` = the bridge process our `after` belongs to
         self.locks: Dict[str, List[Any]] = {}   # session_key -> [lock, users]; removed when idle
         self.stats: Dict[str, Any] = {"handled": 0, "replied": 0, "errors": 0, "send_failed": 0,
                                       "ignored": {}, "rate_limited": 0, "config_error": 0,
@@ -679,6 +718,7 @@ class WhatsAppChannel:
         log.warning("whatsapp: wa-bridge riavviato (%s): riparto da seq 0 (era %d)", why, self.after)
         self.stats["resyncs"] = self.stats.get("resyncs", 0) + 1
         self.after = 0
+        _save_cursor(0, self.boot)
 
     async def poll_once(self, wait: int = 25) -> int:
         msgs = await self.bridge.messages(self.after, wait, self.boot)
@@ -697,11 +737,16 @@ class WhatsAppChannel:
         await asyncio.gather(*(self._safe(m) for m in msgs))
         if seqs:
             self.after = max(seqs)
+        if seqs or boot:
+            _save_cursor(self.after, self.boot)
         return len(msgs)
 
     async def _safe(self, m: dict) -> None:
         try:
-            await self.handle(m)
+            await asyncio.wait_for(self.handle(m), turn_timeout_s())
+        except asyncio.TimeoutError:
+            self.stats["errors"] += 1
+            log.error("whatsapp: messaggio non elaborato entro %.0f s, lo lascio", turn_timeout_s())
         except Exception:  # noqa: BLE001 — one message must not stop the channel
             self.stats["errors"] += 1
             log.exception("whatsapp: errore sul messaggio")
@@ -764,7 +809,7 @@ class WhatsAppChannel:
             await self._alert("logged_out", tx("wa_loggedout_title"),
                               tx("wa_loggedout_body", state=st["state"], detail=st.get("detail", "")))
         elif st["state"] == "connected":
-            was_down = "logged_out" in self.alerted
+            was_down = "logged_out" in self.alerted or "unreachable" in self.alerted
             cleared = [self.alerted.pop(k, None) for k in ("logged_out", "unreachable")]
             if any(c is not None for c in cleared):
                 _save_alerted(self.alerted)
