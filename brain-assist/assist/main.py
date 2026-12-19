@@ -448,6 +448,12 @@ from .extensions import load_extensions  # noqa: E402
 
 load_extensions(app)
 
+# Added LAST, so it is the OUTERMOST middleware: route template, status and duration of every request,
+# the per-address 429s included (assist/access_log.py)
+from . import access_log  # noqa: E402
+
+app.add_middleware(access_log.AccessLog)
+
 
 @app.exception_handler(StarletteHTTPException)
 async def _http_exc(request: Request, exc: StarletteHTTPException):
