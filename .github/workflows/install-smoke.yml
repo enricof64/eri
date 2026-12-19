@@ -119,6 +119,9 @@ jobs:
           tar cf - -C secrets/connectors connector.key |
             docker run -i --rm -v "${COMPOSE_PROJECT_NAME}-keys:/k" "$PY" sh -c 'tar xf - -C /k && chmod 600 /k/connector.key && ls -l /k'
 
+      # A new essential install is CORE by default (one eri-core container, #60); this job drives the
+      # per-service containers (eri-mcp, eri-brain-api, eri-rag-api), so it pins the split topology.
+      # The core topology has its own job below (`memory`, matrix).
       # 1a. FRESH installation with a fault injected into the hardening tests:
       # it must exit with an error, leave REST_AUTH_MODE=log (.env and process) and the
       # stack healthy and working (automatic rollback).
@@ -135,7 +138,7 @@ jobs:
         run: |
           set -o pipefail
           start=$(date +%s)
-          if ./install.sh -y --build 2>&1 | tee /tmp/install-1.log; then
+          if ./install.sh -y --build --topology split 2>&1 | tee /tmp/install-1.log; then
             echo "::error::install.sh should have failed (hardening with an injected fault)"; exit 1
           fi
           echo "First installation: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"

@@ -66,7 +66,7 @@ def creds_for(owner: str, cfg: Dict, nextcloud_cfg: Dict,
     return url.rstrip("/"), user, pwd
 
 
-def dav_root(url: str, user: str = "") -> str:
+def dav_root(url: str, user: str = "", flavor: str = "") -> str:
     """DAV root from a connection URL.
 
     A URL that already contains `/dav/` is an explicit CalDAV path and is used
@@ -81,6 +81,8 @@ def dav_root(url: str, user: str = "") -> str:
     # is not extended. Pure function: it reads only the cache, never the network.
     if user and dav.cached("caldav", url, user):
         return u
+    if (flavor or "").strip().lower() == "generic":      # SPEC §989: not Nextcloud, so never its path
+        return u
     # The trailing slash is put back BEFORE the comparison. Looking for `/dav/`
     # in an already cleaned URL is an edge case that fails silently: the most
     # obvious form a user pastes, `https://host/dav/`, becomes `https://host/dav`
@@ -91,7 +93,7 @@ def dav_root(url: str, user: str = "") -> str:
     return u if "/dav/" in f"{u}/" else f"{u}/remote.php/dav"
 
 
-def collections_home(url: str, user: str) -> Tuple[str, str]:
+def collections_home(url: str, user: str, flavor: str = "") -> Tuple[str, str]:
     """(calendar collections home, origin) from a connection URL.
 
     Twin of `dav_root`, which gives the root to hand to the client: here we need
@@ -108,7 +110,8 @@ def collections_home(url: str, user: str) -> Tuple[str, str]:
     if found:      # discovery found the service: the home is the one the server declared
         sp = urlsplit(found.home)
         return found.home, f"{sp.scheme}://{sp.netloc}"
-    home = f"{u}/" if "/dav/" in f"{u}/" else f"{u}/remote.php/dav/calendars/{user}/"
+    generic = (flavor or "").strip().lower() == "generic"
+    home = f"{u}/" if generic or "/dav/" in f"{u}/" else f"{u}/remote.php/dav/calendars/{user}/"
     sp = urlsplit(home)
     # A URL without a scheme has no origin: returning `://` would produce a
     # broken URL that the caller would use without noticing. Better the URL as
@@ -216,6 +219,10 @@ class CalDAV(Connector):
               help="Su Nextcloud lascia vuoto per riusare le credenziali Nextcloud."),
         field("user", "Utente", "text"),
         field("password", "Password", "secret"),
+        field("flavor", "Server type", "text", placeholder="",
+              help="Empty = automatic. \"generic\" = any CalDAV server that is not Nextcloud: the address "
+                   "is used as typed and Nextcloud's path is not guessed (tasks, the calendar index and the Google "
+                   "mirror; the dashboard's own calendar endpoints still follow)."),
         field("days_back", "Giorni indietro", "int", default="45"),
         field("days_forward", "Giorni avanti", "int", default="400"),
     ]
@@ -238,6 +245,10 @@ class CalDAV(Connector):
     # TODO(migration): port `ingest_calendar` here. `list()` = REPORT
     # calendar-query over the window [today-days_back, today+days_forward], with
     # the ETag as the version; `fetch()` = VEVENT parsing.
+    def problems(self, cfg: dict) -> list:
+        f = str((cfg or {}).get("flavor") or "").strip().lower()
+        return ["Server type: empty, nextcloud or generic"] if f and f not in ("auto", "nextcloud", "generic") else []
+
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("caldav.list: vedi ingest_calendar in eri-brain-ingest/ingest.py")
 

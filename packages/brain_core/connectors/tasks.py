@@ -33,12 +33,16 @@ class Tasks(Connector):
 
     fields = [
         field("backend", "Archivio", "text", placeholder="caldav",
-              help="caldav (predefinito) oppure vikunja per usare il tuo Vikunja. "
-                   "Vuoto = CalDAV con le credenziali del calendario o di Nextcloud."),
+              help="caldav (predefinito), internal (l'archivio di ERI, senza nessun server) oppure vikunja "
+                   "per usare il tuo Vikunja. Vuoto = CalDAV con le credenziali del calendario o di Nextcloud."),
         field("url", "URL CalDAV", "url",
               help="Vuoto = le credenziali del calendario o di Nextcloud."),
         field("user", "Utente CalDAV", "text"),
         field("password", "Password app CalDAV", "secret"),
+        field("flavor", "Server type", "text", placeholder="",
+              help="Empty = automatic (Nextcloud layout when the address says so). \"nextcloud\" turns on "
+                   "shared lists and who-changed-it; \"generic\" is any other CalDAV server (Radicale, "
+                   "Baikal, SOGo, Stalwart, iCloud): lists stay personal, nothing Nextcloud-only is tried."),
         field("default_list", "Lista predefinita", "text", placeholder="Inbox",
               help="Dove finiscono i task senza lista (nome della lista)."),
         field("vikunja_url", "URL Vikunja", "url", placeholder="https://vikunja.example.org",
@@ -48,6 +52,16 @@ class Tasks(Connector):
                    "(permessi task, progetti, etichette)."),
     ]
     consumers = ["brain-assist"]
+
+    def problems(self, cfg: dict) -> list:
+        out = []
+        b = str((cfg or {}).get("backend") or "").strip().lower()
+        if b and b not in ("caldav", "vikunja", "internal"):
+            out.append("Store: caldav, vikunja or internal")
+        f = str((cfg or {}).get("flavor") or "").strip().lower()
+        if f and f not in ("auto", "nextcloud", "generic"):
+            out.append("Server type: empty, nextcloud or generic")
+        return out
 
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("tasks: nessun ingestore, solo la scelta dell'archivio dei task")

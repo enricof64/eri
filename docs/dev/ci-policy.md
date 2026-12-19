@@ -98,6 +98,23 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   `latest` no longer follows `main` (since 2026-12-18): it moves only on a plain stable `vX.Y.Z` tag,
   which builds `X.Y.Z`, `X.Y` and `X`. Until the first stable `v*` tag exists, `latest` stays where it
   was. `sha-<7>` is the only immutable tag (`images.yml`, `publish.yml`).
+- **Provenance and SBOM (since 2026-12-19).** Every image pushed by `images.yml` is signed by its
+  `attest` job: a SLSA build provenance (`actions/attest-build-provenance`) and an SPDX SBOM
+  (syft run as a container by `.github/scripts/image-sbom.sh`, + `actions/attest`; no third-party Action: the repository allows only GitHub's own and a short list), as GitHub attestations on the image **digest**. The same
+  applies to the arm64 image and the `multiarch` index of `images-arm64.yml`. Why not BuildKit's
+  `--provenance=mode=max --sbom=true`: it makes every image an index with `unknown/unknown` entries
+  (the GHCR package page becomes unreadable, the reason for `--provenance=false`) and needs a second
+  `--push` after the smoke test. Attesting the digest keeps the image a single manifest, adds nothing
+  to the registry (`push-to-registry` stays off) and does not touch "build once, retag":
+  `imagetools create` keeps the digest, so the attestation of the PR image is the one of `sha-<main>`
+  and `dev`. Gate: before a retag on merge, `.github/scripts/image-attested.sh <digest>` must find both
+  attestations (and the retagged tag must resolve to the same digest); otherwise the service is
+  rebuilt, never promoted unsigned. The `attest` job also reads the attestation back by digest.
+  Verify by hand: `gh attestation verify oci://ghcr.io/<repo>/<service>:sha-<7> -R <owner>/<repo>`.
+  Callers of `images.yml` (`pr.yml`, `publish.yml`) must grant `id-token: write` and
+  `attestations: write`. Tests: `tests/test_image_attestation.py`. Limits: the provenance is
+  GitHub's (the workflow run), not BuildKit's build-step detail; fork PRs and merge trains publish
+  nothing and so attest nothing.
 - **Android.** `android-release.yml` (manual, `release` environment, reviewer approval) releases
   only the apps whose code changed, one GitHub Release per app, tag `<app>-vX.Y.N`, `channel`
   `dev` (pre-release, default) or `stable`; `android-promote.yml` moves a release between the two.
@@ -265,3 +282,51 @@ about 15% of the heavy runner time in this window (about 8 of 55 runs, roughly
 100 runner-minutes) and more where agents push 2-3 times. The saving is not
 larger because most PRs in the window had a single push. Numbers after the change
 must be re-measured from `gh run list` after a week.
+
+## Fewer failure emails (added 2026-12-19)
+
+Measured on the 24 hours before this change (269 runs): the emails came from
+**real failures**, not from cancelled runs. A run cancelled by a newer push ends as
+`cancelled`, and GitHub does not mail those. The failed runs were: lint and gate
+steps that were really red (word-guard, ruff, spdx-headers, env sources), Android
+tests, and Install smoke. Every red PR run shows two red jobs (the failing job and
+"Checks result") but that is ONE run, so one email.
+
+What the repository does to keep the noise to real failures:
+
+- "Checks result" uses `if: ${{ !cancelled() }}` (not `always()`): it still turns red
+  when a dependency fails, but it does not start or end red inside a run that was
+  cancelled.
+- `.github/scripts/retry-net.sh` re-runs a command ONCE only when its output shows a
+  transient network or registry error (used for `pip install`, `npm ci`, the gitleaks
+  download). Any other failure is returned at once.
+- `.github/scripts/android-gradle.sh` re-runs ONCE when every failed test is in
+  `FLAKY_CLASSES` (timing tests: `KeypadSpeedTest`, `WikiControllerTest`). If the
+  retry fails too the job is red. Keep that list short and fix the test instead.
+- No `continue-on-error` on gates or tests: a red gate must stay red. It is used only
+  for best-effort steps (artifact cache download, optional runner tasks).
+- A checkout that cannot reach github.com is not retried by the repository
+  (`actions/checkout` has no retry input); re-run the failed job.
+
+### Reducing the emails on the account (GitHub side)
+
+Per the GitHub documentation ("Managing GitHub Actions notifications"):
+Settings -> Notifications -> System -> Actions. You can choose where to be notified
+(Email, On GitHub) and tick **Only notify for failed workflows**. The notification
+settings page is also where you switch Email off for Actions and keep only the
+web inbox. The pages I read do not document other filters (for example "only runs
+I triggered"), so do not rely on one.
+
+The agents push with the owner's token, so the runs they start belong to the owner
+and the failure emails go to that account. To receive fewer of them without losing
+real failures: set Actions to failed-only, and use a bot or machine account (or a
+GitHub App) for agent pushes so their runs are not attributed to the owner. The
+notification routing for a different account is GitHub's behaviour; verify it on
+the first red run.
+
+### Known causes of real failures seen in the window (not masked)
+
+Install smoke failed on four different branches in the same way ("service
+eri-mcp is not running" after the hardening-that-fails-on-purpose step). It is
+consistent, not a flake, so it is deliberately not retried or made non-blocking:
+it needs its own fix.

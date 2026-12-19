@@ -17,7 +17,10 @@ import base64
 import json
 import os
 import shutil
+import functools
+import inspect
 import sqlite3
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -181,6 +184,69 @@ def _drop_key(person_dir: str, mailbox_id: str) -> None:
         pass
 
 
+class _Rows:
+    """A statement's result, read in full while the store's lock was held (see `_LockedConn`)."""
+
+    def __init__(self, cur: sqlite3.Cursor):
+        self._rows = cur.fetchall() if cur.description is not None else []
+        self.description, self.lastrowid, self.rowcount = cur.description, cur.lastrowid, cur.rowcount
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def fetchone(self):
+        return self._rows.pop(0) if self._rows else None
+
+    def fetchall(self):
+        rows, self._rows = self._rows, []
+        return rows
+
+
+class _LockedConn:
+    """One store's SQLite connection, shared by the request threads (`asyncio.to_thread`) and the background sync or
+    job of the same mailbox. sqlite3 is not safe for two threads stepping statements on one connection at once
+    (a row read as empty, "bad parameter or other API misuse", a half-written transaction committed by the other
+    thread), so every statement runs and is read IN FULL under the store's re-entrant lock."""
+
+    def __init__(self, conn: sqlite3.Connection, lock: threading.RLock):
+        self._c, self._lock = conn, lock
+
+    def execute(self, *a: Any) -> _Rows:
+        with self._lock:
+            return _Rows(self._c.execute(*a))
+
+    def executemany(self, *a: Any) -> _Rows:
+        with self._lock:
+            return _Rows(self._c.executemany(*a))
+
+    def executescript(self, *a: Any) -> _Rows:
+        with self._lock:
+            return _Rows(self._c.executescript(*a))
+
+    def commit(self) -> None:
+        with self._lock:
+            self._c.commit()
+
+    def rollback(self) -> None:
+        with self._lock:
+            self._c.rollback()
+
+    def close(self) -> None:
+        with self._lock:
+            self._c.close()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._c, name)
+
+
+def _serialised(fn):
+    @functools.wraps(fn)
+    def run(self, *a: Any, **kw: Any) -> Any:
+        with self.lock:
+            return fn(self, *a, **kw)
+    return run
+
+
 class MailStore:
     """One mailbox's store. Cheap to open; every method is synchronous (SQLite) and short: the routes call them
     through `asyncio.to_thread`."""
@@ -198,11 +264,16 @@ class MailStore:
         self.key = _person_keys(self.person_dir, master, mailbox)
         self.search_index = search_index
         self.own = {crypto.mac(self.key, a) for a in own if a}
-        self.meta = self._connect(os.path.join(self.dir, "meta.db"))
-        _sqlite_migrate.migrate(self.meta, _MIGRATIONS, expect=_EXPECT)
-        self.fts: Optional[sqlite3.Connection] = None
+        # One lock for the whole store: its methods run under it (see the end of the class) and so does every
+        # statement of `meta` and `fts`, also when another module uses `st.meta` directly.
+        self.lock = threading.RLock()
+        raw = self._connect(os.path.join(self.dir, "meta.db"))
+        _sqlite_migrate.migrate(raw, _MIGRATIONS, expect=_EXPECT)
+        self.meta: Any = _LockedConn(raw, self.lock)
+        self.fts: Optional[Any] = None
         if search_index:
-            self.fts = self._open_fts()
+            fts = self._open_fts()
+            self.fts = _LockedConn(fts, self.lock) if fts is not None else None
 
     # ── plumbing ───────────────────────────────────────────────────────────
     @staticmethod
@@ -600,3 +671,11 @@ class MailStore:
         self.close()
         _drop_key(self.person_dir, self.mailbox)
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+# Every method of the store runs under its lock: an upsert (several statements, then a commit) is never cut in
+# half by a request thread, and a read never sees another thread's statement reset its rows.
+for _name, _fn in list(vars(MailStore).items()):
+    if inspect.isfunction(_fn) and not _name.startswith("__"):
+        setattr(MailStore, _name, _serialised(_fn))
+del _name, _fn

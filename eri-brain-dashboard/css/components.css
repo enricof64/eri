@@ -2758,3 +2758,29 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .cr-factacts, .cr-fact-filter { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .cr-btn--danger { color: var(--danger, #c0392b); }
 .cr-cand { display: block; margin: 4px 0; font-size: 13px; }
+
+/* ── ERI Booking panel (SPEC 952.10), opened from the Calendar tab ───────────────────────────────────────────────── */
+.bk-panel { display: grid; gap: 14px; max-width: 760px; }
+.bk-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bk-head h2 { margin: 0; font-size: 18px; }
+.bk-panel .hint { color: var(--t2); font-size: 13px; margin: 0; }
+.bk-card { display: grid; gap: 10px; padding: 14px 16px; }
+.bk-card h3, .bk-card h4 { margin: 0; }
+.bk-panel label { display: grid; gap: 4px; font-size: 13px; color: var(--t2); }
+.bk-panel label.check { display: flex; align-items: center; gap: 8px; }
+.bk-panel input:not([type=checkbox]), .bk-panel select, .bk-panel textarea { font: inherit; color: var(--t1); background: var(--s1);
+  border: 1px solid var(--line2); border-radius: var(--r-btn); padding: 7px 10px; min-height: 36px; }
+.bk-panel .btn { height: 34px; padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--line2); color: var(--t1); font-size: 13px; font-weight: 500; }
+.bk-panel .btn.primary { background: var(--t1); color: var(--bg); border-color: transparent; font-weight: 600; }
+.bk-panel .btn.ghost { background: transparent; }
+.bk-panel .btn:hover { background: var(--s2); }
+.bk-panel .btn.primary:hover { background: var(--t1); opacity: .9; }
+.bk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bk-list li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-btn); border-left-width: 3px; }
+.bk-list li.bk-ok { border-left-color: var(--cyan); }
+.bk-list li.bk-warn { border-left-color: var(--amber); }
+.bk-list li.bk-bad { border-left-color: var(--rose); }
+.bk-actions, .bk-inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.bk-day { grid-template-columns: 110px 1fr; align-items: center; }
+.bk-typeform { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.bk-url code { overflow-wrap: anywhere; }

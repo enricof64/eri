@@ -1,6 +1,12 @@
 ## 784. Standard providers: ERI without Nextcloud (2026-11-30, branch `docs/standard-providers-20261130`)
 
-Design and plan. **Blocks C and D are implemented** (§784.8, branch `track/providers`), and the **local folder connector is available** (§784.9); A and the generic WebDAV part of B are not. The repository will be public (AGPL-3.0-only). Someone who clones it should not need
+> **Update 2026-12-19.** ERI is agnostic about the file service: Nextcloud is **one** provider (the one the owner runs), next to
+> a generic WebDAV one, a local folder and, later, S3; ERI's own file system (ERI Files) will come after. Block B is split in
+> two steps: documentation first (README, quickstart, features guide say what is true), then `packages/brain_core/files/`
+> with `FileStore`. **Acceptance imposed on block B:** the `doc_id` of the `nextcloud` source stays the WebDAV href, byte for
+> byte (a golden test), so the existing index is never re-embedded.
+
+Design and plan. **Blocks C and D are implemented** (§784.8, branch `track/providers`), and the **local folder connector is available** (§784.9); A and the generic WebDAV part of B are not. The repository is public (MPL-2.0 since 2026-12-13, ADR 0011; it was AGPL-3.0-only when this section was written). Someone who clones it should not need
 Nextcloud, and we should not build our own file manager, address book or note editor to make that true (ERI Task and ERI Note
 were internalised on purpose; files are not). The rule of this section: **speak a standard (WebDAV, CardDAV, CalDAV,
 IMAP/SMTP, S3), say what it was tried with, and prove it in CI against a light server.** Nothing here is implemented; every
@@ -16,14 +22,14 @@ exists but a Nextcloud assumption leaks. «Separable» = how much code has to mo
 
 | Capability | Provider(s) today | The boundary in the code | State · separable |
 |---|---|---|---|
-| Files to index (the RAG sees them) | Nextcloud WebDAV only. Other sources are separate and do not need it: Paperless, Immich, SiYuan, AFFiNE, internal notes, calendar, Monica | `mem0-ingest/ingest_core/sources/nextcloud.py:47` (pass per linked account). Three Nextcloud-only bits in an otherwise plain WebDAV walk: the URL `…/remote.php/dav/files/<user>` (`:78`), the `/files/<user>/` marker that keeps accounts apart (`:68`), `nc:system-tags` for the exclusion tags (`:93`). doc_id = the WebDAV href; `source` is the literal string `nextcloud` (also `eri-rag-api/server.py:689`, `project_folders.py:49`). The `brain_core.connectors.Nextcloud` class (`packages/brain_core/connectors/nextcloud.py`) is a stub: `list`/`fetch` raise `NotImplementedError` («migrazione»), as in every connector | tied · **high** (one 270-line module, three constants) |
+| Files to index (the RAG sees them) | Nextcloud WebDAV only. Other sources are separate and do not need it: Paperless, Immich, SiYuan, AFFiNE, internal notes, calendar, Monica | `eri-brain-ingest/ingest_core/sources/nextcloud.py:47` (pass per linked account). Three Nextcloud-only bits in an otherwise plain WebDAV walk: the URL `…/remote.php/dav/files/<user>` (`:78`), the `/files/<user>/` marker that keeps accounts apart (`:68`), `nc:system-tags` for the exclusion tags (`:93`). doc_id = the WebDAV href; `source` is the literal string `nextcloud` (also `eri-rag-api/server.py:689`, `project_folders.py:49`). The `brain_core.connectors.Nextcloud` class (`packages/brain_core/connectors/nextcloud.py`) is a stub: `list`/`fetch` raise `NotImplementedError` («migrazione»), as in every connector | tied · **high** (one 270-line module, three constants) |
 | Attachments «save to my cloud» | Nextcloud only (Paperless is the other target, for documents) | `brain-assist/assist/docstores.py:221-456` (`NextcloudConf`, `list_dir`, `resolve_folder`, `make_folders`, `free_name`, `put_new`, `put_replace`, `nextcloud_link`); tool `nextcloud_upload` `tools/files.py:277-413`; the name is also in `tools/__init__.py:229`, `tools/packs.py:148`, `ephemeral.py:63`, `undo_log.py:132`, `eval/policy.py:19` | tied · **high** (about ten functions behind one dataclass; the tool name is the wide part) |
 | Project folders (chat projects, §21) | Nextcloud **and `local`** | `project_folders.py:49-51` already has `PROVIDERS = (nextcloud, local)` and the stored model carries `provider` (`knowledge_folders[{provider,path}]`). `local` (`project_local.py`, §21.10) is **read-only server folders**, admin roots `PROJECT_FOLDER_LOCAL_ROOTS`, allowed people `PROJECT_FOLDER_LOCAL_USERS`, realpath containment, secret files never listed: it was built for code repositories and nobody remembers it is a ready-made «local folder» provider. The rest of the module is typed on `NextcloudConf` (`conf_for :261`, `_propfind :288`, `ProjectFolders :664`, reindex `:1230+`); saving an answer writes to Nextcloud only | mixed · **medium** (~30 call sites, but the data model is already provider-aware) |
 | Work project links (ERI Work §62, §104) | Nextcloud (`nextcloud_folder`) and ERI Note folder (`note_folder`) | `work_hub.py:587-720`, `work_merge.py:271`. They use the **space's** Nextcloud connector, never the person's. `note_folder` calls the Nextcloud Notes API directly (`work_hub.py:588,613`), so a work project's «Note» tab needs Nextcloud even for a person whose notes live in the internal store: §246.3 says work spaces have **no** notes (`work_space`) | tied · **medium** |
-| Notes | Nextcloud Notes **or ERI's own store** (§246) | Selector `assist/notes_backend.py`, routes `assist/notes.py`, store `mem0-api/notes_store.py` (migration 0014), `assist/notes_migrate.py`, one contract suite run per backend (`tests/test_notes_contract.py`). Written-once choice: a person is never flipped by a lookup (§246.3). First use without a connector records `internal`. The quickstart/README still say «Nextcloud only today»: wrong; **Settings → Features is wrong too**: `features.py:100` ties the `notes` row to the Nextcloud connector, so a person on the internal store sees «missing». **Since block D** there is a Markdown/Obsidian export and import and an optional one-way mirror (§784.8) | **free** (except work-space note folders and the Features row) |
+| Notes | Nextcloud Notes **or ERI's own store** (§246) | Selector `assist/notes_backend.py`, routes `assist/notes.py`, store `eri-brain-api/notes_store.py` (migration 0014), `assist/notes_migrate.py`, one contract suite run per backend (`tests/test_notes_contract.py`). Written-once choice: a person is never flipped by a lookup (§246.3). First use without a connector records `internal`. The quickstart/README still say «Nextcloud only today»: wrong; **Settings → Features is wrong too**: `features.py:100` ties the `notes` row to the Nextcloud connector, so a person on the internal store sees «missing». **Since block D** there is a Markdown/Obsidian export and import and an optional one-way mirror (§784.8) | **free** (except work-space note folders and the Features row) |
 | Tasks | CalDAV (any), Vikunja | `assist/tasks/backend.py` (`TaskBackend`), `tasks/caldav.py`, `tasks/vikunja.py`, `tasks/resolve.py:85` (credentials: `tasks`, else `caldav`, else `nextcloud` connector). `profile calendar` ships Radicale + a Caddy that adds the `/dav/` prefix (`docker-compose.yml:1234-1296`, config `:1489-1535`). **Leak:** `tasks/caldav.py:133-134` and `connectors/caldav.py:83,97` read a URL that contains `/dav/` as the calendar home and any other URL as Nextcloud, appending `/remote.php/dav/calendars/<user>/`. A server whose DAV root is not `/dav/` (e.g. a `/dav.php/` or `/caldav/` layout) is mangled. Radicale only works because of the proxy trick. **Fixed in block C**: RFC 6764 discovery runs first, the legacy rule is the last resort (§784.8) | **free** · fixed |
-| Calendar, «Today» | CalDAV (same code path as tasks), Google accounts mirror | `mem0-api/mem0api/calendar.py`, `ask.py:388`, `connectors/caldav.py`, ingest `sources/calendar.py`; Google: `mem0api/google_*.py` (self-only «Connect Google») | **free**, URL leak fixed in block C |
-| Contacts | Monica CRM only | Reads/writes through `mem0-api/mem0api/crm.py` (Monica REST, 516 lines) and `ask.py:269`. The only link to an address book is `vdirsyncer/`: **one global pair**, Nextcloud master, `a wins` (`config.tmpl:12-16`), the Nextcloud CardDAV URL hard-coded (`config.tmpl:18`), env-driven (`entrypoint.sh`), the second-user block is commented out (`config.tmpl:30-48`). So the sync was neither per person nor generic: **block C** makes it both (§784.8; the old single pair still works unchanged). Monica itself is an overlay (`docker-compose.contacts.yml`: Monica + MariaDB, 1 GB limit each) | tied to Monica · CardDAV side **high**, Monica side **low** |
+| Calendar, «Today» | CalDAV (same code path as tasks), Google accounts mirror | `eri-brain-api/brain_api/calendar.py`, `ask.py:388`, `connectors/caldav.py`, ingest `sources/calendar.py`; Google: `brain_api/google_*.py` (self-only «Connect Google») | **free**, URL leak fixed in block C |
+| Contacts | Monica CRM only | Reads/writes through `eri-brain-api/brain_api/crm.py` (Monica REST, 516 lines) and `ask.py:269`. The only link to an address book is `vdirsyncer/`: **one global pair**, Nextcloud master, `a wins` (`config.tmpl:12-16`), the Nextcloud CardDAV URL hard-coded (`config.tmpl:18`), env-driven (`entrypoint.sh`), the second-user block is commented out (`config.tmpl:30-48`). So the sync was neither per person nor generic: **block C** makes it both (§784.8; the old single pair still works unchanged). Monica itself is an overlay (`docker-compose.contacts.yml`: Monica + MariaDB, 1 GB limit each) | tied to Monica · CardDAV side **high**, Monica side **low** |
 | Mail | IMAP/SMTP per person | `connectors/email.py:92` (+ `assist/tools/mail.py`, tests with `fake_himalaya.py`) | **free** (standard already) |
 | Photos | Immich | `connectors/immich.py`, ingest `sources/immich.py` | free; no second provider, out of scope |
 | Scanned documents | Paperless-ngx; scans on any WebDAV are OCR'd by the ingest (`ocr-proxy`) | `connectors/paperless.py`, ingest `sources/paperless.py` | free |
@@ -38,7 +44,7 @@ owner's own Nextcloud; it is not acceptable once a person types a WebDAV/CardDAV
 
 ### 784.2 The provider design
 
-One small interface per kind of data, **in `packages/brain_core`** (shared by brain-assist, mem0-ingest, mem0-api, which are
+One small interface per kind of data, **in `packages/brain_core`** (shared by brain-assist, eri-brain-ingest, eri-brain-api, which are
 separate images), one adapter per standard, and the existing Nextcloud code as the first adapter. The
 `brain_core.connectors` registry stays the place a person configures things; its `list/fetch` stubs are **not** used (a
 migration of the whole ingest into them is a separate, larger refactor and not needed here).
@@ -85,7 +91,7 @@ inventing it. Adapters:
 | | Source of files to index | Project folders and attachments |
 |---|---|---|
 | Direction | read-only, recursive, scheduled (every 6 h) | interactive: browse, read, **write-new**, never overwrite |
-| Where it runs | mem0-ingest | brain-assist |
+| Where it runs | eri-brain-ingest | brain-assist |
 | Scope | the whole configured root, per person (or shared account with folder rules) | a **chosen** folder inside a store, per project / per turn |
 | Identity of a document | `source` + doc_id = path (stable across runs) | the same doc_id, because project scoping filters the RAG by doc_id prefix (§21.4) |
 | Failure | a pass is skipped and logged | an `ApiError` the app shows |
@@ -171,7 +177,7 @@ What would be needed:
 
 #### (e) Security model
 
-- **Credentials** per person in the connector registry; secret fields are sealed by mem0-api like every connector secret
+- **Credentials** per person in the connector registry; secret fields are sealed by eri-brain-api like every connector secret
   (`registry.is_secret`, masked to the browser). `webdav`/`carddav` passwords are app passwords where the server has them.
   Logs and errors never carry the URL with userinfo, the password or the `Authorization` header: the existing messages
   («Nextcloud not reachable (TimeoutException)») are the pattern; a test asserts the shared client's exceptions are
@@ -240,7 +246,7 @@ What each check does (same shape, one script): create the person's connection th
 never printed), `children` an empty root, `write_new` twice with the same name (second becomes `name (2).ext`), `read` it
 back, `walk` with a nested folder and a `.nobrain` marker (excluded), a changed file changes the version, `delete`, a
 href pointing to another origin is ignored, an address inside a private range is refused in `enforce` mode, and the log
-contains no password. For the indexer, one pass of `mem0-ingest` over the server and a search through `eri-rag-api`
+contains no password. For the indexer, one pass of `eri-brain-ingest` over the server and a search through `eri-rag-api`
 that finds the file's sentence (the same «round-trip through ERI's own code» principle as `calendar_check.py`).
 The CardDAV check does `MKCOL` addressbook, vCard in, vdirsyncer sync to a stub Monica API, vCard back. oCIS notes:
 it disables HTTP Basic auth unless `PROXY_ENABLE_BASIC_AUTH=true` and uses app tokens otherwise; the check must say which it
@@ -289,7 +295,7 @@ Estimates are agent-days (one agent, tests included, CI time excluded). Order ma
 Total A-D about 16-18 days, E +4. **Conflicts with work in progress:**
 - **Kanban / ERI Work (§778, §779, worktree `kanban-board`):** both touch `work_hub.py`/links; PR B adds `files_folder` and keeps
   `nextcloud_folder`, so it must land after the Kanban links change or rebase on it; do not rename link kinds.
-- **Corpus docs-index (§781):** reads ZIM and repositories into its own index for the coding model, not through mem0-ingest or
+- **Corpus docs-index (§781):** reads ZIM and repositories into its own index for the coding model, not through eri-brain-ingest or
   the RAG; no code overlap. Reuse of `*_LOCAL_ROOTS` naming only. If §781 adds a «local path» setting, align the variable
   name with `FILES_LOCAL_ROOTS` before either ships.
 - **i18n (Weblate, resources moves):** PR A and B add Features/connector strings; add en keys and let Weblate carry the rest,
@@ -297,7 +303,7 @@ Total A-D about 16-18 days, E +4. **Conflicts with work in progress:**
 - **Notifications (§775):** none (no notification path here).
 - **Install smoke:** B and C add jobs to `install-smoke.yml`; the file is also touched by the CI-reduction branches
   (`ci/riduzione-build`, `ci/fail-fast`): rebase, and put the new checks in their own workflow `providers.yml` to avoid
-  conflicts and to keep PR time down (path filters: `packages/brain_core/files/**`, `mem0-ingest/**`, `vdirsyncer/**`).
+  conflicts and to keep PR time down (path filters: `packages/brain_core/files/**`, `eri-brain-ingest/**`, `vdirsyncer/**`).
 
 **Risks.** (1) WebDAV dialects differ (etag presence, href encoding, `getlastmodified` format, Depth rules, `PROPFIND` on
 files): the three CI servers are chosen to differ; an adapter bug that changes a doc_id re-indexes everything, so the
@@ -348,7 +354,7 @@ hash-pinned lock, no Docker).
 origin is refused), redirects followed by hand (5 hops), responses capped at 2 MB and refused with a DTD, errors carry the host and
 the step, never the URL, user or password. Results are cached per (kind, URL, user), ten minutes, failures two. `DAV_DISCOVERY=off`
 is the kill switch. The CalDAV leak of §784.1 is closed this way: `connectors/caldav.py` `collections_home` and `dav_root` read the
-cache, `tasks/caldav.py` (`CalDavBackend.discover()`, called by the resolver), the calendar endpoints of mem0-api, the Google mirror
+cache, `tasks/caldav.py` (`CalDavBackend.discover()`, called by the resolver), the calendar endpoints of eri-brain-api, the Google mirror
 worker and the ingest run discovery first. An explicit `/dav/` CalDAV URL is used as typed, as always, and a server that does not
 answer discovery keeps the Nextcloud layout: **nothing that worked stops working**.
 
@@ -362,7 +368,7 @@ the per-person credentials are what bound the damage.
 
 **Contacts sync: vdirsyncer kept, rendered per person.** The simplest *safe* choice: Monica's CardDAV endpoint plus vdirsyncer already
 does two-way sync with conflict rules; a direct implementation would be a second sync engine with a lossy vCard↔Monica mapping.
-`vdirsyncer/syncer.py` (stdlib only) replaces `entrypoint.sh` + `config.tmpl`. It asks mem0-api for
+`vdirsyncer/syncer.py` (stdlib only) replaces `entrypoint.sh` + `config.tmpl`. It asks eri-brain-api for
 `/v1/internal/contacts/sync-plan` (service token; `brain_core/contacts_sync.py`): one pair per person with a `carddav` connection **and**
 their own Monica (token + the new field `dav_email`), named `p_<sha1(user)[:10]>`; a person without Monica is skipped with a reason,
 never paired with somebody else's. `a wins` is the default, `master: monica` flips it. The historical environment pair is rendered
@@ -395,13 +401,13 @@ state (the sync status is only in the vdirsyncer log for now).
 
 ### 784.9 Local folder connector (available, `local_folder`)
 
-One file, `packages/brain_core/connectors/local_folder.py`, plus the ingest source `mem0-ingest/ingest_core/sources/local_folder.py`
+One file, `packages/brain_core/connectors/local_folder.py`, plus the ingest source `eri-brain-ingest/ingest_core/sources/local_folder.py`
 (registered in `run_all` as `local_folder`). It is the zero-dependency way to use ERI on your own notes: no Nextcloud, no
 account, no token, no network. It implements the «local» part of §784.2(a) for the **read-only indexing** side only; it is not
 the `FileStore` (no write, no project folders) and does not replace block B.
 
 - **Configuration.** Operator: `ERI_FOLDERS_DIR` (absolute host path, `.env`) is bind-mounted **read-only** at `/data/folders`
-  in `mem0-ingest` (`ERI_LOCAL_FOLDERS_ROOT`); unset, a named empty volume is mounted and the core is unchanged. `ERI_LOCAL_FOLDERS_USERS` limits who may use it: compose defaults it to the primary user (`INGEST_USER`), `*` opens it to every
+  in `eri-brain-ingest` (`ERI_LOCAL_FOLDERS_ROOT`); unset, a named empty volume is mounted and the core is unchanged. `ERI_LOCAL_FOLDERS_USERS` limits who may use it: compose defaults it to the primary user (`INGEST_USER`), `*` opens it to every
   person with an account (then mount only what all of them may read; a person may point at any sub-folder of the mount). Person: connector `local_folder` (category `note`, per-person, `multi` not used): `path` (relative to the root,
   required), `pdf`, `docx`, `ignore`, `max_mb` (default 25, hard 200), `max_files` (default 20 000, hard 200 000).
 - **Containment.** The typed path and the root both go through `realpath` before comparing; `..`, NUL bytes, absolute paths

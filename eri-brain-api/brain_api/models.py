@@ -179,6 +179,12 @@ class CalendarEventCreate(BaseModel):
     transparent: bool = False
     # Recurrence, a restricted RRULE: `FREQ=YEARLY` (+ `;INTERVAL=n`, `;COUNT=n`). None = a single event.
     rrule: Optional[str] = Field(None, pattern=r"^FREQ=(YEARLY|MONTHLY|WEEKLY|DAILY)(;(INTERVAL|COUNT)=\d{1,3})*$")
+    # Which agenda the named calendar belongs to (`owner` of /v1/calendar/calendars). Two agendas can have calendars with
+    # the same display name; without this the first one that has the name wins. With it, only that agenda is searched.
+    calendar_owner: Optional[str] = Field(None, max_length=64)
+    # The VEVENT UID, when the caller needs to know it before the write (idempotent retries, an .ics that must carry the
+    # same UID). Absent = a fresh one, as before. A UID that already exists in the calendar is refused (409), never overwritten.
+    uid: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9@._-]{8,200}$")
 
 class CalendarEventUpdate(BaseModel):
     summary: Optional[str] = None

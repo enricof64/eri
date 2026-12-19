@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# One at a time per ref; a manual re-dispatch queues instead of running two
+# builds on the shared host lock.
+concurrency:
+  group: android-parity-shots-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   shots:
     name: Render Android reference screenshots

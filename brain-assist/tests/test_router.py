@@ -23,6 +23,7 @@ def test_offers_all_server_and_device_tools():
                         "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "mail_save_attachments",  # SPEC §859
                         "drive_search", "drive_read", "attachment_view",  # SPEC §862: only for people with Drive (`allow`), so only when offered
                         "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
+                        "booking_types", "booking_link", "booking_open", "booking_list", "booking_decide", "booking_block",  # SPEC 952
                         "nearby_places", "load_skill", "whatsapp_trust",
                         "cerca_wiki", "leggi_wiki",  # offline knowledge (Kiwix)
                         "percorso", "isocrona",  # offline routing (Valhalla, SPEC §102)
