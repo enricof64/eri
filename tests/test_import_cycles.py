@@ -88,6 +88,17 @@ def test_edge_rules(tmp_path):
     assert g["pk"] == {"pk.a"}
 
 
+def test_an_outsider_depends_on_the_init_of_the_package_it_enters(tmp_path):
+    g = _graph_of(tmp_path, {
+        "__init__.py": "",
+        "x/__init__.py": "from . import y\n",
+        "x/y.py": "",
+        "z.py": "from .x import y\n",
+    })
+    assert g["pk.z"] == {"pk.x.y", "pk.x"}
+    assert g["pk.x"] == {"pk.x.y"}  # inside the package: no edge to its own init
+
+
 def test_a_name_from_the_init_is_a_dependency_on_the_init(tmp_path):
     g = _graph_of(tmp_path, {
         "__init__.py": "X = 1\nfrom . import a\n",

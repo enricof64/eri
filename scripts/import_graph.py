@@ -15,9 +15,11 @@ to break a cycle and is counted separately by `--areas`). Three precise rules:
 
 * `from P import name`: if `P.name` is a module the edge goes to that submodule only; otherwise (a function, a class, a
   constant) it goes to `P`, because the code needs `P` to be *initialised* far enough to hold the name.
-* No edge is drawn for the implicit "importing `a.b.c` first runs `a/__init__`": a package whose `__init__` imports its
-  submodules to register them is not a cycle by itself. It becomes one when a submodule needs a NAME defined in the
-  `__init__` (`from . import ServerTool`): that is the edge to `P` of the first rule.
+* Importing `a.b.c` first runs `a/__init__` and `a/b/__init__`, so an importer OUTSIDE a package also depends on that
+  package's `__init__` (and on everything it imports): an edge is added to every ancestor package of a target that does not
+  contain the importer. A module INSIDE the package gets no such edge (the package is already running, and a package whose
+  `__init__` imports its submodules to register them is not a cycle by itself); it gets one only when it needs a NAME
+  defined in the `__init__` (`from . import ServerTool`, first rule).
 * A relative import is resolved against the module's own package, `__init__` files included.
 
 A cycle is a strongly connected component (SCC) with more than one module: those modules can only be imported in one
@@ -98,6 +100,14 @@ def edges_of(mod: str, path: Path, files: dict, include_functions: bool = False)
             elif prefix in files:
                 out.add(prefix)
     out.discard(mod)
+    # importing `a.b.c` runs `a/__init__` and `a/b/__init__` first: for an importer OUTSIDE those packages that is a real
+    # dependency on their `__init__` (and on everything they import); inside them the package is already running
+    for t in list(out):
+        parts = t.split(".")
+        for i in range(1, len(parts)):
+            anc = ".".join(parts[:i])
+            if anc in files and anc != mod and not mod.startswith(anc + "."):
+                out.add(anc)
     return out
 
 

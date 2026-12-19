@@ -7,18 +7,19 @@ instead of trusting this page when you plan a step.
 
 ## Stage 1 (done): the import cycle
 
-**Before:** the old ratchet reported one strongly connected component of 76 modules (101 modules in five cycles). Part of
-that was the old measure, not the code: it read `from . import sibling` as a dependency on the package `__init__`, so any
-package that registers its submodules looked cyclic (`code/*`, `mcp_client/*`, `architect`, `builder/*`: 33 modules, plus
-two 5-module cycles). With the rules in `scripts/import_graph.py` (an edge is drawn to the submodule, or to the package
-only when a NAME defined in its `__init__` is imported) the same tree measures **three cycles, 58 modules: 43, 9 and 6**.
-Those are real, and they are what stage 1 removed.
+**Before:** the old ratchet reported one strongly connected component of 76 modules (101 modules in five cycles). The
+measure in `scripts/import_graph.py` is slightly stricter (it also counts that importing `a.b.c` runs `a/__init__` for an
+importer outside `a`) and reads the same tree as **three cycles, 97 modules: 82, 9 and 6**. The 82 were `tools/*` plus the
+packages that register tools or are reached from them (`agents`, `architect`, `artifacts`, `browser`, `builder`,
+`channels`, `code`, `mcp_client`, `skills`, `tickets`, `openui`, `ask_user`, `timers`). It only worked because
+`ServerTool` is defined above the registration imports at the bottom of `tools/__init__.py`: an import order the
+interpreter finds at run time.
 
 **What was broken, and how**
 
 | Cycle | Cause | Fix |
 |---|---|---|
-| 43 modules: `tools/*`, `agents.consult`, `artifacts.tool`, `ask_user`, `browser.*`, `channels.secretary_tools`, `openui`, `skills.*`, `tickets.tools`, `timers` | `tools/__init__.py` defined `ServerTool`, `ToolContext`, `REGISTRY`, `register`, `report`... AND imported 40 modules that import them back. About 80 modules took the registry from the package. | New leaf module `assist/tool_core.py` holds the registry and its types. `tools/__init__.py` re-exports it (`from assist.tools import ServerTool` still works), keeps `enabled()` and the registration imports. Every module that only registers a tool now imports from `tool_core`. |
+| 82 modules: `tools/*`, `code/*`, `mcp_client/*`, `architect`, `builder/*`, `agents.consult`, `artifacts.tool`, `ask_user`, `browser.*`, `channels.secretary_tools`, `openui`, `skills.*`, `tickets.tools`, `timers` | `tools/__init__.py` defined `ServerTool`, `ToolContext`, `REGISTRY`, `register`, `report`... AND imported 40 modules that import them back. About 80 modules took the registry from the package. | New leaf module `assist/tool_core.py` holds the registry and its types. `tools/__init__.py` re-exports it (`from assist.tools import ServerTool` still works), keeps `enabled()` and the registration imports. Every module that only registers a tool now imports from `tool_core`. |
 | `approvals` / `approvals_pkg/*` (9) | The facade `approvals.py` re-exports the pieces; the pieces read the facade at call time (`_ap.x`) because tests patch seams on the facade. | `assist/lazy_facade.py`: `_ap = lazy_module("assist.approvals")`, a handle that resolves the module on first use and reads the CURRENT attribute each time, so patches on the facade still work. |
 | `orchestrator` / `orchestration/*` (6) | Same pattern. | Same fix with `lazy_module("assist.orchestrator")`. |
 
