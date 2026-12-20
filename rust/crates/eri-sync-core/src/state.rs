@@ -49,6 +49,8 @@ pub struct State {
     /// Operation fingerprint -> operation UUID, kept until the operation is settled.
     pub opids: BTreeMap<String, String>,
     pub resync: Option<Resync>,
+    /// A local move that was decided and may or may not have happened (finished first thing after a restart).
+    pub pending_moves: BTreeMap<Rid, (String, String)>,
     /// The server said we may no longer see this space: nothing is synced and nothing is deleted.
     pub revoked: bool,
 }
@@ -69,6 +71,8 @@ pub enum Delta {
     OpIdDel(String),
     SetResync(Option<Resync>),
     SetRevoked(bool),
+    PendMove(Rid, String, String),
+    PendDone(Rid),
 }
 
 impl State {
@@ -107,6 +111,12 @@ impl State {
             }
             Delta::SetResync(r) => self.resync = r.clone(),
             Delta::SetRevoked(v) => self.revoked = *v,
+            Delta::PendMove(r, a, b) => {
+                self.pending_moves.insert(r.clone(), (a.clone(), b.clone()));
+            }
+            Delta::PendDone(r) => {
+                self.pending_moves.remove(r);
+            }
         }
     }
 

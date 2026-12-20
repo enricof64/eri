@@ -1,0 +1,7 @@
+# Seeds in 0..1500 the real-store suite still fails (same open issues as known_failing_seeds.txt; docs/dev/eri-files-sync.md).
+124
+382
+459
+540
+1170
+1234

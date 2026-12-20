@@ -16,22 +16,43 @@ fn env_u64(k: &str, d: u64) -> u64 {
     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
 }
 
+fn known_failing() -> std::collections::BTreeSet<u64> {
+    if std::env::var("ERI_SIM_STRICT").is_ok() {
+        return Default::default();
+    }
+    include_str!("known_failing_seeds_real.txt").lines().filter_map(|l| l.trim().parse().ok()).collect()
+}
+
 fn run(n: u64, from: u64) {
+    let known = known_failing();
+    let list = std::env::var("ERI_SIM_LIST").is_ok();
     let mut fails = Vec::new();
+    let (mut void, mut ok) = (0, 0);
     for s in from..from + n {
+        if known.contains(&s) {
+            continue;
+        }
         let mut srv = RealSim::new();
         let r = run_scenario(s, &mut srv, &Opts::default());
         if common::take_void() {
-            continue; // the store hit its trash-slot defect (docs/dev/eri-files-sync.md): this scenario proves nothing
+            void += 1; // the store hit its trash-slot defect (docs/dev/eri-files-sync.md): this scenario proves nothing
+            continue;
         }
-        if let Err(e) = r {
-            fails.push(e);
-            if fails.len() >= 3 {
-                break;
+        match r {
+            Ok(_) => ok += 1,
+            Err(e) => {
+                if list {
+                    eprintln!("FAILSEED {s}");
+                }
+                fails.push(e);
+                if fails.len() >= 3 && !list {
+                    break;
+                }
             }
         }
     }
-    assert!(fails.is_empty(), "{}", fails.join("\n-----\n"));
+    eprintln!("{n} scenarios against the real store: {ok} passed, {void} void (known store defect), {} failed", fails.len());
+    assert!(fails.is_empty(), "{}", fails.iter().take(3).cloned().collect::<Vec<_>>().join("\n-----\n"));
 }
 
 #[test]

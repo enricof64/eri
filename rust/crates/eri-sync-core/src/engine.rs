@@ -132,6 +132,7 @@ impl Engine {
                 }
             }
         }
+        self.recover_pending(&mut cx)?;
         // 1. the folder must be the folder (sentinel present) before anything else happens
         let local = match cx.fs.scan() {
             Ok(l) => l,
@@ -208,6 +209,23 @@ impl Engine {
             self.commit(cx.store, d)?;
         }
         Ok(rep)
+    }
+
+    /// Finish the local moves that were decided before the process died: where the item is now decides.
+    fn recover_pending(&mut self, cx: &mut Cx) -> Result<(), EngineErr> {
+        let pend: Vec<(Rid, (String, String))> = self.st.pending_moves.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        for (rid, (from, to)) in pend {
+            let at_from = cx.fs.stat(&from).ok().flatten().is_some();
+            let at_to = cx.fs.stat(&to).ok().flatten().is_some();
+            if at_from && !at_to && cx.fs.rename(&from, &to).is_ok() {
+                self.rebase_place(cx, &rid, &to)?;
+            } else if at_to && !at_from {
+                self.rebase_place(cx, &rid, &to)?;
+            } else {
+                self.commit(cx.store, vec![Delta::PendDone(rid)])?;
+            }
+        }
+        Ok(())
     }
 
     // ---- the server's state -----------------------------------------------------------------
@@ -572,11 +590,14 @@ impl Engine {
                 }
             }
             Op::MoveLocal { rid, from, to } => {
+                // the intent is stored first: a restart between the rename and the base update finishes the job
+                self.commit(cx.store, vec![Delta::PendMove(rid.clone(), from.clone(), to.clone())])?;
                 match cx.fs.rename(from, to) {
                     Ok(()) => {}
                     Err(FsErr::NoSpace) => return Ok(Out::Full),
                     Err(e) => {
                         self.last_err = format!("rename {e:?}");
+                        self.commit(cx.store, vec![Delta::PendDone(rid.clone())])?;
                         return Ok(Out::Replan);
                     }
                 }
@@ -698,17 +719,22 @@ impl Engine {
 
     /// After a local move: the base follows the server's place for the item.
     fn rebase_place(&mut self, cx: &mut Cx, rid: &Rid, to: &str) -> Result<(), EngineErr> {
-        let (Some(r), Some(b)) = (self.st.remote.get(rid).cloned(), self.st.base.get(rid).cloned()) else { return Ok(()) };
+        let (Some(r), Some(b)) = (self.st.remote.get(rid).cloned(), self.st.base.get(rid).cloned()) else {
+            return self.commit(cx.store, vec![Delta::PendDone(rid.clone())]);
+        };
         let fid = Self::fid_of(cx, to);
         self.commit(
             cx.store,
-            vec![Delta::BasePut(BaseEntry {
-                parent: r.parent.clone().unwrap_or_else(|| b.parent.clone()),
-                name: r.name.clone(),
-                place_rev: r.place_rev,
-                fid: fid.or(b.fid),
-                ..b
-            })],
+            vec![
+                Delta::BasePut(BaseEntry {
+                    parent: r.parent.clone().unwrap_or_else(|| b.parent.clone()),
+                    name: r.name.clone(),
+                    place_rev: r.place_rev,
+                    fid: fid.or(b.fid),
+                    ..b
+                }),
+                Delta::PendDone(rid.clone()),
+            ],
         )
     }
 

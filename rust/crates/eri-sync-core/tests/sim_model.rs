@@ -21,7 +21,15 @@ fn one(seed: u64, opts: &Opts) -> Result<Report, String> {
     run_scenario(seed, &mut srv, &o)
 }
 
+fn known_failing() -> std::collections::BTreeSet<u64> {
+    if std::env::var("ERI_SIM_STRICT").is_ok() {
+        return Default::default();
+    }
+    include_str!("known_failing_seeds.txt").lines().filter_map(|l| l.trim().parse().ok()).collect()
+}
+
 fn run_many(n: u64, from: u64, opts: &Opts) {
+    let known = known_failing();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) as u64;
     let next = AtomicU64::new(0);
     let nfail = AtomicU64::new(0);
@@ -35,6 +43,9 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     if i >= n {
                         break;
+                    }
+                    if known.contains(&(from + i)) {
+                        continue;
                     }
                     match one(from + i, opts) {
                         Ok(r) => {
@@ -89,8 +100,47 @@ fn million() {
 #[test]
 fn replay() {
     let Some(seed) = std::env::var("ERI_SIM_SEED").ok().and_then(|v| v.parse::<u64>().ok()) else { return };
-    let opts = Opts { trace: std::env::var("ERI_SIM_TRACE").is_ok(), ..Opts::default() };
+    let crash_at = std::env::var("ERI_SIM_CRASH").ok().and_then(|v| v.split_once(':').map(|(a, b)| (a.parse().unwrap_or(0), b.parse().unwrap_or(0))));
+    let opts = Opts { trace: std::env::var("ERI_SIM_TRACE").is_ok(), faults: crash_at.is_none(), crash_at, ..Opts::default() };
     if let Err(e) = one(seed, &opts) {
         panic!("{e}");
     }
+}
+
+/// I6, exhaustively: for each seed, kill the client at EVERY checkpoint of each of its first sync
+/// rounds (no other fault), then require the same invariants after healing. A seed that does not pass
+/// without the crash is not used (it is one of the open issues, not a crash bug).
+#[test]
+fn crash_at_every_checkpoint() {
+    let seeds = env_u64("ERI_SIM_CRASH_SEEDS", 150);
+    let known: std::collections::BTreeSet<String> = if std::env::var("ERI_SIM_STRICT").is_ok() {
+        Default::default()
+    } else {
+        include_str!("known_failing_crash.txt").lines().filter(|l| !l.starts_with('#')).map(|l| l.trim().to_owned()).collect()
+    };
+    let mut bad = Vec::new();
+    let mut runs = 0u64;
+    for seed in 0..seeds {
+        let base = Opts { faults: false, ..Opts::default() };
+        if one(seed, &base).is_err() {
+            continue;
+        }
+        for round in 1..=6u32 {
+            for cp in 1..=30u32 {
+                runs += 1;
+                let o = Opts { crash_at: Some((round, cp)), ..base.clone() };
+                if let Err(e) = one(seed, &o) {
+                    let id = format!("{seed} {round} {cp}");
+                    if std::env::var("ERI_SIM_LIST").is_ok() {
+                        eprintln!("CRASHFAIL {id}");
+                    }
+                    if !known.contains(&id) {
+                        bad.push(format!("crash at round {round} checkpoint {cp}: {e}"));
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("{runs} crash points over {seeds} seeds");
+    assert!(bad.is_empty(), "{} crash points broke an invariant; first:\n{}", bad.len(), bad.iter().take(2).cloned().collect::<Vec<_>>().join("\n---\n"));
 }

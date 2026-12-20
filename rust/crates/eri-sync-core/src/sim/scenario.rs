@@ -606,7 +606,7 @@ impl<S: SimServer> Scenario<'_, S> {
             let server: BTreeMap<String, (bool, Option<Hash>)> = tree.iter().filter(|(p, _)| !skipped(p) && !hidden(p)).map(|(p, v)| (kp(p), *v)).collect();
             // a client that reports names it cannot hold (two names with one key on a platform that keeps both)
             // is waiting for a person: its folder is not expected to equal the tree
-            if local != server && cl.last_blocked.is_empty() {
+            if local != server && cl.last_blocked.is_empty() && cl.engine.st.quarantine.is_empty() {
                 let only_l: Vec<_> = local.iter().filter(|(k, v)| server.get(*k) != Some(*v)).take(4).collect();
                 let only_s: Vec<_> = server.iter().filter(|(k, v)| local.get(*k) != Some(*v)).take(4).collect();
                 bad.push(format!("I2 client {i} does not converge: local-only/different {only_l:?}; server-only/different {only_s:?}"));

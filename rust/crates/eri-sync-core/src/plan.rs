@@ -579,7 +579,9 @@ impl<'a> P<'a> {
                 place_busy = true;
             }
         } else if lp {
-            if let Some(to) = self.target_rpath(&l.path) {
+            if let Some(to) = self.target_rpath(&l.path)
+                && self.parent_exists_or_planned(&to)
+            {
                 moves_remote.push((b.rid.clone(), rpath.clone(), to, r.place_rev));
                 place_busy = true;
             }
@@ -797,6 +799,12 @@ impl<'a> P<'a> {
         self.push(Op::RenameLocal { from: le.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![le.path.clone(), to]);
     }
 
+    /// The folder a path would land in exists on the server (as a folder) or is created by this plan.
+    fn parent_exists_or_planned(&self, rpath: &str) -> bool {
+        let pp = parent_of(rpath);
+        pp.is_empty() || self.remote_at(pp).is_some_and(|i| i.is_dir) || self.new_dirs_contains(pp)
+    }
+
     fn new_dirs_contains(&self, path: &str) -> bool {
         self.items.iter().any(|i| matches!(&i.op, Op::Mkdir { lpath, .. } if lpath == path))
     }
@@ -974,8 +982,14 @@ impl<'a> P<'a> {
                     }
                     self.claimed.insert(r.id.clone());
                     if l.path != rp || l.is_dir != r.is_dir {
-                        // same key, other spelling or other kind: the local one yields
+                        // same key, other spelling or other kind: the local one yields (and stays quarantined if
+                        // the evidence says it is something the server may have deleted)
                         let to = self.free_conflict(&l.path, l.is_dir, r.parent.as_ref());
+                        let known = rs.hints.get(&crate::names::nfc(&l.path)).is_some_and(|h| h.is_dir == l.is_dir && (l.is_dir || h.hash == l.hash));
+                        if !l.is_dir && (known || (!rs.had_history && !rs.trust_local)) {
+                            let why = if rs.had_history { WHY_AMBIGUOUS } else { WHY_NO_HISTORY };
+                            self.out.quarantine.push((to.clone(), Quarantined { hash: l.hash, why: why.into() }));
+                        }
                         self.push(Op::RenameLocal { from: l.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![l.path.clone(), to]);
                         continue;
                     }
@@ -1003,7 +1017,14 @@ impl<'a> P<'a> {
                         }
                     } else if let Some(h) = l.hash {
                         let copy = self.free_conflict(&l.path, false, r.parent.as_ref());
-                        self.push(Op::ConflictDownload { rid: r.id.clone(), lpath: l.path.clone(), copy: copy.clone(), local: h }, Kind::Mv, 3, vec![l.path.clone(), copy]);
+                        if rs.had_history {
+                            self.push(Op::ConflictDownload { rid: r.id.clone(), lpath: l.path.clone(), copy: copy.clone(), local: h }, Kind::Mv, 3, vec![l.path.clone(), copy]);
+                        } else {
+                            // no history at all (the database was lost): the local bytes may be something the server deleted on
+                            // purpose. They move aside and stay quarantined (never uploaded, never deleted); the server's file lands.
+                            self.out.quarantine.push((copy.clone(), Quarantined { hash: l.hash, why: WHY_NO_HISTORY.into() }));
+                            self.push(Op::RenameLocal { from: l.path.clone(), to: copy.clone() }, Kind::Mv, 3, vec![l.path.clone(), copy]);
+                        }
                     }
                 }
             }
