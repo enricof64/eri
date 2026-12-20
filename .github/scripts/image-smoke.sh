@@ -230,6 +230,15 @@ case "$SVC" in
     imports docker_proxy.server
     import_ -- docker_proxy.server
     ;;
+  eri-docker-proxy)
+    # The Rust proxy (scratch image: no shell, no python). Offline, in isolated
+    # mode (no bind root needed), unprivileged, read-only root, its socket on a
+    # tmpfs: it must start and pass its own HEALTHCHECK (`--health`).
+    cmd /eri-docker-proxy --version
+    start --read-only --cap-drop ALL --tmpfs /run/docker-proxy:uid=10001,gid=10001,mode=0755 \
+      -e DOCKER_PROXY_ISOLATED=1 -e "DOCKER_PROXY_IMAGES=registry.example/smoke@sha256:$(printf '%064d' 0)" \
+      -e DOCKER_PROXY_PINNED_ARGV=true
+    ;;
   matrix-login-proxy)
     # No env needed to start: MATRIX_LOGIN_PROXY_PG_DSN_FILE/_TOKEN/OWNER_MXID
     # are only read per-request (app.py's own `_check_auth`/`_source`), same

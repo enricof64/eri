@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""Shadow run: the Python and the Rust docker proxy side by side, same requests, same fake daemon.
+
+Nothing here touches a real Docker daemon. A scripted daemon (the one of the
+golden cases, code-docker-proxy/tests/golden_harness.py) listens on a unix
+socket in a scratch directory; both proxies are configured with the same
+variables and pointed at it. Every request is sent to both, and the answers
+AND the bytes each proxy sent to the daemon must be identical.
+
+    # 1. local processes (the Python package from this checkout, a built binary)
+    python3 rust/bins/eri-docker-proxy/parity/shadow.py --rust rust/target/release/eri-docker-proxy
+
+    # 2. the images, through the shadow compose file (see compose.shadow.yml)
+    python3 rust/bins/eri-docker-proxy/parity/shadow.py --dir /tmp/eri-dp-shadow --prefix /shadow
+
+Requests: the golden wire cases that use the default configuration, then
+`--fuzz N` random mutations of real create bodies and request targets
+(seeded: `--seed`). `--bench N` also times N requests per endpoint class and
+reads the resident memory of each proxy (RssAnon, VmRSS) at rest and after
+the load. Exit status 1 when any answer differs. Only counts and hashes go to
+the report; nothing leaves the machine.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+import random
+import socket
+import statistics
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "code-docker-proxy" / "tests"))
+import golden_harness as H  # noqa: E402
+
+IMAGE = "registry.example/acme/code-sandbox"
+LABEL = "eri.code.session"
+
+
+def env_for(listen: str, upstream: str, p: str, s: str) -> dict:
+    return {
+        "DOCKER_PROXY_LISTEN": f"unix://{listen}",
+        "DOCKER_PROXY_UPSTREAM": upstream,
+        "DOCKER_PROXY_IMAGES": f"{IMAGE}:,code-sandbox:latest",
+        "DOCKER_PROXY_NETWORKS": "code-sandbox",
+        "DOCKER_PROXY_BIND_ROOTS": f"{p},{s}",
+        "DOCKER_PROXY_SOCKET_MODE": "666",
+        "ERI_HOST_PLATFORM": "generic",
+        "ERI_LOG_LEVEL": "error",
+    }
+
+
+# ── the daemon, in a thread ─────────────────────────────────────────────────
+
+class DaemonThread:
+    def __init__(self, path: str):
+        self.daemon = H.Daemon(dict(H.DEFAULT_INSPECT))
+        self.path = path
+        self.loop = asyncio.new_event_loop()
+        ready = threading.Event()
+
+        def run():
+            asyncio.set_event_loop(self.loop)
+            self.loop.run_until_complete(asyncio.start_unix_server(self.daemon.handle, path=path))
+            os.chmod(path, 0o666)       # the Rust image runs as an unprivileged user
+            ready.set()
+            self.loop.run_forever()
+
+        threading.Thread(target=run, daemon=True).start()
+        ready.wait(10)
+
+    def mark(self) -> int:
+        return len(self.daemon.requests)
+
+    def since(self, mark: int) -> list[bytes]:
+        return list(self.daemon.requests[mark:])
+
+
+def send(sock_path: str, raw: bytes, timeout: float = 15.0) -> bytes:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    s.connect(sock_path)
+    try:
+        s.sendall(raw)
+        s.shutdown(socket.SHUT_WR)
+        out = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return out
+            out += chunk
+    except (ConnectionResetError, BrokenPipeError):
+        return out
+    finally:
+        s.close()
+
+
+def one(daemon: DaemonThread, sock_path: str, raw: bytes) -> tuple[bytes, list[bytes]]:
+    m = daemon.mark()
+    resp = send(sock_path, raw)
+    time.sleep(0.002)                   # the daemon handler appends before it answers; this is margin
+    return resp, daemon.since(m)
+
+
+# ── requests ───────────────────────────────────────────────────────────────
+
+def golden_requests(places: dict) -> list[bytes]:
+    out = []
+    gold = ROOT / "shared" / "docker-proxy-golden" / "cases.jsonl"
+    for line in gold.read_text().splitlines():
+        c = json.loads(line)
+        if c["kind"] != "wire" or c.get("daemon") or c.get("fs_ops"):
+            continue
+        if c["cfg"].get("max_body", 1024 * 1024) != 1024 * 1024:
+            continue
+        out.append(H.wire_bytes(c["raw"], places))
+    return out
+
+
+JUNK = [None, True, False, 0, 1, -1, 2 ** 40, 10 ** 30, 0.0, -0.0, 1.5, 1e300, "", "x", "ALL", "none", "rw",
+        "code-sandbox", "/", "/etc", "é", "K", "\x00", [], [0], [""], ["ALL"], {}, {"a": 1}, {"Name": "nofile"}]
+TARGETS = ["/_ping", "/version", "/containers/create", "/containers/json", "/containers/abc123/start",
+           "/containers/abc123/attach", "/containers/abc123/kill", "/containers/abc123/json", "/containers/abc123/logs",
+           "/containers/abc123", "/containers/missing/kill", "/containers/postgres/kill", "/networks/code-sandbox",
+           "/networks/host", f"/images/{IMAGE}:x/json", "/images/json", "/info", "/exec/x/start", "/build"]
+QUERIES = ["", "?all=1", "?signal=KILL", "?force=1&v=1", "?name=eri-code-z", "?name=evil", '?filters={"label":["a"]}',
+           "?filters=%7B%7D", "?x=1", "?a", "?&", "?tail=%E9", "?all=é", "?size=1&size=1", "?stream=1&stdin=1"]
+
+
+def fuzz_requests(n: int, rnd: random.Random, places: dict) -> list[bytes]:
+    from_gen = __import__("importlib").import_module("gen_cases_bodies")
+    out = []
+    for _ in range(n):
+        if rnd.random() < 0.5:
+            body = from_gen.good_body()
+            hc = body["HostConfig"]
+            target = rnd.choice([body, hc])
+            for _ in range(rnd.randint(1, 3)):
+                k = rnd.choice(list(target) + ["Extra", "Privileged", "Binds", "Tmpfs", "Ulimits"])
+                if rnd.random() < 0.15:
+                    target.pop(k, None)
+                else:
+                    target[k] = rnd.choice(JUNK + [hc.get("Binds"), ["{P}/notes:/w:ro"], {"/tmp": "size=1m"}])
+            text = H.sub(json.dumps(body), places)
+            raw = (f"POST /v1.47/containers/create?name=eri-code-{rnd.randint(0, 99)} HTTP/1.1\r\nHost: docker\r\n"
+                   f"Content-Length: {len(text.encode())}\r\n\r\n").encode() + text.encode()
+        else:
+            method = rnd.choice(["GET", "POST", "DELETE", "HEAD", "PUT", "Get"])
+            prefix = rnd.choice(["", "/v1.47", "/v1.4", "/v123.1"])
+            t = prefix + rnd.choice(TARGETS) + rnd.choice(QUERIES)
+            raw = f"{method} {t} HTTP/1.1\r\nHost: docker\r\n\r\n".encode("latin-1")
+        out.append(raw)
+    return out
+
+
+# ── processes and memory ────────────────────────────────────────────────────
+
+def mem_of(pid: int) -> dict:
+    out = {}
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            k, _, v = line.partition(":")
+            if k in ("VmRSS", "RssAnon", "RssFile", "VmSwap"):
+                out[k] = int(v.split()[0])           # KiB
+    except OSError:
+        pass
+    return out
+
+
+def container_pid(name: str) -> int:
+    return int(subprocess.check_output(["docker", "inspect", "-f", "{{.State.Pid}}", name], text=True).strip())
+
+
+def wait_socket(path: str, t: float = 20.0) -> None:
+    end = time.time() + t
+    while time.time() < end:
+        if os.path.exists(path):
+            try:
+                send(path, b"")
+                return
+            except OSError:
+                pass
+        time.sleep(0.05)
+    raise SystemExit(f"no proxy on {path}")
+
+
+def bench(daemon, socks: dict, places: dict, n: int) -> dict:
+    body = H.sub(json.dumps(__import__("gen_cases_bodies").good_body()), places).encode()
+    kinds = {
+        "ping (forwarded)": b"GET /v1.47/_ping HTTP/1.1\r\nHost: docker\r\n\r\n",
+        "create (validated, forwarded)": (b"POST /v1.47/containers/create?name=eri-code-b HTTP/1.1\r\nHost: docker\r\n"
+                                          b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body),
+        "kill (label check + forward)": b"POST /v1.47/containers/abc123/kill?signal=KILL HTTP/1.1\r\nHost: docker\r\n\r\n",
+        "denied (exec)": b"POST /v1.47/containers/abc123/exec HTTP/1.1\r\nHost: docker\r\n\r\n",
+    }
+    res = {}
+    for name, path in socks.items():
+        res[name] = {}
+        for kind, raw in kinds.items():
+            times = []
+            for _ in range(n):
+                t0 = time.perf_counter()
+                send(path, raw)
+                times.append((time.perf_counter() - t0) * 1000)
+            times.sort()
+            res[name][kind] = {"p50_ms": round(statistics.median(times), 3),
+                               "p95_ms": round(times[int(0.95 * (n - 1))], 3),
+                               "p99_ms": round(times[int(0.99 * (n - 1))], 3)}
+    return res
+
+
+def prepare(base: str, prefix: str) -> None:
+    """The scratch directory of the compose mode: the bind roots (layout of the golden
+    cases, symlinks written with the containers' paths) and write access for the
+    unprivileged Rust container, which creates its socket here."""
+    os.makedirs(base, exist_ok=True)
+    os.chmod(base, 0o777)
+    for d in H.FS_DIRS:
+        os.makedirs(os.path.join(base, "roots", d), exist_ok=True)
+    for f in H.FS_FILES:
+        Path(base, "roots", f).write_text("x")
+    for link, target in H.FS_LINKS:
+        lp = os.path.join(base, "roots", link)
+        if not os.path.lexists(lp):
+            os.symlink(os.path.join(prefix, "roots", target), lp)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rust", help="local mode: path of the eri-docker-proxy binary")
+    ap.add_argument("--dir", help="compose mode: the shared directory (DOCKER_PROXY_SHADOW_DIR)")
+    ap.add_argument("--prefix", default="/shadow", help="compose mode: where --dir is mounted in the containers")
+    ap.add_argument("--fuzz", type=int, default=2000)
+    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--bench", type=int, default=0)
+    ap.add_argument("--report")
+    ap.add_argument("--prepare", action="store_true", help="compose mode: create the scratch layout and exit")
+    a = ap.parse_args()
+    sys.path.insert(0, str(ROOT / "shared" / "docker-proxy-golden"))
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gen_cases_bodies", ROOT / "shared/docker-proxy-golden/gen.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    sys.modules["gen_cases_bodies"] = mod
+
+    procs = []
+    if a.prepare:
+        if not a.dir:
+            ap.error("--prepare needs --dir")
+        prepare(os.path.realpath(a.dir), a.prefix)
+        return 0
+    if a.dir:                                      # compose mode
+        base = os.path.realpath(a.dir)
+        prepare(base, a.prefix)
+        places = {"{P}": f"{a.prefix}/roots/projects", "{S}": f"{a.prefix}/roots/state", "{B}": f"{a.prefix}/roots"}
+        up = os.path.join(base, "upstream.sock")
+        if os.path.exists(up):
+            os.unlink(up)
+        daemon = DaemonThread(up)
+        socks = {"python": os.path.join(base, "python.sock"), "rust": os.path.join(base, "rust.sock")}
+        pids = {"python": container_pid("code-docker-proxy-shadow"), "rust": container_pid("eri-docker-proxy-shadow")}
+    else:                                          # local mode
+        if not a.rust:
+            ap.error("--rust BIN or --dir DIR")
+        places = H.make_fs()
+        base = places["{B}"]
+        daemon = DaemonThread(os.path.join(base, "upstream.sock"))
+        socks = {"python": os.path.join(base, "python.sock"), "rust": os.path.join(base, "rust.sock")}
+        pids = {}
+        for name, cmd, cwd in (("python", [sys.executable, "-m", "docker_proxy.server"], ROOT / "code-docker-proxy"),
+                               ("rust", [os.path.abspath(a.rust)], None)):
+            env = dict(os.environ, **env_for(socks[name], os.path.join(base, "upstream.sock"), places["{P}"], places["{S}"]))
+            env["PYTHONPATH"] = str(ROOT / "code-docker-proxy")
+            p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            procs.append(p)
+            pids[name] = p.pid
+    try:
+        for s in socks.values():
+            wait_socket(s)
+        time.sleep(0.5)
+        report = {"mode": "compose" if a.dir else "local", "memory_kib": {"idle": {k: mem_of(v) for k, v in pids.items()}}}
+        reqs = golden_requests(places) + fuzz_requests(a.fuzz, random.Random(a.seed), places)
+        diffs, statuses = [], {}
+        for raw in reqs:
+            got = {name: one(daemon, path, raw) for name, path in socks.items()}
+            if got["python"] != got["rust"]:
+                diffs.append({"request_sha256": hashlib.sha256(raw).hexdigest()[:16],
+                              "request_head": raw.split(b"\r\n", 1)[0].decode("latin-1")[:120],
+                              "python": got["python"][0][:200].decode("latin-1"), "rust": got["rust"][0][:200].decode("latin-1"),
+                              "upstream_equal": got["python"][1] == got["rust"][1]})
+            st = got["python"][0][9:12].decode("latin-1") or "closed"
+            statuses[st] = statuses.get(st, 0) + 1
+        report.update(requests=len(reqs), differences=len(diffs), statuses=statuses, first_differences=diffs[:10])
+        report["memory_kib"]["after_parity"] = {k: mem_of(v) for k, v in pids.items()}
+        if a.bench:
+            report["latency"] = bench(daemon, socks, places, a.bench)
+            report["memory_kib"]["after_bench"] = {k: mem_of(v) for k, v in pids.items()}
+        text = json.dumps(report, indent=2, ensure_ascii=False)
+        print(text)
+        if a.report:
+            Path(a.report).write_text(text)
+        return 1 if diffs else 0
+    finally:
+        for p in procs:
+            p.terminate()
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        if not a.dir:
+            H.drop_fs(places)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

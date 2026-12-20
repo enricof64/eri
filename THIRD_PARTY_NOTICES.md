@@ -313,6 +313,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | Crate | Licence | Used by |
 |---|---|---|
 | `tracing` (with `tracing-core`, `pin-project-lite`) | MIT (`pin-project-lite`: Apache-2.0 OR MIT) | `eri-obs`: the log facade; the JSON subscriber is ours |
+| `tokio` (with `mio`, `socket2`, `bytes`, `libc`, `errno`, `signal-hook-registry`; build time: `tokio-macros`, `syn`, `quote`, `proc-macro2`, `unicode-ident`) | MIT (`socket2`, `libc`, `errno`, `signal-hook-registry`, `syn`, `quote`, `proc-macro2`: MIT OR Apache-2.0; `unicode-ident`: (MIT OR Apache-2.0) AND Unicode-3.0) | `eri-docker-proxy`: the async runtime (one thread), unix and TCP sockets, timers, signals |
 
 ### 2.4 Android (the four APKs)
 
@@ -358,7 +359,8 @@ build tools only, not shipped.
 ### 2.6 Base images
 
 `python:3.14-slim`, `python:3.14-alpine`, `node:20/22`, `golang:1.27-alpine`
-(build stage only), `nginx:alpine`, `alpine:3.24`, `docker:27-cli` (the `docker`
+(build stage only), `rust:1.100.0-alpine` (build stage only; the Rust images are
+`scratch` with one static binary), `nginx:alpine`, `alpine:3.24`, `docker:27-cli` (the `docker`
 client binary), `iiidev/iii:0.22.1` (see §2.1). Each image carries the licences
 of its distribution packages under `/usr/share/doc` or equivalent.
 
