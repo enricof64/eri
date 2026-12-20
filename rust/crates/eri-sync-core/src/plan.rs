@@ -881,6 +881,17 @@ impl<'a> P<'a> {
                     {
                         moves_local.push((b.rid.clone(), l.path.clone(), back));
                     }
+                } else if to == rpath {
+                    // the same place by name: only the way the base names the parent differs. Nothing to move.
+                    self.push(
+                        Op::Adopt {
+                            rid: b.rid.clone(),
+                            lpath: l.path.clone(),
+                        },
+                        Kind::Create,
+                        0,
+                        vec![],
+                    );
                 } else {
                     moves_remote.push((b.rid.clone(), rpath.clone(), to, r.place_rev));
                 }
