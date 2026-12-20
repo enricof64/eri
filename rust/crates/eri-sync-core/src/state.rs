@@ -17,6 +17,19 @@ pub struct Quarantined {
     pub why: String,
 }
 
+/// A mutation that may have been applied whose answer did not come (an upload that creates an item): its request, its
+/// operation id and what it was made from. It outlives renames, resyncs and quiet rounds, and goes only with an answer.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct PendingOp {
+    pub op: String,
+    pub lpath: String,
+    pub hash: Hash,
+    /// The local identity (inode) the bytes had when they were sent.
+    pub fid: Option<u64>,
+    pub epoch: i64,
+    pub sent_ts: Option<i64>,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Hint {
     pub is_dir: bool,
@@ -48,6 +61,9 @@ pub struct State {
     pub quarantine: BTreeMap<String, Quarantined>,
     /// Operation fingerprint -> operation UUID, kept until the operation is settled.
     pub opids: BTreeMap<String, String>,
+    /// Unknown outcomes (see [`PendingOp`]), by operation fingerprint.
+    #[serde(default)]
+    pub pending_ops: BTreeMap<String, PendingOp>,
     pub resync: Option<Resync>,
     /// A local move that was decided and may or may not have happened (finished first thing after a restart).
     pub pending_moves: BTreeMap<Rid, (String, String)>,
@@ -69,6 +85,8 @@ pub enum Delta {
     QDel(String),
     OpId(String, String),
     OpIdDel(String),
+    PendOp(String, PendingOp),
+    PendOpDel(String),
     SetResync(Option<Resync>),
     SetRevoked(bool),
     PendMove(Rid, String, String),
@@ -105,6 +123,12 @@ impl State {
             }
             Delta::OpId(k, v) => {
                 self.opids.insert(k.clone(), v.clone());
+            }
+            Delta::PendOp(k, v) => {
+                self.pending_ops.insert(k.clone(), v.clone());
+            }
+            Delta::PendOpDel(k) => {
+                self.pending_ops.remove(k);
             }
             Delta::OpIdDel(k) => {
                 self.opids.remove(k);

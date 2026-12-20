@@ -5,7 +5,7 @@
 //! answers, which is what lets the million model runs stand for the real server.
 
 use crate::names::{base_name, key, parent_of};
-use crate::transport::{Changes, Head, Page, PutBase, TErr, TResult, Transport};
+use crate::transport::{Changes, Head, OpAnswer, Page, PutBase, TErr, TResult, Transport};
 use crate::types::{Hash, RItem, Rid};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -654,6 +654,32 @@ impl Transport for ModelHandle {
         self.srv
             .borrow_mut()
             .do_put(op, path, Some(base), hash, size, bytes)
+    }
+    fn op_lookup(&mut self, op: &str, sent_epoch: i64, _sent_ts: Option<i64>) -> TResult<OpAnswer> {
+        self.gate()?;
+        // the server of spec 0994; `ERI_SIM_NO_LOOKUP=1` runs the same scenarios against a server without it
+        if std::env::var("ERI_SIM_NO_LOOKUP").is_ok() {
+            return Ok(OpAnswer::Unknown);
+        }
+        let s = self.srv.borrow();
+        if let Some((_, id)) = s.ops.get(op) {
+            return Ok(match s.items.get(id) {
+                Some(m) => OpAnswer::Applied {
+                    item: Rid(m.id.to_string()),
+                    hash: m.hash,
+                    content_rev: m.content_rev,
+                    place_rev: m.place_rev,
+                    deleted: !m.alive,
+                },
+                None => OpAnswer::Unknown,
+            });
+        }
+        // no record: "never applied" only under the epoch it was sent in (a rebuild forgets the records)
+        Ok(if sent_epoch == s.epoch {
+            OpAnswer::NotApplied
+        } else {
+            OpAnswer::Unknown
+        })
     }
     fn get(&mut self, id: &Rid, out: &mut dyn Write) -> TResult<()> {
         self.gate()?;

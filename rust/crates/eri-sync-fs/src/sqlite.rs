@@ -72,6 +72,8 @@ fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
         Delta::QDel(p) => del(tx, "quarantine", p),
         Delta::OpId(k, v) => put(tx, "opid", k, v),
         Delta::OpIdDel(k) => del(tx, "opid", k),
+        Delta::PendOp(k, v) => put(tx, "pendop", k, &js(v)),
+        Delta::PendOpDel(k) => del(tx, "pendop", k),
         Delta::SetResync(Some(r)) => put(tx, "meta", "resync", &js(r)),
         Delta::SetResync(None) => del(tx, "meta", "resync"),
         Delta::SetRevoked(v) => put(tx, "meta", "revoked", if *v { "1" } else { "0" }),
@@ -123,6 +125,10 @@ impl StateStore for SqliteState {
                 }
                 "opid" => {
                     st.opids.insert(key, val);
+                }
+                "pendop" => {
+                    st.pending_ops
+                        .insert(key, serde_json::from_str(&val).map_err(bad)?);
                 }
                 "pend" => {
                     let (a, b): (String, String) = serde_json::from_str(&val).map_err(bad)?;

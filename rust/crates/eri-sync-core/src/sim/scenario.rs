@@ -196,6 +196,17 @@ impl Faulty {
 }
 
 impl Transport for Faulty {
+    fn op_lookup(
+        &mut self,
+        op: &str,
+        sent_epoch: i64,
+        sent_ts: Option<i64>,
+    ) -> TResult<crate::transport::OpAnswer> {
+        if self.rng.pct(self.f.drop_req) {
+            return Err(TErr::Net("lost".into()));
+        }
+        self.inner.op_lookup(op, sent_epoch, sent_ts)
+    }
     fn deleted_evidence(&mut self, hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {
         if self.rng.pct(self.f.drop_req) {
             return Err(TErr::Net("lost".into()));

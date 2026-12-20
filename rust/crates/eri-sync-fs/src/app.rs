@@ -71,6 +71,12 @@ impl Env for RealEnv {
     fn new_op_id(&mut self) -> String {
         uuid::Uuid::now_v7().to_string()
     }
+    fn now_secs(&mut self) -> Option<i64> {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs() as i64)
+    }
     fn stamp(&mut self) -> String {
         stamp(
             SystemTime::now()

@@ -10,7 +10,7 @@
 use crate::plan::{Op, PlanCfg, UpBase, plan};
 use crate::state::{Delta, Hint, Resync, State, StateStore};
 use crate::transport::{FsErr, LocalFs, PutBase, TErr, Transport};
-use crate::types::{BaseEntry, RItem, Rid};
+use crate::types::{BaseEntry, LocalEntry, RItem, Rid};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A simulated or real interruption of the client process.
@@ -30,6 +30,10 @@ pub trait Env {
         Ok(())
     }
     fn new_op_id(&mut self) -> String;
+    /// Unix seconds, for the retention floor of the server's operation records (`None`: unknown).
+    fn now_secs(&mut self) -> Option<i64> {
+        None
+    }
     /// Printable stamp for conflict names.
     fn stamp(&mut self) -> String;
 }
@@ -171,6 +175,10 @@ impl Engine {
             }
         }
         cp!(cx, "after_poll");
+        if !self.st.pending_ops.is_empty() && !self.resolve_pending(&mut cx, &local)? {
+            rep.net_error = true;
+            return Ok(rep);
+        }
         // 3. plan
         let mut pc = self.cfg.plan.clone();
         pc.stamp = cx.env.stamp();
@@ -292,16 +300,84 @@ impl Engine {
                 && rep.replanned == 0
                 && !rep.disk_full
                 && self.st.resync.is_none();
-        if rep.quiet && !self.st.opids.is_empty() {
-            let d = self
-                .st
-                .opids
-                .keys()
-                .map(|k| Delta::OpIdDel(k.clone()))
-                .collect();
-            self.commit(cx.store, d)?;
+        // a quiet round settles nothing that is still unknown: an operation whose outcome is pending keeps its id
+        let settled: Vec<Delta> = self
+            .st
+            .opids
+            .keys()
+            .filter(|k| !self.st.pending_ops.contains_key(*k))
+            .map(|k| Delta::OpIdDel(k.clone()))
+            .collect();
+        if rep.quiet && !settled.is_empty() {
+            self.commit(cx.store, settled)?;
         }
         Ok(rep)
+    }
+
+    /// Ask the server what became of the creates whose answer never came (spec 0994). Applied: the item is ours; bind it to
+    /// the local file that had those bytes (by inode, else the only file with them), wherever that file is now, so a rename
+    /// since is a move and a deletion since is a deletion. Never applied: forget it. Unknown (older than the server's records,
+    /// another epoch): it stays pending and nothing is assumed. `Ok(false)`: the server could not be asked.
+    fn resolve_pending(&mut self, cx: &mut Cx, local: &[LocalEntry]) -> Result<bool, EngineErr> {
+        let pend: Vec<(String, crate::state::PendingOp)> = self
+            .st
+            .pending_ops
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        for (fp, p) in pend {
+            let ans = match cx.tr.op_lookup(&p.op, p.epoch, p.sent_ts) {
+                Ok(a) => a,
+                Err(TErr::Net(_)) => return Ok(false),
+                Err(_) => continue,
+            };
+            match ans {
+                crate::transport::OpAnswer::Unknown => {}
+                crate::transport::OpAnswer::NotApplied => {
+                    // never took effect: if the file is still there the planner sends it again (same id); if not, forget
+                    let still = local.iter().any(|l| !l.is_dir && l.hash == Some(p.hash));
+                    if !still {
+                        self.commit(
+                            cx.store,
+                            vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)],
+                        )?;
+                    }
+                }
+                crate::transport::OpAnswer::Applied { item, .. } => {
+                    let done = vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)];
+                    let it = match cx.tr.stat(&item) {
+                        Ok(Some(it)) => it,
+                        Ok(None) => {
+                            self.commit(cx.store, done)?;
+                            continue;
+                        }
+                        Err(TErr::Net(_)) => return Ok(false),
+                        Err(_) => continue,
+                    };
+                    if self.st.base.contains_key(&it.id) || it.is_dir {
+                        self.commit(cx.store, done)?;
+                        continue;
+                    }
+                    // the file that was sent: same inode, else the only one with the bytes
+                    let by_fid = p.fid.and_then(|f| {
+                        local
+                            .iter()
+                            .find(|l| !l.is_dir && l.fid == Some(f) && l.hash == Some(p.hash))
+                    });
+                    let same: Vec<&LocalEntry> = local
+                        .iter()
+                        .filter(|l| !l.is_dir && l.hash == Some(p.hash))
+                        .collect();
+                    let cand = by_fid.or(if same.len() == 1 { Some(same[0]) } else { None });
+                    let fid = cand.and_then(|l| l.fid).or(p.fid);
+                    let mut d = done;
+                    d.push(Delta::RemotePut(it.clone()));
+                    d.push(Delta::BasePut(Self::base_from(&it, fid)));
+                    self.commit(cx.store, d)?;
+                }
+            }
+        }
+        Ok(true)
     }
 
     /// Finish the local moves that were decided before the process died: where the item is now decides.
@@ -592,8 +668,15 @@ impl Engine {
     }
 
     fn settle(&mut self, cx: &mut Cx, fp: &str) -> Result<(), EngineErr> {
+        let mut d = vec![];
         if self.st.opids.contains_key(fp) {
-            self.commit(cx.store, vec![Delta::OpIdDel(fp.to_owned())])?;
+            d.push(Delta::OpIdDel(fp.to_owned()));
+        }
+        if self.st.pending_ops.contains_key(fp) {
+            d.push(Delta::PendOpDel(fp.to_owned()));
+        }
+        if !d.is_empty() {
+            self.commit(cx.store, d)?;
         }
         Ok(())
     }
@@ -738,6 +821,19 @@ impl Engine {
                     Ok(b) => b,
                     Err(_) => return Ok(Out::Replan),
                 };
+                // a create whose answer may be lost: remember what it was made from, until an answer settles it
+                if matches!(base, UpBase::Create) && !self.st.pending_ops.contains_key(&fp) {
+                    let fid = Self::fid_of(cx, lpath);
+                    let p = crate::state::PendingOp {
+                        op: id.clone(),
+                        lpath: lpath.clone(),
+                        hash: *hash,
+                        fid,
+                        epoch: self.st.epoch,
+                        sent_ts: cx.env.now_secs(),
+                    };
+                    self.commit(cx.store, vec![Delta::PendOp(fp.clone(), p)])?;
+                }
                 let pb = match base {
                     UpBase::Create => PutBase::Create,
                     UpBase::Update { etag, .. } => PutBase::Etag(etag.clone()),
@@ -761,6 +857,7 @@ impl Engine {
                                 Delta::RemotePut(it.clone()),
                                 Delta::BasePut(Self::base_from(&it, fid)),
                                 Delta::OpIdDel(fp.clone()),
+                                Delta::PendOpDel(fp.clone()),
                             ],
                         )?;
                         cp!(cx, "after_commit");
