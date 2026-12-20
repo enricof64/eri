@@ -169,7 +169,14 @@ impl fmt::Display for Error {
                 write!(f, "size mismatch (declared {expected}, received {got})")
             }
             Error::HashMismatch => f.write_str("content hash mismatch"),
-            Error::Quota { used, limit, incoming } => write!(f, "quota exceeded ({used} used + {incoming} incoming of {limit} bytes)"),
+            Error::Quota {
+                used,
+                limit,
+                incoming,
+            } => write!(
+                f,
+                "quota exceeded ({used} used + {incoming} incoming of {limit} bytes)"
+            ),
             Error::NoSpace => f.write_str("volume full"),
             Error::InvalidName => f.write_str("invalid name"),
             Error::ExternalChange(p) => write!(f, "`{p}` was changed outside ERI Files"),

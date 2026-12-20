@@ -81,7 +81,14 @@ impl Store {
     // ---- membership -------------------------------------------------------------------------------
 
     /// Grant (or change) `member`'s role in a space. The owning scope itself is refused: it already has everything.
-    pub fn set_member(&self, space: i64, owner_scope: &str, member: &str, role: Role, by: &str) -> Result<()> {
+    pub fn set_member(
+        &self,
+        space: i64,
+        owner_scope: &str,
+        member: &str,
+        role: Role,
+        by: &str,
+    ) -> Result<()> {
         if !valid_member(member) || member == owner_scope {
             return Err(Error::InvalidName);
         }
@@ -110,7 +117,12 @@ impl Store {
             )?;
             let v = st
                 .query_map([space], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get(2)?, r.get(3)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                    ))
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v.into_iter()
@@ -134,11 +146,13 @@ impl Store {
         self.read(|c| {
             let mut st = c.prepare_cached("SELECT member,role FROM space_member WHERE space=?1")?;
             let rows = st
-                .query_map([space], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .query_map([space], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let mut best = None;
             for (m, role) in rows {
-                if scopes.iter().any(|s| *s == m) {
+                if scopes.contains(&m) {
                     match Role::parse(&role) {
                         Some(Role::Write) => return Ok(Some(Role::Write)),
                         Some(Role::Read) => best = Some(Role::Read),
@@ -152,14 +166,21 @@ impl Store {
 
     /// Read and write rights that membership gives to a principal: `read` when any of its READABLE scopes is a member, `write`
     /// only when a member scope it can WRITE holds the `write` role (a read-only token never gains write through a grant).
-    pub fn member_access(&self, space: i64, readable: &[String], writable: &[String]) -> Result<(bool, bool)> {
+    pub fn member_access(
+        &self,
+        space: i64,
+        readable: &[String],
+        writable: &[String],
+    ) -> Result<(bool, bool)> {
         if readable.is_empty() {
             return Ok((false, false));
         }
         self.read(|c| {
             let mut st = c.prepare_cached("SELECT member,role FROM space_member WHERE space=?1")?;
             let rows = st
-                .query_map([space], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .query_map([space], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let read = rows.iter().any(|(m, _)| readable.iter().any(|s| s == m));
             let write = rows
@@ -264,8 +285,14 @@ impl Store {
     pub fn lock_release(&self, space: i64, token: Option<&str>, item: Option<i64>) -> Result<bool> {
         let c = self.writer()?;
         let n = match (token, item) {
-            (Some(t), _) => c.execute("DELETE FROM file_lock WHERE token=?1 AND space=?2", params![t, space])?,
-            (None, Some(i)) => c.execute("DELETE FROM file_lock WHERE item=?1 AND space=?2", params![i, space])?,
+            (Some(t), _) => c.execute(
+                "DELETE FROM file_lock WHERE token=?1 AND space=?2",
+                params![t, space],
+            )?,
+            (None, Some(i)) => c.execute(
+                "DELETE FROM file_lock WHERE item=?1 AND space=?2",
+                params![i, space],
+            )?,
             _ => 0,
         };
         Ok(n > 0)
@@ -313,7 +340,9 @@ mod tests {
     fn mk() -> (Store, crate::model::SpaceInfo) {
         let d = tmpdir("members");
         let s = Store::open(vec![("main".into(), d)], StoreConfig::default()).unwrap();
-        let sp = s.add_space("personal-alice", "personal", "alice", "main", None).unwrap();
+        let sp = s
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
         (s, sp)
     }
 
@@ -322,9 +351,11 @@ mod tests {
         let (s, sp) = mk();
         let bob = vec!["bob".to_owned()];
         assert_eq!(s.member_role(sp.id, &bob).unwrap(), None);
-        s.set_member(sp.id, "alice", "bob", Role::Read, "alice").unwrap();
+        s.set_member(sp.id, "alice", "bob", Role::Read, "alice")
+            .unwrap();
         assert_eq!(s.member_role(sp.id, &bob).unwrap(), Some(Role::Read));
-        s.set_member(sp.id, "alice", "bob", Role::Write, "alice").unwrap();
+        s.set_member(sp.id, "alice", "bob", Role::Write, "alice")
+            .unwrap();
         assert_eq!(s.member_role(sp.id, &bob).unwrap(), Some(Role::Write));
         assert_eq!(s.members(sp.id).unwrap().len(), 1);
         assert!(s.remove_member(sp.id, "bob").unwrap());
@@ -335,8 +366,20 @@ mod tests {
     #[test]
     fn nonsense_members_are_refused() {
         let (s, sp) = mk();
-        for m in ["", "all", "Bob", "a b", "alice", &"x".repeat(200), "bob/../x"] {
-            assert!(s.set_member(sp.id, "alice", m, Role::Read, "alice").is_err(), "{m:?}");
+        for m in [
+            "",
+            "all",
+            "Bob",
+            "a b",
+            "alice",
+            &"x".repeat(200),
+            "bob/../x",
+        ] {
+            assert!(
+                s.set_member(sp.id, "alice", m, Role::Read, "alice")
+                    .is_err(),
+                "{m:?}"
+            );
         }
         let _ = Actor::new("t");
     }
@@ -362,7 +405,10 @@ mod tests {
         }
         assert_eq!(s.locks(sp.id, Some(7)).unwrap().len(), 1);
         // expiry: force it into the past
-        s.writer().unwrap().execute("UPDATE file_lock SET expires=1", []).unwrap();
+        s.writer()
+            .unwrap()
+            .execute("UPDATE file_lock SET expires=1", [])
+            .unwrap();
         assert!(s.lock_on(7).unwrap().is_none());
         assert!(s.locks(sp.id, None).unwrap().is_empty());
         match s.lock_take(sp.id, 7, "bob", 60).unwrap() {

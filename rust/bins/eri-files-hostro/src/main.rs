@@ -40,7 +40,9 @@ fn totp_secret() -> Result<Vec<u8>, String> {
     let s = secret_of("ERI_FILES_HOSTRO_TOTP_SECRET")?;
     let b = authn::unhex(&s).ok_or("ERI_FILES_HOSTRO_TOTP_SECRET must be hex")?;
     if b.len() < 16 {
-        return Err("ERI_FILES_HOSTRO_TOTP_SECRET must be at least 16 bytes (32 hex characters)".into());
+        return Err(
+            "ERI_FILES_HOSTRO_TOTP_SECRET must be at least 16 bytes (32 hex characters)".into(),
+        );
     }
     Ok(b)
 }
@@ -58,7 +60,9 @@ fn run(a: &[String]) -> Result<(), String> {
     match a.first().map(String::as_str).unwrap_or_default() {
         "hash-token" => {
             let mut t = String::new();
-            std::io::stdin().read_to_string(&mut t).map_err(|e| e.to_string())?;
+            std::io::stdin()
+                .read_to_string(&mut t)
+                .map_err(|e| e.to_string())?;
             println!("{}", authn::hex(&authn::sha256(t.trim().as_bytes())));
             Ok(())
         }
@@ -73,12 +77,15 @@ fn run(a: &[String]) -> Result<(), String> {
             Ok(())
         }
         "serve" => serve(),
-        _ => Err("usage: eri-files-hostro serve | hash-token | totp-uri | audit-verify FILE".into()),
+        _ => {
+            Err("usage: eri-files-hostro serve | hash-token | totp-uri | audit-verify FILE".into())
+        }
     }
 }
 
 fn serve() -> Result<(), String> {
-    let pol_path = get(&Env, "ERI_FILES_HOSTRO_POLICY").ok_or("ERI_FILES_HOSTRO_POLICY is required")?;
+    let pol_path =
+        get(&Env, "ERI_FILES_HOSTRO_POLICY").ok_or("ERI_FILES_HOSTRO_POLICY is required")?;
     let text = std::fs::read_to_string(&pol_path).map_err(|e| format!("policy: {e}"))?;
     let policy = Policy::parse(&text)?;
     if uid() == Some(0) && !policy.allow_root {
@@ -88,8 +95,15 @@ fn serve() -> Result<(), String> {
     let owner: [u8; 32] = authn::unhex(&owner)
         .and_then(|v| <[u8; 32]>::try_from(v).ok())
         .ok_or("ERI_FILES_HOSTRO_OWNER_SHA256 must be 64 hex characters (use `hash-token`)")?;
-    let gate = Gate::new(owner, totp_secret()?, Duration::from_secs(policy.limits.session_ttl_seconds));
-    let audit_path = PathBuf::from(get(&Env, "ERI_FILES_HOSTRO_AUDIT_FILE").ok_or("ERI_FILES_HOSTRO_AUDIT_FILE is required")?);
+    let gate = Gate::new(
+        owner,
+        totp_secret()?,
+        Duration::from_secs(policy.limits.session_ttl_seconds),
+    );
+    let audit_path = PathBuf::from(
+        get(&Env, "ERI_FILES_HOSTRO_AUDIT_FILE")
+            .ok_or("ERI_FILES_HOSTRO_AUDIT_FILE is required")?,
+    );
     let listen: SocketAddr = get_or(&Env, "ERI_FILES_HOSTRO_LISTEN", "127.0.0.1:8797")
         .parse()
         .map_err(|_| "ERI_FILES_HOSTRO_LISTEN must be host:port")?;
@@ -100,11 +114,16 @@ fn serve() -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     rt.block_on(async move {
-        let l = tokio::net::TcpListener::bind(listen).await.map_err(|e| format!("listen: {e}"))?;
+        let l = tokio::net::TcpListener::bind(listen)
+            .await
+            .map_err(|e| format!("listen: {e}"))?;
         let addr = l.local_addr().map_err(|e| e.to_string())?;
         println!("listening {addr}");
-        axum::serve(l, router(app).into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .map_err(|e| e.to_string())
+        axum::serve(
+            l,
+            router(app).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .map_err(|e| e.to_string())
     })
 }

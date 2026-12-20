@@ -83,7 +83,11 @@ pub(crate) fn from_core(e: Error, store: &Store) -> ApiErr {
             "hash_mismatch",
             "received bytes differ from the declared hash",
         ),
-        Error::Quota { used, limit, incoming } => ApiErr(
+        Error::Quota {
+            used,
+            limit,
+            incoming,
+        } => ApiErr(
             StatusCode::INSUFFICIENT_STORAGE,
             "quota",
             "space quota exceeded".to_owned(),
@@ -498,11 +502,10 @@ async fn item_get(
         j["doc"] = doc_json(&s, m.id).unwrap_or(Value::Null);
         j["versions"] = json!(s.versions(m.id).map(|v| v.len()).unwrap_or(0));
         // advisory only (spec 992.16): who has it open, never a reason to refuse a write
-        j["locked_by"] = s
-            .lock_on(m.id)
-            .ok()
-            .flatten()
-            .map_or(Value::Null, |l| json!({"owner": l.owner, "expires": l.expires}));
+        j["locked_by"] = s.lock_on(m.id).ok().flatten().map_or(
+            Value::Null,
+            |l| json!({"owner": l.owner, "expires": l.expires}),
+        );
         Ok::<_, ApiErr>(j)
     })?;
     Ok(Json(v).into_response())

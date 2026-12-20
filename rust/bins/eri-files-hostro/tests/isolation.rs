@@ -7,8 +7,8 @@ use eri_files_hostro::fsx::{self, FsErr, Kind, RootFd, WalkEnd, WalkOpts};
 use rustix::fs::{CWD, FileType, Mode, mknodat};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 fn tmp(tag: &str) -> PathBuf {
@@ -55,20 +55,44 @@ fn a_symlink_never_leads_out_not_as_a_file_not_as_a_directory_not_in_the_middle(
     assert!(kinds.contains(&("to-dir".into(), Kind::Symlink)));
     assert!(kinds.contains(&("ok".into(), Kind::File)));
     // opened as a directory, as a file, or through
-    assert_eq!(fsx::open_dir(&r, &["d", "to-dir"]).unwrap_err(), FsErr::Symlink);
-    assert_eq!(fsx::open_file(&r, &["d", "to-file"]).unwrap_err(), FsErr::Symlink);
-    assert_eq!(fsx::open_file(&r, &["d", "to-etc"]).unwrap_err(), FsErr::Symlink);
-    assert_eq!(fsx::open_file(&r, &["d", "to-dir", "secret"]).unwrap_err(), FsErr::Symlink);
+    assert_eq!(
+        fsx::open_dir(&r, &["d", "to-dir"]).unwrap_err(),
+        FsErr::Symlink
+    );
+    assert_eq!(
+        fsx::open_file(&r, &["d", "to-file"]).unwrap_err(),
+        FsErr::Symlink
+    );
+    assert_eq!(
+        fsx::open_file(&r, &["d", "to-etc"]).unwrap_err(),
+        FsErr::Symlink
+    );
+    assert_eq!(
+        fsx::open_file(&r, &["d", "to-dir", "secret"]).unwrap_err(),
+        FsErr::Symlink
+    );
     assert_eq!(fsx::open_dir(&r, &["d", "up"]).unwrap_err(), FsErr::Symlink);
     // a stat reports the link itself
-    assert_eq!(fsx::stat_path(&r, &["d", "to-file"]).unwrap().kind, Kind::Symlink);
+    assert_eq!(
+        fsx::stat_path(&r, &["d", "to-file"]).unwrap().kind,
+        Kind::Symlink
+    );
     // and the honest file still reads
     assert!(fsx::open_file(&r, &["d", "ok"]).is_ok());
 }
 
 #[test]
 fn dotdot_absolute_and_nul_paths_never_reach_a_syscall() {
-    for bad in ["..", "a/../b", "a/..", "./a", "a/./b", "a\0b", &"x/".repeat(70), &"y".repeat(300)] {
+    for bad in [
+        "..",
+        "a/../b",
+        "a/..",
+        "./a",
+        "a/./b",
+        "a\0b",
+        &"x/".repeat(70),
+        &"y".repeat(300),
+    ] {
         assert_eq!(fsx::parse_rel(bad).unwrap_err(), FsErr::BadPath, "{bad:?}");
     }
     assert!(fsx::parse_rel(&"z".repeat(5000)).is_err());
@@ -143,10 +167,19 @@ fn magic_links_of_proc_are_refused() {
     let r = root_of(Path::new("/proc"));
     for p in [["self", "root"], ["self", "cwd"]] {
         let e = fsx::open_dir(&r, &p).unwrap_err();
-        assert!(matches!(e, FsErr::Symlink | FsErr::Mount | FsErr::NotFound), "{p:?} {e:?}");
+        assert!(
+            matches!(e, FsErr::Symlink | FsErr::Mount | FsErr::NotFound),
+            "{p:?} {e:?}"
+        );
     }
     let e = fsx::open_file(&r, &["self", "exe"]).unwrap_err();
-    assert!(matches!(e, FsErr::Symlink | FsErr::Mount | FsErr::NotFound | FsErr::Denied), "{e:?}");
+    assert!(
+        matches!(
+            e,
+            FsErr::Symlink | FsErr::Mount | FsErr::NotFound | FsErr::Denied
+        ),
+        "{e:?}"
+    );
     assert!(fsx::open_dir(&r, &["self", "root", "etc"]).is_err());
 }
 
@@ -155,21 +188,35 @@ fn a_device_node_is_listed_by_type_and_never_opened() {
     let r = root_of(Path::new("/dev"));
     let m = fsx::stat_path(&r, &["null"]).unwrap();
     assert_eq!(m.kind, Kind::CharDevice);
-    assert_eq!(fsx::open_file(&r, &["null"]).unwrap_err(), FsErr::NotRegular);
-    assert_eq!(fsx::open_file(&r, &["zero"]).unwrap_err(), FsErr::NotRegular);
+    assert_eq!(
+        fsx::open_file(&r, &["null"]).unwrap_err(),
+        FsErr::NotRegular
+    );
+    assert_eq!(
+        fsx::open_file(&r, &["zero"]).unwrap_err(),
+        FsErr::NotRegular
+    );
     // /dev/stdin is a symlink to /proc/self/fd/0: refused as a link
     assert!(fsx::open_file(&r, &["stdin"]).is_err());
     let page = fsx::list_dir(&r, &[], None, 10_000, 100_000, &keep_all).unwrap();
-    assert!(page
-        .entries
-        .iter()
-        .any(|e| e.name == "null" && e.meta.as_ref().is_some_and(|m| m.kind == Kind::CharDevice)));
+    assert!(
+        page.entries.iter().any(
+            |e| e.name == "null" && e.meta.as_ref().is_some_and(|m| m.kind == Kind::CharDevice)
+        )
+    );
 }
 
 #[test]
 fn a_fifo_and_a_socket_do_not_block_and_are_not_regular() {
     let base = tmp("fifo");
-    mknodat(CWD, base.join("pipe"), FileType::Fifo, Mode::from_raw_mode(0o644), 0).unwrap();
+    mknodat(
+        CWD,
+        base.join("pipe"),
+        FileType::Fifo,
+        Mode::from_raw_mode(0o644),
+        0,
+    )
+    .unwrap();
     let sock = std::os::unix::net::UnixListener::bind(base.join("sock")).unwrap();
     let r = root_of(&base);
     // the open of a FIFO for reading would block forever without O_NONBLOCK: run it with a deadline
@@ -178,7 +225,9 @@ fn a_fifo_and_a_socket_do_not_block_and_are_not_regular() {
     std::thread::spawn(move || {
         tx.send(fsx::open_file(&r2, &["pipe"]).map(|_| ())).ok();
     });
-    let res = rx.recv_timeout(Duration::from_secs(5)).expect("open_file on a FIFO hung");
+    let res = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("open_file on a FIFO hung");
     assert_eq!(res.unwrap_err(), FsErr::NotRegular);
     assert_eq!(fsx::stat_path(&r, &["pipe"]).unwrap().kind, Kind::Fifo);
     assert_eq!(fsx::stat_path(&r, &["sock"]).unwrap().kind, Kind::Socket);
@@ -215,7 +264,13 @@ fn a_huge_directory_is_paged_by_cursor_and_capped() {
     assert!(p.scan_truncated);
     assert!(p.total_seen <= 5_001);
     // entries are stat-ed only for the page: a limit of 1 returns one entry
-    assert_eq!(fsx::list_dir(&r, &[], None, 1, 200_000, &keep_all).unwrap().entries.len(), 1);
+    assert_eq!(
+        fsx::list_dir(&r, &[], None, 1, 200_000, &keep_all)
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -233,7 +288,7 @@ fn a_directory_the_helper_may_not_read_is_denied_not_widened() {
     use std::os::unix::fs::PermissionsExt;
     let base = tmp("eacces");
     std::fs::create_dir_all(base.join("locked")).unwrap();
-    std::fs::set_permissions(base.join("locked"), std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(base.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
     let r = root_of(&base);
     assert_eq!(fsx::open_dir(&r, &["locked"]).unwrap_err(), FsErr::Denied);
     std::fs::set_permissions(base.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -249,13 +304,22 @@ fn a_directory_swapped_for_a_symlink_after_a_listing_is_not_followed() {
     std::fs::write(outside.join("f"), b"OUTSIDE").unwrap();
     let r = root_of(&share);
     // 1. the listing works, the policy (here: the caller's own check) says the path is fine
-    assert_eq!(fsx::list_dir(&r, &["d"], None, 10, 100, &keep_all).unwrap().entries.len(), 1);
+    assert_eq!(
+        fsx::list_dir(&r, &["d"], None, 10, 100, &keep_all)
+            .unwrap()
+            .entries
+            .len(),
+        1
+    );
     // 2. the attacker swaps the directory for a symlink to a place outside
     std::fs::rename(share.join("d"), share.join("d.real")).unwrap();
     symlink(&outside, share.join("d")).unwrap();
     // 3. the next call, with the SAME textual path, must not follow it
     assert_eq!(fsx::open_file(&r, &["d", "f"]).unwrap_err(), FsErr::Symlink);
-    assert_eq!(fsx::list_dir(&r, &["d"], None, 10, 100, &keep_all).unwrap_err(), FsErr::Symlink);
+    assert_eq!(
+        fsx::list_dir(&r, &["d"], None, 10, 100, &keep_all).unwrap_err(),
+        FsErr::Symlink
+    );
     assert_eq!(fsx::stat_path(&r, &["d", "f"]).unwrap_err(), FsErr::Symlink);
 }
 
@@ -289,7 +353,10 @@ fn a_race_between_a_directory_and_a_symlink_never_reads_outside() {
                 let mut s = String::new();
                 f.read_to_string(&mut s).unwrap();
                 // the writer creates the file empty, then fills it: both are INSIDE; OUTSIDE would be an escape
-                assert!(s.is_empty() || s == "INSIDE", "read {s:?} from outside the share");
+                assert!(
+                    s.is_empty() || s == "INSIDE",
+                    "read {s:?} from outside the share"
+                );
                 ok += 1;
             }
             Err(_) => refused += 1,
@@ -310,7 +377,11 @@ fn names_that_are_not_utf8_cannot_be_addressed() {
     let r = root_of(&base);
     let p = fsx::list_dir(&r, &[], None, 10, 100, &keep_all).unwrap();
     assert!(p.entries.iter().any(|e| e.unaddressable));
-    assert!(p.entries.iter().any(|e| e.name == "good" && !e.unaddressable));
+    assert!(
+        p.entries
+            .iter()
+            .any(|e| e.name == "good" && !e.unaddressable)
+    );
     // a cursor never points at an unaddressable name
     let p = fsx::list_dir(&r, &[], None, 1, 100, &keep_all).unwrap();
     if let Some(n) = p.next {

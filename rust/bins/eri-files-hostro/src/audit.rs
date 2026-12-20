@@ -44,7 +44,11 @@ fn last_line(f: &mut File) -> io::Result<Option<String>> {
     let mut buf = Vec::new();
     f.take(64 * 1024).read_to_end(&mut buf)?;
     let text = String::from_utf8_lossy(&buf);
-    Ok(text.lines().rev().find(|l| !l.trim().is_empty()).map(str::to_owned))
+    Ok(text
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .map(str::to_owned))
 }
 
 impl Audit {
@@ -57,8 +61,12 @@ impl Audit {
             .open(path)?;
         let (seq, prev) = match last_line(&mut file)? {
             Some(l) => {
-                let v: Value = serde_json::from_str(&l)
-                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("audit tail is not JSON: {e}")))?;
+                let v: Value = serde_json::from_str(&l).map_err(|e| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("audit tail is not JSON: {e}"),
+                    )
+                })?;
                 (
                     v.get("seq").and_then(Value::as_u64).unwrap_or(0),
                     blake3::hash(l.as_bytes()).to_hex().to_string(),
@@ -97,9 +105,10 @@ impl Audit {
             .lock()
             .map_err(|_| io::Error::other("audit lock poisoned"))?;
         let seq = t.seq + 1;
-        let line = json!({"seq": seq, "ts": now_secs(), "peer": r.peer, "sid": r.sid, "action": r.action,
+        let line =
+            json!({"seq": seq, "ts": now_secs(), "peer": r.peer, "sid": r.sid, "action": r.action,
             "root": r.root, "path": r.path, "result": r.result, "bytes": r.bytes, "prev": t.prev})
-        .to_string();
+            .to_string();
         let mut out = line.clone().into_bytes();
         out.push(b'\n');
         t.file.write_all(&out)?;
@@ -115,7 +124,9 @@ impl Audit {
         let len = f.metadata()?.len();
         f.seek(SeekFrom::Start(len.saturating_sub(256 * 1024)))?;
         let mut s = String::new();
-        f.take(256 * 1024).read_to_string(&mut s).or_else(|_| Ok::<_, io::Error>(0))?;
+        f.take(256 * 1024)
+            .read_to_string(&mut s)
+            .or(Ok::<_, io::Error>(0))?;
         let mut v: Vec<Value> = s
             .lines()
             .filter_map(|l| serde_json::from_str(l).ok())
@@ -134,12 +145,16 @@ pub fn verify_file(path: &Path) -> Result<usize, String> {
         if l.trim().is_empty() {
             continue;
         }
-        let v: Value = serde_json::from_str(l).map_err(|e| format!("line {}: not JSON ({e})", i + 1))?;
+        let v: Value =
+            serde_json::from_str(l).map_err(|e| format!("line {}: not JSON ({e})", i + 1))?;
         let p = v.get("prev").and_then(Value::as_str).unwrap_or("");
         if let Some(expect) = &prev
             && p != expect
         {
-            return Err(format!("line {}: the chain is broken (a line was changed, removed or inserted before it)", i + 1));
+            return Err(format!(
+                "line {}: the chain is broken (a line was changed, removed or inserted before it)",
+                i + 1
+            ));
         }
         prev = Some(blake3::hash(l.as_bytes()).to_hex().to_string());
         n += 1;
@@ -152,7 +167,11 @@ mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("hostro-audit-{tag}-{}-{}", std::process::id(), now_secs()));
+        let d = std::env::temp_dir().join(format!(
+            "hostro-audit-{tag}-{}-{}",
+            std::process::id(),
+            now_secs()
+        ));
         std::fs::create_dir_all(&d).unwrap();
         d.join("audit.jsonl")
     }
@@ -183,7 +202,9 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[1]["path"], "c");
         // change one line in the middle
-        let t = std::fs::read_to_string(&f).unwrap().replace("\"b\"", "\"x\"");
+        let t = std::fs::read_to_string(&f)
+            .unwrap()
+            .replace("\"b\"", "\"x\"");
         std::fs::write(&f, t).unwrap();
         assert!(verify_file(&f).is_err());
     }
@@ -205,7 +226,12 @@ mod tests {
             a.log(&rec(p, "ok")).unwrap();
         }
         let t = std::fs::read_to_string(&f).unwrap();
-        let kept: Vec<&str> = t.lines().enumerate().filter(|(i, _)| *i != 2).map(|(_, l)| l).collect();
+        let kept: Vec<&str> = t
+            .lines()
+            .enumerate()
+            .filter(|(i, _)| *i != 2)
+            .map(|(_, l)| l)
+            .collect();
         std::fs::write(&f, kept.join("\n") + "\n").unwrap();
         assert!(verify_file(&f).is_err());
     }

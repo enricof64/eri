@@ -34,7 +34,9 @@ pub fn parse_ini(text: &str) -> Sections {
 fn read(dir: &Path, name: &str) -> Sections {
     let p = dir.join(name);
     match std::fs::metadata(&p) {
-        Ok(m) if m.len() <= MAX_INI => std::fs::read_to_string(p).map(|t| parse_ini(&t)).unwrap_or_default(),
+        Ok(m) if m.len() <= MAX_INI => std::fs::read_to_string(p)
+            .map(|t| parse_ini(&t))
+            .unwrap_or_default(),
         _ => Sections::new(),
     }
 }
@@ -63,7 +65,9 @@ pub struct State {
 }
 
 pub fn load(dir: Option<&Path>) -> State {
-    let Some(dir) = dir else { return State::default() };
+    let Some(dir) = dir else {
+        return State::default();
+    };
     let g = |m: &HashMap<String, String>, k: &str| m.get(k).cloned().unwrap_or_default();
     let disks = read(dir, "disks.ini")
         .into_iter()
@@ -99,7 +103,9 @@ mod tests {
 
     #[test]
     fn parses_the_unraid_flavour() {
-        let s = parse_ini("[\"disk1\"]\nname=\"disk1\"\nspundown=\"1\"\ndevice=\"sdc\"\n\n[\"cache\"]\nspundown=\"0\"\n");
+        let s = parse_ini(
+            "[\"disk1\"]\nname=\"disk1\"\nspundown=\"1\"\ndevice=\"sdc\"\n\n[\"cache\"]\nspundown=\"0\"\n",
+        );
         assert_eq!(s["disk1"]["spundown"], "1");
         assert_eq!(s["cache"]["spundown"], "0");
     }

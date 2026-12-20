@@ -45,7 +45,11 @@ impl Principal {
     pub fn access(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
         let (own_r, own_w) = (self.can_read(&sp.scope), self.can_write(&sp.scope));
         if self.admin || (own_r && own_w) {
-            return Access { read: true, write: true, manage: true };
+            return Access {
+                read: true,
+                write: true,
+                manage: true,
+            };
         }
         // a membership lookup that fails is "no extra access": fail closed
         let (mr, mw) = store
@@ -508,19 +512,37 @@ mod tests {
         let d = std::env::temp_dir().join(format!(
             "erif-auth-inval-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         std::fs::create_dir_all(&d).unwrap();
-        let st = Store::open(vec![("main".into(), d.clone())], eri_files_core::StoreConfig::default()).unwrap();
-        (Auth::new(Arc::new(st), None, "x-eri-user".into(), vec![]), d)
+        let st = Store::open(
+            vec![("main".into(), d.clone())],
+            eri_files_core::StoreConfig::default(),
+        )
+        .unwrap();
+        (
+            Auth::new(Arc::new(st), None, "x-eri-user".into(), vec![]),
+            d,
+        )
     }
 
     #[test]
     fn invalidating_drops_cached_verdicts_at_once_one_token_or_all() {
         let (a, d) = live_auth();
-        let p = Principal { name: "t".into(), readable: vec!["alice".into()], writable: vec![], admin: false };
+        let p = Principal {
+            name: "t".into(),
+            readable: vec!["alice".into()],
+            writable: vec![],
+            admin: false,
+        };
         for k in ["aa", "bb"] {
-            a.grants.lock().unwrap().put(k.to_owned(), p.clone(), GRANT_TTL);
+            a.grants
+                .lock()
+                .unwrap()
+                .put(k.to_owned(), p.clone(), GRANT_TTL);
         }
         a.denials.lock().unwrap().put("cc".to_owned(), (), DENY_TTL);
         assert_eq!(a.invalidate(Some("AA")), 1, "hex is case-insensitive");
@@ -530,22 +552,77 @@ mod tests {
         a.denials.lock().unwrap().put("dd".to_owned(), (), DENY_TTL);
         assert_eq!(a.invalidate(None), 1);
         assert!(a.grants.lock().unwrap().get("bb").is_none());
-        assert!(a.denials.lock().unwrap().get("dd").is_none(), "a denial is forgotten too: a re-issued token works");
+        assert!(
+            a.denials.lock().unwrap().get("dd").is_none(),
+            "a denial is forgotten too: a re-issued token works"
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]
     fn a_read_only_token_never_gains_write_through_a_write_grant() {
         let (a, d) = live_auth();
-        let sp = a.store.add_space("personal-alice", "personal", "alice", "main", None).unwrap();
-        a.store.set_member(sp.id, "alice", "bob", eri_files_core::members::Role::Write, "alice").unwrap();
-        let rw = Principal { name: "t".into(), readable: vec!["bob".into()], writable: vec!["bob".into()], admin: false };
-        let ro = Principal { name: "t".into(), readable: vec!["bob".into()], writable: vec![], admin: false };
-        let other = Principal { name: "t".into(), readable: vec!["carol".into()], writable: vec!["carol".into()], admin: false };
-        assert_eq!(rw.access(&a.store, &sp), Access { read: true, write: true, manage: false });
-        assert_eq!(ro.access(&a.store, &sp), Access { read: true, write: false, manage: false });
-        assert_eq!(other.access(&a.store, &sp), Access { read: false, write: false, manage: false });
-        let owner = Principal { name: "t".into(), readable: vec!["alice".into()], writable: vec!["alice".into()], admin: false };
+        let sp = a
+            .store
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        a.store
+            .set_member(
+                sp.id,
+                "alice",
+                "bob",
+                eri_files_core::members::Role::Write,
+                "alice",
+            )
+            .unwrap();
+        let rw = Principal {
+            name: "t".into(),
+            readable: vec!["bob".into()],
+            writable: vec!["bob".into()],
+            admin: false,
+        };
+        let ro = Principal {
+            name: "t".into(),
+            readable: vec!["bob".into()],
+            writable: vec![],
+            admin: false,
+        };
+        let other = Principal {
+            name: "t".into(),
+            readable: vec!["carol".into()],
+            writable: vec!["carol".into()],
+            admin: false,
+        };
+        assert_eq!(
+            rw.access(&a.store, &sp),
+            Access {
+                read: true,
+                write: true,
+                manage: false
+            }
+        );
+        assert_eq!(
+            ro.access(&a.store, &sp),
+            Access {
+                read: true,
+                write: false,
+                manage: false
+            }
+        );
+        assert_eq!(
+            other.access(&a.store, &sp),
+            Access {
+                read: false,
+                write: false,
+                manage: false
+            }
+        );
+        let owner = Principal {
+            name: "t".into(),
+            readable: vec!["alice".into()],
+            writable: vec!["alice".into()],
+            admin: false,
+        };
         assert!(owner.access(&a.store, &sp).manage);
         let _ = std::fs::remove_dir_all(d);
     }

@@ -25,7 +25,7 @@ pub fn hex(b: &[u8]) -> String {
 
 pub fn unhex(s: &str) -> Option<Vec<u8>> {
     let s = s.trim();
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len())
@@ -85,17 +85,30 @@ fn parse_forwarded_ip(tok: &str) -> Option<IpAddr> {
 }
 
 /// The peer and every address a proxy says it forwarded must be private. Returns the client id to bind a session to.
-pub fn check_network(peer: IpAddr, headers: &axum::http::HeaderMap) -> Result<String, &'static str> {
+pub fn check_network(
+    peer: IpAddr,
+    headers: &axum::http::HeaderMap,
+) -> Result<String, &'static str> {
     if !is_private(peer) {
         return Err("peer is not on a private network");
     }
     let mut client = peer.to_string();
-    for h in ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "true-client-ip", "forwarded"] {
+    for h in [
+        "x-forwarded-for",
+        "x-real-ip",
+        "cf-connecting-ip",
+        "true-client-ip",
+        "forwarded",
+    ] {
         for v in headers.get_all(h) {
             let Ok(s) = v.to_str() else {
                 return Err("unreadable forwarding header");
             };
-            let sep = if h == "forwarded" { [',', ';'] } else { [',', ','] };
+            let sep = if h == "forwarded" {
+                [',', ';']
+            } else {
+                [',', ',']
+            };
             for tok in s.split(&sep[..]).map(str::trim).filter(|t| !t.is_empty()) {
                 if h == "forwarded" && !tok.to_ascii_lowercase().starts_with("for=") {
                     continue;
@@ -157,12 +170,16 @@ pub fn base32(b: &[u8]) -> String {
         bits += 8;
         while bits >= 5 {
             bits -= 5;
-            out.push(char::from(A[usize::try_from((acc >> bits) & 31).unwrap_or(0)]));
+            out.push(char::from(
+                A[usize::try_from((acc >> bits) & 31).unwrap_or(0)],
+            ));
         }
         acc &= (1 << bits) - 1;
     }
     if bits > 0 {
-        out.push(char::from(A[usize::try_from((acc << (5 - bits)) & 31).unwrap_or(0)]));
+        out.push(char::from(
+            A[usize::try_from((acc << (5 - bits)) & 31).unwrap_or(0)],
+        ));
     }
     out
 }
@@ -233,7 +250,9 @@ impl Gate {
     }
 
     fn locked(&self) -> bool {
-        let Ok(mut f) = self.failures.lock() else { return true };
+        let Ok(mut f) = self.failures.lock() else {
+            return true;
+        };
         while f.front().is_some_and(|t| t.elapsed() > FAIL_WINDOW) {
             f.pop_front();
         }
@@ -280,7 +299,10 @@ impl Gate {
         let mut s = self.sessions.lock().map_err(|_| Deny::Unauthorized)?;
         s.retain(|_, v| v.expires > Instant::now());
         while s.len() >= MAX_SESSIONS {
-            let oldest = s.iter().min_by_key(|(_, v)| v.expires).map(|(k, _)| k.clone());
+            let oldest = s
+                .iter()
+                .min_by_key(|(_, v)| v.expires)
+                .map(|(k, _)| k.clone());
             match oldest {
                 Some(k) => s.remove(&k),
                 None => break,
@@ -348,10 +370,27 @@ mod tests {
 
     #[test]
     fn private_ranges() {
-        for ok in ["127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.50.7", "100.100.1.1", "::1", "fd00::1", "fe80::1"] {  // privacy-guard: allow
+        for ok in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.20.0.5",
+            "192.168.50.7",
+            "100.100.1.1",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+        ] {
+            // privacy-guard: allow
             assert!(is_private(ok.parse().unwrap()), "{ok}");
         }
-        for bad in ["8.8.8.8", "100.128.0.1", "172.32.0.1", "2001:db8::1", "1.1.1.1"] {  // privacy-guard: allow
+        for bad in [
+            "8.8.8.8",
+            "100.128.0.1",
+            "172.32.0.1",
+            "2001:db8::1",
+            "1.1.1.1",
+        ] {
+            // privacy-guard: allow
             assert!(!is_private(bad.parse().unwrap()), "{bad}");
         }
     }
@@ -369,16 +408,28 @@ mod tests {
 
     #[test]
     fn a_public_forwarded_client_is_refused_even_from_a_private_proxy() {
-        let peer: IpAddr = "172.30.0.2".parse().unwrap();  // privacy-guard: allow
-        assert_eq!(check_network(peer, &headers(&[])).unwrap(), "172.30.0.2");  // privacy-guard: allow
+        let peer: IpAddr = "172.30.0.2".parse().unwrap(); // privacy-guard: allow
+        assert_eq!(check_network(peer, &headers(&[])).unwrap(), "172.30.0.2"); // privacy-guard: allow
         assert_eq!(
-            check_network(peer, &headers(&[("x-forwarded-for", "192.168.1.50")])).unwrap(),  // privacy-guard: allow
-            "192.168.1.50"  // privacy-guard: allow
+            check_network(peer, &headers(&[("x-forwarded-for", "192.168.1.50")])).unwrap(), // privacy-guard: allow
+            "192.168.1.50" // privacy-guard: allow
         );
         assert!(check_network(peer, &headers(&[("x-forwarded-for", "203.0.113.9")])).is_err());
-        assert!(check_network(peer, &headers(&[("x-forwarded-for", "192.168.1.5, 203.0.113.9")])).is_err());  // privacy-guard: allow
+        assert!(
+            check_network(
+                peer,
+                &headers(&[("x-forwarded-for", "192.168.50.5, 203.0.113.9")])
+            )
+            .is_err()
+        ); // privacy-guard: allow
         assert!(check_network(peer, &headers(&[("cf-connecting-ip", "198.51.100.1")])).is_err());
-        assert!(check_network(peer, &headers(&[("forwarded", "for=198.51.100.1;proto=https")])).is_err());
+        assert!(
+            check_network(
+                peer,
+                &headers(&[("forwarded", "for=198.51.100.1;proto=https")])
+            )
+            .is_err()
+        );
         assert!(check_network(peer, &headers(&[("x-forwarded-for", "garbage")])).is_err());
         assert!(check_network("8.8.8.8".parse().unwrap(), &headers(&[])).is_err());
     }
@@ -386,7 +437,11 @@ mod tests {
     fn gate() -> (Gate, Vec<u8>) {
         let secret = b"0123456789abcdef0123".to_vec();
         (
-            Gate::new(sha256(b"owner-token"), secret.clone(), Duration::from_secs(900)),
+            Gate::new(
+                sha256(b"owner-token"),
+                secret.clone(),
+                Duration::from_secs(900),
+            ),
             secret,
         )
     }
@@ -403,7 +458,10 @@ mod tests {
         assert!(g.check("wrong", &id, "c").is_err());
         assert!(g.check("owner-token", "nope", "c").is_err());
         // the same code twice is a replay
-        assert_eq!(g.open_session("owner-token", &code, "c"), Err(Deny::Unauthorized));
+        assert_eq!(
+            g.open_session("owner-token", &code, "c"),
+            Err(Deny::Unauthorized)
+        );
         g.close_session(&id);
         assert!(g.check("owner-token", &id, "c").is_err());
     }
@@ -416,7 +474,10 @@ mod tests {
         g.expire_all();
         assert!(g.check("owner-token", &id, "c").is_err());
         for _ in 0..FAIL_LIMIT {
-            assert_eq!(g.open_session("owner-token", "000000", "c"), Err(Deny::Unauthorized));
+            assert_eq!(
+                g.open_session("owner-token", "000000", "c"),
+                Err(Deny::Unauthorized)
+            );
         }
         // locked: even the right code is refused now
         let ok = format!("{:06}", totp_at(&s, now_counter() + 1));

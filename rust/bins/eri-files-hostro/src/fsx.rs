@@ -4,7 +4,9 @@
 //! between calls, so a directory swapped for a symlink after a listing makes the next open fail (`ELOOP`)
 //! instead of following it. Nothing in this file writes: no call here takes a write flag.
 
-use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Stat, fstat, openat2, statat};
+use rustix::fs::{
+    AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Stat, fstat, openat2, statat,
+};
 use rustix::io::Errno;
 use std::ffi::CString;
 use std::fs::File;
@@ -73,7 +75,11 @@ impl RootFd {
     pub fn open(path: &Path) -> std::io::Result<RootFd> {
         let fd = rustix::fs::open(
             path,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NOCTTY,
+            OFlags::RDONLY
+                | OFlags::DIRECTORY
+                | OFlags::NOFOLLOW
+                | OFlags::CLOEXEC
+                | OFlags::NOCTTY,
             Mode::empty(),
         )?;
         let st = fstat(&fd)?;
@@ -104,7 +110,9 @@ impl RootFd {
             resolve_flags(),
         )
         .map(|_| ())
-        .map_err(|e| format!("openat2 is not usable here ({e}); refusing to fall back to string paths"))
+        .map_err(|e| {
+            format!("openat2 is not usable here ({e}); refusing to fall back to string paths")
+        })
     }
 }
 
@@ -234,7 +242,7 @@ pub fn meta_of(st: &Stat, root_dev: u64) -> Meta {
         kind,
         size: num(st.st_size),
         allocated: num(st.st_blocks).saturating_mul(512),
-        mtime: i64::try_from(st.st_mtime).unwrap_or(0),
+        mtime: st.st_mtime,
         mode: st.st_mode & 0o7777,
         uid: st.st_uid,
         gid: st.st_gid,
@@ -251,7 +259,8 @@ pub fn stat_path(root: &RootFd, comps: &[&str]) -> Result<Meta, FsErr> {
     };
     let dir = open_dir(root, parent)?;
     let cname = CString::new(*name).map_err(|_| FsErr::BadPath)?;
-    let st = statat(&dir, cname.as_c_str(), AtFlags::SYMLINK_NOFOLLOW).map_err(FsErr::from_errno)?;
+    let st =
+        statat(&dir, cname.as_c_str(), AtFlags::SYMLINK_NOFOLLOW).map_err(FsErr::from_errno)?;
     Ok(meta_of(&st, root.dev))
 }
 
@@ -306,7 +315,9 @@ pub fn list_dir(
         }
     }
     names.sort_unstable();
-    let start = after.map_or(0, |a| names.partition_point(|n| n.as_slice() <= a.as_bytes()));
+    let start = after.map_or(0, |a| {
+        names.partition_point(|n| n.as_slice() <= a.as_bytes())
+    });
     let rest = &names[start.min(names.len())..];
     let take = rest.len().min(limit);
     for n in &rest[..take] {
@@ -327,7 +338,11 @@ pub fn list_dir(
         });
     }
     if rest.len() > take {
-        page.next = page.entries.last().filter(|e| !e.unaddressable).map(|e| e.name.clone());
+        page.next = page
+            .entries
+            .last()
+            .filter(|e| !e.unaddressable)
+            .map(|e| e.name.clone());
     }
     Ok(page)
 }
@@ -372,7 +387,11 @@ struct Frame {
 
 /// Total size below `comps`: depth-first with at most `MAX_DEPTH` open directories, never crossing a device,
 /// never following a symlink, stopping at the caps. Reads names and inodes only (no file content).
-pub fn walk_size(root: &RootFd, comps: &[&str], o: &WalkOpts<'_>) -> Result<(WalkTotals, WalkEnd), FsErr> {
+pub fn walk_size(
+    root: &RootFd,
+    comps: &[&str],
+    o: &WalkOpts<'_>,
+) -> Result<(WalkTotals, WalkEnd), FsErr> {
     let mut t = WalkTotals::default();
     let first = open_dir(root, comps)?;
     let dir = Dir::read_from(&first).map_err(FsErr::from_errno)?;
@@ -387,7 +406,7 @@ pub fn walk_size(root: &RootFd, comps: &[&str], o: &WalkOpts<'_>) -> Result<(Wal
         let depth = stack.len();
         let Some(top) = stack.last_mut() else { break };
         tick = tick.wrapping_add(1);
-        if tick % 256 == 0 {
+        if tick.is_multiple_of(256) {
             if o.cancel.load(Ordering::Relaxed) {
                 return Ok((t, WalkEnd::Cancelled));
             }

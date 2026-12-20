@@ -20,7 +20,11 @@ const SECRET: &[u8] = b"0123456789abcdef0123456789abcdef";
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
-    let d = std::env::temp_dir().join(format!("hostro-api-{tag}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let d = std::env::temp_dir().join(format!(
+        "hostro-api-{tag}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&d).unwrap();
     d
 }
@@ -36,17 +40,32 @@ impl Resp {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
     fn header(&self, k: &str) -> Option<&str> {
-        self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| v.as_str())
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(k))
+            .map(|(_, v)| v.as_str())
     }
     fn code(&self) -> String {
-        self.json()["error"]["code"].as_str().unwrap_or("").to_owned()
+        self.json()["error"]["code"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned()
     }
 }
 
-fn http(addr: SocketAddr, method: &str, target: &str, headers: &[(&str, &str)], body: &[u8]) -> Resp {
+fn http(
+    addr: SocketAddr,
+    method: &str,
+    target: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Resp {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    let mut req = format!("{method} {target} HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    let mut req = format!(
+        "{method} {target} HTTP/1.1\r\nHost: test\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
     for (k, v) in headers {
         req.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -58,16 +77,30 @@ fn http(addr: SocketAddr, method: &str, target: &str, headers: &[(&str, &str)], 
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
     let head = String::from_utf8_lossy(&raw[..split]).into_owned();
     let mut lines = head.lines();
-    let status: u16 = lines.next().unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
+    let status: u16 = lines
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
     let headers: Vec<(String, String)> = lines
-        .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())))
+        .filter_map(|l| {
+            l.split_once(':')
+                .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
+        })
         .collect();
     let mut body = raw[split + 4..].to_vec();
-    if headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("transfer-encoding") && v.contains("chunked")) {
+    if headers
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("transfer-encoding") && v.contains("chunked"))
+    {
         let (mut out, mut rest) = (Vec::new(), &body[..]);
         loop {
             let nl = rest.windows(2).position(|w| w == b"\r\n").unwrap();
-            let n = usize::from_str_radix(std::str::from_utf8(&rest[..nl]).unwrap().trim(), 16).unwrap();
+            let n = usize::from_str_radix(std::str::from_utf8(&rest[..nl]).unwrap().trim(), 16)
+                .unwrap();
             if n == 0 {
                 break;
             }
@@ -76,7 +109,11 @@ fn http(addr: SocketAddr, method: &str, target: &str, headers: &[(&str, &str)], 
         }
         body = out;
     }
-    Resp { status, headers, body }
+    Resp {
+        status,
+        headers,
+        body,
+    }
 }
 
 struct Srv {
@@ -89,18 +126,38 @@ struct Srv {
 }
 
 fn code_now() -> String {
-    let c = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 30;
+    let c = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        / 30;
     format!("{:06}", authn::totp_at(SECRET, c))
 }
 
 fn tree(base: &std::path::Path) {
-    for d in ["cache/Docs", "cache/appdata/app", "cache/appdata/eri-files/.eri", "cache/media", "disk1/media", "disk1/Docs", "cache/big"] {
+    for d in [
+        "cache/Docs",
+        "cache/appdata/app",
+        "cache/appdata/eri-files/.eri",
+        "cache/media",
+        "disk1/media",
+        "disk1/Docs",
+        "cache/big",
+    ] {
         std::fs::create_dir_all(base.join(d)).unwrap();
     }
     std::fs::write(base.join("cache/Docs/readme.txt"), "hello docs").unwrap();
     std::fs::write(base.join("cache/Docs/blob.bin"), [0_u8, 1, 2, 3, 0xff]).unwrap();
-    std::fs::write(base.join("cache/appdata/app/.env"), "API_KEY=super-secret-value").unwrap();
-    std::fs::write(base.join("cache/appdata/eri-files/.eri/meta.sqlite"), "SQLITE-INTERNALS").unwrap();
+    std::fs::write(
+        base.join("cache/appdata/app/.env"),
+        "API_KEY=super-secret-value",
+    )
+    .unwrap();
+    std::fs::write(
+        base.join("cache/appdata/eri-files/.eri/meta.sqlite"),
+        "SQLITE-INTERNALS",
+    )
+    .unwrap();
     std::fs::write(base.join("cache/media/movie.bin"), vec![1_u8; 2000]).unwrap();
     std::fs::write(base.join("disk1/media/movie.bin"), vec![1_u8; 1999]).unwrap();
     std::fs::write(base.join("disk1/media/only1.bin"), vec![2_u8; 10]).unwrap();
@@ -122,17 +179,39 @@ fn start(extra: &str, with_session: bool) -> Srv {
     let base = tmp("srv");
     tree(&base);
     let pol = Policy::parse(&policy_json(&base, extra)).unwrap();
-    let gate = Gate::new(authn::sha256(OWNER.as_bytes()), SECRET.to_vec(), Duration::from_secs(900));
+    let gate = Gate::new(
+        authn::sha256(OWNER.as_bytes()),
+        SECRET.to_vec(),
+        Duration::from_secs(900),
+    );
     let audit = base.join("audit.jsonl");
     let app = Arc::new(Hostro::new(pol, gate, audit.clone()).unwrap());
-    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-    let l = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let l = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
     let addr = l.local_addr().unwrap();
     let router = router(app.clone());
     rt.spawn(async move {
-        axum::serve(l, router.into_make_service_with_connect_info::<SocketAddr>()).await.ok();
+        axum::serve(
+            l,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .ok();
     });
-    let mut s = Srv { addr, app, base, audit, session: String::new(), _rt: rt };
+    let mut s = Srv {
+        addr,
+        app,
+        base,
+        audit,
+        session: String::new(),
+        _rt: rt,
+    };
     if with_session {
         s.session = s.login();
     }
@@ -156,12 +235,20 @@ impl Srv {
     }
     fn get_with(&self, target: &str, extra: &[(&str, &str)]) -> Resp {
         let bearer = format!("Bearer {OWNER}");
-        let mut h = vec![("Authorization", bearer.as_str()), ("X-Ro-Session", self.session.as_str())];
+        let mut h = vec![
+            ("Authorization", bearer.as_str()),
+            ("X-Ro-Session", self.session.as_str()),
+        ];
         h.extend_from_slice(extra);
         http(self.addr, "GET", target, &h, b"")
     }
     fn names(r: &Resp) -> Vec<String> {
-        r.json()["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_owned()).collect()
+        r.json()["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["name"].as_str().unwrap().to_owned())
+            .collect()
     }
 }
 
@@ -176,30 +263,75 @@ fn only_the_owner_token_plus_a_totp_session_gets_in() {
         vec![("Authorization", "Bearer sbmcp_0123456789abcdef")],
         vec![("Authorization", "Bearer all")],
         vec![("X-Eri-User", "owner@example.com")],
-        vec![("X-Eri-User", "owner@example.com"), ("X-Forwarded-Email", "owner@example.com")],
+        vec![
+            ("X-Eri-User", "owner@example.com"),
+            ("X-Forwarded-Email", "owner@example.com"),
+        ],
     ] {
         let r = http(s.addr, "GET", "/v1/ro/roots", &h, b"");
         assert_eq!(r.status, 401, "{h:?}");
     }
     // the owner token without a session is still not enough
-    let r = http(s.addr, "GET", "/v1/ro/list?root=cache&path=", &[("Authorization", &bearer)], b"");
+    let r = http(
+        s.addr,
+        "GET",
+        "/v1/ro/list?root=cache&path=",
+        &[("Authorization", &bearer)],
+        b"",
+    );
     assert_eq!(r.status, 401);
-    let r = http(s.addr, "GET", "/v1/ro/list?root=cache&path=", &[("Authorization", &bearer), ("X-Ro-Session", "forged")], b"");
+    let r = http(
+        s.addr,
+        "GET",
+        "/v1/ro/list?root=cache&path=",
+        &[("Authorization", &bearer), ("X-Ro-Session", "forged")],
+        b"",
+    );
     assert_eq!(r.status, 401);
     // a wrong code
-    let r = http(s.addr, "POST", "/v1/ro/session", &[("Authorization", &bearer)], br#"{"code":"123456"}"#);
+    let r = http(
+        s.addr,
+        "POST",
+        "/v1/ro/session",
+        &[("Authorization", &bearer)],
+        br#"{"code":"123456"}"#,
+    );
     assert_eq!(r.status, 401);
     // the owner token is required to ask for a session at all
-    let r = http(s.addr, "POST", "/v1/ro/session", &[], format!(r#"{{"code":"{}"}}"#, code_now()).as_bytes());
+    let r = http(
+        s.addr,
+        "POST",
+        "/v1/ro/session",
+        &[],
+        format!(r#"{{"code":"{}"}}"#, code_now()).as_bytes(),
+    );
     assert_eq!(r.status, 401);
     // the right code opens it, and logging out closes it
     let sess = s.login();
-    let r = http(s.addr, "GET", "/v1/ro/roots", &[("Authorization", &bearer), ("X-Ro-Session", &sess)], b"");
+    let r = http(
+        s.addr,
+        "GET",
+        "/v1/ro/roots",
+        &[("Authorization", &bearer), ("X-Ro-Session", &sess)],
+        b"",
+    );
     assert_eq!(r.status, 200);
     assert_eq!(r.json()["roots"].as_array().unwrap().len(), 2);
-    let r = http(s.addr, "DELETE", "/v1/ro/session", &[("Authorization", &bearer), ("X-Ro-Session", &sess)], b"");
+    let r = http(
+        s.addr,
+        "DELETE",
+        "/v1/ro/session",
+        &[("Authorization", &bearer), ("X-Ro-Session", &sess)],
+        b"",
+    );
     assert_eq!(r.status, 200);
-    let r = http(s.addr, "GET", "/v1/ro/roots", &[("Authorization", &bearer), ("X-Ro-Session", &sess)], b"");
+    let r = http(
+        s.addr,
+        "GET",
+        "/v1/ro/roots",
+        &[("Authorization", &bearer), ("X-Ro-Session", &sess)],
+        b"",
+    );
     assert_eq!(r.status, 401);
     // /health says nothing and needs nothing
     assert_eq!(http(s.addr, "GET", "/health", &[], b"").body, b"ok");
@@ -210,9 +342,25 @@ fn wrong_codes_lock_the_door_for_everyone() {
     let s = start("", false);
     let bearer = format!("Bearer {OWNER}");
     for _ in 0..5 {
-        assert_eq!(http(s.addr, "POST", "/v1/ro/session", &[("Authorization", &bearer)], br#"{"code":"000000"}"#).status, 401);
+        assert_eq!(
+            http(
+                s.addr,
+                "POST",
+                "/v1/ro/session",
+                &[("Authorization", &bearer)],
+                br#"{"code":"000000"}"#
+            )
+            .status,
+            401
+        );
     }
-    let r = http(s.addr, "POST", "/v1/ro/session", &[("Authorization", &bearer)], format!(r#"{{"code":"{}"}}"#, code_now()).as_bytes());
+    let r = http(
+        s.addr,
+        "POST",
+        "/v1/ro/session",
+        &[("Authorization", &bearer)],
+        format!(r#"{{"code":"{}"}}"#, code_now()).as_bytes(),
+    );
     assert_eq!(r.status, 429);
     assert_eq!(r.code(), "locked");
 }
@@ -233,7 +381,10 @@ fn a_request_that_comes_from_or_through_a_public_address_is_refused() {
     }
     // the same call with a private forwarded client works, and the session is bound to the client it was made for
     let r = s.get_with("/v1/ro/roots", &[("X-Forwarded-For", "192.168.50.2")]); // privacy-guard: allow
-    assert_eq!(r.status, 401, "a session minted for 127.0.0.1 is not valid for another client");
+    assert_eq!(
+        r.status, 401,
+        "a session minted for 127.0.0.1 is not valid for another client"
+    );
     // refusals are in the audit log
     let log = std::fs::read_to_string(&s.audit).unwrap();
     assert!(log.contains("\"result\":\"forbidden\""));
@@ -260,7 +411,11 @@ fn metadata_by_default_content_only_where_a_rule_says_so() {
     assert_eq!(r.body, b"hello docs");
     assert!(r.header("content-type").unwrap().starts_with("text/plain"));
     assert_eq!(r.header("x-content-type-options"), Some("nosniff"));
-    assert!(r.header("content-security-policy").unwrap().contains("sandbox"));
+    assert!(
+        r.header("content-security-policy")
+            .unwrap()
+            .contains("sandbox")
+    );
     // a binary is an attachment, never rendered
     let r = s.get("/v1/ro/read?root=cache&path=Docs/blob.bin");
     assert_eq!(r.header("content-type"), Some("application/octet-stream"));
@@ -271,7 +426,10 @@ fn metadata_by_default_content_only_where_a_rule_says_so() {
     assert_eq!(r.header("x-ro-truncated"), Some("1"));
     assert_eq!(r.header("x-ro-size"), Some("10"));
     // a directory is not readable, the root of the share neither
-    assert_eq!(s.get("/v1/ro/read?root=cache&path=Docs").code(), "not_regular");
+    assert_eq!(
+        s.get("/v1/ro/read?root=cache&path=Docs").code(),
+        "not_regular"
+    );
     assert_eq!(s.get("/v1/ro/read?root=cache&path=").code(), "not_content");
 }
 
@@ -281,20 +439,33 @@ fn a_denied_directory_is_invisible_and_answers_like_a_missing_one() {
     let names = Srv::names(&s.get("/v1/ro/list?root=cache&path=appdata"));
     assert_eq!(names, vec!["app"], "eri-files is denied and not listed");
     let gone = s.get("/v1/ro/list?root=cache&path=appdata/nothing-here");
-    for p in ["appdata/eri-files", "appdata/eri-files/.eri", "appdata/eri-files/.eri/meta.sqlite"] {
+    for p in [
+        "appdata/eri-files",
+        "appdata/eri-files/.eri",
+        "appdata/eri-files/.eri/meta.sqlite",
+    ] {
         for route in ["list", "stat", "read"] {
             let r = s.get(&format!("/v1/ro/{route}?root=cache&path={p}"));
             assert_eq!(r.status, gone.status, "{route} {p}");
             assert_eq!(r.code(), gone.code(), "{route} {p}: no oracle");
         }
     }
-    assert!(!String::from_utf8_lossy(&s.get("/v1/ro/read?root=cache&path=appdata/eri-files/.eri/meta.sqlite").body).contains("SQLITE"));
+    assert!(
+        !String::from_utf8_lossy(
+            &s.get("/v1/ro/read?root=cache&path=appdata/eri-files/.eri/meta.sqlite")
+                .body
+        )
+        .contains("SQLITE")
+    );
     // sizes skip it as well
     let r = http(
         s.addr,
         "POST",
         "/v1/ro/size?root=cache&path=appdata",
-        &[("Authorization", &format!("Bearer {OWNER}")), ("X-Ro-Session", &s.session)],
+        &[
+            ("Authorization", &format!("Bearer {OWNER}")),
+            ("X-Ro-Session", &s.session),
+        ],
         b"",
     );
     assert_eq!(r.status, 202);
@@ -327,7 +498,10 @@ fn symlinks_dotdot_and_unknown_roots_never_serve_anything() {
         assert_eq!(r.status, 404, "{t}");
         assert!(!String::from_utf8_lossy(&r.body).contains("root:"));
     }
-    assert_eq!(s.get("/v1/ro/stat?root=cache&path=Docs/link").json()["type"], "symlink");
+    assert_eq!(
+        s.get("/v1/ro/stat?root=cache&path=Docs/link").json()["type"],
+        "symlink"
+    );
     for t in [
         "/v1/ro/read?root=cache&path=../../etc/passwd",
         "/v1/ro/list?root=cache&path=Docs/..",
@@ -336,7 +510,11 @@ fn symlinks_dotdot_and_unknown_roots_never_serve_anything() {
         assert_eq!(s.get(t).status, 400, "{t}");
     }
     assert_eq!(s.get("/v1/ro/list?root=nope&path=").status, 404);
-    assert_eq!(s.get("/v1/ro/list?root=cache&path=%2Fetc").status, 404, "an absolute path is relative to the root");
+    assert_eq!(
+        s.get("/v1/ro/list?root=cache&path=%2Fetc").status,
+        404,
+        "an absolute path is relative to the root"
+    );
     assert_eq!(s.get("/v1/ro/size/zzzz").status, 404);
 }
 
@@ -347,14 +525,22 @@ fn the_logical_share_view_lists_every_location_and_flags_duplicates() {
     assert_eq!(r.status, 200);
     let shares = r.json()["shares"].as_array().unwrap().clone();
     let media = shares.iter().find(|x| x["name"] == "media").unwrap();
-    let locs: Vec<&str> = media["locations"].as_array().unwrap().iter().map(|l| l["root"].as_str().unwrap()).collect();
+    let locs: Vec<&str> = media["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["root"].as_str().unwrap())
+        .collect();
     assert_eq!(locs, vec!["cache", "disk1"]);
     assert!(shares.iter().all(|x| x["name"] != "eri-files"));
     let r = s.get("/v1/ro/share/list?share=media&path=");
     assert_eq!(r.status, 200);
     let ents = r.json()["entries"].as_array().unwrap().clone();
     let movie = ents.iter().find(|e| e["name"] == "movie.bin").unwrap();
-    assert_eq!(movie["duplicate"], true, "the same file on the cache and on disk1");
+    assert_eq!(
+        movie["duplicate"], true,
+        "the same file on the cache and on disk1"
+    );
     assert_eq!(movie["locations"].as_array().unwrap().len(), 2);
     let only = ents.iter().find(|e| e["name"] == "only1.bin").unwrap();
     assert_eq!(only["duplicate"], false);
@@ -367,20 +553,52 @@ fn the_logical_share_view_lists_every_location_and_flags_duplicates() {
 fn sizes_are_jobs_that_can_be_asked_cancelled_and_read_back() {
     let s = start("", true);
     let bearer = format!("Bearer {OWNER}");
-    let r = http(s.addr, "POST", "/v1/ro/size?root=cache&path=media", &[("Authorization", &bearer), ("X-Ro-Session", &s.session)], b"");
+    let r = http(
+        s.addr,
+        "POST",
+        "/v1/ro/size?root=cache&path=media",
+        &[("Authorization", &bearer), ("X-Ro-Session", &s.session)],
+        b"",
+    );
     assert_eq!(r.status, 202);
     let id = r.json()["job"].as_str().unwrap().to_owned();
     let j = wait_job(&s, &id);
-    assert_eq!((j["state"].as_str(), j["bytes"].as_u64(), j["files"].as_u64()), (Some("done"), Some(2000), Some(1)));
+    assert_eq!(
+        (
+            j["state"].as_str(),
+            j["bytes"].as_u64(),
+            j["files"].as_u64()
+        ),
+        (Some("done"), Some(2000), Some(1))
+    );
     // a file is not a directory
-    let r = http(s.addr, "POST", "/v1/ro/size?root=cache&path=media/movie.bin", &[("Authorization", &bearer), ("X-Ro-Session", &s.session)], b"");
+    let r = http(
+        s.addr,
+        "POST",
+        "/v1/ro/size?root=cache&path=media/movie.bin",
+        &[("Authorization", &bearer), ("X-Ro-Session", &s.session)],
+        b"",
+    );
     assert_eq!(r.code(), "not_dir");
     // cancel of an unknown job
-    let r = http(s.addr, "DELETE", "/v1/ro/size/0123456789abcdef", &[("Authorization", &bearer), ("X-Ro-Session", &s.session)], b"");
+    let r = http(
+        s.addr,
+        "DELETE",
+        "/v1/ro/size/0123456789abcdef",
+        &[("Authorization", &bearer), ("X-Ro-Session", &s.session)],
+        b"",
+    );
     assert_eq!(r.status, 404);
     // listing never carries a directory size: sizes come only from jobs
     let r = s.get("/v1/ro/list?root=cache&path=");
-    assert!(r.json()["entries"].as_array().unwrap().iter().filter(|e| e["type"] == "dir").all(|e| e.get("size").is_none()));
+    assert!(
+        r.json()["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "dir")
+            .all(|e| e.get("size").is_none())
+    );
 }
 
 #[test]
@@ -391,43 +609,88 @@ fn a_spun_down_disk_is_not_touched_unless_the_owner_says_wake() {
         "[\"disk1\"]\nspundown=\"1\"\ndevice=\"sdc\"\n[\"cache\"]\nspundown=\"0\"\ndevice=\"nvme0n1\"\n",
     )
     .unwrap();
-    std::fs::write(st.join("shares.ini"), "[\"media\"]\nuseCache=\"yes\"\ncachePool=\"cache\"\n").unwrap();
+    std::fs::write(
+        st.join("shares.ini"),
+        "[\"media\"]\nuseCache=\"yes\"\ncachePool=\"cache\"\n",
+    )
+    .unwrap();
     let s = start(&format!(r#""unraid_state_dir":"{}","#, st.display()), true);
     let roots = s.get("/v1/ro/roots").json();
-    let d1 = roots["roots"].as_array().unwrap().iter().find(|r| r["name"] == "disk1").unwrap().clone();
+    let d1 = roots["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "disk1")
+        .unwrap()
+        .clone();
     assert_eq!(d1["spundown"], true);
     let r = s.get("/v1/ro/list?root=disk1&path=media");
     assert_eq!((r.status, r.code().as_str()), (409, "spun_down"));
     assert_eq!(s.get("/v1/ro/list?root=cache&path=media").status, 200);
     let bearer = format!("Bearer {OWNER}");
-    let r = http(s.addr, "POST", "/v1/ro/size?root=disk1&path=media", &[("Authorization", &bearer), ("X-Ro-Session", &s.session)], b"");
+    let r = http(
+        s.addr,
+        "POST",
+        "/v1/ro/size?root=disk1&path=media",
+        &[("Authorization", &bearer), ("X-Ro-Session", &s.session)],
+        b"",
+    );
     assert_eq!(r.code(), "spun_down");
     // the share view skips that disk and says so; the share's own settings come from shares.ini without any disk I/O
     let r = s.get("/v1/ro/shares").json();
     assert_eq!(r["unknown_roots"], serde_json::json!(["disk1"]));
-    let media = r["shares"].as_array().unwrap().iter().find(|x| x["name"] == "media").unwrap().clone();
+    let media = r["shares"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "media")
+        .unwrap()
+        .clone();
     assert_eq!(media["config"]["use_cache"], "yes");
     assert_eq!(media["locations"].as_array().unwrap().len(), 1);
     let merged = s.get("/v1/ro/share/list?share=media&path=").json();
     assert_eq!(merged["locations_skipped"], serde_json::json!(["disk1"]));
     // wake=1 reads it
-    assert_eq!(s.get("/v1/ro/list?root=disk1&path=media&wake=1").status, 200);
+    assert_eq!(
+        s.get("/v1/ro/list?root=disk1&path=media&wake=1").status,
+        200
+    );
 }
 
 #[test]
 fn every_call_is_audited_before_it_is_answered_and_a_broken_log_serves_nothing() {
     let s = start("", true);
-    assert_eq!(s.get("/v1/ro/read?root=cache&path=Docs/readme.txt").status, 200);
-    assert_eq!(s.get("/v1/ro/read?root=cache&path=appdata/app/.env").status, 403);
-    assert_eq!(s.get("/v1/ro/list?root=cache&path=appdata/eri-files").status, 404);
+    assert_eq!(
+        s.get("/v1/ro/read?root=cache&path=Docs/readme.txt").status,
+        200
+    );
+    assert_eq!(
+        s.get("/v1/ro/read?root=cache&path=appdata/app/.env").status,
+        403
+    );
+    assert_eq!(
+        s.get("/v1/ro/list?root=cache&path=appdata/eri-files")
+            .status,
+        404
+    );
     let log = std::fs::read_to_string(&s.audit).unwrap();
-    let lines: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    let has = |action: &str, path: &str, result: &str| lines.iter().any(|l| l["action"] == action && l["path"] == path && l["result"] == result);
+    let lines: Vec<Value> = log
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let has = |action: &str, path: &str, result: &str| {
+        lines
+            .iter()
+            .any(|l| l["action"] == action && l["path"] == path && l["result"] == result)
+    };
     assert!(has("read", "Docs/readme.txt", "ok"));
     assert!(has("read", "appdata/app/.env", "not_content"));
     assert!(has("list", "appdata/eri-files", "not_found"));
     assert!(has("session-open", "", "ok"));
-    let read = lines.iter().find(|l| l["action"] == "read" && l["result"] == "ok").unwrap();
+    let read = lines
+        .iter()
+        .find(|l| l["action"] == "read" && l["result"] == "ok")
+        .unwrap();
     assert_eq!(read["bytes"], 10);
     // the session id is never written whole
     assert!(!log.contains(&s.session));
@@ -450,7 +713,9 @@ fn a_directory_listing_with_a_cursor_and_the_router_has_nothing_else() {
     let r = s.get("/v1/ro/list?root=cache&path=Docs&limit=1");
     assert_eq!(r.json()["entries"].as_array().unwrap().len(), 1);
     let next = r.json()["next"].as_str().unwrap().to_owned();
-    let r2 = s.get(&format!("/v1/ro/list?root=cache&path=Docs&limit=5&after={next}"));
+    let r2 = s.get(&format!(
+        "/v1/ro/list?root=cache&path=Docs&limit=5&after={next}"
+    ));
     let n1 = Srv::names(&r);
     let n2 = Srv::names(&r2);
     assert!(n1.iter().all(|a| !n2.contains(a)));
@@ -466,10 +731,19 @@ fn a_directory_listing_with_a_cursor_and_the_router_has_nothing_else() {
         ("GET", "/index.html"),
     ] {
         let bearer = format!("Bearer {OWNER}");
-        let r = http(s.addr, m, t, &[("Authorization", &bearer), ("X-Ro-Session", &s.session)], b"x");
+        let r = http(
+            s.addr,
+            m,
+            t,
+            &[("Authorization", &bearer), ("X-Ro-Session", &s.session)],
+            b"x",
+        );
         assert!(matches!(r.status, 404 | 405), "{m} {t} -> {}", r.status);
     }
-    assert!(s.base.join("cache/Docs/readme.txt").exists(), "nothing was deleted");
+    assert!(
+        s.base.join("cache/Docs/readme.txt").exists(),
+        "nothing was deleted"
+    );
     assert!(!s.base.join("cache/Docs/new").exists());
 }
 
@@ -498,7 +772,10 @@ fn spawn_bin(base: &std::path::Path, policy: &str, unprivileged: bool) -> std::p
     c.arg("serve")
         .env_clear()
         .env("ERI_FILES_HOSTRO_POLICY", &pol)
-        .env("ERI_FILES_HOSTRO_OWNER_SHA256", authn::hex(&authn::sha256(OWNER.as_bytes())))
+        .env(
+            "ERI_FILES_HOSTRO_OWNER_SHA256",
+            authn::hex(&authn::sha256(OWNER.as_bytes())),
+        )
         .env("ERI_FILES_HOSTRO_TOTP_SECRET", authn::hex(SECRET))
         .env("ERI_FILES_HOSTRO_AUDIT_FILE", auditdir.join("audit.jsonl"))
         .env("ERI_FILES_HOSTRO_LISTEN", "127.0.0.1:0")
@@ -538,7 +815,11 @@ fn the_binary_runs_unprivileged_sees_denied_as_denied_and_refuses_root_and_writa
     tree(&base);
     std::fs::create_dir_all(base.join("cache/locked")).unwrap();
     std::fs::write(base.join("cache/locked/x"), "x").unwrap();
-    std::fs::set_permissions(base.join("cache/locked"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(
+        base.join("cache/locked"),
+        std::fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
     // owned by root, mode 0700: an unprivileged helper cannot read it, and must not find a way to
     let mut pol: Value = serde_json::from_str(&policy_json(&base, "")).unwrap();
     pol.as_object_mut().unwrap().remove("allow_root");
@@ -562,10 +843,24 @@ fn the_binary_runs_unprivileged_sees_denied_as_denied_and_refuses_root_and_writa
     let mut c = spawn_bin(&base, &pol, true);
     let addr = listening(&mut c).expect("the helper did not start");
     let bearer = format!("Bearer {OWNER}");
-    let r = http(addr, "POST", "/v1/ro/session", &[("Authorization", &bearer)], format!(r#"{{"code":"{}"}}"#, code_now()).as_bytes());
+    let r = http(
+        addr,
+        "POST",
+        "/v1/ro/session",
+        &[("Authorization", &bearer)],
+        format!(r#"{{"code":"{}"}}"#, code_now()).as_bytes(),
+    );
     assert_eq!(r.status, 200);
     let sess = r.json()["session"].as_str().unwrap().to_owned();
-    let get = |t: &str| http(addr, "GET", t, &[("Authorization", &bearer), ("X-Ro-Session", &sess)], b"");
+    let get = |t: &str| {
+        http(
+            addr,
+            "GET",
+            t,
+            &[("Authorization", &bearer), ("X-Ro-Session", &sess)],
+            b"",
+        )
+    };
     let r = get("/v1/ro/list?root=cache&path=locked");
     let denied = (r.status, r.code());
     let top = get("/v1/ro/list?root=cache&path=").status;
@@ -573,7 +868,11 @@ fn the_binary_runs_unprivileged_sees_denied_as_denied_and_refuses_root_and_writa
     c.wait().unwrap();
     assert_eq!(top, 200);
     if my_uid() == 0 {
-        assert_eq!(denied, (403, "denied".to_owned()), "a root-owned 0700 directory must be denied to uid 65534");
+        assert_eq!(
+            denied,
+            (403, "denied".to_owned()),
+            "a root-owned 0700 directory must be denied to uid 65534"
+        );
     }
 }
 

@@ -39,10 +39,16 @@ pub fn routes() -> axum::Router<Arc<App>> {
         )
 }
 
-async fn blk<T: Send + 'static>(f: impl FnOnce() -> Result<T, ApiErr> + Send + 'static) -> Result<T, ApiErr> {
-    tokio::task::spawn_blocking(f)
-        .await
-        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error"))?
+async fn blk<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, ApiErr> + Send + 'static,
+) -> Result<T, ApiErr> {
+    tokio::task::spawn_blocking(f).await.map_err(|_| {
+        err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    })?
 }
 
 /// The space, for somebody who OWNS it (changes who has access). Not-found for a person who cannot even read it.
@@ -80,18 +86,34 @@ async fn member_set(
     let sp = space_owned(&app, &pr, &space)?;
     let member = member.to_ascii_lowercase();
     let role = b["role"].as_str().and_then(Role::parse).ok_or_else(|| {
-        err(StatusCode::BAD_REQUEST, "bad_request", "role is read or write")
+        err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "role is read or write",
+        )
     })?;
     // a person can give away only what they could use themselves: a read-only token cannot hand out write
     if role == Role::Write && !pr.admin && !pr.can_write(&sp.scope) {
-        return Err(err(StatusCode::FORBIDDEN, "forbidden", "you cannot grant write here"));
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "you cannot grant write here",
+        ));
     }
     if !valid_member(&member) || member == sp.scope {
-        return Err(err(StatusCode::BAD_REQUEST, "bad_request", "that is not a scope that can be a member"));
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "that is not a scope that can be a member",
+        ));
     }
     let (st, by) = (app.store.clone(), pr.name.clone());
     let m2 = member.clone();
-    blk(move || st.set_member(sp.id, &sp.scope, &m2, role, &by).map_err(|e| from_core(e, &st))).await?;
+    blk(move || {
+        st.set_member(sp.id, &sp.scope, &m2, role, &by)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
     Ok(Json(json!({"member": member, "role": role.as_str()})).into_response())
 }
 
@@ -102,7 +124,11 @@ async fn member_remove(
 ) -> R {
     let sp = space_owned(&app, &pr, &space)?;
     let (st, member) = (app.store.clone(), member.to_ascii_lowercase());
-    let gone = blk(move || st.remove_member(sp.id, &member).map_err(|e| from_core(e, &st))).await?;
+    let gone = blk(move || {
+        st.remove_member(sp.id, &member)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
     if gone {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
@@ -112,7 +138,11 @@ async fn member_remove(
 
 // ---- locks -------------------------------------------------------------------------------------------
 
-fn lock_json(l: &eri_files_core::members::Lock, store: &eri_files_core::Store, with_token: bool) -> Value {
+fn lock_json(
+    l: &eri_files_core::members::Lock,
+    store: &eri_files_core::Store,
+    with_token: bool,
+) -> Value {
     let uid = store.get(l.item).ok().flatten().map(|m| m.uid_string());
     let mut v = json!({"item": uid, "owner": l.owner, "since": l.ts, "expires": l.expires});
     if with_token {
@@ -122,7 +152,9 @@ fn lock_json(l: &eri_files_core::members::Lock, store: &eri_files_core::Store, w
 }
 
 fn ttl_of(b: &Value) -> i64 {
-    b["ttl_s"].as_i64().unwrap_or(eri_files_core::members::LOCK_DEFAULT_TTL)
+    b["ttl_s"]
+        .as_i64()
+        .unwrap_or(eri_files_core::members::LOCK_DEFAULT_TTL)
 }
 
 async fn lock_take(
@@ -132,7 +164,10 @@ async fn lock_take(
     Json(b): Json<Value>,
 ) -> R {
     let sp = space_for(&app, &pr, &space, true)?;
-    let uid = b["item"].as_str().and_then(uid_of).ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "item is required"))?;
+    let uid = b["item"]
+        .as_str()
+        .and_then(uid_of)
+        .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "item is required"))?;
     let (st, owner, ttl) = (app.store.clone(), pr.name.clone(), ttl_of(&b));
     let (out, store2) = blk(move || {
         let m = st
@@ -140,16 +175,22 @@ async fn lock_take(
             .map_err(|e| from_core(e, &st))?
             .filter(|m| m.space == sp.id && !m.is_dir)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
-        let r = st.lock_take(sp.id, m.id, &owner, ttl).map_err(|e| from_core(e, &st))?;
+        let r = st
+            .lock_take(sp.id, m.id, &owner, ttl)
+            .map_err(|e| from_core(e, &st))?;
         Ok((r, st.clone()))
     })
     .await?;
     match out {
-        LockOutcome::Taken(l) => Ok((StatusCode::OK, Json(lock_json(&l, &store2, true))).into_response()),
+        LockOutcome::Taken(l) => {
+            Ok((StatusCode::OK, Json(lock_json(&l, &store2, true))).into_response())
+        }
         LockOutcome::Held(l) => Ok((
             StatusCode::CONFLICT,
-            Json(json!({"error": {"code": "locked", "message": "somebody else holds this lock",
-                "lock": lock_json(&l, &store2, false)}})),
+            Json(
+                json!({"error": {"code": "locked", "message": "somebody else holds this lock",
+                "lock": lock_json(&l, &store2, false)}}),
+            ),
         )
             .into_response()),
     }
@@ -163,11 +204,19 @@ async fn lock_refresh(
 ) -> R {
     let sp = space_for(&app, &pr, &space, true)?;
     let (st, ttl) = (app.store.clone(), ttl_of(&b));
-    let l = blk(move || st.lock_refresh(sp.id, &token, ttl).map_err(|e| from_core(e, &st)).map(|l| (l, st.clone())))
-        .await?;
+    let l = blk(move || {
+        st.lock_refresh(sp.id, &token, ttl)
+            .map_err(|e| from_core(e, &st))
+            .map(|l| (l, st.clone()))
+    })
+    .await?;
     match l {
         (Some(l), st) => Ok(Json(lock_json(&l, &st, true)).into_response()),
-        _ => Err(err(StatusCode::NOT_FOUND, "not_found", "no such lock (it may have expired)")),
+        _ => Err(err(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such lock (it may have expired)",
+        )),
     }
 }
 
@@ -179,7 +228,11 @@ async fn lock_release(
     let sp = space_for(&app, &pr, &space, true)?;
     let st = app.store.clone();
     // by token: whoever holds the token releases it (the owner of the space can also clear any lock with the item id below)
-    let gone = blk(move || st.lock_release(sp.id, Some(&token), None).map_err(|e| from_core(e, &st))).await?;
+    let gone = blk(move || {
+        st.lock_release(sp.id, Some(&token), None)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
     if gone {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
@@ -194,7 +247,10 @@ async fn locks_list(
     Query(q): Query<HashMap<String, String>>,
 ) -> R {
     let sp = space_for(&app, &pr, &space, false)?;
-    let item = q.get("item").map(|u| uid_of(u).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))).transpose()?;
+    let item = q
+        .get("item")
+        .map(|u| uid_of(u).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item")))
+        .transpose()?;
     let st = app.store.clone();
     let v = blk(move || {
         let id = match item {
@@ -209,7 +265,10 @@ async fn locks_list(
         };
         let ls = st.locks(sp.id, id).map_err(|e| from_core(e, &st))?;
         // the token is a secret of the holder: never listed
-        Ok(ls.iter().map(|l| lock_json(l, &st, false)).collect::<Vec<_>>())
+        Ok(ls
+            .iter()
+            .map(|l| lock_json(l, &st, false))
+            .collect::<Vec<_>>())
     })
     .await?;
     Ok(Json(json!({ "locks": v })).into_response())
@@ -226,7 +285,11 @@ async fn invalidate(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>
     } else {
         let h = b["token_sha256"].as_str().unwrap_or("");
         if h.len() != 64 || !h.bytes().all(|c| c.is_ascii_hexdigit()) {
-            return Err(err(StatusCode::BAD_REQUEST, "bad_request", "token_sha256 (64 hex) or all:true is required"));
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "token_sha256 (64 hex) or all:true is required",
+            ));
         }
         app.auth.invalidate(Some(h))
     };

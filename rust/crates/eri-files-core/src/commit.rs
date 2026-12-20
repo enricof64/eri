@@ -1054,7 +1054,11 @@ pub(crate) mod tests {
         for h in hs {
             match h.join().unwrap() {
                 Ok(_) => ok += 1,
-                Err(Error::Quota { used, limit, incoming }) => {
+                Err(Error::Quota {
+                    used,
+                    limit,
+                    incoming,
+                }) => {
                     assert_eq!((limit, incoming), (1000, 100));
                     assert!(used <= 1000);
                     over += 1;
@@ -1077,8 +1081,14 @@ pub(crate) mod tests {
         // the trash is free, so the space can be filled meanwhile
         put(&s, &sp, "new", &[b'y'; 600], &Base::Any).unwrap();
         let t = s.trash_list(sp.id).unwrap();
-        assert!(matches!(s.restore_trash(&sp, t[0].0, &a), Err(Error::Quota { .. })));
-        assert!(s.lookup(sp.id, &rel("old")).unwrap().is_none(), "nothing came back");
+        assert!(matches!(
+            s.restore_trash(&sp, t[0].0, &a),
+            Err(Error::Quota { .. })
+        ));
+        assert!(
+            s.lookup(sp.id, &rel("old")).unwrap().is_none(),
+            "nothing came back"
+        );
         s.commit_delete(&sp, &rel("new"), &Base::Any, &a).unwrap();
         s.restore_trash(&sp, t[0].0, &a).unwrap();
         assert_eq!(s.usage(sp.id).unwrap(), 600);

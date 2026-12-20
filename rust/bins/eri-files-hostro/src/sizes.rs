@@ -44,7 +44,13 @@ pub enum Start {
 }
 
 impl Jobs {
-    pub fn start(&self, policy: &Arc<Policy>, rootname: &str, root: RootFd, comps: Vec<String>) -> Result<Start, String> {
+    pub fn start(
+        &self,
+        policy: &Arc<Policy>,
+        rootname: &str,
+        root: RootFd,
+        comps: Vec<String>,
+    ) -> Result<Start, String> {
         let id = crate::authn::random_hex().map_err(|e| e.to_string())?[..16].to_owned();
         let cancel = Arc::new(AtomicBool::new(false));
         {
@@ -88,38 +94,40 @@ impl Jobs {
         }
         let inner = self.inner.clone();
         let (pol, rn, jid) = (policy.clone(), rootname.to_owned(), id.clone());
-        let spawned = std::thread::Builder::new().name("hostro-size".into()).spawn(move || {
-            let refs: Vec<&str> = comps.iter().map(String::as_str).collect();
-            let deadline = Instant::now() + Duration::from_secs(pol.limits.size_max_seconds);
-            let skip = |c: &[&str]| pol.effective(&rn, c) == Mode::Deny;
-            let o = WalkOpts {
-                max_entries: pol.limits.size_max_entries,
-                deadline,
-                cancel: &cancel,
-                skip_dir: &skip,
-            };
-            let res = fsx::walk_size(&root, &refs, &o);
-            if let Ok(mut g) = inner.lock() {
-                g.running = None;
-                if let Some(j) = g.map.get_mut(&jid) {
-                    j.seconds = Some(j.started.elapsed().as_secs_f64());
-                    match res {
-                        Ok((t, end)) => {
-                            j.totals = Some(t);
-                            j.state = match end {
-                                WalkEnd::Complete => "done",
-                                WalkEnd::Partial => "partial",
-                                WalkEnd::Cancelled => "cancelled",
-                            };
-                        }
-                        Err(e) => {
-                            j.state = "failed";
-                            j.error = Some(format!("{e:?}"));
+        let spawned = std::thread::Builder::new()
+            .name("hostro-size".into())
+            .spawn(move || {
+                let refs: Vec<&str> = comps.iter().map(String::as_str).collect();
+                let deadline = Instant::now() + Duration::from_secs(pol.limits.size_max_seconds);
+                let skip = |c: &[&str]| pol.effective(&rn, c) == Mode::Deny;
+                let o = WalkOpts {
+                    max_entries: pol.limits.size_max_entries,
+                    deadline,
+                    cancel: &cancel,
+                    skip_dir: &skip,
+                };
+                let res = fsx::walk_size(&root, &refs, &o);
+                if let Ok(mut g) = inner.lock() {
+                    g.running = None;
+                    if let Some(j) = g.map.get_mut(&jid) {
+                        j.seconds = Some(j.started.elapsed().as_secs_f64());
+                        match res {
+                            Ok((t, end)) => {
+                                j.totals = Some(t);
+                                j.state = match end {
+                                    WalkEnd::Complete => "done",
+                                    WalkEnd::Partial => "partial",
+                                    WalkEnd::Cancelled => "cancelled",
+                                };
+                            }
+                            Err(e) => {
+                                j.state = "failed";
+                                j.error = Some(format!("{e:?}"));
+                            }
                         }
                     }
                 }
-            }
-        });
+            });
         if let Err(e) = spawned {
             if let Ok(mut g) = self.inner.lock() {
                 g.running = None;
@@ -135,14 +143,18 @@ impl Jobs {
         let g = self.inner.lock().ok()?;
         let j = g.map.get(id)?;
         let t = j.totals.clone().unwrap_or_default();
-        Some(json!({"id": id, "root": j.root, "path": j.path, "state": j.state, "error": j.error,
+        Some(
+            json!({"id": id, "root": j.root, "path": j.path, "state": j.state, "error": j.error,
             "seconds": j.seconds.unwrap_or_else(|| j.started.elapsed().as_secs_f64()),
             "files": t.files, "dirs": t.dirs, "bytes": t.bytes, "allocated": t.allocated,
-            "skipped": t.skipped, "mounts": t.mounts, "errors": t.errors, "entries": t.entries}))
+            "skipped": t.skipped, "mounts": t.mounts, "errors": t.errors, "entries": t.entries}),
+        )
     }
 
     pub fn cancel(&self, id: &str) -> bool {
-        let Ok(g) = self.inner.lock() else { return false };
+        let Ok(g) = self.inner.lock() else {
+            return false;
+        };
         match g.map.get(id) {
             Some(j) => {
                 j.cancel.store(true, Ordering::Relaxed);
@@ -166,7 +178,11 @@ mod tests {
         let d = std::env::temp_dir().join(format!("hostro-sizes-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let pol = Arc::new(
-            Policy::parse(&format!(r#"{{"version":1,"roots":[{{"name":"r","path":"{}"}}]}}"#, d.display())).unwrap(),
+            Policy::parse(&format!(
+                r#"{{"version":1,"roots":[{{"name":"r","path":"{}"}}]}}"#,
+                d.display()
+            ))
+            .unwrap(),
         );
         let jobs = Jobs::default();
         jobs.inner.lock().unwrap().running = Some("abc".into());
@@ -178,7 +194,9 @@ mod tests {
         // freed: a walk starts, ends, and its result is kept in memory only
         jobs.inner.lock().unwrap().running = None;
         let r = RootFd::open(&d).unwrap();
-        let Start::Started(id) = jobs.start(&pol, "r", r, vec![]).unwrap() else { panic!("not started") };
+        let Start::Started(id) = jobs.start(&pol, "r", r, vec![]).unwrap() else {
+            panic!("not started")
+        };
         for _ in 0..200 {
             if jobs.running().is_none() {
                 break;

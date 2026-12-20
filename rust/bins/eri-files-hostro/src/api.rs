@@ -35,7 +35,8 @@ impl Hostro {
     pub fn new(policy: Policy, gate: Gate, audit_path: PathBuf) -> Result<Hostro, String> {
         let mut roots = Vec::new();
         for r in &policy.roots {
-            let fd = RootFd::open(&r.path).map_err(|e| format!("root `{}` ({}): {e}", r.name, r.path.display()))?;
+            let fd = RootFd::open(&r.path)
+                .map_err(|e| format!("root `{}` ({}): {e}", r.name, r.path.display()))?;
             fd.probe_openat2()?;
             if policy.require_readonly && !fd.readonly {
                 return Err(format!(
@@ -45,7 +46,8 @@ impl Hostro {
             }
             roots.push(fd);
         }
-        let audit = Audit::open(&audit_path, &policy.hash).map_err(|e| format!("audit log: {e}"))?;
+        let audit =
+            Audit::open(&audit_path, &policy.hash).map_err(|e| format!("audit log: {e}"))?;
         Ok(Hostro {
             policy: Arc::new(policy),
             roots,
@@ -76,16 +78,44 @@ fn err(s: StatusCode, code: &'static str, msg: &str) -> ApiErr {
 impl From<FsErr> for ApiErr {
     fn from(e: FsErr) -> ApiErr {
         match e {
-            FsErr::BadPath => err(StatusCode::BAD_REQUEST, "bad_path", "that path is not acceptable"),
+            FsErr::BadPath => err(
+                StatusCode::BAD_REQUEST,
+                "bad_path",
+                "that path is not acceptable",
+            ),
             FsErr::NotFound => err(StatusCode::NOT_FOUND, "not_found", "not found"),
-            FsErr::Denied => err(StatusCode::FORBIDDEN, "denied", "the helper may not read this (permissions)"),
+            FsErr::Denied => err(
+                StatusCode::FORBIDDEN,
+                "denied",
+                "the helper may not read this (permissions)",
+            ),
             // a symlink is something this view never follows: report it as absent, not as a different answer
-            FsErr::Symlink => err(StatusCode::NOT_FOUND, "not_found", "not found (symbolic links are not followed)"),
-            FsErr::Mount => err(StatusCode::NOT_FOUND, "not_found", "not found (another filesystem: not entered)"),
+            FsErr::Symlink => err(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "not found (symbolic links are not followed)",
+            ),
+            FsErr::Mount => err(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "not found (another filesystem: not entered)",
+            ),
             FsErr::NotDir => err(StatusCode::BAD_REQUEST, "not_dir", "not a directory"),
-            FsErr::NotRegular => err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_regular", "not a regular file"),
-            FsErr::TooManyOpen => err(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many open files"),
-            FsErr::Other(n) => ApiErr(StatusCode::INTERNAL_SERVER_ERROR, "io", format!("filesystem error {n}")),
+            FsErr::NotRegular => err(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "not_regular",
+                "not a regular file",
+            ),
+            FsErr::TooManyOpen => err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "busy",
+                "too many open files",
+            ),
+            FsErr::Other(n) => ApiErr(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "io",
+                format!("filesystem error {n}"),
+            ),
         }
     }
 }
@@ -98,12 +128,18 @@ fn plain(s: StatusCode, v: Value) -> Response {
 
 fn harden(h: &mut HeaderMap) {
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'none'; sandbox"),
     );
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
 }
 
 fn err_response(e: &ApiErr) -> Response {
@@ -139,7 +175,11 @@ struct Ctx {
 }
 
 fn bearer(h: &HeaderMap) -> Option<&str> {
-    h.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ").map(str::trim)
+    h.get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+        .map(str::trim)
 }
 
 fn note(app: &Hostro, client: &str, sid: &str, action: &str, path: &str, result: &str) {
@@ -155,7 +195,13 @@ fn note(app: &Hostro, client: &str, sid: &str, action: &str, path: &str, result:
     });
 }
 
-fn gate(app: &Hostro, peer: SocketAddr, h: &HeaderMap, action: &str, need_session: bool) -> Result<Ctx, Response> {
+fn gate(
+    app: &Hostro,
+    peer: SocketAddr,
+    h: &HeaderMap,
+    action: &str,
+    need_session: bool,
+) -> Result<Ctx, Response> {
     let client = match authn::check_network(peer.ip(), h) {
         Ok(c) => c,
         Err(why) => {
@@ -169,19 +215,29 @@ fn gate(app: &Hostro, peer: SocketAddr, h: &HeaderMap, action: &str, need_sessio
     };
     let unauthorized = |app: &Hostro, why: &str| {
         note(app, &client, "-", action, why, "unauthorized");
-        err_response(&err(StatusCode::UNAUTHORIZED, "unauthorized", "owner token and session required"))
+        err_response(&err(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "owner token and session required",
+        ))
     };
     let Some(tok) = bearer(h) else {
         return Err(unauthorized(app, "no bearer"));
     };
     if !need_session {
         return if app.gate.owner_ok(tok) {
-            Ok(Ctx { client, sid: "-".into() })
+            Ok(Ctx {
+                client,
+                sid: "-".into(),
+            })
         } else {
             Err(unauthorized(app, "bad owner token"))
         };
     }
-    let sess = h.get("x-ro-session").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let sess = h
+        .get("x-ro-session")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     match app.gate.check(tok, sess, &client) {
         Ok(()) => Ok(Ctx {
             client,
@@ -211,17 +267,34 @@ impl Out {
 }
 
 /// Run `f` on a blocking thread, audit it (before answering), answer.
-async fn run<F>(app: &Arc<Hostro>, ctx: &Ctx, action: &'static str, root: &str, path: &str, f: F) -> Response
+async fn run<F>(
+    app: &Arc<Hostro>,
+    ctx: &Ctx,
+    action: &'static str,
+    root: &str,
+    path: &str,
+    f: F,
+) -> Response
 where
     F: FnOnce(&Hostro) -> Result<Out, ApiErr> + Send + 'static,
 {
     let Ok(_permit) = app.inflight.try_acquire() else {
-        return err_response(&err(StatusCode::TOO_MANY_REQUESTS, "busy", "too many requests at once"));
+        return err_response(&err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "busy",
+            "too many requests at once",
+        ));
     };
     let a = app.clone();
     let res = tokio::task::spawn_blocking(move || f(&a))
         .await
-        .unwrap_or_else(|_| Err(err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error")));
+        .unwrap_or_else(|_| {
+            Err(err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "internal error",
+            ))
+        });
     let (result, bytes) = match &res {
         Ok(o) => ("ok", o.bytes_len()),
         Err(e) => (e.1, 0),
@@ -248,7 +321,12 @@ where
     match res {
         Err(e) => err_response(&e),
         Ok(Out::Json(v)) => plain(StatusCode::OK, v),
-        Ok(Out::Bytes { ctype, body, total, inline }) => {
+        Ok(Out::Bytes {
+            ctype,
+            body,
+            total,
+            inline,
+        }) => {
             let mut r = (StatusCode::OK, body.clone()).into_response();
             harden(r.headers_mut());
             let h = r.headers_mut();
@@ -278,7 +356,12 @@ fn flag(m: &HashMap<String, String>, k: &str) -> bool {
 
 // ---- session --------------------------------------------------------------------------------------
 
-async fn session_open(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, body: axum::body::Bytes) -> Response {
+async fn session_open(
+    State(app): A,
+    ConnectInfo(peer): Peer,
+    h: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
     let ctx = match gate(&app, peer, &h, "session-open", false) {
         Ok(c) => c,
         Err(r) => return r,
@@ -310,7 +393,11 @@ async fn session_open(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, body
                 .is_err()
             {
                 app.gate.close_session(&id);
-                return err_response(&err(StatusCode::SERVICE_UNAVAILABLE, "audit_failed", "the audit log cannot be written"));
+                return err_response(&err(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "audit_failed",
+                    "the audit log cannot be written",
+                ));
             }
             plain(
                 StatusCode::OK,
@@ -319,8 +406,13 @@ async fn session_open(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, body
         }
         Err(Deny::Locked) => {
             note(&app, &ctx.client, "-", "session-open", "", "locked");
-            let mut r = err_response(&err(StatusCode::TOO_MANY_REQUESTS, "locked", "too many wrong codes: wait a few minutes"));
-            r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("300"));
+            let mut r = err_response(&err(
+                StatusCode::TOO_MANY_REQUESTS,
+                "locked",
+                "too many wrong codes: wait a few minutes",
+            ));
+            r.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("300"));
             r
         }
         Err(Deny::Unauthorized) => {
@@ -335,7 +427,11 @@ async fn session_close(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap) -> 
         Ok(c) => c,
         Err(r) => return r,
     };
-    let sess = h.get("x-ro-session").and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
+    let sess = h
+        .get("x-ro-session")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
     app.gate.close_session(&sess);
     note(&app, &ctx.client, &ctx.sid, "session-close", "", "ok");
     plain(StatusCode::OK, json!({"ok": true}))
@@ -346,7 +442,11 @@ async fn session_close(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap) -> 
 fn entry_json(h: &Hostro, root: &str, dir: &[&str], e: &Entry) -> Value {
     let mut comps: Vec<&str> = dir.to_vec();
     comps.push(&e.name);
-    let mode = if e.unaddressable { Mode::Metadata } else { h.policy.effective(root, &comps) };
+    let mode = if e.unaddressable {
+        Mode::Metadata
+    } else {
+        h.policy.effective(root, &comps)
+    };
     let mut v = json!({"name": e.name, "policy": mode.as_str(), "unaddressable": e.unaddressable});
     match (&e.meta, &e.error) {
         (Some(m), _) => {
@@ -359,11 +459,16 @@ fn entry_json(h: &Hostro, root: &str, dir: &[&str], e: &Entry) -> Value {
             v["perm"] = json!(format!("{:o}", m.mode));
             v["uid"] = json!(m.uid);
             v["gid"] = json!(m.gid);
-            v["readable"] = json!(m.kind == Kind::File && mode == Mode::Content && !e.unaddressable);
+            v["readable"] =
+                json!(m.kind == Kind::File && mode == Mode::Content && !e.unaddressable);
         }
         (None, Some(er)) => {
             v["type"] = json!("unknown");
-            v["error"] = json!(if *er == FsErr::Denied { "denied" } else { "error" });
+            v["error"] = json!(if *er == FsErr::Denied {
+                "denied"
+            } else {
+                "error"
+            });
         }
         _ => {}
     }
@@ -566,7 +671,9 @@ async fn read(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q
         spin_gate(h, def.disk.as_deref(), wake)?;
         let mut f = fsx::open_file(fd, &comps)?;
         let total = f.metadata().map_or(0, |m| m.len());
-        let max = max_q.unwrap_or(1024 * 1024).clamp(1, h.policy.limits.read_max_bytes);
+        let max = max_q
+            .unwrap_or(1024 * 1024)
+            .clamp(1, h.policy.limits.read_max_bytes);
         let mut body = Vec::new();
         f.by_ref().take(max).read_to_end(&mut body).map_err(|e| {
             if e.kind() == std::io::ErrorKind::PermissionDenied {
@@ -588,16 +695,25 @@ async fn read(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q
 
 // ---- the merged view of a logical share ----------------------------------------------------------------
 
-async fn share_list(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q) -> Response {
+async fn share_list(
+    State(app): A,
+    ConnectInfo(peer): Peer,
+    h: HeaderMap,
+    Query(qs): Q,
+) -> Response {
     let ctx = match gate(&app, peer, &h, "share-list", true) {
         Ok(c) => c,
         Err(r) => return r,
     };
     let (share, path) = (q(&qs, "share").to_owned(), q(&qs, "path").to_owned());
     let (after, wake) = (qs.get("after").cloned(), flag(&qs, "wake"));
-    let want: Option<Vec<String>> = qs
-        .get("locations")
-        .map(|l| l.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect());
+    let want: Option<Vec<String>> = qs.get("locations").map(|l| {
+        l.split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    });
     let limit_q = q(&qs, "limit").parse::<usize>().ok();
     let (s2, p2) = (share.clone(), path.clone());
     run(&app, &ctx, "share-list", "*", &format!("{share}/{path}"), move |h| {
@@ -667,7 +783,12 @@ async fn share_list(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(
 
 // ---- sizes ------------------------------------------------------------------------------------------------
 
-async fn size_start(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q) -> Response {
+async fn size_start(
+    State(app): A,
+    ConnectInfo(peer): Peer,
+    h: HeaderMap,
+    Query(qs): Q,
+) -> Response {
     let ctx = match gate(&app, peer, &h, "size-start", true) {
         Ok(c) => c,
         Err(r) => return r,
@@ -683,16 +804,35 @@ async fn size_start(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(
         // the target must be a directory below the root, resolved now
         let m = fsx::stat_path(fd, &comps)?;
         if m.kind != Kind::Dir {
-            return Err(err(StatusCode::BAD_REQUEST, "not_dir", "sizes are computed for directories"));
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "not_dir",
+                "sizes are computed for directories",
+            ));
         }
-        let own = fd.try_clone().map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "io", "cannot duplicate the root"))?;
+        let own = fd.try_clone().map_err(|_| {
+            err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "io",
+                "cannot duplicate the root",
+            )
+        })?;
         match h
             .jobs
-            .start(&h.policy, &r2, own, comps.iter().map(|c| (*c).to_owned()).collect())
+            .start(
+                &h.policy,
+                &r2,
+                own,
+                comps.iter().map(|c| (*c).to_owned()).collect(),
+            )
             .map_err(|e| ApiErr(StatusCode::INTERNAL_SERVER_ERROR, "internal", e))?
         {
             Start::Started(id) => Ok(Out::Json(json!({"job": id, "state": "running"}))),
-            Start::Busy(id) => Err(ApiErr(StatusCode::TOO_MANY_REQUESTS, "busy", format!("a size job is already running: {id}"))),
+            Start::Busy(id) => Err(ApiErr(
+                StatusCode::TOO_MANY_REQUESTS,
+                "busy",
+                format!("a size job is already running: {id}"),
+            )),
         }
     })
     .await;
@@ -706,7 +846,12 @@ fn job_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-async fn size_get(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Path(id): Path<String>) -> Response {
+async fn size_get(
+    State(app): A,
+    ConnectInfo(peer): Peer,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
     let ctx = match gate(&app, peer, &h, "size-get", true) {
         Ok(c) => c,
         Err(r) => return r,
@@ -724,7 +869,12 @@ async fn size_get(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Path(id)
     .await
 }
 
-async fn size_cancel(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Path(id): Path<String>) -> Response {
+async fn size_cancel(
+    State(app): A,
+    ConnectInfo(peer): Peer,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
     let ctx = match gate(&app, peer, &h, "size-cancel", true) {
         Ok(c) => c,
         Err(r) => return r,
@@ -740,14 +890,25 @@ async fn size_cancel(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Path(
     .await
 }
 
-async fn audit_tail(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q) -> Response {
+async fn audit_tail(
+    State(app): A,
+    ConnectInfo(peer): Peer,
+    h: HeaderMap,
+    Query(qs): Q,
+) -> Response {
     let ctx = match gate(&app, peer, &h, "audit-read", true) {
         Ok(c) => c,
         Err(r) => return r,
     };
     let n = q(&qs, "limit").parse::<usize>().unwrap_or(50).clamp(1, 500);
     run(&app, &ctx, "audit-read", "", "", move |h| {
-        let lines = Audit::tail_lines(&h.audit_path, n).map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "io", "cannot read the audit log"))?;
+        let lines = Audit::tail_lines(&h.audit_path, n).map_err(|_| {
+            err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "io",
+                "cannot read the audit log",
+            )
+        })?;
         Ok(Out::Json(json!({"lines": lines})))
     })
     .await

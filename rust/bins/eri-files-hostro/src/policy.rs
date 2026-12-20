@@ -111,7 +111,9 @@ const LIMIT_KEYS: &[&str] = &[
 ];
 
 fn only_keys(v: &Value, allowed: &[&str], what: &str) -> Result<(), String> {
-    let o = v.as_object().ok_or_else(|| format!("{what} must be an object"))?;
+    let o = v
+        .as_object()
+        .ok_or_else(|| format!("{what} must be an object"))?;
     for k in o.keys() {
         if !allowed.contains(&k.as_str()) {
             return Err(format!("{what}: unknown key `{k}`"));
@@ -146,7 +148,8 @@ pub fn rule_comps(p: &str) -> Result<Vec<String>, String> {
 
 impl Policy {
     pub fn parse(text: &str) -> Result<Policy, String> {
-        let v: Value = serde_json::from_str(text).map_err(|e| format!("policy is not JSON: {e}"))?;
+        let v: Value =
+            serde_json::from_str(text).map_err(|e| format!("policy is not JSON: {e}"))?;
         only_keys(&v, TOP_KEYS, "policy")?;
         if v.get("version").and_then(Value::as_i64) != Some(1) {
             return Err("policy: `version` must be 1".into());
@@ -154,7 +157,9 @@ impl Policy {
         let flag = |k: &str, d: bool| v.get(k).and_then(Value::as_bool).unwrap_or(d);
         let default_mode = match v.get("default_mode").and_then(Value::as_str) {
             None => Mode::Metadata,
-            Some(s) => Mode::parse(s).ok_or("policy: `default_mode` is deny, metadata or content")?,
+            Some(s) => {
+                Mode::parse(s).ok_or("policy: `default_mode` is deny, metadata or content")?
+            }
         };
         if default_mode == Mode::Content && !flag("allow_default_content", false) {
             return Err(
@@ -174,10 +179,12 @@ impl Policy {
                         .ok_or_else(|| format!("limits: `{k}` must be a positive integer")),
                 }
             };
-            limits.list_page_max = usize::try_from(n("list_page_max", 1000)?.min(10_000)).unwrap_or(1000);
+            limits.list_page_max =
+                usize::try_from(n("list_page_max", 1000)?.min(10_000)).unwrap_or(1000);
             limits.dir_max_entries =
                 usize::try_from(n("dir_max_entries", 200_000)?.min(5_000_000)).unwrap_or(200_000);
-            limits.read_max_bytes = n("read_max_bytes", limits.read_max_bytes)?.min(64 * 1024 * 1024);
+            limits.read_max_bytes =
+                n("read_max_bytes", limits.read_max_bytes)?.min(64 * 1024 * 1024);
             limits.size_max_entries = n("size_max_entries", limits.size_max_entries)?;
             limits.size_max_seconds = n("size_max_seconds", limits.size_max_seconds)?.min(3600);
             limits.session_ttl_seconds = n("session_ttl_seconds", 900)?.min(3600);
@@ -197,14 +204,18 @@ impl Policy {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
             {
-                return Err(format!("root name `{name}` must be [A-Za-z0-9._-] and not `*`"));
+                return Err(format!(
+                    "root name `{name}` must be [A-Za-z0-9._-] and not `*`"
+                ));
             }
             if !seen.insert(name.to_owned()) {
                 return Err(format!("root `{name}` is defined twice"));
             }
             let path = str_of(r, "path", "root")?;
             if !path.starts_with('/') || path.split('/').any(|c| c == "..") {
-                return Err(format!("root `{name}`: the path must be absolute and without `..`"));
+                return Err(format!(
+                    "root `{name}`: the path must be absolute and without `..`"
+                ));
             }
             let kind = r.get("kind").and_then(Value::as_str).unwrap_or("array");
             if kind != "array" && kind != "cache" {
@@ -226,13 +237,18 @@ impl Policy {
             return Err("policy: at least one root is required".into());
         }
         let mut rules = Vec::new();
-        for r in v.get("rules").and_then(Value::as_array).unwrap_or(&Vec::new()) {
+        for r in v
+            .get("rules")
+            .and_then(Value::as_array)
+            .unwrap_or(&Vec::new())
+        {
             only_keys(r, RULE_KEYS, "rule")?;
             let root = str_of(r, "root", "rule")?;
             if root != "*" && !seen.contains(root) {
                 return Err(format!("rule: unknown root `{root}`"));
             }
-            let mode = Mode::parse(str_of(r, "mode", "rule")?).ok_or("rule: mode is deny, metadata or content")?;
+            let mode = Mode::parse(str_of(r, "mode", "rule")?)
+                .ok_or("rule: mode is deny, metadata or content")?;
             rules.push(Rule {
                 root: root.to_owned(),
                 comps: rule_comps(str_of(r, "path", "rule")?)?,
@@ -309,7 +325,10 @@ mod tests {
         assert_eq!(pol.mode_of("cache", &["Docs", "a.txt"]), Mode::Content);
         assert_eq!(pol.mode_of("cache", &["Docs", "private", "k"]), Mode::Deny);
         // the deny rule is for cache only
-        assert_eq!(pol.mode_of("disk1", &["Docs", "private", "k"]), Mode::Content);
+        assert_eq!(
+            pol.mode_of("disk1", &["Docs", "private", "k"]),
+            Mode::Content
+        );
         assert_eq!(pol.mode_of("cache", &[]), Mode::Metadata);
     }
 
@@ -324,7 +343,10 @@ mod tests {
 
     #[test]
     fn a_tie_goes_to_the_stricter_mode() {
-        let pol = p(r#"{"root":"*","path":"a","mode":"content"},{"root":"cache","path":"a","mode":"deny"}"#).unwrap();
+        let pol = p(
+            r#"{"root":"*","path":"a","mode":"content"},{"root":"cache","path":"a","mode":"deny"}"#,
+        )
+        .unwrap();
         assert_eq!(pol.mode_of("cache", &["a", "b"]), Mode::Deny);
         let pol = p(r#"{"root":"cache","path":"a","mode":"content"},{"root":"*","path":"a","mode":"metadata"}"#).unwrap();
         assert_eq!(pol.mode_of("cache", &["a"]), Mode::Metadata);

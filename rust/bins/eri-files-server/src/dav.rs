@@ -331,7 +331,9 @@ impl Bridge {
                         .aliases
                         .iter()
                         .filter(|(_, sp)| {
-                            self.store.space(sp).is_some_and(|s| pr.access(&self.store, &s).read)
+                            self.store
+                                .space(sp)
+                                .is_some_and(|s| pr.access(&self.store, &s).read)
                         })
                         .map(|(a, _)| a.clone())
                         .collect();
