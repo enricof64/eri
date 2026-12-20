@@ -2,6 +2,8 @@
 """Memory CRUD and search (/v1/memories), with fact-key supersession."""
 
 import json
+import os
+import threading
 import traceback
 from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
 from brain_core.facts import lineage as _lineage
@@ -290,9 +292,30 @@ def _purge_derived(memory_ids: List[str]) -> None:
         print(f"[delete] graph cache cleanup failed for {len(ids)} memory id(s)")   # ids only, never text
 
 
+def _mem0_history_file() -> str:
+    """Where mem0ai 2.x keeps its change log: `$MEM0_DIR/history.db`, default `~/.mem0/history.db`."""
+    return os.path.join(os.environ.get("MEM0_DIR") or os.path.join(os.path.expanduser("~"), ".mem0"), "history.db")
+
+
+_HISTORY_FILE_LOCK = threading.Lock()
+
+
 def _mem0_history_handle():
-    """(connection, lock) of mem0's own change log, or None when this mem0 build does not expose it (mem0ai 2.x keeps
-    it in `Memory.db`, a SQLiteManager with `connection` and `_lock`)."""
+    """(connection, lock) of mem0's own change log, or None when it cannot be reached.
+
+    mem0ai 2.x keeps it in `Memory.db` (a SQLiteManager with `connection` and `_lock`). When mem0 is not loaded in
+    this process (store.memory builds it only when needed, docs/dev/mem0-replacement.md), the log is opened as the
+    file it is, if it exists: purging it must never be the reason mem0 is loaded, and the erase path must keep
+    reporting a log it cannot reach instead of skipping it silently."""
+    if callable(getattr(memory, "loaded", None)) and not memory.loaded():
+        path = _mem0_history_file()
+        if not os.path.isfile(path):
+            return None
+        try:
+            import sqlite3
+            return sqlite3.connect(path, timeout=5, check_same_thread=False), _HISTORY_FILE_LOCK
+        except Exception:
+            return None
     db = getattr(memory, "db", None)
     conn = getattr(db, "connection", None)
     return (conn, getattr(db, "_lock", None)) if conn is not None else None

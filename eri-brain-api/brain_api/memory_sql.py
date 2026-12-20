@@ -340,3 +340,173 @@ def search(query: str, *, top_k: int = DEFAULT_TOP_K, filters: Optional[Dict[str
     except Exception:
         keyword = None          # mem0 treats a failed keyword leg as "no keyword search"
     return {"results": rank(q, semantic, keyword, top_k=k, threshold=t, show_expired=show_expired)}
+
+
+# ── writes without mem0 (the replacement, step A: docs/dev/mem0-replacement.md) ────────────────
+# Behind MEMORY_WRITES=sql (default `mem0`: unchanged). Only the writes that need no LLM:
+# add(infer=False), update, delete, delete_all. add(infer=True) (fact extraction) stays on mem0
+# until the eri-brain-enrich job takes it over. The payloads are mem0 2.2.1's, field by field
+# (shared/memory-golden/mem0-2.2.1.jsonl, the `write` cases): md5 `hash`, UTC ISO `created_at` /
+# `updated_at`, `text_lemmatized` = the text (mem0 without spaCy), metadata keys at the top level,
+# identity keys only from the parameters. mem0's SQLite change log is not written (nothing in
+# ERI reads it; the erase path purges it when mem0 is loaded).
+
+_IDENTITY = ("user_id", "agent_id", "run_id", "actor_id")
+DELETE_ALL_BATCH = 1000
+
+
+def writes_enabled() -> bool:
+    """SQL writes only with MEMORY_WRITES=sql (unset or empty = mem0, as before)."""
+    return (os.getenv("MEMORY_WRITES") or "mem0").strip().lower() == "sql"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _expiration(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError as exc:
+            raise ValueError("expiration_date must be a valid date in YYYY-MM-DD format.") from exc
+    raise ValueError("expiration_date must be a date string in YYYY-MM-DD format.")
+
+
+def new_payload(text: str, base: Dict[str, Any], *, now: Optional[str] = None) -> Dict[str, Any]:
+    """mem0's `_create_memory` payload for `text` on top of the processed metadata `base`."""
+    import hashlib
+    p = json.loads(json.dumps(base))           # deep copy, JSON types only (what lands in the column)
+    p["data"] = text
+    p["hash"] = hashlib.md5(text.encode()).hexdigest()
+    if "created_at" not in p:
+        p["created_at"] = now or _now()
+    p["updated_at"] = p["created_at"]
+    p["text_lemmatized"] = text
+    return p
+
+
+def updated_payload(old: Dict[str, Any], text: Optional[str], metadata: Optional[Dict[str, Any]], *,
+                    now: Optional[str] = None) -> Dict[str, Any]:
+    """mem0's `_update_memory` payload: identity keys never change, the text keeps its value when None."""
+    import hashlib
+    data = old.get("data") if text is None else text
+    if not isinstance(data, str):
+        raise ValueError("Memory does not have text content to update")
+    p = json.loads(json.dumps(old))
+    if metadata is not None:
+        p.update({k: v for k, v in metadata.items() if k not in _IDENTITY})
+    p["data"] = data
+    p["hash"] = hashlib.md5(data.encode()).hexdigest()
+    p["text_lemmatized"] = data
+    p["created_at"] = old.get("created_at")
+    p["updated_at"] = now or _now()
+    return p
+
+
+def _execute(sql: str, params: Sequence[Any]) -> int:
+    pool = _conn_pool()
+    conn = pool.get()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            n = cur.rowcount
+        conn.commit()
+        pool.put(conn)
+        return n
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
+        raise
+
+
+def add(messages, *, user_id: Optional[str] = None, agent_id: Optional[str] = None, run_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None, infer: bool = True, expiration_date: Any = None,
+        **kwargs) -> Dict[str, Any]:
+    """mem0's add(infer=False): one memory per non-system message, embedded and stored as is."""
+    import uuid
+    if infer or kwargs:
+        raise NeedsMem0("infer=True or an option only mem0 implements")
+    if isinstance(messages, str):
+        messages = [{"role": "user", "content": messages}]
+    elif isinstance(messages, dict):
+        messages = [messages]
+    if not isinstance(messages, list) or any(not isinstance(m, dict) or not isinstance(m.get("content"), (str, type(None)))
+                                             for m in messages):
+        raise NeedsMem0("messages with images or parts")
+    base = {k: v for k, v in (metadata or {}).items() if k not in _IDENTITY}
+    ids = {k: _entity_id(v, k) for k, v in (("user_id", user_id), ("agent_id", agent_id), ("run_id", run_id))}
+    if not any(ids.values()):
+        raise ValueError("At least one of 'user_id', 'agent_id', or 'run_id' must be provided.")
+    base.update({k: v for k, v in ids.items() if v})
+    exp = _expiration(expiration_date)
+    if exp is not None:
+        base["expiration_date"] = exp
+    out = []
+    for m in messages:
+        if m.get("role") is None or m.get("content") is None or m["role"] == "system":
+            continue
+        meta = dict(base, role=m["role"])
+        if m.get("name"):
+            meta["actor_id"] = m["name"]
+        text = m["content"]
+        vec = embed(text)
+        mem_id = str(uuid.uuid4())
+        _execute(f"INSERT INTO {TABLE} (id, vector, payload) VALUES (%s, %s::vector, %s)",
+                 (mem_id, vec, json.dumps(new_payload(text, meta))))
+        out.append({"id": mem_id, "memory": text, "event": "ADD", "actor_id": m.get("name") or None,
+                    "role": m["role"]})
+    return {"results": out}
+
+
+_UNSET = object()
+
+
+def update(memory_id, text: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None,
+           expiration_date: Any = _UNSET, data: Optional[str] = None) -> Dict[str, Any]:
+    """mem0's update: a new text is re-embedded (vector and payload in ONE statement here)."""
+    if data is not None and text is None:
+        text = data
+    if text is None and metadata is None and expiration_date is _UNSET:
+        raise ValueError("At least one of text, metadata, or expiration_date must be provided.")
+    meta = json.loads(json.dumps(metadata)) if metadata is not None else None
+    if expiration_date is not _UNSET:
+        meta = meta or {}
+        meta["expiration_date"] = _expiration(expiration_date)
+    rows = _query(f"SELECT id, payload FROM {TABLE} WHERE id = %s", (memory_id,))
+    if not rows:
+        raise ValueError(f"Memory with id {memory_id} not found. Please provide a valid 'memory_id'")
+    new = updated_payload(_payload(rows[0][1]), text, meta)
+    vec = embed(new["data"]) if text is not None else None
+    if vec is not None:
+        _execute(f"UPDATE {TABLE} SET vector = %s::vector, payload = %s WHERE id = %s",
+                 (vec, json.dumps(new), memory_id))
+    else:
+        _execute(f"UPDATE {TABLE} SET payload = %s WHERE id = %s", (json.dumps(new), memory_id))
+    return {"message": "Memory updated successfully!"}
+
+
+def delete(memory_id) -> Dict[str, Any]:
+    if not _execute(f"DELETE FROM {TABLE} WHERE id = %s", (memory_id,)):
+        raise ValueError(f"Memory with id {memory_id} not found")
+    return {"message": "Memory deleted successfully!"}
+
+
+def delete_all(user_id: Optional[str] = None, agent_id: Optional[str] = None,
+               run_id: Optional[str] = None) -> Dict[str, Any]:
+    f = {k: v for k, v in (("user_id", _entity_id(user_id, "user_id")), ("agent_id", _entity_id(agent_id, "agent_id")),
+                           ("run_id", _entity_id(run_id, "run_id"))) if v}
+    if not f:
+        raise ValueError("At least one filter is required to delete all memories. If you want to delete all "
+                         "memories, use the `reset()` method.")
+    conds, params = _where(f)
+    _execute(f"DELETE FROM {TABLE} WHERE " + " AND ".join(conds), params)
+    return {"message": "Memories deleted successfully!"}
