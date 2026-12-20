@@ -174,6 +174,33 @@ impl Engine {
         // 3. plan
         let mut pc = self.cfg.plan.clone();
         pc.stamp = cx.env.stamp();
+        // bytes the folder has that this client never synced: has the server deleted them on purpose?
+        {
+            let known: std::collections::BTreeSet<_> = self
+                .st
+                .remote
+                .values()
+                .filter_map(|r| r.hash)
+                .chain(self.st.base.values().filter_map(|b| b.hash))
+                .collect();
+            let mut fresh: Vec<crate::types::Hash> = local
+                .iter()
+                .filter(|l| !l.is_dir)
+                .filter_map(|l| l.hash)
+                .filter(|h| !known.contains(h))
+                .collect();
+            fresh.sort();
+            fresh.dedup();
+            for chunk in fresh.chunks(1000) {
+                match cx.tr.deleted_evidence(chunk) {
+                    Ok(set) => pc.tombstoned.extend(set),
+                    Err(_) => {
+                        rep.net_error = true;
+                        return Ok(rep);
+                    }
+                }
+            }
+        }
         let p = plan(&local, &self.st, &pc);
         rep.planned = p.ops.len();
         rep.deferred = p.deferred;

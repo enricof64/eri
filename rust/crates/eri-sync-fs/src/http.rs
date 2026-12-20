@@ -208,6 +208,32 @@ fn refusal(status: u16, v: &Value) -> TErr {
 }
 
 impl Transport for HttpTransport {
+    /// The server's own `POST /reconcile`: a probe path that does not exist makes it answer from its trash and
+    /// version evidence alone (`quarantine` / `deleted_on_server`).
+    fn deleted_evidence(&mut self, hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {
+        let mut out = std::collections::BTreeSet::new();
+        for chunk in hashes.chunks(5000) {
+            let files: Vec<Value> = chunk.iter().map(|h| json!({"path": format!(".eri-probe/{}", h.hex()), "hash": h.hex(), "mtime_ns": 0})).collect();
+            let (st, v) = self.json(
+                "POST",
+                &format!("/{}/reconcile", self.sp()),
+                Some(json!({ "files": files })),
+            )?;
+            if st != 200 {
+                return Err(refusal(st, &v));
+            }
+            for (h, r) in chunk
+                .iter()
+                .zip(v["results"].as_array().into_iter().flatten())
+            {
+                if r["action"] == "quarantine" && r["reason"] == "deleted_on_server" {
+                    out.insert(*h);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     fn head(&mut self) -> TResult<Head> {
         let (st, v) = self.json("GET", "/spaces", None)?;
         if st != 200 {

@@ -171,6 +171,22 @@ impl StoreHandle {
 }
 
 impl Transport for StoreHandle {
+    /// The store's own `reconcile` (what `POST /reconcile` runs), asked about a path that does not exist.
+    fn deleted_evidence(&mut self, hashes: &[Hash]) -> TResult<BTreeSet<Hash>> {
+        self.gate()?;
+        let i = self.inner.borrow();
+        let sp = i.sp();
+        let files: Vec<eri_files_core::sync::LocalFile> = hashes
+            .iter()
+            .map(|h| eri_files_core::sync::LocalFile {
+                path: format!(".eri-probe/{}", h.hex()),
+                hash: h.0.to_vec(),
+                mtime_ns: 0,
+            })
+            .collect();
+        let v = i.store.reconcile(&sp, &files, None).map_err(terr)?;
+        Ok(hashes.iter().zip(v).filter(|(_, v)| matches!(v, eri_files_core::sync::Verdict::Quarantine(w) if *w == eri_files_core::sync::WHY_DELETED)).map(|(h, _)| *h).collect())
+    }
     fn head(&mut self) -> TResult<Head> {
         self.gate()?;
         let i = self.inner.borrow();

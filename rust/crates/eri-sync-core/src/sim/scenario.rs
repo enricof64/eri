@@ -193,6 +193,12 @@ impl Faulty {
 }
 
 impl Transport for Faulty {
+    fn deleted_evidence(&mut self, hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {
+        if self.rng.pct(self.f.drop_req) {
+            return Err(TErr::Net("lost".into()));
+        }
+        self.inner.deleted_evidence(hashes)
+    }
     fn head(&mut self) -> TResult<Head> {
         if self.rng.pct(self.f.drop_req) {
             return Err(TErr::Net("lost".into()));
@@ -345,6 +351,8 @@ pub struct Report {
     pub conflicts: u64,
     pub quarantined: u64,
     pub checkpoints_last_round: u32,
+    pub db_lost: u64,
+    pub epoch_moves: u64,
     pub trace: Vec<String>,
 }
 
@@ -848,9 +856,29 @@ impl<S: SimServer> Scenario<'_, S> {
                 .filter(|(p, _)| !skipped(p) && !hidden(p))
                 .map(|(p, v)| (kp(&p), v))
                 .collect();
+            // an item the client followed (by file id) into a path it reports as blocked or quarantined is parked, not missing
+            let parked: BTreeSet<String> = cl
+                .engine
+                .st
+                .base
+                .values()
+                .filter_map(|b| {
+                    let fid = b.fid?;
+                    let (lp, _) = cl
+                        .fs
+                        .nodes
+                        .iter()
+                        .find(|(_, n)| !cl.fs.no_fid && n.fid == fid)?;
+                    if skipped(lp) {
+                        cl.engine.st.rpath(&b.rid).map(|p| kp(&p))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             let server: TreeMap = tree
                 .iter()
-                .filter(|(p, _)| !skipped(p) && !hidden(p))
+                .filter(|(p, _)| !skipped(p) && !hidden(p) && !parked.contains(&kp(p)))
                 .map(|(p, v)| (kp(p), *v))
                 .collect();
             if local != server {
@@ -949,10 +977,14 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
                 0..=39 => sc.user_action(c),
                 40..=69 => sc.sync(c, true),
                 70..=79 => sc.server_action(),
-                80..=82 => sc.srv.compact(),
+                80..=82 => {
+                    sc.rep.epoch_moves += 1;
+                    sc.srv.compact()
+                }
                 83..=84 => {
                     let ni = sc.rng.pct(50);
                     sc.srv.rebuild(ni);
+                    sc.rep.epoch_moves += 1;
                     sc.note(format!("rebuild new_ids={ni}"));
                 }
                 85..=86 => {
@@ -966,6 +998,7 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
                     sc.clients[c].store = MemStore::default();
                     sc.clients[c].engine =
                         Engine::open(&mut sc.clients[c].store, cfg).expect("open");
+                    sc.rep.db_lost += 1;
                     sc.note(format!("c{c} database lost"));
                 }
                 87..=88 => {
@@ -1006,8 +1039,13 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         Ok(sc.rep)
     } else {
         Err(format!(
-            "SIM_SEED={seed} failed:\n  {}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
+            "SIM_SEED={seed} failed:\n  {}\ntags: resync={} quarantine={} crash={} dblost={} epoch_moves={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
             bad.join("\n  "),
+            sc.rep.resyncs,
+            sc.rep.quarantined,
+            sc.rep.crashes,
+            sc.rep.db_lost,
+            sc.rep.epoch_moves,
             opts.suite.0,
             opts.suite.1,
             sc.rep.trace.join("\n  ")

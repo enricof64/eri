@@ -93,23 +93,42 @@ million model runs stand for the server. Crashes *inside* the server's commit ar
 
 ### Result (2026-12-20, release, 1,000,000 seeds from 0, `ERI_SIM_STRICT=1`)
 
-15,048,943 rounds, 15,525,223 operations, 110,881 injected client crashes, 3,249,690 resyncs, 543,396 quarantined files.
-**988,847 scenarios pass; 11,153 (1.12%) do not, so the command does not exit 0.** This is after the oracle was made
-stricter (the I7 exemption for ever-renamed content is gone: a rename only voids a deletion that came BEFORE it, and
-only a client without file ids keeps the exemption, since for it a rename is a delete plus a new file) and a progress
-bound was added to the engine (the same plan five rounds in a row with nothing achieved is reported as `stuck` instead
-of retried: no-convergence went from 1,469 seeds to 46). Over every violation line of the failing seeds: I1 (data loss)
-0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I7 7,626 lines, I2 3,471, I3 1,703, no
-convergence 46. The crash sweep has 22 failing points of 26,820, I5/I3.
+15,171,434 rounds, 15,572,195 operations, 111,582 injected client crashes, 3,280,467 resyncs, 572,188 quarantined files.
+**997,684 scenarios pass; 2,316 (0.23%) do not, so the command still does not exit 0.** Violation lines over every failing
+seed: I1 (data loss) 0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I2 1,592, I3 994, I7 511,
+no convergence 41. The crash sweep has 4 failing points of 26,820. Against the real store (150 seeds): 2 fail.
 
-Triage of the I7 class (read from traces): the dominant shape is not a planner defect but at-least-once delivery with a
-lost acknowledgement: an upload is applied on the server, the response is lost, the person then renames the file, another
-writer deletes the item, and the client (which never recorded the item) uploads the renamed file as new. The client cannot
-know it is the same instance. Closing it needs the server to remember instance ids of deleted items (tombstones keyed by
-instance id, returned by `/reconcile`) and the client to quarantine local-only files that match them: not done (see Open).
-The reduced strict run in CI and EMPTY skip lists (the goal) are not reached: `tests/known_failing_*.txt` still hold
-256, 2 and 22 entries.
+What changed since 1.12% (the oracle is as strict as before or stricter):
+* **The client now asks the server what it deleted** (`Transport::deleted_evidence`, the server's EXISTING
+  `POST /reconcile` and `Store::reconcile`): a local file whose bytes the server holds in its trash or replaced versions is
+  quarantined (`deleted_on_server`), never uploaded as new. In a resync the old base also works as evidence by CONTENT,
+  not only by path, so a file renamed while the client was away is recognised. I7: 7,626 -> 511 lines.
+* Progress bound: five identical plans with nothing achieved = `stuck`, reported (no-convergence 1,469 -> 41).
+* I2 oracle: an item the client followed by file id into a blocked or quarantined path is parked, not missing.
 
+### Class table (first violated invariant x what the trace had; 1,000,000 strict)
+
+| Class | Seeds | Verdict after reading traces |
+|---|---|---|
+| I2, epoch change (rebuild/compaction), no quarantine | 563 | planner: a resync adopts by path; a folder moved by the server while the client had it open is not followed |
+| I2, no epoch change, no quarantine | 481 | planner: tangled folder/name cases (a folder where a file is, a name taken on a case-folding volume, moves into each other) |
+| I2 with database loss and quarantine | 169 + 105 | by design for the quarantined part (reported, waits for `eri-sync release`); the rest as above |
+| I7, epoch change | 206 + 78 + 68 | planner: the instance is not in the old base nor in the server's trash (a copy made while offline); needs instance ids on the server |
+| I3 (stale client view, ghost base entries) | 994 | planner: a journal row for a folder that reappears does not carry its children; a base entry survives a folder moved into a blocked path |
+| no convergence | 41 | reported as `stuck`, not retried |
+| crash I5/I3 | 4 | crash between a local rename and the base update of a safe-saved file |
+
+I7 lost-acknowledgement case, read from seeds 290/453 (an upload is applied, its response is lost, the person renames the
+file, another writer deletes the item): the client holds no record of the item, and **the server has no read-only "was this
+operation applied?" call**. A replay with the same operation id is only a read when the request is identical, and after a
+rename it is not (the path is part of the fingerprint), so replaying would create the file at the old name. The exact
+server change that closes this class (NOT made here, server crates are off limits): `GET /v1/files/{space}/ops/{op_id}`
+returning the stored result (`item`, `content_rev`, `place_rev`, `deleted`) or 404, kept as long as `op_result` rows are
+(`purge_op_results`). The client then asks for every persisted op id of an upload it could not finish, binds the item if it
+exists, and treats `deleted: true` as a tombstone. Until then these seeds stay in `known_failing_seeds.txt`.
+
+The reduced strict CI run is NOT in place and the skip lists are not empty (54, 2 and 4 entries): each listed seed is one of
+the classes above and none is one of the five server defects below, so they cannot be justified by them yet.
 Reading the check: I2 compares every folder with the server tree, leaving out only the paths the client itself reports as
 quarantined or blocked. I7 is a heuristic on content hashes (every scenario writes unique bytes): it exempts a content a
 person has ever *moved by hand* (a client without file ids sees a rename as delete + create), which weakens it for those

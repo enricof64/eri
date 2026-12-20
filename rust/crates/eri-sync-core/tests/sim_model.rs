@@ -82,13 +82,15 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                                     })
                                     .unwrap_or_default();
                                 eprintln!(
-                                    "FAIL {} {} || LAST {last}",
+                                    "FAIL {} {} || {} || LAST {last}",
                                     e.lines().next().unwrap_or(""),
                                     e.lines()
                                         .skip(1)
-                                        .take_while(|l| !l.starts_with("replay:"))
+                                        .take_while(|l| !l.starts_with("tags:")
+                                            && !l.starts_with("replay:"))
                                         .collect::<Vec<_>>()
-                                        .join(" | ")
+                                        .join(" | "),
+                                    e.lines().find(|l| l.starts_with("tags:")).unwrap_or("")
                                 );
                             }
                             let mut f = fails.lock().unwrap();

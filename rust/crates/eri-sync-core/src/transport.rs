@@ -71,6 +71,11 @@ pub enum PutBase {
 }
 
 pub trait Transport {
+    /// Which of these content hashes the server holds as DELETED (its trash, its replaced versions): the
+    /// evidence that a local file with those bytes must not be uploaded as new. Servers that cannot say answer none.
+    fn deleted_evidence(&mut self, _hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {
+        Ok(Default::default())
+    }
     fn head(&mut self) -> TResult<Head>;
     fn list(&mut self, parent: &Rid, after: Option<&str>) -> TResult<Page>;
     /// `Err(Resync)` if `epoch` is not the current one or the cursor is older than the journal.

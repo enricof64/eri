@@ -540,6 +540,20 @@ fn rid_num(r: &Rid) -> u64 {
 }
 
 impl Transport for ModelHandle {
+    fn deleted_evidence(&mut self, hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {
+        self.gate()?;
+        let s = self.srv.borrow();
+        Ok(hashes
+            .iter()
+            .filter(|h| {
+                s.items
+                    .values()
+                    .any(|m| !m.alive && m.hash.as_ref() == Some(*h))
+                    || s.versions.iter().any(|v| Hash::of(v) == **h)
+            })
+            .copied()
+            .collect())
+    }
     fn head(&mut self) -> TResult<Head> {
         self.gate()?;
         let s = self.srv.borrow();

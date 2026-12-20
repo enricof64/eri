@@ -35,6 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const WHY_AMBIGUOUS: &str = "ambiguous_after_resync";
 pub const WHY_NO_HISTORY: &str = "no_sync_history";
+pub const WHY_DELETED: &str = "deleted_on_server";
 
 #[derive(Clone, Debug)]
 pub struct PlanCfg {
@@ -49,6 +50,9 @@ pub struct PlanCfg {
     pub mass_pct: usize,
     /// The person confirmed the mass delete.
     pub confirm_mass: bool,
+    /// Content hashes the server says it deleted on purpose (its trash and replaced versions, `/reconcile`).
+    /// A local file with these bytes is never uploaded as new: it is quarantined.
+    pub tombstoned: std::collections::BTreeSet<Hash>,
 }
 
 impl Default for PlanCfg {
@@ -61,6 +65,7 @@ impl Default for PlanCfg {
             mass_min: 50,
             mass_pct: 20,
             confirm_mass: false,
+            tombstoned: Default::default(),
         }
     }
 }
@@ -1048,6 +1053,16 @@ impl<'a> P<'a> {
                             vec![rp],
                         );
                     } else if let Some(h) = e.hash {
+                        if self.cfg.tombstoned.contains(&h) {
+                            self.out.quarantine.push((
+                                e.path.clone(),
+                                Quarantined {
+                                    hash: Some(h),
+                                    why: WHY_DELETED.into(),
+                                },
+                            ));
+                            continue;
+                        }
                         self.push(
                             Op::Upload {
                                 lpath: e.path.clone(),
@@ -1569,7 +1584,22 @@ impl<'a> P<'a> {
                 continue;
             }
             let hint = rs.hints.get(&crate::names::nfc(&e.path));
+            // the same bytes this client had synced, now under another name (a rename it could not follow, or a
+            // path the server moved): the instance is known, and the server no longer has it. Never upload it as new.
+            let known_bytes = !e.is_dir
+                && e.hash.is_some()
+                && rs.hints.values().any(|h| !h.is_dir && h.hash == e.hash);
             let upload = match hint {
+                _ if e.hash.is_some_and(|h| self.cfg.tombstoned.contains(&h)) => false,
+                _ if known_bytes
+                    && !self
+                        .st
+                        .remote
+                        .values()
+                        .any(|r| r.hash == e.hash && rs.rids.contains(&r.id)) =>
+                {
+                    false
+                }
                 Some(h) if h.is_dir == e.is_dir && (e.is_dir || h.hash == e.hash) => false, // known and untouched: ambiguous
                 Some(_) => true, // known, but edited since: the edit is never dropped
                 None => rs.trust_local || rs.had_history,
