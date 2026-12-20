@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-files-hostro"
+description = "ERI Files host-ro: the read-only, owner-only view of the server's disks and shares (separate unprivileged helper, spec 992)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-files-hostro"
+path = "src/main.rs"
+
+# Deliberately NOT depending on eri-files-core: this binary has no access to the Files index, journal or
+# volumes (spec 992.11). Only env parsing is shared.
+[dependencies]
+eri-config.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+rustix.workspace = true
+sha2.workspace = true
+blake3.workspace = true
+serde_json.workspace = true
+percent-encoding.workspace = true
+
+[lints]
+workspace = true
