@@ -47,6 +47,7 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
 |---|---|---|---|---|
 | `eri-docker-proxy` (`rust/bins/eri-docker-proxy`) | `code-docker-proxy` (Python): `code-docker-proxy` and `attachment-docker-proxy` in compose, two policy profiles | T0: holds the Docker socket | `shared/docker-proxy-golden/cases.jsonl` (923 cases, Python and Rust) | shadow: `compose.shadow.yml` + `parity/shadow.py`, no real socket; cutover and rollback in its `DEVIATIONS.md` |
 | `eri-files` (`rust/bins/eri-files-server`, crates `eri-files-core`) | ERI Files, new: the document archive, the WebDAV bridge and the sync API | T4': parses the files of users; no database credentials, no Docker socket | [eri-files.md](eri-files.md): litmus, the href golden test on the real `doc_id` list, the `kill -9` chaos test | F1: runs next to what is in use today; stage 6 (the RAG writer) is off |
+| `eri-files-hostro` (`rust/bins/eri-files-hostro`) | ERI Files host-ro, new: the owner's read-only view of the server's disks and shares | T5: sees the whole host read-only, unprivileged, no database, no dependency on `eri-files-core` | spec 992, [eri-files.md](eri-files.md) (F4) | F4: not deployed; no image, no compose entry |
 
 ## Toolchain
 
