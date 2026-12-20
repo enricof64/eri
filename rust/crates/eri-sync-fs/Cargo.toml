@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 [package]
 name = "eri-sync-fs"
-description = "ERI Files sync, filesystem side: scanner, local state database, applying operations on a real folder, the eri-sync CLI"
+description = "ERI Files sync, filesystem side: the folder scanner and applier, the client state database, the HTTP transport and the eri-sync CLI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,18 @@ license = "MPL-2.0"
 publish.workspace = true
 repository.workspace = true
 
+[[bin]]
+name = "eri-sync"
+path = "src/main.rs"
+
 [dependencies]
 eri-sync-core.workspace = true
+blake3.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+percent-encoding.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

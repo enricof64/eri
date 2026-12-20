@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MPL-2.0
+//! `eri-sync`: keep ONE local folder in step with a space of a running eri-files-server.
+//!
+//!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive]
+//!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
+//!     eri-sync watch  --dir D [--interval 10]                            sync forever (a scan every INTERVAL s)
+//!     eri-sync status --dir D                                            quarantined files and the journal position
+//!     eri-sync release --dir D PATH                                      let a quarantined file be uploaded
+//!
+//! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
+//! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
+//! `--confirm-mass-delete`.
+
+use eri_sync_fs::app::{Config, Session, init, load_config, wait};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+fn arg(a: &[String], k: &str) -> Option<String> {
+    a.iter().position(|x| x == &format!("--{k}")).and_then(|i| a.get(i + 1)).cloned()
+}
+
+fn flag(a: &[String], k: &str) -> bool {
+    a.iter().any(|x| x == &format!("--{k}"))
+}
+
+fn dir(a: &[String]) -> Result<PathBuf, String> {
+    arg(a, "dir").map(PathBuf::from).ok_or_else(|| "--dir is required".into())
+}
+
+fn run(a: &[String]) -> Result<ExitCode, String> {
+    let cmd = a.first().map_or("", String::as_str);
+    match cmd {
+        "init" => {
+            let d = dir(a)?;
+            let token = std::fs::read_to_string(arg(a, "token-file").ok_or("--token-file is required (the token is never taken from the command line)")?)
+                .map_err(|e| e.to_string())?
+                .trim()
+                .to_owned();
+            let device = arg(a, "device").unwrap_or_else(|| std::env::var("HOSTNAME").unwrap_or_else(|_| "device".into()));
+            let c = Config {
+                url: arg(a, "url").ok_or("--url is required")?,
+                space: arg(a, "space").ok_or("--space is required")?,
+                token,
+                device,
+                first_sync: flag(a, "adopt"),
+                case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),
+            };
+            init(&d, &c)?;
+            println!("{} is ready; run `eri-sync once --dir {}`", d.display(), d.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        "once" | "watch" => {
+            let d = dir(a)?;
+            let mut s = Session::open(&d, flag(a, "confirm-mass-delete"))?;
+            let rounds = arg(a, "rounds").and_then(|v| v.parse().ok()).unwrap_or(40);
+            if cmd == "watch" {
+                let every = arg(a, "interval").and_then(|v| v.parse().ok()).unwrap_or(10);
+                loop {
+                    match s.sync_once(rounds) {
+                        Ok(o) if o.last.net_error => eprintln!("eri-sync: the server is not reachable, trying again"),
+                        Ok(o) if o.last.root_missing => eprintln!("eri-sync: {} has no .eri-root: nothing is synced", d.display()),
+                        Ok(o) if o.last.revoked => eprintln!("eri-sync: this space is no longer visible to this device"),
+                        Ok(o) if o.last.guard.is_some() => eprintln!("eri-sync: {}", o.last.guard.unwrap_or_default()),
+                        Ok(_) => {}
+                        Err(e) => eprintln!("eri-sync: {e}"),
+                    }
+                    wait(every);
+                }
+            }
+            let o = s.sync_once(rounds)?;
+            let r = &o.last;
+            println!("rounds={} converged={} quarantined={} blocked={}", o.rounds, o.converged, r.quarantined, r.blocked.len());
+            for (p, why) in &r.blocked {
+                println!("blocked {p}: {why}");
+            }
+            if let Some(g) = &r.guard {
+                eprintln!("{g}");
+                return Ok(ExitCode::from(5));
+            }
+            Ok(ExitCode::from(if r.root_missing {
+                3
+            } else if r.revoked {
+                4
+            } else if o.converged {
+                0
+            } else {
+                2
+            }))
+        }
+        "status" => {
+            let d = dir(a)?;
+            let s = Session::open(&d, false)?;
+            let c = load_config(&d)?;
+            println!("space {} at {} (device {}), cursor {:?}, {} items known", c.space, c.url, c.device, s.engine.st.cursor, s.engine.st.base.len());
+            for (p, q) in &s.engine.st.quarantine {
+                println!("quarantined {p}: {}", q.why);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "release" => {
+            let d = dir(a)?;
+            let path = a.last().cloned().ok_or("PATH is required")?;
+            let mut s = Session::open(&d, false)?;
+            if s.release(&path)? {
+                println!("released {path}: the next sync uploads it");
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Err(format!("{path} is not quarantined"))
+            }
+        }
+        _ => Err("usage: eri-sync init|once|watch|status|release (see the header of main.rs)".into()),
+    }
+}
+
+fn main() -> ExitCode {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    match run(&a) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("eri-sync: {e}");
+            ExitCode::from(1)
+        }
+    }
+}

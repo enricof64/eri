@@ -805,6 +805,20 @@ impl<'a> P<'a> {
         pp.is_empty() || self.remote_at(pp).is_some_and(|i| i.is_dir) || self.new_dirs_contains(pp)
     }
 
+    fn files_below(&self, rid: &Rid) -> usize {
+        let (mut n, mut stack) = (0, vec![rid.clone()]);
+        while let Some(d) = stack.pop() {
+            for c in self.rkids.get(&d).into_iter().flatten() {
+                if c.is_dir {
+                    stack.push(c.id.clone());
+                } else {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
     fn new_dirs_contains(&self, path: &str) -> bool {
         self.items.iter().any(|i| matches!(&i.op, Op::Mkdir { lpath, .. } if lpath == path))
     }
@@ -1090,10 +1104,15 @@ impl<'a> P<'a> {
         items.sort_by_key(|i| (i.phase, i.order));
         // mass delete guard
         let total = self.st.base.values().filter(|b| !b.is_dir).count().max(1);
-        let dels = items
-            .iter()
-            .filter(|i| matches!(&i.op, Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. }))
-            .count();
+        // a folder delete carries every file below it
+        let mut dels = 0usize;
+        for i in &items {
+            match &i.op {
+                Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. } => dels += 1,
+                Op::DeleteRemote { is_dir: true, rid, .. } => dels += self.files_below(rid),
+                _ => {}
+            }
+        }
         let mut tripped = false;
         if !self.cfg.confirm_mass && dels > self.cfg.mass_min && dels * 100 > total * self.cfg.mass_pct {
             tripped = true;

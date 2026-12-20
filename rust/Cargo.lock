@@ -457,7 +457,13 @@ dependencies = [
 name = "eri-sync-fs"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "eri-sync-core",
+ "percent-encoding",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
