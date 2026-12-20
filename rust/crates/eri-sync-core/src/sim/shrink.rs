@@ -202,6 +202,37 @@ fn cur_crash(cur: &Schedule, i: usize) -> Option<u32> {
     }
 }
 
+/// The cluster key: the SET of kinds of step that remain (without the filler that only moves ids around: sync rounds,
+/// folder creation), plus whether a client without file ids / a case-folding client takes part. Order, repetition,
+/// which client and which faults are dropped: they change the trace, not the cause.
+pub fn cluster_key(sch: &Schedule) -> String {
+    let mut kinds: BTreeSet<&str> = BTreeSet::new();
+    let mut used: BTreeSet<usize> = BTreeSet::new();
+    for s in &sch.steps {
+        if !matches!(
+            s,
+            Step::Sync { .. } | Step::Mkdir { .. } | Step::SrvMkdir { .. } | Step::Heal
+        ) {
+            kinds.insert(s.kind());
+            if let Some(c) = s.client() {
+                used.insert(c);
+            }
+        }
+    }
+    let nofid = used
+        .iter()
+        .any(|c| sch.clients.get(*c).is_some_and(|f| f.1));
+    let ci = used
+        .iter()
+        .any(|c| sch.clients.get(*c).is_some_and(|f| f.0));
+    format!(
+        "{}{}{}",
+        kinds.into_iter().collect::<Vec<_>>().join(" "),
+        if nofid { " | no-file-ids" } else { "" },
+        if ci { " | case-folding" } else { "" }
+    )
+}
+
 /// The shape of a (minimal) schedule. `fine`: clients relabelled by first appearance, their flags, the faults of each sync.
 /// Coarse: only the kinds of step in order, consecutive identical ones collapsed.
 pub fn signature(sch: &Schedule, fine: bool) -> String {

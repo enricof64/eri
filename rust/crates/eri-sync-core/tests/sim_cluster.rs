@@ -9,7 +9,7 @@
 
 use eri_sync_core::sim::scenario::{ModelSim, Opts, drive, run_schedule};
 use eri_sync_core::sim::schedule::Schedule;
-use eri_sync_core::sim::shrink::{minimise_seed, signature};
+use eri_sync_core::sim::shrink::{cluster_key, minimise_seed, signature};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -62,6 +62,7 @@ fn cluster() {
     let coarse: Mutex<BTreeMap<(String, String), u64>> = Mutex::default();
     let tags: Mutex<BTreeMap<String, u64>> = Mutex::default();
     let total = AtomicU64::new(0);
+    let dump: Mutex<Vec<String>> = Mutex::default();
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
@@ -75,14 +76,17 @@ fn cluster() {
                         continue;
                     };
                     total.fetch_add(1, Ordering::Relaxed);
+                    dump.lock()
+                        .unwrap()
+                        .push(format!("=== seed {seed} {tag}\n{}", min.to_text()));
                     *tags.lock().unwrap().entry(tag.clone()).or_default() += 1;
                     *coarse
                         .lock()
                         .unwrap()
-                        .entry((tag.clone(), signature(&min, false)))
+                        .entry((tag.clone(), signature(&min, true)))
                         .or_default() += 1;
                     let mut f = fine.lock().unwrap();
-                    let c = f.entry((tag, signature(&min, true))).or_default();
+                    let c = f.entry((tag, cluster_key(&min))).or_default();
                     c.seeds.push(seed);
                     let better = c
                         .example
@@ -96,12 +100,17 @@ fn cluster() {
         }
     });
     let total = total.load(Ordering::Relaxed);
+    if let Ok(path) = std::env::var("ERI_CLUSTER_DUMP") {
+        let mut d = dump.into_inner().unwrap();
+        d.sort();
+        std::fs::write(path, d.join("")).unwrap();
+    }
     let fine = fine.into_inner().unwrap();
     let coarse = coarse.into_inner().unwrap();
     let mut rows: Vec<_> = fine.iter().collect();
     rows.sort_by_key(|(_, c)| std::cmp::Reverse(c.seeds.len()));
     let mut out = format!(
-        "{total} failing seeds of {n} (from {from}); by first violated invariant: {:?}\n{} fine clusters, {} coarse clusters\n\n",
+        "{total} failing seeds of {n} (from {from}); by first violated invariant: {:?}\n{} clusters, {} ordered shapes\n\n",
         tags.into_inner().unwrap(),
         fine.len(),
         coarse.len()
@@ -111,14 +120,17 @@ fn cluster() {
         std::fs::create_dir_all(d).unwrap();
     }
     out.push_str(
-        "# FINE clusters: id | invariant | seeds | % | signature | example seed (minimal steps)\n",
+        "# CLUSTERS (invariant, set of remaining step kinds, flags): id | invariant | seeds | % | cumulative % | key | example seed (minimal steps)\n",
     );
+    let mut cum = 0usize;
     for (i, ((tag, sig), c)) in rows.iter().enumerate() {
         let (seed, min, bad) = c.example.as_ref().unwrap();
+        cum += c.seeds.len();
         out.push_str(&format!(
-            "{i:3} | {tag} | {:6} | {:5.1}% | {sig} | seed {seed} ({} steps)\n      first: {}\n",
+            "{i:3} | {tag} | {:6} | {:5.1}% | {:5.1}% | {sig} | seed {seed} ({} steps)\n      first: {}\n",
             c.seeds.len(),
             100.0 * c.seeds.len() as f64 / total.max(1) as f64,
+            100.0 * cum as f64 / total.max(1) as f64,
             min.steps.len(),
             bad.first()
                 .map_or("", |s| s.as_str())
@@ -141,7 +153,7 @@ fn cluster() {
     }
     let mut crow: Vec<_> = coarse.iter().collect();
     crow.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
-    out.push_str("\n# COARSE clusters (kinds only, flags and faults ignored): invariant | seeds | %| shape\n");
+    out.push_str("\n# the ordered shapes (kinds in order, clients relabelled, flags, faults), for reference: invariant | seeds | % | shape\n");
     for ((tag, sig), c) in crow.iter().take(60) {
         out.push_str(&format!(
             "{tag} | {c:6} | {:5.1}% | {sig}\n",

@@ -157,6 +157,56 @@ quarantined or blocked. I7 is a heuristic on content hashes (every scenario writ
 person has ever *moved by hand* (a client without file ids sees a rename as delete + create), which weakens it for those
 bytes; the deletions it counts are the ones that reached the server (by the other writers or by a client's delete).
 
+### Failure clusters (2026-12-20, after the oracle repair, 1,000,000 seeds, `ERI_SIM_STRICT=1`)
+
+The oracle was made honest first: I7 follows instances (no permanent exemption for bytes a client without file ids moved),
+names compare NFC with case preserved on case-sensitive volumes, the healing phase needs three quiet fault-free passes,
+quarantined files are *released* as `eri-sync release` does and must then converge, and a stalled round is a failure that
+names real paths. **The count went up, as expected: 5,881 of 1,000,000 fail (0.59%, was 1,442):** I7 3,107, I2 1,863,
+stuck 742, I3 (ghost base entry) 168, no convergence 1. I1, I4 and I5 stay at zero.
+
+Every failing seed is replayed from its recorded schedule (`sim/schedule.rs`, no random stream) and reduced by delta
+debugging (`sim/shrink.rs`) to a 1-minimal schedule that still violates the same invariant. Clusters are keyed by
+(invariant, the set of step kinds left, whether a client without file ids / a case-folding client takes part): order,
+repetition, which client and the faults are dropped. The tool: `cargo test --release -p eri-sync-core --test sim_cluster
+cluster -- --ignored --nocapture` with `ERI_SIM_SEEDS`, `ERI_CLUSTER_OUT=dir` (table + one minimal schedule per cluster) and
+`ERI_CLUSTER_DUMP=file` (every minimal schedule). `replay_matches_live` (same test file) proves a recorded schedule
+reproduces the live run over 20,000 seeds. 5,881 failures reduce to 815 clusters; the minimal schedules have 4-7 steps.
+
+| # | invariant | seeds | % | cumulative | what is left of the schedule | example (seed, steps) |
+|---|---|---|---|---|---|---|
+| 0 | I7 | 873 | 14.8 | 14.8 | create rename srv-delete | no-file-ids | 3301 (4) |
+| 1 | I7 | 472 | 8.0 | 22.9 | rename srv-delete srv-put | no-file-ids | 2760 (4) |
+| 2 | I7 | 369 | 6.3 | 29.1 | create delete rename | no-file-ids | 13502 (5) |
+| 3 | I7 | 197 | 3.3 | 32.5 | delete rename srv-put | no-file-ids | 3179 (5) |
+| 4 | I7 | 167 | 2.8 | 35.3 | edit rename srv-delete | no-file-ids | 10600 (4) |
+| 5 | STUCK | 161 | 2.7 | 38.1 | create | 2741 (4) |
+| 6 | I2 | 82 | 1.4 | 39.5 | compact create edit srv-delete | 49697 (6) |
+| 7 | I7 | 68 | 1.2 | 40.6 | create rename srv-delete srv-move | no-file-ids | 105784 (5) |
+| 8 | I7 | 67 | 1.1 | 41.8 | delete edit rename | no-file-ids | 43033 (5) |
+| 9 | STUCK | 66 | 1.1 | 42.9 | create rename | 863605 (4) |
+| 10 | I2 | 62 | 1.1 | 43.9 | compact create db-lost srv-delete | 1122 (6) |
+| 11 | I2 | 57 | 1.0 | 44.9 | compact create srv-delete | 4017 (6) |
+| 12 | I7 | 56 | 1.0 | 45.9 | rename srv-delete srv-move srv-put | no-file-ids | 13070 (5) |
+| 13 | I2 | 51 | 0.9 | 46.7 | compact edit srv-delete srv-put | 489073 (6) |
+| 14 | I2 | 43 | 0.7 | 47.5 | create db-lost srv-delete | 156701 (5) |
+| 15 | STUCK | 41 | 0.7 | 48.2 | rename srv-move | 308391 (4) |
+| 16 | I2 | 40 | 0.7 | 48.8 | compact create db-lost edit srv-delete | 123185 (6) |
+| 17 | I7 | 38 | 0.6 | 49.5 | create delete rename srv-move | no-file-ids | 10678 (6) |
+| 18 | STUCK | 37 | 0.6 | 50.1 | rename | 51325 (5) |
+| 19 | I2 | 32 | 0.5 | 50.7 | compact create db-lost rename srv-delete | 37916 (7) |
+| 20 | I2 | 32 | 0.5 | 51.2 | compact create db-lost srv-delete srv-put | 23199 (6) |
+| 21 | STUCK | 32 | 0.5 | 51.7 | create srv-put | 168036 (5) |
+| 22 | I2 | 31 | 0.5 | 52.3 | create edit rebuild srv-delete | 252351 (6) |
+| 23 | STUCK | 31 | 0.5 | 52.8 |  | 165624 (4) |
+
+Reading it: the largest single cluster is 14.8%, so there is no one bug; but **one mechanism spans the first rows: a client
+WITHOUT file ids renames a file, someone deletes it on the server, and the bytes come back** (I7, "no-file-ids"; about 2,700
+seeds, 46% of all failures, spread over about twenty keys because the other steps differ). The old oracle exempted exactly
+this ("a client without file ids sees a rename as delete + create"); with the exemption gone it is the biggest class. The
+planner asks the server for deletion evidence only for hashes it has never seen (`known` in `engine.rs`), but the renamed
+file's hash IS known (it is in the base under the old path), so the question is never asked. That is a planner gap.
+
 ## What the simulation found in the server (not fixed here: other agents own that crate)
 
 1. **Trash slot collision (ENOTDIR).** A file and then a folder of the same name deleted within one second: `trash_target`
