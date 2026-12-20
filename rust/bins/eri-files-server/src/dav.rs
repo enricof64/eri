@@ -258,6 +258,7 @@ fn map_err(e: &Error, slot: &Arc<Mutex<Option<u16>>>) -> FsError {
         Error::NameExists => (409, FsError::Exists),
         Error::Stale(_) => (412, FsError::Exists),
         Error::Cycle => (409, FsError::Forbidden),
+        Error::ItemMismatch(_) => (409, FsError::Exists),
         Error::ExternalChange(_) | Error::OpIdReused => (409, FsError::Exists),
         Error::DirRevRequired => (428, FsError::GeneralFailure),
         Error::SizeMismatch { .. } | Error::HashMismatch | Error::InvalidName => {

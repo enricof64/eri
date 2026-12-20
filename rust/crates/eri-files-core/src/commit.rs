@@ -70,7 +70,18 @@ fn check_base(cur: Option<&Meta>, base: &Base) -> Result<()> {
                 Err(Error::Stale(Some(Box::new(m.clone()))))
             }
         }
-        (Base::Revs { content, place }, Some(m)) => {
+        (
+            Base::Revs {
+                content,
+                place,
+                item,
+            },
+            Some(m),
+        ) => {
+            // identity first: a recreated name is another item, whatever its revisions say
+            if item.is_some_and(|u| u != m.uid) {
+                return Err(Error::ItemMismatch(Some(Box::new(m.clone()))));
+            }
             if content.is_some_and(|c| c != m.content_rev)
                 || place.is_some_and(|p| p != m.place_rev)
             {
@@ -79,8 +90,15 @@ fn check_base(cur: Option<&Meta>, base: &Base) -> Result<()> {
                 Ok(())
             }
         }
-        (Base::Revs { content, place }, None) => {
-            if content.is_some() || place.is_some() {
+        (
+            Base::Revs {
+                content,
+                place,
+                item,
+            },
+            None,
+        ) => {
+            if content.is_some() || place.is_some() || item.is_some() {
                 Err(Error::Stale(None))
             } else {
                 Ok(())
@@ -532,25 +550,56 @@ impl Store {
     /// `.eri/trash/<space>/<stamp>[-n]/<path>`: returns (path relative to `.eri/trash`, absolute path).
     /// Chooses a free slot; creates nothing.
     fn trash_target(meta: &Path, space: &str, rel: &[String]) -> Result<(String, PathBuf)> {
-        let st = stamp(now_secs());
+        Self::trash_target_at(meta, space, rel, &stamp(now_secs()))
+    }
+
+    /// `trash_target` with the slot stamp given (a test fixes it so it cannot straddle a second).
+    ///
+    /// A slot is free only if `dst` is absent AND no prefix of it inside the slot is a file: a file
+    /// `x` and then `x/y` (the name was recreated as a folder within the same second) would
+    /// otherwise pick the slot where `x` is a file, and `create_dir_all` fails with ENOTDIR.
+    /// `symlink_metadata`, not `exists`: `exists` reports false for "a component is not a
+    /// directory", which is exactly the case to detect.
+    fn trash_target_at(
+        meta: &Path,
+        space: &str,
+        rel: &[String],
+        st: &str,
+    ) -> Result<(String, PathBuf)> {
         let mut n = 1;
         loop {
             let slot = if n == 1 {
-                st.clone()
+                st.to_owned()
             } else {
                 format!("{st}-{n}")
             };
-            let mut dst = meta.join("trash").join(space).join(&slot);
-            for c in rel {
+            let base = meta.join("trash").join(space).join(&slot);
+            let mut dst = base.clone();
+            let mut free = true;
+            for (i, c) in rel.iter().enumerate() {
                 dst.push(c);
+                match std::fs::symlink_metadata(&dst) {
+                    // an intermediate component that is not a folder, or the target itself exists
+                    Ok(md) if i + 1 == rel.len() || !md.is_dir() => {
+                        free = false;
+                        break;
+                    }
+                    Ok(_) => {}
+                    // nothing below a missing component can exist
+                    Err(_) => break,
+                }
             }
-            if !dst.exists() {
+            if free {
                 let mut r = format!("{space}/{slot}");
                 for c in rel {
                     r.push('/');
                     r.push_str(c);
                 }
-                return Ok((r, dst));
+                let mut full = base;
+                for c in rel {
+                    full.push(c);
+                }
+                return Ok((r, full));
             }
             n += 1;
             if n > 1000 {
@@ -857,6 +906,7 @@ impl Store {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::maint::{OP_RESULT_DAYS, OpLookup};
     use crate::store::StoreConfig;
     use crate::testutil::tmpdir;
 
@@ -1105,11 +1155,13 @@ pub(crate) mod tests {
         let r = Base::Revs {
             content: Some(m.content_rev + 5),
             place: None,
+            item: None,
         };
         assert!(matches!(put(&s, &sp, "n", b"2", &r), Err(Error::Stale(_))));
         let r = Base::Revs {
             content: Some(m.content_rev),
             place: Some(m.place_rev),
+            item: None,
         };
         put(&s, &sp, "n", b"2", &r).unwrap();
     }
@@ -1168,5 +1220,192 @@ pub(crate) mod tests {
         // each journal counts for itself
         assert_eq!(s.changes(a.id, a.epoch, 0, 10).unwrap().1, 1);
         assert_eq!(s.changes(b.id, b.epoch, 0, 10).unwrap().1, 1);
+    }
+
+    // ---- spec 0994 (server half): op lookup, expected item, sequence floor, trash slots ----------
+
+    fn opc(n: u8) -> OpCtx {
+        OpCtx {
+            id: format!("{n:08x}-0000-4000-8000-000000000000"),
+            fingerprint: format!("fp{n}"),
+        }
+    }
+
+    #[test]
+    fn next_seq_continues_after_compaction_emptied_the_journal() {
+        let (_b, s, sp) = mk();
+        put(&s, &sp, "a", b"1", &Base::Any).unwrap();
+        put(&s, &sp, "b", b"2", &Base::Any).unwrap();
+        let (_, head) = s.changes(sp.id, sp.epoch, 0, 100).unwrap();
+        assert_eq!(head, 2);
+        assert_eq!(s.compact_journal(&sp, 0).unwrap(), 2);
+        // the journal is empty, the head is still where it was (not 0, not below the floor)
+        let (ch, head) = s.changes(sp.id, sp.epoch, 2, 100).unwrap();
+        assert!(ch.is_empty());
+        assert_eq!(head, 2);
+        // a client that was in sync keeps its cursor and sees the next write
+        put(&s, &sp, "c", b"3", &Base::Any).unwrap();
+        let (ch, head) = s.changes(sp.id, sp.epoch, 2, 100).unwrap();
+        assert_eq!(ch.len(), 1);
+        assert_eq!(ch[0].seq, 3, "the sequence never goes backwards");
+        assert_eq!(head, 3);
+        // a client behind the horizon still resyncs, once: after listing it takes `head` as cursor
+        assert!(matches!(
+            s.changes(sp.id, sp.epoch, 0, 100),
+            Err(Error::Resync)
+        ));
+        // dir_rev follows the same sequence: a folder touched now carries a seq above the floor
+        s.commit_mkdir(&sp, &rel("d"), &Actor::new("t")).unwrap();
+        assert_eq!(s.lookup(sp.id, &rel("d")).unwrap().unwrap().dir_rev, 4);
+    }
+
+    #[test]
+    fn a_file_then_a_folder_of_the_same_name_do_not_share_a_trash_slot() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        // deterministic part: the slot of a fixed second already holds a FILE `x`
+        let meta = s.meta_dir(&sp.volume).unwrap();
+        let slot = meta
+            .join("trash")
+            .join(&sp.name)
+            .join("2026-01-01T00-00-00Z");
+        std::fs::create_dir_all(&slot).unwrap();
+        std::fs::write(slot.join("x"), b"f").unwrap();
+        let (r, _) =
+            Store::trash_target_at(&meta, &sp.name, &rel("x/y"), "2026-01-01T00-00-00Z").unwrap();
+        assert!(r.contains("2026-01-01T00-00-00Z-2/"), "{r}");
+        // the same name as a plain file or folder: also the next slot
+        let (r, _) =
+            Store::trash_target_at(&meta, &sp.name, &rel("x"), "2026-01-01T00-00-00Z").unwrap();
+        assert!(r.ends_with("Z-2/x"), "{r}");
+        // an unrelated name still takes the first slot
+        let (r, _) =
+            Store::trash_target_at(&meta, &sp.name, &rel("z/y"), "2026-01-01T00-00-00Z").unwrap();
+        assert!(r.ends_with("00Z/z/y"), "{r}");
+
+        // end to end: file x trashed, x recreated as a folder, x/y trashed (same second or not)
+        put(&s, &sp, "x", b"file", &Base::Any).unwrap();
+        s.commit_delete(&sp, &rel("x"), &Base::Any, &a).unwrap();
+        s.commit_mkdir(&sp, &rel("x"), &a).unwrap();
+        put(&s, &sp, "x/y", b"inner", &Base::Any).unwrap();
+        s.commit_delete(&sp, &rel("x/y"), &Base::Any, &a).unwrap();
+        s.commit_delete(&sp, &rel("x"), &Base::Any, &a).unwrap();
+        assert_eq!(s.trash_list(sp.id).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn expected_item_refuses_a_recreated_name_and_accepts_the_right_item() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        let old = put(&s, &sp, "n", b"1", &Base::Any).unwrap();
+        s.commit_delete(&sp, &rel("n"), &Base::Any, &a).unwrap();
+        let new = put(&s, &sp, "n", b"1", &Base::Any).unwrap();
+        assert_ne!(old.uid, new.uid);
+        let expect = |u: [u8; 16]| Base::Revs {
+            content: None,
+            place: None,
+            item: Some(u),
+        };
+        // delete and move addressed by path, expecting the OLD item: refused, nothing touched
+        let r = s.commit_delete_op(&sp, &rel("n"), &expect(old.uid), &a, None, DirGuard::None);
+        assert!(
+            matches!(r, Err(Error::ItemMismatch(Some(ref m))) if m.uid == new.uid),
+            "{r:?}"
+        );
+        let r = s.commit_move(&sp, &rel("n"), &rel("m"), false, &expect(old.uid), &a);
+        assert!(matches!(r, Err(Error::ItemMismatch(_))), "{r:?}");
+        assert!(s.lookup(sp.id, &rel("n")).unwrap().is_some());
+        // the right item goes through
+        s.commit_move(&sp, &rel("n"), &rel("m"), false, &expect(new.uid), &a)
+            .unwrap();
+        s.commit_delete_op(&sp, &rel("m"), &expect(new.uid), &a, None, DirGuard::None)
+            .unwrap();
+        // a missing path is still not found, not a mismatch
+        let r = s.commit_delete_op(&sp, &rel("m"), &expect(new.uid), &a, None, DirGuard::None);
+        assert!(matches!(r, Err(Error::NotFound)), "{r:?}");
+    }
+
+    #[test]
+    fn op_lookup_returns_the_stored_result_and_survives_the_item_being_deleted() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        let (o1, o2) = (opc(1), opc(2));
+        let st = s.stage_path(&sp);
+        std::fs::write(&st, b"hello").unwrap();
+        let mut p = Put::new(&Base::Any, &a);
+        p.op = Some(&o1);
+        let m = s.commit_put(&sp, &rel("d"), &st, &p).unwrap();
+        let OpLookup::Applied(r) = s.op_lookup(sp.id, &o1.id.to_uppercase()).unwrap() else {
+            panic!("applied")
+        };
+        assert_eq!(r.kind, "put");
+        assert_eq!(r.item, m.uid_string());
+        assert_eq!((r.content_rev, r.place_rev), (m.content_rev, m.place_rev));
+        assert_eq!(r.hash, m.hash.as_deref().map(crate::model::hex));
+        assert!(!r.deleted);
+        // another writer deletes it: still 200, deleted
+        s.commit_delete(&sp, &rel("d"), &Base::Any, &a).unwrap();
+        let OpLookup::Applied(r) = s.op_lookup(sp.id, &o1.id).unwrap() else {
+            panic!("applied")
+        };
+        assert!(r.deleted);
+        // and when the trash is purged (the item row is gone) it is still deleted
+        s.purge_trash(&sp, 0).unwrap();
+        let OpLookup::Applied(r) = s.op_lookup(sp.id, &o1.id).unwrap() else {
+            panic!("applied")
+        };
+        assert!(r.deleted);
+        // an id nobody used: unknown, floor 0
+        assert_eq!(
+            s.op_lookup(sp.id, &o2.id).unwrap(),
+            OpLookup::Unknown {
+                floor_ts: 0,
+                epoch: sp.epoch
+            }
+        );
+        // a mkdir by op id: no hash
+        s.commit_mkdir_op(&sp, &rel("f"), &a, Some(&o2)).unwrap();
+        let OpLookup::Applied(r) = s.op_lookup(sp.id, &o2.id).unwrap() else {
+            panic!("applied")
+        };
+        assert_eq!(
+            (r.kind.as_str(), r.hash.clone(), r.deleted),
+            ("mkdir", None, false)
+        );
+        // not visible through another space
+        let other = s
+            .add_space("personal-bob", "personal", "bob", "main", None)
+            .unwrap();
+        assert!(matches!(
+            s.op_lookup(other.id, &o2.id).unwrap(),
+            OpLookup::Unknown { .. }
+        ));
+    }
+
+    #[test]
+    fn a_purged_op_result_leaves_a_floor_so_unknown_is_not_read_as_not_applied() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        let o = opc(7);
+        s.commit_mkdir_op(&sp, &rel("f"), &a, Some(&o)).unwrap();
+        // not old enough: kept, the floor is 30 days back
+        assert_eq!(s.purge_op_results(OP_RESULT_DAYS).unwrap(), 0);
+        assert!(matches!(
+            s.op_lookup(sp.id, &o.id).unwrap(),
+            OpLookup::Applied(_)
+        ));
+        let before = crate::time::now_secs();
+        // everything goes (0 days): the answer is now "unknown", with a floor at about now
+        assert_eq!(s.purge_op_results(0).unwrap(), 1);
+        let OpLookup::Unknown { floor_ts, .. } = s.op_lookup(sp.id, &o.id).unwrap() else {
+            panic!("unknown")
+        };
+        assert!(floor_ts >= before - 1, "{floor_ts} vs {before}");
+        // the floor never goes back
+        s.purge_op_results(OP_RESULT_DAYS).unwrap();
+        let OpLookup::Unknown { floor_ts: f2, .. } = s.op_lookup(sp.id, &o.id).unwrap() else {
+            panic!("unknown")
+        };
+        assert_eq!(f2, floor_ts);
     }
 }

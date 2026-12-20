@@ -105,10 +105,13 @@ pub enum Base {
     Any,
     /// `If-Match`: the ETag the writer saw (`*` matches anything that exists).
     IfMatch(String),
-    /// Native API: the revisions the writer saw. `None` skips that check.
+    /// Native API: the revisions the writer saw. `None` skips that check. `item` is the identity
+    /// the writer expects at the path (spec 0994): a different item there is `ItemMismatch`, not
+    /// a stale revision, so a client that addresses by path cannot hit a recreated name by mistake.
     Revs {
         content: Option<i64>,
         place: Option<i64>,
+        item: Option<[u8; 16]>,
     },
     /// `If-None-Match: *`: create only.
     IfNoneMatch,
@@ -122,6 +125,9 @@ pub enum Error {
     NameExists,
     /// 412: the base revision does not match. Carries the current item.
     Stale(Option<Box<Meta>>),
+    /// 409: the item at the path is not the one the caller expected (`expected_item`). Carries the
+    /// item that is there.
+    ItemMismatch(Option<Box<Meta>>),
     /// 409: the move would put a folder inside itself.
     Cycle,
     /// The received bytes differ from the declared size: never committed.
@@ -164,6 +170,7 @@ impl fmt::Display for Error {
             Error::ParentMissing => f.write_str("parent folder missing"),
             Error::NameExists => f.write_str("name already exists"),
             Error::Stale(_) => f.write_str("stale revision"),
+            Error::ItemMismatch(_) => f.write_str("another item is at that path"),
             Error::Cycle => f.write_str("a folder cannot move into itself"),
             Error::SizeMismatch { expected, got } => {
                 write!(f, "size mismatch (declared {expected}, received {got})")
