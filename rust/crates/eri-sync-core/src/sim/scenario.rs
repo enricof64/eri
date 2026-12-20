@@ -42,6 +42,8 @@ pub trait SimServer {
     fn tree(&self) -> BTreeMap<String, (bool, Option<Hash>)>;
     fn has_hash(&self, h: &Hash) -> bool;
     fn integrity(&self) -> Vec<String>;
+    /// A live view of the alive tree (for the ledger of deletions that reached the server).
+    fn tree_probe(&self) -> Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>>;
     /// A live reading of the number of journal rows (to prove a duplicate did nothing).
     fn journal_probe(&self) -> Rc<dyn Fn() -> i64>;
     fn journal_len(&self) -> i64 {
@@ -103,6 +105,10 @@ impl SimServer for ModelSim {
         let s = self.srv.clone();
         Rc::new(move || s.borrow().seq)
     }
+    fn tree_probe(&self) -> Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>> {
+        let s = self.srv.clone();
+        Rc::new(move || s.borrow().tree())
+    }
 }
 
 // ---- faults ----------------------------------------------------------------------------------
@@ -122,6 +128,10 @@ struct Faulty {
     f: NetFaults,
     bad: Violations,
     seq: Rc<dyn Fn() -> i64>,
+    tree: Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>>,
+    deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
+    /// What the deleting folder holds: a rename the client could not follow is a delete plus a new file, not a deletion of bytes.
+    own: BTreeSet<Hash>,
 }
 
 impl Faulty {
@@ -185,7 +195,21 @@ impl Transport for Faulty {
         self.roll(true, &mut |t| t.mv(op, from, to, base))
     }
     fn delete(&mut self, op: &str, path: &str, bc: Option<i64>, bd: Option<i64>) -> TResult<RItem> {
-        self.roll(true, &mut |t| t.delete(op, path, bc, bd))
+        let before = (self.tree)();
+        let r = self.roll(true, &mut |t| t.delete(op, path, bc, bd));
+        // a delete that reached the server is "on purpose": its bytes must not come back
+        let after = (self.tree)();
+        for (p, v) in &before {
+            if !after.contains_key(p)
+                && let (false, Some(h)) = (v.0, v.1)
+                && crate::names::is_under(p, path.trim_matches('/'))
+            {
+                if !self.own.contains(&h) {
+                    self.deleted_log.borrow_mut().insert(h);
+                }
+            }
+        }
+        r
     }
     fn put(&mut self, op: &str, path: &str, base: &PutBase, hash: &Hash, size: u64, body: &mut dyn Read) -> TResult<RItem> {
         let mut bytes = Vec::new();
@@ -279,6 +303,9 @@ pub struct Scenario<'a, S: SimServer> {
     created: BTreeSet<Hash>,
     legit_lost: BTreeSet<Hash>,
     deleted: BTreeSet<Hash>,
+    deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
+    /// Contents a person moved by hand: a client that cannot follow renames sees delete + create, which is not a resurrection.
+    moved: BTreeSet<Hash>,
     counter: u64,
     bad: Violations,
     rep: Report,
@@ -329,14 +356,12 @@ impl<S: SimServer> Scenario<'_, S> {
     }
 
     /// The person is about to destroy `hashes` in a folder: bytes nobody else has are theirs to lose.
-    fn user_destroys(&mut self, hashes: Vec<Hash>) {
+    fn user_destroys(&mut self, hashes: Vec<Hash>, deleting: bool) {
         for h in hashes {
             if !self.srv.has_hash(&h) {
                 self.legit_lost.insert(h);
             }
-            if self.srv.tree().values().any(|(_, x)| *x == Some(h)) {
-                self.deleted.insert(h);
-            }
+            let _ = deleting;
         }
     }
 
@@ -364,7 +389,7 @@ impl<S: SimServer> Scenario<'_, S> {
                     let safe = self.rng.pct(50);
                     let ok = if safe { self.clients[c].fs.user_safe_save(&p, &data) } else { self.clients[c].fs.user_write(&p, &data) };
                     if ok {
-                        self.user_destroys(old);
+                        self.user_destroys(old, false);
                         self.created.insert(Hash::of(&data));
                         self.note(format!("c{c} edit {p} safe={safe}"));
                     }
@@ -374,7 +399,7 @@ impl<S: SimServer> Scenario<'_, S> {
                 if let Some(p) = self.pick_node(c, None) {
                     let old = self.hashes_under(c, &p);
                     if self.clients[c].fs.user_delete(&p) {
-                        self.user_destroys(old);
+                        self.user_destroys(old, true);
                         self.note(format!("c{c} delete {p}"));
                     }
                 }
@@ -382,7 +407,9 @@ impl<S: SimServer> Scenario<'_, S> {
             63..=82 => {
                 if let Some(from) = self.pick_node(c, None) {
                     let to = self.new_path(c);
+                    let held = self.hashes_under(c, &from);
                     if self.clients[c].fs.user_rename(&from, &to) {
+                        self.moved.extend(held);
                         self.note(format!("c{c} rename {from} -> {to}"));
                     }
                 }
@@ -462,7 +489,8 @@ impl<S: SimServer> Scenario<'_, S> {
         };
         let bad = self.bad.clone();
         let sv: Rc<dyn Fn() -> i64> = self.srv.journal_probe();
-        let mut tr = Faulty { inner: self.srv.transport(c), rng: Rng::new(self.rng.next()), f: net, bad, seq: sv };
+        let own: BTreeSet<Hash> = self.clients[c].fs.nodes.values().filter(|n| !n.is_dir).map(|n| Hash::of(&n.data)).collect();
+        let mut tr = Faulty { inner: self.srv.transport(c), rng: Rng::new(self.rng.next()), f: net, bad, seq: sv, tree: self.srv.tree_probe(), deleted_log: self.deleted_log.clone(), own };
         let mut env = SimEnv { cps: 0, crash_at, ids: self.env_ids, seed: self.seed, stamps: self.sync_no as u64 * 1000 };
         let cl = &mut self.clients[c];
         let r = cl.engine.round(&mut tr, &mut cl.fs, &mut cl.store, &mut env);
@@ -484,7 +512,7 @@ impl<S: SimServer> Scenario<'_, S> {
                 let cl = &self.clients[c];
                 vec![
                     format!("DUMP client {c} fs={:?}", cl.fs.nodes.iter().map(|(p, n)| (p.clone(), n.fid, n.is_dir)).collect::<Vec<_>>()),
-                    format!("DUMP base={:?}", cl.engine.st.base.values().map(|b| (b.rid.0.clone(), b.parent.0.clone(), b.name.clone(), b.fid)).collect::<Vec<_>>()),
+                    format!("DUMP q={:?} resync={} base={:?}", cl.engine.st.quarantine.keys().collect::<Vec<_>>(), cl.engine.st.resync.is_some(), cl.engine.st.base.values().map(|b| (b.rid.0.clone(), b.parent.0.clone(), b.name.clone(), b.fid)).collect::<Vec<_>>()),
                     format!("DUMP remote={:?}", cl.engine.st.remote.values().map(|b| (b.id.0.clone(), b.parent.as_ref().map(|p| p.0.clone()), b.name.clone())).collect::<Vec<_>>()),
                 ]
             }).collect();
@@ -576,7 +604,9 @@ impl<S: SimServer> Scenario<'_, S> {
             });
             let local: BTreeMap<String, (bool, Option<Hash>)> = cl.fs.contents().into_iter().filter(|(p, _)| !skipped(p) && !hidden(p)).map(|(p, v)| (kp(&p), v)).collect();
             let server: BTreeMap<String, (bool, Option<Hash>)> = tree.iter().filter(|(p, _)| !skipped(p) && !hidden(p)).map(|(p, v)| (kp(p), *v)).collect();
-            if local != server {
+            // a client that reports names it cannot hold (two names with one key on a platform that keeps both)
+            // is waiting for a person: its folder is not expected to equal the tree
+            if local != server && cl.last_blocked.is_empty() {
                 let only_l: Vec<_> = local.iter().filter(|(k, v)| server.get(*k) != Some(*v)).take(4).collect();
                 let only_s: Vec<_> = server.iter().filter(|(k, v)| local.get(*k) != Some(*v)).take(4).collect();
                 bad.push(format!("I2 client {i} does not converge: local-only/different {only_l:?}; server-only/different {only_s:?}"));
@@ -600,9 +630,11 @@ impl<S: SimServer> Scenario<'_, S> {
             }
         }
         // I7: nothing deleted on purpose came back
+        let gone: BTreeSet<Hash> = self.deleted.union(&self.deleted_log.borrow()).copied().collect();
         for (p, v) in &tree {
             if let Some(h) = v.1
-                && self.deleted.contains(&h)
+                && gone.contains(&h)
+                && !self.moved.contains(&h)
             {
                 bad.push(format!("I7 resurrection: {p} carries content that was deleted on purpose"));
             }
@@ -624,6 +656,8 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         created: BTreeSet::new(),
         legit_lost: BTreeSet::new(),
         deleted: BTreeSet::new(),
+        deleted_log: Rc::new(RefCell::new(BTreeSet::new())),
+        moved: BTreeSet::new(),
         counter: 0,
         bad: Rc::new(RefCell::new(vec![])),
         rep: Report::default(),

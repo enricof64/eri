@@ -257,7 +257,8 @@ impl LocalFs for MemFs {
 
     fn rename(&mut self, from: &str, to: &str) -> FResult<()> {
         let src = self.nodes.contains_key(from).then(|| from.to_owned()).ok_or(FsErr::NotFound)?;
-        if is_under(to, &src) && to != src {
+        let canon_to = self.canon(to);
+        if (is_under(to, &src) || is_under(&canon_to, &src)) && canon_to != src {
             return Err(FsErr::Changed);
         }
         if !self.parent_ok(to) {

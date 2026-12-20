@@ -16,12 +16,15 @@ fn env_u64(k: &str, d: u64) -> u64 {
 
 fn one(seed: u64, opts: &Opts) -> Result<Report, String> {
     let mut srv = ModelSim::new();
-    run_scenario(seed, &mut srv, opts)
+    let mut o = opts.clone();
+    o.trace |= std::env::var("ERI_SIM_LIST").is_ok();
+    run_scenario(seed, &mut srv, &o)
 }
 
 fn run_many(n: u64, from: u64, opts: &Opts) {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) as u64;
     let next = AtomicU64::new(0);
+    let nfail = AtomicU64::new(0);
     let fails = std::sync::Mutex::new(Vec::<String>::new());
     let tot = std::sync::Mutex::new(Report::default());
     std::thread::scope(|s| {
@@ -42,11 +45,18 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                             local.quarantined += r.quarantined;
                         }
                         Err(e) => {
+                            nfail.fetch_add(1, Ordering::Relaxed);
+                            if std::env::var("ERI_SIM_LIST").is_ok() {
+                                let last = e.lines().rev().find(|l| l.contains("quiet=false")).map(|l| l.split(" plan=").nth(1).unwrap_or("").chars().take(150).collect::<String>()).unwrap_or_default();
+                                eprintln!("FAIL {} {} || LAST {last}", e.lines().next().unwrap_or(""), e.lines().skip(1).take(1).collect::<Vec<_>>().join(" | "));
+                            }
                             let mut f = fails.lock().unwrap();
                             if f.len() < 3 {
                                 f.push(e);
                             }
-                            next.store(n, Ordering::Relaxed);
+                            if std::env::var("ERI_SIM_KEEP_GOING").is_err() {
+                                next.store(n, Ordering::Relaxed);
+                            }
                         }
                     }
                 }
@@ -62,7 +72,7 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
     let t = tot.lock().unwrap();
     eprintln!("{n} scenarios from seed {from}: {} rounds, {} operations, {} crashes, {} resyncs, {} quarantined", t.rounds, t.ops, t.crashes, t.resyncs, t.quarantined);
     let f = fails.lock().unwrap();
-    assert!(f.is_empty(), "{}", f.join("\n-----\n"));
+    assert!(f.is_empty(), "{} failing seeds of {n}; first ones:\n{}", nfail.load(Ordering::Relaxed), f.join("\n-----\n"));
 }
 
 #[test]

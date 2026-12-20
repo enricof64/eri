@@ -154,6 +154,9 @@ struct Item {
     op: Op,
     kind: Kind,
     paths: Vec<String>,
+    /// Where a move lands, and where it comes from.
+    dests: Vec<String>,
+    froms: Vec<String>,
     phase: u8,
     order: usize,
 }
@@ -226,7 +229,13 @@ impl<'a> P<'a> {
 
     fn push(&mut self, op: Op, kind: Kind, phase: u8, paths: Vec<String>) {
         let order = self.items.len();
-        self.items.push(Item { op, kind, paths, phase, order });
+        let (dests, froms) = match &op {
+            Op::MoveRemote { from, to, .. } | Op::MoveLocal { from, to, .. } | Op::RenameLocal { from, to } => (vec![to.clone()], vec![from.clone()]),
+            Op::ChainRemote { steps } => (steps.iter().map(|s| s.2.clone()).collect(), steps.iter().map(|s| s.1.clone()).collect()),
+            Op::ChainLocal { steps } => (steps.iter().map(|s| s.2.clone()).collect(), steps.iter().map(|s| s.1.clone()).collect()),
+            _ => (vec![], vec![]),
+        };
+        self.items.push(Item { op, kind, paths, dests, froms, phase, order });
     }
 
     fn remote_item(&self, rid: &Rid) -> Option<&'a RItem> {
@@ -340,7 +349,10 @@ impl<'a> P<'a> {
             }
             // exact spelling first, then the same key (a case-folding volume may report another case)
             let cand = self.local.get(exp.as_str()).copied().or_else(|| {
-                if self.cfg.ci_volume { self.local_by_key(&exp) } else { None }
+                // the same name in the other Unicode form (macOS hands names back normalized), or, on a
+                // case-folding volume, in another case
+                let want = crate::names::nfc(&exp);
+                self.local.values().copied().find(|e| crate::names::nfc(&e.path) == want).or_else(|| if self.cfg.ci_volume { self.local_by_key(&exp) } else { None })
             });
             if let Some(e) = cand
                 && !taken_local.contains(e.path.as_str())
@@ -639,6 +651,11 @@ impl<'a> P<'a> {
                 );
             } else if survivors {
                 if let Some(to) = self.target_lpath(r) {
+                    if let Some(le) = self.local_by_key(&to) {
+                        // something else is there (a quarantined file, say): it makes room, nothing is overwritten
+                        self.yield_quarantined(le, r.parent.as_ref());
+                        return;
+                    }
                     self.push(Op::MkdirLocal { rid: r.id.clone(), lpath: to.clone() }, Kind::Create, 1, vec![to]);
                     self.lpath_of.insert(r.id.clone(), self.target_lpath(r).unwrap_or_default());
                 }
@@ -721,7 +738,7 @@ impl<'a> P<'a> {
             }
             let Some(rp) = self.target_rpath(&e.path) else { continue };
             let rparent_path = parent_of(&rp).to_owned();
-            let rparent = if rparent_path.is_empty() { self.root.clone() } else { self.remote_at(&rparent_path).map(|i| i.id.clone()) };
+            let rparent = if rparent_path.is_empty() { self.root.clone() } else { self.remote_at(&rparent_path).filter(|i| i.is_dir).map(|i| i.id.clone()) };
             // the parent must exist on the server, or be created by this very plan (earlier in the list)
             let parent_ok = rparent.is_some() || (!pp.is_empty() && self.new_dirs_contains(pp));
             if !parent_ok {
@@ -767,6 +784,19 @@ impl<'a> P<'a> {
         }
     }
 
+    /// A quarantined local entry sits where the server has something else: it moves aside (and stays
+    /// quarantined under its new name), so the server's item can land. Nothing is uploaded or deleted.
+    fn yield_quarantined(&mut self, le: &LocalEntry, rparent: Option<&Rid>) {
+        let Some(q) = self.st.quarantine.get(&le.path) else { return };
+        if self.items.iter().any(|i| matches!(&i.op, Op::RenameLocal { from, .. } if *from == le.path)) {
+            return;
+        }
+        let to = self.free_conflict(&le.path, le.is_dir, rparent);
+        self.out.quarantine.push((to.clone(), q.clone()));
+        self.out.unquarantine.push(le.path.clone());
+        self.push(Op::RenameLocal { from: le.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![le.path.clone(), to]);
+    }
+
     fn new_dirs_contains(&self, path: &str) -> bool {
         self.items.iter().any(|i| matches!(&i.op, Op::Mkdir { lpath, .. } if lpath == path))
     }
@@ -805,13 +835,15 @@ impl<'a> P<'a> {
             // the parent must exist locally: bound already, or made by this plan
             let pp = parent_of(&to);
             let parent_ok = pp.is_empty()
-                || self.local.contains_key(pp)
+                || self.local.get(pp).is_some_and(|e| e.is_dir)
                 || self.items.iter().any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == pp));
             if !parent_ok || self.skip.contains(pp) {
                 continue;
             }
-            if self.local_by_key(&to).is_some() {
-                continue; // a local entry is there: local_new decides (adopt or conflict name)
+            if let Some(le) = self.local_by_key(&to) {
+                // a local entry is there: local_new decides (adopt or conflict name); a quarantined one makes room
+                self.yield_quarantined(le, r.parent.as_ref());
+                continue;
             }
             self.lpath_of.insert(r.id.clone(), to.clone());
             let rp = self.rpath_of(&r.id).cloned().unwrap_or_default();
@@ -916,13 +948,13 @@ impl<'a> P<'a> {
             let l = self.local_by_key(&rp);
             match l {
                 None => {
-                    let parent_local_ok = parent_of(&rp).is_empty() || self.local.contains_key(parent_of(&rp)) || self.items.iter().any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == parent_of(&rp)));
+                    let parent_local_ok = parent_of(&rp).is_empty() || self.local.get(parent_of(&rp)).is_some_and(|e| e.is_dir) || self.items.iter().any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == parent_of(&rp)));
                     if !parent_local_ok {
                         continue;
                     }
                     if r.is_dir {
                         self.push(Op::MkdirLocal { rid: r.id.clone(), lpath: rp.clone() }, Kind::Create, 1, vec![rp]);
-                    } else if r.hash.is_some() && rs.hints.get(&rp).is_some_and(|h| !h.is_dir && h.hash == r.hash) {
+                    } else if r.hash.is_some() && rs.hints.get(&crate::names::nfc(&rp)).is_some_and(|h| !h.is_dir && h.hash == r.hash) {
                         // known at this path before, absent from the folder, unchanged on the server since: the person deleted it
                         self.push(
                             Op::DeleteRemote { rid: r.id.clone(), rpath: rp.clone(), base_content_rev: Some(r.content_rev), base_dir_rev: None, is_dir: false },
@@ -937,6 +969,7 @@ impl<'a> P<'a> {
                 }
                 Some(l) => {
                     if self.skip.contains(&l.path) {
+                        self.yield_quarantined(l, r.parent.as_ref());
                         continue;
                     }
                     self.claimed.insert(r.id.clone());
@@ -955,7 +988,7 @@ impl<'a> P<'a> {
                         self.push(Op::Adopt { rid: r.id.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
                         continue;
                     }
-                    let hint = rs.hints.get(&l.path).and_then(|h| h.hash);
+                    let hint = rs.hints.get(&crate::names::nfc(&l.path)).and_then(|h| h.hash);
                     if hint.is_some() && hint == l.hash {
                         // the folder still has what we last synced: the server changed it
                         self.push(Op::Download { rid: r.id.clone(), lpath: l.path.clone(), replace: l.hash }, Kind::Content, 4, vec![l.path.clone()]);
@@ -981,10 +1014,11 @@ impl<'a> P<'a> {
         let mut would_upload: BTreeSet<String> = BTreeSet::new();
         let mut decisions: Vec<(&LocalEntry, bool)> = Vec::new();
         for e in locals {
-            if remote_paths.contains(&key_path(&e.path)) {
+            // on the server, or already known to this client's base (the ordinary rules decide those)
+            if remote_paths.contains(&key_path(&e.path)) || self.bound.contains_key(&e.path) || self.bound.keys().any(|b| is_under(&e.path, b)) {
                 continue;
             }
-            let hint = rs.hints.get(&e.path);
+            let hint = rs.hints.get(&crate::names::nfc(&e.path));
             let upload = match hint {
                 Some(h) if h.is_dir == e.is_dir && (e.is_dir || h.hash == e.hash) => false, // known and untouched: ambiguous
                 Some(_) => true, // known, but edited since: the edit is never dropped
@@ -1011,6 +1045,11 @@ impl<'a> P<'a> {
     fn new_item_resync(&mut self, e: &LocalEntry, root: &Rid) {
         let Some(rp) = self.target_rpath_resync(&e.path) else { return };
         let _ = root;
+        // the parent must be a folder on the server or one this plan creates; otherwise the ordinary planner takes over
+        let pp = parent_of(&rp).to_owned();
+        if !pp.is_empty() && !self.remote_at(&pp).is_some_and(|i| i.is_dir) && !self.new_dirs_contains(&pp) {
+            return;
+        }
         if e.is_dir {
             self.push(Op::Mkdir { lpath: e.path.clone(), rpath: rp.clone() }, Kind::Create, 1, vec![rp]);
         } else if let Some(h) = e.hash {
@@ -1020,7 +1059,7 @@ impl<'a> P<'a> {
 
     /// In a resync the remote path of a local entry is simply its own path (ids are not trusted yet).
     fn target_rpath_resync(&self, lpath: &str) -> Option<String> {
-        Some(lpath.to_owned())
+        self.target_rpath(lpath)
     }
 
     // ---- assembly -------------------------------------------------------------------------------
@@ -1041,9 +1080,17 @@ impl<'a> P<'a> {
             items.retain(|i| !matches!(&i.op, Op::DeleteRemote { .. } | Op::DeleteLocal { .. }));
         }
         // keep what commutes; the rest waits one round
+        // moves are selected first (they decide where everything beneath them lives), then deletions, then the rest
+        let prio = |k: Kind| match k {
+            Kind::Mv => 0,
+            Kind::Del => 1,
+            _ => 2,
+        };
+        let mut sel: Vec<Item> = items;
+        sel.sort_by_key(|i| (prio(i.kind), i.phase, i.order));
         let mut kept: Vec<Item> = Vec::new();
         let mut deferred = self.deferred;
-        for it in items {
+        for it in sel {
             let clash = kept.iter().any(|k| {
                 let hard = |a: Kind, b: Kind| {
                     a == Kind::Mv
@@ -1051,7 +1098,12 @@ impl<'a> P<'a> {
                         || (a == Kind::Del && matches!(b, Kind::Create | Kind::Content))
                         || (b == Kind::Del && matches!(a, Kind::Create | Kind::Content))
                 };
-                hard(it.kind, k.kind) && it.paths.iter().any(|p| k.paths.iter().any(|q| related(p, q)))
+                if !(hard(it.kind, k.kind) && it.paths.iter().any(|p| k.paths.iter().any(|q| related(p, q)))) {
+                    return false;
+                }
+                // a folder that is created so a move can land in it is not in the move's way
+                let is_mkdir = matches!(it.op, Op::Mkdir { .. } | Op::MkdirLocal { .. });
+                !(is_mkdir && it.paths.iter().all(|p| k.dests.iter().any(|d| d.len() > p.len() && is_under(d, p)) && !k.froms.iter().any(|f| related(p, f))))
             });
             if clash {
                 deferred += 1;
@@ -1060,6 +1112,7 @@ impl<'a> P<'a> {
             }
         }
         let _ = tripped;
+        kept.sort_by_key(|i| (i.phase, i.order));
         self.out.ops = kept.into_iter().map(|i| i.op).collect();
         if std::env::var("ERI_PLAN_DBG").is_ok() {
             eprintln!("PLANDBG FINAL {:?}", self.out.ops);

@@ -66,6 +66,8 @@ pub struct RoundReport {
 pub struct Engine {
     pub st: State,
     pub cfg: EngineCfg,
+    /// The last reason an operation was given up for the round (debug aid).
+    pub last_err: String,
 }
 
 enum Out {
@@ -96,7 +98,7 @@ macro_rules! cp {
 
 impl Engine {
     pub fn open(store: &mut dyn StateStore, cfg: EngineCfg) -> Result<Engine, String> {
-        Ok(Engine { st: store.load()?, cfg })
+        Ok(Engine { st: store.load()?, cfg, last_err: String::new() })
     }
 
     fn commit(&mut self, store: &mut dyn StateStore, d: Vec<Delta>) -> Result<(), EngineErr> {
@@ -180,7 +182,12 @@ impl Engine {
             cp!(cx, "before_op");
             match self.exec(op, &mut cx)? {
                 Out::Done => rep.done += 1,
-                Out::Replan => rep.replanned += 1,
+                Out::Replan => {
+                    rep.replanned += 1;
+                    if self.cfg.debug {
+                        rep.plan.push(format!("REPLAN {:.60?} because {}", op, self.last_err));
+                    }
+                }
                 Out::Net => {
                     rep.net_error = true;
                     break;
@@ -281,7 +288,7 @@ impl Engine {
         let mut hints: BTreeMap<String, Hint> = prev.as_ref().map(|p| p.hints.clone()).unwrap_or_default();
         for b in self.st.base.values() {
             if let Some(p) = base_lpath(&self.st, b) {
-                hints.insert(p, Hint { is_dir: b.is_dir, hash: b.hash });
+                hints.insert(crate::names::nfc(&p), Hint { is_dir: b.is_dir, hash: b.hash });
             }
         }
         let rs = Resync {
@@ -424,6 +431,7 @@ impl Engine {
     /// Map a server error of a mutation: `Net` stops the round (unknown outcome, same op id next time),
     /// anything else means the world changed and the next round re-plans.
     fn mutation_err(&mut self, cx: &mut Cx, fp: &str, e: TErr) -> Result<Out, EngineErr> {
+        self.last_err = format!("{e:?}");
         match e {
             TErr::Net(_) => Ok(Out::Net),
             TErr::NoSpace => {
@@ -461,7 +469,10 @@ impl Engine {
                 match cx.fs.mkdir(lpath) {
                     Ok(()) => {}
                     Err(FsErr::NoSpace) => return Ok(Out::Full),
-                    Err(_) => return Ok(Out::Replan),
+                    Err(e) => {
+                        self.last_err = format!("mkdir {e:?}");
+                        return Ok(Out::Replan);
+                    }
                 }
                 let fid = Self::fid_of(cx, lpath);
                 self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, fid))])?;
@@ -549,7 +560,10 @@ impl Engine {
                 match cx.fs.rename(from, to) {
                     Ok(()) => {}
                     Err(FsErr::NoSpace) => return Ok(Out::Full),
-                    Err(_) => return Ok(Out::Replan),
+                    Err(e) => {
+                        self.last_err = format!("rename {e:?}");
+                        return Ok(Out::Replan);
+                    }
                 }
                 cp!(cx, "after_local_move");
                 self.rebase_place(cx, rid, to)?;
@@ -597,7 +611,21 @@ impl Engine {
                 }
                 Ok(Out::Done)
             }
-            Op::DeleteRemote { rid, rpath, base_content_rev, base_dir_rev, .. } => {
+            Op::DeleteRemote { rid, rpath, base_content_rev, base_dir_rev, is_dir } => {
+                if *is_dir {
+                    // a folder's revision moves with anything inside it, and the journal does not name the folder:
+                    // read the current one first; if it moved, the plan is stale and is made again from the fresh state
+                    match cx.tr.stat(rid) {
+                        Ok(Some(cur)) if Some(cur.dir_rev) != *base_dir_rev => {
+                            self.commit(cx.store, vec![Delta::RemotePut(cur)])?;
+                            self.last_err = "folder revision moved".into();
+                            return Ok(Out::Replan);
+                        }
+                        Ok(_) => {}
+                        Err(TErr::Net(_)) => return Ok(Out::Net),
+                        Err(_) => return Ok(Out::Replan),
+                    }
+                }
                 let id = self.opid(cx, &fp)?;
                 cp!(cx, "before_remote");
                 let res = cx.tr.delete(&id, rpath, *base_content_rev, *base_dir_rev);
@@ -630,7 +658,10 @@ impl Engine {
             Op::RenameLocal { from, to } => match cx.fs.rename(from, to) {
                 Ok(()) => Ok(Out::Done),
                 Err(FsErr::NoSpace) => Ok(Out::Full),
-                Err(_) => Ok(Out::Replan),
+                Err(e) => {
+                    self.last_err = format!("rename {e:?}");
+                    Ok(Out::Replan)
+                }
             },
         }
     }
@@ -691,7 +722,10 @@ impl Engine {
                 Ok(Out::Done)
             }
             Err(FsErr::NoSpace) => Ok(Out::Full),
-            Err(_) => Ok(Out::Replan),
+            Err(e) => {
+                self.last_err = format!("install {e:?}");
+                Ok(Out::Replan)
+            }
         }
     }
 }
