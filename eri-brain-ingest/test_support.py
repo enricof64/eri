@@ -113,6 +113,9 @@ _LOAD_COUNTER = [0]
 # Healthchecks ping, and pins the values the tests take for granted.
 _BASE_ENV = {
     "AUTOTAG_ENABLED": "0",
+    # extraction in-process: the suite patches `extract_text`, which a child process would not see
+    # (test_extract_child.py runs the real child)
+    "INGEST_EXTRACT_ISOLATION": "inline",
     "DAV_DISCOVERY": "off", "OUTBOUND_GUARD_MODE": "off",   # no network in tests
     "HC_PING_URL": "",
     # no default OCR/STT service any more: the tests that exercise them get a (faked) one

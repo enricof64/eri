@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Nextcloud (WebDAV) source."""
 
+import asyncio
 import logging
 import os
 import re
@@ -31,8 +32,11 @@ from ingest_core.files import (
     md_exists,
     write_markdown,
 )
+from ingest_core import extract_child
+from ingest_core.extract_child import ExtractCrashed
 from ingest_core.media import extract_media_file
 from ingest_core.rag import (
+    _enqueue_failures,
     evict_if_owner_changed,
     is_known_unchanged,
     rag_delete_known_owners,
@@ -41,7 +45,7 @@ from ingest_core.rag import (
 )
 from ingest_core.scopes import NC_SHARED_ACCOUNTS, connections, user_for_nc
 from ingest_core.state import load_state, save_state
-from ingest_core.text import _http_date_to_iso, _md5, is_configured
+from ingest_core.text import _http_date_to_iso, _md5, is_configured, md5_utf8_ignore_file
 from ingest_core import outcome
 
 from ingest_core import parity
@@ -80,6 +84,21 @@ def propfind_entries(body: str) -> list:
                     "length": m_len.group(1) if m_len else None,
                     "lastmodified": m_lm.group(1) if m_lm else None})
     return out
+
+
+EXTRACT_MAX_ATTEMPTS = int(os.getenv("INGEST_EXTRACT_MAX_ATTEMPTS", "3") or 3)
+
+
+async def _extract(path: str, fname: str, media: bool = False) -> str:
+    """Text of a downloaded file: in a limited child process (default), or in-process with
+    INGEST_EXTRACT_ISOLATION=inline (rollback; the test suite patches `extract_text` here)."""
+    if extract_child.isolation() == "inline":
+        if media:
+            return await extract_media_file(path, fname)
+        with open(path, "rb") as f:
+            data = f.read()
+        return await extract_text(data, fname)
+    return await extract_child.extract_file(path, fname, media=media)
 
 
 async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
@@ -224,6 +243,9 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         continue
 
                 tmp_path = ""
+                if prev.get("status") == "extract-failed" and previous_version == etag \
+                        and prev.get("attempts", 0) >= EXTRACT_MAX_ATTEMPTS:
+                    continue        # killed the extractor on every try: wait for a new version of the file
                 try:
                     tmp_path, size, file_hash, status = await _download_to_temp(c, file_url, _file_ext(fname))
                     if status != 200:
@@ -248,11 +270,11 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                             state[f"nc:{href}"] = {"source_version": etag,
                                                    "content_hash": h, "status": "ok"}
                             continue
-                        text = await extract_media_file(tmp_path, fname)
+                        text = await _extract(tmp_path, fname, media=True)
                     else:
-                        with open(tmp_path, 'rb') as f:
-                            content = f.read()
-                        h = _md5(content.decode(errors='ignore'))
+                        # Same hash as `_md5(bytes.decode(errors='ignore'))`, streamed from the temp file: the
+                        # resident process no longer holds the whole file twice (bytes + str) to compute it.
+                        h = await asyncio.to_thread(md5_utf8_ignore_file, tmp_path)
                         if is_known_unchanged(known, href, h, owner) and md_exists("nextcloud", fname, href, owner):
                             log.debug(f"Nextcloud: '{fname}' unchanged, skip")
                             # Same reason as the media branch above: without
@@ -261,7 +283,7 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                             state[f"nc:{href}"] = {"source_version": etag,
                                                    "content_hash": h, "status": "ok"}
                             continue
-                        text = await extract_text(content, fname)
+                        text = await _extract(tmp_path, fname)
 
                     await evict_if_owner_changed(known, href, owner, "nextcloud")
                     write_markdown(text, "nextcloud", fname, href, h, ftype, user=owner)
@@ -278,9 +300,18 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                             log.info(f"Nextcloud: '{fname}' is tagged nodistill, indexed but not distilled")
                         else:
                             await enqueue_weekly_distill("nextcloud", fname, href, h, owner, lastmod.get(href, ""))
+                except ExtractCrashed as e:
+                    # A limit hit, a parser crash or a timeout killed the child, not the ingest. Retried on the next
+                    # cycles; after EXTRACT_MAX_ATTEMPTS it waits for a new ETag, like an `empty` file.
+                    attempts = (prev.get("attempts", 0) + 1) if prev.get("status") == "extract-failed" else 1
+                    state[f"nc:{href}"] = {"source_version": etag, "status": "extract-failed", "attempts": attempts}
+                    log.error(f"Nextcloud: '{fname}' not extracted ({e}), attempt {attempts}/{EXTRACT_MAX_ATTEMPTS}")
+                    # a document left out of the index: the source is `degraded`, with the reason, not `complete`
+                    _enqueue_failures.append((href, f"extraction: {e}"[:200]))
                 finally:
                     if tmp_path and os.path.exists(tmp_path):
                         os.unlink(tmp_path)
+        await extract_child.close()
         stale = set(known) - live_ids
         for doc_id in stale:
             deleted = await rag_delete_known_owners(doc_id, "nextcloud", known)

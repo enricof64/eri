@@ -38,6 +38,11 @@ COPY scripts/ /app/scripts/
 # crash-looped. Tests and fixtures are left out by .dockerignore.
 COPY eri-brain-ingest/ /app/
 
+# glibc gives every thread that allocates its own malloc arena (asyncio.to_thread, httpx): with the default
+# (8 x cores) the freed heap of a cycle stays spread over many arenas that are never trimmed, and goes to swap.
+# Two arenas are plenty for one event loop and a few worker threads.
+ENV MALLOC_ARENA_MAX=2
+
 # Liveness, non "il ciclo notturno e' girato": ingest.py tocca /tmp/ingest-alive
 # ogni minuto finche' lo scheduler gira e il worker della coda e' vivo (vedi
 # LIVENESS_FILE in ingest.py). Un healthcheck sull'heartbeat del ciclo notturno

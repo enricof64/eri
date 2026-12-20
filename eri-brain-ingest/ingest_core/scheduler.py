@@ -10,6 +10,7 @@ import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from ingest_core.config import _REST_H, ERI_BRAIN_API_URL
+from ingest_core import enrich
 from ingest_core.cycle import run_all
 from ingest_core.distill import run_weekly_distill
 from ingest_core.rag import queue_worker
@@ -191,6 +192,13 @@ def _riallinea_orario(scheduler) -> None:
         scheduler.reschedule_job("ingest", trigger="cron", hour=voluta, minute=0)
         log.info(f"Ingest: orario cambiato da {attuale} a {voluta}, riprogrammato")
 
+async def _weekly_distill():
+    if enrich.mode() == "inline":
+        await run_weekly_distill()
+    else:
+        await enrich.launch("distill")
+
+
 async def main():
     # 2026-09-02 — FROM "every 6h" TO "every night at 01:00", and it is not cosmetic.
     #
@@ -233,7 +241,9 @@ async def main():
     scheduler.add_job(_riallinea_orario, "interval", minutes=10,
                       id="ingest-riallinea", args=[scheduler],
                       max_instances=1, coalesce=True)
-    scheduler.add_job(run_weekly_distill, "cron", day_of_week="sun", hour=3, minute=30,
+    # The weekly distillation runs in the one-shot eri-brain-enrich process (INGEST_ENRICH_MODE, default
+    # `subprocess`): `inline` keeps it in this process, `external` leaves it to a host cron.
+    scheduler.add_job(_weekly_distill, "cron", day_of_week="sun", hour=3, minute=30,
                       id="weekly-distill", max_instances=1, coalesce=True)
     scheduler.start()
     worker = asyncio.create_task(queue_worker(), name="rag-queue-worker")
