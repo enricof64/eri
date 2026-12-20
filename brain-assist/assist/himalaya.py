@@ -42,7 +42,7 @@ import shutil
 import time
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, getaddresses, make_msgid
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 from . import instance as _inst
 
@@ -608,12 +608,13 @@ _SEAL = secrets.token_bytes(32)
 class SendAuthority:
     person: str
     account: str
-    source: str            # "card" | "proposal"
+    source: str            # "card" | "proposal" | "booking"
     seal: str = field(default="", repr=False)
+    to: str = ""           # "booking" only: the ONE recipient this proof allows (sealed with the rest)
 
 
-def _seal_of(person: str, account: str, source: str) -> str:
-    return hmac.new(_SEAL, "\x1f".join((person, account, source)).encode(), "sha256").hexdigest()
+def _seal_of(person: str, account: str, source: str, to: str = "") -> str:
+    return hmac.new(_SEAL, "\x1f".join((person, account, source, to)).encode(), "sha256").hexdigest()
 
 
 def mint_authority(person: str, account: str, source: str) -> SendAuthority:
@@ -624,10 +625,40 @@ def mint_authority(person: str, account: str, source: str) -> SendAuthority:
     return SendAuthority(person, account, source, _seal_of(person, account, source))
 
 
+def mint_booking_authority(person: str, account: str, to: str) -> SendAuthority:
+    """The «booking confirmation» send source (SPEC 952.8): ONLY `booking/mailer.py` calls this (AST test).
+
+    It is NOT a person's click and it opens nothing else: `_authorised` (cards, drafts) rejects it, and `send_raw` accepts it
+    only for a message whose single recipient is exactly `to` (the address a visitor typed into the booking form of a
+    type whose owner chose this mailbox as its sender), with no Cc, no Bcc and no other recipient header."""
+    person, account, to = (person or "").strip().lower(), (account or "").strip(), (to or "").strip()
+    if not person or not account or not valid_address(to) or "," in to:
+        raise MailError("booking confirmation: missing person, mailbox or a single valid recipient")
+    return SendAuthority(person, account, "booking", _seal_of(person, account, "booking", to), to)
+
+
+def _booking_authorised(acc: Account, authority: Optional[SendAuthority], msg: EmailMessage) -> bool:
+    """A valid «booking» proof, for THIS mailbox of THIS person, and a message with exactly one recipient: `authority.to`."""
+    if acc.source == "google" or not isinstance(authority, SendAuthority) or authority.source != "booking":
+        return False
+    if authority.account != acc.name or not authority.to:
+        return False
+    if not hmac.compare_digest(authority.seal, _seal_of(authority.person, authority.account, "booking", authority.to)):
+        return False
+    if acc.owner and acc.owner.strip().lower() != authority.person:
+        return False
+    if any(msg.get_all(h) for h in ("Cc", "Bcc", "Resent-To", "Resent-Cc", "Resent-Bcc", "Reply-To", "Sender")):
+        return False
+    tos = [a for _n, a in getaddresses(msg.get_all("To") or []) if a]
+    return len(tos) == 1 and tos[0].strip().lower() == authority.to.lower()
+
+
 def _authorised(acc: Account, authority: Optional[SendAuthority]) -> bool:
     if acc.source == "google":                    # read-only scope: there is nothing to authorise
         return False
     if not isinstance(authority, SendAuthority) or authority.account != acc.name:
+        return False
+    if authority.source == "booking":             # recipient-locked: only `send_raw` honours it, never a draft or a card
         return False
     if not hmac.compare_digest(authority.seal, _seal_of(authority.person, authority.account,
                                                           authority.source)):
@@ -652,7 +683,11 @@ async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool =
     """
     if acc.source == "google":
         raise MailError("a Gmail connected through Google is read only and cannot send")
-    if is_autoreply(acc):
+    if isinstance(authority, SendAuthority) and authority.source == "booking":
+        # the visitor-facing confirmation of a booking (SPEC 952.8): one fixed recipient, nothing else is sent this way
+        if not _booking_authorised(acc, authority, msg):
+            raise MailError(f"invio da {acc.name}: la conferma di prenotazione e' limitata al destinatario autorizzato")
+    elif is_autoreply(acc):
         unattended_ok = autoreply_job or autoreply_direct_send()
         if not confirmed_by_user and not unattended_ok:
             raise MailError(f"invio da {acc.name} senza conferma dell'utente: rifiutato")

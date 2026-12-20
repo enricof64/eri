@@ -201,6 +201,9 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 | `BENCH_WATCH_DIR` | `/data` | Test only: folder the DAG benchmark checks stays untouched after the first run. |
 | `ERI_ADDON_DEMO_URL` | unset | Test only: the real add-on mechanism reads `ERI_ADDON_<ID>_URL` for each id in `ERI_ADDONS`; `eri-brain-api/tests/test_capabilities.py` uses id `demo`. |
 | `ERI_TEST_PG_DSN` | unset (test skipped) | Test only: connection string of an EMPTY throwaway Postgres with pgvector; `tests/test_install_first_run.py` applies every migration to it. Never point it at real data. |
+| `RAG_TARGET` | `py` | Test only (`tests-realdb`): what answers the RAG tests. `py` = eri-rag-api's `server.py` in the test process; `spawn` = a server process started per test on the test's database (`RAG_TARGET_CMD`); `http://host:port` = a server already running on `RAG_TARGET_DSN`. |
+| `RAG_TARGET_CMD` | uvicorn on `eri-rag-api/server.py` | Test only: the command `RAG_TARGET=spawn` starts for each test, `{port}` replaced by a free port. It gets `POSTGRES_*`, `EMBED_BASE_URL` (a fake embedder), `RERANK_URL=` and `ERI_AUTH_CACHE_TTL_S=0`. |
+| `RAG_TARGET_DSN` | unset | Test only: the database of the server named by `RAG_TARGET=http://…`, already migrated. Its tables are EMPTIED before each test: never point it at real data. |
 | `FINANCE_RAW_PG_TEST_DSN` | unset (live tests skipped) | Test only: throwaway Postgres for the raw-ledger schema tests (`integrations/wealthfolio/server/tests/test_raw_schema.py`). Never a real database. |
 | `RAG_MIGRATION_PG_DSN` | unset (live checks skipped) | Test only: scratch Postgres with pgvector for the RAG table-rename migration test (`packages/brain_core/db/test_rag_rename_migration.py`). Never a real database. |
 | `MAIL_FAKE_DIR` | required by the fake | Test only: folder with `mailbox.json` that the fake mail client (`brain-assist/tests/fake_himalaya.py`) reads, and where it writes the calls and sent mail. |

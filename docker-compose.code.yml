@@ -175,8 +175,13 @@ services:
   code-hostd:
     logging: *default-logging
     profiles: ["code-host"]
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
+    # Its own image (code-hostd/Dockerfile): stdlib + nsenter + the hostd modules of code_runner only, not the
+    # whole runner image (no fastapi/httpx/cryptography, no docker CLI, no git: commands use the host's binaries).
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-hostd:${SB_TAG:-latest}
     pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-hostd/Dockerfile
     restart: unless-stopped
     command: ["python", "-m", "code_runner.hostd"]
     network_mode: none

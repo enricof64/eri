@@ -28,7 +28,7 @@ log = logging.getLogger("rest_auth")
 # SPEC §788: `enforce` unless the operator says otherwise. An EXPLICIT value (`.env`, compose) always wins,
 # so an installation that wrote `log` or `enforce` itself keeps what it wrote. Unset or empty = enforce.
 MODE = (os.getenv("REST_AUTH_MODE") or "enforce").strip().lower()
-CACHE_TTL = 60
+CACHE_TTL = float(os.getenv("ERI_AUTH_CACHE_TTL_S") or "60")   # 0: no cache (tests against a running server)
 # Verdicts per token hash. Bounded and LRU: a flood of random tokens (each one a unique hash) must neither
 # grow memory without limit nor push the legitimate entries out, so DENIALS live in their own, smaller,
 # short-lived table and the grants are never evicted by them.
@@ -36,7 +36,7 @@ _cache: "OrderedDict[str, tuple[float, str | None]]" = OrderedDict()   # grants 
 _neg_cache: "OrderedDict[str, float]" = OrderedDict()                   # denials: hash -> expiry
 CACHE_MAX = 1000
 NEG_CACHE_MAX = 4096
-NEG_TTL = 15            # a denial is remembered shortly: a token minted a moment later must not wait a minute
+NEG_TTL = min(15, CACHE_TTL)            # a denial is remembered shortly: a token minted a moment later must not wait a minute
 MAX_TOKEN_LEN = 512     # a real token is ~54 chars; anything longer is refused before hashing or any lookup
 # Request-local scope, set only after a valid bearer token.
 #

@@ -146,6 +146,7 @@ export async function init(el) {
         <span id="cal-range" class="cal-range" aria-live="polite"></span>
         <div class="cal-seg" role="group" aria-label="${escHtml(t('tab.calendario.view_label'))}">${VIEWS.map(v =>
           `<button type="button" class="cal-seg-item" data-view="${escHtml(v)}">${escHtml(t(`tab.calendario.view.${v}`))}</button>`).join('')}</div>
+        <button type="button" class="cal-seg-item" data-action="booking">${escHtml(t('tab.calendario.booking'))}</button>
         <button type="button" class="cal-new" data-action="new">${icon('add', { size: 18 })}${escHtml(t('tab.calendario.new_event_short'))}</button>
       </div>
       <div id="cal-legend" class="cal-legend" role="group" aria-label="${escHtml(t('tab.calendario.legend'))}"></div>
@@ -490,6 +491,7 @@ function handleClick(e) {
   if (act === 'next') { shift(1); load(); return; }
   if (act === 'today') { anchor = new Date(); load(); return; }
   if (act === 'new') { openEventModal(); return; }
+  if (act === 'booking') { import('./booking.js').then(m => m.open(root)); return; }   // SPEC 952.10: the booking link's panel
   if (act === 'eri-week') {
     import('../dock.js').then(m => m.askDock(t('tab.calendario.eri_week_prompt')));
     return;

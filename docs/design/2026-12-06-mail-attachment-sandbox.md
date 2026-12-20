@@ -74,6 +74,20 @@ the feature with outbound access; it holds no attachment and writes the signatur
 A compose network cannot filter by domain: restrict its egress (not enforced by this repository) to the ClamAV mirrors on the host firewall. The client
 (`clamd.py`, about 80 lines, instead of the unmaintained `clamd` package) **fails closed**.
 
+### Memory: the body is streamed, not buffered (2026-12-19)
+
+The gate writes each request body to `<state>/incoming/<random>` (0600 in a 0700 folder) as it arrives, hashing it
+on the way and stopping one byte past the channel cap; that spool is removed at the end of the request, whatever the
+outcome (rejects included: a body past the cap now touches the disk briefly, it is never kept). The type checks read
+only its first 64 KiB plus the real size, clamd receives `INSTREAM` frames of at most 64 KiB read from the spool, the
+sandbox's stdin gets the header line and then the body in pieces, and the quarantine copy is a hard link of the
+spool. So the gate's memory no longer grows with the file: measured peak RSS (VmHWM) of the gate process with
+100 MiB `share` uploads went from 256 / 654 / 1250 MiB (1 / 3 / 6 at once) to 57 / 58 / 59 MiB. The spool's page
+cache is still charged to the container's memory cgroup, but it is reclaimable. Knobs: `ATTACH_UPLOAD_TIMEOUT_S`
+(default 300: a body that takes longer to arrive gets 408), `ATTACH_AV_TIMEOUT_S` (each socket operation with clamd,
+default 60) and `ATTACH_AV_TOTAL_TIMEOUT_S` (one whole scan, default 300). Spools left by a crash are removed at
+start and by the hourly job.
+
 ### Audit and retention
 
 SQLite `attachment_audit`: time, owner, sha256, size, cleaned name, source, kind, AV status and signature, sandbox

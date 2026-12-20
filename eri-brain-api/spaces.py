@@ -51,6 +51,7 @@ from pydantic import BaseModel, Field
 
 from brain_core.auth.actor import Actor
 from brain_core.scopes import ownership as own
+from brain_core.auth import tokens as _token_verdict  # the verify statements live with the verdict
 from brain_core.scopes import spaces as sp
 
 #: Admin content reads are audited at most once per 10 minutes per
@@ -90,10 +91,7 @@ TOKEN_INSERT_SPACE_SQL = (
     "RETURNING id, created_at, expires_at")
 #: params: token_hash. The column list needs 0006; the caller falls back to
 #: TOKEN_VERIFY_LEGACY_SQL when it is missing.
-TOKEN_VERIFY_SQL = (
-    "UPDATE mcp_tokens SET last_used_at=now() "
-    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-    "RETURNING name, user_scope, space_id, created_by")
+TOKEN_VERIFY_SQL = _token_verdict.TOUCH_SQL[1]
 #: SPEC §65 (0009): a space token narrowed to one project / some capabilities.
 #: params: name, hash, prefix, user_scope, created_by, days|None, days|None,
 #: space_id, project_id|None, capabilities|None
@@ -103,10 +101,7 @@ TOKEN_INSERT_BOUND_SQL = (
     "CASE WHEN %s::text IS NULL THEN NULL ELSE now() + (%s || ' days')::interval END, %s, %s, %s) "
     "RETURNING id, created_at, expires_at")
 #: params: token_hash. Needs 0009; the caller falls back to TOKEN_VERIFY_SQL.
-TOKEN_VERIFY_BOUND_SQL = (
-    "UPDATE mcp_tokens SET last_used_at=now() "
-    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-    "RETURNING name, user_scope, space_id, created_by, project_id, capabilities")
+TOKEN_VERIFY_BOUND_SQL = _token_verdict.TOUCH_SQL[0]
 #: SPEC §810: an UNBOUND token narrowed to `code.capture` (no space, no project).
 #: params: name, hash, prefix, user_scope, created_by, days|None, days|None, capabilities
 TOKEN_INSERT_CAPS_SQL = (
@@ -114,10 +109,7 @@ TOKEN_INSERT_CAPS_SQL = (
     "expires_at, capabilities) VALUES (%s,%s,%s,%s,%s, "
     "CASE WHEN %s::text IS NULL THEN NULL ELSE now() + (%s || ' days')::interval END, %s) "
     "RETURNING id, created_at, expires_at")
-TOKEN_VERIFY_LEGACY_SQL = (
-    "UPDATE mcp_tokens SET last_used_at=now() "
-    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-    "RETURNING name, user_scope")
+TOKEN_VERIFY_LEGACY_SQL = _token_verdict.TOUCH_SQL[2]
 
 
 # ── Schema mirror of migration 0006 (`_ensure_spaces_tables`) ────────────────

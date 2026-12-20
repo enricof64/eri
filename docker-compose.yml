@@ -1574,7 +1574,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m
-    mem_limit: 1g   # a 100 MiB `share` file is held ~2x in memory per request (2 slots)
+    mem_limit: 1g   # bodies are spooled to /state and streamed to clamd: ~60 MiB measured with 6 x 100 MiB uploads; the rest is headroom for the docker CLI of the sandbox runs
     pids_limit: 128
     environment:
       ATTACH_GATE_TOKEN: ${ATTACH_GATE_TOKEN:-}

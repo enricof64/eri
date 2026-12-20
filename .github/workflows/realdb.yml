@@ -20,6 +20,7 @@ on:
       - packages/brain_core/auth/**
       - packages/brain_core/scopes/**
       - eri-rag-api/server.py
+      - eri-rag-api/ragcore.py
       - eri-brain-api/spaces.py
       - eri-brain-api/brain_api/tokens.py
       - eri-brain-api/brain_api/users.py
@@ -52,3 +53,10 @@ jobs:
       # Its own pytest process: eri-rag-api's unit tests put a double of psycopg2 in sys.modules.
       - name: Test
         run: python -m pytest tests-realdb -q -ra --tb=short
+      # The same suite against eri-rag-api as a RUNNING SERVER (a process per test, real HTTP, a fake
+      # embedder on loopback): the harness a second implementation is held to (RAG_TARGET, see
+      # tests-realdb/rag_harness.py). The tests that read the Python module's internals are skipped.
+      - name: Test (eri-rag-api as a running server)
+        env:
+          RAG_TARGET: spawn
+        run: python -m pytest tests-realdb -q -ra --tb=short -k "rag or ingest or tokens"

@@ -248,3 +248,14 @@ def test_carddav_connector_check_and_validation(monkeypatch):
     assert r == {"ok": True, "reason": "ok", "via": "well-known", "count": 1}
     assert asyncio.run(CardDAV().check({"url": "http://h"}))["reason"] == "incomplete"
     assert CardDAV().problems({"master": "both"}) and not CardDAV().problems({"master": "monica"})
+
+
+def test_nextcloud_only_features_follow_the_server_layout_or_the_flavor():
+    f = dav.nextcloud_features
+    assert f("https://h.example/remote.php/dav/calendars/a/") == {"sharing": True, "attribution": True}
+    assert f("https://h.example/sub/remote.php/dav/") == {"sharing": True, "attribution": True}
+    assert f("https://h.example/alice/") == {"sharing": False, "attribution": False}      # Radicale
+    assert f("https://h.example/dav.php/calendars/a/") == {"sharing": False, "attribution": False}   # Baikal
+    assert f("https://h.example/remote.php/dav/calendars/a/", "generic")["sharing"] is False
+    assert f("https://h.example/alice/", "nextcloud")["sharing"] is True
+    assert f("", "") == {"sharing": False, "attribution": False}

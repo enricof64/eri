@@ -44,6 +44,9 @@ _DB_GLOBS = ("*.sqlite", "*.sqlite3", "*.db")
 
 
 def _databases() -> List[str]:
+    # the history store queues its writes on a thread of its own: they reach the file before it is read raw here
+    from .history import store as _history_store
+    _history_store.flush_all(30)
     roots = []
     for r in (datadir.data_dir(), os.getenv("ERI_RAW_DIR", "") or os.path.join(datadir.data_dir(), "raw")):
         if r and os.path.isdir(r) and r not in roots:

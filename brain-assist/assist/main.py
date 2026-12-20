@@ -2,6 +2,7 @@
 """App FastAPI di brain-assist: /health, /v1/me, /v1/assist*, /v1/app/*, WS."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
@@ -96,6 +97,8 @@ from .skills.routes import router as skills_router
 from .hub.routes import router as hub_router
 from . import datadir
 from .agenda.routes import router as agenda_router
+from .booking import jobs as booking_jobs, public as booking_public
+from .booking.routes import router as booking_router
 from .news.routes import router as news_router
 from . import code as code_mod
 from . import paid_models
@@ -184,6 +187,7 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001 — a card store problem must not stop the server
         logging.getLogger("brain-assist").exception("mail cards: recover failed")
     undo_log.start_worker()               # SPEC §235: retention of the undo log (flag UNDO_LOG)
+    booking_jobs.start_worker()           # SPEC 952: expiry, reconciliation and retention of bookings
     from .tickets.sync import worker as ticket_sync
     ticket_sync.start_worker()            # SPEC §68: tracker sync, inbound (TICKETS_SYNC_ENABLED)
     from .tickets.sync import hooks as ticket_hooks
@@ -287,6 +291,11 @@ async def _lifespan(_app):
             await work_folders.stop()
             await code_mod.service.stop_watchers()
             await lifecycle.stop_lag_monitor()
+            # the history store's queued writes, after every worker that could still write one (at least 2 s even
+            # when the turn drain used the budget: the queue empties in a few ms, the grace keeps an 8 s margin)
+            from .history import store as history_store
+            summary["history_unwritten"] = (await asyncio.to_thread(
+                history_store.close_all, max(2.0, lifecycle.remaining())))["unwritten"]
             await http.aclose()
         finally:
             lifecycle.mark_clean(summary)   # a raising stop_* must not look like a SIGKILL
@@ -296,6 +305,7 @@ feedback_logring.install()            # SPEC §152: the last warnings, for the �
 app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **secure_defaults.docs_kwargs())
 app.add_middleware(secure_defaults.SecurityHeaders)
 app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
+app.add_middleware(booking_public.HostGuard)  # SPEC 952: on the public booking host ONLY /b/ exists; /b/ exists nowhere else
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
 for _finance_router in _FINANCE_ROUTERS:  # source (SPEC §937), writes (§919, BEFORE the view's catch-all GET), portfolio switch (§942.11), view (§900)
@@ -405,6 +415,8 @@ app.include_router(timers.router)       # in-chat timers (SPEC §33)
 app.include_router(followups.router)    # follow-ups (SPEC §48)
 app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)
 app.include_router(agenda_router)       # ERI Agenda: brief prefs, phone calendar (SPEC §35)
+app.include_router(booking_router)      # ERI Booking: the owner's management API (SPEC 952)
+app.include_router(booking_public.router)  # ERI Booking: the PUBLIC pages under /b/ (SPEC 952; answers only on the booking host)
 app.include_router(news_router)         # ERI News: filtered stream + newsletter (SPEC §96)
 app.include_router(mcp_client.router)   # connected MCP servers (SPEC §19)
 app.include_router(schedules.router)    # scheduled tasks (SPEC §20)
@@ -441,6 +453,12 @@ app.include_router(needs_you_router)  # «Serve a te»: the person's one card, o
 from .extensions import load_extensions  # noqa: E402
 
 load_extensions(app)
+
+# Added LAST, so it is the OUTERMOST middleware: route template, status and duration of every request,
+# the per-address 429s included (assist/access_log.py)
+from . import access_log  # noqa: E402
+
+app.add_middleware(access_log.AccessLog)
 
 
 @app.exception_handler(StarletteHTTPException)

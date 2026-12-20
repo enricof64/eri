@@ -87,6 +87,14 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    # English
                    r"remind me\b", r"reminders?\b", r"to-?do\b", r"my (?:calendar|schedule|day)\b",
                    r"appointments?\b", r"free slots?\b", r"set a timer\b")),
+    # SPEC 952: the public booking link (owner only, always behind a draft + confirmation)
+    Pack("booking", ("booking_types", "booking_link", "booking_open", "booking_list", "booking_decide", "booking_block"),
+         "booking — the user's public booking link: types, invite links, extra bookable hours, requests to approve",
+         words=_rx(r"link di prenotazione", r"pagina di prenotazione", r"tipi? di (?:prenotazione|appuntamento)", r"richieste? di prenotazione",
+                   r"prenotazioni (?:in arrivo|da approvare)", r"calendly", r"lien de r[eé]servation",
+                   # English
+                   r"booking (?:link|page|type|request)s?", r"schedul(?:e|ing) link", r"appointment link", r"invite link",
+                   r"open (?:an |a )?(?:hour|slot) (?:for|on)")),
     Pack("documents", ("elenca_documenti", "conta_documenti", "estrai_da_documenti", "leggi_documento"),
          "documents — exact lists and counts of Brain documents, extraction over many documents, "
          "reading inside one document",

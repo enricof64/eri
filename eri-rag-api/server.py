@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-import os, re, sys, time, uuid, json, logging, traceback, hashlib, secrets
+import os, re, sys, time, uuid, json, logging, traceback, hashlib, secrets, threading
 from pathlib import Path
 from typing import Optional, List
 from contextlib import asynccontextmanager
@@ -36,13 +36,199 @@ PG_CONNECT_TIMEOUT_S = int(os.getenv("PG_CONNECT_TIMEOUT_S", "5"))
 PG_STATEMENT_TIMEOUT_MS = int(os.getenv("PG_STATEMENT_TIMEOUT_MS", "60000"))
 
 
-def get_conn(long_running: bool = False):
+def _open_conn(long_running: bool = False):
+    """A new connection with the request-time timeouts and the vector type registered."""
     opts = {"connect_timeout": PG_CONNECT_TIMEOUT_S}
     if not long_running and PG_STATEMENT_TIMEOUT_MS > 0:
         opts["options"] = f"-c statement_timeout={PG_STATEMENT_TIMEOUT_MS}"
     conn = psycopg2.connect(**DB, **opts)
     register_vector(conn)
     return conn
+
+
+# ── Connection pool (D0 of the data plane) ───────────────────────────────────
+# A new connection per request cost ~9-10 ms (TCP + auth + register_vector's type lookup), on
+# every search, every registry refresh and every token verdict. Now request-time connections
+# come from a psycopg2 ThreadedConnectionPool and go back to it on `close()`.
+#
+# * Sized for the sync routes (anyio's thread pool, ~40 threads): RAG_PG_POOL_MAX connections
+#   are kept (default 8; the database allows 100). When all are busy a request waits at most
+#   RAG_PG_POOL_WAIT_S and then opens a plain connection, closed after use: exactly today's
+#   behaviour, so a burst never fails on the pool.
+# * Reset: `close()` rolls back whatever the route left open (a read-only route never commits),
+#   so a connection never goes back "idle in transaction"; a broken one is discarded.
+# * Health: a connection idle for more than RAG_PG_POOL_PING_S is checked with `SELECT 1`
+#   before use (a Postgres restart or an idle-session timeout kills it silently).
+# * Long-running work (startup DDL, prune) never uses the pool: it has no statement_timeout.
+# * RAG_PG_POOL_MAX=0 turns the pool off (a new connection per request, as before).
+def _env_num(name: str, default: str, cast=float):
+    """A numeric setting; unset OR EMPTY means the default (an empty line in an env file must not
+    silently turn the pool or a cache off). "0" is an explicit value."""
+    return cast(os.getenv(name) or default)
+
+
+PG_POOL_MAX = max(0, _env_num("RAG_PG_POOL_MAX", "8", int))
+PG_POOL_WAIT_S = _env_num("RAG_PG_POOL_WAIT_S", "0.25")
+PG_POOL_PING_S = _env_num("RAG_PG_POOL_PING_S", "30")
+
+
+class _PooledConn:
+    """The pool's connection as the routes see it: everything is the real connection's, except
+    `close()`, which hands it back to the pool (rolled back) instead of closing it."""
+
+    __slots__ = ("_conn", "_owner", "_returned")
+
+    def __init__(self, conn, owner):
+        object.__setattr__(self, "_conn", conn)
+        object.__setattr__(self, "_owner", owner)
+        object.__setattr__(self, "_returned", False)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._conn, name, value)
+
+    def __enter__(self):
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._conn.__exit__(*exc)
+
+    @property
+    def closed(self):
+        return 1 if self._returned else self._conn.closed
+
+    def close(self):
+        if not self._returned:
+            object.__setattr__(self, "_returned", True)
+            self._owner.release(self._conn)
+
+
+class _RagPool:
+    """A ThreadedConnectionPool behind a semaphore (it raises PoolError when exhausted, it
+    never waits), with a ping after a long idle and a reset on the way back."""
+
+    def __init__(self, size: int):
+        import psycopg2.pool as _pgpool      # here, not at import: the unit tests' psycopg2 double has no pool
+
+        class _Pool(_pgpool.ThreadedConnectionPool):
+            def _connect(self, key=None):      # psycopg2's own, plus timeouts and register_vector
+                conn = _open_conn()
+                if key is not None:
+                    self._used[key] = conn
+                    self._rused[id(conn)] = key
+                else:
+                    self._pool.append(conn)
+                return conn
+
+        self.size = size
+        self._pool = _Pool(0, size)          # nothing opened before the first request...
+        self._pool.minconn = size            # ...and up to `size` idle connections kept afterwards
+        self._slots = threading.BoundedSemaphore(size)
+        self._idle_since: dict = {}
+        self.stats = {"hits": 0, "opened": 0, "overflow": 0, "discarded": 0}
+
+    def acquire(self):
+        if not self._slots.acquire(timeout=PG_POOL_WAIT_S):
+            self.stats["overflow"] += 1
+            return _open_conn()             # all busy: a plain connection, as before the pool
+        try:
+            for _ in range(self.size + 1):
+                conn = self._pool.getconn()
+                since = self._idle_since.pop(id(conn), None)
+                if since is None:
+                    self.stats["opened"] += 1
+                    return _PooledConn(conn, self)
+                if not conn.closed and (PG_POOL_PING_S <= 0 or time.monotonic() - since < PG_POOL_PING_S
+                                        or self._alive(conn)):
+                    self.stats["hits"] += 1
+                    return _PooledConn(conn, self)
+                self.stats["discarded"] += 1
+                self._pool.putconn(conn, close=True)
+            raise RuntimeError("no usable pooled connection")
+        except BaseException:
+            self._slots.release()
+            raise
+
+    @staticmethod
+    def _alive(conn) -> bool:
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+            cur.close()
+            conn.rollback()
+            return True
+        except Exception:
+            return False
+
+    def release(self, conn):
+        try:
+            broken = bool(conn.closed)
+            if not broken:
+                try:
+                    conn.rollback()      # what a read-only route left open; a no-op when idle
+                    broken = conn.info.transaction_status != _TX_IDLE
+                except Exception:
+                    broken = True
+            if broken:
+                self.stats["discarded"] += 1
+            else:
+                self._idle_since[id(conn)] = time.monotonic()
+            try:
+                self._pool.putconn(conn, close=broken)
+            except Exception:       # the pool was closed meanwhile (shutdown): just close it
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        finally:
+            self._slots.release()
+
+    def close(self):
+        try:
+            self._pool.closeall()
+        except Exception:
+            pass
+
+
+_TX_IDLE = getattr(getattr(psycopg2, "extensions", None), "TRANSACTION_STATUS_IDLE", 0)
+_POOL = {"pool": None}
+_POOL_LOCK = threading.Lock()
+
+
+def _pool():
+    if PG_POOL_MAX <= 0:
+        return None
+    p = _POOL["pool"]
+    if p is None:
+        with _POOL_LOCK:
+            p = _POOL["pool"]
+            if p is None:
+                try:
+                    p = _POOL["pool"] = _RagPool(PG_POOL_MAX)
+                except ImportError:
+                    return None
+    return p
+
+
+def _reset_pool() -> None:
+    """Close every idle pooled connection and start afresh (shutdown; a test aiming at another database)."""
+    with _POOL_LOCK:
+        p, _POOL["pool"] = _POOL["pool"], None
+    if p is not None:
+        p.close()
+
+
+def get_conn(long_running: bool = False):
+    """A connection for one request: from the pool, or new for long-running work. Callers
+    `close()` it as before; for a pooled one that is a rollback and a return to the pool."""
+    pool = None if long_running else _pool()
+    if pool is None:
+        return _open_conn(long_running)
+    return pool.acquire()
 
 
 def ensure_vector_extension():
@@ -75,14 +261,20 @@ def ensure_vector_extension():
 for _p in ("/app/packages", str(Path(__file__).resolve().parent.parent / "packages")):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
+if str(Path(__file__).resolve().parent) not in sys.path:      # ragcore.py sits next to this file
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ragcore import (CHUNK_INDEX_STRIDE, CHUNK_MIN, CHUNK_OVER, CHUNK_SIZE,  # noqa: E402,F401
+                     chunk_pages, chunk_spans, chunk_text, hit_score, job_key, logical_job_key,
+                     normalize_page_starts, rrf_fuse)
 from brain_core.auth import deps as auth_deps  # noqa: E402
 from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
                                    VIA_LAN, VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
 from brain_core.auth.headers import H_FORWARDED_EMAIL, bearer as _bearer  # noqa: E402
-from brain_core.scopes.resolver import ScopeResolver  # noqa: E402
-from brain_core.scopes import ownership as _own  # noqa: E402
 from brain_core.scopes import spaces as _spaces  # noqa: E402
 
+# The cache windows between a database change and a verdict (registry, token verdicts): 60 s.
+# ERI_AUTH_CACHE_TTL_S=0 turns them off (tests-realdb against a running server, D0 (e)).
+AUTH_CACHE_TTL_S = _env_num("ERI_AUTH_CACHE_TTL_S", "60")
 _REG: dict = {"exp": 0.0, "users": {}, "groups": {}, "grants": [], "primary": "",
               "spaces": {}, "space_members": {}, "projects": {}}
 
@@ -132,7 +324,7 @@ def registry(force: bool = False) -> dict:
         primary = (next((u for u, d in users.items() if d["is_primary"] and d["active"]), None)
                    or next((u for u, d in users.items()
                             if d["kind"] == "human" and d["active"]), ""))
-        _REG.update({"exp": time.time() + 60, "users": users, "groups": groups,
+        _REG.update({"exp": time.time() + AUTH_CACHE_TTL_S, "users": users, "groups": groups,
                      "grants": grants, "primary": primary})
     except Exception as e:
         # Registro illeggibile: si tiene la fotografia precedente. Se non ce
@@ -144,112 +336,31 @@ def registry(force: bool = False) -> dict:
     return _REG
 
 
-_scope_resolver = ScopeResolver(registry, lambda: registry().get("grants") or [])
+from brain_core.auth import tokens as _tokens  # noqa: E402
+
+_TOKEN_VERDICTS: dict = {}
 
 
-def _token_scopes(part: str) -> List[str]:
-    """Same expansion as eri-brain-api's: the scope itself + its member groups +
-    its reader grants. Never the administrator shortcut (a token carries a
-    person's data, not their powers)."""
-    out: List[str] = []
-    for s in _scope_resolver.merge_scopes(part):
-        if s and s not in out:
-            out.append(s)
-    for g in _scope_resolver.outgoing(part):
-        if g.object not in out and _scope_resolver.is_active(g.object):
-            out.append(g.object)
-    return out
-
-
-_MCP_VERDICTS: dict = {}
-
-
-def _verify_mcp(token: str) -> Optional[dict]:
-    """sbmcp_ token → {"name", "user_scope", "allowed_scopes", "primary"} or
-    None. Cached 60 s per hash (same window as rest_auth)."""
-    h = hashlib.sha256((token or "").encode()).hexdigest()
+def _verify_token(token: str) -> dict:
+    """sbmcp_ token -> the verdict of brain_core.auth.tokens (the same one eri-brain-api's
+    /v1/mcp-tokens/verify gives the MCP servers). Read-only here: last_used_at is stamped by
+    eri-brain-api, which owns the table. Cached per hash for AUTH_CACHE_TTL_S."""
+    h = _tokens.hash_token(token)
     now = time.time()
-    hit = _MCP_VERDICTS.get(h)
+    hit = _TOKEN_VERDICTS.get(h)
     if hit and hit[0] > now:
         return hit[1]
     conn = get_conn()
     try:
-        cur = conn.cursor()
-        live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
-        try:
-            cur.execute("SELECT name, user_scope, space_id, created_by, project_id, capabilities "
-                        "FROM mcp_tokens " + live, (h,))
-        except Exception:
-            conn.rollback()     # schema without 0009: no project/capabilities
-            try:
-                cur.execute("SELECT name, user_scope, space_id, created_by FROM mcp_tokens " + live, (h,))
-            except Exception:
-                conn.rollback()     # schema without 0006: no space column
-                cur.execute("SELECT name, user_scope FROM mcp_tokens " + live, (h,))
-        row = cur.fetchone()
-        cur.close()
+        row = _tokens.fetch_row(conn, h, touch=False)
     finally:
         conn.close()
-    verdict = None
-    scope = ((row[1] if row else "") or "").strip().lower()
-    space_id = ((row[2] if row and len(row) > 2 else "") or "").strip()
-    if row and scope and space_id:
-        # Token legato a uno spazio: scope dall'appartenenza attuale di chi
-        # l'ha emesso, come eri-brain-api (SPEC §50).
-        owner = ((row[3] if len(row) > 3 else "") or "").strip().lower()
-        # SPEC §65: a space token may be narrowed to one project and to some
-        # capabilities — same verdict as eri-brain-api's /v1/mcp-tokens/verify.
-        project_id = ((row[4] if len(row) > 4 else "") or "").strip()
-        caps = list(row[5]) if len(row) > 5 and row[5] is not None else None
-        try:
-            active = _spaces.resolve_active_space(
-                registry(), person=owner, bound=space_id,
-                enabled=_spaces.spaces_enabled(os.environ), bound_project=project_id)
-        except _spaces.SpaceError:
-            active = None
-        if active is not None and active.readable and _own.is_active(registry(), owner):
-            verdict = {"valid": True, "name": row[0], "user_scope": scope,
-                       **({"project_id": project_id} if project_id else {}),
-                       **({"capabilities": sorted(caps)} if caps is not None else {}),
-                       "space_id": space_id, "created_by": owner,
-                       "allowed_scopes": list(active.readable),
-                       "writable_scopes": [w for w in active.writable if w in active.readable],
-                       "primary": owner, "person": owner}
-    elif row and scope and "code.capture" in (list(row[5]) if len(row) > 5 and row[5] is not None else []):
-        # SPEC §810: a personal capture token is its own person and nothing else (same verdict as eri-brain-api's verify);
-        # the capabilities travel with it so every consumer of this verdict can confine it
-        one = [x.strip() for x in scope.split("+") if x.strip()][:1]
-        if one and scope != "all" and _own.is_active(registry(), one[0]):     # a deactivated person has no token
-            verdict = {"valid": True, "name": row[0], "user_scope": one[0], "allowed_scopes": one,
-                       "writable_scopes": one, "primary": one[0], "person": one[0],
-                       "capabilities": sorted(row[5])}
-    elif row and scope and scope != "all" and not _own.token_person(
-            registry(), next((x.strip() for x in scope.split("+") if x.strip()), "")):
-        verdict = None      # the person the token speaks for is gone: so is the token (audit 2026-12, H1)
-    elif row and scope:
-        allowed: List[str] = ["all"] if scope == "all" else []
-        writable: List[str] = []
-        if scope != "all":
-            for part in scope.split("+"):
-                for x in _token_scopes(part.strip()):
-                    if x and x not in allowed:
-                        allowed.append(x)
-                # where it may WRITE: never through a `reader` grant
-                for x in _scope_resolver.writable_of(part.strip()):
-                    if x and x not in writable:
-                        writable.append(x)
-        verdict = {"valid": True, "name": row[0], "user_scope": scope,
-                   "allowed_scopes": allowed, "primary": registry().get("primary") or ""}
-        if scope != "all":
-            # who the token IS, not the installation owner (eri-brain-api's verify says the same)
-            verdict["primary"] = verdict["person"] = _own.token_person(
-                registry(), next((x.strip() for x in scope.split("+") if x.strip()), ""))
-            verdict["writable_scopes"] = [w for w in writable if w in allowed]
-        if len(row) > 5 and row[5] is not None:
-            verdict["capabilities"] = sorted(row[5])        # defence in depth: the verdict never hides a narrowing
-    if len(_MCP_VERDICTS) > 1000:
-        _MCP_VERDICTS.clear()
-    _MCP_VERDICTS[h] = (now + 60, verdict)
+    verdict = _tokens.verdict(row, registry(), spaces_enabled=_spaces.spaces_enabled(os.environ),
+                              default_primary=(os.getenv("BRAIN_DEFAULT_USER") or "owner").strip().lower())
+    if AUTH_CACHE_TTL_S > 0:
+        if len(_TOKEN_VERDICTS) > 1000:
+            _TOKEN_VERDICTS.clear()
+        _TOKEN_VERDICTS[h] = (now + AUTH_CACHE_TTL_S, verdict)
     return verdict
 
 
@@ -284,7 +395,7 @@ class _RagActorResolver(ActorResolver):
         return super().resolve_headers(headers, path)
 
 
-auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_mcp, _verify_imp))
+auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_token, _verify_imp))
 
 
 def _actor():
@@ -343,7 +454,7 @@ def require_service(request: Request):
         rest = os.getenv("BRAIN_REST_TOKEN", "")
         if rest and tok and secrets.compare_digest(tok.encode(), rest.encode()):
             return act
-        name = ((_verify_mcp(tok) or {}).get("name") or "").strip().lower()
+        name = ((_verify_token(tok) or {}).get("name") or "").strip().lower()
         if name in _SERVICE_TOKEN_NAMES:
             return act
     raise HTTPException(403, "service credential required",
@@ -421,8 +532,6 @@ def embed_batch(texts: list) -> list:
             out.append(_post([t], min(EMBED_TIMEOUT, remaining))[0])
         return out
 
-CHUNK_SIZE, CHUNK_OVER, CHUNK_MIN = 800, 100, 40
-
 # N9 (contextual retrieval): a chunk from «the fourth paragraph of a contract» does not say WHICH contract, so the
 # paraphrase queries (recall@10 .44, docs/benchmarks/rag-fts-relaxed.md) do not find it. With RAG_CONTEXTUAL_EMBED=1 the
 # text that is EMBEDDED starts with a one-line header (title, source, date); the stored text, the FTS and the
@@ -437,40 +546,6 @@ def embed_header(title, source, doc_date) -> str:
         return ""
     bits = [str(x).strip()[:120] for x in (title, source, doc_date) if x and str(x).strip()]
     return (" | ".join(bits) + "\n") if bits else ""
-# Spazio riservato agli indici di chunk di una singola parte. Una parte e'
-# limitata da RAG_PART_MAX_CHARS in eri-brain-ingest (400k) e dal tetto di 2M
-# caratteri del modello qui sotto: 2M / CHUNK_MIN = 50.000 chunk nel caso
-# assurdo, quindi 100.000 non puo' essere superato e le parti non si
-# accavallano mai negli indici.
-CHUNK_INDEX_STRIDE = 100_000
-
-def chunk_text(text: str):
-    """Split into ~CHUNK_SIZE chunks, preferring paragraph then sentence
-    boundaries so chunks stay semantically coherent for embedding."""
-    return [c for c, _a, _b in chunk_spans(text)]
-
-def chunk_spans(text: str):
-    """`chunk_text` with where each chunk is: [(chunk, start, end), …], with
-    `text[start:end].strip() == chunk` (SPEC §156: the pages of a chunk)."""
-    chunks, start, n = [], 0, len(text)
-    while start < n:
-        end = min(start + CHUNK_SIZE, n)
-        if end < n:
-            window = text[start:end]
-            cut = window.rfind("\n\n")
-            if cut < CHUNK_SIZE // 2:
-                cut = max(window.rfind(". "), window.rfind("! "), window.rfind("? "), window.rfind("\n"))
-            if cut >= CHUNK_SIZE // 2:
-                end = start + cut + 1
-        raw = text[start:end]
-        c = raw.strip()
-        if len(c) > CHUNK_MIN:
-            lead = len(raw) - len(raw.lstrip())
-            chunks.append((c, start + lead, start + lead + len(c)))
-        if end >= n:
-            break
-        start = max(end - CHUNK_OVER, start + 1)
-    return chunks
 
 # The table used to have another name (renamed by migration 0026). The service never
 # creates it and refuses to start while it exists: a second, empty table next to the
@@ -510,6 +585,9 @@ async def lifespan(app: FastAPI):
     cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_user_idx ON eri_rag ((payload->>'user_id'))")
     cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_doc_idx ON eri_rag ((payload->>'doc_id'))")
     cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_source_idx ON eri_rag ((payload->>'source'))")
+    # The next three are also migration 0031 (same names, same definitions: a different name
+    # would build a second index): migrations are not applied at every start, so a database
+    # the runner has not reached yet still gets them here (docs/operate/rag-indexes.md).
     # Prefix search on doc_id (SPEC §21.6, a project's folders): the plain
     # btree above cannot serve `LIKE 'prefix%'` outside the C collation.
     cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_doc_prefix_idx
@@ -592,6 +670,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.warning(f"warmup failed: {e}")
     yield
+    _reset_pool()
 
 app = FastAPI(title="ERI RAG API", lifespan=lifespan, **rest_auth.docs_kwargs())
 CORS_ORIGINS = [o.strip() for o in os.getenv(
@@ -699,37 +778,6 @@ class IngestRequest(BaseModel):
         return normalize_page_starts(v)
 
 
-def normalize_page_starts(v) -> Optional[List[List[int]]]:
-    """Well-formed pairs only (offset >= 0, page >= 1), offsets increasing;
-    anything else is dropped, never repaired into a page that is not there."""
-    out: List[List[int]] = []
-    for pair in v or []:
-        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
-                or any(isinstance(x, bool) or not isinstance(x, int) for x in pair)):
-            continue
-        off, page = pair
-        if off < 0 or not 1 <= page <= 100_000 or (out and off <= out[-1][0]):
-            continue
-        out.append([off, page])
-    return out or None
-
-
-def chunk_pages(page_starts: Optional[List[List[int]]], start: int, end: int):
-    """(page_start, page_end) of the chars [start, end), or None."""
-    if not page_starts:
-        return None
-    first = last = None
-    for off, page in page_starts:
-        if off <= start:
-            first = page
-        if off < end:
-            last = page
-        else:
-            break
-    if first is None:
-        return None
-    return first, max(first, last or first)
-
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=8_000)
     source: Optional[str] = Field(default=None, max_length=80)
@@ -833,6 +881,7 @@ def about():
             "DELETE /v1/source/{doc_id}": "remove a document (service only)",
             "PATCH /v1/documents/meta": "backfill doc_date/meta of indexed documents (service only)",
             "PATCH /v1/documents/pages": "backfill page_start/page_end of indexed PDF chunks (service only)",
+            "PATCH /v1/documents/tags": "set tags/category of an indexed document version, no re-embedding (service only)",
         },
     }
 
@@ -966,18 +1015,11 @@ class DistillCandidateCompleteRequest(BaseModel):
     classification: Optional[dict] = None
 
 def _logical_job_key(req: IngestRequest) -> str:
-    # La parte entra nella chiave logica: senza, accodare la parte 2 marcherebbe
-    # 'superseded' il job ancora in coda della parte 1 dello stesso documento —
-    # che e' esattamente il modo in cui meta' libro sparisce senza un errore.
-    return hashlib.sha256("\0".join([norm_user(req.user_id), req.source, req.doc_id,
-                                     str(req.part_index)]).encode()).hexdigest()
+    return logical_job_key(norm_user(req.user_id), req.source, req.doc_id, req.part_index)
 
 def _job_key(req: IngestRequest) -> str:
-    # Same logical version must be queued only once, including after a restart.
-    raw = "\0".join([norm_user(req.user_id), req.source, req.doc_id, req.pipeline_version,
-                     req.content_hash or hashlib.sha256(req.text.encode()).hexdigest(),
-                     str(req.part_index)])
-    return hashlib.sha256(raw.encode()).hexdigest()
+    return job_key(norm_user(req.user_id), req.source, req.doc_id, req.pipeline_version,
+                   req.content_hash, req.text, req.part_index)
 
 @app.post("/v1/jobs/ingest")
 def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
@@ -1278,17 +1320,8 @@ def search(req: SearchRequest):
             conn.rollback()
         cur.close()
 
-        # Reciprocal Rank Fusion (k=60), keep the vector score for display
-        K = 60
-        fused: dict = {}
-        for rank, r in enumerate(vec_rows):
-            fused[r["id"]] = {"row": r, "rrf": 1/(K+rank+1), "vec_score": float(r["score"])}
-        for rank, r in enumerate(fts_rows):
-            if r["id"] in fused:
-                fused[r["id"]]["rrf"] += 1/(K+rank+1)
-            else:
-                fused[r["id"]] = {"row": r, "rrf": 1/(K+rank+1), "vec_score": None}
-        merged = sorted(fused.values(), key=lambda x: x["rrf"], reverse=True)
+        # Reciprocal Rank Fusion (k=60), keep the vector score for display (ragcore.rrf_fuse)
+        merged = rrf_fuse(vec_rows, fts_rows)
 
         # optional cross-encoder rerank of the top candidates (llama.cpp /v1/rerank
         # style endpoint); off unless RERANK_URL is set. Falls back silently.
@@ -1323,7 +1356,7 @@ def search(req: SearchRequest):
             # where in the document the hit is (SPEC §153.3): a cited source
             # opens at this chunk, not at the top of the document
             **_hit_position(m["row"]["payload"]),
-            "score": m["vec_score"] if m["vec_score"] is not None else round(m["rrf"]*K, 4)}
+            "score": hit_score(m)}
             for m in merged]}
     finally: conn.close()
 
@@ -1484,6 +1517,91 @@ class DocPagesItem(BaseModel):
     # keeps its new chunks untouched
     content_hash: str = Field(min_length=1, max_length=128)
     chunks: List[ChunkPages] = Field(min_length=1, max_length=50_000)
+
+
+class DocTagsItem(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    source: str = Field(min_length=1, max_length=80)
+    doc_id: str = Field(min_length=1, max_length=1000)
+    # the version the tags were computed on: a document re-indexed meanwhile keeps its chunks untouched
+    content_hash: str = Field(min_length=1, max_length=128)
+    # same limits as IngestRequest; empty = leave what the chunks have
+    tags: Optional[List[str]] = Field(default=None, max_length=50)
+    category: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v):
+        if v is None:
+            return None
+        if any(not isinstance(t, str) or len(t) > 100 for t in v):
+            raise ValueError("a tag is a string of at most 100 characters")
+        return v
+
+
+class DocTagsRequest(BaseModel):
+    items: List[DocTagsItem] = Field(min_length=1, max_length=200)
+
+
+def doc_tags_patch(tags: Optional[List[str]], category: Optional[str]) -> dict:
+    """The payload keys an item sets: `tags` and `category` exactly as /v1/ingest stores them
+    (`if req.tags`, `if req.category`), so an empty value never removes what is there."""
+    patch: dict = {}
+    if tags:
+        patch["tags"] = list(tags)
+    if category:
+        patch["category"] = category
+    return patch
+
+
+def apply_doc_tags(cur, user: str, source: str, doc_id: str, content_hash: str, patch: dict):
+    """(matched, updated) for one document version. `matched` = its chunks; `updated` = the chunks
+    rewritten, only where a key differs. The comparison is per key with IS DISTINCT FROM, never
+    `payload @> patch`: for arrays `@>` is containment, so replacing ["a", "b"] with ["a"] would
+    look already done."""
+    where = """payload->>'user_id' = %s AND payload->>'source' = %s
+          AND payload->>'doc_id' = %s AND payload->>'content_hash' = %s"""
+    args = [user, source, doc_id, content_hash]
+    if not patch:
+        cur.execute(f"SELECT count(*) FROM eri_rag WHERE {where}", args)
+        return int(cur.fetchone()[0]), 0
+    differs = " OR ".join(f"t.payload->'{k}' IS DISTINCT FROM %s::jsonb" for k in patch)
+    cur.execute(f"""WITH t AS (SELECT id, payload FROM eri_rag WHERE {where}),
+          u AS (UPDATE eri_rag r SET payload = r.payload || %s::jsonb FROM t
+                WHERE r.id = t.id AND ({differs}) RETURNING 1)
+        SELECT (SELECT count(*) FROM t), (SELECT count(*) FROM u)""",
+                args + [json.dumps(patch)] + [json.dumps(v) for v in patch.values()])
+    matched, updated = cur.fetchone()
+    return int(matched), int(updated)
+
+
+@app.patch("/v1/documents/tags")
+def patch_documents_tags(req: DocTagsRequest, act = Depends(require_service)):
+    """Tags and category on a document ALREADY INDEXED (SPEC 0.5: the ingest tags documents after
+    the cycle, when the model answers). No re-embedding: neither key is in the job keys nor in the
+    embedded text. `content_hash` guards the version: tags computed on one version never land on a
+    newer one. One result per item, in order: `matched` = chunks of that version (0 = not indexed
+    yet, try later), `updated` = chunks rewritten (0 when they already had these values).
+    Service credential only; each owner must be writable by the caller. One transaction per call."""
+    users = [_explicit_user(it.user_id) for it in req.items]
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        results = []
+        for it, user in zip(req.items, users):
+            m, u = apply_doc_tags(cur, user, it.source, it.doc_id, it.content_hash,
+                                  doc_tags_patch(it.tags, it.category))
+            results.append({"matched": m, "updated": u})
+        conn.commit(); cur.close()
+        return {"results": results}
+    except HTTPException:
+        raise
+    except Exception:
+        conn.rollback()
+        log.error(_safe_trace())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
 
 
 class DocPagesRequest(BaseModel):

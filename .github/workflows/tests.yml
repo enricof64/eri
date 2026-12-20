@@ -54,7 +54,7 @@ jobs:
 
       - name: Install the test dependencies
         id: deps
-        run: pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
+        run: .github/scripts/retry-net.sh pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
       # Cleanup of the 2026-11-18 incident: an earlier settings-smoke run installed Playwright into this runner's
       # persistent site-packages. Remove once no runner has it any more (harmless when absent).
       - name: Remove Playwright left on the runner
@@ -66,6 +66,14 @@ jobs:
       - name: Test packages/brain_core
         working-directory: packages
         run: python -m pytest brain_core -q -ra --tb=short
+
+      # The golden vectors a second implementation (Rust, data-plane plan §7.1) must reproduce:
+      # regenerated from the Python code and compared with the committed files. A change to the
+      # token verdict, the actor resolver, the chunker, the job keys or the RRF commits new vectors.
+      - name: Golden vectors up to date (shared/authz-golden, shared/rag-golden)
+        run: |
+          python shared/authz-golden/gen.py --check
+          python shared/rag-golden/gen.py --check
 
       # PYTHONPATH is indispensable and the reason is not obvious.
       # tests/test_brain_auth.py starts with:
@@ -346,7 +354,7 @@ jobs:
           node-version: "22"
       - name: npm ci
         id: deps
-        run: npm ci --no-audit --no-fund
+        run: ../.github/scripts/retry-net.sh npm ci --no-audit --no-fund
       - name: Lint (tsc --noEmit)
         run: npm run lint
       - name: Build

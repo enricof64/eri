@@ -195,9 +195,14 @@ jobs:
   gate:
     name: Checks result
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    # `always()` is necessary: without it this job would be skipped when a
-    # dependency fails, and a "skipped" check does not signal red.
-    if: always()
+    # Not `always()`: that also runs the job when the run has been CANCELLED
+    # (a newer push replaced it, or fail-fast stopped it), and a gate that
+    # starts or ends during a cancellation can turn red and send an email for
+    # a run nobody cares about. `!cancelled()` still runs the gate when a
+    # dependency FAILS or is skipped (a skipped gate would not signal red) but
+    # never when the whole run was cancelled: that run ends "cancelled", which
+    # GitHub does not mail.
+    if: ${{ !cancelled() }}
     needs: [modo, checks, tests, images, android]
     timeout-minutes: 5
     permissions:

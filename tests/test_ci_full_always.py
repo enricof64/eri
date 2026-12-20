@@ -114,10 +114,10 @@ def test_heavy_jobs_depend_on_full_mode_only():
         assert "modo" in doc["jobs"][j]["needs"]
 
 
-def test_gate_waits_for_all_and_runs_always():
+def test_gate_waits_for_all_and_runs_unless_cancelled():
     g = _load("pr.yml")["jobs"]["gate"]
     assert set(g["needs"]) == {"modo", "checks", "tests", "images", "android"}
-    assert g["if"] == "always()"
+    assert g["if"] == "${{ !cancelled() }}"
     assert g["name"] == "Checks result"
 
 

@@ -133,6 +133,18 @@ def test_status_and_token(h):
         assert h.client.get(path).status_code == 401, path
 
 
+def test_status_declares_what_the_provider_can_do(h):
+    """SPEC §989: the flags the apps read. A flag that is True is a promise the rest of this suite keeps
+    (trash, images, drawings, folders, work spaces); a provider that cannot keep one must say False here (the apps will read them)."""
+    d = h.client.get("/v1/notes/status", headers=A).json()
+    assert d["provider"]["slug"] == h.name
+    caps = d["capabilities"]
+    assert set(caps) == {"trash", "images", "drawings", "folders", "work_spaces", "rag", "nobrain"}
+    assert all(caps[k] is True for k in ("trash", "images", "drawings", "folders"))
+    assert caps["nobrain"] in ("folder", "tag", "marker", "none")
+    assert h.name in [p["slug"] for p in d["providers"] if p["available"]]
+
+
 # ── create / read / update / delete ─────────────────────────────────────────
 
 def test_create_shape_and_headers(h):

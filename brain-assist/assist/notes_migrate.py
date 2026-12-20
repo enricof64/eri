@@ -37,6 +37,14 @@ destructive:
   sync every phone first, and expect an edit made offline in between to land on
   a 404/412.
 - Dry run by default: it reads everything and writes nothing.
+
+The two directions are symmetric in what matters (copy first, switch only with no errors, never destroy,
+resumable, a second run adds only what is new). What is NOT symmetric, on purpose, so nobody is surprised:
+Nextcloud's own trash is not copied to the internal store; the internal copies are ARCHIVED (kept, out of every
+list and of the Brain) after moving to Nextcloud, never deleted; Nextcloud is only read. Moving back and forth
+therefore leaves the originals in place on the side you left, and a second move re-uses them
+(`source_ref` / `migrated_to`) instead of making twins. Other providers are added by name in
+`notes_providers.py`; this tool refuses one that is not available, and says why.
 """
 from __future__ import annotations
 
@@ -48,7 +56,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 
-from . import docstores, notes, notes_backend, notes_internal as ni
+from . import docstores, notes, notes_backend, notes_internal as ni, notes_providers
 from .docstores import NextcloudConf
 from .errors import ApiError
 
@@ -277,6 +285,11 @@ async def to_nextcloud(user: str, conf: NextcloudConf, *, apply: bool, log=print
 
 async def run(user: str, direction: str, *, apply: bool, log=print,
               settle_s: Optional[float] = None) -> Dict[str, Any]:
+    direction = notes_providers.canonical(direction) or direction          # `nextcloud-notes` is the slug `nextcloud`
+    if direction not in ("internal", "nextcloud"):
+        why = notes_providers.get(direction)
+        raise SystemExit(f"{user}: cannot move notes to {direction!r}"
+                         + (f": {why.why_not}" if why is not None and not why.available else ""))
     conf = await docstores.nextcloud_conf_strict(user)
     if conf is None or conf.root:
         raise SystemExit(f"{user}: no Nextcloud connector of their own is linked: link it first")
@@ -305,7 +318,7 @@ async def run(user: str, direction: str, *, apply: bool, log=print,
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Move a person's notes between Nextcloud and ERI's own store.")
     ap.add_argument("--user", required=True, help="Second Brain user id")
-    ap.add_argument("--to", required=True, choices=("internal", "nextcloud"))
+    ap.add_argument("--to", required=True, help="internal | nextcloud (also written nextcloud-notes)")
     ap.add_argument("--apply", action="store_true", help="write (default: dry run)")
     a = ap.parse_args(argv)
     print(("APPLY" if a.apply else "DRY RUN") + f" — notes of {a.user} to {a.to}")

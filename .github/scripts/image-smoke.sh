@@ -166,6 +166,27 @@ case "$SVC" in
     cmd docker --version
     cmd git --version
     ;;
+  code-hostd)
+    # The root broker's own image: standard library + nsenter + the hostd modules of code_runner, nothing else
+    # (tests/test_hostd_image.py keeps the module list in step with hostd's imports, lazy ones included).
+    imports code_runner.hostd code_runner.fullauto code_runner.readonly code_runner.asklist
+    import_ -- code_runner.hostd
+    cmd nsenter --version
+    say "no pip packages, no docker CLI, no git"
+    timeout "$T" docker run --rm --network none --entrypoint python "$IMG" -c \
+      'import importlib.metadata as m, shutil, sys; d=[x.metadata["Name"] for x in m.distributions()]; b=[x for x in ("docker","git","pip") if shutil.which(x)]; sys.exit(f"unexpected: {d} {b}" if d or b else 0)'
+    # The broker for real, WITHOUT privileges: local exec mode on a fake server root in a tmpfs, the socket protocol,
+    # signed and unsigned approvals, and the lazily imported policy modules (hostd-selftest.py).
+    say "broker selftest (unprivileged, read-only root, no network)"
+    timeout "$T" docker run -i --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+      --security-opt no-new-privileges -e CODE_SERVER_ROOT=/tmp/root -e CODE_HOST_EXEC=local \
+      -e CODE_HOSTD_SOCKET=/tmp/run/hostd.sock -e CODE_HOSTD_KEY="$(printf 'ab%.0s' $(seq 32))" \
+      --entrypoint python "$IMG" - < "$HERE/hostd-selftest.py"
+    # The real CMD starts (socket bound, start line logged) and answers a ping.
+    start --read-only --tmpfs /tmp --cap-drop ALL -e CODE_SERVER_ROOT=/proc/1/root -e CODE_HOST_EXEC=nsenter \
+      -e CODE_HOSTD_SOCKET=/tmp/run/hostd.sock \
+      --probe python -c "from code_runner import hostd; assert hostd.call('/tmp/run/hostd.sock', 'ping', {})['ok']"
+    ;;
   browser-agent)
     # SPEC §157.9: the real Chromium, offline — a local fixture site, the
     # in-process egress proxy, a form filled and submitted, a search, a PDF
