@@ -35,9 +35,27 @@ later phase (F3).
 ## The commit path
 
 Every writer (the WebDAV bridge, the native API, the scanner, the recovery) goes through the same `Store::commit_*`:
-stage in `.eri/tmp` -> checks (parent, name key, base revision, quota, free space) -> a `pending` row -> version of what
-is replaced -> atomic rename -> one SQL transaction (item, journal, folder revisions) -> fsync. A crash in between
-leaves a `pending` row; at start-up the tree is re-read for those paths and the index agrees with it again.
+stage in `.eri/tmp` (fsynced) -> checks (parent, name key, base revision, quota, free space, the live file still matches
+the index) -> **a durable intent** (`pending`: paths, old and new hash, version and trash slots; SQLite WAL,
+`synchronous=FULL`) -> version of what is replaced (copy and directories fsynced) -> atomic rename -> directories fsynced
+(errors propagate) -> one SQL transaction (item, version, journal, folder revisions, operation result, intent removed).
+A crash in between leaves the intent; **before the server listens**, recovery decides from the staged file and the hash
+of the live one: roll back, roll forward, or report an `anomaly` and touch nothing. The contract, with the tables of
+weaknesses and decisions, is SPEC 991; the tests that break every boundary are `crash_tests.rs`
+(`cargo test -p eri-files-core crash_tests`). They model a process death, not a power cut.
+
+- **Operation ids.** `X-Op-Id` (PUT `/content`) or `op_id` (uploads, each entry of `ops`): a retry returns the stored
+  result; the same id with another request is 409 `op_id_reused`.
+- **Recursive delete** in the native API needs `base_dir_rev`: 428 `dir_rev_required` otherwise.
+- **External writers.** A managed space is writable only through ERI Files. A commit over a file that changed outside is
+  409 `external_change` and nothing is written; the periodic scan **reports** a changed hash (`GET /v1/files/{space}/anomalies`)
+  instead of adopting it (`ERI_FILES_EXTERNAL_WRITES=report`, default; `accept` restores the old behaviour); a person accepts
+  with `POST .../anomalies/{id}/accept` or `scan?accept=1`.
+- **After a 410 or a lost client database** the client posts its files to `POST /v1/files/{space}/reconcile`: `same`,
+  `conflict`, `upload` (provably new) or `quarantine` (never auto-uploaded).
+- **Identities.** `doc_identity` (item, source, owner, exact href, scope, state) replaces `legacy_doc_id` as the model: one
+  item, many identities, kept across moves and rebuilds. The stale planner refuses an incomplete traversal or a mass
+  disappearance.
 
 - **ETag = revision.** Files: `<content_rev>-<hash16>`; folders: `d<dir_rev>` (the last journal `seq` that touched the
   subtree). An identical write is a no-op: the revision does not move. `If-Match`/`If-None-Match: *` mean what they say.
@@ -47,8 +65,9 @@ leaves a `pending` row; at start-up the tree is re-read for those paths and the 
 - **Quota** per space is checked when the upload is *opened* (declared size) and again at commit; the volume keeps a
   reserve (`ERI_FILES_RESERVE_MB`, default 10 GiB free).
 - The **scanner** finds what changed outside the server (periodic, `ERI_FILES_SCAN_INTERVAL`), detects moves by inode
-  then hash, and has a guard: more than 50 items and 20% of a space vanishing in one pass is **not applied**.
-  An unreadable space root is an error, never a deletion.
+  then hash, and has a circuit breaker: more than `ERI_FILES_STALE_MAX_COUNT` (50) items **and** more than
+  `ERI_FILES_STALE_MAX_RATIO` (0.2) of a space vanishing in one pass is **not applied**, nor is any deletion when a folder
+  vanished while it was being listed. An unreadable space root is an error, never a deletion.
 
 ## Configuration (environment, `NAME_FILE` for secrets)
 
@@ -63,6 +82,8 @@ leaves a `pending` row; at start-up the tree is re-read for those paths and the 
 | `ERI_FILES_PIPELINE` | `on` runs the document pipeline on every new content (default off) |
 | `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY`, `ERI_FILES_LLM_MODEL` | `ocr-proxy`, the LiteLLM proxy, its key, the model (default `local-nothink`; `eri*` names are reserved for the assistant) |
 | `ERI_FILES_STAGE6`, `ERI_FILES_RAG_URL`, `ERI_FILES_RAG_TOKEN` | stage 6 (the RAG writer). **Off.** Turn on only after the cutover |
+| `ERI_FILES_EXTERNAL_WRITES` | `report` (default) or `accept`: what the periodic scan does with a changed hash written outside ERI Files |
+| `ERI_FILES_STALE_MAX_COUNT`, `ERI_FILES_STALE_MAX_RATIO` | the deletion breaker of the scan (50, 0.2); the Python ingest has `INGEST_STALE_MAX_COUNT` / `INGEST_STALE_MAX_RATIO` |
 | `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
 | `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |
 
