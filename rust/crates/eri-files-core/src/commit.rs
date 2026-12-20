@@ -1,29 +1,33 @@
 // SPDX-License-Identifier: MPL-2.0
 //! THE commit path. Every writer goes through here, holding the one write connection.
 //!
-//! Order of a content commit (the file is truth, the DB follows):
+//! Order of a content commit (the file is truth, the DB follows; spec 0991):
 //! 1. the bytes are staged in `.eri/tmp` of the volume (same filesystem), hashed, fsynced;
-//! 2. preconditions (parent, name key, base revision, quota, free space) are checked;
-//! 3. a `pending` row says what is about to happen to the tree (durable on its own);
-//! 4. a replaced file is first reflinked/copied into `.eri/versions` (an independent inode);
+//! 2. preconditions (parent, name key, base revision, quota, free space, the live file still
+//!    matches the index) are checked;
+//! 3. the INTENT (`pending` row: paths, old and new hash, version slot) is committed, durable
+//!    (`synchronous=FULL`) before the tree is touched;
+//! 4. a replaced file is first reflinked/copied into `.eri/versions`, and the copy and the
+//!    directories it created are fsynced;
 //! 5. the staged file is renamed into place (atomic; `NOREPLACE` for a new name);
-//! 6. one SQL transaction: item, version row, journal, folder revisions, the pending row removed;
-//! 7. the folder is fsynced.
+//! 6. the directories are fsynced (an error here is an error, not ignored);
+//! 7. one SQL transaction: item, version row, journal, folder revisions, operation result, the
+//!    intent removed.
 //!
-//! A crash between 3 and 6 leaves a `pending` row: at start-up `recover` re-reads those paths from
-//! the tree and the DB agrees with the tree again (`scan.rs`). Nothing is ever half-committed.
+//! A crash anywhere between 3 and 7 leaves the intent: `intent.rs` decides roll back or roll
+//! forward from the staged file and the hash of the live one, before the server serves anything.
+//! Delete, move, mkdir and restore follow the same shape. The tests in this file break every
+//! boundary (`intent::Point`) and check the outcome is the old or the new version, never neither.
 
 use crate::fsops::{self, CloneKind};
+use crate::intent::{Anomaly, Intent, OpCtx, is_crash};
 use crate::model::{Actor, Base, Error, Meta, Result, SpaceInfo, valid_name};
 use crate::names::name_key;
-use crate::store::{ITEM_COLS, Store, dev_ino, hash_file, mtime_ns, new_uid, row_meta};
+use crate::store::{ITEM_COLS, Store, dev_ino, hash_file, mtime_ns, row_meta};
 use crate::time::{now_secs, stamp};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-
-/// A replaced target: the item, the version kept for it, the trash slot it went to (relative path, size).
-type Replaced = (Meta, Option<String>, Option<(String, i64)>);
 
 /// One trash entry: id, original path, size, is a folder, time.
 pub type TrashRow = (i64, String, u64, bool, i64);
@@ -36,6 +40,8 @@ pub struct Put<'a> {
     pub actor: &'a Actor,
     /// The id of the item this is a conflict copy of (never re-conflicted).
     pub conflict_of: Option<i64>,
+    /// Client operation id: a retry returns the stored result instead of writing twice.
+    pub op: Option<&'a OpCtx>,
 }
 
 impl<'a> Put<'a> {
@@ -46,6 +52,7 @@ impl<'a> Put<'a> {
             base,
             actor,
             conflict_of: None,
+            op: None,
         }
     }
 }
@@ -101,45 +108,31 @@ fn ext_of(name: &str) -> &str {
     }
 }
 
+/// How a delete of a folder is guarded: a recursive delete must name the folder revision the
+/// caller saw, so a folder that gained files since cannot be wiped blind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DirGuard {
+    /// No check (WebDAV `DELETE` without a precondition is ordinary client behaviour).
+    None,
+    /// The native API: `Some(rev)` must equal the folder's `dir_rev`; `None` is refused when the
+    /// folder is not empty.
+    Required(Option<i64>),
+}
+
 impl Store {
-    fn begin_pending(
+    /// Copy-on-replace slot: the file `.eri/versions/<space>/<path>/<stamp>--r<rev>[-n]<ext>`,
+    /// chosen (not created) so the intent can name it before anything is written.
+    fn plan_version(
         &self,
-        c: &Connection,
-        space: i64,
-        op: &str,
-        p1: &str,
-        p2: Option<&str>,
-        staged: Option<&Path>,
-    ) -> Result<i64> {
-        c.execute(
-            "INSERT INTO pending(space,op,p1,p2,staged,ts) VALUES(?1,?2,?3,?4,?5,?6)",
-            params![
-                space,
-                op,
-                p1,
-                p2,
-                staged.map(|p| p.to_string_lossy().into_owned()),
-                now_secs()
-            ],
-        )?;
-        Ok(c.last_insert_rowid())
-    }
-
-    fn drop_pending(c: &Connection, id: i64) -> Result<()> {
-        c.execute("DELETE FROM pending WHERE id=?1", [id])?;
-        Ok(())
-    }
-
-    /// Copy the current content of `rel` into `.eri/versions` BEFORE it is replaced.
-    /// Returns (path relative to `.eri/versions`, size).
-    fn keep_version(&self, space: &SpaceInfo, rel: &[String], cur: &Meta) -> Result<String> {
-        let src = self.phys(space, rel).ok_or(Error::InvalidName)?;
+        space: &SpaceInfo,
+        rel: &[String],
+        cur: &Meta,
+    ) -> Result<(PathBuf, String)> {
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let mut dir = meta.join("versions").join(&space.name);
         for comp in rel {
             dir.push(comp);
         }
-        std::fs::create_dir_all(&dir)?;
         let ext = ext_of(rel.last().map_or("", String::as_str));
         let base = format!("{}--r{}", stamp(now_secs()), cur.content_rev);
         let mut dst = dir.join(format!("{base}{ext}"));
@@ -148,18 +141,30 @@ impl Store {
             dst = dir.join(format!("{base}-{n}{ext}"));
             n += 1;
         }
-        match fsops::reflink_or_copy(&src, &dst)? {
-            CloneKind::Reflink => self.counters.reflinks.fetch_add(1, Ordering::Relaxed),
-            CloneKind::Copy => self.counters.copies.fetch_add(1, Ordering::Relaxed),
-        };
         let relv = dst.strip_prefix(meta.join("versions")).map_or_else(
             |_| dst.to_string_lossy().into_owned(),
             |p| p.to_string_lossy().into_owned(),
         );
-        Ok(relv)
+        Ok((dst, relv))
     }
 
-    fn record_version(
+    /// Write the version copy of `src` to `dst` and make it, and every directory it needed, durable.
+    fn write_version(&self, space: &SpaceInfo, src: &Path, dst: &Path) -> Result<()> {
+        let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
+        let vroot = meta.join("versions");
+        let dir = dst.parent().ok_or(Error::InvalidName)?;
+        fsops::create_dir_all_durable(&vroot, dir)?;
+        crate::fault!(self, VersionCopy);
+        match fsops::reflink_or_copy(src, dst)? {
+            CloneKind::Reflink => self.counters.reflinks.fetch_add(1, Ordering::Relaxed),
+            CloneKind::Copy => self.counters.copies.fetch_add(1, Ordering::Relaxed),
+        };
+        fsops::fsync_dir(dir)?;
+        crate::fault!(self, VersionDone);
+        Ok(())
+    }
+
+    pub(crate) fn record_version(
         tx: &Connection,
         space: i64,
         cur: &Meta,
@@ -182,7 +187,82 @@ impl Store {
         Ok(())
     }
 
-    /// THE commit of file content. `staged` was fully written (and fsynced) by the caller.
+    /// The live file must still be what the index says (spec 0991, "external writers"). A stat that
+    /// differs from the row is hashed; a different hash is an out-of-band write: the commit is
+    /// refused with 409 `external_change`, the bytes are left alone and the change is reported.
+    fn check_live(
+        &self,
+        conn: &Connection,
+        space: &SpaceInfo,
+        rel: &[String],
+        cur: &Meta,
+    ) -> Result<()> {
+        let p = self.phys(space, rel).ok_or(Error::InvalidName)?;
+        let shown = join(rel);
+        let md = match std::fs::metadata(&p) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Self::record_anomaly(
+                    conn,
+                    &Anomaly {
+                        space: space.id,
+                        kind: "external_missing",
+                        path: &shown,
+                        item: Some(cur.id),
+                        expected: cur.hash.as_deref(),
+                        found: None,
+                        detail: "the file vanished outside ERI Files",
+                    },
+                )?;
+                return Err(Error::ExternalChange(shown));
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let (_, ino) = dev_ino(&md);
+        if md.len() == cur.size && mtime_ns(&md) == cur.mtime_ns && ino == cur.ino {
+            return Ok(());
+        }
+        let Some(expected) = &cur.hash else {
+            return Ok(()); // adopted and not hashed yet: nothing to compare with
+        };
+        let (h, _) = hash_file(&p)?;
+        if &h == expected {
+            return Ok(()); // touched, not changed
+        }
+        Self::record_anomaly(
+            conn,
+            &Anomaly {
+                space: space.id,
+                kind: "external_change",
+                path: &shown,
+                item: Some(cur.id),
+                expected: Some(expected),
+                found: Some(&h),
+                detail: "the content changed outside ERI Files",
+            },
+        )?;
+        Err(Error::ExternalChange(shown))
+    }
+
+    /// An ordinary (non-crash) error after the intent: decide it exactly as recovery would. A step
+    /// that already dropped its own intent (nothing of ours happened) has nothing left to decide.
+    fn settle(&self, conn: &mut Connection, it: &Intent, e: Error) -> Error {
+        if !is_crash(&e) {
+            let still: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pending WHERE id=?1)",
+                    [it.id],
+                    |r| r.get(0),
+                )
+                .unwrap_or(false);
+            if still {
+                let _ = self.resolve_intent(conn, it);
+            }
+        }
+        e
+    }
+
+    /// THE commit of file content. `staged` was fully written by the caller (it is fsynced here).
     pub fn commit_put(
         &self,
         space: &SpaceInfo,
@@ -191,7 +271,9 @@ impl Store {
         o: &Put<'_>,
     ) -> Result<Meta> {
         let r = self.commit_put_inner(space, rel, staged, o);
-        if r.is_err() {
+        if let Err(e) = &r
+            && !is_crash(e)
+        {
             let _ = std::fs::remove_file(staged);
         }
         r
@@ -223,6 +305,12 @@ impl Store {
         }
         let (name, parent_rel) = rel.split_last().ok_or(Error::NotFound)?;
         let mut conn = self.writer()?;
+        if let Some(op) = o.op
+            && let Some(m) = Self::replay_in(&conn, space.id, op)?
+        {
+            let _ = std::fs::remove_file(staged);
+            return Ok(m);
+        }
         let parent = Self::lookup_in(&conn, space.id, parent_rel)?
             .filter(|m| m.is_dir)
             .ok_or(Error::ParentMissing)?;
@@ -243,78 +331,84 @@ impl Store {
         }
         self.quota_check(space, cur.as_ref().map_or(0, |c| c.size), size)?;
         let dest = self.phys(space, rel).ok_or(Error::InvalidName)?;
-        let pend = self.begin_pending(&conn, space.id, "put", &join(rel), None, Some(staged))?;
+        if let Some(c) = &cur {
+            self.check_live(&conn, space, rel, c)?;
+        }
+        crate::fault!(self, StagedSync);
+        fsops::sync_file(staged)?;
+
+        let mut it = Intent::new(space.id, "put", &join(rel), o.actor, o.op);
+        it.staged = Some(staged.to_string_lossy().into_owned());
+        it.item = cur.as_ref().map(|c| c.id);
+        it.item2 = o.conflict_of;
+        it.old_hash = cur.as_ref().and_then(|c| c.hash.clone());
+        it.new_hash = Some(hash);
+        it.new_size = Some(i64::try_from(size).unwrap_or(i64::MAX));
         let version = match &cur {
-            Some(c) => Some(self.keep_version(space, rel, c)?),
+            Some(c) => Some(self.plan_version(space, rel, c)?),
             None => None,
         };
-        let placed = if cur.is_some() {
-            std::fs::rename(staged, &dest)
-        } else {
-            fsops::rename_noreplace(staged, &dest)
-        };
-        if let Err(e) = placed {
-            Self::drop_pending(&conn, pend)?;
-            return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
-                Error::NameExists
+        it.version_rel = version.as_ref().map(|v| v.1.clone());
+        it.insert(&conn)?;
+        crate::fault!(self, Intent);
+
+        let steps = (|| -> Result<Meta> {
+            if let Some((vdst, _)) = &version {
+                self.write_version(space, &dest, vdst)?;
+            }
+            crate::fault!(self, Rename);
+            let placed = if cur.is_some() {
+                std::fs::rename(staged, &dest)
             } else {
-                e.into()
-            });
-        }
-        let md = std::fs::metadata(&dest)?;
-        let (dev, ino) = dev_ino(&md);
-        let tx = conn.transaction()?;
-        let (id, op) = match &cur {
-            Some(c) => {
-                tx.execute(
-                    "UPDATE item SET size=?1,mtime_ns=?2,hash=?3,content_rev=content_rev+1,dev=?4,ino=?5 WHERE id=?6",
-                    params![i64::try_from(size).unwrap_or(i64::MAX), mtime_ns(&md), hash, dev, ino, c.id],
-                )?;
-                if let Some(v) = &version {
-                    Self::record_version(&tx, space.id, c, v, o.actor)?;
-                }
-                (c.id, "content")
+                fsops::rename_noreplace(staged, &dest)
+            };
+            if let Err(e) = placed {
+                return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    Error::NameExists
+                } else {
+                    e.into()
+                });
             }
-            None => {
-                tx.execute(
-                    "INSERT INTO item(uid,space,parent,name,name_key,is_dir,size,mtime_ns,hash,dev,ino,conflict_of) VALUES(?1,?2,?3,?4,?5,0,?6,?7,?8,?9,?10,?11)",
-                    params![
-                        new_uid().as_slice(),
-                        space.id,
-                        parent.id,
-                        name,
-                        name_key(name),
-                        i64::try_from(size).unwrap_or(i64::MAX),
-                        mtime_ns(&md),
-                        hash,
-                        dev,
-                        ino,
-                        o.conflict_of
-                    ],
-                )?;
-                (tx.last_insert_rowid(), "create")
+            crate::fault!(self, Renamed);
+            crate::fault!(self, DirSync);
+            fsops::fsync_dir(dest.parent().ok_or(Error::InvalidName)?)?;
+            crate::fault!(self, DirSynced);
+            let md = std::fs::metadata(&dest)?;
+            let tx = conn.transaction()?;
+            let m = self.finalize_put(&tx, &it, parent.id, name, cur.as_ref(), &md)?;
+            tx.commit()?;
+            Ok(m)
+        })();
+        match steps {
+            Ok(m) => {
+                self.counters.commits.fetch_add(1, Ordering::Relaxed);
+                Ok(m)
             }
-        };
-        let m = Self::get_in(&tx, id)?.ok_or(Error::NotFound)?;
-        Self::journal(&tx, &m, op, o.actor, &[parent.id])?;
-        if self.cfg.auto_jobs {
-            crate::jobs::enqueue_in(&tx, m.id, "dedup", &hash)?;
+            Err(e) => Err(self.settle(&mut conn, &it, e)),
         }
-        Self::drop_pending(&tx, pend)?;
-        tx.commit()?;
-        if let Some(d) = dest.parent() {
-            let _ = fsops::fsync_dir(d);
-        }
-        self.counters.commits.fetch_add(1, Ordering::Relaxed);
-        Ok(m)
     }
 
     pub fn commit_mkdir(&self, space: &SpaceInfo, rel: &[String], actor: &Actor) -> Result<Meta> {
+        self.commit_mkdir_op(space, rel, actor, None)
+    }
+
+    pub fn commit_mkdir_op(
+        &self,
+        space: &SpaceInfo,
+        rel: &[String],
+        actor: &Actor,
+        op: Option<&OpCtx>,
+    ) -> Result<Meta> {
         if rel.is_empty() || !rel.iter().all(|c| valid_name(c)) {
             return Err(Error::InvalidName);
         }
         let (name, parent_rel) = rel.split_last().ok_or(Error::NotFound)?;
         let mut conn = self.writer()?;
+        if let Some(op) = op
+            && let Some(m) = Self::replay_in(&conn, space.id, op)?
+        {
+            return Ok(m);
+        }
         let parent = Self::lookup_in(&conn, space.id, parent_rel)?
             .filter(|m| m.is_dir)
             .ok_or(Error::ParentMissing)?;
@@ -322,31 +416,36 @@ impl Store {
             return Err(Error::NameExists);
         }
         let p = self.phys(space, rel).ok_or(Error::InvalidName)?;
-        let pend = self.begin_pending(&conn, space.id, "mkdir", &join(rel), None, None)?;
-        if let Err(e) = std::fs::create_dir(&p) {
-            Self::drop_pending(&conn, pend)?;
-            return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
-                Error::NameExists
-            } else {
-                e.into()
-            });
+        let mut it = Intent::new(space.id, "mkdir", &join(rel), actor, op);
+        it.insert(&conn)?;
+        crate::fault!(self, Intent);
+        let steps = (|| -> Result<Meta> {
+            crate::fault!(self, Rename);
+            if let Err(e) = std::fs::create_dir(&p) {
+                if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    // somebody else's folder: nothing of ours happened, so there is nothing to decide
+                    it.drop_row(&conn)?;
+                    return Err(Error::NameExists);
+                }
+                return Err(e.into());
+            }
+            crate::fault!(self, Renamed);
+            crate::fault!(self, DirSync);
+            fsops::fsync_dir(p.parent().ok_or(Error::InvalidName)?)?;
+            crate::fault!(self, DirSynced);
+            let md = std::fs::metadata(&p)?;
+            let tx = conn.transaction()?;
+            let m = self.finalize_mkdir(&tx, &it, parent.id, name, &md)?;
+            tx.commit()?;
+            Ok(m)
+        })();
+        match steps {
+            Ok(m) => Ok(self.get(m.id)?.unwrap_or(m)),
+            Err(e) => {
+                // an existing untracked folder is not ours to adopt here: back out, 409
+                Err(self.settle(&mut conn, &it, e))
+            }
         }
-        let md = std::fs::metadata(&p)?;
-        let (dev, ino) = dev_ino(&md);
-        let tx = conn.transaction()?;
-        tx.execute(
-            "INSERT INTO item(uid,space,parent,name,name_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,?3,?4,?5,1,?6,?7,?8)",
-            params![new_uid().as_slice(), space.id, parent.id, name, name_key(name), mtime_ns(&md), dev, ino],
-        )?;
-        let m = Self::get_in(&tx, tx.last_insert_rowid())?.ok_or(Error::NotFound)?;
-        Self::journal(&tx, &m, "create", actor, &[parent.id, m.id])?;
-        Self::drop_pending(&tx, pend)?;
-        tx.commit()?;
-        if let Some(d) = p.parent() {
-            let _ = fsops::fsync_dir(d);
-        }
-        let m = self.get(m.id)?.unwrap_or(m);
-        Ok(m)
     }
 
     /// Delete = move to `.eri/trash/<space>/<stamp>/<path>` and mark the subtree. Never a hard delete.
@@ -357,52 +456,81 @@ impl Store {
         base: &Base,
         actor: &Actor,
     ) -> Result<Meta> {
+        self.commit_delete_op(space, rel, base, actor, None, DirGuard::None)
+    }
+
+    pub fn commit_delete_op(
+        &self,
+        space: &SpaceInfo,
+        rel: &[String],
+        base: &Base,
+        actor: &Actor,
+        op: Option<&OpCtx>,
+        guard: DirGuard,
+    ) -> Result<Meta> {
         if rel.is_empty() {
             return Err(Error::InvalidName);
         }
         let mut conn = self.writer()?;
+        if let Some(op) = op
+            && let Some(m) = Self::replay_in(&conn, space.id, op)?
+        {
+            return Ok(m);
+        }
         let cur = Self::lookup_in(&conn, space.id, rel)?.ok_or(Error::NotFound)?;
         check_base(Some(&cur), base)?;
+        if cur.is_dir
+            && let DirGuard::Required(seen) = guard
+        {
+            match seen {
+                Some(r) if r == cur.dir_rev => {}
+                Some(_) => return Err(Error::Stale(Some(Box::new(cur)))),
+                None => {
+                    let busy: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM item WHERE parent=?1 AND deleted=0)",
+                        [cur.id],
+                        |r| r.get(0),
+                    )?;
+                    if busy {
+                        return Err(Error::DirRevRequired);
+                    }
+                }
+            }
+        }
         let src = self.phys(space, rel).ok_or(Error::InvalidName)?;
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
-        let size: i64 = if cur.is_dir {
-            conn.query_row(
-                "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT item.id FROM item JOIN sub ON item.parent=sub.id WHERE item.deleted=0)
-                 SELECT COALESCE(SUM(size),0) FROM item WHERE id IN (SELECT id FROM sub)",
-                [cur.id],
-                |r| r.get(0),
-            )?
-        } else {
-            i64::try_from(cur.size).unwrap_or(i64::MAX)
-        };
-        let pend = self.begin_pending(&conn, space.id, "delete", &join(rel), None, None)?;
         let (trash_rel, dst) = Self::trash_target(&meta, &space.name, rel)?;
-        if let Err(e) = fsops::rename_noreplace(&src, &dst) {
-            Self::drop_pending(&conn, pend)?;
-            return Err(e.into());
+        let mut it = Intent::new(space.id, "delete", &join(rel), actor, op);
+        it.item = Some(cur.id);
+        it.old_hash = cur.hash.clone();
+        it.trash_rel = Some(trash_rel);
+        it.insert(&conn)?;
+        crate::fault!(self, Intent);
+        let steps = (|| -> Result<()> {
+            fsops::create_dir_all_durable(
+                &meta.join("trash"),
+                dst.parent().ok_or(Error::InvalidName)?,
+            )?;
+            crate::fault!(self, Rename);
+            fsops::rename_noreplace(&src, &dst)?;
+            crate::fault!(self, Renamed);
+            crate::fault!(self, DirSync);
+            fsops::fsync_dir(src.parent().ok_or(Error::InvalidName)?)?;
+            fsops::fsync_dir(dst.parent().ok_or(Error::InvalidName)?)?;
+            crate::fault!(self, DirSynced);
+            let tx = conn.transaction()?;
+            self.finalize_delete(&tx, &it, &cur)?;
+            tx.commit()?;
+            Ok(())
+        })();
+        match steps {
+            Ok(()) => Ok(cur),
+            Err(e) => Err(self.settle(&mut conn, &it, e)),
         }
-        let tx = conn.transaction()?;
-        tx.execute(
-            "INSERT INTO trash(space,item,orig_path,rel,size,is_dir,ts) VALUES(?1,?2,?3,?4,?5,?6,?7)",
-            params![space.id, cur.id, join(rel), trash_rel, size, i64::from(cur.is_dir), now_secs()],
-        )?;
-        let tid = tx.last_insert_rowid();
-        tx.execute(
-            "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT item.id FROM item JOIN sub ON item.parent=sub.id WHERE item.deleted=0)
-             UPDATE item SET deleted=?2 WHERE id IN (SELECT id FROM sub)",
-            params![cur.id, tid],
-        )?;
-        // the journal row reads the item, which is now "deleted": build it from `cur`
-        Self::journal(&tx, &cur, "delete", actor, &[cur.parent])?;
-        Self::drop_pending(&tx, pend)?;
-        tx.commit()?;
-        if let Some(d) = src.parent() {
-            let _ = fsops::fsync_dir(d);
-        }
-        Ok(cur)
     }
 
     /// `.eri/trash/<space>/<stamp>[-n]/<path>`: returns (path relative to `.eri/trash`, absolute path).
+    /// Chooses a free slot; creates nothing.
     fn trash_target(meta: &Path, space: &str, rel: &[String]) -> Result<(String, PathBuf)> {
         let st = stamp(now_secs());
         let mut n = 1;
@@ -417,9 +545,6 @@ impl Store {
                 dst.push(c);
             }
             if !dst.exists() {
-                if let Some(p) = dst.parent() {
-                    std::fs::create_dir_all(p)?;
-                }
                 let mut r = format!("{space}/{slot}");
                 for c in rel {
                     r.push('/');
@@ -445,11 +570,30 @@ impl Store {
         base: &Base,
         actor: &Actor,
     ) -> Result<Meta> {
+        self.commit_move_op(space, from, to, replace, base, actor, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_move_op(
+        &self,
+        space: &SpaceInfo,
+        from: &[String],
+        to: &[String],
+        replace: bool,
+        base: &Base,
+        actor: &Actor,
+        op: Option<&OpCtx>,
+    ) -> Result<Meta> {
         if from.is_empty() || to.is_empty() || !to.iter().all(|c| valid_name(c)) {
             return Err(Error::InvalidName);
         }
         let (name, parent_rel) = to.split_last().ok_or(Error::NotFound)?;
         let mut conn = self.writer()?;
+        if let Some(op) = op
+            && let Some(m) = Self::replay_in(&conn, space.id, op)?
+        {
+            return Ok(m);
+        }
         let cur = Self::lookup_in(&conn, space.id, from)?.ok_or(Error::NotFound)?;
         check_base(Some(&cur), base)?;
         let parent = Self::lookup_in(&conn, space.id, parent_rel)?
@@ -469,76 +613,87 @@ impl Store {
         let src = self.phys(space, from).ok_or(Error::InvalidName)?;
         let dst = self.phys(space, to).ok_or(Error::InvalidName)?;
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
-        let pend =
-            self.begin_pending(&conn, space.id, "move", &join(from), Some(&join(to)), None)?;
-        let mut replaced: Option<Replaced> = None;
-        let res: Result<()> = (|| {
-            match &target {
-                Some(t) if t.id == cur.id => {
+
+        /// How the destination is taken.
+        enum Plan {
+            Plain,
+            SameItem,
+            ReplaceFile(PathBuf),
+            ReplaceDir(PathBuf),
+        }
+        let mut it = Intent::new(space.id, "move", &join(from), actor, op);
+        it.p2 = Some(join(to));
+        it.item = Some(cur.id);
+        let (plan, replaced) = match &target {
+            Some(t) if t.id == cur.id => (Plan::SameItem, None),
+            Some(t) => {
+                if !replace {
+                    return Err(Error::NameExists);
+                }
+                it.item2 = Some(t.id);
+                it.old_hash = t.hash.clone();
+                if t.is_dir || cur.is_dir {
+                    let (trel, tpath) = Self::trash_target(&meta, &space.name, to)?;
+                    it.trash_rel = Some(trel);
+                    (Plan::ReplaceDir(tpath), Some(t.clone()))
+                } else {
+                    self.check_live(&conn, space, to, t)?;
+                    let (vdst, vrel) = self.plan_version(space, to, t)?;
+                    it.version_rel = Some(vrel);
+                    (Plan::ReplaceFile(vdst), Some(t.clone()))
+                }
+            }
+            None => (Plan::Plain, None),
+        };
+        it.insert(&conn)?;
+        crate::fault!(self, Intent);
+        let steps = (|| -> Result<Meta> {
+            match &plan {
+                Plan::SameItem => {
+                    crate::fault!(self, Rename);
                     // rename that only changes case or Unicode form: an explicit move of the same item
                     std::fs::rename(&src, &dst)?;
                 }
-                Some(t) => {
-                    if !replace {
-                        return Err(Error::NameExists);
-                    }
-                    if t.is_dir || cur.is_dir {
-                        let (trel, tpath) = Self::trash_target(&meta, &space.name, to)?;
-                        fsops::rename_noreplace(&dst, &tpath)?;
-                        replaced = Some((
-                            t.clone(),
-                            None,
-                            Some((trel, i64::try_from(t.size).unwrap_or(0))),
-                        ));
-                        fsops::rename_noreplace(&src, &dst)?;
-                    } else {
-                        let v = self.keep_version(space, to, t)?;
-                        replaced = Some((t.clone(), Some(v), None));
-                        std::fs::rename(&src, &dst)?;
-                    }
+                Plan::Plain => {
+                    crate::fault!(self, Rename);
+                    fsops::rename_noreplace(&src, &dst)?;
                 }
-                None => fsops::rename_noreplace(&src, &dst)?,
+                Plan::ReplaceFile(vdst) => {
+                    self.write_version(space, &dst, vdst)?;
+                    crate::fault!(self, Rename);
+                    std::fs::rename(&src, &dst)?;
+                }
+                Plan::ReplaceDir(tpath) => {
+                    fsops::create_dir_all_durable(
+                        &meta.join("trash"),
+                        tpath.parent().ok_or(Error::InvalidName)?,
+                    )?;
+                    crate::fault!(self, Rename);
+                    fsops::rename_noreplace(&dst, tpath)?;
+                    crate::fault!(self, MidMove);
+                    fsops::rename_noreplace(&src, &dst)?;
+                }
             }
-            Ok(())
+            crate::fault!(self, Renamed);
+            crate::fault!(self, DirSync);
+            for d in [dst.parent(), src.parent()].into_iter().flatten() {
+                fsops::fsync_dir(d)?;
+            }
+            if let Plan::ReplaceDir(t) = &plan
+                && let Some(d) = t.parent()
+            {
+                fsops::fsync_dir(d)?;
+            }
+            crate::fault!(self, DirSynced);
+            let tx = conn.transaction()?;
+            let m = self.finalize_move(&tx, &it, &cur, replaced.as_ref(), parent.id, name)?;
+            tx.commit()?;
+            Ok(m)
         })();
-        if let Err(e) = res {
-            if replaced.is_none() {
-                Self::drop_pending(&conn, pend)?;
-            }
-            return Err(e);
+        match steps {
+            Ok(m) => Ok(m),
+            Err(e) => Err(self.settle(&mut conn, &it, e)),
         }
-        let tx = conn.transaction()?;
-        if let Some((t, version, trash)) = &replaced {
-            if let Some(v) = version {
-                Self::record_version(&tx, space.id, t, v, actor)?;
-                tx.execute("UPDATE item SET deleted=-1 WHERE id=?1", [t.id])?;
-            }
-            if let Some((trel, size)) = trash {
-                tx.execute(
-                    "INSERT INTO trash(space,item,orig_path,rel,size,is_dir,ts) VALUES(?1,?2,?3,?4,?5,?6,?7)",
-                    params![space.id, t.id, join(to), trel, size, i64::from(t.is_dir), now_secs()],
-                )?;
-                let tid = tx.last_insert_rowid();
-                tx.execute(
-                    "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT item.id FROM item JOIN sub ON item.parent=sub.id WHERE item.deleted=0)
-                     UPDATE item SET deleted=?2 WHERE id IN (SELECT id FROM sub)",
-                    params![t.id, tid],
-                )?;
-            }
-            Self::journal(&tx, t, "delete", actor, &[])?;
-        }
-        tx.execute(
-            "UPDATE item SET parent=?1,name=?2,name_key=?3,place_rev=place_rev+1 WHERE id=?4",
-            params![parent.id, name, name_key(name), cur.id],
-        )?;
-        let m = Self::get_in(&tx, cur.id)?.ok_or(Error::NotFound)?;
-        Self::journal(&tx, &m, "move", actor, &[parent.id, cur.parent])?;
-        Self::drop_pending(&tx, pend)?;
-        tx.commit()?;
-        for d in [dst.parent(), src.parent()].into_iter().flatten() {
-            let _ = fsops::fsync_dir(d);
-        }
-        Ok(m)
     }
 
     /// Copy of a FILE through the same commit path (reflink into staging, then `commit_put`).
@@ -580,27 +735,37 @@ impl Store {
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let src = meta.join("trash").join(&trel);
         let dst = self.phys(space, &rel).ok_or(Error::InvalidName)?;
-        let pend = self.begin_pending(&conn, space.id, "restore", &orig, None, None)?;
-        if let Err(e) = fsops::rename_noreplace(&src, &dst) {
-            Self::drop_pending(&conn, pend)?;
-            return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
-                Error::NameExists
-            } else {
-                e.into()
-            });
+        let mut it = Intent::new(space.id, "restore", &orig, actor, None);
+        it.item = Some(item);
+        it.item2 = Some(trash_id);
+        it.trash_rel = Some(trel);
+        it.insert(&conn)?;
+        crate::fault!(self, Intent);
+        let steps = (|| -> Result<Meta> {
+            crate::fault!(self, Rename);
+            if let Err(e) = fsops::rename_noreplace(&src, &dst) {
+                return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    Error::NameExists
+                } else {
+                    e.into()
+                });
+            }
+            crate::fault!(self, Renamed);
+            crate::fault!(self, DirSync);
+            fsops::fsync_dir(dst.parent().ok_or(Error::InvalidName)?)?;
+            if let Some(d) = src.parent() {
+                fsops::fsync_dir(d)?;
+            }
+            crate::fault!(self, DirSynced);
+            let tx = conn.transaction()?;
+            let m = self.finalize_restore(&tx, &it)?;
+            tx.commit()?;
+            Ok(m)
+        })();
+        match steps {
+            Ok(m) => Ok(m),
+            Err(e) => Err(self.settle(&mut conn, &it, e)),
         }
-        let tx = conn.transaction()?;
-        tx.execute("UPDATE item SET deleted=0 WHERE deleted=?1", [trash_id])?;
-        tx.execute("DELETE FROM trash WHERE id=?1", [trash_id])?;
-        let m: Meta = tx.query_row(
-            &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"),
-            [item],
-            row_meta,
-        )?;
-        Self::journal(&tx, &m, "restore", actor, &[m.parent])?;
-        Self::drop_pending(&tx, pend)?;
-        tx.commit()?;
-        Ok(m)
     }
 
     /// Bring a kept version back as the current content (the current content becomes a version).

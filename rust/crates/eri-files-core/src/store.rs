@@ -7,7 +7,7 @@
 //!   reads use pooled read-only connections in WAL mode, in parallel.
 //! * ETag = revision, one commit path, so the bridge and the native API cannot race.
 
-use crate::db::{PRAGMAS, SCHEMA, SCHEMA_VERSION};
+use crate::db::PRAGMAS;
 use crate::fsops::{self, VolumeCaps};
 use crate::model::{Actor, Change, Error, Meta, Result, SpaceInfo, valid_name};
 use crate::names::name_key;
@@ -54,6 +54,10 @@ pub struct StoreConfig {
     pub reserve_bytes: u64,
     /// Queue the document pipeline for every new content (the server turns it on).
     pub auto_jobs: bool,
+    /// A scan applies no disappearance count above this ...
+    pub stale_max_count: u64,
+    /// ... AND above this fraction of the space (both must be exceeded to trip the breaker).
+    pub stale_max_ratio: f64,
 }
 
 impl Default for StoreConfig {
@@ -62,6 +66,8 @@ impl Default for StoreConfig {
             trash_days: 30,
             reserve_bytes: 0,
             auto_jobs: false,
+            stale_max_count: 50,
+            stale_max_ratio: 0.2,
         }
     }
 }
@@ -89,6 +95,8 @@ pub struct Store {
     spaces: RwLock<Vec<SpaceInfo>>,
     pub cfg: StoreConfig,
     pub counters: Counters,
+    #[cfg(test)]
+    pub(crate) faults: Mutex<Vec<(crate::intent::Point, crate::intent::Fault)>>,
 }
 
 impl Store {
@@ -129,13 +137,9 @@ impl Store {
         if let Some(p) = db_path.parent() {
             std::fs::create_dir_all(p)?;
         }
-        let conn = Connection::open(&db_path)?;
+        let mut conn = Connection::open(&db_path)?;
         conn.execute_batch(PRAGMAS)?;
-        conn.execute_batch(SCHEMA)?;
-        conn.execute(
-            "INSERT OR IGNORE INTO meta(k,v) VALUES('schema_version',?1)",
-            [SCHEMA_VERSION.to_string()],
-        )?;
+        crate::db::migrate(&mut conn)?;
         let s = Store {
             vols,
             conn: Mutex::new(conn),
@@ -145,6 +149,8 @@ impl Store {
             spaces: RwLock::new(Vec::new()),
             cfg,
             counters: Counters::default(),
+            #[cfg(test)]
+            faults: Mutex::new(Vec::new()),
         };
         s.reload_spaces()?;
         Ok(s)

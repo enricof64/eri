@@ -168,6 +168,17 @@ impl Store {
         Ok(n as u64)
     }
 
+    /// Forget operation results older than `days`: a client retries within minutes, and an id
+    /// older than the journal's own memory means nothing. Returns how many rows went.
+    pub fn purge_op_results(&self, days: i64) -> Result<u64> {
+        let c = self.writer()?;
+        let n = c.execute(
+            "DELETE FROM op_result WHERE ts<=?1",
+            [now_secs() - days * 86_400],
+        )?;
+        Ok(n as u64)
+    }
+
     /// The daily snapshot: `meta-YYYYMMDD.sqlite` (a consistent copy of the index) and
     /// `docs-YYYYMMDD.jsonl` (path, hash and the document metadata) in the primary volume's
     /// `.eri/backup`. Keeps the last `keep` of each. Returns the snapshot path.
@@ -611,6 +622,13 @@ impl Store {
             "ATTACH DATABASE ?1 AS old",
             [old.to_string_lossy().as_ref()],
         )?;
+        let old_has_identity: bool = c
+            .query_row(
+                "SELECT count(*) FROM old.sqlite_master WHERE type='table' AND name='doc_identity'",
+                [],
+                |r| r.get::<_, i64>(0).map(|n| n > 0),
+            )
+            .unwrap_or(false);
         let r = (|| -> Result<()> {
             for (space, path, new_id, new_hash) in new_rows {
                 let Some((uid, old_hash, old_id, legacy, policy)) = old_map.get(&(space, path))
@@ -639,6 +657,20 @@ impl Store {
                 )?;
                 docs += n as u64;
                 c.execute("INSERT OR IGNORE INTO item_tag(item,tag) SELECT ?1,tag FROM old.item_tag WHERE item=?2", params![new_id, old_id])?;
+                // the RAG identities travel with the item (one-to-many; a v1 file only has the legacy column)
+                if old_has_identity {
+                    c.execute(
+                        "INSERT OR IGNORE INTO doc_identity(item,source,owner,href,scope,state,created,updated)
+                         SELECT ?1,source,owner,href,scope,state,created,updated FROM old.doc_identity WHERE item=?2",
+                        params![new_id, old_id],
+                    )?;
+                } else if let Some(h) = legacy.as_deref().filter(|h| !h.is_empty()) {
+                    c.execute(
+                        "INSERT OR IGNORE INTO doc_identity(item,source,owner,href,scope,state,created,updated)
+                         SELECT ?1,'nextcloud',?2,?3,COALESCE((SELECT scope FROM space WHERE id=item.space),''),'indexed',?4,?4 FROM item WHERE id=?1",
+                        params![new_id, crate::identity::owner_of_href(h), h, now_secs()],
+                    )?;
+                }
                 c.execute(
                     "INSERT INTO deadline(item,due,kind,description,done) SELECT ?1,due,kind,description,done FROM old.deadline WHERE item=?2",
                     params![new_id, old_id],

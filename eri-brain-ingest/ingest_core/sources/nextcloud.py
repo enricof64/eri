@@ -4,8 +4,9 @@
 import asyncio
 import logging
 import os
-import re
+import xml.etree.ElementTree as ET
 from urllib.parse import unquote, urlparse
+from xml.sax.saxutils import escape
 
 import httpx
 
@@ -17,14 +18,14 @@ from ingest_core.extract import _download_to_temp, extract_text
 from ingest_core.files import (
     EXCLUDED_TAGS,
     _file_ext,
-    _has_excluded_tag,
+    tags_excluded,
+    tags_nodistill,
     _is_excluded_path,
     _is_media,
     _is_supported,
     _is_too_big,
     _skipped_big,
     _tagged_out,
-    _has_nodistill_tag,
     _nodistill,
     is_nodistill,
     mark_nodistill,
@@ -44,6 +45,7 @@ from ingest_core.rag import (
     rag_ingest,
 )
 from ingest_core.scopes import NC_SHARED_ACCOUNTS, connections, user_for_nc
+from ingest_core.stale import stale_verdict
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _http_date_to_iso, _md5, is_configured, md5_utf8_ignore_file
 from ingest_core import outcome
@@ -62,27 +64,66 @@ def _same_origin(url: str, base: str) -> bool:
     a, b = urlparse(url), urlparse(base)
     return bool(a.scheme and a.netloc) and (a.scheme, a.netloc.lower()) == (b.scheme, b.netloc.lower())
 
+class PropfindError(RuntimeError):
+    """The PROPFIND answer cannot be trusted as a listing. The walk stops: nothing is deleted on a
+    listing nobody could read (a silently EMPTY listing used to read as "everything vanished")."""
+
+
+_DAV = "{DAV:}"
+
+
+def _ok_propstat(ps) -> bool:
+    st = ps.find(_DAV + "status")
+    return st is None or " 200" in (st.text or "")
+
+
 def propfind_entries(body: str) -> list:
     """The `<response>` blocks of one PROPFIND answer, as the walk reads them (pure: golden vectors T2/T6).
 
-    Everything is taken RAW, by regex, exactly as it always was: the href is NOT XML-unescaped (it is the
-    doc_id of 520k indexed chunks, so `&amp;` stays `&amp;`), only `&quot;` is stripped from the ETag.
-    `length`/`lastmodified` are the raw strings or None when the property is absent."""
+    The answer is parsed as XML and the elements are matched by NAMESPACE (`DAV:`), never by the
+    prefix the server happened to choose: `<d:response>`, `<D:response>` and `<response xmlns="DAV:">`
+    are the same thing. (The regex this replaces matched only a prefixed name: a server that used the
+    default namespace produced an EMPTY listing, and an empty listing meant "delete everything".)
+
+    The href stays exactly as the server serialised it: it is the doc_id of 520k indexed chunks, so
+    `&amp;` stays `&amp;` (the parsed text is re-escaped with the three characters XML requires
+    escaped in text). Only `&quot;` is stripped from the ETag. `length`/`lastmodified` are the raw
+    strings, or None when the property is absent. A property counts only inside a `200` propstat.
+    Anything that is not a well-formed `DAV:` multistatus raises `PropfindError`."""
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError as e:
+        raise PropfindError(f"the PROPFIND answer is not well-formed XML: {e}") from e
+    if root.tag != _DAV + "multistatus":
+        raise PropfindError(f"the PROPFIND answer is not a DAV: multistatus (root `{root.tag}`)")
     out = []
-    for block in re.findall(r'<[^:]*:response>(.*?)</[^:]*:response>', body, re.DOTALL):
-        m_href = re.search(r'<[^:]*:href>([^<]+)</[^:]*:href>', block)
-        if not m_href:
+    for resp in root.findall(_DAV + "response"):
+        h = resp.find(_DAV + "href")
+        if h is None or not (h.text or ""):
             continue
-        m_etag = re.search(r'<[^:]*:getetag>([^<]*)</[^:]*:getetag>', block)
-        m_len = re.search(r'<[^:]*:getcontentlength>([^<]*)</[^:]*:getcontentlength>', block)
-        m_lm = re.search(r'<[^:]*:getlastmodified>([^<]*)</[^:]*:getlastmodified>', block)
-        out.append({"href": m_href.group(1),
-                    "etag": (m_etag.group(1) if m_etag else "").replace("&quot;", "").strip('"'),
-                    "is_dir": bool(re.search(r'<[^:]*:collection\s*/>', block)),
-                    "excluded_tag": bool(_has_excluded_tag(block)),
-                    "nodistill_tag": bool(_has_nodistill_tag(block)),
-                    "length": m_len.group(1) if m_len else None,
-                    "lastmodified": m_lm.group(1) if m_lm else None})
+        props: dict = {}
+        tags: list = []
+        is_dir = False
+        for ps in resp.findall(_DAV + "propstat"):
+            if not _ok_propstat(ps):
+                continue
+            for prop in ps.findall(_DAV + "prop"):
+                for el in prop:
+                    local = el.tag.rsplit("}", 1)[-1]
+                    if local == "resourcetype":
+                        is_dir = is_dir or el.find(_DAV + "collection") is not None
+                    elif local == "system-tags":
+                        tags += [(t.text or "").strip().lower() for t in el
+                                 if t.tag.rsplit("}", 1)[-1] == "system-tag"]
+                    elif local not in props:
+                        props[local] = el.text or ""
+        out.append({"href": escape(h.text),
+                    "etag": props.get("getetag", "").strip('"'),
+                    "is_dir": is_dir,
+                    "excluded_tag": bool(tags_excluded(tags)),
+                    "nodistill_tag": bool(tags_nodistill(tags)),
+                    "length": props.get("getcontentlength"),
+                    "lastmodified": props.get("getlastmodified")})
     return out
 
 
@@ -313,6 +354,13 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         os.unlink(tmp_path)
         await extract_child.close()
         stale = set(known) - live_ids
+        # Reaching this line means every PROPFIND of the walk answered and parsed (anything else
+        # raised above): the traversal is complete. The breaker still refuses a mass disappearance.
+        allowed, why = stale_verdict(len(known), len(stale), complete=True)
+        if not allowed:
+            log.error(f"Nextcloud[{account_owner}]: NOT deleting {len(stale)} stale documents: {why}")
+            outcome.failed(f"Nextcloud: stale deletion refused ({why})")
+            stale = set()
         for doc_id in stale:
             deleted = await rag_delete_known_owners(doc_id, "nextcloud", known)
             delete_markdown("nextcloud", doc_id)

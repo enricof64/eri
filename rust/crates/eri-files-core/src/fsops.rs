@@ -66,6 +66,34 @@ pub fn fsync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
+/// Make the bytes of a file durable (open, `fsync`).
+pub fn sync_file(p: &Path) -> io::Result<()> {
+    File::open(p)?.sync_all()
+}
+
+/// `create_dir_all` for `dir` below `root` where every directory entry it adds is made durable:
+/// each new directory is created, then its PARENT is fsynced (the parent holds the new entry).
+/// `root` itself must exist. A `dir` outside `root` is an error.
+pub fn create_dir_all_durable(root: &Path, dir: &Path) -> io::Result<()> {
+    let rel = dir
+        .strip_prefix(root)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "directory outside its root"))?;
+    let mut cur = root.to_path_buf();
+    for c in rel.components() {
+        cur.push(c);
+        match std::fs::create_dir(&cur) {
+            Ok(()) => {
+                if let Some(parent) = cur.parent() {
+                    fsync_dir(parent)?;
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
 /// Free and total bytes of the filesystem holding `path` (unprivileged view).
 pub fn space(path: &Path) -> io::Result<(u64, u64)> {
     let v = rustix::fs::statvfs(path).map_err(io::Error::from)?;

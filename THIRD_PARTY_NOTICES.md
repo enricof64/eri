@@ -326,6 +326,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `sha2` (with `digest`, `crypto-common`, `block-buffer`) | MIT OR Apache-2.0 | `eri-files-server`: SHA-256 of a Second Brain token before it is sent for verification |
 | `proptest` (with `rand`, `bit-set`, `regex-syntax`, ...; dev only) | MIT OR Apache-2.0 | property tests of names, hrefs and rules (not in the binary) |
 | `dav-server` 0.12.1, **vendored with 3 patches** in `third-party/dav-server/` (`LICENSE`, `NOTICE`, `PATCHES.md`) | Apache-2.0 (compatible with MPL-2.0; the file headers and the notice stay as upstream) | `eri-files-server`: the WebDAV protocol engine of the bridge |
+| `xmltree` 0.12.0 (with `xml-rs`) | MIT | `eri-files-server`: namespace-aware parsing of the WebDAV PROPFIND bodies (F1b; also a dependency of the vendored `dav-server`) |
 
 ### 2.4 Android (the four APKs)
 

@@ -87,14 +87,50 @@ PROPFIND = """<?xml version="1.0"?>
 <d:response><d:href>/remote.php/dav/files/alice/Docs/Private/</d:href><d:propstat><d:prop>
 <d:resourcetype><d:collection /></d:resourcetype><nc:system-tags><nc:system-tag>nodistill</nc:system-tag></nc:system-tags>
 </d:prop></d:propstat></d:response>
-<D:response><D:href>https://cloud.example/remote.php/dav/files/alice/Docs/abs.txt</D:href><D:propstat><D:prop>
+<D:response xmlns:D="DAV:"><D:href>https://cloud.example/remote.php/dav/files/alice/Docs/abs.txt</D:href><D:propstat><D:prop>
 <D:getetag></D:getetag><D:getcontentlength></D:getcontentlength></D:prop></D:propstat></D:response>
 <d:response><d:propstat><d:prop><d:getetag>"no-href"</d:getetag></d:prop></d:propstat></d:response>
 </d:multistatus>"""
 
 
+# The same listing written with the DEFAULT namespace and with an arbitrary prefix: a regex keyed on
+# `<x:response>` read the first as EMPTY, and an empty listing means "delete everything".
+PROPFIND_DEFAULT_NS = """<?xml version="1.0"?>
+<multistatus xmlns="DAV:" xmlns:nc="http://nextcloud.org/ns">
+<response><href>/remote.php/dav/files/alice/Docs/</href><propstat><prop>
+<getetag>&quot;6750a1&quot;</getetag><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+<response><href>/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf</href><propstat><prop>
+<getetag>&quot;abc123&quot;</getetag><resourcetype/><getcontentlength>2048</getcontentlength></prop>
+<status>HTTP/1.1 200 OK</status></propstat></response>
+</multistatus>"""
+
+PROPFIND_ODD_PREFIX = """<?xml version="1.0"?>
+<ns0:multistatus xmlns:ns0="DAV:" xmlns:ns1="http://nextcloud.org/ns">
+<ns0:response><ns0:href>/remote.php/dav/files/alice/Docs/a.md</ns0:href>
+<ns0:propstat><ns0:prop><ns0:getetag>"e1"</ns0:getetag><ns0:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</ns0:getlastmodified></ns0:prop>
+<ns0:status>HTTP/1.1 200 OK</ns0:status></ns0:propstat>
+<ns0:propstat><ns0:prop><ns1:system-tags/></ns0:prop><ns0:status>HTTP/1.1 404 Not Found</ns0:status></ns0:propstat></ns0:response>
+<ns0:response><ns0:href>/remote.php/dav/files/alice/Docs/b.md</ns0:href>
+<ns0:propstat><ns0:prop><ns0:getetag>"e2"</ns0:getetag></ns0:prop><ns0:status>HTTP/1.1 200 OK</ns0:status></ns0:propstat>
+<ns0:propstat><ns0:prop><ns1:system-tags><ns1:system-tag>nobrain</ns1:system-tag></ns1:system-tags></ns0:prop>
+<ns0:status>HTTP/1.1 200 OK</ns0:status></ns0:propstat></ns0:response>
+</ns0:multistatus>"""
+
+# Answers that are NOT a listing: the walk must stop, never read them as "no files".
+PROPFIND_BROKEN = ["<html><body>502 Bad Gateway</body></html>", "<d:multistatus xmlns:d=\"DAV:\"><d:response>",
+                   "<multistatus xmlns=\"urn:other\"><response/></multistatus>", ""]
+
+
 def t2(ing) -> list:
-    return [{"in": {"body": PROPFIND}, "out": ing.propfind_entries(PROPFIND)}]
+    out = [{"in": {"body": b}, "out": ing.propfind_entries(b)}
+           for b in (PROPFIND, PROPFIND_DEFAULT_NS, PROPFIND_ODD_PREFIX)]
+    for b in PROPFIND_BROKEN:
+        try:
+            ing.propfind_entries(b)
+            raise AssertionError(f"not rejected: {b!r}")
+        except ing.PropfindError:
+            out.append({"in": {"body": b}, "out": {"error": "PropfindError"}})
+    return out
 
 
 def t3(ing) -> list:

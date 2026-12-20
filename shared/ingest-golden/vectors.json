@@ -7234,7 +7234,7 @@
  "T2": [
   {
    "in": {
-    "body": "<?xml version=\"1.0\"?>\n<d:multistatus xmlns:d=\"DAV:\" xmlns:nc=\"http://nextcloud.org/ns\" xmlns:oc=\"http://owncloud.org/ns\">\n<d:response><d:href>/remote.php/dav/files/alice/Docs/</d:href><d:propstat><d:prop>\n<d:getetag>&quot;6750a1&quot;</d:getetag><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf</d:href><d:propstat><d:prop>\n<d:getetag>&quot;abc123&quot;</d:getetag><d:resourcetype/><d:getcontentlength>2048</d:getcontentlength>\n<d:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</d:getlastmodified><nc:system-tags/></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Nota%20%C3%A8.md</d:href><d:propstat><d:prop>\n<d:getetag>\"plain-etag\"</d:getetag><d:resourcetype/><d:getlastmodified>not a date</d:getlastmodified>\n<nc:system-tags><nc:system-tag>nobrain</nc:system-tag></nc:system-tags></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Private/</d:href><d:propstat><d:prop>\n<d:resourcetype><d:collection /></d:resourcetype><nc:system-tags><nc:system-tag>nodistill</nc:system-tag></nc:system-tags>\n</d:prop></d:propstat></d:response>\n<D:response><D:href>https://cloud.example/remote.php/dav/files/alice/Docs/abs.txt</D:href><D:propstat><D:prop>\n<D:getetag></D:getetag><D:getcontentlength></D:getcontentlength></D:prop></D:propstat></D:response>\n<d:response><d:propstat><d:prop><d:getetag>\"no-href\"</d:getetag></d:prop></d:propstat></d:response>\n</d:multistatus>"
+    "body": "<?xml version=\"1.0\"?>\n<d:multistatus xmlns:d=\"DAV:\" xmlns:nc=\"http://nextcloud.org/ns\" xmlns:oc=\"http://owncloud.org/ns\">\n<d:response><d:href>/remote.php/dav/files/alice/Docs/</d:href><d:propstat><d:prop>\n<d:getetag>&quot;6750a1&quot;</d:getetag><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf</d:href><d:propstat><d:prop>\n<d:getetag>&quot;abc123&quot;</d:getetag><d:resourcetype/><d:getcontentlength>2048</d:getcontentlength>\n<d:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</d:getlastmodified><nc:system-tags/></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Nota%20%C3%A8.md</d:href><d:propstat><d:prop>\n<d:getetag>\"plain-etag\"</d:getetag><d:resourcetype/><d:getlastmodified>not a date</d:getlastmodified>\n<nc:system-tags><nc:system-tag>nobrain</nc:system-tag></nc:system-tags></d:prop></d:propstat></d:response>\n<d:response><d:href>/remote.php/dav/files/alice/Docs/Private/</d:href><d:propstat><d:prop>\n<d:resourcetype><d:collection /></d:resourcetype><nc:system-tags><nc:system-tag>nodistill</nc:system-tag></nc:system-tags>\n</d:prop></d:propstat></d:response>\n<D:response xmlns:D=\"DAV:\"><D:href>https://cloud.example/remote.php/dav/files/alice/Docs/abs.txt</D:href><D:propstat><D:prop>\n<D:getetag></D:getetag><D:getcontentlength></D:getcontentlength></D:prop></D:propstat></D:response>\n<d:response><d:propstat><d:prop><d:getetag>\"no-href\"</d:getetag></d:prop></d:propstat></d:response>\n</d:multistatus>"
    },
    "out": [
     {
@@ -7283,6 +7283,88 @@
      "nodistill_tag": false
     }
    ]
+  },
+  {
+   "in": {
+    "body": "<?xml version=\"1.0\"?>\n<multistatus xmlns=\"DAV:\" xmlns:nc=\"http://nextcloud.org/ns\">\n<response><href>/remote.php/dav/files/alice/Docs/</href><propstat><prop>\n<getetag>&quot;6750a1&quot;</getetag><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>\n<response><href>/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf</href><propstat><prop>\n<getetag>&quot;abc123&quot;</getetag><resourcetype/><getcontentlength>2048</getcontentlength></prop>\n<status>HTTP/1.1 200 OK</status></propstat></response>\n</multistatus>"
+   },
+   "out": [
+    {
+     "etag": "6750a1",
+     "excluded_tag": false,
+     "href": "/remote.php/dav/files/alice/Docs/",
+     "is_dir": true,
+     "lastmodified": null,
+     "length": null,
+     "nodistill_tag": false
+    },
+    {
+     "etag": "abc123",
+     "excluded_tag": false,
+     "href": "/remote.php/dav/files/alice/Docs/Tom%20&amp;%20Jerry.pdf",
+     "is_dir": false,
+     "lastmodified": null,
+     "length": "2048",
+     "nodistill_tag": false
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": "<?xml version=\"1.0\"?>\n<ns0:multistatus xmlns:ns0=\"DAV:\" xmlns:ns1=\"http://nextcloud.org/ns\">\n<ns0:response><ns0:href>/remote.php/dav/files/alice/Docs/a.md</ns0:href>\n<ns0:propstat><ns0:prop><ns0:getetag>\"e1\"</ns0:getetag><ns0:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</ns0:getlastmodified></ns0:prop>\n<ns0:status>HTTP/1.1 200 OK</ns0:status></ns0:propstat>\n<ns0:propstat><ns0:prop><ns1:system-tags/></ns0:prop><ns0:status>HTTP/1.1 404 Not Found</ns0:status></ns0:propstat></ns0:response>\n<ns0:response><ns0:href>/remote.php/dav/files/alice/Docs/b.md</ns0:href>\n<ns0:propstat><ns0:prop><ns0:getetag>\"e2\"</ns0:getetag></ns0:prop><ns0:status>HTTP/1.1 200 OK</ns0:status></ns0:propstat>\n<ns0:propstat><ns0:prop><ns1:system-tags><ns1:system-tag>nobrain</ns1:system-tag></ns1:system-tags></ns0:prop>\n<ns0:status>HTTP/1.1 200 OK</ns0:status></ns0:propstat></ns0:response>\n</ns0:multistatus>"
+   },
+   "out": [
+    {
+     "etag": "e1",
+     "excluded_tag": false,
+     "href": "/remote.php/dav/files/alice/Docs/a.md",
+     "is_dir": false,
+     "lastmodified": "Mon, 26 Jul 2026 20:12:16 GMT",
+     "length": null,
+     "nodistill_tag": false
+    },
+    {
+     "etag": "e2",
+     "excluded_tag": true,
+     "href": "/remote.php/dav/files/alice/Docs/b.md",
+     "is_dir": false,
+     "lastmodified": null,
+     "length": null,
+     "nodistill_tag": false
+    }
+   ]
+  },
+  {
+   "in": {
+    "body": "<html><body>502 Bad Gateway</body></html>"
+   },
+   "out": {
+    "error": "PropfindError"
+   }
+  },
+  {
+   "in": {
+    "body": "<d:multistatus xmlns:d=\"DAV:\"><d:response>"
+   },
+   "out": {
+    "error": "PropfindError"
+   }
+  },
+  {
+   "in": {
+    "body": "<multistatus xmlns=\"urn:other\"><response/></multistatus>"
+   },
+   "out": {
+    "error": "PropfindError"
+   }
+  },
+  {
+   "in": {
+    "body": ""
+   },
+   "out": {
+    "error": "PropfindError"
+   }
   }
  ],
  "T3": [

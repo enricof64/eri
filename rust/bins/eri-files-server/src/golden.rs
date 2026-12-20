@@ -5,7 +5,7 @@
 //! Input: a file with one `doc_id` per line (the hrefs the RAG holds for `source=nextcloud`), kept
 //! outside the repository. The check lays down an empty file for each one under a throw-away work
 //! volume, serves that tree through the compat root, walks it the way the ingest does (PROPFIND
-//! `Depth: 1`, the same properties, the same regex-like extraction of href / collection) and compares:
+//! `Depth: 1`, the same properties, the same namespace-aware extraction of href / collection) and compares:
 //! every `doc_id` must come back byte for byte. One changed character means "stale" and a re-embedding
 //! of that document at the cutover.
 
@@ -40,39 +40,83 @@ fn decode(s: &str) -> Vec<u8> {
     eri_files_core::nchref::decode(s)
 }
 
-/// The responses of a multistatus body: (href, is_collection, has etag, has lastmodified), read the way
-/// `ingest_core.sources.nextcloud.propfind_entries` reads them (raw, by tag name after the colon).
-pub fn parse_multistatus(body: &str) -> Vec<(String, bool, bool, bool)> {
-    let mut out = Vec::new();
-    let mut rest = body;
-    while let Some(i) = rest.find(":response>") {
-        let after = &rest[i + ":response>".len()..];
-        let Some(j) = after.find("</") else { break };
-        let end = after[j..].find(":response>").map(|k| j + k);
-        let Some(end) = end else { break };
-        let block = &after[..j + (end - j)];
-        let tag = |name: &str| -> Option<&str> {
-            let o = block.find(&format!(":{name}>"))? + name.len() + 2;
-            let c = block[o..].find("</")?;
-            Some(&block[o..o + c])
-        };
-        if let Some(h) = tag("href") {
-            let coll = block.find(":collection").is_some_and(|p| {
-                block[p..]
-                    .trim_start_matches(":collection")
-                    .trim_start()
-                    .starts_with('/')
-            });
-            out.push((
-                h.to_owned(),
-                coll,
-                tag("getetag").is_some(),
-                tag("getlastmodified").is_some(),
-            ));
-        }
-        rest = &after[end..];
+/// One `<response>` of a multistatus body: (href as the server serialised it, is a collection,
+/// has a `getetag`, has a `getlastmodified`).
+pub type Entry = (String, bool, bool, bool);
+
+const DAV: &str = "DAV:";
+
+fn is(e: &xmltree::Element, local: &str) -> bool {
+    e.name == local && e.namespace.as_deref() == Some(DAV)
+}
+
+fn kids<'a>(e: &'a xmltree::Element, local: &'a str) -> impl Iterator<Item = &'a xmltree::Element> {
+    e.children
+        .iter()
+        .filter_map(xmltree::XMLNode::as_element)
+        .filter(move |c| is(c, local))
+}
+
+/// The responses of a multistatus body, matched by NAMESPACE (`DAV:`), never by the prefix the
+/// server chose: `<d:response>`, `<D:response>` and `<response xmlns="DAV:">` are the same thing.
+/// The twin of `ingest_core.sources.nextcloud.propfind_entries`; both read the cases of
+/// `shared/ingest-golden/vectors.json` (T2). The href keeps the server's escaping (`&amp;` stays
+/// `&amp;`: it is the doc_id). A property counts only inside a `200` propstat. An answer that is
+/// not a well-formed `DAV:` multistatus is an error, never "no files".
+pub fn parse_multistatus(body: &str) -> Result<Vec<Entry>, String> {
+    let root = xmltree::Element::parse(body.as_bytes())
+        .map_err(|e| format!("the PROPFIND answer is not well-formed XML: {e}"))?;
+    if !is(&root, "multistatus") {
+        return Err("the PROPFIND answer is not a DAV: multistatus".into());
     }
-    out
+    let mut out = Vec::new();
+    for resp in kids(&root, "response") {
+        let Some(href) = kids(resp, "href")
+            .next()
+            .and_then(xmltree::Element::get_text)
+        else {
+            continue;
+        };
+        if href.is_empty() {
+            continue;
+        }
+        let (mut coll, mut etag, mut lm) = (false, false, false);
+        for ps in kids(resp, "propstat") {
+            let ok = kids(ps, "status")
+                .next()
+                .and_then(xmltree::Element::get_text)
+                .is_none_or(|s| s.contains(" 200"));
+            if !ok {
+                continue;
+            }
+            for prop in kids(ps, "prop") {
+                for el in prop
+                    .children
+                    .iter()
+                    .filter_map(xmltree::XMLNode::as_element)
+                {
+                    if el.namespace.as_deref() != Some(DAV) {
+                        continue;
+                    }
+                    match el.name.as_str() {
+                        "resourcetype" => coll |= kids(el, "collection").next().is_some(),
+                        "getetag" => etag = true,
+                        "getlastmodified" => lm = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        out.push((
+            href.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;"),
+            coll,
+            etag,
+            lm,
+        ));
+    }
+    Ok(out)
 }
 
 /// The folder shares (user to user) of a Nextcloud, read from a private TSV the operator extracts
@@ -313,7 +357,9 @@ fn walk(
                 r.status
             ));
         }
-        for (href, is_dir, etag, lm) in parse_multistatus(&r.text()) {
+        let entries = parse_multistatus(&r.text())
+            .map_err(|e| format!("PROPFIND {}: {e}", eri_obs::clip(&cur, 60)))?;
+        for (href, is_dir, etag, lm) in entries {
             if href.trim_end_matches('/') == cur.trim_end_matches('/') {
                 continue;
             }
@@ -482,5 +528,42 @@ mod tests {
             .unwrap();
         });
         std::fs::remove_dir_all(&base).ok();
+    }
+
+    /// The Python and the Rust parser read the SAME cases (`shared/ingest-golden/vectors.json`, T2):
+    /// default namespace, any prefix, `200`/`404` propstats, and answers that are not a listing.
+    #[test]
+    fn multistatus_parser_agrees_with_the_shared_golden_vectors() {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../shared/ingest-golden/vectors.json");
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(p).expect("vectors.json")).unwrap();
+        let cases = v["T2"].as_array().expect("T2");
+        assert!(
+            cases.len() >= 7,
+            "the default-namespace and broken cases are there"
+        );
+        let (mut listings, mut errors) = (0, 0);
+        for c in cases {
+            let body = c["in"]["body"].as_str().unwrap();
+            if c["out"].is_object() {
+                assert!(
+                    parse_multistatus(body).is_err(),
+                    "must be rejected: {body:?}"
+                );
+                errors += 1;
+                continue;
+            }
+            let got = parse_multistatus(body).unwrap();
+            let want = c["out"].as_array().unwrap();
+            assert_eq!(got.len(), want.len(), "{body}");
+            for (g, w) in got.iter().zip(want) {
+                assert_eq!(g.0, w["href"].as_str().unwrap());
+                assert_eq!(g.1, w["is_dir"].as_bool().unwrap(), "{}", g.0);
+                assert_eq!(g.3, !w["lastmodified"].is_null(), "{}", g.0);
+            }
+            listings += 1;
+        }
+        assert!(listings >= 3 && errors >= 4, "{listings} {errors}");
     }
 }

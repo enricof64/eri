@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use eri_files_core::model::{hex, parse_hex};
-use eri_files_core::{Actor, Base, Error, Meta, Put, SpaceInfo, Store};
+use eri_files_core::{Actor, Base, DirGuard, Error, Meta, OpCtx, Put, SpaceInfo, Store};
 use futures_util::StreamExt;
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -91,6 +91,23 @@ fn from_core(e: Error, store: &Store) -> ApiErr {
             "invalid_name",
             "invalid name or path",
         ),
+        Error::ExternalChange(p) => err(
+            StatusCode::CONFLICT,
+            "external_change",
+            &format!(
+                "`{p}` was changed outside ERI Files; nothing was written (see the anomaly report)"
+            ),
+        ),
+        Error::OpIdReused => err(
+            StatusCode::CONFLICT,
+            "op_id_reused",
+            "this operation id was already used for a different request",
+        ),
+        Error::DirRevRequired => err(
+            StatusCode::PRECONDITION_REQUIRED,
+            "dir_rev_required",
+            "deleting a non-empty folder needs base_dir_rev (the folder revision you saw)",
+        ),
         Error::Resync => err(
             StatusCode::GONE,
             "resync",
@@ -106,6 +123,32 @@ fn from_core(e: Error, store: &Store) -> ApiErr {
             )
         }
     }
+}
+
+/// The operation id of a mutation: a UUID chosen by the client, kept with the result so a retry
+/// returns it instead of writing twice. `fingerprint` describes the request; the same id with
+/// another fingerprint is a 409.
+fn op_ctx(id: Option<&str>, fingerprint: String) -> Result<Option<OpCtx>, ApiErr> {
+    let Some(id) = id else { return Ok(None) };
+    let ok = id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| {
+            if [8, 13, 18, 23].contains(&i) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        });
+    if !ok {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "op_id must be a UUID",
+        ));
+    }
+    Ok(Some(OpCtx {
+        id: id.to_ascii_lowercase(),
+        fingerprint,
+    }))
 }
 
 macro_rules! blocking {
@@ -159,6 +202,12 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/{space}/deadlines/{id}", patch(deadline_patch))
         .route("/v1/files/{space}/search", get(search))
         .route("/v1/files/{space}/scan", post(scan))
+        .route("/v1/files/{space}/reconcile", post(reconcile))
+        .route("/v1/files/{space}/anomalies", get(anomalies))
+        .route(
+            "/v1/files/{space}/anomalies/{id}/accept",
+            post(anomaly_accept),
+        )
 }
 
 fn space_for(app: &App, pr: &Principal, name: &str, write: bool) -> Result<SpaceInfo, ApiErr> {
@@ -203,6 +252,8 @@ pub fn item_json(store: &Store, m: &Meta, parent_uid: Option<&str>) -> Value {
         "mtime": m.mtime_ns / 1_000_000_000, "content_rev": m.content_rev, "place_rev": m.place_rev,
         "etag": m.etag(), "hash": m.hash.as_deref().map(hex), "parent": parent,
         "index_policy": m.index_policy,
+        // a folder's revision: what a recursive delete must be based on (`base_dir_rev`)
+        "dir_rev": if m.is_dir { json!(m.dir_rev) } else { Value::Null },
     })
 }
 
@@ -746,6 +797,15 @@ async fn path_put(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_hex);
     let base = base_from(&headers);
+    let op = op_ctx(
+        headers.get("x-op-id").and_then(|v| v.to_str().ok()),
+        format!(
+            "put|{}|{}|{}",
+            rel.join("/"),
+            declared.map_or(String::new(), |n| n.to_string()),
+            want_hash.as_deref().map(hex).unwrap_or_default()
+        ),
+    )?;
     if let Some(n) = declared {
         // quota and free space are checked before a single byte is read
         let (st, sp2) = (app.store.clone(), sp.clone());
@@ -760,6 +820,7 @@ async fn path_put(
         let mut o = Put::new(&base, &a);
         o.expected_size = declared;
         o.expected_hash = want_hash.as_deref();
+        o.op = op.as_ref();
         s.commit_put(&sp, &rel, &staged, &o)
             .map_err(|e| from_core(e, &s))
             .map(|m| item_json(&s, &m, None))
@@ -804,22 +865,45 @@ async fn ops(
                 content: o["base_content_rev"].as_i64(),
                 place: o["base_place_rev"].as_i64(),
             };
+            let ctx = {
+                let mut fp = o.clone();
+                if let Some(m) = fp.as_object_mut() {
+                    m.remove("op_id");
+                }
+                op_ctx(o["op_id"].as_str(), fp.to_string())
+            };
+            let ctx = match ctx {
+                Ok(c) => c,
+                Err(e) => {
+                    results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                    continue;
+                }
+            };
             let r = match op {
                 "mkdir" => s
-                    .commit_mkdir(&sp, &path("path"), &a)
+                    .commit_mkdir_op(&sp, &path("path"), &a, ctx.as_ref())
                     .map(|m| item_json(&s, &m, None)),
                 "move" => s
-                    .commit_move(
+                    .commit_move_op(
                         &sp,
                         &path("from"),
                         &path("to"),
                         o["replace"].as_bool().unwrap_or(false),
                         &revs,
                         &a,
+                        ctx.as_ref(),
                     )
                     .map(|m| item_json(&s, &m, None)),
+                // a folder is deleted only against the folder revision the caller saw
                 "delete" => s
-                    .commit_delete(&sp, &path("path"), &revs, &a)
+                    .commit_delete_op(
+                        &sp,
+                        &path("path"),
+                        &revs,
+                        &a,
+                        ctx.as_ref(),
+                        DirGuard::Required(o["base_dir_rev"].as_i64()),
+                    )
                     .map(|m| item_json(&s, &m, None)),
                 "restore" => s
                     .restore_trash(&sp, o["trash_id"].as_i64().unwrap_or(-1), &a)
@@ -886,7 +970,7 @@ async fn upload_open(
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
     let (st, sp2, d2) = (app.store.clone(), sp.clone(), data.clone());
     let m2 = meta.clone();
-    let doc = json!({"path": path, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"]});
+    let doc = json!({"path": path, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"]});
     // the declared size is checked NOW (quota and free space), not at the end of a long transfer
     tokio::task::spawn_blocking(move || -> Result<(), Error> {
         st.quota_check(&sp2, 0, size)?;
@@ -1017,11 +1101,20 @@ async fn upload_commit(
     } else {
         Base::Any
     };
+    let op = op_ctx(
+        doc["op_id"].as_str(),
+        format!(
+            "upload|{}|{size}|{}",
+            rel.join("/"),
+            hash.as_deref().map(hex).unwrap_or_default()
+        ),
+    )?;
     let m = blocking!(app, |s| {
         let a = Actor::new("api");
         let mut o = Put::new(&base, &a);
         o.expected_size = Some(size);
         o.expected_hash = hash.as_deref();
+        o.op = op.as_ref();
         let r = s
             .commit_put(&sp, &rel, &data, &o)
             .map_err(|e| from_core(e, &s))
@@ -1319,18 +1412,108 @@ async fn deadline_patch(
     }
 }
 
-async fn scan(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+/// Scan a space now. Under `ERI_FILES_EXTERNAL_WRITES=report` (the default) a changed hash is
+/// reported, not adopted, unless the caller says `?accept=1` (a person who looked at it).
+async fn scan(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>, Query(q): Q) -> R {
     let sp = space_for(&app, &pr, &space, true)?;
     let pipeline = app.cfg.pipeline;
+    let accept = q.get("accept").is_some_and(|v| v == "1") || !app.cfg.external_report;
     let r = blocking!(app, |s| s
         .scan_space(
             &sp,
             &eri_files_core::scan::ScanOpts {
                 enqueue: pipeline,
+                external: if accept {
+                    eri_files_core::scan::ExternalPolicy::Accept
+                } else {
+                    eri_files_core::scan::ExternalPolicy::Report
+                },
                 ..Default::default()
             }
         )
         .map_err(|e| from_core(e, &s)))?;
     Ok(Json(json!({"created": r.created, "modified": r.modified, "moved": r.moved, "deleted": r.deleted, "unchanged": r.unchanged,
-        "collisions": r.collisions.len(), "guard_blocked": r.guard_blocked})).into_response())
+        "collisions": r.collisions.len(), "guard_blocked": r.guard_blocked, "external_changes": r.external_changes})).into_response())
+}
+
+/// After a `410 resync` (or a lost client database) the client lists its folder and asks what each
+/// file means. Nothing is written. A file the server does not have is `upload` only when it is
+/// newer than `since_ns` (the last moment the client knew it was in sync); everything else that is
+/// missing is `quarantine`, with the reason: reported, never auto-uploaded, never deleted.
+async fn reconcile(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    use eri_files_core::sync::{LocalFile, Verdict};
+    let sp = space_for(&app, &pr, &space, true)?;
+    let list = b["files"].as_array().cloned().unwrap_or_default();
+    if list.len() > 20_000 {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "reconcile: at most 20000 files per call",
+        ));
+    }
+    let mut files = Vec::with_capacity(list.len());
+    for f in &list {
+        let (Some(path), Some(hash), Some(mtime)) = (
+            f["path"].as_str(),
+            f["hash"].as_str().and_then(parse_hex),
+            f["mtime_ns"].as_i64(),
+        ) else {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "every file needs path, hash (hex BLAKE3) and mtime_ns",
+            ));
+        };
+        files.push(LocalFile {
+            path: path.to_owned(),
+            hash,
+            mtime_ns: mtime,
+        });
+    }
+    let since = b["since_ns"].as_i64();
+    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    let verdicts = blocking!(app, |s| s
+        .reconcile(&sp, &files, since)
+        .map_err(|e| from_core(e, &s)))?;
+    let out: Vec<Value> = paths
+        .iter()
+        .zip(verdicts)
+        .map(|(path, v)| match v {
+            Verdict::Same => json!({"path": path, "action": "same"}),
+            Verdict::Conflict => json!({"path": path, "action": "conflict"}),
+            Verdict::Upload => json!({"path": path, "action": "upload"}),
+            Verdict::Quarantine(why) => {
+                json!({"path": path, "action": "quarantine", "reason": why})
+            }
+        })
+        .collect();
+    Ok(Json(json!({ "results": out })).into_response())
+}
+
+/// Things the index did not do itself (out-of-band changes, an intent recovery refused to guess).
+async fn anomalies(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let v = blocking!(app, |s| s.anomalies(sp.id).map_err(|e| from_core(e, &s)))?;
+    let out: Vec<Value> = v
+        .into_iter()
+        .map(|(id, kind, path, detail, ts)| json!({"id": id, "kind": kind, "path": path, "detail": detail, "ts": ts}))
+        .collect();
+    Ok(Json(json!({ "anomalies": out })).into_response())
+}
+
+async fn anomaly_accept(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, i64)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    blocking!(app, |s| s
+        .accept_anomaly(&sp, id, &Actor::new("api"))
+        .map_err(|e| from_core(e, &s)))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }

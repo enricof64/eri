@@ -307,11 +307,12 @@ class _FakeWebDAV:
             parent = href.rstrip("/").rsplit("/", 1)[0] + "/"
             if href != current and parent != current:
                 continue
-            body = ("<d:collection/>" if href.endswith("/") else
-                    "<d:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</d:getlastmodified>")
-            blocks.append(f"<d:response><d:href>{href}</d:href>"
-                          f"<d:getetag>&quot;{etag}&quot;</d:getetag>{body}</d:response>")
-        return _FakeResponse("<d:multistatus>" + "".join(blocks) + "</d:multistatus>")
+            body = ("<d:resourcetype><d:collection/></d:resourcetype>" if href.endswith("/") else
+                    "<d:resourcetype/><d:getlastmodified>Mon, 26 Jul 2026 20:12:16 GMT</d:getlastmodified>")
+            blocks.append(f"<d:response><d:href>{href}</d:href><d:propstat><d:prop>"
+                          f"<d:getetag>&quot;{etag}&quot;</d:getetag>{body}</d:prop>"
+                          f"<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>")
+        return _FakeResponse("<d:multistatus xmlns:d=\"DAV:\" xmlns:nc=\"http://nextcloud.org/ns\">" + "".join(blocks) + "</d:multistatus>")
 
 
 # ── 6b. Paperless: `doc_date` = created, `meta` = names (not ids) ────────────

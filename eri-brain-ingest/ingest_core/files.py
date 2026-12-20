@@ -144,6 +144,10 @@ def _block_tags(block: str) -> list:
     return [n.strip().lower()
             for n in re.findall(r'<[^:]*:system-tag[^>]*>([^<]*)</[^:]*:system-tag>', m.group(1))]
 
+def tags_excluded(names) -> bool:
+    """`_has_excluded_tag` for tag NAMES already read from the parsed PROPFIND answer."""
+    return bool(EXCLUDED_TAGS) and any(n in EXCLUDED_TAGS for n in names)
+
 def _has_excluded_tag(block: str) -> bool:
     """True if the PROPFIND response carries one of the exclusion tags."""
     if not EXCLUDED_TAGS:
@@ -157,6 +161,9 @@ def _has_excluded_tag(block: str) -> bool:
 # path) for whoever cannot tag. Applies to documents queued from now on AND, by path, to candidates already queued.
 NODISTILL_TAGS = tuple(t.strip().lower() for t in os.getenv("INGEST_NODISTILL_TAGS", "nodistill").split(",") if t.strip())
 _nodistill: set = set()      # hrefs (folders end with "/") tagged `nodistill` in the current Nextcloud round
+
+def tags_nodistill(names) -> bool:
+    return bool(NODISTILL_TAGS) and any(n in NODISTILL_TAGS for n in names)
 
 def _has_nodistill_tag(block: str) -> bool:
     return bool(NODISTILL_TAGS) and any(n in NODISTILL_TAGS for n in _block_tags(block))

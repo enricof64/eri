@@ -139,6 +139,13 @@ pub enum Error {
     /// 507: the volume is (nearly) full.
     NoSpace,
     InvalidName,
+    /// 409 `external_change`: the live file does not match the index (written outside ERI Files).
+    /// Nothing was touched; the change is in the `anomaly` table until somebody accepts it.
+    ExternalChange(String),
+    /// 409: this operation id was already used for a DIFFERENT request.
+    OpIdReused,
+    /// 428: deleting a non-empty folder needs the folder revision the caller saw.
+    DirRevRequired,
     /// The cursor is older than the journal horizon or from another epoch: resync (410).
     Resync,
     /// The volume cannot do atomic no-replace renames (shfs, for one).
@@ -163,6 +170,11 @@ impl fmt::Display for Error {
             Error::Quota { used, limit } => write!(f, "quota exceeded ({used} of {limit} bytes)"),
             Error::NoSpace => f.write_str("volume full"),
             Error::InvalidName => f.write_str("invalid name"),
+            Error::ExternalChange(p) => write!(f, "`{p}` was changed outside ERI Files"),
+            Error::OpIdReused => f.write_str("operation id already used for another request"),
+            Error::DirRevRequired => {
+                f.write_str("a folder revision is required to delete a non-empty folder")
+            }
             Error::Resync => f.write_str("resync required"),
             Error::BadVolume(s) => write!(f, "unusable volume: {s}"),
             Error::Io(e) => write!(f, "io: {e}"),

@@ -6,11 +6,26 @@
 //! (versions retention, trash purge, snapshot, export, verify), `jobs`/`pipeline` (the document
 //! stages), `nchref` (Nextcloud-compatible hrefs), `names` (name keys).
 
+/// A fault-injection point of the commit protocol: compiled to nothing outside tests.
+macro_rules! fault {
+    ($s:expr, $p:ident) => {{
+        #[cfg(test)]
+        {
+            $s.fault_hit($crate::intent::Point::$p)?;
+        }
+    }};
+}
+pub(crate) use fault;
+
 pub mod commit;
 pub mod compat;
+#[cfg(test)]
+mod crash_tests;
 pub mod db;
 pub mod fsops;
 pub mod httpc;
+pub mod identity;
+pub mod intent;
 pub mod jobs;
 pub mod maint;
 pub mod model;
@@ -20,11 +35,13 @@ pub mod pipeline;
 pub mod scan;
 
 pub mod store;
+pub mod sync;
 pub mod time;
 
 #[cfg(test)]
 pub(crate) mod testutil;
 
-pub use commit::Put;
+pub use commit::{DirGuard, Put};
+pub use intent::{OpCtx, Resolution};
 pub use model::{Actor, Base, Change, Error, Meta, Result, SpaceInfo};
 pub use store::{Store, StoreConfig};

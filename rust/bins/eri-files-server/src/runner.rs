@@ -6,7 +6,7 @@ use crate::App;
 use eri_files_core::pipeline::{
     Chain, HttpOcr, LlmClassifier, Pipeline, PipelineCfg, RagApiIndexer, RulesClassifier,
 };
-use eri_files_core::scan::ScanOpts;
+use eri_files_core::scan::{ExternalPolicy, ScanOpts};
 use eri_files_core::time::now_secs;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -98,12 +98,18 @@ pub fn spawn(app: Arc<App>) -> Vec<JoinHandle<()>> {
                         &sp,
                         &ScanOpts {
                             enqueue: a.cfg.pipeline,
+                            external: if a.cfg.external_report {
+                                ExternalPolicy::Report
+                            } else {
+                                ExternalPolicy::Accept
+                            },
                             ..ScanOpts::default()
                         },
                     ) {
                         Ok(r) => {
                             if r.created + r.modified + r.moved + r.deleted > 0
                                 || r.guard_blocked > 0
+                                || r.external_changes > 0
                             {
                                 eri_obs::tracing::info!(
                                     created = r.created,
@@ -111,6 +117,7 @@ pub fn spawn(app: Arc<App>) -> Vec<JoinHandle<()>> {
                                     moved = r.moved,
                                     deleted = r.deleted,
                                     guard_blocked = r.guard_blocked,
+                                    external_changes = r.external_changes,
                                     "scan found changes made outside the server"
                                 );
                             }
@@ -153,6 +160,7 @@ pub fn maintenance(a: &App, day: i64) {
             .purge_trash(&sp, a.cfg.store.trash_days)
             .unwrap_or_default();
         let j = a.store.compact_journal(&sp, 400).unwrap_or(0);
+        let _ = a.store.purge_op_results(30);
         let s = a
             .store
             .verify(&sp, 0.02, u64::try_from(day).unwrap_or(0))

@@ -3,18 +3,23 @@
 //! `eri-files rebuild` recreates every table that is not document metadata from the tree.
 //! (Rust never runs DDL on the shared Postgres; this is the service's own private file.)
 
-pub const SCHEMA_VERSION: i64 = 1;
+/// The schema version this build creates and understands. A database with a HIGHER version was
+/// written by a newer build: opening it is refused (migrations are forward-only).
+pub const SCHEMA_VERSION: i64 = 2;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
-PRAGMA synchronous=NORMAL;
+PRAGMA synchronous=FULL;
 PRAGMA cache_size=-16384;
 PRAGMA mmap_size=0;
 PRAGMA temp_store=FILE;
 PRAGMA busy_timeout=5000;
 ";
 
-pub const SCHEMA: &str = "
+/// The version-1 schema, FROZEN: never edit it, add a numbered step to `MIGRATIONS` instead
+/// (`CREATE TABLE IF NOT EXISTS` never adds a column to a table that already exists, and an index
+/// on a new column would fail on a v1 database). A test pins its hash.
+pub const SCHEMA_V1: &str = "
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS space(
@@ -88,3 +93,236 @@ CREATE TABLE IF NOT EXISTS dead_prop(
   item INTEGER NOT NULL, ns TEXT NOT NULL, name TEXT NOT NULL, xml TEXT NOT NULL,
   PRIMARY KEY(item, ns, name)) WITHOUT ROWID;
 ";
+
+/// Forward-only migrations: `(version it brings the database to, statements)`. Every step runs
+/// together with its version bump in ONE transaction, so a crash leaves the old or the new schema,
+/// never a mix. Fresh databases run `SCHEMA_V1` and then every step.
+pub const MIGRATIONS: &[(i64, &str)] = &[(2, MIGRATE_V2)];
+
+/// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
+/// results, out-of-band change reports.
+const MIGRATE_V2: &str = "
+-- the intent of a commit (spec 0991): everything recovery needs to decide old-or-new
+ALTER TABLE pending ADD COLUMN item INTEGER;
+ALTER TABLE pending ADD COLUMN item2 INTEGER;
+ALTER TABLE pending ADD COLUMN old_hash BLOB;
+ALTER TABLE pending ADD COLUMN new_hash BLOB;
+ALTER TABLE pending ADD COLUMN new_size INTEGER;
+ALTER TABLE pending ADD COLUMN version_rel TEXT;
+ALTER TABLE pending ADD COLUMN trash_rel TEXT;
+ALTER TABLE pending ADD COLUMN actor TEXT;
+ALTER TABLE pending ADD COLUMN op_id TEXT;
+ALTER TABLE pending ADD COLUMN op_fp TEXT;
+
+-- one physical item can be indexed under several identities (owner namespaces, old and new hrefs)
+CREATE TABLE doc_identity(
+  id INTEGER PRIMARY KEY, item INTEGER NOT NULL, source TEXT NOT NULL, owner TEXT NOT NULL,
+  href TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'indexed',
+  created INTEGER NOT NULL, updated INTEGER NOT NULL,
+  UNIQUE(source, owner, href));
+CREATE INDEX doc_identity_item ON doc_identity(item);
+CREATE INDEX doc_identity_state ON doc_identity(source, state);
+-- the old single column becomes one identity per item (source nextcloud, owner read from the href)
+INSERT OR IGNORE INTO doc_identity(item,source,owner,href,scope,state,created,updated)
+  SELECT i.id, 'nextcloud',
+         CASE WHEN i.legacy_doc_id LIKE '/remote.php/dav/files/%'
+              THEN substr(substr(i.legacy_doc_id,23), 1, instr(substr(i.legacy_doc_id,23)||'/','/')-1) ELSE '' END,
+         i.legacy_doc_id, COALESCE((SELECT s.scope FROM space s WHERE s.id=i.space),''), 'indexed',
+         CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)
+  FROM item i WHERE i.legacy_doc_id IS NOT NULL AND i.legacy_doc_id<>'';
+
+-- retry of a mutation with the same operation id returns the stored result
+CREATE TABLE op_result(
+  space INTEGER NOT NULL, op_id TEXT NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL,
+  item INTEGER, result TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(space, op_id)) WITHOUT ROWID;
+CREATE INDEX op_result_ts ON op_result(ts);
+
+-- something the index did not do itself: an out-of-band change, an intent recovery refused to guess
+CREATE TABLE anomaly(
+  id INTEGER PRIMARY KEY, space INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL,
+  item INTEGER, expected_hash BLOB, found_hash BLOB, detail TEXT NOT NULL DEFAULT '',
+  ts INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX anomaly_open ON anomaly(space, resolved);
+";
+
+/// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
+/// one. Idempotent: a second call does nothing.
+pub fn migrate(conn: &mut rusqlite::Connection) -> crate::model::Result<i64> {
+    use rusqlite::OptionalExtension;
+    let has_meta: bool = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='meta'",
+        [],
+        |r| r.get::<_, i64>(0).map(|n| n > 0),
+    )?;
+    let mut cur: i64 = if has_meta {
+        conn.query_row("SELECT v FROM meta WHERE k='schema_version'", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1)
+    } else {
+        0
+    };
+    if cur > SCHEMA_VERSION {
+        return Err(crate::model::Error::Other(format!(
+            "the index was written by a newer ERI Files (schema {cur}, this build knows {SCHEMA_VERSION}): refusing to open it"
+        )));
+    }
+    if cur == 0 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(SCHEMA_V1)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO meta(k,v) VALUES('schema_version','1')",
+            [],
+        )?;
+        tx.commit()?;
+        cur = 1;
+    }
+    for (v, sql) in MIGRATIONS {
+        if *v > cur {
+            let tx = conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO meta(k,v) VALUES('schema_version',?1)",
+                [v.to_string()],
+            )?;
+            tx.commit()?;
+            cur = *v;
+        }
+    }
+    Ok(cur)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `SCHEMA_V1` is frozen: if this fails somebody edited it. Add a migration instead.
+    #[test]
+    fn schema_v1_is_frozen() {
+        assert_eq!(
+            blake3::hash(SCHEMA_V1.as_bytes()).to_hex().as_str(),
+            "93606b1694b48558ad38351adf201a326f3e608ba67172dff01f9ab8e7bb9b74"
+        );
+    }
+
+    fn v1_db() -> rusqlite::Connection {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA_V1).unwrap();
+        c.execute("INSERT INTO meta(k,v) VALUES('schema_version','1')", [])
+            .unwrap();
+        // a populated F1 database: a space, folders and files, one with a legacy RAG id, an F1 pending row
+        c.execute_batch(
+            "INSERT INTO space(id,name,kind,scope,volume,created,root_item) VALUES(1,'personal-alice','personal','alice','main',1,1);
+             INSERT INTO item(id,uid,space,parent,name,name_key,is_dir) VALUES(1,x'00000000000000000000000000000001',1,0,'','',1);
+             INSERT INTO item(id,uid,space,parent,name,name_key,is_dir,size,hash,legacy_doc_id)
+               VALUES(2,x'00000000000000000000000000000002',1,1,'a.pdf','a.pdf',0,3,x'aa','/remote.php/dav/files/alice/Docs/a.pdf');
+             INSERT INTO item(id,uid,space,parent,name,name_key,is_dir,size,hash,legacy_doc_id)
+               VALUES(3,x'00000000000000000000000000000003',1,1,'b.pdf','b.pdf',0,3,x'bb','/remote.php/dav/files/bob/b.pdf');
+             INSERT INTO item(id,uid,space,parent,name,name_key,is_dir,size,hash)
+               VALUES(4,x'00000000000000000000000000000004',1,1,'c.txt','c.txt',0,1,x'cc');
+             INSERT INTO journal(space,seq,item,op,ts,actor) VALUES(1,1,2,'create',1,'t');
+             INSERT INTO pending(space,op,p1,ts) VALUES(1,'put','a.pdf',0);",
+        )
+        .unwrap();
+        c
+    }
+
+    #[test]
+    fn a_populated_v1_database_migrates_forward_and_keeps_its_data() {
+        let mut c = v1_db();
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        fn n(c: &rusqlite::Connection, sql: &str) -> i64 {
+            c.query_row(sql, [], |r| r.get(0)).unwrap()
+        }
+        assert_eq!(n(&c, "SELECT count(*) FROM item"), 4);
+        assert_eq!(n(&c, "SELECT count(*) FROM journal"), 1);
+        assert_eq!(
+            n(&c, "SELECT count(*) FROM pending"),
+            1,
+            "the F1 intent survives"
+        );
+        // the legacy column became one identity per item, owner read from the href
+        assert_eq!(n(&c, "SELECT count(*) FROM doc_identity"), 2);
+        let o: String = c
+            .query_row("SELECT owner FROM doc_identity WHERE item=3", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(o, "bob");
+        // the column stays (rollback of the binary keeps working)
+        assert_eq!(
+            n(
+                &c,
+                "SELECT count(*) FROM item WHERE legacy_doc_id IS NOT NULL"
+            ),
+            2
+        );
+        // new intent columns exist and are NULL on the old row
+        assert_eq!(
+            n(
+                &c,
+                "SELECT count(*) FROM pending WHERE new_hash IS NULL AND actor IS NULL"
+            ),
+            1
+        );
+        // reopening is a no-op
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        assert_eq!(n(&c, "SELECT count(*) FROM doc_identity"), 2);
+        let v: String = c
+            .query_row("SELECT v FROM meta WHERE k='schema_version'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(v, SCHEMA_VERSION.to_string());
+    }
+
+    #[test]
+    fn a_fresh_database_reaches_the_same_schema_as_a_migrated_one() {
+        let mut fresh = rusqlite::Connection::open_in_memory().unwrap();
+        migrate(&mut fresh).unwrap();
+        let mut old = v1_db();
+        migrate(&mut old).unwrap();
+        let cols = |c: &rusqlite::Connection| -> Vec<String> {
+            let mut st = c
+                .prepare("SELECT m.name||'.'||p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type='table' ORDER BY 1")
+                .unwrap();
+            st.query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        assert_eq!(cols(&fresh), cols(&old));
+    }
+
+    #[test]
+    fn a_newer_database_is_refused_not_downgraded() {
+        let mut c = v1_db();
+        c.execute("UPDATE meta SET v='99' WHERE k='schema_version'", [])
+            .unwrap();
+        assert!(migrate(&mut c).is_err());
+    }
+
+    #[test]
+    fn a_failing_step_rolls_back_whole() {
+        let mut c = v1_db();
+        // sabotage: a table the step wants to create already exists
+        c.execute_batch("CREATE TABLE anomaly(x)").unwrap();
+        assert!(migrate(&mut c).is_err());
+        let v: String = c
+            .query_row("SELECT v FROM meta WHERE k='schema_version'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(v, "1");
+        let cols: i64 = c
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('pending') WHERE name='new_hash'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cols, 0, "ALTERs rolled back with the failed step");
+    }
+}
