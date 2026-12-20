@@ -1,0 +1,186 @@
+# ERI Files sync (F2, the part that runs without a Mac)
+
+`eri-sync` keeps **one folder** in step with a space of `eri-files-server`. This page is the contract of the engine, how it
+is tested (a seeded simulation, a million scenarios), what it found in the server, what is still open, and the list of what
+only a Mac can finish.
+
+Crates (`rust/crates/`):
+
+| Crate | What it is |
+|---|---|
+| `eri-sync-core` | the **pure planner** (`plan.rs`), the **engine** (`engine.rs`: one round over three seams), the seams (`transport.rs`: `Transport` = the server, `LocalFs` = the folder; `state.rs`: `StateStore` = the client database) and the **simulation** (`sim/`: model server, in-memory folder with faults, scenario driver, invariants). std + serde + blake3 + unicode-normalization only, no async runtime |
+| `eri-sync-fs` | the real seams: `DirFs` (a directory), `SqliteState` (the database), `HttpTransport` (the `/v1/files` API, std TCP) and the `eri-sync` command |
+
+## The model in one page
+
+* One authority: the server. Items have an id (`Rid`) and two revisions: `content_rev` (bytes) and `place_rev` (name or
+  folder). An edit on one side and a rename on the other are **not** a conflict.
+* Three trees: **local** (a scan), **remote** (the journal applied: a journal row only says "item X changed", the client
+  `stat`s X, so applying a change is idempotent and the snapshot/journal boundary is "read the head, list, replay from the
+  head"), **base** (what both sides agreed on, persisted).
+* `plan(local, state, cfg) -> ops` is a pure function. The engine keeps **no queue**: every round starts from the persisted
+  state and a fresh scan, so a crash at any point leaves a state the next round understands. Operations carry a UUID
+  (stored before the request is sent); the server returns the stored result for a retry.
+* Writes are conditional (`If-Match` etag, `base_place_rev`, `base_content_rev`, `base_dir_rev`). A 412/409 means the world
+  changed: re-plan.
+* Conflicts: the server keeps the name; the local bytes become `name (conflict <device> <date>).ext` and are uploaded as a
+  new file. Same bytes on both sides: nothing to do. **Edit beats delete.** Delete vs rename: the delete stands (the bytes
+  are in a trash on both sides). Two moves of one item: the server's place wins.
+* Names are **never rewritten** (except the conflict suffix). NFC vs NFD is not a rename; a difference in case is. Two
+  local names with one `name_key` (Linux) are `Blocked(name_collision)`, never two uploads; on a case-folding volume a
+  server name that collides is not downloaded (`hidden_to_ci_client`).
+* Directory moves are one operation (children follow by identity: inode, else expected path). A rename **cycle** (a<->b) is
+  one `Chain` that goes through a transient `.eri-swap-*` name; a crash in the middle is finished by the planner (that
+  name means "unsettled").
+* A recursive delete of a folder carries `base_dir_rev` and is planned only when everything below is known and unchanged.
+  The engine reads the folder's current revision first (the journal does not name ancestors).
+* **410 / epoch change / lost database -> resync.** Ids are not trusted; the old base becomes *hints* (path -> hash).
+  A local file the server lacks is **uploaded only with evidence that it is new** (no hint, or edited since); a known and
+  unchanged one is **quarantined** (reported, never uploaded, never deleted). With no history at all (database lost)
+  everything local-only is quarantined unless the folder was set up with `--adopt`. A resync never deletes on either side
+  from absence; `eri-sync release PATH` lets a person decide.
+* Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); more than 20% **and** more
+  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`); a file still being written (mtime newer than
+  2 s) is not read yet; a share revoked mid-way ends the sync and deletes nothing.
+
+## Running the tests
+
+```
+# in the dev image, as for every Rust job (agent-rules.md): flock, nice, own target dir
+cargo test -p eri-sync-core -p eri-sync-fs            # ~1 min: 20,000 model scenarios, 1,500 against the real store,
+                                                       # 26,820 crash points, 3,000 differential seeds, the CLI chaos tests
+# the million:
+ERI_SIM_SEEDS=1000000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture   # ~35 s
+ERI_SIM_STRICT=1 ...                                  # do not skip the known-failing seeds
+# a failing seed prints SIM_SEED=n and the command; replay it with a full trace:
+ERI_SIM_SEED=123 ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_model replay -- --nocapture
+ERI_SIM_SEED=123 ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_real  replay_real -- --nocapture
+ERI_SIM_CRASH=6:7 ERI_SIM_SEED=0 ...                  # kill the client at checkpoint 7 of its 6th round
+ERI_DIFF_SEEDS=20000 cargo test --release -p eri-sync-core --test differential
+ERI_SIM_REAL_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_real
+```
+
+The CLI tests start the real `eri-files` binary: `cargo build -p eri-files-server` first (or `ERI_FILES_BIN`). A missing
+binary **fails** the tests.
+
+### What the simulation is
+
+`sim/` drives the REAL planner and engine with 2-3 clients and a server through a seeded script (splitmix64, no `rand`):
+user edits (in place and safe-save), creates, deletes, renames and folder moves, other writers (WebDAV-style puts and
+deletes), journal compaction, index rebuilds with new ids, client database loss, revoked shares, a vanished folder, a full
+disk, files still open. Faults: request lost, **response lost after the server applied it** (retried with the same
+operation id), duplicate delivery, a transfer cut half-way, and the client **killed at any of ~10 checkpoints** per round.
+Then a fault-free healing phase and the invariants of the plan (section 14):
+
+| | Invariant | Checked as |
+|---|---|---|
+| I1 | no loss | every content created and not destroyed by its own owner is still somewhere (a folder, a sync trash, the server tree, its versions, its trash) |
+| I2 | convergence | after healing every folder equals the server tree, modulo quarantined/blocked paths |
+| I3 | no duplicates, no ghosts, no cycles | the server tree (unique name keys, live parents), the client's view of it, no base entry without an item |
+| I4 | idempotent retries | a duplicate delivery does not write the journal and answers the same |
+| I5 | no spurious conflict | an edit on one side and a rename/folder move on the other leave no conflict copy |
+| I6 | crash recovery | `crash_at_every_checkpoint`: kill at every checkpoint of the first six rounds, same invariants |
+| I7 | no resurrection | content deleted on the server (by anybody) does not come back; journal without gaps |
+
+Three suites share the driver: `sim_model` (the in-memory **model server**, fast: 1,000,000 scenarios in ~35 s on 8 threads),
+`sim_real` (the same scenarios against the real `Store`: every commit fsyncs, so thousands, not millions) and
+`differential` (random raw operations, right and wrong revisions, replayed and reused operation ids, case/NFC collisions
+sent to the model **and** the store: same answer kind, same tree, 3,000 seeds). The differential test is what lets the
+million model runs stand for the server. Crashes *inside* the server's commit are covered by its own `crash_tests.rs` and
+`bins/eri-files-server/tests/chaos.rs` (`kill -9` of the real binary), which the CLI tests repeat from the client side.
+
+### Result (2026-12-20, release, 1,000,000 seeds from 0)
+
+15,127,181 rounds, 15,615,615 operations, 111,524 injected client crashes, 3,268,211 resyncs, 547,024 quarantined files.
+**994,067 scenarios pass; 5,933 (0.59%) do not.** None of the failures is I1 (data loss), I4 (idempotency) or I5
+(spurious conflict). They are I7 (3,305: a deleted instance comes back, almost always as a *conflict copy* after a resync
+where the client cannot know it was deleted), non-convergence (2,366) and a stale client view (262). The same classes
+appear against the real store (6 of 1,500). They are the **Open** list below, not hidden: `known_failing_seeds*.txt` list
+the seeds below 20,000 that the default run skips, `ERI_SIM_STRICT=1` does not skip them.
+
+## What the simulation found in the server (not fixed here: other agents own that crate)
+
+1. **Trash slot collision (ENOTDIR).** A file and then a folder of the same name deleted within one second: `trash_target`
+   chooses the slot `<stamp>` because `<stamp>/<name>/<child>` "does not exist" (a file is in the way), then
+   `create_dir_all` fails with ENOTDIR and the delete fails with a 500 (`Other("io: Not a directory")`). Repro:
+   `put é`, `delete é`, `mkdir é`, `mkdir é/c.txt`, `delete é/c.txt` (differential seed 6). Fix: also treat a slot whose
+   prefix is a file as taken (or add the counter to the slot on any failure).
+2. **`next_seq` restarts at 1 after the journal is emptied.** `compact_journal` deletes every row older than the cutoff;
+   when that is all of them, `next_seq = MAX(seq)+1` gives 1, below `journal_floor`, and `head` (also `MAX(seq)`) is below
+   the floor: every client (new ones included) gets 410 forever. Fix: `next_seq = MAX(MAX(seq), journal_floor)+1` and
+   `head` the same. (`sim_real` expires cursors with `rebuild` instead, so it can run.)
+3. **Paths address items by exact spelling, uniqueness is by key.** `lookup` of `A` when the item is `a` is "not found" (and
+   `put a` over `A` is `name_exists`). Correct, and now documented and tested (differential); the client therefore always
+   addresses items by their server spelling. Noted because a WebDAV client that is lenient here will diverge.
+4. **The ops API addresses items by path, not by id.** A move or delete sent for `p` acts on whatever is at `p` now; the
+   base revision is the only guard and two items can share a `place_rev`. The client sends the etag/revisions it saw, and the
+   planner defers anything that overlaps a pending move, but an `item`/`id` precondition in `/ops` would close the window
+   (harmless for data, it can only misplace).
+5. **A journal row does not name the ancestors of the item**, so a folder's `dir_rev` is not observable from `changes`.
+   The client reads it with a `stat` before a recursive delete. Cheap on the server side to add: journal the ancestors, or
+   return `dir_rev` changes in `changes`.
+
+## Open (what the simulation still fails, ranked)
+
+1. **I7 after a resync with no usable history** (0.33%): a client whose database was lost, or whose cursor expired and whose
+   old path hints no longer match (the file was moved on the server meanwhile), cannot tell "deleted on purpose" from "never
+   downloaded"; the safe side is to keep the bytes, and when the name is taken they become a conflict copy that is uploaded.
+   A stricter rule (quarantine the copy too) trades this for a folder that does not converge. Needs a product decision,
+   probably "quarantine copies whose bytes the server's trash/versions already hold" (the server's `/reconcile` endpoint
+   returns exactly that evidence; the client does not call it yet).
+2. **Non-convergence in tangled folder/name cases** (0.24%): two clients moving subtrees into each other while a third renames
+   an ancestor, a quarantined or blocked folder under a moved parent, a local file where the server has a folder. Every one
+   is a loop of "operation refused, re-plan", never a loss. A per-operation give-up counter that turns a stuck item into
+   `Blocked(reason)` and a report is the planned answer.
+3. **I3 stale client view** (0.03%): a journal row for a folder restored from the trash does not carry its children (the
+   client lists a folder that appears, but not one that reappears under a known id).
+4. The default run skips the seeds in `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` (10 of 26,820 crash
+   points, all I5/I3 after a crash between a local rename and the base update of a safe-saved file).
+
+## Not done in this phase
+
+* The Tauri/`eri-desktop` UI, UniFFI/Swift/Kotlin, File Provider (F5) and the migration (F3), as agreed.
+* Resumable chunked uploads (`/uploads` + `PATCH`): the client uses `PUT /content`, which the server stages and commits
+  atomically; a cut upload restarts. The state machine has no `Uploading(offset)` yet.
+* TLS (`https://`): the client speaks plain HTTP like `eri_files_core::httpc`; see the Mac checklist.
+* A real full-disk test (`mount -t tmpfs -o size=64k`) needs CAP_SYS_ADMIN; the dev container has none. `tests/dirfs.rs`
+  injects ENOSPC and the simulation fills the disk; the tmpfs test is item 9 of the Mac checklist (it also runs on any
+  Linux box with root).
+* Clock skew and sleep are not simulated: the engine never compares clocks for correctness (revisions and hashes decide);
+  the only clocks are "settled for 2 s" and the stamp in a conflict name.
+
+## The Mac checklist (what needs the owner's Mac, in order)
+
+`DirFs` is POSIX and compiles on macOS as is; what follows is behaviour that only a real Mac shows.
+
+1. **Build and run the Linux suites on the Mac** (`cargo test -p eri-sync-core -p eri-sync-fs`): the CLI tests start the
+   server binary, so build `eri-files-server` for `aarch64-apple-darwin` first. Expect failures only in the items below.
+2. **APFS case-insensitivity** (`case_insensitive: true` is the default on macOS in `eri-sync init`): `a.txt` -> `A.txt` is
+   a rename of the same inode (`DirFs::rename` allows it by comparing dev/ino); two server names with one key must show up
+   as `hidden_to_ci_client` and not be downloaded. Check with `Report.pdf` / `report.pdf` created on the server by WebDAV.
+3. **NFC/NFD**: APFS keeps the bytes of a name, HFS+ normalises; Finder and Safari hand back NFD. Create `é` both ways in
+   Finder and from the shell; the planner treats them as one name (`same_name`), the server keys on NFC. Confirm no
+   upload/delete loop.
+4. **File ids**: `st_ino` on APFS is stable across renames and **reused after delete**; confirm a delete-then-create does not
+   make the planner see a move+edit (it is safe, but check the op log).
+5. **FSEvents** as an accelerator only: wake `once` when a scan is due; the periodic scan stays the truth (do not add the
+   `notify` crate; a 20-line `FSEventStreamCreate` binding behind `cfg(target_os = "macos")` is enough).
+6. **Packages and bundles** (`.app`, `.pages`, `.numbers`, `.key`, `.photoslibrary`): they are folders that apps rewrite
+   non-atomically and in place. Decide: sync them as opaque units (scan a package as one entry whose hash is the tree hash,
+   upload on quiet) or exclude them. Not decided; the engine currently treats them as ordinary folders.
+7. **Extended attributes and resource forks** (`com.apple.quarantine`, Finder tags, `com.apple.ResourceFork`): not synced.
+   Decide whether Finder tags travel (server side `xattr` is a hint only, plan 5.1); `._*` AppleDouble files appear on non-APFS
+   volumes and must be ignored.
+8. **Names macOS cannot hold** (`:` shows as `/` in Finder, reserved names): `PlanCfg::strict_names` is on for macOS and
+   marks them `Blocked(invalid_name)`; confirm the report reads well.
+9. **A full disk**: `hdiutil create -size 2m -fs APFS -volname full ...` and sync a bigger file into it; expect `disk_full`,
+   no `.eri-part` left, local files intact (the Linux twin is `mount -t tmpfs -o size=64k`).
+10. **Sleep and wake**, VPN changes, Wi-Fi roaming: run `eri-sync watch --interval 10`, close the lid mid-upload, reopen:
+    the retry must reuse the operation id (`state.sqlite`, table `kv`, kind `opid`) and end quiet with nothing doubled.
+11. **Gatekeeper / notarisation / launchd**: signing the binary, a LaunchAgent plist, Keychain for the device token (today
+    the token sits in `.eri-sync/config.json`, mode 0600).
+12. **TLS**: `https://` (rustls or `NSURLSession` behind the same `Transport` trait); the server sits behind Caddy.
+13. **Time Machine / iCloud Drive / Spotlight**: exclude `.eri-sync/` from Spotlight (`.metadata_never_index`), decide about
+    Time Machine; do not put the synced folder inside iCloud Drive.
+14. **Five days of real use** (plan F2 (g)) on one real folder, then decide 10,000-file timings (plan F2 (d)): a first scan
+    hashes every file once; the cache (`path, size, mtime, inode`) makes the next scans read nothing.

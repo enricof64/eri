@@ -297,3 +297,4 @@ docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
   magic links, a directory swapped for a symlink including a 2 s race; HTTP gates, policy, shares, sizes, spin-down,
   audit, a run as uid 65534) and `cargo test -p eri-files-server --test f4` (the exclusion proof next to a Files server).
 
+The sync client (F2: planner, engine, simulation, `eri-sync`) is documented in [eri-files-sync.md](eri-files-sync.md).

@@ -199,7 +199,7 @@ fn model_and_real_store_agree() {
     let n: u64 = std::env::var("ERI_DIFF_SEEDS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(600);
+        .unwrap_or(3000);
     let mut fails = Vec::new();
     for s in 0..n {
         if let Err(e) = run(s) {
