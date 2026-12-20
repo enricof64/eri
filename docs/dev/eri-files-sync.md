@@ -47,8 +47,10 @@ Crates (`rust/crates/`):
 
 ```
 # in the dev image, as for every Rust job (agent-rules.md): flock, nice, own target dir
-cargo test -p eri-sync-core -p eri-sync-fs            # ~1 min: 20,000 model scenarios, 1,500 against the real store,
-                                                       # 26,820 crash points, 3,000 differential seeds, the CLI chaos tests
+cargo test -p eri-sync-core -p eri-sync-fs            # ~1 min: 20,000 model scenarios, 150 against the real store,
+                                                       # 26,820 crash points, 300 differential seeds, the CLI chaos tests (about a minute with `ERI_FILES_TEST_TMP` on tmpfs, several on a plain disk: set it to `/dev/shm`)
+# the default suite is sized for a runner whose temp dir is a plain disk (every commit of the real store fsyncs: the
+# differential test with 3,000 seeds took 6 minutes there); point ERI_FILES_TEST_TMP at tmpfs for the long runs
 # the million:
 ERI_SIM_SEEDS=1000000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture   # ~35 s
 ERI_SIM_STRICT=1 ...                                  # do not skip the known-failing seeds
@@ -83,20 +85,28 @@ Then a fault-free healing phase and the invariants of the plan (section 14):
 | I7 | no resurrection | content deleted on the server (by anybody) does not come back; journal without gaps |
 
 Three suites share the driver: `sim_model` (the in-memory **model server**, fast: 1,000,000 scenarios in ~35 s on 8 threads),
-`sim_real` (the same scenarios against the real `Store`: every commit fsyncs, so thousands, not millions) and
+`sim_real` (the same scenarios against the real `Store`: every commit fsyncs, so 150 by default, 20,000 in a long run) and
 `differential` (random raw operations, right and wrong revisions, replayed and reused operation ids, case/NFC collisions
-sent to the model **and** the store: same answer kind, same tree, 3,000 seeds). The differential test is what lets the
+sent to the model **and** the store: the same kind of answer to every mutation and the same tree after it; 300 seeds by default, 20,000 in a long run). The differential test is what lets the
 million model runs stand for the server. Crashes *inside* the server's commit are covered by its own `crash_tests.rs` and
 `bins/eri-files-server/tests/chaos.rs` (`kill -9` of the real binary), which the CLI tests repeat from the client side.
 
-### Result (2026-12-20, release, 1,000,000 seeds from 0)
+### Result (2026-12-20, release, 1,000,000 seeds from 0, `ERI_SIM_STRICT=1`)
 
-15,127,181 rounds, 15,615,615 operations, 111,524 injected client crashes, 3,268,211 resyncs, 547,024 quarantined files.
-**994,067 scenarios pass; 5,933 (0.59%) do not.** None of the failures is I1 (data loss), I4 (idempotency) or I5
-(spurious conflict). They are I7 (3,305: a deleted instance comes back, almost always as a *conflict copy* after a resync
-where the client cannot know it was deleted), non-convergence (2,366) and a stale client view (262). The same classes
-appear against the real store (6 of 1,500). They are the **Open** list below, not hidden: `known_failing_seeds*.txt` list
-the seeds below 20,000 that the default run skips, `ERI_SIM_STRICT=1` does not skip them.
+15,111,552 rounds, 15,600,609 operations, 111,387 injected client crashes, 3,264,910 resyncs, 545,728 quarantined files.
+**992,968 scenarios pass; 7,032 (0.70%) do not, so the command does not exit 0.** Over EVERY violation line of the failing
+seeds: I1 (data loss) 0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I2 (a folder that does not
+equal the tree) 3,427 lines, I7 (a deleted instance comes back) 3,389, no convergence 1,442 seeds, I3 (stale client view)
+1,201. The crash sweep (26,820 crash points) has 10 failing points, all I5/I3. Against the real store: 20,000 seeds, 19,850
+pass, 4 void (the server's trash-slot defect, finding 1), 140 fail (0.70%, the same classes; measured before the I2 check
+was tightened, which moved the model's rate from 0.59% to 0.70%). The failures are the **Open**
+list below, not hidden: `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` list the ones inside the default
+ranges (144, 1 and 10 entries) which the default run skips; `ERI_SIM_STRICT=1` does not.
+
+Reading the check: I2 compares every folder with the server tree, leaving out only the paths the client itself reports as
+quarantined or blocked. I7 is a heuristic on content hashes (every scenario writes unique bytes): it exempts a content a
+person has ever *moved by hand* (a client without file ids sees a rename as delete + create), which weakens it for those
+bytes; the deletions it counts are the ones that reached the server (by the other writers or by a client's delete).
 
 ## What the simulation found in the server (not fixed here: other agents own that crate)
 
@@ -122,17 +132,19 @@ the seeds below 20,000 that the default run skips, `ERI_SIM_STRICT=1` does not s
 
 ## Open (what the simulation still fails, ranked)
 
-1. **I7 after a resync with no usable history** (0.33%): a client whose database was lost, or whose cursor expired and whose
+1. **I7 after a resync with no usable history** (0.34%): a client whose database was lost, or whose cursor expired and whose
    old path hints no longer match (the file was moved on the server meanwhile), cannot tell "deleted on purpose" from "never
    downloaded"; the safe side is to keep the bytes, and when the name is taken they become a conflict copy that is uploaded.
    A stricter rule (quarantine the copy too) trades this for a folder that does not converge. Needs a product decision,
-   probably "quarantine copies whose bytes the server's trash/versions already hold" (the server's `/reconcile` endpoint
-   returns exactly that evidence; the client does not call it yet).
-2. **Non-convergence in tangled folder/name cases** (0.24%): two clients moving subtrees into each other while a third renames
+   probably "quarantine copies whose bytes the server's trash/versions already hold". The evidence exists: the server's
+   `POST /{space}/reconcile` (and `Store::reconcile`) classifies local files as deleted-on-server / ambiguous / new; **the
+   client does not call it yet** (a `Transport::reconcile`, a `Resync` field and one planner rule), and this is the first
+   thing to do to shrink I7.
+2. **Non-convergence and I2/I3 in tangled folder/name cases** (0.36%): two clients moving subtrees into each other while a third renames
    an ancestor, a quarantined or blocked folder under a moved parent, a local file where the server has a folder. Every one
    is a loop of "operation refused, re-plan", never a loss. A per-operation give-up counter that turns a stuck item into
    `Blocked(reason)` and a report is the planned answer.
-3. **I3 stale client view** (0.03%): a journal row for a folder restored from the trash does not carry its children (the
+3. **I3 stale client view** (0.1%): a journal row for a folder restored from the trash does not carry its children (the
    client lists a folder that appears, but not one that reappears under a known id).
 4. The default run skips the seeds in `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` (10 of 26,820 crash
    points, all I5/I3 after a crash between a local rename and the base update of a safe-saved file).
@@ -146,12 +158,14 @@ the seeds below 20,000 that the default run skips, `ERI_SIM_STRICT=1` does not s
 * A real full-disk test (`mount -t tmpfs -o size=64k`) needs CAP_SYS_ADMIN; the dev container has none. `tests/dirfs.rs`
   injects ENOSPC and the simulation fills the disk; the tmpfs test is item 9 of the Mac checklist (it also runs on any
   Linux box with root).
+* The model's folder revision (`dir_rev`) is not the store's (see the differential test): a correct recursive-delete guard is
+  exercised against the real store (`sim_real`, the CLI mass-delete test), not by the differential test.
 * Clock skew and sleep are not simulated: the engine never compares clocks for correctness (revisions and hashes decide);
   the only clocks are "settled for 2 s" and the stamp in a conflict name.
 
 ## The Mac checklist (what needs the owner's Mac, in order)
 
-`DirFs` is POSIX and compiles on macOS as is; what follows is behaviour that only a real Mac shows.
+`DirFs` uses only POSIX calls (`std::os::unix`), so it should build on macOS, but that was **not** checked here (no Darwin target in the dev image): item 1 is the first thing to do. What follows is behaviour only a real Mac shows.
 
 1. **Build and run the Linux suites on the Mac** (`cargo test -p eri-sync-core -p eri-sync-fs`): the CLI tests start the
    server binary, so build `eri-files-server` for `aarch64-apple-darwin` first. Expect failures only in the items below.

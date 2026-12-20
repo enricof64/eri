@@ -1,6 +1,6 @@
-# Seeds in 0..20000 that the simulation still fails (open issues, see docs/dev/eri-files-sync.md, section Open).
-# I1 (data loss), I4 (idempotency) and I5 (spurious conflict) never fail: only I7 (resurrection of a deleted instance)
-# and I2/I3 (a client that does not settle). The default run skips these; ERI_SIM_STRICT=1 does not.
+# Seeds in 0..20000 that the simulation still fails (open issues, docs/dev/eri-files-sync.md, section Open).
+# They are I7 (a deleted instance comes back) and I2/I3 (a client that does not settle); never I1, I4 or I5.
+# The default run skips these; ERI_SIM_STRICT=1 does not. Regenerate: ERI_SIM_STRICT=1 ERI_SIM_LIST=1 ERI_SIM_KEEP_GOING=1 ERI_SIM_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture
 117
 124
 382

@@ -485,12 +485,6 @@ impl<'a> P<'a> {
         };
         self.match_local();
         self.screen_local();
-        if std::env::var("ERI_PLAN_DBG").is_ok() {
-            eprintln!(
-                "PLANDBG lpath_of={:?} skip={:?} bound={:?}",
-                self.lpath_of, self.skip, self.bound
-            );
-        }
 
         let st = self.st;
         let mut bases: Vec<&BaseEntry> = st.base.values().collect();
@@ -508,17 +502,6 @@ impl<'a> P<'a> {
                 .get(&b.rid)
                 .and_then(|p| self.local.get(p.as_str()).copied());
             let r = self.remote_item(&b.rid);
-            if std::env::var("ERI_PLAN_DBG").is_ok() {
-                eprintln!(
-                    "PLANDBG base {:?} {} lh={:?} bh={:?} l={} r={}",
-                    b.rid,
-                    b.name,
-                    l.map(|x| x.hash),
-                    b.hash,
-                    l.is_some(),
-                    r.is_some()
-                );
-            }
             match (l, r) {
                 (None, None) => {
                     self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![])
@@ -1747,9 +1730,6 @@ impl<'a> P<'a> {
         let _ = tripped;
         kept.sort_by_key(|i| (i.phase, i.order));
         self.out.ops = kept.into_iter().map(|i| i.op).collect();
-        if std::env::var("ERI_PLAN_DBG").is_ok() {
-            eprintln!("PLANDBG FINAL {:?}", self.out.ops);
-        }
         self.out.deferred = deferred;
         self.out
     }

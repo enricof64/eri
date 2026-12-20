@@ -1,4 +1,4 @@
-# Crash points (seed round checkpoint) whose healing is still not clean; all are the I5/I3 class of docs/dev/eri-files-sync.md, Open.
+# Crash points (seed round checkpoint) whose healing is still not clean (I5/I3 class, docs/dev/eri-files-sync.md, Open).
 16 1 6
 20 4 6
 20 4 11

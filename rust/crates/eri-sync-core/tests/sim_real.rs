@@ -39,7 +39,14 @@ fn run(n: u64, from: u64) {
             continue;
         }
         let mut srv = RealSim::new();
-        let r = run_scenario(s, &mut srv, &Opts::default());
+        let r = run_scenario(
+            s,
+            &mut srv,
+            &Opts {
+                suite: ("sim_real", "replay_real"),
+                ..Opts::default()
+            },
+        );
         if common::take_void() {
             void += 1; // the store hit its trash-slot defect (docs/dev/eri-files-sync.md): this scenario proves nothing
             continue;
@@ -76,7 +83,7 @@ fn run(n: u64, from: u64) {
 #[test]
 fn seeds_against_the_real_store() {
     run(
-        env_u64("ERI_SIM_REAL_SEEDS", 1_500),
+        env_u64("ERI_SIM_REAL_SEEDS", 150),
         env_u64("ERI_SIM_FROM", 0),
     );
 }

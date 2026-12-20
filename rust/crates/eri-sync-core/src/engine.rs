@@ -359,15 +359,6 @@ impl Engine {
                 .map_or(self.cfg.first_sync && !had_history, |p| p.trust_local),
             had_history: prev.as_ref().is_some_and(|p| p.had_history) || had_history,
         };
-        if std::env::var("ERI_SIM_LIVE").is_ok() {
-            eprintln!(
-                "TRACE begin_resync epoch={} seq={} had_history={had_history} base={} hints={:?}",
-                head.epoch,
-                head.seq,
-                self.st.base.len(),
-                rs.hints.keys().collect::<Vec<_>>()
-            );
-        }
         let mut d = vec![
             Delta::BaseClear,
             Delta::RemoteClear,

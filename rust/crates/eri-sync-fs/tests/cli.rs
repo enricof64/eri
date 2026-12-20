@@ -498,3 +498,24 @@ fn a_connection_cut_in_the_middle_of_transfers_loses_nothing() {
         "every file arrived whole although a third of the connections were cut"
     );
 }
+
+#[test]
+fn a_space_that_is_not_visible_ends_the_sync_and_deletes_nothing() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("keep.txt", "k");
+    a.until_synced();
+    // the device loses the space (a revoked share looks like a space that does not exist for it)
+    let cfg = a.dir.join(".eri-sync/config.json");
+    let t = std::fs::read_to_string(&cfg)
+        .unwrap()
+        .replace("\"space\": \"docs\"", "\"space\": \"gone\"");
+    std::fs::write(&cfg, t).unwrap();
+    std::fs::remove_file(a.dir.join("keep.txt")).unwrap();
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 4, "{out}");
+    assert!(
+        s.tree().contains_key("keep.txt"),
+        "nothing was deleted on the server"
+    );
+}

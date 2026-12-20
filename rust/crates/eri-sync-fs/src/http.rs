@@ -196,6 +196,8 @@ fn refusal(status: u16, v: &Value) -> TErr {
         (410, _) => TErr::Resync,
         (428, _) => TErr::DirRevRequired,
         (507, _) => TErr::NoSpace,
+        // `no such space`: the space is gone for this device (a revoked share); never "the item is deleted"
+        (404, _) if e["message"].as_str().is_some_and(|m| m.contains("space")) => TErr::Forbidden,
         (404, _) => TErr::NotFound,
         (401 | 403, _) => TErr::Forbidden,
         (400, "hash_mismatch" | "size_mismatch") => TErr::HashMismatch,
@@ -278,7 +280,10 @@ impl Transport for HttpTransport {
         let (st, v) = self.json("GET", &format!("/{}/items/{}", self.sp(), id.0), None)?;
         match st {
             200 => Ok(item_of(&v)),
-            404 => Ok(None),
+            404 => match refusal(st, &v) {
+                TErr::Forbidden => Err(TErr::Forbidden), // the whole space vanished: not a deletion
+                _ => Ok(None),
+            },
             _ => Err(refusal(st, &v)),
         }
     }

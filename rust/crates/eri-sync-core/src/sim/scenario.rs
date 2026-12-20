@@ -320,6 +320,8 @@ pub struct Opts {
     /// Kill the client at checkpoint `.1` of its `.0`-th sync round (the exhaustive crash sweep).
     pub crash_at: Option<(u32, u32)>,
     pub trace: bool,
+    /// Where a failure tells you to replay it: the test file and the replay test in it.
+    pub suite: (&'static str, &'static str),
 }
 
 impl Default for Opts {
@@ -329,6 +331,7 @@ impl Default for Opts {
             faults: true,
             crash_at: None,
             trace: false,
+            suite: ("sim_model", "replay"),
         }
     }
 }
@@ -841,9 +844,7 @@ impl<S: SimServer> Scenario<'_, S> {
                 .filter(|(p, _)| !skipped(p) && !hidden(p))
                 .map(|(p, v)| (kp(p), *v))
                 .collect();
-            // a client that reports names it cannot hold (two names with one key on a platform that keeps both)
-            // is waiting for a person: its folder is not expected to equal the tree
-            if local != server && cl.last_blocked.is_empty() && cl.engine.st.quarantine.is_empty() {
+            if local != server {
                 let only_l: Vec<_> = local
                     .iter()
                     .filter(|(k, v)| server.get(*k) != Some(*v))
@@ -989,12 +990,17 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         sc.check_no_spurious_conflict();
     }
     let bad = sc.bad.borrow().clone();
+    let crash = opts
+        .crash_at
+        .map_or(String::new(), |(r, c)| format!("ERI_SIM_CRASH={r}:{c} "));
     if bad.is_empty() {
         Ok(sc.rep)
     } else {
         Err(format!(
-            "SIM_SEED={seed} failed:\n  {}\nreplay: ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_model replay -- --nocapture\ntrace:\n  {}",
+            "SIM_SEED={seed} failed:\n  {}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
             bad.join("\n  "),
+            opts.suite.0,
+            opts.suite.1,
             sc.rep.trace.join("\n  ")
         ))
     }

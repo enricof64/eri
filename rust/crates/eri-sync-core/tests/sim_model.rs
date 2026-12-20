@@ -41,6 +41,7 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
         .min(8) as u64;
     let next = AtomicU64::new(0);
     let nfail = AtomicU64::new(0);
+    let failing = std::sync::Mutex::new(Vec::<u64>::new());
     let fails = std::sync::Mutex::new(Vec::<String>::new());
     let tot = std::sync::Mutex::new(Report::default());
     std::thread::scope(|s| {
@@ -65,6 +66,7 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                         }
                         Err(e) => {
                             nfail.fetch_add(1, Ordering::Relaxed);
+                            failing.lock().unwrap().push(from + i);
                             if std::env::var("ERI_SIM_LIST").is_ok() {
                                 let last = e
                                     .lines()
@@ -82,7 +84,11 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                                 eprintln!(
                                     "FAIL {} {} || LAST {last}",
                                     e.lines().next().unwrap_or(""),
-                                    e.lines().skip(1).take(1).collect::<Vec<_>>().join(" | ")
+                                    e.lines()
+                                        .skip(1)
+                                        .take_while(|l| !l.starts_with("replay:"))
+                                        .collect::<Vec<_>>()
+                                        .join(" | ")
                                 );
                             }
                             let mut f = fails.lock().unwrap();
@@ -109,6 +115,11 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
         "{n} scenarios from seed {from}: {} rounds, {} operations, {} crashes, {} resyncs, {} quarantined",
         t.rounds, t.ops, t.crashes, t.resyncs, t.quarantined
     );
+    let mut all = failing.lock().unwrap().clone();
+    all.sort_unstable();
+    if std::env::var("ERI_SIM_LIST").is_ok() {
+        eprintln!("FAILING_SEEDS {}", all.iter().map(u64::to_string).collect::<Vec<_>>().join(" "));
+    }
     let f = fails.lock().unwrap();
     assert!(
         f.is_empty(),
