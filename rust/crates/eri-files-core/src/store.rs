@@ -153,6 +153,8 @@ impl Store {
             faults: Mutex::new(Vec::new()),
         };
         s.reload_spaces()?;
+        // rows that predate migration v3 (or a newer folding) get their search key; a no-op afterwards
+        s.reindex_names()?;
         Ok(s)
     }
 
@@ -312,7 +314,7 @@ impl Store {
             let md = std::fs::metadata(&dir)?;
             let (dev, ino) = dev_ino(&md);
             tx.execute(
-                "INSERT INTO item(uid,space,parent,name,name_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,0,'','',1,?3,?4,?5)",
+                "INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,0,'','','',1,?3,?4,?5)",
                 params![new_uid().as_slice(), sid, mtime_ns(&md), dev, ino],
             )?;
             let root = tx.last_insert_rowid();
@@ -345,7 +347,7 @@ impl Store {
         self.conn.lock().map_err(poison)
     }
 
-    fn reader(&self) -> Result<Connection> {
+    pub(crate) fn reader(&self) -> Result<Connection> {
         if let Some(c) = self.readers.lock().map_err(poison)?.pop() {
             return Ok(c);
         }
@@ -357,7 +359,7 @@ impl Store {
         Ok(c)
     }
 
-    fn give_back(&self, c: Connection) {
+    pub(crate) fn give_back(&self, c: Connection) {
         if let Ok(mut v) = self.readers.lock()
             && v.len() < 8
         {
@@ -520,26 +522,6 @@ impl Store {
             ))?;
             let v = st
                 .query_map(params![space, hash], row_meta)?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            Ok(v)
-        })
-    }
-
-    /// Name search (case/NFC folded substring), for the web list and the `FileStore` provider.
-    pub fn search_names(&self, space: i64, query: &str, limit: usize) -> Result<Vec<Meta>> {
-        let q = name_key(query)
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        self.read(|c| {
-            let mut st = c.prepare_cached(&format!(
-                "SELECT {ITEM_COLS} FROM item WHERE space=?1 AND deleted=0 AND parent<>0 AND name_key LIKE ?2 ESCAPE '\\' ORDER BY name LIMIT ?3"
-            ))?;
-            let v = st
-                .query_map(
-                    params![space, format!("%{q}%"), i64::try_from(limit).unwrap_or(100)],
-                    row_meta,
-                )?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })

@@ -16,7 +16,7 @@
 
 use crate::fsops;
 use crate::model::{Actor, Error, Meta, Result, SpaceInfo};
-use crate::names::name_key;
+use crate::names::{name_key, search_key};
 use crate::store::{ITEM_COLS, Store, dev_ino, hash_file, mtime_ns, new_uid, row_meta};
 use crate::time::now_secs;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -387,7 +387,7 @@ impl Store {
             }
             None => {
                 tx.execute(
-                    "INSERT INTO item(uid,space,parent,name,name_key,is_dir,size,mtime_ns,hash,dev,ino,conflict_of) VALUES(?1,?2,?3,?4,?5,0,?6,?7,?8,?9,?10,?11)",
+                    "INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir,size,mtime_ns,hash,dev,ino,conflict_of) VALUES(?1,?2,?3,?4,?5,?12,0,?6,?7,?8,?9,?10,?11)",
                     params![
                         new_uid().as_slice(),
                         it.space,
@@ -399,7 +399,8 @@ impl Store {
                         hash,
                         dev,
                         ino,
-                        it.item2
+                        it.item2,
+                        search_key(name)
                     ],
                 )?;
                 (tx.last_insert_rowid(), "create")
@@ -429,8 +430,8 @@ impl Store {
     ) -> Result<Meta> {
         let (dev, ino) = dev_ino(md);
         tx.execute(
-            "INSERT INTO item(uid,space,parent,name,name_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,?3,?4,?5,1,?6,?7,?8)",
-            params![new_uid().as_slice(), it.space, parent, name, name_key(name), mtime_ns(md), dev, ino],
+            "INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,?3,?4,?5,?9,1,?6,?7,?8)",
+            params![new_uid().as_slice(), it.space, parent, name, name_key(name), mtime_ns(md), dev, ino, search_key(name)],
         )?;
         let m = Self::get_in(tx, tx.last_insert_rowid())?.ok_or(Error::NotFound)?;
         Self::journal(tx, &m, "create", &it.actor(), &[parent, m.id])?;
@@ -512,8 +513,8 @@ impl Store {
             Self::journal(tx, t, "delete", &actor, &[])?;
         }
         tx.execute(
-            "UPDATE item SET parent=?1,name=?2,name_key=?3,place_rev=place_rev+1 WHERE id=?4",
-            params![to_parent, to_name, name_key(to_name), cur.id],
+            "UPDATE item SET parent=?1,name=?2,name_key=?3,search_key=?5,place_rev=place_rev+1 WHERE id=?4",
+            params![to_parent, to_name, name_key(to_name), cur.id, search_key(to_name)],
         )?;
         let m = Self::get_in(tx, cur.id)?.ok_or(Error::NotFound)?;
         Self::journal(tx, &m, "move", &actor, &[to_parent, cur.parent])?;

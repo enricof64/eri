@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS dead_prop(
 /// Forward-only migrations: `(version it brings the database to, statements)`. Every step runs
 /// together with its version bump in ONE transaction, so a crash leaves the old or the new schema,
 /// never a mix. Fresh databases run `SCHEMA_V1` and then every step.
-pub const MIGRATIONS: &[(i64, &str)] = &[(2, MIGRATE_V2)];
+pub const MIGRATIONS: &[(i64, &str)] = &[(2, MIGRATE_V2), (3, MIGRATE_V3)];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
 /// results, out-of-band change reports.
@@ -143,6 +143,15 @@ CREATE TABLE anomaly(
   item INTEGER, expected_hash BLOB, found_hash BLOB, detail TEXT NOT NULL DEFAULT '',
   ts INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX anomaly_open ON anomaly(space, resolved);
+";
+
+/// v3 (F2): the key of the instant filename search. Filled by every statement that writes `name_key`
+/// (same transaction as the journal row, so it cannot drift) and, for rows that predate it, by
+/// `Store::reindex_names` right after the migration. The index is `(space, search_key)`, ordered, so a
+/// search stops at its LIMIT instead of sorting every hit.
+const MIGRATE_V3: &str = "
+ALTER TABLE item ADD COLUMN search_key TEXT;
+CREATE INDEX item_search ON item(space, search_key) WHERE deleted=0 AND search_key IS NOT NULL;
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
