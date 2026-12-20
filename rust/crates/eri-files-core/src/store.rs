@@ -165,6 +165,10 @@ impl Store {
         self.volume_path(volume).map(|p| p.join(".eri"))
     }
 
+    pub(crate) fn reload_spaces_inner(&self) -> Result<()> {
+        self.reload_spaces()
+    }
+
     fn reload_spaces(&self) -> Result<()> {
         let c = self.conn.lock().map_err(poison)?;
         let mut st = c.prepare(
@@ -680,4 +684,13 @@ pub fn hash_file(p: &Path) -> std::io::Result<(Vec<u8>, u64)> {
         n += k as u64;
     }
     Ok((h.finalize().as_bytes().to_vec(), n))
+}
+
+impl Store {
+    /// Teach the classifier a term (a document type, a correspondent, a tag).
+    pub fn taxonomy_add(&self, kind: &str, name: &str) -> Result<()> {
+        let c = self.writer()?;
+        c.execute("INSERT OR IGNORE INTO term(kind,name) VALUES(?1,?2)", params![kind, name])?;
+        Ok(())
+    }
 }

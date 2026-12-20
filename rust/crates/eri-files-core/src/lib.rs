@@ -9,10 +9,13 @@
 pub mod commit;
 pub mod db;
 pub mod fsops;
+pub mod httpc;
 pub mod jobs;
+pub mod maint;
 pub mod model;
 pub mod names;
 pub mod nchref;
+pub mod pipeline;
 pub mod scan;
 
 pub mod store;

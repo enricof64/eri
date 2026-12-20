@@ -136,12 +136,10 @@ impl Store {
 mod tests {
     use super::*;
     use crate::commit::tests::mk;
-    use crate::model::{Actor, Base};
 
     #[test]
     fn jobs_are_idempotent_and_back_off() {
-        let (_b, s, sp) = mk();
-        let _ = (&sp, Actor::new("t"), Base::Any);
+        let (_b, s, _sp) = mk();
         s.enqueue(1, "dedup", b"h1").unwrap();
         s.enqueue(1, "dedup", b"h1").unwrap();
         s.enqueue(1, "dedup", b"h2").unwrap();
