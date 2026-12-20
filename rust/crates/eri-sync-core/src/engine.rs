@@ -63,11 +63,16 @@ pub struct RoundReport {
     pub plan: Vec<String>,
 }
 
+/// Rounds with the same plan and no progress before the engine reports `stuck` instead of trying again.
+pub const STALL_ROUNDS: u32 = 5;
+
 pub struct Engine {
     pub st: State,
     pub cfg: EngineCfg,
     /// The last reason an operation was given up for the round (debug aid).
     pub last_err: String,
+    /// (digest of the last plan, how many rounds in a row it came out the same and achieved nothing)
+    stall: (u64, u32),
 }
 
 enum Out {
@@ -102,6 +107,7 @@ impl Engine {
             st: store.load()?,
             cfg,
             last_err: String::new(),
+            stall: (0, 0),
         })
     }
 
@@ -208,11 +214,39 @@ impl Engine {
             self.commit(cx.store, vec![Delta::SetResync(None)])?;
             rep.resynced = true;
         }
-        rep.quiet = p.is_quiet()
+        // progress bound: the same plan, round after round, with nothing achieved, is not going to settle by trying
+        // again. It is reported (blocked: `stuck`) and the round ends quiet, so a person looks instead of a loop spinning.
+        let digest = {
+            use std::hash::{Hash as _, Hasher as _};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            format!("{:?}", p.ops).hash(&mut h);
+            h.finish()
+        };
+        if !p.ops.is_empty()
+            && rep.done == 0
             && !rep.net_error
-            && rep.replanned == 0
             && !rep.disk_full
-            && self.st.resync.is_none();
+            && digest == self.stall.0
+        {
+            self.stall.1 += 1;
+        } else {
+            self.stall = (digest, 0);
+        }
+        let stuck = self.stall.1 >= STALL_ROUNDS;
+        if stuck {
+            for op in &p.ops {
+                rep.blocked.push((
+                    "stuck".into(),
+                    format!("{op:?}").chars().take(160).collect(),
+                ));
+            }
+        }
+        rep.quiet = stuck
+            || p.is_quiet()
+                && !rep.net_error
+                && rep.replanned == 0
+                && !rep.disk_full
+                && self.st.resync.is_none();
         if rep.quiet && !self.st.opids.is_empty() {
             let d = self
                 .st

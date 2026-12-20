@@ -358,8 +358,8 @@ pub struct Scenario<'a, S: SimServer> {
     legit_lost: BTreeSet<Hash>,
     deleted: BTreeSet<Hash>,
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
-    /// Contents a person moved by hand: a client that cannot follow renames sees delete + create, which is not a resurrection.
-    moved: BTreeSet<Hash>,
+    /// Contents renamed on a client without file ids.
+    moved_nofid: BTreeSet<Hash>,
     counter: u64,
     bad: Violations,
     rep: Report,
@@ -510,7 +510,16 @@ impl<S: SimServer> Scenario<'_, S> {
                     let to = self.new_path(c);
                     let held = self.hashes_under(c, &from);
                     if self.clients[c].fs.user_rename(&from, &to) {
-                        self.moved.extend(held);
+                        // the person re-asserts these bytes: identity follows the rename, the deletion is void.
+                        // A client with no file ids cannot tell a rename from delete + create: for it the bytes are
+                        // new for good (documented limit, the planner's safe side), so they leave the ledger for good.
+                        if self.clients[c].fs.no_fid {
+                            self.moved_nofid.extend(held.iter().copied());
+                        }
+                        for h in &held {
+                            self.deleted.remove(h);
+                            self.deleted_log.borrow_mut().remove(h);
+                        }
                         self.note(format!("c{c} rename {from} -> {to}"));
                     }
                 }
@@ -894,7 +903,7 @@ impl<S: SimServer> Scenario<'_, S> {
         for (p, v) in &tree {
             if let Some(h) = v.1
                 && gone.contains(&h)
-                && !self.moved.contains(&h)
+                && !self.moved_nofid.contains(&h)
             {
                 bad.push(format!(
                     "I7 resurrection: {p} carries content that was deleted on purpose"
@@ -919,7 +928,7 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         legit_lost: BTreeSet::new(),
         deleted: BTreeSet::new(),
         deleted_log: Rc::new(RefCell::new(BTreeSet::new())),
-        moved: BTreeSet::new(),
+        moved_nofid: BTreeSet::new(),
         counter: 0,
         bad: Rc::new(RefCell::new(vec![])),
         rep: Report::default(),

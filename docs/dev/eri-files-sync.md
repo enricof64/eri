@@ -93,15 +93,22 @@ million model runs stand for the server. Crashes *inside* the server's commit ar
 
 ### Result (2026-12-20, release, 1,000,000 seeds from 0, `ERI_SIM_STRICT=1`)
 
-15,111,552 rounds, 15,600,609 operations, 111,387 injected client crashes, 3,264,910 resyncs, 545,728 quarantined files.
-**992,823 scenarios pass; 7,177 (0.72%) do not, so the command does not exit 0.** Over EVERY violation line of the failing
-seeds: I1 (data loss) 0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I2 (a folder that does not
-equal the tree) 3,471 lines, I7 (a deleted instance comes back) 3,477, no convergence 1,469 seeds, I3 (stale client view)
-1,233. The crash sweep (26,820 crash points) has 10 failing points, all I5/I3. Against the real store: 20,000 seeds, 19,850
-pass, 4 void (the server's trash-slot defect, finding 1), 140 fail (0.70%, the same classes; measured with an earlier
-build of the checks, the model's rate moved from 0.59% to 0.72% when the I2 check was tightened). The failures are the
-**Open** list below, not hidden: `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` list the ones inside the
-default ranges (171, 1 and 10 entries) which the default run skips; `ERI_SIM_STRICT=1` does not.
+15,048,943 rounds, 15,525,223 operations, 110,881 injected client crashes, 3,249,690 resyncs, 543,396 quarantined files.
+**988,847 scenarios pass; 11,153 (1.12%) do not, so the command does not exit 0.** This is after the oracle was made
+stricter (the I7 exemption for ever-renamed content is gone: a rename only voids a deletion that came BEFORE it, and
+only a client without file ids keeps the exemption, since for it a rename is a delete plus a new file) and a progress
+bound was added to the engine (the same plan five rounds in a row with nothing achieved is reported as `stuck` instead
+of retried: no-convergence went from 1,469 seeds to 46). Over every violation line of the failing seeds: I1 (data loss)
+0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I7 7,626 lines, I2 3,471, I3 1,703, no
+convergence 46. The crash sweep has 22 failing points of 26,820, I5/I3.
+
+Triage of the I7 class (read from traces): the dominant shape is not a planner defect but at-least-once delivery with a
+lost acknowledgement: an upload is applied on the server, the response is lost, the person then renames the file, another
+writer deletes the item, and the client (which never recorded the item) uploads the renamed file as new. The client cannot
+know it is the same instance. Closing it needs the server to remember instance ids of deleted items (tombstones keyed by
+instance id, returned by `/reconcile`) and the client to quarantine local-only files that match them: not done (see Open).
+The reduced strict run in CI and EMPTY skip lists (the goal) are not reached: `tests/known_failing_*.txt` still hold
+256, 2 and 22 entries.
 
 Reading the check: I2 compares every folder with the server tree, leaving out only the paths the client itself reports as
 quarantined or blocked. I7 is a heuristic on content hashes (every scenario writes unique bytes): it exempts a content a
