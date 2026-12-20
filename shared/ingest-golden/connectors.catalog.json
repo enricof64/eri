@@ -184,6 +184,16 @@
      "type": "secret"
     },
     {
+     "default": "",
+     "help": "Empty = automatic. \"generic\" = any CalDAV server that is not Nextcloud: the address is used as typed and Nextcloud's path is not guessed (tasks, the calendar index and the Google mirror; the dashboard's own calendar endpoints still follow).",
+     "key": "flavor",
+     "label": "Server type",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
      "default": "45",
      "help": "",
      "key": "days_back",
@@ -1526,6 +1536,33 @@
    "summary": "File e cartelle del proprio account. Le regole per cartella restano utili su un account condiviso di famiglia.",
    "unlocks": "Your files in search, «save this to my cloud» and notes; tasks and calendar reuse its login."
   },
+  "notes": {
+   "category": "note",
+   "consumers": [
+    "brain-assist"
+   ],
+   "docs": "https://github.com/enricof64/eri/blob/main/docs/operate/providers.md",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "auto (default), internal (ERI's own store) or nextcloud (Nextcloud Notes). It counts the first time ERI Note is opened; after that, notes move with the migration.",
+     "key": "backend",
+     "label": "Store",
+     "placeholder": "auto",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "✎",
+   "ingest_sources": [],
+   "label": "Notes (ERI Note)",
+   "scope": "per_user",
+   "source": "notes",
+   "summary": "Where your notes live: in ERI's own store (no other service) or in Nextcloud Notes. Chosen once; moving them later is the migration, which is reversible.",
+   "unlocks": "ERI Note in the apps and on the web: where its notes are kept."
+  },
   "paperless": {
    "category": "documenti",
    "consumers": [
@@ -1898,7 +1935,7 @@
    "fields": [
     {
      "default": "",
-     "help": "caldav (predefinito) oppure vikunja per usare il tuo Vikunja. Vuoto = CalDAV con le credenziali del calendario o di Nextcloud.",
+     "help": "caldav (predefinito), internal (l'archivio di ERI, senza nessun server) oppure vikunja per usare il tuo Vikunja. Vuoto = CalDAV con le credenziali del calendario o di Nextcloud.",
      "key": "backend",
      "label": "Archivio",
      "placeholder": "caldav",
@@ -1935,6 +1972,16 @@
      "required": false,
      "secret": true,
      "type": "secret"
+    },
+    {
+     "default": "",
+     "help": "Empty = automatic (Nextcloud layout when the address says so). \"nextcloud\" turns on shared lists and who-changed-it; \"generic\" is any other CalDAV server (Radicale, Baikal, SOGo, Stalwart, iCloud): lists stay personal, nothing Nextcloud-only is tried.",
+     "key": "flavor",
+     "label": "Server type",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
     },
     {
      "default": "",
@@ -2120,6 +2167,79 @@
    "source": "wearables",
    "summary": "Sonno, attività e parametri vitali dai dispositivi indossabili.",
    "unlocks": "Sleep, activity and vitals in ERI Health and the morning brief."
+  },
+  "webdav": {
+   "category": "documenti",
+   "consumers": [
+    "eri-brain-ingest"
+   ],
+   "docs": "https://www.rfc-editor.org/rfc/rfc4918",
+   "env": {},
+   "fields": [
+    {
+     "default": "",
+     "help": "The address of YOUR root folder as the server shows it (not the address of the site).",
+     "key": "url",
+     "label": "WebDAV folder URL",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "url"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "user",
+     "label": "User",
+     "placeholder": "",
+     "required": true,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "",
+     "help": "",
+     "key": "password",
+     "label": "Password",
+     "placeholder": "",
+     "required": true,
+     "secret": true,
+     "type": "secret"
+    },
+    {
+     "default": "generic",
+     "help": "generic (default), or owncloud when the address is the site's and the files live under /remote.php/dav/files/<user>.",
+     "key": "flavor",
+     "label": "Server type",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    },
+    {
+     "default": "/",
+     "help": "",
+     "key": "path",
+     "label": "Folder to index",
+     "placeholder": "",
+     "required": false,
+     "secret": false,
+     "type": "text"
+    }
+   ],
+   "icon": "📁",
+   "ingest_sources": [
+    {
+     "id": "webdav",
+     "order": 31,
+     "target": "ingest_core.sources.webdav:ingest_webdav"
+    }
+   ],
+   "label": "WebDAV",
+   "scope": "per_user",
+   "source": "webdav",
+   "summary": "Files and folders on any WebDAV server (SFTPGo, a NAS, rclone, Apache). For Nextcloud use the Nextcloud connector.",
+   "unlocks": "Your files in search, «save this to my cloud», project folders and agent backups, without Nextcloud."
   }
  },
  "format": 1,
@@ -2141,6 +2261,12 @@
    "order": 30,
    "source": "nextcloud",
    "target": "ingest_core.sources.nextcloud:ingest_nextcloud"
+  },
+  {
+   "connector": "webdav",
+   "order": 31,
+   "source": "webdav",
+   "target": "ingest_core.sources.webdav:ingest_webdav"
   },
   {
    "connector": "hinotes",
