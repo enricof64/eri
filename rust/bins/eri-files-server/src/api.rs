@@ -38,11 +38,11 @@ impl IntoResponse for ApiErr {
     }
 }
 
-fn err(s: StatusCode, code: &'static str, m: &str) -> ApiErr {
+pub(crate) fn err(s: StatusCode, code: &'static str, m: &str) -> ApiErr {
     ApiErr(s, code, m.to_owned(), None)
 }
 
-fn from_core(e: Error, store: &Store) -> ApiErr {
+pub(crate) fn from_core(e: Error, store: &Store) -> ApiErr {
     match e {
         Error::NotFound => err(StatusCode::NOT_FOUND, "not_found", "not found"),
         Error::ParentMissing => err(
@@ -173,7 +173,6 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/stats", get(stats))
         .route("/v1/files/devices", get(devices_list).post(devices_new))
         .route("/v1/files/devices/{id}", delete(devices_revoke))
-        .route("/v1/files/{space}/tree", get(tree))
         .route("/v1/files/{space}/changes", get(changes))
         .route("/v1/files/{space}/items/{uid}", get(item_get))
         .route("/v1/files/{space}/items/{uid}/content", get(item_content))
@@ -200,7 +199,6 @@ pub fn routes() -> axum::Router<Arc<App>> {
         )
         .route("/v1/files/{space}/deadlines", get(deadlines))
         .route("/v1/files/{space}/deadlines/{id}", patch(deadline_patch))
-        .route("/v1/files/{space}/search", get(search))
         .route("/v1/files/{space}/scan", post(scan))
         .route("/v1/files/{space}/reconcile", post(reconcile))
         .route("/v1/files/{space}/anomalies", get(anomalies))
@@ -210,7 +208,12 @@ pub fn routes() -> axum::Router<Arc<App>> {
         )
 }
 
-fn space_for(app: &App, pr: &Principal, name: &str, write: bool) -> Result<SpaceInfo, ApiErr> {
+pub(crate) fn space_for(
+    app: &App,
+    pr: &Principal,
+    name: &str,
+    write: bool,
+) -> Result<SpaceInfo, ApiErr> {
     let s = app
         .store
         .space(name)
@@ -226,7 +229,7 @@ fn space_for(app: &App, pr: &Principal, name: &str, write: bool) -> Result<Space
     Ok(s)
 }
 
-fn uid_of(s: &str) -> Option<[u8; 16]> {
+pub(crate) fn uid_of(s: &str) -> Option<[u8; 16]> {
     uuid_parse(s)
 }
 
@@ -257,7 +260,7 @@ pub fn item_json(store: &Store, m: &Meta, parent_uid: Option<&str>) -> Value {
     })
 }
 
-fn doc_json(store: &Store, item: i64) -> Option<Value> {
+pub(crate) fn doc_json(store: &Store, item: i64) -> Option<Value> {
     store
         .read(|c| {
             use rusqlite::OptionalExtension;
@@ -407,51 +410,6 @@ async fn devices_revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i
 }
 
 // ---- reading -------------------------------------------------------------------------------
-
-async fn tree(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>, Query(q): Q) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
-    let parent = q.get("parent").and_then(|p| uid_of(p));
-    let limit = q
-        .get("limit")
-        .and_then(|l| l.parse::<usize>().ok())
-        .unwrap_or(500)
-        .min(2000);
-    let after = q.get("after").cloned().unwrap_or_default();
-    let v = blocking!(app, |s| {
-        let dir = match parent {
-            Some(u) => s
-                .get_uid(&u)
-                .map_err(|e| from_core(e, &s))?
-                .filter(|m| m.space == sp.id && m.is_dir)
-                .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such folder"))?,
-            None => s
-                .get(sp.root_item)
-                .map_err(|e| from_core(e, &s))?
-                .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))?,
-        };
-        let kids = s.children(dir.id).map_err(|e| from_core(e, &s))?;
-        let puid = dir.uid_string();
-        let items: Vec<Value> = kids
-            .iter()
-            .filter(|k| after.is_empty() || k.name.as_str() > after.as_str())
-            .take(limit + 1)
-            .map(|k| item_json(&s, k, Some(&puid)))
-            .collect();
-        Ok::<_, ApiErr>((puid, dir.etag(), items))
-    })?;
-    let (puid, etag, mut items) = v;
-    let more = items.len() > limit;
-    items.truncate(limit);
-    let next = if more {
-        items
-            .last()
-            .and_then(|i| i["name"].as_str())
-            .map(str::to_owned)
-    } else {
-        None
-    };
-    Ok(Json(json!({"parent": puid, "etag": etag, "items": items, "next": next})).into_response())
-}
 
 async fn changes(
     State(app): A,
@@ -1221,33 +1179,6 @@ async fn docs(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
     })
     })?;
     Ok(Json(json!({ "items": v, "limit": limit, "offset": offset })).into_response())
-}
-
-async fn search(
-    State(app): A,
-    axum::Extension(pr): Pr,
-    Path(space): Path<String>,
-    Query(q): Q,
-) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
-    let text = q.get("q").cloned().unwrap_or_default();
-    if text.trim().is_empty() {
-        return Err(err(StatusCode::BAD_REQUEST, "bad_request", "q is required"));
-    }
-    let v = blocking!(app, |s| s
-        .search_names(sp.id, &text, 50)
-        .map_err(|e| from_core(e, &s))
-        .map(|hits| {
-            hits.iter()
-                .map(|m| {
-                    let mut j = item_json(&s, m, None);
-                    j["path"] = json!(s.path_of(m.id).unwrap_or_default().join("/"));
-                    j["doc"] = doc_json(&s, m.id).unwrap_or(Value::Null);
-                    j
-                })
-                .collect::<Vec<_>>()
-        }))?;
-    Ok(Json(json!({"items": v, "note": "names here; full-text search is the RAG's, once the cutover moves indexing here"})).into_response())
 }
 
 /// A person corrects a document: it becomes `source=person`, is never overwritten by a re-run, and

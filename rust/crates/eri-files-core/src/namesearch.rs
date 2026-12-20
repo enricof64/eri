@@ -534,19 +534,19 @@ mod tests {
             .unwrap();
             big = tx.last_insert_rowid();
             {
-            let mut ins = tx
+                let mut ins = tx
                 .prepare("INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir) VALUES(?1,?2,?3,?4,?4,?4,0)")
                 .unwrap();
-            for i in 0..200_000_i64 {
-                let parent = if i % 4 == 0 { big } else { sp.root_item };
-                ins.execute(rusqlite::params![
-                    (i as u128 + 1).to_be_bytes().as_slice(),
-                    sp.id,
-                    parent,
-                    format!("f{i:07}.txt")
-                ])
-                .unwrap();
-            }
+                for i in 0..200_000_i64 {
+                    let parent = if i % 4 == 0 { big } else { sp.root_item };
+                    ins.execute(rusqlite::params![
+                        (i as u128 + 1).to_be_bytes().as_slice(),
+                        sp.id,
+                        parent,
+                        format!("f{i:07}.txt")
+                    ])
+                    .unwrap();
+                }
             }
             tx.commit().unwrap();
         }
@@ -562,7 +562,11 @@ mod tests {
             })
             .unwrap();
         println!("BENCH plan: {plan}");
-        for (label, after) in [("start", None), ("middle", Some("f0100000.txt")), ("end", Some("f0199990.txt"))] {
+        for (label, after) in [
+            ("start", None),
+            ("middle", Some("f0100000.txt")),
+            ("end", Some("f0199990.txt")),
+        ] {
             let mut v = Vec::new();
             for _ in 0..15 {
                 let t = Instant::now();
@@ -571,10 +575,17 @@ mod tests {
                 v.push(t.elapsed().as_secs_f64() * 1000.0);
             }
             v.sort_by(f64::total_cmp);
-            println!("BENCH page(500) {label:<7} p50={:.2}ms p95={:.2}ms", v[7], v[13]);
+            println!(
+                "BENCH page(500) {label:<7} p50={:.2}ms p95={:.2}ms",
+                v[7], v[13]
+            );
         }
         let t = Instant::now();
         let all = s.children(big).unwrap();
-        println!("BENCH old children() whole folder ({} rows): {:?}", all.len(), t.elapsed());
+        println!(
+            "BENCH old children() whole folder ({} rows): {:?}",
+            all.len(),
+            t.elapsed()
+        );
     }
 }

@@ -38,6 +38,7 @@ bytes = "=1.12.2"
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
 sha2 = "=0.10.9"
 xmltree = "=0.12.0"
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
 
 [workspace.lints.rust]
