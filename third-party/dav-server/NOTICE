@@ -1,0 +1,5 @@
+dav-server 0.12.1, Copyright the dav-server authors (Miquel van Smoorenburg, messense and contributors).
+Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Source: https://github.com/messense/dav-server-rs (crate dav-server 0.12.1 on crates.io).
+Modified for ERI: see PATCHES.md. The crate tarball ships no LICENSE file; the full text must be
+added next to this NOTICE before any distribution.
