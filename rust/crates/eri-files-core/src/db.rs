@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS item(
   dev INTEGER NOT NULL DEFAULT 0, ino INTEGER NOT NULL DEFAULT 0,
   deleted INTEGER NOT NULL DEFAULT 0, legacy_doc_id TEXT,
   index_policy TEXT NOT NULL DEFAULT 'index', conflict_of INTEGER);
-CREATE UNIQUE INDEX IF NOT EXISTS item_live_key ON item(parent, name_key) WHERE deleted=0;
+CREATE UNIQUE INDEX IF NOT EXISTS item_live_key ON item(space, parent, name_key) WHERE deleted=0;
 CREATE INDEX IF NOT EXISTS item_space_live ON item(space) WHERE deleted=0;
 CREATE INDEX IF NOT EXISTS item_hash ON item(hash) WHERE deleted=0 AND hash IS NOT NULL;
 

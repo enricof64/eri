@@ -927,4 +927,23 @@ pub(crate) mod tests {
         let root = s.get(sp.root_item).unwrap().unwrap();
         assert_eq!(root.dir_rev, after);
     }
+
+    #[test]
+    fn two_spaces_are_independent_trees() {
+        let (base, s, a) = mk();
+        let b = s
+            .add_space("personal-bob", "personal", "bob", "main", None)
+            .unwrap();
+        put(&s, &a, "same.txt", b"alice", &Base::Any).unwrap();
+        put(&s, &b, "same.txt", b"bob", &Base::Any).unwrap();
+        assert_eq!(
+            std::fs::read(base.join("spaces/personal-bob/same.txt")).unwrap(),
+            b"bob"
+        );
+        assert_eq!(s.lookup(a.id, &rel("same.txt")).unwrap().unwrap().size, 5);
+        assert_eq!(s.lookup(b.id, &rel("same.txt")).unwrap().unwrap().size, 3);
+        // each journal counts for itself
+        assert_eq!(s.changes(a.id, a.epoch, 0, 10).unwrap().1, 1);
+        assert_eq!(s.changes(b.id, b.epoch, 0, 10).unwrap().1, 1);
+    }
 }

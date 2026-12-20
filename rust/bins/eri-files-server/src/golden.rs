@@ -291,4 +291,101 @@ mod tests {
         );
         std::fs::remove_dir_all(&base).ok();
     }
+
+    #[test]
+    fn a_share_lives_at_the_recipients_path_through_the_mount_table() {
+        use eri_files_core::compat::Compat;
+        let base = std::env::var_os("ERI_FILES_TEST_TMP")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(format!("erif-mount-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let store = Arc::new(
+            Store::open(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap(),
+        );
+        let a = store
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        store
+            .add_space("personal-bob", "personal", "bob", "main", None)
+            .unwrap();
+        for p in [
+            "Projects/Shared/doc (1).txt",
+            "Projects/Shared/sub/x&y.txt",
+            "Private/secret.txt",
+        ] {
+            let f = a.root.join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(&f, b"x").unwrap();
+        }
+        for sp in store.spaces() {
+            store.scan_space(&sp, &ScanOpts::default()).unwrap();
+        }
+        let compat = Compat::from_json(r#"{"aliases":{"alice":"personal-alice","bob":"personal-bob"},"mounts":[{"alias":"bob","at":"Shared","space":"personal-alice","to":"Projects/Shared","readonly":true}]}"#).unwrap();
+        let token = crate::auth::new_token().unwrap();
+        store.add_device("bob", "bob", &token).unwrap();
+        let cfg = Config::from_source(&[("ERI_FILES_VOLUMES", "main=/unused")][..]).unwrap();
+        let app = Arc::new(App::new(store, cfg, compat));
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = l.local_addr().unwrap();
+            let a2 = app.clone();
+            tokio::spawn(async move {
+                let _ = axum::serve(l, crate::router(a2, false)).await;
+            });
+            let t2 = token.clone();
+            tokio::task::spawn_blocking(move || {
+                let base_url = format!("http://{addr}");
+                let (found, _, _) = walk(&base_url, &["bob".to_owned()], &t2).unwrap();
+                let mut got: Vec<String> = found.into_iter().collect();
+                got.sort();
+                assert_eq!(
+                    got,
+                    [
+                        "/remote.php/dav/files/bob/Shared/doc%20(1).txt",
+                        "/remote.php/dav/files/bob/Shared/sub/x%26y.txt"
+                    ]
+                );
+                let auth = format!("Bearer {t2}");
+                // the share is read-only, and bob cannot reach alice's own namespace
+                let put = |u: &str| {
+                    httpc::request(
+                        "PUT",
+                        &format!("{base_url}{u}"),
+                        &[("Authorization", &auth)],
+                        b"z",
+                        Duration::from_secs(5),
+                        1000,
+                    )
+                    .unwrap()
+                    .status
+                };
+                assert_eq!(put("/remote.php/dav/files/bob/Shared/new.txt"), 403);
+                assert_eq!(put("/remote.php/dav/files/bob/Own.txt"), 201);
+                let get = |u: &str| {
+                    httpc::request(
+                        "GET",
+                        &format!("{base_url}{u}"),
+                        &[("Authorization", &auth)],
+                        b"",
+                        Duration::from_secs(5),
+                        1000,
+                    )
+                    .unwrap()
+                    .status
+                };
+                assert_eq!(get("/remote.php/dav/files/alice/Private/secret.txt"), 403);
+                assert_eq!(get("/dav/personal-alice/Private/secret.txt"), 404);
+                assert_eq!(get("/remote.php/dav/files/bob/Shared/doc%20(1).txt"), 200);
+            })
+            .await
+            .unwrap();
+        });
+        std::fs::remove_dir_all(&base).ok();
+    }
 }
