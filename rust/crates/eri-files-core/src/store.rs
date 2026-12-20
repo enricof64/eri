@@ -443,6 +443,46 @@ impl Store {
         })
     }
 
+    /// One page of a folder, keyset-paginated in SQL (the cursor is a name: the page starts after it in
+    /// `name_key` order). `space` is in the WHERE so the unique `(space, parent, name_key)` index serves
+    /// the query: the cost of a page is the size of the page, not of the folder.
+    pub fn children_page(
+        &self,
+        space: i64,
+        dir_id: i64,
+        after: Option<&str>,
+        limit: usize,
+        cancel: Option<&crate::namesearch::Cancel>,
+    ) -> Result<Vec<Meta>> {
+        let c = self.reader()?;
+        if let Some(t) = cancel {
+            t.arm(c.get_interrupt_handle())?;
+        }
+        let key = after.map(name_key);
+        let r = (|| -> Result<Vec<Meta>> {
+            let mut st = c.prepare_cached(&format!(
+                "SELECT {ITEM_COLS} FROM item WHERE space=?1 AND parent=?2 AND deleted=0 AND (?3 IS NULL OR name_key>?3) \
+                 ORDER BY name_key LIMIT ?4"
+            ))?;
+            let v = st
+                .query_map(
+                    params![space, dir_id, key, i64::try_from(limit).unwrap_or(500)],
+                    row_meta,
+                )?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })();
+        if let Some(t) = cancel {
+            t.disarm();
+            if t.is_cancelled() {
+                // an interrupted connection is dropped, not pooled
+                return Err(Error::Other("cancelled".into()));
+            }
+        }
+        self.give_back(c);
+        r
+    }
+
     /// Path components of an item, root excluded.
     pub fn path_of(&self, id: i64) -> Result<Vec<String>> {
         self.read(|c| Self::path_in(c, id))

@@ -43,7 +43,7 @@ impl Cancel {
     pub fn is_cancelled(&self) -> bool {
         self.flag.load(Ordering::SeqCst)
     }
-    fn arm(&self, h: InterruptHandle) -> Result<()> {
+    pub(crate) fn arm(&self, h: InterruptHandle) -> Result<()> {
         let mut g = self
             .handle
             .lock()
@@ -54,7 +54,7 @@ impl Cancel {
         *g = Some(h);
         Ok(())
     }
-    fn disarm(&self) {
+    pub(crate) fn disarm(&self) {
         if let Ok(mut g) = self.handle.lock() {
             *g = None;
         }
@@ -336,6 +336,33 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_is_read_one_page_at_a_time_in_name_order() {
+        let (_b, s, sp) = mk();
+        for n in ["b.txt", "A.txt", "c.txt", "\u{e9}.txt", "d.txt"] {
+            put(&s, &sp, n, b"x", &Base::Any).unwrap();
+        }
+        let mut seen = Vec::new();
+        let mut after: Option<String> = None;
+        loop {
+            let page = s
+                .children_page(sp.id, sp.root_item, after.as_deref(), 2, None)
+                .unwrap();
+            if page.is_empty() {
+                break;
+            }
+            seen.extend(names(&page));
+            after = page.last().map(|m| m.name.clone());
+        }
+        assert_eq!(seen, ["A.txt", "b.txt", "c.txt", "d.txt", "\u{e9}.txt"]);
+        let t = Cancel::new();
+        t.cancel();
+        assert!(
+            s.children_page(sp.id, sp.root_item, None, 2, Some(&t))
+                .is_err()
+        );
+    }
+
+    #[test]
     fn a_cancelled_search_never_runs_and_is_not_a_result() {
         let (_b, s, sp) = mk();
         put(&s, &sp, "a.txt", b"x", &Base::Any).unwrap();
@@ -483,5 +510,71 @@ mod tests {
             .execute_batch("DROP INDEX item_search")
             .unwrap();
         run("no index, 1 space", &|q| e2e(&all[..1], q));
+    }
+
+    /// `cargo test --release -p eri-files-core bench_listing -- --ignored --nocapture`: one folder with
+    /// 50,000 children among 150,000 other rows; a page of 500 at the start, middle and end.
+    #[test]
+    #[ignore = "benchmark: run by hand in release mode"]
+    fn bench_listing() {
+        use std::time::Instant;
+        let base = crate::testutil::tmpdir("list-bench");
+        let s = Store::open(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
+        let sp = s
+            .add_space("space-0", "personal", "u0", "main", None)
+            .unwrap();
+        let big;
+        {
+            let mut c = s.writer().unwrap();
+            let tx = c.transaction().unwrap();
+            tx.execute(
+                "INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir) VALUES(x'ff',?1,?2,'big','big','big',1)",
+                rusqlite::params![sp.id, sp.root_item],
+            )
+            .unwrap();
+            big = tx.last_insert_rowid();
+            {
+            let mut ins = tx
+                .prepare("INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir) VALUES(?1,?2,?3,?4,?4,?4,0)")
+                .unwrap();
+            for i in 0..200_000_i64 {
+                let parent = if i % 4 == 0 { big } else { sp.root_item };
+                ins.execute(rusqlite::params![
+                    (i as u128 + 1).to_be_bytes().as_slice(),
+                    sp.id,
+                    parent,
+                    format!("f{i:07}.txt")
+                ])
+                .unwrap();
+            }
+            }
+            tx.commit().unwrap();
+        }
+        let plan: String = s
+            .read(|c| {
+                let mut st = c.prepare(
+                    "EXPLAIN QUERY PLAN SELECT id FROM item WHERE space=1 AND parent=2 AND deleted=0 AND (NULL IS NULL OR name_key>NULL) ORDER BY name_key LIMIT 500",
+                )?;
+                let v: Vec<String> = st
+                    .query_map([], |r| r.get::<_, String>(3))?
+                    .collect::<std::result::Result<_, _>>()?;
+                Ok(v.join(" | "))
+            })
+            .unwrap();
+        println!("BENCH plan: {plan}");
+        for (label, after) in [("start", None), ("middle", Some("f0100000.txt")), ("end", Some("f0199990.txt"))] {
+            let mut v = Vec::new();
+            for _ in 0..15 {
+                let t = Instant::now();
+                let p = s.children_page(sp.id, big, after, 500, None).unwrap();
+                assert!(!p.is_empty());
+                v.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            v.sort_by(f64::total_cmp);
+            println!("BENCH page(500) {label:<7} p50={:.2}ms p95={:.2}ms", v[7], v[13]);
+        }
+        let t = Instant::now();
+        let all = s.children(big).unwrap();
+        println!("BENCH old children() whole folder ({} rows): {:?}", all.len(), t.elapsed());
     }
 }
