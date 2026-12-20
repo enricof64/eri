@@ -41,6 +41,19 @@
     },
     {
       "matchManagers": [
+        "cargo"
+      ],
+      "matchFileNames": [
+        "rust/**"
+      ],
+      "groupName": "Rust crates (rust/ workspace)",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "rangeStrategy": "pin"
+    },
+    {
+      "matchManagers": [
         "custom.regex"
       ],
       "matchDatasources": [

@@ -85,3 +85,7 @@ README.md
 CONTRIBUTING.md
 LICENSE
 .env.example
+
+# Rust build output: never in a build context
+rust/target/
+apps/eri-desktop/src-tauri/target/

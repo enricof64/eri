@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-config"
+description = "Configuration from environment variables, with the <NAME>_FILE convention for secrets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

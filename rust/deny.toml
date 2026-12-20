@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MPL-2.0
+# cargo-deny policy of the rust/ workspace (docs/dev/rust.md). CI runs
+# `licenses bans sources` as a blocking step; `advisories` is reported but not
+# blocking, like pip-audit and npm audit (a new advisory must not turn red a PR
+# that did not touch the dependency).
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-unknown-linux-musl",
+]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.93
+# The list is the policy, not an inventory: an allowed licence no crate uses yet is fine.
+unused-allowed-license = "allow"
+# Compatible with the repository's MPL-2.0 and with redistribution in images.
+# No GPL/AGPL/SSPL/BUSL: they are not listed, so they fail.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "CDLA-Permissive-2.0",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# path dependencies between members of this (unpublished) workspace
+allow-wildcard-paths = true
+deny = [
+    # GPL-3.0: an epub reader is written by hand (piano connettori, eri-extract).
+    { crate = "epub", reason = "GPL-3.0, not compatible with redistribution under MPL-2.0" },
+    { crate = "openssl", reason = "rustls only: no system OpenSSL in scratch images" },
+    { crate = "openssl-sys", reason = "rustls only: no system OpenSSL in scratch images" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[advisories]
+yanked = "deny"
+ignore = []
