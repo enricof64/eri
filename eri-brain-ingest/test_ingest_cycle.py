@@ -84,6 +84,38 @@ class TestRunAllBookkeeping(_IngestCase):
         self.assertEqual(ran, [1])
         self.assertEqual(self._health("siyuan")["status"], "complete")
 
+    def test_sources_off_switches_several_sources_and_nothing_runs(self):
+        """INGEST_SOURCES_OFF is the one switch: a named source (or its connector) never runs, status `retired`."""
+        ran = []
+
+        async def _stub(*_a, **_k):
+            ran.append(1)
+
+        for name in ("ingest_affine", "ingest_hinotes", "ingest_paperless"):
+            self.patch(name, _stub)
+        with mock.patch.dict(os.environ, {"INGEST_SOURCES_OFF": "affine, hinotes"}):
+            _run(ING.run_all())
+        self.assertEqual(ran, [1])                              # only paperless ran
+        for name in ("affine", "hinotes"):
+            self.assertEqual(self._health(name)["status"], "retired")
+            self.assertEqual(dict(self.status_posts)[f"/v1/ingest-status/{name}"]["params"]["status"], "retired")
+        self.assertEqual(self._health("paperless")["status"], "complete")
+        self.assertNotIn("last_failed_sources", self._meta())
+
+    def test_switch_unit_aliases_and_defaults(self):
+        from ingest_core import switch
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("INGEST_SOURCES_OFF", None)
+            os.environ.pop("INGEST_SIYUAN", None)
+            self.assertFalse(switch.is_off("affine"))
+        with mock.patch.dict(os.environ, {"INGEST_SIYUAN": "off"}):
+            self.assertTrue(switch.is_off("siyuan"))
+            self.assertFalse(switch.is_off("affine"))
+        with mock.patch.dict(os.environ, {"INGEST_SOURCES_OFF": " AFFINE ,monica"}):
+            self.assertTrue(switch.is_off("affine"))
+            self.assertTrue(switch.is_off("monica"))
+            self.assertFalse(switch.is_off("paperless"))
+
     def test_una_sorgente_che_solleva_non_rinfresca_l_heartbeat(self):
         """A stale heartbeat must stay stale: it is the signal that makes the
         container `unhealthy`, and rewriting it on a broken cycle would be a

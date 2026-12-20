@@ -113,6 +113,7 @@ All off by default. Used to run a second ingest engine on one source at a time a
 
 | Variable | Default | What it does |
 |---|---|---|
+| `INGEST_SOURCES_OFF` | unset | Comma-separated source ids or connector keys to switch off (`affine,hinotes`). The job body never runs (no listing, no fetch, no purge) and the status is `retired`. `INGEST_SIYUAN=off` is the same thing for `siyuan`. Not to be confused with the next one, where the source stays on and another engine runs it. |
 | `INGEST_EXTERNAL_SOURCES` | unset | Comma-separated source names (`paperless,monica`) that another engine runs. This service does not run them at all (no listing, no state write, no stale deletion) and publishes their status as `delegated`. Remove a name to give the source back. |
 | `INGEST_DECISION_LOG` | unset | Path of a JSON-lines file: one line per decision of the pass (`enqueue` per part, `delete` stale, `evict` on owner change, `distill` candidate) with user, source, doc_id, content_hash, pipeline_version and part index. |
 | `INGEST_DECISION_INPUTS` | unset | `1` = next to the decision log, save per cycle the inputs of those decisions (the known-documents map read from eri-rag-api for each source, and the state at cycle start), so a dry run can replay the same snapshot. |

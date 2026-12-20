@@ -996,6 +996,7 @@ services:
       HINOTES_OWNER: ${HINOTES_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       INGEST_SIYUAN: ${INGEST_SIYUAN:-on}
+      INGEST_SOURCES_OFF: ${INGEST_SOURCES_OFF:-}
       # Root of the mounted folders (the ERI_FOLDERS_DIR volume, above) and,
       # the only people who can point a connector at it: by default the primary
       # user (a mounted folder is readable by anyone who uses it, so it is
