@@ -58,3 +58,13 @@
 .ef-tbl caption { text-align: left; font-weight: 600; padding: 4px 0; }
 .ef-pv-img { max-width: 100%; max-height: 100%; display: block; margin: 0 auto; }
 @media (max-width: 600px) { .ef-pv { inset: 0; border-radius: 0; } }
+
+/* ---- the read-only server view (spec 992) ---- */
+.ef-srv { display: grid; gap: 8px; position: relative; }
+.ef-srv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ef-srv-roots { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+.ef-srv-login { display: grid; gap: 8px; max-width: 360px; }
+.ef-srv-login label { display: grid; gap: 2px; color: var(--t2); }
+.ef-srv-login input { min-width: 0; }
+.ef-link { background: none; border: 0; padding: 0; color: var(--t1); font-weight: 600; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.ef-link:hover, .ef-link:focus-visible { text-decoration: underline; }

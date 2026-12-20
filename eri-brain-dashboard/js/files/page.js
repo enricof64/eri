@@ -7,9 +7,10 @@ import { applyStatic, t } from '../i18n.js';
 import { escHtml, toast } from '../ui.js';
 import * as M from './model.js';
 import { mountBrowse } from './browse.js';
+import { mountServer } from './server.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, hostro: false };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -31,7 +32,7 @@ function shell() {
     <div id="ef-body" aria-live="polite"></div>
     <p class="ef-note">${escHtml(t('tab.files.note'))}</p></div>`;
   const tabs = document.getElementById('ef-tabs');
-  tabs.innerHTML = M.SECTIONS.map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
+  tabs.innerHTML = M.sectionsFor(S.hostro).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
   tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; shell(); fillSpaces(); load(); } };
 }
 
@@ -130,8 +131,10 @@ async function load() {
   if (!S.space) return;
   // leaving the browser (another section or space) stops its requests
   S.browse?.destroy(); S.browse = null;
+  S.server?.destroy(); S.server = null;
   bar();
   const body = document.getElementById('ef-body');
+  if (S.section === 'server') { body.onclick = null; body.innerHTML = ''; S.server = mountServer(body); return; }
   if (S.section === 'browse') { body.onclick = null; body.innerHTML = ''; S.browse = mountBrowse(body, S.space); return; }
   body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
   try {
@@ -148,6 +151,8 @@ async function load() {
 
 async function start() {
   applyStatic();
+  // the Server section appears only where the owner's read-only helper answers (it says nothing without credentials)
+  S.hostro = await fetch(`${M.HOSTRO}/health`).then(r => r.ok && r.headers.get('content-type')?.includes('text/plain'), () => false);
   shell();
   try {
     S.spaces = (await call(`${M.BASE}/spaces`)).spaces;

@@ -123,3 +123,42 @@ test('leaving a folder cancels queued thumbnails without starting them and abort
   await new Promise(r => setTimeout(r, 0));
   assert.deepEqual(f.calls, ['/u/a'], 'b and c never started');
 });
+
+// ---- the read-only server view (spec 992) ----
+
+test('the Server section exists only where the helper answers', () => {
+  assert.ok(!M.sectionsFor(false).includes('server'));
+  assert.deepEqual(M.sectionsFor(true).slice(-1), ['server']);
+});
+
+test('host-ro urls keep their own prefix and drop empty parameters and false flags', () => {
+  assert.equal(M.roUrl('list', { root: 'cache', path: '', after: null, limit: 200, wake: false }), '/host-ro-api/v1/ro/list?root=cache&limit=200');
+  assert.equal(M.roUrl('size', { root: 'disk1', path: 'a b', wake: true }), '/host-ro-api/v1/ro/size?root=disk1&path=a+b&wake=1');
+  assert.ok(!M.roUrl('roots').includes('/files-api/'));
+});
+
+test('a host preview is decided by the type the helper sent', () => {
+  assert.equal(M.roPreviewKind('image/png'), 'image');
+  assert.equal(M.roPreviewKind('text/plain; charset=utf-8'), 'text');
+  for (const c of ['application/octet-stream', 'text/html', 'image/svg+xml;x', '', null, undefined]) {
+    if (c && c.startsWith('image/')) continue; // svg is an image type but served as an <img>, never inline markup
+    assert.equal(M.roPreviewKind(c), 'none', String(c));
+  }
+});
+
+test('host paths join and climb without ever producing a dot segment', () => {
+  assert.equal(M.roJoin('', 'a'), 'a');
+  assert.equal(M.roJoin('a/b', 'c'), 'a/b/c');
+  assert.equal(M.roParent('a/b/c'), 'a/b');
+  assert.equal(M.roParent('a'), '');
+});
+
+test('the Server view is read-only by construction: no write verbs, no storage, no secrets in URLs', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../js/files/server.js', import.meta.url), 'utf8');
+  for (const verb of ['PUT', 'PATCH']) assert.ok(!new RegExp(`method:\\s*'${verb}'`).test(src), verb);
+  assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(src), 'secrets stay in memory');
+  assert.ok(!/\?token=|&token=|access_token/.test(src), 'the token travels in a header only');
+  // the only DELETE is the helper session logout
+  assert.equal((src.match(/method:\s*'DELETE'/g) || []).length, 1);
+});
