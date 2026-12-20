@@ -147,6 +147,9 @@ impl Engine {
             Refresh::Ok => {}
             Refresh::Net => {
                 rep.net_error = true;
+                if self.cfg.debug {
+                    rep.plan.push(format!("NET {}", self.last_err));
+                }
                 return Ok(rep);
             }
             Refresh::Revoked => {
@@ -225,7 +228,10 @@ impl Engine {
                     other => return Ok(other),
                 },
                 Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
-                Err(_) => return Ok(Refresh::Net),
+                Err(e) => {
+                    self.last_err = format!("changes: {e:?}");
+                    return Ok(Refresh::Net);
+                }
                 Ok(ch) => {
                     if ch.epoch != epoch {
                         match self.begin_resync(cx)? {
@@ -238,7 +244,10 @@ impl Engine {
                     match self.apply_touched(cx, &ch.touched, &mut d) {
                         Ok(()) => {}
                         Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
-                        Err(_) => return Ok(Refresh::Net),
+                        Err(e) => {
+                            self.last_err = format!("apply_touched: {e:?}");
+                            return Ok(Refresh::Net);
+                        }
                     }
                     d.push(Delta::SetCursor { epoch, cursor: ch.cursor });
                     self.commit(cx.store, d)?;
@@ -257,7 +266,10 @@ impl Engine {
         let head = match cx.tr.head() {
             Ok(h) => h,
             Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
-            Err(_) => return Ok(Refresh::Net),
+            Err(e) => {
+                self.last_err = format!("{e:?}");
+                return Ok(Refresh::Net);
+            }
         };
         let mut items: Vec<RItem> = Vec::new();
         let mut queue = vec![head.root.clone()];
@@ -278,7 +290,10 @@ impl Engine {
                         }
                     }
                     Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
-                    Err(_) => return Ok(Refresh::Net),
+                    Err(e) => {
+                self.last_err = format!("{e:?}");
+                return Ok(Refresh::Net);
+            }
                 }
             }
         }

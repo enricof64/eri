@@ -7,4 +7,4 @@ pub mod model;
 pub mod rng;
 pub mod scenario;
 
-pub use scenario::{Report, Scenario, SimServer, run_scenario};
+pub use scenario::{ModelSim, Opts, Report, Scenario, SimServer, run_scenario};

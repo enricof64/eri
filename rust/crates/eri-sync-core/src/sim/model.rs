@@ -95,7 +95,12 @@ impl ModelServer {
     pub fn lookup(&self, path: &str) -> Option<u64> {
         let mut cur = self.root;
         for c in path.split('/').filter(|c| !c.is_empty()) {
-            cur = self.child_by_key(cur, c)?.id;
+            // uniqueness is by key, but a path names an item by its exact spelling (a variant is "not found")
+            let m = self.child_by_key(cur, c)?;
+            if m.name != c {
+                return None;
+            }
+            cur = m.id;
         }
         Some(cur)
     }
@@ -179,7 +184,7 @@ impl ModelServer {
         let parent = self.lookup(pp).filter(|p| self.items[p].is_dir).ok_or(TErr::ParentMissing)?;
         let existing = self.child_by_key(parent, name).cloned();
         match existing {
-            Some(e) if e.is_dir => Err(TErr::NameExists),
+            Some(e) if e.is_dir || e.name != name => Err(TErr::NameExists),
             Some(e) => {
                 match base {
                     Some(PutBase::Create) => return Err(TErr::Stale(Some(self.ritem(&e)))),

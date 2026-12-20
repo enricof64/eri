@@ -448,8 +448,8 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "eri-files-core",
+ "rusqlite",
  "serde",
- "serde_json",
  "unicode-normalization",
 ]
 
