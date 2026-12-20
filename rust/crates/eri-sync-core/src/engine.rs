@@ -175,13 +175,17 @@ impl Engine {
             }
         }
         cp!(cx, "after_poll");
-        if !self.st.pending_ops.is_empty() && !self.resolve_pending(&mut cx, &local)? {
+        let mut unknown_outcome = BTreeSet::new();
+        if !self.st.pending_ops.is_empty()
+            && !self.resolve_pending(&mut cx, &local, &mut unknown_outcome)?
+        {
             rep.net_error = true;
             return Ok(rep);
         }
         // 3. plan
         let mut pc = self.cfg.plan.clone();
         pc.stamp = cx.env.stamp();
+        pc.unknown_outcome = unknown_outcome;
         // bytes the folder has that this client never synced: has the server deleted them on purpose?
         {
             let known: std::collections::BTreeSet<_> = self
@@ -318,7 +322,12 @@ impl Engine {
     /// the local file that had those bytes (by inode, else the only file with them), wherever that file is now, so a rename
     /// since is a move and a deletion since is a deletion. Never applied: forget it. Unknown (older than the server's records,
     /// another epoch): it stays pending and nothing is assumed. `Ok(false)`: the server could not be asked.
-    fn resolve_pending(&mut self, cx: &mut Cx, local: &[LocalEntry]) -> Result<bool, EngineErr> {
+    fn resolve_pending(
+        &mut self,
+        cx: &mut Cx,
+        local: &[LocalEntry],
+        unknown: &mut BTreeSet<crate::types::Hash>,
+    ) -> Result<bool, EngineErr> {
         let pend: Vec<(String, crate::state::PendingOp)> = self
             .st
             .pending_ops
@@ -332,16 +341,30 @@ impl Engine {
                 Err(_) => continue,
             };
             match ans {
-                crate::transport::OpAnswer::Unknown => {}
-                crate::transport::OpAnswer::NotApplied => {
-                    // never took effect: if the file is still there the planner sends it again (same id); if not, forget
+                crate::transport::OpAnswer::Unknown => {
                     let still = local.iter().any(|l| !l.is_dir && l.hash == Some(p.hash));
-                    if !still {
+                    let released = self
+                        .st
+                        .quarantine
+                        .values()
+                        .any(|q| q.why == crate::plan::WHY_RELEASED && q.hash == Some(p.hash));
+                    if !still || released {
+                        // nothing left to protect, or a person decided
                         self.commit(
                             cx.store,
                             vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)],
                         )?;
+                    } else {
+                        // the safe side: bytes with an unknown outcome are not uploaded as new
+                        unknown.insert(p.hash);
                     }
+                }
+                crate::transport::OpAnswer::NotApplied => {
+                    // never took effect: nothing left to recover. A file still there is simply new again (a fresh id)
+                    self.commit(
+                        cx.store,
+                        vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)],
+                    )?;
                 }
                 crate::transport::OpAnswer::Applied { item, .. } => {
                     let done = vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)];
@@ -657,6 +680,11 @@ impl Engine {
     }
 
     // ---- executing one operation --------------------------------------------------------------
+
+    /// The last refusal or transport error the engine saw (diagnostics).
+    pub fn last_error(&self) -> &str {
+        &self.last_err
+    }
 
     fn opid(&mut self, cx: &mut Cx, fp: &str) -> Result<String, EngineErr> {
         if let Some(id) = self.st.opids.get(fp) {

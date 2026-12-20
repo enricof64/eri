@@ -1,0 +1,10 @@
+# Seed 2317: an upload was applied and its answer lost, the person renamed the file, then the index was rebuilt (a new epoch):
+# the server forgot the operation record and answers `unknown`. Unknown is not "not applied": the renamed file is held back
+# (quarantine `unknown_outcome`), not uploaded as new, so the server's deletion of the original does not see it come back.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 1 d v1-902
+sync 1 6,8,12 crash=- fseed=79bb579668781fb4
+rename 1 d %c3%a9
+rebuild 0
+sync 1 0,0,0 crash=- fseed=0
+srv-delete %c3%a9

@@ -468,6 +468,11 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: cargo test
         run: cargo test --locked --workspace
+      - name: ERI Files sync, strict simulation (20,000 seeds, only the server-blocked seeds skipped)
+        # Not blocking until rust/crates/eri-sync-core/tests/known_failing_seeds.txt is empty (the open planner defects, listed
+        # in docs/dev/eri-files-sync.md "Failure clusters"). Then drop `continue-on-error`: this is the acceptance gate.
+        continue-on-error: true
+        run: ERI_SIM_SKIP=blocked cargo test --locked -p eri-sync-core --test sim_model seeds
       - name: cargo deny (licences, bans, sources)
         run: cargo deny --locked check licenses bans sources
       - name: cargo deny (advisories, not blocking)

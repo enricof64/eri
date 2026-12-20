@@ -36,6 +36,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const WHY_AMBIGUOUS: &str = "ambiguous_after_resync";
 pub const WHY_NO_HISTORY: &str = "no_sync_history";
 pub const WHY_DELETED: &str = "deleted_on_server";
+/// An earlier upload of these bytes may or may not have been applied, and the server cannot say.
+pub const WHY_UNKNOWN: &str = "unknown_outcome";
 /// A person decided (`eri-sync release`): the file is uploaded whatever the evidence says. The marker stays until it is bound.
 pub const WHY_RELEASED: &str = "released";
 
@@ -55,6 +57,9 @@ pub struct PlanCfg {
     /// Content hashes the server says it deleted on purpose (its trash and replaced versions, `/reconcile`).
     /// A local file with these bytes is never uploaded as new: it is quarantined.
     pub tombstoned: std::collections::BTreeSet<Hash>,
+    /// Bytes of a create whose outcome is unknown (the server cannot say whether it was applied). A local file with these
+    /// bytes is never uploaded as new: it is quarantined until a person decides, or the answer is known.
+    pub unknown_outcome: std::collections::BTreeSet<Hash>,
 }
 
 impl Default for PlanCfg {
@@ -68,6 +73,7 @@ impl Default for PlanCfg {
             mass_pct: 20,
             confirm_mass: false,
             tombstoned: Default::default(),
+            unknown_outcome: Default::default(),
         }
     }
 }
@@ -508,10 +514,12 @@ impl<'a> P<'a> {
         }
         let mut local_by_hash: BTreeMap<Hash, Vec<&LocalEntry>> = BTreeMap::new();
         for e in self.local.values() {
-            if !e.is_dir && e.fid.is_none() && !taken_local.contains(e.path.as_str()) {
-                if let Some(h) = e.hash {
-                    local_by_hash.entry(h).or_default().push(e);
-                }
+            if !e.is_dir
+                && e.fid.is_none()
+                && !taken_local.contains(e.path.as_str())
+                && let Some(h) = e.hash
+            {
+                local_by_hash.entry(h).or_default().push(e);
             }
         }
         for (h, bs) in &base_by_hash {
@@ -779,9 +787,7 @@ impl<'a> P<'a> {
             // a local rename cycle was cut short: finish it by going where the server has the item
             if let Some(to) = self.target_lpath(r) {
                 if !self.local_ancestor_is_file(&to) {
-                    if !self.local_ancestor_is_file(&to) {
-                        moves_local.push((b.rid.clone(), l.path.clone(), to));
-                    }
+                    moves_local.push((b.rid.clone(), l.path.clone(), to));
                 }
                 place_busy = true;
             }
@@ -1146,12 +1152,21 @@ impl<'a> P<'a> {
                             vec![rp],
                         );
                     } else if let Some(h) = e.hash {
-                        if self.cfg.tombstoned.contains(&h) && !self.is_released(&e.path, e.hash) {
+                        let held = if self.cfg.tombstoned.contains(&h) {
+                            Some(WHY_DELETED)
+                        } else if self.cfg.unknown_outcome.contains(&h) {
+                            Some(WHY_UNKNOWN)
+                        } else {
+                            None
+                        };
+                        if let Some(why) = held
+                            && !self.is_released(&e.path, e.hash)
+                        {
                             self.out.quarantine.push((
                                 e.path.clone(),
                                 Quarantined {
                                     hash: Some(h),
-                                    why: WHY_DELETED.into(),
+                                    why: why.into(),
                                 },
                             ));
                             continue;
@@ -1735,7 +1750,12 @@ impl<'a> P<'a> {
                 && rs.hints.values().any(|h| !h.is_dir && h.hash == e.hash);
             let upload = match hint {
                 _ if self.is_released(&e.path, e.hash) => true,
-                _ if e.hash.is_some_and(|h| self.cfg.tombstoned.contains(&h)) => false,
+                _ if e.hash.is_some_and(|h| {
+                    self.cfg.tombstoned.contains(&h) || self.cfg.unknown_outcome.contains(&h)
+                }) =>
+                {
+                    false
+                }
                 _ if known_bytes
                     && !self
                         .st

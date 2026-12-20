@@ -1,34 +1,15 @@
-# OPEN PLANNER DEFECTS, seeds in 0..20000 (docs/dev/eri-files-sync.md, Open). Every entry is a bug to fix, not a documented
-# limit; ERI_SIM_STRICT=1 does not skip them. Regenerate: ERI_SIM_STRICT=1 ERI_SIM_LIST=1 ERI_SIM_KEEP_GOING=1 ERI_SIM_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture
-382
-540
+# OPEN PLANNER DEFECTS, seeds in 0..20000 (docs/dev/eri-files-sync.md, "Failure clusters"). Every entry is a bug to fix, not a
+# documented limit; ERI_SIM_STRICT=1 does not skip them. Regenerate:
+#   ERI_SIM_STRICT=1 ERI_SIM_LIST=1 ERI_SIM_KEEP_GOING=1 ERI_SIM_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture
 1460
 1691
 2162
-2741
+2406
 3322
-3537
-3793
-4003
-4036
-5162
-6324
+7577
+7886
+7939
 8407
-9622
-10411
-10446
-10599
-11444
-12323
-12615
-14622
-14950
-14996
-15086
+14641
 15335
-17384
-17527
-17978
 18827
-19035
-19162

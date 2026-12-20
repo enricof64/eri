@@ -80,7 +80,9 @@ fn a_renamed_copy_of_a_deleted_item_is_not_uploaded_as_new() {
 /// A file parked in a blocked folder whose item the server deleted leaves no base entry behind (it was a ghost: I3).
 #[test]
 fn a_parked_item_deleted_on_the_server_leaves_no_ghost_in_the_base() {
-    schedule_passes(include_str!("schedules/parked_item_deleted_on_server.sched"));
+    schedule_passes(include_str!(
+        "schedules/parked_item_deleted_on_server.sched"
+    ));
 }
 
 /// A create whose answer was lost is resolved by asking the server (spec 0994): the renamed file is that item. With
@@ -91,4 +93,28 @@ fn a_lost_answer_is_resolved_by_the_op_lookup() {
         return;
     }
     schedule_passes(include_str!("schedules/lost_ack_then_rename.sched"));
+}
+
+/// A client without file ids renamed a synced file and the server deleted it: the bytes bind the file to its item (one base
+/// file, one local file), so the delete wins (it used to be uploaded again: the largest cluster of the first table).
+#[test]
+fn an_idless_rename_followed_by_a_server_delete_does_not_resurrect() {
+    schedule_passes(include_str!(
+        "schedules/idless_rename_then_server_delete.sched"
+    ));
+}
+
+/// The same when the old name was reused for a new file on a case-folding client: bytes decide, not the path.
+#[test]
+fn an_idless_rename_with_the_old_name_reused_does_not_resurrect() {
+    schedule_passes(include_str!(
+        "schedules/idless_rename_then_old_name_reused.sched"
+    ));
+}
+
+/// An unknown outcome (a lost answer, then an epoch change: the server cannot say) is not "not applied": the renamed file is
+/// held back instead of uploaded as new.
+#[test]
+fn an_unknown_outcome_holds_the_bytes_back() {
+    schedule_passes(include_str!("schedules/lost_answer_then_rebuild.sched"));
 }

@@ -438,8 +438,7 @@ fn flaky_proxy(target: u16, limit: usize, stop: Arc<AtomicBool>) -> u16 {
                 .fetch_add(1, Ordering::Relaxed)
                 .wrapping_mul(2_654_435_761)
                 >> 7)
-                % 3
-                == 0;
+                .is_multiple_of(3);
             let Ok(mut up) = TcpStream::connect(("127.0.0.1", target)) else {
                 continue;
             };

@@ -33,7 +33,7 @@ fn run(n: u64, from: u64) {
     let known = known_failing();
     let list = std::env::var("ERI_SIM_LIST").is_ok();
     let mut fails = Vec::new();
-    let (mut void, mut ok) = (0, 0);
+    let mut ok = 0;
     for s in from..from + n {
         if known.contains(&s) {
             continue;
@@ -47,10 +47,6 @@ fn run(n: u64, from: u64) {
                 ..Opts::default()
             },
         );
-        if common::take_void() {
-            void += 1; // the store hit its trash-slot defect (docs/dev/eri-files-sync.md): this scenario proves nothing
-            continue;
-        }
         match r {
             Ok(_) => ok += 1,
             Err(e) => {
@@ -65,7 +61,7 @@ fn run(n: u64, from: u64) {
         }
     }
     eprintln!(
-        "{n} scenarios against the real store: {ok} passed, {void} void (known store defect), {} failed",
+        "{n} scenarios against the real store: {ok} passed, {} failed",
         fails.len()
     );
     assert!(

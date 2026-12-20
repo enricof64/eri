@@ -50,23 +50,14 @@ fn rpath(
 }
 
 fn run(seed: u64) -> Result<(), String> {
-    let r = run_inner(seed);
-    if common::take_void() { Ok(()) } else { r }
-}
-
-fn run_inner(seed: u64) -> Result<(), String> {
     let mut rng = Rng::new(seed);
-    let (mut m, mut r) = (ModelSim::new(), RealSim::new());
+    let (m, r) = (ModelSim::new(), RealSim::new());
     let (mut tm, mut tr) = (m.transport(0), r.transport(0));
     let mut log: Vec<String> = Vec::new();
-    let mut n_op = 0u32;
     let mut last: Option<(String, String)> = None;
     for step in 0..28 {
         let tree = m.tree();
-        let op = format!("{:08x}-0000-4000-8000-{:012x}", seed as u32, {
-            n_op += 1;
-            n_op
-        });
+        let op = format!("{:08x}-0000-4000-8000-{:012x}", seed as u32, step + 1);
         // sometimes replay the previous request exactly (same id, same arguments)
         if rng.pct(10) && last.is_some() {
             let (l, id) = last.clone().unwrap_or_default();

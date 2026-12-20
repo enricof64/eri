@@ -1,0 +1,9 @@
+# The same on a case-folding client without file ids, which also made a new file whose name matches the old one: the old
+# name was matched by path to the NEW file (other bytes) and the renamed file looked new. The bytes decide.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci1nf1
+srv-put a v1-343
+sync 2 0,0,0 crash=- fseed=0
+rename 2 a %c3%a9
+create 2 A v5-676
+sync 2 0,0,0 crash=- fseed=0
+srv-delete a

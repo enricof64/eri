@@ -84,7 +84,7 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
 cargo test -p eri-sync-core -p eri-sync-fs            # ~1 min: 20,000 model scenarios, 150 against the real store,
                                                        # 26,820 crash points, 300 differential seeds, the CLI chaos tests (about a minute with `ERI_FILES_TEST_TMP` on tmpfs, several on a plain disk: set it to `/dev/shm`)
 # the default suite is sized for a runner whose temp dir is a plain disk (every commit of the real store fsyncs: the
-# differential test with 3,000 seeds took 6 minutes there); point ERI_FILES_TEST_TMP at tmpfs for the long runs
+# differential test with 3,000 seeds took 6 minutes there); point ERI_FILES_TEST_TMP at tmpfs for the long runs (it must have more free space than the server's reserve: on a 2 GB tmpfs the CLI tests get 507 `volume full`)
 # the million:
 ERI_SIM_SEEDS=1000000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture   # ~35 s
 ERI_SIM_STRICT=1 ...                                  # do not skip the known-failing seeds
@@ -125,7 +125,7 @@ sent to the model **and** the store: the same kind of answer to every mutation a
 million model runs stand for the server. Crashes *inside* the server's commit are covered by its own `crash_tests.rs` and
 `bins/eri-files-server/tests/chaos.rs` (`kill -9` of the real binary), which the CLI tests repeat from the client side.
 
-### Result (2026-12-20, release, 1,000,000 seeds from 0, `ERI_SIM_STRICT=1`)
+### Result of the first million (2026-12-20, old oracle; SUPERSEDED by "Failure clusters" below, kept as history)
 
 15,186,153 rounds, 15,589,065 operations, 111,784 injected client crashes, 3,283,086 resyncs, 572,507 quarantined files.
 **998,558 scenarios pass; 1,442 (0.144%) do not, so the command still does not exit 0.** By first violated invariant: I2 772,
@@ -157,57 +157,64 @@ quarantined or blocked. I7 is a heuristic on content hashes (every scenario writ
 person has ever *moved by hand* (a client without file ids sees a rename as delete + create), which weakens it for those
 bytes; the deletions it counts are the ones that reached the server (by the other writers or by a client's delete).
 
-### Failure clusters (2026-12-20, after the oracle repair, 1,000,000 seeds, `ERI_SIM_STRICT=1`)
+### Failure clusters (2026-12-20/21, 1,000,000 seeds, `ERI_SIM_STRICT=1`)
 
 The oracle was made honest first: I7 follows instances (no permanent exemption for bytes a client without file ids moved),
 names compare NFC with case preserved on case-sensitive volumes, the healing phase needs three quiet fault-free passes,
-quarantined files are *released* as `eri-sync release` does and must then converge, and a stalled round is a failure that
-names real paths. **The count went up, as expected: 5,881 of 1,000,000 fail (0.59%, was 1,442):** I7 3,107, I2 1,863,
-stuck 742, I3 (ghost base entry) 168, no convergence 1. I1, I4 and I5 stay at zero.
+quarantined files are *released* as `eri-sync release` does (repeatedly: a released folder exposes children) and must then
+converge, only `name_collision`, `invalid_name` and `hidden_to_ci_client` may stay out of agreement, and a stalled round is
+a failure that names real paths. One accommodation is an exemption and is named here: for a client **without file ids** a
+file sitting under a blocked (unsyncable) folder is "parked" when exactly one base file and one local file carry its bytes (the
+planner's own rule), so the server's copy is not required to appear in the folder. **The count went up first, as expected:
+5,881 of 1,000,000 (0.59%, was 1,442), then came down with the fixes below to 660 (0.066%).** I1, I4, I5 stay at zero; the crash sweep (26,820 points) is now clean and its
+list is empty.
 
 Every failing seed is replayed from its recorded schedule (`sim/schedule.rs`, no random stream) and reduced by delta
 debugging (`sim/shrink.rs`) to a 1-minimal schedule that still violates the same invariant. Clusters are keyed by
-(invariant, the set of step kinds left, whether a client without file ids / a case-folding client takes part): order,
-repetition, which client and the faults are dropped. The tool: `cargo test --release -p eri-sync-core --test sim_cluster
-cluster -- --ignored --nocapture` with `ERI_SIM_SEEDS`, `ERI_CLUSTER_OUT=dir` (table + one minimal schedule per cluster) and
-`ERI_CLUSTER_DUMP=file` (every minimal schedule). `replay_matches_live` (same test file) proves a recorded schedule
-reproduces the live run over 20,000 seeds. 5,881 failures reduce to 815 clusters; the minimal schedules have 4-7 steps.
+(invariant, the set of step kinds left, whether a client without file ids / a case-folding client takes part). The tool:
+`cargo test --release -p eri-sync-core --test sim_cluster cluster -- --ignored --nocapture` with `ERI_SIM_SEEDS`,
+`ERI_CLUSTER_OUT=dir` (table + one minimal schedule per cluster) and `ERI_CLUSTER_DUMP=file`; `replay_schedule`
+(`ERI_SCHED_FILE=...`) replays one with a trace. `replay_matches_live` proves a recorded schedule reproduces the live run.
+Regression tests are the minimal schedules themselves (`tests/schedules/*.sched`, `tests/regressions.rs`), not seed numbers.
 
-| # | invariant | seeds | % | cumulative | what is left of the schedule | example (seed, steps) |
-|---|---|---|---|---|---|---|
-| 0 | I7 | 873 | 14.8 | 14.8 | create rename srv-delete | no-file-ids | 3301 (4) |
-| 1 | I7 | 472 | 8.0 | 22.9 | rename srv-delete srv-put | no-file-ids | 2760 (4) |
-| 2 | I7 | 369 | 6.3 | 29.1 | create delete rename | no-file-ids | 13502 (5) |
-| 3 | I7 | 197 | 3.3 | 32.5 | delete rename srv-put | no-file-ids | 3179 (5) |
-| 4 | I7 | 167 | 2.8 | 35.3 | edit rename srv-delete | no-file-ids | 10600 (4) |
-| 5 | STUCK | 161 | 2.7 | 38.1 | create | 2741 (4) |
-| 6 | I2 | 82 | 1.4 | 39.5 | compact create edit srv-delete | 49697 (6) |
-| 7 | I7 | 68 | 1.2 | 40.6 | create rename srv-delete srv-move | no-file-ids | 105784 (5) |
-| 8 | I7 | 67 | 1.1 | 41.8 | delete edit rename | no-file-ids | 43033 (5) |
-| 9 | STUCK | 66 | 1.1 | 42.9 | create rename | 863605 (4) |
-| 10 | I2 | 62 | 1.1 | 43.9 | compact create db-lost srv-delete | 1122 (6) |
-| 11 | I2 | 57 | 1.0 | 44.9 | compact create srv-delete | 4017 (6) |
-| 12 | I7 | 56 | 1.0 | 45.9 | rename srv-delete srv-move srv-put | no-file-ids | 13070 (5) |
-| 13 | I2 | 51 | 0.9 | 46.7 | compact edit srv-delete srv-put | 489073 (6) |
-| 14 | I2 | 43 | 0.7 | 47.5 | create db-lost srv-delete | 156701 (5) |
-| 15 | STUCK | 41 | 0.7 | 48.2 | rename srv-move | 308391 (4) |
-| 16 | I2 | 40 | 0.7 | 48.8 | compact create db-lost edit srv-delete | 123185 (6) |
-| 17 | I7 | 38 | 0.6 | 49.5 | create delete rename srv-move | no-file-ids | 10678 (6) |
-| 18 | STUCK | 37 | 0.6 | 50.1 | rename | 51325 (5) |
-| 19 | I2 | 32 | 0.5 | 50.7 | compact create db-lost rename srv-delete | 37916 (7) |
-| 20 | I2 | 32 | 0.5 | 51.2 | compact create db-lost srv-delete srv-put | 23199 (6) |
-| 21 | STUCK | 32 | 0.5 | 51.7 | create srv-put | 168036 (5) |
-| 22 | I2 | 31 | 0.5 | 52.3 | create edit rebuild srv-delete | 252351 (6) |
-| 23 | STUCK | 31 | 0.5 | 52.8 |  | 165624 (4) |
+| Step | Failing of 1M | I2 | I3 | I7 | stuck |
+|---|---|---|---|---|---|
+| old oracle | 1,442 | 772 | 168 | 501 | 0 (hidden) |
+| honest oracle | 5,881 | 1,863 | 168 | 3,107 | 742 |
+| harness: release until nothing is held | 4,093 | 71 | 168 | 3,111 | 742 |
+| id-less client binds a renamed file by its bytes | 1,721 | 170 | 184 | 633 | 733 |
+| resync leaves a late folder's name to the normal planner | 1,273 | 169 | 183 | 634 | 286 |
+| NFC respelling is no move; a cycle with the server's tree yields; bytes of a gone item are asked about | 1,028 | 177 | 184 | 431 | 235 |
+| oracle follows id-less parked items by bytes; rebind when the old name was reused | 933 | 92 | 186 | 416 | 238 |
+| durable pending creates + op lookup (spec 0994) | 866 | 92 | 187 | 347 | 239 |
+| a parked item deleted on the server leaves no ghost base entry | 678 | 92 | 0 | 347 | 238 |
+| an unknown outcome holds the bytes back (quarantine `unknown_outcome`) | 660 | 92 | 0 | 329 | 238 |
 
-Reading it: the largest single cluster is 14.8%, so there is no one bug; but **one mechanism spans the first rows: a client
-WITHOUT file ids renames a file, someone deletes it on the server, and the bytes come back** (I7, "no-file-ids"; about 2,700
-seeds, 46% of all failures, spread over about twenty keys because the other steps differ). The old oracle exempted exactly
-this ("a client without file ids sees a rename as delete + create"); with the exemption gone it is the biggest class. The
-planner asks the server for deletion evidence only for hashes it has never seen (`known` in `engine.rs`), but the renamed
-file's hash IS known (it is in the base under the old path), so the question is never asked. That is a planner gap.
+What is left (660), the 12 largest clusters (counts of the previous row, same shapes):
 
-## What the simulation found in the server (not fixed here: other agents own that crate)
+| # | invariant | seeds | % | what is left of the schedule | example (seed, steps) |
+|---|---|---|---|---|---|
+| 0 | stuck | 28 | 4.1 | create rename | 778258 (5) |
+| 1 | I2 | 27 | 4.0 | create rename | 3322 (5) |
+| 2 | I7 | 27 | 4.0 | compact create delete rename | 1691 (7) |
+| 3 | I7 | 24 | 3.5 | compact create rename srv-delete srv-move | 149468 (7) |
+| 4 | stuck | 24 | 3.5 | create rename srv-move | 631802 (5) |
+| 5 | stuck | 23 | 3.4 | rename srv-move | 125448 (5) |
+| 6 | stuck | 18 | 2.7 | create srv-move | 596216 (5) |
+| 7 | I7 | 15 | 2.2 | create delete rebuild-new-ids rename | 181170 (6) |
+| 8 | stuck | 15 | 2.2 | create rename srv-put | 662245 (6) |
+| 9 | stuck | 14 | 2.1 | rename | 417325 (5) |
+| 10 | I2 | 13 | 1.9 | create rename srv-move | 104062 (5) |
+| 11 | I7 | 13 | 1.9 | create delete rebuild rename | 858151 (7) |
+
+Reading it: no cluster is above 4.1%. The "stuck" rows are mostly names that differ only in case or normalisation
+(`C.txt` / `c.txt`, `a` / `A`) where a person moves an item away and creates something with the same key in one round: the
+server's unique key makes the create wait for the move, the move waits for the parent (a swap through a transient name is
+the planned answer). The remaining I7 rows are resyncs after `compact` where the renamed file must be recognised by
+content among several candidates; a first attempt at that (follow a rename by content in the resync) made the count worse
+(665 -> 725) and was dropped.
+
+## What the simulation found in the server (fixed in PR #136 unless said)
 
 1. **Trash slot collision (ENOTDIR).** A file and then a folder of the same name deleted within one second: `trash_target`
    chooses the slot `<stamp>` because `<stamp>/<name>/<child>` "does not exist" (a file is in the way), then
@@ -229,25 +236,36 @@ file's hash IS known (it is in the base under the old path), so the question is 
    The client reads it with a `stat` before a recursive delete. Cheap on the server side to add: journal the ancestors, or
    return `dir_rev` changes in `changes`.
 
-## Open (what the simulation still fails, ranked)
+Of those, the trash-slot collision, the `next_seq` restart, the `item` precondition on `/ops` and the op lookup
+(`GET /v1/files/{space}/ops/{op_id}`) are in the server now. **Still open on the server**: a folder `x` trashed and then
+`x/z` trashed within the same second puts `z` inside `x`'s trash tree; and the ancestors of an item are not in the journal,
+so a folder's `dir_rev` is not observable from `changes` (the client reads it with a `stat` before a recursive delete).
+Neither is worked around silently in the client.
 
-1. **I7 after a resync with no usable history** (0.34%): a client whose database was lost, or whose cursor expired and whose
-   old path hints no longer match (the file was moved on the server meanwhile), cannot tell "deleted on purpose" from "never
-   downloaded"; the safe side is to keep the bytes, and when the name is taken they become a conflict copy that is uploaded.
-   A stricter rule (quarantine the copy too) trades this for a folder that does not converge. Needs a product decision,
-   probably "quarantine copies whose bytes the server's trash/versions already hold". The evidence exists: the server's
-   `POST /{space}/reconcile` (and `Store::reconcile`) classifies local files as deleted-on-server / ambiguous / new; the client calls it on every resync
-   (`Transport::deleted_evidence`, engine.rs; the HTTP adapter in `eri-sync-fs/src/http.rs` posts to `/reconcile`) and the
-   planner uses the answer. What is still missing is evidence for a file whose upload was applied but whose answer was lost
-   (op lookup, spec 0994).
-2. **Non-convergence and I2/I3 in tangled folder/name cases** (0.36%): two clients moving subtrees into each other while a third renames
-   an ancestor, a quarantined or blocked folder under a moved parent, a local file where the server has a folder. Every one
-   is a loop of "operation refused, re-plan", never a loss. A per-operation give-up counter that turns a stuck item into
-   `Blocked(reason)` and a report is the planned answer.
-3. **I3 stale client view** (0.1%): a journal row for a folder restored from the trash does not carry its children (the
-   client lists a folder that appears, but not one that reappears under a known id).
-4. The default run skips the seeds in `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` (10 of 26,820 crash
-   points, all I5/I3 after a crash between a local rename and the base update of a safe-saved file).
+## Unknown outcomes and the op lookup (client side)
+
+An upload that creates an item records a `PendingOp` (operation id, path, hash, inode, epoch, send time; SQLite kind
+`pendop`) BEFORE the request leaves and keeps it until an answer settles it; a quiet round does not erase the operation
+ids of pending creates. Every round starts by asking the server what became of them (`Transport::op_lookup`, 200 =
+applied, 404 `unknown_op` under the same epoch = never applied, 404 `op_expired` or another epoch = unknown):
+applied -> the item is bound to the local file that was sent (by inode, else the only file with those bytes), wherever
+that file is now, so a rename since is a move and a deletion since is a deletion; never applied -> forgotten when the file
+is gone, else retried with the same id (a fresh one: nothing is left to recover); unknown (another epoch, because the
+server forgets operation records across an index rebuild; or older than its records) -> the pending entry stays and the
+bytes are NOT uploaded as new: a local file carrying them is quarantined as `unknown_outcome` until a person releases it
+or the file is gone. Pending operations are not carried across a lost client database (an explicit limit). Only creates are covered; moves and deletes still rely on the stored
+result of a retry with the same id.
+
+## Open (what the simulation still fails)
+
+The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync-core/tests/`:
+
+* `known_failing_seeds.txt`: 12 seeds below 20,000 that fail strict (7 I7 after a resync, 4 stuck, 1 I2): open planner
+  defects, each a bug. The CI strict step (`ERI_SIM_SKIP=blocked`, 20,000 seeds) is non-blocking until this file is empty.
+* `blocked_on_server_op_lookup.txt`: empty. The lost-answer seeds are resolved by the lookup; the one that cannot be (a
+  rebuild forgot the record) is handled on the client by holding the bytes back.
+* `known_failing_seeds_real.txt`: seed 124 against the real store (same family as the model list).
+* `known_failing_crash.txt`: empty.
 
 ## Not done in this phase
 

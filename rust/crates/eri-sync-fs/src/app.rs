@@ -161,6 +161,19 @@ impl Session {
                     EngineErr::Fatal(s) => s,
                 })?;
             out.rounds += 1;
+            if std::env::var("ERI_SYNC_DEBUG").is_ok() {
+                eprintln!(
+                    "round {}: planned={} done={} replanned={} deferred={} quiet={} net_error={} err={}",
+                    out.rounds,
+                    r.planned,
+                    r.done,
+                    r.replanned,
+                    r.deferred,
+                    r.quiet,
+                    r.net_error,
+                    self.engine.last_error()
+                );
+            }
             let stop = r.quiet || r.net_error || r.root_missing || r.revoked || r.guard.is_some();
             out.converged = r.quiet;
             out.last = r;

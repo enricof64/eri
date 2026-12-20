@@ -1,3 +1,1 @@
-# Crash points (seed round checkpoint) whose healing is still not clean (I5/I3 class, docs/dev/eri-files-sync.md, Open).
-16 1 6
-139 1 6
+# Crash points (seed round checkpoint) whose healing is not clean. None: the crash sweep is strict (ERI_SIM_STRICT=1).

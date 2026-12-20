@@ -61,22 +61,7 @@ fn rel(p: &str) -> Vec<String> {
         .collect()
 }
 
-thread_local! {
-    /// Set when the store hit a known server defect (see docs/dev/eri-files-sync.md, "Findings"): the scenario is void.
-    pub static VOID: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-pub fn take_void() -> bool {
-    VOID.with(|v| v.replace(false))
-}
-
 pub fn terr(e: Error) -> TErr {
-    if let Error::Io(io) = &e
-        && io.raw_os_error() == Some(20)
-    {
-        // ENOTDIR from the trash: a file and a folder of the same name trashed within one second share a slot
-        VOID.with(|v| v.set(true));
-    }
     match e {
         Error::NotFound => TErr::NotFound,
         Error::ParentMissing => TErr::ParentMissing,
@@ -249,6 +234,33 @@ impl Transport for StoreHandle {
             touched,
             cursor: last,
             more: last < head,
+        })
+    }
+    fn op_lookup(
+        &mut self,
+        op: &str,
+        sent_epoch: i64,
+        _sent_ts: Option<i64>,
+    ) -> TResult<eri_sync_core::transport::OpAnswer> {
+        use eri_sync_core::transport::OpAnswer;
+        self.gate()?;
+        if std::env::var("ERI_SIM_NO_LOOKUP").is_ok() {
+            return Ok(OpAnswer::Unknown);
+        }
+        let i = self.inner.borrow();
+        let sp = i.sp();
+        Ok(match i.store.op_lookup(sp.id, op).map_err(terr)? {
+            eri_files_core::maint::OpLookup::Applied(r) => OpAnswer::Applied {
+                item: Rid(r.item),
+                hash: r.hash.as_deref().and_then(Hash::from_hex),
+                content_rev: r.content_rev,
+                place_rev: r.place_rev,
+                deleted: r.deleted,
+            },
+            eri_files_core::maint::OpLookup::Unknown { epoch, .. } if epoch == sent_epoch => {
+                OpAnswer::NotApplied
+            }
+            eri_files_core::maint::OpLookup::Unknown { .. } => OpAnswer::Unknown,
         })
     }
     fn stat(&mut self, id: &Rid) -> TResult<Option<RItem>> {
@@ -484,10 +496,9 @@ impl SimServer for RealSim {
             .is_ok()
     }
     fn compact(&mut self) {
-        // `compact_journal` that empties the journal makes the next `seq` restart at 1, below the floor
-        // (finding 2 in docs/dev/eri-files-sync.md), so the real-store suite expires cursors the other
-        // way the server has: a rebuild moves the epoch and every older cursor gets 410
-        self.rebuild(false);
+        // the server's own compaction: every journal row up to now goes and the horizon moves, so a client behind it resyncs
+        let i = self.inner.borrow();
+        let _ = i.store.compact_journal(&i.sp(), 0);
     }
     fn rebuild(&mut self, _new_ids: bool) {
         // the real rebuild keeps ids where path and hash still match, so "new ids" is not a thing it can do
