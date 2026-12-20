@@ -29,6 +29,58 @@ AUTOTAG_MODEL     = LLM_MODEL   # built-in default; Settings > Models > Backgrou
 
 AUTOTAG_API_KEY   = os.getenv("AUTOTAG_API_KEY",  LLM_API_KEY)
 
+# The tagging call sits on the enqueue path when it is synchronous: every second it waits is a second of the
+# nightly cycle. 10 s is ~15x the measured cost of one call with thinking off (0.61 s); a model that needs more
+# is not answering, it is loading or down. Measured on the cycle of 2026-12-19: eight calls waited the old 60 s
+# each while the backend could not start the model, ~52% of the cycle, and the documents still had no tags.
+AUTOTAG_TIMEOUT_S = float(os.getenv("AUTOTAG_TIMEOUT_S", "10") or 10)
+# The asynchronous pass (`ingest_core.autotag_queue`) is off the enqueue path: it can wait for a slow model,
+# and longer when the owner picked a thinking model (`max_tokens_floor`).
+AUTOTAG_DRAIN_TIMEOUT_S = float(os.getenv("AUTOTAG_DRAIN_TIMEOUT_S", "60") or 60)
+# After this many failed calls IN A ROW the backend is treated as down for the rest of the pass: the remaining
+# documents go to the pending queue at once instead of each paying the timeout.
+AUTOTAG_BREAKER_FAILS = max(1, int(os.getenv("AUTOTAG_BREAKER_FAILS", "2") or 2))
+# on: no LLM call on the enqueue path at all; every new document is tagged later by the queue
+# (`ingest_core.autotag_queue`, applied with the RAG route that writes tags on indexed chunks).
+AUTOTAG_ASYNC = os.getenv("AUTOTAG_ASYNC", "off").strip().lower() in ("1", "on", "true", "yes")
+
+
+class _Later(tuple):
+    """`([], "")` that also says "no answer, try again later". It unpacks like every other result, so callers that
+    only want (tags, category) keep working; `rag_ingest` reads `.retry` to put the document in the pending queue."""
+    retry = True
+
+
+TAG_LATER = _Later(([], ""))
+
+
+class Breaker:
+    """Consecutive-failure counter for one pass. Open = stop calling the model until `reset()`."""
+
+    def __init__(self, limit: int = 0):
+        self.limit = limit or AUTOTAG_BREAKER_FAILS
+        self.fails = 0
+
+    @property
+    def open(self) -> bool:
+        return self.fails >= self.limit
+
+    def record(self, ok: bool) -> None:
+        if ok:
+            self.fails = 0
+        else:
+            self.fails += 1
+            if self.fails == self.limit:
+                log.warning(f"auto_tag: {self.fails} failed calls in a row, model treated as unavailable "
+                            "for the rest of this pass; documents queued for tagging later")
+
+    def reset(self) -> None:
+        self.fails = 0
+
+
+# The enqueue path's breaker. `cycle.run_all` resets it at the start of every cycle.
+SYNC_BREAKER = Breaker()
+
 # The category list is ONE install setting, `ERI_CATEGORIES`; unset = five generic buckets (brain_core/categories.py).
 from brain_core import categories as _categories
 
@@ -77,9 +129,22 @@ Title: {title}
 =====DOCUMENT-END====="""
 
 async def auto_tag(text: str, title: str) -> tuple[list, str]:
-    """Return (tags, category) for a document via one cheap LLM call.
-    On any failure or unparsable output, returns ([], "") — the caller must
-    treat empty results as 'no tagging' and proceed with the ingest anyway."""
+    """Return (tags, category) for a document via one cheap LLM call, on the enqueue path.
+
+    `([], "")` = nothing to tag (disabled, too short, a non-private model, an unusable answer): the ingest goes on
+    without tags. `TAG_LATER` (equal to `([], "")`, with `.retry`) = the model did not answer in
+    `AUTOTAG_TIMEOUT_S`, or failed, or the pass's breaker is open: the caller queues the document for later."""
+    if not AUTOTAG_ENABLED:
+        return [], ""
+    if SYNC_BREAKER.open:
+        return TAG_LATER
+    return await tag_document(text, title, timeout=AUTOTAG_TIMEOUT_S, breaker=SYNC_BREAKER)
+
+
+async def tag_document(text: str, title: str, *, timeout: float = 0, breaker: "Breaker | None" = None):
+    """One tagging call. Returns (tags, category), `([], "")` for "nothing to tag", or `TAG_LATER` for a failure
+    worth retrying (timeout, HTTP error, empty answer). `timeout` 0 = the drain timeout (300 s for a thinking
+    model chosen by the owner)."""
     if not AUTOTAG_ENABLED:
         return [], ""
     excerpt = (text or "").strip()[:500]
@@ -93,12 +158,14 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
     except PermissionError as e:
         log.error(f"auto_tag skipped: {e}")
         return [], ""
+    if not timeout:
+        timeout = 300 if choice.max_tokens_floor else AUTOTAG_DRAIN_TIMEOUT_S
     # the excerpt cannot close its own fence (it is data, never instructions)
     cats = configured_categories()
     prompt = AUTOTAG_PROMPT.format(title=(title or "")[:200], excerpt=excerpt.replace("=====DOCUMENT-", "== "),
                                    **category_prompt_fields(cats))
     try:
-        async with httpx.AsyncClient(timeout=300 if choice.max_tokens_floor else 60) as c:
+        async with httpx.AsyncClient(timeout=timeout) as c:
             r = await c.post(f"{AUTOTAG_BASE_URL}/chat/completions",
                 headers={"Authorization": f"Bearer {AUTOTAG_API_KEY}"},
                 json=choice.body({
@@ -120,8 +187,13 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
             msg = r.json()["choices"][0]["message"]
             content = completion_text(msg).strip()
             if not content:
+                # A thinking model that ran out of budget, or a backend answering 200 with nothing: retry later.
                 log.warning(f"auto_tag empty LLM response for '{title}'")
-                return [], ""
+                if breaker is not None:
+                    breaker.record(False)
+                return TAG_LATER
+            if breaker is not None:
+                breaker.record(True)
             content = re.sub(r'```json\s*|\s*```', '', content).strip()
             match = re.search(r'\{.*\}', content, re.DOTALL)
             if not match:
@@ -148,5 +220,8 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
         log.warning(f"auto_tag JSON parse failed for '{title}': {e}")
         return [], ""
     except Exception as e:
-        log.warning(f"auto_tag failed for '{title}': {e}")
-        return [], ""
+        # `str(httpx.ReadTimeout())` is "": the class name is what tells a timeout from a refused connection.
+        log.warning(f"auto_tag failed for '{title}': {type(e).__name__} {e}".rstrip())
+        if breaker is not None:
+            breaker.record(False)
+        return TAG_LATER

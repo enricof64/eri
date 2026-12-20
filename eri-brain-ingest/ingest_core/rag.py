@@ -9,6 +9,8 @@ from urllib.parse import quote
 import httpx
 
 import pages as page_map
+from ingest_core import autotag as _autotag
+from ingest_core import autotag_queue
 from ingest_core.autotag import auto_tag
 from ingest_core.config import (
     _REST_H,
@@ -119,7 +121,14 @@ async def rag_ingest(text: str, source: str, title: str,
         # document whose reason is known.
         log.debug(f"skip {where}: {len(text)} caratteri < {MIN_DOC_CHARS}")
         return False
-    tags, category = await auto_tag(text, title)
+    # Tags are metadata: they are in neither the job key nor the embedding header (eri-rag-api `_job_key`,
+    # `embed_header`), so a document enqueued without them and tagged later is the same job, the same vectors.
+    if _autotag.AUTOTAG_ASYNC:
+        tags, category, tag_later = [], "", _autotag.AUTOTAG_ENABLED
+    else:
+        tagged = await auto_tag(text, title)
+        tags, category = tagged
+        tag_later = bool(getattr(tagged, "retry", False))
     priority = 20 if source in {"calendar", "digest", "monica", "wearables"} else (200 if file_type in {"mp4", "mov", "mkv", "avi", "audio", "video"} else 100)
     payload = {"text": text, "source": source, "title": title, "doc_id": doc_id,
                "file_type": file_type, "user_id": user or INGEST_USER,
@@ -168,6 +177,9 @@ async def rag_ingest(text: str, source: str, title: str,
                 part_payload["page_starts"] = ps
         if await _enqueue_rag_part(part_payload, source, doc_id, title, user, i, len(parts)):
             queued = True
+    if queued and tag_later:
+        # Only documents that created work: an already indexed version keeps the tags it has.
+        autotag_queue.add(user or INGEST_USER, source, doc_id, content_hash, title)
     return queued
 
 async def _enqueue_rag_part(payload: dict, source: str, doc_id: str, title: str,
