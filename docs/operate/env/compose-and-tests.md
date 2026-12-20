@@ -215,3 +215,4 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 | Variable | Default | What it does |
 |---|---|---|
 | (none) | | The audit listed `CLAMAV_NO_*` as unused, but the ClamAV image reads them (see above). Every other variable on this page has a reader. |
+| `ERI_FILES_BIN` | unset | Test only: path of a built `eri-files` binary; when set, the file-provider conformance suite (`packages/brain_core/files`) also runs against the real server. |
