@@ -1184,10 +1184,30 @@ impl<S: SimServer> Scenario<'_, S> {
             }
             let server: TreeMap = tree
                 .iter()
-                .filter(|(p, _)| {
+                .filter(|(p, v)| {
                     let k = kp(p);
                     // an item parked under a blocked name takes its subtree with it
+                    // a folder the client would only create to put a parked operation's item in is not missing either
+                    let for_parked =
+                        v.0 && skip.iter().any(|s| {
+                            let (a, b) = (kp(s), k.clone());
+                            a.starts_with(&format!("{b}/"))
+                        }) && !cl.fs.nodes.keys().any(|n| kp(n) == k);
+                    // and nothing is expected under a folder the client does not have while it reports names it cannot sync
+                    let orphan = !skip.is_empty() && {
+                        let mut anc = k.as_str();
+                        let mut missing = false;
+                        while let Some(i) = anc.rfind('/') {
+                            anc = &anc[..i];
+                            if !cl.fs.nodes.keys().any(|n| kp(n) == anc) {
+                                missing = true;
+                            }
+                        }
+                        missing
+                    };
                     !skipped(p)
+                        && !orphan
+                        && !for_parked
                         && !hidden(p)
                         && !parked
                             .iter()

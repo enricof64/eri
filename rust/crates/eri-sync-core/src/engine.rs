@@ -389,7 +389,13 @@ impl Engine {
                         vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)],
                     )?;
                 }
-                crate::transport::OpAnswer::Applied { item, .. } => {
+                crate::transport::OpAnswer::Applied {
+                    item,
+                    hash,
+                    content_rev,
+                    place_rev,
+                    ..
+                } => {
                     let done = vec![Delta::PendOpDel(fp.clone()), Delta::OpIdDel(fp)];
                     let it = match cx.tr.stat(&item) {
                         Ok(Some(it)) => it,
@@ -418,7 +424,13 @@ impl Engine {
                     let fid = cand.and_then(|l| l.fid).or(p.fid);
                     let mut d = done;
                     d.push(Delta::RemotePut(it.clone()));
-                    d.push(Delta::BasePut(Self::base_from(&it, fid)));
+                    // the base is what the operation left, not what the item is now: whatever changed since is a change
+                    // to be merged like any other (a server edit is downloaded, not mistaken for a local edit)
+                    let mut be = Self::base_from(&it, fid);
+                    be.hash = hash.or(Some(p.hash));
+                    be.content_rev = content_rev;
+                    be.place_rev = place_rev;
+                    d.push(Delta::BasePut(be));
                     self.commit(cx.store, d)?;
                 }
             }
@@ -811,10 +823,17 @@ impl Engine {
                     Ok(it) => {
                         // a retried operation may answer with the stored result of an item that was deleted since:
                         // that item is not ours any more, and nothing must be bound to it
-                        if retried && matches!(cx.tr.stat(&it.id), Ok(None)) {
-                            self.last_err = "the stored result is a deleted item".into();
-                            self.settle(cx, &fp)?;
-                            return Ok(Out::Replan);
+                        if retried {
+                            match cx.tr.stat(&it.id) {
+                                Ok(None) => {
+                                    self.last_err = "the stored result is a deleted item".into();
+                                    self.settle(cx, &fp)?;
+                                    return Ok(Out::Replan);
+                                }
+                                // cannot tell whether it is alive: bind nothing, try again with the same id
+                                Err(_) => return Ok(Out::Net),
+                                Ok(Some(_)) => {}
+                            }
                         }
                         let fid = Self::fid_of(cx, lpath);
                         self.commit(
@@ -896,10 +915,17 @@ impl Engine {
                     Ok(it) => {
                         // a retried operation may answer with the stored result of an item that was deleted since:
                         // that item is not ours any more, and nothing must be bound to it
-                        if retried && matches!(cx.tr.stat(&it.id), Ok(None)) {
-                            self.last_err = "the stored result is a deleted item".into();
-                            self.settle(cx, &fp)?;
-                            return Ok(Out::Replan);
+                        if retried {
+                            match cx.tr.stat(&it.id) {
+                                Ok(None) => {
+                                    self.last_err = "the stored result is a deleted item".into();
+                                    self.settle(cx, &fp)?;
+                                    return Ok(Out::Replan);
+                                }
+                                // cannot tell whether it is alive: bind nothing, try again with the same id
+                                Err(_) => return Ok(Out::Net),
+                                Ok(Some(_)) => {}
+                            }
                         }
                         let fid = Self::fid_of(cx, lpath);
                         self.commit(
@@ -932,10 +958,17 @@ impl Engine {
                     Ok(it) => {
                         // a retried operation may answer with the stored result of an item that was deleted since:
                         // that item is not ours any more, and nothing must be bound to it
-                        if retried && matches!(cx.tr.stat(&it.id), Ok(None)) {
-                            self.last_err = "the stored result is a deleted item".into();
-                            self.settle(cx, &fp)?;
-                            return Ok(Out::Replan);
+                        if retried {
+                            match cx.tr.stat(&it.id) {
+                                Ok(None) => {
+                                    self.last_err = "the stored result is a deleted item".into();
+                                    self.settle(cx, &fp)?;
+                                    return Ok(Out::Replan);
+                                }
+                                // cannot tell whether it is alive: bind nothing, try again with the same id
+                                Err(_) => return Ok(Out::Net),
+                                Ok(Some(_)) => {}
+                            }
                         }
                         let mut d = vec![Delta::RemotePut(it.clone()), Delta::OpIdDel(fp.clone())];
                         if let Some(b) = self.st.base.get(rid) {

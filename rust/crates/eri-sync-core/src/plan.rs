@@ -888,6 +888,28 @@ impl<'a> P<'a> {
         // ---- content
         let lc = l.hash != b.hash;
         let rc = r.content_rev != b.content_rev || r.hash != b.hash;
+        // "edited" into the bytes of something the server deleted on purpose, or that this client holds back elsewhere: a
+        // different file was put on this name (a rename onto it), not an edit. It is held back like the original was.
+        if lc
+            && let Some(h) = l.hash
+            && !self.is_released(&l.path, l.hash)
+            && (self.cfg.tombstoned.contains(&h)
+                || self.cfg.unknown_outcome.contains(&h)
+                || self
+                    .st
+                    .quarantine
+                    .iter()
+                    .any(|(p, q)| *p != l.path && q.hash == Some(h) && q.why != WHY_RELEASED))
+        {
+            self.out.quarantine.push((
+                l.path.clone(),
+                Quarantined {
+                    hash: l.hash,
+                    why: WHY_AMBIGUOUS.into(),
+                },
+            ));
+            return;
+        }
         match (lc, rc) {
             (false, false) => {
                 if !place_busy && (r.place_rev != b.place_rev || l.fid != b.fid) {

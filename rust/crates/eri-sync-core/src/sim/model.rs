@@ -37,6 +37,8 @@ pub struct ModelServer {
     /// Contents replaced by a newer one: kept (plan 10.3).
     pub versions: Vec<Vec<u8>>,
     ops: BTreeMap<String, (String, u64)>,
+    /// What each operation left (hash, content rev, place rev) when it was applied: the server's op record.
+    op_results: BTreeMap<String, (Option<Hash>, i64, i64)>,
     pub revoked: BTreeSet<usize>,
     pub page: usize,
 }
@@ -84,6 +86,7 @@ impl ModelServer {
             journal: vec![],
             versions: vec![],
             ops: BTreeMap::new(),
+            op_results: BTreeMap::new(),
             revoked: BTreeSet::new(),
             page: 3,
         }
@@ -186,6 +189,10 @@ impl ModelServer {
 
     fn record(&mut self, op: &str, fp: String, id: u64) {
         if !op.is_empty() {
+            if let Some(m) = self.items.get(&id) {
+                self.op_results
+                    .insert(op.to_owned(), (m.hash, m.content_rev, m.place_rev));
+            }
             self.ops.insert(op.to_owned(), (fp, id));
         }
     }
@@ -443,6 +450,7 @@ impl ModelServer {
         self.floor = self.seq;
         self.journal.clear();
         self.ops.clear();
+        self.op_results.clear();
         if new_ids {
             let mut map = BTreeMap::new();
             let ids: Vec<u64> = self.items.keys().copied().collect();
@@ -664,13 +672,20 @@ impl Transport for ModelHandle {
         let s = self.srv.borrow();
         if let Some((_, id)) = s.ops.get(op) {
             return Ok(match s.items.get(id) {
-                Some(m) => OpAnswer::Applied {
-                    item: Rid(m.id.to_string()),
-                    hash: m.hash,
-                    content_rev: m.content_rev,
-                    place_rev: m.place_rev,
-                    deleted: !m.alive,
-                },
+                Some(m) => {
+                    let (hash, content_rev, place_rev) = s.op_results.get(op).copied().unwrap_or((
+                        m.hash,
+                        m.content_rev,
+                        m.place_rev,
+                    ));
+                    OpAnswer::Applied {
+                        item: Rid(m.id.to_string()),
+                        hash,
+                        content_rev,
+                        place_rev,
+                        deleted: !m.alive,
+                    }
+                }
                 None => OpAnswer::Unknown,
             });
         }
