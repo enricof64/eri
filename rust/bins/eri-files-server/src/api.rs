@@ -1,0 +1,1336 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The native JSON API, `/v1/files/...`. Same commit path as the WebDAV bridge; the revision a
+//! client sends back (`base_content_rev`, `base_place_rev`, `If-Match`) is the one the journal and
+//! the ETag carry. Errors are typed: `412 stale_revision` (with the current item), `409 name_exists`
+//! / `cycle` / `parent_missing`, `410 resync`, `507 quota`.
+
+use crate::App;
+use crate::auth::Principal;
+use axum::Json;
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, patch, post};
+use eri_files_core::model::{hex, parse_hex};
+use eri_files_core::{Actor, Base, Error, Meta, Put, SpaceInfo, Store};
+use futures_util::StreamExt;
+use rusqlite::params;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::io::AsyncWriteExt;
+
+type A = State<Arc<App>>;
+type Pr = axum::Extension<Arc<Principal>>;
+type Q = Query<HashMap<String, String>>;
+type R = Result<Response, ApiErr>;
+
+pub struct ApiErr(StatusCode, &'static str, String, Option<Value>);
+
+impl IntoResponse for ApiErr {
+    fn into_response(self) -> Response {
+        let mut e = json!({"code": self.1, "message": self.2});
+        if let Some(c) = self.3 {
+            e["current"] = c;
+        }
+        (self.0, Json(json!({ "error": e }))).into_response()
+    }
+}
+
+fn err(s: StatusCode, code: &'static str, m: &str) -> ApiErr {
+    ApiErr(s, code, m.to_owned(), None)
+}
+
+fn from_core(e: Error, store: &Store) -> ApiErr {
+    match e {
+        Error::NotFound => err(StatusCode::NOT_FOUND, "not_found", "not found"),
+        Error::ParentMissing => err(
+            StatusCode::CONFLICT,
+            "parent_missing",
+            "parent folder missing",
+        ),
+        Error::NameExists => err(
+            StatusCode::CONFLICT,
+            "name_exists",
+            "a name with the same key exists in the folder",
+        ),
+        Error::Cycle => err(
+            StatusCode::CONFLICT,
+            "cycle",
+            "a folder cannot move into itself",
+        ),
+        Error::Stale(cur) => ApiErr(
+            StatusCode::PRECONDITION_FAILED,
+            "stale_revision",
+            "the item changed since the revision you sent".into(),
+            cur.map(|m| item_json(store, &m, None)),
+        ),
+        Error::SizeMismatch { .. } => err(
+            StatusCode::BAD_REQUEST,
+            "size_mismatch",
+            "received bytes differ from the declared size",
+        ),
+        Error::HashMismatch => err(
+            StatusCode::BAD_REQUEST,
+            "hash_mismatch",
+            "received bytes differ from the declared hash",
+        ),
+        Error::Quota { .. } => err(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "quota",
+            "space quota exceeded",
+        ),
+        Error::NoSpace => err(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "no_space",
+            "the volume is full",
+        ),
+        Error::InvalidName => err(
+            StatusCode::BAD_REQUEST,
+            "invalid_name",
+            "invalid name or path",
+        ),
+        Error::Resync => err(
+            StatusCode::GONE,
+            "resync",
+            "the cursor is too old or from another epoch: list the tree again",
+        ),
+        other => {
+            eri_obs::tracing::error!(kind = "store", "request failed");
+            let _ = other;
+            err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "internal error",
+            )
+        }
+    }
+}
+
+macro_rules! blocking {
+    ($app:expr, |$s:ident| $body:expr) => {{
+        let $s = $app.store.clone();
+        match tokio::task::spawn_blocking(move || $body).await {
+            Ok(v) => v,
+            Err(_) => {
+                return Err(err(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "internal error",
+                ));
+            }
+        }
+    }};
+}
+
+pub fn routes() -> axum::Router<Arc<App>> {
+    axum::Router::new()
+        .route("/v1/files/spaces", get(spaces))
+        .route("/v1/files/stats", get(stats))
+        .route("/v1/files/devices", get(devices_list).post(devices_new))
+        .route("/v1/files/devices/{id}", delete(devices_revoke))
+        .route("/v1/files/{space}/tree", get(tree))
+        .route("/v1/files/{space}/changes", get(changes))
+        .route("/v1/files/{space}/items/{uid}", get(item_get))
+        .route("/v1/files/{space}/items/{uid}/content", get(item_content))
+        .route("/v1/files/{space}/items/{uid}/versions", get(versions))
+        .route("/v1/files/{space}/content", get(path_content).put(path_put))
+        .route("/v1/files/{space}/ops", post(ops))
+        .route("/v1/files/{space}/uploads", post(upload_open))
+        .route(
+            "/v1/files/{space}/uploads/{id}",
+            patch(upload_patch).head(upload_head).delete(upload_abort),
+        )
+        .route("/v1/files/{space}/uploads/{id}/commit", post(upload_commit))
+        .route(
+            "/v1/files/{space}/versions/{vid}/restore",
+            post(version_restore),
+        )
+        .route("/v1/files/{space}/trash", get(trash))
+        .route("/v1/files/{space}/trash/{id}/restore", post(trash_restore))
+        .route("/v1/files/{space}/docs", get(docs))
+        .route("/v1/files/{space}/docs/{uid}", patch(doc_patch))
+        .route(
+            "/v1/files/{space}/docs/{uid}/reprocess",
+            post(doc_reprocess),
+        )
+        .route("/v1/files/{space}/deadlines", get(deadlines))
+        .route("/v1/files/{space}/deadlines/{id}", patch(deadline_patch))
+        .route("/v1/files/{space}/search", get(search))
+        .route("/v1/files/{space}/scan", post(scan))
+}
+
+fn space_for(app: &App, pr: &Principal, name: &str, write: bool) -> Result<SpaceInfo, ApiErr> {
+    let s = app
+        .store
+        .space(name)
+        .filter(|s| pr.can_read(&s.scope))
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))?;
+    if write && !pr.can_write(&s.scope) {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "read-only access to this space",
+        ));
+    }
+    Ok(s)
+}
+
+fn uid_of(s: &str) -> Option<[u8; 16]> {
+    uuid_parse(s)
+}
+
+fn uuid_parse(s: &str) -> Option<[u8; 16]> {
+    let h: String = s.chars().filter(|c| *c != '-').collect();
+    let v = parse_hex(&h)?;
+    <[u8; 16]>::try_from(v.as_slice()).ok()
+}
+
+fn rel_of(path: &str) -> Vec<String> {
+    path.split('/')
+        .filter(|c| !c.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+pub fn item_json(store: &Store, m: &Meta, parent_uid: Option<&str>) -> Value {
+    let parent = parent_uid
+        .map(str::to_owned)
+        .or_else(|| store.get(m.parent).ok().flatten().map(|p| p.uid_string()));
+    json!({
+        "id": m.uid_string(), "name": m.name, "is_dir": m.is_dir, "size": m.size,
+        "mtime": m.mtime_ns / 1_000_000_000, "content_rev": m.content_rev, "place_rev": m.place_rev,
+        "etag": m.etag(), "hash": m.hash.as_deref().map(hex), "parent": parent,
+        "index_policy": m.index_policy,
+    })
+}
+
+fn doc_json(store: &Store, item: i64) -> Option<Value> {
+    store
+        .read(|c| {
+            use rusqlite::OptionalExtension;
+            let d = c
+                .query_row(
+                    "SELECT doc_type,correspondent,title,doc_date,lang,amount,currency,status,confidence,duplicate_of,summary,source FROM doc WHERE item=?1",
+                    [item],
+                    |r| {
+                        Ok(json!({"doc_type": r.get::<_, Option<String>>(0)?, "correspondent": r.get::<_, Option<String>>(1)?,
+                            "title": r.get::<_, Option<String>>(2)?, "doc_date": r.get::<_, Option<String>>(3)?,
+                            "lang": r.get::<_, Option<String>>(4)?, "amount": r.get::<_, Option<String>>(5)?,
+                            "currency": r.get::<_, Option<String>>(6)?, "status": r.get::<_, String>(7)?,
+                            "confidence": r.get::<_, Option<f64>>(8)?, "duplicate_of": r.get::<_, Option<i64>>(9)?,
+                            "summary": r.get::<_, Option<String>>(10)?, "source": r.get::<_, String>(11)?}))
+                    },
+                )
+                .optional()?;
+            let Some(mut d) = d else { return Ok(None) };
+            let mut st = c.prepare("SELECT tag FROM item_tag WHERE item=?1 ORDER BY tag")?;
+            let tags: Vec<String> = st.query_map([item], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            d["tags"] = json!(tags);
+            let mut st = c.prepare("SELECT id,due,kind,description,done FROM deadline WHERE item=?1 ORDER BY due")?;
+            let dl: Vec<Value> = st
+                .query_map([item], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "due": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "description": r.get::<_, String>(3)?, "done": r.get::<_, i64>(4)? != 0})))?
+                .collect::<Result<_, _>>()?;
+            d["deadlines"] = json!(dl);
+            Ok(Some(d))
+        })
+        .ok()
+        .flatten()
+}
+
+// ---- spaces, stats, devices ----------------------------------------------------------------
+
+async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
+    let v = blocking!(app, |s| {
+        let mut out = Vec::new();
+        for sp in s.spaces().into_iter().filter(|sp| pr.can_read(&sp.scope)) {
+            let used = s.usage(sp.id).unwrap_or(0);
+            let head = s
+                .changes(sp.id, sp.epoch, i64::MAX - 1, 1)
+                .map(|(_, h)| h)
+                .unwrap_or(0);
+            out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": pr.can_write(&sp.scope),
+                "quota_bytes": sp.quota_bytes, "used_bytes": used, "versions_bytes": s.versions_usage(sp.id).unwrap_or(0),
+                "epoch": sp.epoch, "head": head, "root": uid_hex(&s, sp.root_item)}));
+        }
+        out
+    });
+    Ok(Json(json!({ "spaces": v })).into_response())
+}
+
+fn uid_hex(s: &Store, id: i64) -> Option<String> {
+    s.get(id).ok().flatten().map(|m| m.uid_string())
+}
+
+pub async fn metrics(State(app): A) -> String {
+    let st = app.store.clone();
+    let m = tokio::task::spawn_blocking(move || st.stats().unwrap_or_default())
+        .await
+        .unwrap_or_default();
+    let mut out = String::new();
+    let mut keys: Vec<_> = m.iter().collect();
+    keys.sort();
+    for (k, v) in keys {
+        out.push_str(&format!("eri_files_{k} {v}\n"));
+    }
+    out.push_str(&format!(
+        "eri_files_commits_total {}\n",
+        app.store
+            .counters
+            .commits
+            .load(std::sync::atomic::Ordering::Relaxed)
+    ));
+    out.push_str(&format!(
+        "eri_files_uptime_seconds {}\n",
+        app.started.elapsed().as_secs()
+    ));
+    out
+}
+
+async fn stats(State(app): A, axum::Extension(pr): Pr) -> R {
+    if !pr.admin {
+        return Err(err(StatusCode::FORBIDDEN, "forbidden", "admin only"));
+    }
+    let v = blocking!(
+        app,
+        |s| json!({"stats": s.stats().unwrap_or_default(), "jobs": s.job_counts().unwrap_or_default()})
+    );
+    Ok(Json(v).into_response())
+}
+
+async fn devices_list(State(app): A, axum::Extension(pr): Pr) -> R {
+    let v = blocking!(app, |s| s.devices().unwrap_or_default());
+    let out: Vec<Value> = v
+        .into_iter()
+        .filter(|(_, _, scope, _, _, _)| pr.admin || scope.split('+').all(|x| pr.can_read(x)))
+        .map(|(id, name, scope, created, last, revoked)| json!({"id": id, "name": name, "scope": scope, "created": created, "last_used": last, "revoked": revoked}))
+        .collect();
+    Ok(Json(json!({ "devices": out })).into_response())
+}
+
+/// A device token is shown once. A person may only issue one for scopes they can write.
+async fn devices_new(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
+    let name = b["name"].as_str().unwrap_or("").trim().to_owned();
+    let scope = b["scope"].as_str().unwrap_or("").trim().to_lowercase();
+    if name.is_empty()
+        || name.len() > 80
+        || scope.is_empty()
+        || !scope.split('+').all(|s| pr.can_write(s))
+    {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "name and a scope you can write are required",
+        ));
+    }
+    let tok = crate::auth::new_token()
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "no entropy"))?;
+    let t2 = tok.clone();
+    let id = blocking!(app, |s| s
+        .add_device(&name, &scope, &t2)
+        .map_err(|e| from_core(e, &s)))?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({"id": id, "token": tok, "note": "shown once"})),
+    )
+        .into_response())
+}
+
+async fn devices_revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>) -> R {
+    let ok = blocking!(app, |s| {
+        let allowed = s
+            .devices()
+            .unwrap_or_default()
+            .into_iter()
+            .any(|(i, _, scope, ..)| {
+                i == id && (pr.admin || scope.split('+').all(|x| pr.can_write(x)))
+            });
+        allowed && s.revoke_device(id).unwrap_or(false)
+    });
+    if ok {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    } else {
+        Err(err(StatusCode::NOT_FOUND, "not_found", "no such device"))
+    }
+}
+
+// ---- reading -------------------------------------------------------------------------------
+
+async fn tree(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>, Query(q): Q) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let parent = q.get("parent").and_then(|p| uid_of(p));
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<usize>().ok())
+        .unwrap_or(500)
+        .min(2000);
+    let after = q.get("after").cloned().unwrap_or_default();
+    let v = blocking!(app, |s| {
+        let dir = match parent {
+            Some(u) => s
+                .get_uid(&u)
+                .map_err(|e| from_core(e, &s))?
+                .filter(|m| m.space == sp.id && m.is_dir)
+                .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such folder"))?,
+            None => s
+                .get(sp.root_item)
+                .map_err(|e| from_core(e, &s))?
+                .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))?,
+        };
+        let kids = s.children(dir.id).map_err(|e| from_core(e, &s))?;
+        let puid = dir.uid_string();
+        let items: Vec<Value> = kids
+            .iter()
+            .filter(|k| after.is_empty() || k.name.as_str() > after.as_str())
+            .take(limit + 1)
+            .map(|k| item_json(&s, k, Some(&puid)))
+            .collect();
+        Ok::<_, ApiErr>((puid, dir.etag(), items))
+    })?;
+    let (puid, etag, mut items) = v;
+    let more = items.len() > limit;
+    items.truncate(limit);
+    let next = if more {
+        items
+            .last()
+            .and_then(|i| i["name"].as_str())
+            .map(str::to_owned)
+    } else {
+        None
+    };
+    Ok(Json(json!({"parent": puid, "etag": etag, "items": items, "next": next})).into_response())
+}
+
+async fn changes(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    // cursor = "<epoch>.<seq>"; none = from the start of this epoch
+    let (epoch, seq) = match q.get("cursor") {
+        Some(c) => {
+            let (e, s) = c.split_once('.').ok_or_else(|| {
+                err(
+                    StatusCode::BAD_REQUEST,
+                    "bad_cursor",
+                    "cursor must be <epoch>.<seq>",
+                )
+            })?;
+            (
+                e.parse::<i64>().unwrap_or(-1),
+                s.parse::<i64>().unwrap_or(0),
+            )
+        }
+        None => (sp.epoch, 0),
+    };
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<usize>().ok())
+        .unwrap_or(500)
+        .min(2000);
+    let (rows, head) = blocking!(app, |s| s
+        .changes(sp.id, epoch, seq, limit)
+        .map_err(|e| from_core(e, &s)))?;
+    let last = rows.last().map_or(seq, |c| c.seq);
+    let items: Vec<Value> = rows
+        .iter()
+        .map(|c| {
+            json!({"seq": c.seq, "op": c.op, "id": uuid_str(&c.item), "is_dir": c.is_dir, "parent": c.parent.as_ref().map(uuid_str),
+                "name": c.name, "content_rev": c.content_rev, "place_rev": c.place_rev, "size": c.size,
+                "hash": c.hash.as_deref().map(hex), "ts": c.ts, "actor": c.actor})
+        })
+        .collect();
+    Ok(Json(json!({"epoch": sp.epoch, "cursor": format!("{}.{}", sp.epoch, last), "head": head, "more": last < head, "changes": items})).into_response())
+}
+
+fn uuid_str(u: &[u8; 16]) -> String {
+    let h = hex(u);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
+}
+
+async fn item_get(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid)): Path<(String, String)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    let v = blocking!(app, |s| {
+        let m = s
+            .get_uid(&u)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| m.space == sp.id)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+        let mut j = item_json(&s, &m, None);
+        j["path"] = json!(s.path_of(m.id).unwrap_or_default().join("/"));
+        j["doc"] = doc_json(&s, m.id).unwrap_or(Value::Null);
+        j["versions"] = json!(s.versions(m.id).map(|v| v.len()).unwrap_or(0));
+        Ok::<_, ApiErr>(j)
+    })?;
+    Ok(Json(v).into_response())
+}
+
+async fn versions(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid)): Path<(String, String)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    let v = blocking!(app, |s| {
+        let m = s
+            .get_uid(&u)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| m.space == sp.id)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+        Ok::<_, ApiErr>(s.versions(m.id).map_err(|e| from_core(e, &s))?)
+    })?;
+    let out: Vec<Value> = v
+        .into_iter()
+        .map(|(id, rev, size, ts)| json!({"id": id, "rev": rev, "size": size, "ts": ts}))
+        .collect();
+    Ok(Json(json!({ "versions": out })).into_response())
+}
+
+/// Serve a file with `Range` support (one range), as a stream.
+async fn serve_file(
+    path: std::path::PathBuf,
+    size: u64,
+    etag: &str,
+    headers: &HeaderMap,
+    name: &str,
+) -> R {
+    let (start, end) = match headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|r| r.strip_prefix("bytes="))
+    {
+        Some(r) => {
+            let (a, b) = r.split_once('-').unwrap_or((r, ""));
+            let (a, b) = (a.trim(), b.trim());
+            if a.is_empty() {
+                let n: u64 = b
+                    .parse()
+                    .map_err(|_| err(StatusCode::RANGE_NOT_SATISFIABLE, "range", "bad range"))?;
+                (size.saturating_sub(n), size.saturating_sub(1))
+            } else {
+                let s: u64 = a
+                    .parse()
+                    .map_err(|_| err(StatusCode::RANGE_NOT_SATISFIABLE, "range", "bad range"))?;
+                let e = if b.is_empty() {
+                    size.saturating_sub(1)
+                } else {
+                    b.parse::<u64>().unwrap_or(0).min(size.saturating_sub(1))
+                };
+                (s, e)
+            }
+        }
+        None => (0, size.saturating_sub(1)),
+    };
+    let partial = headers.contains_key(header::RANGE);
+    if size > 0 && start > end {
+        return Err(err(
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            "range",
+            "unsatisfiable range",
+        ));
+    }
+    let mut f = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))?;
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    f.seek(std::io::SeekFrom::Start(start))
+        .await
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "seek"))?;
+    let len = if size == 0 { 0 } else { end - start + 1 };
+    let body = Body::from_stream(tokio_util_stream(f.take(len)));
+    let mut b = Response::builder()
+        .status(if partial {
+            StatusCode::PARTIAL_CONTENT
+        } else {
+            StatusCode::OK
+        })
+        .header(header::CONTENT_LENGTH, len)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, format!("\"{etag}\""))
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!(
+                "attachment; filename*=UTF-8''{}",
+                percent_encoding::utf8_percent_encode(name, percent_encoding::NON_ALPHANUMERIC)
+            ),
+        )
+        .header("X-Content-Type-Options", "nosniff");
+    if partial {
+        b = b.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"));
+    }
+    b.body(body)
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "response"))
+}
+
+fn tokio_util_stream<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+    r: R,
+) -> impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> + Send {
+    futures_util::stream::unfold(r, |mut r| async move {
+        use tokio::io::AsyncReadExt;
+        let mut buf = vec![0_u8; 64 * 1024];
+        match r.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok(bytes::Bytes::from(buf)), r))
+            }
+            Err(e) => Some((Err(e), r)),
+        }
+    })
+}
+
+async fn item_content(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    let (path, m) = blocking!(app, |s| {
+        let m = s
+            .get_uid(&u)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| m.space == sp.id && !m.is_dir)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
+        let rel = s.path_of(m.id).map_err(|e| from_core(e, &s))?;
+        let p = s
+            .phys(&sp, &rel)
+            .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
+        Ok::<_, ApiErr>((p, m))
+    })?;
+    serve_file(path, m.size, &m.etag(), &headers, &m.name).await
+}
+
+async fn path_content(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+    headers: HeaderMap,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let rel = rel_of(q.get("path").map_or("", String::as_str));
+    let (path, m) = blocking!(app, |s| {
+        let m = s
+            .lookup(sp.id, &rel)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| !m.is_dir)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
+        let p = s
+            .phys(&sp, &rel)
+            .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
+        Ok::<_, ApiErr>((p, m))
+    })?;
+    serve_file(path, m.size, &m.etag(), &headers, &m.name).await
+}
+
+// ---- writing -------------------------------------------------------------------------------
+
+fn base_from(headers: &HeaderMap) -> Base {
+    let h = |n: &str| {
+        headers
+            .get(n)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+    if let Some(m) = h("if-match") {
+        return Base::IfMatch(m);
+    }
+    if h("if-none-match").as_deref() == Some("*") {
+        return Base::IfNoneMatch;
+    }
+    let n = |k: &str| h(k).and_then(|v| v.parse::<i64>().ok());
+    if n("x-base-content-rev").is_some() || n("x-base-place-rev").is_some() {
+        return Base::Revs {
+            content: n("x-base-content-rev"),
+            place: n("x-base-place-rev"),
+        };
+    }
+    Base::Any
+}
+
+/// Stream a request body into `.eri/tmp`, hashing is done by the commit. Aborted = nothing left.
+async fn stage_body(
+    app: &App,
+    sp: &SpaceInfo,
+    body: Body,
+    max: u64,
+) -> Result<std::path::PathBuf, ApiErr> {
+    let st = app.store.clone();
+    let sp2 = sp.clone();
+    let staged = tokio::task::spawn_blocking(move || st.stage_path(&sp2))
+        .await
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "stage"))?;
+    let mut f = tokio::fs::File::create(&staged)
+        .await
+        .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "stage"))?;
+    let mut n = 0_u64;
+    let mut s = body.into_data_stream();
+    let mut fail: Option<ApiErr> = None;
+    while let Some(chunk) = s.next().await {
+        match chunk {
+            Ok(c) => {
+                n += c.len() as u64;
+                if n > max {
+                    fail = Some(err(
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        "too_large",
+                        "upload too large",
+                    ));
+                    break;
+                }
+                if f.write_all(&c).await.is_err() {
+                    fail = Some(err(
+                        StatusCode::INSUFFICIENT_STORAGE,
+                        "no_space",
+                        "write failed",
+                    ));
+                    break;
+                }
+            }
+            Err(_) => {
+                fail = Some(err(
+                    StatusCode::BAD_REQUEST,
+                    "aborted",
+                    "upload interrupted",
+                ));
+                break;
+            }
+        }
+    }
+    if fail.is_none() && f.sync_all().await.is_err() {
+        fail = Some(err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "sync"));
+    }
+    drop(f);
+    if let Some(e) = fail {
+        let _ = tokio::fs::remove_file(&staged).await;
+        return Err(e);
+    }
+    Ok(staged)
+}
+
+async fn path_put(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+    headers: HeaderMap,
+    body: Body,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let rel = rel_of(q.get("path").map_or("", String::as_str));
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    let want_hash = headers
+        .get("x-content-blake3")
+        .and_then(|v| v.to_str().ok())
+        .and_then(parse_hex);
+    let base = base_from(&headers);
+    if let Some(n) = declared {
+        // quota and free space are checked before a single byte is read
+        let (st, sp2) = (app.store.clone(), sp.clone());
+        tokio::task::spawn_blocking(move || st.quota_check(&sp2, 0, n))
+            .await
+            .ok()
+            .transpose_err(&app.store)?;
+    }
+    let staged = stage_body(&app, &sp, body, app.cfg.max_upload).await?;
+    let m = blocking!(app, |s| {
+        let a = Actor::new("api");
+        let mut o = Put::new(&base, &a);
+        o.expected_size = declared;
+        o.expected_hash = want_hash.as_deref();
+        s.commit_put(&sp, &rel, &staged, &o)
+            .map_err(|e| from_core(e, &s))
+            .map(|m| item_json(&s, &m, None))
+    })?;
+    Ok((StatusCode::OK, Json(m)).into_response())
+}
+
+trait TransposeErr {
+    fn transpose_err(self, s: &Store) -> Result<(), ApiErr>;
+}
+impl TransposeErr for Option<eri_files_core::Result<()>> {
+    fn transpose_err(self, s: &Store) -> Result<(), ApiErr> {
+        match self {
+            Some(Err(e)) => Err(from_core(e, s)),
+            _ => Ok(()),
+        }
+    }
+}
+
+async fn ops(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let list = b["ops"].as_array().cloned().unwrap_or_default();
+    if list.is_empty() || list.len() > 200 {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "ops: 1 to 200 operations",
+        ));
+    }
+    let out = blocking!(app, |s| {
+        let a = Actor::new("api");
+        let mut results = Vec::new();
+        for o in &list {
+            let op = o["op"].as_str().unwrap_or("");
+            let path = |k: &str| rel_of(o[k].as_str().unwrap_or(""));
+            let revs = Base::Revs {
+                content: o["base_content_rev"].as_i64(),
+                place: o["base_place_rev"].as_i64(),
+            };
+            let r = match op {
+                "mkdir" => s
+                    .commit_mkdir(&sp, &path("path"), &a)
+                    .map(|m| item_json(&s, &m, None)),
+                "move" => s
+                    .commit_move(
+                        &sp,
+                        &path("from"),
+                        &path("to"),
+                        o["replace"].as_bool().unwrap_or(false),
+                        &revs,
+                        &a,
+                    )
+                    .map(|m| item_json(&s, &m, None)),
+                "delete" => s
+                    .commit_delete(&sp, &path("path"), &revs, &a)
+                    .map(|m| item_json(&s, &m, None)),
+                "restore" => s
+                    .restore_trash(&sp, o["trash_id"].as_i64().unwrap_or(-1), &a)
+                    .map(|m| item_json(&s, &m, None)),
+                _ => Err(Error::InvalidName),
+            };
+            results.push(match r {
+                Ok(v) => json!({"ok": true, "item": v}),
+                Err(e) => {
+                    let ae = from_core(e, &s);
+                    json!({"ok": false, "status": ae.0.as_u16(), "error": {"code": ae.1, "message": ae.2, "current": ae.3}})
+                }
+            });
+        }
+        results
+    });
+    Ok(Json(json!({ "results": out })).into_response())
+}
+
+// ---- resumable uploads ---------------------------------------------------------------------
+
+fn upload_paths(
+    app: &App,
+    sp: &SpaceInfo,
+    id: &str,
+) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return None;
+    }
+    let tmp = app.store.meta_dir(&sp.volume)?.join("tmp");
+    Some((
+        tmp.join(format!("upl-{id}")),
+        tmp.join(format!("upl-{id}.json")),
+    ))
+}
+
+async fn upload_open(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let size = b["size"]
+        .as_u64()
+        .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "size is required"))?;
+    if size > app.cfg.max_upload {
+        return Err(err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "upload too large",
+        ));
+    }
+    let path = b["path"].as_str().unwrap_or("").to_owned();
+    if rel_of(&path).is_empty() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "path is required",
+        ));
+    }
+    let id = uuid_str(&eri_files_core::store::new_uid());
+    let (data, meta) = upload_paths(&app, &sp, &id)
+        .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
+    let (st, sp2, d2) = (app.store.clone(), sp.clone(), data.clone());
+    let m2 = meta.clone();
+    let doc = json!({"path": path, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"]});
+    // the declared size is checked NOW (quota and free space), not at the end of a long transfer
+    tokio::task::spawn_blocking(move || -> Result<(), Error> {
+        st.quota_check(&sp2, 0, size)?;
+        std::fs::File::create(&d2)?;
+        std::fs::write(&m2, doc.to_string())?;
+        Ok(())
+    })
+    .await
+    .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
+    .map_err(|e| from_core(e, &app.store))?;
+    Ok((StatusCode::CREATED, Json(json!({"id": id, "offset": 0}))).into_response())
+}
+
+async fn upload_head(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, String)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let (data, _) = upload_paths(&app, &sp, &id)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let md = tokio::fs::metadata(&data)
+        .await
+        .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    Ok((
+        StatusCode::NO_CONTENT,
+        [("Upload-Offset", md.len().to_string())],
+    )
+        .into_response())
+}
+
+async fn upload_patch(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let (data, meta) = upload_paths(&app, &sp, &id)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let doc: Value = serde_json::from_slice(
+        &tokio::fs::read(&meta)
+            .await
+            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?,
+    )
+    .unwrap_or(Value::Null);
+    let size = doc["size"].as_u64().unwrap_or(0);
+    let cur = tokio::fs::metadata(&data)
+        .await
+        .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?
+        .len();
+    let off: u64 = headers
+        .get("upload-offset")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(u64::MAX);
+    if off != cur {
+        return Err(ApiErr(
+            StatusCode::CONFLICT,
+            "offset",
+            "Upload-Offset does not match the stored length".into(),
+            Some(json!({"offset": cur})),
+        ));
+    }
+    let mut f = tokio::fs::OpenOptions::new()
+        .append(true)
+        .open(&data)
+        .await
+        .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let mut n = cur;
+    let mut s = body.into_data_stream();
+    while let Some(c) = s.next().await {
+        let Ok(c) = c else { break }; // an interrupted PATCH keeps what arrived: the client asks HEAD and resumes
+        n += c.len() as u64;
+        if n > size {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "size_mismatch",
+                "more bytes than declared",
+            ));
+        }
+        f.write_all(&c)
+            .await
+            .map_err(|_| err(StatusCode::INSUFFICIENT_STORAGE, "no_space", "write failed"))?;
+    }
+    f.sync_all().await.ok();
+    Ok((StatusCode::NO_CONTENT, [("Upload-Offset", n.to_string())]).into_response())
+}
+
+async fn upload_abort(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, String)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    if let Some((d, m)) = upload_paths(&app, &sp, &id) {
+        let _ = tokio::fs::remove_file(d).await;
+        let _ = tokio::fs::remove_file(m).await;
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn upload_commit(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, String)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let (data, meta) = upload_paths(&app, &sp, &id)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    let doc: Value = serde_json::from_slice(
+        &tokio::fs::read(&meta)
+            .await
+            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?,
+    )
+    .unwrap_or(Value::Null);
+    let size = doc["size"].as_u64().unwrap_or(0);
+    let hash = doc["hash"].as_str().and_then(parse_hex);
+    let rel = rel_of(doc["path"].as_str().unwrap_or(""));
+    let base = if doc["create_only"].as_bool().unwrap_or(false) {
+        Base::IfNoneMatch
+    } else if doc["base_content_rev"].is_i64() || doc["base_place_rev"].is_i64() {
+        Base::Revs {
+            content: doc["base_content_rev"].as_i64(),
+            place: doc["base_place_rev"].as_i64(),
+        }
+    } else {
+        Base::Any
+    };
+    let m = blocking!(app, |s| {
+        let a = Actor::new("api");
+        let mut o = Put::new(&base, &a);
+        o.expected_size = Some(size);
+        o.expected_hash = hash.as_deref();
+        let r = s
+            .commit_put(&sp, &rel, &data, &o)
+            .map_err(|e| from_core(e, &s))
+            .map(|m| item_json(&s, &m, None));
+        if !matches!(&r, Err(ApiErr(StatusCode::INTERNAL_SERVER_ERROR, ..))) {
+            let _ = std::fs::remove_file(&meta);
+        }
+        r
+    })?;
+    Ok(Json(m).into_response())
+}
+
+// ---- versions, trash -----------------------------------------------------------------------
+
+async fn version_restore(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, vid)): Path<(String, i64)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let v = blocking!(app, |s| s
+        .restore_version(&sp, vid, &Actor::new("api"))
+        .map_err(|e| from_core(e, &s))
+        .map(|m| item_json(&s, &m, None)))?;
+    Ok(Json(v).into_response())
+}
+
+async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let v = blocking!(app, |s| s.trash_list(sp.id).map_err(|e| from_core(e, &s)))?;
+    let out: Vec<Value> = v.into_iter().map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts})).collect();
+    Ok(Json(json!({ "trash": out })).into_response())
+}
+
+async fn trash_restore(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, i64)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let v = blocking!(app, |s| s
+        .restore_trash(&sp, id, &Actor::new("api"))
+        .map_err(|e| from_core(e, &s))
+        .map(|m| item_json(&s, &m, None)))?;
+    Ok(Json(v).into_response())
+}
+
+// ---- documents -----------------------------------------------------------------------------
+
+async fn docs(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>, Query(q): Q) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(50)
+        .clamp(1, 200);
+    let offset = q
+        .get("offset")
+        .and_then(|l| l.parse::<i64>().ok())
+        .unwrap_or(0)
+        .max(0);
+    let like = |k: &str| {
+        q.get(k).filter(|v| !v.is_empty()).map(|v| {
+            format!(
+                "%{}%",
+                v.replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_")
+            )
+        })
+    };
+    let (status, ty, corr, tag, text) = (
+        q.get("status").cloned(),
+        like("type"),
+        like("correspondent"),
+        q.get("tag").cloned(),
+        like("q"),
+    );
+    let v = blocking!(app, |s| {
+        s.read(|c| {
+        let mut st = c.prepare(
+            "SELECT i.id FROM doc d JOIN item i ON i.id=d.item WHERE i.space=?1 AND i.deleted=0
+               AND (?2 IS NULL OR d.status=?2)
+               AND (?3 IS NULL OR d.doc_type LIKE ?3 ESCAPE '\\')
+               AND (?4 IS NULL OR d.correspondent LIKE ?4 ESCAPE '\\')
+               AND (?5 IS NULL OR EXISTS(SELECT 1 FROM item_tag t WHERE t.item=i.id AND t.tag=?5))
+               AND (?6 IS NULL OR i.name_key LIKE lower(?6) ESCAPE '\\' OR d.title LIKE ?6 ESCAPE '\\' OR d.summary LIKE ?6 ESCAPE '\\' OR d.correspondent LIKE ?6 ESCAPE '\\')
+             ORDER BY d.updated DESC, i.id DESC LIMIT ?7 OFFSET ?8",
+        )?;
+        let ids: Vec<i64> = st
+            .query_map(params![sp.id, status, ty, corr, tag, text, limit, offset], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
+    }).map_err(|e| from_core(e, &s)).map(|ids| {
+        ids.into_iter()
+            .filter_map(|id| {
+                let m = s.get(id).ok().flatten()?;
+                let mut j = item_json(&s, &m, None);
+                j["path"] = json!(s.path_of(id).unwrap_or_default().join("/"));
+                j["doc"] = doc_json(&s, id).unwrap_or(Value::Null);
+                Some(j)
+            })
+            .collect::<Vec<_>>()
+    })
+    })?;
+    Ok(Json(json!({ "items": v, "limit": limit, "offset": offset })).into_response())
+}
+
+async fn search(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let text = q.get("q").cloned().unwrap_or_default();
+    if text.trim().is_empty() {
+        return Err(err(StatusCode::BAD_REQUEST, "bad_request", "q is required"));
+    }
+    let v = blocking!(app, |s| s
+        .search_names(sp.id, &text, 50)
+        .map_err(|e| from_core(e, &s))
+        .map(|hits| {
+            hits.iter()
+                .map(|m| {
+                    let mut j = item_json(&s, m, None);
+                    j["path"] = json!(s.path_of(m.id).unwrap_or_default().join("/"));
+                    j["doc"] = doc_json(&s, m.id).unwrap_or(Value::Null);
+                    j
+                })
+                .collect::<Vec<_>>()
+        }))?;
+    Ok(Json(json!({"items": v, "note": "names here; full-text search is the RAG's, once the cutover moves indexing here"})).into_response())
+}
+
+/// A person corrects a document: it becomes `source=person`, is never overwritten by a re-run, and
+/// teaches the classifier (corrections are the few-shot examples of the next prompts).
+async fn doc_patch(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid)): Path<(String, String)>,
+    Json(b): Json<Value>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    blocking!(app, |s| {
+        let m = s
+            .get_uid(&u)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| m.space == sp.id && !m.is_dir)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+        let c = s.writer_conn().map_err(|e| from_core(e, &s))?;
+        c.execute(
+            "INSERT OR IGNORE INTO doc(item,status,updated) VALUES(?1,'new',?2)",
+            params![m.id, eri_files_core::time::now_secs()],
+        )
+        .ok();
+        for f in [
+            "doc_type",
+            "correspondent",
+            "title",
+            "doc_date",
+            "lang",
+            "amount",
+            "currency",
+            "summary",
+        ] {
+            if let Some(v) = b.get(f) {
+                let nv: Option<String> = v
+                    .as_str()
+                    .map(|x| x.trim().to_owned())
+                    .filter(|x| !x.is_empty());
+                if f == "doc_date"
+                    && nv
+                        .as_deref()
+                        .is_some_and(|d| eri_files_core::time::parse_date(d).is_none())
+                {
+                    return Err(err(
+                        StatusCode::BAD_REQUEST,
+                        "bad_date",
+                        "doc_date must be YYYY-MM-DD",
+                    ));
+                }
+                let was: Option<String> = c
+                    .query_row(&format!("SELECT {f} FROM doc WHERE item=?1"), [m.id], |r| {
+                        r.get(0)
+                    })
+                    .ok()
+                    .flatten();
+                c.execute(
+                    &format!("UPDATE doc SET {f}=?1 WHERE item=?2"),
+                    params![nv, m.id],
+                )
+                .ok();
+                c.execute(
+                    "INSERT INTO correction(item,field,was,now,ts) VALUES(?1,?2,?3,?4,?5)",
+                    params![m.id, f, was, nv, eri_files_core::time::now_secs()],
+                )
+                .ok();
+                if let (Some(x), "correspondent" | "doc_type") = (&nv, f) {
+                    c.execute(
+                        "INSERT OR IGNORE INTO term(kind,name) VALUES(?1,?2)",
+                        params![f, x],
+                    )
+                    .ok();
+                }
+            }
+        }
+        if let Some(tags) = b["tags"].as_array() {
+            c.execute("DELETE FROM item_tag WHERE item=?1", [m.id]).ok();
+            for t in tags
+                .iter()
+                .filter_map(|t| t.as_str())
+                .map(|t| t.trim().to_lowercase())
+                .filter(|t| !t.is_empty())
+                .take(20)
+            {
+                c.execute(
+                    "INSERT OR IGNORE INTO item_tag(item,tag) VALUES(?1,?2)",
+                    params![m.id, t],
+                )
+                .ok();
+            }
+        }
+        c.execute(
+            "UPDATE doc SET source='person',status='done',confidence=1.0,updated=?1 WHERE item=?2",
+            params![eri_files_core::time::now_secs(), m.id],
+        )
+        .ok();
+        Ok::<_, ApiErr>(())
+    })?;
+    item_get(State(app), axum::Extension(pr), Path((space, uid))).await
+}
+
+async fn doc_reprocess(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid)): Path<(String, String)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    blocking!(app, |s| {
+        let m = s
+            .get_uid(&u)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| m.space == sp.id && !m.is_dir)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+        s.requeue(m.id).map_err(|e| from_core(e, &s))
+    })?;
+    Ok(StatusCode::ACCEPTED.into_response())
+}
+
+async fn deadlines(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let days = q
+        .get("days")
+        .and_then(|d| d.parse::<i64>().ok())
+        .unwrap_or(60)
+        .clamp(0, 3650);
+    let v = blocking!(app, |s| {
+        eri_files_core::pipeline::upcoming(&s, sp.id, days).map_err(|e| from_core(e, &s)).map(|rows| {
+        rows.into_iter()
+            .map(|(id, due, kind, desc, item)| {
+                let m = s.get(item).ok().flatten();
+                json!({"id": id, "due": due, "kind": kind, "description": desc, "item": m.as_ref().map(Meta::uid_string),
+                    "name": m.as_ref().map(|m| m.name.clone()), "path": s.path_of(item).unwrap_or_default().join("/")})
+            })
+            .collect::<Vec<_>>()
+    })
+    })?;
+    Ok(Json(json!({ "deadlines": v })).into_response())
+}
+
+async fn deadline_patch(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, i64)>,
+    Json(b): Json<Value>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let done = b["done"].as_bool().unwrap_or(true);
+    let n = blocking!(app, |s| {
+        let c = s.writer_conn().map_err(|e| from_core(e, &s))?;
+        Ok::<_, ApiErr>(c.execute("UPDATE deadline SET done=?1 WHERE id=?2 AND item IN (SELECT id FROM item WHERE space=?3)", params![i64::from(done), id, sp.id]).unwrap_or(0))
+    })?;
+    if n == 0 {
+        Err(err(StatusCode::NOT_FOUND, "not_found", "no such deadline"))
+    } else {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    }
+}
+
+async fn scan(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    let pipeline = app.cfg.pipeline;
+    let r = blocking!(app, |s| s
+        .scan_space(
+            &sp,
+            &eri_files_core::scan::ScanOpts {
+                enqueue: pipeline,
+                ..Default::default()
+            }
+        )
+        .map_err(|e| from_core(e, &s)))?;
+    Ok(Json(json!({"created": r.created, "modified": r.modified, "moved": r.moved, "deleted": r.deleted, "unchanged": r.unchanged,
+        "collisions": r.collisions.len(), "guard_blocked": r.guard_blocked})).into_response())
+}

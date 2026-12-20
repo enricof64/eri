@@ -104,7 +104,11 @@ impl Store {
         Store::open_with_db(volumes, cfg, db_path)
     }
 
-    pub fn open_with_db(volumes: Vec<(String, PathBuf)>, cfg: StoreConfig, db_path: PathBuf) -> Result<Store> {
+    pub fn open_with_db(
+        volumes: Vec<(String, PathBuf)>,
+        cfg: StoreConfig,
+        db_path: PathBuf,
+    ) -> Result<Store> {
         let mut vols = Vec::new();
         for (name, path) in volumes {
             for d in ["tmp", "versions", "trash", "text", "backup", "spaces"] {
@@ -153,11 +157,17 @@ impl Store {
     }
 
     pub fn volume_path(&self, volume: &str) -> Option<&Path> {
-        self.vols.iter().find(|v| v.name == volume).map(|v| v.path.as_path())
+        self.vols
+            .iter()
+            .find(|v| v.name == volume)
+            .map(|v| v.path.as_path())
     }
 
     pub fn volumes(&self) -> Vec<(String, PathBuf)> {
-        self.vols.iter().map(|v| (v.name.clone(), v.path.clone())).collect()
+        self.vols
+            .iter()
+            .map(|v| (v.name.clone(), v.path.clone()))
+            .collect()
     }
 
     /// `<volume>/.eri`
@@ -172,7 +182,7 @@ impl Store {
     fn reload_spaces(&self) -> Result<()> {
         let c = self.conn.lock().map_err(poison)?;
         let mut st = c.prepare(
-            "SELECT id,name,kind,scope,volume,quota_bytes,epoch,root_item FROM space ORDER BY id",
+            "SELECT id,name,kind,scope,volume,quota_bytes,epoch,root_item,root_path FROM space ORDER BY id",
         )?;
         let rows = st
             .query_map([], |r| {
@@ -185,11 +195,12 @@ impl Store {
                     r.get::<_, Option<i64>>(5)?,
                     r.get::<_, i64>(6)?,
                     r.get::<_, i64>(7)?,
+                    r.get::<_, Option<String>>(8)?,
                 ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let mut out = Vec::new();
-        for (id, name, kind, scope, volume, quota, epoch, root_item) in rows {
+        for (id, name, kind, scope, volume, quota, epoch, root_item, root_path) in rows {
             let Some(vp) = self.volume_path(&volume) else {
                 return Err(Error::Other(format!(
                     "space `{name}` lives on volume `{volume}` which is not configured"
@@ -197,7 +208,7 @@ impl Store {
             };
             out.push(SpaceInfo {
                 id,
-                root: vp.join("spaces").join(&name),
+                root: root_path.map_or_else(|| vp.join("spaces").join(&name), PathBuf::from),
                 name,
                 kind,
                 scope,
@@ -232,6 +243,22 @@ impl Store {
         volume: &str,
         quota_bytes: Option<u64>,
     ) -> Result<SpaceInfo> {
+        self.add_space_at(name, kind, scope, volume, quota_bytes, None)
+    }
+
+    /// Like `add_space`, with the tree at an explicit directory (an existing folder to adopt, or a
+    /// per-person path). It must be on the same filesystem as the volume's `.eri/tmp`: commits are
+    /// atomic renames and versions are reflinks, neither works across devices. Nothing in the
+    /// directory is written or changed.
+    pub fn add_space_at(
+        &self,
+        name: &str,
+        kind: &str,
+        scope: &str,
+        volume: &str,
+        quota_bytes: Option<u64>,
+        root: Option<&Path>,
+    ) -> Result<SpaceInfo> {
         let ok = !name.is_empty()
             && name.len() <= 64
             && name
@@ -248,20 +275,31 @@ impl Store {
         if let Some(s) = self.space(name) {
             return Ok(s);
         }
-        let dir = vp.join("spaces").join(name);
+        let dir = root.map_or_else(|| vp.join("spaces").join(name), Path::to_path_buf);
         std::fs::create_dir_all(&dir)?;
+        if root.is_some() {
+            use std::os::unix::fs::MetadataExt;
+            let (a, b) = (
+                std::fs::metadata(&dir)?.dev(),
+                std::fs::metadata(vp.join(".eri").join("tmp"))?.dev(),
+            );
+            if a != b {
+                return Err(Error::BadVolume("the space directory is on another filesystem than its volume: atomic commits need the same one".into()));
+            }
+        }
         {
             let mut c = self.conn.lock().map_err(poison)?;
             let tx = c.transaction()?;
             tx.execute(
-                "INSERT INTO space(name,kind,scope,volume,quota_bytes,created) VALUES(?1,?2,?3,?4,?5,?6)",
+                "INSERT INTO space(name,kind,scope,volume,quota_bytes,created,root_path) VALUES(?1,?2,?3,?4,?5,?6,?7)",
                 params![
                     name,
                     kind,
                     scope,
                     volume,
                     quota_bytes.map(|q| i64::try_from(q).unwrap_or(i64::MAX)),
-                    now_ns() / 1_000_000_000
+                    now_ns() / 1_000_000_000,
+                    root.map(|r| r.to_string_lossy().into_owned())
                 ],
             )?;
             let sid = tx.last_insert_rowid();
@@ -272,7 +310,10 @@ impl Store {
                 params![new_uid().as_slice(), sid, mtime_ns(&md), dev, ino],
             )?;
             let root = tx.last_insert_rowid();
-            tx.execute("UPDATE space SET root_item=?1 WHERE id=?2", params![root, sid])?;
+            tx.execute(
+                "UPDATE space SET root_item=?1 WHERE id=?2",
+                params![root, sid],
+            )?;
             tx.commit()?;
         }
         self.reload_spaces()?;
@@ -330,7 +371,9 @@ impl Store {
 
     pub(crate) fn lookup_in(c: &Connection, space: i64, rel: &[String]) -> Result<Option<Meta>> {
         let root: i64 = c
-            .query_row("SELECT root_item FROM space WHERE id=?1", [space], |r| r.get(0))
+            .query_row("SELECT root_item FROM space WHERE id=?1", [space], |r| {
+                r.get(0)
+            })
             .optional()?
             .ok_or(Error::NotFound)?;
         let mut cur = Self::get_in(c, root)?;
@@ -342,7 +385,9 @@ impl Store {
                 Some(m) if m.is_dir => m.id,
                 _ => return Ok(None),
             };
-            let m = st.query_row(params![parent, name_key(comp)], row_meta).optional()?;
+            let m = st
+                .query_row(params![parent, name_key(comp)], row_meta)
+                .optional()?;
             match m {
                 // exact name required: a case/NFC variant is "not found" for a read
                 Some(m) if &m.name == comp => cur = Some(m),
@@ -353,9 +398,11 @@ impl Store {
     }
 
     pub(crate) fn get_in(c: &Connection, id: i64) -> Result<Option<Meta>> {
-        Ok(c.prepare_cached(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"))?
-            .query_row([id], row_meta)
-            .optional()?)
+        Ok(c.prepare_cached(&format!(
+            "SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"
+        ))?
+        .query_row([id], row_meta)
+        .optional()?)
     }
 
     pub fn lookup(&self, space: i64, rel: &[String]) -> Result<Option<Meta>> {
@@ -450,7 +497,13 @@ impl Store {
     }
 
     pub fn count_items(&self) -> Result<i64> {
-        self.read(|c| Ok(c.query_row("SELECT count(*) FROM item WHERE deleted=0 AND parent<>0", [], |r| r.get(0))?))
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT count(*) FROM item WHERE deleted=0 AND parent<>0",
+                [],
+                |r| r.get(0),
+            )?)
+        })
     }
 
     /// Live files with the same content hash (duplicates), most recent first.
@@ -468,7 +521,10 @@ impl Store {
 
     /// Name search (case/NFC folded substring), for the web list and the `FileStore` provider.
     pub fn search_names(&self, space: i64, query: &str, limit: usize) -> Result<Vec<Meta>> {
-        let q = name_key(query).replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+        let q = name_key(query)
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
         self.read(|c| {
             let mut st = c.prepare_cached(&format!(
                 "SELECT {ITEM_COLS} FROM item WHERE space=?1 AND deleted=0 AND parent<>0 AND name_key LIKE ?2 ESCAPE '\\' ORDER BY name LIMIT ?3"
@@ -487,7 +543,13 @@ impl Store {
 
     /// What changed in a space after `cursor` (a `seq`). `Err(Resync)` if the cursor is older than
     /// the horizon or from another epoch: the client lists the tree again and reconciles by hash.
-    pub fn changes(&self, space: i64, epoch: i64, cursor: i64, limit: usize) -> Result<(Vec<Change>, i64)> {
+    pub fn changes(
+        &self,
+        space: i64,
+        epoch: i64,
+        cursor: i64,
+        limit: usize,
+    ) -> Result<(Vec<Change>, i64)> {
         self.read(|c| {
             let (cur_epoch, floor): (i64, i64) = c.query_row(
                 "SELECT epoch,journal_floor FROM space WHERE id=?1",
@@ -615,24 +677,40 @@ impl Store {
     pub fn stats(&self) -> Result<HashMap<&'static str, i64>> {
         self.read(|c| {
             let mut m = HashMap::new();
-            m.insert("spaces", c.query_row("SELECT count(*) FROM space", [], |r| r.get(0))?);
+            m.insert(
+                "spaces",
+                c.query_row("SELECT count(*) FROM space", [], |r| r.get(0))?,
+            );
             m.insert(
                 "items",
-                c.query_row("SELECT count(*) FROM item WHERE deleted=0 AND parent<>0", [], |r| r.get(0))?,
+                c.query_row(
+                    "SELECT count(*) FROM item WHERE deleted=0 AND parent<>0",
+                    [],
+                    |r| r.get(0),
+                )?,
             );
             m.insert(
                 "jobs_pending",
-                c.query_row("SELECT count(*) FROM job WHERE state='pending'", [], |r| r.get(0))?,
+                c.query_row("SELECT count(*) FROM job WHERE state='pending'", [], |r| {
+                    r.get(0)
+                })?,
             );
             m.insert(
                 "jobs_failed",
-                c.query_row("SELECT count(*) FROM job WHERE state='failed'", [], |r| r.get(0))?,
+                c.query_row("SELECT count(*) FROM job WHERE state='failed'", [], |r| {
+                    r.get(0)
+                })?,
             );
             m.insert(
                 "review",
-                c.query_row("SELECT count(*) FROM doc WHERE status='review'", [], |r| r.get(0))?,
+                c.query_row("SELECT count(*) FROM doc WHERE status='review'", [], |r| {
+                    r.get(0)
+                })?,
             );
-            m.insert("pending_commits", c.query_row("SELECT count(*) FROM pending", [], |r| r.get(0))?);
+            m.insert(
+                "pending_commits",
+                c.query_row("SELECT count(*) FROM pending", [], |r| r.get(0))?,
+            );
             Ok(m)
         })
     }
@@ -690,7 +768,112 @@ impl Store {
     /// Teach the classifier a term (a document type, a correspondent, a tag).
     pub fn taxonomy_add(&self, kind: &str, name: &str) -> Result<()> {
         let c = self.writer()?;
-        c.execute("INSERT OR IGNORE INTO term(kind,name) VALUES(?1,?2)", params![kind, name])?;
+        c.execute(
+            "INSERT OR IGNORE INTO term(kind,name) VALUES(?1,?2)",
+            params![kind, name],
+        )?;
+        Ok(())
+    }
+}
+
+impl Store {
+    /// Register a device token (only its BLAKE3 is stored). `scope`: scopes joined by `+`.
+    pub fn add_device(&self, name: &str, scope: &str, token: &str) -> Result<i64> {
+        let c = self.writer()?;
+        c.execute(
+            "INSERT INTO device(name,scope,token_hash,created) VALUES(?1,?2,?3,?4)",
+            params![
+                name,
+                scope,
+                blake3::hash(token.as_bytes()).as_bytes().as_slice(),
+                crate::time::now_secs()
+            ],
+        )?;
+        Ok(c.last_insert_rowid())
+    }
+
+    /// (id, name, scope, created, last_used, revoked)
+    #[allow(clippy::type_complexity)]
+    pub fn devices(&self) -> Result<Vec<(i64, String, String, i64, Option<i64>, bool)>> {
+        self.read(|c| {
+            let mut st = c.prepare(
+                "SELECT id,name,scope,created,last_used,revoked FROM device ORDER BY id",
+            )?;
+            let v = st
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get::<_, i64>(5)? != 0,
+                    ))
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+    }
+
+    pub fn revoke_device(&self, id: i64) -> Result<bool> {
+        let c = self.writer()?;
+        Ok(c.execute("UPDATE device SET revoked=1 WHERE id=?1", [id])? > 0)
+    }
+
+    pub fn touch_device(&self, token: &str) {
+        if let Ok(c) = self.writer() {
+            let _ = c.execute(
+                "UPDATE device SET last_used=?1 WHERE token_hash=?2",
+                params![
+                    crate::time::now_secs(),
+                    blake3::hash(token.as_bytes()).as_bytes().as_slice()
+                ],
+            );
+        }
+    }
+}
+
+impl Store {
+    /// Dead properties of an item (WebDAV `PROPPATCH`): (namespace, name, xml).
+    pub fn dead_props(&self, item: i64) -> Result<Vec<(String, String, String)>> {
+        self.read(|c| {
+            let mut st = c.prepare_cached(
+                "SELECT ns,name,xml FROM dead_prop WHERE item=?1 ORDER BY ns,name",
+            )?;
+            let v = st
+                .query_map([item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+    }
+
+    pub fn set_dead_prop(&self, item: i64, ns: &str, name: &str, xml: Option<&str>) -> Result<()> {
+        let c = self.writer()?;
+        match xml {
+            Some(x) => {
+                if x.len() > 64 * 1024 {
+                    return Err(Error::Other("property too large".into()));
+                }
+                let n: i64 = c.query_row(
+                    "SELECT count(*) FROM dead_prop WHERE item=?1",
+                    [item],
+                    |r| r.get(0),
+                )?;
+                if n >= 100 {
+                    return Err(Error::Other("too many properties".into()));
+                }
+                c.execute(
+                    "INSERT OR REPLACE INTO dead_prop(item,ns,name,xml) VALUES(?1,?2,?3,?4)",
+                    params![item, ns, name, x],
+                )?;
+            }
+            None => {
+                c.execute(
+                    "DELETE FROM dead_prop WHERE item=?1 AND ns=?2 AND name=?3",
+                    params![item, ns, name],
+                )?;
+            }
+        }
         Ok(())
     }
 }

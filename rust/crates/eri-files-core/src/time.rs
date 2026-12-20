@@ -43,7 +43,12 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 pub fn stamp(secs: i64) -> String {
     let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
     let t = secs.rem_euclid(86_400);
-    format!("{y:04}-{m:02}-{d:02}T{:02}-{:02}-{:02}Z", t / 3600, (t / 60) % 60, t % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}-{:02}-{:02}Z",
+        t / 3600,
+        (t / 60) % 60,
+        t % 60
+    )
 }
 
 /// `2026-12-19` for a Unix time.

@@ -16,7 +16,6 @@ unicode-normalization.workspace = true
 percent-encoding.workspace = true
 rustix.workspace = true
 uuid.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

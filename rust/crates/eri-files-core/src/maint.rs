@@ -81,7 +81,9 @@ impl Store {
         let rows: Vec<(i64, i64, i64, String, i64)> = self.read(|c| {
             let mut st = c.prepare("SELECT id,item,ts,rel,size FROM version WHERE space=?1")?;
             let v = st
-                .query_map([space.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                .query_map([space.id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })?;
@@ -89,7 +91,10 @@ impl Store {
         for (id, item, ts, _, _) in &rows {
             by_item.entry(*item).or_default().push((*id, *ts));
         }
-        let info: HashMap<i64, (&String, i64)> = rows.iter().map(|(id, _, _, rel, size)| (*id, (rel, *size))).collect();
+        let info: HashMap<i64, (&String, i64)> = rows
+            .iter()
+            .map(|(id, _, _, rel, size)| (*id, (rel, *size)))
+            .collect();
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let now = now_secs();
         for vs in by_item.values() {
@@ -118,7 +123,9 @@ impl Store {
         let rows: Vec<(i64, String, i64)> = self.read(|c| {
             let mut st = c.prepare("SELECT id,rel,size FROM trash WHERE space=?1 AND ts<=?2")?;
             let v = st
-                .query_map(params![space.id, cutoff], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .query_map(params![space.id, cutoff], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })?;
@@ -150,7 +157,10 @@ impl Store {
             |r| r.get(0),
         )?;
         let Some(maxseq) = maxseq else { return Ok(0) };
-        let n = c.execute("DELETE FROM journal WHERE space=?1 AND seq<=?2", params![space.id, maxseq])?;
+        let n = c.execute(
+            "DELETE FROM journal WHERE space=?1 AND seq<=?2",
+            params![space.id, maxseq],
+        )?;
         c.execute(
             "UPDATE space SET journal_floor=MAX(journal_floor,?1) WHERE id=?2",
             params![maxseq, space.id],
@@ -247,7 +257,12 @@ impl Store {
 
     /// Copy a space's tree to an empty folder as plain files (reflink when possible), checking every
     /// file's hash on the way. The tree under `dest` is identical to the space by content.
-    pub fn export_space(&self, space: &SpaceInfo, dest: &Path, sidecars: bool) -> Result<ExportReport> {
+    pub fn export_space(
+        &self,
+        space: &SpaceInfo,
+        dest: &Path,
+        sidecars: bool,
+    ) -> Result<ExportReport> {
         if dest.exists() && fs::read_dir(dest)?.next().is_some() {
             return Err(Error::Other("export destination is not empty".into()));
         }
@@ -271,11 +286,10 @@ impl Store {
                 rep.files += 1;
                 rep.bytes += n;
                 if m.hash.as_deref().is_some_and(|d| d != h.as_slice()) {
-                    rep.mismatches.push(p.strip_prefix(dest).unwrap_or(&p).display().to_string());
+                    rep.mismatches
+                        .push(p.strip_prefix(dest).unwrap_or(&p).display().to_string());
                 }
-                if sidecars
-                    && let Some(line) = self.sidecar(m.id)?
-                {
+                if sidecars && let Some(line) = self.sidecar(m.id)? {
                     fs::write(dir.join(format!("{}.eri.json", m.name)), line)?;
                 }
             }
@@ -285,7 +299,9 @@ impl Store {
 
     fn sidecar(&self, item: i64) -> Result<Option<String>> {
         let lines = self.docs_jsonl()?;
-        let Some(h) = self.get(item)?.and_then(|m| m.hash) else { return Ok(None) };
+        let Some(h) = self.get(item)?.and_then(|m| m.hash) else {
+            return Ok(None);
+        };
         let needle = format!("\"hash\":\"{}\"", hex(&h));
         Ok(lines.into_iter().find(|l| l.contains(&needle)))
     }
@@ -309,7 +325,9 @@ impl Store {
                 continue;
             }
             let path = self.path_of(id)?;
-            let Some(p) = self.phys(space, &path) else { continue };
+            let Some(p) = self.phys(space, &path) else {
+                continue;
+            };
             rep.checked += 1;
             match hash_file(&p) {
                 Ok((h, _)) if h == hash => rep.ok += 1,
@@ -359,7 +377,18 @@ fn serde_like(
     fn opt(v: &Option<String>) -> String {
         v.as_deref().map_or_else(|| "null".into(), q)
     }
-    let names = ["doc_type", "correspondent", "title", "doc_date", "lang", "amount", "currency", "status", "summary", "source"];
+    let names = [
+        "doc_type",
+        "correspondent",
+        "title",
+        "doc_date",
+        "lang",
+        "amount",
+        "currency",
+        "status",
+        "summary",
+        "source",
+    ];
     let mut s = format!(
         "{{\"space\":{},\"path\":{},\"hash\":{}",
         q(space),
@@ -379,7 +408,13 @@ fn serde_like(
     s.push_str(
         &dl.iter()
             .map(|(due, kind, desc, done)| {
-                format!("{{\"due\":{},\"kind\":{},\"description\":{},\"done\":{}}}", q(due), q(kind), q(desc), *done != 0)
+                format!(
+                    "{{\"due\":{},\"kind\":{},\"description\":{},\"done\":{}}}",
+                    q(due),
+                    q(kind),
+                    q(desc),
+                    *done != 0
+                )
             })
             .collect::<Vec<_>>()
             .join(","),
@@ -391,27 +426,48 @@ fn serde_like(
 /// `rebuild`: build a NEW index from the trees. The old file is kept next to it (`.old-<stamp>`);
 /// the epoch goes up, so every client resyncs and reconciles by hash (it never infers a deletion).
 /// Item ids and document metadata are carried over where path and hash still match.
-pub fn rebuild(volumes: Vec<(String, PathBuf)>, cfg: StoreConfig) -> Result<(Store, RebuildReport)> {
-    let primary = volumes.first().ok_or_else(|| Error::Other("no volume".into()))?.1.clone();
+pub fn rebuild(
+    volumes: Vec<(String, PathBuf)>,
+    cfg: StoreConfig,
+) -> Result<(Store, RebuildReport)> {
+    let primary = volumes
+        .first()
+        .ok_or_else(|| Error::Other("no volume".into()))?
+        .1
+        .clone();
     let db = primary.join(".eri").join("meta.sqlite");
     let mut rep = RebuildReport::default();
     // where the old definitions come from: the live file, else the newest snapshot
-    let src = if db.exists() && Connection::open(&db).and_then(|c| c.query_row("SELECT count(*) FROM space", [], |r| r.get::<_, i64>(0))).is_ok() {
+    let src = if db.exists()
+        && Connection::open(&db)
+            .and_then(|c| c.query_row("SELECT count(*) FROM space", [], |r| r.get::<_, i64>(0)))
+            .is_ok()
+    {
         Some(db.clone())
     } else {
         let bd = primary.join(".eri").join("backup");
         let mut v: Vec<PathBuf> = fs::read_dir(&bd)
-            .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "sqlite")).collect())
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|x| x == "sqlite"))
+                    .collect()
+            })
             .unwrap_or_default();
         v.sort();
         v.pop()
     };
     let mut keep_old: Option<PathBuf> = None;
     if db.exists() {
-        let old = primary.join(".eri").join(format!("meta.sqlite.old-{}", stamp(now_secs())));
+        let old = primary
+            .join(".eri")
+            .join(format!("meta.sqlite.old-{}", stamp(now_secs())));
         fs::rename(&db, &old)?;
         for ext in ["-wal", "-shm"] {
-            let _ = fs::rename(format!("{}{ext}", db.display()), format!("{}{ext}", old.display()));
+            let _ = fs::rename(
+                format!("{}{ext}", db.display()),
+                format!("{}{ext}", old.display()),
+            );
         }
         keep_old = Some(old.clone());
         rep.old_db = Some(old);
@@ -422,14 +478,34 @@ pub fn rebuild(volumes: Vec<(String, PathBuf)>, cfg: StoreConfig) -> Result<(Sto
         _ => None,
     };
     let store = Store::open(volumes, cfg)?;
-    type SpaceDef = (String, String, String, String, Option<i64>, i64);
+    type SpaceDef = (
+        String,
+        String,
+        String,
+        String,
+        Option<i64>,
+        i64,
+        Option<String>,
+    );
     let mut old_spaces: Vec<SpaceDef> = Vec::new();
     if let Some(p) = &read_from
         && let Ok(oc) = Connection::open_with_flags(p, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        && let Ok(mut st) = oc.prepare("SELECT name,kind,scope,volume,quota_bytes,epoch FROM space ORDER BY id")
+        && let Ok(mut st) = oc.prepare(
+            "SELECT name,kind,scope,volume,quota_bytes,epoch,root_path FROM space ORDER BY id",
+        )
     {
         old_spaces = st
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
     }
     if old_spaces.is_empty() {
@@ -438,16 +514,26 @@ pub fn rebuild(volumes: Vec<(String, PathBuf)>, cfg: StoreConfig) -> Result<(Sto
             if let Ok(rd) = fs::read_dir(path.join("spaces")) {
                 for e in rd.flatten().filter(|e| e.path().is_dir()) {
                     let n = e.file_name().to_string_lossy().into_owned();
-                    old_spaces.push((n.clone(), "personal".into(), n, vol.clone(), None, 0));
+                    old_spaces.push((n.clone(), "personal".into(), n, vol.clone(), None, 0, None));
                 }
             }
         }
     }
-    for (name, kind, scope, volume, quota, epoch) in &old_spaces {
-        let sp = store.add_space(name, kind, scope, volume, quota.and_then(|q| u64::try_from(q).ok()))?;
+    for (name, kind, scope, volume, quota, epoch, root) in &old_spaces {
+        let sp = store.add_space_at(
+            name,
+            kind,
+            scope,
+            volume,
+            quota.and_then(|q| u64::try_from(q).ok()),
+            root.as_deref().map(Path::new),
+        )?;
         {
             let c = store.writer()?;
-            c.execute("UPDATE space SET epoch=?1 WHERE id=?2", params![epoch + 1, sp.id])?;
+            c.execute(
+                "UPDATE space SET epoch=?1 WHERE id=?2",
+                params![epoch + 1, sp.id],
+            )?;
         }
         rep.spaces += 1;
     }
@@ -521,10 +607,16 @@ impl Store {
         })?;
         let (mut ids, mut docs) = (0_u64, 0_u64);
         let c = self.writer()?;
-        c.execute("ATTACH DATABASE ?1 AS old", [old.to_string_lossy().as_ref()])?;
+        c.execute(
+            "ATTACH DATABASE ?1 AS old",
+            [old.to_string_lossy().as_ref()],
+        )?;
         let r = (|| -> Result<()> {
             for (space, path, new_id, new_hash) in new_rows {
-                let Some((uid, old_hash, old_id, legacy, policy)) = old_map.get(&(space, path)) else { continue };
+                let Some((uid, old_hash, old_id, legacy, policy)) = old_map.get(&(space, path))
+                else {
+                    continue;
+                };
                 if old_hash.is_some() && new_hash.is_some() && old_hash != &new_hash {
                     continue; // the content changed while the index was gone: it is a new document
                 }
@@ -552,7 +644,10 @@ impl Store {
                     params![new_id, old_id],
                 )?;
             }
-            c.execute("INSERT OR IGNORE INTO term(kind,name) SELECT kind,name FROM old.term", [])?;
+            c.execute(
+                "INSERT OR IGNORE INTO term(kind,name) SELECT kind,name FROM old.term",
+                [],
+            )?;
             Ok(())
         })();
         let _ = c.execute("DETACH DATABASE old", []);
@@ -585,7 +680,10 @@ mod tests {
             assert!(keep.contains(&i));
         }
         assert!(!keep.contains(&25), "an old duplicate of the same day goes");
-        assert!(keep.contains(&(100 + 20)), "a daily one within 30 days stays");
+        assert!(
+            keep.contains(&(100 + 20)),
+            "a daily one within 30 days stays"
+        );
         assert!(!keep.contains(&900), "older than a year goes");
     }
 
@@ -593,7 +691,8 @@ mod tests {
     fn snapshot_export_verify_and_rebuild_round_trip() {
         let (base, s, sp) = mk();
         put(&s, &sp, "a.txt", b"alpha", &Base::Any).unwrap();
-        s.commit_mkdir(&sp, &["Sub".into()], &Actor::new("t")).unwrap();
+        s.commit_mkdir(&sp, &["Sub".into()], &Actor::new("t"))
+            .unwrap();
         let m = put(&s, &sp, "Sub/b.txt", b"beta", &Base::Any).unwrap();
         {
             let c = s.writer().unwrap();
@@ -602,12 +701,21 @@ mod tests {
                 [m.id],
             )
             .unwrap();
-            c.execute("INSERT INTO item_tag(item,tag) VALUES(?1,'work')", [m.id]).unwrap();
-            c.execute("INSERT INTO deadline(item,due,kind) VALUES(?1,'2027-01-31','payment')", [m.id]).unwrap();
+            c.execute("INSERT INTO item_tag(item,tag) VALUES(?1,'work')", [m.id])
+                .unwrap();
+            c.execute(
+                "INSERT INTO deadline(item,due,kind) VALUES(?1,'2027-01-31','payment')",
+                [m.id],
+            )
+            .unwrap();
         }
         let snap = s.snapshot(3).unwrap();
         assert!(snap.exists());
-        let jl = fs::read_to_string(snap.with_file_name(format!("docs-{}.jsonl", &snap.file_name().unwrap().to_string_lossy()[5..13]))).unwrap();
+        let jl = fs::read_to_string(snap.with_file_name(format!(
+            "docs-{}.jsonl",
+            &snap.file_name().unwrap().to_string_lossy()[5..13]
+        )))
+        .unwrap();
         assert!(jl.contains("\"correspondent\":\"Acme\"") && jl.contains("\"2027-01-31\""));
 
         let out = base.join("exported");
@@ -615,7 +723,10 @@ mod tests {
         assert_eq!((r.files, r.dirs, r.mismatches.len()), (2, 1, 0));
         assert_eq!(fs::read(out.join("Sub/b.txt")).unwrap(), b"beta");
         assert!(out.join("Sub/b.txt.eri.json").exists());
-        assert!(s.export_space(&sp, &out, false).is_err(), "not into a non-empty folder");
+        assert!(
+            s.export_space(&sp, &out, false).is_err(),
+            "not into a non-empty folder"
+        );
 
         let v = s.verify(&sp, 1.0, 0).unwrap();
         assert_eq!((v.checked, v.ok), (2, 2));
@@ -626,11 +737,15 @@ mod tests {
         // the index is lost: rebuild from the tree keeps ids and metadata, raises the epoch
         let uid = m.uid;
         drop(s);
-        let (s2, rep) = rebuild(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
+        let (s2, rep) =
+            rebuild(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
         assert_eq!(rep.spaces, 1);
         let sp2 = s2.space("personal-alice").unwrap();
         assert_eq!(sp2.epoch, 2);
-        let m2 = s2.lookup(sp2.id, &["Sub".into(), "b.txt".into()]).unwrap().unwrap();
+        let m2 = s2
+            .lookup(sp2.id, &["Sub".into(), "b.txt".into()])
+            .unwrap()
+            .unwrap();
         assert_eq!(m2.uid, uid);
         assert!(rep.docs_restored >= 1);
         assert!(matches!(s2.changes(sp2.id, 1, 0, 10), Err(Error::Resync)));
@@ -642,15 +757,24 @@ mod tests {
     fn trash_purge_and_journal_compaction() {
         let (base, s, sp) = mk();
         put(&s, &sp, "x", b"1", &Base::Any).unwrap();
-        s.commit_delete(&sp, &["x".into()], &Base::Any, &Actor::new("t")).unwrap();
+        s.commit_delete(&sp, &["x".into()], &Base::Any, &Actor::new("t"))
+            .unwrap();
         assert_eq!(s.trash_list(sp.id).unwrap().len(), 1);
         let r = s.purge_trash(&sp, 30).unwrap();
         assert_eq!(r.trash_removed, 0, "not old enough");
         let r = s.purge_trash(&sp, 0).unwrap();
         assert_eq!(r.trash_removed, 1);
-        assert!(fs::read_dir(base.join(".eri/trash")).unwrap().flatten().all(|e| e.path().is_dir()));
+        assert!(
+            fs::read_dir(base.join(".eri/trash"))
+                .unwrap()
+                .flatten()
+                .all(|e| e.path().is_dir())
+        );
         assert_eq!(s.trash_list(sp.id).unwrap().len(), 0);
         assert!(s.compact_journal(&sp, 0).unwrap() >= 1);
-        assert!(matches!(s.changes(sp.id, sp.epoch, 0, 10), Err(Error::Resync)));
+        assert!(matches!(
+            s.changes(sp.id, sp.epoch, 0, 10),
+            Err(Error::Resync)
+        ));
     }
 }

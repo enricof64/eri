@@ -69,8 +69,15 @@ pub fn fsync_dir(dir: &Path) -> io::Result<()> {
 /// Free and total bytes of the filesystem holding `path` (unprivileged view).
 pub fn space(path: &Path) -> io::Result<(u64, u64)> {
     let v = rustix::fs::statvfs(path).map_err(io::Error::from)?;
-    let frsize = if v.f_frsize == 0 { v.f_bsize } else { v.f_frsize };
-    Ok((v.f_bavail.saturating_mul(frsize), v.f_blocks.saturating_mul(frsize)))
+    let frsize = if v.f_frsize == 0 {
+        v.f_bsize
+    } else {
+        v.f_frsize
+    };
+    Ok((
+        v.f_bavail.saturating_mul(frsize),
+        v.f_blocks.saturating_mul(frsize),
+    ))
 }
 
 /// What a volume can do, found by trying in `<dir>` (a scratch directory on that volume).
@@ -124,7 +131,10 @@ mod tests {
     fn probe_and_clone_on_a_scratch_dir() {
         let d = crate::testutil::tmpdir("fsops");
         let caps = probe(&d).unwrap();
-        assert!(caps.noreplace, "the test filesystem must support RENAME_NOREPLACE");
+        assert!(
+            caps.noreplace,
+            "the test filesystem must support RENAME_NOREPLACE"
+        );
         let (s, t) = (d.join("s"), d.join("t"));
         std::fs::write(&s, b"hello").unwrap();
         let kind = reflink_or_copy(&s, &t).unwrap();

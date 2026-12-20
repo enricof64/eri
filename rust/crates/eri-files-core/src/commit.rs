@@ -58,7 +58,9 @@ fn check_base(cur: Option<&Meta>, base: &Base) -> Result<()> {
             }
         }
         (Base::Revs { content, place }, Some(m)) => {
-            if content.is_some_and(|c| c != m.content_rev) || place.is_some_and(|p| p != m.place_rev) {
+            if content.is_some_and(|c| c != m.content_rev)
+                || place.is_some_and(|p| p != m.place_rev)
+            {
                 Err(Error::Stale(Some(Box::new(m.clone()))))
             } else {
                 Ok(())
@@ -144,13 +146,20 @@ impl Store {
             CloneKind::Reflink => self.counters.reflinks.fetch_add(1, Ordering::Relaxed),
             CloneKind::Copy => self.counters.copies.fetch_add(1, Ordering::Relaxed),
         };
-        let relv = dst
-            .strip_prefix(meta.join("versions"))
-            .map_or_else(|_| dst.to_string_lossy().into_owned(), |p| p.to_string_lossy().into_owned());
+        let relv = dst.strip_prefix(meta.join("versions")).map_or_else(
+            |_| dst.to_string_lossy().into_owned(),
+            |p| p.to_string_lossy().into_owned(),
+        );
         Ok(relv)
     }
 
-    fn record_version(tx: &Connection, space: i64, cur: &Meta, rel: &str, actor: &Actor) -> Result<()> {
+    fn record_version(
+        tx: &Connection,
+        space: i64,
+        cur: &Meta,
+        rel: &str,
+        actor: &Actor,
+    ) -> Result<()> {
         tx.execute(
             "INSERT INTO version(space,item,rev,hash,rel,size,ts,actor) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
             params![
@@ -168,7 +177,13 @@ impl Store {
     }
 
     /// THE commit of file content. `staged` was fully written (and fsynced) by the caller.
-    pub fn commit_put(&self, space: &SpaceInfo, rel: &[String], staged: &Path, o: &Put<'_>) -> Result<Meta> {
+    pub fn commit_put(
+        &self,
+        space: &SpaceInfo,
+        rel: &[String],
+        staged: &Path,
+        o: &Put<'_>,
+    ) -> Result<Meta> {
         let r = self.commit_put_inner(space, rel, staged, o);
         if r.is_err() {
             let _ = std::fs::remove_file(staged);
@@ -176,7 +191,13 @@ impl Store {
         r
     }
 
-    fn commit_put_inner(&self, space: &SpaceInfo, rel: &[String], staged: &Path, o: &Put<'_>) -> Result<Meta> {
+    fn commit_put_inner(
+        &self,
+        space: &SpaceInfo,
+        rel: &[String],
+        staged: &Path,
+        o: &Put<'_>,
+    ) -> Result<Meta> {
         if rel.is_empty() || !rel.iter().all(|c| valid_name(c)) {
             return Err(Error::InvalidName);
         }
@@ -184,7 +205,10 @@ impl Store {
         if let Some(exp) = o.expected_size
             && exp != size
         {
-            return Err(Error::SizeMismatch { expected: exp, got: size });
+            return Err(Error::SizeMismatch {
+                expected: exp,
+                got: size,
+            });
         }
         if let Some(h) = o.expected_hash
             && h != hash.as_slice()
@@ -320,7 +344,13 @@ impl Store {
     }
 
     /// Delete = move to `.eri/trash/<space>/<stamp>/<path>` and mark the subtree. Never a hard delete.
-    pub fn commit_delete(&self, space: &SpaceInfo, rel: &[String], base: &Base, actor: &Actor) -> Result<Meta> {
+    pub fn commit_delete(
+        &self,
+        space: &SpaceInfo,
+        rel: &[String],
+        base: &Base,
+        actor: &Actor,
+    ) -> Result<Meta> {
         if rel.is_empty() {
             return Err(Error::InvalidName);
         }
@@ -371,7 +401,11 @@ impl Store {
         let st = stamp(now_secs());
         let mut n = 1;
         loop {
-            let slot = if n == 1 { st.clone() } else { format!("{st}-{n}") };
+            let slot = if n == 1 {
+                st.clone()
+            } else {
+                format!("{st}-{n}")
+            };
             let mut dst = meta.join("trash").join(space).join(&slot);
             for c in rel {
                 dst.push(c);
@@ -429,7 +463,8 @@ impl Store {
         let src = self.phys(space, from).ok_or(Error::InvalidName)?;
         let dst = self.phys(space, to).ok_or(Error::InvalidName)?;
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
-        let pend = self.begin_pending(&conn, space.id, "move", &join(from), Some(&join(to)), None)?;
+        let pend =
+            self.begin_pending(&conn, space.id, "move", &join(from), Some(&join(to)), None)?;
         let mut replaced: Option<(Meta, Option<String>, Option<(String, i64)>)> = None;
         let res: Result<()> = (|| {
             match &target {
@@ -444,7 +479,11 @@ impl Store {
                     if t.is_dir || cur.is_dir {
                         let (trel, tpath) = Self::trash_target(&meta, &space.name, to)?;
                         fsops::rename_noreplace(&dst, &tpath)?;
-                        replaced = Some((t.clone(), None, Some((trel, i64::try_from(t.size).unwrap_or(0)))));
+                        replaced = Some((
+                            t.clone(),
+                            None,
+                            Some((trel, i64::try_from(t.size).unwrap_or(0))),
+                        ));
                         fsops::rename_noreplace(&src, &dst)?;
                     } else {
                         let v = self.keep_version(space, to, t)?;
@@ -497,7 +536,13 @@ impl Store {
     }
 
     /// Copy of a FILE through the same commit path (reflink into staging, then `commit_put`).
-    pub fn commit_copy(&self, space: &SpaceInfo, from: &[String], to: &[String], actor: &Actor) -> Result<Meta> {
+    pub fn commit_copy(
+        &self,
+        space: &SpaceInfo,
+        from: &[String],
+        to: &[String],
+        actor: &Actor,
+    ) -> Result<Meta> {
         let cur = self.lookup(space.id, from)?.ok_or(Error::NotFound)?;
         if cur.is_dir {
             return Err(Error::NameExists);
@@ -541,8 +586,11 @@ impl Store {
         let tx = conn.transaction()?;
         tx.execute("UPDATE item SET deleted=0 WHERE deleted=?1", [trash_id])?;
         tx.execute("DELETE FROM trash WHERE id=?1", [trash_id])?;
-        let m: Meta = tx
-            .query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"), [item], row_meta)?;
+        let m: Meta = tx.query_row(
+            &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"),
+            [item],
+            row_meta,
+        )?;
         Self::journal(&tx, &m, "restore", actor, &[m.parent])?;
         Self::drop_pending(&tx, pend)?;
         tx.commit()?;
@@ -550,7 +598,12 @@ impl Store {
     }
 
     /// Bring a kept version back as the current content (the current content becomes a version).
-    pub fn restore_version(&self, space: &SpaceInfo, version_id: i64, actor: &Actor) -> Result<Meta> {
+    pub fn restore_version(
+        &self,
+        space: &SpaceInfo,
+        version_id: i64,
+        actor: &Actor,
+    ) -> Result<Meta> {
         let (item, relv): (i64, String) = self
             .read(|c| {
                 Ok(c.query_row(
@@ -572,7 +625,9 @@ impl Store {
     /// Versions of an item, newest first: (id, rev, size, ts).
     pub fn versions(&self, item: i64) -> Result<Vec<(i64, i64, u64, i64)>> {
         self.read(|c| {
-            let mut st = c.prepare_cached("SELECT id,rev,size,ts FROM version WHERE item=?1 ORDER BY ts DESC, id DESC")?;
+            let mut st = c.prepare_cached(
+                "SELECT id,rev,size,ts FROM version WHERE item=?1 ORDER BY ts DESC, id DESC",
+            )?;
             let v = st
                 .query_map([item], |r| {
                     Ok((
@@ -618,7 +673,11 @@ impl Store {
                 .optional()?)
             })?
             .ok_or(Error::NotFound)?;
-        Ok(self.meta_dir(&space.volume).ok_or(Error::NotFound)?.join("versions").join(relv))
+        Ok(self
+            .meta_dir(&space.volume)
+            .ok_or(Error::NotFound)?
+            .join("versions")
+            .join(relv))
     }
 }
 
@@ -631,13 +690,21 @@ pub(crate) mod tests {
     pub(crate) fn mk() -> (PathBuf, Store, SpaceInfo) {
         let base = tmpdir("commit");
         let s = Store::open(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
-        let sp = s.add_space("personal-alice", "personal", "alice", "main", None).unwrap();
+        let sp = s
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
         (base, s, sp)
     }
     fn rel(p: &str) -> Vec<String> {
         p.split('/').map(str::to_owned).collect()
     }
-    pub(crate) fn put(s: &Store, sp: &SpaceInfo, path: &str, data: &[u8], base: &Base) -> Result<Meta> {
+    pub(crate) fn put(
+        s: &Store,
+        sp: &SpaceInfo,
+        path: &str,
+        data: &[u8],
+        base: &Base,
+    ) -> Result<Meta> {
         let st = s.stage_path(sp);
         std::fs::write(&st, data).unwrap();
         let a = Actor::new("test");
@@ -655,7 +722,10 @@ pub(crate) mod tests {
         assert!(matches!(stale, Err(Error::Stale(_))));
         let m2 = put(&s, &sp, "a.txt", b"two", &Base::IfMatch(m1.etag())).unwrap();
         assert_eq!(m2.content_rev, 2);
-        assert_eq!(std::fs::read(base.join("spaces/personal-alice/a.txt")).unwrap(), b"two");
+        assert_eq!(
+            std::fs::read(base.join("spaces/personal-alice/a.txt")).unwrap(),
+            b"two"
+        );
         let v = s.versions(m2.id).unwrap();
         assert_eq!(v.len(), 1);
         let vp = s.version_path(&sp, v[0].0).unwrap();
@@ -663,7 +733,10 @@ pub(crate) mod tests {
         // the journal follows
         let (ch, head) = s.changes(sp.id, sp.epoch, 0, 100).unwrap();
         assert_eq!(head, 2);
-        assert_eq!(ch.iter().map(|c| c.op.as_str()).collect::<Vec<_>>(), ["create", "content"]);
+        assert_eq!(
+            ch.iter().map(|c| c.op.as_str()).collect::<Vec<_>>(),
+            ["create", "content"]
+        );
     }
 
     #[test]
@@ -678,7 +751,10 @@ pub(crate) mod tests {
             .unwrap();
         std::fs::write(base.join("spaces/personal-alice/doc.txt"), b"EXTERNAL").unwrap();
         let v = s.versions(m.id).unwrap();
-        assert_eq!(std::fs::read(s.version_path(&sp, v[0].0).unwrap()).unwrap(), b"original");
+        assert_eq!(
+            std::fs::read(s.version_path(&sp, v[0].0).unwrap()).unwrap(),
+            b"original"
+        );
     }
 
     #[test]
@@ -689,14 +765,20 @@ pub(crate) mod tests {
         let a = Actor::new("t");
         let mut o = Put::new(&Base::Any, &a);
         o.expected_size = Some(100);
-        assert!(matches!(s.commit_put(&sp, &rel("t.bin"), &st, &o), Err(Error::SizeMismatch { .. })));
+        assert!(matches!(
+            s.commit_put(&sp, &rel("t.bin"), &st, &o),
+            Err(Error::SizeMismatch { .. })
+        ));
         assert!(!base.join("spaces/personal-alice/t.bin").exists());
         let st = s.stage_path(&sp);
         std::fs::write(&st, b"short").unwrap();
         let bad = [0_u8; 32];
         let mut o = Put::new(&Base::Any, &a);
         o.expected_hash = Some(&bad);
-        assert!(matches!(s.commit_put(&sp, &rel("t.bin"), &st, &o), Err(Error::HashMismatch)));
+        assert!(matches!(
+            s.commit_put(&sp, &rel("t.bin"), &st, &o),
+            Err(Error::HashMismatch)
+        ));
         assert_eq!(std::fs::read_dir(base.join(".eri/tmp")).unwrap().count(), 0);
     }
 
@@ -704,9 +786,21 @@ pub(crate) mod tests {
     fn case_variant_is_409_and_rename_only_case_is_a_move() {
         let (base, s, sp) = mk();
         put(&s, &sp, "report.pdf", b"x", &Base::Any).unwrap();
-        assert!(matches!(put(&s, &sp, "Report.pdf", b"y", &Base::Any), Err(Error::NameExists)));
+        assert!(matches!(
+            put(&s, &sp, "Report.pdf", b"y", &Base::Any),
+            Err(Error::NameExists)
+        ));
         let a = Actor::new("t");
-        let m = s.commit_move(&sp, &rel("report.pdf"), &rel("Report.pdf"), false, &Base::Any, &a).unwrap();
+        let m = s
+            .commit_move(
+                &sp,
+                &rel("report.pdf"),
+                &rel("Report.pdf"),
+                false,
+                &Base::Any,
+                &a,
+            )
+            .unwrap();
         assert_eq!((m.name.as_str(), m.place_rev), ("Report.pdf", 2));
         assert!(base.join("spaces/personal-alice/Report.pdf").exists());
         assert!(!base.join("spaces/personal-alice/report.pdf").exists());
@@ -728,10 +822,17 @@ pub(crate) mod tests {
         assert!(s.lookup(sp.id, &rel("A/B/f")).unwrap().is_none());
         let t = s.trash_list(sp.id).unwrap();
         assert_eq!(t.len(), 1);
-        let on_disk = std::fs::read_dir(base.join(".eri/trash/personal-alice")).unwrap().next().unwrap().unwrap();
+        let on_disk = std::fs::read_dir(base.join(".eri/trash/personal-alice"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
         assert!(on_disk.path().join("A/B/f").exists());
         s.restore_trash(&sp, t[0].0, &a).unwrap();
-        assert_eq!(std::fs::read(base.join("spaces/personal-alice/A/B/f")).unwrap(), b"z");
+        assert_eq!(
+            std::fs::read(base.join("spaces/personal-alice/A/B/f")).unwrap(),
+            b"z"
+        );
         assert!(s.lookup(sp.id, &rel("A/B/f")).unwrap().is_some());
     }
 
@@ -739,17 +840,26 @@ pub(crate) mod tests {
     fn an_untracked_file_is_never_clobbered() {
         let (base, s, sp) = mk();
         std::fs::write(base.join("spaces/personal-alice/ext.txt"), b"external").unwrap();
-        assert!(matches!(put(&s, &sp, "ext.txt", b"mine", &Base::Any), Err(Error::NameExists)));
-        assert_eq!(std::fs::read(base.join("spaces/personal-alice/ext.txt")).unwrap(), b"external");
+        assert!(matches!(
+            put(&s, &sp, "ext.txt", b"mine", &Base::Any),
+            Err(Error::NameExists)
+        ));
+        assert_eq!(
+            std::fs::read(base.join("spaces/personal-alice/ext.txt")).unwrap(),
+            b"external"
+        );
     }
 
     #[test]
     fn quota_is_checked_before_the_bytes_land() {
-        let (base, s, sp) = mk();
+        let (base, s, _sp) = mk();
         s.set_quota("personal-alice", Some(10)).unwrap();
         let sp = s.space("personal-alice").unwrap();
         put(&s, &sp, "a", b"12345678", &Base::Any).unwrap();
-        assert!(matches!(put(&s, &sp, "b", b"1234", &Base::Any), Err(Error::Quota { .. })));
+        assert!(matches!(
+            put(&s, &sp, "b", b"1234", &Base::Any),
+            Err(Error::Quota { .. })
+        ));
         assert!(!base.join("spaces/personal-alice/b").exists());
         // replacing counts the old size as freed
         put(&s, &sp, "a", b"1234567890", &Base::Any).unwrap();
@@ -759,10 +869,19 @@ pub(crate) mod tests {
     fn if_none_match_and_revs_bases() {
         let (_b, s, sp) = mk();
         let m = put(&s, &sp, "n", b"1", &Base::IfNoneMatch).unwrap();
-        assert!(matches!(put(&s, &sp, "n", b"2", &Base::IfNoneMatch), Err(Error::Stale(_))));
-        let r = Base::Revs { content: Some(m.content_rev + 5), place: None };
+        assert!(matches!(
+            put(&s, &sp, "n", b"2", &Base::IfNoneMatch),
+            Err(Error::Stale(_))
+        ));
+        let r = Base::Revs {
+            content: Some(m.content_rev + 5),
+            place: None,
+        };
         assert!(matches!(put(&s, &sp, "n", b"2", &r), Err(Error::Stale(_))));
-        let r = Base::Revs { content: Some(m.content_rev), place: Some(m.place_rev) };
+        let r = Base::Revs {
+            content: Some(m.content_rev),
+            place: Some(m.place_rev),
+        };
         put(&s, &sp, "n", b"2", &r).unwrap();
     }
 
@@ -776,10 +895,17 @@ pub(crate) mod tests {
             s.commit_move(&sp, &rel("a"), &rel("b"), false, &Base::Any, &a),
             Err(Error::NameExists)
         ));
-        s.commit_move(&sp, &rel("a"), &rel("b"), true, &Base::Any, &a).unwrap();
-        assert_eq!(std::fs::read(base.join("spaces/personal-alice/b")).unwrap(), b"AAA");
+        s.commit_move(&sp, &rel("a"), &rel("b"), true, &Base::Any, &a)
+            .unwrap();
+        assert_eq!(
+            std::fs::read(base.join("spaces/personal-alice/b")).unwrap(),
+            b"AAA"
+        );
         let v = s.versions(b.id).unwrap();
-        assert_eq!(std::fs::read(s.version_path(&sp, v[0].0).unwrap()).unwrap(), b"BBB");
+        assert_eq!(
+            std::fs::read(s.version_path(&sp, v[0].0).unwrap()).unwrap(),
+            b"BBB"
+        );
     }
 
     #[test]

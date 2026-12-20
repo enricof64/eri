@@ -63,7 +63,10 @@ pub trait Ocr: Send + Sync {
 
 pub trait Classifier: Send + Sync {
     /// `Ok(None)` = no opinion.
-    fn classify(&self, i: &ClassifyInput<'_>) -> std::result::Result<Option<Classification>, String>;
+    fn classify(
+        &self,
+        i: &ClassifyInput<'_>,
+    ) -> std::result::Result<Option<Classification>, String>;
 }
 
 /// The RAG writer (stage 6). Only used when configured.
@@ -121,17 +124,24 @@ pub enum Kind {
 }
 
 pub fn kind_of(name: &str) -> Kind {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
     match ext.as_str() {
-        "txt" | "md" | "markdown" | "csv" | "tsv" | "json" | "xml" | "html" | "htm" | "eml" | "log" | "yaml" | "yml" | "ics" | "vcf" | "rtf" => Kind::Text,
-        "pdf" | "png" | "jpg" | "jpeg" | "tif" | "tiff" | "webp" | "bmp" | "gif" | "heic" => Kind::NeedsOcr,
+        "txt" | "md" | "markdown" | "csv" | "tsv" | "json" | "xml" | "html" | "htm" | "eml"
+        | "log" | "yaml" | "yml" | "ics" | "vcf" | "rtf" => Kind::Text,
+        "pdf" | "png" | "jpg" | "jpeg" | "tif" | "tiff" | "webp" | "bmp" | "gif" | "heic" => {
+            Kind::NeedsOcr
+        }
         _ => Kind::Unsupported,
     }
 }
 
 impl Store {
     fn text_path(&self, volume: &str, hash: &[u8]) -> Option<PathBuf> {
-        self.meta_dir(volume).map(|m| m.join("text").join(format!("{}.txt", hex(hash))))
+        self.meta_dir(volume)
+            .map(|m| m.join("text").join(format!("{}.txt", hex(hash))))
     }
 
     /// The extracted text of a content hash, if the cache has it.
@@ -140,7 +150,14 @@ impl Store {
         fs::read_to_string(p).ok()
     }
 
-    fn put_text(&self, volume: &str, hash: &[u8], text: &str, engine: &str, conf: f64) -> Result<()> {
+    fn put_text(
+        &self,
+        volume: &str,
+        hash: &[u8],
+        text: &str,
+        engine: &str,
+        conf: f64,
+    ) -> Result<()> {
         let p = self.text_path(volume, hash).ok_or(Error::NotFound)?;
         let tmp = p.with_extension("part");
         fs::write(&tmp, text)?;
@@ -198,8 +215,11 @@ impl Store {
             let mut cur = item.parent;
             let mut guard = 0;
             while cur > 0 && guard < 4096 {
-                let (pol, parent): (String, i64) =
-                    c.query_row("SELECT index_policy,parent FROM item WHERE id=?1", [cur], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                let (pol, parent): (String, i64) = c.query_row(
+                    "SELECT index_policy,parent FROM item WHERE id=?1",
+                    [cur],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
                 if pol == "nobrain" {
                     return Ok(true);
                 }
@@ -226,7 +246,9 @@ impl Store {
 impl Pipeline {
     /// Take one ready job and run it. `Ok(true)` if there was one.
     pub fn run_one(&self, store: &Store) -> Result<bool> {
-        let Some(job) = store.claim_job()? else { return Ok(false) };
+        let Some(job) = store.claim_job()? else {
+            return Ok(false);
+        };
         match self.run_job(store, &job) {
             Ok((state, next)) => store.finish_job(&job, state, next)?,
             Err(msg) => store.fail_job(&job, &msg)?,
@@ -250,13 +272,22 @@ impl Pipeline {
     }
 
     /// Returns (final state, next stage to queue).
-    fn run_job(&self, store: &Store, job: &Job) -> std::result::Result<(&'static str, Option<&'static str>), String> {
+    fn run_job(
+        &self,
+        store: &Store,
+        job: &Job,
+    ) -> std::result::Result<(&'static str, Option<&'static str>), String> {
         let item = match store.get(job.item).map_err(|e| e.to_string())? {
             Some(m) if !m.is_dir => m,
             _ => return Ok(("skipped", None)), // deleted or replaced meanwhile
         };
         // a job is for one content: a newer version has its own jobs
-        if item.hash.as_deref().is_some_and(|h| h != job.hash.as_slice()) && job.stage != "dedup" {
+        if item
+            .hash
+            .as_deref()
+            .is_some_and(|h| h != job.hash.as_slice())
+            && job.stage != "dedup"
+        {
             return Ok(("skipped", None));
         }
         let space = store.space_by_id(item.space).ok_or("space gone")?;
@@ -271,7 +302,11 @@ impl Pipeline {
         }
     }
 
-    fn stage_dedup(&self, store: &Store, item: &Meta) -> std::result::Result<(&'static str, Option<&'static str>), String> {
+    fn stage_dedup(
+        &self,
+        store: &Store,
+        item: &Meta,
+    ) -> std::result::Result<(&'static str, Option<&'static str>), String> {
         let mut item = item.clone();
         if item.hash.is_none() {
             // an adopted file indexed without hashing: hash it now (no revision change)
@@ -280,24 +315,39 @@ impl Pipeline {
             let p = store.phys(&space, &path).ok_or("bad path")?;
             let (h, n) = hash_file(&p).map_err(|e| e.to_string())?;
             let c = store.writer().map_err(|e| e.to_string())?;
-            c.execute("UPDATE item SET hash=?1,size=?2 WHERE id=?3 AND hash IS NULL", params![h, i64::try_from(n).unwrap_or(0), item.id])
-                .map_err(|e| e.to_string())?;
+            c.execute(
+                "UPDATE item SET hash=?1,size=?2 WHERE id=?3 AND hash IS NULL",
+                params![h, i64::try_from(n).unwrap_or(0), item.id],
+            )
+            .map_err(|e| e.to_string())?;
             drop(c);
             item.hash = Some(h);
         }
         let hash = item.hash.clone().ok_or("no hash")?;
         if item.name == ".nobrain" || kind_of(&item.name) == Kind::Unsupported {
-            store.set_status(item.id, "unsupported").map_err(|e| e.to_string())?;
+            store
+                .set_status(item.id, "unsupported")
+                .map_err(|e| e.to_string())?;
             return Ok(("done", None));
         }
-        let same = store.same_hash(item.space, &hash).map_err(|e| e.to_string())?;
+        let same = store
+            .same_hash(item.space, &hash)
+            .map_err(|e| e.to_string())?;
         if let Some(first) = same.iter().find(|m| m.id < item.id) {
-            store.set_status(item.id, "duplicate").map_err(|e| e.to_string())?;
+            store
+                .set_status(item.id, "duplicate")
+                .map_err(|e| e.to_string())?;
             let c = store.writer().map_err(|e| e.to_string())?;
-            c.execute("UPDATE doc SET duplicate_of=?1 WHERE item=?2", params![first.id, item.id]).map_err(|e| e.to_string())?;
+            c.execute(
+                "UPDATE doc SET duplicate_of=?1 WHERE item=?2",
+                params![first.id, item.id],
+            )
+            .map_err(|e| e.to_string())?;
             return Ok(("done", None));
         }
-        store.set_status(item.id, "processing").map_err(|e| e.to_string())?;
+        store
+            .set_status(item.id, "processing")
+            .map_err(|e| e.to_string())?;
         Ok(("done", self.after("dedup")))
     }
 
@@ -320,15 +370,21 @@ impl Pipeline {
                 let text = String::from_utf8_lossy(raw).into_owned();
                 let text: String = text.chars().take(self.cfg.max_text_chars).collect();
                 if text.trim().chars().count() < 20 {
-                    store.set_status(item.id, "empty").map_err(|e| e.to_string())?;
+                    store
+                        .set_status(item.id, "empty")
+                        .map_err(|e| e.to_string())?;
                     return Ok(("done", None));
                 }
-                store.put_text(&space.volume, &hash, &text, "direct", 1.0).map_err(|e| e.to_string())?;
+                store
+                    .put_text(&space.volume, &hash, &text, "direct", 1.0)
+                    .map_err(|e| e.to_string())?;
                 Ok(("done", Some("classify")))
             }
             Kind::NeedsOcr => Ok(("done", Some("ocr"))),
             Kind::Unsupported => {
-                store.set_status(item.id, "unsupported").map_err(|e| e.to_string())?;
+                store
+                    .set_status(item.id, "unsupported")
+                    .map_err(|e| e.to_string())?;
                 Ok(("done", None))
             }
         }
@@ -345,11 +401,15 @@ impl Pipeline {
             return Ok(("done", Some("classify")));
         }
         let Some(ocr) = &self.ocr else {
-            store.set_status(item.id, "needs_ocr").map_err(|e| e.to_string())?;
+            store
+                .set_status(item.id, "needs_ocr")
+                .map_err(|e| e.to_string())?;
             return Ok(("skipped", None));
         };
         if item.size > self.cfg.max_ocr_bytes {
-            store.set_status(item.id, "too_large").map_err(|e| e.to_string())?;
+            store
+                .set_status(item.id, "too_large")
+                .map_err(|e| e.to_string())?;
             return Ok(("skipped", None));
         }
         let path = store.path_of(item.id).map_err(|e| e.to_string())?;
@@ -358,10 +418,14 @@ impl Pipeline {
         let out = ocr.ocr(&item.name, &bytes)?;
         let text: String = out.text.chars().take(self.cfg.max_text_chars).collect();
         if text.trim().chars().count() < 40 {
-            store.set_status(item.id, "empty").map_err(|e| e.to_string())?;
+            store
+                .set_status(item.id, "empty")
+                .map_err(|e| e.to_string())?;
             return Ok(("done", None));
         }
-        store.put_text(&space.volume, &hash, &text, &out.engine, out.confidence).map_err(|e| e.to_string())?;
+        store
+            .put_text(&space.volume, &hash, &text, &out.engine, out.confidence)
+            .map_err(|e| e.to_string())?;
         Ok(("done", Some("classify")))
     }
 
@@ -372,7 +436,9 @@ impl Pipeline {
         item: &Meta,
     ) -> std::result::Result<(&'static str, Option<&'static str>), String> {
         let hash = item.hash.clone().ok_or("no hash")?;
-        let text = store.cached_text(&space.volume, &hash).ok_or("no text for this content")?;
+        let text = store
+            .cached_text(&space.volume, &hash)
+            .ok_or("no text for this content")?;
         let (types, corrs, tags, ex) = (
             store.taxonomy("doc_type").map_err(|e| e.to_string())?,
             store.taxonomy("correspondent").map_err(|e| e.to_string())?,
@@ -392,7 +458,11 @@ impl Pipeline {
             })?
             .unwrap_or_default();
         let mut cl = cl;
-        if cl.doc_date.as_deref().is_some_and(|d| parse_date(d).is_none()) {
+        if cl
+            .doc_date
+            .as_deref()
+            .is_some_and(|d| parse_date(d).is_none())
+        {
             cl.doc_date = None;
         }
         cl.doc_date = cl.doc_date.and_then(|d| parse_date(&d));
@@ -402,7 +472,9 @@ impl Pipeline {
         let tx = c.transaction().map_err(|e| e.to_string())?;
         // a person's correction is never overwritten by a re-run
         let person: Option<String> = tx
-            .query_row("SELECT source FROM doc WHERE item=?1", [item.id], |r| r.get(0))
+            .query_row("SELECT source FROM doc WHERE item=?1", [item.id], |r| {
+                r.get(0)
+            })
             .optional()
             .map_err(|e| e.to_string())?;
         if person.as_deref() == Some("person") {
@@ -419,28 +491,43 @@ impl Pipeline {
             ],
         )
         .map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM item_tag WHERE item=?1", [item.id]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM item_tag WHERE item=?1", [item.id])
+            .map_err(|e| e.to_string())?;
         for t in &cl.tags {
-            tx.execute("INSERT OR IGNORE INTO item_tag(item,tag) VALUES(?1,?2)", params![item.id, t.trim().to_lowercase()])
-                .map_err(|e| e.to_string())?;
+            tx.execute(
+                "INSERT OR IGNORE INTO item_tag(item,tag) VALUES(?1,?2)",
+                params![item.id, t.trim().to_lowercase()],
+            )
+            .map_err(|e| e.to_string())?;
         }
-        tx.execute("DELETE FROM deadline WHERE item=?1 AND done=0", [item.id]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM deadline WHERE item=?1 AND done=0", [item.id])
+            .map_err(|e| e.to_string())?;
         for (due, kind, desc) in &cl.deadlines {
-            tx.execute("INSERT INTO deadline(item,due,kind,description) VALUES(?1,?2,?3,?4)", params![item.id, due, kind, desc])
-                .map_err(|e| e.to_string())?;
+            tx.execute(
+                "INSERT INTO deadline(item,due,kind,description) VALUES(?1,?2,?3,?4)",
+                params![item.id, due, kind, desc],
+            )
+            .map_err(|e| e.to_string())?;
         }
         tx.commit().map_err(|e| e.to_string())?;
         Ok(("done", Some("decide")))
     }
 
-    fn stage_decide(&self, store: &Store, item: &Meta) -> std::result::Result<(&'static str, Option<&'static str>), String> {
+    fn stage_decide(
+        &self,
+        store: &Store,
+        item: &Meta,
+    ) -> std::result::Result<(&'static str, Option<&'static str>), String> {
         let c = store.writer().map_err(|e| e.to_string())?;
         let (conf, ty, src): (Option<f64>, Option<String>, String) = c
-            .query_row("SELECT confidence,doc_type,source FROM doc WHERE item=?1", [item.id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
+            .query_row(
+                "SELECT confidence,doc_type,source FROM doc WHERE item=?1",
+                [item.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
             .map_err(|e| e.to_string())?;
-        let ok = src == "person" || (conf.unwrap_or(0.0) >= self.cfg.review_threshold && ty.is_some());
+        let ok =
+            src == "person" || (conf.unwrap_or(0.0) >= self.cfg.review_threshold && ty.is_some());
         c.execute(
             "UPDATE doc SET status=?1,updated=?2 WHERE item=?3",
             params![if ok { "done" } else { "review" }, now_secs(), item.id],
@@ -465,7 +552,9 @@ impl Pipeline {
         space: &crate::model::SpaceInfo,
         item: &Meta,
     ) -> std::result::Result<(&'static str, Option<&'static str>), String> {
-        let Some(ix) = &self.indexer else { return Ok(("skipped", None)) };
+        let Some(ix) = &self.indexer else {
+            return Ok(("skipped", None));
+        };
         if store.is_nobrain(item).map_err(|e| e.to_string())? {
             return Ok(("skipped", None));
         }
@@ -475,11 +564,17 @@ impl Pipeline {
         let (title, cat, tags): (Option<String>, Option<String>, Vec<String>) = store
             .read(|c| {
                 let (t, cat): (Option<String>, Option<String>) = c
-                    .query_row("SELECT title,doc_type FROM doc WHERE item=?1", [item.id], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .query_row(
+                        "SELECT title,doc_type FROM doc WHERE item=?1",
+                        [item.id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
                     .optional()?
                     .unwrap_or((None, None));
                 let mut st = c.prepare("SELECT tag FROM item_tag WHERE item=?1")?;
-                let tags = st.query_map([item.id], |r| r.get(0))?.collect::<std::result::Result<Vec<String>, _>>()?;
+                let tags = st
+                    .query_map([item.id], |r| r.get(0))?
+                    .collect::<std::result::Result<Vec<String>, _>>()?;
                 Ok((t, cat, tags))
             })
             .map_err(|e| e.to_string())?;
@@ -490,7 +585,11 @@ impl Pipeline {
             title: title.unwrap_or_else(|| item.name.clone()),
             text,
             content_hash: hex(&hash),
-            file_type: item.name.rsplit_once('.').map(|(_, e)| e.to_owned()).unwrap_or_default(),
+            file_type: item
+                .name
+                .rsplit_once('.')
+                .map(|(_, e)| e.to_owned())
+                .unwrap_or_default(),
             tags,
             category: cat,
         })?;
@@ -512,7 +611,10 @@ impl Ocr for HttpOcr {
         let r = httpc::request(
             "POST",
             &format!("{}/ocr", self.base_url.trim_end_matches('/')),
-            &[("X-Filename", &percent_header(&safe)), ("Content-Type", "application/octet-stream")],
+            &[
+                ("X-Filename", &percent_header(&safe)),
+                ("Content-Type", "application/octet-stream"),
+            ],
             bytes,
             self.timeout,
             32 * 1024 * 1024,
@@ -520,18 +622,102 @@ impl Ocr for HttpOcr {
         if r.status != 200 {
             return Err(format!("ocr service answered {}", r.status));
         }
-        let v: serde_json::Value = serde_json::from_slice(&r.body).map_err(|e| format!("ocr json: {e}"))?;
+        let v: serde_json::Value =
+            serde_json::from_slice(&r.body).map_err(|e| format!("ocr json: {e}"))?;
         Ok(OcrOut {
-            text: v.get("text").and_then(|t| t.as_str()).unwrap_or("").to_owned(),
-            engine: v.get("ocr_engine").and_then(|t| t.as_str()).unwrap_or("ocr").to_owned(),
-            confidence: v.get("ocr_confidence").and_then(serde_json::Value::as_f64).unwrap_or(0.0),
+            text: v
+                .get("text")
+                .and_then(|t| t.as_str())
+                .unwrap_or("")
+                .to_owned(),
+            engine: v
+                .get("ocr_engine")
+                .and_then(|t| t.as_str())
+                .unwrap_or("ocr")
+                .to_owned(),
+            confidence: v
+                .get("ocr_confidence")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0),
         })
     }
 }
 
 /// Header values are ASCII: keep the extension (the proxy sniffs on it) and drop what is not safe.
 fn percent_header(name: &str) -> String {
-    name.chars().map(|c| if c.is_ascii() && !c.is_ascii_control() { c } else { '_' }).collect()
+    name.chars()
+        .map(|c| {
+            if c.is_ascii() && !c.is_ascii_control() {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+// ---- the RAG writer (stage 6, off by default) ---------------------------------------------
+
+/// Writes to `eri-rag-api` (`POST /v1/ingest`, `DELETE /v1/source/<doc_id>`) as `source=files`.
+/// Only built when `ERI_FILES_STAGE6=on`, which is for AFTER the cutover from Nextcloud and Paperless:
+/// before it the one writer of the RAG is the existing ingest.
+pub struct RagApiIndexer {
+    pub base_url: String,
+    pub token: Option<String>,
+    pub timeout: Duration,
+}
+
+impl Indexer for RagApiIndexer {
+    fn upsert(&self, d: &IndexDoc) -> std::result::Result<(), String> {
+        let body = serde_json::json!({
+            "text": d.text, "source": "files", "title": d.title, "doc_id": d.doc_id, "file_type": d.file_type,
+            "user_id": d.owner_scope, "content_hash": d.content_hash, "pipeline_version": "files-v1",
+            "tags": d.tags, "category": d.category,
+        });
+        let auth = self.token.as_ref().map(|t| format!("Bearer {t}"));
+        let mut h = vec![("Content-Type", "application/json")];
+        if let Some(a) = &auth {
+            h.push(("Authorization", a));
+        }
+        let r = httpc::request(
+            "POST",
+            &format!("{}/v1/ingest", self.base_url.trim_end_matches('/')),
+            &h,
+            body.to_string().as_bytes(),
+            self.timeout,
+            1 << 20,
+        )?;
+        if r.status / 100 == 2 {
+            Ok(())
+        } else {
+            Err(format!("rag answered {}", r.status))
+        }
+    }
+
+    fn remove(&self, doc_id: &str) -> std::result::Result<(), String> {
+        let auth = self.token.as_ref().map(|t| format!("Bearer {t}"));
+        let mut h: Vec<(&str, &str)> = vec![];
+        if let Some(a) = &auth {
+            h.push(("Authorization", a));
+        }
+        let r = httpc::request(
+            "DELETE",
+            &format!(
+                "{}/v1/source{}",
+                self.base_url.trim_end_matches('/'),
+                crate::nchref::to_nextcloud(doc_id)
+            ),
+            &h,
+            b"",
+            self.timeout,
+            1 << 20,
+        )?;
+        if r.status / 100 == 2 || r.status == 404 {
+            Ok(())
+        } else {
+            Err(format!("rag answered {}", r.status))
+        }
+    }
 }
 
 // ---- classification: rules, LLM, chain -----------------------------------------------------
@@ -560,17 +746,173 @@ fn r(doc_type: &str, tags: &[&str], any: &[&str], min_hits: usize) -> Rule {
 /// their own rules (correspondents, tags) in the private configuration.
 pub fn default_rules() -> Vec<Rule> {
     vec![
-        r("invoice", &["finance"], &["invoice", "fattura", "facture", "total due", "importo dovuto", "montant ttc", "vat", "iva", "tva", "amount due"], 2),
-        r("payslip", &["work", "finance"], &["payslip", "busta paga", "cedolino", "bulletin de paie", "net pay", "retribuzione", "salaire net"], 2),
-        r("contract", &["legal"], &["contract", "contratto", "contrat", "agreement", "parties", "firmato", "signed by", "clause", "clausola"], 2),
-        r("bank statement", &["finance"], &["bank statement", "estratto conto", "relevé de compte", "iban", "balance", "saldo", "solde"], 2),
-        r("tax", &["tax", "finance"], &["tax return", "dichiarazione dei redditi", "agenzia delle entrate", "impôt", "avis d'imposition", "tax year", "730", "irpef"], 1),
-        r("insurance", &["insurance"], &["insurance", "assicurazione", "assurance", "policy number", "polizza", "premium", "premio", "prime d'assurance"], 2),
-        r("utility bill", &["home", "finance"], &["electricity", "energia elettrica", "gas", "water bill", "bolletta", "électricité", "kwh", "pod", "consommation"], 2),
-        r("medical", &["health"], &["prescription", "ricetta medica", "ordonnance", "diagnosis", "referto", "patient", "paziente", "médecin"], 2),
-        r("receipt", &["finance"], &["receipt", "scontrino", "ricevuta", "reçu", "ticket de caisse", "paid", "pagato", "payé"], 2),
-        r("identity document", &["identity"], &["passport", "passaporto", "carta d'identità", "carte d'identité", "driving licence", "patente", "date of birth", "data di nascita"], 2),
-        r("letter", &[], &["dear sir", "gentile", "egregio", "cher monsieur", "chère madame", "sincerely", "cordiali saluti", "cordialement"], 2),
+        r(
+            "invoice",
+            &["finance"],
+            &[
+                "invoice",
+                "fattura",
+                "facture",
+                "total due",
+                "importo dovuto",
+                "montant ttc",
+                "vat",
+                "iva",
+                "tva",
+                "amount due",
+            ],
+            2,
+        ),
+        r(
+            "payslip",
+            &["work", "finance"],
+            &[
+                "payslip",
+                "busta paga",
+                "cedolino",
+                "bulletin de paie",
+                "net pay",
+                "retribuzione",
+                "salaire net",
+            ],
+            2,
+        ),
+        r(
+            "contract",
+            &["legal"],
+            &[
+                "contract",
+                "contratto",
+                "contrat",
+                "agreement",
+                "parties",
+                "firmato",
+                "signed by",
+                "clause",
+                "clausola",
+            ],
+            2,
+        ),
+        r(
+            "bank statement",
+            &["finance"],
+            &[
+                "bank statement",
+                "estratto conto",
+                "relevé de compte",
+                "iban",
+                "balance",
+                "saldo",
+                "solde",
+            ],
+            2,
+        ),
+        r(
+            "tax",
+            &["tax", "finance"],
+            &[
+                "tax return",
+                "dichiarazione dei redditi",
+                "agenzia delle entrate",
+                "impôt",
+                "avis d'imposition",
+                "tax year",
+                "730",
+                "irpef",
+            ],
+            1,
+        ),
+        r(
+            "insurance",
+            &["insurance"],
+            &[
+                "insurance",
+                "assicurazione",
+                "assurance",
+                "policy number",
+                "polizza",
+                "premium",
+                "premio",
+                "prime d'assurance",
+            ],
+            2,
+        ),
+        r(
+            "utility bill",
+            &["home", "finance"],
+            &[
+                "electricity",
+                "energia elettrica",
+                "gas",
+                "water bill",
+                "bolletta",
+                "électricité",
+                "kwh",
+                "pod",
+                "consommation",
+            ],
+            2,
+        ),
+        r(
+            "medical",
+            &["health"],
+            &[
+                "prescription",
+                "ricetta medica",
+                "ordonnance",
+                "diagnosis",
+                "referto",
+                "patient",
+                "paziente",
+                "médecin",
+            ],
+            2,
+        ),
+        r(
+            "receipt",
+            &["finance"],
+            &[
+                "receipt",
+                "scontrino",
+                "ricevuta",
+                "reçu",
+                "ticket de caisse",
+                "paid",
+                "pagato",
+                "payé",
+            ],
+            2,
+        ),
+        r(
+            "identity document",
+            &["identity"],
+            &[
+                "passport",
+                "passaporto",
+                "carta d'identità",
+                "carte d'identité",
+                "driving licence",
+                "patente",
+                "date of birth",
+                "data di nascita",
+            ],
+            2,
+        ),
+        r(
+            "letter",
+            &[],
+            &[
+                "dear sir",
+                "gentile",
+                "egregio",
+                "cher monsieur",
+                "chère madame",
+                "sincerely",
+                "cordiali saluti",
+                "cordialement",
+            ],
+            2,
+        ),
     ]
 }
 
@@ -580,21 +922,32 @@ pub struct RulesClassifier {
 
 impl Default for RulesClassifier {
     fn default() -> Self {
-        RulesClassifier { rules: default_rules() }
+        RulesClassifier {
+            rules: default_rules(),
+        }
     }
 }
 
 impl Classifier for RulesClassifier {
-    fn classify(&self, i: &ClassifyInput<'_>) -> std::result::Result<Option<Classification>, String> {
+    fn classify(
+        &self,
+        i: &ClassifyInput<'_>,
+    ) -> std::result::Result<Option<Classification>, String> {
         let low = i.text.to_lowercase();
         let mut best: Option<(&Rule, usize)> = None;
         for rule in &self.rules {
-            let hits = rule.any.iter().filter(|k| low.contains(&k.to_lowercase())).count();
+            let hits = rule
+                .any
+                .iter()
+                .filter(|k| low.contains(&k.to_lowercase()))
+                .count();
             if hits >= rule.min_hits.max(1) && best.is_none_or(|(_, h)| hits > h) {
                 best = Some((rule, hits));
             }
         }
-        let Some((rule, hits)) = best else { return Ok(None) };
+        let Some((rule, hits)) = best else {
+            return Ok(None);
+        };
         let mut cl = Classification {
             doc_type: rule.doc_type.clone(),
             correspondent: rule.correspondent.clone(),
@@ -603,7 +956,11 @@ impl Classifier for RulesClassifier {
             ..Classification::default()
         };
         // a known correspondent named in the text (longest name first, so "Acme Energy" beats "Acme")
-        let mut names: Vec<&String> = i.correspondents.iter().filter(|n| n.chars().count() >= 3).collect();
+        let mut names: Vec<&String> = i
+            .correspondents
+            .iter()
+            .filter(|n| n.chars().count() >= 3)
+            .collect();
         names.sort_by_key(|n| std::cmp::Reverse(n.len()));
         if cl.correspondent.is_none()
             && let Some(n) = names.into_iter().find(|n| low.contains(&n.to_lowercase()))
@@ -613,22 +970,67 @@ impl Classifier for RulesClassifier {
         }
         cl.deadlines = extract_deadlines(i.text);
         cl.doc_date = first_date(i.text);
-        cl.title = Some(i.filename.rsplit_once('.').map_or(i.filename, |(s, _)| s).to_owned());
+        cl.title = Some(
+            i.filename
+                .rsplit_once('.')
+                .map_or(i.filename, |(s, _)| s)
+                .to_owned(),
+        );
         Ok(Some(cl))
     }
 }
 
 const KEYWORDS_DUE: [&str; 11] = [
-    "scadenza", "entro il", "due date", "due by", "pay by", "payable by", "expires", "expiry", "échéance", "date limite", "à régler avant",
+    "scadenza",
+    "entro il",
+    "due date",
+    "due by",
+    "pay by",
+    "payable by",
+    "expires",
+    "expiry",
+    "échéance",
+    "date limite",
+    "à régler avant",
 ];
 
 const MONTHS: [(&str, u32); 36] = [
-    ("january", 1), ("february", 2), ("march", 3), ("april", 4), ("may", 5), ("june", 6), ("july", 7), ("august", 8),
-    ("september", 9), ("october", 10), ("november", 11), ("december", 12),
-    ("gennaio", 1), ("febbraio", 2), ("marzo", 3), ("aprile", 4), ("maggio", 5), ("giugno", 6), ("luglio", 7), ("agosto", 8),
-    ("settembre", 9), ("ottobre", 10), ("novembre", 11), ("dicembre", 12),
-    ("janvier", 1), ("février", 2), ("mars", 3), ("avril", 4), ("mai", 5), ("juin", 6), ("juillet", 7), ("août", 8),
-    ("septembre", 9), ("octobre", 10), ("novembre", 11), ("décembre", 12),
+    ("january", 1),
+    ("february", 2),
+    ("march", 3),
+    ("april", 4),
+    ("may", 5),
+    ("june", 6),
+    ("july", 7),
+    ("august", 8),
+    ("september", 9),
+    ("october", 10),
+    ("november", 11),
+    ("december", 12),
+    ("gennaio", 1),
+    ("febbraio", 2),
+    ("marzo", 3),
+    ("aprile", 4),
+    ("maggio", 5),
+    ("giugno", 6),
+    ("luglio", 7),
+    ("agosto", 8),
+    ("settembre", 9),
+    ("ottobre", 10),
+    ("novembre", 11),
+    ("dicembre", 12),
+    ("janvier", 1),
+    ("février", 2),
+    ("mars", 3),
+    ("avril", 4),
+    ("mai", 5),
+    ("juin", 6),
+    ("juillet", 7),
+    ("août", 8),
+    ("septembre", 9),
+    ("octobre", 10),
+    ("novembre", 11),
+    ("décembre", 12),
 ];
 
 /// All calendar dates in a text with the byte offset where they start: `2026-01-31`, `31/01/2026`,
@@ -667,7 +1069,13 @@ pub fn find_dates(text: &str) -> Vec<(usize, String)> {
             if digits.len() == 3 {
                 let n = |k: usize| s[digits[k].0..digits[k].1].parse::<i64>().ok();
                 let (l0, l2) = (digits[0].1 - digits[0].0, digits[2].1 - digits[2].0);
-                let ymd = if l0 == 4 { n(0).zip(n(1)).zip(n(2)).map(|((y, m), d)| (y, m, d)) } else if l2 == 4 { n(2).zip(n(1)).zip(n(0)).map(|((y, m), d)| (y, m, d)) } else { None };
+                let ymd = if l0 == 4 {
+                    n(0).zip(n(1)).zip(n(2)).map(|((y, m), d)| (y, m, d))
+                } else if l2 == 4 {
+                    n(2).zip(n(1)).zip(n(0)).map(|((y, m), d)| (y, m, d))
+                } else {
+                    None
+                };
                 if let Some((y, m, d)) = ymd
                     && (1900..=2200).contains(&y)
                     && let Some(dt) = parse_date(&format!("{y:04}-{m:02}-{d:02}"))
@@ -688,10 +1096,12 @@ pub fn find_dates(text: &str) -> Vec<(usize, String)> {
                 let skipped = after_day.len() - after_day.trim_start_matches([' ', '\u{a0}']).len();
                 let low_rest = &lower[i + p + skipped..];
                 if let Some((name, mo)) = MONTHS.iter().find(|(m, _)| low_rest.starts_with(m)) {
-                    let after_month = rest[name.len().min(rest.len())..].trim_start_matches([' ', '\u{a0}', ',']);
+                    let after_month =
+                        rest[name.len().min(rest.len())..].trim_start_matches([' ', '\u{a0}', ',']);
                     let ylen = after_month.bytes().take_while(u8::is_ascii_digit).count();
                     if ylen == 4
-                        && let (Ok(d), Ok(y)) = (s[..p].parse::<i64>(), after_month[..4].parse::<i64>())
+                        && let (Ok(d), Ok(y)) =
+                            (s[..p].parse::<i64>(), after_month[..4].parse::<i64>())
                         && let Some(dt) = parse_date(&format!("{y:04}-{mo:02}-{d:02}"))
                     {
                         out.push((i, dt));
@@ -748,7 +1158,10 @@ doc_type and correspondent). Prefer a value from the lists you are given; invent
         let mut u = String::new();
         let lst = |v: &[String]| v.iter().take(60).cloned().collect::<Vec<_>>().join(", ");
         u.push_str(&format!("Existing document types: {}\n", lst(i.doc_types)));
-        u.push_str(&format!("Existing correspondents: {}\n", lst(i.correspondents)));
+        u.push_str(&format!(
+            "Existing correspondents: {}\n",
+            lst(i.correspondents)
+        ));
         u.push_str(&format!("Existing tags: {}\n", lst(i.tags)));
         if !i.examples.is_empty() {
             u.push_str("Recent corrections by the owner (follow their style):\n");
@@ -756,13 +1169,19 @@ doc_type and correspondent). Prefer a value from the lists you are given; invent
                 u.push_str(&format!("- file {n}: type {t}, correspondent {c}\n"));
             }
         }
-        u.push_str(&format!("File name: {}\n--- document text ---\n{}\n--- end ---", i.filename, i.text));
+        u.push_str(&format!(
+            "File name: {}\n--- document text ---\n{}\n--- end ---",
+            i.filename, i.text
+        ));
         (sys, u)
     }
 }
 
 impl Classifier for LlmClassifier {
-    fn classify(&self, i: &ClassifyInput<'_>) -> std::result::Result<Option<Classification>, String> {
+    fn classify(
+        &self,
+        i: &ClassifyInput<'_>,
+    ) -> std::result::Result<Option<Classification>, String> {
         let (sys, user) = self.build_prompt(i);
         let body = serde_json::json!({
             "model": self.model, "temperature": 0, "max_tokens": 700,
@@ -776,7 +1195,10 @@ impl Classifier for LlmClassifier {
         }
         let r = httpc::request(
             "POST",
-            &format!("{}/v1/chat/completions", self.base_url.trim_end_matches('/')),
+            &format!(
+                "{}/v1/chat/completions",
+                self.base_url.trim_end_matches('/')
+            ),
             &headers,
             body.to_string().as_bytes(),
             self.timeout,
@@ -785,7 +1207,8 @@ impl Classifier for LlmClassifier {
         if r.status != 200 {
             return Err(format!("model service answered {}", r.status));
         }
-        let v: serde_json::Value = serde_json::from_slice(&r.body).map_err(|e| format!("model json: {e}"))?;
+        let v: serde_json::Value =
+            serde_json::from_slice(&r.body).map_err(|e| format!("model json: {e}"))?;
         let content = v["choices"][0]["message"]["content"].as_str().unwrap_or("");
         Ok(parse_model_json(content))
     }
@@ -799,7 +1222,11 @@ pub fn parse_model_json(content: &str) -> Option<Classification> {
     let v: serde_json::Value = serde_json::from_str(content.get(a..=b)?).ok()?;
     let s = |k: &str| -> Option<String> {
         v.get(k)
-            .and_then(|x| x.as_str().map(str::to_owned).or_else(|| x.as_f64().map(|n| n.to_string())))
+            .and_then(|x| {
+                x.as_str()
+                    .map(str::to_owned)
+                    .or_else(|| x.as_f64().map(|n| n.to_string()))
+            })
             .map(|t| t.trim().to_owned())
             .filter(|t| !t.is_empty() && t != "null")
     };
@@ -812,17 +1239,39 @@ pub fn parse_model_json(content: &str) -> Option<Classification> {
         amount: s("amount"),
         currency: s("currency").map(|c| c.to_uppercase().chars().take(3).collect()),
         summary: s("summary").map(|t| t.chars().take(400).collect()),
-        confidence: v.get("confidence").and_then(serde_json::Value::as_f64).unwrap_or(0.5).clamp(0.0, 1.0),
+        confidence: v
+            .get("confidence")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.5)
+            .clamp(0.0, 1.0),
         ..Classification::default()
     };
     if let Some(a) = v.get("tags").and_then(|t| t.as_array()) {
-        cl.tags = a.iter().filter_map(|t| t.as_str()).map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).take(3).collect();
+        cl.tags = a
+            .iter()
+            .filter_map(|t| t.as_str())
+            .map(|t| t.trim().to_lowercase())
+            .filter(|t| !t.is_empty())
+            .take(3)
+            .collect();
     }
     if let Some(a) = v.get("deadlines").and_then(|t| t.as_array()) {
         for d in a.iter().take(5) {
             if let Some(due) = d.get("due").and_then(|x| x.as_str()).and_then(parse_date) {
-                let kind = d.get("kind").and_then(|x| x.as_str()).unwrap_or("due").chars().take(40).collect();
-                let desc = d.get("description").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
+                let kind = d
+                    .get("kind")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("due")
+                    .chars()
+                    .take(40)
+                    .collect();
+                let desc = d
+                    .get("description")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .chars()
+                    .take(200)
+                    .collect();
                 cl.deadlines.push((due, kind, desc));
             }
         }
@@ -837,12 +1286,17 @@ pub struct Chain {
 }
 
 impl Classifier for Chain {
-    fn classify(&self, i: &ClassifyInput<'_>) -> std::result::Result<Option<Classification>, String> {
+    fn classify(
+        &self,
+        i: &ClassifyInput<'_>,
+    ) -> std::result::Result<Option<Classification>, String> {
         let by_rules = self.rules.classify(i)?;
-        let settled = by_rules
-            .as_ref()
-            .is_some_and(|c| c.confidence >= 0.85 && c.doc_type.is_some() && c.correspondent.is_some());
-        let Some(llm) = &self.llm else { return Ok(by_rules) };
+        let settled = by_rules.as_ref().is_some_and(|c| {
+            c.confidence >= 0.85 && c.doc_type.is_some() && c.correspondent.is_some()
+        });
+        let Some(llm) = &self.llm else {
+            return Ok(by_rules);
+        };
         if settled {
             return Ok(by_rules);
         }
@@ -880,7 +1334,11 @@ impl Classifier for Chain {
 }
 
 /// Deadlines in the next `days` days (and overdue ones), earliest first: (id, due, kind, description, item).
-pub fn upcoming(store: &Store, space: i64, days: i64) -> Result<Vec<(i64, String, String, String, i64)>> {
+pub fn upcoming(
+    store: &Store,
+    space: i64,
+    days: i64,
+) -> Result<Vec<(i64, String, String, String, i64)>> {
     let limit = date(now_secs() + days * 86_400);
     store.read(|c| {
         let mut st = c.prepare(
@@ -934,7 +1392,10 @@ mod tests {
     fn pipeline(indexer: Option<Box<dyn Indexer>>) -> Pipeline {
         Pipeline {
             ocr: Some(Box::new(FakeOcr(AtomicUsize::new(0)))),
-            classifier: Box::new(Chain { rules: RulesClassifier::default(), llm: None }),
+            classifier: Box::new(Chain {
+                rules: RulesClassifier::default(),
+                llm: None,
+            }),
             indexer,
             cfg: PipelineCfg::default(),
         }
@@ -946,14 +1407,20 @@ mod tests {
         let d: Vec<String> = find_dates(t).into_iter().map(|x| x.1).collect();
         assert_eq!(d, ["2026-12-01", "2027-01-31", "2027-03-15", "2027-01-03"]);
         let dl = extract_deadlines(t);
-        assert_eq!(dl.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["2027-01-31", "2027-03-15", "2027-01-03"]);
+        assert_eq!(
+            dl.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(),
+            ["2027-01-31", "2027-03-15", "2027-01-03"]
+        );
         assert_eq!(parse_date("2027-02-30"), None);
     }
 
     #[test]
     fn model_json_is_parsed_defensively() {
         let c = parse_model_json("sure!\n```json\n{\"doc_type\":\"Invoice\",\"correspondent\":\"Acme\",\"doc_date\":\"2026-13-40\",\"confidence\":2,\"tags\":[\"A\",\"b\",\"c\",\"d\"],\"deadlines\":[{\"due\":\"2027-01-31\",\"kind\":\"pay\"},{\"due\":\"bad\"}]}\n```").unwrap();
-        assert_eq!((c.doc_type.as_deref(), c.confidence), (Some("invoice"), 1.0));
+        assert_eq!(
+            (c.doc_type.as_deref(), c.confidence),
+            (Some("invoice"), 1.0)
+        );
         assert_eq!(c.doc_date, None);
         assert_eq!(c.tags, ["a", "b", "c"]);
         assert_eq!(c.deadlines.len(), 1);
@@ -964,23 +1431,53 @@ mod tests {
     fn text_file_runs_to_done_and_stage_six_is_never_queued_when_off() {
         let (_b, s, sp) = mk();
         let p = pipeline(None);
-        let m = put(&s, &sp, "inv.txt", b"Invoice 7 from Acme Energy. Amount due 90 EUR. Due date: 2027-02-01. VAT included.", &Base::Any).unwrap();
+        let m = put(
+            &s,
+            &sp,
+            "inv.txt",
+            b"Invoice 7 from Acme Energy. Amount due 90 EUR. Due date: 2027-02-01. VAT included.",
+            &Base::Any,
+        )
+        .unwrap();
         s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
         s.enqueue(0, "dedup", b"x").unwrap(); // a job for a missing item is skipped, not an error
         assert!(p.run_all(&s, 50).unwrap() >= 5);
         let (ty, st, conf): (String, String, f64) = s
-            .read(|c| Ok(c.query_row("SELECT doc_type,status,confidence FROM doc WHERE item=?1", [m.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?))
+            .read(|c| {
+                Ok(c.query_row(
+                    "SELECT doc_type,status,confidence FROM doc WHERE item=?1",
+                    [m.id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?)
+            })
             .unwrap();
         assert_eq!(ty, "invoice");
         assert!(conf > 0.5);
         assert_eq!(st, "done", "three keyword hits are confident enough");
         // two hits only: not confident, so it waits in the review queue and nothing is touched
-        let w = put(&s, &sp, "maybe.txt", b"Invoice from somebody, VAT is mentioned once in this long enough text.", &Base::Any).unwrap();
+        let w = put(
+            &s,
+            &sp,
+            "maybe.txt",
+            b"Invoice from somebody, VAT is mentioned once in this long enough text.",
+            &Base::Any,
+        )
+        .unwrap();
         s.enqueue(w.id, "dedup", w.hash.as_ref().unwrap()).unwrap();
         p.run_all(&s, 50).unwrap();
-        let st2: String = s.read(|c| Ok(c.query_row("SELECT status FROM doc WHERE item=?1", [w.id], |r| r.get(0))?)).unwrap();
+        let st2: String = s
+            .read(
+                |c| Ok(c.query_row("SELECT status FROM doc WHERE item=?1", [w.id], |r| r.get(0))?),
+            )
+            .unwrap();
         assert_eq!(st2, "review");
-        assert!(s.job_counts().unwrap().iter().all(|(stage, _, _)| stage != "index"), "stage 6 not queued");
+        assert!(
+            s.job_counts()
+                .unwrap()
+                .iter()
+                .all(|(stage, _, _)| stage != "index"),
+            "stage 6 not queued"
+        );
         assert_eq!(upcoming(&s, sp.id, 4000).unwrap().len(), 1);
     }
 
@@ -989,20 +1486,48 @@ mod tests {
         let (_b, s, sp) = mk();
         let p = pipeline(None);
         s.taxonomy_add("correspondent", "Acme Energy").unwrap();
-        let a = put(&s, &sp, "scan1.png", b"\x89PNG fake image bytes 1", &Base::Any).unwrap();
-        let b = put(&s, &sp, "scan1-copy.png", b"\x89PNG fake image bytes 1", &Base::Any).unwrap();
+        let a = put(
+            &s,
+            &sp,
+            "scan1.png",
+            b"\x89PNG fake image bytes 1",
+            &Base::Any,
+        )
+        .unwrap();
+        let b = put(
+            &s,
+            &sp,
+            "scan1-copy.png",
+            b"\x89PNG fake image bytes 1",
+            &Base::Any,
+        )
+        .unwrap();
         for m in [&a, &b] {
             s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
         }
         p.run_all(&s, 50).unwrap();
         let st = |id: i64| -> (String, Option<i64>) {
-            s.read(|c| Ok(c.query_row("SELECT status,duplicate_of FROM doc WHERE item=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?)).unwrap()
+            s.read(|c| {
+                Ok(c.query_row(
+                    "SELECT status,duplicate_of FROM doc WHERE item=?1",
+                    [id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .unwrap()
         };
-        assert_eq!(st(a.id).0, "done", "invoice + known correspondent + date = confident");
+        assert_eq!(
+            st(a.id).0,
+            "done",
+            "invoice + known correspondent + date = confident"
+        );
         assert_eq!(st(b.id), ("duplicate".to_string(), Some(a.id)));
         let calls = p.ocr.as_ref().map(|_| ()).is_some();
         assert!(calls);
-        assert_eq!(s.cached_text("main", a.hash.as_ref().unwrap()).is_some(), true);
+        assert_eq!(
+            s.cached_text("main", a.hash.as_ref().unwrap()).is_some(),
+            true
+        );
     }
 
     #[test]
@@ -1019,15 +1544,34 @@ mod tests {
             }
         }
         let p = pipeline(Some(Box::new(Shared(ix.clone()))));
-        s.commit_mkdir(&sp, &["Private".into()], &crate::model::Actor::new("t")).unwrap();
+        s.commit_mkdir(&sp, &["Private".into()], &crate::model::Actor::new("t"))
+            .unwrap();
         put(&s, &sp, "Private/.nobrain", b"", &Base::Any).unwrap();
-        let a = put(&s, &sp, "pub.txt", b"Invoice 7 from Acme. Amount due 90 EUR. VAT included. Due date 2027-02-01.", &Base::Any).unwrap();
-        let b = put(&s, &sp, "Private/secret.txt", b"Invoice 8 from Acme. Amount due 91 EUR. VAT included. Due date 2027-02-01.", &Base::Any).unwrap();
+        let a = put(
+            &s,
+            &sp,
+            "pub.txt",
+            b"Invoice 7 from Acme. Amount due 90 EUR. VAT included. Due date 2027-02-01.",
+            &Base::Any,
+        )
+        .unwrap();
+        let b = put(
+            &s,
+            &sp,
+            "Private/secret.txt",
+            b"Invoice 8 from Acme. Amount due 91 EUR. VAT included. Due date 2027-02-01.",
+            &Base::Any,
+        )
+        .unwrap();
         for m in [&a, &b] {
             s.enqueue(m.id, "dedup", m.hash.as_ref().unwrap()).unwrap();
         }
         p.run_all(&s, 100).unwrap();
         let got = ix.0.lock().unwrap().clone();
-        assert_eq!(got, vec!["/files/alice/pub.txt".to_string()], "only the public file, with the compat-style doc_id");
+        assert_eq!(
+            got,
+            vec!["/files/alice/pub.txt".to_string()],
+            "only the public file, with the compat-style doc_id"
+        );
     }
 }

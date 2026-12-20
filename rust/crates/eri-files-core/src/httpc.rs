@@ -42,7 +42,9 @@ fn parse_url(url: &str) -> Result<Url, String> {
     if url.starts_with("https://") {
         return Err("https is not supported by the internal client (use http inside the installation network)".into());
     }
-    let rest = url.strip_prefix("http://").ok_or("only http:// URLs are supported")?;
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or("only http:// URLs are supported")?;
     let (hostport, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
@@ -93,7 +95,8 @@ pub fn request(
         head.push_str(&format!("{k}: {v}\r\n"));
     }
     head.push_str("\r\n");
-    s.write_all(head.as_bytes()).map_err(|e| format!("send: {e}"))?;
+    s.write_all(head.as_bytes())
+        .map_err(|e| format!("send: {e}"))?;
     s.write_all(body).map_err(|e| format!("send: {e}"))?;
     let mut raw = Vec::new();
     let mut buf = [0_u8; 16 * 1024];
@@ -130,10 +133,14 @@ pub fn request(
         return Err("no response".into());
     }
     let rest = &raw[body_start..];
-    let chunked = hdrs
-        .iter()
-        .any(|(k, v)| k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked"));
-    let body = if chunked { dechunk(rest)? } else { rest.to_vec() };
+    let chunked = hdrs.iter().any(|(k, v)| {
+        k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked")
+    });
+    let body = if chunked {
+        dechunk(rest)?
+    } else {
+        rest.to_vec()
+    };
     if body.len() > max_body {
         return Err("response too large".into());
     }
@@ -152,8 +159,15 @@ fn dechunk(mut b: &[u8]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     loop {
         let i = find(b, b"\r\n").ok_or("bad chunk")?;
-        let size = usize::from_str_radix(String::from_utf8_lossy(&b[..i]).split(';').next().unwrap_or("").trim(), 16)
-            .map_err(|_| "bad chunk size")?;
+        let size = usize::from_str_radix(
+            String::from_utf8_lossy(&b[..i])
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim(),
+            16,
+        )
+        .map_err(|_| "bad chunk size")?;
         b = &b[i + 2..];
         if size == 0 {
             return Ok(out);
@@ -205,18 +219,47 @@ pub(crate) mod tests {
 
     #[test]
     fn content_length_chunked_and_refusals() {
-        let (url, h) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-A: b\r\n\r\nhello".to_vec());
-        let r = request("POST", &format!("{url}/ocr?x=1"), &[("X-Filename", "a.png")], b"data", Duration::from_secs(5), 1 << 20).unwrap();
-        assert_eq!((r.status, r.text().as_str(), r.header("x-a")), (200, "hello", Some("b")));
+        let (url, h) =
+            serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-A: b\r\n\r\nhello".to_vec());
+        let r = request(
+            "POST",
+            &format!("{url}/ocr?x=1"),
+            &[("X-Filename", "a.png")],
+            b"data",
+            Duration::from_secs(5),
+            1 << 20,
+        )
+        .unwrap();
+        assert_eq!(
+            (r.status, r.text().as_str(), r.header("x-a")),
+            (200, "hello", Some("b"))
+        );
         let req = String::from_utf8(h.join().unwrap()).unwrap();
-        assert!(req.starts_with("POST /ocr?x=1 HTTP/1.1") && req.contains("X-Filename: a.png") && req.ends_with("data"));
+        assert!(
+            req.starts_with("POST /ocr?x=1 HTTP/1.1")
+                && req.contains("X-Filename: a.png")
+                && req.ends_with("data")
+        );
         let (url, h) = serve_once(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n".to_vec());
         let r = request("GET", &url, &[], b"", Duration::from_secs(5), 1 << 20).unwrap();
         assert_eq!(r.text(), "abcde");
         h.join().unwrap();
-        assert!(request("GET", "https://x.example/", &[], b"", Duration::from_secs(1), 10).is_err());
+        assert!(
+            request(
+                "GET",
+                "https://x.example/",
+                &[],
+                b"",
+                Duration::from_secs(1),
+                10
+            )
+            .is_err()
+        );
         let (url, h) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n0123456789012345678901234567890123456789012345678".to_vec());
-        assert!(request("GET", &url, &[], b"", Duration::from_secs(5), 10).is_err(), "body cap");
+        assert!(
+            request("GET", &url, &[], b"", Duration::from_secs(5), 10).is_err(),
+            "body cap"
+        );
         h.join().unwrap();
     }
 }

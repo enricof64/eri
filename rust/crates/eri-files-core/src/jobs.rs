@@ -65,7 +65,10 @@ impl Store {
             )
             .optional()?;
         if let Some(j) = &j {
-            c.execute("UPDATE job SET state='running',updated=?1 WHERE id=?2", params![now, j.id])?;
+            c.execute(
+                "UPDATE job SET state='running',updated=?1 WHERE id=?2",
+                params![now, j.id],
+            )?;
         }
         Ok(j)
     }
@@ -110,7 +113,9 @@ impl Store {
 
     pub fn job_counts(&self) -> Result<Vec<(String, String, i64)>> {
         self.read(|c| {
-            let mut st = c.prepare("SELECT stage,state,count(*) FROM job GROUP BY stage,state ORDER BY stage,state")?;
+            let mut st = c.prepare(
+                "SELECT stage,state,count(*) FROM job GROUP BY stage,state ORDER BY stage,state",
+            )?;
             let v = st
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -153,5 +158,24 @@ mod tests {
         let j3 = s.claim_job().unwrap().unwrap();
         assert_eq!(j3.stage, "extract");
         assert_eq!(s.reset_running_jobs().unwrap(), 1);
+    }
+}
+
+impl Store {
+    /// Run the pipeline again for one item: forget its jobs for the current content and queue stage 1.
+    pub fn requeue(&self, item: i64) -> Result<()> {
+        let m = self.get(item)?.ok_or(crate::model::Error::NotFound)?;
+        let Some(h) = m.hash else { return Ok(()) };
+        let c = self.writer()?;
+        c.execute(
+            "DELETE FROM job WHERE item=?1 AND hash=?2",
+            params![item, h],
+        )?;
+        enqueue_in(&c, item, "dedup", &h)
+    }
+
+    /// The write connection for the small queries of the server's own tables.
+    pub fn writer_conn(&self) -> Result<std::sync::MutexGuard<'_, rusqlite::Connection>> {
+        self.writer()
     }
 }

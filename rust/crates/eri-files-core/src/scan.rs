@@ -181,8 +181,11 @@ fn list_dir(path: &PathBuf, rep: &mut ScanReport, shown: &str) -> Result<Listing
 impl Store {
     /// Scan a space (or a folder of it) and bring the index in line with the tree.
     pub fn scan_space(&self, space: &SpaceInfo, o: &ScanOpts) -> Result<ScanReport> {
-        let root = fs::metadata(&space.root)
-            .map_err(|e| Error::Other(format!("space root is not readable ({e}): scan refused, nothing deleted")))?;
+        let root = fs::metadata(&space.root).map_err(|e| {
+            Error::Other(format!(
+                "space root is not readable ({e}): scan refused, nothing deleted"
+            ))
+        })?;
         if !root.is_dir() {
             return Err(Error::Other("space root is not a directory".into()));
         }
@@ -200,8 +203,15 @@ impl Store {
         let (new_top, modified, seen, gone_roots) = loop {
             passes += 1;
             let mut pass_rep = ScanReport::default();
-            let (new_top, modified, seen, gone_roots) =
-                self.walk_known(space, start_id, &start_rel, &rows, &children, o, &mut pass_rep)?;
+            let (new_top, modified, seen, gone_roots) = self.walk_known(
+                space,
+                start_id,
+                &start_rel,
+                &rows,
+                &children,
+                o,
+                &mut pass_rep,
+            )?;
             // keep the walk-only counters from the LAST pass
             rep.symlinks_skipped = pass_rep.symlinks_skipped;
             rep.non_utf8_skipped = pass_rep.non_utf8_skipped;
@@ -272,7 +282,9 @@ impl Store {
             let mut st: Vec<i64> = gone_roots.clone();
             while let Some(id) = st.pop() {
                 match rows.get(&id) {
-                    Some(r) if r.is_dir => st.extend(children.get(&id).cloned().unwrap_or_default()),
+                    Some(r) if r.is_dir => {
+                        st.extend(children.get(&id).cloned().unwrap_or_default())
+                    }
                     Some(_) => v.push(id),
                     None => {}
                 }
@@ -306,7 +318,10 @@ impl Store {
             if o.hash && !gone_by_hash.is_empty() && ne.size > 0 {
                 let (h, n) = hash_file(&ne.path)?;
                 rep.hashed_bytes += n;
-                let hit = gone_by_hash.get(&h).copied().filter(|g| !matched_gone.contains(g));
+                let hit = gone_by_hash
+                    .get(&h)
+                    .copied()
+                    .filter(|g| !matched_gone.contains(g));
                 ne.hash = Some(h);
                 if let Some(gid) = hit {
                     matched_gone.insert(gid);
@@ -353,7 +368,8 @@ impl Store {
                 if matched_gone.contains(id) {
                     continue;
                 }
-                rep.deleted += self.apply_vanished(space, *id, &matched_gone, &rows, &children, &o.actor)?;
+                rep.deleted +=
+                    self.apply_vanished(space, *id, &matched_gone, &rows, &children, &o.actor)?;
             }
         }
         for (i, gid) in &file_moves {
@@ -431,7 +447,9 @@ impl Store {
     }
 
     fn scan_start(&self, space: &SpaceInfo, from: Option<&[String]>) -> Result<i64> {
-        let Some(rel) = from else { return Ok(space.root_item) };
+        let Some(rel) = from else {
+            return Ok(space.root_item);
+        };
         let mut cut = rel.len();
         loop {
             if let Some(m) = self.lookup(space.id, &rel[..cut])?
@@ -464,7 +482,10 @@ impl Store {
         let mut modified = Vec::new();
         let mut seen: HashSet<i64> = HashSet::new();
         let mut gone_roots = Vec::new();
-        let mut stack: Vec<(i64, PathBuf)> = vec![(start, self.phys(space, start_rel).ok_or(Error::InvalidName)?)];
+        let mut stack: Vec<(i64, PathBuf)> = vec![(
+            start,
+            self.phys(space, start_rel).ok_or(Error::InvalidName)?,
+        )];
         while let Some((dir_id, path)) = stack.pop() {
             let shown = format!("dir#{dir_id}");
             let listing = match list_dir(&path, rep, &shown) {
@@ -563,11 +584,22 @@ impl Store {
     }
 
     /// Re-point an item to `(parent, name)`. `false` if it changed meanwhile or the name is taken.
-    fn apply_move(&self, space: &SpaceInfo, row: &Row, parent: i64, name: &str, actor: &Actor) -> Result<bool> {
+    fn apply_move(
+        &self,
+        space: &SpaceInfo,
+        row: &Row,
+        parent: i64,
+        name: &str,
+        actor: &Actor,
+    ) -> Result<bool> {
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         let cur: Option<Meta> = tx
-            .query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"), [row.id], row_meta)
+            .query_row(
+                &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"),
+                [row.id],
+                row_meta,
+            )
             .optional()?;
         let Some(cur) = cur else { return Ok(false) };
         if cur.place_rev != row.place_rev {
@@ -587,14 +619,24 @@ impl Store {
             "UPDATE item SET parent=?1,name=?2,name_key=?3,place_rev=place_rev+1 WHERE id=?4",
             params![parent, name, name_key(name), row.id],
         )?;
-        let m: Meta = tx.query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"), [row.id], row_meta)?;
+        let m: Meta = tx.query_row(
+            &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"),
+            [row.id],
+            row_meta,
+        )?;
         Self::journal(&tx, &m, "move", actor, &[parent, cur.parent])?;
         tx.commit()?;
         let _ = space;
         Ok(true)
     }
 
-    fn apply_create(&self, space: &SpaceInfo, parent: i64, ne: &NewEntry, actor: &Actor) -> Result<Option<i64>> {
+    fn apply_create(
+        &self,
+        space: &SpaceInfo,
+        parent: i64,
+        ne: &NewEntry,
+        actor: &Actor,
+    ) -> Result<Option<i64>> {
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         let r = tx.execute(
@@ -615,13 +657,19 @@ impl Store {
         );
         match r {
             Ok(_) => {}
-            Err(rusqlite::Error::SqliteFailure(f, _)) if f.code == rusqlite::ErrorCode::ConstraintViolation => {
+            Err(rusqlite::Error::SqliteFailure(f, _))
+                if f.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
                 return Ok(None); // a commit created the same name meanwhile
             }
             Err(e) => return Err(e.into()),
         }
         let id = tx.last_insert_rowid();
-        let m: Meta = tx.query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"), [id], row_meta)?;
+        let m: Meta = tx.query_row(
+            &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"),
+            [id],
+            row_meta,
+        )?;
         Self::journal(&tx, &m, "create", actor, &[parent, id])?;
         tx.commit()?;
         Ok(Some(id))
@@ -631,7 +679,11 @@ impl Store {
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         let cur: Option<Meta> = tx
-            .query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"), [m.id], row_meta)
+            .query_row(
+                &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"),
+                [m.id],
+                row_meta,
+            )
             .optional()?;
         let Some(cur) = cur else { return Ok(false) };
         if cur.content_rev != m.content_rev {
@@ -640,7 +692,13 @@ impl Store {
         if m.quiet {
             tx.execute(
                 "UPDATE item SET mtime_ns=?1,dev=?2,ino=?3,size=?4 WHERE id=?5",
-                params![m.mtime_ns, m.dev, m.ino, i64::try_from(m.size).unwrap_or(i64::MAX), m.id],
+                params![
+                    m.mtime_ns,
+                    m.dev,
+                    m.ino,
+                    i64::try_from(m.size).unwrap_or(i64::MAX),
+                    m.id
+                ],
             )?;
         } else if m.hash.is_none() {
             // not hashing: record the stat, the bytes are unknown until the pipeline hashes them
@@ -655,7 +713,11 @@ impl Store {
             )?;
         }
         if !m.quiet {
-            let nm: Meta = tx.query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"), [m.id], row_meta)?;
+            let nm: Meta = tx.query_row(
+                &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"),
+                [m.id],
+                row_meta,
+            )?;
             Self::journal(&tx, &nm, "content", actor, &[nm.parent])?;
         }
         tx.commit()?;
@@ -685,9 +747,15 @@ impl Store {
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         let mut n = 0;
-        let Some(r) = rows.get(&root) else { return Ok(0) };
+        let Some(r) = rows.get(&root) else {
+            return Ok(0);
+        };
         let cur: Option<Meta> = tx
-            .query_row(&format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"), [root], row_meta)
+            .query_row(
+                &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1 AND deleted=0"),
+                [root],
+                row_meta,
+            )
             .optional()?;
         let Some(cur) = cur else { return Ok(0) };
         if cur.place_rev != r.place_rev || cur.content_rev != r.content_rev {
@@ -709,7 +777,9 @@ impl Store {
         let rows: Vec<(i64, i64, String, Option<String>, Option<String>)> = self.read(|c| {
             let mut st = c.prepare("SELECT id,space,p1,p2,staged FROM pending ORDER BY id")?;
             let v = st
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                .query_map([], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })?;
@@ -782,16 +852,32 @@ mod tests {
         fs::write(root.join("new.txt"), b"fresh").unwrap();
         fs::rename(root.join("top.txt"), root.join("renamed.txt")).unwrap();
         fs::rename(root.join("Docs/Sub"), root.join("Moved")).unwrap();
-        let uid_b = s.lookup(sp.id, &rel("Docs/Sub/b.txt")).unwrap().unwrap().uid;
+        let uid_b = s
+            .lookup(sp.id, &rel("Docs/Sub/b.txt"))
+            .unwrap()
+            .unwrap()
+            .uid;
         let uid_top = s.lookup(sp.id, &rel("top.txt")).unwrap().unwrap().uid;
         let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
         assert_eq!((r.modified, r.created, r.deleted), (1, 1, 0), "{r:?}");
         assert_eq!(r.moved, 2, "{r:?}");
         // ids survive the moves
-        assert_eq!(s.lookup(sp.id, &rel("Moved/b.txt")).unwrap().unwrap().uid, uid_b);
-        assert_eq!(s.lookup(sp.id, &rel("renamed.txt")).unwrap().unwrap().uid, uid_top);
+        assert_eq!(
+            s.lookup(sp.id, &rel("Moved/b.txt")).unwrap().unwrap().uid,
+            uid_b
+        );
+        assert_eq!(
+            s.lookup(sp.id, &rel("renamed.txt")).unwrap().unwrap().uid,
+            uid_top
+        );
         assert!(s.lookup(sp.id, &rel("top.txt")).unwrap().is_none());
-        assert_eq!(s.lookup(sp.id, &rel("Docs/a.txt")).unwrap().unwrap().content_rev, 2);
+        assert_eq!(
+            s.lookup(sp.id, &rel("Docs/a.txt"))
+                .unwrap()
+                .unwrap()
+                .content_rev,
+            2
+        );
 
         fs::remove_file(root.join("new.txt")).unwrap();
         let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
@@ -806,7 +892,12 @@ mod tests {
         while let Some(d) = st.pop() {
             for e in fs::read_dir(&d).unwrap().flatten() {
                 let md = e.metadata().unwrap();
-                v.push((e.path().display().to_string(), md.ino(), md.mtime_nsec(), md.len()));
+                v.push((
+                    e.path().display().to_string(),
+                    md.ino(),
+                    md.mtime_nsec(),
+                    md.len(),
+                ));
                 if md.is_dir() {
                     st.push(e.path());
                 }
@@ -845,7 +936,11 @@ mod tests {
         // simulate the crash: pending row written, new bytes renamed in, SQL transaction never ran
         {
             let c = s.writer().unwrap();
-            c.execute("INSERT INTO pending(space,op,p1,ts) VALUES(?1,'put','doc.txt',0)", [sp.id]).unwrap();
+            c.execute(
+                "INSERT INTO pending(space,op,p1,ts) VALUES(?1,'put','doc.txt',0)",
+                [sp.id],
+            )
+            .unwrap();
         }
         fs::write(base.join("spaces/personal-alice/doc.txt"), b"v2 landed").unwrap();
         fs::write(base.join(".eri/tmp/up-orphan"), b"x").unwrap();

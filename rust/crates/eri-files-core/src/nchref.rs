@@ -12,7 +12,11 @@ use percent_encoding::percent_decode;
 
 #[inline]
 fn is_raw(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'~' | b'(' | b')' | b'/' | b':' | b'@')
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'_' | b'-' | b'.' | b'~' | b'(' | b')' | b'/' | b':' | b'@'
+        )
 }
 
 /// Encode a decoded path (raw bytes, `/`-separated) the way Nextcloud does.
@@ -48,9 +52,15 @@ mod tests {
 
     #[test]
     fn known_forms() {
-        assert_eq!(encode_path("/a b/Tom & Jerry.md".as_bytes()), "/a%20b/Tom%20%26%20Jerry.md");
+        assert_eq!(
+            encode_path("/a b/Tom & Jerry.md".as_bytes()),
+            "/a%20b/Tom%20%26%20Jerry.md"
+        );
         assert_eq!(encode_path("caf\u{e9}".as_bytes()), "caf%c3%a9");
-        assert_eq!(encode_path("Deeper (1)/x:y@z~".as_bytes()), "Deeper%20(1)/x:y@z~");
+        assert_eq!(
+            encode_path("Deeper (1)/x:y@z~".as_bytes()),
+            "Deeper%20(1)/x:y@z~"
+        );
         assert_eq!(encode_path("l'a+b#c%d".as_bytes()), "l%27a%2bb%23c%25d");
         assert_eq!(to_nextcloud("/x%C3%A9%28%29"), "/x%c3%a9()");
     }

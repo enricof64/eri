@@ -55,10 +55,11 @@ impl Meta {
 
 pub fn hex(b: &[u8]) -> String {
     use std::fmt::Write as _;
-    b.iter().fold(String::with_capacity(b.len() * 2), |mut s, x| {
-        let _ = write!(s, "{x:02x}");
-        s
-    })
+    b.iter()
+        .fold(String::with_capacity(b.len() * 2), |mut s, x| {
+            let _ = write!(s, "{x:02x}");
+            s
+        })
 }
 
 pub fn parse_hex(s: &str) -> Option<Vec<u8>> {
@@ -124,11 +125,17 @@ pub enum Error {
     /// 409: the move would put a folder inside itself.
     Cycle,
     /// The received bytes differ from the declared size: never committed.
-    SizeMismatch { expected: u64, got: u64 },
+    SizeMismatch {
+        expected: u64,
+        got: u64,
+    },
     /// The received bytes differ from the declared BLAKE3.
     HashMismatch,
     /// 507: over the space quota.
-    Quota { used: u64, limit: u64 },
+    Quota {
+        used: u64,
+        limit: u64,
+    },
     /// 507: the volume is (nearly) full.
     NoSpace,
     InvalidName,
@@ -204,11 +211,7 @@ pub struct Change {
 /// Validate one path component. The server accepts any name a Linux filesystem accepts
 /// (clients flag the ones they cannot sync); it never rewrites a name.
 pub fn valid_name(n: &str) -> bool {
-    !n.is_empty()
-        && n != "."
-        && n != ".."
-        && n.len() <= 255
-        && !n.contains(['/', '\0'])
+    !n.is_empty() && n != "." && n != ".." && n.len() <= 255 && !n.contains(['/', '\0'])
 }
 
 /// Names the tree never indexes: the sentinel a client folder carries and our own staging suffix.

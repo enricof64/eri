@@ -95,7 +95,12 @@ fn encode_path(src: &[u8]) -> Vec<u8> {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = Vec::with_capacity(src.len() + 8);
     for &b in src {
-        if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'~' | b'(' | b')' | b'/' | b':' | b'@') {
+        if b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'_' | b'-' | b'.' | b'~' | b'(' | b')' | b'/' | b':' | b'@'
+            )
+        {
             out.push(b);
         } else {
             out.extend_from_slice(&[b'%', HEX[(b >> 4) as usize], HEX[(b & 15) as usize]]);

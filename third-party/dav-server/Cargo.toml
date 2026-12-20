@@ -158,3 +158,6 @@ version = "1.0.0"
 [dependencies.xmltree]
 version = "0.12.0"
 
+
+# third-party code: the ERI workspace lints do not apply (clarifies the intent to cargo)
+[lints]

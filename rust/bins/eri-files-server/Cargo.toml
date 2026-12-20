@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-files-server"
+description = "ERI Files server: native API, WebDAV bridge (native and Nextcloud-compatible roots), auth, job runner, CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-files"
+path = "src/main.rs"
+
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+eri-files-core.workspace = true
+dav-server.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "net"] }
+bytes.workspace = true
+futures-util.workspace = true
+sha2.workspace = true
+rusqlite.workspace = true
+blake3.workspace = true
+percent-encoding.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

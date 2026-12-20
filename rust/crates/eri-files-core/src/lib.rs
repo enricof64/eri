@@ -7,6 +7,7 @@
 //! stages), `nchref` (Nextcloud-compatible hrefs), `names` (name keys).
 
 pub mod commit;
+pub mod compat;
 pub mod db;
 pub mod fsops;
 pub mod httpc;
