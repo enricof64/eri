@@ -44,5 +44,17 @@
 .ef-pv-head .ef-name { flex: 1 1 auto; min-width: 0; }
 .ef-pv-body { overflow: auto; padding: 12px; }
 .ef-pv-body pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--f-sm, 13px); }
+.ef-pdfbar { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+.ef-pdfcv { display: block; margin: 0 auto; max-width: 100%; background: #fff; box-shadow: 0 1px 8px rgba(0, 0, 0, .25); }
+.ef-doc { max-width: 90ch; margin: 0 auto; overflow-wrap: anywhere; }
+.ef-doc h3, .ef-doc h4, .ef-doc h5, .ef-doc h6 { margin: 1em 0 .4em; }
+.ef-doc p { margin: .5em 0; }
+.ef-doc .ef-li { margin: .4em 0; padding-left: 1.4em; }
+.ef-doc .ef-imgph { padding: 6px 10px; border: 1px dashed var(--line2); border-radius: 6px; color: var(--t3, inherit); font-size: var(--f-sm, 13px); }
+.ef-tblwrap { overflow: auto; max-width: 100%; margin: .6em 0; }
+.ef-tbl { border-collapse: collapse; font-size: var(--f-sm, 13px); }
+.ef-tbl th, .ef-tbl td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; white-space: pre-wrap; max-width: 40ch; }
+.ef-tbl th { background: var(--s2, transparent); font-weight: 600; }
+.ef-tbl caption { text-align: left; font-weight: 600; padding: 4px 0; }
 .ef-pv-img { max-width: 100%; max-height: 100%; display: block; margin: 0 auto; }
 @media (max-width: 600px) { .ef-pv { inset: 0; border-radius: 0; } }

@@ -82,6 +82,7 @@ to it.
 |---|---|---|---|---|
 | `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, unchanged (`VENDORED.md`); also bundled, with its `LICENSE`, in the `eri` CLI package (`@enricof64/eri-pi/advisor/`, SPEC §480) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
 | `eri-brain-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
+| `eri-brain-dashboard/vendor/pdfjs/` | [PDF.js](https://mozilla.github.io/pdf.js/) (legacy build, worker, JBIG2 and JPEG 2000 JS fallbacks), unmodified | 6.5.438 | Apache-2.0; `wasm/jbig2_nowasm_fallback.js` BSD-3-Clause (PDFium), `wasm/openjpeg_nowasm_fallback.js` BSD-2-Clause (OpenJPEG); texts in `vendor/pdfjs/LICENSE` and `vendor/pdfjs/wasm/LICENSE_*` | © Mozilla Foundation; PDFium Authors; OpenJPEG contributors |
 | `eri-brain-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
 | `eri-brain-dashboard/vendor/d3/` | [D3](https://d3js.org/) | 7.8.5 | ISC | © 2010-2023 Mike Bostock |
 | `eri-brain-dashboard/vendor/3d-force-graph/` | [3d-force-graph](https://github.com/vasturiano/3d-force-graph) UMD build (`3d-force-graph.min.js`), unchanged; bundles [three.js](https://threejs.org/) 0.183 (MIT, `LICENSE.three`), three-forcegraph, three-render-objects, kapsule, accessor-fn, d3-force-3d (MIT/ISC) and ngraph (BSD-3-Clause), whose notices are kept inside the file | 1.80.0 | MIT | © 2017 Vasco Asturiano (`LICENSE`); © 2010-2026 three.js authors |
@@ -327,6 +328,9 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `proptest` (with `rand`, `bit-set`, `regex-syntax`, ...; dev only) | MIT OR Apache-2.0 | property tests of names, hrefs and rules (not in the binary) |
 | `dav-server` 0.12.1, **vendored with 3 patches** in `third-party/dav-server/` (`LICENSE`, `NOTICE`, `PATCHES.md`) | Apache-2.0 (compatible with MPL-2.0; the file headers and the notice stay as upstream) | `eri-files-server`: the WebDAV protocol engine of the bridge |
 | `xmltree` 0.12.0 (with `xml-rs`) | MIT | `eri-files-server`: namespace-aware parsing of the WebDAV PROPFIND bodies (F1b; also a dependency of the vendored `dav-server`) |
+| `zip` 9.10.0 (`deflate-flate2` only; with `typed-path`, `zeroize`, `crc32fast`, `flate2`) | MIT | `eri-files-server`: reads Office documents (docx, xlsx, pptx, odt, ods, odp) for the read-only viewer, behind our own zip-bomb limits (F2b); writes nothing |
+| `quick-xml` 0.42.0 | MIT | `eri-files-server`: streaming XML reader of the Office viewer: no DTD, no custom entities, event and size budgets (F2b) |
+| `image` features `gif`, `tiff`, `bmp` (with `gif`, `tiff`, `weezl`, `fax`, `half`, `color_quant`) | MIT OR Apache-2.0 (`weezl`, `half`: MIT OR Apache-2.0; `fax`: MIT) | `eri-files-server`: thumbnails of GIF (first frame), TIFF (first page) and BMP, pure Rust (F2b) |
 
 ### 2.4 Android (the four APKs)
 

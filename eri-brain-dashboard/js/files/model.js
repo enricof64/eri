@@ -98,7 +98,8 @@ export const contentUrl = (space, id) => url(space, `items/${encodeURIComponent(
 /** What a preview of a file can be, by its name: the same table as the server (which decides for real). */
 export function previewKind(name) {
   const ext = String(name || '').includes('.') ? String(name).split('.').pop().toLowerCase() : '';
-  if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) return 'image';
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'tif', 'tiff', 'bmp'].includes(ext)) return 'image';
+  if (['docx', 'docm', 'xlsx', 'xlsm', 'pptx', 'pptm', 'odt', 'ods', 'odp'].includes(ext)) return 'office';
   if (['md', 'markdown'].includes(ext)) return 'markdown';
   if (ext === 'pdf') return 'pdf';
   if (['txt', 'log', 'csv', 'tsv', 'json', 'xml', 'yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'rs', 'py', 'js', 'ts', 'css',

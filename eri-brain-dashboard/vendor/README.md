@@ -33,6 +33,7 @@ tiles by default (see `docs/operate/map.md`).
 | `protomaps-leaflet/` | 5.1.0 | BSD-3-Clause | `npm pack protomaps-leaflet@5.1.0`, `dist/protomaps-leaflet.js`, unchanged. Draws the self-hosted vector basemap (labels on canvas, no eval, no blob worker) in the Map tab (SPEC §825) |
 | `maplibre-gl/` | 5.24.0 | BSD-3-Clause | `npm pack maplibre-gl@5.24.0`: `dist/maplibre-gl-csp.js`, `dist/maplibre-gl-csp-worker.js`, `dist/maplibre-gl.css`, unchanged (the CSP build: the worker is a same-origin file, so `worker-src 'self'` is enough). Loaded only for an external *style* provider |
 | `maplibre-gl-leaflet/` | 0.1.4 | ISC | `npm pack @maplibre/maplibre-gl-leaflet@0.1.4`, `leaflet-maplibre-gl.js`, unchanged. ISC, like D3 above, is permissive and carries only the copyright notice (`LICENSE`) |
+| `pdfjs/` | 6.5.438 | Apache-2.0 (the JBIG2 fallback is BSD-3-Clause, PDFium; the JPEG 2000 one BSD-2-Clause, OpenJPEG: their licences are in `pdfjs/wasm/`) | `npm pack pdfjs-dist@6.5.438` (sha512 `vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==`): `legacy/build/pdf.min.mjs`, `legacy/build/pdf.worker.min.mjs` (stored here as `pdf.min.mjs` and `pdf.worker.min.mjs`), `wasm/jbig2_nowasm_fallback.js`, `wasm/openjpeg_nowasm_fallback.js` and the licences, unchanged. Draws PDF previews and thumbnails in ERI Files (SPEC 0993), on a canvas only |
 
 `sha256`, first 16 hex characters, at vendoring time (2026-07-29):
 
@@ -52,6 +53,10 @@ maplibre-gl/maplibre-gl.css                   ab1e70d59ec40465    70 024 B   (20
 maplibre-gl-leaflet/leaflet-maplibre-gl.js    1e6cf8cb3eb5fd90     9 296 B   (2026-12-03)
 d3/d3.min.js                    d6b03aefc9f6c44c   279 633 B
 qrcode-generator/qrcode.mjs     ea91d7118a539528    51 907 B   (2026-10-06)
+pdfjs/pdf.min.mjs                             522ad2c83bc8a001   537 769 B   (2026-12-20)
+pdfjs/pdf.worker.min.mjs                      b4c8353ded0d88d2 1 327 591 B   (2026-12-20)
+pdfjs/wasm/jbig2_nowasm_fallback.js           70150223396487e1   132 439 B   (2026-12-20)
+pdfjs/wasm/openjpeg_nowasm_fallback.js        2855f1590e7fd7ab   338 458 B   (2026-12-20)
 ```
 
 `qrcode-generator` (Kazuhiko Arase, MIT: the licence header is in the
@@ -69,6 +74,22 @@ is what can be done without trusting a value remembered from memory.
 `images/` is not optional: `leaflet.css` references the PNGs with paths relative
 to itself, so without that directory the marker icons return 404 and the
 map shows invisible pins, a failure that is seen only by opening the section.
+
+### pdf.js: how it is used, and why it is safe enough (2026-12-20)
+
+The **legacy** build is vendored, not the modern one: the modern 6.x build needs `Uint8Array.prototype.toHex` and friends (Chrome 140, Safari 18.2), the legacy one carries its polyfills and also runs on the node that runs the tests. Cost: about 60 KB more.
+
+`js/files/pdf.js` loads `pdfjs/pdf.min.mjs` with a dynamic `import()` and points the worker at `pdfjs/pdf.worker.min.mjs`
+(same origin, so `script-src 'self'` and `worker-src 'self'` are enough; nginx serves `.mjs` as JavaScript). 6.5.438 is
+far above the fix of CVE-2024-4367 (arbitrary JavaScript on opening a PDF, https://github.com/advisories/GHSA-wgrm-67xf-hhpq, patched in 4.2.67), and 6.x has no `eval`/`new Function`
+path at all. Settings: scripting and XFA off, `disableFontFace` (glyphs are painted as paths, no font object), no system
+fonts, `useWasm:false` with `wasmUrl` on the vendored directory (the CSP has no `wasm-unsafe-eval`; the pure JavaScript
+decoders for JBIG2 and JPEG 2000 are `import()`ed from there), the bytes are fetched by the page with a size cap and passed
+as an array, so pdf.js itself fetches nothing. Only a canvas is drawn: no text layer, no annotation layer, so nothing in a
+PDF is clickable. **Not vendored on purpose:** `cmaps/` (CJK text that needs a non-embedded font falls back to a default
+face), `standard_fonts/` (the 14 base fonts fall back to a default face), `wasm/*.wasm`, `quickjs-eval.*` (PDF scripting),
+`iccs/`, `image_decoders/`, `web/` (the viewer UI). Two origins were compared as for the others: `npm pack` and
+`cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/` give byte-identical files.
 
 ## Updating a library
 

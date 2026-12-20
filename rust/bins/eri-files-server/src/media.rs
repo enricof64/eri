@@ -133,6 +133,36 @@ impl Media {
         r
     }
 
+    /// Runs `work` (synchronous, bounded by its own caps) under the same permits as picture decoding, so that
+    /// pictures and documents together never exceed the worker count. A caller that is dropped while it waits
+    /// never starts; one that is already running cannot be killed (see the module docs).
+    pub async fn run_bounded<T: Send + 'static>(
+        self: &std::sync::Arc<Self>,
+        cancel: std::sync::Arc<Cancel>,
+        work: impl FnOnce() -> Result<T, MediaErr> + Send + 'static,
+    ) -> Result<T, MediaErr> {
+        let permit = match tokio::time::timeout(QUEUE_WAIT, self.sem.acquire()).await {
+            Ok(Ok(p)) => p,
+            _ => return Err(MediaErr::Busy),
+        };
+        if cancel.is_cancelled() {
+            return Err(MediaErr::Cancelled);
+        }
+        let me = self.clone();
+        let r = tokio::task::spawn_blocking(move || {
+            me.started.fetch_add(1, Ordering::SeqCst);
+            let now = me.running.fetch_add(1, Ordering::SeqCst) + 1;
+            me.peak.fetch_max(now, Ordering::SeqCst);
+            let r = work();
+            me.running.fetch_sub(1, Ordering::SeqCst);
+            r
+        })
+        .await
+        .map_err(|_| MediaErr::Failed("worker panicked".into()))?;
+        drop(permit);
+        r
+    }
+
     fn make(&self, src: &Path, cp: &Path, edge: u32, cancel: &Cancel) -> Result<Vec<u8>, MediaErr> {
         // somebody may have made it while this request waited
         if let Ok(b) = std::fs::read(cp) {
@@ -190,8 +220,14 @@ impl Media {
             .with_guessed_format()
             .map_err(|e| MediaErr::Failed(e.to_string()))?;
         match reader.format() {
-            Some(image::ImageFormat::Jpeg | image::ImageFormat::Png | image::ImageFormat::WebP) => {
-            }
+            Some(
+                image::ImageFormat::Jpeg
+                | image::ImageFormat::Png
+                | image::ImageFormat::WebP
+                | image::ImageFormat::Gif
+                | image::ImageFormat::Tiff
+                | image::ImageFormat::Bmp,
+            ) => {}
             _ => return Err(MediaErr::Unsupported),
         }
         let mut dec = reader.into_decoder().map_err(|_| MediaErr::Unsupported)?;
@@ -283,8 +319,10 @@ pub enum Kind {
     Image,
     Text,
     Markdown,
-    /// Known, but this build has no renderer (no PDF library in the dependency tree).
+    /// Rendered by the browser (vendored pdf.js) from the content route: the server decodes no PDF.
     Pdf,
+    /// Read-only structured preview of an Office document (`preview::office`).
+    Office(crate::preview::office::OfficeKind),
     None,
 }
 
@@ -294,13 +332,13 @@ pub fn kind_of(name: &str) -> Kind {
         .map(|(_, e)| e.to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" => Kind::Image,
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "tif" | "tiff" | "bmp" => Kind::Image,
         "md" | "markdown" => Kind::Markdown,
         "pdf" => Kind::Pdf,
         "txt" | "log" | "csv" | "tsv" | "json" | "xml" | "yaml" | "yml" | "toml" | "ini"
         | "conf" | "cfg" | "rs" | "py" | "js" | "ts" | "css" | "html" | "htm" | "sh" | "sql"
         | "ics" | "vcf" | "tex" | "go" | "c" | "h" | "java" | "kt" | "swift" => Kind::Text,
-        _ => Kind::None,
+        _ => crate::preview::office::kind_of(name).map_or(Kind::None, Kind::Office),
     }
 }
 
@@ -336,6 +374,12 @@ mod tests {
         assert_eq!(kind_of("A.PNG"), Kind::Image);
         assert_eq!(kind_of("notes.MD"), Kind::Markdown);
         assert_eq!(kind_of("x.pdf"), Kind::Pdf);
+        assert_eq!(kind_of("a.TIFF"), Kind::Image);
+        assert_eq!(
+            kind_of("a.docx"),
+            Kind::Office(crate::preview::office::OfficeKind::Docx)
+        );
+        assert_eq!(kind_of("old.doc"), Kind::None);
         assert_eq!(kind_of("a.html"), Kind::Text);
         assert_eq!(kind_of("archive.zip"), Kind::None);
         assert_eq!(kind_of("noext"), Kind::None);

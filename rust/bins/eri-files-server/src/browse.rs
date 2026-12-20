@@ -39,7 +39,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
 
 /// Cancels its token when the request that owns it is dropped (client gone, navigation, a newer
 /// keystroke): the query stops at its next step and a decode that has not started never does.
-struct CancelOnDrop(Arc<Cancel>);
+pub(crate) struct CancelOnDrop(pub(crate) Arc<Cancel>);
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
         self.0.cancel();
@@ -187,10 +187,10 @@ async fn tree(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
 
 // ---- thumbnails and previews ----------------------------------------------------------------
 
-struct Located {
-    meta: Meta,
-    path: std::path::PathBuf,
-    meta_dir: std::path::PathBuf,
+pub(crate) struct Located {
+    pub(crate) meta: Meta,
+    pub(crate) path: std::path::PathBuf,
+    pub(crate) meta_dir: std::path::PathBuf,
 }
 
 /// The file `uid` of space `space`, after the read check: the item must belong to THIS space.
@@ -220,7 +220,7 @@ async fn locate(app: &Arc<App>, pr: &Principal, space: &str, uid: &str) -> Resul
     .await
 }
 
-fn media_headers(b: axum::http::response::Builder) -> axum::http::response::Builder {
+pub(crate) fn media_headers(b: axum::http::response::Builder) -> axum::http::response::Builder {
     b.header("X-Content-Type-Options", "nosniff")
         .header(
             header::CONTENT_SECURITY_POLICY,
@@ -386,11 +386,18 @@ async fn preview(
                 .body(axum::body::Body::from(text))
                 .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "response"))
         }
+        // the browser renders a PDF itself (vendored pdf.js) from `/content`: the server never decodes one
         Kind::Pdf => Err(err(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "no_renderer",
-            "this build has no PDF renderer",
+            "client_render",
+            "PDF is rendered in the browser from the content route",
         )),
+        Kind::Office(k) => {
+            let etag = etag_of(&l.meta, 0);
+            crate::preview::office_json(&app, &l, k, &etag, &headers)
+                .await
+                .map_err(media_err)
+        }
         Kind::None => Err(media_err(MediaErr::Unsupported)),
     }
 }

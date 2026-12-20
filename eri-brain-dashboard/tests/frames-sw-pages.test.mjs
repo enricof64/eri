@@ -53,7 +53,7 @@ test('a blob: URL is only ever a download link, an <img>/<audio>/<video>, or the
   const allowed = new Set(['js/chat/attachment-viewer.js', 'js/chat/page/actions.js', 'js/chat/skills-ui.js', 'js/work/api.js',
     'js/tabs/progetti.js', 'js/chat/studio-ui.js', 'js/tabs/messaggi-matrix.js',
     'js/chat/setup-chat.js',
-    'js/files/browse.js']);   // ERI Files thumbnails/previews: only ever an <img> of a JPEG the server re-encoded (never the user's bytes)      // the approved host changes, a JSON download link (design §19.2)
+    'js/files/browse.js', 'js/files/pdf.js']);   // ERI Files thumbnails/previews: only ever an <img> of a JPEG the server re-encoded (never the user's bytes); pdf.js: an <img> of a JPEG this page drew from page 1 of a PDF on a canvas      // the approved host changes, a JSON download link (design §19.2)
   for (const f of js) if (/createObjectURL/.test(read(f))) assert.ok(allowed.has(f), 'new blob: URL in ' + f);
   const v = read('js/chat/attachment-viewer.js');
   const pdf = v.slice(v.indexOf('async function pdfStage'), v.indexOf('async function textStage'));
