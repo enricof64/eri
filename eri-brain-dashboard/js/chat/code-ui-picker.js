@@ -57,15 +57,16 @@ export function pillHtml(tg) {
   const name = cur ? cur.label : (tg.none ? tg.none.label : '');
   const mark = CM.pillMark({ caps, effort: tg.effort, t });
   const dotCls = tg.effort === 'off' ? 'chat-pill-dot is-off' : 'chat-pill-dot';
-  const markHtml = mark ? `<span class="chat-pill-mark" title="${escHtml(t('tab.chat.pick.effort'))}"><span class="${dotCls}" aria-hidden="true"></span>${escHtml(mark)}</span>` : '';
+  const markHtml = mark ? `<span class="chat-pill-mark" title="${escHtml(t('tab.chat.pick.effort'))}"><span class="${escHtml(dotCls)}" aria-hidden="true"></span>${escHtml(mark)}</span>` : '';
   const tag = cur ? tagHtml(cur.location, { t, escHtml }) : '';
   let h = '<span class="chat-mpick-wrap code-mpick"><button type="button" class="chat-pill chat-pill--model" data-code-act="mp-open"'
-    + ` data-mp="${escHtml(tg.id)}" aria-haspopup="dialog" aria-expanded="${open ? 'true' : 'false'}"`
+    + ` data-mp="${escHtml(tg.id)}" aria-haspopup="dialog" aria-expanded="${escHtml(String(open))}"`
     + ` aria-label="${escHtml(tg.label || t('tab.chat.models.label'))}: ${escHtml(name)}${mark ? ', ' + escHtml(t('tab.chat.reason_select.pill', { state: mark })) : ''}"`
-    + `${tg.disabled ? ' disabled' : ''}><span class="chat-pill-name">${escHtml(name)}</span>${tag}${markHtml}`
+    + `${escHtml(tg.disabled ? ' disabled' : '')}><span class="chat-pill-name">${escHtml(name)}</span>`
+    + tag + markHtml
     + '<span class="mmenu-caret" aria-hidden="true">▾</span></button>';
   if (open) {
-    h += `<div class="mpick-scrim" data-act="${PREFIX}pop-close"></div><div class="mpick-pop">`
+    h += `<div class="mpick-scrim" data-act="${escHtml(PREFIX)}pop-close"></div><div class="mpick-pop">`
       + CM.modelPickerHtml({ screen: 'model', options: tg.choices, current: tg.current || '', caps, effort: tg.effort, moreOpen: !!M.pickerMore,
         lang: lang(), t, escHtml, icon, price: o => priceLine(o, lang(), t), spaceScoped: !!(M.codeModels && M.codeModels.space_scoped),
         pins: M.pins, canPin: true, p: PREFIX, surface: surf, none: tg.none || null })

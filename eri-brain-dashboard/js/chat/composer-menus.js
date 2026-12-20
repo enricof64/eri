@@ -90,7 +90,7 @@ function modelRow(o, { current, lang, t, escHtml, price, icon, pins = null, p = 
   const pr = price ? price(o) : null;
   const tagMarkHtml = o.auto || o.location ? tagHtml(o.auto ? 'server' : o.location, { t, escHtml }) : '';
   const checkHtml = on ? icon('check', { size: 18 }) : '';
-  const rowHtml = `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="${p}model-pick" data-key="${escHtml(o.key)}"`
+  const rowHtml = `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="${escHtml(p)}model-pick" data-key="${escHtml(o.key)}"`
     + ` aria-selected="${on ? 'true' : 'false'}"${o.available === false ? ' disabled' : ''}${pr && pr.title ? ` title="${escHtml(pr.title)}"` : ''}>`
     + '<span class="mpick-text">'
     + `<span class="mpick-name">${escHtml(o.label)}${tagMarkHtml}</span>`
@@ -103,16 +103,16 @@ function modelRow(o, { current, lang, t, escHtml, price, icon, pins = null, p = 
   const pinned = pins.includes(o.key);
   const starHtml = starSvg(pinned);
   const label = t(pinned ? 'tab.chat.pick.unpin' : 'tab.chat.pick.pin', { model: o.label });
-  return `<div class="mpick-rw">${rowHtml}<button type="button" class="mpick-star${pinned ? ' is-on' : ''}" data-act="${p}model-pin" data-key="${escHtml(o.key)}"`
+  return `<div class="mpick-rw">${rowHtml}<button type="button" class="mpick-star${pinned ? ' is-on' : ''}" data-act="${escHtml(p)}model-pin" data-key="${escHtml(o.key)}"`
     + ` aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${starHtml}</button></div>`;
 }
 
 /** The title bar of a sheet/popover: optional back arrow, title, close ✕. */
 function headHtml({ title, back, t, escHtml, icon, p = '' }) {
   return '<div class="mpick-head">'
-    + (back ? `<button type="button" class="mpick-x" data-act="${p}model-back" aria-label="${escHtml(t('tab.chat.pick.back'))}">${icon('arrow_back', { size: 18 })}</button>` : '')
+    + (back ? `<button type="button" class="mpick-x" data-act="${escHtml(p)}model-back" aria-label="${escHtml(t('tab.chat.pick.back'))}">${icon('arrow_back', { size: 18 })}</button>` : '')
     + `<h2 class="mpick-title">${escHtml(title)}</h2>`
-    + `<button type="button" class="mpick-x" data-act="${p}pop-close" aria-label="${escHtml(t('tab.chat.pick.close'))}">${icon('close', { size: 18 })}</button></div>`;
+    + `<button type="button" class="mpick-x" data-act="${escHtml(p)}pop-close" aria-label="${escHtml(t('tab.chat.pick.close'))}">${icon('close', { size: 18 })}</button></div>`;
 }
 
 /**
