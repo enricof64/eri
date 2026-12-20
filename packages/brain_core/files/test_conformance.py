@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from brain_core.files import (AccessDenied, Exists, LocalDirStore, NextcloudStore, NotFound, StoreError, TooLarge,
+from brain_core.files import (AccessDenied, ERIFilesStore, Exists, LocalDirStore, NextcloudStore, NotFound, StoreError, TooLarge,
                               Unsupported, WebDavStore, norm_path)
 from brain_core.files.testing import FakeDav
 
@@ -33,6 +33,45 @@ def _nextcloud(tmp_path):
     srv = FakeDav("/remote.php/dav/files/alice", nextcloud_extras=True)
     return srv, NextcloudStore("http://files.example", "alice", "pw", client=srv.client,
                                public_url="https://cloud.example")
+
+
+def _eri_files(tmp_path):
+    """The ERI Files provider against the in-memory WebDAV fake (the real server is `eri-files-real`)."""
+    srv = FakeDav("/dav/personal-alice", user="eri-files", password="erif_token")
+    return srv, ERIFilesStore("http://files.example", "personal-alice", "erif_token", client=srv.client)
+
+
+def _eri_files_real(tmp_path):
+    """The REAL `eri-files` binary on a throw-away volume, when `ERI_FILES_BIN` points at one (the Rust build
+    is not part of this job): what the fake cannot prove, in particular the commit path behind PUT/MOVE/DELETE."""
+    import socket
+    import subprocess
+    import time
+    exe = os.environ.get("ERI_FILES_BIN")
+    if not exe or not os.path.exists(exe):
+        pytest.skip("ERI_FILES_BIN is not set")
+    vol = tmp_path / "files-volume"
+    vol.mkdir()
+    env = {**os.environ, "ERI_FILES_VOLUMES": f"main={vol}", "ERI_FILES_SCAN_INTERVAL": "0", "ERI_FILES_RESERVE_MB": "0"}
+    subprocess.run([exe, "space-add", "--name", "personal-alice", "--scope", "alice"], env=env, check=True,
+                   stdout=subprocess.DEVNULL)
+    token = subprocess.run([exe, "device-add", "--name", "t", "--scope", "alice"], env=env, check=True,
+                           capture_output=True, text=True).stdout.strip()
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        port = sk.getsockname()[1]
+    proc = subprocess.Popen([exe, "serve"], env={**env, "ERI_FILES_LISTEN": f"127.0.0.1:{port}"},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _PROCS.append(proc)
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", port), 0.2).close()
+            break
+        except OSError:
+            time.sleep(0.1)
+    import httpx
+    return None, ERIFilesStore(f"http://127.0.0.1:{port}", "personal-alice", token,
+                               client=lambda: httpx.AsyncClient(follow_redirects=False))
 
 
 def _local(tmp_path):
@@ -82,7 +121,7 @@ def _stop_servers():
 
 
 PROVIDERS = {"generic": _generic, "generic-no-inm": _generic_ignoring_if_none_match, "nextcloud": _nextcloud,
-             "local": _local, "rclone-real": _rclone}
+             "local": _local, "rclone-real": _rclone, "eri-files": _eri_files, "eri-files-real": _eri_files_real}
 
 
 @pytest.fixture(params=sorted(PROVIDERS))
