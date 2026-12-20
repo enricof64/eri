@@ -13,8 +13,9 @@ Rules, chosen so that no caller can tell the difference:
   False and keeps the connection only if it is then idle; a broken or still-busy one is closed.
 * A connection idle for more than `ping_s` is checked with `SELECT 1` before reuse (a Postgres restart or an
   idle-session timeout kills it silently).
-* A wrapper that is dropped without `close()` hands its connection back when it is garbage collected: a leak costs
-  nothing more than it did before.
+* A wrapper dropped without `close()` is NOT handed back: a cursor holds the raw connection, not the wrapper, so
+  the wrapper can be collected while a query is still running. The raw connection is closed by psycopg2's own
+  garbage collection, exactly as before the pool.
 * `BRAIN_PG_POOL_MAX=0` turns the pool off. Long-running work and the session-level advisory lock of
   `POST /v1/sessions/` never use it.
 """
@@ -63,12 +64,6 @@ class PooledConn:
         if not self._returned:
             object.__setattr__(self, "_returned", True)
             self._owner.release(self._conn)
-
-    def __del__(self):
-        try:
-            self.close()
-        except Exception:  # noqa: BLE001 - interpreter shutdown
-            pass
 
 
 class Pool:

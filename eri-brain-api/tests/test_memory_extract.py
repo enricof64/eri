@@ -100,3 +100,16 @@ def test_add_routes_to_ours_only_when_asked(monkeypatch):
     monkeypatch.setenv("MEMORY_EXTRACT", "mem0")
     store.memory.add([{"role": "user", "content": "x"}], user_id="alice", metadata={}, infer=False)   # infer=False never extracts
     assert not seen
+
+
+def test_with_reads_writes_and_extraction_on_ours_mem0_is_never_loaded(monkeypatch):
+    """The removability claim: a fresh stand-in answers add(infer=True) without building mem0."""
+    s = SqlStub(EXISTING); s.install(monkeypatch)
+    monkeypatch.setenv("MEMORY_READS", "sql"); monkeypatch.setenv("MEMORY_WRITES", "sql"); monkeypatch.setenv("MEMORY_EXTRACT", "ours")
+    monkeypatch.setattr(mx, "_call_llm", _ops({"op": "ADD", "text": "Alice has a dog"}))
+    fresh = store._LazyMemory()
+    monkeypatch.setattr(store, "_build_mem0", lambda: (_ for _ in ()).throw(AssertionError("mem0 was built")))
+    out = fresh.add([{"role": "user", "content": "I have a dog"}], user_id="alice", metadata={}, infer=True)
+    assert out["results"][0]["event"] == "ADD" and not fresh.loaded()
+    fresh.update("m-a", text="x"); fresh.delete("m-b")
+    assert not fresh.loaded()

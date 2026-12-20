@@ -73,8 +73,9 @@ def _call_llm(system: str, user: str) -> str:
     import httpx
     from brain_core import llm_guard
     from brain_core.llm_text import completion_text
-    from .llm import llm_conf
+    from .llm import assert_private_ok, llm_conf
     base, key, model = llm_conf()
+    assert_private_ok(model)          # the privacy policy of every job that reads personal text (SPEC 826.7)
     r = httpx.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"}, timeout=120, json={
         "model": model, "temperature": 0.1, "max_tokens": 2000,
         "metadata": llm_guard.service_tag("memory-extract"),

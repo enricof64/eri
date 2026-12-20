@@ -112,7 +112,7 @@ def test_idle_longer_than_ping_is_checked_and_a_dead_one_replaced(monkeypatch):
     assert b._conn is not raw and raw.closed == 1 and p.stats["discarded"] == 1
 
 
-def test_close_twice_and_context_manager_and_gc_return_it_once():
+def test_close_twice_and_context_manager_return_it_once_and_a_dropped_wrapper_never_does():
     p = _pool()
     a = p.acquire()
     with a as same:
@@ -120,8 +120,9 @@ def test_close_twice_and_context_manager_and_gc_return_it_once():
     a.close(); a.close()
     assert len(p._idle) == 1
     b = p.acquire(); raw = b._conn
-    del b                                                            # dropped without close(): __del__ hands it back
-    assert len(p._idle) == 1 and p._idle[-1][0] is raw
+    del b                                                            # dropped without close(): NOT handed back (a cursor may still use it)
+    import gc; gc.collect()
+    assert len(p._idle) == 0 and raw.closed == 0
 
 
 def test_closed_reads_true_after_close():
