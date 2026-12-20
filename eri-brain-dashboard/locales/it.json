@@ -8629,7 +8629,6 @@
       "office_empty": "Nessun testo trovato in questo documento.",
       "office_slide": "Diapositiva {n}",
       "preview_cut": "Mostro i primi {kb} KB.",
-      "preview_cut": "Mostro i primi {kb} KB.",
       "server": "Server",
       "srv_intro": "Vista in sola lettura delle share e dei dischi di questo server. È un helper separato che solo il proprietario può sbloccare: inserisci il token proprietario e il codice a 6 cifre dell'app di autenticazione. Nulla in questa pagina può modificare un file.",
       "srv_token": "Token proprietario",

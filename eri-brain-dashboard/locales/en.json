@@ -8527,7 +8527,6 @@
       "office_empty": "No text found in this document.",
       "office_slide": "Slide {n}",
       "preview_cut": "Showing the first {kb} KB.",
-      "preview_cut": "Showing the first {kb} KB.",
       "server": "Server",
       "srv_intro": "Read-only view of this server's shares and disks. It is a separate helper that only the owner can unlock: enter the owner token and the 6-digit code from your authenticator. Nothing on this page can change a file.",
       "srv_token": "Owner token",
