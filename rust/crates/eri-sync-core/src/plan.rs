@@ -737,11 +737,13 @@ impl<'a> P<'a> {
         for (path, q) in &st.quarantine {
             match self.local.get(path.as_str()) {
                 // released: a new file like any other, whatever the evidence says; the marker goes once it is bound
+                // (also when the path is bound to an item: the release covers the upload of an edit)
+                Some(e) if e.hash == q.hash && q.why == WHY_RELEASED => {}
+                // (a file held back as an edit onto a bound name stays held too: it is the same decision)
                 Some(e)
-                    if !self.bound.contains_key(path)
-                        && e.hash == q.hash
-                        && q.why == WHY_RELEASED => {}
-                Some(e) if !self.bound.contains_key(path) && e.hash == q.hash => {
+                    if (!self.bound.contains_key(path) || q.why == WHY_AMBIGUOUS)
+                        && e.hash == q.hash =>
+                {
                     // released only when the server holds exactly these bytes under exactly this name
                     // (then it is simply in sync); any other occupant of the name leaves it quarantined
                     let same = self
