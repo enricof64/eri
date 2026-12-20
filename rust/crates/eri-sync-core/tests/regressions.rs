@@ -55,3 +55,22 @@ fn a_retried_mkdir_whose_stored_result_is_dead_binds_nothing() {
 fn resync_waits_for_a_folder_that_arrived_after_the_listing() {
     schedule_passes(include_str!("schedules/late_folder_same_key.sched"));
 }
+
+/// Both sides respell a folder (NFD to NFC): names compare up to normalisation, so that is no move (it used to plan
+/// `MoveLocal` from "é" to "é" for ever).
+#[test]
+fn a_respelling_of_a_name_is_not_a_move() {
+    schedule_passes(include_str!("schedules/nfc_spelling_move.sched"));
+}
+
+/// The person's move and the other side's move together make a cycle: the server's tree wins and the local move is undone.
+#[test]
+fn a_move_that_makes_a_cycle_with_the_servers_tree_yields() {
+    schedule_passes(include_str!("schedules/move_cycle_server_wins.sched"));
+}
+
+/// A renamed copy (a client without file ids) of an item the server deleted is asked about, not uploaded as new.
+#[test]
+fn a_renamed_copy_of_a_deleted_item_is_not_uploaded_as_new() {
+    schedule_passes(include_str!("schedules/renamed_copy_of_a_deleted_item.sched"));
+}

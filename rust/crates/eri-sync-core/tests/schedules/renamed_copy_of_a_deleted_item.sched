@@ -1,0 +1,9 @@
+# cluster I7|create rename srv-delete|no-file-ids (36 seeds after the id-less binding): a client without file ids renamed a
+# synced file and made a new one at the old name; the server deleted the original. The renamed copy has the deleted bytes
+# and its base entry's item is gone: the server is asked (the bytes are only "known" while their item lives).
+header seed=0 i5=0 clients=ci0nf1,ci0nf0
+create 0 A v1-625
+sync 0 0,0,0 crash=- fseed=0
+rename 0 A C.txt
+create 0 A v6-798
+srv-delete A

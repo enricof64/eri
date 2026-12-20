@@ -757,7 +757,7 @@ impl<'a> P<'a> {
         let local_place_same_as_remote =
             lparent_rid.as_ref() == r.parent.as_ref() && same_name(lname, &r.name);
         let lp = !l_swap && !(lparent_rid.as_ref() == Some(&b.parent) && same_name(lname, &b.name));
-        let rp = !r_swap && (r.parent.as_ref() != Some(&b.parent) || r.name != b.name);
+        let rp = !r_swap && (r.parent.as_ref() != Some(&b.parent) || !same_name(&r.name, &b.name));
 
         // ---- place
         let mut place_busy = false;
@@ -799,7 +799,18 @@ impl<'a> P<'a> {
             if let Some(to) = self.target_rpath(&l.path)
                 && self.parent_exists_or_planned(&to)
             {
-                moves_remote.push((b.rid.clone(), rpath.clone(), to, r.place_rev));
+                if self.would_cycle(&b.rid, &to) {
+                    // the server's tree wins: the person's move would make a cycle with what the other side did, so
+                    // it is undone here (the item goes back where the server has it) and the rest follows from that
+                    if let Some(back) = self.target_lpath(r)
+                        && !self.local_ancestor_is_file(&back)
+                        && back != l.path
+                    {
+                        moves_local.push((b.rid.clone(), l.path.clone(), back));
+                    }
+                } else {
+                    moves_remote.push((b.rid.clone(), rpath.clone(), to, r.place_rev));
+                }
                 place_busy = true;
             }
         } else if rp && let Some(to) = self.target_lpath(r) {
@@ -1177,6 +1188,30 @@ impl<'a> P<'a> {
     }
 
     /// The folder a path would land in exists on the server (as a folder) or is created by this plan.
+    /// Putting `rid` at `rpath` on the server would put it inside itself (the server's tree has the destination's parent
+    /// below `rid`): the other side moved a folder the person's move now lands in.
+    fn would_cycle(&self, rid: &Rid, rpath: &str) -> bool {
+        let pp = parent_of(rpath);
+        let mut cur = if pp.is_empty() {
+            return false;
+        } else {
+            match self.remote_at(pp) {
+                Some(i) => i.id.clone(),
+                None => return false,
+            }
+        };
+        for _ in 0..4096 {
+            if &cur == rid {
+                return true;
+            }
+            match self.remote_item(&cur).and_then(|i| i.parent.clone()) {
+                Some(p) => cur = p,
+                None => return false,
+            }
+        }
+        true
+    }
+
     fn parent_exists_or_planned(&self, rpath: &str) -> bool {
         let pp = parent_of(rpath);
         pp.is_empty() || self.remote_at(pp).is_some_and(|i| i.is_dir) || self.new_dirs_contains(pp)

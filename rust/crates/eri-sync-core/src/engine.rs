@@ -181,7 +181,15 @@ impl Engine {
                 .remote
                 .values()
                 .filter_map(|r| r.hash)
-                .chain(self.st.base.values().filter_map(|b| b.hash))
+                // a base entry whose item the server no longer has is no proof that its bytes are welcome: the folder may
+                // hold them at another path (a rename this client could not follow), and they may have been deleted on purpose
+                .chain(
+                    self.st
+                        .base
+                        .values()
+                        .filter(|b| self.st.remote.contains_key(&b.rid))
+                        .filter_map(|b| b.hash),
+                )
                 .collect();
             let mut fresh: Vec<crate::types::Hash> = local
                 .iter()
