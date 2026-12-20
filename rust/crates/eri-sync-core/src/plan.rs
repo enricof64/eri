@@ -1584,27 +1584,27 @@ impl<'a> P<'a> {
                 self.out.blocked.push((rp, "invalid_name".into()));
                 continue;
             }
+            if let Some(lp) = rename_map.get(&r.id) {
+                // the folder holds this item under another name: bind them, the normal planner moves it
+                self.claimed.insert(r.id.clone());
+                self.bound.insert(lp.clone(), r.id.clone());
+                self.lpath_of.insert(r.id.clone(), lp.clone());
+                self.push(
+                    Op::Adopt {
+                        rid: r.id.clone(),
+                        lpath: lp.clone(),
+                    },
+                    Kind::Create,
+                    0,
+                    vec![],
+                );
+                continue;
+            }
             let l = self.local_by_key(&rp);
             match l {
                 None => {
                     let parent_local_ok = parent_of(&rp).is_empty() || self.local.get(parent_of(&rp)).is_some_and(|e| e.is_dir) || self.items.iter().any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == parent_of(&rp)));
                     if !parent_local_ok {
-                        continue;
-                    }
-                    if let Some(lp) = rename_map.get(&r.id) {
-                        // the folder holds this item under another name: bind them, the normal planner moves it
-                        self.claimed.insert(r.id.clone());
-                        self.bound.insert(lp.clone(), r.id.clone());
-                        self.lpath_of.insert(r.id.clone(), lp.clone());
-                        self.push(
-                            Op::Adopt {
-                                rid: r.id.clone(),
-                                lpath: lp.clone(),
-                            },
-                            Kind::Create,
-                            0,
-                            vec![],
-                        );
                         continue;
                     }
                     if r.is_dir {

@@ -1178,7 +1178,15 @@ impl<S: SimServer> Scenario<'_, S> {
             }
             let server: TreeMap = tree
                 .iter()
-                .filter(|(p, _)| !skipped(p) && !hidden(p) && !parked.contains(&kp(p)))
+                .filter(|(p, _)| {
+                    let k = kp(p);
+                    // an item parked under a blocked name takes its subtree with it
+                    !skipped(p)
+                        && !hidden(p)
+                        && !parked
+                            .iter()
+                            .any(|q| *q == k || k.starts_with(&format!("{q}/")))
+                })
                 .map(|(p, v)| (kp(p), *v))
                 .collect();
             if local != server {
