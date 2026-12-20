@@ -30,7 +30,10 @@ def make_store(provider: str, cfg: Dict[str, Any], *, client: Optional[Callable]
                            client=client, tls_verify=tls_verify, guard_kind=GUARD_KIND["webdav"])
     if provider == "eri-files":
         # `url` is the server (http://eri-files:8795), `space` the space name, `token` a device token or a Second Brain one
-        return ERIFilesStore(str(cfg["url"]), str(cfg["space"]), str(cfg.get("token") or cfg.get("password") or ""), root,
+        space = str(cfg.get("space") or "").strip()
+        if not space or not str(cfg.get("url") or "").strip():
+            raise ValueError("an eri-files connection needs `url` and `space`")
+        return ERIFilesStore(str(cfg["url"]), space, str(cfg.get("token") or cfg.get("password") or ""), root,
                              client=client, tls_verify=tls_verify, guard_kind=GUARD_KIND["eri-files"])
     if provider == "local":
         return LocalDirStore(str(cfg["root"]), writable=str(cfg.get("writable", "")).lower() in ("1", "true", "yes", "on"))

@@ -315,3 +315,36 @@ def test_the_owncloud_flavour_does_not_trust_if_none_match_either():
     srv.put_file("/a.txt", b"original")
     assert run(st.write_new("/", "a.txt", b"new")) == "a (2).txt"
     assert srv.files["/a.txt"] == b"original"
+
+
+# ── the provider through the factory, with the SSRF guard (SPEC 784.2e) ─────────────────────────────────────────
+
+def test_eri_files_through_the_factory_is_guarded_like_every_new_kind(monkeypatch):
+    """`make_store` gives the provider the `webdav` guard: the server sits on the Docker network, so an operator
+    allows it with OUTBOUND_ALLOWED_HOSTS (or _NETWORKS), exactly as for any other URL a person types."""
+    from brain_core import netguard
+    from brain_core.files import make_store
+    monkeypatch.setenv("OUTBOUND_GUARD_MODE", "enforce")
+    monkeypatch.delenv("OUTBOUND_ALLOWED_HOSTS", raising=False)
+    monkeypatch.delenv("OUTBOUND_ALLOWED_NETWORKS", raising=False)
+    monkeypatch.delenv("MCP_ALLOWED_HOSTS", raising=False)
+    monkeypatch.delenv("MCP_ALLOWED_NETWORKS", raising=False)
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["172.30.0.9"])
+    netguard._cache.clear() if hasattr(netguard, "_cache") else None
+    srv = FakeDav("/dav/personal-alice", user="eri-files", password="erif_t")
+    cfg = {"url": "http://eri-files:8795", "space": "personal-alice", "token": "erif_t"}
+    st = make_store("eri-files", cfg, client=srv.client)
+    assert isinstance(st, ERIFilesStore) and st.guard_kind == "webdav" and st.space == "personal-alice"
+    with pytest.raises(StoreError) as e:
+        run(st.stat("/"))
+    assert "guard" in str(e.value)
+    monkeypatch.setenv("OUTBOUND_ALLOWED_HOSTS", "eri-files")
+    netguard._cache.clear() if hasattr(netguard, "_cache") else None
+    st = make_store("eri-files", cfg, client=srv.client)
+    assert run(st.stat("/")) is not None
+
+
+def test_eri_files_row_without_a_space_is_a_typed_error_not_a_keyerror():
+    from brain_core.files import make_store
+    with pytest.raises(ValueError):
+        make_store("eri-files", {"url": "http://eri-files:8795"})

@@ -80,6 +80,13 @@ The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the
 - The identity header, **only** on the internal listener. The dashboard proxies `/files-api/` there on the identity
   port and answers 403 on the LAN port.
 
+## The provider in Second Brain
+
+`brain_core.files` has an `eri-files` provider (`url`, `space`, `token`): the generic WebDAV adapter pointed at
+`/dav/<space>/`. Like every URL a person types it goes through the outbound guard (SPEC 784.2e), and the server
+sits on a private (Docker) address: allow it with `OUTBOUND_ALLOWED_HOSTS=eri-files` (or `OUTBOUND_ALLOWED_NETWORKS`),
+otherwise the provider answers "address not allowed by the network guard".
+
 ## Roots
 
 - Native: `/dav/<space>/...` (WebDAV) and `/v1/files/...` (JSON: tree, changes with a per-space cursor and `410

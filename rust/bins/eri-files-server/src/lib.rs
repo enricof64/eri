@@ -129,31 +129,36 @@ async fn authenticate(
         .extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map_or_else(|| "?".to_owned(), |c| c.0.ip().to_string());
-    if matches!(cred, Cred::Token(_)) && app.auth.failures.tripped(&peer) {
-        let mut r = (
-            StatusCode::TOO_MANY_REQUESTS,
-            "too many invalid credentials",
-        )
-            .into_response();
-        r.headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
-        return r;
-    }
+    // a client that keeps sending bad credentials loses only the NEW lookups at the verifier: whoever is
+    // already known (a cached grant, a device token) goes through, so one spray cannot lock the others out
+    let throttled = matches!(cred, Cred::Token(_)) && app.auth.failures.tripped(&peer);
     let a = app.auth.clone();
     let token = if let Cred::Token(t) = &cred {
         Some(t.clone())
     } else {
         None
     };
-    let principal = tokio::task::spawn_blocking(move || a.resolve(cred))
+    let outcome = tokio::task::spawn_blocking(move || a.resolve(cred, throttled))
         .await
-        .ok()
-        .flatten();
-    let Some(p) = principal else {
-        if token.is_some() {
-            app.auth.failures.note(&peer);
+        .unwrap_or(auth::Outcome::Denied);
+    let p = match outcome {
+        auth::Outcome::Granted(p) => p,
+        auth::Outcome::Throttled => {
+            let mut r = (
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many invalid credentials",
+            )
+                .into_response();
+            r.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+            return r;
         }
-        return unauthorized(is_dav);
+        auth::Outcome::Denied => {
+            if token.is_some() {
+                app.auth.failures.note(&peer);
+            }
+            return unauthorized(is_dav);
+        }
     };
     if let Some(t) = token
         && t.starts_with(auth::TOKEN_PREFIX)
