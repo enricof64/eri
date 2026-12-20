@@ -118,7 +118,10 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
     let mut all = failing.lock().unwrap().clone();
     all.sort_unstable();
     if std::env::var("ERI_SIM_LIST").is_ok() {
-        eprintln!("FAILING_SEEDS {}", all.iter().map(u64::to_string).collect::<Vec<_>>().join(" "));
+        eprintln!(
+            "FAILING_SEEDS {}",
+            all.iter().map(u64::to_string).collect::<Vec<_>>().join(" ")
+        );
     }
     let f = fails.lock().unwrap();
     assert!(

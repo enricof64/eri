@@ -94,14 +94,14 @@ million model runs stand for the server. Crashes *inside* the server's commit ar
 ### Result (2026-12-20, release, 1,000,000 seeds from 0, `ERI_SIM_STRICT=1`)
 
 15,111,552 rounds, 15,600,609 operations, 111,387 injected client crashes, 3,264,910 resyncs, 545,728 quarantined files.
-**992,968 scenarios pass; 7,032 (0.70%) do not, so the command does not exit 0.** Over EVERY violation line of the failing
+**992,823 scenarios pass; 7,177 (0.72%) do not, so the command does not exit 0.** Over EVERY violation line of the failing
 seeds: I1 (data loss) 0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I2 (a folder that does not
-equal the tree) 3,427 lines, I7 (a deleted instance comes back) 3,389, no convergence 1,442 seeds, I3 (stale client view)
-1,201. The crash sweep (26,820 crash points) has 10 failing points, all I5/I3. Against the real store: 20,000 seeds, 19,850
-pass, 4 void (the server's trash-slot defect, finding 1), 140 fail (0.70%, the same classes; measured before the I2 check
-was tightened, which moved the model's rate from 0.59% to 0.70%). The failures are the **Open**
-list below, not hidden: `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` list the ones inside the default
-ranges (144, 1 and 10 entries) which the default run skips; `ERI_SIM_STRICT=1` does not.
+equal the tree) 3,471 lines, I7 (a deleted instance comes back) 3,477, no convergence 1,469 seeds, I3 (stale client view)
+1,233. The crash sweep (26,820 crash points) has 10 failing points, all I5/I3. Against the real store: 20,000 seeds, 19,850
+pass, 4 void (the server's trash-slot defect, finding 1), 140 fail (0.70%, the same classes; measured with an earlier
+build of the checks, the model's rate moved from 0.59% to 0.72% when the I2 check was tightened). The failures are the
+**Open** list below, not hidden: `tests/known_failing_seeds*.txt` and `known_failing_crash.txt` list the ones inside the
+default ranges (171, 1 and 10 entries) which the default run skips; `ERI_SIM_STRICT=1` does not.
 
 Reading the check: I2 compares every folder with the server tree, leaving out only the paths the client itself reports as
 quarantined or blocked. I7 is a heuristic on content hashes (every scenario writes unique bytes): it exempts a content a

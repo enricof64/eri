@@ -13,7 +13,7 @@ use common::RealSim;
 use eri_sync_core::sim::SimServer;
 use eri_sync_core::sim::rng::Rng;
 use eri_sync_core::sim::scenario::ModelSim;
-use eri_sync_core::transport::{PutBase, TErr, Transport};
+use eri_sync_core::transport::{PutBase, TErr};
 use eri_sync_core::types::Hash;
 
 const NAMES: [&str; 8] = ["a", "A", "b", "c.txt", "C.txt", "d", "\u{e9}", "e\u{301}"];
@@ -146,7 +146,9 @@ fn run_inner(seed: u64) -> Result<(), String> {
                     0 => (None, None),
                     1 => (Some(1), None),
                     2 => (
-                        cur_item(&m, &p).filter(|i| !i.is_dir).map(|i| i.content_rev),
+                        cur_item(&m, &p)
+                            .filter(|i| !i.is_dir)
+                            .map(|i| i.content_rev),
                         // the model's folder revision is not the store's (the model also bumps a folder when it is
                         // created, the store only its ancestors): a CORRECT guard is exercised by sim_real and the CLI
                         // tests against the real store, not here
