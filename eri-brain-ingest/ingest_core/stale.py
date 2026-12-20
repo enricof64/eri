@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """The circuit breaker in front of every "this document vanished from the source, delete it".
 
 A source that suddenly lists far fewer documents than the index holds is more likely a broken

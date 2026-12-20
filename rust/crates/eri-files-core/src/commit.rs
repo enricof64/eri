@@ -244,10 +244,20 @@ impl Store {
         Err(Error::ExternalChange(shown))
     }
 
-    /// An ordinary (non-crash) error after the intent: decide it exactly as recovery would.
+    /// An ordinary (non-crash) error after the intent: decide it exactly as recovery would. A step
+    /// that already dropped its own intent (nothing of ours happened) has nothing left to decide.
     fn settle(&self, conn: &mut Connection, it: &Intent, e: Error) -> Error {
         if !is_crash(&e) {
-            let _ = self.resolve_intent(conn, it);
+            let still: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pending WHERE id=?1)",
+                    [it.id],
+                    |r| r.get(0),
+                )
+                .unwrap_or(false);
+            if still {
+                let _ = self.resolve_intent(conn, it);
+            }
         }
         e
     }

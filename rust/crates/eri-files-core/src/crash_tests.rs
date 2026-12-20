@@ -639,3 +639,24 @@ fn a_recursive_delete_needs_the_folder_revision() {
     put(&s, &sp, "e/x.txt", b"x").unwrap();
     s.commit_delete(&sp, &rel("e"), &Base::Any, &a).unwrap();
 }
+
+#[test]
+fn mkdir_over_an_untracked_folder_is_a_conflict_and_adopts_nothing() {
+    let base = tmpdir("mkdir-untracked");
+    let (s, sp) = open(&base);
+    std::fs::create_dir(base.join("spaces/personal-alice/foreign")).unwrap();
+    let before = count(&s, "SELECT count(*) FROM journal");
+    let r = s.commit_mkdir(&sp, &rel("foreign"), &Actor::new("t"));
+    assert!(matches!(r, Err(Error::NameExists)), "{r:?}");
+    assert!(
+        s.lookup(sp.id, &rel("foreign")).unwrap().is_none(),
+        "not indexed"
+    );
+    assert_eq!(
+        count(&s, "SELECT count(*) FROM journal"),
+        before,
+        "nothing journaled"
+    );
+    assert_eq!(count(&s, "SELECT count(*) FROM pending"), 0);
+    assert_eq!(count(&s, "SELECT count(*) FROM op_result"), 0);
+}

@@ -50,6 +50,10 @@ which state of the protocol it is looking at:
 | the staged file is gone and the live file has the **new hash** / the destination exists and the source does not | **roll forward**: run finalize, including the version row (only if the copy exists) and the operation result |
 | anything else (the live file has neither hash, a folder is missing) | **anomaly**: a row in `anomaly` (kind `intent_unresolved`), the bytes untouched, the intent dropped. Nothing is guessed and nothing is adopted |
 
+An anomaly leaves the version copy the intent had written (the old bytes) in `.eri/versions` without a row: it is not
+restorable from the API and not pruned, and the anomaly report names the path so a person can look. Linking it back is a
+manual step in F1b.
+
 The decision is idempotent: a crash inside recovery leaves the same intent, and the next recovery reaches the same
 outcome. Intents written by F1 carry no hashes; they fall back to the old "read the folder" recovery.
 

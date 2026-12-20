@@ -252,6 +252,8 @@ pub fn item_json(store: &Store, m: &Meta, parent_uid: Option<&str>) -> Value {
         "mtime": m.mtime_ns / 1_000_000_000, "content_rev": m.content_rev, "place_rev": m.place_rev,
         "etag": m.etag(), "hash": m.hash.as_deref().map(hex), "parent": parent,
         "index_policy": m.index_policy,
+        // a folder's revision: what a recursive delete must be based on (`base_dir_rev`)
+        "dir_rev": if m.is_dir { json!(m.dir_rev) } else { Value::Null },
     })
 }
 
