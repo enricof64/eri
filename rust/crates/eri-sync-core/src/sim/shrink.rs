@@ -76,7 +76,7 @@ pub fn shrink(sch: &Schedule, target: &str, opts: &Opts) -> Schedule {
 
 fn remove_chunks(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
     let mut n = 2usize;
-    while cur.steps.len() >= 1 {
+    while !cur.steps.is_empty() {
         let len = cur.steps.len();
         let chunk = len.div_ceil(n).max(1);
         let mut removed = false;
@@ -202,8 +202,7 @@ fn cur_crash(cur: &Schedule, i: usize) -> Option<u32> {
     }
 }
 
-/// The cluster key: the SET of kinds of step that remain (without the filler that only moves ids around: sync rounds,
-/// folder creation), plus whether a client without file ids / a case-folding client takes part. Order, repetition,
+/// The cluster key: the SET of kinds of step that remain (without the sync rounds), plus whether a client without file ids / a case-folding client takes part. Order, repetition,
 /// which client and which faults are dropped: they change the trace, not the cause.
 pub fn cluster_key(sch: &Schedule) -> String {
     let mut kinds: BTreeSet<&str> = BTreeSet::new();

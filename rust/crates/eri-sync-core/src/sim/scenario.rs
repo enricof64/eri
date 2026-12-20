@@ -673,11 +673,9 @@ impl<S: SimServer> Scenario<'_, S> {
                 }
             }
             Step::Rename { c, from, to } => {
-                let held = self.hashes_under(c, &from);
                 if self.clients[c].fs.user_rename(&from, &to) {
                     // a rename does not revive an instance that was deleted: delete stands (the bytes are in a trash).
                     // A client with no file ids expresses a rename as delete + create: evidence must tell them apart.
-                    let _ = &held;
                     self.note(format!("c{c} rename {from} -> {to}"));
                 }
             }
@@ -837,7 +835,7 @@ impl<S: SimServer> Scenario<'_, S> {
         if self.opts.trace {
             let t = match &r {
                 Ok(x) => format!(
-                    "#{} c{c} sync net={net:?} crash={crash_at:?} cps={} planned={} done={} replan={} deferred={} quiet={} net_err={} q={} plan={:?}",
+                    "#{} c{c} sync net={net:?} crash={crash_at:?} cps={} planned={} done={} replan={} deferred={} quiet={} net_err={} q={} blocked={:?} plan={:?}",
                     self.sync_no,
                     env.cps,
                     x.planned,
@@ -847,6 +845,7 @@ impl<S: SimServer> Scenario<'_, S> {
                     x.quiet,
                     x.net_error,
                     x.quarantined,
+                    x.blocked,
                     x.plan
                 ),
                 Err(e) => format!(
@@ -967,8 +966,9 @@ impl<S: SimServer> Scenario<'_, S> {
     }
 
     /// What a person does with `eri-sync release PATH` for everything the engine holds back.
-    fn release_all(&mut self) {
+    fn release_all(&mut self) -> bool {
         use crate::state::StateStore;
+        let mut any = false;
         for c in 0..self.clients.len() {
             let held: Vec<(String, Option<Hash>)> = self.clients[c]
                 .engine
@@ -978,6 +978,16 @@ impl<S: SimServer> Scenario<'_, S> {
                 .map(|(p, q)| (p.clone(), q.hash))
                 .collect();
             for (p, hash) in held {
+                if self.clients[c]
+                    .engine
+                    .st
+                    .quarantine
+                    .get(&p)
+                    .is_some_and(|q| q.why == crate::plan::WHY_RELEASED)
+                {
+                    continue;
+                }
+                any = true;
                 let d = crate::state::Delta::QPut(
                     p,
                     crate::state::Quarantined {
@@ -991,6 +1001,7 @@ impl<S: SimServer> Scenario<'_, S> {
                 }
             }
         }
+        any
     }
 
     /// I7: nothing deleted on purpose came back (judged before quarantined files are released: releasing is a decision).
@@ -1128,7 +1139,14 @@ impl<S: SimServer> Scenario<'_, S> {
                     .filter(|(k, v)| local.get(*k) != Some(*v))
                     .take(4)
                     .collect();
-                bad.push(format!("I2 client {i} does not converge: local-only/different {only_l:?}; server-only/different {only_s:?}"));
+                let held: Vec<String> = cl
+                    .engine
+                    .st
+                    .quarantine
+                    .iter()
+                    .map(|(p, q)| format!("{p} [{}]", q.why))
+                    .collect();
+                bad.push(format!("I2 client {i} does not converge: local-only/different {only_l:?}; server-only/different {only_s:?}; quarantine {held:?}"));
             }
             // the client's view of the server tree is the server tree
             let view: TreeMap = cl
@@ -1235,11 +1253,17 @@ pub fn drive<S: SimServer>(
     sc.check_i7();
     let i7: Vec<String> = sc.bad.borrow_mut().split_off(i7_from);
     // a person decides about everything held back, then the folders must agree with the server without exemptions
-    sc.release_all();
-    if !sc.heal() {
-        sc.bad
-            .borrow_mut()
-            .push("no convergence after the quarantine was released".into());
+    // (releasing a folder can expose children that are held back in their turn: release again, a few times)
+    for _ in 0..5 {
+        if !sc.release_all() {
+            break;
+        }
+        if !sc.heal() {
+            sc.bad
+                .borrow_mut()
+                .push("no convergence after the quarantine was released".into());
+            break;
+        }
     }
     sc.check();
     sc.bad.borrow_mut().extend(i7);

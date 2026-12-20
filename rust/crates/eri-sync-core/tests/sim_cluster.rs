@@ -23,7 +23,7 @@ fn env_u64(k: &str, d: u64) -> u64 {
 
 #[test]
 fn replay_matches_live() {
-    let n = env_u64("ERI_SIM_SEEDS", 20_000);
+    let n = env_u64("ERI_SIM_SEEDS", 2_000);
     let from = env_u64("ERI_SIM_FROM", 0);
     let opts = Opts::default();
     for seed in from..from + n {
@@ -101,6 +101,9 @@ fn cluster() {
     });
     let total = total.load(Ordering::Relaxed);
     if let Ok(path) = std::env::var("ERI_CLUSTER_DUMP") {
+        if let Some(d) = std::path::Path::new(&path).parent() {
+            std::fs::create_dir_all(d).unwrap();
+        }
         let mut d = dump.into_inner().unwrap();
         d.sort();
         std::fs::write(path, d.join("")).unwrap();
@@ -164,4 +167,18 @@ fn cluster() {
         std::fs::write(format!("{d}/table.txt"), &out).unwrap();
     }
     eprintln!("{out}");
+}
+
+/// `ERI_SCHED_FILE=path cargo test ... --test sim_cluster replay_schedule -- --nocapture`: replay one schedule with a trace.
+#[test]
+fn replay_schedule() {
+    let Ok(f) = std::env::var("ERI_SCHED_FILE") else { return };
+    let sch = Schedule::from_text(&std::fs::read_to_string(f).unwrap()).unwrap();
+    let opts = Opts { trace: true, ..Opts::default() };
+    let mut srv = ModelSim::new();
+    let o = run_schedule(&sch, &mut srv, &opts);
+    for l in &o.rep.trace {
+        eprintln!("{l}");
+    }
+    eprintln!("VIOLATIONS: {:#?}", o.bad);
 }

@@ -485,6 +485,32 @@ impl<'a> P<'a> {
                 taken_local.insert(e.path.as_str());
             }
         }
+        // 3. a client with no file ids cannot see a rename: the file is "gone" from its old path and "new" at another. Local
+        // evidence still identifies it when it is unambiguous: exactly one unbound base file has these bytes and exactly one
+        // unbound local file without an id carries them. Then it IS that item (so a rename is a move, and a server-side
+        // delete wins as it does for a client with ids). Anything less clear is left alone: the safe side.
+        let mut base_by_hash: BTreeMap<Hash, Vec<&BaseEntry>> = BTreeMap::new();
+        for b in st.base.values() {
+            if !b.is_dir && b.fid.is_none() && !self.lpath_of.contains_key(&b.rid) {
+                if let Some(h) = b.hash {
+                    base_by_hash.entry(h).or_default().push(b);
+                }
+            }
+        }
+        let mut local_by_hash: BTreeMap<Hash, Vec<&LocalEntry>> = BTreeMap::new();
+        for e in self.local.values() {
+            if !e.is_dir && e.fid.is_none() && !taken_local.contains(e.path.as_str()) {
+                if let Some(h) = e.hash {
+                    local_by_hash.entry(h).or_default().push(e);
+                }
+            }
+        }
+        for (h, bs) in &base_by_hash {
+            if let ([b], Some([e])) = (bs.as_slice(), local_by_hash.get(h).map(Vec::as_slice)) {
+                self.lpath_of.insert(b.rid.clone(), e.path.clone());
+                taken_local.insert(e.path.as_str());
+            }
+        }
         for (rid, p) in &self.lpath_of {
             self.bound.insert(p.clone(), rid.clone());
         }
