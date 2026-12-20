@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use eri_files_core::model::{hex, parse_hex};
-use eri_files_core::{Actor, Base, Error, Meta, Put, SpaceInfo, Store};
+use eri_files_core::{Actor, Base, DirGuard, Error, Meta, OpCtx, Put, SpaceInfo, Store};
 use futures_util::StreamExt;
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -91,6 +91,21 @@ fn from_core(e: Error, store: &Store) -> ApiErr {
             "invalid_name",
             "invalid name or path",
         ),
+        Error::ExternalChange(p) => err(
+            StatusCode::CONFLICT,
+            "external_change",
+            &format!("`{p}` was changed outside ERI Files; nothing was written (see the anomaly report)"),
+        ),
+        Error::OpIdReused => err(
+            StatusCode::CONFLICT,
+            "op_id_reused",
+            "this operation id was already used for a different request",
+        ),
+        Error::DirRevRequired => err(
+            StatusCode::PRECONDITION_REQUIRED,
+            "dir_rev_required",
+            "deleting a non-empty folder needs base_dir_rev (the folder revision you saw)",
+        ),
         Error::Resync => err(
             StatusCode::GONE,
             "resync",
@@ -106,6 +121,29 @@ fn from_core(e: Error, store: &Store) -> ApiErr {
             )
         }
     }
+}
+
+/// The operation id of a mutation: a UUID chosen by the client, kept with the result so a retry
+/// returns it instead of writing twice. `fingerprint` describes the request; the same id with
+/// another fingerprint is a 409.
+fn op_ctx(id: Option<&str>, fingerprint: String) -> Result<Option<OpCtx>, ApiErr> {
+    let Some(id) = id else { return Ok(None) };
+    let ok = id.len() == 36
+        && id
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| if [8, 13, 18, 23].contains(&i) { b == b'-' } else { b.is_ascii_hexdigit() });
+    if !ok {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "op_id must be a UUID",
+        ));
+    }
+    Ok(Some(OpCtx {
+        id: id.to_ascii_lowercase(),
+        fingerprint,
+    }))
 }
 
 macro_rules! blocking {
@@ -746,6 +784,15 @@ async fn path_put(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_hex);
     let base = base_from(&headers);
+    let op = op_ctx(
+        headers.get("x-op-id").and_then(|v| v.to_str().ok()),
+        format!(
+            "put|{}|{}|{}",
+            rel.join("/"),
+            declared.map_or(String::new(), |n| n.to_string()),
+            want_hash.as_deref().map(hex).unwrap_or_default()
+        ),
+    )?;
     if let Some(n) = declared {
         // quota and free space are checked before a single byte is read
         let (st, sp2) = (app.store.clone(), sp.clone());
@@ -760,6 +807,7 @@ async fn path_put(
         let mut o = Put::new(&base, &a);
         o.expected_size = declared;
         o.expected_hash = want_hash.as_deref();
+        o.op = op.as_ref();
         s.commit_put(&sp, &rel, &staged, &o)
             .map_err(|e| from_core(e, &s))
             .map(|m| item_json(&s, &m, None))
@@ -804,22 +852,45 @@ async fn ops(
                 content: o["base_content_rev"].as_i64(),
                 place: o["base_place_rev"].as_i64(),
             };
+            let ctx = {
+                let mut fp = o.clone();
+                if let Some(m) = fp.as_object_mut() {
+                    m.remove("op_id");
+                }
+                op_ctx(o["op_id"].as_str(), fp.to_string())
+            };
+            let ctx = match ctx {
+                Ok(c) => c,
+                Err(e) => {
+                    results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                    continue;
+                }
+            };
             let r = match op {
                 "mkdir" => s
-                    .commit_mkdir(&sp, &path("path"), &a)
+                    .commit_mkdir_op(&sp, &path("path"), &a, ctx.as_ref())
                     .map(|m| item_json(&s, &m, None)),
                 "move" => s
-                    .commit_move(
+                    .commit_move_op(
                         &sp,
                         &path("from"),
                         &path("to"),
                         o["replace"].as_bool().unwrap_or(false),
                         &revs,
                         &a,
+                        ctx.as_ref(),
                     )
                     .map(|m| item_json(&s, &m, None)),
+                // a folder is deleted only against the folder revision the caller saw
                 "delete" => s
-                    .commit_delete(&sp, &path("path"), &revs, &a)
+                    .commit_delete_op(
+                        &sp,
+                        &path("path"),
+                        &revs,
+                        &a,
+                        ctx.as_ref(),
+                        DirGuard::Required(o["base_dir_rev"].as_i64()),
+                    )
                     .map(|m| item_json(&s, &m, None)),
                 "restore" => s
                     .restore_trash(&sp, o["trash_id"].as_i64().unwrap_or(-1), &a)
@@ -886,7 +957,7 @@ async fn upload_open(
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
     let (st, sp2, d2) = (app.store.clone(), sp.clone(), data.clone());
     let m2 = meta.clone();
-    let doc = json!({"path": path, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"]});
+    let doc = json!({"path": path, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"]});
     // the declared size is checked NOW (quota and free space), not at the end of a long transfer
     tokio::task::spawn_blocking(move || -> Result<(), Error> {
         st.quota_check(&sp2, 0, size)?;
@@ -1017,11 +1088,16 @@ async fn upload_commit(
     } else {
         Base::Any
     };
+    let op = op_ctx(
+        doc["op_id"].as_str(),
+        format!("upload|{}|{size}|{}", rel.join("/"), hash.as_deref().map(hex).unwrap_or_default()),
+    )?;
     let m = blocking!(app, |s| {
         let a = Actor::new("api");
         let mut o = Put::new(&base, &a);
         o.expected_size = Some(size);
         o.expected_hash = hash.as_deref();
+        o.op = op.as_ref();
         let r = s
             .commit_put(&sp, &rel, &data, &o)
             .map_err(|e| from_core(e, &s))

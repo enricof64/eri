@@ -7,7 +7,7 @@
 //!   reads use pooled read-only connections in WAL mode, in parallel.
 //! * ETag = revision, one commit path, so the bridge and the native API cannot race.
 
-use crate::db::{PRAGMAS, SCHEMA, SCHEMA_VERSION};
+use crate::db::PRAGMAS;
 use crate::fsops::{self, VolumeCaps};
 use crate::model::{Actor, Change, Error, Meta, Result, SpaceInfo, valid_name};
 use crate::names::name_key;
@@ -89,6 +89,8 @@ pub struct Store {
     spaces: RwLock<Vec<SpaceInfo>>,
     pub cfg: StoreConfig,
     pub counters: Counters,
+    #[cfg(test)]
+    pub(crate) faults: Mutex<Vec<(crate::intent::Point, crate::intent::Fault)>>,
 }
 
 impl Store {
@@ -129,13 +131,9 @@ impl Store {
         if let Some(p) = db_path.parent() {
             std::fs::create_dir_all(p)?;
         }
-        let conn = Connection::open(&db_path)?;
+        let mut conn = Connection::open(&db_path)?;
         conn.execute_batch(PRAGMAS)?;
-        conn.execute_batch(SCHEMA)?;
-        conn.execute(
-            "INSERT OR IGNORE INTO meta(k,v) VALUES('schema_version',?1)",
-            [SCHEMA_VERSION.to_string()],
-        )?;
+        crate::db::migrate(&mut conn)?;
         let s = Store {
             vols,
             conn: Mutex::new(conn),
@@ -145,6 +143,8 @@ impl Store {
             spaces: RwLock::new(Vec::new()),
             cfg,
             counters: Counters::default(),
+            #[cfg(test)]
+            faults: Mutex::new(Vec::new()),
         };
         s.reload_spaces()?;
         Ok(s)

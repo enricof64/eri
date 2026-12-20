@@ -774,18 +774,16 @@ impl Store {
 
     // ---- crash recovery -------------------------------------------------------------------
 
-    /// Resolve the `pending` rows a crash left: the tree is the truth, so re-read the folders those
-    /// commits touched. Returns how many were resolved. Also drops orphan staging files.
+    /// Resolve the intents (`pending` rows) a crash left, BEFORE anything is served (spec 0991).
+    /// Intents written by this build are decided by `intent.rs` (roll back, roll forward or report
+    /// an anomaly); rows from F1, which carry no hashes, fall back to re-reading their folders (the
+    /// tree is the truth). Returns how many were resolved. Also drops orphan staging files.
     pub fn recover(&self) -> Result<usize> {
-        let rows: Vec<PendingRow> = self.read(|c| {
-            let mut st = c.prepare("SELECT id,space,p1,p2,staged FROM pending ORDER BY id")?;
-            let v = st
-                .query_map([], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-                })?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            Ok(v)
-        })?;
+        let (done, legacy) = self.recover_intents()?;
+        let rows: Vec<PendingRow> = legacy
+            .iter()
+            .map(|i| (i.id, i.space, i.p1.clone(), i.p2.clone(), i.staged.clone()))
+            .collect();
         for (id, space_id, p1, p2, staged) in &rows {
             if let Some(space) = self.space_by_id(*space_id) {
                 for p in std::iter::once(p1).chain(p2.iter()) {
@@ -807,6 +805,7 @@ impl Store {
             let c = self.writer()?;
             c.execute("DELETE FROM pending WHERE id=?1", [id])?;
         }
+        let rows_len = rows.len() + done;
         // staging files nobody refers to: nothing is running yet at start-up
         for (name, _) in self.volumes() {
             if let Some(m) = self.meta_dir(&name)
@@ -820,7 +819,7 @@ impl Store {
             }
         }
         let _ = now_secs();
-        Ok(rows.len())
+        Ok(rows_len)
     }
 }
 
