@@ -6,9 +6,10 @@
 import { applyStatic, t } from '../i18n.js';
 import { escHtml, toast } from '../ui.js';
 import * as M from './model.js';
+import { mountBrowse } from './browse.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -127,8 +128,11 @@ function render() {
 
 async function load() {
   if (!S.space) return;
+  // leaving the browser (another section or space) stops its requests
+  S.browse?.destroy(); S.browse = null;
   bar();
   const body = document.getElementById('ef-body');
+  if (S.section === 'browse') { body.onclick = null; body.innerHTML = ''; S.browse = mountBrowse(body, S.space); return; }
   body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
   try {
     if (S.section === 'deadlines') S.items = (await call(M.url(S.space, 'deadlines', { days: 90 }))).deadlines;

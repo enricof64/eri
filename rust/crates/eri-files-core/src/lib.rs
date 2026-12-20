@@ -30,6 +30,7 @@ pub mod jobs;
 pub mod maint;
 pub mod model;
 pub mod names;
+pub mod namesearch;
 pub mod nchref;
 pub mod pipeline;
 pub mod scan;

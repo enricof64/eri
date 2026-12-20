@@ -40,6 +40,10 @@ pub struct Config {
     /// `ERI_FILES_EXTERNAL_WRITES=report` (default): the periodic scan reports content changes made
     /// outside ERI Files instead of adopting them; `accept` adopts them (the pre-F1b behaviour).
     pub external_report: bool,
+    /// Image decodes that may run at once (thumbnails and previews): each can hold ~100 MB.
+    pub thumb_workers: usize,
+    /// Size cap of the thumbnail cache (oldest files go first).
+    pub thumb_cache_bytes: u64,
     pub store: StoreConfig,
 }
 
@@ -92,6 +96,10 @@ impl Config {
             review_threshold: parse_or(src, "ERI_FILES_REVIEW_THRESHOLD", 0.75_f64)
                 .map_err(|e| e.to_string())?,
             max_upload: num("ERI_FILES_MAX_UPLOAD_MB", 50 * 1024)? * 1024 * 1024,
+            thumb_workers: usize::try_from(num("ERI_FILES_THUMB_WORKERS", 2)?)
+                .unwrap_or(2)
+                .clamp(1, 4),
+            thumb_cache_bytes: num("ERI_FILES_THUMB_CACHE_MB", 512)? * 1024 * 1024,
             external_report: match get_or(src, "ERI_FILES_EXTERNAL_WRITES", "report").as_str() {
                 "report" => true,
                 "accept" => false,

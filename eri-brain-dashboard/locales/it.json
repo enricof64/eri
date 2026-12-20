@@ -8605,7 +8605,20 @@
       "status_failed": "fallito",
       "status_new": "nuovo",
       "status_classified": "classificato",
-      "status_too_large": "troppo grande"
+      "status_too_large": "troppo grande",
+      "browse": "Sfoglia",
+      "find": "Cerca un file per nome",
+      "find_ph": "Cerca un file per nome…",
+      "find_none": "Nessun file con questo nome.",
+      "path": "Percorso della cartella",
+      "empty_dir": "Questa cartella è vuota.",
+      "preview": "Anteprima",
+      "download": "Scarica",
+      "close": "Chiudi",
+      "preview_none": "Nessuna anteprima per questo file: scaricalo.",
+      "preview_pdf": "L'anteprima dei PDF non è ancora disponibile: scaricalo.",
+      "preview_big": "Questa immagine è troppo grande per l'anteprima: scaricala.",
+      "preview_cut": "Mostro i primi {kb} KB."
     }
   },
   "connector": {

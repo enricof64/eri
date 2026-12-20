@@ -11,7 +11,7 @@
 //! from, so a commit that landed in between is never overwritten (the next scan sees the rest).
 
 use crate::model::{Actor, Error, Meta, Result, SpaceInfo, is_hidden_name, valid_name};
-use crate::names::name_key;
+use crate::names::{name_key, search_key};
 use crate::store::{ITEM_COLS, Store, dev_ino, hash_file, mtime_ns, new_uid, row_meta};
 use crate::time::now_secs;
 use rusqlite::{OptionalExtension, params};
@@ -668,8 +668,8 @@ impl Store {
             return Ok(false);
         }
         tx.execute(
-            "UPDATE item SET parent=?1,name=?2,name_key=?3,place_rev=place_rev+1 WHERE id=?4",
-            params![parent, name, name_key(name), row.id],
+            "UPDATE item SET parent=?1,name=?2,name_key=?3,search_key=?5,place_rev=place_rev+1 WHERE id=?4",
+            params![parent, name, name_key(name), row.id, search_key(name)],
         )?;
         let m: Meta = tx.query_row(
             &format!("SELECT {ITEM_COLS} FROM item WHERE id=?1"),
@@ -692,7 +692,7 @@ impl Store {
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         let r = tx.execute(
-            "INSERT INTO item(uid,space,parent,name,name_key,is_dir,size,mtime_ns,hash,dev,ino) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            "INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir,size,mtime_ns,hash,dev,ino) VALUES(?1,?2,?3,?4,?5,?12,?6,?7,?8,?9,?10,?11)",
             params![
                 new_uid().as_slice(),
                 space.id,
@@ -704,7 +704,8 @@ impl Store {
                 ne.mtime_ns,
                 ne.hash,
                 ne.dev,
-                ne.ino
+                ne.ino,
+                search_key(&ne.name)
             ],
         );
         match r {
@@ -894,6 +895,11 @@ mod tests {
         let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
         assert_eq!((r.created, r.files, r.dirs), (5, 3, 2));
         assert_eq!(snapshot(&root), snap, "adopt must not touch the tree");
+        assert_eq!(
+            s.names_inconsistent().unwrap(),
+            0,
+            "the scanner writes the search key too"
+        );
         // second scan: nothing to do
         let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
         assert_eq!((r.created, r.modified, r.moved, r.deleted), (0, 0, 0, 0));

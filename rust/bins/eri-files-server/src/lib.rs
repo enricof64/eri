@@ -8,10 +8,12 @@
 
 pub mod api;
 pub mod auth;
+pub mod browse;
 pub mod config;
 pub mod corpus;
 pub mod dav;
 pub mod golden;
+pub mod media;
 pub mod runner;
 
 use auth::{Auth, Cred, Principal};
@@ -39,6 +41,9 @@ pub struct App {
     pub dav_compat: DavHandler<Ctx>,
     pub started: Instant,
     pub shutdown: Arc<std::sync::atomic::AtomicBool>,
+    /// Searches and folder pages that run at once (each is a short read; the bound is for a flood).
+    pub queries: tokio::sync::Semaphore,
+    pub media: Arc<media::Media>,
 }
 
 impl App {
@@ -74,6 +79,7 @@ impl App {
                 .strip_prefix(prefix)
                 .build_handler()
         };
+        let (cfg_thumb_workers, cfg_thumb_cache) = (cfg.thumb_workers, cfg.thumb_cache_bytes);
         App {
             dav_native: mk("/dav"),
             dav_compat: mk("/remote.php/dav/files"),
@@ -83,6 +89,8 @@ impl App {
             bridge,
             started: Instant::now(),
             shutdown: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            queries: tokio::sync::Semaphore::new(16),
+            media: Arc::new(media::Media::new(cfg_thumb_workers, cfg_thumb_cache)),
         }
     }
 }
@@ -93,6 +101,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .route("/health", get(|| async { "ok" }))
         .route("/metrics", get(api::metrics))
         .merge(api::routes())
+        .merge(browse::routes())
         .fallback(dav_entry)
         .layer(axum::middleware::from_fn_with_state(
             (app.clone(), trusted_identity),

@@ -153,6 +153,8 @@ impl Store {
             faults: Mutex::new(Vec::new()),
         };
         s.reload_spaces()?;
+        // rows that predate migration v3 (or a newer folding) get their search key; a no-op afterwards
+        s.reindex_names()?;
         Ok(s)
     }
 
@@ -312,7 +314,7 @@ impl Store {
             let md = std::fs::metadata(&dir)?;
             let (dev, ino) = dev_ino(&md);
             tx.execute(
-                "INSERT INTO item(uid,space,parent,name,name_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,0,'','',1,?3,?4,?5)",
+                "INSERT INTO item(uid,space,parent,name,name_key,search_key,is_dir,mtime_ns,dev,ino) VALUES(?1,?2,0,'','','',1,?3,?4,?5)",
                 params![new_uid().as_slice(), sid, mtime_ns(&md), dev, ino],
             )?;
             let root = tx.last_insert_rowid();
@@ -345,7 +347,7 @@ impl Store {
         self.conn.lock().map_err(poison)
     }
 
-    fn reader(&self) -> Result<Connection> {
+    pub(crate) fn reader(&self) -> Result<Connection> {
         if let Some(c) = self.readers.lock().map_err(poison)?.pop() {
             return Ok(c);
         }
@@ -357,7 +359,7 @@ impl Store {
         Ok(c)
     }
 
-    fn give_back(&self, c: Connection) {
+    pub(crate) fn give_back(&self, c: Connection) {
         if let Ok(mut v) = self.readers.lock()
             && v.len() < 8
         {
@@ -441,6 +443,46 @@ impl Store {
         })
     }
 
+    /// One page of a folder, keyset-paginated in SQL (the cursor is a name: the page starts after it in
+    /// `name_key` order). `space` is in the WHERE so the unique `(space, parent, name_key)` index serves
+    /// the query: the cost of a page is the size of the page, not of the folder.
+    pub fn children_page(
+        &self,
+        space: i64,
+        dir_id: i64,
+        after: Option<&str>,
+        limit: usize,
+        cancel: Option<&crate::namesearch::Cancel>,
+    ) -> Result<Vec<Meta>> {
+        let c = self.reader()?;
+        if let Some(t) = cancel {
+            t.arm(c.get_interrupt_handle())?;
+        }
+        let key = after.map(name_key);
+        let r = (|| -> Result<Vec<Meta>> {
+            let mut st = c.prepare_cached(&format!(
+                "SELECT {ITEM_COLS} FROM item WHERE space=?1 AND parent=?2 AND deleted=0 AND (?3 IS NULL OR name_key>?3) \
+                 ORDER BY name_key LIMIT ?4"
+            ))?;
+            let v = st
+                .query_map(
+                    params![space, dir_id, key, i64::try_from(limit).unwrap_or(500)],
+                    row_meta,
+                )?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })();
+        if let Some(t) = cancel {
+            t.disarm();
+            if t.is_cancelled() {
+                // an interrupted connection is dropped, not pooled
+                return Err(Error::Other("cancelled".into()));
+            }
+        }
+        self.give_back(c);
+        r
+    }
+
     /// Path components of an item, root excluded.
     pub fn path_of(&self, id: i64) -> Result<Vec<String>> {
         self.read(|c| Self::path_in(c, id))
@@ -520,26 +562,6 @@ impl Store {
             ))?;
             let v = st
                 .query_map(params![space, hash], row_meta)?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            Ok(v)
-        })
-    }
-
-    /// Name search (case/NFC folded substring), for the web list and the `FileStore` provider.
-    pub fn search_names(&self, space: i64, query: &str, limit: usize) -> Result<Vec<Meta>> {
-        let q = name_key(query)
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        self.read(|c| {
-            let mut st = c.prepare_cached(&format!(
-                "SELECT {ITEM_COLS} FROM item WHERE space=?1 AND deleted=0 AND parent<>0 AND name_key LIKE ?2 ESCAPE '\\' ORDER BY name LIMIT ?3"
-            ))?;
-            let v = st
-                .query_map(
-                    params![space, format!("%{q}%"), i64::try_from(limit).unwrap_or(100)],
-                    row_meta,
-                )?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)
         })

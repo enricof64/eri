@@ -136,7 +136,7 @@ SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has i
 
 `serve`, `health`, `space-add`, `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
 index from the trees: epoch + 1, ids and document metadata carried over by path and hash, old index kept), `export`
-(a plain copy checked by hash), `verify`, `snapshot`, `device-add`, `golden-check`, `gen-corpus`, `eval-classify`. See the
+(a plain copy checked by hash), `verify`, `snapshot`, `reindex-names`, `device-add`, `golden-check`, `gen-corpus`, `eval-classify`. See the
 header of `bins/eri-files-server/src/main.rs`.
 
 ### The href test of the cutover (`golden-check`)
@@ -177,3 +177,31 @@ Native OIDC code flow in the server (the dashboard's proxy does the login), the 
 layer of PDFs natively and Office formats (the shared extractors), search through the RAG, publishing the image in the
 release workflow and the compose service, manual checks with the Finder and Explorer, the sync client (F2) and the
 cutover (F3).
+
+
+## F2: browsing (filename search, folder pages, thumbnails, previews)
+
+- **Filename search.** `item.search_key` (schema v3) is `names::search_key(name)`: NFKD, combining marks dropped,
+  lower-cased, `ß` -> `ss`. It is written by every statement that writes `name_key`, in the same transaction as the
+  journal row, so it cannot drift; rows from before v3 are filled at start (and `eri-files reindex-names` recomputes
+  them all). The index is `(space, search_key)`; a query reads it in key order and stops at the limit (names that
+  start with the query first). **Measured on 200,000 rows over 4 spaces (5% deleted), release build:** typical query
+  0.3-1 ms, worst case (no match, 4 spaces) p95 11.6 ms, against 12-13 ms for the F1 `LIKE` scan over ONE space and
+  25 ms with no index: no FTS5 and no trie are needed. Re-run with `cargo test --release -p eri-files-core
+  bench_names -- --ignored --nocapture`. A database written by v3 is refused by an F1b binary (migrations are
+  forward-only).
+- **Routes** (all read-only, all through the caller's grants): `GET /v1/files/search?q=&space=&limit=` (every space the
+  caller can read; `space` narrows it), `GET /v1/files/{space}/search`, `GET /v1/files/{space}/tree?parent=&after=&limit=`
+  (keyset-paginated in SQL: a page of 500 of a 50,000-child folder is 0.3-1.8 ms against 47 ms for the whole folder),
+  `GET /v1/files/{space}/items/{uid}/thumb?size=128|256|512`, `GET /v1/files/{space}/items/{uid}/preview`.
+  Every item is looked up WITH its space: another space's id is `404`, the same answer as an id that does not exist.
+- **Bounds.** Searches and pages: 16 at once (503 beyond), the query runs on a read-only connection that a dropped request
+  interrupts. Decoding (`ERI_FILES_THUMB_WORKERS`, default 2, max 4): input <= 40 MiB, <= 50 megapixels from the header,
+  decoder allocation <= 256 MiB plus the file bytes held beside it (<= 40 MiB), so one decode peaks near 300 MB and the default 2 workers near 600 MB: size the container for it; the full-size picture is never rotated or copied outside that limit (EXIF orientation is applied to the thumbnail), JPEG/PNG/WebP only (no SVG, no GIF), output always a
+  re-encoded JPEG. A request dropped while it waits for a permit never starts; **a decode that has started cannot be
+  killed** (synchronous code): the caps and the worker count are what bound it. Cache: `<volume>/.eri/thumbs/`, keyed by
+  content hash and size, atomic writes, pruned to `ERI_FILES_THUMB_CACHE_MB` (512), served only through `(space, uid)`.
+- **Preview.** Images (<= 1600 px JPEG), text and Markdown (first 64 KiB, cut on a character boundary, `X-Preview-Kind`,
+  `X-Preview-Truncated`; a NUL byte or invalid UTF-8 is 415). PDF is 415 `no_renderer`: there is no PDF library in the
+  dependency tree and none is vendored. Archives as folders are NOT here (after F5).
+- **Dependency.** `image` 0.25.10 with `jpeg`, `png`, `webp` only (a new entry in `Cargo.lock`).
