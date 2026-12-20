@@ -471,12 +471,11 @@ jobs:
       - name: cargo deny (licences, bans, sources)
         run: cargo deny --locked check licenses bans sources
       - name: cargo deny (advisories, not blocking)
-        continue-on-error: true
         run: |
           cargo deny --locked check advisories 2>&1 | tee "$RUNNER_TEMP/advisories.txt" || {
             { echo '### cargo deny advisories'; echo '```'; tail -c 30000 "$RUNNER_TEMP/advisories.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::cargo-deny reports advisories, see the job summary"
-            exit 1
+            exit 0
           }
       - name: Explain the failure
         if: failure()
