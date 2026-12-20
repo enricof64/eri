@@ -268,6 +268,9 @@ class _LazyMemory:
         return getattr(self._mem0(), name)(*a, **k)
 
     def add(self, *a, **k):
+        from . import memory_extract
+        if k.get("infer", True) and memory_extract.enabled():
+            return memory_extract.extract(*a, **{x: v for x, v in k.items() if x != "infer"})
         return self._write("add", *a, **k)
 
     def update(self, *a, **k):
