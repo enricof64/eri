@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS dead_prop(
 /// Forward-only migrations: `(version it brings the database to, statements)`. Every step runs
 /// together with its version bump in ONE transaction, so a crash leaves the old or the new schema,
 /// never a mix. Fresh databases run `SCHEMA_V1` and then every step.
-pub const MIGRATIONS: &[(i64, &str)] = &[(2, MIGRATE_V2), (3, MIGRATE_V3)];
+pub const MIGRATIONS: &[(i64, &str)] = &[(2, MIGRATE_V2), (3, MIGRATE_V3), (4, MIGRATE_V4)];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
 /// results, out-of-band change reports.
@@ -152,6 +152,20 @@ CREATE INDEX anomaly_open ON anomaly(space, resolved);
 const MIGRATE_V3: &str = "
 ALTER TABLE item ADD COLUMN search_key TEXT;
 CREATE INDEX item_search ON item(space, search_key) WHERE deleted=0 AND search_key IS NOT NULL;
+";
+
+/// v4 (F4): who besides the owning scope may use a space, and advisory locks (spec 992.13, 992.16).
+/// `space_member` is read on EVERY request (never cached), so removing a row revokes at once.
+const MIGRATE_V4: &str = "
+CREATE TABLE space_member(
+  space INTEGER NOT NULL, member TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('read','write')),
+  granted_by TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(space, member)) WITHOUT ROWID;
+CREATE INDEX space_member_member ON space_member(member);
+CREATE TABLE file_lock(
+  id INTEGER PRIMARY KEY, space INTEGER NOT NULL, item INTEGER NOT NULL, owner TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, expires INTEGER NOT NULL);
+CREATE UNIQUE INDEX file_lock_item ON file_lock(item);
+CREATE INDEX file_lock_expires ON file_lock(expires);
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
