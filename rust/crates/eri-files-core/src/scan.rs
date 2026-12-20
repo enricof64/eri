@@ -895,6 +895,11 @@ mod tests {
         let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
         assert_eq!((r.created, r.files, r.dirs), (5, 3, 2));
         assert_eq!(snapshot(&root), snap, "adopt must not touch the tree");
+        assert_eq!(
+            s.names_inconsistent().unwrap(),
+            0,
+            "the scanner writes the search key too"
+        );
         // second scan: nothing to do
         let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
         assert_eq!((r.created, r.modified, r.moved, r.deleted), (0, 0, 0, 0));

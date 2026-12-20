@@ -457,7 +457,7 @@ mod tests {
                         name,
                         crate::names::name_key(&name),
                         search_key(&name),
-                        i64::from((x >> 40) % 20 == 0)
+                        i64::from((x >> 40).is_multiple_of(20))
                     ])
                     .unwrap();
                 }
