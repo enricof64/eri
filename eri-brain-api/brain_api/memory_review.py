@@ -172,7 +172,7 @@ async def about(req: AboutRequest):
     with `check`, the documents on the same topic are searched and numbers
     that disagree are flagged (and stored). On demand only."""
     uid = norm_user(req.user_id, project_filtered=True)
-    res = await asyncio.to_thread(memory.search, req.query, filters={"user_id": uid}, limit=req.limit * 2)
+    res = await asyncio.to_thread(memory.search, req.query, filters={"user_id": uid}, top_k=req.limit * 2)
     mems = [m for m in _project_visible(res.get("results", []))
             if not (_SCARTA & set((m.get("metadata") or {}).get("tags") or []))
             and (m.get("metadata") or {}).get("type") in (None, "", "memory")]

@@ -5,7 +5,8 @@
 **Status:**
 - Step 0, the reads, is done in data-plane item 0.4.
 - Step A, the writes that need no model, is in this PR, behind a flag.
-- Steps B-D are below.
+- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. **Not done, and why:** the evaluation gate of section 4 (it needs a burst of calls to the production model and the synthetic IT/FR/EN conversations), and the retry queue with the `eri-brain-enrich` job (it needs a migration and the ingest container; the request path already reports a failed extraction as mem0 did, so nothing is lost without it).
+- Steps C and D are below and have time gates (7 days in production, then one release): no default flipped, no `mem0ai` removed, no table dropped.
 
 ## 1. What mem0 does for ERI today
 
@@ -24,7 +25,7 @@ spaCy is not installed, so mem0's lemmatiser and entity extraction are off:
 | add verbatim (`infer=False`) | journal and its audio, sessions, capture lessons, memory end, distillation, onboarding, `POST /v1/memories` with `infer:false` | embedder | **step A, this PR**: `MEMORY_WRITES=sql` |
 | update text and/or metadata | sessions, lifecycle, `PATCH /v1/memories/{id}`, memory review, retention | embedder | **step A** |
 | delete, delete all | `DELETE /v1/memories…`, erase | none | **step A** |
-| add with extraction (`infer=True`) | `POST /v1/memories` with `infer:true` (brain-assist `remember`, the ERI CLI) | **LLM** + embedder | step B |
+| add with extraction (`infer=True`) | `POST /v1/memories` with `infer:true` (brain-assist `remember`, the ERI CLI) | **LLM** + embedder | step B (extractor in code, gate and queue pending) |
 | change log (SQLite `history.db` in the container) | written by mem0, read by no route; the erase path purges it | none | dropped at step C |
 | `mem0migrations` table | mem0's own bookkeeping (0 rows in production) | none | dropped at step D |
 
@@ -128,7 +129,7 @@ Our replacement:
   - The read shapes are mem0's (golden file): `score: None` on get, no `score` in a list, promoted keys at the top level.
   - Write results: `{"results": [{"id", "memory", "event": "ADD", "actor_id", "role"}]}` and `{"message": "Memory updated successfully!"}`.
 - **MCP tools, brain-assist, the CLI, the dashboard:** untouched. They speak HTTP.
-- **Known quirk kept on purpose:** `memory.search(..., limit=N)` ignores `limit` (mem0 2.x has `top_k`, default 20). The SQL path keeps it. Passing `top_k` is a separate, declared change.
+- **Fixed (Phase 0, rest):** `memory.search(..., limit=N)` used to ignore `limit` (mem0 2.x has `top_k`, default 20), so every search fetched 20 candidates. The four call sites (`/v1/memories/search/`, `ask_brain`'s memory layer, the graph entity page, `/v1/memories/about`) now pass `top_k`; the response is still capped by the request's `limit`. Visible effects: filtered searches and `limit` above 10 see more candidates; the graph entity page returns the 5 memories it always meant to (it used to return 20). The SQL layer still ignores a stray `limit=` exactly as mem0 does, and a test fails if a call site passes it again.
 
 ## 7. Tests
 

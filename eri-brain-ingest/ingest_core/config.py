@@ -131,7 +131,8 @@ def siyuan_ingest_on() -> bool:
     """`INGEST_SIYUAN` (default on). `off` once the pages live in the native wiki, whose pages reach the RAG as
     source `wiki` through eri-brain-api: the siyuan job is then skipped entirely (status `retired`) and, above all, never
     runs its stale-document purge. Read at call time. Unset it to roll back."""
-    return os.getenv("INGEST_SIYUAN", "on").strip().lower() not in ("off", "0", "false", "no")
+    from ingest_core import switch
+    return not switch.is_off("siyuan")
 
 
 MONICA_URL      = os.getenv("MONICA_URL",             "")

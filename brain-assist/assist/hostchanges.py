@@ -47,7 +47,7 @@ MOUNT_SERVICES = frozenset({"eri-brain-ingest"})                    # the folder
 PUBLISH_SERVICES = frozenset({"eri-brain-dashboard"})
 PROFILES = frozenset({"search", "calendar", "convert", "rerank"})     # `code-host` and every host profile are NEVER here
 # The non-secret settings a setup may change (names of the env reference); a value is a short, plain token.
-ENV_ALLOW = frozenset({"ERI_LOCAL_FOLDERS_USERS", "INGEST_SIYUAN", "TZ", "REPLY_LANGUAGE", "ERI_ASSISTANT_NAME", "BRAIN_DEFAULT_USER"})
+ENV_ALLOW = frozenset({"ERI_LOCAL_FOLDERS_USERS", "INGEST_SIYUAN", "INGEST_SOURCES_OFF", "TZ", "REPLY_LANGUAGE", "ERI_ASSISTANT_NAME", "BRAIN_DEFAULT_USER"})
 SECRETISH = re.compile(r"(secret|token|key|passw|credential|auth)", re.I)
 VALUE_OK = re.compile(r"^[A-Za-z0-9 _.,:/@+-]{0,120}$")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")

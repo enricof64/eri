@@ -128,7 +128,7 @@ def record_session(req: SessionRequest, user: str):
             lock_key = f"coding_session:{user}:{req.session_id}"
         else:
             lock_key = f"coding_session:{user}:" + hashlib.md5(content.encode()).hexdigest()
-        conn = get_pg_conn()
+        conn = get_pg_conn(pooled=False)       # a session-level advisory lock lives and dies with its own connection
         try:
             conn.autocommit = True
             with conn.cursor() as cur:

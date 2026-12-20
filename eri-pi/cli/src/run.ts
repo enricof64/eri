@@ -7,13 +7,17 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { main as piMain } from "@earendil-works/pi-coding-agent";
+
+// Pi (and the full eri-pi entry, which loads it) are imported only when an agent session starts or Pi's own help is
+// asked for: every other command (`--version`, `about`, `login`, `model`, `key`, ...) needs neither, and Pi's import is
+// most of the start-up time. `@enricof64/eri-pi/lite` is the Pi-free part of eri-pi.
+type PiMain = typeof import("@earendil-works/pi-coding-agent").main;
+const loadPiMain = async (io: { piMain?: PiMain }): Promise<PiMain> => io.piMain ?? (await import("@earendil-works/pi-coding-agent")).main;
 import {
   ERI_PI_VERSION,
   ERI_THEME_SETTING,
   PI_VERSION,
   THEMES_DIR,
-  createEriExtension,
   detectLang,
   fetchModels,
   checkBaseUrl,
@@ -27,7 +31,7 @@ import {
   type EriEndpoint,
   type Lang,
   type ModelInfo,
-} from "@enricof64/eri-pi";
+} from "@enricof64/eri-pi/lite";
 import { isHeadless, isPiSubcommand, isPiUtility, mayChooseModel, parseEriArgs } from "./args.ts";
 import { llmBase } from "./invite.ts";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.ts";
@@ -199,7 +203,7 @@ function syncOptions(dir: string, token: string | null, io: RunIo, cfgServer?: s
 export interface RunIo extends Io {
   envToken: string | null;
   /** Pi's entry point; replaced in tests. */
-  piMain?: typeof piMain;
+  piMain?: PiMain;
 }
 
 export async function run(argv: readonly string[], io: RunIo): Promise<number> {
@@ -311,7 +315,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   if (a.piArgs.includes("--help") || a.piArgs.includes("-h")) {
     // help needs no login: eri's own part, then the engine's options in eri's words
     io.stdout.write(`${HELP.replace("{v}", ERI_VERSION)}\n`);
-    await withEngineHelp(() => (io.piMain ?? piMain)(a.piArgs));
+    const piMain = await loadPiMain(io);
+    await withEngineHelp(() => piMain(a.piArgs));
     return EXIT_OK;
   }
 
@@ -416,7 +421,9 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   const collector = format === "json" ? new ResultCollector() : null;
   const piArgsFmt = applyOutputFormat(piArgs, format);
   const runPi = <T>(f: () => Promise<T>) => (collector ? captureStdout(process.stdout, (s) => collector.push(s), f) : f());
-  await runPi(() => (io.piMain ?? piMain)(piArgsFmt, {
+  const piMain = await loadPiMain(io);
+  const { createEriExtension } = await import("@enricof64/eri-pi");
+  await runPi(() => piMain(piArgsFmt, {
     extensionFactories: [
       {
         name: "eri-pi",

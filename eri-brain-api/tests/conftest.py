@@ -94,6 +94,7 @@ HASHES = {hashlib.sha256(t.encode()).hexdigest(): v for t, v in TOKENS.items()}
 
 os.environ.update({
     "DAV_DISCOVERY": "off", "OUTBOUND_GUARD_MODE": "off",   # no network in tests
+    "BRAIN_PG_POOL_MAX": "0",        # every test gets its own FakeConn; the pool has its own tests (test_pgpool.py)
     "REST_AUTH_MODE": "enforce",
     "BRAIN_REST_TOKEN": T_SERVICE,
     "BRAIN_ADMIN_TOKEN": ADMIN_TOKEN,
@@ -236,6 +237,7 @@ class FakeMemory:
     def __init__(self):
         self.store: dict = {}
         self.calls: list = []
+        self.search_args: list = []
         self.llm = types.SimpleNamespace(client=types.SimpleNamespace(
             chat=types.SimpleNamespace(completions=types.SimpleNamespace(
                 create=lambda **kw: None))))
@@ -259,9 +261,12 @@ class FakeMemory:
         self.store[mid]["metadata"] = dict(metadata or {})
         return {"results": [{"id": mid, "memory": messages[0]["content"], "event": "ADD"}]}
 
-    def search(self, query, filters=None, limit=10):
+    def search(self, query, *, top_k=20, filters=None, **kwargs):
+        # mem0 2.x: the cap is `top_k`; a stray `limit=` lands in **kwargs and is silently ignored. Keep that shape
+        # so a call site that passes the wrong name is visible in `search_args` instead of passing unnoticed.
         self.calls.append(("search", (filters or {}).get("user_id")))
-        return {"results": [dict(m, score=0.5) for m in self._of((filters or {}).get("user_id"))]}
+        self.search_args.append({"top_k": top_k, **kwargs})
+        return {"results": [dict(m, score=0.5) for m in self._of((filters or {}).get("user_id"))][:top_k]}
 
     def get_all(self, filters=None, top_k=100):
         self.calls.append(("get_all", (filters or {}).get("user_id")))

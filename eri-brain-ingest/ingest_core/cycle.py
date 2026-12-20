@@ -12,6 +12,7 @@ from ingest_core import autotag, autotag_queue, enrich
 from ingest_core import config as _cfg
 from ingest_core import outcome
 from ingest_core import parity
+from ingest_core import switch
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
 from ingest_core.erased import fetch_erased, sweep_erased
@@ -69,8 +70,8 @@ async def _run_source(name: str, func) -> bool:
         except Exception as e:
             log.warning(f"{name}: status publish failed: {e}")
         return True
-    if name == "siyuan" and not _cfg.siyuan_ingest_on():
-        # Retired on purpose (INGEST_SIYUAN=off): not a failure, and the job body never runs.
+    if switch.is_off(name):
+        # Switched off on purpose (INGEST_SOURCES_OFF, or INGEST_SIYUAN=off): not a failure, and the job body never runs.
         state = load_state()
         details = {"last_started_at": started, "last_completed_at": started, "last_error": "", "not_queued": 0}
         state.setdefault("_source_health", {})[name] = {"status": "retired", **details}

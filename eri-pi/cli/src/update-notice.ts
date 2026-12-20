@@ -8,7 +8,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import { compareVersions, isAllowedUpdateUrl, parseLatest, type Latest } from "./update.ts";
 
 export const UPDATE_CHECK_FILE = "update-check.json";

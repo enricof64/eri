@@ -13,7 +13,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeBaseUrl, type Lang } from "@enricof64/eri-pi";
+import { normalizeBaseUrl, type Lang } from "@enricof64/eri-pi/lite";
 import type { LoginArgs } from "./args.ts";
 import { EXIT_OK, EXIT_USAGE, prompt, type Io } from "./login.ts";
 import { CTX_MIN, contextOf, detectLocal, inspectEndpoint, type Found } from "./local-probe.ts";

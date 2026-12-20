@@ -7,7 +7,7 @@
  *
  * What stays in `args.ts` is only what is common to all runs: `--color`, `--lang`, `--access`, `--profile`, `--no-anim`.
  */
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import type { EriArgs } from "./args.ts";
 
 export interface Flag {

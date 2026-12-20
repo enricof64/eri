@@ -268,6 +268,9 @@ class _LazyMemory:
         return getattr(self._mem0(), name)(*a, **k)
 
     def add(self, *a, **k):
+        from . import memory_extract
+        if k.get("infer", True) and memory_extract.enabled():
+            return memory_extract.extract(*a, **{x: v for x, v in k.items() if x != "infer"})
         return self._write("add", *a, **k)
 
     def update(self, *a, **k):
@@ -301,7 +304,11 @@ PG_CONNECT_TIMEOUT_S = int(os.getenv("PG_CONNECT_TIMEOUT_S", "5"))
 PG_STATEMENT_TIMEOUT_MS = int(os.getenv("PG_STATEMENT_TIMEOUT_MS", "120000"))
 
 
-def get_pg_conn(long_running: bool = False):
+PG_POOL_MAX = int(os.getenv("BRAIN_PG_POOL_MAX") or "6")
+PG_POOL_PING_S = float(os.getenv("BRAIN_PG_POOL_PING_S") or "30")
+
+
+def _connect(long_running: bool = False):
     kw = {"connect_timeout": PG_CONNECT_TIMEOUT_S}
     if not long_running and PG_STATEMENT_TIMEOUT_MS > 0:
         kw["options"] = f"-c statement_timeout={PG_STATEMENT_TIMEOUT_MS}"
@@ -310,3 +317,19 @@ def get_pg_conn(long_running: bool = False):
         user=os.getenv("POSTGRES_USER"), password=os.getenv("POSTGRES_PASSWORD"),
         dbname=os.getenv("POSTGRES_DB"), **kw
     )
+
+
+_pool = None
+
+
+def get_pg_conn(long_running: bool = False, pooled: bool = True):
+    """A connection for one request. From a small idle pool (BRAIN_PG_POOL_MAX, 0 = off): `close()` hands it
+    back instead of closing it, saving the ~10 ms of a new connection on every request. `long_running=True`
+    (no statement_timeout) and `pooled=False` (session-level state, e.g. an advisory lock) always get a fresh one."""
+    global _pool
+    if long_running or not pooled or PG_POOL_MAX <= 0:
+        return _connect(long_running)
+    if _pool is None:
+        from .pgpool import Pool
+        _pool = Pool(_connect, max_idle=PG_POOL_MAX, ping_s=PG_POOL_PING_S)
+    return _pool.acquire()

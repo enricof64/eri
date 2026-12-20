@@ -1036,7 +1036,7 @@ def graph_entity(name: str, user_id: str = "", limit: int = 25,
             {"n": ename, "l": int(limit)}))
         mems = []
         try:
-            res = memory.search(ename, filters={"user_id": norm_user(user_id)}, limit=5)
+            res = memory.search(ename, filters={"user_id": norm_user(user_id)}, top_k=5)
             mems = [{"id": m.get("id"), "text": m.get("memory", ""), "score": m.get("score")}
                     for m in _agent_notes.exclude(res.get("results", []))]
         except Exception:

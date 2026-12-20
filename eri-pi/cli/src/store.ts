@@ -13,7 +13,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Roles } from "@enricof64/eri-pi";
+import type { Roles } from "@enricof64/eri-pi/lite";
 
 export interface EriConfig {
   /** The ERI server (brain-assist), when logged in to one: `https://assist.example.com`. */

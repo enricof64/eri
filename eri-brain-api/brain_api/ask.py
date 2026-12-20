@@ -140,7 +140,7 @@ async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> 
     # More than needed is requested because the two filters below remove
     # rows: with a strict `limit=15`, fifteen retired memories produced
     # zero useful results.
-    res = await asyncio.to_thread(memory.search, query, filters={"user_id": uid}, limit=30)
+    res = await asyncio.to_thread(memory.search, query, filters={"user_id": uid}, top_k=30)
     for m in res.get("results", []):
         meta = m.get("metadata") or {}
         tags = meta.get("tags") or []

@@ -7,7 +7,7 @@
  * (`--profile` is eri's global server-profile flag, so the pack is chosen with `--pack`.)
  */
 import { registerCommand } from "./registry.ts";
-import { DocsPack, SyncError, docsDir, syncPack, type Lang } from "@enricof64/eri-pi";
+import { DocsPack, SyncError, docsDir, syncPack, type Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 
 export interface DocsArgs {

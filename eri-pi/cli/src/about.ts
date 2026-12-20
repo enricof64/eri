@@ -8,7 +8,7 @@ import { registerCommand } from "./registry.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 
 export interface AboutFacts {
   eriVersion: string;

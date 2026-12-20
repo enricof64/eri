@@ -6,7 +6,7 @@
 import { registerCommand } from "./registry.ts";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ERI_PI_VERSION, SyncClient, doctor, folderExcluded, readSyncState, writeSyncState, type Lang } from "@enricof64/eri-pi";
+import { ERI_PI_VERSION, SyncClient, doctor, folderExcluded, readSyncState, writeSyncState, type Lang } from "@enricof64/eri-pi/lite";
 import { llmBase } from "./invite.ts";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { otherSource } from "./offline.ts";

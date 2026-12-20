@@ -3,7 +3,7 @@
  * `eri <command> --help` / `-h`: the usage of each sub-command, printed to stdout with exit 0 (before this, the
  * shell sub-commands answered «Unknown option: --help»). The texts live with their command (registry.ts, SPEC §791).
  */
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import "./commands.ts";
 import { commandSpec } from "./registry.ts";
 

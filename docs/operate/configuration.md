@@ -116,7 +116,8 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `PAPERLESS_TOKEN` | no | (empty) | Paperless-ngx API token |
 | `SIYUAN_URL` | no | (empty) | SiYuan URL (wiki) |
 | `SIYUAN_TOKEN` | no | (empty) | SiYuan API token |
-| `INGEST_SIYUAN` | no | `on` | `off` = eri-brain-ingest skips the SiYuan job (status `retired`) and never purges its documents; native wiki pages reach the RAG as source `wiki` |
+| `INGEST_SOURCES_OFF` | no | (empty) | Comma-separated ingest sources (or connector keys) to switch off, e.g. `affine,hinotes`. The one switch: the job never runs, nothing is purged, the status is `retired`; it holds whatever the credentials (saved connection or environment). Taking the name out gives the source back |
+| `INGEST_SIYUAN` | no | `on` | alias of `INGEST_SOURCES_OFF=siyuan`: `off` = eri-brain-ingest skips the SiYuan job (status `retired`) and never purges its documents; native wiki pages reach the RAG as source `wiki` |
 | `WIKI_SIYUAN_SOURCE` | no | `on` | `off` = brain-assist advertises no SiYuan notebooks/hits to the apps and the dashboard Wiki tab points to the native wiki (the server also reports `siyuan_source: false` on `/v1/knowledge/tree`) |
 | `KNOWLEDGE_BACKEND` | no | `siyuan` | `wiki` = eri-brain-api `/v1/knowledge/*` (notes, append, search, docs, tree, project docs) is served from the native wiki in-process, as the primary user; SiYuan is not called. Unset = rollback |
 | `KNOWLEDGE_WIKI_MAP` | no | (empty) | Notebook name -> wiki (`space/slug`) for `KNOWLEDGE_BACKEND=wiki`, for example `Notes=shared:household/notes,Projects=personal:alice/projects` (a person's space is `personal:<user id>`); `SIYUAN_DEFAULT_NOTEBOOK` names the default entry, `Projects` holds one page per project (`project_slug`) |

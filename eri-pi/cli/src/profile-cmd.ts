@@ -5,7 +5,7 @@
  * One session runs under ONE profile and keeps its sessions in its own folder, so spaces are never mixed.
  */
 import { registerCommand } from "./registry.ts";
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import {
   DEFAULT_PROFILE,
