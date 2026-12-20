@@ -136,3 +136,10 @@ fn a_key_deadlock_ends_as_not_synced_on_this_device() {
     assert!(o.bad.is_empty(), "{:#?}", o.bad);
     assert!(o.rep.parked > 0, "the deadlock was expected to end parked");
 }
+
+/// After a compaction the resync follows a rename by content (one item, one file) instead of uploading a twin that a later
+/// deletion of the original cannot reach.
+#[test]
+fn a_resync_follows_a_rename_by_content() {
+    schedule_passes(include_str!("schedules/resync_renamed_by_content.sched"));
+}

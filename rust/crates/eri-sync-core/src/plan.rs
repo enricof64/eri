@@ -1505,6 +1505,53 @@ impl<'a> P<'a> {
         // base entries already adopted in this resync keep their binding
         self.match_local();
         self.screen_local();
+        // Renames the folder holds that the resync can follow by content: a local file with no record at its own path whose
+        // bytes this client synced under another name, and exactly one server item that had those bytes at that name, that
+        // nothing local stands at, and that no other renamed file could be. That item IS the file (a move, not an upload).
+        let mut rename_map: BTreeMap<Rid, String> = BTreeMap::new();
+        {
+            let renamed: Vec<&LocalEntry> = self
+                .local
+                .values()
+                .copied()
+                .filter(|e| {
+                    !e.is_dir
+                        && e.hash.is_some()
+                        && !self.skip.contains(&e.path)
+                        && !self.bound.contains_key(&e.path)
+                        && !rs.hints.contains_key(&crate::names::nfc(&e.path))
+                        && rs.hints.values().any(|h| !h.is_dir && h.hash == e.hash)
+                })
+                .collect();
+            for e in &renamed {
+                let cands: Vec<&RItem> = st
+                    .remote
+                    .values()
+                    .filter(|r| {
+                        !r.is_dir
+                            && r.hash == e.hash
+                            && rs.rids.contains(&r.id)
+                            && !st.base.contains_key(&r.id)
+                    })
+                    .filter(|r| {
+                        self.rpath_of(&r.id).is_some_and(|p| {
+                            rs.hints
+                                .get(&crate::names::nfc(p))
+                                .is_some_and(|h| !h.is_dir && h.hash == r.hash)
+                                && !self
+                                    .local_by_key(p)
+                                    .is_some_and(|l| !l.is_dir && l.hash == r.hash)
+                        })
+                    })
+                    .collect();
+                let rivals = renamed.iter().filter(|o| o.hash == e.hash).count();
+                if let [r] = cands.as_slice()
+                    && rivals == 1
+                {
+                    rename_map.insert(r.id.clone(), e.path.clone());
+                }
+            }
+        }
         let mut stack: Vec<&RItem> = self
             .rkids
             .get(&root)
@@ -1542,6 +1589,22 @@ impl<'a> P<'a> {
                 None => {
                     let parent_local_ok = parent_of(&rp).is_empty() || self.local.get(parent_of(&rp)).is_some_and(|e| e.is_dir) || self.items.iter().any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == parent_of(&rp)));
                     if !parent_local_ok {
+                        continue;
+                    }
+                    if let Some(lp) = rename_map.get(&r.id) {
+                        // the folder holds this item under another name: bind them, the normal planner moves it
+                        self.claimed.insert(r.id.clone());
+                        self.bound.insert(lp.clone(), r.id.clone());
+                        self.lpath_of.insert(r.id.clone(), lp.clone());
+                        self.push(
+                            Op::Adopt {
+                                rid: r.id.clone(),
+                                lpath: lp.clone(),
+                            },
+                            Kind::Create,
+                            0,
+                            vec![],
+                        );
                         continue;
                     }
                     if r.is_dir {
@@ -1777,6 +1840,9 @@ impl<'a> P<'a> {
                 {
                     false
                 }
+                // the bytes of something this client synced under another name, and the server still has a copy that this
+                // file cannot be told from: keep both, upload nothing (a later deletion of that item must not see a twin)
+                None if known_bytes => false,
                 Some(h) if h.is_dir == e.is_dir && (e.is_dir || h.hash == e.hash) => false, // known and untouched: ambiguous
                 Some(_) => true, // known, but edited since: the edit is never dropped
                 None => rs.trust_local || rs.had_history,
