@@ -142,8 +142,35 @@ pub struct Eval {
     pub type_ok: usize,
     pub corr_ok: usize,
     pub review: usize,
+    /// Labelled files the pipeline could not read (Office formats, empty scans, no OCR service): they count
+    /// as misses above, and are listed here so the owner can tell "wrong" from "not read".
+    pub unread: usize,
     pub tree_changed: usize,
     pub per_type: Vec<(String, usize, usize)>,
+}
+
+/// `file,doc_type,correspondent` with the second and third columns empty, one row per file below `dir`:
+/// the sheet the owner fills in for `eval-classify`.
+pub fn labels_template(dir: &Path, out: &Path) -> std::io::Result<usize> {
+    let mut names: Vec<String> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if e.metadata().is_ok_and(|m| m.is_file()) {
+                let n = e.file_name().to_string_lossy().into_owned();
+                if !n.contains(',') && !n.contains('"') && !n.contains('\n') && !n.starts_with('.')
+                {
+                    names.push(n);
+                }
+            }
+        }
+    }
+    names.sort();
+    let mut csv = String::from("file,doc_type,correspondent\n");
+    for n in &names {
+        csv.push_str(&format!("{n},,\n"));
+    }
+    std::fs::write(out, csv)?;
+    Ok(names.len())
 }
 
 /// (name, inode, size, mtime_ns) of every entry: any move, rename or rewrite changes it.
@@ -243,6 +270,7 @@ pub fn evaluate(
         type_ok: 0,
         corr_ok: 0,
         review: 0,
+        unread: 0,
         tree_changed: usize::from(before != after),
         per_type: Vec::new(),
     };
@@ -261,6 +289,14 @@ pub fn evaluate(
             if status == "review" {
                 ev.review += 1;
             }
+            if matches!(
+                status.as_str(),
+                "unsupported" | "empty" | "needs_ocr" | "too_large" | "failed"
+            ) {
+                ev.unread += 1;
+            }
+        } else {
+            ev.unread += 1;
         }
     }
     let mut pt: Vec<_> = per.into_iter().map(|(k, (n, ok))| (k, n, ok)).collect();

@@ -14,6 +14,7 @@
 //!     eri-files device-add --name N --scope S  a device token (shown once)
 //!     eri-files golden-check --ids FILE --work DIR [--shares TSV]   the cutover href test (private doc_id list)
 //!     eri-files gen-corpus --out DIR [--count 200] [--seed 42]
+//!     eri-files eval-classify --dir DIR --labels-template CSV        the sheet to fill in (one row per file)
 //!     eri-files eval-classify --dir DIR --labels CSV --work DIR [--seed-correspondents]
 //!
 //! Nothing here moves, renames or deletes a file of a user's tree: the tree is only ever read, except
@@ -130,6 +131,17 @@ fn run(a: &Args) -> Result<(), String> {
             }
             Ok(())
         }
+        "eval-classify" if a.kv.contains_key("labels-template") => {
+            let n = corpus::labels_template(
+                &PathBuf::from(a.get("dir")?),
+                &PathBuf::from(a.get("labels-template")?),
+            )
+            .map_err(|e| e.to_string())?;
+            println!(
+                "wrote a sheet with {n} files: fill the doc_type and correspondent columns, then run eval-classify --labels"
+            );
+            Ok(())
+        }
         "eval-classify" => {
             let layered = LayeredEnv(vec![("ERI_FILES_VOLUMES".into(), "eval=/unused".into())]);
             let cfg = Config::from_source(&layered)?;
@@ -148,13 +160,14 @@ fn run(a: &Args) -> Result<(), String> {
                 }
             };
             println!(
-                "EVAL documents={} doc_type_correct={} ({:.1}%) correspondent_correct={} ({:.1}%) in_review={} tree_changed={}",
+                "EVAL documents={} doc_type_correct={} ({:.1}%) correspondent_correct={} ({:.1}%) in_review={} not_read={} tree_changed={}",
                 e.total,
                 e.type_ok,
                 pct(e.type_ok),
                 e.corr_ok,
                 pct(e.corr_ok),
                 e.review,
+                e.unread,
                 e.tree_changed
             );
             for (t, n, ok) in &e.per_type {

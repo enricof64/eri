@@ -317,7 +317,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `rusqlite` (with `libsqlite3-sys`, bundled SQLite; build time: `cc`, `pkg-config`, `vcpkg`) | MIT (SQLite itself: public domain) | `eri-files-core`: the index of ERI Files, a private SQLite file |
 | `blake3` (with `arrayref`, `arrayvec`, `cfg-if`, `constant_time_eq`, `cpufeatures`) | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | `eri-files-core`: content hash of every file |
 | `unicode-normalization` (with `tinyvec`) | (MIT OR Apache-2.0) AND Unicode-3.0 | `eri-files-core`: the NFC form of names for the folder uniqueness key |
-| `percent-encoding` | MIT OR Apache-2.0 | `eri-files-core`: decoding of hrefs and the Nextcloud-compatible encoding |
+| `percent-encoding` | MIT OR Apache-2.0 | `eri-files-core`: decoding of hrefs and the compat href encoding |
 | `rustix` (with `linux-raw-sys`, `bitflags`) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `eri-files-core`: safe `FICLONE`, `renameat2(NOREPLACE)`, `statvfs` (the workspace forbids `unsafe`) |
 | `uuid` (UUIDv7) | MIT OR Apache-2.0 | `eri-files-core`: the stable public id of every item |
 | `serde_json` (with `serde`, `serde_core`, `itoa`, `memchr`, `zmij`) | MIT OR Apache-2.0 | `eri-files-core`, `eri-files-server`: JSON of the API and of the pipeline |
