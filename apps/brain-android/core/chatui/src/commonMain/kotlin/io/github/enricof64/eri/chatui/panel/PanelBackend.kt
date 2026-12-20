@@ -77,4 +77,10 @@ class RepositoryPanelBackend(override val repository: BrainRepository) : PanelBa
     override suspend fun webUrl(): String? = repository.profiles.state.value.active?.serverUrl
 
     override val proposals: ProposalsSource = RepositoryProposalsSource(repository)
+
+    // One instance for the life of the backend. The interface default builds a NEW source on every read, and the
+    // pages key `remember(source)` on it: a fresh key per recomposition rebuilt the view models (and their refresh)
+    // in a loop, so the Agents page flickered and never settled. Both sources resolve the active profile per call.
+    override val agentSource: AgentSource = ApiAgentSource(repository)
+    override val studioSource: StudioSource = ApiStudioSource(repository) { repository.sections() }
 }
