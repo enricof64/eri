@@ -374,10 +374,21 @@ impl Bridge {
     fn meta(&self, ctx: &Ctx, p: &DavPath) -> FsResult<M> {
         match self.resolve(ctx, p, false)? {
             Res::Root(_) => Ok(M::virtual_dir()),
-            Res::Target { space, rel, .. } => {
+            Res::Target { space, rel, alias } => {
                 let m = blk(|| self.store.lookup(space.id, &rel))
                     .map_err(|_| FsError::GeneralFailure)?;
-                m.map(|m| M::of(&m)).ok_or(FsError::NotFound)
+                match m {
+                    Some(m) => Ok(M::of(&m)),
+                    // a folder that exists only because a mount sits below it
+                    None if ctx.root == Root::Compat
+                        && alias
+                            .as_deref()
+                            .is_some_and(|a| self.compat.is_virtual_dir(a, &rel)) =>
+                    {
+                        Ok(M::virtual_dir())
+                    }
+                    None => Err(FsError::NotFound),
+                }
             }
         }
     }
@@ -471,37 +482,47 @@ impl GuardedFileSystem<Ctx> for Bridge {
                         ));
                     }
                 }
-                Res::Target {
-                    space, rel, alias, ..
-                } => {
-                    let m = blk(|| self.store.lookup(space.id, &rel))
-                        .map_err(|_| FsError::GeneralFailure)?
-                        .ok_or(FsError::NotFound)?;
-                    if !m.is_dir {
-                        return Err(FsError::Forbidden);
-                    }
-                    let kids =
-                        blk(|| self.store.children(m.id)).map_err(|_| FsError::GeneralFailure)?;
-                    let mut mount_names: Vec<String> = Vec::new();
+                Res::Target { space, rel, alias } => {
+                    let found = blk(|| self.store.lookup(space.id, &rel))
+                        .map_err(|_| FsError::GeneralFailure)?;
+                    let virt = ctx.root == Root::Compat
+                        && alias
+                            .as_deref()
+                            .is_some_and(|a| self.compat.is_virtual_dir(a, &rel));
+                    let kids = match &found {
+                        Some(m) if m.is_dir => blk(|| self.store.children(m.id))
+                            .map_err(|_| FsError::GeneralFailure)?,
+                        Some(_) => return Err(FsError::Forbidden),
+                        None if virt => Vec::new(),
+                        None => return Err(FsError::NotFound),
+                    };
+                    let mut shown: Vec<String> = Vec::new();
                     if ctx.root == Root::Compat
-                        && let (Some(alias), Ok(c)) = (alias, comps(path))
+                        && let Some(alias) = &alias
                     {
-                        // mount points living in this folder (shares in the recipient namespace)
-                        let dir: Vec<String> = c.iter().skip(1).cloned().collect();
-                        for mt in self.compat.mounts_in(&alias, &dir) {
-                            let Some(name) = mt.at.last() else { continue };
-                            if let Ok(Some(tm)) = blk(|| {
-                                self.store
-                                    .lookup(self.store.space(&mt.space).map_or(0, |s| s.id), &mt.to)
-                            }) {
-                                mount_names.push(name.clone());
-                                v.push(Ok(Box::new(Ent(name.clone(), M::of(&tm)))));
+                        // shares living at the recipient's path, and the virtual folders above them
+                        for (name, leaf) in self.compat.mount_entries(alias, &rel) {
+                            match leaf {
+                                Some(mt) => {
+                                    let sid = self.store.space(&mt.space).map_or(0, |s| s.id);
+                                    if let Ok(Some(tm)) = blk(|| self.store.lookup(sid, &mt.to)) {
+                                        v.push(Ok(Box::new(Ent(name.clone(), M::of(&tm)))));
+                                        shown.push(name);
+                                    }
+                                }
+                                None => {
+                                    // only when no real folder of that name exists (a real one is listed below)
+                                    if !kids.iter().any(|k| k.name == name) {
+                                        v.push(Ok(Box::new(Ent(name.clone(), M::virtual_dir()))));
+                                        shown.push(name);
+                                    }
+                                }
                             }
                         }
                     }
                     for k in kids {
-                        if mount_names.contains(&k.name) {
-                            continue; // the mount hides a real folder of the same name
+                        if shown.contains(&k.name) {
+                            continue; // a mount hides a real folder of the same name
                         }
                         v.push(Ok(
                             Box::new(Ent(k.name.clone(), M::of(&k))) as Box<dyn DavDirEntry>

@@ -11,7 +11,7 @@
 
 use eri_files_core::{Store, httpc};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -40,12 +40,96 @@ impl Principal {
     }
 }
 
+/// A bounded table that forgets its oldest entry first: a flood of unknown tokens can neither grow
+/// memory nor push valid grants out (grants and denials live in separate tables, audit N5).
+struct Bounded<V> {
+    map: HashMap<String, (Instant, V)>,
+    order: VecDeque<String>,
+    cap: usize,
+}
+
+impl<V: Clone> Bounded<V> {
+    fn new(cap: usize) -> Self {
+        Bounded {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+            cap,
+        }
+    }
+    fn get(&mut self, k: &str) -> Option<V> {
+        match self.map.get(k) {
+            Some((exp, v)) if *exp > Instant::now() => Some(v.clone()),
+            Some(_) => {
+                self.map.remove(k);
+                None
+            }
+            None => None,
+        }
+    }
+    fn put(&mut self, k: String, v: V, ttl: Duration) {
+        if !self.map.contains_key(&k) {
+            while self.map.len() >= self.cap {
+                match self.order.pop_front() {
+                    Some(old) => {
+                        self.map.remove(&old);
+                    }
+                    None => break,
+                }
+            }
+            self.order.push_back(k.clone());
+        }
+        self.map.insert(k, (Instant::now() + ttl, v));
+    }
+}
+
+/// Failed credentials per client in a fixed window: past the limit the client gets 429 without any
+/// lookup, so a spray of bad passwords cannot lock the legitimate users out of the verifier.
+pub struct FailureWindow {
+    limit: u32,
+    window: Duration,
+    max_keys: usize,
+    map: Mutex<HashMap<String, (Instant, u32)>>,
+}
+
+impl FailureWindow {
+    pub fn new(limit: u32) -> Self {
+        FailureWindow {
+            limit,
+            window: Duration::from_secs(60),
+            max_keys: 4096,
+            map: Mutex::new(HashMap::new()),
+        }
+    }
+    pub fn tripped(&self, key: &str) -> bool {
+        let Ok(m) = self.map.lock() else { return false };
+        m.get(key)
+            .is_some_and(|(t, n)| t.elapsed() < self.window && *n >= self.limit)
+    }
+    pub fn note(&self, key: &str) {
+        let Ok(mut m) = self.map.lock() else { return };
+        if m.len() >= self.max_keys && !m.contains_key(key) {
+            m.retain(|_, (t, _)| t.elapsed() < self.window);
+            if m.len() >= self.max_keys {
+                return; // bounded: when full, new keys are not tracked
+            }
+        }
+        let e = m.entry(key.to_owned()).or_insert((Instant::now(), 0));
+        if e.0.elapsed() >= self.window {
+            *e = (Instant::now(), 0);
+        }
+        e.1 += 1;
+    }
+}
+
 pub struct Auth {
     store: Arc<Store>,
     brain: Option<String>,
     identity_header: String,
     shared: Vec<String>,
-    cache: Mutex<HashMap<String, (Instant, Option<Principal>)>>,
+    grants: Mutex<Bounded<Principal>>,
+    denials: Mutex<Bounded<()>>,
+    touched: Mutex<HashMap<String, Instant>>,
+    pub failures: FailureWindow,
 }
 
 pub fn sha256_hex(s: &str) -> String {
@@ -129,7 +213,10 @@ impl Auth {
             brain,
             identity_header,
             shared,
-            cache: Mutex::new(HashMap::new()),
+            grants: Mutex::new(Bounded::new(CACHE_MAX)),
+            denials: Mutex::new(Bounded::new(4096)),
+            touched: Mutex::new(HashMap::new()),
+            failures: FailureWindow::new(60),
         }
     }
 
@@ -196,13 +283,16 @@ impl Auth {
     fn brain_verdict(&self, token: &str) -> Option<Principal> {
         let base = self.brain.as_ref()?;
         let key = sha256_hex(token);
-        if let Ok(mut c) = self.cache.lock()
-            && let Some((exp, p)) = c.get(&key)
+        if let Some(p) = self.grants.lock().ok().and_then(|mut g| g.get(&key)) {
+            return Some(p);
+        }
+        if self
+            .denials
+            .lock()
+            .ok()
+            .is_some_and(|mut d| d.get(&key).is_some())
         {
-            if *exp > Instant::now() {
-                return p.clone();
-            }
-            c.remove(&key);
+            return None;
         }
         let body = serde_json::json!({ "token_hash": key }).to_string();
         let r = httpc::request(
@@ -219,14 +309,39 @@ impl Auth {
         }
         let v: serde_json::Value = serde_json::from_slice(&r.body).ok()?;
         let p = verdict_to_principal(&v);
-        let ttl = if p.is_some() { GRANT_TTL } else { DENY_TTL };
-        if let Ok(mut c) = self.cache.lock() {
-            if c.len() >= CACHE_MAX {
-                c.clear(); // bounded: a flood of unknown tokens cannot grow memory
+        match &p {
+            Some(p) => {
+                if let Ok(mut g) = self.grants.lock() {
+                    g.put(key, p.clone(), GRANT_TTL);
+                }
             }
-            c.insert(key, (Instant::now() + ttl, p.clone()));
+            None => {
+                if let Ok(mut d) = self.denials.lock() {
+                    d.put(key, (), DENY_TTL);
+                }
+            }
         }
         p
+    }
+
+    /// Stamp `last_used` of a device at most once a minute (every stamp takes the write lock).
+    pub fn touch_device(&self, token: &str) {
+        let k = blake3::hash(token.as_bytes()).to_hex().to_string();
+        let due = self.touched.lock().ok().is_none_or(|mut t| {
+            if t.len() > 4096 {
+                t.clear();
+            }
+            match t.get(&k) {
+                Some(at) if at.elapsed() < Duration::from_secs(60) => false,
+                _ => {
+                    t.insert(k.clone(), Instant::now());
+                    true
+                }
+            }
+        });
+        if due {
+            self.store.touch_device(token);
+        }
     }
 }
 
@@ -354,5 +469,43 @@ mod tests {
         );
         s.revoke_device(id).unwrap();
         assert!(a.resolve(Cred::Token(tok)).is_none(), "revoked");
+    }
+
+    #[test]
+    fn a_flood_of_unknown_tokens_neither_grows_memory_nor_evicts_valid_grants() {
+        let mut grants: Bounded<u32> = Bounded::new(3);
+        let mut denials: Bounded<()> = Bounded::new(4);
+        grants.put("good".into(), 1, Duration::from_secs(60));
+        for i in 0..1000 {
+            denials.put(format!("bad{i}"), (), Duration::from_secs(10));
+        }
+        assert_eq!(
+            grants.get("good"),
+            Some(1),
+            "denials live in their own table"
+        );
+        assert!(denials.map.len() <= 4, "bounded");
+        assert!(
+            denials.get("bad999").is_some() && denials.get("bad0").is_none(),
+            "oldest forgotten first"
+        );
+        grants.put("a".into(), 2, Duration::from_secs(60));
+        grants.put("b".into(), 3, Duration::from_secs(60));
+        grants.put("c".into(), 4, Duration::from_secs(60));
+        assert_eq!(grants.map.len(), 3);
+        grants.put("x".into(), 9, Duration::from_millis(0));
+        std::thread::sleep(Duration::from_millis(2));
+        assert_eq!(grants.get("x"), None, "expired");
+    }
+
+    #[test]
+    fn failures_per_client_trip_after_the_limit_and_only_for_that_client() {
+        let f = FailureWindow::new(3);
+        for _ in 0..3 {
+            assert!(!f.tripped("client-a"));
+            f.note("client-a");
+        }
+        assert!(f.tripped("client-a"));
+        assert!(!f.tripped("client-b"), "another client is unaffected");
     }
 }

@@ -114,6 +114,20 @@ async fn authenticate(
     let Some(cred) = auth::credentials(req.headers(), app.auth.identity_header(), trusted) else {
         return unauthorized(is_dav);
     };
+    let peer = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map_or_else(|| "?".to_owned(), |c| c.0.ip().to_string());
+    if matches!(cred, Cred::Token(_)) && app.auth.failures.tripped(&peer) {
+        let mut r = (
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many invalid credentials",
+        )
+            .into_response();
+        r.headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+        return r;
+    }
     let a = app.auth.clone();
     let token = if let Cred::Token(t) = &cred {
         Some(t.clone())
@@ -125,13 +139,16 @@ async fn authenticate(
         .ok()
         .flatten();
     let Some(p) = principal else {
+        if token.is_some() {
+            app.auth.failures.note(&peer);
+        }
         return unauthorized(is_dav);
     };
     if let Some(t) = token
         && t.starts_with(auth::TOKEN_PREFIX)
     {
-        let st = app.store.clone();
-        tokio::task::spawn_blocking(move || st.touch_device(&t));
+        let a = app.auth.clone();
+        tokio::task::spawn_blocking(move || a.touch_device(&t));
     }
     req.extensions_mut().insert(Arc::new(p));
     next.run(req).await

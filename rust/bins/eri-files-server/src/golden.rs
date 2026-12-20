@@ -25,8 +25,12 @@ pub struct Report {
     pub ids: usize,
     pub identical: usize,
     pub missing: usize,
+    /// Files the walk shows that are not in the list: the owner-side view of shared folders, or files
+    /// the RAG never indexed. Not an error: the cutover only needs every listed id back.
     pub extra: usize,
     pub skipped_non_utf8: usize,
+    /// Ids that live under a share: reachable only through the mount table.
+    pub under_mounts: usize,
     pub propfinds: usize,
     pub without_etag_or_mtime: usize,
     pub first_missing: Vec<String>,
@@ -71,7 +75,48 @@ pub fn parse_multistatus(body: &str) -> Vec<(String, bool, bool, bool)> {
     out
 }
 
-pub fn run(ids_path: &Path, work: &Path, cfg: &Config) -> Result<Report, String> {
+/// The folder shares (user to user) of a Nextcloud, read from a private TSV the operator extracts
+/// (`share_type, share_with, uid_owner, file_target, path, permissions, item_type`): each one is a
+/// mount of the recipient's namespace onto the owner's folder.
+fn read_shares(p: &Path) -> Result<Vec<eri_files_core::compat::Mount>, String> {
+    let split = |s: &str| -> Vec<String> {
+        s.split('/')
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut out = Vec::new();
+    for l in std::fs::read_to_string(p)
+        .map_err(|e| format!("shares: {e}"))?
+        .lines()
+    {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.len() < 7 || f[0] != "0" || f[6] != "folder" {
+            continue;
+        }
+        // `oc_filecache.path` is relative to the owner's home storage: `files/<folder>/...`
+        let Some(inner) = f[4].strip_prefix("files/") else {
+            continue;
+        };
+        let perm: u32 = f[5].parse().unwrap_or(1);
+        out.push(eri_files_core::compat::Mount {
+            alias: f[1].to_owned(),
+            at: split(f[3]),
+            // the owner's alias for now; run() swaps in the synthetic space name
+            space: f[2].to_owned(),
+            to: split(inner),
+            readonly: perm & 2 == 0,
+        });
+    }
+    Ok(out)
+}
+
+pub fn run(
+    ids_path: &Path,
+    work: &Path,
+    cfg: &Config,
+    shares: Option<&Path>,
+) -> Result<Report, String> {
     let text = std::fs::read_to_string(ids_path).map_err(|e| format!("ids: {e}"))?;
     let ids: BTreeSet<String> = text
         .lines()
@@ -82,6 +127,11 @@ pub fn run(ids_path: &Path, work: &Path, cfg: &Config) -> Result<Report, String>
         ids: ids.len(),
         ..Report::default()
     };
+    let mounts = match shares {
+        Some(p) => read_shares(p)?,
+        None => Vec::new(),
+    };
+    let mut under_mounts = 0_usize;
     let _ = std::fs::remove_dir_all(work);
     let store = Arc::new(
         Store::open(
@@ -102,7 +152,27 @@ pub fn run(ids_path: &Path, work: &Path, cfg: &Config) -> Result<Report, String>
         if comps.is_empty() {
             continue;
         }
-        let alias = comps.remove(0).to_owned();
+        let mut alias = comps.remove(0).to_owned();
+        // an id under a share lives physically in the OWNER's tree, reached through a mount
+        let moved: Option<Vec<String>> = mounts.iter().find_map(|m| {
+            let rest: Vec<&str> = comps.clone();
+            (m.alias == alias
+                && rest.len() >= m.at.len()
+                && rest[..m.at.len()].iter().zip(&m.at).all(|(a, b)| a == b))
+            .then(|| {
+                let mut v = m.to.clone();
+                v.extend(rest[m.at.len()..].iter().map(|s| (*s).to_owned()));
+                v.insert(0, m.space.clone());
+                v
+            })
+        });
+        let owned: Vec<String>;
+        if let Some(mv) = moved {
+            under_mounts += 1;
+            alias = mv[0].clone();
+            owned = mv[1..].to_vec();
+            comps = owned.iter().map(String::as_str).collect();
+        }
         let idx = if let Some(i) = aliases.iter().position(|a| *a == alias) {
             i
         } else {
@@ -124,6 +194,23 @@ pub fn run(ids_path: &Path, work: &Path, cfg: &Config) -> Result<Report, String>
         }
         std::fs::File::create(&p).map_err(|e| format!("{e}"))?;
     }
+    rep.under_mounts = under_mounts;
+    for m in &mounts {
+        for a in [&m.alias, &m.space] {
+            if !aliases.contains(a) {
+                aliases.push(a.clone());
+                let n = format!("g{}", aliases.len() - 1);
+                store
+                    .add_space(&n, "personal", &n, "golden", None)
+                    .map_err(|e| e.to_string())?;
+                compat.aliases.insert(a.clone(), n);
+            }
+        }
+        let mut mm = m.clone();
+        mm.space = compat.aliases.get(&m.space).cloned().unwrap_or_default();
+        compat.mounts.push(mm);
+    }
+    compat.mounts.sort_by_key(|m| std::cmp::Reverse(m.at.len()));
     for sp in store.spaces() {
         store
             .scan_space(
@@ -173,6 +260,14 @@ pub fn run(ids_path: &Path, work: &Path, cfg: &Config) -> Result<Report, String>
         .take(3)
         .map(|i| format!("(len {}) {}", i.len(), eri_obs::clip(i, 0)))
         .collect();
+    if std::env::var_os("ERI_FILES_GOLDEN_VERBOSE").is_some() {
+        for e in found.iter().filter(|f| !ids.contains(*f)).take(8) {
+            eprintln!("extra: {e}");
+        }
+        for e in ids.iter().filter(|i| !found.contains(*i)).take(4) {
+            eprintln!("missing: {e}");
+        }
+    }
     drop(app);
     let _ = std::fs::remove_dir_all(work);
     Ok(rep)
@@ -277,7 +372,7 @@ mod tests {
         let ids = base.join("ids.txt");
         std::fs::write(&ids, synthetic_ids().join("\n")).unwrap();
         let cfg = Config::from_source(&[("ERI_FILES_VOLUMES", "golden=/unused")][..]).unwrap();
-        let r = run(&ids, &base.join("work"), &cfg).unwrap();
+        let r = run(&ids, &base.join("work"), &cfg, None).unwrap();
         assert_eq!(
             (
                 r.ids,

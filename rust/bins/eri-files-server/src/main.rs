@@ -12,7 +12,7 @@
 //!     eri-files verify --space N [--fraction 0.02]
 //!     eri-files snapshot                       the daily snapshot, now
 //!     eri-files device-add --name N --scope S  a device token (shown once)
-//!     eri-files golden-check --ids FILE --work DIR     the cutover href test (private doc_id list)
+//!     eri-files golden-check --ids FILE --work DIR [--shares TSV]   the cutover href test (private doc_id list)
 //!     eri-files gen-corpus --out DIR [--count 200] [--seed 42]
 //!     eri-files eval-classify --dir DIR --labels CSV --work DIR [--seed-correspondents]
 //!
@@ -105,22 +105,25 @@ fn run(a: &Args) -> Result<(), String> {
         }
         "golden-check" => {
             let cfg = Config::from_source(&[("ERI_FILES_VOLUMES", "golden=/unused")][..])?;
+            let shares = a.kv.get("shares").map(PathBuf::from);
             let r = golden::run(
                 &PathBuf::from(a.get("ids")?),
                 &PathBuf::from(a.get("work")?),
                 &cfg,
+                shares.as_deref(),
             )?;
             println!(
-                "GOLDEN ids={} identical={} missing={} extra={} skipped_non_utf8={} propfinds={} without_etag_or_mtime={}",
+                "GOLDEN ids={} identical={} missing={} extra_visible={} under_mounts={} skipped_non_utf8={} propfinds={} without_etag_or_mtime={}",
                 r.ids,
                 r.identical,
                 r.missing,
                 r.extra,
+                r.under_mounts,
                 r.skipped_non_utf8,
                 r.propfinds,
                 r.without_etag_or_mtime
             );
-            if r.missing > 0 || r.extra > 0 {
+            if r.missing > 0 {
                 return Err(
                     "the compat root does NOT reproduce every doc_id: do not cut over".into(),
                 );
@@ -413,9 +416,12 @@ fn serve(cfg: Config) -> Result<(), String> {
         let mut tasks = tokio::task::JoinSet::new();
         let (a1, f1) = (app.clone(), app.shutdown.clone());
         tasks.spawn(async move {
-            axum::serve(main_l, router(a1, false))
-                .with_graceful_shutdown(shutdown(f1))
-                .await
+            axum::serve(
+                main_l,
+                router(a1, false).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown(f1))
+            .await
         });
         if let Some(addr) = &cfg.internal_listen {
             let l = tokio::net::TcpListener::bind(addr)
@@ -423,9 +429,12 @@ fn serve(cfg: Config) -> Result<(), String> {
                 .map_err(|e| format!("bind {addr}: {e}"))?;
             let (a2, f2) = (app.clone(), app.shutdown.clone());
             tasks.spawn(async move {
-                axum::serve(l, router(a2, true))
-                    .with_graceful_shutdown(shutdown(f2))
-                    .await
+                axum::serve(
+                    l,
+                    router(a2, true).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                )
+                .with_graceful_shutdown(shutdown(f2))
+                .await
             });
         }
         info!("listening");

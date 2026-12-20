@@ -121,6 +121,36 @@ impl Compat {
         })
     }
 
+    /// A folder that exists only because a mount sits below it (`Shared` for a mount at `Shared/x`).
+    pub fn is_virtual_dir(&self, alias: &str, dir: &[String]) -> bool {
+        self.mounts
+            .iter()
+            .any(|m| m.alias == alias && m.at.len() > dir.len() && m.at[..dir.len()] == dir[..])
+    }
+
+    /// What the mounts add to the listing of `dir`: (name, the mount when it is the leaf, `None` for an
+    /// intermediate virtual folder).
+    pub fn mount_entries(&self, alias: &str, dir: &[String]) -> Vec<(String, Option<&Mount>)> {
+        let mut out: Vec<(String, Option<&Mount>)> = Vec::new();
+        for m in self
+            .mounts
+            .iter()
+            .filter(|m| m.alias == alias && m.at.len() > dir.len() && m.at[..dir.len()] == dir[..])
+        {
+            let name = m.at[dir.len()].clone();
+            let leaf = (m.at.len() == dir.len() + 1).then_some(m);
+            match out.iter_mut().find(|(n, _)| *n == name) {
+                Some(e) => {
+                    if e.1.is_none() {
+                        e.1 = leaf;
+                    }
+                }
+                None => out.push((name, leaf)),
+            }
+        }
+        out
+    }
+
     /// Mount points that appear directly inside the folder `dir` (below the alias root) of `alias`.
     pub fn mounts_in(&self, alias: &str, dir: &[String]) -> Vec<&Mount> {
         self.mounts
@@ -181,5 +211,18 @@ mod tests {
         assert_eq!(cfg.mounts_in("bob", &[]).len(), 1);
         assert_eq!(cfg.mounts_in("bob", &c(&["Shared", "deep"])).len(), 1);
         assert_eq!(cfg.mounts_in("alice", &[]).len(), 0);
+        // a mount below a folder that does not exist in the home tree makes that folder virtual
+        assert!(
+            cfg.is_virtual_dir("bob", &c(&["Shared"]))
+                && cfg.is_virtual_dir("bob", &c(&["Shared", "deep"]))
+        );
+        assert!(
+            !cfg.is_virtual_dir("bob", &c(&["Shared", "deep", "er"]))
+                && !cfg.is_virtual_dir("alice", &c(&["Shared"]))
+        );
+        let e = cfg.mount_entries("bob", &c(&["Shared"]));
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].0, "deep");
+        assert!(e[0].1.is_none());
     }
 }
