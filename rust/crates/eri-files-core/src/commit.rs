@@ -22,6 +22,12 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+/// A replaced target: the item, the version kept for it, the trash slot it went to (relative path, size).
+type Replaced = (Meta, Option<String>, Option<(String, i64)>);
+
+/// One trash entry: id, original path, size, is a folder, time.
+pub type TrashRow = (i64, String, u64, bool, i64);
+
 /// Options of a content commit.
 pub struct Put<'a> {
     pub expected_size: Option<u64>,
@@ -465,7 +471,7 @@ impl Store {
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let pend =
             self.begin_pending(&conn, space.id, "move", &join(from), Some(&join(to)), None)?;
-        let mut replaced: Option<(Meta, Option<String>, Option<(String, i64)>)> = None;
+        let mut replaced: Option<Replaced> = None;
         let res: Result<()> = (|| {
             match &target {
                 Some(t) if t.id == cur.id => {
@@ -643,7 +649,7 @@ impl Store {
     }
 
     /// Trash of a space, newest first: (id, original path, size, is_dir, ts).
-    pub fn trash_list(&self, space: i64) -> Result<Vec<(i64, String, u64, bool, i64)>> {
+    pub fn trash_list(&self, space: i64) -> Result<Vec<TrashRow>> {
         self.read(|c| {
             let mut st = c.prepare_cached("SELECT id,orig_path,size,is_dir,ts FROM trash WHERE space=?1 ORDER BY ts DESC, id DESC")?;
             let v = st

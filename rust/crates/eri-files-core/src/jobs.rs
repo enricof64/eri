@@ -137,6 +137,25 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Run the pipeline again for one item: forget its jobs for the current content and queue stage 1.
+    pub fn requeue(&self, item: i64) -> Result<()> {
+        let m = self.get(item)?.ok_or(crate::model::Error::NotFound)?;
+        let Some(h) = m.hash else { return Ok(()) };
+        let c = self.writer()?;
+        c.execute(
+            "DELETE FROM job WHERE item=?1 AND hash=?2",
+            params![item, h],
+        )?;
+        enqueue_in(&c, item, "dedup", &h)
+    }
+
+    /// The write connection for the small queries of the server's own tables.
+    pub fn writer_conn(&self) -> Result<std::sync::MutexGuard<'_, rusqlite::Connection>> {
+        self.writer()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,24 +177,5 @@ mod tests {
         let j3 = s.claim_job().unwrap().unwrap();
         assert_eq!(j3.stage, "extract");
         assert_eq!(s.reset_running_jobs().unwrap(), 1);
-    }
-}
-
-impl Store {
-    /// Run the pipeline again for one item: forget its jobs for the current content and queue stage 1.
-    pub fn requeue(&self, item: i64) -> Result<()> {
-        let m = self.get(item)?.ok_or(crate::model::Error::NotFound)?;
-        let Some(h) = m.hash else { return Ok(()) };
-        let c = self.writer()?;
-        c.execute(
-            "DELETE FROM job WHERE item=?1 AND hash=?2",
-            params![item, h],
-        )?;
-        enqueue_in(&c, item, "dedup", &h)
-    }
-
-    /// The write connection for the small queries of the server's own tables.
-    pub fn writer_conn(&self) -> Result<std::sync::MutexGuard<'_, rusqlite::Connection>> {
-        self.writer()
     }
 }

@@ -112,7 +112,7 @@ pub fn probe(dir: &Path) -> io::Result<VolumeCaps> {
             let d = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
-                .open(&c.with_extension("clone"))?;
+                .open(c.with_extension("clone"))?;
             let s = File::open(&src)?;
             Ok(rustix::fs::ioctl_ficlone(&d, &s).is_ok())
         })

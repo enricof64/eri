@@ -212,7 +212,8 @@ impl Store {
             if item.index_policy == "nobrain" {
                 return Ok(true);
             }
-            let mut cur = item.parent;
+            // a folder that holds the marker is itself out of the index (the ingest must not descend)
+            let mut cur = if item.is_dir { item.id } else { item.parent };
             let mut guard = 0;
             while cur > 0 && guard < 4096 {
                 let (pol, parent): (String, i64) = c.query_row(
@@ -1333,12 +1334,11 @@ impl Classifier for Chain {
     }
 }
 
+/// A deadline row: id, due date, kind, description, item id.
+pub type Deadline = (i64, String, String, String, i64);
+
 /// Deadlines in the next `days` days (and overdue ones), earliest first: (id, due, kind, description, item).
-pub fn upcoming(
-    store: &Store,
-    space: i64,
-    days: i64,
-) -> Result<Vec<(i64, String, String, String, i64)>> {
+pub fn upcoming(store: &Store, space: i64, days: i64) -> Result<Vec<Deadline>> {
     let limit = date(now_secs() + days * 86_400);
     store.read(|c| {
         let mut st = c.prepare(
@@ -1524,10 +1524,7 @@ mod tests {
         assert_eq!(st(b.id), ("duplicate".to_string(), Some(a.id)));
         let calls = p.ocr.as_ref().map(|_| ()).is_some();
         assert!(calls);
-        assert_eq!(
-            s.cached_text("main", a.hash.as_ref().unwrap()).is_some(),
-            true
-        );
+        assert!(s.cached_text("main", a.hash.as_ref().unwrap()).is_some());
     }
 
     #[test]

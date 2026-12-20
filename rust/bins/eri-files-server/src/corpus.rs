@@ -104,7 +104,7 @@ pub fn generate(out: &Path, count: usize, seed: u64) -> std::io::Result<()> {
     for i in 0..count {
         let (ty, kws, filler) = *r.pick(&KINDS);
         let corr = *r.pick(&CORRESPONDENTS);
-        let weak = r.next() % 6 == 0;
+        let weak = r.next().is_multiple_of(6);
         let mut text = format!("{corr}\n");
         let hits = if weak { 1 } else { 3 };
         for k in kws.iter().take(hits) {
@@ -120,7 +120,7 @@ pub fn generate(out: &Path, count: usize, seed: u64) -> std::io::Result<()> {
                 i64::try_from(r.next() % 27).unwrap_or(0) + 1
             )
         ));
-        if r.next() % 3 == 0 {
+        if r.next().is_multiple_of(3) {
             text.push_str(&format!(
                 "Due date: {}\n",
                 civil(

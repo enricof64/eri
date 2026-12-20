@@ -493,7 +493,7 @@ async fn versions(
             .map_err(|e| from_core(e, &s))?
             .filter(|m| m.space == sp.id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
-        Ok::<_, ApiErr>(s.versions(m.id).map_err(|e| from_core(e, &s))?)
+        s.versions(m.id).map_err(|e| from_core(e, &s))
     })?;
     let out: Vec<Value> = v
         .into_iter()

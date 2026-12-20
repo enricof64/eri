@@ -237,7 +237,7 @@ impl Store {
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let mut out = Vec::new();
-            for (space, id, hash, f, conf) in rows.into_iter().map(|(a, b, c2, d, e)| (a, b, c2, d, e)) {
+            for (space, id, hash, f, conf) in rows {
                 let path = Self::path_in(c, id)?.join("/");
                 let tags: Vec<String> = {
                     let mut t = c.prepare("SELECT tag FROM item_tag WHERE item=?1 ORDER BY tag")?;

@@ -66,6 +66,9 @@ pub struct ScanReport {
     pub skipped_busy: u64,
 }
 
+/// A `pending` row: id, space, first path, second path, staged file.
+type PendingRow = (i64, i64, String, Option<String>, Option<String>);
+
 #[derive(Clone, Debug)]
 struct Row {
     id: i64,
@@ -774,7 +777,7 @@ impl Store {
     /// Resolve the `pending` rows a crash left: the tree is the truth, so re-read the folders those
     /// commits touched. Returns how many were resolved. Also drops orphan staging files.
     pub fn recover(&self) -> Result<usize> {
-        let rows: Vec<(i64, i64, String, Option<String>, Option<String>)> = self.read(|c| {
+        let rows: Vec<PendingRow> = self.read(|c| {
             let mut st = c.prepare("SELECT id,space,p1,p2,staged FROM pending ORDER BY id")?;
             let v = st
                 .query_map([], |r| {

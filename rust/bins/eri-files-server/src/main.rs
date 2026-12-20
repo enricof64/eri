@@ -258,7 +258,7 @@ fn run_store(a: &Args) -> Result<(), String> {
                 )
                 .map_err(|e| e.to_string())?;
             println!(
-                "ADOPT files={} dirs={} bytes={} hashed_bytes={} symlinks_skipped={} non_utf8_skipped={} collisions={} secs={:.2}",
+                "ADOPT files={} dirs={} bytes={} hashed_bytes={} symlinks_skipped={} non_utf8_skipped={} collisions={} secs={:.2} peak_rss_mib={:.1}",
                 r.files,
                 r.dirs,
                 r.bytes,
@@ -266,7 +266,8 @@ fn run_store(a: &Args) -> Result<(), String> {
                 r.symlinks_skipped,
                 r.non_utf8_skipped,
                 r.collisions.len(),
-                t.elapsed().as_secs_f64()
+                t.elapsed().as_secs_f64(),
+                peak_rss_mib()
             );
             Ok(())
         }
@@ -353,6 +354,18 @@ fn run_store(a: &Args) -> Result<(), String> {
             "unknown command `{other}` (see the header of main.rs / docs/dev/eri-files.md)"
         )),
     }
+}
+
+/// Peak resident set of this process (VmHWM), in MiB.
+fn peak_rss_mib() -> f64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find(|l| l.starts_with("VmHWM:"))
+                .and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())
+        })
+        .map_or(0.0, |kb| kb / 1024.0)
 }
 
 fn serve(cfg: Config) -> Result<(), String> {

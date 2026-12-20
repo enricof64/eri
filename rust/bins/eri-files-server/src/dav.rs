@@ -412,8 +412,18 @@ impl GuardedFileSystem<Ctx> for Bridge {
                 return Ok(Box::new(ReadFile(f, M::of(&m))) as Box<dyn DavFile>);
             }
             let (space, rel) = self.target(ctx, path, true)?;
-            if oo.append || !oo.truncate {
-                return Err(FsError::NotImplemented); // partial PUT: not in F1
+            // `LOCK` on an unmapped URL creates an empty file: write + create, no truncate. Only for a
+            // name that does not exist (and committed as "create only"); a partial PUT is not in F1.
+            let creates_empty = oo.create && !oo.truncate && !oo.append;
+            if oo.append || (!oo.truncate && !creates_empty) {
+                return Err(FsError::NotImplemented);
+            }
+            if creates_empty
+                && blk(|| self.store.lookup(space.id, &rel))
+                    .map_err(|_| FsError::GeneralFailure)?
+                    .is_some()
+            {
+                return Err(FsError::NotImplemented);
             }
             let staged = self.store.stage_path(&space);
             let file = blk(|| {
