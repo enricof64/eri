@@ -68,6 +68,7 @@ EXCEPTIONS = {
     "credentials_for_page": "browser login helper: " + BROWSER,
     "github_repos": "negative only today (core `github-repo` asks for a repo): " + BACKLOG,
     "project_files": BACKLOG,
+    "server_files": "needs a server folder mounted in the eval harness: covered by tests/test_server_files.py",
     "code_architecture": BACKLOG,
     "project_diagram": BACKLOG,
     "project_diagrams": BACKLOG,

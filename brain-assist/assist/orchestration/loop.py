@@ -41,6 +41,11 @@ _BACKGROUND: set = set()
 # A transient last line for one step (never stored in the history).
 LAST_STEP_NOTE = ("[Step limit of this turn reached: call no more tools. Answer now with what "
                   "you have; if something is left to do, say so and ask whether to go on.]")
+# A consulted specialist (SPEC §117) answers ERI, not the person: «ask whether to go on» reached the person as
+# «Dimmi se vuoi che proceda» after every few reads of one file. It hands back what it has and what is left.
+CONSULT_LAST_STEP_NOTE = ("[Step limit of this consultation reached: call no more tools. Answer ERI now with "
+                          "everything you found (quote what matters) and say exactly what is left and where to "
+                          "resume (e.g. the file and offset). Do not ask whether to go on: ERI decides.]")
 
 
 # SPEC §155: one tool step left before LAST_STEP_NOTE.
@@ -339,7 +344,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                             + (LOOP_HELP_HINT if st.second_opinion_ok else "")
                             if st.loop_wrapup else
                             SPEND_NOTE if st.spend_stop else
-                            LAST_STEP_NOTE if last and st.step > 1 else
+                            (CONSULT_LAST_STEP_NOTE if (st.ctx.channel or {}).get("consult") else LAST_STEP_NOTE)
+                            if last and st.step > 1 else
                             LENGTH_RETRY_NOTE if st.length_retried and not st.length_retry_done
                             else CONTINUE_NOTE if st.cont_text and not last
                             else NEAR_LAST_STEP_NOTE if max_steps >= 3 and st.step == max_steps

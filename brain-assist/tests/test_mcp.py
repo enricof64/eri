@@ -413,6 +413,21 @@ def test_results_truncated_and_errors_reported(client, fake, env, monkeypatch):
     assert "reported an error" in out and "backend down" in out
 
 
+def test_a_per_tool_output_override_lifts_the_mcp_cap_for_that_tool_only(client, fake, env, monkeypatch):
+    """A file-reading MCP tool raised by the operator (TOOL_OUTPUT_MAX_CHARS_OVERRIDES) used to be cut at
+    MCP_RESULT_MAX_CHARS anyway, before the override was ever looked at."""
+    monkeypatch.setenv("MCP_RESULT_MAX_CHARS", "500")
+    monkeypatch.setenv("TOOL_OUTPUT_MAX_CHARS_OVERRIDES", "mcp__notes__big=3000")
+    add_server(client, env["url"] + "/mcp")
+    p = Principal("alice", ("alice",), "app-alice", "alice")
+    tools = {t.name: t for t in registry.tools_for(p)}
+    out = asyncio.run(tools["mcp__notes__big"].handler(ToolContext(principal=p), {}))
+    assert len(out) > 2000
+    assert registry.result_max_chars("mcp__notes__other") == 500       # every other tool keeps the cap
+    monkeypatch.setenv("TOOL_OUTPUT_MAX_CHARS_OVERRIDES", "mcp__notes__big=100")
+    assert registry.result_max_chars("mcp__notes__big") == 500         # never lower than the default
+
+
 def test_disabled_after_turn_start_refuses(client, fake, env):
     sid = add_server(client, env["url"] + "/mcp")
     p = Principal("alice", ("alice",), "app-alice", "alice")

@@ -288,6 +288,19 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult-question { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
 .chat-consult--failed .chat-consult-title { color: var(--red); }
 .chat-consult-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.chat-consult-asked { font-size: 12px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-consult-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.chat-consult--failed .chat-consult-status { color: var(--red); font-style: normal; white-space: normal; }
+/* running: the avatar wears a turning ring, like the phone's progress indicator */
+.chat-consult--running .chat-consult-av { box-shadow: 0 0 0 2px var(--border-2); position: relative; }
+.chat-consult--running .chat-consult-av::after { content: ''; position: absolute; inset: -3px; border-radius: 50%;
+  border: 2px solid transparent; border-top-color: var(--cyan); animation: chat-consult-spin 1s linear infinite; }
+@keyframes chat-consult-spin { to { transform: rotate(360deg); } }
+.chat-consult-stop { border: 1px solid var(--border-2); background: none; color: var(--text-2); font-size: 12px; cursor: pointer; padding: 2px 8px; border-radius: 6px; }
+.chat-consult-stop:hover { color: var(--red); border-color: var(--red); }
+.chat-consult-q { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+.chat-consult-error { margin: 8px 0 0; color: var(--red); overflow-wrap: anywhere; }
+@media (max-width: 560px) { .chat-consult > summary { flex-wrap: wrap; } .chat-consult-main { flex-basis: calc(100% - 40px); } }
 /* SPEC §915.7: the chat board card (the cards of a multi-question message) */
 .chat-board-wrap { margin: 8px 0; }
 .chat-board { border: 1px solid var(--border-2); border-radius: 10px; background: var(--bg-2, transparent); font-size: var(--f-s); }
@@ -322,7 +335,7 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult-panel h4 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
 .chat-consult-close { border: 0; background: none; color: var(--text-dim); font-size: 22px; line-height: 1; cursor: pointer; }
 .chat-consult-think { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
-@media (prefers-reduced-motion: reduce) { .chat-consult-panel { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chat-consult-panel { transition: none; } .chat-consult--running .chat-consult-av::after { animation: none; } }
 .chat-step--loop { color: var(--amber); font-weight: 500; padding: 2px 0; }
 .chat-step-text { color: var(--text-2); font-size: var(--f-s); padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-status { font-family: var(--font-mono); font-size: var(--f-xs); color: var(--cyan); min-height: 1em; }

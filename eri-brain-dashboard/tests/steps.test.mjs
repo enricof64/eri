@@ -102,5 +102,5 @@ test('timeline: only text = no work row; a progress_list stays visible; cards st
   assert.equal(m.progress.length, 1);
   assert.equal(m.cards.length, 1);
   assert.equal(m.work.count, 1);
-  assert.deepEqual(timelineModel(undefined), { texts: [], thinking: null, work: null, progress: [], cards: [] });
+  assert.deepEqual(timelineModel(undefined), { texts: [], thinking: null, work: null, progress: [], consults: [], cards: [] });
 });

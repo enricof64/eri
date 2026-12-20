@@ -84,8 +84,20 @@ def max_tools_per_turn() -> int:
     return int(_num("MCP_MAX_TOOLS", 40))
 
 
-def result_max_chars() -> int:
-    return int(_num("MCP_RESULT_MAX_CHARS", 4000))
+def result_max_chars(exposed: str = "") -> int:
+    """MCP_RESULT_MAX_CHARS (4000), or more for ONE tool the operator raised with the central per-tool knob
+    `TOOL_OUTPUT_MAX_CHARS_OVERRIDES` (e.g. `mcp__server-ops__read_file=24000`): without this the MCP cap cut
+    the result first and the override never reached the model. Opt-in; never lower than the default."""
+    base = int(_num("MCP_RESULT_MAX_CHARS", 4000))
+    if exposed:
+        from ..untrusted import overrides
+        ov = overrides()
+        n = ov.get(exposed)
+        if n is None:
+            n = next((v for k, v in ov.items() if k.endswith("*") and exposed.startswith(k[:-1])), None)
+        if n is not None:
+            return max(base, int(n))
+    return base
 
 
 # ── preview result storage for two-step tools ───────────────────────────────
@@ -853,7 +865,7 @@ async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
         res, disp = display_mod.lift(res)
         if disp is not None:
             report(display=disp)
-    text, is_err = format_result(res)
+    text, is_err = format_result(res, result_max_chars(exposed_name(s["slug"], tool, _kind(s))))
     if is_err:
         report(err="mcp.tool_error")
         return False, f"the tool reported an error: {text}"

@@ -45,7 +45,9 @@ def test_non_streaming_completion(client, fake):
     assert [t["function"]["name"] for t in req["tools"]] == [n for n in CANONICAL if n in REGISTRY
                                                              and n not in ("whatsapp_trust", "python", "generate_image",
                                                                       "hub_search", "hub_describe", "hub_propose_install",
-                                                                      "drive_search", "drive_read", *BOOKING)]  # SPEC §862: only for people with Drive; SPEC 952: booking only with a published address
+                                                                      "drive_search", "drive_read",  # SPEC §862: only for people with Drive
+                                                                      "server_files",  # only with server folders configured
+                                                                      *BOOKING)]  # SPEC 952: booking only with a published address
 
 
 def test_eri_high_forces_deep_model_and_unknown_model_404(client, fake):

@@ -306,6 +306,91 @@ def search_dirs(path: str, q: str, max_results: int = 30, max_depth: int = 4) ->
     return found[:max_results]
 
 
+_GLOB = re.compile(r"[*?\[]")
+
+
+def _name_matcher(q: str):
+    """How `find_files` compares a name: a glob («*.md», «eri-*-plan*») with fnmatch, otherwise every
+    word of the query in the name, in any order («ERI Rust plan» finds «eri-rust-master-plan.md»).
+    Case and accents ignored. None for an empty query."""
+    q = (q or "").strip()
+    if not q:
+        return None
+    if _GLOB.search(q):
+        pat = _fold(q)
+        return lambda name: fnmatch.fnmatchcase(_fold(name), pat)
+    words = [w for w in re.split(r"[\s_\-./]+", _fold(q)) if w]
+    if not words:
+        return None
+    return lambda name: all(w in _fold(name) for w in words)
+
+
+def find_files(path: str, q: str, max_results: int = 40, max_depth: int = 8) -> Tuple[List[LEntry], bool]:
+    """Files AND folders below `path` (`/` = every root) whose name matches `q` (see `_name_matcher`),
+    breadth-first (shallow hits first), with the same visibility rules as `children` (secrets, VCS and
+    dependency folders never listed). Bounded by `PROJECT_FOLDER_LOCAL_SEARCH_DIRS` folders visited and
+    `PROJECT_FOLDER_LOCAL_GREP_TIMEOUT_S`. Returns (entries, truncated)."""
+    match = _name_matcher(q)
+    if match is None:
+        return [], False
+    c = cfg()
+    budget = int(c["search_dirs"])
+    deadline = time.monotonic() + c["grep_timeout_s"]
+    found: List[LEntry] = []
+    level = [path or "/"]
+    for _depth in range(max_depth):
+        nxt: List[str] = []
+        for p in level:
+            if budget <= 0 or time.monotonic() > deadline:
+                return found, True
+            budget -= 1
+            try:
+                kids = children(p)
+            except LocalError:
+                continue
+            for e in kids:
+                if match(e.name):
+                    found.append(e)
+                    if len(found) >= max_results:
+                        return found, True
+                if e.is_dir:
+                    nxt.append(e.path)
+        level = nxt
+        if not level:
+            break
+    return found, False
+
+
+def host_prefixes() -> List[Tuple[str, str]]:
+    """`PROJECT_FOLDER_LOCAL_HOST_PATHS="projects=/srv/repos|/volume1/repos"`: the path a root
+    has on the HOST, so a path the person copies from a terminal («/srv/repos/_plans/x.md») can
+    be read as `/projects/_plans/x.md`. Only a spelling: `resolve` still checks every segment and keeps
+    the real path inside the root. [(host prefix, root name)], longest prefix first."""
+    rs = roots()
+    out: List[Tuple[str, str]] = []
+    for part in re.split(r"[;,]", os.getenv("PROJECT_FOLDER_LOCAL_HOST_PATHS") or ""):
+        if "=" not in part:
+            continue
+        name, paths = (x.strip() for x in part.split("=", 1))
+        if name not in rs:
+            continue
+        for hp in paths.split("|"):
+            hp = "/" + hp.strip().strip("/")
+            if len(hp) > 1:
+                out.append((hp, name))
+    return sorted(out, key=lambda x: len(x[0]), reverse=True)
+
+
+def logical_path(raw: str) -> str:
+    """A path as the model wrote it → the logical `/<root>/...` path: a host spelling is translated,
+    anything else is returned as it is (and `resolve` decides)."""
+    p = "/" + "/".join(_segments(str(raw or "")))
+    for hp, name in host_prefixes():
+        if p == hp or p.startswith(hp + "/"):
+            return f"/{name}" + p[len(hp):]
+    return p
+
+
 def redact(text: str) -> str:
     for r in _TOKEN_RES:
         text = r.sub(REDACTED, text)

@@ -182,6 +182,25 @@ const CARD_ROWS = new Set(['shared', 'codetask']);
 /** True for a row that is a card under the answer (a shared file, an ERI Code session). */
 export function isCardRow(r) { return !!r && CARD_ROWS.has(r.type); }
 
+/** True for a `consult_agent` row (SPEC §117): its card stays visible, never folded into «N steps». */
+export function isConsultRow(r) { return !!r && r.type === 'tool' && r.name === 'consult_agent'; }
+
+/**
+ * What a running consult is doing, for the live line: the agent's name and the specialist's own
+ * current call («read_file · offset=22987»), not the question ERI passed it. Null when `step` is
+ * not a running consult.
+ */
+export function consultNow(step) {
+  if (!step || step.name !== 'consult_agent' || step.status !== 'running') return null;
+  const calls = (Array.isArray(step.sub) ? step.sub : []).filter(x => x && x.name);
+  const cur = [...calls].reverse().find(x => x.status === 'running') || calls[calls.length - 1];
+  return {
+    agent: String(step.agent || '').trim(), calls: calls.length,
+    sub: cur ? String(cur.name) : '', subDetail: cur ? (cur.detail ? String(cur.detail) : argsHint(cur.args)) : '',
+    question: argsHint(step.args),
+  };
+}
+
 /**
  * The few words of a tool's arguments a person reads: the query, the file's
  * name, the page's domain. `args` is the server's summary (`k=v k2=v2`, §23).
@@ -213,6 +232,8 @@ export function nowLine(steps, { status = '', statusFresh = false, writing = fal
   if (status && statusFresh) return { kind: 'status', text: String(status) };
   const run = [...list].reverse().find(s => s && s.status === 'running' && (s.kind === 'tool' || s.kind === 'reasoning'));
   if (run && run.kind === 'tool') {
+    const c = consultNow(run);
+    if (c) return { kind: 'consult', tool: 'consult_agent', agent: c.agent, sub: c.sub, detail: c.subDetail, question: c.question };
     return { kind: 'tool', tool: String(run.name || ''), detail: run.detail ? String(run.detail) : argsHint(run.args) };
   }
   if (run) {
@@ -261,6 +282,7 @@ const NOT_WORK = new Set(['text', 'reasoning', 'compaction', 'shared_file', 'cod
  *     calls of one tool as «Name (16)»; `count`, `ms`, `running`, and `current` (the running
  *     step's tool and detail) for the live line;
  *   - `progress`: a running tool's `progress_list` display, kept visible (never folded);
+ *   - `consults`: the `consult_agent` rows (SPEC §117), one card per consulted agent, never folded;
  *   - `cards`: shared files, ERI Code sessions (rows that stay as cards).
  * The final answer is not a step: the caller shows it below, prominent. A reload feeds the same
  * stored steps, so history looks like live.
@@ -271,7 +293,10 @@ export function timelineModel(steps, { totalMs = null } = {}) {
   const texts = rows.filter(r => r.type === 'text');
   const reasoning = rows.filter(r => r.type === 'reasoning');
   const cards = rows.filter(isCardRow);
-  const work = rows.filter(r => r.type !== 'text' && r.type !== 'reasoning' && !isCardRow(r));
+  // SPEC §117: a consulted agent is a card of its own, visible while it works and after (it used to hide
+  // inside the collapsed «1 step so far · agent» fold, with only «Asking an agent…» on the live line)
+  const consults = rows.filter(isConsultRow);
+  const work = rows.filter(r => r.type !== 'text' && r.type !== 'reasoning' && !isCardRow(r) && !isConsultRow(r));
   const real = list.filter(s => s && KINDS.has(s.kind) && !NOT_WORK.has(s.kind));
   const running = [...real].reverse().find(s => s.status === 'running');
   const ms = Number(totalMs) > 0 ? Number(totalMs) : real.reduce((a, s) => a + (Number(s.ms) || 0), 0);
@@ -284,11 +309,14 @@ export function timelineModel(steps, { totalMs = null } = {}) {
       ms: reasoning.reduce((a, r) => a + (Number(r.ms) || 0), 0),
       running: reasoning.some(r => r.running),
     } : null,
-    work: work.length || real.length ? {
+    // the fold holds the other tools; a turn whose only work is a consult has no fold (the card says it all)
+    work: work.length ? {
       rows: work, count: real.length, ms, running: !!running,
-      current: running ? { tool: String(running.name || ''), detail: running.detail ? String(running.detail) : argsHint(running.args) } : null,
+      current: running ? { tool: String(running.name || ''), detail: running.detail ? String(running.detail) : argsHint(running.args),
+                           ...(running.name === 'consult_agent' && running.agent ? { agent: String(running.agent) } : {}) } : null,
     } : null,
     progress,
+    consults,
     cards,
   };
 }

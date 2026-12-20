@@ -430,7 +430,8 @@ function timelineHtml(steps, scope, { totalMs, live, one }) {
   if (m.work && m.work.count) {
     const n = Math.max(1, m.work.count);
     let head = t(live ? 'tab.chat.now.steps_so_far' : 'tab.chat.now.steps', { count: n, n });
-    if (live && m.work.current?.tool) head += ' · ' + toolLabel(m.work.current.tool);
+    // «· ERI Ops», not «· agent»: the consulted agent's name says who is working
+    if (live && m.work.current?.tool) head += ' · ' + (m.work.current.agent || toolLabel(m.work.current.tool));
     if (!live) head = [head, fmtTurn(m.work.ms)].filter(Boolean).join(' · ');
     const k = `${scope}:fold`;
     out.push(`<details class="chat-steps-fold${m.work.running ? ' chat-steps-fold--running' : ''}" data-step-key="${escHtml(k)}"${S.openSteps.has(k) ? ' open' : ''}>`
@@ -438,6 +439,8 @@ function timelineHtml(steps, scope, { totalMs, live, one }) {
       + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
       + `<div class="chat-steps-fold-body">${m.work.rows.map(one).join('')}</div></details>`);
   }
+  // SPEC §117: one card per consulted agent, outside the fold, live and after (as the work happened)
+  for (const c of m.consults) out.push(one(c));
   for (const p of m.progress) out.push(progressCardHtml(p, scope));
   for (const x of m.texts) {
     out.push('<div class="chat-interim chat-md">' + linkCitations(renderMarkdown(x.text, mdLabels()), null, true) + '</div>');
@@ -605,7 +608,11 @@ function nowLineHtml(tr) {
   if (v.kind === 'write') return '';           // the text itself streams below
   let label, detail = '';
   if (v.kind === 'status') label = v.text;
-  else if (v.kind === 'tool') {
+  else if (v.kind === 'consult') {
+    // «Asking ERI Ops… · read file · plan.md»: who, and what the specialist itself is doing
+    label = v.agent ? t('tab.chat.steps.consulting', { agent: v.agent }) : t('tab.chat.now.tool.consult_agent');
+    detail = v.sub ? [toolLabel(v.sub), v.detail].filter(Boolean).join(' · ') : t('tab.chat.steps.consult_working');
+  } else if (v.kind === 'tool') {
     label = v.tool === 'consult_agent' ? t('tab.chat.now.tool.consult_agent')
       : t(`tab.chat.now.tool.${v.tool}`, undefined, t('tab.chat.now.tool_generic', { tool: toolLabel(v.tool) }));
     detail = v.detail || '';

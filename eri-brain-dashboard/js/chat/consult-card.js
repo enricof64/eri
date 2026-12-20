@@ -3,7 +3,7 @@
 // line, a short live list of its tool calls, the elapsed time — collapsed to one line, with «Open» for a read-only
 // panel (the specialist's reasoning, then every call). Everything comes from the turn's steps (live or stored with
 // the message); nothing is kept here beyond the steps of the cards on screen.
-import { fmtMs, prettyTool } from './steps.js';
+import { fmtMs, prettyTool, argsHint } from './steps.js';
 
 // The page's translator (js/i18n.js), set by the timeline renderer: keeps this module free of DOM-bound imports.
 let t = (key, p, fallback) => fallback ?? key;
@@ -28,7 +28,12 @@ export function consultModel(step, now = Date.now()) {
     agent: String(s.agent || '').trim() || '?', state, elapsed, calls, think, waiting, resumed: s.resumed === true, at: running && at > 0 ? at : 0,
     current: last ? [last.name, last.args].filter(Boolean).join(' ') : '',
     currentName: last ? last.name : '', currentArgs: last ? String(last.args || '') : '',
-    canOpen: calls.length > 0 || !!think,
+    // the few readable words of the current call («offset=22987», a query, a path), not the raw summary
+    currentHint: last ? (last.detail ? String(last.detail) : argsHint(last.args)) : '',
+    // what ERI asked the specialist, and why it failed (the step's own error)
+    question: argsHint(s.args), error: state === 'failed' ? String(s.error || '').trim() : '',
+    failedCalls: calls.filter(x => x.status === 'error').length,
+    canOpen: calls.length > 0 || !!think || !!argsHint(s.args),
   };
 }
 
@@ -53,8 +58,11 @@ export function consultCardHtml(step, key, { open = false } = {}) {
   const title = t(m.state === 'running' ? 'tab.chat.steps.consulting' : 'tab.chat.steps.consulted', { agent: m.agent });
   const status = m.state === 'waiting' ? t('tab.chat.steps.consult_waiting')
     : m.state === 'running' && m.resumed && !m.currentName ? t('tab.chat.steps.consult_continued')
-    : m.state === 'running' ? (m.currentName ? [label(m.currentName), m.currentArgs].filter(Boolean).join(' ') : t('tab.chat.steps.consult_working'))
-    : t(m.state === 'failed' ? 'tab.chat.steps.consult_failed' : 'tab.chat.steps.consult_done');
+    : m.state === 'running' ? (m.currentName ? [label(m.currentName), m.currentHint].filter(Boolean).join(' · ') : t('tab.chat.steps.consult_working'))
+    : [t(m.state === 'failed' ? 'tab.chat.steps.consult_failed' : 'tab.chat.steps.consult_done'), m.error].filter(Boolean).join(': ');
+  // «3 calls» (and «1 failed»): how far the specialist got, also once collapsed
+  const meta = m.calls.length ? [t('tab.chat.steps.consult_calls_n', { count: m.calls.length, n: m.calls.length }),
+    m.failedCalls ? t('tab.chat.steps.consult_failed_n', { count: m.failedCalls, n: m.failedCalls }) : ''].filter(Boolean).join(' · ') : '';
   const el = m.elapsed != null ? fmtMs(m.elapsed) : '';
   const glyph = m.agent.replace(/^ERI\s+/i, '').slice(0, 1).toUpperCase() || '?';
   const recent = m.calls.slice(-RECENT);
@@ -63,9 +71,13 @@ export function consultCardHtml(step, key, { open = false } = {}) {
   return `<details class="chat-consult chat-consult--${escHtml(m.state)}" data-step-key="${escHtml(key)}"${open ? ' open' : ''}>`
     + `<summary><span class="chat-consult-av" aria-hidden="true">${escHtml(glyph)}</span>`
     + `<span class="chat-consult-main"><span class="chat-consult-title">${escHtml(title)}</span>`
-    + `<span class="chat-consult-status">${escHtml(status)}</span>`
-    + (m.state === 'waiting' ? `<span class="chat-consult-question">${escHtml(m.waiting)}</span>` : '') + '</span>'
+    + `<span class="chat-consult-status"${m.state === 'running' ? ' role="status"' : ''}>${escHtml(status)}</span>`
+    + (m.state === 'waiting' ? `<span class="chat-consult-question">${escHtml(m.waiting)}</span>`
+      : m.question ? `<span class="chat-consult-asked">${escHtml(t('tab.chat.steps.consult_asked', { question: m.question }))}</span>` : '')
+    + (meta ? `<span class="chat-consult-meta">${escHtml(meta)}</span>` : '') + '</span>'
     + `<span class="chat-consult-time"${atAttrHtml}>${escHtml(el)}</span>`
+    // the whole turn stops (the server cancels the consult with it): the same action as the composer's stop
+    + (m.state === 'running' ? `<button type="button" class="chat-consult-stop" data-consult-stop aria-label="${escHtml(t('tab.chat.steps.consult_stop_label', { agent: m.agent }))}">${escHtml(t('tab.chat.steps.consult_stop'))}</button>` : '')
     + (m.canOpen ? `<button type="button" class="chat-consult-open" data-consult-open="${escHtml(key)}">${escHtml(t('tab.chat.steps.consult_open'))}</button>` : '')
     + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
     + (recent.length ? `<ul class="chat-step-calls">${recentHtml}</ul>` : '') + '</details>';
@@ -79,6 +91,8 @@ export function consultPanelHtml(m) {
   return `<header><span class="chat-consult-av" aria-hidden="true">${escHtml(m.agent.replace(/^ERI\s+/i, '').slice(0, 1).toUpperCase() || '?')}</span>`
     + `<strong>${escHtml(m.agent)}</strong><span class="chat-consult-time">${escHtml(m.elapsed != null ? fmtMs(m.elapsed) : '')}</span>`
     + `<button type="button" class="chat-consult-close" data-consult-close aria-label="${escHtml(t('tab.chat.steps.consult_close'))}">×</button></header>`
+    + (m.question ? `<h4>${escHtml(t('tab.chat.steps.consult_question'))}</h4><p class="chat-consult-q">${escHtml(m.question)}</p>` : '')
+    + (m.error ? `<p class="chat-consult-error" role="alert">${escHtml(m.error)}</p>` : '')
     + `<h4>${escHtml(t('tab.chat.steps.consult_thinking'))}</h4>`
     + `<pre class="chat-consult-think">${escHtml(m.think || t('tab.chat.steps.consult_no_thought'))}</pre>${callsHtml}`;
 }

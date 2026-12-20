@@ -498,7 +498,7 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `MCP_MAX_TOOLS` | no | `40` | MCP tools offered per turn |
 | `AGENT_MAX_TOOLS` | no | `200` | Names (or patterns) an agent definition may list; does not change what a turn declares (that is `AGENT_TOOLS_MODE`, `AGENT_TOOL_PACKS`, `MCP_MAX_TOOLS`) |
 | `MCP_MAX_SERVERS` | no | `20` | MCP servers per account |
-| `MCP_RESULT_MAX_CHARS` | no | `4000` | Max characters of an MCP result |
+| `MCP_RESULT_MAX_CHARS` | no | `4000` | Max characters of an MCP result. A tool named in `TOOL_OUTPUT_MAX_CHARS_OVERRIDES` (e.g. a server's file-reading tool, `mcp__<server>__read_file=24000`) gets that higher limit instead |
 | `MCP_USER_CONNECTORS` | no | `(example in file)` | OpenAPI tool servers that act as the caller (connector=base URL, optional `;header=Name` to send the token under the header the server reads, SPEC §640); operator-only |
 
 ## brain-assist: connector credential broker (SPEC §32)

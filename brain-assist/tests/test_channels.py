@@ -219,7 +219,7 @@ def test_owner_dm_full_tools_and_reply_sent(wa, fake):
     from assist.tools.booking import BOOKING_TOOL_NAMES as BOOKING        # SPEC 952: offered only once an operator published a booking address
     # + the in-chat timer (SPEC §33), last: it ends with a WhatsApp message
     # (python: only with ERI Code's runner configured, SPEC §158)
-    assert _tool_names(req) == [n for n in CANONICAL if n in REGISTRY and n not in ("python", "generate_image", "hub_search", "hub_describe", "hub_propose_install", "drive_search", "drive_read", *BOOKING)] + ["timer"]
+    assert _tool_names(req) == [n for n in CANONICAL if n in REGISTRY and n not in ("python", "generate_image", "hub_search", "hub_describe", "hub_propose_install", "drive_search", "drive_read", "server_files", *BOOKING)] + ["timer"]
     assert "[Channel: WhatsApp" in req["messages"][-1]["content"]
     assert wa.fake_bridge.read and wa.fake_bridge.typing[0]["on"] is True
 
