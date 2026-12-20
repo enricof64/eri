@@ -3,7 +3,8 @@
 //!
 //! This code decodes files that users uploaded, so everything here is bounded before it is trusted:
 //! * the input is capped in bytes and, from the header alone, in pixels (`MAX_PIXELS`), and the decoder
-//!   gets an allocation limit, so a decompression bomb is refused before it is decoded;
+//!   gets an allocation limit (`MAX_ALLOC`; the file bytes are held besides it: peak per decode is about
+//!   `MAX_ALLOC` + `MAX_INPUT_BYTES`, times the worker count), so a decompression bomb is refused before it is decoded;
 //! * at most `workers` decodes run at once (a semaphore); a request that is dropped while it waits for a
 //!   permit never starts; a request that waits too long gets 503;
 //! * a decode that is already running cannot be killed (the decoder is synchronous code): cancellation
@@ -89,13 +90,17 @@ impl Media {
         self: &std::sync::Arc<Self>,
         src: PathBuf,
         meta_dir: PathBuf,
-        hash: Vec<u8>,
+        hash: Option<Vec<u8>>,
         edge: u32,
         cancel: std::sync::Arc<Cancel>,
     ) -> Result<Vec<u8>, MediaErr> {
-        let cp = Media::cache_path(&meta_dir, &hash, edge);
-        if let Ok(b) = std::fs::read(&cp) {
-            return Ok(b);
+        // the cache key is the content hash; a file that has none yet (adopted, not hashed) is hashed
+        // INSIDE the worker, after the permit, so that hashing is bounded like decoding
+        if let Some(h) = &hash {
+            let cp = Media::cache_path(&meta_dir, h, edge);
+            if let Ok(b) = std::fs::read(&cp) {
+                return Ok(b);
+            }
         }
         let permit = match tokio::time::timeout(QUEUE_WAIT, self.sem.acquire()).await {
             Ok(Ok(p)) => p,
@@ -105,9 +110,25 @@ impl Media {
             return Err(MediaErr::Cancelled);
         }
         let me = self.clone();
-        let r = tokio::task::spawn_blocking(move || me.make(&src, &cp, edge, &cancel))
-            .await
-            .map_err(|_| MediaErr::Failed("decoder panicked".into()))?;
+        let r = tokio::task::spawn_blocking(move || {
+            let hash = match hash {
+                Some(h) => h,
+                None => {
+                    let md =
+                        std::fs::metadata(&src).map_err(|e| MediaErr::Failed(e.to_string()))?;
+                    if md.len() > MAX_INPUT_BYTES {
+                        return Err(MediaErr::TooLarge);
+                    }
+                    eri_files_core::store::hash_file(&src)
+                        .map_err(|e| MediaErr::Failed(e.to_string()))?
+                        .0
+                }
+            };
+            let cp = Media::cache_path(&meta_dir, &hash, edge);
+            me.make(&src, &cp, edge, &cancel)
+        })
+        .await
+        .map_err(|_| MediaErr::Failed("decoder panicked".into()))?;
         drop(permit);
         r
     }
@@ -188,19 +209,20 @@ impl Media {
             return Err(MediaErr::Cancelled);
         }
         self.decoded.fetch_add(1, Ordering::SeqCst);
-        let mut img =
+        let img =
             image::DynamicImage::from_decoder(dec).map_err(|e| MediaErr::Failed(e.to_string()))?;
-        if let Some(o) = orientation {
-            img.apply_orientation(o);
-        }
         if cancel.is_cancelled() {
             return Err(MediaErr::Cancelled);
         }
-        let small = if img.width().max(img.height()) > edge {
+        let mut small = if img.width().max(img.height()) > edge {
             img.thumbnail(edge, edge)
         } else {
             img
         };
+        // rotate the SMALL picture: rotating the full-size one would copy it outside the decoder limits
+        if let Some(o) = orientation {
+            small.apply_orientation(o);
+        }
         // JPEG has no alpha: flatten onto white
         let rgba = small.to_rgba8();
         let mut rgb = image::RgbImage::new(rgba.width(), rgba.height());
@@ -341,6 +363,65 @@ mod tests {
             read_text(&p).unwrap(),
             Some(("short \u{e9}".to_owned(), false))
         );
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    fn write_png(dir: &Path, name: &str, c: u8) -> PathBuf {
+        let p = dir.join(name);
+        image::RgbImage::from_pixel(64, 64, image::Rgb([c, 1, 1]))
+            .save_with_format(&p, image::ImageFormat::Png)
+            .unwrap();
+        p
+    }
+
+    /// Deterministic (no HTTP, no timing guess about a client): with ONE worker busy, queued requests are
+    /// aborted; when the worker frees up, none of them decodes.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn queued_requests_that_are_dropped_never_decode() {
+        let d = std::env::temp_dir().join(format!("erif-media-q-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let media = std::sync::Arc::new(Media::new(1, 1 << 30));
+        media.test_delay_ms.store(400, Ordering::SeqCst);
+        let first = {
+            let (m, p, d2) = (media.clone(), write_png(&d, "a.png", 10), d.join("cache"));
+            tokio::spawn(async move {
+                m.jpeg(p, d2, None, 64, std::sync::Arc::new(Cancel::new()))
+                    .await
+            })
+        };
+        // wait (bounded) until the first one really holds the only permit
+        for _ in 0..500 {
+            if media.running.load(Ordering::SeqCst) == 1 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(media.running.load(Ordering::SeqCst), 1);
+        let queued: Vec<_> = (0..3)
+            .map(|i| {
+                let (m, p, d2) = (
+                    media.clone(),
+                    write_png(&d, &format!("q{i}.png"), 100 + i),
+                    d.join("cache"),
+                );
+                tokio::spawn(async move {
+                    m.jpeg(p, d2, None, 64, std::sync::Arc::new(Cancel::new()))
+                        .await
+                })
+            })
+            .collect();
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        for q in &queued {
+            q.abort(); // the client left: the handler future (and its wait for a permit) is dropped
+        }
+        assert!(first.await.unwrap().is_ok());
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        assert_eq!(
+            media.started.load(Ordering::SeqCst),
+            1,
+            "only the first decoded"
+        );
+        assert_eq!(media.peak.load(Ordering::SeqCst), 1);
         std::fs::remove_dir_all(&d).ok();
     }
 }

@@ -1151,6 +1151,16 @@ async fn docs(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
         q.get("tag").cloned(),
         like("q"),
     );
+    // the archive search finds a file name without regard to case or diacritics, like the Browse search
+    let text_fold = q.get("q").filter(|v| !v.is_empty()).map(|v| {
+        format!(
+            "%{}%",
+            eri_files_core::names::search_key(v)
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        )
+    });
     let v = blocking!(app, |s| {
         s.read(|c| {
         let mut st = c.prepare(
@@ -1159,11 +1169,11 @@ async fn docs(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
                AND (?3 IS NULL OR d.doc_type LIKE ?3 ESCAPE '\\')
                AND (?4 IS NULL OR d.correspondent LIKE ?4 ESCAPE '\\')
                AND (?5 IS NULL OR EXISTS(SELECT 1 FROM item_tag t WHERE t.item=i.id AND t.tag=?5))
-               AND (?6 IS NULL OR i.name_key LIKE lower(?6) ESCAPE '\\' OR d.title LIKE ?6 ESCAPE '\\' OR d.summary LIKE ?6 ESCAPE '\\' OR d.correspondent LIKE ?6 ESCAPE '\\')
+               AND (?6 IS NULL OR i.name_key LIKE lower(?6) ESCAPE '\\' OR i.search_key LIKE ?9 ESCAPE '\\' OR d.title LIKE ?6 ESCAPE '\\' OR d.summary LIKE ?6 ESCAPE '\\' OR d.correspondent LIKE ?6 ESCAPE '\\')
              ORDER BY d.updated DESC, i.id DESC LIMIT ?7 OFFSET ?8",
         )?;
         let ids: Vec<i64> = st
-            .query_map(params![sp.id, status, ty, corr, tag, text, limit, offset], |r| r.get(0))?
+            .query_map(params![sp.id, status, ty, corr, tag, text, limit, offset, text_fold], |r| r.get(0))?
             .collect::<Result<_, _>>()?;
         Ok(ids)
     }).map_err(|e| from_core(e, &s)).map(|ids| {

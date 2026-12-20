@@ -600,7 +600,7 @@ fn a_client_that_leaves_while_queued_costs_no_decode() {
     s.app
         .media
         .test_delay_ms
-        .store(1500, std::sync::atomic::Ordering::SeqCst);
+        .store(2500, std::sync::atomic::Ordering::SeqCst);
     let mut urls = Vec::new();
     for i in 0..4_u8 {
         let u = put(
@@ -619,7 +619,25 @@ fn a_client_that_leaves_while_queued_costs_no_decode() {
     std::thread::scope(|sc| {
         // the first request takes the only permit
         let first = sc.spawn(|| get(&s, &tok, &urls[0]).status);
-        std::thread::sleep(Duration::from_millis(150));
+        // wait (bounded) until it really holds the only permit: no guess about scheduling
+        for _ in 0..500 {
+            if s.app
+                .media
+                .running
+                .load(std::sync::atomic::Ordering::SeqCst)
+                == 1
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            s.app
+                .media
+                .running
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
         // three more queue behind it and give up after 200 ms (the connection closes)
         for u in &urls[1..] {
             let r = httpc::request(
@@ -635,7 +653,7 @@ fn a_client_that_leaves_while_queued_costs_no_decode() {
         assert_eq!(first.join().unwrap(), 200);
     });
     // the abandoned ones never got a permit-and-decode after the first finished
-    std::thread::sleep(Duration::from_millis(2500));
+    std::thread::sleep(Duration::from_millis(3000));
     let started = s
         .app
         .media
@@ -644,5 +662,40 @@ fn a_client_that_leaves_while_queued_costs_no_decode() {
     assert_eq!(
         started, 1,
         "queued requests that were dropped must not decode"
+    );
+}
+
+#[test]
+fn the_archive_search_finds_names_without_regard_to_case_or_diacritics_too() {
+    let s = start("2", false);
+    put(
+        &s.store,
+        "personal-alice",
+        "R\u{e9}sum\u{e9} 2026.txt",
+        b"x",
+    );
+    // the document row exists once the pipeline has seen the file; make one so `docs` lists it
+    let item = s
+        .store
+        .lookup(
+            s.store.space("personal-alice").unwrap().id,
+            &["R\u{e9}sum\u{e9} 2026.txt".to_owned()],
+        )
+        .unwrap()
+        .unwrap();
+    let c = rusqlite::Connection::open(s.dir.join("vol/.eri/meta.sqlite")).unwrap();
+    c.execute_batch("PRAGMA busy_timeout=5000").unwrap();
+    c.execute(
+        "INSERT INTO doc(item,status,updated) VALUES(?1,'done',1)",
+        [item.id],
+    )
+    .unwrap();
+    let r = get(&s, &s.alice, "/v1/files/personal-alice/docs?q=RESUME");
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(
+        json(&r)["items"].as_array().unwrap().len(),
+        1,
+        "{}",
+        r.text()
     );
 }

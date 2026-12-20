@@ -256,26 +256,18 @@ async fn jpeg_of(app: &Arc<App>, l: &Located, edge: u32) -> Result<Vec<u8>, ApiE
     if l.meta.size > media::MAX_INPUT_BYTES {
         return Err(media_err(MediaErr::TooLarge));
     }
-    // the cache key is the content hash; an adopted file that has none yet is hashed here (capped above)
-    let hash = match &l.meta.hash {
-        Some(h) => h.clone(),
-        None => {
-            let p = l.path.clone();
-            blocking(move || {
-                eri_files_core::store::hash_file(&p)
-                    .map(|h| h.0)
-                    .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))
-            })
-            .await?
-        }
-    };
     let cancel = Arc::new(Cancel::new());
     let _guard = CancelOnDrop(cancel.clone());
     // the timeout only abandons the WAIT: a decode that already runs finishes (it is bounded by the caps)
     tokio::time::timeout(
         Duration::from_secs(20),
-        app.media
-            .jpeg(l.path.clone(), l.meta_dir.clone(), hash, edge, cancel),
+        app.media.jpeg(
+            l.path.clone(),
+            l.meta_dir.clone(),
+            l.meta.hash.clone(),
+            edge,
+            cancel,
+        ),
     )
     .await
     .map_err(|_| busy())?
