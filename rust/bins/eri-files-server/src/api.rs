@@ -13,7 +13,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use eri_files_core::model::{hex, parse_hex};
-use eri_files_core::{Actor, Base, DirGuard, Error, Meta, OpCtx, Put, SpaceInfo, Store};
+use eri_files_core::{Actor, Base, DirGuard, Error, Meta, OpCtx, OpLookup, Put, SpaceInfo, Store};
 use futures_util::StreamExt;
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -61,6 +61,12 @@ pub(crate) fn from_core(e: Error, store: &Store) -> ApiErr {
             StatusCode::CONFLICT,
             "name_exists",
             "a name with the same key exists in the folder",
+        ),
+        Error::ItemMismatch(cur) => ApiErr(
+            StatusCode::CONFLICT,
+            "item_mismatch",
+            "another item is at that path than the one you expected (`expected_item`)".into(),
+            cur.map(|m| item_json(store, &m, None)),
         ),
         Error::Cycle => err(
             StatusCode::CONFLICT,
@@ -191,6 +197,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/{space}/items/{uid}/versions", get(versions))
         .route("/v1/files/{space}/content", get(path_content).put(path_put))
         .route("/v1/files/{space}/ops", post(ops))
+        .route("/v1/files/{space}/ops/{op_id}", get(op_lookup))
         .route("/v1/files/{space}/uploads", post(upload_open))
         .route(
             "/v1/files/{space}/uploads/{id}",
@@ -457,9 +464,24 @@ async fn changes(
         .and_then(|l| l.parse::<usize>().ok())
         .unwrap_or(500)
         .min(2000);
-    let (rows, head) = blocking!(app, |s| s
-        .changes(sp.id, epoch, seq, limit)
-        .map_err(|e| from_core(e, &s)))?;
+    let r: Result<Result<_, ApiErr>, i64> =
+        blocking!(app, |s| match s.changes(sp.id, epoch, seq, limit) {
+            Err(Error::Resync) => Err(s.journal_head(sp.id).unwrap_or(0)),
+            other => Ok(other.map_err(|e| from_core(e, &s))),
+        });
+    let (rows, head) = match r {
+        Ok(v) => v?,
+        // 410: the body names where to resume after listing the tree (read before the listing)
+        Err(head) => {
+            return Ok((
+                StatusCode::GONE,
+                Json(json!({"error": {"code": "resync",
+                    "message": "the cursor is too old or from another epoch: list the tree again"},
+                    "epoch": sp.epoch, "head": head, "cursor": format!("{}.{}", sp.epoch, head)})),
+            )
+                .into_response());
+        }
+    };
     let last = rows.last().map_or(seq, |c| c.seq);
     let items: Vec<Value> = rows
         .iter()
@@ -693,6 +715,7 @@ fn base_from(headers: &HeaderMap) -> Base {
         return Base::Revs {
             content: n("x-base-content-rev"),
             place: n("x-base-place-rev"),
+            item: None,
         };
     }
     Base::Any
@@ -841,9 +864,21 @@ async fn ops(
         for o in &list {
             let op = o["op"].as_str().unwrap_or("");
             let path = |k: &str| rel_of(o[k].as_str().unwrap_or(""));
+            // optional: the item id the caller expects at the path (a recreated name is not it)
+            let expected = match o.get("expected_item").filter(|v| !v.is_null()) {
+                None => None,
+                Some(v) => match v.as_str().and_then(uid_of) {
+                    Some(u) => Some(u),
+                    None => {
+                        results.push(json!({"ok": false, "status": 400, "error": {"code": "bad_request", "message": "expected_item must be an item UUID"}}));
+                        continue;
+                    }
+                },
+            };
             let revs = Base::Revs {
                 content: o["base_content_rev"].as_i64(),
                 place: o["base_place_rev"].as_i64(),
+                item: expected,
             };
             let ctx = {
                 let mut fp = o.clone();
@@ -901,6 +936,59 @@ async fn ops(
         results
     });
     Ok(Json(json!({ "results": out })).into_response())
+}
+
+/// Was the operation with this id applied? Only reads (spec 0994). `200` with the stored result, or
+/// `404` `unknown_op`; a 404 carries the retention floor, so the client can tell "never applied"
+/// from "older than the stored results" (`op_expired`: `?sent=<unix seconds>` at or before the floor, or
+/// `?epoch=<n>` that is not the current epoch).
+async fn op_lookup(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, op_id)): Path<(String, String)>,
+    Query(q): Q,
+) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let ctx = op_ctx(Some(&op_id), String::new())?.ok_or_else(|| {
+        err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "op_id must be a UUID",
+        )
+    })?;
+    let sent = q.get("sent").and_then(|v| v.parse::<i64>().ok());
+    let sent_epoch = q.get("epoch").and_then(|v| v.parse::<i64>().ok());
+    let r = blocking!(app, |s| s
+        .op_lookup(sp.id, &ctx.id)
+        .map_err(|e| from_core(e, &s)))?;
+    Ok(match r {
+        OpLookup::Applied(r) => Json(json!({
+            "op_id": r.op_id, "kind": r.kind, "item": r.item, "content_rev": r.content_rev,
+            "place_rev": r.place_rev, "hash": r.hash, "deleted": r.deleted, "ts": r.ts,
+        }))
+        .into_response(),
+        OpLookup::Unknown { floor_ts, epoch } => {
+            // a result sent at or before the floor may have been applied and then forgotten; one sent
+            // under another epoch (the index was rebuilt since) is unknown whatever the clocks say
+            let expired =
+                sent.is_some_and(|t| t <= floor_ts) || sent_epoch.is_some_and(|e| e != epoch);
+            let (code, msg) = if expired {
+                (
+                    "op_expired",
+                    "no record, and the operation is older than the stored results: unknown, not 'not applied'",
+                )
+            } else {
+                ("unknown_op", "no record of this operation id")
+            };
+            (
+                StatusCode::NOT_FOUND,
+                [("X-Op-Floor", floor_ts.to_string())],
+                Json(json!({"error": {"code": code, "message": msg,
+                    "op_result_floor": floor_ts, "retention_days": eri_files_core::OP_RESULT_DAYS, "epoch": epoch}})),
+            )
+                .into_response()
+        }
+    })
 }
 
 // ---- resumable uploads ---------------------------------------------------------------------
@@ -1077,6 +1165,7 @@ async fn upload_commit(
         Base::Revs {
             content: doc["base_content_rev"].as_i64(),
             place: doc["base_place_rev"].as_i64(),
+            item: None,
         }
     } else {
         Base::Any

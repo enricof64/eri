@@ -10,7 +10,7 @@ use crate::model::{Actor, Error, Result, SpaceInfo, hex};
 use crate::scan::{ScanOpts, ScanReport};
 use crate::store::{Store, StoreConfig, hash_file};
 use crate::time::{civil_from_days, date, now_secs, stamp};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write as _;
@@ -39,6 +39,38 @@ pub fn retention_keep(versions: &[(i64, i64)], now: i64) -> HashSet<i64> {
         }
     }
     keep
+}
+
+/// How long operation results are kept (`purge_op_results`), in days. Reported by the lookup so a
+/// client knows how far back "unknown" can be trusted.
+pub const OP_RESULT_DAYS: i64 = 30;
+
+/// What the server stored about one applied operation (spec 0994).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpRecord {
+    pub op_id: String,
+    pub kind: String,
+    /// The item's public id.
+    pub item: String,
+    pub content_rev: i64,
+    pub place_rev: i64,
+    /// Hex BLAKE3 of the content the operation left (null for folders, deletes of folders and rows
+    /// written before the field existed).
+    pub hash: Option<String>,
+    /// The item has been deleted since (trash, purged, or replaced).
+    pub deleted: bool,
+    pub ts: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpLookup {
+    Applied(OpRecord),
+    /// No record. `floor_ts`: results stored before this time are gone or were never carried over,
+    /// so for an operation SENT before it the answer means "unknown", not "not applied".
+    Unknown {
+        floor_ts: i64,
+        epoch: i64,
+    },
 }
 
 #[derive(Debug, Default, Clone)]
@@ -170,13 +202,82 @@ impl Store {
 
     /// Forget operation results older than `days`: a client retries within minutes, and an id
     /// older than the journal's own memory means nothing. Returns how many rows went.
+    ///
+    /// The cutoff is remembered (`meta.op_result_floor`, in the same transaction): a lookup that
+    /// finds nothing can then say "older than what is kept", which is NOT "never applied"
+    /// (spec 0994). The floor only moves forward.
     pub fn purge_op_results(&self, days: i64) -> Result<u64> {
-        let c = self.writer()?;
-        let n = c.execute(
-            "DELETE FROM op_result WHERE ts<=?1",
-            [now_secs() - days * 86_400],
-        )?;
+        let cutoff = now_secs() - days * 86_400;
+        let mut c = self.writer()?;
+        let tx = c.transaction()?;
+        let n = tx.execute("DELETE FROM op_result WHERE ts<=?1", [cutoff])?;
+        Self::raise_op_floor(&tx, cutoff)?;
+        tx.commit()?;
         Ok(n as u64)
+    }
+
+    /// Everything stored before `ts` is gone or was never carried over (a rebuild keeps no results).
+    pub(crate) fn raise_op_floor(c: &Connection, ts: i64) -> Result<()> {
+        c.execute(
+            "INSERT INTO meta(k,v) VALUES('op_result_floor',?1)
+             ON CONFLICT(k) DO UPDATE SET v=MAX(CAST(v AS INTEGER),CAST(excluded.v AS INTEGER))",
+            [ts.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// Was the operation with this id applied? Reads only (spec 0994). `op_id` is compared lower
+    /// case; the lookup is per space.
+    pub fn op_lookup(&self, space: i64, op_id: &str) -> Result<OpLookup> {
+        let op_id = op_id.to_ascii_lowercase();
+        self.read(|c| {
+            let row: Option<(String, Option<i64>, String, i64)> = c
+                .query_row(
+                    "SELECT kind,item,result,ts FROM op_result WHERE space=?1 AND op_id=?2",
+                    params![space, op_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()?;
+            let Some((kind, item, result, ts)) = row else {
+                // the floor is read AFTER the miss: it moves in the same transaction as the delete and
+                // never goes back, so what is read here is at least as new as the miss
+                let floor: i64 = c
+                    .query_row(
+                        "SELECT CAST(v AS INTEGER) FROM meta WHERE k='op_result_floor'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or(0);
+                let epoch: i64 = c
+                    .query_row("SELECT epoch FROM space WHERE id=?1", [space], |r| r.get(0))
+                    .optional()?
+                    .unwrap_or(0);
+                return Ok(OpLookup::Unknown {
+                    floor_ts: floor,
+                    epoch,
+                });
+            };
+            let v: serde_json::Value = serde_json::from_str(&result).unwrap_or_default();
+            // the item row is gone after a purge of the trash: that is "deleted" too
+            let live: bool = match item {
+                Some(id) => c
+                    .query_row("SELECT deleted=0 FROM item WHERE id=?1", [id], |r| r.get(0))
+                    .optional()?
+                    .unwrap_or(false),
+                None => false,
+            };
+            Ok(OpLookup::Applied(OpRecord {
+                op_id,
+                kind,
+                item: v["item"].as_str().unwrap_or_default().to_owned(),
+                content_rev: v["content_rev"].as_i64().unwrap_or(0),
+                place_rev: v["place_rev"].as_i64().unwrap_or(0),
+                hash: v["hash"].as_str().map(str::to_owned),
+                deleted: !live,
+                ts,
+            }))
+        })
     }
 
     /// The daily snapshot: `meta-YYYYMMDD.sqlite` (a consistent copy of the index) and
@@ -549,6 +650,8 @@ pub fn rebuild(
         rep.spaces += 1;
     }
     store.reload_spaces_pub()?;
+    // a rebuilt index carries no operation results: say so, so "unknown" is not read as "not applied"
+    Store::raise_op_floor(&*store.writer()?, now_secs())?;
     for sp in store.spaces() {
         let r = store.scan_space(
             &sp,
@@ -723,8 +826,16 @@ mod tests {
     fn snapshot_export_verify_and_rebuild_round_trip() {
         let (base, s, sp) = mk();
         put(&s, &sp, "a.txt", b"alpha", &Base::Any).unwrap();
-        s.commit_mkdir(&sp, &["Sub".into()], &Actor::new("t"))
+        let op = crate::intent::OpCtx {
+            id: "44444444-4444-4444-8444-444444444444".into(),
+            fingerprint: "mkdir Sub".into(),
+        };
+        s.commit_mkdir_op(&sp, &["Sub".into()], &Actor::new("t"), Some(&op))
             .unwrap();
+        assert!(matches!(
+            s.op_lookup(sp.id, &op.id).unwrap(),
+            OpLookup::Applied(_)
+        ));
         let m = put(&s, &sp, "Sub/b.txt", b"beta", &Base::Any).unwrap();
         {
             let c = s.writer().unwrap();
@@ -781,6 +892,15 @@ mod tests {
         assert_eq!(m2.uid, uid);
         assert!(rep.docs_restored >= 1);
         assert!(matches!(s2.changes(sp2.id, 1, 0, 10), Err(Error::Resync)));
+        // a rebuilt index carries no operation results: "unknown" must say so (floor = the rebuild)
+        let OpLookup::Unknown { floor_ts, epoch } = s2.op_lookup(sp2.id, &op.id).unwrap() else {
+            panic!("a rebuild keeps no op results")
+        };
+        assert_eq!(epoch, 2);
+        assert!(
+            floor_ts >= now_secs() - 60 && floor_ts <= now_secs(),
+            "{floor_ts}"
+        );
         let docs = s2.docs_jsonl().unwrap();
         assert!(docs[0].contains("Invoice 1") && docs[0].contains("\"work\""));
     }

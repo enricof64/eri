@@ -160,7 +160,7 @@ pub fn maintenance(a: &App, day: i64) {
             .purge_trash(&sp, a.cfg.store.trash_days)
             .unwrap_or_default();
         let j = a.store.compact_journal(&sp, 400).unwrap_or(0);
-        let _ = a.store.purge_op_results(30);
+        let _ = a.store.purge_op_results(eri_files_core::OP_RESULT_DAYS);
         let s = a
             .store
             .verify(&sp, 0.02, u64::try_from(day).unwrap_or(0))

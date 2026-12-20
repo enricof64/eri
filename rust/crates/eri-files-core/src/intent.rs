@@ -344,11 +344,16 @@ impl Store {
                     it.op_fp.clone().unwrap_or_default(),
                     kind,
                     m.id,
+                    // `hash`: the content the operation left on the item (spec 0994); rows written
+                    // before this field have none and read back as null
                     format!(
-                        "{{\"item\":\"{}\",\"content_rev\":{},\"place_rev\":{}}}",
+                        "{{\"item\":\"{}\",\"content_rev\":{},\"place_rev\":{},\"hash\":{}}}",
                         m.uid_string(),
                         m.content_rev,
-                        m.place_rev
+                        m.place_rev,
+                        m.hash
+                            .as_deref()
+                            .map_or("null".to_owned(), |h| format!("\"{}\"", crate::model::hex(h)))
                     ),
                     now_secs()
                 ],

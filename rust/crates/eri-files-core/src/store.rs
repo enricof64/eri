@@ -569,6 +569,22 @@ impl Store {
 
     // ---- journal --------------------------------------------------------------------------
 
+    /// The newest `seq` of a space, never below the floor: after a compaction emptied the journal the
+    /// horizon IS the head.
+    pub(crate) fn head_in(c: &Connection, space: i64) -> Result<i64> {
+        Ok(c.query_row(
+            "SELECT MAX(COALESCE((SELECT MAX(seq) FROM journal WHERE space=?1),0),
+                        COALESCE((SELECT journal_floor FROM space WHERE id=?1),0))",
+            [space],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// The head a client resumes from after it listed the tree (read it BEFORE listing).
+    pub fn journal_head(&self, space: i64) -> Result<i64> {
+        self.read(|c| Self::head_in(c, space))
+    }
+
     /// What changed in a space after `cursor` (a `seq`). `Err(Resync)` if the cursor is older than
     /// the horizon or from another epoch: the client lists the tree again and reconciles by hash.
     pub fn changes(
@@ -612,11 +628,7 @@ impl Store {
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
-            let head: i64 = c.query_row(
-                "SELECT COALESCE(MAX(seq),0) FROM journal WHERE space=?1",
-                [space],
-                |r| r.get(0),
-            )?;
+            let head = Self::head_in(c, space)?;
             Ok((rows, head))
         })
     }
@@ -633,9 +645,13 @@ impl Store {
             .join(format!("up-{}-{}-{}", std::process::id(), now_ns(), n))
     }
 
+    /// The next journal `seq`. `journal_floor` is the persisted high-water mark of what compaction
+    /// removed: with the journal emptied, `MAX(seq)` alone would restart at 1, below every client's
+    /// cursor and below the floor, and every client would get `410` for ever.
     pub(crate) fn next_seq(tx: &Connection, space: i64) -> Result<i64> {
         Ok(tx.query_row(
-            "SELECT COALESCE(MAX(seq),0)+1 FROM journal WHERE space=?1",
+            "SELECT MAX(COALESCE((SELECT MAX(seq) FROM journal WHERE space=?1),0),
+                        COALESCE((SELECT journal_floor FROM space WHERE id=?1),0))+1",
             [space],
             |r| r.get(0),
         )?)
