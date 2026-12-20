@@ -8514,8 +8514,17 @@
       "download": "Download",
       "close": "Close",
       "preview_none": "No preview for this file: download it instead.",
-      "preview_pdf": "PDF preview is not available yet: download it instead.",
       "preview_big": "This picture is too large to preview: download it instead.",
+      "preview_pdf_big": "This PDF is too large to preview: download it instead.",
+      "pdf_prev": "Previous page",
+      "pdf_next": "Next page",
+      "pdf_page": "Page {n} of {total}",
+      "pdf_failed": "This PDF could not be displayed: download it instead.",
+      "office_image": "[picture not shown]",
+      "office_more_rows": "More rows are not shown: download the file to see them all.",
+      "office_more_cols": "More columns are not shown.",
+      "office_cut": "The document is long: only the first part is shown.",
+      "office_empty": "No text found in this document.",
       "preview_cut": "Showing the first {kb} KB."
     }
   },

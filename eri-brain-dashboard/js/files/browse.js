@@ -10,6 +10,8 @@
 import { t } from '../i18n.js';
 import { escHtml, mdToHtml, toast } from '../ui.js';
 import * as M from './model.js';
+import { officeToHtml } from './office.js';
+import * as P from './pdf.js';
 
 export function mountBrowse(host, space) {
   const B = {
@@ -21,6 +23,8 @@ export function mountBrowse(host, space) {
     const r = await fetch(u, { signal });
     return r.ok ? URL.createObjectURL(await r.blob()) : undefined;
   });
+  // PDF thumbnails are made in the browser (vendored pdf.js), ONE at a time: each downloads the file
+  const pdfThumbs = new M.FetchQueue(1, (u, signal) => P.pdfThumb(u, signal, M.THUMB_EDGE));
 
   host.innerHTML = `<div class="ef-browse">
     <div class="ef-find"><input id="ef-find" type="search" autocomplete="off" placeholder="${escHtml(t('tab.files.find_ph'))}" aria-label="${escHtml(t('tab.files.find'))}"></div>
@@ -41,8 +45,8 @@ export function mountBrowse(host, space) {
   // ---- the list: only the rows near the viewport exist in the DOM ----
   function rowHtml(it, i) {
     const k = it.is_dir ? 'dir' : M.previewKind(it.name);
-    const leadHtml = k === 'image'
-      ? `<span class="ef-ico"><img alt="" data-thumb="${escHtml(it.id)}" ${B.blobs.has(it.id) ? `src="${escHtml(B.blobs.get(it.id))}"` : ''}></span>`
+    const leadHtml = k === 'image' || k === 'pdf'
+      ? `<span class="ef-ico"><img alt="" data-kind="${escHtml(k)}" data-thumb="${escHtml(it.id)}" ${B.blobs.has(it.id) ? `src="${escHtml(B.blobs.get(it.id))}"` : ''}></span>`
       : `<span class="ef-ico ef-ico-${escHtml(k)}" aria-hidden="true">${escHtml(it.is_dir ? '▸' : '·')}</span>`;
     return `<div class="ef-vrow" role="option" aria-selected="${escHtml(String(i === B.sel))}" data-i="${escHtml(String(i))}" style="top:${escHtml(String(i * M.ROW_H))}px;height:${escHtml(String(M.ROW_H))}px">
       ${leadHtml}<span class="ef-name">${escHtml(it.name)}</span><span class="ef-meta">${escHtml(it.is_dir ? '' : M.fmtSize(it.size))}</span></div>`;
@@ -56,13 +60,14 @@ export function mountBrowse(host, space) {
     let html = '';
     for (let i = w.start; i < w.end; i++) { want.add(B.items[i].id); html += rowHtml(B.items[i], i); }
     // rows that left the window: their thumbnail requests stop (a queued one never starts)
-    for (const id of drawn) if (!want.has(id)) thumbs.cancel(id);
+    for (const id of drawn) if (!want.has(id)) { thumbs.cancel(id); pdfThumbs.cancel(id); }
     drawn = want;
     spacer.innerHTML = html;
     for (const img of spacer.querySelectorAll('img[data-thumb]')) {
       const id = img.dataset.thumb;
       if (B.blobs.has(id)) continue;
-      thumbs.enqueue(id, M.thumbUrl(space, id)).then(u => {
+      const q = img.dataset.kind === 'pdf' ? pdfThumbs : thumbs;
+      q.enqueue(id, img.dataset.kind === 'pdf' ? M.contentUrl(space, id) : M.thumbUrl(space, id)).then(u => {
         if (!u) return;
         if (B.dead) { URL.revokeObjectURL(u); return; }
         B.blobs.set(id, u);
@@ -97,7 +102,7 @@ export function mountBrowse(host, space) {
 
   function go(stack) {
     // leaving a folder stops everything it was waiting for
-    B.page.abort(); thumbs.cancelAll(); B.pageGate.bump(); closePreview();
+    B.page.abort(); thumbs.cancelAll(); pdfThumbs.cancelAll(); B.pageGate.bump(); closePreview();
     B.page = new AbortController();
     B.loading = false; B.stack = stack; B.items = []; B.next = null; B.sel = -1; drawn = new Set();
     for (const u of B.blobs.values()) URL.revokeObjectURL(u);
@@ -120,14 +125,19 @@ export function mountBrowse(host, space) {
     pv.querySelector('[data-close]').focus();
     const body = pv.querySelector('#ef-pv-body');
     try {
+      if (M.previewKind(it.name) === 'pdf') { await showPdf(body, M.contentUrl(sp, it.id), ctrl); return; }
       const r = await fetch(M.previewUrl(sp, it.id), { signal: ctrl.signal });
       if (!r.ok) {
         const code = (await r.json().catch(() => ({})))?.error?.code;
-        body.textContent = t(code === 'no_renderer' ? 'tab.files.preview_pdf' : code === 'too_large' ? 'tab.files.preview_big' : 'tab.files.preview_none');
+        body.textContent = t(code === 'too_large' ? 'tab.files.preview_big' : 'tab.files.preview_none');
         return;
       }
       const kind = r.headers.get('X-Preview-Kind');
-      if (kind === 'image') {
+      if (kind === 'office') {
+        // the server sends structure and text only; every piece of it goes through escHtml in officeToHtml
+        const docHtml = officeToHtml(await r.json(), t);
+        body.innerHTML = `<div class="ef-doc">${docHtml}</div>`;
+      } else if (kind === 'image') {
         const u = URL.createObjectURL(await r.blob());
         body.innerHTML = `<img class="ef-pv-img" alt="${escHtml(it.name)}">`;
         body.querySelector('img').src = u;
@@ -141,6 +151,34 @@ export function mountBrowse(host, space) {
         else { const pre = document.createElement('pre'); pre.textContent = text; body.replaceChildren(pre); body.insertAdjacentHTML('beforeend', noteHtml); }
       }
     } catch (e) { if (e.name !== 'AbortError') body.textContent = t('tab.files.unavailable'); }
+  }
+  /** PDF: page 1 first, previous/next page (buttons and PageUp/PageDown), drawn on a canvas by pdf.js. */
+  async function showPdf(body, url, ctrl) {
+    const o = await P.openPdf(url, { signal: ctrl.signal });
+    if (ctrl.signal.aborted) return;
+    if (!o.doc) { body.textContent = t('tab.files.preview_pdf_big'); return; }
+    const { doc } = o;
+    let n = 1, task = null;
+    ctrl.signal.addEventListener('abort', () => { task?.cancel(); doc.loadingTask.destroy().catch(() => {}); });
+    body.innerHTML = `<div class="ef-pdfbar"><button type="button" data-pg="-1">${escHtml(t('tab.files.pdf_prev'))}</button>
+      <span class="ef-pdfpg"></span><button type="button" data-pg="1">${escHtml(t('tab.files.pdf_next'))}</button></div>
+      <canvas class="ef-pdfcv" aria-label="${escHtml(t('tab.files.preview'))}"></canvas>`;
+    const cv = body.querySelector('canvas'), label = body.querySelector('.ef-pdfpg');
+    const show = async () => {
+      task?.cancel();
+      label.textContent = t('tab.files.pdf_page', { n, total: doc.numPages });
+      try {
+        task = await P.drawPage(doc, n, cv, Math.min(body.clientWidth || 800, 1600));
+        await task.promise;
+      } catch (e) { if (!ctrl.signal.aborted && e?.name !== 'RenderingCancelledException') body.textContent = t('tab.files.pdf_failed'); }
+    };
+    const go = d => { const m = Math.min(doc.numPages, Math.max(1, n + d)); if (m !== n) { n = m; show(); } };
+    body.addEventListener('click', ev => { const d = ev.target.closest?.('[data-pg]')?.dataset.pg; if (d) go(Number(d)); }, { signal: ctrl.signal });
+    pv.addEventListener('keydown', ev => {
+      if (ev.key === 'PageDown' || ev.key === 'ArrowRight') { go(1); ev.preventDefault(); }
+      if (ev.key === 'PageUp' || ev.key === 'ArrowLeft') { go(-1); ev.preventDefault(); }
+    }, { signal: ctrl.signal });
+    show();
   }
   function closePreview() { B.preview?.abort(); B.preview = null; pv.hidden = true; pv.innerHTML = ''; }
 
@@ -214,7 +252,7 @@ export function mountBrowse(host, space) {
   return {
     destroy() {
       B.dead = true; clearTimeout(timer);
-      B.page.abort(); B.find?.abort(); closePreview(); thumbs.cancelAll();
+      B.page.abort(); B.find?.abort(); closePreview(); thumbs.cancelAll(); pdfThumbs.cancelAll();
       for (const u of B.blobs.values()) URL.revokeObjectURL(u);
       B.blobs.clear();
     },
