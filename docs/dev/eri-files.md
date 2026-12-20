@@ -46,6 +46,12 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 
 - **Operation ids.** `X-Op-Id` (PUT `/content`) or `op_id` (uploads, each entry of `ops`): a retry returns the stored
   result; the same id with another request is 409 `op_id_reused`.
+- **Was it applied?** `GET /v1/files/{space}/ops/{op_id}` reads the stored result (`item`, `content_rev`, `place_rev`,
+  `hash`, `deleted`) or answers 404 `unknown_op` with the retention floor (`op_result_floor`, `X-Op-Floor`; results are kept
+  30 days, `?sent=<ts>` turns an older-than-retention 404 into `op_expired`). Entries of `ops` that address a path accept
+  `expected_item` (409 `item_mismatch` when another item is there). SPEC 994.
+- **Journal.** `seq` never goes back (the floor is the high-water mark after a compaction); a 410 body carries `head` and
+  `cursor` to resume from after listing. The journal does not name ancestors: SPEC 994, "Known gap".
 - **Recursive delete** in the native API needs `base_dir_rev`: 428 `dir_rev_required` otherwise.
 - **External writers.** A managed space is writable only through ERI Files. A commit over a file that changed outside is
   409 `external_change` and nothing is written; the periodic scan **reports** a changed hash (`GET /v1/files/{space}/anomalies`)
