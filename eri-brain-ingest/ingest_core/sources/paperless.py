@@ -36,16 +36,38 @@ from ingest_core.scopes import (
 )
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
+
+def _paperless_json(r) -> dict:
+    """The JSON body of a Paperless answer, or an error that says what to fix.
+
+    Paperless (Django) answers a request whose Host is not in PAPERLESS_ALLOWED_HOSTS with an HTML page
+    "Bad Request (400)", on EVERY route, before authentication. Read as JSON it surfaced as
+    "Expecting value: line 2 column 1" on the tags and as a bare 400 on the users, and nothing said why
+    (2026-12-19: PAPERLESS_URL used the host's LAN address, which Paperless does not list)."""
+    ctype = ((getattr(r, "headers", None) or {}).get("content-type") or "").lower()
+    if r.status_code == 400 and ("html" in ctype or "<title>Bad Request" in (getattr(r, "text", "") or "")):
+        try:
+            host = urlparse(str(r.request.url)).hostname or ""
+        except Exception:  # noqa: BLE001 - a response without its request (tests, odd clients)
+            host = urlparse(config.PAPERLESS_URL).hostname or ""
+        raise RuntimeError(f"Paperless HTTP 400 (HTML page): the host '{host}' of PAPERLESS_URL is not accepted "
+                           "by Paperless; add it to PAPERLESS_ALLOWED_HOSTS on the Paperless side, or point "
+                           "PAPERLESS_URL at a name Paperless already allows")
+    if r.status_code in (401, 403):
+        raise RuntimeError(f"Paperless HTTP {r.status_code}: the API token was refused (PAPERLESS_TOKEN)")
+    r.raise_for_status()
+    return r.json()
+
 
 async def _paperless_usernames(c, headers: dict) -> dict:
     """{paperless user id: username lowercased}, all pages."""
     out, url = {}, "/api/users/?page_size=100"
     while url:
         r = await c.get(url, headers=headers)
-        r.raise_for_status()
-        data = r.json()
+        data = _paperless_json(r)
         for u in data.get("results", []):
             if u.get("id") is not None and u.get("username"):
                 out[u["id"]] = str(u["username"]).strip().lower()
@@ -62,8 +84,7 @@ async def _paperless_names(c, headers: dict, path: str) -> dict:
     out, url = {}, f"{path}?page_size=100"
     while url:
         r = await c.get(url, headers=headers)
-        r.raise_for_status()
-        data = r.json()
+        data = _paperless_json(r)
         for item in data.get("results", []):
             if item.get("id") is not None and item.get("name"):
                 out[item["id"]] = str(item["name"]).strip()
@@ -74,8 +95,7 @@ async def _paperless_names(c, headers: dict, path: str) -> dict:
 async def _paperless_token_username(c, headers: dict) -> str:
     """The Paperless account the API token belongs to (= the primary user)."""
     r = await c.get("/api/ui_settings/", headers=headers)
-    r.raise_for_status()
-    return str(((r.json() or {}).get("user") or {}).get("username") or "").strip().lower()
+    return str(((_paperless_json(r) or {}).get("user") or {}).get("username") or "").strip().lower()
 
 async def paperless_pages(c, headers: dict, raw_doc_id: str, doc: dict, content: str):
     """SPEC §156: [(page, text), …] of a Paperless PDF, or None.
@@ -144,12 +164,14 @@ async def ingest_paperless():
     n = 0
     try:
         async with httpx.AsyncClient(timeout=30, base_url=config.PAPERLESS_URL, verify=TLS_VERIFY) as c:
-            tag_names: dict = {}
+            # Tag names decide the OWNER (`paperless_route`), like the user table below: without them every
+            # tagged document would be routed as untagged and moved to another person. Same rule as the users:
+            # skip the cycle, never route blind. All pages are read (it used to stop at the first 100).
             try:
-                rt = await c.get("/api/tags/?page_size=100", headers=headers)
-                tag_names = {t["id"]: t.get("name", "") for t in rt.json().get("results", [])}
+                tag_names = await _paperless_names(c, headers, "/api/tags/")
             except Exception as e:
-                log.warning(f"Paperless tags fetch failed: {e}")
+                outcome.failed(f"Paperless: tags not readable ({e}); cycle skipped")
+                return
             # correspondent/document_type NAMES for `meta` (SPEC §119): a
             # failure here must never block the ingest — the document still
             # gets indexed, just without those two fields, same discipline as
@@ -170,7 +192,7 @@ async def ingest_paperless():
                 pl_users = await _paperless_usernames(c, headers)
                 token_username = await _paperless_token_username(c, headers)
             except Exception as e:
-                log.warning(f"Paperless: utenti non leggibili ({e}); ciclo saltato")
+                outcome.failed(f"Paperless: utenti non leggibili ({e}); ciclo saltato")
                 return
             quarantined = 0
             completed = True
@@ -182,7 +204,7 @@ async def ingest_paperless():
                 r = await c.get("/api/documents/", params=params, headers=headers)
                 if r.status_code != 200:
                     completed = False
-                    log.warning(f"Paperless documents page {page}: HTTP {r.status_code}")
+                    outcome.failed(f"Paperless documents page {page}: HTTP {r.status_code}; scan incomplete")
                     break
                 data = r.json()
                 for doc in data.get("results", []):
@@ -258,4 +280,4 @@ async def ingest_paperless():
         log.info(f"Paperless: {n} nuovi/aggiornati, {len(stale)} eliminati, {quarantined} in quarantena "
                  f"({'full' if full_scan else 'incrementale'})")
     except Exception as e:
-        log.error(f"Paperless error: {e}")
+        outcome.failed(f"Paperless error: {e}")

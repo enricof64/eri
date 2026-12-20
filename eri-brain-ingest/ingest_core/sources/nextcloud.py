@@ -42,6 +42,7 @@ from ingest_core.rag import (
 from ingest_core.scopes import NC_SHARED_ACCOUNTS, connections, user_for_nc
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _http_date_to_iso, _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -50,10 +51,7 @@ async def ingest_nextcloud():
     for account_owner, cfg in connections("nextcloud"):
         if not is_configured(cfg.get("url"), cfg.get("user"), cfg.get("password")):
             log.info(f"Nextcloud[{account_owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_nextcloud_one(account_owner, cfg)
-        except Exception as e:
-            log.error(f"Nextcloud[{account_owner}] error: {e}")
+        await outcome.per_account("Nextcloud", account_owner, _ingest_nextcloud_one(account_owner, cfg))
 
 def _same_origin(url: str, base: str) -> bool:
     a, b = urlparse(url), urlparse(base)
@@ -271,4 +269,4 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
         save_state(state)
         log.info(f"Nextcloud[{account_owner}]: {n} nuovi/aggiornati, {len(stale)} eliminati")
     except Exception as e:
-        log.error(f"Nextcloud error: {e}")
+        outcome.failed(f"Nextcloud error: {e}")

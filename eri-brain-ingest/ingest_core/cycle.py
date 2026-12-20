@@ -10,6 +10,7 @@ from brain_core.connectors import registry as connector_registry
 
 from ingest_core import autotag, autotag_queue
 from ingest_core import config as _cfg
+from ingest_core import outcome
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
 from ingest_core.erased import fetch_erased, sweep_erased
@@ -55,6 +56,7 @@ async def _run_source(name: str, func) -> bool:
     """
     started = datetime.now().isoformat()
     _enqueue_failures.clear()
+    outcome.clear()
     if name == "siyuan" and not _cfg.siyuan_ingest_on():
         # Retired on purpose (INGEST_SIYUAN=off): not a failure, and the job body never runs.
         state = load_state()
@@ -75,7 +77,7 @@ async def _run_source(name: str, func) -> bool:
             "status": "failed", "last_started_at": started,
             "last_error_at": datetime.now().isoformat(),
             "last_error": (f"{e} | {not_queued}" if not_queued else str(e))[:500],
-            "not_queued": len(_enqueue_failures),
+            "not_queued": len(_enqueue_failures), **outcome.details(),
         }
         save_state(state)
         try:
@@ -85,6 +87,21 @@ async def _run_source(name: str, func) -> bool:
         log.exception(f"{name}: failure not handled internally")
         return False
     not_queued = _enqueue_failure_summary()
+    status = outcome.status(bool(_enqueue_failures))
+    # The errors the source caught itself (outcome.failed) come first: they say why NOTHING may have happened.
+    reasons = " | ".join(x for x in (outcome.summary(), not_queued) if x)[:500]
+    if status == "failed":
+        state = load_state()
+        state.setdefault("_source_health", {})[name] = {
+            "status": "failed", "last_started_at": started, "last_error_at": datetime.now().isoformat(),
+            "last_error": reasons, "not_queued": len(_enqueue_failures), **outcome.details()}
+        save_state(state)
+        log.error(f"{name}: sorgente FAILED — {reasons}")
+        try:
+            await _rag_post(f"/v1/ingest-status/{name}", params={"status": "failed"}, json=state["_source_health"][name])
+        except Exception as e:
+            log.warning(f"{name}: status publish failed: {e}")
+        return False
     state = load_state()
     details = {"last_started_at": started, "last_completed_at": datetime.now().isoformat(),
                # `last_error` describes ALWAYS and ONLY this run. Until
@@ -97,14 +114,13 @@ async def _run_source(name: str, func) -> bool:
                # exclusion would have been indistinguishable from that
                # fossil. If history is needed, it lives in `last_error_at`
                # of the failure branch, not here.
-               "last_error": not_queued,
-               "not_queued": len(_enqueue_failures)}
-    status = "degraded" if _enqueue_failures else "complete"
+               "last_error": reasons,
+               "not_queued": len(_enqueue_failures), **outcome.details()}
     state.setdefault("_source_health", {})[name] = {"status": status, **details}
     save_state(state)
-    if _enqueue_failures:
-        _degraded_sources.append(f"{name} ({len(_enqueue_failures)} doc)")
-        log.error(f"{name}: sorgente DEGRADED — {not_queued}")
+    if status == "degraded":
+        _degraded_sources.append(f"{name} ({len(_enqueue_failures)} doc)" if _enqueue_failures else name)
+        log.error(f"{name}: sorgente DEGRADED — {reasons}")
     try:
         await _rag_post(f"/v1/ingest-status/{name}", params={"status": status}, json=details)
     except Exception as e:

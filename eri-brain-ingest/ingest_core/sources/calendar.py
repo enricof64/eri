@@ -32,6 +32,7 @@ from ingest_core.rag import (
 from ingest_core.scopes import cfg_int, connections
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -120,11 +121,7 @@ async def ingest_calendar():
         url, user, pwd = caldav_creds(owner, cfg)
         if not is_configured(url, user, pwd):
             log.info(f"Calendar[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_calendar_one(owner, cfg, url, user, pwd,
-                                       shared_has_own=shared_has_own)
-        except Exception as e:
-            log.error(f"Calendar[{owner}] error: {e}")
+        await outcome.per_account("Calendar", owner, _ingest_calendar_one(owner, cfg, url, user, pwd, shared_has_own=shared_has_own))
 
 async def _ingest_calendar_one(owner: str, cfg: dict, url: str, user: str, password: str,
                                shared_has_own: bool = False):
@@ -290,4 +287,4 @@ async def _ingest_calendar_one(owner: str, cfg: dict, url: str, user: str, passw
         log.info(f"Calendar[{owner}]: {n} eventi nuovi/aggiornati "
                  f"(finestra -{days_back}g/+{days_fwd}g, {len(cals)} collezioni)")
     except Exception as e:
-        log.error(f"Calendar[{owner}] error: {e}")
+        outcome.failed(f"Calendar[{owner}] error: {e}")

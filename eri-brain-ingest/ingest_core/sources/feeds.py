@@ -16,6 +16,7 @@ from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fet
 from ingest_core.scopes import cfg_int, connections
 from ingest_core.state import mark_full_scan, rolling_sync_window, stale_in_window
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -26,10 +27,7 @@ async def ingest_hinotes():
     for owner, cfg in connections("hinotes"):
         if not is_configured(cfg.get("url"), cfg.get("email"), cfg.get("password")):
             log.info(f"HiNotes[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_hinotes_one(owner, cfg)
-        except Exception as e:
-            log.error(f"HiNotes[{owner}] error: {e}")
+        await outcome.per_account("HiNotes", owner, _ingest_hinotes_one(owner, cfg))
 
 async def _ingest_hinotes_one(HINOTES_OWNER: str, cfg: dict):
     """OpenHiNotes meeting/voice transcriptions (HiDock). Auth is the app's own
@@ -44,7 +42,7 @@ async def _ingest_hinotes_one(HINOTES_OWNER: str, cfg: dict):
         if host:
             await asyncio.to_thread(socket.getaddrinfo, host, None)
     except socket.gaierror:
-        log.error(f"HiNotes: backend '{host}' non risolvibile; skip sicuro. Verifica HINOTES_URL/rete Docker.")
+        outcome.failed(f"HiNotes: backend '{host}' non risolvibile; skip sicuro. Verifica HINOTES_URL/rete Docker.")
         return
     known = await rag_fetch_known("hinotes", only_user=HINOTES_OWNER)
     live_ids: set = set()
@@ -53,6 +51,11 @@ async def _ingest_hinotes_one(HINOTES_OWNER: str, cfg: dict):
         async with httpx.AsyncClient(timeout=60, base_url=HINOTES_URL, verify=TLS_VERIFY) as c:
             r = await c.post("/api/auth/login",
                              json={"email": HINOTES_EMAIL, "password": HINOTES_PASSWORD})
+            if r.status_code in (401, 403):
+                # The account's own credentials were refused: nothing was read, nothing may be pruned.
+                outcome.failed(f"HiNotes[{HINOTES_OWNER}]: login refused (HTTP {r.status_code}): "
+                               "check the e-mail and password of this HiNotes connection")
+                return
             r.raise_for_status()
             headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
             page = 1
@@ -112,17 +115,14 @@ async def _ingest_hinotes_one(HINOTES_OWNER: str, cfg: dict):
             log.info(f"HiNotes: deleted stale doc_id={doc_id} ({deleted} chunks)")
         log.info(f"HiNotes[{HINOTES_OWNER}]: {n} nuovi/aggiornati, {len(stale)} eliminati")
     except Exception as e:
-        log.error(f"HiNotes[{HINOTES_OWNER}] error: {e}")
+        outcome.failed(f"HiNotes[{HINOTES_OWNER}] error: {e}")
 
 async def ingest_dawarich():
     """One pass per user who has connected their own Dawarich."""
     for owner, cfg in connections("dawarich"):
         if not is_configured(cfg.get("url"), cfg.get("token")):
             log.info(f"Dawarich[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_dawarich_one(owner, cfg)
-        except Exception as e:
-            log.error(f"Dawarich[{owner}] error: {e}")
+        await outcome.per_account("Dawarich", owner, _ingest_dawarich_one(owner, cfg))
 
 async def _ingest_dawarich_one(owner: str, cfg: dict):
     """Embed the location timeline (Dawarich) into RAG as per-day place docs from
@@ -135,7 +135,9 @@ async def _ingest_dawarich_one(owner: str, cfg: dict):
     # stale and delete them.
     scan_days, full_scan = rolling_sync_window(f"dawarich:{owner}", cfg_int(cfg, "days", 60))
     end = datetime.now(); start = end - timedelta(days=scan_days)
-    hdr = {"X-Forwarded-Proto": "https", "Host": cfg.get("host") or ""}
+    # An EMPTY Host header is a 400 from Dawarich (verified 2026-12-19 on a connection without `host`): the
+    # override is sent only when the connection names one (direct access by IP to a proxied instance).
+    hdr = {"X-Forwarded-Proto": "https", **({"Host": cfg["host"]} if cfg.get("host") else {})}
     def _q(extra=""):  # api_key as query param, per Dawarich API
         return f"?api_key={DAWARICH_TOKEN}" + extra
     known = await rag_fetch_known("dawarich", only_user=owner)
@@ -155,7 +157,7 @@ async def _ingest_dawarich_one(owner: str, cfg: dict):
             rv = await c.get(f"/api/v1/visits" + _q(
                 f"&start_at={start.date().isoformat()}&end_at={end.date().isoformat()}"))
             if rv.status_code != 200:
-                log.warning(f"Dawarich visits: HTTP {rv.status_code}"); return
+                outcome.failed(f"Dawarich[{owner}] visits: HTTP {rv.status_code}, nothing read"); return
             days: dict = {}
             for v in (rv.json() or []):
                 st = v.get("started_at") or ""
@@ -192,7 +194,7 @@ async def _ingest_dawarich_one(owner: str, cfg: dict):
         log.info(f"Dawarich[{owner}]: {n} giorni nuovi/aggiornati "
                  f"({scan_days}g{' full' if full_scan else ' incrementale'})")
     except Exception as e:
-        log.error(f"Dawarich[{owner}] error: {e}")
+        outcome.failed(f"Dawarich[{owner}] error: {e}")
 
 def _fmt_dur(mins):
     try:
@@ -206,10 +208,7 @@ async def ingest_wearables():
     for owner, cfg in connections("wearables"):
         if not is_configured(cfg.get("url"), cfg.get("token"), cfg.get("user_id")):
             log.info(f"Wearables[{owner}]: non configurato, skip"); continue
-        try:
-            await _ingest_wearables_one(owner, cfg)
-        except Exception as e:
-            log.error(f"Wearables[{owner}] error: {e}")
+        await outcome.per_account("Wearables", owner, _ingest_wearables_one(owner, cfg))
 
 async def _ingest_wearables_one(owner: str, cfg: dict):
     """Embed daily health summaries (Open-Wearables) into RAG as readable per-day
@@ -291,4 +290,4 @@ async def _ingest_wearables_one(owner: str, cfg: dict):
         log.info(f"Wearables[{owner}]: {n} giorni nuovi/aggiornati "
                  f"({scan_days}g{' full' if full_scan else ' incrementale'})")
     except Exception as e:
-        log.error(f"Wearables[{owner}] error: {e}")
+        outcome.failed(f"Wearables[{owner}] error: {e}")

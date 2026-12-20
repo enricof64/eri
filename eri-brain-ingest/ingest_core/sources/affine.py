@@ -21,6 +21,7 @@ from ingest_core.rag import (
 from ingest_core.scopes import user_for_affine
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5, is_configured
+from ingest_core import outcome
 
 log = logging.getLogger("ingest")
 
@@ -42,7 +43,12 @@ async def _discover_workspaces() -> tuple:
                 headers={"Authorization": f"Bearer {config.AFFINE_TOKEN}",
                          "Content-Type": "application/json"},
                 json={"query": "query { workspaces { id } }"})
-            ws = [w["id"] for w in r.json().get("data", {}).get("workspaces", []) if w.get("id")]
+            body = r.json() or {}
+            if body.get("errors"):
+                # GraphQL reports a refused token as 200 + `errors` + `data: null` (it used to surface as
+                # "'NoneType' object has no attribute 'get'")
+                raise RuntimeError(f"AFFiNE GraphQL: {body['errors'][0].get('message', 'unknown error')}")
+            ws = [w["id"] for w in ((body.get("data") or {}).get("workspaces") or []) if w.get("id")]
             if ws:
                 return ws, True
     except Exception as e:
@@ -116,7 +122,10 @@ async def ingest_affine():
                     r.raise_for_status()
                     body = r.json()
                     if body.get("errors"):
-                        raise RuntimeError(f"AFFiNE GraphQL: {body['errors'][0].get('message', 'unknown error')}")
+                        msg = body['errors'][0].get('message', 'unknown error')
+                        hint = (" (the AFFiNE token was refused: renew AFFINE_TOKEN / the connection's token)"
+                                if "sign in" in msg.lower() else "")
+                        raise RuntimeError(f"AFFiNE GraphQL: {msg}{hint}")
                     edges = body.get("data",{}).get("workspace",{}).get("docs",{}).get("edges",[])
                     ws_docs = [{**e["node"], "ws_id": ws_id} for e in edges if e.get("node")]
                     docs.extend(ws_docs); ws_count += len(ws_docs)
@@ -191,4 +200,4 @@ async def ingest_affine():
         save_state(state)
         log.info(f"AFFiNE: {n} nuovi/aggiornati, {len(stale)} eliminati")
     except Exception as e:
-        log.error(f"AFFiNE error: {e}")
+        outcome.failed(f"AFFiNE error: {e}")
