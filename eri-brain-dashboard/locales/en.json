@@ -4859,7 +4859,7 @@
           "full_auto_warning": "Full-auto works on its own to the end.",
           "full_auto_confirm_body": "Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code's own services. Requires phone approval.",
           "confirm_ok": "OK",
-          "full_auto_pending": "Approval pending on your phone to switch to Full-auto.",
+          "full_auto_pending": "Full-auto needs your approval: approve it here, or on your phone.",
           "openspec_consent": "Create openspec/ directory in this project.",
           "openspec_note": "This project already uses OpenSpec with {n} specifications.",
           "switch_confirm": {

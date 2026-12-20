@@ -42,7 +42,8 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
                         body: str, source: str, open_link: Optional[str] = None,
                         params: Optional[Dict[str, Any]] = None,
                         expires_in: Optional[float] = None, image: Optional[bytes] = None,
-                        remember: str = "", batch: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                        remember: str = "", batch: Optional[Dict[str, Any]] = None,
+                        hold_for: Optional[Principal] = None) -> Dict[str, Any]:
     """An approval of another kind (e.g. an MCP write tool): same store,
     nonce, phone flow, limits and endpoint as the server actions; on
     approval `EXECUTORS[kind](row)` runs instead of the broker. `payload` is
@@ -53,7 +54,11 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
     to click outlined) is shown on the card (`image`, GET …/{id}/image);
     `remember` (a label such as «Consenti su example.org per questa
     sessione») offers a second «Approve» that also calls
-    `REMEMBER_HANDLERS[kind](row)` — only for kinds that registered one."""
+    `REMEMBER_HANDLERS[kind](row)` — only for kinds that registered one.
+    `hold_for` (ERI Code, 19/12): the client that is asking right now (e.g. the computer that started a
+    Full-auto session). When it can approve, the request first waits for it (`delivery.hold_for_viewer`):
+    no push for `code_hold_seconds()`, so the card shows on the screen that asked; nobody shows it → the
+    push goes out then, once (the sweeper), as for a viewer who leaves."""
     if kind == "ops" or kind not in _ap.EXECUTORS:
         raise ValueError(f"unknown approval kind {kind!r}")
     if kind == "credential":
@@ -63,7 +68,7 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
     return await _create(p, channel, session_id, verb[:40], arg[:120], kind, label[:200],
                          json.dumps(payload, ensure_ascii=False, sort_keys=True), title, body, source,
                          open_link=open_link, params=params, expires_in=expires_in, image=image,
-                         remember=remember[:120], batch=batch)
+                         remember=remember[:120], batch=batch, hold_for=hold_for)
 
 
 def _fast_approved(r: Dict[str, Any]) -> bool:
@@ -148,7 +153,8 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
                   body: str, source: str, open_link: Optional[str] = None,
                   params: Optional[Dict[str, Any]] = None,
                   expires_in: Optional[float] = None, image: Optional[bytes] = None,
-                  remember: str = "", batch: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                  remember: str = "", batch: Optional[Dict[str, Any]] = None,
+                  hold_for: Optional[Principal] = None) -> Dict[str, Any]:
     now = time.time()
     _ap.expire_old(now)
     from .. import spaces
@@ -243,6 +249,9 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
         _ap._write("UPDATE approvals SET inline=1 WHERE id=?", (aid,))
         log.info("APPROVAZIONE %s creata in linea: %s %s per %s", aid, verb, arg, p.user_id)
         return {"status": "created", "row": _ap.get(aid), "inline": True}
+    if hold_for is not None and _ap.hold_for_viewer(row, hold_for):
+        log.info("APPROVAZIONE %s creata in attesa del client che l'ha chiesta: %s %s per %s", aid, verb, arg, p.user_id)
+        return {"status": "created", "row": _ap.get(aid), "inline": True, "held": True}
     if joined and _ap._rows("SELECT 1 FROM approvals WHERE group_id=? AND pushed=1 AND status='pending' LIMIT 1",
                         ((grp or {}).get("group_id"),)):
         # a member of a group whose push already went out: no push of its own (one per group)

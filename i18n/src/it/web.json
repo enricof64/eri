@@ -4078,7 +4078,7 @@
   "tab.chat.code.mode.full_auto_warning": "Full-auto lavora da solo fino alla fine.",
   "tab.chat.code.mode.full_auto_confirm_body": "Non chiede nulla: snapshot, backup e registro automatici. Non tocca i servizi di ERI Code. È richiesta l'approvazione sul telefono.",
   "tab.chat.code.mode.confirm_ok": "OK",
-  "tab.chat.code.mode.full_auto_pending": "Approvazione in sospeso sul telefono per passare a Full-auto.",
+  "tab.chat.code.mode.full_auto_pending": "Full-auto aspetta la tua approvazione: approva qui, o sul telefono.",
   "tab.chat.code.mode.openspec_consent": "Crea directory openspec/ in questo progetto.",
   "tab.chat.code.mode.openspec_note": "Questo progetto usa già OpenSpec con {n} specifiche.",
   "tab.chat.code.mode.switch_confirm.semi_auto": "Passare a modalità Semi-auto? Ti verrà chiesto solo per scritture sul server, push su main e merge.",

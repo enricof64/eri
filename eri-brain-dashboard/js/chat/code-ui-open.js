@@ -11,16 +11,22 @@ import { loadPlan, renderPlan, schedulePlan } from './code-ui-plan.js';
 import { hasPlanTab, loadCodeModels, renderCodeModeChip, renderFiles, renderHeadline, renderModelChips, renderSession } from './code-ui-session.js';
 import { bannerHtml, loadDiff, outcomeHtml, renderActivity, renderChanges, renderComposerState, renderLive, riskyHtml, tailHtml } from './code-ui-live.js';
 import { act, goHome, send } from './code-ui-events.js';
+import { cleanCard } from './approvals.js';
 
 // ── one session ─────────────────────────────────────────────────────────────
 /** Opens a session (from the list, right after creating it, or a link). */
 export async function openSession(id, known) {
   stopIo();
+  hookVisibility();
   M.page = 'session';
   M.open = { session: known || M.sessions.find(s => s.id === id) || { id }, live: C.newLive(), loading: true, connected: false,
     tab: 'activity', diff: null, approvals: {}, caps: null, busy: '', checking: false, prPending: false, finishKey: '', termOpen: false,
     side: '', sideUser: false, codeModeMenu: false, plan: null, reviseOpen: false, reviseText: '', ctxOpen: false };
   render();
+  // 19/12: whatever happens to the requests below (an early return, a lost answer), «Opening…» ends
+  later(() => {
+    if (M.open && M.open.session.id === id && M.open.loading) { M.open.loading = false; M.open.failed = true; renderSession(); }
+  }, OPEN_TIMEOUT_MS * 2 + 5000);
   try {
     // a runner that does not answer must not leave the screen on «loading» forever
     const s = await timed(cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}`));
@@ -42,6 +48,12 @@ export async function openSession(id, known) {
     });
   } catch (e) {
     const a = accessOf(e);
+    if (a && embed && a !== 'forbidden') {
+      // 19/12: embedded, `not_configured` used to null M.open with the embed kept: «Opening…» forever
+      M.access = a;
+      if (isOpen(id)) { M.open.loading = false; M.open.failed = true; renderSession(); }
+      cfg.toast(codeErr(e)); return;
+    }
     if (a) { M.access = a; M.page = 'home'; M.open = null; render(); return; }
     if (e && e.status === 404) {
       if (embed) { stopIo(); embed.gone = true; M.page = 'home'; M.open = null; repaint(); return; }
@@ -111,7 +123,8 @@ export function embedView() {
   if (!embed || M.access === 'forbidden') return null;
   if (embed.gone) return { gone: true, canSend: false, closedKey: 'tab.chat.code.chat.gone' };
   const o = M.open;
-  if (!o) return { loading: true, canSend: false, closedKey: 'tab.chat.code.chat.loading' };
+  // embedded but nothing is opening (a reset, an error path): «retry», never an endless «Opening…» (19/12)
+  if (!o) return { failed: true, canSend: false, closedKey: 'tab.chat.code.chat.load_failed' };
   const s = o.session;
   const st = C.effectiveStatus(s, o.live);
   const active = C.isActive(s, o.live);
@@ -220,7 +233,7 @@ export function listen(id, backoff = 1000) {
   (async () => {
     let ok = false;
     try {
-      const res = await fetch(`${cfg.base}/v1/code/sessions/${encodeURIComponent(id)}/events?after=${M.open.live.seq}`, {
+      const res = await fetch(C.eventsUrl(cfg.base, id, M.open.live.seq, pageVisible()), {
         credentials: 'same-origin', cache: 'no-store', signal: ctl.signal,
         headers: { Accept: 'text/event-stream', ...spaceHeader(viewSpaceId()) },
       });
@@ -247,8 +260,28 @@ export function listen(id, backoff = 1000) {
     setConnected(id, false);
     set_stream(null);
     const next = ok ? 1000 : Math.min(backoff * 2, 15000);
-    later(() => { if (isOpen(id) && !stream) listen(id, next); }, ok ? 500 : backoff);
+    later(() => { if (isOpen(id) && !stream && pageVisible()) listen(id, next); }, ok ? 500 : backoff);
   })();
+}
+
+const pageVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+let visHooked = false;
+/**
+ * 19/12: the stream says «this screen shows the session» (`view=1`) only while the page is visible. Hidden
+ * (another tab, minimised), the stream closes: the server pushes the pending approvals to the phone after a
+ * short grace; visible again, it reopens from the last seq and the cards come back here.
+ */
+export function hookVisibility() {
+  if (visHooked || typeof document === 'undefined') return;
+  visHooked = true;
+  document.addEventListener('visibilitychange', () => {
+    const o = M.open;
+    if (!o || M.page !== 'session' || o.loading || o.failed) return;
+    if (!pageVisible()) { if (stream) { stream.abort(); set_stream(null); setConnected(o.session.id, false); } return; }
+    if (!stream && o.session.status !== 'pending_approval' && o.session.status !== 'denied') listen(o.session.id);
+    refreshApprovals(o.session.id);
+  });
 }
 
 function setConnected(id, on) {
@@ -272,7 +305,8 @@ function onEvent(id, ev) {
     renderCodeModeChip();
     if (C.codeModeOf(M.open.session, M.open.live) === 'plan') loadPlan(id);
   }
-  if (ev.type === 'approval_pending' || ev.type === 'approval_resolved') refreshApprovals(id);
+  // `mode`: a Full-auto request decided elsewhere (the phone) leaves this screen's card too (19/12)
+  if (ev.type === 'approval_pending' || ev.type === 'approval_resolved' || ev.type === 'mode') refreshApprovals(id);
   if (ev.type === 'done') { refreshSession(id); if (M.open.diff) loadDiff(); }
   if (ev.type === 'risky_action') {
     const what = String(ev.what || '');
@@ -322,6 +356,11 @@ export async function refreshApprovals(id, attempt = 0) {
   if (!isOpen(id)) return;
   const o = M.open;
   const keys = C.pendingKeys(o.session, o.live, o.prPending && o.finishKey);
+  // 19/12: the cards this login may decide (the server gives the nonce only to an approving login)
+  const cards = await loadCards(o.session);
+  if (!isOpen(id)) return;
+  const match = C.matchCards(cards, o.session, keys);
+  o.extraCards = match.extra;
   if (!keys.length) { o.approvals = {}; renderActivity(); return; }
   if (keys.some(k => !(o.session.approvals || {})[k])) {
     try { o.session = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}`); } catch { /* retry below */ }
@@ -332,10 +371,37 @@ export async function refreshApprovals(id, attempt = 0) {
   // the session status say when it is answered.
   const map = o.session.approvals || {};
   const out = {};
-  for (const k of keys) out[k] = C.approvalView(map[k], null, Date.now());
+  for (const k of keys) out[k] = C.approvalView(map[k], null, Date.now(), match.byKey[k] || null);
   if (!isOpen(id)) return;
   o.approvals = out;
   renderActivity();
   if (Object.values(out).some(v => v.state === 'preparing') && attempt < 12) later(() => refreshApprovals(id, attempt + 1), attempt < 4 ? 500 : 1500);
   else if (o.prPending) later(async () => { await refreshSession(id); refreshApprovals(id, 0); }, 5000);
+}
+
+/** The pending approval cards of the session's conversation, [] when there is none or they cannot be read. */
+async function loadCards(session) {
+  const cid = session && session.conversation_id;
+  if (!cid) return [];
+  try {
+    const d = await cfg.assist(`/v1/history/conversations/${encodeURIComponent(cid)}/approvals`);
+    return ((d && d.results) || []).map(cleanCard).filter(Boolean);
+  } catch { return []; }
+}
+
+/** Approve / Deny from this screen (19/12), after the explicit confirmation of the card (a real click). */
+export async function decideCard(aid, decision) {
+  const o = M.open;
+  if (!o) return;
+  const card = [...Object.values(o.approvals || {}).map(v => v && v.card), ...(o.extraCards || [])]
+    .find(c => c && c.id === aid);
+  o.apprConfirm = null;
+  if (!card || !card.nonce) return;
+  const id = o.session.id;
+  try {
+    await cfg.assist(`/v1/app/approvals/${encodeURIComponent(aid)}`, { body: { decision, nonce: card.nonce } });
+  } catch (e) { cfg.toast(codeErr(e)); }
+  if (!isOpen(id)) return;
+  await refreshSession(id);
+  refreshApprovals(id);
 }

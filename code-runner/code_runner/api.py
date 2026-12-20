@@ -68,6 +68,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 import mimetypes
 import os
+import httpx
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -962,6 +963,25 @@ async def egress_token(req: EgressTokenIn):
     if not models:
         raise HTTPException(422, {"code": "runner.models", "message": "no model"})
     return {"token": tokens.mint(s.egress_key, req.sid, models, req.ttl_s), "expires_in": req.ttl_s}
+
+
+@app.get("/egress/upstream-models", dependencies=[Depends(_auth)])
+async def egress_upstream_models():
+    """The LiteLLM models the egress proxy's key may call (brain-assist compares them with ERI Code's
+    catalog). The runner holds the HMAC key, so it mints a one-minute token for the question."""
+    s = settings()
+    if len(s.egress_key) < 32:
+        raise HTTPException(503, {"code": "runner.egress_key", "message": "CODE_EGRESS_KEY not configured"})
+    base = s.egress_url[:-3] if s.egress_url.endswith("/v1") else s.egress_url
+    tok = tokens.mint(s.egress_key, "upstream-models", [], 60)
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.get(f"{base}/upstream-models", headers={"Authorization": f"Bearer {tok}"})
+    except httpx.HTTPError as e:
+        raise HTTPException(502, {"code": "runner.egress", "message": type(e).__name__})
+    if r.status_code != 200:
+        raise HTTPException(502, {"code": "runner.egress", "message": f"egress answered {r.status_code}"})
+    return {"models": list((r.json() or {}).get("models") or [])}
 
 
 class PythonRunIn(BaseModel):

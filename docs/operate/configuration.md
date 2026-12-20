@@ -265,7 +265,7 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `LOCAL_MODEL_OWNERS` | no | `OPS_OWNERS`, then the primary user | Who may edit the local models and their sampling |
 | `LLM_BASE_URL` | no | `LITELLM_BASE`, then `http://litellm:4000/v1` | The ONE OpenAI-compatible LLM endpoint ERI Brain talks to (any server that answers `GET /v1/models` and `/v1/chat/completions`: LiteLLM, llama-swap, vLLM, Ollama...). The Local models page lists what it offers; ERI Brain never changes anything on it |
 | `LLM_API_KEY` | no | `LITELLM_KEY` | Bearer key for that endpoint (a plain client key, never an administration key) |
-| `ASSIST_CODE_MODELS` | no | (empty) | JSON list `[{id, label, code_roles?, context_window?, max_tokens?}]` of extra local LiteLLM models offered to ERI Code and QuERI only; they have no reasoning selector (SPEC §709) |
+| `ASSIST_CODE_MODELS` | no | (empty) | JSON list `[{id, label, code_roles?, context_window?, max_tokens?}]` of extra local LiteLLM models offered to ERI Code and QuERI only; they have no reasoning selector (SPEC §709). ERI Code calls LiteLLM with the RUNNER's key (code-egress `CODE_LLM_KEY_FILE`), not brain-assist's: every model offered to Code, and for a model whose reasoning goes by parameters its `upstream` too (e.g. `local`), must be in that key's models. brain-assist checks it (`GET /v1/code/models` marks what the key refuses, a session start answers 422 `code.model_key`, the alias doctor logs an ERROR and `/health/deep` shows `code_key:<model> -> <litellm id>`) |
 | `STT_MODEL` | no | `whisper-1` | Speech-to-text model alias |
 | `STT_VOCABULARY` | no | (empty) | Words to favour in speech recognition |
 | `STT_PROMPT` | no | (empty) | Custom Whisper prompt; set but empty = no prompt at all |
@@ -455,6 +455,8 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 |---|---|---|---|
 | `CODE_TOKEN_NAMES` | no | (empty) | Token names that count as the owner's ERI Code clients (empty = default name patterns) |
 | `CODE_LOCAL_LLM` | no | `0` | 1 = the eri CLI model calls go through code-egress |
+| `CODE_APPROVAL_HOLD_S` | no | `30` | A Code approval asked from a web/desktop login (Full-auto, host access, PR, publish, merge, direct start) waits this long for that screen (`view=1` stream) before the phone push; 0 = push at once |
+| `CODE_APPROVAL_WEB_FALLBACK_S` | no | `120` | A Code approval shown only on computer screens (no phone app viewing it) goes to the phone after this long anyway, at most half the request's life; 0 = never |
 | `CODE_EGRESS_URL` | no | `http://code-egress:8080/v1` | code-egress endpoint for the local model relay |
 | `CODE_PERMISSION_BYPASS` | no | `0` | code-runner: bypass permissions for sandbox-only sessions |
 | `CODE_FULL_ACCESS` | no | `0` | ERI Code full access (network, GitHub, MCP) with phone approval for risky actions |

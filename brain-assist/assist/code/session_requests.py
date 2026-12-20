@@ -60,7 +60,7 @@ async def request_pr(p: Principal, r: Dict[str, Any], finish: Dict[str, Any]) ->
         t("label_pr", branch=branch), payload,
         t("approval_pr_title", assistant=assistant()),
         t("approval_pr_body", branch=branch, repo=where, title=r.get("title") or ""),
-        "eri-code")
+        "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
         raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
     _remember_approval(r["id"], "pr", res["row"]["id"])
@@ -98,7 +98,7 @@ async def request_publish(p: Principal, r: Dict[str, Any], finish: Dict[str, Any
         t("approval_publish_title", assistant=assistant(), provider=conn["provider"]),
         t("approval_publish_body", repo=where, visibility=t("private" if private else "public"),
           title=r.get("title") or ""),
-        "eri-code")
+        "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
         raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
     _remember_approval(r["id"], "publish", res["row"]["id"])
@@ -128,7 +128,7 @@ async def request_full_auto(p: Principal, r: Dict[str, Any]) -> Dict[str, Any]:
         {"session_id": r["id"], "action": "full_auto", "by": spaces.person(p)},
         t("approval_full_auto_title", assistant=assistant()),
         t("approval_full_auto_body", title=r.get("title") or ""),
-        "eri-code")
+        "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
         raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
     _remember_approval(r["id"], "full_auto", res["row"]["id"])
@@ -157,7 +157,7 @@ async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> D
         t("approval_host_access_title", assistant=assistant()),
         t("approval_host_access_body", title=r.get("title") or "",
           reason=reason or t("host_access_default_reason")),
-        "eri-code")
+        "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
         raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
     _remember_approval(r["id"], "host_access", res["row"]["id"])
@@ -211,7 +211,7 @@ async def request_merge(p: Principal, r: Dict[str, Any], method: Optional[str]) 
         t("approval_merge_body", title=pr.get("title") or "", branch=f"{pr.get('head') or '?'} → {pr.get('base') or '?'}",
           checks=f"{st.get('ci', {}).get('passed') or 0}/{st.get('ci', {}).get('total') or 0}",
           files=pr.get("changed_files") or 0),
-        "eri-code")
+        "eri-code", hold_for=p)
     if res.get("status") not in ("created", "duplicate"):
         raise ApiError(503, "code.approval_unavailable", f"cannot ask for the approval ({res.get('status')})")
     _remember_approval(r["id"], "merge", res["row"]["id"])

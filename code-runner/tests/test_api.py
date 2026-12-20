@@ -405,3 +405,20 @@ def test_egress_token_for_local_sessions(client):
     for bad in ({**body, "sid": "0123456789abcdef"}, {**body, "sid": "local-xyz"},
                 {**body, "models": []}, {**body, "ttl_s": 86400}):
         assert client.post("/egress-tokens", headers=H, json=bad).status_code == 422, bad
+
+
+def test_egress_upstream_models_asks_the_proxy_with_a_fresh_token(client, monkeypatch):
+    """19/12: brain-assist compares ERI Code's catalog with the LiteLLM key; the runner asks the egress proxy."""
+    seen = {}
+
+    def proxy(req):
+        seen["url"] = str(req.url)
+        seen["claims"] = tokens.verify(EGRESS_KEY, req.headers["authorization"][7:])
+        return httpx.Response(200, json={"models": ["eri-nothink", "local"], "cached": False})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(api.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(proxy), **kw))
+    r = client.get("/egress/upstream-models", headers=H)
+    assert r.status_code == 200 and r.json() == {"models": ["eri-nothink", "local"]}
+    assert seen["url"].endswith("/upstream-models") and "/v1/" not in seen["url"]
+    assert seen["claims"] is not None and seen["claims"]["models"] == []
+    assert client.get("/egress/upstream-models").status_code == 401

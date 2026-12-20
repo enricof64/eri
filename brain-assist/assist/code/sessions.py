@@ -58,6 +58,8 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
             stored_pl = row_model_id(pl, e_pl)
     except model_registry.RegistryError as e:
         raise ApiError(422, "code.model", str(e))
+    from . import key_access
+    await key_access.ensure(entries)          # 422 code.model_key, not a bare 403 in the run
     for m in (ex, pl):
         if m is not None and m.paid:
             paid_models.ensure_budget(m.id, person)    # 402 code.budget_exceeded
@@ -117,6 +119,8 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
     # SPEC §125: model + reasoning → the runner's entry (alias, or id@option with parameters)
     models = [model_choice.with_sampling(model_choice.entry(m, o), m, o, model_registry.caller(p)[0])
               for m, o in zip(chosen, (reasoning, planner_reasoning))]
+    from . import key_access
+    await key_access.ensure(models)           # 422 code.model_key, not a bare 403 in the run
     stored = [row_model_id(m, e) for m, e in zip(chosen, models)]
     graph_repo = (clone or {}).get("name") if mode == "clone" else (path or slug or "")
     work_space = spaces.space_id(p)
@@ -172,7 +176,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
             p, {"channel": "code", "conversation_id": cid}, None, "code", "direct", shown,
             t("label_direct", path=shown), {"session_id": sid, "action": "direct"},
             t("approval_direct_title", assistant=assistant(), path=shown),
-            t("approval_direct_body", title=title) + f" ({mins} min)", "eri-code")
+            t("approval_direct_body", title=title) + f" ({mins} min)", "eri-code", hold_for=p)
         if res.get("status") not in ("created", "duplicate"):
             update(sid, status="error")
             raise ApiError(503, "code.approval_unavailable",

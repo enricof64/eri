@@ -90,6 +90,12 @@ async def check() -> List[str]:
         log.info("model alias %r (default of %s) is not served by this endpoint: the text tools use the fast model instead",
                  a, text_transform.default_models().get(a))
     _state["absent_defaults"] = absent
+    # 19/12: the same doctor for ERI Code — a Code model whose LiteLLM model the runner's key does not allow
+    try:
+        from .code import key_access
+        await key_access.check()
+    except Exception:  # noqa: BLE001 - the code check never breaks the alias check
+        log.exception("ERI Code key check failed")
     return missing
 
 

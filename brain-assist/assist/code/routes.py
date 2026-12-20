@@ -84,7 +84,10 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
     if use == "code":
         # SPEC §125: names, reasoning caps and the person's start option per row
         from .model_choice import code_rows
+        from . import key_access
         rows = code_rows(rows, person, reg)
+        # 19/12: what the runner's LiteLLM key does not allow is marked, never offered as if it worked
+        rows = key_access.annotate(rows, await key_access.allowed(), reg)
     result = {"use": use, "results": rows, "defaults": reg.defaults}
     # §73.2: a work space lists only its own keys' models (never a member's personal key): the apps say so in the picker
     # (§73.9: not when the administrator extended the person's keys to every project)

@@ -277,12 +277,46 @@ export function pendingKeys(session, live, finishKey) {
 }
 
 /**
- * What to show for one approval: 'preparing' (not linked yet), 'waiting' (on
- * the approver phone), 'decided'. The web never approves: the decision needs
- * the phone's unlock (SPEC §15).
+ * The session's event stream URL. `view=1` only while the page is visible (19/12): the server then shows
+ * the session's approvals HERE (no push to the phone) when this login can approve (SPEC §26.3); hidden or
+ * closed, the stream goes and the phone gets them after a short grace.
  */
-export function approvalView(approvalId, request, nowMs) {
+export function eventsUrl(base, id, after, visible) {
+  return `${base}/v1/code/sessions/${encodeURIComponent(id)}/events?after=${Number(after) || 0}${visible ? '&view=1' : ''}`;
+}
+
+/**
+ * The pending cards of the session's conversation (`GET /v1/history/conversations/{cid}/approvals`,
+ * cleaned by approvals.js `cleanCard`) matched with what the page shows (19/12):
+ * `byKey` = {pending key: card} for the keys linked to an approval id (`session.approvals`), `extra` = the
+ * pending cards of this session no key shows (Full-auto, host access, merge…), so they appear too.
+ */
+export function matchCards(cards, session, keys) {
+  const map = (session && session.approvals) || {};
+  const pending = (cards || []).filter(c => c && c.id && c.status === 'pending');
+  const byKey = {};
+  const used = new Set();
+  for (const k of keys || []) {
+    const c = pending.find(x => x.id === map[k]);
+    if (c) { byKey[k] = c; used.add(c.id); }
+  }
+  const mine = new Set(Object.values(map));
+  const extra = pending.filter(c => !used.has(c.id) && mine.has(c.id));
+  return { byKey, extra };
+}
+
+/**
+ * What to show for one approval: 'preparing' (not linked yet), 'waiting' (on
+ * the approver phone), 'decided', and (19/12) 'approvable' when the server gave
+ * THIS login the card with its nonce (`card.canApprove`: the owner's web or
+ * desktop login, SPEC §26.3): Approve / Deny here, after an explicit confirmation.
+ */
+export function approvalView(approvalId, request, nowMs, card = null) {
   if (!approvalId) return { state: 'preparing' };
+  if (card && card.id === approvalId && card.canApprove && card.nonce && card.status === 'pending'
+      && !(card.expires && card.expires * 1000 <= nowMs)) {
+    return { state: 'approvable', id: approvalId, expires: card.expires || 0, card };
+  }
   if (!request) return { state: 'waiting', id: approvalId };
   if (request.status && request.status !== 'pending') return { state: 'decided', status: request.status, id: approvalId };
   if (request.expires && request.expires * 1000 <= nowMs) return { state: 'decided', status: 'expired', id: approvalId };

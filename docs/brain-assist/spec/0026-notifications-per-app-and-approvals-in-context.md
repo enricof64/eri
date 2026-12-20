@@ -90,8 +90,18 @@ screen shows the card itself (it reads it on `approval_pending`) and no push is
 sent. When the last such stream closes, a short grace passes
 (`TURN_NOTIFY_GRACE_S`, so a reconnect does not count as leaving). Then the
 requests that were shown only there are pushed, once (source
-`approval_deferred`). A stream without `view` (older apps, the web) changes
-nothing: those requests are pushed as before. Each request gets at most one
+`approval_deferred`). A stream without `view` (older apps) changes
+nothing: those requests are pushed as before. **Since 2026-12-19 the web and desktop Code screens open
+it with `view=1` while the page is visible** (closed when hidden, reopened when visible), read the cards
+of the session's conversation (`GET /v1/history/conversations/{cid}/approvals`: the nonce only for an
+approving login) and decide with Approve / Deny behind an explicit confirmation
+(`POST /v1/app/approvals/{id}`). A request asked BY such a login (Full-auto at creation, host access, PR,
+publish, merge, direct start: `create_custom(..., hold_for=p)`) is created `inline=1` and waits
+`CODE_APPROVAL_HOLD_S` (default 30 s) for that screen, since the session's screen does not exist yet when
+the request is made; nobody shows it by then → the sweeper pushes it once (`approval_deferred`). A request
+shown ONLY on computer screens (web/desktop logins, no phone app viewing) is pushed anyway after
+`CODE_APPROVAL_WEB_FALLBACK_S` (default 120 s, at most half the request's life: a tab left visible on an
+unattended PC must not keep it from the phone until it expires). The phone keeps it in its list all along. Each request gets at most one
 request push. If it was pushed and is then decided, its outcome push replaces
 the request's notification on the phone (same id, it does not alert again).
 

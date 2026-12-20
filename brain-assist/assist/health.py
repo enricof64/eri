@@ -169,6 +169,9 @@ async def deep() -> tuple:
         # name the alias that failed: "llm:<base-alias>", plain "llm" when the proxy itself is down
         names = [f"llm:{a}" for a in results["llm"].get("failed_models", [])] or ["llm"]
         (failing if _flag("HEALTH_LLM_CRITICAL") else degraded).extend(names)
+    from .code import key_access
+    # 19/12: a Code model the runner's LiteLLM key does not allow (alias_check's periodic doctor fills it)
+    degraded += [f"code_key:{x}" for x in key_access.status()["problems"]]
     status = "fail" if failing else ("degraded" if degraded else "ok")
     from . import __version__, warmcache
     from . import voice as _voice

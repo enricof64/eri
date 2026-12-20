@@ -4014,7 +4014,7 @@
   "tab.chat.code.mode.full_auto_warning": "Full-auto works on its own to the end.",
   "tab.chat.code.mode.full_auto_confirm_body": "Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code's own services. Requires phone approval.",
   "tab.chat.code.mode.confirm_ok": "OK",
-  "tab.chat.code.mode.full_auto_pending": "Approval pending on your phone to switch to Full-auto.",
+  "tab.chat.code.mode.full_auto_pending": "Full-auto needs your approval: approve it here, or on your phone.",
   "tab.chat.code.mode.openspec_consent": "Create openspec/ directory in this project.",
   "tab.chat.code.mode.openspec_note": "This project already uses OpenSpec with {n} specifications.",
   "tab.chat.code.mode.switch_confirm.semi_auto": "Switch to Semi-auto mode? You will be asked only for server writes, push to main, and merge.",
