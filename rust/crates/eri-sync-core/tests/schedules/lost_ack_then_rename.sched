@@ -1,0 +1,9 @@
+# I7 with a lost answer: the upload that created the item was applied but its answer was lost; the person renamed the file;
+# the server's copy is deleted. Without the op lookup the client cannot tell that its renamed file IS that item and uploads
+# it again (a resurrection). With it (spec 0994) the item is bound to the file and the rename is a move.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci0nf0
+create 2 %c3%a9 v2-233
+sync 2 6,8,12 crash=- fseed=a6ab40f33d78f2ea
+rename 2 %c3%a9 c.txt
+sync 2 0,0,0 crash=- fseed=0
+srv-delete c.txt

@@ -82,3 +82,13 @@ fn a_renamed_copy_of_a_deleted_item_is_not_uploaded_as_new() {
 fn a_parked_item_deleted_on_the_server_leaves_no_ghost_in_the_base() {
     schedule_passes(include_str!("schedules/parked_item_deleted_on_server.sched"));
 }
+
+/// A create whose answer was lost is resolved by asking the server (spec 0994): the renamed file is that item. With
+/// `ERI_SIM_NO_LOOKUP=1` (a server without the endpoint) this schedule fails: that is what the lookup is for.
+#[test]
+fn a_lost_answer_is_resolved_by_the_op_lookup() {
+    if std::env::var("ERI_SIM_NO_LOOKUP").is_ok() {
+        return;
+    }
+    schedule_passes(include_str!("schedules/lost_ack_then_rename.sched"));
+}
