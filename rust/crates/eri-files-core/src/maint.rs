@@ -231,18 +231,6 @@ impl Store {
     pub fn op_lookup(&self, space: i64, op_id: &str) -> Result<OpLookup> {
         let op_id = op_id.to_ascii_lowercase();
         self.read(|c| {
-            let floor: i64 = c
-                .query_row(
-                    "SELECT CAST(v AS INTEGER) FROM meta WHERE k='op_result_floor'",
-                    [],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .unwrap_or(0);
-            let epoch: i64 = c
-                .query_row("SELECT epoch FROM space WHERE id=?1", [space], |r| r.get(0))
-                .optional()?
-                .unwrap_or(0);
             let row: Option<(String, Option<i64>, String, i64)> = c
                 .query_row(
                     "SELECT kind,item,result,ts FROM op_result WHERE space=?1 AND op_id=?2",
@@ -251,6 +239,20 @@ impl Store {
                 )
                 .optional()?;
             let Some((kind, item, result, ts)) = row else {
+                // the floor is read AFTER the miss: it moves in the same transaction as the delete and
+                // never goes back, so what is read here is at least as new as the miss
+                let floor: i64 = c
+                    .query_row(
+                        "SELECT CAST(v AS INTEGER) FROM meta WHERE k='op_result_floor'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .unwrap_or(0);
+                let epoch: i64 = c
+                    .query_row("SELECT epoch FROM space WHERE id=?1", [space], |r| r.get(0))
+                    .optional()?
+                    .unwrap_or(0);
                 return Ok(OpLookup::Unknown {
                     floor_ts: floor,
                     epoch,
@@ -824,8 +826,16 @@ mod tests {
     fn snapshot_export_verify_and_rebuild_round_trip() {
         let (base, s, sp) = mk();
         put(&s, &sp, "a.txt", b"alpha", &Base::Any).unwrap();
-        s.commit_mkdir(&sp, &["Sub".into()], &Actor::new("t"))
+        let op = crate::intent::OpCtx {
+            id: "44444444-4444-4444-8444-444444444444".into(),
+            fingerprint: "mkdir Sub".into(),
+        };
+        s.commit_mkdir_op(&sp, &["Sub".into()], &Actor::new("t"), Some(&op))
             .unwrap();
+        assert!(matches!(
+            s.op_lookup(sp.id, &op.id).unwrap(),
+            OpLookup::Applied(_)
+        ));
         let m = put(&s, &sp, "Sub/b.txt", b"beta", &Base::Any).unwrap();
         {
             let c = s.writer().unwrap();
@@ -882,6 +892,15 @@ mod tests {
         assert_eq!(m2.uid, uid);
         assert!(rep.docs_restored >= 1);
         assert!(matches!(s2.changes(sp2.id, 1, 0, 10), Err(Error::Resync)));
+        // a rebuilt index carries no operation results: "unknown" must say so (floor = the rebuild)
+        let OpLookup::Unknown { floor_ts, epoch } = s2.op_lookup(sp2.id, &op.id).unwrap() else {
+            panic!("a rebuild keeps no op results")
+        };
+        assert_eq!(epoch, 2);
+        assert!(
+            floor_ts >= now_secs() - 60 && floor_ts <= now_secs(),
+            "{floor_ts}"
+        );
         let docs = s2.docs_jsonl().unwrap();
         assert!(docs[0].contains("Invoice 1") && docs[0].contains("\"work\""));
     }

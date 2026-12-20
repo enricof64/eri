@@ -940,7 +940,8 @@ async fn ops(
 
 /// Was the operation with this id applied? Only reads (spec 0994). `200` with the stored result, or
 /// `404` `unknown_op`; a 404 carries the retention floor, so the client can tell "never applied"
-/// from "older than the stored results" (`op_expired`, also when it passes `?sent=<unix seconds>`).
+/// from "older than the stored results" (`op_expired`: `?sent=<unix seconds>` at or before the floor, or
+/// `?epoch=<n>` that is not the current epoch).
 async fn op_lookup(
     State(app): A,
     axum::Extension(pr): Pr,
@@ -956,6 +957,7 @@ async fn op_lookup(
         )
     })?;
     let sent = q.get("sent").and_then(|v| v.parse::<i64>().ok());
+    let sent_epoch = q.get("epoch").and_then(|v| v.parse::<i64>().ok());
     let r = blocking!(app, |s| s
         .op_lookup(sp.id, &ctx.id)
         .map_err(|e| from_core(e, &s)))?;
@@ -966,8 +968,10 @@ async fn op_lookup(
         }))
         .into_response(),
         OpLookup::Unknown { floor_ts, epoch } => {
-            // a result sent at or before the floor may have been applied and then forgotten
-            let expired = sent.is_some_and(|t| t <= floor_ts);
+            // a result sent at or before the floor may have been applied and then forgotten; one sent
+            // under another epoch (the index was rebuilt since) is unknown whatever the clocks say
+            let expired =
+                sent.is_some_and(|t| t <= floor_ts) || sent_epoch.is_some_and(|e| e != epoch);
             let (code, msg) = if expired {
                 (
                     "op_expired",

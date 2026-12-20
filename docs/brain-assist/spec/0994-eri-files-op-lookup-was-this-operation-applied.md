@@ -1,4 +1,4 @@
-## 994. ERI Files: ask the server whether an operation was applied, and what else a syncing client needs from the server (2026-12-21, branch `feat/eri-files-server-sync-api`)
+## 994. ERI Files: ask the server whether an operation was applied, and what else a syncing client needs from the server (2026-12-20, branch `feat/eri-files-server-sync-api`)
 
 **Implemented (server half).** The sync client (`docs/dev/eri-files-sync.md`, PR #134) sends every mutation with a
 client-chosen operation UUID and the server stores the result, so a retry of the SAME request returns it instead of
@@ -39,10 +39,13 @@ to the rebuild time. The meaning of a 404:
 * the operation was sent **at or before** the floor: the record may have existed and been forgotten. The answer is
   **unknown**, never "not applied". The client treats the upload as unsettled and falls back to its quarantine rule.
 
-The client compares its own persisted send time with `op_result_floor` (or `X-Op-Floor`). It may also pass
-`?sent=<unix seconds>`: then a 404 is `op_expired` when `sent <= floor` and `unknown_op` otherwise, so the distinction is
-one string compare. A different `epoch` than the client's means the index was rebuilt: the same rule applies (the floor was
-raised at the rebuild).
+**The epoch is the rule, the clock is a hint.** A rebuild of the index drops every result and raises the epoch; a floor
+stamped with the server's clock cannot be compared safely with a client clock that may be minutes off. So: **a 404 whose
+`epoch` differs from the epoch the client sent the operation under is always unknown** (`op_expired` when the client passes
+`?epoch=<n>`), whatever the times say. Within one epoch the client compares its own persisted send time with
+`op_result_floor` (or `X-Op-Floor`), and may pass `?sent=<unix seconds>`: then a 404 is `op_expired` when `sent <= floor` and
+`unknown_op` otherwise. A client should send both parameters, and should treat a send time within a few minutes of the floor
+as unknown (its clock may be off).
 
 ### The expected-item precondition (`ops`)
 
@@ -81,7 +84,7 @@ and its own tree, and it cannot recompute the old-parent side of a move. Not fix
 
 * the server tests (`rust/bins/eri-files-server/tests/sync_api.rs`, `eri-files-core` `commit::tests`): apply a put with an op
   id, delete the item, `GET` the op: `200`, `deleted: true`; an unknown id: `404`; an id the retention forgot: `404` with the
-  floor, `op_expired` for an operation sent before it; `expected_item` refused with 409 and accepted when right; a journal
+  floor, `op_expired` for an operation sent before it or under another epoch; `expected_item` refused with 409 and accepted when right; a journal
   emptied by compaction keeps counting and the 410 names the resume cursor; a file then a folder of the same name trash in
   a row;
 * the simulation (`ERI_SIM_STRICT=1`, 1,000,000 seeds) has no I7 failure whose trace has an applied upload with a lost
