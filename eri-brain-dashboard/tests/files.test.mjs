@@ -140,8 +140,7 @@ test('host-ro urls keep their own prefix and drop empty parameters and false fla
 test('a host preview is decided by the type the helper sent', () => {
   assert.equal(M.roPreviewKind('image/png'), 'image');
   assert.equal(M.roPreviewKind('text/plain; charset=utf-8'), 'text');
-  for (const c of ['application/octet-stream', 'text/html', 'image/svg+xml;x', '', null, undefined]) {
-    if (c && c.startsWith('image/')) continue; // svg is an image type but served as an <img>, never inline markup
+  for (const c of ['application/octet-stream', 'text/html', 'image/svg+xml', 'image/svg+xml;x', 'image/png-evil', '', null, undefined]) {
     assert.equal(M.roPreviewKind(c), 'none', String(c));
   }
 });

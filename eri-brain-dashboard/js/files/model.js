@@ -89,7 +89,8 @@ export function roUrl(tail, params = {}) {
 /** What a preview of a host file may be, from the response's own type (the helper decides, the page never guesses). */
 export function roPreviewKind(contentType) {
   const c = String(contentType || '').toLowerCase();
-  if (c.startsWith('image/')) return 'image';
+  // only the raster types the helper itself recognises by their first bytes; never SVG, never anything it did not sniff
+  if (/^image\/(png|jpeg|gif|webp)\s*(;|$)/.test(c)) return 'image';
   if (c.startsWith('text/plain')) return 'text';
   return 'none';
 }
