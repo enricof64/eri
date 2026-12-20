@@ -202,6 +202,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/{space}/deadlines/{id}", patch(deadline_patch))
         .route("/v1/files/{space}/search", get(search))
         .route("/v1/files/{space}/scan", post(scan))
+        .route("/v1/files/{space}/reconcile", post(reconcile))
         .route("/v1/files/{space}/anomalies", get(anomalies))
         .route(
             "/v1/files/{space}/anomalies/{id}/accept",
@@ -1431,6 +1432,65 @@ async fn scan(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
         .map_err(|e| from_core(e, &s)))?;
     Ok(Json(json!({"created": r.created, "modified": r.modified, "moved": r.moved, "deleted": r.deleted, "unchanged": r.unchanged,
         "collisions": r.collisions.len(), "guard_blocked": r.guard_blocked, "external_changes": r.external_changes})).into_response())
+}
+
+/// After a `410 resync` (or a lost client database) the client lists its folder and asks what each
+/// file means. Nothing is written. A file the server does not have is `upload` only when it is
+/// newer than `since_ns` (the last moment the client knew it was in sync); everything else that is
+/// missing is `quarantine`, with the reason: reported, never auto-uploaded, never deleted.
+async fn reconcile(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    use eri_files_core::sync::{LocalFile, Verdict};
+    let sp = space_for(&app, &pr, &space, true)?;
+    let list = b["files"].as_array().cloned().unwrap_or_default();
+    if list.len() > 20_000 {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "reconcile: at most 20000 files per call",
+        ));
+    }
+    let mut files = Vec::with_capacity(list.len());
+    for f in &list {
+        let (Some(path), Some(hash), Some(mtime)) = (
+            f["path"].as_str(),
+            f["hash"].as_str().and_then(parse_hex),
+            f["mtime_ns"].as_i64(),
+        ) else {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "every file needs path, hash (hex BLAKE3) and mtime_ns",
+            ));
+        };
+        files.push(LocalFile {
+            path: path.to_owned(),
+            hash,
+            mtime_ns: mtime,
+        });
+    }
+    let since = b["since_ns"].as_i64();
+    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    let verdicts = blocking!(app, |s| s
+        .reconcile(&sp, &files, since)
+        .map_err(|e| from_core(e, &s)))?;
+    let out: Vec<Value> = paths
+        .iter()
+        .zip(verdicts)
+        .map(|(path, v)| match v {
+            Verdict::Same => json!({"path": path, "action": "same"}),
+            Verdict::Conflict => json!({"path": path, "action": "conflict"}),
+            Verdict::Upload => json!({"path": path, "action": "upload"}),
+            Verdict::Quarantine(why) => {
+                json!({"path": path, "action": "quarantine", "reason": why})
+            }
+        })
+        .collect();
+    Ok(Json(json!({ "results": out })).into_response())
 }
 
 /// Things the index did not do itself (out-of-band changes, an intent recovery refused to guess).

@@ -71,7 +71,10 @@ pub fn parse_multistatus(body: &str) -> Result<Vec<Entry>, String> {
     }
     let mut out = Vec::new();
     for resp in kids(&root, "response") {
-        let Some(href) = kids(resp, "href").next().and_then(xmltree::Element::get_text) else {
+        let Some(href) = kids(resp, "href")
+            .next()
+            .and_then(xmltree::Element::get_text)
+        else {
             continue;
         };
         if href.is_empty() {
@@ -87,7 +90,11 @@ pub fn parse_multistatus(body: &str) -> Result<Vec<Entry>, String> {
                 continue;
             }
             for prop in kids(ps, "prop") {
-                for el in prop.children.iter().filter_map(xmltree::XMLNode::as_element) {
+                for el in prop
+                    .children
+                    .iter()
+                    .filter_map(xmltree::XMLNode::as_element)
+                {
                     if el.namespace.as_deref() != Some(DAV) {
                         continue;
                     }
@@ -101,7 +108,9 @@ pub fn parse_multistatus(body: &str) -> Result<Vec<Entry>, String> {
             }
         }
         out.push((
-            href.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"),
+            href.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;"),
             coll,
             etag,
             lm,
@@ -525,16 +534,23 @@ mod tests {
     /// default namespace, any prefix, `200`/`404` propstats, and answers that are not a listing.
     #[test]
     fn multistatus_parser_agrees_with_the_shared_golden_vectors() {
-        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../shared/ingest-golden/vectors.json");
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../shared/ingest-golden/vectors.json");
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(p).expect("vectors.json")).unwrap();
         let cases = v["T2"].as_array().expect("T2");
-        assert!(cases.len() >= 7, "the default-namespace and broken cases are there");
+        assert!(
+            cases.len() >= 7,
+            "the default-namespace and broken cases are there"
+        );
         let (mut listings, mut errors) = (0, 0);
         for c in cases {
             let body = c["in"]["body"].as_str().unwrap();
             if c["out"].is_object() {
-                assert!(parse_multistatus(body).is_err(), "must be rejected: {body:?}");
+                assert!(
+                    parse_multistatus(body).is_err(),
+                    "must be rejected: {body:?}"
+                );
                 errors += 1;
                 continue;
             }

@@ -24,6 +24,7 @@ mod crash_tests;
 pub mod db;
 pub mod fsops;
 pub mod httpc;
+pub mod identity;
 pub mod intent;
 pub mod jobs;
 pub mod maint;
@@ -34,6 +35,7 @@ pub mod pipeline;
 pub mod scan;
 
 pub mod store;
+pub mod sync;
 pub mod time;
 
 #[cfg(test)]
