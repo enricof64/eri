@@ -8503,7 +8503,20 @@
       "status_failed": "failed",
       "status_new": "new",
       "status_classified": "classified",
-      "status_too_large": "too large"
+      "status_too_large": "too large",
+      "browse": "Browse",
+      "find": "Find a file by name",
+      "find_ph": "Find a file by name…",
+      "find_none": "No file with that name.",
+      "path": "Folder path",
+      "empty_dir": "This folder is empty.",
+      "preview": "Preview",
+      "download": "Download",
+      "close": "Close",
+      "preview_none": "No preview for this file: download it instead.",
+      "preview_pdf": "PDF preview is not available yet: download it instead.",
+      "preview_big": "This picture is too large to preview: download it instead.",
+      "preview_cut": "Showing the first {kb} KB."
     }
   },
   "connector": {

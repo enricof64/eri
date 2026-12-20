@@ -36,3 +36,90 @@ test('only the fields a person changed are sent', () => {
     { correspondent: 'Acme Energy' });
   assert.deepEqual(M.changedFields({ doc_type: 'a' }, { doc_type: 'a' }), {});
 });
+
+// ---- F2: browsing ----
+
+test('urls for search, pages, thumbnails and previews', () => {
+  assert.equal(M.searchUrl('café menu', { limit: 20 }), '/files-api/v1/files/search?q=caf%C3%A9+menu&limit=20');
+  assert.equal(M.searchUrl('a', { space: 'personal-alice' }), '/files-api/v1/files/search?q=a&limit=50&space=personal-alice');
+  assert.equal(M.treeUrl('s', '', '', 200), '/files-api/v1/files/s/tree?limit=200');
+  assert.equal(M.treeUrl('s', 'id-1', 'f 1.txt', 5), '/files-api/v1/files/s/tree?parent=id-1&after=f+1.txt&limit=5');
+  assert.equal(M.thumbUrl('s', 'x/y'), '/files-api/v1/files/s/items/x%2Fy/thumb?size=128');
+  assert.equal(M.previewUrl('s', 'i'), '/files-api/v1/files/s/items/i/preview');
+});
+
+test('what can be previewed follows the file name', () => {
+  assert.equal(M.previewKind('A.JPG'), 'image');
+  assert.equal(M.previewKind('notes.md'), 'markdown');
+  assert.equal(M.previewKind('a.pdf'), 'pdf');
+  assert.equal(M.previewKind('main.rs'), 'text');
+  assert.equal(M.previewKind('x.zip'), 'none');
+  assert.equal(M.previewKind('README'), 'none');
+  assert.equal(M.previewKind(null), 'none');
+});
+
+test('a virtual list draws only the rows near the viewport', () => {
+  const w = (scrollTop, count = 50_000) => M.windowRange({ scrollTop, viewport: 480, rowH: 48, count, overscan: 4 });
+  assert.deepEqual(w(0), { start: 0, end: 15, top: 0, total: 2_400_000 });
+  const mid = w(48 * 10_000);
+  assert.equal(mid.start, 9_996);
+  assert.ok(mid.end - mid.start <= 20, 'never more than a screenful plus overscan');
+  assert.equal(mid.top, 9_996 * 48);
+  const end = w(48 * 49_995);
+  assert.equal(end.end, 50_000);
+  assert.deepEqual(M.windowRange({ scrollTop: 0, viewport: 480, count: 0 }), { start: 0, end: 0, top: 0, total: 0 });
+  assert.deepEqual(M.windowRange({ scrollTop: -50, viewport: 100, rowH: 10, count: 3, overscan: 0 }).start, 0);
+});
+
+test('a late answer never overwrites a newer one', () => {
+  const g = M.makeGate();
+  const ab = g.next();
+  const abc = g.next();
+  assert.equal(g.current(ab), false, '"ab" came back after "abc" was asked');
+  assert.equal(g.current(abc), true);
+  g.bump();
+  assert.equal(g.current(abc), false, 'a keystroke invalidates what is in flight');
+});
+
+function fakeLoader() {
+  const calls = [], pending = new Map();
+  const load = (u, signal) => new Promise(res => {
+    calls.push(u);
+    pending.set(u, { res, signal });
+  });
+  return { calls, pending, load, finish: u => pending.get(u).res(`blob:${u}`) };
+}
+
+test('thumbnails load a few at a time and the rest wait', async () => {
+  const f = fakeLoader();
+  const q = new M.FetchQueue(2, f.load);
+  const ps = ['a', 'b', 'c', 'd'].map(k => q.enqueue(k, `/u/${k}`));
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual(f.calls, ['/u/a', '/u/b']);
+  assert.equal(q.inFlight, 2); assert.equal(q.queued, 2);
+  f.finish('/u/a');
+  assert.equal(await ps[0], 'blob:/u/a');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(f.calls, ['/u/a', '/u/b', '/u/c']);
+  assert.equal(q.enqueue('c', '/u/c'), q.running.get('c').promise, 'the same key is not asked twice');
+  f.finish('/u/b'); f.finish('/u/c');
+  await new Promise(r => setTimeout(r, 0));
+  f.finish('/u/d');
+  assert.equal(await ps[3], 'blob:/u/d');
+});
+
+test('leaving a folder cancels queued thumbnails without starting them and aborts running ones', async () => {
+  const f = fakeLoader();
+  const q = new M.FetchQueue(1, f.load);
+  const p1 = q.enqueue('a', '/u/a'), p2 = q.enqueue('b', '/u/b'), p3 = q.enqueue('c', '/u/c');
+  await Promise.resolve(); await Promise.resolve();
+  q.cancel('b'); // scrolled away while queued
+  assert.equal(await p2, undefined);
+  q.cancelAll(); // navigation
+  assert.equal(await p3, undefined);
+  assert.equal(f.pending.get('/u/a').signal.aborted, true, 'the running request is aborted');
+  f.finish('/u/a');
+  assert.equal(await p1, undefined, 'an answer that arrives after the abort is dropped');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(f.calls, ['/u/a'], 'b and c never started');
+});

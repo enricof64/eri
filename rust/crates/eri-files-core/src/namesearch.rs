@@ -179,6 +179,13 @@ impl Store {
         Ok(done)
     }
 
+    /// `reindex_names` regardless of the version marker.
+    pub fn force_reindex_names(&self) -> Result<u64> {
+        self.writer()?
+            .execute("DELETE FROM meta WHERE k='search_key_version'", [])?;
+        self.reindex_names()
+    }
+
     /// Rows whose stored key differs from the key of their name: must be 0 at all times.
     pub fn names_inconsistent(&self) -> Result<u64> {
         self.read(|c| {

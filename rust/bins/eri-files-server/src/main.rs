@@ -353,6 +353,16 @@ fn run_store(a: &Args) -> Result<(), String> {
                 Err("differences found".into())
             }
         }
+        "reindex-names" => {
+            // recompute every filename search key (after a change of the folding, or to be sure)
+            let s = open(&cfg)?;
+            s.force_reindex_names().map_err(|e| e.to_string())?;
+            println!(
+                "REINDEX-NAMES inconsistent_after={}",
+                s.names_inconsistent().map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
         "snapshot" => {
             let s = open(&cfg)?;
             println!("{}", s.snapshot(14).map_err(|e| e.to_string())?.display());

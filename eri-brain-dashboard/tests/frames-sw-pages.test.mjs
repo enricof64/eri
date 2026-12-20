@@ -52,7 +52,8 @@ test('every iframe is either a sandboxed artifact/diagram frame (no allow-same-o
 test('a blob: URL is only ever a download link, an <img>/<audio>/<video>, or the validated local PDF frame', () => {
   const allowed = new Set(['js/chat/attachment-viewer.js', 'js/chat/page/actions.js', 'js/chat/skills-ui.js', 'js/work/api.js',
     'js/tabs/progetti.js', 'js/chat/studio-ui.js', 'js/tabs/messaggi-matrix.js',
-    'js/chat/setup-chat.js']);      // the approved host changes, a JSON download link (design §19.2)
+    'js/chat/setup-chat.js',
+    'js/files/browse.js']);   // ERI Files thumbnails/previews: only ever an <img> of a JPEG the server re-encoded (never the user's bytes)      // the approved host changes, a JSON download link (design §19.2)
   for (const f of js) if (/createObjectURL/.test(read(f))) assert.ok(allowed.has(f), 'new blob: URL in ' + f);
   const v = read('js/chat/attachment-viewer.js');
   const pdf = v.slice(v.indexOf('async function pdfStage'), v.indexOf('async function textStage'));

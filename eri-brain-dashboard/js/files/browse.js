@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * ERI Files page, "Browse" section (F2): instant filename search, a folder list that only draws the rows on
+ * screen, thumbnails fetched a few at a time and dropped when you leave, and a Space-bar preview.
+ *
+ * Everything that waits on the network is cancellable: leaving a folder aborts its page, its thumbnails and
+ * the preview; a newer keystroke aborts the search before it (and a late answer to an old one is ignored).
+ * Every interpolation goes through escHtml; labels through t().
+ */
+import { t } from '../i18n.js';
+import { escHtml, mdToHtml, toast } from '../ui.js';
+import * as M from './model.js';
+
+export function mountBrowse(host, space) {
+  const B = {
+    stack: [{ id: '', name: space }], items: [], next: null, loading: false, sel: -1,
+    page: new AbortController(), find: null, findGate: M.makeGate(), pageGate: M.makeGate(), preview: null, dead: false,
+    blobs: new Map(), // item id -> object URL of its thumbnail
+  };
+  const thumbs = new M.FetchQueue(M.THUMB_CONCURRENCY, async (u, signal) => {
+    const r = await fetch(u, { signal });
+    return r.ok ? URL.createObjectURL(await r.blob()) : undefined;
+  });
+
+  host.innerHTML = `<div class="ef-browse">
+    <div class="ef-find"><input id="ef-find" type="search" autocomplete="off" placeholder="${escHtml(t('tab.files.find_ph'))}" aria-label="${escHtml(t('tab.files.find'))}"></div>
+    <nav class="ef-crumbs" id="ef-crumbs" aria-label="${escHtml(t('tab.files.path'))}"></nav>
+    <div class="ef-scroll" id="ef-scroll" tabindex="0" role="listbox" aria-label="${escHtml(t('tab.files.browse'))}">
+      <div class="ef-spacer" id="ef-spacer"></div></div>
+    <div class="ef-found" id="ef-found" hidden></div>
+    <div class="ef-pv" id="ef-pv" role="dialog" aria-modal="true" aria-label="${escHtml(t('tab.files.preview'))}" hidden></div></div>`;
+  const $ = id => host.querySelector(`#${id}`);
+  const scroll = $('ef-scroll'), spacer = $('ef-spacer'), crumbs = $('ef-crumbs'), found = $('ef-found'), pv = $('ef-pv');
+
+  const cur = () => B.stack[B.stack.length - 1];
+
+  function drawCrumbs() {
+    crumbs.innerHTML = B.stack.map((c, i) => `<button type="button" data-i="${i}"${i === B.stack.length - 1 ? ' aria-current="page"' : ''}>${escHtml(c.name)}</button>`).join('<span aria-hidden="true">/</span>');
+  }
+
+  // ---- the list: only the rows near the viewport exist in the DOM ----
+  function rowHtml(it, i) {
+    const k = it.is_dir ? 'dir' : M.previewKind(it.name);
+    const lead = k === 'image'
+      ? `<span class="ef-ico"><img alt="" data-thumb="${escHtml(it.id)}" ${B.blobs.has(it.id) ? `src="${escHtml(B.blobs.get(it.id))}"` : ''}></span>`
+      : `<span class="ef-ico ef-ico-${k}" aria-hidden="true">${it.is_dir ? '▸' : '·'}</span>`;
+    return `<div class="ef-vrow" role="option" aria-selected="${i === B.sel}" data-i="${i}" style="top:${i * M.ROW_H}px;height:${M.ROW_H}px">
+      ${lead}<span class="ef-name">${escHtml(it.name)}</span><span class="ef-meta">${it.is_dir ? '' : escHtml(M.fmtSize(it.size))}</span></div>`;
+  }
+  let drawn = new Set();
+  function draw() {
+    if (B.dead) return;
+    const w = M.windowRange({ scrollTop: scroll.scrollTop, viewport: scroll.clientHeight || 480, count: B.items.length });
+    spacer.style.height = `${w.total}px`;
+    const want = new Set();
+    let html = '';
+    for (let i = w.start; i < w.end; i++) { want.add(B.items[i].id); html += rowHtml(B.items[i], i); }
+    // rows that left the window: their thumbnail requests stop (a queued one never starts)
+    for (const id of drawn) if (!want.has(id)) thumbs.cancel(id);
+    drawn = want;
+    spacer.innerHTML = html;
+    for (const img of spacer.querySelectorAll('img[data-thumb]')) {
+      const id = img.dataset.thumb;
+      if (B.blobs.has(id)) continue;
+      thumbs.enqueue(id, M.thumbUrl(space, id)).then(u => {
+        if (!u) return;
+        if (B.dead) { URL.revokeObjectURL(u); return; }
+        B.blobs.set(id, u);
+        const el = spacer.querySelector(`img[data-thumb="${CSS.escape(id)}"]`);
+        if (el) el.src = u;
+      });
+    }
+    if (B.next && !B.loading && w.end >= B.items.length - 40) loadPage();
+  }
+
+  async function loadPage(first = false) {
+    if (B.loading || B.dead) return;
+    B.loading = true;
+    const id = B.pageGate.next();
+    const ctrl = B.page;
+    try {
+      const after = first ? '' : B.next || '';
+      const r = await fetch(M.treeUrl(space, cur().id, after, M.PAGE_SIZE), { signal: ctrl.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      if (!B.pageGate.current(id)) return;
+      B.items = first ? j.items : B.items.concat(j.items);
+      B.next = j.next;
+    } catch (e) {
+      if (e.name !== 'AbortError') { if (!B.dead) toast(e.message); }
+    } finally {
+      if (B.pageGate.current(id)) B.loading = false;
+    }
+    draw();
+    if (!B.items.length && !B.next) spacer.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.empty_dir'))}</div>`;
+  }
+
+  function go(stack) {
+    // leaving a folder stops everything it was waiting for
+    B.page.abort(); thumbs.cancelAll(); B.pageGate.bump(); closePreview();
+    B.page = new AbortController();
+    B.loading = false; B.stack = stack; B.items = []; B.next = null; B.sel = -1; drawn = new Set();
+    for (const u of B.blobs.values()) URL.revokeObjectURL(u);
+    B.blobs.clear();
+    scroll.scrollTop = 0;
+    drawCrumbs();
+    loadPage(true);
+  }
+
+  // ---- preview ----
+  async function openPreview(it, sp = space) {
+    closePreview();
+    const ctrl = new AbortController();
+    B.preview = ctrl;
+    pv.hidden = false;
+    pv.innerHTML = `<div class="ef-pv-head"><span class="ef-name">${escHtml(it.name)}</span>
+      <a href="${escHtml(M.contentUrl(sp, it.id))}" download="${escHtml(it.name)}">${escHtml(t('tab.files.download'))}</a>
+      <button type="button" data-close>${escHtml(t('tab.files.close'))}</button></div>
+      <div class="ef-pv-body" id="ef-pv-body">${escHtml(t('tab.files.loading'))}</div>`;
+    pv.querySelector('[data-close]').focus();
+    const body = pv.querySelector('#ef-pv-body');
+    try {
+      const r = await fetch(M.previewUrl(sp, it.id), { signal: ctrl.signal });
+      if (!r.ok) {
+        const code = (await r.json().catch(() => ({})))?.error?.code;
+        body.textContent = t(code === 'no_renderer' ? 'tab.files.preview_pdf' : code === 'too_large' ? 'tab.files.preview_big' : 'tab.files.preview_none');
+        return;
+      }
+      const kind = r.headers.get('X-Preview-Kind');
+      if (kind === 'image') {
+        const u = URL.createObjectURL(await r.blob());
+        body.innerHTML = `<img class="ef-pv-img" alt="${escHtml(it.name)}">`;
+        body.querySelector('img').src = u;
+        ctrl.signal.addEventListener('abort', () => URL.revokeObjectURL(u));
+      } else {
+        const text = await r.text();
+        const note = r.headers.get('X-Preview-Truncated') === '1' ? `<p class="ef-note">${escHtml(t('tab.files.preview_cut', { kb: 64 }))}</p>` : '';
+        // Markdown goes through the dashboard's escaping renderer; text is a text node, never markup
+        if (kind === 'markdown') body.innerHTML = `<div class="ef-md">${mdToHtml(text)}</div>${note}`;
+        else { const pre = document.createElement('pre'); pre.textContent = text; body.replaceChildren(pre); body.insertAdjacentHTML('beforeend', note); }
+      }
+    } catch (e) { if (e.name !== 'AbortError') body.textContent = t('tab.files.unavailable'); }
+  }
+  function closePreview() { B.preview?.abort(); B.preview = null; pv.hidden = true; pv.innerHTML = ''; }
+
+  // ---- instant search by name ----
+  let timer = 0;
+  function onFind(ev) {
+    clearTimeout(timer);
+    const q = ev.target.value.trim();
+    B.find?.abort();
+    B.findGate.bump();
+    if (!q) { found.hidden = true; scroll.hidden = false; crumbs.hidden = false; return; }
+    timer = setTimeout(async () => {
+      const ctrl = new AbortController();
+      B.find = ctrl;
+      const mine = B.findGate.next();
+      try {
+        const r = await fetch(M.searchUrl(q, { limit: 50 }), { signal: ctrl.signal });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const items = (await r.json()).items || [];
+        if (!B.findGate.current(mine) || B.dead) return; // a newer keystroke has the floor
+        scroll.hidden = true; crumbs.hidden = true; found.hidden = false;
+        found.innerHTML = items.length
+          ? items.map((it, i) => `<button type="button" class="ef-hit" data-h="${i}"><span class="ef-name">${escHtml(it.name)}</span><span class="ef-path">${escHtml(`${it.space || ''}/${it.path || ''}`)}</span></button>`).join('')
+          : `<div class="ef-empty">${escHtml(t('tab.files.find_none'))}</div>`;
+        found.onclick = e => {
+          const b = e.target.closest('button[data-h]');
+          if (!b) return;
+          const it = items[+b.dataset.h];
+          if (it.is_dir) return;
+          openPreview({ id: it.id, name: it.name }, it.space || space);
+        };
+      } catch (e) { if (e.name !== 'AbortError' && !B.dead) toast(e.message); }
+    }, 120);
+  }
+
+  // ---- wiring ----
+  $('ef-find').addEventListener('input', onFind);
+  crumbs.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) go(B.stack.slice(0, +b.dataset.i + 1)); });
+  scroll.addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
+  scroll.addEventListener('click', e => {
+    const row = e.target.closest('.ef-vrow');
+    if (!row) return;
+    B.sel = +row.dataset.i;
+    const it = B.items[B.sel];
+    if (it?.is_dir) go(B.stack.concat([{ id: it.id, name: it.name }]));
+    else draw();
+  });
+  scroll.addEventListener('dblclick', e => {
+    const row = e.target.closest('.ef-vrow');
+    const it = row && B.items[+row.dataset.i];
+    if (it && !it.is_dir) openPreview(it);
+  });
+  scroll.addEventListener('keydown', e => {
+    const it = B.items[B.sel];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      B.sel = Math.max(0, Math.min(B.items.length - 1, B.sel + (e.key === 'ArrowDown' ? 1 : -1)));
+      const top = B.sel * M.ROW_H;
+      if (top < scroll.scrollTop) scroll.scrollTop = top;
+      else if (top + M.ROW_H > scroll.scrollTop + scroll.clientHeight) scroll.scrollTop = top + M.ROW_H - scroll.clientHeight;
+      draw();
+    } else if (e.key === ' ' && it && !it.is_dir) { e.preventDefault(); openPreview(it); }
+    else if (e.key === 'Enter' && it?.is_dir) go(B.stack.concat([{ id: it.id, name: it.name }]));
+    else if (e.key === 'Backspace' && B.stack.length > 1) go(B.stack.slice(0, -1));
+  });
+  pv.addEventListener('click', e => { if (e.target.closest('[data-close]')) { closePreview(); scroll.focus(); } });
+  pv.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === ' ' && e.target.tagName !== 'A') { e.preventDefault(); closePreview(); scroll.focus(); } });
+
+  drawCrumbs();
+  loadPage(true);
+  return {
+    destroy() {
+      B.dead = true; clearTimeout(timer);
+      B.page.abort(); B.find?.abort(); closePreview(); thumbs.cancelAll();
+      for (const u of B.blobs.values()) URL.revokeObjectURL(u);
+      B.blobs.clear();
+    },
+  };
+}

@@ -70,4 +70,102 @@ export function changedFields(before, after) {
 }
 
 /** The sections of the page, in order. `id` keys the label `tab.files.<id>`. */
-export const SECTIONS = ['archive', 'review', 'deadlines', 'trash'];
+export const SECTIONS = ['archive', 'browse', 'review', 'deadlines', 'trash'];
+
+// ---- browsing (F2): instant name search, folder pages, thumbnails, preview ---------------------------
+
+export const PAGE_SIZE = 200;
+export const ROW_H = 48;
+/** Thumbnails in flight at once (the server also bounds decoding; this keeps the browser from opening 200 requests). */
+export const THUMB_CONCURRENCY = 4;
+export const THUMB_EDGE = 128;
+
+export function searchUrl(q, { space = '', limit = 50 } = {}) {
+  const p = new URLSearchParams({ q: String(q), limit: String(limit) });
+  if (space) p.set('space', space);
+  return `${BASE}/search?${p}`;
+}
+
+/** One page of a folder: `parent` is the folder id (empty = the space root), `after` the name the last page ended with. */
+export function treeUrl(space, parent, after, limit = PAGE_SIZE) {
+  return url(space, 'tree', { parent, after, limit });
+}
+
+export const thumbUrl = (space, id, size = THUMB_EDGE) => url(space, `items/${encodeURIComponent(id)}/thumb`, { size });
+export const previewUrl = (space, id) => url(space, `items/${encodeURIComponent(id)}/preview`);
+export const contentUrl = (space, id) => url(space, `items/${encodeURIComponent(id)}/content`);
+
+/** What a preview of a file can be, by its name: the same table as the server (which decides for real). */
+export function previewKind(name) {
+  const ext = String(name || '').includes('.') ? String(name).split('.').pop().toLowerCase() : '';
+  if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) return 'image';
+  if (['md', 'markdown'].includes(ext)) return 'markdown';
+  if (ext === 'pdf') return 'pdf';
+  if (['txt', 'log', 'csv', 'tsv', 'json', 'xml', 'yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'rs', 'py', 'js', 'ts', 'css',
+    'html', 'htm', 'sh', 'sql', 'ics', 'vcf', 'tex', 'go', 'c', 'h', 'java', 'kt', 'swift'].includes(ext)) return 'text';
+  return 'none';
+}
+
+/**
+ * Which rows of a fixed-height list to draw. `count` rows of `rowH` px, a viewport of `viewport` px scrolled by
+ * `scrollTop`: draws `[start, end)` plus `overscan` rows each side, and the spacer heights above and below.
+ */
+export function windowRange({ scrollTop, viewport, rowH = ROW_H, count, overscan = 6 }) {
+  const n = Math.max(0, count | 0);
+  const first = Math.floor(Math.max(0, scrollTop) / rowH);
+  const visible = Math.ceil(Math.max(0, viewport) / rowH) + 1;
+  const start = Math.min(n, Math.max(0, first - overscan));
+  const end = Math.min(n, first + visible + overscan);
+  return { start, end, top: start * rowH, total: n * rowH };
+}
+
+/**
+ * Answers that arrive late must not win: `const id = gate.next()` before a request, `gate.current(id)` when its
+ * answer comes back. A slow "ab" never overwrites the answer to "abc".
+ */
+export function makeGate() {
+  let n = 0;
+  return { next: () => ++n, current: id => id === n, bump: () => ++n };
+}
+
+/**
+ * Runs `load(url, signal)` for at most `max` keys at a time. `cancel(key)` drops a queued key or aborts a running
+ * one (a row that scrolled away); `cancelAll()` does that for everything (navigation). A cancelled key never
+ * calls `load` if it had not started, and its promise settles with `undefined`.
+ */
+export class FetchQueue {
+  constructor(max, load) { this.max = max; this.load = load; this.queue = []; this.running = new Map(); }
+  get inFlight() { return this.running.size; }
+  get queued() { return this.queue.length; }
+  enqueue(key, url) {
+    if (this.running.has(key)) return this.running.get(key).promise;
+    const hit = this.queue.find(j => j.key === key);
+    if (hit) return hit.promise;
+    const job = { key, url };
+    job.promise = new Promise(resolve => { job.resolve = resolve; });
+    this.queue.push(job);
+    this.#pump();
+    return job.promise;
+  }
+  #pump() {
+    while (this.running.size < this.max && this.queue.length) {
+      const job = this.queue.shift();
+      const ctrl = new AbortController();
+      job.ctrl = ctrl;
+      this.running.set(job.key, job);
+      Promise.resolve().then(() => this.load(job.url, ctrl.signal)).then(
+        v => job.resolve(ctrl.signal.aborted ? undefined : v),
+        () => job.resolve(undefined),
+      ).finally(() => { this.running.delete(job.key); this.#pump(); });
+    }
+  }
+  cancel(key) {
+    const i = this.queue.findIndex(j => j.key === key);
+    if (i >= 0) { const [j] = this.queue.splice(i, 1); j.resolve(undefined); return; }
+    this.running.get(key)?.ctrl.abort();
+  }
+  cancelAll() {
+    for (const j of this.queue.splice(0)) j.resolve(undefined);
+    for (const j of this.running.values()) j.ctrl.abort();
+  }
+}
