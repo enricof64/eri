@@ -150,6 +150,25 @@ impl Store {
         })
     }
 
+    /// Read and write rights that membership gives to a principal: `read` when any of its READABLE scopes is a member, `write`
+    /// only when a member scope it can WRITE holds the `write` role (a read-only token never gains write through a grant).
+    pub fn member_access(&self, space: i64, readable: &[String], writable: &[String]) -> Result<(bool, bool)> {
+        if readable.is_empty() {
+            return Ok((false, false));
+        }
+        self.read(|c| {
+            let mut st = c.prepare_cached("SELECT member,role FROM space_member WHERE space=?1")?;
+            let rows = st
+                .query_map([space], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            let read = rows.iter().any(|(m, _)| readable.iter().any(|s| s == m));
+            let write = rows
+                .iter()
+                .any(|(m, role)| role == "write" && writable.iter().any(|s| s == m));
+            Ok((read, write))
+        })
+    }
+
     // ---- advisory locks ---------------------------------------------------------------------------
 
     fn purge_locks(c: &rusqlite::Connection) -> Result<()> {

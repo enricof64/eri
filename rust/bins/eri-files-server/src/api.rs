@@ -32,7 +32,14 @@ impl IntoResponse for ApiErr {
     fn into_response(self) -> Response {
         let mut e = json!({"code": self.1, "message": self.2});
         if let Some(c) = self.3 {
-            e["current"] = c;
+            // a quota refusal carries its numbers beside the code; every other error carries the current item
+            if self.1 == "quota" {
+                if let (Some(o), Some(extra)) = (e.as_object_mut(), c.as_object()) {
+                    o.extend(extra.clone());
+                }
+            } else {
+                e["current"] = c;
+            }
         }
         (self.0, Json(json!({ "error": e }))).into_response()
     }
@@ -76,10 +83,11 @@ pub(crate) fn from_core(e: Error, store: &Store) -> ApiErr {
             "hash_mismatch",
             "received bytes differ from the declared hash",
         ),
-        Error::Quota { .. } => err(
+        Error::Quota { used, limit, incoming } => ApiErr(
             StatusCode::INSUFFICIENT_STORAGE,
             "quota",
-            "space quota exceeded",
+            "space quota exceeded".to_owned(),
+            Some(json!({"used_bytes": used, "quota_bytes": limit, "incoming_bytes": incoming})),
         ),
         Error::NoSpace => err(
             StatusCode::INSUFFICIENT_STORAGE,
@@ -217,9 +225,9 @@ pub(crate) fn space_for(
     let s = app
         .store
         .space(name)
-        .filter(|s| pr.can_read(&s.scope))
+        .filter(|s| pr.access(&app.store, s).read)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))?;
-    if write && !pr.can_write(&s.scope) {
+    if write && !pr.access(&app.store, &s).write {
         return Err(err(
             StatusCode::FORBIDDEN,
             "forbidden",
@@ -298,13 +306,18 @@ pub(crate) fn doc_json(store: &Store, item: i64) -> Option<Value> {
 async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
     let v = blocking!(app, |s| {
         let mut out = Vec::new();
-        for sp in s.spaces().into_iter().filter(|sp| pr.can_read(&sp.scope)) {
+        for sp in s.spaces() {
+            let acc = pr.access(&s, &sp);
+            if !acc.read {
+                continue;
+            }
             let used = s.usage(sp.id).unwrap_or(0);
             let head = s
                 .changes(sp.id, sp.epoch, i64::MAX - 1, 1)
                 .map(|(_, h)| h)
                 .unwrap_or(0);
-            out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": pr.can_write(&sp.scope),
+            out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": acc.write, "manage": acc.manage,
+                "role": if acc.manage { "owner" } else if acc.write { "write" } else { "read" },
                 "quota_bytes": sp.quota_bytes, "used_bytes": used, "versions_bytes": s.versions_usage(sp.id).unwrap_or(0),
                 "epoch": sp.epoch, "head": head, "root": uid_hex(&s, sp.root_item)}));
         }
@@ -484,6 +497,12 @@ async fn item_get(
         j["path"] = json!(s.path_of(m.id).unwrap_or_default().join("/"));
         j["doc"] = doc_json(&s, m.id).unwrap_or(Value::Null);
         j["versions"] = json!(s.versions(m.id).map(|v| v.len()).unwrap_or(0));
+        // advisory only (spec 992.16): who has it open, never a reason to refuse a write
+        j["locked_by"] = s
+            .lock_on(m.id)
+            .ok()
+            .flatten()
+            .map_or(Value::Null, |l| json!({"owner": l.owner, "expires": l.expires}));
         Ok::<_, ApiErr>(j)
     })?;
     Ok(Json(v).into_response())

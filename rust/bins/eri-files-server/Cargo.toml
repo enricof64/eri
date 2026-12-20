@@ -34,3 +34,8 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# TEST ONLY (tests/f4.rs): the exclusion proof runs the host-ro helper in-process next to a Files server. The Files
+# binary does not link it; the helper does not link Files (spec 992.11).
+eri-files-hostro = { path = "../eri-files-hostro" }

@@ -421,6 +421,7 @@ dependencies = [
  "dav-server",
  "eri-config",
  "eri-files-core",
+ "eri-files-hostro",
  "eri-obs",
  "futures-util",
  "image",
