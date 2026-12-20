@@ -158,6 +158,13 @@ test('the Server view is read-only by construction: no write verbs, no storage, 
   for (const verb of ['PUT', 'PATCH']) assert.ok(!new RegExp(`method:\\s*'${verb}'`).test(src), verb);
   assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(src), 'secrets stay in memory');
   assert.ok(!/\?token=|&token=|access_token/.test(src), 'the token travels in a header only');
-  // the only DELETE is the helper session logout
-  assert.equal((src.match(/method:\s*'DELETE'/g) || []).length, 1);
+  // the only DELETEs are the helper's session logout and the cancel of a size job (a walk must not outlive its page)
+  const dels = src.match(/[^\n]*method:\s*'DELETE'[^\n]*/g) || [];
+  assert.equal(dels.length, 2);
+  assert.ok(dels.some(l => l.includes('/v1/ro/session')));
+  assert.ok(dels.some(l => l.includes('size/')));
+  // leaving a folder, locking and destroying all cancel what is running
+  assert.match(src, /async function draw\(\) \{\s*if \(S\.dead\) return;\s*cancelJobs\(\);/);
+  assert.match(src, /function lock\(\) \{ cancelJobs\(\);/);
+  assert.match(src, /destroy\(\) \{\s*cancelJobs\(\);/);
 });

@@ -8639,6 +8639,7 @@
       "srv_network": "Questa vista funziona solo sulla rete privata.",
       "srv_wrong": "Token o codice sbagliato.",
       "srv_asleep": "in sospensione",
+      "srv_spin_unknown": "stato sconosciuto",
       "srv_kind_array": "disco dell'array",
       "srv_kind_cache": "pool cache",
       "srv_shares": "Share",

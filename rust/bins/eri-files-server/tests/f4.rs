@@ -44,8 +44,16 @@ fn start() -> Srv {
         ));
     std::fs::create_dir_all(dir.join("vol")).unwrap();
     let vol = format!("main={}", dir.join("vol").display());
+    let map = dir.join("identity.json");
+    std::fs::write(
+        &map,
+        r#"{"alice@example.com":"alice","bob@example.com":"bob","carol@example.com":"carol"}"#,
+    )
+    .unwrap();
+    let mapp = map.display().to_string();
     let cfg = Config::from_source(
         &[
+            ("ERI_FILES_IDENTITY_MAP_FILE", mapp.as_str()),
             ("ERI_FILES_VOLUMES", vol.as_str()),
             ("ERI_FILES_RESERVE_MB", "0"),
         ][..],
@@ -82,7 +90,7 @@ fn start() -> Srv {
     let addr = l.local_addr().unwrap();
     let a2 = app.clone();
     rt.spawn(async move {
-        let _ = axum::serve(l, router(a2, false)).await;
+        let _ = axum::serve(l, router(a2, true)).await;
     });
     Srv {
         base: format!("http://{addr}"),
@@ -622,8 +630,24 @@ fn concurrent_uploads_over_the_api_and_webdav_stop_at_the_quota_with_507() {
         507
     );
     // deleting frees room, replacing counts the old size as freed
+    // (which of the twenty got in is a race: delete one that did)
+    let kept = std::fs::read_dir(s.dir.join("vol/spaces/personal-alice"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name()
+        .into_string()
+        .unwrap();
     assert_eq!(
-        call(&s, &s.alice, "DELETE", "/dav/personal-alice/api0", b"").status,
+        call(
+            &s,
+            &s.alice,
+            "DELETE",
+            &format!("/dav/personal-alice/{kept}"),
+            b""
+        )
+        .status,
         204
     );
     assert!(matches!(
@@ -803,7 +827,7 @@ fn nothing_browsed_through_host_ro_reaches_the_index_search_dav_or_the_journal()
     .unwrap();
     std::fs::write(host.join("cache/Docs/zq9xv-readable.txt"), "zq9xv readable").unwrap();
     let pol = Policy::parse(&format!(
-        r#"{{"version":1,"require_readonly":false,"allow_root":true,"roots":[{{"name":"cache","path":"{}"}}],"rules":[{{"root":"*","path":"Docs","mode":"content"}}]}}"#,
+        r#"{{"version":1,"require_readonly":false,"allow_root":true,"roots":[{{"name":"cache","kind":"cache","path":"{}"}}],"rules":[{{"root":"*","path":"Docs","mode":"content"}}]}}"#,
         host.join("cache").display()
     ))
     .unwrap();
@@ -959,4 +983,69 @@ fn nothing_browsed_through_host_ro_reaches_the_index_search_dav_or_the_journal()
         );
     }
     let _ = &s.app;
+}
+
+#[test]
+fn two_web_users_are_two_lock_holders_even_though_the_identity_header_gives_them_one_credential_name()
+ {
+    let s = start();
+    let uid = put_file(&s, "personal-alice", "shared.txt", b"v1");
+    let u = uid_str(&uid);
+    assert_eq!(
+        member(&s, &s.alice, "personal-alice", "bob", "write").status,
+        200
+    );
+    let by = |who: &str, m: &str, p: &str, b: &[u8]| {
+        httpc::request(
+            m,
+            &format!("{}{p}", s.base),
+            &[("X-Eri-User", who), ("Content-Type", "application/json")],
+            b,
+            Duration::from_secs(30),
+            1 << 20,
+        )
+        .unwrap()
+    };
+    let body = json!({"item": u, "ttl_s": 600}).to_string();
+    let a = by(
+        "alice@example.com",
+        "POST",
+        "/v1/files/personal-alice/locks",
+        body.as_bytes(),
+    );
+    assert_eq!(a.status, 200, "{}", a.text());
+    // Bob, through the very same kind of credential, is another person: 409, not a quiet refresh of Alice's lock
+    let b = by(
+        "bob@example.com",
+        "POST",
+        "/v1/files/personal-alice/locks",
+        body.as_bytes(),
+    );
+    assert_eq!(b.status, 409, "{}", b.text());
+    assert_eq!(json_of(&b)["error"]["lock"]["owner"], "alice");
+    // Alice asking again is a refresh with the same token
+    let a2 = by(
+        "alice@example.com",
+        "POST",
+        "/v1/files/personal-alice/locks",
+        body.as_bytes(),
+    );
+    assert_eq!(json_of(&a2)["token"], json_of(&a)["token"]);
+    // the same person on a device token is the same holder (the subject is the person, not the credential)
+    let dev = call(
+        &s,
+        &s.alice,
+        "POST",
+        "/v1/files/personal-alice/locks",
+        body.as_bytes(),
+    );
+    assert_eq!(json_of(&dev)["token"], json_of(&a)["token"]);
+    // and a grant is attributed to the person
+    let l = json_of(&by(
+        "alice@example.com",
+        "GET",
+        "/v1/files/personal-alice/members",
+        b"",
+    ));
+    assert_eq!(l["members"][0]["granted_by"], "alice");
 }

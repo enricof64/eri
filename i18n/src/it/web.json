@@ -7357,6 +7357,7 @@
   "tab.files.srv_network": "Questa vista funziona solo sulla rete privata.",
   "tab.files.srv_wrong": "Token o codice sbagliato.",
   "tab.files.srv_asleep": "in sospensione",
+  "tab.files.srv_spin_unknown": "stato sconosciuto",
   "tab.files.srv_kind_array": "disco dell'array",
   "tab.files.srv_kind_cache": "pool cache",
   "tab.files.srv_shares": "Share",

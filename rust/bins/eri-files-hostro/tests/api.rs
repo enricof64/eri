@@ -178,7 +178,20 @@ fn policy_json(base: &std::path::Path, extra: &str) -> String {
 fn start(extra: &str, with_session: bool) -> Srv {
     let base = tmp("srv");
     tree(&base);
-    let pol = Policy::parse(&policy_json(&base, extra)).unwrap();
+    // unless a test brings its own state, the disks are known to be awake (an unknown spin state counts as asleep)
+    let extra = if extra.contains("unraid_state_dir") {
+        extra.to_owned()
+    } else {
+        let st = base.join("emhttp");
+        std::fs::create_dir_all(&st).unwrap();
+        std::fs::write(
+            st.join("disks.ini"),
+            "[\"disk1\"]\nspundown=\"0\"\n[\"cache\"]\nspundown=\"0\"\n",
+        )
+        .unwrap();
+        format!("{extra}\"unraid_state_dir\":\"{}\",", st.display())
+    };
+    let pol = Policy::parse(&policy_json(&base, &extra)).unwrap();
     let gate = Gate::new(
         authn::sha256(OWNER.as_bytes()),
         SECRET.to_vec(),
@@ -655,6 +668,96 @@ fn a_spun_down_disk_is_not_touched_unless_the_owner_says_wake() {
         s.get("/v1/ro/list?root=disk1&path=media&wake=1").status,
         200
     );
+}
+
+#[test]
+fn an_unknown_spin_state_is_treated_as_asleep_so_a_missing_state_file_never_wakes_the_array() {
+    let base = tmp("nostate");
+    tree(&base);
+    // no unraid_state_dir at all; cache is a pool (flash), disk1 is an array disk
+    let pol = Policy::parse(&policy_json(&base, "")).unwrap();
+    let gate = Gate::new(
+        authn::sha256(OWNER.as_bytes()),
+        SECRET.to_vec(),
+        Duration::from_secs(900),
+    );
+    let app = Arc::new(Hostro::new(pol, gate, base.join("audit.jsonl")).unwrap());
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let l = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = l.local_addr().unwrap();
+    let r = router(app.clone());
+    rt.spawn(async move {
+        axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>())
+            .await
+            .ok();
+    });
+    let s = Srv {
+        addr,
+        app,
+        base,
+        audit: PathBuf::new(),
+        session: String::new(),
+        _rt: rt,
+    };
+    let s = Srv {
+        session: s.login(),
+        ..s
+    };
+    let r = s.get("/v1/ro/list?root=disk1&path=media");
+    assert_eq!((r.status, r.code().as_str()), (409, "spun_down"));
+    assert!(
+        r.json()["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unknown")
+    );
+    assert_eq!(
+        s.get("/v1/ro/list?root=cache&path=media").status,
+        200,
+        "a cache pool is flash"
+    );
+    // the Shares view reads only what it may: disk1 is reported as not read, not opened
+    let sh = s.get("/v1/ro/shares").json();
+    assert_eq!(sh["unknown_roots"], serde_json::json!(["disk1"]));
+    let roots = s.get("/v1/ro/roots").json();
+    let d1 = roots["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "disk1")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (d1["spundown"].is_null(), d1["state_known"].as_bool()),
+        (true, Some(false))
+    );
+    assert_eq!(
+        s.get("/v1/ro/list?root=disk1&path=media&wake=1").status,
+        200
+    );
+}
+
+#[test]
+fn a_flood_of_wrong_tokens_does_not_lock_the_owner_out() {
+    let s = start("", false);
+    for _ in 0..30 {
+        let r = http(
+            s.addr,
+            "POST",
+            "/v1/ro/session",
+            &[("Authorization", "Bearer guess")],
+            br#"{"code":"123456"}"#,
+        );
+        assert_eq!(r.status, 401);
+    }
+    // the owner still gets in
+    assert!(!s.login().is_empty());
 }
 
 #[test]

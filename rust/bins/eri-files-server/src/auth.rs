@@ -25,6 +25,9 @@ const CACHE_MAX: usize = 1000;
 pub struct Principal {
     /// For the audit trail only (the token's name); never logged with a user's data.
     pub name: String,
+    /// WHO this is, stable across tokens and devices (the person's scope): what a lock or a grant is attributed to.
+    /// `name` is only a label of the credential and is shared by every identity-header user.
+    pub subject: String,
     pub readable: Vec<String>,
     pub writable: Vec<String>,
     /// The installation's owner credential (`all`).
@@ -290,6 +293,7 @@ impl Auth {
                 scopes.extend(self.shared.iter().cloned());
                 Outcome::Granted(Principal {
                     name: "identity".into(),
+                    subject: scopes[0].clone(),
                     readable: scopes.clone(),
                     writable: scopes,
                     admin: false,
@@ -329,6 +333,7 @@ impl Auth {
                     .collect();
                 let admin = scopes.iter().any(|s| s == "all");
                 Principal {
+                    subject: scopes.first().cloned().unwrap_or_else(|| name.clone()),
                     name,
                     readable: scopes.clone(),
                     writable: scopes,
@@ -476,12 +481,20 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
             writable.clear();
         }
     }
+    // who it speaks for: the verdict's person, else its user scope, else the token's own name
+    let subject = ["person", "user_scope"]
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|x| x.as_str()).filter(|x| !x.is_empty()))
+        .or_else(|| v.get("name").and_then(|n| n.as_str()))
+        .unwrap_or("token")
+        .to_ascii_lowercase();
     Some(Principal {
         name: v
             .get("name")
             .and_then(|n| n.as_str())
             .unwrap_or("token")
             .to_owned(),
+        subject,
         readable,
         writable,
         admin,
@@ -533,6 +546,7 @@ mod tests {
     fn invalidating_drops_cached_verdicts_at_once_one_token_or_all() {
         let (a, d) = live_auth();
         let p = Principal {
+            subject: "t".into(),
             name: "t".into(),
             readable: vec!["alice".into()],
             writable: vec![],
@@ -577,18 +591,21 @@ mod tests {
             .unwrap();
         let rw = Principal {
             name: "t".into(),
+            subject: "t".into(),
             readable: vec!["bob".into()],
             writable: vec!["bob".into()],
             admin: false,
         };
         let ro = Principal {
             name: "t".into(),
+            subject: "t".into(),
             readable: vec!["bob".into()],
             writable: vec![],
             admin: false,
         };
         let other = Principal {
             name: "t".into(),
+            subject: "t".into(),
             readable: vec!["carol".into()],
             writable: vec!["carol".into()],
             admin: false,
@@ -619,6 +636,7 @@ mod tests {
         );
         let owner = Principal {
             name: "t".into(),
+            subject: "t".into(),
             readable: vec!["alice".into()],
             writable: vec!["alice".into()],
             admin: false,

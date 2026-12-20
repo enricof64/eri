@@ -483,20 +483,31 @@ fn visible(h: &Hostro, rootname: &str, comps: &[&str]) -> Result<Mode, ApiErr> {
     }
 }
 
-fn spin_gate(h: &Hostro, disk: Option<&str>, wake: bool) -> Result<(), ApiErr> {
-    if wake {
+/// A disk that is asleep, or whose state we cannot read, is not touched unless the owner says `wake` (spec 992.8). A cache
+/// pool is flash: no spin state. An array root with no `disks.ini` entry is "unknown", and unknown counts as asleep:
+/// failing open here would wake every disk on the first look at the Shares view.
+fn spin_gate(h: &Hostro, def: &crate::policy::RootDef, wake: bool) -> Result<(), ApiErr> {
+    if wake || def.kind != "array" {
         return Ok(());
     }
-    let Some(disk) = disk else { return Ok(()) };
     let st = unraid::load(h.policy.unraid_state_dir.as_deref());
-    if st.disks.get(disk).and_then(|d| d.spundown) == Some(true) {
-        return Err(err(
-            StatusCode::CONFLICT,
-            "spun_down",
-            "that disk is spun down; asking again with wake=1 will spin it up",
-        ));
+    let state = def
+        .disk
+        .as_deref()
+        .and_then(|n| st.disks.get(n))
+        .and_then(|d| d.spundown);
+    if state == Some(false) {
+        return Ok(());
     }
-    Ok(())
+    Err(err(
+        StatusCode::CONFLICT,
+        "spun_down",
+        if state.is_none() {
+            "the spin state of that disk is unknown, so it is treated as asleep; asking again with wake=1 will read it"
+        } else {
+            "that disk is asleep; asking again with wake=1 will spin it up"
+        },
+    ))
 }
 
 // ---- roots, shares ------------------------------------------------------------------------------------
@@ -516,7 +527,7 @@ async fn roots(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap) -> Response
             .map(|(d, fd)| {
                 let disk = d.disk.as_deref().and_then(|n| st.disks.get(n));
                 json!({"name": d.name, "kind": d.kind, "label": d.label, "disk": d.disk,
-                    "spundown": disk.and_then(|x| x.spundown), "device": disk.map(|x| x.device.clone()),
+                    "spundown": disk.and_then(|x| x.spundown), "state_known": d.kind != "array" || disk.and_then(|x| x.spundown).is_some(), "device": disk.map(|x| x.device.clone()),
                     "readonly": fd.readonly, "default_policy": h.policy.mode_of(&d.name, &[]).as_str()})
             })
             .collect();
@@ -536,7 +547,7 @@ async fn shares(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs):
         let mut by_name: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         let mut unknown = Vec::new();
         for (d, fd) in h.policy.roots.iter().zip(&h.roots) {
-            if spin_gate(h, d.disk.as_deref(), wake).is_err() {
+            if spin_gate(h, d, wake).is_err() {
                 unknown.push(d.name.clone());
                 continue;
             }
@@ -585,7 +596,7 @@ async fn list(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q
         let (def, fd) = h.root(&r2)?;
         let comps = fsx::parse_rel(&p2)?;
         visible(h, &r2, &comps)?;
-        spin_gate(h, def.disk.as_deref(), wake)?;
+        spin_gate(h, def, wake)?;
         let limit = limit_q.unwrap_or(200).clamp(1, h.policy.limits.list_page_max);
         let keep = |n: &str| {
             let mut c = comps.clone();
@@ -612,7 +623,7 @@ async fn stat(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q
         let (def, fd) = h.root(&r2)?;
         let comps = fsx::parse_rel(&p2)?;
         visible(h, &r2, &comps)?;
-        spin_gate(h, def.disk.as_deref(), wake)?;
+        spin_gate(h, def, wake)?;
         let m = fsx::stat_path(fd, &comps)?;
         let (name, parent) = comps.split_last().map_or(("", &comps[..]), |(n, p)| (n, p));
         let e = Entry {
@@ -668,7 +679,7 @@ async fn read(State(app): A, ConnectInfo(peer): Peer, h: HeaderMap, Query(qs): Q
                 ));
             }
         }
-        spin_gate(h, def.disk.as_deref(), wake)?;
+        spin_gate(h, def, wake)?;
         let mut f = fsx::open_file(fd, &comps)?;
         let total = f.metadata().map_or(0, |m| m.len());
         let max = max_q
@@ -735,7 +746,7 @@ async fn share_list(
             if h.policy.effective(&d.name, &comps) == Mode::Deny {
                 continue;
             }
-            if spin_gate(h, d.disk.as_deref(), wake).is_err() {
+            if spin_gate(h, d, wake).is_err() {
                 skipped.push(d.name.clone());
                 continue;
             }
@@ -800,7 +811,7 @@ async fn size_start(
         let (def, fd) = h.root(&r2)?;
         let comps = fsx::parse_rel(&p2)?;
         visible(h, &r2, &comps)?;
-        spin_gate(h, def.disk.as_deref(), wake)?;
+        spin_gate(h, def, wake)?;
         // the target must be a directory below the root, resolved now
         let m = fsx::stat_path(fd, &comps)?;
         if m.kind != Kind::Dir {

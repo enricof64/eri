@@ -107,7 +107,7 @@ async fn member_set(
             "that is not a scope that can be a member",
         ));
     }
-    let (st, by) = (app.store.clone(), pr.name.clone());
+    let (st, by) = (app.store.clone(), pr.subject.clone());
     let m2 = member.clone();
     blk(move || {
         st.set_member(sp.id, &sp.scope, &m2, role, &by)
@@ -168,7 +168,7 @@ async fn lock_take(
         .as_str()
         .and_then(uid_of)
         .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "item is required"))?;
-    let (st, owner, ttl) = (app.store.clone(), pr.name.clone(), ttl_of(&b));
+    let (st, owner, ttl) = (app.store.clone(), pr.subject.clone(), ttl_of(&b));
     let (out, store2) = blk(move || {
         let m = st
             .get_uid(&uid)
@@ -227,7 +227,7 @@ async fn lock_release(
 ) -> R {
     let sp = space_for(&app, &pr, &space, true)?;
     let st = app.store.clone();
-    // by token: whoever holds the token releases it (the owner of the space can also clear any lock with the item id below)
+    // by token: whoever holds the token releases it. (There is no "owner force-clears a lock" route: a lock expires by itself.)
     let gone = blk(move || {
         st.lock_release(sp.id, Some(&token), None)
             .map_err(|e| from_core(e, &st))

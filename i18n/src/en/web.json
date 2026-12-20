@@ -7255,6 +7255,7 @@
   "tab.files.srv_network": "This view works on the private network only.",
   "tab.files.srv_wrong": "Wrong token or code.",
   "tab.files.srv_asleep": "asleep",
+  "tab.files.srv_spin_unknown": "state unknown",
   "tab.files.srv_kind_array": "array disk",
   "tab.files.srv_kind_cache": "cache pool",
   "tab.files.srv_shares": "Shares",

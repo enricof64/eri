@@ -8537,6 +8537,7 @@
       "srv_network": "This view works on the private network only.",
       "srv_wrong": "Wrong token or code.",
       "srv_asleep": "asleep",
+      "srv_spin_unknown": "state unknown",
       "srv_kind_array": "array disk",
       "srv_kind_cache": "cache pool",
       "srv_shares": "Shares",

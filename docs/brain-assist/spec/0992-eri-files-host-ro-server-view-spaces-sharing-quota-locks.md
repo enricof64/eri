@@ -28,9 +28,9 @@ anything; any persistent index or cache of names or sizes; reading `/mnt/user` (
 | T4 | Crossing into another filesystem (a nested mount, a bind mount of `/`, a docker volume, a loop mount) or recursive bind mounts | `RESOLVE_NO_XDEV` fails the open with `EXDEV`; the entry is reported as `mount` and never entered or sized |
 | T5 | Opening something that does side effects or blocks (FIFO, device node, socket) | Entries are `lstat`ed and reported by type; files are opened `O_NONBLOCK\|O_NOCTTY\|O_NOFOLLOW`, then `fstat`ed, and anything that is not a regular file is closed unread. The deployment mounts are `ro,nodev,nosuid,noexec` |
 | T6 | Secrets under appdata (`.env`, keys, databases, tokens) leak through a content preview | Default mode is **metadata** (names, sizes, times). Content only where a policy rule says `content` for a directory. Filename blacklists are NOT a control and the helper does not have one |
-| T7 | Whole-disk reads wake every spun-down HDD and make the array crawl (a cold walk took 92.6 s in F0) | No scan ever starts by itself. Sizes are explicit jobs, one at a time, capped in entries and seconds, cancellable. A spun-down disk (from `disks.ini`) is refused unless the request says `wake=1` |
+| T7 | Whole-disk reads wake every spun-down HDD and make the array crawl (a cold walk took 92.6 s in F0) | No scan ever starts by itself. Sizes are explicit jobs, one at a time, capped in entries and seconds, cancellable. A spun-down disk (from `disks.ini`) is refused unless the request says `wake=1`; a disk whose spin state **cannot be read** (no state directory, no entry) is treated as asleep, so a missing file never wakes the array |
 | T8 | A filename index of the server appears somewhere (index, journal, RAG, sync, DAV) | There is no code path: the helper has no database, writes only the audit log, caches nothing on disk, and its sizes live in memory. Files has no knowledge of the roots (992.11) |
-| T9 | Brute force of the second factor, replay, session theft | 5 failures in 5 minutes lock re-authentication for 5 minutes; a TOTP counter is accepted once; sessions are random 256-bit, in memory, 15 minutes absolute, 8 at most, bound to the peer address |
+| T9 | Brute force of the second factor, replay, session theft | 5 wrong codes (given with the correct owner token) in 5 minutes lock re-authentication for 5 minutes; a wrong token never counts, so nobody can lock the owner out by guessing; a TOTP counter is accepted once; sessions are random 256-bit, in memory, 15 minutes absolute, 8 at most, bound to the peer address |
 | T10 | Use from outside the private network, directly or through a proxy that forwards a public client | The peer address and every address in `X-Forwarded-For`, `Forwarded`, `X-Real-IP` and `CF-Connecting-IP` must be loopback, RFC 1918, link-local, ULA or Tailscale CGNAT (100.64/10). Anything else is 403, audited |
 | T11 | Nobody can tell what was read | **Every** call, allowed or refused, is written to an append-only, hash-chained JSONL audit log **before** the answer is sent; if the log cannot be written the call fails (503) |
 | T12 | Resource exhaustion: a directory with millions of entries, deep trees, many requests | Listings are cursor-paged and capped (`dir_max_entries`), previews capped (`read_max_bytes`), depth 64, one size job at a time, 16 requests in flight |
@@ -43,7 +43,7 @@ browser (files.html, tab Server)
    v
 nginx (dashboard)  --/host-ro-api/-->  eri-files-hostro :8797      (own container, uid 99:100, no capabilities)
                                           |   read-only bind mounts: /hostro/cache  /hostro/disk1 ... (ro,nodev,nosuid,noexec)
-                                          |   read-only: /hostro/emhttp (disks.ini, shares.ini; optional)
+                                          |   read-only: /hostro/state (COPIES of disks.ini and shares.ini; optional)
                                           v   writes: only the audit file (its own volume)
 eri-files (Files server)   -- knows nothing of the helper, shares no volume with it
 ```
@@ -57,7 +57,8 @@ The helper is stateless apart from memory (sessions, size jobs) and the audit fi
    `ERI_FILES_HOSTRO_OWNER_SHA256` (or `_FILE`). A Second Brain token, a Files device token, an `all` token and the identity header
    of the dashboard are **not** the owner capability and get 401. A missing file means the helper refuses to start.
 3. **Re-authentication**: `POST /v1/ro/session {"code":"123456"}` with the bearer token. The code is a TOTP (RFC 6238,
-   HMAC-SHA256, 6 digits, 30 s, window +-1) from the secret in `ERI_FILES_HOSTRO_TOTP_SECRET` (or `_FILE`). It returns a session id,
+   HMAC-SHA256, 6 digits, 30 s, window +-1; the authenticator app must support SHA-256: Aegis, 2FAS, Ente Auth, 1Password and
+   KeePassXC do, Google Authenticator historically ignores the algorithm and would show wrong codes) from the secret in `ERI_FILES_HOSTRO_TOTP_SECRET` (or `_FILE`). It returns a session id,
    valid 15 minutes absolute, bound to the peer address. Lockout and replay as in T9.
 4. **Every data call** needs both the bearer token and `X-Ro-Session`. `DELETE /v1/ro/session` ends it.
 
@@ -84,7 +85,7 @@ The helper is stateless apart from memory (sessions, size jobs) and the audit fi
   "version": 1,
   "require_readonly": true,
   "default_mode": "metadata",
-  "unraid_state_dir": "/hostro/emhttp",
+  "unraid_state_dir": "/hostro/state",
   "limits": { "list_page_max": 1000, "dir_max_entries": 200000, "read_max_bytes": 4194304,
               "size_max_entries": 5000000, "size_max_seconds": 600, "session_ttl_seconds": 900 },
   "roots": [
@@ -133,8 +134,9 @@ A size is a job the owner asks for, per `(root, path)`; there is no "size of eve
 (a second `POST` answers `busy` 429 with the running job's id), on a dedicated thread that checks cancellation every 256
 entries. It never crosses a mount (`NO_XDEV`), never follows a symlink, skips `deny` directories (counted in `skipped`),
 stops at `size_max_entries` or `size_max_seconds` and says so (`state: "partial"`). The result carries `files`, `dirs`,
-`bytes` (apparent) and `allocated` (blocks), and lives in memory for one hour (at most 256 jobs). A spun-down disk is
-refused (`spun_down`) unless `wake=1`; the Server tab asks the owner to confirm.
+`bytes` (apparent) and `allocated` (blocks), and lives in memory for one hour (at most 256 jobs). A spun-down or unknown-state array disk is
+refused (`spun_down`) unless `wake=1`; the Server tab asks the owner to confirm. Leaving the folder, locking, or closing the page
+sends `DELETE /v1/ro/size/{id}` for the running job; the helper's own caps stop one that never hears it.
 
 ### 992.9 Audit log
 
@@ -186,7 +188,7 @@ each location's size and mtime. It reads only the locations named in `locations`
 
 The Files `space.scope` stays the **owner scope** of a space (a Second Brain scope: `alice`, `family`). New: a table
 `space_member(space, member, role, granted_by, ts)` with `role` `read` or `write` (migration v4). A **member** is a scope
-of an authenticated principal (a Second Brain token's allowed scopes, a device's scopes, the identity header's scope). There
+of an authenticated principal (its `subject`: the person a credential speaks for, which is also who a lock or a grant is attributed to; the credential's own name is only a label) (a Second Brain token's allowed scopes, a device's scopes, the identity header's scope). There
 is no anonymous or link access: **no native public links** (Pingvin keeps that job).
 
 Effective access of a principal to a space is the union of: the scope grants it already had (`can_read`/`can_write` on
@@ -206,8 +208,10 @@ row ends access on the next request. For the other two kinds of grant:
 * a **device token** is already looked up (`revoked=0`) on every request;
 * a **Second Brain token** verdict is cached 60 s (denials 10 s). `POST /v1/files/auth/invalidate` (admin only; body
   `{"token_sha256":"..."}` or `{"all":true}`) drops the cached verdict(s) at once, and the response says how many entries
-  went. The Second Brain's revoke action is expected to call it; until it does, 60 s remains the ceiling for that one
-  case and this section says so.
+  went. **Nothing calls it yet**: the Second Brain's revoke action does not, so for a Second Brain token 60 s is still the real
+  ceiling. Only the membership and device-token paths are immediate today. Giving the Second Brain an `all` credential
+  just to clear a cache would be worse than the 60 s, so a dedicated internal secret (HMAC, like the other internal
+  webhooks) is the follow-up.
 
 An upload opened while somebody was a member cannot be committed after the grant is removed (each call checks access).
 
@@ -240,5 +244,5 @@ produces the usual conflict copy through the revision check, not through the loc
   the same lock as 992.16. Bridging them needs a vendored `dav-server` change; Office and Finder keep working as before.
 * Per-folder exceptions inside a space, public links with "drop", notifications (ntfy), selective sync, trash and versions
   UI, alarms: later in F4 and not part of this change.
-* The Second Brain does not yet call `auth/invalidate` when it revokes a token.
+* The Second Brain does not yet call `auth/invalidate` when it revokes a token (and the hook needs an `all` token: see 992.14).
 * Nothing is deployed; the helper has no Dockerfile or compose entry (a new image would be a separate, reviewed change).

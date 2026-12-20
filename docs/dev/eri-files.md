@@ -226,7 +226,8 @@ Contract: spec 992 (`docs/brain-assist/spec/0992-...`). Nothing here is deployed
   `write` grant (the grant counts only for scopes the token may write).
 - **Revocation is immediate.** `space_member` and device tokens are read from SQLite on every request; the only cache
   is the 60 s verdict of a Second Brain token, which `POST /v1/files/auth/invalidate` (`all` token only; body
-  `{"token_sha256":"<64 hex>"}` or `{"all":true}`) drops at once. The Second Brain's revoke action should call it.
+  `{"token_sha256":"<64 hex>"}` or `{"all":true}`) drops at once. **Nothing calls it yet**: for a Second Brain token the
+  ceiling is still 60 s.
 - Quota counts against the **space's owner** whoever writes. `507` carries `used_bytes`, `quota_bytes`, `incoming_bytes`.
   Trash and versions do not count; a trash restore does (and can answer 507).
 - **Advisory locks** (`/v1/files/{space}/locks`, TTL 1 min to 24 h, default 1 h): `409 locked` for a second holder;
@@ -243,7 +244,7 @@ database and cannot reach the index, DAV, sync, search, OCR or the RAG. It shows
 |---|---|
 | `ERI_FILES_HOSTRO_POLICY` | path of the JSON policy (roots, rules, limits): spec 992.6 |
 | `ERI_FILES_HOSTRO_OWNER_SHA256` (or `_FILE`) | SHA-256 of the owner token: `printf %s "$TOKEN" \| eri-files-hostro hash-token` |
-| `ERI_FILES_HOSTRO_TOTP_SECRET` (or `_FILE`) | hex, at least 16 bytes: `openssl rand -hex 20`; `eri-files-hostro totp-uri` prints the `otpauth://` link (HMAC-SHA256, 6 digits, 30 s) |
+| `ERI_FILES_HOSTRO_TOTP_SECRET` (or `_FILE`) | hex, at least 16 bytes: `openssl rand -hex 20`; `eri-files-hostro totp-uri` prints the `otpauth://` link (HMAC-SHA256, 6 digits, 30 s; the app must support SHA-256: Aegis, 2FAS, Ente Auth, 1Password and KeePassXC do, Google Authenticator historically does not) |
 | `ERI_FILES_HOSTRO_AUDIT_FILE` | the append-only, hash-chained audit log; its own volume, outside every served root |
 | `ERI_FILES_HOSTRO_LISTEN` | default `127.0.0.1:8797`; in a container `0.0.0.0:8797` on a private network only |
 
@@ -261,7 +262,7 @@ docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
   -e ERI_FILES_HOSTRO_AUDIT_FILE=/audit/audit.jsonl -e ERI_FILES_HOSTRO_LISTEN=0.0.0.0:8797 \
   --mount type=bind,source=/mnt/cache,target=/hostro/cache,readonly \
   --mount type=bind,source=/mnt/disk1,target=/hostro/disk1,readonly \
-  --mount type=bind,source=/var/local/emhttp,target=/hostro/emhttp,readonly \
+  --mount type=bind,source=<host dir>/state,target=/hostro/state,readonly \
   -v <host dir>/audit:/audit  -v <host dir>/etc:/etc/hostro:ro  -v <host dir>/secrets:/run/secrets:ro  <image>
 ```
 
@@ -271,8 +272,10 @@ docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
   own. `readonly` makes the mount `ro`; the helper refuses to start on a root that is not (`statvfs`). Add
   `nodev,nosuid,noexec` on the host side (a bind remount) where you can. A nested mount below a root (another pool
   mounted inside a share, a docker volume, a loop file) is another device: it shows as `mount` and is never entered.
-- `/var/local/emhttp` is mounted whole but only `disks.ini` and `shares.ini` are read (spin state, share settings). It
-  is not a root, so it cannot be browsed.
+- **Spin state.** Do NOT mount `/var/local/emhttp`: its `var.ini` and `sec.ini` hold the web UI's CSRF token, GUIDs and <!-- privacy-guard: allow -->
+  the key-file path. A host cron (every minute) copies just `disks.ini` and `shares.ini` into `<host dir>/state` (a folder
+  the policy denies), and the helper reads those copies (`"unraid_state_dir": "/hostro/state"`). Without them an array
+  disk's spin state is *unknown*, which counts as asleep: every look at an array disk then needs the owner's `wake`.
 - **Policy.** Default `metadata` (names, sizes, times); `content` only for directories you list. Always `deny`
   Files' own state and the helper's: `appdata/eri-files`, `appdata/eri-files-hostro`, and the folder of the secrets.
   Anything under `appdata` stays `metadata`.

@@ -12,7 +12,7 @@ import { escHtml, toast } from '../ui.js';
 import * as M from './model.js';
 
 export function mountServer(host) {
-  const S = { token: '', session: '', view: 'shares', root: '', path: '', share: '', sharePath: '', items: [], next: null, busy: false, dead: false, ctl: new AbortController(), roots: [], jobs: new Map() };
+  const S = { token: '', session: '', view: 'shares', root: '', path: '', share: '', sharePath: '', items: [], next: null, busy: false, dead: false, ctl: new AbortController(), roots: [], jobIds: new Set() };
 
   const hdr = () => ({ Authorization: `Bearer ${S.token}`, 'X-Ro-Session': S.session });
   async function ro(tail, params, opts = {}) {
@@ -28,7 +28,18 @@ export function mountServer(host) {
     return j;
   }
 
-  function lock() { S.token = ''; S.session = ''; S.items = []; if (!S.dead) drawLogin(); }
+  // A size walk reads the disk: it must not outlive what asked for it. Leaving a folder, locking, closing the tab or the
+  // page all cancel it (the helper also stops it at its own caps).
+  function cancelJobs() {
+    for (const id of S.jobIds) {
+      try { fetch(M.roUrl(`size/${encodeURIComponent(id)}`), { method: 'DELETE', headers: hdr(), keepalive: true }).catch(() => {}); } catch { /* the helper's own caps still apply */ }
+    }
+    S.jobIds.clear();
+  }
+  const onHide = () => cancelJobs();
+  window.addEventListener('pagehide', onHide);
+
+  function lock() { cancelJobs(); S.token = ''; S.session = ''; S.items = []; if (!S.dead) drawLogin(); }
 
   // ---- unlock ----
   function drawLogin(msg = '') {
@@ -56,7 +67,8 @@ export function mountServer(host) {
 
   // ---- the view ----
   function rootBadgeHtml(r) {
-    const spinHtml = r.spundown === true ? `<span class="ef-chip" data-status="review">${escHtml(t('tab.files.srv_asleep'))}</span>` : '';
+    const spinHtml = r.spundown === true ? `<span class="ef-chip" data-status="review">${escHtml(t('tab.files.srv_asleep'))}</span>`
+      : (r.state_known === false ? `<span class="ef-chip" data-status="review">${escHtml(t('tab.files.srv_spin_unknown'))}</span>` : '');
     return `<span class="ef-chip">${escHtml(r.label || r.name)} · ${escHtml(t(`tab.files.srv_kind_${r.kind}`, null, r.kind))}</span>${spinHtml}`;
   }
 
@@ -88,6 +100,7 @@ export function mountServer(host) {
 
   async function draw() {
     if (S.dead) return;
+    cancelJobs();
     if (S.view === 'shares') return S.share ? drawShare() : drawShares();
     return S.root ? drawDir() : drawDisks();
   }
@@ -197,12 +210,13 @@ export function mountServer(host) {
     cell.textContent = t('tab.files.srv_sizing');
     try {
       const j = await guarded(wake => roJson('size', { root: S.root, path: M.roJoin(S.path, e.name), wake }, { method: 'POST' }));
-      for (let n = 0; n < 1200 && !S.dead; n++) {
+      S.jobIds.add(j.job);
+      for (let n = 0; n < 1200 && !S.dead && S.jobIds.has(j.job); n++) {
         await new Promise(r => setTimeout(r, n < 10 ? 300 : 1000));
         const s = await roJson(`size/${encodeURIComponent(j.job)}`);
         const live = host.querySelector(`#ef-srv-size-${i}`);
         if (!live) return;
-        if (s.state !== 'running') { live.textContent = `${M.fmtSize(s.bytes)} · ${s.files} ${t('tab.files.srv_files')}${s.state === 'partial' ? ` · ${t('tab.files.srv_partial')}` : ''}`; return; }
+        if (s.state !== 'running') { S.jobIds.delete(j.job); live.textContent = `${M.fmtSize(s.bytes)} · ${s.files} ${t('tab.files.srv_files')}${s.state === 'partial' ? ` · ${t('tab.files.srv_partial')}` : ''}`; return; }
         live.textContent = `${M.fmtSize(s.bytes)}… (${s.entries})`;
       }
     } catch (x) { cell.textContent = x.code === 'busy' ? t('tab.files.srv_busy') : (x.status === 401 ? '' : x.message); }
@@ -253,6 +267,8 @@ export function mountServer(host) {
   drawLogin();
   return {
     destroy() {
+      cancelJobs();
+      window.removeEventListener('pagehide', onHide);
       S.dead = true; S.ctl.abort(); closePreview();
       S.token = ''; S.session = '';
       host.innerHTML = '';

@@ -267,12 +267,13 @@ impl Gate {
 
     /// Exchange the owner token and a TOTP code for a session bound to `client`.
     pub fn open_session(&self, bearer: &str, code: &str, client: &str) -> Result<String, Deny> {
+        // the token first, and a wrong token does NOT count toward the lockout: otherwise anybody who can reach the
+        // helper could keep the owner locked out by guessing tokens
+        if !self.owner_ok(bearer) {
+            return Err(Deny::Unauthorized);
+        }
         if self.locked() {
             return Err(Deny::Locked);
-        }
-        if !self.owner_ok(bearer) {
-            self.fail();
-            return Err(Deny::Unauthorized);
         }
         let code = code.trim();
         let Some(given) = (code.len() == 6)
@@ -362,8 +363,11 @@ mod tests {
             hex(&mac),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
         );
+        // RFC 6238 appendix B, SHA-256 secret, T=59 (counter 1): 46119246 as 8 digits, so 119246 as 6
         let s = b"12345678901234567890123456789012";
-        assert_eq!(totp_at(s, 1), totp_at(s, 1));
+        assert_eq!(totp_at(s, 1), 119_246);
+        assert_eq!(totp_at(s, 37_037_036), 84_774, "T=1111111109: 68084774");
+        assert_eq!(totp_at(s, 37_037_037), 62_674, "T=1111111111: 67062674");
         assert_ne!(totp_at(s, 1), totp_at(s, 2));
         assert_eq!(base32(b"foobar"), "MZXW6YTBOI");
     }
