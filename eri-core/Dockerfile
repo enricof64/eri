@@ -59,6 +59,7 @@ COPY eri-mcp/eri_mcp/ /app/eri_mcp/
 COPY eri-brain-dashboard/nginx.conf /etc/nginx/nginx.conf.template
 COPY eri-brain-dashboard/gen-config.sh /etc/nginx/gen-config.sh
 COPY eri-brain-dashboard/start.sh /etc/nginx/start.sh
+COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
 COPY eri-brain-dashboard/index.html /usr/share/nginx/html/index.html
 COPY eri-brain-dashboard/manifest.json /usr/share/nginx/html/manifest.json
 COPY eri-brain-dashboard/sw.js /usr/share/nginx/html/sw.js

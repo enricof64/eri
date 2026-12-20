@@ -11,6 +11,7 @@ WORKDIR /src
 # the whole workspace (cargo reads every member's manifest) and the platform
 # profiles compiled into the binary (src/platform.rs)
 COPY rust/ rust/
+COPY third-party/ third-party/
 COPY eri-pi/core/policy/platforms.json eri-pi/core/policy/platforms.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/rust/target \
