@@ -31,6 +31,20 @@ pub struct ScanOpts {
     pub from: Option<Vec<String>>,
     /// Queue the pipeline for what the scan found.
     pub enqueue: bool,
+    /// What to do with a file whose bytes changed outside ERI Files.
+    pub external: ExternalPolicy,
+}
+
+/// The fate of a content change the scanner finds in a file the index already holds with a hash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ExternalPolicy {
+    /// Adopt the new bytes (a new revision). The default of adopt, rebuild and the CLI: there the
+    /// tree IS the truth by request.
+    #[default]
+    Accept,
+    /// Report it in `anomaly` and leave the index alone: a managed space is writable only through
+    /// ERI Files, so a changed hash is something to look at, never something to accept silently.
+    Report,
 }
 
 impl Default for ScanOpts {
@@ -41,6 +55,7 @@ impl Default for ScanOpts {
             actor: Actor::new("external"),
             from: None,
             enqueue: false,
+            external: ExternalPolicy::Accept,
         }
     }
 }
@@ -62,6 +77,11 @@ pub struct ScanReport {
     pub collisions: Vec<String>,
     /// Deletions the guard refused to apply (a volume that vanished must not empty the index).
     pub guard_blocked: u64,
+    /// Content changes made outside ERI Files that were reported, not adopted (`ExternalPolicy::Report`).
+    pub external_changes: u64,
+    /// Folders that vanished while they were being listed: the traversal was not complete, so no
+    /// deletion is applied by this scan.
+    pub listing_gone: u64,
     /// Items changed under us by a commit meanwhile (left for the next scan).
     pub skipped_busy: u64,
 }
@@ -220,6 +240,8 @@ impl Store {
             rep.non_utf8_skipped = pass_rep.non_utf8_skipped;
             rep.collisions = pass_rep.collisions.clone();
             rep.unchanged = pass_rep.unchanged;
+            rep.listing_gone = pass_rep.listing_gone;
+            rep.external_changes = pass_rep.external_changes;
             let gone_dirs: HashMap<(i64, i64), i64> = gone_roots
                 .iter()
                 .filter_map(|id| rows.get(id))
@@ -363,7 +385,13 @@ impl Store {
             }
             n
         };
-        let guard_hit = o.guard && gone_total > 50 && gone_total * 5 > live;
+        // circuit breaker: an incomplete traversal, or more disappearances than the configured
+        // count AND ratio, applies nothing (a vanished volume must not empty the index)
+        let guard_hit = o.guard
+            && gone_total > 0
+            && (rep.listing_gone > 0
+                || (gone_total > self.cfg.stale_max_count
+                    && (gone_total as f64) > self.cfg.stale_max_ratio * (live as f64)));
         if guard_hit {
             rep.guard_blocked = gone_total;
         } else {
@@ -494,7 +522,9 @@ impl Store {
             let listing = match list_dir(&path, rep, &shown) {
                 Ok(l) => l,
                 Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                    // the folder is gone from the tree: its whole subtree vanished (handled by the parent)
+                    // the folder is gone from the tree: its whole subtree vanished (handled by the
+                    // parent). The traversal is no longer provably complete: no deletions this scan.
+                    rep.listing_gone += 1;
                     continue;
                 }
                 Err(e) => return Err(e),
@@ -534,6 +564,25 @@ impl Store {
                             };
                             rep.hashed_bytes += n;
                             let same = r.hash.as_deref() == Some(h.as_slice());
+                            if !same && o.external == ExternalPolicy::Report && r.hash.is_some() {
+                                let shown =
+                                    self.path_of(r.id).map(|p| p.join("/")).unwrap_or_default();
+                                let c = self.writer()?;
+                                Self::record_anomaly(
+                                    &c,
+                                    &crate::intent::Anomaly {
+                                        space: space.id,
+                                        kind: "external_change",
+                                        path: &shown,
+                                        item: Some(r.id),
+                                        expected: r.hash.as_deref(),
+                                        found: Some(&h),
+                                        detail: "the content changed outside ERI Files; not adopted",
+                                    },
+                                )?;
+                                rep.external_changes += 1;
+                                continue;
+                            }
                             modified.push(Modified {
                                 id: r.id,
                                 content_rev: r.content_rev,
@@ -964,5 +1013,97 @@ mod tests {
         assert_eq!(r.created, 1);
         assert_eq!(r.collisions.len(), 1);
         assert!(root.join("Report.pdf").exists() && root.join("report.pdf").exists());
+    }
+
+    #[test]
+    fn a_managed_scan_reports_changed_bytes_and_never_adopts_them() {
+        let (base, s, sp) = mk();
+        put(&s, &sp, "a.txt", b"original", &Base::Any).unwrap();
+        let live = base.join("spaces/personal-alice/a.txt");
+        fs::write(&live, b"tampered!").unwrap();
+        let o = ScanOpts {
+            external: ExternalPolicy::Report,
+            ..ScanOpts::default()
+        };
+        let r = s.scan_space(&sp, &o).unwrap();
+        assert_eq!((r.modified, r.external_changes), (0, 1), "{r:?}");
+        let m = s.lookup(sp.id, &rel("a.txt")).unwrap().unwrap();
+        assert_eq!(m.content_rev, 1, "the index did not adopt the new bytes");
+        assert_eq!(m.size, 8);
+        // the report is deduplicated across scans and visible
+        s.scan_space(&sp, &o).unwrap();
+        let an = s.anomalies(sp.id).unwrap();
+        assert_eq!(an.len(), 1);
+        assert_eq!(
+            (an[0].1.as_str(), an[0].2.as_str()),
+            ("external_change", "a.txt")
+        );
+        // a commit over it is refused as well
+        assert!(put(&s, &sp, "a.txt", b"x", &Base::Any).is_err());
+        // a person accepts: now it is a revision and the report closes
+        s.accept_anomaly(&sp, an[0].0, &Actor::new("alice"))
+            .unwrap();
+        let m = s.lookup(sp.id, &rel("a.txt")).unwrap().unwrap();
+        assert_eq!((m.content_rev, m.size), (2, 9));
+        assert!(s.anomalies(sp.id).unwrap().is_empty());
+        // a plain touch is not a change
+        fs::write(&live, b"tampered!").unwrap();
+        let r = s.scan_space(&sp, &o).unwrap();
+        assert_eq!(r.external_changes, 0);
+        // and the adopt/CLI default still adopts
+        fs::write(&live, b"again....").unwrap();
+        let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
+        assert_eq!(r.modified, 1);
+    }
+
+    #[test]
+    fn the_deletion_breaker_follows_the_configured_thresholds() {
+        let base = crate::testutil::tmpdir("breaker");
+        let cfg = crate::store::StoreConfig {
+            stale_max_count: 3,
+            stale_max_ratio: 0.5,
+            ..crate::store::StoreConfig::default()
+        };
+        let s = Store::open(vec![("main".into(), base.clone())], cfg).unwrap();
+        let sp = s
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        let root = base.join("spaces/personal-alice");
+        for i in 0..10 {
+            fs::write(root.join(format!("f{i}.txt")), format!("{i}")).unwrap();
+        }
+        s.scan_space(&sp, &ScanOpts::default()).unwrap();
+        // 3 files vanish: not above the count (3), applied
+        for i in 0..3 {
+            fs::remove_file(root.join(format!("f{i}.txt"))).unwrap();
+        }
+        assert_eq!(s.scan_space(&sp, &ScanOpts::default()).unwrap().deleted, 3);
+        // 5 of the remaining 7 vanish: above the count AND above half: refused
+        for i in 3..8 {
+            fs::remove_file(root.join(format!("f{i}.txt"))).unwrap();
+        }
+        let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
+        assert_eq!((r.deleted, r.guard_blocked), (0, 5));
+        assert_eq!(
+            s.count_items().unwrap(),
+            7,
+            "the 7 remaining files stay indexed"
+        );
+    }
+
+    #[test]
+    fn a_complete_traversal_applies_all_its_deletions() {
+        let (base, s, sp) = mk();
+        let root = base.join("spaces/personal-alice");
+        fs::create_dir(root.join("d")).unwrap();
+        fs::write(root.join("d/x.txt"), b"x").unwrap();
+        fs::write(root.join("gone.txt"), b"g").unwrap();
+        s.scan_space(&sp, &ScanOpts::default()).unwrap();
+        fs::remove_file(root.join("gone.txt")).unwrap();
+        fs::remove_dir_all(root.join("d")).unwrap();
+        let r = s.scan_space(&sp, &ScanOpts::default()).unwrap();
+        // `d` is gone from its parent's listing, so every listing succeeded: the traversal was complete
+        assert_eq!(r.listing_gone, 0);
+        assert_eq!(r.deleted, 3);
     }
 }

@@ -94,7 +94,9 @@ fn from_core(e: Error, store: &Store) -> ApiErr {
         Error::ExternalChange(p) => err(
             StatusCode::CONFLICT,
             "external_change",
-            &format!("`{p}` was changed outside ERI Files; nothing was written (see the anomaly report)"),
+            &format!(
+                "`{p}` was changed outside ERI Files; nothing was written (see the anomaly report)"
+            ),
         ),
         Error::OpIdReused => err(
             StatusCode::CONFLICT,
@@ -129,10 +131,13 @@ fn from_core(e: Error, store: &Store) -> ApiErr {
 fn op_ctx(id: Option<&str>, fingerprint: String) -> Result<Option<OpCtx>, ApiErr> {
     let Some(id) = id else { return Ok(None) };
     let ok = id.len() == 36
-        && id
-            .bytes()
-            .enumerate()
-            .all(|(i, b)| if [8, 13, 18, 23].contains(&i) { b == b'-' } else { b.is_ascii_hexdigit() });
+        && id.bytes().enumerate().all(|(i, b)| {
+            if [8, 13, 18, 23].contains(&i) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        });
     if !ok {
         return Err(err(
             StatusCode::BAD_REQUEST,
@@ -197,6 +202,11 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/{space}/deadlines/{id}", patch(deadline_patch))
         .route("/v1/files/{space}/search", get(search))
         .route("/v1/files/{space}/scan", post(scan))
+        .route("/v1/files/{space}/anomalies", get(anomalies))
+        .route(
+            "/v1/files/{space}/anomalies/{id}/accept",
+            post(anomaly_accept),
+        )
 }
 
 fn space_for(app: &App, pr: &Principal, name: &str, write: bool) -> Result<SpaceInfo, ApiErr> {
@@ -1090,7 +1100,11 @@ async fn upload_commit(
     };
     let op = op_ctx(
         doc["op_id"].as_str(),
-        format!("upload|{}|{size}|{}", rel.join("/"), hash.as_deref().map(hex).unwrap_or_default()),
+        format!(
+            "upload|{}|{size}|{}",
+            rel.join("/"),
+            hash.as_deref().map(hex).unwrap_or_default()
+        ),
     )?;
     let m = blocking!(app, |s| {
         let a = Actor::new("api");
@@ -1395,18 +1409,49 @@ async fn deadline_patch(
     }
 }
 
-async fn scan(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+/// Scan a space now. Under `ERI_FILES_EXTERNAL_WRITES=report` (the default) a changed hash is
+/// reported, not adopted, unless the caller says `?accept=1` (a person who looked at it).
+async fn scan(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>, Query(q): Q) -> R {
     let sp = space_for(&app, &pr, &space, true)?;
     let pipeline = app.cfg.pipeline;
+    let accept = q.get("accept").is_some_and(|v| v == "1") || !app.cfg.external_report;
     let r = blocking!(app, |s| s
         .scan_space(
             &sp,
             &eri_files_core::scan::ScanOpts {
                 enqueue: pipeline,
+                external: if accept {
+                    eri_files_core::scan::ExternalPolicy::Accept
+                } else {
+                    eri_files_core::scan::ExternalPolicy::Report
+                },
                 ..Default::default()
             }
         )
         .map_err(|e| from_core(e, &s)))?;
     Ok(Json(json!({"created": r.created, "modified": r.modified, "moved": r.moved, "deleted": r.deleted, "unchanged": r.unchanged,
-        "collisions": r.collisions.len(), "guard_blocked": r.guard_blocked})).into_response())
+        "collisions": r.collisions.len(), "guard_blocked": r.guard_blocked, "external_changes": r.external_changes})).into_response())
+}
+
+/// Things the index did not do itself (out-of-band changes, an intent recovery refused to guess).
+async fn anomalies(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
+    let sp = space_for(&app, &pr, &space, false)?;
+    let v = blocking!(app, |s| s.anomalies(sp.id).map_err(|e| from_core(e, &s)))?;
+    let out: Vec<Value> = v
+        .into_iter()
+        .map(|(id, kind, path, detail, ts)| json!({"id": id, "kind": kind, "path": path, "detail": detail, "ts": ts}))
+        .collect();
+    Ok(Json(json!({ "anomalies": out })).into_response())
+}
+
+async fn anomaly_accept(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, i64)>,
+) -> R {
+    let sp = space_for(&app, &pr, &space, true)?;
+    blocking!(app, |s| s
+        .accept_anomaly(&sp, id, &Actor::new("api"))
+        .map_err(|e| from_core(e, &s)))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }

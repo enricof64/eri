@@ -54,6 +54,10 @@ pub struct StoreConfig {
     pub reserve_bytes: u64,
     /// Queue the document pipeline for every new content (the server turns it on).
     pub auto_jobs: bool,
+    /// A scan applies no disappearance count above this ...
+    pub stale_max_count: u64,
+    /// ... AND above this fraction of the space (both must be exceeded to trip the breaker).
+    pub stale_max_ratio: f64,
 }
 
 impl Default for StoreConfig {
@@ -62,6 +66,8 @@ impl Default for StoreConfig {
             trash_days: 30,
             reserve_bytes: 0,
             auto_jobs: false,
+            stale_max_count: 50,
+            stale_max_ratio: 0.2,
         }
     }
 }

@@ -15,7 +15,7 @@
 //! fsync) and at start-up before the server listens, so there is one code path to get right.
 
 use crate::fsops;
-use crate::model::{Actor, Error, Meta, Result};
+use crate::model::{Actor, Error, Meta, Result, SpaceInfo};
 use crate::names::name_key;
 use crate::store::{ITEM_COLS, Store, dev_ino, hash_file, mtime_ns, new_uid, row_meta};
 use crate::time::now_secs;
@@ -184,6 +184,9 @@ impl Intent {
     }
 }
 
+/// An open report: (id, kind, path, detail, ts).
+pub type AnomalyRow = (i64, String, String, String, i64);
+
 /// A report row: something the index did not do itself.
 pub(crate) struct Anomaly<'a> {
     pub space: i64,
@@ -256,6 +259,52 @@ impl Store {
             "INSERT INTO anomaly(space,kind,path,item,expected_hash,found_hash,detail,ts) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
             params![a.space, a.kind, a.path, a.item, a.expected, a.found, a.detail, now_secs()],
         )?;
+        Ok(())
+    }
+
+    /// Open reports of a space: (id, kind, path, detail, ts), oldest first.
+    pub fn anomalies(&self, space: i64) -> Result<Vec<AnomalyRow>> {
+        self.read(|c| {
+            let mut st = c.prepare(
+                "SELECT id,kind,path,detail,ts FROM anomaly WHERE space=?1 AND resolved=0 ORDER BY id",
+            )?;
+            let v = st
+                .query_map([space], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+    }
+
+    /// A person looked at an anomaly and accepts the tree as it is: the folder is scanned with
+    /// `ExternalPolicy::Accept` (the new bytes become a revision, the old ones stay a version where
+    /// the commit path kept them) and the report is closed. Never done by a timer.
+    pub fn accept_anomaly(&self, space: &SpaceInfo, id: i64, actor: &Actor) -> Result<()> {
+        let path: String = self
+            .read(|c| {
+                Ok(c.query_row(
+                    "SELECT path FROM anomaly WHERE id=?1 AND space=?2 AND resolved=0",
+                    params![id, space.id],
+                    |r| r.get(0),
+                )
+                .optional()?)
+            })?
+            .ok_or(Error::NotFound)?;
+        let rel = rel_of(&path);
+        let parent: Vec<String> = rel[..rel.len().saturating_sub(1)].to_vec();
+        self.scan_space(
+            space,
+            &crate::scan::ScanOpts {
+                actor: actor.clone(),
+                from: Some(parent),
+                enqueue: self.cfg.auto_jobs,
+                external: crate::scan::ExternalPolicy::Accept,
+                ..crate::scan::ScanOpts::default()
+            },
+        )?;
+        let c = self.writer()?;
+        c.execute("UPDATE anomaly SET resolved=1 WHERE id=?1", [id])?;
         Ok(())
     }
 
@@ -619,7 +668,7 @@ impl Store {
         &self,
         conn: &mut Connection,
         it: &Intent,
-        space: &crate::model::SpaceInfo,
+        space: &SpaceInfo,
         rel: &[String],
         dest: &Path,
         meta: &Path,
@@ -688,7 +737,7 @@ impl Store {
         &self,
         conn: &mut Connection,
         it: &Intent,
-        space: &crate::model::SpaceInfo,
+        space: &SpaceInfo,
         src: &Path,
         meta: &Path,
     ) -> Result<Resolution> {

@@ -37,6 +37,9 @@ pub struct Config {
     pub maintenance_hour_utc: u32,
     pub review_threshold: f64,
     pub max_upload: u64,
+    /// `ERI_FILES_EXTERNAL_WRITES=report` (default): the periodic scan reports content changes made
+    /// outside ERI Files instead of adopting them; `accept` adopts them (the pre-F1b behaviour).
+    pub external_report: bool,
     pub store: StoreConfig,
 }
 
@@ -89,10 +92,19 @@ impl Config {
             review_threshold: parse_or(src, "ERI_FILES_REVIEW_THRESHOLD", 0.75_f64)
                 .map_err(|e| e.to_string())?,
             max_upload: num("ERI_FILES_MAX_UPLOAD_MB", 50 * 1024)? * 1024 * 1024,
+            external_report: match get_or(src, "ERI_FILES_EXTERNAL_WRITES", "report").as_str() {
+                "report" => true,
+                "accept" => false,
+                _ => return Err("ERI_FILES_EXTERNAL_WRITES must be report or accept".into()),
+            },
             store: StoreConfig {
                 trash_days: i64::try_from(num("ERI_FILES_TRASH_DAYS", 30)?).unwrap_or(30),
                 reserve_bytes: reserve,
                 auto_jobs: pipeline,
+                stale_max_count: num("ERI_FILES_STALE_MAX_COUNT", 50)?,
+                stale_max_ratio: parse_or(src, "ERI_FILES_STALE_MAX_RATIO", 0.2_f64)
+                    .map_err(|e| e.to_string())?
+                    .clamp(0.0, 1.0),
             },
         })
     }
