@@ -1,0 +1,13 @@
+# the person renamed an item and the server moved it under a name that collides here (C.txt / c.txt): it cannot land where the
+# server has it. It stays, and the planner says "not synced on this device" with its path (it used to be silent).
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 0 d v2-618
+rename 0 d f.md
+sync 0 0,0,0 crash=- fseed=0
+sync 1 0,0,0 crash=- fseed=0
+srv-mkdir C.txt
+create 1 c.txt v3-858
+rename 1 f.md %c3%a9
+sync 0 0,0,0 crash=- fseed=0
+create 1 C.txt v6-983
+rename 0 f.md C.txt/b

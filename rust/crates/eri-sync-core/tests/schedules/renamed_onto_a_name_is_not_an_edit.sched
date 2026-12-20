@@ -1,0 +1,11 @@
+# the client deleted a file and renamed another (whose item the server deleted) onto its name, across a compaction: the bytes
+# are not an edit of the first item, they are held back.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+srv-put %c3%a9 v1-956
+create 0 a v2-844
+sync 0 0,0,0 crash=- fseed=0
+compact
+srv-delete %c3%a9
+sync 0 0,0,0 crash=- fseed=0
+delete 0 a
+rename 0 %c3%a9 a

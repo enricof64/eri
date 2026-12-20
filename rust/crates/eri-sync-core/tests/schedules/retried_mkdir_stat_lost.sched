@@ -1,0 +1,8 @@
+# a folder was created (answer lost) and deleted by the server; the retry gets the stored result of a dead item and the check
+# that it is dead is itself lost: nothing is bound to an item that may not exist (a failed stat is a network error).
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+sync 1 0,0,0 crash=- fseed=0
+mkdir 1 a
+sync 1 6,8,12 crash=- fseed=c330ae1c54c69a5b
+srv-delete a
+sync 1 6,8,12 crash=- fseed=cf9cd3f1bb3aa413

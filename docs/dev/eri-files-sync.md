@@ -177,42 +177,30 @@ debugging (`sim/shrink.rs`) to a 1-minimal schedule that still violates the same
 (`ERI_SCHED_FILE=...`) replays one with a trace. `replay_matches_live` proves a recorded schedule reproduces the live run.
 Regression tests are the minimal schedules themselves (`tests/schedules/*.sched`, `tests/regressions.rs`), not seed numbers.
 
-| Step | Failing of 1M | I2 | I3 | I7 | stuck |
-|---|---|---|---|---|---|
-| old oracle | 1,442 | 772 | 168 | 501 | 0 (hidden) |
-| honest oracle | 5,881 | 1,863 | 168 | 3,107 | 742 |
-| harness: release until nothing is held | 4,093 | 71 | 168 | 3,111 | 742 |
-| id-less client binds a renamed file by its bytes | 1,721 | 170 | 184 | 633 | 733 |
-| resync leaves a late folder's name to the normal planner | 1,273 | 169 | 183 | 634 | 286 |
-| NFC respelling is no move; a cycle with the server's tree yields; bytes of a gone item are asked about | 1,028 | 177 | 184 | 431 | 235 |
-| oracle follows id-less parked items by bytes; rebind when the old name was reused | 933 | 92 | 186 | 416 | 238 |
-| durable pending creates + op lookup (spec 0994) | 866 | 92 | 187 | 347 | 239 |
-| a parked item deleted on the server leaves no ghost base entry | 678 | 92 | 0 | 347 | 238 |
-| an unknown outcome holds the bytes back (quarantine `unknown_outcome`) | 660 | 92 | 0 | 329 | 238 |
+| Step | Failing of 1M | I2 | I3 | I7 | stuck | no conv. |
+|---|---|---|---|---|---|---|
+| old oracle | 1,442 | 772 | 168 | 501 | 0 (hidden) | 1 |
+| honest oracle | 5,881 | 1,863 | 168 | 3,107 | 742 | 1 |
+| harness: release until nothing is held | 4,093 | 71 | 168 | 3,111 | 742 | 1 |
+| id-less client binds a renamed file by its bytes | 1,721 | 170 | 184 | 633 | 733 | 1 |
+| resync leaves a late folder's name to the normal planner | 1,273 | 169 | 183 | 634 | 286 | 1 |
+| NFC respelling is no move; a cycle with the server's tree yields; bytes of a gone item are asked about | 1,028 | 177 | 184 | 431 | 235 | 1 |
+| oracle follows id-less parked items by bytes; rebind when the old name was reused | 933 | 92 | 186 | 416 | 238 | 1 |
+| durable pending creates + op lookup (spec 0994) | 866 | 92 | 187 | 347 | 239 | 1 |
+| a parked item deleted on the server leaves no ghost base entry | 678 | 92 | 0 | 347 | 238 | 1 |
+| an unknown outcome holds the bytes back (`unknown_outcome`) | 660 | 92 | 0 | 329 | 238 | 1 |
+| **round 2** operations that cannot settle become "not synced on this device"; an item steps aside for its own parent | 422 | 54+ | 0 | 329 | **0** | 1 |
+| a resync follows a rename by content, keeps both when it cannot tell | 164 | 54 | 0 | 109 | 0 | 1 |
+| a file put on a name is not an edit; adoption by content also when the server moved the item | 98 | 19 | 0 | 78 -> 55 | 0 | 1 |
+| oracle: a twin that already stands is another instance (the deletion kills one) | 26 | 19 | 0 | 6 | 0 | 1 |
+| pending operations cover updates; a retried result is bound only after a successful stat; the base is what the operation left | 7 | 6 | 0 | 0 | 0 | 1 |
+| held-back edits stay held; a place under a blocked name is reported; the same place by name is no move | **2** | 2 | 0 | **0** | **0** | **0** |
 
-What is left (660), the 12 largest clusters (counts of the previous row, same shapes):
-
-| # | invariant | seeds | % | what is left of the schedule | example (seed, steps) |
-|---|---|---|---|---|---|
-| 0 | stuck | 28 | 4.1 | create rename | 778258 (5) |
-| 1 | I2 | 27 | 4.0 | create rename | 3322 (5) |
-| 2 | I7 | 27 | 4.0 | compact create delete rename | 1691 (7) |
-| 3 | I7 | 24 | 3.5 | compact create rename srv-delete srv-move | 149468 (7) |
-| 4 | stuck | 24 | 3.5 | create rename srv-move | 631802 (5) |
-| 5 | stuck | 23 | 3.4 | rename srv-move | 125448 (5) |
-| 6 | stuck | 18 | 2.7 | create srv-move | 596216 (5) |
-| 7 | I7 | 15 | 2.2 | create delete rebuild-new-ids rename | 181170 (6) |
-| 8 | stuck | 15 | 2.2 | create rename srv-put | 662245 (6) |
-| 9 | stuck | 14 | 2.1 | rename | 417325 (5) |
-| 10 | I2 | 13 | 1.9 | create rename srv-move | 104062 (5) |
-| 11 | I7 | 13 | 1.9 | create delete rebuild rename | 858151 (7) |
-
-Reading it: no cluster is above 4.1%. The "stuck" rows are mostly names that differ only in case or normalisation
-(`C.txt` / `c.txt`, `a` / `A`) where a person moves an item away and creates something with the same key in one round: the
-server's unique key makes the create wait for the move, the move waits for the parent (a swap through a transient name is
-the planned answer). The remaining I7 rows are resyncs after `compact` where the renamed file must be recognised by
-content among several candidates; a first attempt at that (follow a rename by content in the resync) made the count worse
-(665 -> 725) and was dropped.
+Round 2 left the strict million at **2 failing seeds (522226, 931882: I2, both above 20,000)**; ends with parked operations:
+181 clients in 129+ scenarios (about 0.013%), each one listed by path in every round. Oracle accommodations of this round, all
+named: a blocked name hides its subtree in any Unicode form; an item parked under a blocked name takes its subtree with it,
+and folders the client would only create for a parked operation are not expected; a deletion kills one instance (a twin with
+the same bytes that already stands is another instance).
 
 ## What the simulation found in the server (fixed in PR #136 unless said)
 
@@ -260,11 +248,11 @@ result of a retry with the same id.
 
 The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync-core/tests/`:
 
-* `known_failing_seeds.txt`: 12 seeds below 20,000 that fail strict (7 I7 after a resync, 4 stuck, 1 I2): open planner
-  defects, each a bug. The CI strict step (`ERI_SIM_SKIP=blocked`, 20,000 seeds) is non-blocking until this file is empty.
+* `known_failing_seeds.txt`: empty. Every seed below 20,000 passes strict, so `cargo test --workspace` (the `seeds` test, 20,000
+  seeds) is the acceptance gate, with nothing skipped. Beyond it, 2 of 1,000,000 fail (I2, seeds 522226 and 931882).
 * `blocked_on_server_op_lookup.txt`: empty. The lost-answer seeds are resolved by the lookup; the one that cannot be (a
   rebuild forgot the record) is handled on the client by holding the bytes back.
-* `known_failing_seeds_real.txt`: seed 124 against the real store (same family as the model list).
+* `known_failing_seeds_real.txt`: empty once the 3,000-seed real-store run confirms (see the PR).
 * `known_failing_crash.txt`: empty.
 
 ## Not done in this phase

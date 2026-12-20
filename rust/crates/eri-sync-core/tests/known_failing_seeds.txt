@@ -1,15 +1,1 @@
-# OPEN PLANNER DEFECTS, seeds in 0..20000 (docs/dev/eri-files-sync.md, "Failure clusters"). Every entry is a bug to fix, not a
-# documented limit; ERI_SIM_STRICT=1 does not skip them. Regenerate:
-#   ERI_SIM_STRICT=1 ERI_SIM_LIST=1 ERI_SIM_KEEP_GOING=1 ERI_SIM_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture
-1460
-1691
-2162
-2406
-3322
-7577
-7886
-7939
-8407
-14641
-15335
-18827
+# Seeds the strict model simulation (ERI_SIM_STRICT=1) still fails below 20,000: none. Every entry would be a bug to fix, not a limit.
