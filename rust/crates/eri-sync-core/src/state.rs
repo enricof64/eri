@@ -64,6 +64,9 @@ pub struct State {
     /// Unknown outcomes (see [`PendingOp`]), by operation fingerprint.
     #[serde(default)]
     pub pending_ops: BTreeMap<String, PendingOp>,
+    /// Operations given up on ("not synced on this device"): operation text -> why. See `PlanCfg::parked`.
+    #[serde(default)]
+    pub parked: BTreeMap<String, String>,
     pub resync: Option<Resync>,
     /// A local move that was decided and may or may not have happened (finished first thing after a restart).
     pub pending_moves: BTreeMap<Rid, (String, String)>,
@@ -87,6 +90,8 @@ pub enum Delta {
     OpIdDel(String),
     PendOp(String, PendingOp),
     PendOpDel(String),
+    Park(String, String),
+    Unpark(String),
     SetResync(Option<Resync>),
     SetRevoked(bool),
     PendMove(Rid, String, String),
@@ -129,6 +134,12 @@ impl State {
             }
             Delta::PendOpDel(k) => {
                 self.pending_ops.remove(k);
+            }
+            Delta::Park(k, v) => {
+                self.parked.insert(k.clone(), v.clone());
+            }
+            Delta::Unpark(k) => {
+                self.parked.remove(k);
             }
             Delta::OpIdDel(k) => {
                 self.opids.remove(k);

@@ -60,6 +60,10 @@ pub struct PlanCfg {
     /// Bytes of a create whose outcome is unknown (the server cannot say whether it was applied). A local file with these
     /// bytes is never uploaded as new: it is quarantined until a person decides, or the answer is known.
     pub unknown_outcome: std::collections::BTreeSet<Hash>,
+    /// Operations (by their `{op:?}` text) the engine gave up on after rounds without progress: "not synced on this device".
+    /// They are not planned again while the plan keeps proposing exactly them; when the world changes the operation changes
+    /// and it is tried afresh.
+    pub parked: std::collections::BTreeSet<String>,
 }
 
 impl Default for PlanCfg {
@@ -74,6 +78,7 @@ impl Default for PlanCfg {
             confirm_mass: false,
             tombstoned: Default::default(),
             unknown_outcome: Default::default(),
+            parked: Default::default(),
         }
     }
 }
@@ -190,6 +195,8 @@ pub struct Plan {
     /// (path, why): not synchronizable here (invalid name, case collision).
     pub blocked: Vec<(String, String)>,
     pub guard: Option<String>,
+    /// Every operation key of this plan before the parked ones were removed (only filled when something is parked).
+    pub op_keys: std::collections::BTreeSet<String>,
     /// The resync pass has nothing left to do (the normal plan is what follows in `ops`).
     pub resync_done: bool,
     /// Operations left for the next round (they touch the same paths as one planned now).
@@ -812,6 +819,11 @@ impl<'a> P<'a> {
                 // two moves of one item: the server's place wins
                 if !self.local_ancestor_is_file(&to) {
                     moves_local.push((b.rid.clone(), l.path.clone(), to));
+                } else if !l.is_dir && is_under(&to, &l.path) {
+                    // the item itself stands where its destination's parent must be (the person renamed it to the name the
+                    // server now uses for a folder): it steps aside first, the swap name is finished next round
+                    let tmp = join(parent_of(&l.path), &format!("{SWAP_PREFIX}{}", b.rid.0));
+                    moves_local.push((b.rid.clone(), l.path.clone(), tmp));
                 }
                 place_busy = true;
             }
@@ -1855,6 +1867,27 @@ impl<'a> P<'a> {
     fn finish(mut self) -> Plan {
         let mut items = std::mem::take(&mut self.items);
         items.sort_by_key(|i| (i.phase, i.order));
+        if !self.cfg.parked.is_empty() {
+            let mut keep = Vec::with_capacity(items.len());
+            for i in items {
+                let key = format!("{:?}", i.op);
+                self.out.op_keys.insert(key.clone());
+                if self.cfg.parked.contains(&key) {
+                    for path in i.op.paths() {
+                        self.out.blocked.push((
+                            path,
+                            format!(
+                                "not_synced_here: {}",
+                                key.chars().take(120).collect::<String>()
+                            ),
+                        ));
+                    }
+                } else {
+                    keep.push(i);
+                }
+            }
+            items = keep;
+        }
         // mass delete guard
         let total = self.st.base.values().filter(|b| !b.is_dir).count().max(1);
         // a folder delete carries every file below it

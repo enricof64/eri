@@ -68,11 +68,15 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                     }
                     match one(from + i, opts) {
                         Ok(r) => {
+                            if r.parked > 0 && std::env::var("ERI_SIM_PARKED").is_ok() {
+                                eprintln!("PARKED_SEED {}", from + i);
+                            }
                             local.rounds += r.rounds;
                             local.ops += r.ops;
                             local.crashes += r.crashes;
                             local.resyncs += r.resyncs;
                             local.quarantined += r.quarantined;
+                            local.parked += r.parked;
                         }
                         Err(e) => {
                             nfail.fetch_add(1, Ordering::Relaxed);
@@ -119,13 +123,14 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                 t.crashes += local.crashes;
                 t.resyncs += local.resyncs;
                 t.quarantined += local.quarantined;
+                t.parked += local.parked;
             });
         }
     });
     let t = tot.lock().unwrap();
     eprintln!(
-        "{n} scenarios from seed {from}: {} rounds, {} operations, {} crashes, {} resyncs, {} quarantined",
-        t.rounds, t.ops, t.crashes, t.resyncs, t.quarantined
+        "{n} scenarios from seed {from}: {} rounds, {} operations, {} crashes, {} resyncs, {} quarantined, {} clients ended with operations not synced on this device",
+        t.rounds, t.ops, t.crashes, t.resyncs, t.quarantined, t.parked
     );
     let mut all = failing.lock().unwrap().clone();
     all.sort_unstable();

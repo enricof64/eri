@@ -1,0 +1,11 @@
+# cluster stuck (238 seeds before): a name is taken on the server by a file `a` that the person deleted and replaced by a folder
+# `a`, while another client's `a`/`A` collide on key: the operations wait for each other. After rounds without progress they
+# become "not synced on this device": reported by path, never retried while unchanged, nothing lost.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 0 a v1-255
+sync 0 0,0,0 crash=- fseed=0
+sync 1 0,0,0 crash=- fseed=0
+srv-put a v6-417
+delete 1 a
+mkdir 1 a
+create 1 A v8-668

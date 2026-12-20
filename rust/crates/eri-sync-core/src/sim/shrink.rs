@@ -54,27 +54,30 @@ pub fn violations(sch: &Schedule, opts: &Opts) -> Vec<String> {
     run_schedule(sch, &mut srv, opts).bad
 }
 
-fn still_fails(sch: &Schedule, target: &str, opts: &Opts) -> bool {
-    tags(&violations(sch, opts)).contains(target)
-}
+type Pred<'a> = &'a dyn Fn(&Schedule) -> bool;
 
 /// Delta-debug `sch` down to a minimal schedule that still shows `target` (a [`tag`]).
 pub fn shrink(sch: &Schedule, target: &str, opts: &Opts) -> Schedule {
+    shrink_by(sch, &|c| tags(&violations(c, opts)).contains(target))
+}
+
+/// Delta-debug `sch` down to a minimal schedule for which `pred` still holds.
+pub fn shrink_by(sch: &Schedule, pred: Pred) -> Schedule {
     let mut cur = sch.clone();
-    if !still_fails(&cur, target, opts) {
+    if !pred(&cur) {
         return cur;
     }
     loop {
         let before = cur.clone();
-        cur = remove_chunks(cur, target, opts);
-        cur = simplify(cur, target, opts);
+        cur = remove_chunks(cur, pred);
+        cur = simplify(cur, pred);
         if cur == before {
             return cur;
         }
     }
 }
 
-fn remove_chunks(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
+fn remove_chunks(mut cur: Schedule, pred: Pred) -> Schedule {
     let mut n = 2usize;
     while !cur.steps.is_empty() {
         let len = cur.steps.len();
@@ -85,7 +88,7 @@ fn remove_chunks(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
             let mut cand = cur.clone();
             let end = (i + chunk).min(cand.steps.len());
             cand.steps.drain(i..end);
-            if still_fails(&cand, target, opts) {
+            if pred(&cand) {
                 cur = cand;
                 removed = true;
             } else {
@@ -103,7 +106,7 @@ fn remove_chunks(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
     cur
 }
 
-fn simplify(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
+fn simplify(mut cur: Schedule, pred: Pred) -> Schedule {
     // faults and crashes of sync rounds
     for i in 0..cur.steps.len() {
         if let Step::Sync {
@@ -121,7 +124,7 @@ fn simplify(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
                     crash: None,
                     fseed,
                 };
-                if still_fails(&cand, target, opts) {
+                if pred(&cand) {
                     cur = cand;
                 }
             }
@@ -133,7 +136,7 @@ fn simplify(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
                     crash: cur_crash(&cur, i),
                     fseed,
                 };
-                if still_fails(&cand, target, opts) {
+                if pred(&cand) {
                     cur = cand;
                 }
             }
@@ -145,7 +148,7 @@ fn simplify(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
         let mut cand = cur.clone();
         cand.clients.truncate(last);
         cand.steps.retain(|s| s.client() != Some(last));
-        if still_fails(&cand, target, opts) {
+        if pred(&cand) {
             cur = cand;
         } else {
             break;
@@ -165,7 +168,7 @@ fn simplify(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
                 } else {
                     cand.clients[k].1 = false;
                 }
-                if still_fails(&cand, target, opts) {
+                if pred(&cand) {
                     cur = cand;
                 }
             }
@@ -187,7 +190,7 @@ fn simplify(mut cur: Schedule, target: &str, opts: &Opts) -> Schedule {
                 data,
                 safe: false,
             };
-            if still_fails(&cand, target, opts) {
+            if pred(&cand) {
                 cur = cand;
             }
         }

@@ -368,6 +368,8 @@ pub struct Report {
     pub resyncs: u64,
     pub conflicts: u64,
     pub quarantined: u64,
+    /// Clients that end with operations "not synced on this device" (given up on after rounds without progress).
+    pub parked: u64,
     pub checkpoints_last_round: u32,
     pub db_lost: u64,
     pub epoch_moves: u64,
@@ -399,6 +401,10 @@ const QUIET_TAIL: u32 = 3;
 
 /// Why a path may legitimately stay out of agreement (everything else is a failure).
 const LEGIT_BLOCKED: [&str; 3] = ["name_collision", "invalid_name", "hidden_to_ci_client"];
+
+fn legit_blocked(why: &str) -> bool {
+    LEGIT_BLOCKED.contains(&why) || why.starts_with("not_synced_here")
+}
 
 const NAMES: [&str; 9] = [
     "a", "A", "b", "c.txt", "C.txt", "d", "\u{e9}", "e\u{301}", "f.md",
@@ -1037,9 +1043,18 @@ impl<S: SimServer> Scenario<'_, S> {
 
     /// Final state: nothing reported stuck, I1, I2, I3.
     fn check(&mut self) {
+        for cl in &self.clients {
+            if cl
+                .last_blocked
+                .iter()
+                .any(|b| b.1.starts_with("not_synced_here"))
+            {
+                self.rep.parked += 1;
+            }
+        }
         for (i, cl) in self.clients.iter().enumerate() {
             for (path, why) in &cl.last_blocked {
-                if !LEGIT_BLOCKED.contains(&why.as_str()) {
+                if !legit_blocked(why) {
                     self.bad
                         .borrow_mut()
                         .push(format!("stuck: client {i} cannot settle {path} ({why})"));
@@ -1075,7 +1090,7 @@ impl<S: SimServer> Scenario<'_, S> {
             let skip: Vec<String> = cl
                 .last_blocked
                 .iter()
-                .filter(|b| LEGIT_BLOCKED.contains(&b.1.as_str()))
+                .filter(|b| legit_blocked(&b.1))
                 .map(|b| b.0.clone())
                 .collect();
             // names compare up to normalisation; case matters unless the volume folds it
@@ -1086,7 +1101,13 @@ impl<S: SimServer> Scenario<'_, S> {
                     .collect::<Vec<_>>()
                     .join("/")
             };
-            let skipped = |p: &str| skip.iter().any(|s| is_under(p, s) || kp(p) == kp(s));
+            // a blocked name hides what is under it, whichever Unicode form (or case, on a folding volume) it is spelled in
+            let skipped = |p: &str| {
+                skip.iter().any(|s| {
+                    let (a, b) = (kp(p), kp(s));
+                    is_under(p, s) || a == b || a.starts_with(&format!("{b}/"))
+                })
+            };
             // names that collide on a case-folding client are hidden from it, on both sides
             let collide: BTreeSet<String> = if cl.fs.ci {
                 let mut groups: BTreeMap<String, Vec<&String>> = BTreeMap::new();

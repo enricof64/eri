@@ -187,3 +187,23 @@ fn replay_schedule() {
     }
     eprintln!("VIOLATIONS: {:#?}", o.bad);
 }
+
+/// `ERI_SIM_SEED=n`: shrink a seed to a minimal schedule that still ends with operations "not synced on this device" and print it.
+#[test]
+fn minimal_parked() {
+    let Some(seed) = std::env::var("ERI_SIM_SEED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    else {
+        return;
+    };
+    let opts = Opts::default();
+    let mut srv = ModelSim::new();
+    let o = drive(seed, &mut srv, &opts, None);
+    let min = eri_sync_core::sim::shrink::shrink_by(&o.schedule, &|c| {
+        let mut s = ModelSim::new();
+        let o = run_schedule(c, &mut s, &opts);
+        o.bad.is_empty() && o.rep.parked > 0
+    });
+    eprintln!("{}", min.to_text());
+}

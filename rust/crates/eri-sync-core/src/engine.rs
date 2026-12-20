@@ -186,6 +186,7 @@ impl Engine {
         let mut pc = self.cfg.plan.clone();
         pc.stamp = cx.env.stamp();
         pc.unknown_outcome = unknown_outcome;
+        pc.parked = self.st.parked.keys().cloned().collect();
         // bytes the folder has that this client never synced: has the server deleted them on purpose?
         {
             let known: std::collections::BTreeSet<_> = self
@@ -222,6 +223,17 @@ impl Engine {
             }
         }
         let p = plan(&local, &self.st, &pc);
+        // a parked operation the plan no longer proposes has been overtaken by events: forget it
+        let gone: Vec<Delta> = self
+            .st
+            .parked
+            .keys()
+            .filter(|k| !p.op_keys.contains(*k))
+            .map(|k| Delta::Unpark(k.clone()))
+            .collect();
+        if !gone.is_empty() {
+            self.commit(cx.store, gone)?;
+        }
         rep.planned = p.ops.len();
         rep.deferred = p.deferred;
         rep.guard = p.guard.clone();
@@ -286,12 +298,23 @@ impl Engine {
         }
         let stuck = self.stall.1 >= STALL_ROUNDS;
         if stuck {
+            // no progress for several rounds with the same plan: these operations are not going to settle by trying again.
+            // They become "not synced on this device": reported with their paths in every round (blocked), never planned
+            // again while the plan proposes exactly them, nothing deleted, nothing uploaded. When the world changes the
+            // operation changes and it is tried afresh.
+            let d: Vec<Delta> = p
+                .ops
+                .iter()
+                .map(|op| Delta::Park(format!("{op:?}"), self.last_err.chars().take(80).collect()))
+                .collect();
+            self.commit(cx.store, d)?;
+            self.stall = (0, 0);
             for op in &p.ops {
                 for path in op.paths() {
                     rep.blocked.push((
                         path,
                         format!(
-                            "stuck: {}",
+                            "not_synced_here: {}",
                             format!("{op:?}").chars().take(120).collect::<String>()
                         ),
                     ));

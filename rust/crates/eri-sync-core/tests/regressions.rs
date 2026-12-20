@@ -118,3 +118,21 @@ fn an_idless_rename_with_the_old_name_reused_does_not_resurrect() {
 fn an_unknown_outcome_holds_the_bytes_back() {
     schedule_passes(include_str!("schedules/lost_answer_then_rebuild.sched"));
 }
+
+/// A file renamed to the name the server now uses for the folder that holds it steps aside, then lands (it used to wait on
+/// itself for ever).
+#[test]
+fn an_item_standing_where_its_parent_must_be_steps_aside() {
+    schedule_passes(include_str!("schedules/move_aside_for_a_folder.sched"));
+}
+
+/// Names that differ only in case make a create wait for a move and the move wait for the parent: after rounds without
+/// progress the operations are reported as "not synced on this device" and left alone (no loop, no loss).
+#[test]
+fn a_key_deadlock_ends_as_not_synced_on_this_device() {
+    let sch = Schedule::from_text(include_str!("schedules/key_deadlock_is_parked.sched")).unwrap();
+    let mut srv = ModelSim::new();
+    let o = run_schedule(&sch, &mut srv, &Opts::default());
+    assert!(o.bad.is_empty(), "{:#?}", o.bad);
+    assert!(o.rep.parked > 0, "the deadlock was expected to end parked");
+}

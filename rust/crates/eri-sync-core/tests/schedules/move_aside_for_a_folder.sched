@@ -1,0 +1,8 @@
+# cluster I2 create+rename+srv-move: the person renamed a file to the name the server now gives a folder that holds that same
+# item. The file stands where its destination's parent must be: it steps aside (swap name) first, then lands.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 1 b v3-277
+sync 1 0,0,0 crash=- fseed=0
+rename 1 b A
+srv-mkdir A
+srv-move b A/%c3%a9
