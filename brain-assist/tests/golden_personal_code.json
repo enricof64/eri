@@ -363,6 +363,180 @@
  ],
  "models": {
   "body": {
+   "attachments": {
+    "max_bytes": 52428800,
+    "max_files": 5
+   },
+   "auto": {
+    "can_disable_thinking": true,
+    "default_reasoning": "off",
+    "default_reasoning_level": null,
+    "default_reasoning_option": "on",
+    "reasoning_levels": [],
+    "reasoning_options": [
+     "off",
+     "on"
+    ],
+    "reasoning_options_detail": [
+     {
+      "default": false,
+      "id": "off",
+      "label": {
+       "en": "No reasoning",
+       "it": "Nessun ragionamento"
+      },
+      "off": true
+     },
+     {
+      "default": true,
+      "id": "on",
+      "label": {
+       "en": "Reasoning",
+       "it": "Ragiona"
+      },
+      "off": false
+     }
+    ],
+    "style_adjustable": true,
+    "style_adjustable_thinking": true,
+    "style_options": [
+     {
+      "default": false,
+      "id": -1,
+      "label": {
+       "en": "Sober",
+       "fr": "Sobre",
+       "it": "Sobrio"
+      }
+     },
+     {
+      "default": false,
+      "id": -2,
+      "label": {
+       "en": "Precise",
+       "fr": "Précis",
+       "it": "Preciso"
+      }
+     },
+     {
+      "default": false,
+      "id": 1,
+      "label": {
+       "en": "Creative",
+       "fr": "Créatif",
+       "it": "Creativo"
+      }
+     },
+     {
+      "default": false,
+      "id": 2,
+      "label": {
+       "en": "Very creative",
+       "fr": "Très créatif",
+       "it": "Molto creativo"
+      }
+     },
+     {
+      "default": true,
+      "id": 0,
+      "label": {
+       "en": "Neutral",
+       "fr": "Neutre",
+       "it": "Neutro"
+      }
+     }
+    ],
+    "supports_thinking": true,
+    "thinking_toggle": true
+   },
+   "default_model": {
+    "available": true,
+    "can_disable_thinking": true,
+    "default": true,
+    "default_reasoning": "off",
+    "default_reasoning_level": null,
+    "default_reasoning_option": "on",
+    "id": "eri-tastiera",
+    "label": "eri-tastiera",
+    "paid": false,
+    "reasoning_levels": [],
+    "reasoning_options": [
+     "off",
+     "on"
+    ],
+    "reasoning_options_detail": [
+     {
+      "default": false,
+      "id": "off",
+      "label": {
+       "en": "No reasoning",
+       "it": "Nessun ragionamento"
+      },
+      "off": true
+     },
+     {
+      "default": true,
+      "id": "on",
+      "label": {
+       "en": "Reasoning",
+       "it": "Ragiona"
+      },
+      "off": false
+     }
+    ],
+    "style_adjustable": true,
+    "style_adjustable_thinking": true,
+    "style_options": [
+     {
+      "default": false,
+      "id": -1,
+      "label": {
+       "en": "Sober",
+       "fr": "Sobre",
+       "it": "Sobrio"
+      }
+     },
+     {
+      "default": false,
+      "id": -2,
+      "label": {
+       "en": "Precise",
+       "fr": "Précis",
+       "it": "Preciso"
+      }
+     },
+     {
+      "default": false,
+      "id": 1,
+      "label": {
+       "en": "Creative",
+       "fr": "Créatif",
+       "it": "Creativo"
+      }
+     },
+     {
+      "default": false,
+      "id": 2,
+      "label": {
+       "en": "Very creative",
+       "fr": "Très créatif",
+       "it": "Molto creativo"
+      }
+     },
+     {
+      "default": true,
+      "id": 0,
+      "label": {
+       "en": "Neutral",
+       "fr": "Neutre",
+       "it": "Neutro"
+      }
+     }
+    ],
+    "supports_thinking": true,
+    "thinking_toggle": true,
+    "vision": false
+   },
    "defaults": {
     "code_executor": "eri-nothink",
     "code_planner": "eri-high"
@@ -388,6 +562,55 @@
      "reasoning_options": [],
      "reasoning_options_detail": [],
      "start_reasoning": null,
+     "style_adjustable": true,
+     "style_adjustable_thinking": true,
+     "style_options": [
+      {
+       "default": false,
+       "id": -1,
+       "label": {
+        "en": "Sober",
+        "fr": "Sobre",
+        "it": "Sobrio"
+       }
+      },
+      {
+       "default": false,
+       "id": -2,
+       "label": {
+        "en": "Precise",
+        "fr": "Précis",
+        "it": "Preciso"
+       }
+      },
+      {
+       "default": false,
+       "id": 1,
+       "label": {
+        "en": "Creative",
+        "fr": "Créatif",
+        "it": "Creativo"
+       }
+      },
+      {
+       "default": false,
+       "id": 2,
+       "label": {
+        "en": "Very creative",
+        "fr": "Très créatif",
+        "it": "Molto creativo"
+       }
+      },
+      {
+       "default": true,
+       "id": 0,
+       "label": {
+        "en": "Neutral",
+        "fr": "Neutre",
+        "it": "Neutro"
+       }
+      }
+     ],
      "supports_thinking": false,
      "thinking_toggle": false,
      "vision": false
@@ -412,12 +635,75 @@
      "reasoning_options": [],
      "reasoning_options_detail": [],
      "start_reasoning": null,
+     "style_adjustable": true,
+     "style_adjustable_thinking": true,
+     "style_options": [
+      {
+       "default": false,
+       "id": -1,
+       "label": {
+        "en": "Sober",
+        "fr": "Sobre",
+        "it": "Sobrio"
+       }
+      },
+      {
+       "default": false,
+       "id": -2,
+       "label": {
+        "en": "Precise",
+        "fr": "Précis",
+        "it": "Preciso"
+       }
+      },
+      {
+       "default": false,
+       "id": 1,
+       "label": {
+        "en": "Creative",
+        "fr": "Créatif",
+        "it": "Creativo"
+       }
+      },
+      {
+       "default": false,
+       "id": 2,
+       "label": {
+        "en": "Very creative",
+        "fr": "Très créatif",
+        "it": "Molto creativo"
+       }
+      },
+      {
+       "default": true,
+       "id": 0,
+       "label": {
+        "en": "Neutral",
+        "fr": "Neutre",
+        "it": "Neutro"
+       }
+      }
+     ],
      "supports_thinking": false,
      "thinking_toggle": false,
      "vision": false
     }
    ],
    "space_scoped": false,
+   "surface": {
+    "default_row": false,
+    "name": "code",
+    "on_device": false,
+    "pins": true,
+    "roles": [
+     "executor",
+     "planner"
+    ],
+    "sliders": {
+     "reasoning": true,
+     "style": false
+    }
+   },
    "use": "code"
   },
   "status": 200

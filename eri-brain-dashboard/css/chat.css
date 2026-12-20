@@ -1698,6 +1698,8 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 
 /* ── composer: «+» menu, active pills, model picker (SPEC §722) ───────────── */
 .chat-plus-wrap, .chat-mpick-wrap { position: relative; display: inline-flex; align-items: center; }
+/* ERI Code's new-session form: the chat's picker, opened downwards (the pill sits near the top of the page, not above a composer) */
+.code-modelpick .mpick-pop { bottom: auto; top: calc(100% + 8px); }
 .chat-plus { border: 1px solid var(--line2); border-radius: 50%; }
 .cmenu-scrim, .mpick-scrim { position: fixed; inset: 0; z-index: 40; background: transparent; }
 .cmenu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 41; min-width: 260px; padding: 6px;
@@ -1790,6 +1792,7 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 @media (max-width: 640px) {
   .mpick-scrim, .cmenu-scrim { background: rgba(0, 0, 0, .4); }
   .cmenu-scrim { background: transparent; }
+  .code-modelpick .mpick-pop { top: auto; bottom: 0; }
   .mpick-pop { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 86vh; border-radius: 24px 24px 0 0; z-index: 42; }
   .chat-pill-name { max-width: 150px; }
   .chat-compose-bar { flex-wrap: wrap; }

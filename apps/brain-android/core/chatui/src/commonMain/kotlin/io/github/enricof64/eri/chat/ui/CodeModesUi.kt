@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -636,6 +637,7 @@ fun RiskySummary(items: List<CodeRiskyItem>) {
 @Composable
 fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     val choice = io.github.enricof64.eri.chat.code.CodeModelChoice
+    val picker = vm.state.collectAsState().value.picker
     val rows = choice.forRole(o.models, "executor")
     if (rows.isEmpty()) return
     val cur = o.currentModel
@@ -648,6 +650,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
         models = rows, selected = cur.model, effort = choice.effort(o.models, cur.model, cur.reasoning), enabled = enabled,
         onSelectModel = { id -> if (id != null) vm.changeModel(id) }, onEffort = vm::changeReasoning,
         fallbackName = name, fallbackLocation = loc,
+        surface = picker.surface, pins = picker.pins, onTogglePin = vm::toggleModelPin, spaceScoped = picker.spaceScoped,
     )
     // SPEC §193: the advisor — an API model the agent may consult for a second opinion; any time, applies from the next message
     val apis = rows.filter { it.paid && it.available }

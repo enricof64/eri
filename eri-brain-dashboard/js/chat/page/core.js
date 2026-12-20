@@ -86,6 +86,7 @@ export const S = {
   // model selector of the composer (P3 §6): '' = «Automatico» (the server routes)
   modelsSpaceScoped: false,        // the registry list is a work space's (own keys only)
   models: null,                    // chatModelOptions() of /v1/models/registry?use=chat
+  modelsSurface: null,             // the catalog's `surface` block (which parts of the picker apply), see models.js catalogSurface
   modelChoice: '',
   // SPEC §722: the composer's «+» menu, the model picker (screen: '' | model | effort | second) and an armed second opinion
   plusMenu: false, pickScreen: '', moreModels: false, secondArmed: '',

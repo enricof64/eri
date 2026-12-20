@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.code
 
+import io.github.enricof64.eri.shared.history.PickerSurface
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
@@ -530,6 +531,8 @@ class CodeViewModel(
                 val catalog = source.catalog()
                 val projects = catalog.projects
                 val models = source.models()
+                _state.update { it.copy(picker = it.picker.copy(surface = models.surface ?: PickerSurface.CODE, spaceScoped = models.spaceScoped)) }
+                loadPins()
 
                 // Try to load unified catalog when in personal space (no work projects in catalog)
                 var unified: List<CodeUnifiedProject> = emptyList()
@@ -895,8 +898,33 @@ class CodeViewModel(
 
     /** SPEC §125: the list behind the composer's model chip (none on failure: no chip, nothing else changes). */
     private fun loadModels(id: String) = viewModelScope.launch {
-        val rows = runCatching { source.models().results }.getOrNull() ?: return@launch
-        updateOpen(id) { it.copy(models = rows) }
+        val list = runCatching { source.models() }.getOrNull() ?: return@launch
+        _state.update { it.copy(picker = it.picker.copy(surface = list.surface ?: PickerSurface.CODE, spaceScoped = list.spaceScoped)) }
+        updateOpen(id) { it.copy(models = list.results) }
+        loadPins()
+    }
+
+    /** SPEC §73.3: the person's pins (the same list as ERI Chat's picker); on failure the list stays as it was. */
+    private fun loadPins() = viewModelScope.launch {
+        val pins = try { source.pinnedModels() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return@launch }
+        _state.update { it.copy(picker = it.picker.copy(pins = pins)) }
+    }
+
+    /** Pins or unpins a cloud model from the picker: shown at once, saved on the server, put back if that fails. */
+    fun toggleModelPin(id: String) {
+        val before = _state.value.picker.pins
+        val models = _state.value.open?.models ?: _state.value.form?.models ?: emptyList()
+        val next = io.github.enricof64.eri.chat.conversation.ModelPins.toggle(models, before, id)
+        _state.update { it.copy(picker = it.picker.copy(pins = next)) }
+        viewModelScope.launch {
+            try {
+                source.setPinnedModels(next)?.let { stored -> _state.update { it.copy(picker = it.picker.copy(pins = stored)) } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { it.copy(picker = it.picker.copy(pins = before)) }
+            }
+        }
     }
 
     private fun loadCapabilities(id: String) = viewModelScope.launch {

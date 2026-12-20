@@ -97,6 +97,10 @@ interface CodeSource {
     /** SPEC §147: how ERI Code opens a project («Manda a ERI Code»); null = none / older server. */
     suspend fun checkout(projectId: String): io.github.enricof64.eri.shared.history.CodeCheckout? = null
     suspend fun models(): CodeModelList
+    /** SPEC §73.3: the person's pinned cloud models: the SAME list as ERI Chat's picker (`pinned_models` of the chat preferences). */
+    suspend fun pinnedModels(): List<String>? = null
+    /** Saves the pins, in order; the server's answer comes back. */
+    suspend fun setPinnedModels(ids: List<String>): List<String>? = ids
     suspend fun capabilities(): CodeCapabilities
     suspend fun create(body: CodeCreateRequest): CodeSession
     suspend fun snapshot(id: String, after: Int): CodeEventsSnapshot
@@ -195,6 +199,13 @@ class ApiCodeSource(
     override suspend fun catalogAll() = api().catalogAll()
     override suspend fun checkout(projectId: String) = api().checkout(projectId)
     override suspend fun models() = api().models()
+    override suspend fun pinnedModels() = repository.history().chatPrefs().pinnedModels
+    override suspend fun setPinnedModels(ids: List<String>): List<String>? {
+        val history = repository.history()
+        // the PUT always carries «show thinking»: send the person's own value, change only the pins (as ERI Chat's picker does)
+        val showThinking = history.chatPrefs().showThinking
+        return history.setChatPrefs(io.github.enricof64.eri.shared.history.ChatPrefs(showThinking, pinnedModels = ids)).pinnedModels
+    }
     override suspend fun capabilities() = api().capabilities()
     override suspend fun create(body: CodeCreateRequest) = api().create(body)
     override suspend fun snapshot(id: String, after: Int) = api().eventsSnapshot(id, after)

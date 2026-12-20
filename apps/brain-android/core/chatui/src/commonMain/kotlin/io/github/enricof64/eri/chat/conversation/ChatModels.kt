@@ -85,6 +85,8 @@ data class ModelChoiceState(
     val spaceScoped: Boolean = false,
     /** SPEC §73.3: the person's pinned cloud models in order; null = never customised (see [ModelPins]). */
     val pins: List<String>? = null,
+    /** What the chat surface does with the ONE catalog (the server's `surface`; ERI Chat's defaults for an older server). */
+    val surface: io.github.enricof64.eri.shared.history.PickerSurface = io.github.enricof64.eri.shared.history.PickerSurface.CHAT,
     /** The registry could not be read and nothing was loaded before: the composer shows a disabled pill instead of none. */
     val registryFailed: Boolean = false,
 ) {

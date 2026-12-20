@@ -750,6 +750,35 @@ data class AttachmentLimits(
     @SerialName("max_bytes") val maxBytes: Long = 0,
 )
 
+/**
+ * What a surface (ERI Chat, ERI Code) does with the ONE model catalog (`surface` of `GET /v1/models/registry`): the picker is the
+ * same component everywhere, and this is the data that tells it which of its parts apply. A server that does not send it (older)
+ * gets the defaults of the surface the client is on ([CHAT], [CODE]).
+ */
+@Serializable
+data class PickerSurface(
+    val name: String = "",
+    val sliders: PickerSliderFlags = PickerSliderFlags(),
+    /** A «default model» row that means «no model picked» (Chat sends no `model`); Code always names its executor. */
+    @SerialName("default_row") val defaultRow: Boolean = true,
+    /** The person's pinned cloud models decide the «Cloud API» group (and the stars). */
+    val pins: Boolean = true,
+    /** The phone's own model is a choice: it runs without the server's tools, so it is never a Code executor. */
+    @SerialName("on_device") val onDevice: Boolean = true,
+    /** The roles the surface fills (ERI Code: `executor`, `planner`); empty = none. */
+    val roles: List<String> = emptyList(),
+) {
+    companion object {
+        val CHAT = PickerSurface(name = "chat")
+        val CODE = PickerSurface(name = "code", sliders = PickerSliderFlags(reasoning = true, style = false), defaultRow = false,
+            pins = true, onDevice = false, roles = listOf("executor", "planner"))
+    }
+}
+
+/** Which sliders of the picker's card a surface shows (a slider also needs the model to offer stops). */
+@Serializable
+data class PickerSliderFlags(val reasoning: Boolean = true, val style: Boolean = true)
+
 @Serializable
 data class CodeModelList(
     val results: List<CodeModelInfo> = emptyList(),
@@ -763,6 +792,8 @@ data class CodeModelList(
     @SerialName("space_scoped") val spaceScoped: Boolean = false,
     /** SPEC §839.5: how many files and bytes a turn may carry; null = older server (the app's constants apply). */
     val attachments: AttachmentLimits? = null,
+    /** What the surface this list was asked for does with the catalog; null = older server (the client's own defaults). */
+    val surface: PickerSurface? = null,
 ) {
     /** Remember the server's wording of the reasoning options of every model in this list (see [ReasoningLabels]). */
     fun recordReasoningLabels(): CodeModelList {

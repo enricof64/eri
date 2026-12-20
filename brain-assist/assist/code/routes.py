@@ -59,7 +59,7 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import approvals, attachments, lifecycle, model_registry, model_sampling
+from .. import approvals, lifecycle, model_catalog, model_registry
 from ..auth import Principal, require_principal
 from ..config import settings
 from ..errors import ApiError
@@ -73,6 +73,8 @@ router = APIRouter()
 
 @router.get("/v1/models/registry")
 async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends(require_principal)):
+    """THE model catalog of the pickers (ERI Chat and ERI Code read this one; `/v1/code/models` is the same call).
+    One row schema and one set of top-level keys for both surfaces; what differs is declared in `surface`."""
     try:
         # the PERSON's models; BYOK ones of the scope (the person in
         # Personal, the work space's own keys in a work space, SPEC §73)
@@ -88,17 +90,10 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
         rows = code_rows(rows, person, reg)
         # 19/12: what the runner's LiteLLM key does not allow is marked, never offered as if it worked
         rows = key_access.annotate(rows, await key_access.allowed(), reg)
-    result = {"use": use, "results": rows, "defaults": reg.defaults}
-    # §73.2: a work space lists only its own keys' models (never a member's personal key): the apps say so in the picker
-    # (§73.9: not when the administrator extended the person's keys to every project)
-    result["space_scoped"] = getattr(p, "space", None) is not None and model_registry.space_note_applies(person, reg)
-    if use == "chat":
-        result["auto"] = {**model_registry.caps(model_registry.auto_thinking(reg)),
-                          **model_sampling.wire(settings().model_default, reg)}      # SPEC §842: the Style slider
-        result["default_model"] = model_registry.default_row(reg)    # §25.4.1
-        # the attachment limits of a turn, so the clients check before they copy or send (SPEC §839.5)
-        result["attachments"] = {"max_files": attachments.max_count(), "max_bytes": attachments.max_bytes()}
-    return result
+    return model_catalog.response(use, rows, reg,
+                                  # §73.2: a work space lists only its own keys' models (never a member's personal key): the apps say so
+                                  # in the picker (§73.9: not when the administrator extended the person's keys to every project)
+                                  space_scoped=getattr(p, "space", None) is not None and model_registry.space_note_applies(person, reg))
 
 
 @router.get("/v1/code/models")

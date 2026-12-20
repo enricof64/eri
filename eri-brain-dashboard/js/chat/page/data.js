@@ -18,7 +18,7 @@ import { DEFAULT, newChatReason, pickReason } from '../reasoning.js';
 import { stopFor } from '../style.js';
 import * as browserUi from '../browser-ui.js';
 import {
-  chatModelOptions, pickOption, needsPaidConfirm, rememberConfirmed, paidCost, usageTotal, costPerMtok,
+  chatModelOptions, catalogSurface, pickOption, needsPaidConfirm, rememberConfirmed, paidCost, usageTotal, costPerMtok,
 } from '../models.js';
 import {
   serializeSeen, markSeen, mergeServerSeen, queueSeen, parseSeenQueue, newChatStartAgent, rememberReason, reasonForConversation,
@@ -96,12 +96,14 @@ export async function loadModels() {
   try {
     const reg = await assist('/v1/models/registry?use=chat');
     S.models = chatModelOptions(reg);
+    S.modelsSurface = catalogSurface(reg, 'chat');
     S.modelsSpaceScoped = !!(reg && reg.space_scoped);      // SPEC §73.2: a work space lists only its own keys
     setFileLimits(reg && reg.attachments);
     store.set(modelsCacheKey(), JSON.stringify(reg));
   } catch {
     const reg = cachedRegistry();
     S.models = chatModelOptions(reg || []);
+    S.modelsSurface = catalogSurface(reg, 'chat');
     S.modelsSpaceScoped = !!(reg && reg.space_scoped);
     setFileLimits(reg && reg.attachments);
   }

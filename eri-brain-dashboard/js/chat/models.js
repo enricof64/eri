@@ -110,6 +110,34 @@ export function costPerMtok(cost, lang) {
 }
 
 /**
+ * ONE registry row → ONE picker option, for every surface (ERI Chat's menu and ERI Code's choices are both built from this: the
+ * catalog has one row schema, `surface` says what each surface does with it). `key` = `id`.
+ */
+export function rowOption(r) {
+  const cloud = r.cloud === true || r.paid === true;
+  return { key: String(r.id), auto: false, label: r.label || r.id, paid: r.paid === true,
+    available: r.available !== false, reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
+    // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
+    cloud, vendor: r.vendor || '', spaceKey: r.key === 'space', description: r.description || null,
+    // the picker's tag (SERVER/LOCAL/API) — LOCAL is never set from a registry row
+    location: modelLocation(cloud, r.paid === true), thinking: reasoningCaps(r), style: styleCaps(r), capsKnown: typeof r.supports_thinking === 'boolean' };
+}
+
+/** What each surface does with the catalog when the server sent no `surface` (an older one): the same defaults as the apps'. */
+export const SURFACE_DEFAULTS = {
+  chat: { name: 'chat', sliders: { reasoning: true, style: true }, default_row: true, pins: true, on_device: true, roles: [] },
+  code: { name: 'code', sliders: { reasoning: true, style: false }, default_row: false, pins: true, on_device: false, roles: ['executor', 'planner'] },
+};
+
+/** The catalog's `surface` block for `use` (`chat` | `code`), or the defaults of that surface. */
+export function catalogSurface(registry, use) {
+  const d = SURFACE_DEFAULTS[use] || SURFACE_DEFAULTS.chat;
+  const s = registry && !Array.isArray(registry) && registry.surface;
+  if (!s || typeof s !== 'object') return { ...d, sliders: { ...d.sliders }, roles: [...d.roles] };
+  return { ...d, ...s, sliders: { ...d.sliders, ...(s.sliders || {}) }, roles: Array.isArray(s.roles) ? s.roles : [...d.roles] };
+}
+
+/**
  * `GET /v1/models/registry?use=chat` → the menu: «Automatico» first, then the
  * chat models in the server's order. Rows: `{key, label, paid, available,
  * reason, cost, costNote}`.
@@ -127,13 +155,7 @@ export function chatModelOptions(registry) {
   for (const r of rows) {
     if (!r || !r.id || seen.has(r.id)) continue;
     seen.add(r.id);
-    const cloud = r.cloud === true || r.paid === true;
-    out.push({ key: String(r.id), auto: false, label: r.label || r.id, paid: r.paid === true,
-      available: r.available !== false, reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
-      // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
-      cloud, vendor: r.vendor || '', spaceKey: r.key === 'space', description: r.description || null,
-      // the picker's tag (SERVER/LOCAL/API) — LOCAL is never set from a registry row
-      location: modelLocation(cloud, r.paid === true), thinking: reasoningCaps(r), style: styleCaps(r), capsKnown: typeof r.supports_thinking === 'boolean' });
+    out.push(rowOption(r));
   }
   return out;
 }

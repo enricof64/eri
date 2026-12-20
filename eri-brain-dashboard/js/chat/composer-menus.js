@@ -84,13 +84,13 @@ function starSvg(filled) {
 }
 
 /** One model row: name + tag + one-line description + price, and the check on the selected one. */
-function modelRow(o, { current, lang, t, escHtml, price, icon, pins = null }) {
+function modelRow(o, { current, lang, t, escHtml, price, icon, pins = null, p = '' }) {
   const on = o.key === current;
   const desc = describe(o, lang);
   const pr = price ? price(o) : null;
-  const tagMarkHtml = tagHtml(o.auto ? 'server' : o.location, { t, escHtml });
+  const tagMarkHtml = o.auto || o.location ? tagHtml(o.auto ? 'server' : o.location, { t, escHtml }) : '';
   const checkHtml = on ? icon('check', { size: 18 }) : '';
-  const rowHtml = `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="model-pick" data-key="${escHtml(o.key)}"`
+  const rowHtml = `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="${p}model-pick" data-key="${escHtml(o.key)}"`
     + ` aria-selected="${on ? 'true' : 'false'}"${o.available === false ? ' disabled' : ''}${pr && pr.title ? ` title="${escHtml(pr.title)}"` : ''}>`
     + '<span class="mpick-text">'
     + `<span class="mpick-name">${escHtml(o.label)}${tagMarkHtml}</span>`
@@ -103,23 +103,25 @@ function modelRow(o, { current, lang, t, escHtml, price, icon, pins = null }) {
   const pinned = pins.includes(o.key);
   const starHtml = starSvg(pinned);
   const label = t(pinned ? 'tab.chat.pick.unpin' : 'tab.chat.pick.pin', { model: o.label });
-  return `<div class="mpick-rw">${rowHtml}<button type="button" class="mpick-star${pinned ? ' is-on' : ''}" data-act="model-pin" data-key="${escHtml(o.key)}"`
+  return `<div class="mpick-rw">${rowHtml}<button type="button" class="mpick-star${pinned ? ' is-on' : ''}" data-act="${p}model-pin" data-key="${escHtml(o.key)}"`
     + ` aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${starHtml}</button></div>`;
 }
 
 /** The title bar of a sheet/popover: optional back arrow, title, close ✕. */
-function headHtml({ title, back, t, escHtml, icon }) {
+function headHtml({ title, back, t, escHtml, icon, p = '' }) {
   return '<div class="mpick-head">'
-    + (back ? `<button type="button" class="mpick-x" data-act="model-back" aria-label="${escHtml(t('tab.chat.pick.back'))}">${icon('arrow_back', { size: 18 })}</button>` : '')
+    + (back ? `<button type="button" class="mpick-x" data-act="${p}model-back" aria-label="${escHtml(t('tab.chat.pick.back'))}">${icon('arrow_back', { size: 18 })}</button>` : '')
     + `<h2 class="mpick-title">${escHtml(title)}</h2>`
-    + `<button type="button" class="mpick-x" data-act="pop-close" aria-label="${escHtml(t('tab.chat.pick.close'))}">${icon('close', { size: 18 })}</button></div>`;
+    + `<button type="button" class="mpick-x" data-act="${p}pop-close" aria-label="${escHtml(t('tab.chat.pick.close'))}">${icon('close', { size: 18 })}</button></div>`;
 }
 
 /**
- * The model picker. `screen`: `model` (the list, with the sliders card) or `second` (the models a second opinion can
- * ask). `caps` = reasoning caps of whoever answers (null = no «Effort» row); `effort` the option in force.
+ * The model picker: THE one, for ERI Chat and ERI Code. `screen`: `model` (the list, with the sliders card) or `second` (the models
+ * a second opinion can ask). `caps` = reasoning caps of whoever answers (null = no «Effort» row); `effort` the option in force.
+ * `surface` = the catalog's `surface` block (which sliders, whether pins apply); `p` = a prefix for the `data-act`s, so a page that
+ * hosts it next to the chat's own (ERI Code) answers only its own clicks; `none` = {label, help}: a first row meaning «nothing».
  */
-export function modelPickerHtml({ screen = 'model', options, current, caps, effort, stale = '', style = null, styleStop = null, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false }) {
+export function modelPickerHtml({ screen = 'model', options, current, caps, effort, stale = '', style = null, styleStop = null, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false, p = '', surface = null, none = null }) {
   if (screen === 'second') {
     const apis = (options || []).filter(o => !o.auto && o.paid && o.available);
     const rowsHtml = apis.map(o => modelRow(o, { current: secondCurrent, lang, t, escHtml, price, icon }).replace('data-act="model-pick"', 'data-act="second-pick"')).join('');
@@ -127,21 +129,30 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
     return `<div class="mpick" role="dialog" aria-label="${escHtml(t('tab.chat.second.label'))}">${headerHtml}`
       + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div><p class="mpick-note">${escHtml(t('tab.chat.second.hint'))}</p></div></div>`;
   }
+  // what the surface does with the ONE catalog (the server's `surface`, else the page's own defaults): data, not a second picker
+  const sf = surface || {};
+  const sliders = sf.sliders || {};
+  if (sf.pins === false) canPin = false;
+  if (sliders.style === false) style = null;
+  if (sliders.reasoning === false) caps = null;
   const g = groupModels(options, current, pins);
   // stars (SPEC §73.3) only when the page can save pins; `pinKeys` = what is pinned now
   const pinKeys = canPin ? effectivePins((options || []).filter(o => o.location === 'api').map(o => o.key), pins) : null;
-  const rows = list => list.map(o => modelRow(o, { current, lang, t, escHtml, price, icon, pins: pinKeys })).join('');
-  const headerHtml = headHtml({ title: t('tab.chat.pick.title'), t, escHtml, icon });
-  const localHtml = rows(g.local); const mainHtml = rows(g.main); const moreHtml = rows(g.more);
+  const rows = list => list.map(o => modelRow(o, { current, lang, t, escHtml, price, icon, pins: pinKeys, p })).join('');
+  const headerHtml = headHtml({ title: t('tab.chat.pick.title'), t, escHtml, icon, p });
+  // a choice of «nothing» as the first row of «Local» (ERI Code's planner: «No planner»), like the chat's automatic row
+  const noneHtml = none ? modelRow({ key: '', label: none.label, available: true, location: null, description: none.help || '' },
+    { current, lang, t, escHtml, price: null, icon, p }) : '';
+  const localHtml = noneHtml + rows(g.local); const mainHtml = rows(g.main); const moreHtml = rows(g.more);
   let h = `<div class="mpick" role="dialog" aria-label="${escHtml(t('tab.chat.pick.title'))}">${headerHtml}<div class="mpick-body">`;
-  h += pickSlidersHtml({ caps, effort, stale, style, styleStop, t, escHtml });
-  if (g.local.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_local'))}</div><div class="mpick-card" role="listbox">${localHtml}</div>`;
+  h += pickSlidersHtml({ caps, effort, stale, style, styleStop, t, escHtml, p });
+  if (g.local.length || none) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_local'))}</div><div class="mpick-card" role="listbox">${localHtml}</div>`;
   if (g.main.length || g.more.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_api'))}</div>`;
   if (g.main.length) h += `<div class="mpick-card" role="listbox">${mainHtml}</div>`;
   if (g.more.length) {
     // nothing pinned (a new person): the list is not hidden behind a second tap
     moreOpen = moreOpen || !g.main.length;
-    h += '<div class="mpick-card mpick-more"><button type="button" class="mpick-effort" data-act="model-more" aria-expanded="' + (moreOpen ? 'true' : 'false') + '">'
+    h += '<div class="mpick-card mpick-more"><button type="button" class="mpick-effort" data-act="' + p + 'model-more" aria-expanded="' + (moreOpen ? 'true' : 'false') + '">'
       + `<span class="mpick-k">${escHtml(t('tab.chat.pick.more'))}</span><span class="mpick-v">${escHtml(t('tab.chat.pick.more_count', { count: g.more.length }))}`
       + `${icon(moreOpen ? 'expand_more' : 'chevron_right', { size: 18 })}</span></button>`
       + (moreOpen ? `<div role="listbox">${moreHtml}</div>` : '') + '</div>';
@@ -158,19 +169,19 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
  * option id (`effort-pick`) or the style stop (`style-pick`), exactly what the rows used to carry.
  * `stale` = a saved level this model does not offer (the chat runs the model's default): said below the card.
  */
-export function pickSlidersHtml({ caps, effort, stale = '', style = null, styleStop = null, t, escHtml }) {
+export function pickSlidersHtml({ caps, effort, stale = '', style = null, styleStop = null, t, escHtml, p = '' }) {
   const hasEffort = !!(caps && caps.options && caps.options.length);
   const hasStyle = !!(style && style.options && style.options.length);
   if (!hasEffort && !hasStyle) return '';
   const rec = recommended(caps);
   let h = '<div class="mpick-card mpick-sliders">';
   if (hasEffort) {
-    h += stepSliderHtml({ id: 'effort', act: 'effort-slide', title: t('tab.chat.pick.effort'), options: caps.options,
+    h += stepSliderHtml({ id: 'effort', act: p + 'effort-slide', title: t('tab.chat.pick.effort'), options: caps.options,
       labels: caps.options.map(o => effortWord(o, t, caps)), current: effort, fallback: rec, recommended: rec || null, recLabel: t('tab.chat.pick.recommended') });
   }
   if (hasStyle) {
     const stops = [...style.options].sort((a, b) => a - b);      // most precise first
-    h += stepSliderHtml({ id: 'style', act: 'style-slide', title: t('tab.chat.pick.style'), options: stops,
+    h += stepSliderHtml({ id: 'style', act: p + 'style-slide', title: t('tab.chat.pick.style'), options: stops,
       labels: stops.map(o => styleText(style, o)), current: styleStop, fallback: style.start });
     h += `<p class="mpick-note">${escHtml(t('tab.chat.pick.style_note'))}</p>`;
   }

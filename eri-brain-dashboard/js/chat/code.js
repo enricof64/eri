@@ -10,7 +10,7 @@
  * ignores anything it already applied.
  */
 import { applyStep } from './steps.js';
-import { fmtMoney, modelLocation } from './models.js';
+import { fmtMoney, modelLocation, rowOption } from './models.js';
 import { reasoningCaps, optionText, levelKey } from './reasoning.js';
 
 export const CONTINUED = 'continued';
@@ -1207,8 +1207,8 @@ export function sessionModelText(session, role, t) {
 /**
  * `GET /v1/code/models` → the choices of a role (`executor` / `planner`):
  * base rows only (a `variant_of` row is a thinking variant of another one),
- * each `{id, label, location, paid, available, reason, cost, costNote, caps, start}`.
- * `caps` = the reasoning caps (null = no reasoning selector).
+ * each the chat picker's option (`rowOption`: key, label, location, paid, available, reason, cost, costNote, description…) plus
+ * `{id, caps, start}`. `caps` = the reasoning caps (null = no reasoning selector).
  */
 export function codeModelChoices(models, role) {
   const rows = Array.isArray(models) ? models : (models && models.results) || [];
@@ -1217,9 +1217,8 @@ export function codeModelChoices(models, role) {
     if (!r || !r.id || r.variant_of || !(r.code_roles || []).includes(role) || out.some(x => x.id === String(r.id))) continue;
     // an explicit empty `reasoning_options` = no reasoning (older servers: derived from the other caps)
     const caps = Array.isArray(r.reasoning_options) && !r.reasoning_options.length ? null : reasoningCaps(r);
-    out.push({ id: String(r.id), label: String(r.label || r.id), paid: r.paid === true,
-      location: modelLocation(r.cloud === true, r.paid === true), available: r.available !== false,
-      reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
+    // the SAME option the chat's picker is made of (models.js `rowOption`), plus what a session needs: its id, caps and start
+    out.push({ ...rowOption(r), id: String(r.id), label: String(r.label || r.id),
       caps: caps && caps.options.length ? caps : null, start: r.start_reasoning || null });
   }
   return out;
