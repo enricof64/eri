@@ -76,3 +76,9 @@ fn a_renamed_copy_of_a_deleted_item_is_not_uploaded_as_new() {
         "schedules/renamed_copy_of_a_deleted_item.sched"
     ));
 }
+
+/// A file parked in a blocked folder whose item the server deleted leaves no base entry behind (it was a ghost: I3).
+#[test]
+fn a_parked_item_deleted_on_the_server_leaves_no_ghost_in_the_base() {
+    schedule_passes(include_str!("schedules/parked_item_deleted_on_server.sched"));
+}

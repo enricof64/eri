@@ -578,6 +578,9 @@ impl<'a> P<'a> {
                 (Some(l), None) => {
                     // the server no longer has it
                     if self.skip.contains(&l.path) {
+                        // the local file stays where it is (blocked or held back: never deleted), but the item it
+                        // stood for is gone: the base must not keep an entry for it
+                        self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![]);
                         continue;
                     }
                     if l.is_dir {

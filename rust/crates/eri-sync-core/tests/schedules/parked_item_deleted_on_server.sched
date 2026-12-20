@@ -1,0 +1,10 @@
+# cluster I3-ghost (187 seeds): the person moved a file into a folder that cannot exist here (its name collides, so it is
+# blocked) and the server deleted the file. The file stays (never deleted from a blocked folder) but the base entry for the
+# deleted item must go: it was a ghost.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 1 %c3%a9 v2-410
+create 1 A v3-450
+mkdir 1 e%cc%81
+sync 1 0,0,0 crash=- fseed=0
+rename 1 A e%cc%81/c.txt
+srv-delete A
