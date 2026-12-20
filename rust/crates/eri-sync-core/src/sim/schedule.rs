@@ -257,7 +257,7 @@ impl Schedule {
                     crash,
                     fseed,
                 } => format!(
-                    "sync {c} {},{},{} crash={} fseed={fseed}",
+                    "sync {c} {},{},{} crash={} fseed={fseed:x}",
                     net.0,
                     net.1,
                     net.2,
@@ -380,7 +380,7 @@ impl Schedule {
                     let fseed = f
                         .get(4)
                         .and_then(|x| x.strip_prefix("fseed="))
-                        .and_then(|x| x.parse().ok())
+                        .and_then(|x| u64::from_str_radix(x, 16).ok())
                         .unwrap_or(0);
                     Sync {
                         c: n(1)?,

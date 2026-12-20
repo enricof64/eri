@@ -1,0 +1,7 @@
+# cluster STUCK|create: a client in a resync holds a folder and a file in it; before the resync ends another client creates a
+# folder whose name has the same key (a/A vs A). The resync decided about the file under it without knowing the folder.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci0nf0
+mkdir 2 a
+create 2 a/A v3-881
+sync 2 6,8,12 crash=- fseed=40f254f29c553a7
+mkdir 1 A

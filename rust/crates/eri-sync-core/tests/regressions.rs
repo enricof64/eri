@@ -2,7 +2,16 @@
 //! Seeds the simulation once failed, shrunk to what they show, kept as named tests. Each one runs the whole scenario
 //! (the seed is the reproduction) in the real planner and engine and asserts every invariant.
 
-use eri_sync_core::sim::scenario::{ModelSim, Opts, run_scenario};
+use eri_sync_core::sim::scenario::{ModelSim, Opts, run_scenario, run_schedule};
+use eri_sync_core::sim::schedule::Schedule;
+
+/// A recorded minimal schedule (tests/schedules/*.sched): survives changes of the generator, unlike a seed number.
+fn schedule_passes(text: &str) {
+    let sch = Schedule::from_text(text).expect("schedule");
+    let mut srv = ModelSim::new();
+    let o = run_schedule(&sch, &mut srv, &Opts::default());
+    assert!(o.bad.is_empty(), "{:#?}", o.bad);
+}
 
 fn passes(seed: u64) {
     let mut srv = ModelSim::new();
@@ -37,4 +46,12 @@ fn a_folder_that_reappears_is_listed_again() {
 #[test]
 fn a_retried_mkdir_whose_stored_result_is_dead_binds_nothing() {
     passes(1970);
+}
+
+/// A client in a resync holds a folder and a file in it; before the resync ends another client creates a folder with the
+/// same name key. What stands at or under that name waits for the normal planner (it used to upload under a parent the
+/// server does not have, forever: ParentMissing, then "stuck").
+#[test]
+fn resync_waits_for_a_folder_that_arrived_after_the_listing() {
+    schedule_passes(include_str!("schedules/late_folder_same_key.sched"));
 }

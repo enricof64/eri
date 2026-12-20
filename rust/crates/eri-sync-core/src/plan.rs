@@ -1436,6 +1436,7 @@ impl<'a> P<'a> {
             .unwrap_or_default();
         stack.reverse();
         let mut remote_paths: BTreeSet<String> = BTreeSet::new();
+        let mut late_paths: BTreeSet<String> = BTreeSet::new();
         while let Some(r) = stack.pop() {
             if let Some(k) = self.rkids.get(&r.id) {
                 let mut kk: Vec<&RItem> = k.to_vec();
@@ -1447,7 +1448,10 @@ impl<'a> P<'a> {
             };
             remote_paths.insert(key_path(&rp));
             if !rs.rids.contains(&r.id) {
-                continue; // arrived after the listing: the normal planner's
+                // arrived after the listing: the normal planner's. What stands at or under its name locally waits for it
+                // (deciding that now would be deciding without knowing the item).
+                late_paths.insert(key_path(&rp));
+                continue;
             }
             if st.base.contains_key(&r.id) {
                 self.claimed.insert(r.id.clone());
@@ -1658,7 +1662,17 @@ impl<'a> P<'a> {
         let mut decisions: Vec<(&LocalEntry, bool)> = Vec::new();
         for e in locals {
             // on the server, or already known to this client's base (the ordinary rules decide those)
-            if remote_paths.contains(&key_path(&e.path))
+            let mut anc = e.path.as_str();
+            let mut under_late = false;
+            while !anc.is_empty() {
+                if late_paths.contains(&key_path(anc)) {
+                    under_late = true;
+                    break;
+                }
+                anc = parent_of(anc);
+            }
+            if under_late
+                || remote_paths.contains(&key_path(&e.path))
                 || self.bound.contains_key(&e.path)
                 || self.bound.keys().any(|b| is_under(&e.path, b))
             {
