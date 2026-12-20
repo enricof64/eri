@@ -17,6 +17,7 @@ struct Tail {
 
 pub struct Audit {
     tail: Mutex<Tail>,
+    broken: std::sync::atomic::AtomicBool,
 }
 
 pub struct Rec<'a> {
@@ -67,6 +68,7 @@ impl Audit {
         };
         let a = Audit {
             tail: Mutex::new(Tail { file, seq, prev }),
+            broken: std::sync::atomic::AtomicBool::new(false),
         };
         a.log(&Rec {
             peer: "-",
@@ -80,7 +82,16 @@ impl Audit {
         Ok(a)
     }
 
+    /// Make every later `log` fail (what a full disk does): lets a test prove the helper then serves nothing.
+    #[doc(hidden)]
+    pub fn break_for_test(&self) {
+        self.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     pub fn log(&self, r: &Rec<'_>) -> io::Result<()> {
+        if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(io::Error::other("audit log is broken (test)"));
+        }
         let mut t = self
             .tail
             .lock()
@@ -175,6 +186,15 @@ mod tests {
         let t = std::fs::read_to_string(&f).unwrap().replace("\"b\"", "\"x\"");
         std::fs::write(&f, t).unwrap();
         assert!(verify_file(&f).is_err());
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_written_is_an_error_not_a_silent_drop() {
+        // /dev/full accepts the open and refuses every write with ENOSPC
+        assert!(Audit::open(Path::new("/dev/full"), "h").is_err());
+        let a = Audit::open(&tmp("broken"), "h").unwrap();
+        a.break_for_test();
+        assert!(a.log(&rec("a", "ok")).is_err());
     }
 
     #[test]

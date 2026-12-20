@@ -156,3 +156,36 @@ impl Jobs {
         self.inner.lock().ok().and_then(|g| g.running.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_walk_while_one_runs_is_refused_with_the_running_id() {
+        let d = std::env::temp_dir().join(format!("hostro-sizes-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pol = Arc::new(
+            Policy::parse(&format!(r#"{{"version":1,"roots":[{{"name":"r","path":"{}"}}]}}"#, d.display())).unwrap(),
+        );
+        let jobs = Jobs::default();
+        jobs.inner.lock().unwrap().running = Some("abc".into());
+        let r = RootFd::open(&d).unwrap();
+        match jobs.start(&pol, "r", r, vec![]).unwrap() {
+            Start::Busy(id) => assert_eq!(id, "abc"),
+            Start::Started(_) => panic!("a second walk was started"),
+        }
+        // freed: a walk starts, ends, and its result is kept in memory only
+        jobs.inner.lock().unwrap().running = None;
+        let r = RootFd::open(&d).unwrap();
+        let Start::Started(id) = jobs.start(&pol, "r", r, vec![]).unwrap() else { panic!("not started") };
+        for _ in 0..200 {
+            if jobs.running().is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(jobs.get(&id).unwrap()["state"], "done");
+        assert!(!jobs.cancel("nope"));
+    }
+}
