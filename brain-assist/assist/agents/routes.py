@@ -455,10 +455,10 @@ def _backup_view(d: Dict[str, Any], nextcloud: bool) -> Dict[str, Any]:
             "last_status": d.get("last_status"), "last_path": d.get("last_path")}
 
 
-async def _has_nextcloud(uid: str) -> bool:
+async def _has_files(uid: str) -> bool:
     from .. import docstores
     try:
-        return await docstores.nextcloud_conf(uid) is not None
+        return await docstores.files_conf(uid, writable=True) is not None
     except Exception:  # noqa: BLE001 - the registry may be down: just say «no»
         return False
 
@@ -466,7 +466,7 @@ async def _has_nextcloud(uid: str) -> bool:
 @router.get("/backup")
 async def get_backup(p: Principal = Depends(require_principal)):
     """The caller's automatic copy of its own agents in its own Nextcloud."""
-    return _backup_view(svc.store().backup_prefs(p.user_id), await _has_nextcloud(p.user_id))
+    return _backup_view(svc.store().backup_prefs(p.user_id), await _has_files(p.user_id))
 
 
 @router.put("/backup")
@@ -476,7 +476,7 @@ async def put_backup(req: BackupIn, p: Principal = Depends(require_principal)):
         kw["folder"] = backup.clean_folder(req.folder)
     if req.enabled is not None:
         kw["enabled"] = req.enabled
-    has = await _has_nextcloud(p.user_id)
+    has = await _has_files(p.user_id)
     if req.enabled and not has:
         raise ApiError(409, "agents.backup_no_nextcloud", "connect your Nextcloud first")
     return _backup_view(svc.store().set_backup_prefs(p.user_id, **kw), has)

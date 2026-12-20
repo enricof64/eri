@@ -39,7 +39,11 @@ LEGACY_SOURCE_KEYS = {
 # `list()`/`fetch()` really implemented — see `TestNewConnectors`.
 NEW_SOURCE_KEYS = {"linkding", "miniflux", "karakeep", "local_folder"}
 
-SOURCE_KEYS = LEGACY_SOURCE_KEYS | NEW_SOURCE_KEYS
+# File providers (SPEC §784 block B): another place for the same kind of documents as Nextcloud; the access code is
+# `brain_core.files`, the source is `ingest_core/sources/webdav.py`. Born here, outside parity with the old catalog.
+FILE_PROVIDER_KEYS = {"webdav"}
+
+SOURCE_KEYS = LEGACY_SOURCE_KEYS | NEW_SOURCE_KEYS | FILE_PROVIDER_KEYS
 
 # Credentials-only connectors for a TOOL (not sources: no ingest, no
 # documents). Per-user like the personal sources; born here, hence outside
@@ -62,7 +66,7 @@ TOOL_KEYS = {"mealie", "pingvin",
              "trip", "carddav"}
 
 # Everything the historical catalog does not have.
-NEW_KEYS = NEW_SOURCE_KEYS | TOOL_KEYS
+NEW_KEYS = NEW_SOURCE_KEYS | TOOL_KEYS | FILE_PROVIDER_KEYS
 
 # The models: they bring in nothing, they are what the brain thinks with. They
 # sit in the catalog to inherit its forms, validation and masking, but no
@@ -632,3 +636,13 @@ def test_ingest_sources_are_unique_ordered_and_well_formed():
 def test_ask_terms_do_not_leak_into_the_catalog():
     assert "ask_terms" not in registry.CONNECTORS["wealthfolio"]
     assert "ingest_sources" not in registry.CONNECTORS["paperless"]
+
+
+class TestWebdavConnector(unittest.TestCase):
+    def test_it_is_a_per_user_documents_source_that_declares_its_ingest_source(self):
+        c = registry.CONNECTORS["webdav"]
+        self.assertEqual(c["category"], "documenti")
+        self.assertEqual(c["scope"], registry.SCOPE_PER_USER)
+        self.assertEqual(registry.missing_required("webdav", {}), ["WebDAV folder URL", "User", "Password"])
+        self.assertTrue(registry.is_secret("webdav", "password"))
+        self.assertIn("webdav", [sid for sid, _t, _o, _k in registry.ingest_sources()])

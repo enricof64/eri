@@ -1,0 +1,115 @@
+{
+ "account": "alice",
+ "base": "/remote.php/dav/files/alice",
+ "entries": [
+  {
+   "href": "/remote.php/dav/files/alice/",
+   "etag": "d",
+   "dir": true
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Sub%20Dir/",
+   "etag": "d",
+   "dir": true
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Sub%20Dir/Deeper%20(1)/",
+   "etag": "d",
+   "dir": true
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Bob/",
+   "etag": "d",
+   "dir": true
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Bob/Sub/",
+   "etag": "d",
+   "dir": true
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Doc%20with%20space.md",
+   "etag": "e0",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Tom%20%26%20Jerry.md",
+   "etag": "e1",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/a%2Bb.md",
+   "etag": "e2",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/c%23d.md",
+   "etag": "e3",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/100%25.md",
+   "etag": "e4",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/l%27apostrophe.md",
+   "etag": "e5",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/par%28en%29.md",
+   "etag": "e6",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/caf%C3%A9.md",
+   "etag": "e7",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/cafe%CC%81.md",
+   "etag": "e8",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/emoji%F0%9F%98%80.md",
+   "etag": "e9",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/A&amp;B.md",
+   "etag": "e10",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/nota.md",
+   "etag": "e11",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Sub%20Dir/x.md",
+   "etag": "e12",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Sub%20Dir/Deeper%20(1)/y.md",
+   "etag": "e13",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Bob/scheda.md",
+   "etag": "e14",
+   "dir": false
+  },
+  {
+   "href": "/remote.php/dav/files/alice/Bob/Sub/z.md",
+   "etag": "e15",
+   "dir": false
+  }
+ ],
+ "owners_with_rules": {
+  "/remote.php/dav/files/alice/Bob/scheda.md": "bob",
+  "/remote.php/dav/files/alice/Bob/Sub/z.md": "bob"
+ }
+}

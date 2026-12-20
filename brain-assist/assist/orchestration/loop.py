@@ -11,7 +11,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from .. import ephemeral, reply_quote, agents, llm, memory_end, project_folders, steps, thinking
-from .. import secret_card, user_texts
+from .. import secret_card, tool_aliases, user_texts
 from ..history import service as history
 from ..tools import packs as packs_mod
 from ..config import settings
@@ -497,6 +497,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             for c in calls:
                 if not c.get("id"):
                     c["id"] = "call_" + uuid.uuid4().hex[:12]
+                c["function"]["name"] = tool_aliases.canonical(c["function"]["name"])   # file_* -> nextcloud_* (SPEC §784)
             bad: Dict[str, str] = {}
             _offered = {(t.get("function") or {}).get("name") for t in st.tools}
             for c in calls:

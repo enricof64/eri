@@ -50,7 +50,7 @@ NAME = "send_file"
 MAX_FILES = 10
 TOTAL_FACTOR = 4                       # a call may carry at most this many times the per-file cap
 PREVIEW_MAX_BYTES = 1_500_000
-REF = re.compile(r"^(nextcloud|chat|attachment|paperless|artifact|folder|project):(.+)$", re.I | re.S)
+REF = re.compile(r"^(nextcloud|file|chat|attachment|paperless|artifact|folder|project):(.+)$", re.I | re.S)   # `file:` = the person's file provider (alias of `nextcloud:`, SPEC §784)
 ART_ID = re.compile(r"^art_[0-9a-f]{6,32}$")
 OUTSIDE = ("nextcloud", "paperless", "folder")       # sources the attachment gate must have cleared
 OFFICE_TYPES = {spec.MIME["docx"]: "docx", spec.MIME["xlsx"]: "xlsx", spec.MIME["pptx"]: "pptx"}
@@ -99,7 +99,8 @@ def _split(raw: str) -> Tuple[str, str]:
     m = REF.match(raw)
     if m:
         kind = m.group(1).lower()
-        return ("folder" if kind == "project" else "chat" if kind == "attachment" else kind), m.group(2).strip()
+        return ("folder" if kind == "project" else "chat" if kind == "attachment"
+                else "nextcloud" if kind == "file" else kind), m.group(2).strip()
     if ART_ID.match(raw):
         return "artifact", raw
     if raw.startswith("/"):
@@ -157,7 +158,7 @@ async def resolve(ctx: ToolContext, refs: List[str]) -> Tuple[List[Dict[str, Any
         kind, val = _split(raw)
         try:
             if kind == "nextcloud":
-                conf = await docstores.nextcloud_conf(uid)
+                conf = await docstores.files_conf(uid)
                 if conf is None:
                     raise Problem(ftools.NC_NOT_LINKED)
                 it, why = await share._resolve_nextcloud(ctx, conf, val)
@@ -201,7 +202,7 @@ async def _fetch(ctx: ToolContext, it: Dict[str, Any], cap: int) -> bytes:
     uid = ctx.principal.user_id
     try:
         if it["src"] == "nextcloud":
-            conf = await docstores.nextcloud_conf(uid)
+            conf = await docstores.files_conf(uid)
             if conf is None:
                 raise Problem("Nextcloud is not linked")
             if await nct.tagged_nobrain(conf, it["ref"]):

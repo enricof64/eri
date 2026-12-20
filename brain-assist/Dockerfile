@@ -82,6 +82,8 @@ COPY packages/brain_core/llm_guard.py /app/brain_core/
 COPY packages/brain_core/categories.py packages/brain_core/modules.py packages/brain_core/addons.py /app/brain_core/
 # The versioned runner for the per-feature SQLite files (user_version); stdlib only.
 COPY packages/brain_core/sqlite_migrate.py /app/brain_core/
+# The file layer (FileStore, WebDAV/Nextcloud/local adapters; stdlib + httpx + netguard): a whole package, not a file.
+COPY packages/brain_core/files/ /app/brain_core/files/
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

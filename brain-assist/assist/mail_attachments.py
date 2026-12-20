@@ -36,7 +36,7 @@ from .errors import ApiError
 log = logging.getLogger("brain-assist.mail_attachments")
 
 SOURCES = ("nextcloud", "attachment", "paperless", "artifact")
-REF = re.compile(r"^(nextcloud|chat|attachment|paperless|artifact):(.+)$", re.I | re.S)
+REF = re.compile(r"^(nextcloud|file|chat|attachment|paperless|artifact):(.+)$", re.I | re.S)
 PROBLEMS = ("gone", "changed", "blocked", "nobrain", "unreadable", "too_large")
 
 
@@ -201,9 +201,10 @@ async def resolve(ctx: Any, refs: Any) -> Tuple[List[Dict[str, Any]], str]:
             problems.append(f"«{_lab(ref, 40)}»: use nextcloud:/path, chat:<id>, paperless:<id> or artifact:<id>.")
             continue
         kind, val = m.group(1).lower(), m.group(2).strip()
+        kind = "nextcloud" if kind == "file" else kind          # `file:` = the person's file provider (SPEC §784)
         try:
             if kind == "nextcloud":
-                conf = await docstores.nextcloud_conf(ctx.principal.user_id)
+                conf = await docstores.files_conf(ctx.principal.user_id)
                 if conf is None:
                     problems.append(ftools.NC_NOT_LINKED)
                     continue
@@ -269,7 +270,7 @@ async def _fetch(person: str, session_id: str, it: Dict[str, Any]) -> Tuple[Opti
     from . import docstores, share_card
     if it["src"] == "nextcloud":
         from .tools import nextcloud as nct
-        conf = await docstores.nextcloud_conf(person)
+        conf = await docstores.files_conf(person)
         if conf is None:
             return None, "unreadable"
         try:

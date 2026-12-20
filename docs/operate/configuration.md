@@ -88,6 +88,10 @@ the `env-reference` artifact of the Checks workflow. Never commit them.
 | `NEXTCLOUD_USER` | no | (empty) | Nextcloud user |
 | `NEXTCLOUD_PASSWORD` | no | (empty) | Nextcloud app password (not your login password) |
 | `NEXTCLOUD_INGEST_PATH` | no | `/` | Folder to ingest from Nextcloud |
+| `FILES_PROVIDER_ORDER` | no | `nextcloud,webdav,local` | Which file provider a person gets first when they have several (save to my cloud, project folders, agent backups, `nextcloud_*`/`file_*` tools). A person with only Nextcloud, or only a WebDAV server, is not affected. A WebDAV server on your LAN needs its network in `OUTBOUND_ALLOWED_NETWORKS` (the outbound guard is enforced for the `webdav` kind; Nextcloud is unchanged) |
+| `FILES_LOCAL_ROOTS` | no | (empty) | Server folders given to people as a file provider, `alice=/srv/alice;family=/srv/family` (a bind mount of brain-assist). Read-only unless the person is in `FILES_LOCAL_RW`. Hidden: secret-looking files and symlinks pointing out |
+| `FILES_LOCAL_RW` | no | (empty) | Comma-separated ids allowed to write into their `FILES_LOCAL_ROOTS` folder |
+| `WEBDAV_MAX_DIRS` | no | `5000` | Folder limit of one pass of the generic WebDAV source (`FILES_MAX_DIRS` is read as well); more than that aborts the pass instead of truncating it |
 | `MONICA_URL` | no | (empty) | Monica CRM URL (contacts and reminders) |
 | `MONICA_TOKEN` | no | (empty) | Monica API token |
 | `IMMICH_URL` | no | (empty) | Immich URL (photo metadata) |

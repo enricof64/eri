@@ -20,7 +20,7 @@ What lives here:
   the chat folder's own folders.
 
 Paths are always relative to the account's root as the connector sees it
-(`NextcloudConf.root` included by `conf.dav`), written `/A/B`. A project path
+(`FilesConf.root` included by `conf.dav`), written `/A/B`. A project path
 parameter must stay inside one of the project's folders.
 """
 from __future__ import annotations
@@ -35,12 +35,13 @@ import time
 import zipfile
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, unquote, urlsplit
-from xml.etree import ElementTree as ET
+from urllib.parse import unquote, urlsplit
+
+from brain_core import files as _files
 
 from . import attachments, brain, docstores
 from . import project_local as local
-from .docstores import NextcloudConf, StoreError
+from .docstores import FilesConf, StoreError
 from .errors import ApiError
 from .tool_core import ServerTool, ToolContext, register, report
 from .untrusted import wrap_untrusted
@@ -259,14 +260,11 @@ def _parent(path: str) -> str:
 
 # ── provider (Nextcloud WebDAV) ─────────────────────────────────────────────
 
-async def conf_for(owner: str) -> Optional[NextcloudConf]:
-    """The project owner's account (SPEC §21.2)."""
-    return await docstores.nextcloud_conf(owner)
-
-
-_PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/>'
-             b'<d:getcontentlength/><d:getcontenttype/><d:getlastmodified/><d:getetag/>'
-             b'</d:prop></d:propfind>')
+async def conf_for(owner: str) -> Optional[FilesConf]:
+    """The project owner's remote file account (SPEC §21.2, §784): their Nextcloud, else their generic WebDAV server.
+    (Server folders are the `local` provider of `project_local`, a different mechanism.) The stored provider id of a
+    folder stays `nextcloud`: it means «the person's remote file account», whichever server it is."""
+    return await docstores.files_conf(owner, remote_only=True)
 
 
 @dataclass
@@ -280,60 +278,30 @@ class Entry:
     modified: str = ""
 
 
-def _rel(conf: NextcloudConf, href: str) -> str:
-    base = unquote(urlsplit(conf.dav("")).path).rstrip("/")
-    p = unquote(urlsplit(href).path).rstrip("/")
-    return "/" + p[len(base):].strip("/") if p.startswith(base) else ""
+def _entry(e: Any) -> Entry:
+    return Entry(e.name, e.path or "/", e.is_dir, e.href, e.size, e.mime, e.modified)
 
 
-async def _propfind(conf: NextcloudConf, path: str, depth: str) -> Optional[List[Entry]]:
-    """Entries of a PROPFIND (the first one is `path` itself); None = 404."""
-    url = conf.dav(path)
-    r = await docstores._dav(conf, "PROPFIND", url.rstrip("/") + ("/" if depth == "1" else ""),
-                             headers={"Depth": depth}, content=_PROPFIND)
-    if r.status_code == 404:
-        return None
-    if r.status_code == 401:
-        raise StoreError("Nextcloud ha rifiutato le credenziali del connettore.")
-    if r.status_code != 207:
-        raise StoreError(f"Nextcloud: elenco non riuscito (HTTP {r.status_code}).")
-    try:
-        root = ET.fromstring(r.content)
-    except ET.ParseError:
-        raise StoreError("Nextcloud: risposta WebDAV illeggibile.")
-    out = []
-    for resp in root.findall("{DAV:}response"):
-        href = (resp.findtext("{DAV:}href") or "").strip()
-        if not href:
-            continue
-        rel = _rel(conf, href)
-        is_dir = resp.find(".//{DAV:}resourcetype/{DAV:}collection") is not None
-        size = resp.findtext(".//{DAV:}getcontentlength") or "0"
-        out.append(Entry(rel.rsplit("/", 1)[-1], rel or "/", is_dir, href,
-                         int(size) if size.isdigit() else 0,
-                         (resp.findtext(".//{DAV:}getcontenttype") or "").split(";")[0].strip(),
-                         (resp.findtext(".//{DAV:}getlastmodified") or "").strip()))
-    return out
+def _rel(conf: FilesConf, href: str) -> str:
+    return conf.store.rel_of(href)
 
 
-async def children(conf: NextcloudConf, path: str) -> Optional[List[Entry]]:
-    items = await _propfind(conf, path, "1")
+async def children(conf: FilesConf, path: str) -> Optional[List[Entry]]:
+    items = await conf.store.children(path)
     if items is None:
         return None
-    me = path.rstrip("/") or "/"
-    kids = [e for e in items if e.path != me]
-    return sorted(kids, key=lambda e: (not e.is_dir, docstores._fold(e.name)))
+    return sorted((_entry(e) for e in items), key=lambda e: (not e.is_dir, docstores._fold(e.name)))
 
 
-async def stat(conf: NextcloudConf, path: str) -> Optional[Entry]:
-    items = await _propfind(conf, path, "0")
-    return items[0] if items else None
+async def stat(conf: FilesConf, path: str) -> Optional[Entry]:
+    e = await conf.store.stat(path)
+    return _entry(e) if e is not None else None
 
 
 _HREFS: Dict[Tuple[str, str, str, str], Tuple[float, Optional[str]]] = {}
 
 
-async def folder_href(conf: NextcloudConf, path: str) -> Optional[str]:
+async def folder_href(conf: FilesConf, path: str) -> Optional[str]:
     """The folder's href as the server writes it — the prefix of the doc ids
     eri-brain-ingest stored (they ARE the WebDAV hrefs). Cached 10 minutes."""
     key = (conf.url, conf.user, conf.root, path)
@@ -356,58 +324,34 @@ def reset_cache() -> None:
     _WORK_LINKS_CACHE.clear()
 
 
-def link(conf: NextcloudConf, path: str, is_dir: bool = False) -> Optional[str]:
-    if is_dir:
-        base = docstores._pub("PUBLIC_NEXTCLOUD_URL")
-        return f"{base}/index.php/apps/files/?dir={quote(conf.display(path))}" if base else None
-    return docstores.nextcloud_link(conf, _parent(path), path.rsplit("/", 1)[-1])
+def link(conf: FilesConf, path: str, is_dir: bool = False) -> Optional[str]:
+    """A link into the provider's own web UI, only when the provider has one (capability `deep_link`)."""
+    if not conf.caps.deep_link:
+        return None
+    return conf.store.deep_link(path) if is_dir else conf.store.deep_link(_parent(path), path.rsplit("/", 1)[-1])
 
 
-def public_entry(conf: NextcloudConf, e: Entry) -> Dict[str, Any]:
+def public_entry(conf: FilesConf, e: Entry) -> Dict[str, Any]:
     return {"name": e.name, "path": e.path, "is_dir": e.is_dir, "size": e.size,
             "mime": e.mime or ("inode/directory" if e.is_dir else ""), "modified": e.modified,
             "link": link(conf, e.path, e.is_dir)}
 
 
-async def browse(conf: NextcloudConf, path: str) -> Optional[List[Dict[str, str]]]:
+async def browse(conf: FilesConf, path: str) -> Optional[List[Dict[str, str]]]:
     kids = await children(conf, path)
     if kids is None:
         return None
     return [{"name": e.name, "path": e.path} for e in kids if e.is_dir]
 
 
-async def search(conf: NextcloudConf, path: str, q: str) -> List[Dict[str, str]]:
-    """Folders below `path` whose name contains `q`, case- and
-    accent-insensitively (breadth-first, a level's listings in parallel,
-    bounded: a WebDAV listing costs ~0.2 s)."""
-    want = docstores._fold(q)
-    found: List[Dict[str, str]] = []
-    level_paths, listings = [path], 0
-    for _level in range(SEARCH_LEVELS):
-        batch = level_paths[:max(0, SEARCH_LISTINGS - listings)]
-        if not batch:
-            break
-        listings += len(batch)
-        sem = asyncio.Semaphore(8)
-
-        async def one(p: str) -> List[Entry]:
-            async with sem:
-                return await children(conf, p) or []
-        nxt: List[str] = []
-        for kids in await asyncio.gather(*(one(p) for p in batch)):
-            for e in kids:
-                if not e.is_dir:
-                    continue
-                if want in docstores._fold(e.name) and len(found) < SEARCH_RESULTS:
-                    found.append({"name": e.name, "path": e.path})
-                nxt.append(e.path)
-        if len(found) >= SEARCH_RESULTS:
-            break
-        level_paths = nxt
-    return found
+async def search(conf: FilesConf, path: str, q: str) -> List[Dict[str, str]]:
+    """Folders below `path` whose name contains `q`, case- and accent-insensitively (breadth-first, bounded)."""
+    hits = await conf.store.search_names(path, q, folders_only=True, levels=SEARCH_LEVELS,
+                                         max_listings=SEARCH_LISTINGS, limit=SEARCH_RESULTS)
+    return [{"name": e.name, "path": e.path} for e in hits]
 
 
-async def download(conf: NextcloudConf, path: str, cap: int) -> Tuple[Entry, bytes]:
+async def download(conf: FilesConf, path: str, cap: int) -> Tuple[Entry, bytes]:
     """(metadata, bytes) of a file; StoreError if missing, a folder or too big."""
     e = await stat(conf, path)
     if e is None:
@@ -416,12 +360,11 @@ async def download(conf: NextcloudConf, path: str, cap: int) -> Tuple[Entry, byt
         raise StoreError("È una cartella, non un file.")
     if e.size > cap:
         raise StoreError(f"File troppo grande ({attachments.human_size(e.size)}).")
-    r = await docstores._dav(conf, "GET", conf.dav(path), timeout=60.0)
-    if r.status_code != 200:
-        raise StoreError(f"Nextcloud: lettura non riuscita (HTTP {r.status_code}).")
-    if len(r.content) > cap:
-        raise StoreError(f"File troppo grande ({attachments.human_size(len(r.content))}).")
-    return e, r.content
+    try:
+        data = await conf.store.read(path, cap)
+    except _files.TooLarge:
+        raise StoreError(f"File troppo grande ({attachments.human_size(cap + 1)}).")
+    return e, data
 
 
 def _docx_text(raw: bytes) -> Optional[str]:
@@ -511,6 +454,7 @@ class IndexInfo:
     content_hash: str = ""
     indexed_at: str = ""
     pipeline: str = ""
+    source: str = PROVIDER      # the RAG source of the document: the provider that holds the file
 
 
 def _ts_http(v: str) -> Optional[float]:
@@ -545,7 +489,7 @@ def index_status(e: "Entry", info: Optional[IndexInfo]) -> Dict[str, Any]:
     return out
 
 
-async def index_of(conf: NextcloudConf, project_owner: str, prefix_href: str,
+async def index_of(conf: FilesConf, project_owner: str, prefix_href: str,
                    entries: List["Entry"], timeout: float = 10.0) -> Dict[str, IndexInfo]:
     """RAG documents of `entries` (by path), looked up under the owner
     eri-brain-ingest gives each file. Never raises: an unreachable RAG means
@@ -566,7 +510,7 @@ async def index_of(conf: NextcloudConf, project_owner: str, prefix_href: str,
             known = hit[1]
         else:
             try:
-                d = await brain.documents_list(owner, PROVIDER, prefix_href, timeout=timeout)
+                d = await brain.documents_list(owner, conf.provider, prefix_href, timeout=timeout)
             except ApiError as ex:
                 log.info("project folders: index lookup skipped (%s)", ex.code)
                 continue
@@ -576,7 +520,7 @@ async def index_of(conf: NextcloudConf, project_owner: str, prefix_href: str,
                 if did:
                     known[unquote(did)] = IndexInfo(did, owner, str(s.get("content_hash") or ""),
                                                     str(s.get("indexed_at") or ""),
-                                                    str(s.get("pipeline_version") or ""))
+                                                    str(s.get("pipeline_version") or ""), conf.provider)
             # an older RAG ignores the prefix: keep only what is below it
             pre = unquote(prefix_href)
             known = {k: v for k, v in known.items() if k.startswith(pre)}
@@ -593,7 +537,7 @@ async def rag_text(info: IndexInfo) -> Optional[str]:
     if hit and hit[0] > time.time():
         return hit[1]
     try:
-        d = await brain.document(info.doc_id, info.owner, PROVIDER, timeout=30)
+        d = await brain.document(info.doc_id, info.owner, info.source or PROVIDER, timeout=30)
     except ApiError as ex:
         log.info("project folders: indexed text unavailable (%s)", ex.code)
         return None
@@ -618,7 +562,7 @@ class FileText:
     size: int = 0
 
 
-async def file_text(conf: NextcloudConf, project_owner: str, path: str, limit: int) -> FileText:
+async def file_text(conf: FilesConf, project_owner: str, path: str, limit: int) -> FileText:
     """The best text of a project file: the Second Brain's when it is indexed
     and current (same content hash; for a file too big to download, not
     modified after indexing), else the live extraction; a scan that has no
@@ -665,12 +609,12 @@ async def file_text(conf: NextcloudConf, project_owner: str, path: str, limit: i
 class ProjectFolders:
     project: Dict[str, Any]
     folders: List[Dict[str, str]]          # every stored folder: API indexes refer to this list
-    conf: Optional[NextcloudConf]
+    conf: Optional[FilesConf]
     viewer: Optional[str] = None
     person: Optional[str] = None
     space_scope: Optional[str] = None
 
-    def require(self) -> NextcloudConf:
+    def require(self) -> FilesConf:
         if self.conf is None:
             raise ApiError(503, "projects.not_configured",
                            "Nextcloud is not connected for this project's account")
@@ -724,7 +668,7 @@ class TurnFolders:
     owner: str
     name: str
     folders: List[Dict[str, str]]          # usable by this turn's person
-    conf: Optional[NextcloudConf]
+    conf: Optional[FilesConf]
     citations: List[Dict[str, Any]] = field(default_factory=list)     # retrieved
     read: List[Dict[str, Any]] = field(default_factory=list)          # read by the tool
     scopes: List[str] = field(default_factory=list)                   # readable RAG owners
@@ -779,12 +723,12 @@ async def for_turn(project_id: Optional[str], viewer: Optional[str] = None,
     else:
         return None
     folders = [f for f in folders_of(scope) if usable(scope, f, viewer, person, space_scope)]
-    space_conf: Optional[NextcloudConf] = None
+    space_conf: Optional[FilesConf] = None
     if wf.managed(pr) and person and space_scope:
         # SPEC §98.8: the ERI Work project's own folders come first
         extra = work_folders_of(await work_links(pr["space_id"], pr["brain_project_id"], person))
         if any(f["provider"] == PROVIDER for f in extra):
-            space_conf = await docstores.nextcloud_conf(space_scope)
+            space_conf = await docstores.files_conf(space_scope, remote_only=True)
             if space_conf is None or space_conf.root:      # no account of the space's own (§62)
                 space_conf = None
                 extra = [f for f in extra if f["provider"] != PROVIDER]
@@ -858,7 +802,7 @@ async def context_block(tf: TurnFolders, scopes: List[str], query: str) -> str:
             return head
         prefixes = [v for h in hrefs for v in _prefix_variants(h)]
         res = await asyncio.wait_for(
-            brain.documents_search_in(query, scopes, c["search"], PROVIDER, prefixes),
+            brain.documents_search_in(query, scopes, c["search"], tf.conf.provider, prefixes),
             timeout=c["timeout_s"])
     except (asyncio.TimeoutError, ApiError, StoreError) as e:
         log.info("project folders: retrieval skipped (%s)", type(e).__name__)
@@ -869,7 +813,7 @@ async def context_block(tf: TurnFolders, scopes: List[str], query: str) -> str:
         doc = unquote(str(h.get("doc_id") or ""))
         # also filtered here: an older RAG that ignores the field returns
         # unfiltered results, and those must not leak into a project turn
-        if h.get("source") == PROVIDER and any(doc.startswith(p) for p in dec):
+        if h.get("source") == tf.conf.provider and any(doc.startswith(p) for p in dec):
             hits.append(h)
         if len(hits) >= c["chunks"]:
             break
@@ -1041,14 +985,14 @@ async def _tool_search(tf: TurnFolders, scope: Optional[Tuple[Dict[str, str], st
         if hrefs:
             try:
                 res = await brain.documents_search_in(
-                    q, scopes, 10, PROVIDER, [v for h in hrefs for v in _prefix_variants(h)])
+                    q, scopes, 10, tf.conf.provider, [v for h in hrefs for v in _prefix_variants(h)])
             except ApiError:
                 res = {}
             dec = [unquote(h) for h in hrefs]
             n = 0
             for h in (res or {}).get("results") or []:
                 doc = unquote(str(h.get("doc_id") or ""))
-                if h.get("source") != PROVIDER or not any(doc.startswith(p) for p in dec):
+                if h.get("source") != tf.conf.provider or not any(doc.startswith(p) for p in dec):
                     continue
                 path = _rel(tf.conf, str(h.get("doc_id") or ""))
                 snippet = re.sub(r"\s+", " ", str(h.get("text") or ""))[:200]
@@ -1225,7 +1169,7 @@ def ingest_owner(href: str, account_owner: str) -> str:
     return account_owner
 
 
-async def _account_owner(project_owner: str, conf: NextcloudConf) -> str:
+async def _account_owner(project_owner: str, conf: FilesConf) -> str:
     if conf.root:                       # fallback root: the primary user's account
         reg = await brain.registry()
         return reg.get("primary") or project_owner
@@ -1250,7 +1194,7 @@ def start_reindex(pf: ProjectFolders) -> Dict[str, Any]:
     return st.public(c["cooldown_s"])
 
 
-async def _walk(conf: NextcloudConf, base: str, max_files: int) -> List[Entry]:
+async def _walk(conf: FilesConf, base: str, max_files: int) -> List[Entry]:
     files: List[Entry] = []
     queue: List[Tuple[str, int]] = [(base, 0)]
     listings = 0
@@ -1267,7 +1211,7 @@ async def _walk(conf: NextcloudConf, base: str, max_files: int) -> List[Entry]:
     return files[:max_files]
 
 
-async def _reindex(pf: ProjectFolders, conf: NextcloudConf, st: ReindexState) -> None:
+async def _reindex(pf: ProjectFolders, conf: FilesConf, st: ReindexState) -> None:
     c = cfg()
     version = f"{c['pipeline']}+quick"
     try:
@@ -1281,7 +1225,7 @@ async def _reindex(pf: ProjectFolders, conf: NextcloudConf, st: ReindexState) ->
             st.files = len(entries)
             known: Dict[str, Dict[str, str]] = {}
             for owner in {ingest_owner(e.href, acct) for e in entries}:
-                d = await brain.documents_list(owner, PROVIDER)
+                d = await brain.documents_list(owner, conf.provider)
                 known[owner] = {s.get("doc_id"): s.get("content_hash") or ""
                                 for s in (d or {}).get("sources") or []}
             for e in entries:
@@ -1310,7 +1254,7 @@ async def _reindex(pf: ProjectFolders, conf: NextcloudConf, st: ReindexState) ->
                     st.skipped.append({"name": e.name, "reason": "no_text"})
                     continue
                 await brain.documents_enqueue({
-                    "text": text, "source": PROVIDER, "title": e.name, "doc_id": doc_id,
+                    "text": text, "source": conf.provider, "title": e.name, "doc_id": doc_id,
                     "file_type": ext or "text", "user_id": owner, "content_hash": h,
                     "pipeline_version": version, "priority": 50})
                 st.queued += 1

@@ -8527,6 +8527,9 @@
     "local_folder": {
       "unlocks": "The notes and documents in a folder of yours, in search and in chat."
     },
+    "webdav": {
+      "unlocks": "Your files in search, «save this to my cloud» and project folders, without Nextcloud."
+    },
     "pingvin": {
       "unlocks": "Public download links made from your own Pingvin account."
     },

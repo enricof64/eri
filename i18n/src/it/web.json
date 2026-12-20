@@ -6769,6 +6769,7 @@
   "connector.miniflux.unlocks": "Gli articoli dei tuoi feed nella ricerca e in chat.",
   "connector.karakeep.unlocks": "Link salvati, note ed evidenziazioni nella ricerca e in chat.",
   "connector.local_folder.unlocks": "Le note e i documenti di una tua cartella nella ricerca e in chat.",
+  "connector.webdav.unlocks": "I tuoi file nella ricerca, «salva nel mio cloud» e le cartelle di progetto, senza Nextcloud.",
   "connector.pingvin.unlocks": "Link di download pubblici dal tuo account Pingvin.",
   "connector.mealie.unlocks": "ERI Chef: ricette, menu e lista della spesa in chat.",
   "connector.email.unlocks": "ERI legge e smista la tua posta e risponde alle domande su di essa.",

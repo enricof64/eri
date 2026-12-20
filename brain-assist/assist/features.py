@@ -98,7 +98,12 @@ def rows(f: Facts) -> List[Dict[str, Any]]:
     out.append(_row("calendar", _conn(f, "caldav", "nextcloud"), _profile("calendar"), needs="caldav",
                     full=True))
     nc = _conn(f, "nextcloud")
-    out.append(_row("files", nc, _settings("collegamenti", "nextcloud"), needs="nextcloud"))
+    # Files: any file provider (SPEC §784): Nextcloud or a generic WebDAV server give everything (save, project folders,
+    # backups, index); a plain server folder (`local_folder`) only feeds the index, so it is «partial».
+    fs = _conn(f, "nextcloud", "webdav")
+    if fs == MISSING and _any(f, "local_folder"):
+        fs = PARTIAL
+    out.append(_row("files", fs, _settings("collegamenti", "nextcloud"), needs="nextcloud"))
     # ERI Note works without Nextcloud on the internal store (SPEC §246, §784.1): the row follows
     # the person's notes backend, not the connector.
     out.append(_row("notes", READY if nc == READY or flag("notes_internal") else nc,

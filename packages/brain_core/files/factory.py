@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Build a FileStore from a connection (the connector registry row of a person) or from the environment."""
+from __future__ import annotations
+
+from typing import Any, Callable, Dict, Optional
+
+from .base import FileStore
+from .local import LocalDirStore
+from .nextcloud import NextcloudStore
+from .webdav import FLAVORS, WebDavStore
+
+PROVIDERS = ("nextcloud", "webdav", "local")
+# The SSRF guard kind per provider. `nextcloud` is the pre-guard connection and stays exactly as it was (no guard on
+# this path: the owner's server is on the LAN); every NEW kind is enforced (SPEC 784.2e).
+GUARD_KIND = {"nextcloud": None, "webdav": "webdav"}
+
+
+def make_store(provider: str, cfg: Dict[str, Any], *, client: Optional[Callable] = None,
+               tls_verify: Any = True, root: str = "") -> FileStore:
+    """`cfg`: the connection fields (`url`, `user`, `password`, and for `webdav` an optional `flavor`; for `local`
+    `root` and `writable`)."""
+    if provider == "nextcloud":
+        return NextcloudStore(str(cfg["url"]), str(cfg["user"]), str(cfg["password"]), root, client=client,
+                              tls_verify=tls_verify)
+    if provider == "webdav":
+        flavor = str(cfg.get("flavor") or "generic").lower()
+        flavor = flavor if flavor in FLAVORS else "generic"
+        return WebDavStore(str(cfg["url"]), str(cfg["user"]), str(cfg["password"]), root, flavor=flavor,
+                           client=client, tls_verify=tls_verify, guard_kind=GUARD_KIND["webdav"])
+    if provider == "local":
+        return LocalDirStore(str(cfg["root"]), writable=str(cfg.get("writable", "")).lower() in ("1", "true", "yes", "on"))
+    raise ValueError(f"unknown file provider {provider!r}")

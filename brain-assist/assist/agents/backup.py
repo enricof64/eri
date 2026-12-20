@@ -305,7 +305,7 @@ async def backup_now(user_id: str, force: bool = False) -> Dict[str, Any]:
         return {"user_id": user_id, "status": "unchanged", "agents": len(b["agents"]), "path": prefs["last_path"]}
     status, path = "ok", None
     try:
-        conf = await docstores.nextcloud_conf(user_id)
+        conf = await docstores.files_conf(user_id, writable=True)
         if conf is None:
             status = "no_nextcloud"
         else:

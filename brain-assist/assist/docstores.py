@@ -19,13 +19,13 @@ import logging
 import os
 import re
 import time
-import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, unquote, urlsplit
-from xml.etree import ElementTree as ET
 
 import httpx
+
+from brain_core import files as _files
+from brain_core.files import StoreError          # the one error type of the file layer (re-exported: callers import it from here)
 
 from . import brain, http
 from .errors import ApiError
@@ -62,8 +62,8 @@ def _pub(name: str) -> str:
     return (os.getenv(name) or "").strip().rstrip("/")
 
 
-class StoreError(Exception):
-    """Error readable by the model (already in Italian, without secrets)."""
+# `StoreError` (brain_core.files): readable by the model, already in Italian, without secrets. Its subclasses
+# (NotFound, AccessDenied, Exists, NoSpace, TooLarge, Unavailable, Unsupported...) say what happened.
 
 
 # ── Paperless-ngx ───────────────────────────────────────────────────────────
@@ -219,20 +219,48 @@ async def paperless_wait(c: PaperlessConf, task_id: str, budget_s: float) -> Dic
 # ── Nextcloud (WebDAV) ──────────────────────────────────────────────────────
 
 @dataclass
-class NextcloudConf:
+class FilesConf:
+    """Where ONE person's files are: a connection to a file provider, as the registry describes it.
+
+    `provider` is `nextcloud` (the layout `<url>/remote.php/dav/files/<user>/`), `webdav` (any server, `url` is the
+    person's WebDAV root as the server shows it) or `local` (a folder of the server, `local_root`). Everything that
+    touches files goes through `store` (a `brain_core.files.FileStore`); `dav`/`display` stay for the code that is
+    Nextcloud-specific by nature (notes, trash, previews). The old name `FilesConf` is an alias."""
     url: str
     user: str
     password: str
     root: str = ""          # mandatory subfolder (fallback for whoever has no account)
+    provider: str = "nextcloud"
+    flavor: str = ""        # webdav only: generic | nextcloud | owncloud
+    local_root: str = ""
+    writable: bool = False
+    _store: Any = field(default=None, repr=False, compare=False)
+
+    @property
+    def store(self) -> "_files.FileStore":
+        if self._store is None:
+            if self.provider == "local":
+                self._store = _files.LocalDirStore(self.local_root, writable=self.writable)
+            else:
+                cfg = {"url": self.url, "user": self.user, "password": self.password, "flavor": self.flavor}
+                self._store = _files.make_store(self.provider, cfg, client=http.client, root=self.root)
+        return self._store
+
+    @property
+    def caps(self) -> "_files.Capabilities":
+        return self.store.capabilities
 
     def dav(self, path: str = "") -> str:
-        segs = [s for s in (self.root + "/" + path).split("/") if s]
-        return (f"{self.url}/remote.php/dav/files/{quote(self.user)}/"
-                + "/".join(quote(s) for s in segs))
+        if self.provider == "local":
+            raise _files.Unsupported("WebDAV", self.store.label)
+        return self.store.dav(path)
 
     def display(self, path: str) -> str:
         """Path as the user sees it in the Files app (with the mandatory root)."""
         return "/" + "/".join(s for s in (self.root + "/" + path).split("/") if s)
+
+
+NextcloudConf = FilesConf          # the old name: still imported by the Nextcloud-specific code
 
 
 def _fallback_root(user_id: str) -> Optional[str]:
@@ -272,21 +300,22 @@ async def pingvin_conf(user_id: str) -> Dict[str, Any]:
     return dict(c) if isinstance(c, dict) else {}
 
 
-async def nextcloud_conf(user_id: str) -> Optional[NextcloudConf]:
+async def nextcloud_conf(user_id: str) -> Optional[FilesConf]:
+    """The person's Nextcloud account (notes, trash, previews and the `nextcloud:` references need exactly this)."""
     return await _nextcloud_conf_in(await _connection("nextcloud"), user_id)
 
 
-async def nextcloud_conf_strict(user_id: str) -> Optional[NextcloudConf]:
+async def nextcloud_conf_strict(user_id: str) -> Optional[FilesConf]:
     """Like `nextcloud_conf`, but an unreadable registry raises instead of reading as «none»."""
     return await _nextcloud_conf_in(await connection_strict("nextcloud"), user_id)
 
 
-async def _nextcloud_conf_in(d: Dict[str, Any], user_id: str) -> Optional[NextcloudConf]:
+async def _nextcloud_conf_in(d: Dict[str, Any], user_id: str) -> Optional[FilesConf]:
     users = d.get("users") or {}
 
-    def mk(c: dict, root: str = "") -> Optional[NextcloudConf]:
+    def mk(c: dict, root: str = "") -> Optional[FilesConf]:
         if c and c.get("url") and c.get("user") and c.get("password"):
-            return NextcloudConf(str(c["url"]).rstrip("/"), str(c["user"]), str(c["password"]), root)
+            return FilesConf(str(c["url"]).rstrip("/"), str(c["user"]), str(c["password"]), root)
         return None
     own = mk(users.get(user_id) or {})
     if own is not None:
@@ -299,54 +328,69 @@ async def _nextcloud_conf_in(d: Dict[str, Any], user_id: str) -> Optional[Nextcl
     return None
 
 
-def _auth(c: NextcloudConf) -> httpx.BasicAuth:
-    return httpx.BasicAuth(c.user, c.password)
+# ── which file provider a person has (SPEC §784, block B) ────────────────────
+
+def files_provider_order() -> List[str]:
+    """The order in which a person's providers are tried: `FILES_PROVIDER_ORDER`, default `nextcloud,webdav,local`
+    (a person who already has Nextcloud keeps it)."""
+    raw = [x.strip().lower() for x in (os.getenv("FILES_PROVIDER_ORDER") or "").split(",") if x.strip()]
+    order = [x for x in raw if x in _files.PROVIDERS]
+    return order or ["nextcloud", "webdav", "local"]
 
 
-async def _dav(c: NextcloudConf, method: str, url: str, *, timeout: float = 20.0,
-               **kw) -> httpx.Response:
-    try:
-        return await http.client().request(method, url, auth=_auth(c), timeout=timeout, **kw)
-    except httpx.TimeoutException:
-        raise StoreError("Nextcloud non risponde (timeout).")
-    except httpx.HTTPError as e:
-        raise StoreError(f"Nextcloud non raggiungibile ({type(e).__name__}).")
+async def webdav_conf(user_id: str) -> Optional[FilesConf]:
+    """The person's generic WebDAV connection (connector `webdav`)."""
+    c = ((await _connection("webdav")).get("users") or {}).get(user_id) or {}
+    if c.get("url") and c.get("user") and c.get("password"):
+        flavor = str(c.get("flavor") or "generic").strip().lower()
+        flavor = flavor if flavor in _files.FLAVORS else "generic"
+        return FilesConf(str(c["url"]).rstrip("/"), str(c["user"]), str(c["password"]), "",
+                         provider="webdav", flavor=flavor)
+    return None
 
 
-_PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/>'
-             b'</d:prop></d:propfind>')
+def local_files_conf(user_id: str) -> Optional[FilesConf]:
+    """A folder of the server declared by the operator for this person: `FILES_LOCAL_ROOTS="alice=/srv/alice;family=/srv/f"`,
+    writable only for the ids listed in `FILES_LOCAL_RW` (default read-only)."""
+    for rule in (os.getenv("FILES_LOCAL_ROOTS") or "").split(";"):
+        if "=" in rule:
+            uid, folder = rule.split("=", 1)
+            if uid.strip().lower() == (user_id or "").lower() and folder.strip():
+                rw = {x.strip().lower() for x in (os.getenv("FILES_LOCAL_RW") or "").split(",") if x.strip()}
+                return FilesConf("", "", "", "", provider="local", local_root=folder.strip(),
+                                 writable=(user_id or "").lower() in rw)
+    return None
+
+
+async def files_conf(user_id: str, *, remote_only: bool = False, writable: bool = False) -> Optional[FilesConf]:
+    """The person's file provider, whichever it is (what «save to my cloud», project folders, agent backups and the
+    `file:` references use). Nextcloud-specific code keeps calling `nextcloud_conf`. `remote_only`: skip a local folder. `writable`: skip a read-only one (what saving, backups and uploads need)."""
+    for prov in files_provider_order():
+        if remote_only and prov == "local":
+            continue
+        c = (await nextcloud_conf(user_id) if prov == "nextcloud"
+             else await webdav_conf(user_id) if prov == "webdav" else local_files_conf(user_id))
+        if c is not None and (not writable or c.caps.write):
+            return c
+    return None
+
+
+async def _dav(c: FilesConf, method: str, url: str, *, timeout: float = 20.0, **kw) -> httpx.Response:
+    """A raw WebDAV request for the code that is Nextcloud-specific (notes, previews). Errors are typed StoreErrors."""
+    if c.provider == "local":
+        raise _files.Unsupported("WebDAV", c.store.label)
+    return await c.store.request(method, url, timeout=timeout, **kw)
 
 
 def _fold(s: str) -> str:
     """Name comparison: case- and accent-insensitive, spaces collapsed."""
-    s = unicodedata.normalize("NFKD", (s or "").replace("\u2019", "'").replace("\u2018", "'").replace("\u02bc", "'"))
-    s = "".join(ch for ch in s if not unicodedata.combining(ch))
-    return re.sub(r"\s+", " ", s).strip().casefold()
+    return _files.fold(s)
 
 
-async def list_dir(c: NextcloudConf, path: str) -> Optional[List[Tuple[str, bool]]]:
+async def list_dir(c: FilesConf, path: str) -> Optional[List[Tuple[str, bool]]]:
     """[(name, is_folder)] of the children of `path`; None if the folder does not exist."""
-    r = await _dav(c, "PROPFIND", c.dav(path).rstrip("/") + "/", headers={"Depth": "1"},
-                   content=_PROPFIND)
-    if r.status_code == 404:
-        return None
-    if r.status_code == 401:
-        raise StoreError("Nextcloud ha rifiutato le credenziali del connettore.")
-    if r.status_code != 207:
-        raise StoreError(f"Nextcloud: elenco della cartella non riuscito (HTTP {r.status_code}).")
-    try:
-        root = ET.fromstring(r.content)
-    except ET.ParseError:
-        raise StoreError("Nextcloud: risposta WebDAV illeggibile.")
-    self_path = urlsplit(c.dav(path)).path.rstrip("/")
-    out = []
-    for resp in root.findall("{DAV:}response"):
-        href = unquote(urlsplit((resp.findtext("{DAV:}href") or "").strip()).path).rstrip("/")
-        if not href or href == unquote(self_path):
-            continue
-        is_dir = resp.find(".//{DAV:}resourcetype/{DAV:}collection") is not None
-        out.append((href.rsplit("/", 1)[-1], is_dir))
-    return out
+    kids = await c.store.children(path)
+    return None if kids is None else [(e.name, e.is_dir) for e in kids]
 
 
 @dataclass
@@ -364,7 +408,7 @@ def _segments(folder: str) -> List[str]:
     return segs
 
 
-async def resolve_folder(c: NextcloudConf, folder: str) -> FolderMatch:
+async def resolve_folder(c: FilesConf, folder: str) -> FolderMatch:
     """Resolve `folder` segment by segment against the EXISTING folders,
     ignoring case/accents («lavoro» → «Lavoro»). The first segment that is missing and
     the following ones end up in `missing` (to be created only with confirmation)."""
@@ -385,80 +429,37 @@ async def resolve_folder(c: NextcloudConf, folder: str) -> FolderMatch:
     return FolderMatch("/".join(cur), [], [])
 
 
-async def make_folders(c: NextcloudConf, base: str, missing: List[str]) -> None:
+async def make_folders(c: FilesConf, base: str, missing: List[str]) -> None:
     cur = [s for s in base.split("/") if s][: len([s for s in base.split("/") if s]) - len(missing)]
     for seg in missing:
         cur.append(seg)
-        r = await _dav(c, "MKCOL", c.dav("/".join(cur)))
-        if r.status_code not in (201, 405):          # 405 = esiste gia'
-            raise StoreError(f"Nextcloud: cartella «{seg}» non creata (HTTP {r.status_code}).")
+        await c.store.mkdir("/".join(cur))
 
 
-async def exists(c: NextcloudConf, path: str) -> bool:
-    r = await _dav(c, "PROPFIND", c.dav(path), headers={"Depth": "0"}, content=_PROPFIND)
-    if r.status_code in (207, 200):
-        return True
-    if r.status_code == 404:
-        return False
-    raise StoreError(f"Nextcloud: controllo del file non riuscito (HTTP {r.status_code}).")
+async def exists(c: FilesConf, path: str) -> bool:
+    return await c.store.exists(path)
 
 
-def _variant(name: str, n: int) -> str:
-    stem, dot, ext = name.rpartition(".")
-    if not dot or not stem or len(ext) > 10:
-        return f"{name} ({n})"
-    return f"{stem} ({n}).{ext}"
+_variant = _files.variant
 
 
-async def free_name(c: NextcloudConf, folder: str, name: str,
+async def free_name(c: FilesConf, folder: str, name: str,
                     known: Optional[List[str]] = None) -> str:
     """A free name in the folder: «x.pdf», then «x (2).pdf», «x (3).pdf»…
     Never overwrite. `known` = names already listed (avoids a PROPFIND per name)."""
-    taken = {_fold(n) for n in (known or [])}
-    for n in range(1, 100):
-        cand = name if n == 1 else _variant(name, n)
-        if known is not None:
-            if _fold(cand) not in taken:
-                return cand
-            continue
-        if not await exists(c, f"{folder}/{cand}"):
-            return cand
-    raise StoreError("Troppi file con lo stesso nome in quella cartella.")
+    return await c.store.free_name(folder, name, known)
 
 
-async def put_new(c: NextcloudConf, folder: str, name: str, data: bytes, mime: str) -> str:
-    """PUT that does NOT overwrite: `If-None-Match: *` (412 if the file already exists,
-    e.g. created by another client in the meantime) → move on to the next name."""
-    for _ in range(5):
-        r = await _dav(c, "PUT", c.dav(f"{folder}/{name}"), timeout=UPLOAD_TIMEOUT_S,
-                       content=data, headers={"If-None-Match": "*",
-                                              "Content-Type": mime or "application/octet-stream"})
-        if r.status_code in (201, 204):
-            return name
-        if r.status_code == 412:
-            name = await free_name(c, folder, name)
-            continue
-        if r.status_code == 507:
-            raise StoreError("Nextcloud: spazio esaurito.")
-        raise StoreError(f"Nextcloud: caricamento non riuscito (HTTP {r.status_code}).")
-    raise StoreError("Nextcloud: il nome continua a risultare occupato, caricamento annullato.")
+async def put_new(c: FilesConf, folder: str, name: str, data: bytes, mime: str) -> str:
+    """Upload that does NOT overwrite (`If-None-Match: *`, a free name when it is taken meanwhile)."""
+    return await c.store.write_new(folder, name, data, mime)
 
 
-async def put_replace(c: NextcloudConf, folder: str, name: str, data: bytes, mime: str) -> str:
-    """PUT that REPLACES the file (Nextcloud keeps the previous ones in its own
-    file versions): for a backup that always has the same name."""
-    r = await _dav(c, "PUT", c.dav(f"{folder}/{name}"), timeout=UPLOAD_TIMEOUT_S, content=data,
-                   headers={"Content-Type": mime or "application/octet-stream"})
-    if r.status_code in (200, 201, 204):
-        return name
-    if r.status_code == 507:
-        raise StoreError("Nextcloud: spazio esaurito.")
-    raise StoreError(f"Nextcloud: caricamento non riuscito (HTTP {r.status_code}).")
+async def put_replace(c: FilesConf, folder: str, name: str, data: bytes, mime: str) -> str:
+    """Upload that REPLACES the file (the provider may keep the previous versions): for a backup with a fixed name."""
+    return await c.store.write_replace(folder, name, data, mime)
 
 
-def nextcloud_link(c: NextcloudConf, folder: str, name: str) -> Optional[str]:
-    base = _pub("PUBLIC_NEXTCLOUD_URL")
-    if not base:
-        return None
-    d = c.display(folder)
-    return f"{base}/index.php/apps/files/?dir={quote(d)}&scrollto={quote(name)}"
+def nextcloud_link(c: FilesConf, folder: str, name: str) -> Optional[str]:
+    """A link that opens the file in the provider's own web UI, or None when the provider has none."""
+    return c.store.deep_link(folder, name) if c.caps.deep_link else None
