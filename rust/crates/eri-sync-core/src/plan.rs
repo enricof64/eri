@@ -764,6 +764,18 @@ impl<'a> P<'a> {
         self.skip = skip;
     }
 
+    /// Some folder on the way to `path` is blocked or held back here (a name collision, an invalid name): nothing can land there.
+    fn under_skipped(&self, path: &str) -> bool {
+        let mut p = parent_of(path);
+        while !p.is_empty() {
+            if self.skip.contains(p) || self.skip.iter().any(|s| key(s) == key(p)) {
+                return true;
+            }
+            p = parent_of(p);
+        }
+        false
+    }
+
     /// A person released this path (and the bytes are still the ones released).
     fn is_released(&self, path: &str, hash: Option<Hash>) -> bool {
         self.st
@@ -840,7 +852,13 @@ impl<'a> P<'a> {
                 );
             } else if let Some(to) = self.target_lpath(r) {
                 // two moves of one item: the server's place wins
-                if !self.local_ancestor_is_file(&to) {
+                if self.under_skipped(&to) {
+                    // it cannot land where the server has it (a blocked folder): it stays, and says so
+                    self.out.blocked.push((
+                        l.path.clone(),
+                        format!("not_synced_here: its place on the server ({to}) is under a blocked name"),
+                    ));
+                } else if !self.local_ancestor_is_file(&to) {
                     moves_local.push((b.rid.clone(), l.path.clone(), to));
                 } else if !l.is_dir && is_under(&to, &l.path) {
                     // the item itself stands where its destination's parent must be (the person renamed it to the name the
