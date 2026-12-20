@@ -491,10 +491,19 @@ impl<'a> P<'a> {
         // delete wins as it does for a client with ids). Anything less clear is left alone: the safe side.
         let mut base_by_hash: BTreeMap<Hash, Vec<&BaseEntry>> = BTreeMap::new();
         for b in st.base.values() {
-            if !b.is_dir && b.fid.is_none() && !self.lpath_of.contains_key(&b.rid) {
-                if let Some(h) = b.hash {
-                    base_by_hash.entry(h).or_default().push(b);
-                }
+            if b.is_dir || b.fid.is_some() {
+                continue;
+            }
+            let Some(h) = b.hash else { continue };
+            // unbound, or bound by its path to something with other bytes: the person renamed it and made something else
+            // under the old name (or edited it and kept a copy: the same final tree, only the identity differs)
+            let replaced = self
+                .lpath_of
+                .get(&b.rid)
+                .and_then(|p| self.local.get(p.as_str()))
+                .is_some_and(|e| e.hash != Some(h));
+            if replaced || !self.lpath_of.contains_key(&b.rid) {
+                base_by_hash.entry(h).or_default().push(b);
             }
         }
         let mut local_by_hash: BTreeMap<Hash, Vec<&LocalEntry>> = BTreeMap::new();
@@ -507,7 +516,9 @@ impl<'a> P<'a> {
         }
         for (h, bs) in &base_by_hash {
             if let ([b], Some([e])) = (bs.as_slice(), local_by_hash.get(h).map(Vec::as_slice)) {
-                self.lpath_of.insert(b.rid.clone(), e.path.clone());
+                if let Some(old) = self.lpath_of.insert(b.rid.clone(), e.path.clone()) {
+                    taken_local.remove(old.as_str());
+                }
                 taken_local.insert(e.path.as_str());
             }
         }

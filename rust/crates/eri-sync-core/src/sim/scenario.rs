@@ -1123,6 +1123,27 @@ impl<S: SimServer> Scenario<'_, S> {
                     }
                 })
                 .collect();
+            // a client without file ids follows an item by its bytes (the planner's own rule: exactly one base file and one
+            // local file carry them)
+            let mut parked = parked;
+            if cl.fs.no_fid {
+                for b in cl.engine.st.base.values().filter(|b| !b.is_dir) {
+                    let Some(h) = b.hash else { continue };
+                    let holders: Vec<&String> = cl
+                        .fs
+                        .nodes
+                        .iter()
+                        .filter(|(_, n)| !n.is_dir && Hash::of(&n.data) == h)
+                        .map(|(p, _)| p)
+                        .collect();
+                    if let [lp] = holders.as_slice()
+                        && skipped(lp)
+                        && let Some(p) = cl.engine.st.rpath(&b.rid)
+                    {
+                        parked.insert(kp(&p));
+                    }
+                }
+            }
             let server: TreeMap = tree
                 .iter()
                 .filter(|(p, _)| !skipped(p) && !hidden(p) && !parked.contains(&kp(p)))

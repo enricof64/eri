@@ -72,5 +72,7 @@ fn a_move_that_makes_a_cycle_with_the_servers_tree_yields() {
 /// A renamed copy (a client without file ids) of an item the server deleted is asked about, not uploaded as new.
 #[test]
 fn a_renamed_copy_of_a_deleted_item_is_not_uploaded_as_new() {
-    schedule_passes(include_str!("schedules/renamed_copy_of_a_deleted_item.sched"));
+    schedule_passes(include_str!(
+        "schedules/renamed_copy_of_a_deleted_item.sched"
+    ));
 }
