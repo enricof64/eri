@@ -6,7 +6,7 @@
  */
 import { registerCommand } from "./registry.ts";
 import { createInterface } from "node:readline/promises";
-import { RemoteClient, fingerprintOf, pinKey, readPinned, readRemoteLog, readRemoteState, readSyncState, remoteApprovalsOn, unpinKey, validPublicKey, writeRemoteState, type Lang } from "@enricof64/eri-pi";
+import { RemoteClient, fingerprintOf, pinKey, readPinned, readRemoteLog, readRemoteState, readSyncState, remoteApprovalsOn, unpinKey, validPublicKey, writeRemoteState, type Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig, readToken } from "./store.ts";
 

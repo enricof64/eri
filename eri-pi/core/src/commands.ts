@@ -5,7 +5,7 @@
  * server the person logged in to, with the stored device token.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
+import { PI_VERSION } from "./pi-version.ts";
 import type { Lang } from "./i18n.ts";
 import { fetchBudget, spendText } from "./budget.ts";
 import { fetchModels, isAdvisor, type EriEndpoint } from "./provider.ts";

@@ -11,7 +11,7 @@
  */
 import { homedir } from "node:os";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
+import { PI_VERSION } from "./pi-version.ts";
 import { IDLE, activityText, reduce, type Activity, type ActivityEvent } from "./activity.ts";
 import { headerLines, type HeaderFacts, type Styler } from "./header.ts";
 import type { Lang } from "./i18n.ts";

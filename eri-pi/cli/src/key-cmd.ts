@@ -9,7 +9,7 @@
  * There is no «show»: a key you can print is a key the model can be talked into printing.
  */
 import { registerCommand } from "./registry.ts";
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_OK, EXIT_USAGE, prompt, type Io } from "./login.ts";
 import { KEY_PROVIDERS, KeyStore, isKeyProvider, isValidKey, type Backend } from "./keystore.ts";
 

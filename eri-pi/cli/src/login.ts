@@ -45,7 +45,7 @@ import {
   revokeDeviceToken,
   startDeviceFlow,
   type Lang,
-} from "@enricof64/eri-pi";
+} from "@enricof64/eri-pi/lite";
 import type { LoginArgs } from "./args.ts";
 import { llmBase, parseInvite } from "./invite.ts";
 import { localLogin } from "./local.ts";

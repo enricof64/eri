@@ -18,7 +18,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROVIDER_ID } from "@enricof64/eri-pi";
+import { PROVIDER_ID } from "@enricof64/eri-pi/lite";
 import { LOCAL_PROVIDER } from "./local.ts";
 
 export type Source = "server" | "local" | "api";

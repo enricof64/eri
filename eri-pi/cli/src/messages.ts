@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /** What `eri` itself says (Pi's own messages stay in English, plan §4 i18n). */
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 
 const M = {
   it: {

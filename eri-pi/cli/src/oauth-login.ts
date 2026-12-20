@@ -30,7 +30,7 @@ import {
   startDeviceFlow,
   type AuthProvider,
   type Lang,
-} from "@enricof64/eri-pi";
+} from "@enricof64/eri-pi/lite";
 import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { deviceName } from "./login.ts";
 import { msg } from "./messages.ts";

@@ -13,7 +13,7 @@
  */
 import { registerCommand, type Flag, type ParseCtx } from "./registry.ts";
 import { createInterface } from "node:readline/promises";
-import { normalizeBaseUrl, type Lang } from "@enricof64/eri-pi";
+import { normalizeBaseUrl, type Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig, readToken, writeConfig } from "./store.ts";
 

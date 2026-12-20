@@ -20,6 +20,11 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./lite": {
+      "source": "./src/lite.ts",
+      "types": "./dist/lite.d.ts",
+      "import": "./dist/lite.js"
     }
   },
   "files": [

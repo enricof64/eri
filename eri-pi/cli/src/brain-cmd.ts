@@ -6,7 +6,7 @@
  * never honoured in a headless (`-p`, piped) run or with `ERI_TOKEN` from the environment (CI).
  */
 import { registerCommand } from "./registry.ts";
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig, writeConfig } from "./store.ts";
 

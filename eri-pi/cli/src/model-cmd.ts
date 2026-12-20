@@ -11,8 +11,8 @@
  * No network here: the models an endpoint serves are `eri model doctor`'s business.
  */
 import { registerCommand } from "./registry.ts";
-import { PROVIDER_ID } from "@enricof64/eri-pi";
-import type { Lang } from "@enricof64/eri-pi";
+import { PROVIDER_ID } from "@enricof64/eri-pi/lite";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { LOCAL_PROVIDER } from "./local.ts";
 import { API_PROVIDERS, apiProvider, checkEndpoint, hasKey, listEndpoints, readSavedDefault, removeEndpoint, writeEndpoint, writeSavedDefault, sourceOf, type KeyResolver } from "./model-sources.ts";

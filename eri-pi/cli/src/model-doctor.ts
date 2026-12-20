@@ -8,7 +8,7 @@
  * With no option it checks the model `eri login --local` saved, else what it finds on localhost. Exit 0 = fit,
  * 1 = something to fix. The tool-calling check makes the model generate a few tokens: it is the only part that does.
  */
-import type { Lang } from "@enricof64/eri-pi";
+import type { Lang } from "@enricof64/eri-pi/lite";
 import { CTX_COMFORT, CTX_MIN, contextOf, detectLocal, inspectEndpoint, probeTools, type ContextInfo, type Found, type ServerKind, type ToolProbe } from "./local-probe.ts";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig } from "./store.ts";

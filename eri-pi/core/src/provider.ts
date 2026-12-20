@@ -11,7 +11,7 @@
  * compatibility flags, so a turn behaves the same in the CLI and in ERI Code.
  */
 
-import { DEFAULT_CONTEXT_MARGIN, effectiveWindow } from "./context.ts";
+import { DEFAULT_CONTEXT_MARGIN, effectiveWindow } from "./context-window.ts";
 
 /** Provider id: the same one the runner uses (`PiEngine.PROVIDER`). */
 export const PROVIDER_ID = "eri";

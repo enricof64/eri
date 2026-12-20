@@ -29,8 +29,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
 
-export const DEFAULT_CONTEXT_MARGIN = 0.15;
-export const MAX_CONTEXT_MARGIN = 0.5;
+import { DEFAULT_CONTEXT_MARGIN, MAX_CONTEXT_MARGIN, effectiveWindow } from "./context-window.ts";
+export { DEFAULT_CONTEXT_MARGIN, MAX_CONTEXT_MARGIN, effectiveWindow };
 export const DEFAULT_TOOL_RESULT_MAX_CHARS = 24000;
 export const DEFAULT_CHARS_PER_TOKEN = 2.5;
 /** Room for the summarization instructions and the system prompt of that call. */
@@ -55,13 +55,6 @@ export function contextMargin(env: NodeJS.ProcessEnv = process.env): number {
   if (m === undefined) return DEFAULT_CONTEXT_MARGIN;
   if (m > 1) m = m / 100;
   return Math.min(MAX_CONTEXT_MARGIN, Math.max(0, m));
-}
-
-/** The window Pi is given: the backend's context minus the margin, never above it. */
-export function effectiveWindow(backendCtx: number, margin: number = DEFAULT_CONTEXT_MARGIN): number {
-  const ctx = Math.max(0, Math.floor(backendCtx));
-  const m = Math.min(MAX_CONTEXT_MARGIN, Math.max(0, Number.isFinite(margin) ? margin : DEFAULT_CONTEXT_MARGIN));
-  return Math.min(ctx, Math.floor(ctx * (1 - m)));
 }
 
 export function toolResultMaxChars(env: NodeJS.ProcessEnv = process.env): number {

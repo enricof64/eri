@@ -26,10 +26,8 @@
  * nothing left to gate. Do not add a second `!` interceptor here: Pi's own
  * would still fire first and the two would race.
  */
-import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext, ProviderConfig } from "@earendil-works/pi-coding-agent";
-import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
+import { PI_VERSION } from "./pi-version.ts";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -150,13 +148,9 @@ export {
   DEFAULT_CONTEXT_MARGIN,
 } from "./context.ts";
 
-/** This package's version (`eri_pi_version`, plan §2). */
-export const ERI_PI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
+export { ERI_PI_VERSION, ERI_THEME_SETTING, THEMES_DIR } from "./constants.ts";
+import { ERI_PI_VERSION, THEMES_DIR } from "./constants.ts";
 export { PI_VERSION };
-
-/** The `eri-dark` / `eri-light` themes (Pi's own, with the orb v2 palette as accent). */
-export const THEMES_DIR = fileURLToPath(new URL("../themes", import.meta.url));
-export const ERI_THEME_SETTING = "eri-light/eri-dark";
 
 export interface EriExtensionOptions {
   /** The model endpoint and token: registers the `eri` provider when given. */
