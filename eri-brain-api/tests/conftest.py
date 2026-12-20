@@ -296,6 +296,9 @@ sys.modules.update({"mem0": mem0, "mem0.llms": mem0_llms, "mem0.llms.openai": me
 
 
 # ── import the real server ────────────────────────────────────────────────────
+# The memory store of these tests is FakeMemory (above): the three reads go to it too, not to the
+# SQL reads of brain_api.memory_sql (tested on their own in test_memory_sql.py and tests-realdb).
+os.environ["MEMORY_READS"] = "mem0"
 _spec = importlib.util.spec_from_file_location("_mem0_server_under_test", API / "server.py")
 srv = importlib.util.module_from_spec(_spec)
 sys.modules["_mem0_server_under_test"] = srv

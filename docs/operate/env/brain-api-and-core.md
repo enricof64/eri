@@ -44,6 +44,7 @@ the statement timeout.
 |---|---|---|
 | `PG_CONNECT_TIMEOUT_S` | `5` | Seconds to wait when opening a database connection. Same default in `eri-brain-api` and `eri-rag-api`. |
 | `PG_STATEMENT_TIMEOUT_MS` | `120000` in `eri-brain-api`, `60000` in `eri-rag-api` | Server-side `statement_timeout` in milliseconds for request-time queries. `0` or less disables it. The two services have different defaults. |
+| `MEMORY_READS` | `sql` | `eri-brain-api`: who answers the three memory reads (get, list, search). `sql` = its own SQL on `mem0_memories`, same results as mem0 2.2.1, without importing mem0 (mem0 then loads only on the first write). `mem0` = through mem0, as before (rollback switch). |
 | `RAG_PG_POOL_MAX` | `8` | `eri-rag-api`: Postgres connections kept in its pool (request-time queries). When all are busy a request opens a plain connection, as without the pool. `0` turns the pool off (a new connection per request). |
 | `RAG_PG_POOL_WAIT_S` | `0.25` | `eri-rag-api`: seconds a request waits for a pooled connection before opening its own. |
 | `RAG_PG_POOL_PING_S` | `30` | `eri-rag-api`: a pooled connection idle for longer than this is checked with `SELECT 1` before use (a database restart kills it silently). `0` never checks. |

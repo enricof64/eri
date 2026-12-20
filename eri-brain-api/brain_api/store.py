@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The mem0 client (with the extraction guards) and the Postgres connection."""
+"""The mem0 client (with the extraction guards) and the Postgres connection.
+
+mem0 is imported LAZILY (Phase 0.4 of the data plane): `memory` is a stand-in that builds the
+real `mem0.Memory` on the first call that needs it (a write: add, update, delete, or anything
+else of mem0's). The three reads (get, get_all, search) are answered by brain_api.memory_sql
+with the same results, so a process that only reads never imports mem0 (~88 MiB).
+MEMORY_READS=mem0 sends the reads back to mem0."""
 
 import json
 import os
 import psycopg2
 import threading
-from mem0 import Memory
 from .config import EMBED_API_KEY, EMBED_BASE_URL
 from brain_core import embed_dims as _embed_dims
 
@@ -33,9 +38,7 @@ config = {
 # be null (thinking that consumes max_tokens) or dirty (fence/prose) →
 # "Error parsing extraction response" in bursts. Same pattern already proven
 # in the direct call sites (_diary_analyze, graph extract): thinking OFF + fallback.
-from mem0.llms.openai import OpenAILLM as _OpenAILLM
-
-_orig_parse_response = _OpenAILLM._parse_response
+_orig_parse_response = None      # mem0's OpenAILLM._parse_response, kept when mem0 is loaded
 
 # Last failed extraction, per thread (sync FastAPI routes run in a threadpool).
 # mem0 swallows a JSON parse failure of the extraction (it sets
@@ -142,23 +145,27 @@ def _qwopus_parse_response(self, response, tools):
     print(f"[extract] UNRECOVERABLE: {len(content)} chars (content not logged)", flush=True)
     return content
 
-_OpenAILLM._parse_response = _qwopus_parse_response
-
-# The width check lives on the embedder: a vector the column cannot hold fails here with
-# the fix (EMBED_DIMENSIONS_MODE), not later as an obscure pgvector error.
-# The width check lives on the embedder: a vector the column cannot hold fails here with
-# the fix (EMBED_DIMENSIONS_MODE), not later as an obscure pgvector error.
-try:
-    from mem0.embeddings.openai import OpenAIEmbedding as _OpenAIEmbedding
-except ImportError:   # a stub of mem0 (tests) has no embedders
-    _OpenAIEmbedding = None
-
-if _OpenAIEmbedding is not None:
+def _patch_mem0_classes():
+    """The extraction guard and the width check, installed on mem0's classes when mem0 is loaded."""
+    global _orig_parse_response
+    from mem0.llms.openai import OpenAILLM as _OpenAILLM
+    if _OpenAILLM._parse_response is not _qwopus_parse_response:
+        _orig_parse_response = _OpenAILLM._parse_response
+        _OpenAILLM._parse_response = _qwopus_parse_response
+    # The width check lives on the embedder: a vector the column cannot hold fails here with
+    # the fix (EMBED_DIMENSIONS_MODE), not later as an obscure pgvector error.
+    try:
+        from mem0.embeddings.openai import OpenAIEmbedding as _OpenAIEmbedding
+    except ImportError:   # a stub of mem0 (tests) has no embedders
+        return
+    if getattr(_OpenAIEmbedding.embed, "_eri_fit", False):
+        return
     _orig_embed = _OpenAIEmbedding.embed
 
     def _embed_fit(self, text, memory_action=None):
         return _EMBED_DIMS.fit(_orig_embed(self, text, memory_action))
 
+    _embed_fit._eri_fit = True
     _OpenAIEmbedding.embed = _embed_fit
     if hasattr(_OpenAIEmbedding, "embed_batch"):
         _orig_embed_batch = _OpenAIEmbedding.embed_batch
@@ -168,11 +175,9 @@ if _OpenAIEmbedding is not None:
 
         _OpenAIEmbedding.embed_batch = _embed_batch_fit
 
-memory = Memory.from_config(config)
 
 # Thinking OFF on all of mem0's internal LLM calls (fact extraction/update):
 # content always present and much lower latency per call.
-_orig_llm_create = memory.llm.client.chat.completions.create
 
 def _coerce_response_format(rf):
     """`json_object` -> an equivalent, permissive `json_schema`; else unchanged."""
@@ -181,32 +186,88 @@ def _coerce_response_format(rf):
                 "json_schema": {"name": "any_object", "schema": {"type": "object"}}}
     return rf
 
-def _create_no_thinking(**kw):
-    extra = kw.setdefault("extra_body", {})
-    extra.setdefault("chat_template_kwargs", {"enable_thinking": False})
-    # `{"type": "json_object"}` -- what mem0 asks for -- is accepted and IGNORED
-    # by some OpenAI-compatible local backends (measured 2026-09-09: same
-    # question with and without it, prose both times), while `json_schema`
-    # really applies a grammar. The schema is the most permissive one ("a JSON
-    # object", no required properties) because it must fit the extraction and
-    # every other json_object call: it constrains the SYNTAX (balanced braces,
-    # exactly what the model got wrong), not the content. _repair_json stays
-    # as the safety net.
-    if "response_format" in kw:
-        kw["response_format"] = _coerce_response_format(kw["response_format"])
-    return _orig_llm_create(**kw)
+def _no_thinking(orig_create):
+    def _create_no_thinking(**kw):
+        extra = kw.setdefault("extra_body", {})
+        extra.setdefault("chat_template_kwargs", {"enable_thinking": False})
+        # `{"type": "json_object"}` -- what mem0 asks for -- is accepted and IGNORED
+        # by some OpenAI-compatible local backends (measured 2026-09-09: same
+        # question with and without it, prose both times), while `json_schema`
+        # really applies a grammar. The schema is the most permissive one ("a JSON
+        # object", no required properties) because it must fit the extraction and
+        # every other json_object call: it constrains the SYNTAX (balanced braces,
+        # exactly what the model got wrong), not the content. _repair_json stays
+        # as the safety net.
+        if "response_format" in kw:
+            kw["response_format"] = _coerce_response_format(kw["response_format"])
+        return orig_create(**kw)
+    return _create_no_thinking
 
-memory.llm.client.chat.completions.create = _create_no_thinking
 
-# Pre-warm bge-m3 so the first real add/search doesn't pay the load.
-# Note this no longer keeps it resident: llama-swap unloads it 30s after the
-# last request by design, trading a ~2s reload for the VRAM it gives back.
-# Best-effort; never blocks startup on failure.
-try:
-    memory.embedding_model.embed("warmup")
-    print("bge-m3 pre-warmed via LiteLLM")
-except Exception as _e:
-    print(f"embedder warmup skipped: {_e}")
+def _build_mem0():
+    """The real mem0.Memory, with the guards above (first write, or MEMORY_READS=mem0)."""
+    from mem0 import Memory
+    _patch_mem0_classes()
+    m = Memory.from_config(config)
+    m.llm.client.chat.completions.create = _no_thinking(m.llm.client.chat.completions.create)
+    return m
+
+
+class _LazyMemory:
+    """`store.memory`: the reads from SQL, everything else from mem0, loaded on first use."""
+
+    _READS = ("get", "get_all", "search")
+
+    def __init__(self):
+        self._real = None
+        self._lock = threading.Lock()
+
+    def loaded(self) -> bool:
+        return self._real is not None
+
+    def _mem0(self):
+        if self._real is None:
+            with self._lock:
+                if self._real is None:
+                    self._real = _build_mem0()
+        return self._real
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return getattr(self._mem0(), name)
+
+    def _sql_or_mem0(self, name, *a, **k):
+        from . import memory_sql
+        if memory_sql.enabled():
+            try:
+                return getattr(memory_sql, name)(*a, **k)
+            except memory_sql.NeedsMem0:
+                pass                       # a filter or option only mem0 implements
+        return getattr(self._mem0(), name)(*a, **k)
+
+    def get(self, *a, **k):
+        return self._sql_or_mem0("get", *a, **k)
+
+    def get_all(self, *a, **k):
+        return self._sql_or_mem0("get_all", *a, **k)
+
+    def search(self, *a, **k):
+        return self._sql_or_mem0("search", *a, **k)
+
+
+memory = _LazyMemory()
+
+# Pre-warm bge-m3 so the first real add/search doesn't pay the load: through the SQL reads'
+# own embedder, so the warm-up does not import mem0. llama-swap unloads it 30 s after the last
+# request by design. Best-effort; never blocks startup on failure; BRAIN_WARMUP=0 skips it.
+if (os.getenv("BRAIN_WARMUP") or "1").strip() != "0":
+    try:
+        from . import memory_sql as _memory_sql
+        _memory_sql.embed("warmup")
+        print("bge-m3 pre-warmed via LiteLLM")
+    except Exception as _e:
+        print(f"embedder warmup skipped: {type(_e).__name__}")
 
 # Reliability audit 2026-12-04 (R12): a Postgres in recovery or stalled must fail a request in
 # seconds, not leave it hanging on the TCP timeout. `statement_timeout` is the default of
