@@ -16,6 +16,7 @@
 use super::memfs::MemFs;
 use super::model::{ModelHandle, ModelServer};
 use super::rng::Rng;
+use super::schedule::{Schedule, Step};
 use crate::engine::{Crash, Engine, EngineCfg, EngineErr, Env};
 use crate::names::{is_under, key};
 use crate::plan::PlanCfg;
@@ -372,15 +373,21 @@ pub struct Scenario<'a, S: SimServer> {
     legit_lost: BTreeSet<Hash>,
     deleted: BTreeSet<Hash>,
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
-    /// Contents renamed on a client without file ids.
-    moved_nofid: BTreeSet<Hash>,
     lost_acks: Rc<std::cell::Cell<u32>>,
     counter: u64,
     bad: Violations,
     rep: Report,
     sync_no: u32,
     env_ids: u64,
+    /// The concrete steps taken so far (a schedule the shrinker can replay without the random stream).
+    rec: Vec<Step>,
 }
+
+/// Consecutive quiet, fault-free passes (journal unchanged) that count as quiescence.
+const QUIET_TAIL: u32 = 3;
+
+/// Why a path may legitimately stay out of agreement (everything else is a failure).
+const LEGIT_BLOCKED: [&str; 3] = ["name_collision", "invalid_name", "hidden_to_ci_client"];
 
 const NAMES: [&str; 9] = [
     "a", "A", "b", "c.txt", "C.txt", "d", "\u{e9}", "e\u{301}", "f.md",
@@ -481,74 +488,43 @@ impl<S: SimServer> Scenario<'_, S> {
             .collect()
     }
 
-    fn user_action(&mut self, c: usize) {
-        let roll = self.rng.below(100);
-        match roll {
+    // ---- generation: a step is chosen from the random stream and the live state, then executed ----
+
+    fn gen_user(&mut self, c: usize) -> Option<Step> {
+        match self.rng.below(100) {
             0..=29 => {
-                let p = self.new_path(c);
+                let path = self.new_path(c);
                 let data = self.content();
-                if self.clients[c].fs.find_pub(&p).is_none()
-                    && self.clients[c].fs.user_write(&p, &data)
-                {
-                    self.created.insert(Hash::of(&data));
-                    self.note(format!("c{c} create {p}"));
-                }
+                Some(Step::Create { c, path, data })
             }
             30..=49 => {
-                if let Some(p) = self.pick_node(c, Some(true)) {
-                    let old = self.hashes_under(c, &p);
-                    let data = self.content();
-                    let safe = self.rng.pct(50);
-                    let ok = if safe {
-                        self.clients[c].fs.user_safe_save(&p, &data)
-                    } else {
-                        self.clients[c].fs.user_write(&p, &data)
-                    };
-                    if ok {
-                        self.user_destroys(old, false);
-                        self.created.insert(Hash::of(&data));
-                        self.note(format!("c{c} edit {p} safe={safe}"));
-                    }
-                }
+                let path = self.pick_node(c, Some(true))?;
+                let data = self.content();
+                let safe = self.rng.pct(50);
+                Some(Step::Edit {
+                    c,
+                    path,
+                    data,
+                    safe,
+                })
             }
-            50..=62 => {
-                if let Some(p) = self.pick_node(c, None) {
-                    let old = self.hashes_under(c, &p);
-                    if self.clients[c].fs.user_delete(&p) {
-                        self.user_destroys(old, true);
-                        self.note(format!("c{c} delete {p}"));
-                    }
-                }
-            }
+            50..=62 => Some(Step::Delete {
+                c,
+                path: self.pick_node(c, None)?,
+            }),
             63..=82 => {
-                if let Some(from) = self.pick_node(c, None) {
-                    let to = self.new_path(c);
-                    let held = self.hashes_under(c, &from);
-                    if self.clients[c].fs.user_rename(&from, &to) {
-                        // the person re-asserts these bytes: identity follows the rename, the deletion is void.
-                        // A client with no file ids cannot tell a rename from delete + create: for it the bytes are
-                        // new for good (documented limit, the planner's safe side), so they leave the ledger for good.
-                        if self.clients[c].fs.no_fid {
-                            self.moved_nofid.extend(held.iter().copied());
-                        }
-                        for h in &held {
-                            self.deleted.remove(h);
-                            self.deleted_log.borrow_mut().remove(h);
-                        }
-                        self.note(format!("c{c} rename {from} -> {to}"));
-                    }
-                }
+                let from = self.pick_node(c, None)?;
+                let to = self.new_path(c);
+                Some(Step::Rename { c, from, to })
             }
-            _ => {
-                let p = self.new_path(c);
-                if self.clients[c].fs.user_mkdir(&p) {
-                    self.note(format!("c{c} mkdir {p}"));
-                }
-            }
+            _ => Some(Step::Mkdir {
+                c,
+                path: self.new_path(c),
+            }),
         }
     }
 
-    fn server_action(&mut self) {
+    fn gen_server(&mut self) -> Option<Step> {
         let tree = self.srv.tree();
         let paths: Vec<String> = tree.keys().cloned().collect();
         let dirs: Vec<String> = tree
@@ -563,85 +539,267 @@ impl<S: SimServer> Scenario<'_, S> {
                 rng.pick(&dirs).clone()
             }
         };
+        let join = |d: String, n: &str| {
+            if d.is_empty() {
+                n.to_owned()
+            } else {
+                format!("{d}/{n}")
+            }
+        };
         match self.rng.below(100) {
             0..=39 => {
                 let d = pick_parent(&mut self.rng);
                 let n = *self.rng.pick(&NAMES);
-                let p = if d.is_empty() {
-                    n.to_owned()
-                } else {
-                    format!("{d}/{n}")
-                };
+                let path = join(d, n);
                 let data = self.content();
-                if tree.get(&p).is_none_or(|v| !v.0) && self.srv.admin_put(&p, &data) {
-                    self.created.insert(Hash::of(&data));
-                    self.note(format!("srv put {p}"));
-                }
+                Some(Step::SrvPut { path, data })
             }
             40..=64 => {
-                if !paths.is_empty() {
-                    let p = self.rng.pick(&paths).clone();
-                    let gone: Vec<Hash> = tree
-                        .iter()
-                        .filter(|(q, v)| is_under(q, &p) && !v.0)
-                        .filter_map(|(_, v)| v.1)
-                        .collect();
-                    if self.srv.admin_delete(&p) {
-                        self.deleted.extend(gone);
-                        self.note(format!("srv delete {p}"));
-                    }
+                if paths.is_empty() {
+                    return None;
                 }
+                Some(Step::SrvDelete {
+                    path: self.rng.pick(&paths).clone(),
+                })
             }
             65..=84 => {
-                if !paths.is_empty() {
-                    let from = self.rng.pick(&paths).clone();
-                    let d = pick_parent(&mut self.rng);
-                    let n = *self.rng.pick(&NAMES);
-                    let to = if d.is_empty() {
-                        n.to_owned()
-                    } else {
-                        format!("{d}/{n}")
-                    };
-                    if self.srv.admin_move(&from, &to) {
-                        self.note(format!("srv move {from} -> {to}"));
-                    }
+                if paths.is_empty() {
+                    return None;
                 }
+                let from = self.rng.pick(&paths).clone();
+                let d = pick_parent(&mut self.rng);
+                let n = *self.rng.pick(&NAMES);
+                Some(Step::SrvMove {
+                    from,
+                    to: join(d, n),
+                })
             }
             _ => {
                 let d = pick_parent(&mut self.rng);
                 let n = *self.rng.pick(&NAMES);
-                let p = if d.is_empty() {
-                    n.to_owned()
-                } else {
-                    format!("{d}/{n}")
-                };
-                if self.srv.admin_mkdir(&p) {
-                    self.note(format!("srv mkdir {p}"));
-                }
+                Some(Step::SrvMkdir { path: join(d, n) })
             }
         }
     }
 
-    /// One sync round of client `c`, with faults. A crash restarts the engine from its store.
-    fn sync(&mut self, c: usize, faults: bool) {
-        self.sync_no += 1;
+    /// The faults of the next sync round of client `c`, drawn from the random stream.
+    fn gen_sync(&mut self, c: usize, faults: bool) -> Step {
         let net = if faults && self.opts.faults && self.rng.pct(35) {
-            NetFaults {
-                drop_req: 6,
-                drop_resp: 8,
-                dup: 12,
-            }
+            (6, 8, 12)
         } else {
-            NetFaults::default()
+            (0, 0, 0)
         };
-        let crash_at = match self.opts.crash_at {
-            Some((n, cp)) if n == self.sync_no => Some(cp),
+        let crash = match self.opts.crash_at {
+            Some((n, cp)) if n == self.sync_no + 1 => Some(cp),
             Some(_) => None,
             None if faults && self.opts.faults && self.rng.pct(12) => {
                 Some(1 + self.rng.below(40) as u32)
             }
             None => None,
         };
+        let fseed = self.rng.next_u64();
+        Step::Sync {
+            c,
+            net,
+            crash,
+            fseed,
+        }
+    }
+
+    /// Record a step and execute it.
+    fn run(&mut self, s: Step) {
+        self.rec.push(s.clone());
+        self.exec(s);
+    }
+
+    fn sync_rec(&mut self, c: usize, faults: bool) {
+        let s = self.gen_sync(c, faults);
+        self.run(s);
+    }
+
+    /// A sync round that is not part of the schedule (the healing phase draws its own, with no faults).
+    fn sync_plain(&mut self, c: usize) {
+        let s = self.gen_sync(c, false);
+        self.exec(s);
+    }
+
+    fn exec(&mut self, s: Step) {
+        match s {
+            Step::Create { c, path: p, data } => {
+                if self.clients[c].fs.find_pub(&p).is_none()
+                    && self.clients[c].fs.user_write(&p, &data)
+                {
+                    self.created.insert(Hash::of(&data));
+                    self.note(format!("c{c} create {p}"));
+                }
+            }
+            Step::Edit {
+                c,
+                path: p,
+                data,
+                safe,
+            } => {
+                let old = self.hashes_under(c, &p);
+                let ok = if safe {
+                    self.clients[c].fs.user_safe_save(&p, &data)
+                } else {
+                    self.clients[c].fs.user_write(&p, &data)
+                };
+                if ok {
+                    self.user_destroys(old, false);
+                    self.created.insert(Hash::of(&data));
+                    self.note(format!("c{c} edit {p} safe={safe}"));
+                }
+            }
+            Step::Write {
+                c,
+                path: p,
+                data,
+                safe,
+            } => {
+                if safe {
+                    self.clients[c].fs.user_safe_save(&p, &data);
+                } else {
+                    self.clients[c].fs.user_write(&p, &data);
+                }
+                self.created.insert(Hash::of(&data));
+                self.note(format!("c{c} write {p} safe={safe}"));
+            }
+            Step::Delete { c, path: p } => {
+                let old = self.hashes_under(c, &p);
+                if self.clients[c].fs.user_delete(&p) {
+                    self.user_destroys(old, true);
+                    self.note(format!("c{c} delete {p}"));
+                }
+            }
+            Step::Rename { c, from, to } => {
+                let held = self.hashes_under(c, &from);
+                if self.clients[c].fs.user_rename(&from, &to) {
+                    // a rename does not revive an instance that was deleted: delete stands (the bytes are in a trash).
+                    // A client with no file ids expresses a rename as delete + create: evidence must tell them apart.
+                    let _ = &held;
+                    self.note(format!("c{c} rename {from} -> {to}"));
+                }
+            }
+            Step::Mkdir { c, path: p } => {
+                if self.clients[c].fs.user_mkdir(&p) {
+                    self.note(format!("c{c} mkdir {p}"));
+                }
+            }
+            Step::Sync {
+                c,
+                net,
+                crash,
+                fseed,
+            } => {
+                let net = NetFaults {
+                    drop_req: net.0,
+                    drop_resp: net.1,
+                    dup: net.2,
+                };
+                self.exec_sync(c, net, crash, fseed);
+            }
+            Step::SrvPut { path: p, data } => {
+                let tree = self.srv.tree();
+                if tree.get(&p).is_none_or(|v| !v.0) && self.srv.admin_put(&p, &data) {
+                    self.created.insert(Hash::of(&data));
+                    self.note(format!("srv put {p}"));
+                }
+            }
+            Step::SrvDelete { path: p } => {
+                let tree = self.srv.tree();
+                let gone: Vec<Hash> = tree
+                    .iter()
+                    .filter(|(q, v)| is_under(q, &p) && !v.0)
+                    .filter_map(|(_, v)| v.1)
+                    .collect();
+                if self.srv.admin_delete(&p) {
+                    self.deleted.extend(gone);
+                    self.note(format!("srv delete {p}"));
+                }
+            }
+            Step::SrvMove { from, to } => {
+                if self.srv.admin_move(&from, &to) {
+                    self.note(format!("srv move {from} -> {to}"));
+                }
+            }
+            Step::SrvMkdir { path: p } => {
+                if self.srv.admin_mkdir(&p) {
+                    self.note(format!("srv mkdir {p}"));
+                }
+            }
+            Step::Compact => {
+                self.rep.epoch_moves += 1;
+                self.srv.compact()
+            }
+            Step::Rebuild { new_ids } => {
+                self.srv.rebuild(new_ids);
+                self.rep.epoch_moves += 1;
+                self.note(format!("rebuild new_ids={new_ids}"));
+            }
+            Step::DbLost { c } => {
+                // the client's database is lost (new install, restored backup)
+                let cfg = EngineCfg {
+                    first_sync: false,
+                    ..self.clients[c].engine.cfg.clone()
+                };
+                self.clients[c].store = MemStore::default();
+                self.clients[c].engine =
+                    Engine::open(&mut self.clients[c].store, cfg).expect("open");
+                self.rep.db_lost += 1;
+                self.note(format!("c{c} database lost"));
+            }
+            Step::Revoke { c, on } => {
+                self.srv.set_revoked(c, on);
+                self.note(format!("revoke c{c} {on}"));
+            }
+            Step::RootGone { c } => {
+                self.clients[c].fs.root_gone = !self.clients[c].fs.root_gone;
+                self.note(format!("c{c} root-gone toggled"));
+            }
+            Step::Full { c } => {
+                self.clients[c].fs.full = !self.clients[c].fs.full;
+                self.note(format!("c{c} disk-full toggled"));
+            }
+            Step::Unstable { c, path } => {
+                self.clients[c].fs.unstable.insert(path);
+            }
+            Step::Heal => {
+                self.heal();
+            }
+        }
+    }
+
+    fn gen_step(&mut self) {
+        let c = self.rng.below(self.clients.len());
+        let s = match self.rng.below(100) {
+            0..=39 => self.gen_user(c),
+            40..=69 => Some(self.gen_sync(c, true)),
+            70..=79 => self.gen_server(),
+            80..=82 => Some(Step::Compact),
+            83..=84 => Some(Step::Rebuild {
+                new_ids: self.rng.pct(50),
+            }),
+            85..=86 => Some(Step::DbLost { c }),
+            87..=88 => Some(Step::Revoke {
+                c,
+                on: self.rng.pct(60),
+            }),
+            89 => Some(Step::RootGone { c }),
+            90..=91 => Some(Step::Full { c }),
+            92 => self
+                .pick_node(c, Some(true))
+                .map(|path| Step::Unstable { c, path }),
+            _ => self.gen_user(c),
+        };
+        if let Some(s) = s {
+            self.run(s);
+        }
+    }
+
+    /// One sync round of client `c` with the faults it was given. A crash restarts the engine from its store.
+    fn exec_sync(&mut self, c: usize, net: NetFaults, crash_at: Option<u32>, fseed: u64) {
+        self.sync_no += 1;
         let bad = self.bad.clone();
         let sv: Rc<dyn Fn() -> i64> = self.srv.journal_probe();
         let own: BTreeSet<Hash> = self.clients[c]
@@ -653,7 +811,7 @@ impl<S: SimServer> Scenario<'_, S> {
             .collect();
         let mut tr = Faulty {
             inner: self.srv.transport(c),
-            rng: Rng::new(self.rng.next_u64()),
+            rng: Rng::new(fseed),
             f: net,
             bad,
             seq: sv,
@@ -787,21 +945,85 @@ impl<S: SimServer> Scenario<'_, S> {
             self.clients[c].fs.unstable.clear();
             self.srv.set_revoked(c, false);
         }
+        // a fault-free quiet tail: several passes in a row where every client is quiet and the journal does not move
+        let mut streak = 0;
         for _ in 0..120 {
             let mut all_quiet = true;
             let before = self.srv.journal_len();
             for c in 0..self.clients.len() {
-                self.sync(c, false);
+                self.sync_plain(c);
                 all_quiet &= self.clients[c].quiet;
             }
             if all_quiet && self.srv.journal_len() == before {
-                return true;
+                streak += 1;
+                if streak >= QUIET_TAIL {
+                    return true;
+                }
+            } else {
+                streak = 0;
             }
         }
         false
     }
 
+    /// What a person does with `eri-sync release PATH` for everything the engine holds back.
+    fn release_all(&mut self) {
+        use crate::state::StateStore;
+        for c in 0..self.clients.len() {
+            let held: Vec<(String, Option<Hash>)> = self.clients[c]
+                .engine
+                .st
+                .quarantine
+                .iter()
+                .map(|(p, q)| (p.clone(), q.hash))
+                .collect();
+            for (p, hash) in held {
+                let d = crate::state::Delta::QPut(
+                    p,
+                    crate::state::Quarantined {
+                        hash,
+                        why: crate::plan::WHY_RELEASED.into(),
+                    },
+                );
+                let cl = &mut self.clients[c];
+                if cl.store.commit(std::slice::from_ref(&d)).is_ok() {
+                    cl.engine.st.apply(&d);
+                }
+            }
+        }
+    }
+
+    /// I7: nothing deleted on purpose came back (judged before quarantined files are released: releasing is a decision).
+    fn check_i7(&mut self) {
+        let mut bad = self.bad.borrow_mut();
+        let tree = self.srv.tree();
+        let gone: BTreeSet<Hash> = self
+            .deleted
+            .union(&self.deleted_log.borrow())
+            .copied()
+            .collect();
+        for (p, v) in &tree {
+            if let Some(h) = v.1
+                && gone.contains(&h)
+            {
+                bad.push(format!(
+                    "I7 resurrection: {p} carries content that was deleted on purpose"
+                ));
+            }
+        }
+    }
+
+    /// Final state: nothing reported stuck, I1, I2, I3.
     fn check(&mut self) {
+        for (i, cl) in self.clients.iter().enumerate() {
+            for (path, why) in &cl.last_blocked {
+                if !LEGIT_BLOCKED.contains(&why.as_str()) {
+                    self.bad
+                        .borrow_mut()
+                        .push(format!("stuck: client {i} cannot settle {path} ({why})"));
+                }
+            }
+        }
         let mut bad = self.bad.borrow_mut();
         bad.extend(
             self.srv
@@ -827,16 +1049,22 @@ impl<S: SimServer> Scenario<'_, S> {
         }
         // I2 / I3: folders = server tree (modulo quarantine and blocked names)
         for (i, cl) in self.clients.iter().enumerate() {
+            // only paths the client reports by name with a reason it can justify; quarantine was released before
             let skip: Vec<String> = cl
-                .engine
-                .st
-                .quarantine
-                .keys()
-                .cloned()
-                .chain(cl.last_blocked.iter().map(|b| b.0.clone()))
+                .last_blocked
+                .iter()
+                .filter(|b| LEGIT_BLOCKED.contains(&b.1.as_str()))
+                .map(|b| b.0.clone())
                 .collect();
-            let skipped = |p: &str| skip.iter().any(|s| is_under(p, s) || key(p) == key(s));
-            let kp = |p: &str| p.split('/').map(key).collect::<Vec<_>>().join("/");
+            // names compare up to normalisation; case matters unless the volume folds it
+            let ci = cl.fs.ci;
+            let kp = move |p: &str| {
+                p.split('/')
+                    .map(|n| if ci { key(n) } else { crate::names::nfc(n) })
+                    .collect::<Vec<_>>()
+                    .join("/")
+            };
+            let skipped = |p: &str| skip.iter().any(|s| is_under(p, s) || kp(p) == kp(s));
             // names that collide on a case-folding client are hidden from it, on both sides
             let collide: BTreeSet<String> = if cl.fs.ci {
                 let mut groups: BTreeMap<String, Vec<&String>> = BTreeMap::new();
@@ -930,30 +1158,33 @@ impl<S: SimServer> Scenario<'_, S> {
                 }
             }
         }
-        // I7: nothing deleted on purpose came back
-        let gone: BTreeSet<Hash> = self
-            .deleted
-            .union(&self.deleted_log.borrow())
-            .copied()
-            .collect();
-        for (p, v) in &tree {
-            if let Some(h) = v.1
-                && gone.contains(&h)
-                && !self.moved_nofid.contains(&h)
-            {
-                bad.push(format!(
-                    "I7 resurrection: {p} carries content that was deleted on purpose"
-                ));
-            }
-        }
     }
 }
 
-/// Run one scenario. `Err` carries every violation and how to replay it.
-pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result<Report, String> {
+/// Everything a scenario produced: the violations, the report, and the schedule that can be replayed.
+pub struct Outcome {
+    pub bad: Vec<String>,
+    pub rep: Report,
+    pub lost_acks: u32,
+    pub schedule: Schedule,
+}
+
+/// Run one scenario. With `replay` the steps come from that schedule and the random stream is not used (except by
+/// the faults, whose seeds are in the steps); without it they are drawn from `seed`.
+pub fn drive<S: SimServer>(
+    seed: u64,
+    srv: &mut S,
+    opts: &Opts,
+    replay: Option<&Schedule>,
+) -> Outcome {
     let mut rng = Rng::new(seed);
-    let n_clients = 2 + rng.below(2);
-    let flags: Vec<(bool, bool)> = (0..n_clients).map(|_| (rng.pct(35), rng.pct(20))).collect();
+    let flags: Vec<(bool, bool)> = match replay {
+        Some(r) => r.clients.clone(),
+        None => {
+            let n_clients = 2 + rng.below(2);
+            (0..n_clients).map(|_| (rng.pct(35), rng.pct(20))).collect()
+        }
+    };
     let mut sc = Scenario {
         seed,
         rng,
@@ -964,69 +1195,33 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         legit_lost: BTreeSet::new(),
         deleted: BTreeSet::new(),
         deleted_log: Rc::new(RefCell::new(BTreeSet::new())),
-        moved_nofid: BTreeSet::new(),
         lost_acks: Rc::new(std::cell::Cell::new(0)),
         counter: 0,
         bad: Rc::new(RefCell::new(vec![])),
         rep: Report::default(),
         sync_no: 0,
         env_ids: 0,
+        rec: vec![],
     };
-    for (ci, nf) in flags {
+    for &(ci, nf) in &flags {
         let c = sc.new_client(ci, nf);
         sc.clients.push(c);
     }
-    let i5 = seed.is_multiple_of(16);
-    if i5 {
-        sc.disjoint_scenario();
-    } else {
-        for _ in 0..opts.steps {
-            let c = sc.rng.below(sc.clients.len());
-            match sc.rng.below(100) {
-                0..=39 => sc.user_action(c),
-                40..=69 => sc.sync(c, true),
-                70..=79 => sc.server_action(),
-                80..=82 => {
-                    sc.rep.epoch_moves += 1;
-                    sc.srv.compact()
+    let i5 = replay.map_or(seed.is_multiple_of(16), |r| r.i5);
+    match replay {
+        Some(r) => {
+            for s in &r.steps {
+                // a step on a client the schedule no longer has is dropped (the shrinker removes clients)
+                if s.client().is_some_and(|c| c >= sc.clients.len()) {
+                    continue;
                 }
-                83..=84 => {
-                    let ni = sc.rng.pct(50);
-                    sc.srv.rebuild(ni);
-                    sc.rep.epoch_moves += 1;
-                    sc.note(format!("rebuild new_ids={ni}"));
-                }
-                85..=86 => {
-                    // the client's database is lost (new install, restored backup)
-                    let (ci, nf) = (sc.clients[c].fs.ci, sc.clients[c].fs.no_fid);
-                    let cfg = EngineCfg {
-                        first_sync: false,
-                        ..sc.clients[c].engine.cfg.clone()
-                    };
-                    let _ = (ci, nf);
-                    sc.clients[c].store = MemStore::default();
-                    sc.clients[c].engine =
-                        Engine::open(&mut sc.clients[c].store, cfg).expect("open");
-                    sc.rep.db_lost += 1;
-                    sc.note(format!("c{c} database lost"));
-                }
-                87..=88 => {
-                    let on = sc.rng.pct(60);
-                    sc.srv.set_revoked(c, on);
-                    sc.note(format!("revoke c{c} {on}"));
-                }
-                89 => {
-                    sc.clients[c].fs.root_gone = !sc.clients[c].fs.root_gone;
-                }
-                90..=91 => {
-                    sc.clients[c].fs.full = !sc.clients[c].fs.full;
-                }
-                92 => {
-                    if let Some(p) = sc.pick_node(c, Some(true)) {
-                        sc.clients[c].fs.unstable.insert(p);
-                    }
-                }
-                _ => sc.user_action(c),
+                sc.run(s.clone());
+            }
+        }
+        None if i5 => sc.disjoint_scenario(),
+        None => {
+            for _ in 0..opts.steps {
+                sc.gen_step();
             }
         }
     }
@@ -1036,64 +1231,120 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
             .borrow_mut()
             .push("no convergence after 120 healing passes".into());
     }
+    let i7_from = sc.bad.borrow().len();
+    sc.check_i7();
+    let i7: Vec<String> = sc.bad.borrow_mut().split_off(i7_from);
+    // a person decides about everything held back, then the folders must agree with the server without exemptions
+    sc.release_all();
+    if !sc.heal() {
+        sc.bad
+            .borrow_mut()
+            .push("no convergence after the quarantine was released".into());
+    }
     sc.check();
+    sc.bad.borrow_mut().extend(i7);
     if i5 {
         sc.check_no_spurious_conflict();
     }
     let bad = sc.bad.borrow().clone();
+    Outcome {
+        bad,
+        lost_acks: sc.lost_acks.get(),
+        schedule: Schedule {
+            seed,
+            clients: flags,
+            steps: std::mem::take(&mut sc.rec),
+            i5,
+        },
+        rep: sc.rep,
+    }
+}
+
+/// Replay a recorded schedule.
+pub fn run_schedule<S: SimServer>(sch: &Schedule, srv: &mut S, opts: &Opts) -> Outcome {
+    drive(sch.seed, srv, opts, Some(sch))
+}
+
+/// Run one scenario. `Err` carries every violation and how to replay it.
+pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result<Report, String> {
+    let o = drive(seed, srv, opts, None);
+    if o.bad.is_empty() {
+        return Ok(o.rep);
+    }
     let crash = opts
         .crash_at
         .map_or(String::new(), |(r, c)| format!("ERI_SIM_CRASH={r}:{c} "));
-    if bad.is_empty() {
-        Ok(sc.rep)
-    } else {
-        Err(format!(
-            "SIM_SEED={seed} failed:\n  {}\ntags: resync={} quarantine={} crash={} dblost={} epoch_moves={} lostack={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
-            bad.join("\n  "),
-            sc.rep.resyncs,
-            sc.rep.quarantined,
-            sc.rep.crashes,
-            sc.rep.db_lost,
-            sc.rep.epoch_moves,
-            sc.lost_acks.get(),
-            opts.suite.0,
-            opts.suite.1,
-            sc.rep.trace.join("\n  ")
-        ))
-    }
+    Err(format!(
+        "SIM_SEED={seed} failed:\n  {}\ntags: resync={} quarantine={} crash={} dblost={} epoch_moves={} lostack={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
+        o.bad.join("\n  "),
+        o.rep.resyncs,
+        o.rep.quarantined,
+        o.rep.crashes,
+        o.rep.db_lost,
+        o.rep.epoch_moves,
+        o.lost_acks,
+        opts.suite.0,
+        opts.suite.1,
+        o.rep.trace.join("\n  ")
+    ))
 }
 
 impl<S: SimServer> Scenario<'_, S> {
     /// I5: an edit on one side and a rename (or a folder move) on the other are not a conflict.
     fn disjoint_scenario(&mut self) {
-        let a = 0;
-        let b = 1;
+        let (a, b) = (0, 1);
         // a shared file in a folder, synced everywhere
-        self.clients[a].fs.user_mkdir("dir");
+        self.run(Step::Mkdir {
+            c: a,
+            path: "dir".into(),
+        });
         let d1 = self.content();
-        self.clients[a].fs.user_write("dir/f.txt", &d1);
-        self.created.insert(Hash::of(&d1));
+        self.run(Step::Write {
+            c: a,
+            path: "dir/f.txt".into(),
+            data: d1,
+            safe: false,
+        });
         let d2 = self.content();
-        self.clients[a].fs.user_write("g.txt", &d2);
-        self.created.insert(Hash::of(&d2));
-        self.heal();
+        self.run(Step::Write {
+            c: a,
+            path: "g.txt".into(),
+            data: d2,
+            safe: false,
+        });
+        self.run(Step::Heal);
         // A edits both files; B renames one and moves the folder
         let e1 = self.content();
-        self.clients[a].fs.user_write("dir/f.txt", &e1);
-        self.created.insert(Hash::of(&e1));
+        self.run(Step::Write {
+            c: a,
+            path: "dir/f.txt".into(),
+            data: e1,
+            safe: false,
+        });
         let e2 = self.content();
-        self.clients[a].fs.user_safe_save("g.txt", &e2);
-        self.created.insert(Hash::of(&e2));
-        let renamed = self.clients[b].fs.user_rename("g.txt", "g-renamed.txt");
-        let moved = self.clients[b].fs.user_rename("dir", "dir2");
+        self.run(Step::Write {
+            c: a,
+            path: "g.txt".into(),
+            data: e2,
+            safe: true,
+        });
+        self.run(Step::Rename {
+            c: b,
+            from: "g.txt".into(),
+            to: "g-renamed.txt".into(),
+        });
+        self.run(Step::Rename {
+            c: b,
+            from: "dir".into(),
+            to: "dir2".into(),
+        });
         let order = [a, b, a, b];
         let first_b = self.rng.pct(50);
         for (i, c) in order.iter().enumerate() {
             let c = if first_b { 1 - *c } else { *c };
             let f = i % 2 == 0 && self.rng.pct(30);
-            self.sync(c, f);
+            self.sync_rec(c, f);
         }
-        let _ = (renamed, moved);
     }
 
     fn check_no_spurious_conflict(&mut self) {

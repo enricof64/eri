@@ -6,5 +6,9 @@ pub mod memfs;
 pub mod model;
 pub mod rng;
 pub mod scenario;
+pub mod schedule;
+pub mod shrink;
 
-pub use scenario::{ModelSim, Opts, Report, Scenario, SimServer, run_scenario};
+pub use scenario::{
+    ModelSim, Opts, Outcome, Report, Scenario, SimServer, drive, run_scenario, run_schedule,
+};

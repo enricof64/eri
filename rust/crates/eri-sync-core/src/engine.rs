@@ -217,7 +217,12 @@ impl Engine {
             d.push(Delta::QDel(path.clone()));
         }
         self.commit(cx.store, d)?;
-        rep.quarantined = self.st.quarantine.len();
+        rep.quarantined = self
+            .st
+            .quarantine
+            .values()
+            .filter(|q| q.why != crate::plan::WHY_RELEASED)
+            .count();
         // 4. execute
         for op in &p.ops {
             cp!(cx, "before_op");
@@ -262,10 +267,15 @@ impl Engine {
         let stuck = self.stall.1 >= STALL_ROUNDS;
         if stuck {
             for op in &p.ops {
-                rep.blocked.push((
-                    "stuck".into(),
-                    format!("{op:?}").chars().take(160).collect(),
-                ));
+                for path in op.paths() {
+                    rep.blocked.push((
+                        path,
+                        format!(
+                            "stuck: {}",
+                            format!("{op:?}").chars().take(120).collect::<String>()
+                        ),
+                    ));
+                }
             }
         }
         rep.quiet = stuck

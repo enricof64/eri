@@ -36,6 +36,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const WHY_AMBIGUOUS: &str = "ambiguous_after_resync";
 pub const WHY_NO_HISTORY: &str = "no_sync_history";
 pub const WHY_DELETED: &str = "deleted_on_server";
+/// A person decided (`eri-sync release`): the file is uploaded whatever the evidence says. The marker stays until it is bound.
+pub const WHY_RELEASED: &str = "released";
 
 #[derive(Clone, Debug)]
 pub struct PlanCfg {
@@ -151,6 +153,27 @@ pub enum Op {
         from: String,
         to: String,
     },
+}
+
+impl Op {
+    /// The paths this operation touches (what a "stuck" report names).
+    pub fn paths(&self) -> Vec<String> {
+        match self {
+            Op::Adopt { lpath, .. } | Op::MkdirLocal { lpath, .. } | Op::Download { lpath, .. } => {
+                vec![lpath.clone()]
+            }
+            Op::ConflictDownload { lpath, copy, .. } => vec![lpath.clone(), copy.clone()],
+            Op::Forget { rid } => vec![format!("<item {}>", rid.0)],
+            Op::Mkdir { lpath, .. } | Op::Upload { lpath, .. } => vec![lpath.clone()],
+            Op::MoveRemote { from, to, .. }
+            | Op::MoveLocal { from, to, .. }
+            | Op::RenameLocal { from, to } => vec![from.clone(), to.clone()],
+            Op::ChainRemote { steps } => steps.iter().map(|s| s.1.clone()).collect(),
+            Op::ChainLocal { steps } => steps.iter().map(|s| s.1.clone()).collect(),
+            Op::DeleteRemote { rpath, .. } => vec![rpath.clone()],
+            Op::DeleteLocal { lpath, .. } => vec![lpath.clone()],
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -637,6 +660,11 @@ impl<'a> P<'a> {
         // quarantine: stays while the bytes are the ones quarantined and the server still lacks the path
         for (path, q) in &st.quarantine {
             match self.local.get(path.as_str()) {
+                // released: a new file like any other, whatever the evidence says; the marker goes once it is bound
+                Some(e)
+                    if !self.bound.contains_key(path)
+                        && e.hash == q.hash
+                        && q.why == WHY_RELEASED => {}
                 Some(e) if !self.bound.contains_key(path) && e.hash == q.hash => {
                     // released only when the server holds exactly these bytes under exactly this name
                     // (then it is simply in sync); any other occupant of the name leaves it quarantined
@@ -656,6 +684,14 @@ impl<'a> P<'a> {
             }
         }
         self.skip = skip;
+    }
+
+    /// A person released this path (and the bytes are still the ones released).
+    fn is_released(&self, path: &str, hash: Option<Hash>) -> bool {
+        self.st
+            .quarantine
+            .get(path)
+            .is_some_and(|q| q.why == WHY_RELEASED && q.hash == hash)
     }
 
     fn remote_at(&self, rpath: &str) -> Option<&'a RItem> {
@@ -1059,7 +1095,7 @@ impl<'a> P<'a> {
                             vec![rp],
                         );
                     } else if let Some(h) = e.hash {
-                        if self.cfg.tombstoned.contains(&h) {
+                        if self.cfg.tombstoned.contains(&h) && !self.is_released(&e.path, e.hash) {
                             self.out.quarantine.push((
                                 e.path.clone(),
                                 Quarantined {
@@ -1609,6 +1645,7 @@ impl<'a> P<'a> {
                 && e.hash.is_some()
                 && rs.hints.values().any(|h| !h.is_dir && h.hash == e.hash);
             let upload = match hint {
+                _ if self.is_released(&e.path, e.hash) => true,
                 _ if e.hash.is_some_and(|h| self.cfg.tombstoned.contains(&h)) => false,
                 _ if known_bytes
                     && !self

@@ -173,13 +173,21 @@ impl Session {
         Ok(out)
     }
 
-    /// Let a quarantined file be decided: `upload` clears the quarantine so the next round uploads it.
+    /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
+    /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
-        if !self.engine.st.quarantine.contains_key(path) {
+        let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
-        }
-        self.store.commit(&[Delta::QDel(path.to_owned())])?;
-        self.engine.st.apply(&Delta::QDel(path.to_owned()));
+        };
+        let d = Delta::QPut(
+            path.to_owned(),
+            eri_sync_core::state::Quarantined {
+                hash: q.hash,
+                why: eri_sync_core::plan::WHY_RELEASED.to_owned(),
+            },
+        );
+        self.store.commit(std::slice::from_ref(&d))?;
+        self.engine.st.apply(&d);
         Ok(true)
     }
 }
