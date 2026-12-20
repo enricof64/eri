@@ -22,7 +22,9 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
   crates/
     eri-config             environment variables, NAME_FILE secrets, switches, lists
     eri-obs                JSON log lines on stdout (the tracing subscriber)
+    eri-files-core         ERI Files: spaces, items, the commit path, scanner, jobs, pipeline (see eri-files.md)
   bins/                    one binary per trust level (never one "infra" binary)
+third-party/dav-server     vendored WebDAV engine (Apache-2.0, patches in PATCHES.md): outside rust/ on purpose, NOT a member
 apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
 ```
 
@@ -44,6 +46,7 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
 | Binary | Replaces | Trust level | Contract | State |
 |---|---|---|---|---|
 | `eri-docker-proxy` (`rust/bins/eri-docker-proxy`) | `code-docker-proxy` (Python): `code-docker-proxy` and `attachment-docker-proxy` in compose, two policy profiles | T0: holds the Docker socket | `shared/docker-proxy-golden/cases.jsonl` (923 cases, Python and Rust) | shadow: `compose.shadow.yml` + `parity/shadow.py`, no real socket; cutover and rollback in its `DEVIATIONS.md` |
+| `eri-files` (`rust/bins/eri-files-server`, crates `eri-files-core`) | ERI Files, new: the document archive, the WebDAV bridge and the sync API | T4': parses the files of users; no database credentials, no Docker socket | [eri-files.md](eri-files.md): litmus, the href golden test on the real `doc_id` list, the `kill -9` chaos test | F1: runs next to what is in use today; stage 6 (the RAG writer) is off |
 
 ## Toolchain
 

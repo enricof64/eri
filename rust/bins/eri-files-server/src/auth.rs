@@ -1,0 +1,630 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Who is asking. Three ways in, all ending in the same `Principal`:
+//!
+//! * a Second Brain token (`sbmcp_...`): its SHA-256 goes to eri-brain-api `/v1/mcp-tokens/verify`
+//!   (the plaintext never leaves the process), the verdict is cached 60 s (denials 10 s), and the
+//!   scopes are the verdict's `allowed_scopes` / `writable_scopes`, exactly what
+//!   `brain_core.auth.tokens.verdict` decides for every other service. Fail closed: no answer = no access;
+//! * a device token (`erif_...`) issued by this server, hashed with BLAKE3 in its own table (WebDAV
+//!   clients send it as the Basic password);
+//! * the identity header of the authenticating reverse proxy, accepted ONLY on the internal listener.
+
+use eri_files_core::{Store, httpc};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub const TOKEN_PREFIX: &str = "erif_";
+const MAX_TOKEN_LEN: usize = 512;
+const GRANT_TTL: Duration = Duration::from_secs(60);
+const DENY_TTL: Duration = Duration::from_secs(10);
+const CACHE_MAX: usize = 1000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Principal {
+    /// For the audit trail only (the token's name); never logged with a user's data.
+    pub name: String,
+    pub readable: Vec<String>,
+    pub writable: Vec<String>,
+    /// The installation's owner credential (`all`).
+    pub admin: bool,
+}
+
+impl Principal {
+    pub fn can_read(&self, scope: &str) -> bool {
+        self.admin || self.readable.iter().any(|s| s == scope)
+    }
+    pub fn can_write(&self, scope: &str) -> bool {
+        self.admin || self.writable.iter().any(|s| s == scope)
+    }
+}
+
+/// What a lookup of credentials came to. `Throttled`: the client has sent too many bad credentials and this
+/// one would have cost a call to the verifier; a credential that needs no call (a cached grant, a device token)
+/// is never throttled, so one spray from behind a shared proxy cannot lock the legitimate users out.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Granted(Principal),
+    Denied,
+    Throttled,
+}
+
+/// A bounded table that forgets its oldest entry first: a flood of unknown tokens can neither grow
+/// memory nor push valid grants out (grants and denials live in separate tables, audit N5).
+struct Bounded<V> {
+    map: HashMap<String, (Instant, V)>,
+    order: VecDeque<String>,
+    cap: usize,
+}
+
+impl<V: Clone> Bounded<V> {
+    fn new(cap: usize) -> Self {
+        Bounded {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+            cap,
+        }
+    }
+    fn get(&mut self, k: &str) -> Option<V> {
+        match self.map.get(k) {
+            Some((exp, v)) if *exp > Instant::now() => Some(v.clone()),
+            Some(_) => {
+                self.map.remove(k);
+                None
+            }
+            None => None,
+        }
+    }
+    fn put(&mut self, k: String, v: V, ttl: Duration) {
+        if !self.map.contains_key(&k) {
+            while self.map.len() >= self.cap {
+                match self.order.pop_front() {
+                    Some(old) => {
+                        self.map.remove(&old);
+                    }
+                    None => break,
+                }
+            }
+            self.order.push_back(k.clone());
+        }
+        self.map.insert(k, (Instant::now() + ttl, v));
+    }
+}
+
+/// Failed credentials per client in a fixed window: past the limit the client gets 429 without any
+/// lookup, so a spray of bad passwords cannot lock the legitimate users out of the verifier.
+pub struct FailureWindow {
+    limit: u32,
+    window: Duration,
+    max_keys: usize,
+    map: Mutex<HashMap<String, (Instant, u32)>>,
+}
+
+impl FailureWindow {
+    pub fn new(limit: u32) -> Self {
+        FailureWindow {
+            limit,
+            window: Duration::from_secs(60),
+            max_keys: 4096,
+            map: Mutex::new(HashMap::new()),
+        }
+    }
+    pub fn tripped(&self, key: &str) -> bool {
+        let Ok(m) = self.map.lock() else { return false };
+        m.get(key)
+            .is_some_and(|(t, n)| t.elapsed() < self.window && *n >= self.limit)
+    }
+    pub fn note(&self, key: &str) {
+        let Ok(mut m) = self.map.lock() else { return };
+        if m.len() >= self.max_keys && !m.contains_key(key) {
+            m.retain(|_, (t, _)| t.elapsed() < self.window);
+            if m.len() >= self.max_keys {
+                return; // bounded: when full, new keys are not tracked
+            }
+        }
+        let e = m.entry(key.to_owned()).or_insert((Instant::now(), 0));
+        if e.0.elapsed() >= self.window {
+            *e = (Instant::now(), 0);
+        }
+        e.1 += 1;
+    }
+}
+
+pub struct Auth {
+    store: Arc<Store>,
+    brain: Option<String>,
+    identity_header: String,
+    shared: Vec<String>,
+    identity_map: HashMap<String, String>,
+    grants: Mutex<Bounded<Principal>>,
+    denials: Mutex<Bounded<()>>,
+    touched: Mutex<HashMap<String, Instant>>,
+    pub failures: FailureWindow,
+}
+
+pub fn sha256_hex(s: &str) -> String {
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .fold(String::new(), |mut a, b| {
+            use std::fmt::Write as _;
+            let _ = write!(a, "{b:02x}");
+            a
+        })
+}
+
+/// Tiny standard-alphabet base64 decoder (for `Authorization: Basic`).
+pub fn b64_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let (mut acc, mut bits) = (0_u32, 0);
+    for ch in s.trim_end_matches('=').bytes() {
+        let v = match ch {
+            b'A'..=b'Z' => ch - b'A',
+            b'a'..=b'z' => ch - b'a' + 26,
+            b'0'..=b'9' => ch - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((acc >> bits) & 0xff).ok()?);
+        }
+    }
+    Some(out)
+}
+
+/// What the credentials of a request are, before any lookup.
+pub enum Cred {
+    Token(String),
+    Identity(String),
+}
+
+pub fn credentials(
+    headers: &axum::http::HeaderMap,
+    identity_header: &str,
+    trusted_identity: bool,
+) -> Option<Cred> {
+    if let Some(a) = headers.get("authorization").and_then(|v| v.to_str().ok()) {
+        if let Some(t) = a.strip_prefix("Bearer ") {
+            return Some(Cred::Token(t.trim().to_owned()));
+        }
+        if let Some(b) = a.strip_prefix("Basic ") {
+            let raw = b64_decode(b.trim())?;
+            let s = String::from_utf8(raw).ok()?;
+            let pass = s.split_once(':').map_or(s.as_str(), |(_, p)| p);
+            return Some(Cred::Token(pass.to_owned()));
+        }
+    }
+    if trusted_identity && let Some(u) = headers.get(identity_header).and_then(|v| v.to_str().ok())
+    {
+        let u = u.trim().to_ascii_lowercase();
+        if !u.is_empty()
+            && u.len() <= 128
+            && u.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.@+".contains(&b))
+        {
+            return Some(Cred::Identity(u));
+        }
+    }
+    None
+}
+
+impl Auth {
+    pub fn new(
+        store: Arc<Store>,
+        brain: Option<String>,
+        identity_header: String,
+        shared: Vec<String>,
+    ) -> Auth {
+        Auth {
+            store,
+            brain,
+            identity_header,
+            shared,
+            identity_map: HashMap::new(),
+            grants: Mutex::new(Bounded::new(CACHE_MAX)),
+            denials: Mutex::new(Bounded::new(4096)),
+            touched: Mutex::new(HashMap::new()),
+            failures: FailureWindow::new(60),
+        }
+    }
+
+    /// What the identity header (an e-mail) means: `{"person@example.org": "alice"}`.
+    pub fn with_identity_map(mut self, map: HashMap<String, String>) -> Auth {
+        self.identity_map = map
+            .into_iter()
+            .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
+            .collect();
+        self
+    }
+
+    pub fn identity_header(&self) -> &str {
+        &self.identity_header
+    }
+
+    /// Resolve credentials (blocking: a cache miss on a Second Brain token calls the network; run it with
+    /// `spawn_blocking`). `throttled`: the client already failed too often, so no NEW call to the verifier.
+    pub fn resolve(&self, cred: Cred, throttled: bool) -> Outcome {
+        match cred {
+            Cred::Identity(u) => {
+                // an e-mail needs an entry in the map; a bare name is the scope itself (a proxy that already maps)
+                let scope = match self.identity_map.get(&u) {
+                    Some(s) => s.clone(),
+                    None if u.contains('@') => return Outcome::Denied,
+                    None => u,
+                };
+                let mut scopes = vec![scope];
+                scopes.extend(self.shared.iter().cloned());
+                Outcome::Granted(Principal {
+                    name: "identity".into(),
+                    readable: scopes.clone(),
+                    writable: scopes,
+                    admin: false,
+                })
+            }
+            Cred::Token(t) => {
+                if t.is_empty() || t.len() > MAX_TOKEN_LEN {
+                    return Outcome::Denied;
+                }
+                if t.starts_with(TOKEN_PREFIX) {
+                    return self.device(&t).map_or(Outcome::Denied, Outcome::Granted);
+                }
+                self.brain_verdict(&t, throttled)
+            }
+        }
+    }
+
+    fn device(&self, token: &str) -> Option<Principal> {
+        let h = blake3::hash(token.as_bytes());
+        self.store
+            .read(|c| {
+                use rusqlite::OptionalExtension;
+                Ok(c.query_row(
+                    "SELECT name,scope FROM device WHERE token_hash=?1 AND revoked=0",
+                    [h.as_bytes().as_slice()],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+            .map(|(name, scope)| {
+                let scopes: Vec<String> = scope
+                    .split('+')
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let admin = scopes.iter().any(|s| s == "all");
+                Principal {
+                    name,
+                    readable: scopes.clone(),
+                    writable: scopes,
+                    admin,
+                }
+            })
+    }
+
+    fn brain_verdict(&self, token: &str, throttled: bool) -> Outcome {
+        let Some(base) = self.brain.as_ref() else {
+            return Outcome::Denied;
+        };
+        let key = sha256_hex(token);
+        if let Some(p) = self.grants.lock().ok().and_then(|mut g| g.get(&key)) {
+            return Outcome::Granted(p);
+        }
+        if self
+            .denials
+            .lock()
+            .ok()
+            .is_some_and(|mut d| d.get(&key).is_some())
+        {
+            return Outcome::Denied;
+        }
+        if throttled {
+            // an unknown token from a client that keeps failing: no NEW call to the verifier
+            return Outcome::Throttled;
+        }
+        let body = serde_json::json!({ "token_hash": key }).to_string();
+        let r = httpc::request(
+            "POST",
+            &format!("{}/v1/mcp-tokens/verify", base.trim_end_matches('/')),
+            &[("Content-Type", "application/json")],
+            body.as_bytes(),
+            Duration::from_secs(5),
+            64 * 1024,
+        );
+        // fail closed, and do not cache an outage
+        let Ok(r) = r else { return Outcome::Denied };
+        if r.status != 200 {
+            return Outcome::Denied;
+        }
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&r.body) else {
+            return Outcome::Denied;
+        };
+        let p = verdict_to_principal(&v);
+        match &p {
+            Some(p) => {
+                if let Ok(mut g) = self.grants.lock() {
+                    g.put(key, p.clone(), GRANT_TTL);
+                }
+            }
+            None => {
+                if let Ok(mut d) = self.denials.lock() {
+                    d.put(key, (), DENY_TTL);
+                }
+            }
+        }
+        p.map_or(Outcome::Denied, Outcome::Granted)
+    }
+
+    /// Stamp `last_used` of a device at most once a minute (every stamp takes the write lock).
+    pub fn touch_device(&self, token: &str) {
+        let k = blake3::hash(token.as_bytes()).to_hex().to_string();
+        let due = self.touched.lock().ok().is_none_or(|mut t| {
+            if t.len() > 4096 {
+                t.clear();
+            }
+            match t.get(&k) {
+                Some(at) if at.elapsed() < Duration::from_secs(60) => false,
+                _ => {
+                    t.insert(k.clone(), Instant::now());
+                    true
+                }
+            }
+        });
+        if due {
+            self.store.touch_device(token);
+        }
+    }
+}
+
+/// The verdict JSON of eri-brain-api as a principal. A token that carries a `capabilities` list is a
+/// restricted one: it needs `files` (or `files.read` for read-only) in it.
+pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
+    if !v
+        .get("valid")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let strs = |k: &str| -> Option<Vec<String>> {
+        v.get(k).and_then(|a| a.as_array()).map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+    };
+    let readable = strs("allowed_scopes").unwrap_or_default();
+    if readable.is_empty() {
+        return None;
+    }
+    let admin = readable.iter().any(|s| s == "all");
+    let mut writable = strs("writable_scopes").unwrap_or_else(|| readable.clone());
+    if let Some(caps) = strs("capabilities") {
+        let has = |c: &str| caps.iter().any(|x| x == c);
+        if !(has("files") || has("files.read") || has("files.write")) {
+            return None;
+        }
+        if !(has("files") || has("files.write")) {
+            writable.clear();
+        }
+    }
+    Some(Principal {
+        name: v
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("token")
+            .to_owned(),
+        readable,
+        writable,
+        admin,
+    })
+}
+
+/// A random device token: `erif_` + 40 hex characters (160 bits from the kernel).
+pub fn new_token() -> std::io::Result<String> {
+    use std::io::Read;
+    let mut b = [0_u8; 20];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(format!("{TOKEN_PREFIX}{}", eri_files_core::model::hex(&b)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn grant(o: Outcome) -> Principal {
+        match o {
+            Outcome::Granted(p) => p,
+            other => panic!("expected a grant, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn verdict_maps_scopes_and_capabilities() {
+        let p = verdict_to_principal(&json!({"valid":true,"name":"t","allowed_scopes":["alice","family"],"writable_scopes":["alice"]})).unwrap();
+        assert!(p.can_read("family") && !p.can_write("family") && p.can_write("alice") && !p.admin);
+        assert!(verdict_to_principal(&json!({"valid":false})).is_none());
+        assert!(verdict_to_principal(&json!({"valid":true,"allowed_scopes":[]})).is_none());
+        let all = verdict_to_principal(&json!({"valid":true,"allowed_scopes":["all"]})).unwrap();
+        assert!(all.admin && all.can_write("anything"));
+        // a restricted token needs a files capability; read-only ones cannot write
+        assert!(
+            verdict_to_principal(
+                &json!({"valid":true,"allowed_scopes":["alice"],"capabilities":["code.capture"]})
+            )
+            .is_none()
+        );
+        let ro = verdict_to_principal(
+            &json!({"valid":true,"allowed_scopes":["alice"],"capabilities":["files.read"]}),
+        )
+        .unwrap();
+        assert!(ro.can_read("alice") && !ro.can_write("alice"));
+    }
+
+    #[test]
+    fn base64_and_basic_credentials() {
+        assert_eq!(b64_decode("YWxpY2U6c2VjcmV0").unwrap(), b"alice:secret");
+        assert_eq!(b64_decode("YWI=").unwrap(), b"ab");
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("authorization", "Basic YWxpY2U6c2VjcmV0".parse().unwrap());
+        assert!(
+            matches!(credentials(&h, "x-eri-user", false), Some(Cred::Token(t)) if t == "secret")
+        );
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("x-eri-user", "Alice".parse().unwrap());
+        assert!(
+            credentials(&h, "x-eri-user", false).is_none(),
+            "identity header ignored off the internal listener"
+        );
+        assert!(
+            matches!(credentials(&h, "x-eri-user", true), Some(Cred::Identity(u)) if u == "alice")
+        );
+        assert_eq!(
+            sha256_hex("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn device_tokens_authenticate_and_revoke() {
+        use eri_files_core::{Store, StoreConfig};
+        let base = std::env::temp_dir().join(format!("erif-auth-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let s = Arc::new(Store::open(vec![("main".into(), base)], StoreConfig::default()).unwrap());
+        let tok = new_token().unwrap();
+        let id = s.add_device("phone", "alice+family", &tok).unwrap();
+        let a = Auth::new(s.clone(), None, "x-eri-user".into(), vec![]);
+        let p = grant(a.resolve(Cred::Token(tok.clone()), false));
+        assert!(p.can_write("family") && !p.can_read("bob"));
+        assert!(a.resolve(Cred::Token(format!("{TOKEN_PREFIX}nope")), false) == Outcome::Denied);
+        assert!(
+            a.resolve(Cred::Token("sbmcp_x".into()), false) == Outcome::Denied,
+            "no brain-api configured: fail closed"
+        );
+        s.revoke_device(id).unwrap();
+        assert!(
+            a.resolve(Cred::Token(tok), false) == Outcome::Denied,
+            "revoked"
+        );
+    }
+
+    #[test]
+    fn identity_header_is_mapped_from_an_email_and_unknown_emails_get_nothing() {
+        use eri_files_core::{Store, StoreConfig};
+        let base = std::env::temp_dir().join(format!("erif-auth-id-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let s = Arc::new(Store::open(vec![("main".into(), base)], StoreConfig::default()).unwrap());
+        let map = HashMap::from([("Alice@Example.org".to_owned(), "alice".to_owned())]);
+        let a =
+            Auth::new(s, None, "x-eri-user".into(), vec!["family".into()]).with_identity_map(map);
+        let p = grant(a.resolve(Cred::Identity("alice@example.org".into()), false));
+        assert!(p.can_read("alice") && p.can_write("family") && !p.can_read("bob"));
+        assert!(a.resolve(Cred::Identity("mallory@example.org".into()), false) == Outcome::Denied);
+        assert!(
+            grant(a.resolve(Cred::Identity("bob".into()), false)).can_read("bob"),
+            "a bare name is a scope"
+        );
+    }
+
+    #[test]
+    fn a_flood_of_unknown_tokens_neither_grows_memory_nor_evicts_valid_grants() {
+        let mut grants: Bounded<u32> = Bounded::new(3);
+        let mut denials: Bounded<()> = Bounded::new(4);
+        grants.put("good".into(), 1, Duration::from_secs(60));
+        for i in 0..1000 {
+            denials.put(format!("bad{i}"), (), Duration::from_secs(10));
+        }
+        assert_eq!(
+            grants.get("good"),
+            Some(1),
+            "denials live in their own table"
+        );
+        assert!(denials.map.len() <= 4, "bounded");
+        assert!(
+            denials.get("bad999").is_some() && denials.get("bad0").is_none(),
+            "oldest forgotten first"
+        );
+        grants.put("a".into(), 2, Duration::from_secs(60));
+        grants.put("b".into(), 3, Duration::from_secs(60));
+        grants.put("c".into(), 4, Duration::from_secs(60));
+        assert_eq!(grants.map.len(), 3);
+        grants.put("x".into(), 9, Duration::from_millis(0));
+        std::thread::sleep(Duration::from_millis(2));
+        assert_eq!(grants.get("x"), None, "expired");
+    }
+
+    #[test]
+    fn failures_per_client_trip_after_the_limit_and_only_for_that_client() {
+        let f = FailureWindow::new(3);
+        for _ in 0..3 {
+            assert!(!f.tripped("client-a"));
+            f.note("client-a");
+        }
+        assert!(f.tripped("client-a"));
+        assert!(!f.tripped("client-b"), "another client is unaffected");
+    }
+
+    /// A one-shot loopback verifier: answers a verdict once, then nobody listens.
+    fn one_shot_verifier(body: &'static str) -> String {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                // read the whole request (the client sends the headers and the body separately)
+                s.set_read_timeout(Some(Duration::from_millis(300))).ok();
+                let mut buf = [0_u8; 4096];
+                while s.read(&mut buf).is_ok_and(|n| n > 0) {}
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_throttled_client_loses_only_new_lookups_never_a_known_token() {
+        use eri_files_core::{Store, StoreConfig};
+        let base = std::env::temp_dir().join(format!("erif-auth-thr-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let s = Arc::new(Store::open(vec![("main".into(), base)], StoreConfig::default()).unwrap());
+        let url = one_shot_verifier(
+            r#"{"valid":true,"name":"t","allowed_scopes":["alice"],"writable_scopes":["alice"]}"#,
+        );
+        let a = Auth::new(s.clone(), Some(url), "x-eri-user".into(), vec![]);
+        // first use (not throttled): one call to the verifier, then it is cached
+        let p = grant(a.resolve(Cred::Token("sbmcp_known".into()), false));
+        assert!(p.can_write("alice"));
+        // the same client has now failed too often: the cached grant still gets in (the verifier is gone)...
+        assert!(matches!(
+            a.resolve(Cred::Token("sbmcp_known".into()), true),
+            Outcome::Granted(_)
+        ));
+        // ...a device token is a local lookup: it gets in too...
+        let tok = new_token().unwrap();
+        s.add_device("phone", "alice", &tok).unwrap();
+        assert!(matches!(
+            a.resolve(Cred::Token(tok), true),
+            Outcome::Granted(_)
+        ));
+        // ...and only an UNKNOWN token is refused without any call
+        assert_eq!(
+            a.resolve(Cred::Token("sbmcp_stranger".into()), true),
+            Outcome::Throttled
+        );
+        assert_eq!(
+            a.resolve(Cred::Token("sbmcp_stranger".into()), false),
+            Outcome::Denied,
+            "not throttled: asked, and nobody answers: closed"
+        );
+    }
+}

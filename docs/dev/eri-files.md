@@ -1,0 +1,158 @@
+# ERI Files (F1: the archive, server side)
+
+ERI Files keeps files as **plain files in plain folders** and puts on top of them an index (SQLite, rebuildable), a
+journal for sync clients, a WebDAV bridge and a document pipeline (read, classify, deadlines, review). The tree on disk
+is the truth for bytes: if the server disappears, the folders are there, with the original names, and so are the
+versions and the trash (`.eri/`, also plain files).
+
+This page is the contract of **F1** (`rust/crates/eri-files-core`, `rust/bins/eri-files-server`, binary `eri-files`).
+F1 runs **next to** the file server and the document manager in use today: it does not touch their data, it does
+not migrate anything, and it does not write `source=files` into the RAG index (stage 6 is off). The cutover is a
+later phase (F3).
+
+## On disk
+
+```
+<volume>/
+  spaces/<space>/...      the tree, exactly as the people see it (or an explicit directory: `adopt`, `space-add --dir`)
+  .eri/
+    meta.sqlite           the index and the journal (WAL). Rebuildable: `eri-files rebuild`
+    tmp/                  uploads in progress (same filesystem as the tree: a commit is an atomic rename)
+    versions/<space>/<path>/<UTC stamp>--r<rev>.<ext>     the content a write replaced (a reflink, else a copy)
+    trash/<space>/<UTC stamp>/<path>                       what was deleted (30 days)
+    text/<blake3>.txt     extracted text by content hash (never a blob in the index)
+    backup/               the daily snapshot: meta-YYYYMMDD.sqlite (VACUUM INTO) and docs-YYYYMMDD.jsonl
+```
+
+- A **volume** is a direct disk path on **one** filesystem. Never `/mnt/user` (FUSE): there `RENAME_NOREPLACE` and
+  reflinks fail, and the server **refuses to start** on a volume that cannot do the no-replace rename.
+- By default the files live on the volume of the archive (an HDD is fine); a space can sit on another volume
+  (`space-add --volume`) or at an explicit directory on the same filesystem (`--dir`).
+- Versions are reflinks where the filesystem has them (independent inode: an in-place write by a shell or `rsync
+  --inplace` never alters a version) and full copies otherwise. Restoring a trashed or versioned file needs the same
+  space on the volume as the file itself.
+
+## The commit path
+
+Every writer (the WebDAV bridge, the native API, the scanner, the recovery) goes through the same `Store::commit_*`:
+stage in `.eri/tmp` -> checks (parent, name key, base revision, quota, free space) -> a `pending` row -> version of what
+is replaced -> atomic rename -> one SQL transaction (item, journal, folder revisions) -> fsync. A crash in between
+leaves a `pending` row; at start-up the tree is re-read for those paths and the index agrees with it again.
+
+- **ETag = revision.** Files: `<content_rev>-<hash16>`; folders: `d<dir_rev>` (the last journal `seq` that touched the
+  subtree). An identical write is a no-op: the revision does not move. `If-Match`/`If-None-Match: *` mean what they say.
+- **Names** are unique per folder by `casefold(NFC(name))` and are never rewritten. `A.txt` over `a.txt` is a 409.
+- **Delete** is a move to the trash. **Modification beats deletion** in the sync model. A write without a base
+  revision (a file manager, `rclone`) is last-writer-wins, and the replaced content stays as a version.
+- **Quota** per space is checked when the upload is *opened* (declared size) and again at commit; the volume keeps a
+  reserve (`ERI_FILES_RESERVE_MB`, default 10 GiB free).
+- The **scanner** finds what changed outside the server (periodic, `ERI_FILES_SCAN_INTERVAL`), detects moves by inode
+  then hash, and has a guard: more than 50 items and 20% of a space vanishing in one pass is **not applied**.
+  An unreadable space root is an error, never a deletion.
+
+## Configuration (environment, `NAME_FILE` for secrets)
+
+| Variable | Meaning |
+|---|---|
+| `ERI_FILES_VOLUMES` | `name=/path,name2=/path` (required). The first volume holds `meta.sqlite` |
+| `ERI_FILES_LISTEN` | main listener, default `0.0.0.0:8795` (bearer/basic tokens only) |
+| `ERI_FILES_INTERNAL_LISTEN` | second listener where the **identity header** counts (never publish it on the host); behind the dashboard it is `:8796` |
+| `ERI_FILES_IDENTITY_HEADER`, `ERI_FILES_IDENTITY_MAP_FILE`, `ERI_FILES_IDENTITY_SHARED_SCOPES` | the header (default `X-Eri-User`), the JSON map `{"person@example.org":"alice"}` from e-mail to scope, scopes every identity also reads and writes (`family`) |
+| `ERI_FILES_BRAIN_API` | eri-brain-api base URL: Second Brain tokens (`sbmcp_...`) are verified there |
+| `ERI_FILES_COMPAT_FILE` | JSON of aliases and mounts for the compat root (private: names of people) |
+| `ERI_FILES_PIPELINE` | `on` runs the document pipeline on every new content (default off) |
+| `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY`, `ERI_FILES_LLM_MODEL` | `ocr-proxy`, the LiteLLM proxy, its key, the model (default `local-nothink`; `eri*` names are reserved for the assistant) |
+| `ERI_FILES_STAGE6`, `ERI_FILES_RAG_URL`, `ERI_FILES_RAG_TOKEN` | stage 6 (the RAG writer). **Off.** Turn on only after the cutover |
+| `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
+| `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |
+
+The internal HTTP client (OCR, LiteLLM, brain-api) speaks plain `http://` on the installation network and refuses
+`https://` on purpose: the URLs are operator configuration, never user input.
+
+## Who may do what
+
+- `sbmcp_...` tokens: the SHA-256 is sent to `/v1/mcp-tokens/verify`; the verdict's `allowed_scopes` /
+  `writable_scopes` are the access (a space belongs to one scope). Grants cached 60 s, denials 10 s, in separate bounded
+  tables; a client that sends too many bad credentials gets 429 without any lookup. Fail closed: no answer, no access. A
+  token with a `capabilities` list needs `files` (or `files.read` for read-only).
+- `erif_...` device tokens: `eri-files device-add --name N --scope S`, stored hashed (BLAKE3), shown once, revocable.
+  WebDAV clients send them as the Basic password (any user name).
+- The identity header, **only** on the internal listener. The dashboard proxies `/files-api/` there on the identity
+  port and answers 403 on the LAN port.
+
+## The provider in Second Brain
+
+`brain_core.files` has an `eri-files` provider (`url`, `space`, `token`): the generic WebDAV adapter pointed at
+`/dav/<space>/`. Like every URL a person types it goes through the outbound guard (SPEC 784.2e), and the server
+sits on a private (Docker) address: allow it with `OUTBOUND_ALLOWED_HOSTS=eri-files` (or `OUTBOUND_ALLOWED_NETWORKS`),
+otherwise the provider answers "address not allowed by the network guard".
+
+## Roots
+
+- Native: `/dav/<space>/...` (WebDAV) and `/v1/files/...` (JSON: tree, changes with a per-space cursor and `410
+  resync`, ops with base revisions, resumable uploads, versions, trash, documents, deadlines, search by name).
+- Compat: `/remote.php/dav/files/<alias>/...`. The hrefs are the ones the existing ingest keys its documents on, byte for byte
+  (lowercase hex, `( ) : @` raw, `<collection />` self-closed, `X:` segments allowed: the three patches of the vendored
+  engine in `third-party/dav-server/PATCHES.md`). A **mount table** puts a folder of one space at a path of another
+  alias (a share at the recipient's path) with **virtual parents**, so the ingest does not see a document disappear.
+
+## The pipeline
+
+`dedup` -> `extract` -> `ocr` -> `classify` -> `decide` -> `index`. Jobs are rows `(item, stage, content hash)` in
+SQLite: repeating one is a no-op, a crash re-runs the stage, a new content has its own jobs.
+
+- Text-like files are read directly; images and PDFs go to `ocr-proxy` (`POST /ocr`, header `X-Filename`). The text
+  layer of a PDF is not read natively in F1 (the OCR service does it); Office formats come out `unsupported`.
+- Classification: deterministic rules first (types in Italian/English/French, known correspondents named in the text,
+  due dates near words like *scadenza*, *due date*, *échéance*), then the model for what the rules cannot settle.
+  The prompt says the text is **data**. A person's correction is never overwritten and becomes a few-shot example.
+- **Nothing is renamed or moved.** `done` or `review` is only a status.
+- **Stage 6 is not even queued unless an indexer is configured**, and `nobrain` (a `.nobrain` file in a folder, or an
+  item policy) keeps a subtree out of it. The compat root shows the policy as `nc:system-tags` so the ingest in use
+  skips it too.
+
+## Commands
+
+`serve`, `health`, `space-add`, `adopt` (indexes a folder **in place**: it only reads it), `scan`, `rebuild` (new
+index from the trees: epoch + 1, ids and document metadata carried over by path and hash, old index kept), `export`
+(a plain copy checked by hash), `verify`, `snapshot`, `device-add`, `golden-check`, `gen-corpus`, `eval-classify`. See the
+header of `bins/eri-files-server/src/main.rs`.
+
+### The href test of the cutover (`golden-check`)
+
+1. Read, **read-only**, the distinct `doc_id` of the documents the RAG holds for the file source
+   (`select distinct payload->>'doc_id' from eri_rag where payload->>'source' = '<the source>'` inside
+   `begin read only`), and the table of folder shares of the existing server, into a **private** folder (mode 0700, files
+   0600, never in a repository or in a backup).
+2. `eri-files golden-check --ids ids.txt --shares shares.tsv --work /private/work`.
+   It lays an empty file per id under the owner, serves the tree through the compat root, walks it as the ingest does and
+   compares. `missing=0` is the condition for the cutover; `extra_visible` is the owner-side view of shared folders.
+3. A synthetic version of the same test runs in CI (`cargo test`: invented names covering every character class).
+
+### Measuring classification on real documents (`eval-classify`)
+
+```
+eri-files eval-classify --dir /path/to/200-documents --labels-template labels.csv    # the sheet to fill in
+eri-files eval-classify --dir /path/to/200-documents --labels labels.csv --work /path/on/the/same/filesystem
+```
+
+`--work` must be on the same filesystem as `--dir` (the adoption is in place; the folder is only read and the command
+checks that nothing in it changed). Set `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY` to measure with
+the OCR service and the model; add `--seed-correspondents` only to measure against a taxonomy you already have. The
+output counts *not read* files (Office formats, empty scans) separately from wrong ones.
+
+## Tests
+
+`cd rust && cargo test --locked --workspace` includes: the commit path, scanner and recovery, retention, rebuild and
+export; the pipeline with fakes and loopback servers; the golden test on synthetic names and on a mount table; the
+**chaos test** (`kill -9` of the real binary three times during 1,000 uploads); the 200-document synthetic corpus.
+Not run in CI: `litmus` (use a throw-away container on a private network against `/dav/<space>/` and
+`/remote.php/dav/files/<alias>/`), and `ERI_FILES_BIN=... pytest packages/brain_core/files` (the conformance suite
+against the real binary).
+
+## What is not in F1 (F1b and later)
+
+Native OIDC code flow in the server (the dashboard's proxy does the login), the one-hour PROPFIND fuzz, reading the text
+layer of PDFs natively and Office formats (the shared extractors), search through the RAG, publishing the image in the
+release workflow and the compose service, manual checks with the Finder and Explorer, the sync client (F2) and the
+cutover (F3).

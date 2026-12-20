@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-files-core"
+description = "ERI Files core: volumes, spaces, items, journal, the single commit path, versions and trash, scanner, jobs and the document pipeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+blake3.workspace = true
+unicode-normalization.workspace = true
+percent-encoding.workspace = true
+rustix.workspace = true
+uuid.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -64,7 +64,8 @@
     "tab.oggi.projects_count_one",
     "tab.oggi.projects_count_other",
     "crews",
-    "finance"
+    "finance",
+    "booking"
   ],
   "it": [
     "chatpage",
@@ -132,6 +133,7 @@
     "tab.oggi.projects_count_other",
     "tab.oggi.projects_count_many",
     "crews",
-    "finance"
+    "finance",
+    "booking"
   ]
 }

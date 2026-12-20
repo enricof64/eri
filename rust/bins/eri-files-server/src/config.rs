@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Configuration, read once at start-up from environment variables (the `eri-config` conventions:
+//! `NAME_FILE` for secrets, switches `1/true/yes`, comma lists). A setting that is wrong stops the
+//! service; the message names the variable, never its value.
+
+use eri_config::{Source, flag, get, get_or, list, parse_or, secret};
+use eri_files_core::StoreConfig;
+use eri_files_core::compat::Compat;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// `ERI_FILES_VOLUMES=main=/srv/files,fast=/srv/fast`: the first volume holds the index.
+    pub volumes: Vec<(String, PathBuf)>,
+    pub listen: String,
+    /// A second listener on which the identity header of the reverse proxy is trusted. Never publish
+    /// it on the host: only the authenticating proxy talks to it (the dashboard's 8769/8770 pattern).
+    pub internal_listen: Option<String>,
+    pub identity_header: String,
+    pub identity_shared_scopes: Vec<String>,
+    /// JSON object `{"person@example.org": "alice"}`: what the identity header (an e-mail) means in scopes.
+    pub identity_map_file: Option<PathBuf>,
+    /// eri-brain-api, where `sbmcp_` tokens are verified (`POST /v1/mcp-tokens/verify`).
+    pub brain_api: Option<String>,
+    pub compat_file: Option<PathBuf>,
+    pub ocr_url: Option<String>,
+    pub llm_url: Option<String>,
+    pub llm_key: Option<String>,
+    pub llm_model: String,
+    /// The RAG writer (stage 6). OFF unless `ERI_FILES_STAGE6=on` AND `ERI_FILES_RAG_URL` is set.
+    pub rag_url: Option<String>,
+    pub rag_token: Option<String>,
+    pub stage6: bool,
+    pub pipeline: bool,
+    pub workers: usize,
+    pub scan_interval_secs: u64,
+    pub maintenance_hour_utc: u32,
+    pub review_threshold: f64,
+    pub max_upload: u64,
+    pub store: StoreConfig,
+}
+
+impl Config {
+    pub fn from_source(src: &(impl Source + ?Sized)) -> Result<Config, String> {
+        let mut volumes = Vec::new();
+        for v in list(src, "ERI_FILES_VOLUMES") {
+            let (n, p) = v
+                .split_once('=')
+                .ok_or("ERI_FILES_VOLUMES must be name=/path[,name=/path]")?;
+            volumes.push((n.trim().to_owned(), PathBuf::from(p.trim())));
+        }
+        if volumes.is_empty() {
+            return Err("ERI_FILES_VOLUMES is not set".into());
+        }
+        let num = |k: &str, d: u64| parse_or(src, k, d).map_err(|e| e.to_string());
+        let reserve = num("ERI_FILES_RESERVE_MB", 10 * 1024)? * 1024 * 1024;
+        let sec = |k: &str| secret(src, k).map_err(|e| e.to_string());
+        let rag_url = get(src, "ERI_FILES_RAG_URL");
+        let stage6 = flag(src, "ERI_FILES_STAGE6");
+        if stage6 && rag_url.is_none() {
+            return Err("ERI_FILES_STAGE6 needs ERI_FILES_RAG_URL".into());
+        }
+        let pipeline = flag(src, "ERI_FILES_PIPELINE");
+        Ok(Config {
+            volumes,
+            listen: get_or(src, "ERI_FILES_LISTEN", "0.0.0.0:8795"),
+            internal_listen: get(src, "ERI_FILES_INTERNAL_LISTEN"),
+            identity_header: get_or(src, "ERI_FILES_IDENTITY_HEADER", "X-Eri-User")
+                .to_ascii_lowercase(),
+            identity_shared_scopes: list(src, "ERI_FILES_IDENTITY_SHARED_SCOPES"),
+            identity_map_file: get(src, "ERI_FILES_IDENTITY_MAP_FILE").map(PathBuf::from),
+            brain_api: get(src, "ERI_FILES_BRAIN_API"),
+            compat_file: get(src, "ERI_FILES_COMPAT_FILE").map(PathBuf::from),
+            ocr_url: get(src, "ERI_FILES_OCR_URL"),
+            llm_url: get(src, "ERI_FILES_LLM_URL"),
+            llm_key: sec("ERI_FILES_LLM_KEY")?,
+            llm_model: get_or(src, "ERI_FILES_LLM_MODEL", "local-nothink"),
+            rag_url,
+            rag_token: sec("ERI_FILES_RAG_TOKEN")?,
+            stage6,
+            pipeline,
+            workers: usize::try_from(num("ERI_FILES_WORKERS", 1)?)
+                .unwrap_or(1)
+                .clamp(1, 8),
+            scan_interval_secs: num("ERI_FILES_SCAN_INTERVAL", 900)?,
+            maintenance_hour_utc: u32::try_from(num("ERI_FILES_MAINTENANCE_HOUR", 3)?)
+                .unwrap_or(3)
+                .min(23),
+            review_threshold: parse_or(src, "ERI_FILES_REVIEW_THRESHOLD", 0.75_f64)
+                .map_err(|e| e.to_string())?,
+            max_upload: num("ERI_FILES_MAX_UPLOAD_MB", 50 * 1024)? * 1024 * 1024,
+            store: StoreConfig {
+                trash_days: i64::try_from(num("ERI_FILES_TRASH_DAYS", 30)?).unwrap_or(30),
+                reserve_bytes: reserve,
+                auto_jobs: pipeline,
+            },
+        })
+    }
+
+    pub fn compat(&self) -> Result<Compat, String> {
+        match &self.compat_file {
+            Some(p) => {
+                let t = std::fs::read_to_string(p)
+                    .map_err(|e| format!("ERI_FILES_COMPAT_FILE: {e}"))?;
+                Compat::from_json(&t)
+            }
+            None => Ok(Compat::default()),
+        }
+    }
+}

@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: MPL-2.0
+//! ERI Files server: the native JSON API (`/v1/files`), the WebDAV bridge (`/dav` and the
+//! Nextcloud-compatible `/remote.php/dav/files`), authentication, and the background workers.
+//!
+//! Trust: this binary parses files and documents of users, so it is its own binary, with no
+//! database credentials of the rest of the installation and no Docker socket (docs/dev/rust.md,
+//! "one binary per trust level").
+
+pub mod api;
+pub mod auth;
+pub mod config;
+pub mod corpus;
+pub mod dav;
+pub mod golden;
+pub mod runner;
+
+use auth::{Auth, Cred, Principal};
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use config::Config;
+use dav::{Bridge, Ctx, Root};
+use dav_server::DavHandler;
+use dav_server::memls::MemLs;
+use eri_files_core::Store;
+use eri_files_core::compat::Compat;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+pub struct App {
+    pub store: Arc<Store>,
+    pub auth: Arc<Auth>,
+    pub cfg: Config,
+    pub bridge: Bridge,
+    pub dav_native: DavHandler<Ctx>,
+    pub dav_compat: DavHandler<Ctx>,
+    pub started: Instant,
+    pub shutdown: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl App {
+    pub fn new(store: Arc<Store>, cfg: Config, compat: Compat) -> App {
+        let map = cfg
+            .identity_map_file
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| {
+                serde_json::from_str::<std::collections::HashMap<String, String>>(&t).ok()
+            })
+            .unwrap_or_default();
+        let auth = Arc::new(
+            Auth::new(
+                store.clone(),
+                cfg.brain_api.clone(),
+                cfg.identity_header.clone(),
+                cfg.identity_shared_scopes.clone(),
+            )
+            .with_identity_map(map),
+        );
+        let bridge = Bridge {
+            store: store.clone(),
+            compat: Arc::new(compat),
+            max_upload: cfg.max_upload,
+        };
+        let mk = |prefix: &str| {
+            DavHandler::builder()
+                .filesystem(
+                    Box::new(bridge.clone()) as Box<dyn dav_server::fs::GuardedFileSystem<Ctx>>
+                )
+                .locksystem(MemLs::new())
+                .strip_prefix(prefix)
+                .build_handler()
+        };
+        App {
+            dav_native: mk("/dav"),
+            dav_compat: mk("/remote.php/dav/files"),
+            store,
+            auth,
+            cfg,
+            bridge,
+            started: Instant::now(),
+            shutdown: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        }
+    }
+}
+
+/// The router. `trusted_identity`: this is the internal listener, where the identity header counts.
+pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
+    axum::Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/metrics", get(api::metrics))
+        .merge(api::routes())
+        .fallback(dav_entry)
+        .layer(axum::middleware::from_fn_with_state(
+            (app.clone(), trusted_identity),
+            authenticate,
+        ))
+        .with_state(app)
+}
+
+fn unauthorized(basic: bool) -> Response {
+    let mut r = (StatusCode::UNAUTHORIZED, "authentication required").into_response();
+    if basic {
+        r.headers_mut().insert(
+            header::WWW_AUTHENTICATE,
+            HeaderValue::from_static("Basic realm=\"eri-files\", charset=\"UTF-8\""),
+        );
+    }
+    r
+}
+
+async fn authenticate(
+    State((app, trusted)): State<(Arc<App>, bool)>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    let path = req.uri().path();
+    if path == "/health" || path == "/metrics" {
+        return next.run(req).await;
+    }
+    let is_dav = !path.starts_with("/v1/");
+    let Some(cred) = auth::credentials(req.headers(), app.auth.identity_header(), trusted) else {
+        return unauthorized(is_dav);
+    };
+    let peer = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map_or_else(|| "?".to_owned(), |c| c.0.ip().to_string());
+    // a client that keeps sending bad credentials loses only the NEW lookups at the verifier: whoever is
+    // already known (a cached grant, a device token) goes through, so one spray cannot lock the others out
+    let throttled = matches!(cred, Cred::Token(_)) && app.auth.failures.tripped(&peer);
+    let a = app.auth.clone();
+    let token = if let Cred::Token(t) = &cred {
+        Some(t.clone())
+    } else {
+        None
+    };
+    let outcome = tokio::task::spawn_blocking(move || a.resolve(cred, throttled))
+        .await
+        .unwrap_or(auth::Outcome::Denied);
+    let p = match outcome {
+        auth::Outcome::Granted(p) => p,
+        auth::Outcome::Throttled => {
+            let mut r = (
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many invalid credentials",
+            )
+                .into_response();
+            r.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
+            return r;
+        }
+        auth::Outcome::Denied => {
+            if token.is_some() {
+                app.auth.failures.note(&peer);
+            }
+            return unauthorized(is_dav);
+        }
+    };
+    if let Some(t) = token
+        && t.starts_with(auth::TOKEN_PREFIX)
+    {
+        let a = app.auth.clone();
+        tokio::task::spawn_blocking(move || a.touch_device(&t));
+    }
+    req.extensions_mut().insert(Arc::new(p));
+    next.run(req).await
+}
+
+/// Everything that is not the JSON API is WebDAV.
+async fn dav_entry(State(app): State<Arc<App>>, req: Request) -> Response {
+    let Some(pr) = req.extensions().get::<Arc<Principal>>().cloned() else {
+        return unauthorized(true);
+    };
+    let path = req.uri().path().to_owned();
+    let (handler, root) = if path == "/dav" || path.starts_with("/dav/") {
+        (&app.dav_native, Root::Native)
+    } else if path.starts_with("/remote.php/dav/files") {
+        (&app.dav_compat, Root::Compat)
+    } else {
+        return (StatusCode::NOT_FOUND, "not found").into_response();
+    };
+    if req
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .is_some_and(|n| n > app.cfg.max_upload)
+    {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "too large").into_response();
+    }
+    let h = req.headers();
+    let ctx = Ctx {
+        principal: pr.clone(),
+        root,
+        if_match: h
+            .get("if-match")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned),
+        if_none_match_star: h.get("if-none-match").and_then(|v| v.to_str().ok()) == Some("*"),
+        last_err: Arc::new(Mutex::new(None)),
+    };
+    let slot = ctx.last_err.clone();
+    let resp = handler.handle_guarded(req, pr.name.clone(), ctx).await;
+    // dav-server's FsError has no 409/412: restore the real status of the commit
+    let code = slot.lock().ok().and_then(|g| *g);
+    let (mut parts, body) = resp.into_parts();
+    if let Some(c) = code
+        && !parts.status.is_success()
+        && let Ok(s) = StatusCode::from_u16(c)
+    {
+        parts.status = s;
+    }
+    Response::from_parts(parts, Body::new(body))
+}

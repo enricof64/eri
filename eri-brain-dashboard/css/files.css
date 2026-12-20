@@ -1,0 +1,23 @@
+/* ERI Files page: the document archive. Tokens only (light and dark come from tokens.css). */
+.ef { width: 100%; max-width: 1100px; margin: 0 auto; display: grid; gap: 12px; }
+.ef-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ef-head h1 { font-size: var(--f-xl); margin: 0 8px 0 0; }
+.ef-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.ef-tabs button { padding: 6px 12px; border-radius: var(--r-pill); border: 1px solid var(--line2); background: none; color: var(--t2); cursor: pointer; }
+.ef-tabs button[aria-pressed="true"] { background: var(--s2); color: var(--t1); font-weight: 600; }
+.ef-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ef-bar input, .ef-bar select { min-width: 0; }
+.ef-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ef-row { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s1); padding: 8px 12px; display: grid; gap: 4px; }
+.ef-row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.ef-name { font-weight: 600; overflow-wrap: anywhere; }
+.ef-path, .ef-meta { color: var(--t3); font-size: var(--f-xs); overflow-wrap: anywhere; }
+.ef-chip { font-size: var(--f-xs); padding: 1px 8px; border-radius: var(--r-pill); background: var(--s2); color: var(--t2); }
+.ef-chip[data-status="review"] { color: var(--amber); }
+.ef-chip[data-status="duplicate"] { color: var(--lilac); }
+.ef-due-overdue { color: var(--rose); font-weight: 600; }
+.ef-due-soon { color: var(--amber); }
+.ef-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ef-edit input { min-width: 0; flex: 1 1 160px; }
+.ef-empty { color: var(--t3); padding: 24px 0; text-align: center; }
+.ef-note { color: var(--t3); font-size: var(--f-xs); }
