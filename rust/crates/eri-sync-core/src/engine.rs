@@ -406,7 +406,20 @@ impl Engine {
                         Err(TErr::Net(_)) => return Ok(false),
                         Err(_) => continue,
                     };
-                    if self.st.base.contains_key(&it.id) || it.is_dir {
+                    if let Some(b) = self.st.base.get(&it.id).cloned() {
+                        // an update that was applied: the base is what it left (a change since is a change to merge)
+                        let mut d = done;
+                        if !it.is_dir && content_rev > b.content_rev {
+                            d.push(Delta::BasePut(BaseEntry {
+                                hash: hash.or(Some(p.hash)),
+                                content_rev,
+                                ..b
+                            }));
+                        }
+                        self.commit(cx.store, d)?;
+                        continue;
+                    }
+                    if it.is_dir {
                         self.commit(cx.store, done)?;
                         continue;
                     }
@@ -892,7 +905,7 @@ impl Engine {
                     Err(_) => return Ok(Out::Replan),
                 };
                 // a create whose answer may be lost: remember what it was made from, until an answer settles it
-                if matches!(base, UpBase::Create) && !self.st.pending_ops.contains_key(&fp) {
+                if !self.st.pending_ops.contains_key(&fp) {
                     let fid = Self::fid_of(cx, lpath);
                     let p = crate::state::PendingOp {
                         op: id.clone(),
