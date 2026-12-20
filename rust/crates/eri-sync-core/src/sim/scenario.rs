@@ -248,8 +248,10 @@ impl Transport for Faulty {
         let r = self.roll(true, &mut |t| t.delete(op, path, bc, bd));
         // a delete that reached the server is "on purpose": its bytes must not come back
         let after = (self.tree)();
+        let alive: BTreeSet<Hash> = after.values().filter_map(|v| v.1).collect();
         for (p, v) in &before {
             if !after.contains_key(p)
+                && !v.1.is_some_and(|h| alive.contains(&h))
                 && let (false, Some(h)) = (v.0, v.1)
                 && crate::names::is_under(p, path.trim_matches('/'))
                 && !self.own.contains(&h)
@@ -729,7 +731,11 @@ impl<S: SimServer> Scenario<'_, S> {
                     .filter_map(|(_, v)| v.1)
                     .collect();
                 if self.srv.admin_delete(&p) {
-                    self.deleted.extend(gone);
+                    // a twin that already stands elsewhere is another instance with the same bytes: the deletion kills one
+                    let after = self.srv.tree();
+                    let alive: BTreeSet<Hash> = after.values().filter_map(|v| v.1).collect();
+                    self.deleted
+                        .extend(gone.into_iter().filter(|h| !alive.contains(h)));
                     self.note(format!("srv delete {p}"));
                 }
             }

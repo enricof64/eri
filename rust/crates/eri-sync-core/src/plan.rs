@@ -520,17 +520,38 @@ impl<'a> P<'a> {
             }
         }
         let mut local_by_hash: BTreeMap<Hash, Vec<&LocalEntry>> = BTreeMap::new();
+        // who holds a local path by path-matching alone, and whether the bytes there are not that item's own
+        let holder: BTreeMap<&str, &BaseEntry> = self
+            .lpath_of
+            .iter()
+            .filter_map(|(rid, p)| st.base.get(rid).map(|b| (p.as_str(), b)))
+            .collect();
         for e in self.local.values() {
-            if !e.is_dir
-                && e.fid.is_none()
-                && !taken_local.contains(e.path.as_str())
-                && let Some(h) = e.hash
-            {
+            let Some(h) = e.hash else { continue };
+            if e.is_dir || e.fid.is_some() {
+                continue;
+            }
+            // free, or standing on the old name of an item whose bytes it does not have (replaced by a renamed file)
+            let free = !taken_local.contains(e.path.as_str())
+                || holder
+                    .get(e.path.as_str())
+                    .is_some_and(|o| !o.is_dir && o.fid.is_none() && o.hash != Some(h));
+            if free {
                 local_by_hash.entry(h).or_default().push(e);
             }
         }
         for (h, bs) in &base_by_hash {
             if let ([b], Some([e])) = (bs.as_slice(), local_by_hash.get(h).map(Vec::as_slice)) {
+                // the item that was path-matched to this file loses it: the person replaced it (its own bytes are gone)
+                let evicted: Vec<Rid> = self
+                    .lpath_of
+                    .iter()
+                    .filter(|(r, p)| **p == e.path && **r != b.rid)
+                    .map(|(r, _)| r.clone())
+                    .collect();
+                for r in evicted {
+                    self.lpath_of.remove(&r);
+                }
                 if let Some(old) = self.lpath_of.insert(b.rid.clone(), e.path.clone()) {
                     taken_local.remove(old.as_str());
                 }
@@ -1534,13 +1555,11 @@ impl<'a> P<'a> {
                             && !st.base.contains_key(&r.id)
                     })
                     .filter(|r| {
+                        // the server may have moved it too: it is the bytes that identify it, not where it stands
                         self.rpath_of(&r.id).is_some_and(|p| {
-                            rs.hints
-                                .get(&crate::names::nfc(p))
-                                .is_some_and(|h| !h.is_dir && h.hash == r.hash)
-                                && !self
-                                    .local_by_key(p)
-                                    .is_some_and(|l| !l.is_dir && l.hash == r.hash)
+                            !self
+                                .local_by_key(p)
+                                .is_some_and(|l| !l.is_dir && l.hash == r.hash)
                         })
                     })
                     .collect();
@@ -1710,6 +1729,38 @@ impl<'a> P<'a> {
                             Kind::Create,
                             0,
                             vec![],
+                        );
+                        continue;
+                    }
+                    // the bytes of something this client synced under ANOTHER name: a renamed file standing on this name,
+                    // not an edit of this item. It never goes up (a later deletion of the original could not reach a twin):
+                    // it steps aside and is held back, and the server's file lands.
+                    if let Some(h) = l.hash
+                        && !rs
+                            .hints
+                            .get(&crate::names::nfc(&l.path))
+                            .is_some_and(|x| x.hash == Some(h))
+                        && rs.hints.iter().any(|(p, x)| {
+                            !x.is_dir && x.hash == Some(h) && *p != crate::names::nfc(&l.path)
+                        })
+                        && !self.is_released(&l.path, l.hash)
+                    {
+                        let copy = self.free_conflict(&l.path, false, r.parent.as_ref());
+                        self.out.quarantine.push((
+                            copy.clone(),
+                            Quarantined {
+                                hash: l.hash,
+                                why: WHY_AMBIGUOUS.into(),
+                            },
+                        ));
+                        self.push(
+                            Op::RenameLocal {
+                                from: l.path.clone(),
+                                to: copy.clone(),
+                            },
+                            Kind::Mv,
+                            3,
+                            vec![l.path.clone(), copy],
                         );
                         continue;
                     }
