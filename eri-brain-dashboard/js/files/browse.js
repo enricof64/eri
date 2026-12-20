@@ -35,17 +35,17 @@ export function mountBrowse(host, space) {
   const cur = () => B.stack[B.stack.length - 1];
 
   function drawCrumbs() {
-    crumbs.innerHTML = B.stack.map((c, i) => `<button type="button" data-i="${i}"${i === B.stack.length - 1 ? ' aria-current="page"' : ''}>${escHtml(c.name)}</button>`).join('<span aria-hidden="true">/</span>');
+    crumbs.innerHTML = B.stack.map((c, i) => `<button type="button" data-i="${escHtml(String(i))}"${i === B.stack.length - 1 ? ' aria-current="page"' : ''}>${escHtml(c.name)}</button>`).join('<span aria-hidden="true">/</span>');
   }
 
   // ---- the list: only the rows near the viewport exist in the DOM ----
   function rowHtml(it, i) {
     const k = it.is_dir ? 'dir' : M.previewKind(it.name);
-    const lead = k === 'image'
+    const leadHtml = k === 'image'
       ? `<span class="ef-ico"><img alt="" data-thumb="${escHtml(it.id)}" ${B.blobs.has(it.id) ? `src="${escHtml(B.blobs.get(it.id))}"` : ''}></span>`
-      : `<span class="ef-ico ef-ico-${k}" aria-hidden="true">${it.is_dir ? '▸' : '·'}</span>`;
-    return `<div class="ef-vrow" role="option" aria-selected="${i === B.sel}" data-i="${i}" style="top:${i * M.ROW_H}px;height:${M.ROW_H}px">
-      ${lead}<span class="ef-name">${escHtml(it.name)}</span><span class="ef-meta">${it.is_dir ? '' : escHtml(M.fmtSize(it.size))}</span></div>`;
+      : `<span class="ef-ico ef-ico-${escHtml(k)}" aria-hidden="true">${escHtml(it.is_dir ? '▸' : '·')}</span>`;
+    return `<div class="ef-vrow" role="option" aria-selected="${escHtml(String(i === B.sel))}" data-i="${escHtml(String(i))}" style="top:${escHtml(String(i * M.ROW_H))}px;height:${escHtml(String(M.ROW_H))}px">
+      ${leadHtml}<span class="ef-name">${escHtml(it.name)}</span><span class="ef-meta">${escHtml(it.is_dir ? '' : M.fmtSize(it.size))}</span></div>`;
   }
   let drawn = new Set();
   function draw() {
@@ -134,10 +134,11 @@ export function mountBrowse(host, space) {
         ctrl.signal.addEventListener('abort', () => URL.revokeObjectURL(u));
       } else {
         const text = await r.text();
-        const note = r.headers.get('X-Preview-Truncated') === '1' ? `<p class="ef-note">${escHtml(t('tab.files.preview_cut', { kb: 64 }))}</p>` : '';
+        const noteHtml = r.headers.get('X-Preview-Truncated') === '1' ? `<p class="ef-note">${escHtml(t('tab.files.preview_cut', { kb: 64 }))}</p>` : '';
         // Markdown goes through the dashboard's escaping renderer; text is a text node, never markup
-        if (kind === 'markdown') body.innerHTML = `<div class="ef-md">${mdToHtml(text)}</div>${note}`;
-        else { const pre = document.createElement('pre'); pre.textContent = text; body.replaceChildren(pre); body.insertAdjacentHTML('beforeend', note); }
+        const mdHtml = kind === 'markdown' ? mdToHtml(text) : '';
+        if (kind === 'markdown') body.innerHTML = `<div class="ef-md">${mdHtml}</div>${noteHtml}`;
+        else { const pre = document.createElement('pre'); pre.textContent = text; body.replaceChildren(pre); body.insertAdjacentHTML('beforeend', noteHtml); }
       }
     } catch (e) { if (e.name !== 'AbortError') body.textContent = t('tab.files.unavailable'); }
   }
@@ -162,7 +163,7 @@ export function mountBrowse(host, space) {
         if (!B.findGate.current(mine) || B.dead) return; // a newer keystroke has the floor
         scroll.hidden = true; crumbs.hidden = true; found.hidden = false;
         found.innerHTML = items.length
-          ? items.map((it, i) => `<button type="button" class="ef-hit" data-h="${i}"><span class="ef-name">${escHtml(it.name)}</span><span class="ef-path">${escHtml(`${it.space || ''}/${it.path || ''}`)}</span></button>`).join('')
+          ? items.map((it, i) => `<button type="button" class="ef-hit" data-h="${escHtml(String(i))}"><span class="ef-name">${escHtml(it.name)}</span><span class="ef-path">${escHtml(`${it.space || ''}/${it.path || ''}`)}</span></button>`).join('')
           : `<div class="ef-empty">${escHtml(t('tab.files.find_none'))}</div>`;
         found.onclick = e => {
           const b = e.target.closest('button[data-h]');
