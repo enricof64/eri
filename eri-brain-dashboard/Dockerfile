@@ -25,6 +25,8 @@ COPY eri-brain-dashboard/push-sw.js /usr/share/nginx/html/push-sw.js
 # index.html (try_files) and the chat would open as the whole dashboard.
 COPY eri-brain-dashboard/chat.html /usr/share/nginx/html/chat.html
 COPY eri-brain-dashboard/desktop-login.html /usr/share/nginx/html/desktop-login.html
+# ERI Files page (nothing links to it until an eri-files server is installed: /files-api/ answers 403 or 502 without one)
+COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
 COPY eri-brain-dashboard/chat-manifest.json /usr/share/nginx/html/chat-manifest.json
 COPY eri-brain-dashboard/css/ /usr/share/nginx/html/css/
 COPY eri-brain-dashboard/js/ /usr/share/nginx/html/js/

@@ -43,12 +43,23 @@ pub struct App {
 
 impl App {
     pub fn new(store: Arc<Store>, cfg: Config, compat: Compat) -> App {
-        let auth = Arc::new(Auth::new(
-            store.clone(),
-            cfg.brain_api.clone(),
-            cfg.identity_header.clone(),
-            cfg.identity_shared_scopes.clone(),
-        ));
+        let map = cfg
+            .identity_map_file
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| {
+                serde_json::from_str::<std::collections::HashMap<String, String>>(&t).ok()
+            })
+            .unwrap_or_default();
+        let auth = Arc::new(
+            Auth::new(
+                store.clone(),
+                cfg.brain_api.clone(),
+                cfg.identity_header.clone(),
+                cfg.identity_shared_scopes.clone(),
+            )
+            .with_identity_map(map),
+        );
         let bridge = Bridge {
             store: store.clone(),
             compat: Arc::new(compat),

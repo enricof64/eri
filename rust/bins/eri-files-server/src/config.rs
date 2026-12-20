@@ -18,6 +18,8 @@ pub struct Config {
     pub internal_listen: Option<String>,
     pub identity_header: String,
     pub identity_shared_scopes: Vec<String>,
+    /// JSON object `{"person@example.org": "alice"}`: what the identity header (an e-mail) means in scopes.
+    pub identity_map_file: Option<PathBuf>,
     /// eri-brain-api, where `sbmcp_` tokens are verified (`POST /v1/mcp-tokens/verify`).
     pub brain_api: Option<String>,
     pub compat_file: Option<PathBuf>,
@@ -66,6 +68,7 @@ impl Config {
             identity_header: get_or(src, "ERI_FILES_IDENTITY_HEADER", "X-Eri-User")
                 .to_ascii_lowercase(),
             identity_shared_scopes: list(src, "ERI_FILES_IDENTITY_SHARED_SCOPES"),
+            identity_map_file: get(src, "ERI_FILES_IDENTITY_MAP_FILE").map(PathBuf::from),
             brain_api: get(src, "ERI_FILES_BRAIN_API"),
             compat_file: get(src, "ERI_FILES_COMPAT_FILE").map(PathBuf::from),
             ocr_url: get(src, "ERI_FILES_OCR_URL"),

@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * ERI Files page (files.html): the list, the search, the review queue and the deadlines of one space.
+ * No dashboard shell. Every interpolation goes through escHtml; labels through t().
+ */
+import { applyStatic, t } from '../i18n.js';
+import { escHtml, toast } from '../ui.js';
+import * as M from './model.js';
+
+const main = document.getElementById('main');
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false };
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function call(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) } });
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { const j = await r.json(); msg = j?.error?.message || msg; } catch { /* not JSON */ }
+    const e = new Error(msg); e.status = r.status; throw e;
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+function shell() {
+  main.innerHTML = `<div class="ef">
+    <div class="ef-head"><h1>${escHtml(t('tab.files.title'))}</h1>
+      <select id="ef-space" aria-label="${escHtml(t('tab.files.space'))}"></select>
+      <div class="ef-tabs" id="ef-tabs"></div></div>
+    <div class="ef-bar" id="ef-bar"></div>
+    <div id="ef-body" aria-live="polite"></div>
+    <p class="ef-note">${escHtml(t('tab.files.note'))}</p></div>`;
+  const tabs = document.getElementById('ef-tabs');
+  tabs.innerHTML = M.SECTIONS.map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
+  tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; shell(); fillSpaces(); load(); } };
+}
+
+function fillSpaces() {
+  const sel = document.getElementById('ef-space');
+  if (!sel) return;
+  sel.innerHTML = S.spaces.map(s => `<option value="${escHtml(s.name)}"${s.name === S.space ? ' selected' : ''}>${escHtml(s.name)}</option>`).join('');
+  sel.onchange = () => { S.space = sel.value; load(); };
+}
+
+function bar() {
+  const el = document.getElementById('ef-bar');
+  if (S.section !== 'archive') { el.innerHTML = ''; return; }
+  el.innerHTML = `<input id="ef-q" type="search" value="${escHtml(S.q)}" placeholder="${escHtml(t('tab.files.search_ph'))}" aria-label="${escHtml(t('tab.files.search'))}">
+    <button type="button" id="ef-go">${escHtml(t('tab.files.search'))}</button>`;
+  const go = () => { S.q = document.getElementById('ef-q').value.trim(); load(); };
+  document.getElementById('ef-go').onclick = go;
+  document.getElementById('ef-q').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+function chip(status) {
+  return status ? `<span class="ef-chip" data-status="${escHtml(status)}">${escHtml(t(`tab.files.status_${status}`, null, status))}</span>` : '';
+}
+
+function rowHtml(r, review) {
+  const meta = [r.type, r.correspondent, r.date, M.fmtSize(r.size)].filter(Boolean).map(escHtml).join(' · ');
+  const tags = r.tags.map(x => `<span class="ef-chip">${escHtml(x)}</span>`).join(' ');
+  const edit = review ? `<div class="ef-edit" data-id="${escHtml(r.id)}">
+      <input data-f="doc_type" value="${escHtml(r.type)}" placeholder="${escHtml(t('tab.files.type'))}" aria-label="${escHtml(t('tab.files.type'))}">
+      <input data-f="correspondent" value="${escHtml(r.correspondent)}" placeholder="${escHtml(t('tab.files.correspondent'))}" aria-label="${escHtml(t('tab.files.correspondent'))}">
+      <button type="button" data-act="approve">${escHtml(t('tab.files.approve'))}</button></div>` : '';
+  const statusHtml = chip(r.status);
+  const tagsHtml = tags;
+  const metaHtml = meta;
+  const editHtml = edit;
+  return `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(r.title || r.name)}</span>${statusHtml} ${tagsHtml}</div>
+    <div class="ef-path">${escHtml(r.path)}</div><div class="ef-meta">${metaHtml}</div>${editHtml}</li>`;
+}
+
+function render() {
+  const body = document.getElementById('ef-body');
+  if (!body) return;
+  if (S.section === 'deadlines') {
+    const listHtml = S.items.map(d => `<li class="ef-row"><div class="ef-row-main">
+          <span class="ef-due-${escHtml(M.dueClass(d.due, today()))}">${escHtml(d.due)}</span> <span class="ef-name">${escHtml(d.name || '')}</span>
+          <span class="ef-chip">${escHtml(d.kind || '')}</span>
+          <button type="button" data-done="${escHtml(String(d.id))}">${escHtml(t('tab.files.done'))}</button></div>
+          <div class="ef-path">${escHtml(d.path || '')}</div></li>`).join('');
+    body.innerHTML = S.items.length
+      ? `<ul class="ef-list">${listHtml}</ul>`
+      : `<div class="ef-empty">${escHtml(t('tab.files.empty_deadlines'))}</div>`;
+    body.onclick = async e => {
+      const b = e.target.closest('button[data-done]');
+      if (!b) return;
+      try { await call(M.url(S.space, `deadlines/${encodeURIComponent(b.dataset.done)}`), { method: 'PATCH', body: JSON.stringify({ done: true }) }); load(); } catch (x) { toast(x.message); }
+    };
+    return;
+  }
+  if (S.section === 'trash') {
+    const listHtml = S.items.map(x => `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(x.path)}</span>
+          <span class="ef-meta">${escHtml(M.fmtSize(x.size))}</span>
+          <button type="button" data-restore="${escHtml(String(x.id))}">${escHtml(t('tab.files.restore'))}</button></div></li>`).join('');
+    body.innerHTML = S.items.length
+      ? `<ul class="ef-list">${listHtml}</ul>`
+      : `<div class="ef-empty">${escHtml(t('tab.files.empty_trash'))}</div>`;
+    body.onclick = async e => {
+      const b = e.target.closest('button[data-restore]');
+      if (!b) return;
+      try { await call(M.url(S.space, `trash/${encodeURIComponent(b.dataset.restore)}/restore`), { method: 'POST' }); toast(t('tab.files.restored')); load(); } catch (x) { toast(x.message); }
+    };
+    return;
+  }
+  const review = S.section === 'review';
+  const rows = S.items.map(M.rowOf);
+  const rowsHtml = rows.map(r => rowHtml(r, review)).join('');
+  body.innerHTML = rows.length ? `<ul class="ef-list">${rowsHtml}</ul>`
+    : `<div class="ef-empty">${escHtml(t(review ? 'tab.files.empty_review' : 'tab.files.empty'))}</div>`;
+  body.onclick = async e => {
+    const b = e.target.closest('button[data-act="approve"]');
+    if (!b) return;
+    const box = b.closest('.ef-edit');
+    const row = rows.find(r => r.id === box.dataset.id);
+    const after = {};
+    box.querySelectorAll('input[data-f]').forEach(i => { after[i.dataset.f] = i.value; });
+    const ch = M.changedFields({ doc_type: row.type, correspondent: row.correspondent }, after);
+    try {
+      // approving without a change confirms what the model said: same values, now `source=person`
+      await call(M.url(S.space, `docs/${encodeURIComponent(box.dataset.id)}`), { method: 'PATCH', body: JSON.stringify(Object.keys(ch).length ? ch : { doc_type: row.type, correspondent: row.correspondent }) });
+      toast(t('tab.files.saved'));
+      load();
+    } catch (x) { toast(x.message); }
+  };
+}
+
+async function load() {
+  if (!S.space) return;
+  bar();
+  const body = document.getElementById('ef-body');
+  body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
+  try {
+    if (S.section === 'deadlines') S.items = (await call(M.url(S.space, 'deadlines', { days: 90 }))).deadlines;
+    else if (S.section === 'trash') S.items = (await call(M.url(S.space, 'trash'))).trash;
+    else if (S.section === 'review') S.items = (await call(M.url(S.space, 'docs', { status: 'review', limit: 100 }))).items;
+    else if (S.q) S.items = (await call(M.url(S.space, 'docs', { q: S.q, limit: 100 }))).items;
+    else S.items = (await call(M.url(S.space, 'docs', { limit: 100 }))).items;
+    render();
+  } catch (x) {
+    body.innerHTML = `<div class="ef-empty">${escHtml(x.status === 401 || x.status === 403 ? t('tab.files.denied') : t('tab.files.unavailable'))}</div>`;
+  }
+}
+
+async function start() {
+  applyStatic();
+  shell();
+  try {
+    S.spaces = (await call(`${M.BASE}/spaces`)).spaces;
+    S.space = S.spaces[0]?.name || '';
+  } catch (x) {
+    document.getElementById('ef-body').innerHTML = `<div class="ef-empty">${escHtml(x.status === 401 || x.status === 403 ? t('tab.files.denied') : t('tab.files.unavailable'))}</div>`;
+    return;
+  }
+  if (!S.space) { document.getElementById('ef-body').innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.no_space'))}</div>`; return; }
+  fillSpaces();
+  load();
+}
+
+start();

@@ -126,6 +126,7 @@ pub struct Auth {
     brain: Option<String>,
     identity_header: String,
     shared: Vec<String>,
+    identity_map: HashMap<String, String>,
     grants: Mutex<Bounded<Principal>>,
     denials: Mutex<Bounded<()>>,
     touched: Mutex<HashMap<String, Instant>>,
@@ -213,11 +214,21 @@ impl Auth {
             brain,
             identity_header,
             shared,
+            identity_map: HashMap::new(),
             grants: Mutex::new(Bounded::new(CACHE_MAX)),
             denials: Mutex::new(Bounded::new(4096)),
             touched: Mutex::new(HashMap::new()),
             failures: FailureWindow::new(60),
         }
+    }
+
+    /// What the identity header (an e-mail) means: `{"person@example.org": "alice"}`.
+    pub fn with_identity_map(mut self, map: HashMap<String, String>) -> Auth {
+        self.identity_map = map
+            .into_iter()
+            .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
+            .collect();
+        self
     }
 
     pub fn identity_header(&self) -> &str {
@@ -229,7 +240,13 @@ impl Auth {
     pub fn resolve(&self, cred: Cred) -> Option<Principal> {
         match cred {
             Cred::Identity(u) => {
-                let mut scopes = vec![u.clone()];
+                // an e-mail needs an entry in the map; a bare name is the scope itself (a proxy that already maps)
+                let scope = match self.identity_map.get(&u) {
+                    Some(s) => s.clone(),
+                    None if u.contains('@') => return None,
+                    None => u,
+                };
+                let mut scopes = vec![scope];
                 scopes.extend(self.shared.iter().cloned());
                 Some(Principal {
                     name: "identity".into(),
@@ -469,6 +486,31 @@ mod tests {
         );
         s.revoke_device(id).unwrap();
         assert!(a.resolve(Cred::Token(tok)).is_none(), "revoked");
+    }
+
+    #[test]
+    fn identity_header_is_mapped_from_an_email_and_unknown_emails_get_nothing() {
+        use eri_files_core::{Store, StoreConfig};
+        let base = std::env::temp_dir().join(format!("erif-auth-id-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let s = Arc::new(Store::open(vec![("main".into(), base)], StoreConfig::default()).unwrap());
+        let map = HashMap::from([("Alice@Example.org".to_owned(), "alice".to_owned())]);
+        let a =
+            Auth::new(s, None, "x-eri-user".into(), vec!["family".into()]).with_identity_map(map);
+        let p = a
+            .resolve(Cred::Identity("alice@example.org".into()))
+            .unwrap();
+        assert!(p.can_read("alice") && p.can_write("family") && !p.can_read("bob"));
+        assert!(
+            a.resolve(Cred::Identity("mallory@example.org".into()))
+                .is_none()
+        );
+        assert!(
+            a.resolve(Cred::Identity("bob".into()))
+                .unwrap()
+                .can_read("bob"),
+            "a bare name is a scope"
+        );
     }
 
     #[test]
