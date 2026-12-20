@@ -11,6 +11,40 @@ Crates (`rust/crates/`):
 | `eri-sync-core` | the **pure planner** (`plan.rs`), the **engine** (`engine.rs`: one round over three seams), the seams (`transport.rs`: `Transport` = the server, `LocalFs` = the folder; `state.rs`: `StateStore` = the client database) and the **simulation** (`sim/`: model server, in-memory folder with faults, scenario driver, invariants). std + serde + blake3 + unicode-normalization only, no async runtime |
 | `eri-sync-fs` | the real seams: `DirFs` (a directory), `SqliteState` (the database), `HttpTransport` (the `/v1/files` API, std TCP) and the `eri-sync` command |
 
+## Invariants (the contract every change is judged against)
+
+These five hold for the engine and are what the simulation's oracle checks. A change that needs one of them weakened is a
+design change and goes through the review, not through a skip list.
+
+1. **Identity.** An item is `(space, epoch, item-id)`. A path *locates* an item, a hash *identifies bytes*; neither is the
+   item. A binding (base entry: item id <-> local identity such as the inode) is kept through a rename, a move and a
+   recovery inside one epoch. Evidence from another epoch (index rebuilt, ids reissued) is downgraded to a *hint*, and a
+   hint never silently becomes a binding: a folder or file that happens to stand at the same path is not thereby the same
+   item. Where identity is unknown the engine takes the safe side (keep the bytes, report) and says which path it is.
+2. **Deletion suppression.** A deletion on purpose kills one *instance* (a lineage of an item), not a byte pattern. Stale
+   propagation of that instance (an old copy re-uploaded by a client that missed the delete, a resync that finds the bytes
+   "new") must not bring it back. What may legitimately carry the same bytes: a rename target (the person re-asserted the
+   item), a conflict copy of a live edit, a new item the person created on purpose. Edit beats delete; delete beats a
+   rename (the bytes are in the trash). Where the engine cannot tell, it quarantines and reports; it never uploads on a guess.
+3. **Durable unknown outcomes.** A mutation whose answer was lost (timeout, kill, response dropped) is an *unknown outcome*,
+   not a failure and not a success. Its request, its operation id (UUID), the local identity and hash it was made from and
+   its send state are persisted *before* the request leaves, survive renames, restarts and resyncs, and are removed only
+   by an answer (the stored result of a retry, or the server's op lookup, spec 0994). Becoming quiet, timing out or
+   resyncing never erases one.
+4. **Base = verified agreement.** The base tree holds only what both sides were seen to agree on, written in one atomic
+   delta together with the remote cursor that was fully processed. A remote view and its cursor advance together, after the
+   whole batch is applied; a half-applied batch is replayed (applying a change is idempotent: the client `stat`s the item).
+5. **Quiescence convergence.** Without new edits and with working I/O (a fault-free quiet tail: several passes in a row that
+   do nothing while the server journal does not move) every folder equals the server tree. The only exemptions are paths
+   the client reports by name with a reason it can justify (`name_collision`, `invalid_name`, `hidden_to_ci_client`, a
+   quarantined file waiting for `eri-sync release`); once released and healed, they converge too. "Stuck" is a failure and
+   must name real paths, never a pseudo-path.
+
+How the oracle enforces them: identity -> I3 (no ghosts, no duplicates, no cycles) and I5 (no spurious conflict);
+deletion suppression -> I7; durable unknown outcomes -> I4 (idempotent retries), I6 (crash recovery) and the lost-ack
+tag of I7; base = verified agreement -> I3 (ghost base entries, the client's view = the server tree); quiescence
+convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
+
 ## The model in one page
 
 * One authority: the server. Items have an id (`Rid`) and two revisions: `content_rev` (bytes) and `place_rev` (name or
@@ -152,9 +186,10 @@ bytes; the deletions it counts are the ones that reached the server (by the othe
    downloaded"; the safe side is to keep the bytes, and when the name is taken they become a conflict copy that is uploaded.
    A stricter rule (quarantine the copy too) trades this for a folder that does not converge. Needs a product decision,
    probably "quarantine copies whose bytes the server's trash/versions already hold". The evidence exists: the server's
-   `POST /{space}/reconcile` (and `Store::reconcile`) classifies local files as deleted-on-server / ambiguous / new; **the
-   client does not call it yet** (a `Transport::reconcile`, a `Resync` field and one planner rule), and this is the first
-   thing to do to shrink I7.
+   `POST /{space}/reconcile` (and `Store::reconcile`) classifies local files as deleted-on-server / ambiguous / new; the client calls it on every resync
+   (`Transport::deleted_evidence`, engine.rs; the HTTP adapter in `eri-sync-fs/src/http.rs` posts to `/reconcile`) and the
+   planner uses the answer. What is still missing is evidence for a file whose upload was applied but whose answer was lost
+   (op lookup, spec 0994).
 2. **Non-convergence and I2/I3 in tangled folder/name cases** (0.36%): two clients moving subtrees into each other while a third renames
    an ancestor, a quarantined or blocked folder under a moved parent, a local file where the server has a folder. Every one
    is a loop of "operation refused, re-plan", never a loss. A per-operation give-up counter that turns a stuck item into
