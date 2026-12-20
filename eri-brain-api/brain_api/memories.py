@@ -447,15 +447,20 @@ def _recency_boost(results: List[Dict]) -> List[Dict]:
     results.sort(key=lambda m: m["score_boosted"], reverse=True)
     return results
 
+# Candidates one search asks the store for: enough for limit=100 with filters to see past the post-filter,
+# not the 500 that `limit*5` would be (the SQL path reads 4x of it).
+_SEARCH_FETCH_MAX = 300
+
 @router.post("/v1/memories/search/")
 def search_memories(req: SearchRequest):
     try:
         has_filters = bool(req.tags or req.category or req.project or req.type)
         # over-fetch: for metadata post-filtering, and so the recency re-sort
         # has candidates beyond the first 'limit' similarity hits
-        fetch = req.limit * 5 if has_filters else max(req.limit * 2, 15)
+        # (mem0's cap is `top_k`: `limit=` was swallowed by its **kwargs, so every search fetched exactly 20)
+        fetch = min(req.limit * 5 if has_filters else max(req.limit * 2, 15), _SEARCH_FETCH_MAX)
         res = memory.search(req.query, filters={"user_id": norm_user(req.user_id, project_filtered=True)},
-                            limit=fetch)
+                            top_k=fetch)
         results = _fence_untrusted_rows(_exclude_agent_notes(_project_visible(res.get("results", []))))
         # Retired ones out, and with them the supersession traces: they say "X has
         # been replaced by Y", so they contain the text of both and

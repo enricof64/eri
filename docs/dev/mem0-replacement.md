@@ -128,7 +128,7 @@ Our replacement:
   - The read shapes are mem0's (golden file): `score: None` on get, no `score` in a list, promoted keys at the top level.
   - Write results: `{"results": [{"id", "memory", "event": "ADD", "actor_id", "role"}]}` and `{"message": "Memory updated successfully!"}`.
 - **MCP tools, brain-assist, the CLI, the dashboard:** untouched. They speak HTTP.
-- **Known quirk kept on purpose:** `memory.search(..., limit=N)` ignores `limit` (mem0 2.x has `top_k`, default 20). The SQL path keeps it. Passing `top_k` is a separate, declared change.
+- **Fixed (Phase 0, rest):** `memory.search(..., limit=N)` used to ignore `limit` (mem0 2.x has `top_k`, default 20), so every search fetched 20 candidates. The four call sites (`/v1/memories/search/`, `ask_brain`'s memory layer, the graph entity page, `/v1/memories/about`) now pass `top_k`; the response is still capped by the request's `limit`. Visible effects: filtered searches and `limit` above 10 see more candidates; the graph entity page returns the 5 memories it always meant to (it used to return 20). The SQL layer still ignores a stray `limit=` exactly as mem0 does, and a test fails if a call site passes it again.
 
 ## 7. Tests
 

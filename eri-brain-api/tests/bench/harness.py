@@ -45,14 +45,14 @@ class BenchMemory(FakeMemory):
             self.vecs[mid] = self.embedder.embed(text)
         return {"results": [{"id": mid, "memory": text, "event": "ADD"}]}
 
-    def search(self, query, filters=None, limit=10):
+    def search(self, query, *, top_k=20, filters=None, **kwargs):
         uid = (filters or {}).get("user_id")
         self.calls.append(("search", uid))
         q = self.embedder.embed(query)
         rows = [(cosine(q, self.vecs[mid]), m) for mid, m in self.store.items()
                 if m["user_id"] == uid and mid in self.vecs]
         rows.sort(key=lambda r: (-r[0], r[1]["id"]))
-        return {"results": [dict(m, score=round(s, 6)) for s, m in rows[:limit]]}
+        return {"results": [dict(m, score=round(s, 6)) for s, m in rows[:top_k]]}
 
 
 def make_handler(mem: BenchMemory):
