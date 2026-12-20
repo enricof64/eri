@@ -206,3 +206,85 @@ cutover (F3).
   Office documents (docx, xlsx, pptx, odt, ods, odp) are `application/json`, `X-Preview-Kind: office`: text, structure and table cells only, bounded
   (25 MiB package, 200 x 40 cells per sheet, 400,000 characters, DOCTYPE refused; SPEC 993.3), drawn by the page through `escHtml`. Archives as folders are NOT here (after F5).
 - **Dependency.** `image` 0.25.10 with `jpeg`, `png`, `webp`, `gif`, `tiff`, `bmp`; `zip` 9.10.0 (`deflate-flate2` only) and `quick-xml` 0.42.0 for the Office viewer (F2b).
+
+  `X-Preview-Truncated`; a NUL byte or invalid UTF-8 is 415). PDF is 415 `no_renderer`: there is no PDF library in the
+  dependency tree and none is vendored. Archives as folders are NOT here (after F5).
+- **Dependency.** `image` 0.25.10 with `jpeg`, `png`, `webp` only (a new entry in `Cargo.lock`).
+
+## F4: spaces, sharing, quota, locks, and the read-only server view
+
+Contract: spec 992 (`docs/brain-assist/spec/0992-...`). Nothing here is deployed by this change.
+
+### Sharing between family members (authenticated only)
+
+- A space belongs to one scope. `PUT /v1/files/{space}/members/{scope}` (`{"role":"read"|"write"}`),
+  `DELETE .../members/{scope}` and `GET .../members` give or take access for **another authenticated scope**: only
+  the owner of the space (write access through its own scope, or the installation's `all` token) may call them, and a
+  member never sees who else is on the list. There are no public or anonymous links: Pingvin keeps that job.
+- Access is decided in one place (`Principal::access`) and used by every route: the space list, `/v1/files/{space}/...`,
+  search across spaces, the tree, thumbnails and previews, and WebDAV. A read-only token never gains write through a
+  `write` grant (the grant counts only for scopes the token may write).
+- **Revocation is immediate.** `space_member` and device tokens are read from SQLite on every request; the only cache
+  is the 60 s verdict of a Second Brain token, which `POST /v1/files/auth/invalidate` (`all` token only; body
+  `{"token_sha256":"<64 hex>"}` or `{"all":true}`) drops at once. The Second Brain's revoke action should call it.
+- Quota counts against the **space's owner** whoever writes. `507` carries `used_bytes`, `quota_bytes`, `incoming_bytes`.
+  Trash and versions do not count; a trash restore does (and can answer 507).
+- **Advisory locks** (`/v1/files/{space}/locks`, TTL 1 min to 24 h, default 1 h): `409 locked` for a second holder;
+  `item_get` shows `locked_by`. A lock never blocks a write, move or delete. WebDAV `LOCK` is still the in-memory one.
+
+### host-ro: the read-only server view
+
+A separate binary, `eri-files-hostro` (`rust/bins/eri-files-hostro`), with no dependency on `eri-files-core`: it has no
+database and cannot reach the index, DAV, sync, search, OCR or the RAG. It shows the server's shares and disks to the
+**owner only**, read-only, behind four gates (private network, owner token, TOTP session, audit). The "Server" tab of
+`files.html` appears only where `/host-ro-api/health` answers.
+
+| Variable | Meaning |
+|---|---|
+| `ERI_FILES_HOSTRO_POLICY` | path of the JSON policy (roots, rules, limits): spec 992.6 |
+| `ERI_FILES_HOSTRO_OWNER_SHA256` (or `_FILE`) | SHA-256 of the owner token: `printf %s "$TOKEN" \| eri-files-hostro hash-token` |
+| `ERI_FILES_HOSTRO_TOTP_SECRET` (or `_FILE`) | hex, at least 16 bytes: `openssl rand -hex 20`; `eri-files-hostro totp-uri` prints the `otpauth://` link (HMAC-SHA256, 6 digits, 30 s) |
+| `ERI_FILES_HOSTRO_AUDIT_FILE` | the append-only, hash-chained audit log; its own volume, outside every served root |
+| `ERI_FILES_HOSTRO_LISTEN` | default `127.0.0.1:8797`; in a container `0.0.0.0:8797` on a private network only |
+
+`eri-files-hostro audit-verify FILE` re-computes the chain.
+
+**Deployment note (compose-less; do not run this from the repository, it describes the target).**
+
+```
+docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges --restart unless-stopped \
+  --network <the dashboard's network, no published port> \
+  -e ERI_FILES_HOSTRO_POLICY=/etc/hostro/policy.json \
+  -e ERI_FILES_HOSTRO_OWNER_SHA256_FILE=/run/secrets/owner_sha256 \
+  -e ERI_FILES_HOSTRO_TOTP_SECRET_FILE=/run/secrets/totp \
+  -e ERI_FILES_HOSTRO_AUDIT_FILE=/audit/audit.jsonl -e ERI_FILES_HOSTRO_LISTEN=0.0.0.0:8797 \
+  --mount type=bind,source=/mnt/cache,target=/hostro/cache,readonly \
+  --mount type=bind,source=/mnt/disk1,target=/hostro/disk1,readonly \
+  --mount type=bind,source=/var/local/emhttp,target=/hostro/emhttp,readonly \
+  -v <host dir>/audit:/audit  -v <host dir>/etc:/etc/hostro:ro  -v <host dir>/secrets:/run/secrets:ro  <image>
+```
+
+- **Roots** (one `--mount` each, one policy `roots` entry each): `/mnt/cache` (and each other pool, `/mnt/<pool>`),
+  `/mnt/disk1` ... `/mnt/diskN`. **Never** `/mnt/user` (shfs: slow, and it merges what the view must show apart),
+  never `/boot` (keys, licence), never `/mnt/remotes` or `/mnt/disks` unless that device is an explicit root of its <!-- privacy-guard: allow -->
+  own. `readonly` makes the mount `ro`; the helper refuses to start on a root that is not (`statvfs`). Add
+  `nodev,nosuid,noexec` on the host side (a bind remount) where you can. A nested mount below a root (another pool
+  mounted inside a share, a docker volume, a loop file) is another device: it shows as `mount` and is never entered.
+- `/var/local/emhttp` is mounted whole but only `disks.ini` and `shares.ini` are read (spin state, share settings). It
+  is not a root, so it cannot be browsed.
+- **Policy.** Default `metadata` (names, sizes, times); `content` only for directories you list. Always `deny`
+  Files' own state and the helper's: `appdata/eri-files`, `appdata/eri-files-hostro`, and the folder of the secrets.
+  Anything under `appdata` stays `metadata`.
+- **Unprivileged = blind.** At 99:100 most of `appdata` (root-owned, mode 0700) shows as "no access". That is the
+  point. `CAP_DAC_READ_SEARCH` would make the helper see everything and undo it; it is not in the command above.
+- **Network.** No published port. The dashboard's nginx reaches it at `/host-ro-api/` on the identity port only; the
+  helper also refuses any request whose peer, or any forwarded address, is not private (loopback, RFC 1918, link-local,
+  ULA, Tailscale 100.64/10).
+- **Sizes and sleeping disks.** A size is a job for one folder, one at a time, capped (5M entries, 600 s), cancelled by
+  leaving the page. A disk that `disks.ini` says is asleep is refused unless the owner confirms (`wake=1`); the merged
+  share view skips sleeping disks. F0 measured a 92.6 s cold walk of one HDD: nothing here walks by itself.
+- **Tests**: `cargo test -p eri-files-hostro` (isolation: symlinks, `..`, mounts, device nodes, FIFOs, huge directories,
+  magic links, a directory swapped for a symlink including a 2 s race; HTTP gates, policy, shares, sizes, spin-down,
+  audit, a run as uid 65534) and `cargo test -p eri-files-server --test f4` (the exclusion proof next to a Files server).
+

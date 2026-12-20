@@ -54,10 +54,10 @@ The helper is stateless apart from memory (sessions, size jobs) and the audit fi
 
 1. **Network**: peer and forwarded addresses private (T10).
 2. **Owner capability**: `Authorization: Bearer <owner token>`; the helper compares the SHA-256 (constant time) with
-   `ERI_FILES_HOSTRO_OWNER_SHA256_FILE`. A Second Brain token, a Files device token, an `all` token and the identity header
+   `ERI_FILES_HOSTRO_OWNER_SHA256` (or `_FILE`). A Second Brain token, a Files device token, an `all` token and the identity header
    of the dashboard are **not** the owner capability and get 401. A missing file means the helper refuses to start.
 3. **Re-authentication**: `POST /v1/ro/session {"code":"123456"}` with the bearer token. The code is a TOTP (RFC 6238,
-   HMAC-SHA256, 6 digits, 30 s, window +-1) from the secret in `ERI_FILES_HOSTRO_TOTP_FILE`. It returns a session id,
+   HMAC-SHA256, 6 digits, 30 s, window +-1) from the secret in `ERI_FILES_HOSTRO_TOTP_SECRET` (or `_FILE`). It returns a session id,
    valid 15 minutes absolute, bound to the peer address. Lockout and replay as in T9.
 4. **Every data call** needs both the bearer token and `X-Ro-Session`. `DELETE /v1/ro/session` ends it.
 
@@ -158,9 +158,10 @@ each location's size and mtime. It reads only the locations named in `locations`
 
 ### 992.11 Exclusion from everything else
 
-* **Structural**: `eri-files-hostro` depends on `axum`, `tokio`, `rustix`, `sha2`, `blake3`, `serde_json`, and nothing
-  else of ERI; in particular not on `eri-files-core`. Files does not depend on it. They share no database, volume or secret.
-* **Tests** (`rust/bins/eri-files-hostro/tests/exclusion.rs`): after browsing, previewing and sizing a tree with unique
+* **Structural**: `eri-files-hostro` depends on `axum`, `tokio`, `rustix`, `sha2`, `blake3`, `serde_json`, `percent-encoding`
+  and `eri-config` (env parsing) and nothing else of ERI; in particular not on `eri-files-core`. The Files server links it
+  only as a dev-dependency of its test crate. They share no database, volume or secret.
+* **Tests** (`rust/bins/eri-files-server/tests/f4.rs`, the host-ro test): after browsing, previewing and sizing a tree with unique
   names through the helper, a Files server over its own volume has zero rows for those names in `item`, `search_key`,
   `doc_identity`, `journal`; the search finds nothing; `/dav` and `/remote.php/dav/files` list nothing of it; `spaces`
   lists no root; the changes feed is empty; and the Files router has no route under `/v1/ro` or `/host-ro-api`.
@@ -208,7 +209,7 @@ row ends access on the next request. For the other two kinds of grant:
   went. The Second Brain's revoke action is expected to call it; until it does, 60 s remains the ceiling for that one
   case and this section says so.
 
-Open uploads and trash restores re-check access at commit time, not only when they were opened.
+An upload opened while somebody was a member cannot be committed after the grant is removed (each call checks access).
 
 ### 992.15 Quota
 
@@ -219,7 +220,8 @@ Open uploads and trash restores re-check access at commit time, not only when th
   concurrent uploads cannot jointly exceed the quota: the sum stays at or below the limit and the rest are refused.
 * The refusal is **507 Insufficient Storage** over the native API and WebDAV, nothing is written, and the JSON body is
   `{"error":{"code":"quota","message":...,"used_bytes":U,"quota_bytes":Q,"incoming_bytes":N}}` (`no_space` for the volume).
-* A replacement counts the file it replaces as freed.
+* A replacement counts the file it replaces as freed. A **trash restore** counts the restored bytes again (the trash is free, so
+  a full space could not otherwise refuse the restore) and can answer 507.
 
 ### 992.16 Advisory locks
 
@@ -229,9 +231,8 @@ releases it, `GET .../locks?item=` lists the live ones. A second person's reques
 `locked` with the holder's name and expiry; the same holder re-locking refreshes.
 
 **A lock never blocks a commit.** Writes, moves and deletes ignore it; when the writer is not the holder and a live lock
-exists, the response and the journal carry `locked_by` so a client can show it, and a sync client that wrote anyway
-produces the usual conflict copy through the revision check, not through the lock. Expired locks are removed lazily by the
-next query and by the daily maintenance. Locks need write access to the space.
+exists, `item_get` carries `locked_by` so a client can show it, and a sync client that wrote anyway
+produces the usual conflict copy through the revision check, not through the lock (the journal does not record locks). Expired locks are removed lazily by the next query. Locks need write access to the space.
 
 ### 992.17 Not done (and why)
 
