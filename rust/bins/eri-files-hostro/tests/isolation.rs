@@ -288,7 +288,8 @@ fn a_race_between_a_directory_and_a_symlink_never_reads_outside() {
                 use std::io::Read;
                 let mut s = String::new();
                 f.read_to_string(&mut s).unwrap();
-                assert_eq!(s, "INSIDE", "read bytes from outside the share");
+                // the writer creates the file empty, then fills it: both are INSIDE; OUTSIDE would be an escape
+                assert!(s.is_empty() || s == "INSIDE", "read {s:?} from outside the share");
                 ok += 1;
             }
             Err(_) => refused += 1,
