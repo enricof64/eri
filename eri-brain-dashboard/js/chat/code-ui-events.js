@@ -15,6 +15,7 @@ import { changeAdvisor, changeModel, compactNow, renderCodeModeChip, renderFiles
 import { answerCliRequest, changeCliMode, deleteCli, openCli, revokeCliMachine, sendCliControl, sendCliRemote, stopCliLive } from './code-ui-cli.js';
 import { loadMaint, runGc } from './code-ui-home.js';
 import { cleanForks, create, formValid, openNewProjectDialog, startNew, toggleForks } from './code-ui-new.js';
+import { PREFIX as PICK, pin as pinModel } from './code-ui-picker.js';
 
 export const forgeName = id => (id === 'github' ? 'GitHub' : id === 'forgejo' ? 'Forgejo' : id);
 
@@ -107,8 +108,69 @@ export function goHome() {
   render(); refresh();
 }
 
+// ── the model picker (the chat's own: code-ui-picker.js) ─────────────────────
+/** The model choices the open picker lists (its target is `M.picker.id`). */
+function pickerChoices() {
+  const id = M.picker && M.picker.id;
+  if (id === 'session') return C.codeModelChoices(M.codeModels, 'executor');
+  return M.form ? C.codeModelChoices(M.form.models, id === 'planner' ? 'planner' : 'executor') : [];
+}
+
+function repaintPicker() {
+  if (M.page === 'new') render(); else renderModelChips();
+}
+
+function closePicker() {
+  if (!M.picker) return;
+  M.picker = null; M.pickerMore = false;
+  repaintPicker();
+}
+
+/** A pick of a model in the picker: the session changes between prompts (paid ones confirmed), the form takes it. */
+function pickModel(key) {
+  const id = M.picker && M.picker.id;
+  M.picker = null; M.pickerMore = false;
+  if (id === 'session') { renderModelChips(); changeModel({ dataset: { codeModelPick: '' }, value: key }); return; }
+  onChange({ target: { tagName: 'SELECT', name: id, value: key, dataset: {} } });
+}
+
+/** A step of the reasoning slider inside the picker (the sheet stays open). */
+function pickReasoning(el) {
+  const id = M.picker && M.picker.id;
+  if (id === 'session') { changeModel(el); return; }
+  const f = M.form;
+  if (!f) return;
+  const role = id === 'planner' ? 'planner' : 'executor';
+  const ch = C.codeModelChoices(f.models, role).find(m => m.id === (role === 'planner' ? f.planner : f.executor));
+  const option = sliderOption(el);
+  if (role === 'planner') f.planReasoning = C.reasoningOf(ch, option); else f.execReasoning = C.reasoningOf(ch, option);
+  render();
+}
+
+function onPickerClick(x) {
+  const open = x.closest('[data-code-act="mp-open"]');
+  if (open) {
+    const id = open.dataset.mp;
+    M.picker = M.picker && M.picker.id === id ? null : { id };
+    M.pickerMore = false;
+    repaintPicker();
+    return true;
+  }
+  const a = x.closest('[data-act^="' + PICK + '"]');
+  if (!a) return false;
+  switch (a.dataset.act.slice(PICK.length)) {
+    case 'pop-close': closePicker(); break;
+    case 'model-more': M.pickerMore = !M.pickerMore; repaintPicker(); break;
+    case 'model-pin': pinModel(a.dataset.key || '', pickerChoices(), repaintPicker); break;
+    case 'model-pick': pickModel(a.dataset.key || ''); break;
+    default: break;
+  }
+  return true;
+}
+
 export function onClick(e) {
   const x = e.target;
+  if (onPickerClick(x)) return;
   if (M.open && M.open.ctxOpen && !x.closest('.code-ctx')) { M.open.ctxOpen = false; renderHeadline(); }
   const cliOpen = x.closest('[data-code-cli-open]');
   if (cliOpen) { openCli(cliOpen.dataset.codeCliOpen); return; }
@@ -272,6 +334,7 @@ export function onChange(e) {
   if (e.target && e.target.matches && e.target.matches('[data-code-cli-mode]')) { changeCliMode(e.target); return; }
   const f = M.form;
   const el = e.target;
+  if (el.dataset && el.dataset.act === PICK + 'effort-slide' && M.picker) { pickReasoning(el); return; }
   if (el.dataset && el.dataset.maintDel && M.maint) {
     if (el.checked) M.maint.selected.add(el.dataset.maintDel); else M.maint.selected.delete(el.dataset.maintDel);
     render();
@@ -329,6 +392,7 @@ export function onSubmit(e) {
 export function onKey(e) {
   const ta = e.target;
   if (e.key === 'Escape') {
+    if (M.picker) { closePicker(); return; }
     if (M.form && M.form.confirmAuto) { M.form.confirmAuto = false; render(); return; }
     if (M.open && M.open.ctxOpen) {
       M.open.ctxOpen = false; renderHeadline();

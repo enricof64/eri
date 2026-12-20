@@ -31,6 +31,9 @@ export const M = {
   maint: null,           // maintenance panel: {loading, data, view, error, selected: Set, running, result}
   forks: {},             // SPEC §86, the picker: folder -> {open, loading, data, error, busy, result}
   codeModels: null,      // SPEC §125: GET /v1/code/models, for the in-session model chips
+  picker: null,          // the model picker open now: {id: 'session'|'executor'|'planner'} (code-ui-picker.js)
+  pickerMore: false,     // «More models» expanded in it
+  pins: null,            // the person's pinned cloud models (the chat's list); null = never customised
 };
 
 export function configure(c) { set_cfg(c); }

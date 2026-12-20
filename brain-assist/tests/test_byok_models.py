@@ -211,4 +211,5 @@ def test_chat_registry_carries_the_attachment_limits(client, code_env, people, m
     monkeypatch.setenv("FILE_MAX_BYTES", "1048576")
     reg = client.get("/v1/models/registry?use=chat", headers=WEB).json()
     assert reg["attachments"] == {"max_files": 7, "max_bytes": 1048576}
-    assert "attachments" not in client.get("/v1/models/registry?use=code", headers=WEB).json()
+    # one catalog: Code's answer has the same top-level keys (model_catalog.py)
+    assert client.get("/v1/models/registry?use=code", headers=WEB).json()["attachments"] == {"max_files": 7, "max_bytes": 1048576}

@@ -315,7 +315,7 @@ function pickerCtx(screen) {
   const cur = pickOption(opts, S.modelChoice);
   return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(),
     style: styleShown() ? styleCaps() : null, styleStop: styleStop(), stale: staleChoice(caps, S.reason), moreOpen: S.moreModels, lang, t, escHtml, icon,
-    price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed, spaceScoped: S.modelsSpaceScoped, pins: S.chatPrefs.pinnedModels, canPin: true };
+    price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed, spaceScoped: S.modelsSpaceScoped, pins: S.chatPrefs.pinnedModels, canPin: true, surface: S.modelsSurface };
 }
 
 function secondPickerHtml() {

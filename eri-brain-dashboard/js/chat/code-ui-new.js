@@ -7,7 +7,7 @@ import * as A from './artifacts.js';
 import * as C from './code.js';
 import { stepSliderHtml } from './pick-sliders.js';
 import * as NP from './new-project.js';
-import { menuHtml } from './model-menu.js';
+import { loadPins, pillHtml } from './code-ui-picker.js';
 import { costPerMtok, priceLine } from './models.js';
 import * as F from './forks.js';
 import { M, accessOf, alive, cfg, codeErr, escHtml, host, inWork, lang, t } from './code-ui-state.js';
@@ -72,6 +72,7 @@ export async function startNew() {
     f.project = first ? first.path : null;
     if (first && !first.git && !inWork()) f.mode = 'direct';
     M.codeModels = m;
+    loadPins().then(() => { if (alive() && M.page === 'new') render(); });
     // SPEC §125: a default pointing at a thinking variant selects its base + the variant's reasoning
     const execs = C.codeModelChoices(f.models, 'executor');
     const def = C.resolveStoredChoice(f.models, (m.defaults || {}).code_executor);
@@ -181,20 +182,16 @@ export function reasoningSliderHtml(choice, option, { name = '', act = '', disab
     recommended, recLabel: t('tab.chat.pick.recommended'), disabled, compact });
 }
 
-/** New session (SPEC §125): one model select («none» first for the planner) + the reasoning select. */
-function modelFieldHtml(name, legend, choices, value, reasoning, none, detail, help = '') {
+/** New session (SPEC §125): the chat's model picker for the executor and, with «No planner» as a choice, for the planner. */
+function modelFieldHtml(name, legend, choices, value, reasoning, none, detail, help = '', noneHelp = '') {
   const cur = choices.find(m => m.id === value) || null;
-  // SPEC §197: the model's own name and a coloured tag of where it runs (the same menu as the chat's)
-  const menu = menuHtml({
-    attr: 'form:' + name, current: value || '', label: legend, down: true, t, escHtml,
-    options: (none !== null ? [{ key: '', label: none, location: null, available: true }] : [])
-      .concat(choices.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available, price: priceLine(m, lang(), t) }))),
-  });
-  const reasonHtml = reasoningSliderHtml(cur, reasoning, { name: name + '_reasoning', compact: false });
+  // the SAME control as the chat's composer (code-ui-picker.js): name + tag + reasoning state, the popover with the sliders card
+  const pill = pillHtml({ id: name, choices, current: value || '', effort: cur ? C.reasoningOf(cur, reasoning) : null, label: legend,
+    none: none !== null ? { label: none, help: noneHelp } : null });
   const more = [detail(cur), help].filter(Boolean).join(' · ');
   return `<fieldset class="code-fs"><legend>${escHtml(legend)}</legend><div class="code-modelpick">`
-    + menu
-    + '</div>' + reasonHtml
+    + pill
+    + '</div>'
     + (more ? `<small class="code-muted">${escHtml(more)}</small>` : '') + '</fieldset>';
 }
 
@@ -249,7 +246,7 @@ export function renderNew() {
       + '</fieldset>' : '')
     + modelFieldHtml('executor', t('tab.chat.code.model'), execs, f.executor, f.execReasoning, null, detail)
     + modelFieldHtml('planner', t('tab.chat.code.planner'), plans, f.planner, f.planReasoning, t('tab.chat.code.planner_none'), detail,
-      f.planner ? '' : t('tab.chat.code.planner_none_help'))
+      '', t('tab.chat.code.planner_none_help'))
     + notes
     + `<label class="code-field"><span>${escHtml(t('tab.chat.code.first_message'))}</span>
         <textarea name="task" rows="3" placeholder="${escHtml(t('tab.chat.code.task_hint'))}">${escHtml(f.task)}</textarea>

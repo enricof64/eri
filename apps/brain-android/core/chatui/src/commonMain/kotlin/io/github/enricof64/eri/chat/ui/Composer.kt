@@ -171,6 +171,8 @@ fun Composer(
     localModel: String? = null,
     /** The default chat model (null = older server: show «Automatico»). */
     defaultModel: CodeModelInfo? = null,
+    /** What the chat surface does with the one model catalog (the server's `surface`): which parts of the picker apply. */
+    surface: io.github.enricof64.eri.shared.history.PickerSurface = io.github.enricof64.eri.shared.history.PickerSurface.CHAT,
     /** The model list is a work space's (own keys only, SPEC §73.2): the picker says why no personal cloud model is there. */
     spaceScoped: Boolean = false,
     /** SPEC §73.3: the person's pinned cloud models (null = never customised) and the star of a picker row; null = no stars. */
@@ -446,7 +448,7 @@ fun Composer(
             reasoningOptions = reasoningOptions, reasoningOption = reasoningOption, reasoningRecommended = reasoningRecommended,
             reasoningLocked = reasoningLocked, reasoningDetails = activeReasoningDetails, secondSelected = secondModel,
             onSelectModel = onSelectModel, onReasoningOption = onReasoningOption,
-            styleOptions = styleOptions, style = style, onStyle = onStyle,
+            styleOptions = styleOptions, style = style, onStyle = onStyle, surface = surface,
             onSecondPick = { id -> secondModel = id; if (deepSearch) onDeepSearch(false); if (imageOn) onImageMode(false) },
             onDismiss = { picker = null },
         )

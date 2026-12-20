@@ -650,6 +650,7 @@ fun ConversationPane(
                     onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy && s.conversation?.readOnly != true && s.messages.isNotEmpty() },
                     localModel = model.modelChoice.localModel,
                     defaultModel = model.modelChoice.defaultModel,
+                    surface = model.modelChoice.surface,
                     spaceScoped = model.modelChoice.spaceScoped,
                     modelPins = model.modelChoice.pins,
                     onTogglePin = actions.onTogglePin,

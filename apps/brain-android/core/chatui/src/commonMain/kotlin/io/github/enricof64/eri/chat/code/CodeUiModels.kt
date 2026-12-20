@@ -367,7 +367,18 @@ data class OpenSession(
     }
 }
 
+/**
+ * What the shared model picker needs besides the model rows (the ONE catalog, `GET /v1/models/registry`): what the `code` surface
+ * does with it, the person's pinned cloud models (the same as ERI Chat's) and whether the list is a work space's.
+ */
+data class CodePickerState(
+    val surface: io.github.enricof64.eri.shared.history.PickerSurface = io.github.enricof64.eri.shared.history.PickerSurface.CODE,
+    val pins: List<String>? = null,
+    val spaceScoped: Boolean = false,
+)
+
 data class CodeUiState(
+    val picker: CodePickerState = CodePickerState(),
     val page: CodePage = CodePage.HOME,
     val access: CodeAccess = CodeAccess.UNKNOWN,
     val sessions: List<CodeSession> = emptyList(),

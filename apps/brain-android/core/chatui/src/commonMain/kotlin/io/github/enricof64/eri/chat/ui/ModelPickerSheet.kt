@@ -55,6 +55,7 @@ import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
+import io.github.enricof64.eri.shared.history.PickerSurface
 import io.github.enricof64.eri.shared.history.ReasoningLabels
 import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
 import io.github.enricof64.eri.shared.history.StyleOption
@@ -147,6 +148,8 @@ fun ModelPickerSheet(
     styleOptions: List<StyleOption> = emptyList(),
     style: Int? = null,
     onStyle: (Int) -> Unit = {},
+    /** What this surface does with the ONE catalog (the server's `surface`, else its defaults): which parts of the picker apply. */
+    surface: PickerSurface = PickerSurface.CHAT,
 ) {
     val c = BrainTheme.colors
     var screen by remember { mutableStateOf(start) }
@@ -173,11 +176,12 @@ fun ModelPickerSheet(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
                 when (screen) {
                     PickerScreen.MODEL -> ModelScreen(
-                        models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more }, spaceScoped, pins, onTogglePin,
-                        reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended, reasoningDetails,
+                        models, selected, localModel.takeIf { surface.onDevice }, defaultModel.takeIf { surface.defaultRow }, empty, explainUnavailable, lang, more, { more = !more },
+                        spaceScoped, pins.takeIf { surface.pins }, onTogglePin.takeIf { surface.pins },
+                        reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked && surface.sliders.reasoning }, reasoningOption, reasoningRecommended, reasoningDetails,
                         onEffort = onReasoningOption,
                         onPick = { id -> onSelectModel(id); onDismiss() },
-                        styleOptions = styleOptions, style = style, onStyle = onStyle,
+                        styleOptions = styleOptions.takeIf { surface.sliders.style }.orEmpty(), style = style, onStyle = onStyle,
                     )
                     PickerScreen.SECOND -> SecondScreen(models, secondSelected, lang) { id -> onSecondPick(id); onDismiss() }
                 }

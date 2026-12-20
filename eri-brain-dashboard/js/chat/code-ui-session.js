@@ -8,13 +8,13 @@ import { sourceOf as filesSource } from './code-files.js';
 import * as C from './code.js';
 import { costPerMtok, modelLocation, fmtMoney, priceLine } from './models.js';
 import { menuHtml } from './model-menu.js';
+import { loadPins, pillHtml } from './code-ui-picker.js';
 import * as Ring from './context-ring.js';
 import { M, alive, cfg, embed, escHtml, host, lang, stream, t } from './code-ui-state.js';
 import { loadDiff, renderActivity, renderChanges, renderComposerState, renderLive, renderTerminal } from './code-ui-live.js';
 import { embedTabsHtml, isOpen, listen, repaint } from './code-ui-open.js';
 import { CODE_MODE_HELP, CODE_MODE_TITLE, modeChip, paidChip, planChip, prChipHtml, queueText, statusChip, workChips } from './code-ui-home.js';
 import { renderPlan } from './code-ui-plan.js';
-import { reasoningSliderHtml } from './code-ui-new.js';
 import { sliderOption } from './pick-sliders.js';
 import { act } from './code-ui-events.js';
 
@@ -109,6 +109,7 @@ export function renderCodeModeChip() {
 export async function loadCodeModels(id) {
   if (M.codeModels) { renderModelChips(); return; }
   try { M.codeModels = await cfg.assist('/v1/code/models'); } catch { return; /* no chips: the header still says the model */ }
+  loadPins().then(() => { if (isOpen(id)) renderModelChips(); });
   if (isOpen(id)) renderModelChips();
 }
 
@@ -129,21 +130,14 @@ export function renderModelChips() {
   if (!list.some(m => m.id === cur.model)) {
     // a model no longer offered (or not of this role): shown, not pickable
     const info = o.session.model_info || {};
-    list = [{ id: cur.model, label: info.label || cur.model, location: modelLocation(info.cloud === true, info.paid === true), available: false, caps: null }].concat(list);
+    list = [{ key: cur.model, id: cur.model, label: info.label || cur.model, location: modelLocation(info.cloud === true, info.paid === true), available: false, caps: null }].concat(list);
   }
-  const ch = list.find(m => m.id === cur.model);
   const off = !C.canChangeModel(o.session, o.live) || !!o.busy;
-  const title = off ? t('tab.chat.code.model_idle_only') : t('tab.chat.models.label');
-  const reasonHtml = reasoningSliderHtml(ch, cur.reasoning, { act: 'code-reason-slide', disabled: off, title: t('tab.chat.reason_select.label'), compact: true });
   const span = document.createElement('span');
   span.className = 'code-modelchips';
-  // SPEC §197: the model's own name and a coloured tag of where it runs, not a yellow «paid» select
-  span.innerHTML = menuHtml({
-    attr: 'code-model', current: cur.model, disabled: off, label: t('tab.chat.models.label'), title, t, escHtml,
-    options: list.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available,
-      price: priceLine(m, lang(), t) })),
-  })
-    + reasonHtml;
+  // the chat's own picker (SPEC §722): the model's name and tag, its reasoning state, and the popover with the sliders card
+  span.innerHTML = pillHtml({ id: 'session', choices: list, current: cur.model, effort: C.reasoningOf(list.find(m => m.id === cur.model), cur.reasoning),
+    disabled: off, label: t('tab.chat.models.label') });
   span.insertAdjacentHTML('beforeend', advisorPickHtml(o, choices));
   anchor.insertAdjacentElement('afterend', span);
 }

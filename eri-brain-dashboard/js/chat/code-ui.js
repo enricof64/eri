@@ -33,7 +33,7 @@ export function reset() {
   stopIo();
   set_embed(null);
   M.page = 'home'; M.access = 'unknown'; M.accessCode = ''; M.sessions = [];
-  M.form = null; M.open = null; M.maint = null; M.error = ''; M.workNames = null; M.forks = {}; M.codeModels = null;
+  M.form = null; M.open = null; M.maint = null; M.error = ''; M.workNames = null; M.forks = {}; M.codeModels = null; M.picker = null; M.pickerMore = false;
 }
 
 /** Asks once whether this person may use Code. */

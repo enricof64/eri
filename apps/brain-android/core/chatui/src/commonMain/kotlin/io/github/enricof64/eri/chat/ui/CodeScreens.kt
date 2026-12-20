@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -707,12 +708,12 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         val choice = io.github.enricof64.eri.chat.code.CodeModelChoice
         Section(stringResource(Res.string.code_model))
         FormPicker(f.executors, f.executor, choice.effort(f.models, f.executor, f.reasoning),
-            onModel = { id -> if (id != null) vm.editForm { it.withExecutor(id) } }, onEffort = { o -> vm.editForm { it.copy(reasoning = o) } })
+            onModel = { id -> if (id != null) vm.editForm { it.withExecutor(id) } }, onEffort = { o -> vm.editForm { it.copy(reasoning = o) } }, vm = vm)
         // the planner keeps its own row: «None» is a choice, and its picker lists the planner models
         Section(stringResource(Res.string.code_planner))
         FormPicker(f.planners, f.planner, choice.effort(f.models, f.planner, f.plannerReasoning),
             onModel = { id -> vm.editForm { it.withPlanner(id) } }, onEffort = { o -> vm.editForm { it.copy(plannerReasoning = o) } },
-            empty = PickerEmpty.Named(stringResource(Res.string.code_planner_none), stringResource(Res.string.code_planner_none_help)))
+            empty = PickerEmpty.Named(stringResource(Res.string.code_planner_none), stringResource(Res.string.code_planner_none_help)), vm = vm)
         OutlinedTextField(
             value = f.check, onValueChange = { v -> vm.editForm { it.copy(check = v) } }, singleLine = true,
             label = { Text(stringResource(Res.string.code_check_cmd)) },
@@ -740,10 +741,12 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
 /** One model of the new-session form (executor or planner): the chat's chip, opening the chat's picker. */
 @Composable
 private fun FormPicker(models: List<CodeModelInfo>, selected: String?, effort: io.github.enricof64.eri.chat.code.CodeEffort,
-                       onModel: (String?) -> Unit, onEffort: (String) -> Unit, empty: PickerEmpty = PickerEmpty.Hidden) {
+                       onModel: (String?) -> Unit, onEffort: (String) -> Unit, empty: PickerEmpty = PickerEmpty.Hidden, vm: CodeViewModel) {
+    val picker = vm.state.collectAsState().value.picker
     Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
         ModelPickerControl(models, selected, effort, enabled = true, onSelectModel = onModel, onEffort = onEffort, empty = empty,
-            fallbackName = selected, fallbackLocation = null)
+            fallbackName = selected, fallbackLocation = null,
+            surface = picker.surface, pins = picker.pins, onTogglePin = vm::toggleModelPin, spaceScoped = picker.spaceScoped)
     }
 }
 

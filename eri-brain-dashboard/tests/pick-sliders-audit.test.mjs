@@ -19,9 +19,10 @@ test('no reasoning/style <select> or rows screen outside the shared slider', () 
   assert.deepEqual(bad, []);
 });
 
-test('the chat picker and ERI Code both render the shared slider', () => {
-  const uses = f => readFileSync(join(root, 'chat', f), 'utf8').includes('stepSliderHtml');
-  assert.ok(uses('composer-menus.js'));
-  assert.ok(uses('code-ui-new.js'));
-  assert.ok(readFileSync(join(root, 'chat/code-ui-session.js'), 'utf8').includes('reasoningSliderHtml'));
+test('the chat picker and ERI Code both render the shared slider: Code uses the chat picker itself', () => {
+  const src = f => readFileSync(join(root, 'chat', f), 'utf8');
+  assert.ok(src('composer-menus.js').includes('stepSliderHtml'));
+  // 19/12: ERI Code has no selector of its own, its pill opens `modelPickerHtml` (and so the same shared slider)
+  assert.ok(src('code-ui-picker.js').includes('modelPickerHtml'));
+  for (const f of ['code-ui-new.js', 'code-ui-session.js']) assert.ok(src(f).includes('pillHtml'), f);
 });

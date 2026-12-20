@@ -966,7 +966,7 @@ class ConversationViewModel(
                 return@launch
             }
             AttachmentRules.configure(modelList.attachments?.maxFiles, modelList.attachments?.maxBytes)
-            _modelChoice.update { it.copy(registryFailed = false, models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, spaceScoped = modelList.spaceScoped, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
+            _modelChoice.update { it.copy(registryFailed = false, models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, spaceScoped = modelList.spaceScoped, surface = modelList.surface ?: io.github.enricof64.eri.shared.history.PickerSurface.CHAT, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
             applyDefaults()
         }
         viewModelScope.launch {

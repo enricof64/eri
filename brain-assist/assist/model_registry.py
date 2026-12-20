@@ -1018,15 +1018,14 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
         ok, why = available(m, reg, use)
         row = {"id": m.id, "label": m.label, "provider": m.provider, "kind": reg.providers[m.provider].kind,
                "paid": m.paid, "available": ok, "context_window": m.context_window, "vision": m.vision}
-        if use == "code":
-            row["code_roles"] = list(m.code_roles)
-        else:
-            # For chat, add thinking capabilities
-            row.update(caps(m.thinking))
-            row.update(model_sampling.wire(m.id, reg))
-            blurb = model_blurbs.lookup(m.label, m.id, m.description or None)
-            if blurb:
-                row["description"] = blurb
+        # ONE row schema for every surface (model_catalog.py): the capabilities of the model, then what a surface
+        # does not use is simply ignored by its picker (`surface` of the answer says which sliders it shows)
+        row["code_roles"] = list(m.code_roles)
+        row.update(caps(m.thinking))
+        row.update(model_sampling.wire(m.id, reg))
+        blurb = model_blurbs.lookup(m.label, m.id, m.description or None)
+        if blurb:
+            row["description"] = blurb
         if m.paid:
             row["cost"] = m.cost
             row["cost_note"] = m.note or "Paid API model: usage is billed by the provider."
