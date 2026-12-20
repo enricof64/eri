@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The client's persistent state and the atomic deltas that change it.
+//!
+//! Everything the engine learns or decides is a [`Delta`]; a [`StateStore`] commits a batch of
+//! deltas atomically (one SQLite transaction in the real client, one `apply` in the simulation).
+//! The engine applies the SAME deltas to its in-memory copy, so a crash at any point leaves the
+//! store at some committed prefix and a restart simply re-plans from it: the planner is a function
+//! of (local scan, remote tree, base), never of a half-executed queue.
+
+use crate::types::{BaseEntry, Hash, RItem, Rid};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Quarantined {
+    pub hash: Option<Hash>,
+    pub why: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Hint {
+    pub is_dir: bool,
+    pub hash: Option<Hash>,
+}
+
+/// A resync in progress: what the old base said about each path (evidence for "was this file
+/// known before?"), kept until the resync plan has nothing left to do.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Resync {
+    pub hints: BTreeMap<String, Hint>,
+    /// The items the listing that started this resync contained; later arrivals are the normal planner's.
+    pub rids: std::collections::BTreeSet<Rid>,
+    /// First association of a folder: the user said "this folder is the source of the local files".
+    pub trust_local: bool,
+    /// The client had a database before (so a local file without a hint is new, not lost history).
+    pub had_history: bool,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct State {
+    pub epoch: i64,
+    /// The journal position (`seq`) up to which the remote tree is applied. `None`: never synced.
+    pub cursor: Option<i64>,
+    pub root: Option<Rid>,
+    pub base: BTreeMap<Rid, BaseEntry>,
+    pub remote: BTreeMap<Rid, RItem>,
+    /// Local paths that are neither uploaded nor deleted until a person decides.
+    pub quarantine: BTreeMap<String, Quarantined>,
+    /// Operation fingerprint -> operation UUID, kept until the operation is settled.
+    pub opids: BTreeMap<String, String>,
+    pub resync: Option<Resync>,
+    /// The server said we may no longer see this space: nothing is synced and nothing is deleted.
+    pub revoked: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Delta {
+    SetCursor { epoch: i64, cursor: i64 },
+    SetRoot(Rid),
+    BasePut(BaseEntry),
+    BaseDel(Rid),
+    BaseClear,
+    RemotePut(RItem),
+    RemoteDel(Rid),
+    RemoteClear,
+    QPut(String, Quarantined),
+    QDel(String),
+    OpId(String, String),
+    OpIdDel(String),
+    SetResync(Option<Resync>),
+    SetRevoked(bool),
+}
+
+impl State {
+    pub fn apply(&mut self, d: &Delta) {
+        match d {
+            Delta::SetCursor { epoch, cursor } => {
+                self.epoch = *epoch;
+                self.cursor = Some(*cursor);
+            }
+            Delta::SetRoot(r) => self.root = Some(r.clone()),
+            Delta::BasePut(b) => {
+                self.base.insert(b.rid.clone(), b.clone());
+            }
+            Delta::BaseDel(r) => {
+                self.base.remove(r);
+            }
+            Delta::BaseClear => self.base.clear(),
+            Delta::RemotePut(i) => {
+                self.remote.insert(i.id.clone(), i.clone());
+            }
+            Delta::RemoteDel(r) => {
+                self.remote.remove(r);
+            }
+            Delta::RemoteClear => self.remote.clear(),
+            Delta::QPut(p, q) => {
+                self.quarantine.insert(p.clone(), q.clone());
+            }
+            Delta::QDel(p) => {
+                self.quarantine.remove(p);
+            }
+            Delta::OpId(k, v) => {
+                self.opids.insert(k.clone(), v.clone());
+            }
+            Delta::OpIdDel(k) => {
+                self.opids.remove(k);
+            }
+            Delta::SetResync(r) => self.resync = r.clone(),
+            Delta::SetRevoked(v) => self.revoked = *v,
+        }
+    }
+
+    /// Remote path of an item (`a/b/c`), `None` if the chain does not reach the root.
+    pub fn rpath(&self, id: &Rid) -> Option<String> {
+        let root = self.root.as_ref()?;
+        let mut parts = Vec::new();
+        let mut cur = id.clone();
+        for _ in 0..4096 {
+            if &cur == root {
+                parts.reverse();
+                return Some(parts.join("/"));
+            }
+            let it = self.remote.get(&cur)?;
+            parts.push(it.name.as_str());
+            cur = it.parent.clone()?;
+        }
+        None
+    }
+}
+
+/// Where the client keeps its state across restarts.
+pub trait StateStore {
+    fn load(&mut self) -> Result<State, String>;
+    /// Atomically: either every delta is stored or none.
+    fn commit(&mut self, deltas: &[Delta]) -> Result<(), String>;
+}
+
+/// The simplest store: memory. `crash()` in the simulation drops the engine and keeps this.
+#[derive(Default, Clone)]
+pub struct MemStore {
+    pub state: State,
+}
+
+impl StateStore for MemStore {
+    fn load(&mut self) -> Result<State, String> {
+        Ok(self.state.clone())
+    }
+    fn commit(&mut self, deltas: &[Delta]) -> Result<(), String> {
+        for d in deltas {
+            self.state.apply(d);
+        }
+        Ok(())
+    }
+}

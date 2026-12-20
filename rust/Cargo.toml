@@ -21,6 +21,8 @@ repository = "https://github.com/enricof64/eri"
 eri-config = { path = "crates/eri-config" }
 eri-obs = { path = "crates/eri-obs" }
 eri-files-core = { path = "crates/eri-files-core" }
+eri-sync-core = { path = "crates/eri-sync-core" }
+eri-sync-fs = { path = "crates/eri-sync-fs" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
 # so fmt/clippy skip it and licence-check.py does not read it as ERI code. Apache-2.0, see its NOTICE.
 dav-server = { path = "../third-party/dav-server", default-features = false, features = ["proppatch"] }
@@ -31,6 +33,7 @@ unicode-normalization = "=0.1.26"
 percent-encoding = "=2.3.2"
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
 uuid = { version = "=1.29.3", default-features = false, features = ["std", "v7"] }
+serde = { version = "=1.0.230", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 proptest = "=1.12.0"
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "query", "json"] }

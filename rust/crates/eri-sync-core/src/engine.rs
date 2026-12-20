@@ -1,0 +1,713 @@
+// SPDX-License-Identifier: MPL-2.0
+//! One sync round: learn the server's state, look at the folder, ask the planner, execute.
+//!
+//! The engine keeps no queue. Every round starts from the persisted state, the journal and a fresh
+//! scan, so a crash (or a dropped connection, or a full disk) at ANY point leaves a state the next
+//! round understands: the planner recognises "this was already done" because both sides then agree.
+//! Operation UUIDs make the retry of a half-acknowledged request return the stored result instead of
+//! writing twice.
+
+use crate::plan::{Op, PlanCfg, UpBase, plan};
+use crate::state::{Delta, Hint, Resync, State, StateStore};
+use crate::transport::{FsErr, LocalFs, PutBase, TErr, Transport};
+use crate::types::{BaseEntry, RItem, Rid};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A simulated or real interruption of the client process.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Crash;
+
+#[derive(Debug)]
+pub enum EngineErr {
+    Crash,
+    Fatal(String),
+}
+
+/// Everything impure the engine needs besides the three seams.
+pub trait Env {
+    /// A place where the process may be killed (the simulation kills it on purpose; real: no-op).
+    fn checkpoint(&mut self, _label: &'static str) -> Result<(), Crash> {
+        Ok(())
+    }
+    fn new_op_id(&mut self) -> String;
+    /// Printable stamp for conflict names.
+    fn stamp(&mut self) -> String;
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EngineCfg {
+    pub plan: PlanCfg,
+    /// First association of a folder with a space: its local-only files are the user's to upload.
+    pub first_sync: bool,
+    /// Fill `RoundReport::plan` (the simulation's trace).
+    pub debug: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoundReport {
+    pub planned: usize,
+    pub done: usize,
+    /// Operations that the world changed under (412, 409, changed file): the next round re-plans.
+    pub replanned: usize,
+    pub deferred: usize,
+    /// Nothing to do and nothing waiting.
+    pub quiet: bool,
+    pub net_error: bool,
+    pub root_missing: bool,
+    pub revoked: bool,
+    pub disk_full: bool,
+    pub resynced: bool,
+    pub guard: Option<String>,
+    pub blocked: Vec<(String, String)>,
+    pub quarantined: usize,
+    pub plan: Vec<String>,
+}
+
+pub struct Engine {
+    pub st: State,
+    pub cfg: EngineCfg,
+}
+
+enum Out {
+    Done,
+    Replan,
+    Net,
+    Full,
+}
+
+enum Refresh {
+    Ok,
+    Net,
+    Revoked,
+}
+
+struct Cx<'a> {
+    tr: &'a mut dyn Transport,
+    fs: &'a mut dyn LocalFs,
+    store: &'a mut dyn StateStore,
+    env: &'a mut dyn Env,
+}
+
+macro_rules! cp {
+    ($cx:expr, $l:expr) => {
+        $cx.env.checkpoint($l).map_err(|_| EngineErr::Crash)?
+    };
+}
+
+impl Engine {
+    pub fn open(store: &mut dyn StateStore, cfg: EngineCfg) -> Result<Engine, String> {
+        Ok(Engine { st: store.load()?, cfg })
+    }
+
+    fn commit(&mut self, store: &mut dyn StateStore, d: Vec<Delta>) -> Result<(), EngineErr> {
+        if d.is_empty() {
+            return Ok(());
+        }
+        store.commit(&d).map_err(EngineErr::Fatal)?;
+        for x in &d {
+            self.st.apply(x);
+        }
+        Ok(())
+    }
+
+    pub fn round(
+        &mut self,
+        tr: &mut dyn Transport,
+        fs: &mut dyn LocalFs,
+        store: &mut dyn StateStore,
+        env: &mut dyn Env,
+    ) -> Result<RoundReport, EngineErr> {
+        let mut rep = RoundReport::default();
+        let mut cx = Cx { tr, fs, store, env };
+        cp!(cx, "round_start");
+        if self.st.revoked {
+            match cx.tr.head() {
+                Ok(_) => self.commit(cx.store, vec![Delta::SetRevoked(false)])?,
+                Err(_) => {
+                    rep.revoked = true;
+                    rep.quiet = true;
+                    return Ok(rep);
+                }
+            }
+        }
+        // 1. the folder must be the folder (sentinel present) before anything else happens
+        let local = match cx.fs.scan() {
+            Ok(l) => l,
+            Err(FsErr::RootMissing) => {
+                rep.root_missing = true;
+                return Ok(rep);
+            }
+            Err(e) => return Err(EngineErr::Fatal(format!("scan: {e:?}"))),
+        };
+        cp!(cx, "after_scan");
+        // 2. the server's state
+        match self.refresh(&mut cx)? {
+            Refresh::Ok => {}
+            Refresh::Net => {
+                rep.net_error = true;
+                return Ok(rep);
+            }
+            Refresh::Revoked => {
+                self.commit(cx.store, vec![Delta::SetRevoked(true)])?;
+                rep.revoked = true;
+                rep.quiet = true;
+                return Ok(rep);
+            }
+        }
+        cp!(cx, "after_poll");
+        // 3. plan
+        let mut pc = self.cfg.plan.clone();
+        pc.stamp = cx.env.stamp();
+        let p = plan(&local, &self.st, &pc);
+        rep.planned = p.ops.len();
+        rep.deferred = p.deferred;
+        rep.guard = p.guard.clone();
+        rep.blocked = p.blocked.clone();
+        if self.cfg.debug {
+            rep.plan = p.ops.iter().map(|o| format!("{o:?}")).collect();
+        }
+        let mut d = Vec::new();
+        for (path, q) in &p.quarantine {
+            d.push(Delta::QPut(path.clone(), q.clone()));
+        }
+        for path in &p.unquarantine {
+            d.push(Delta::QDel(path.clone()));
+        }
+        self.commit(cx.store, d)?;
+        rep.quarantined = self.st.quarantine.len();
+        // 4. execute
+        for op in &p.ops {
+            cp!(cx, "before_op");
+            match self.exec(op, &mut cx)? {
+                Out::Done => rep.done += 1,
+                Out::Replan => rep.replanned += 1,
+                Out::Net => {
+                    rep.net_error = true;
+                    break;
+                }
+                Out::Full => rep.disk_full = true,
+            }
+        }
+        if p.resync_done && !rep.net_error && rep.replanned == 0 && !rep.disk_full {
+            self.commit(cx.store, vec![Delta::SetResync(None)])?;
+            rep.resynced = true;
+        }
+        rep.quiet = p.is_quiet() && !rep.net_error && rep.replanned == 0 && !rep.disk_full && self.st.resync.is_none();
+        if rep.quiet && !self.st.opids.is_empty() {
+            let d = self.st.opids.keys().map(|k| Delta::OpIdDel(k.clone())).collect();
+            self.commit(cx.store, d)?;
+        }
+        Ok(rep)
+    }
+
+    // ---- the server's state -----------------------------------------------------------------
+
+    fn refresh(&mut self, cx: &mut Cx) -> Result<Refresh, EngineErr> {
+        for _ in 0..64 {
+            if self.st.cursor.is_none() || self.st.root.is_none() {
+                match self.begin_resync(cx)? {
+                    Refresh::Ok => {}
+                    other => return Ok(other),
+                }
+                continue;
+            }
+            let (epoch, cursor) = (self.st.epoch, self.st.cursor.unwrap_or(0));
+            match cx.tr.changes(epoch, cursor) {
+                Err(TErr::Resync) => match self.begin_resync(cx)? {
+                    Refresh::Ok => {}
+                    other => return Ok(other),
+                },
+                Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
+                Err(_) => return Ok(Refresh::Net),
+                Ok(ch) => {
+                    if ch.epoch != epoch {
+                        match self.begin_resync(cx)? {
+                            Refresh::Ok => {}
+                            other => return Ok(other),
+                        }
+                        continue;
+                    }
+                    let mut d = Vec::new();
+                    match self.apply_touched(cx, &ch.touched, &mut d) {
+                        Ok(()) => {}
+                        Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
+                        Err(_) => return Ok(Refresh::Net),
+                    }
+                    d.push(Delta::SetCursor { epoch, cursor: ch.cursor });
+                    self.commit(cx.store, d)?;
+                    if !ch.more {
+                        return Ok(Refresh::Ok);
+                    }
+                }
+            }
+        }
+        Ok(Refresh::Net)
+    }
+
+    /// Learn the whole tree afresh. The journal position is read BEFORE listing, so whatever happens
+    /// during the listing is replayed afterwards (applying a change is "stat the item", hence idempotent).
+    fn begin_resync(&mut self, cx: &mut Cx) -> Result<Refresh, EngineErr> {
+        let head = match cx.tr.head() {
+            Ok(h) => h,
+            Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
+            Err(_) => return Ok(Refresh::Net),
+        };
+        let mut items: Vec<RItem> = Vec::new();
+        let mut queue = vec![head.root.clone()];
+        while let Some(dir) = queue.pop() {
+            let mut after: Option<String> = None;
+            loop {
+                match cx.tr.list(&dir, after.as_deref()) {
+                    Ok(pg) => {
+                        for it in pg.items {
+                            if it.is_dir {
+                                queue.push(it.id.clone());
+                            }
+                            items.push(it);
+                        }
+                        match pg.next {
+                            Some(n) => after = Some(n),
+                            None => break,
+                        }
+                    }
+                    Err(TErr::Forbidden | TErr::NotFound) => return Ok(Refresh::Revoked),
+                    Err(_) => return Ok(Refresh::Net),
+                }
+            }
+        }
+        // what the old base said, by local path (the evidence for "was this file known?")
+        let had_history = !self.st.base.is_empty() || self.st.cursor.is_some();
+        let prev = self.st.resync.clone();
+        let mut hints: BTreeMap<String, Hint> = prev.as_ref().map(|p| p.hints.clone()).unwrap_or_default();
+        for b in self.st.base.values() {
+            if let Some(p) = base_lpath(&self.st, b) {
+                hints.insert(p, Hint { is_dir: b.is_dir, hash: b.hash });
+            }
+        }
+        let rs = Resync {
+            hints,
+            rids: items.iter().map(|i| i.id.clone()).collect(),
+            trust_local: prev.as_ref().map_or(self.cfg.first_sync && !had_history, |p| p.trust_local),
+            had_history: prev.as_ref().is_some_and(|p| p.had_history) || had_history,
+        };
+        if std::env::var("ERI_SIM_LIVE").is_ok() {
+            eprintln!("TRACE begin_resync epoch={} seq={} had_history={had_history} base={} hints={:?}", head.epoch, head.seq, self.st.base.len(), rs.hints.keys().collect::<Vec<_>>());
+        }
+        let mut d = vec![Delta::BaseClear, Delta::RemoteClear, Delta::SetRoot(head.root.clone())];
+        for it in items {
+            d.push(Delta::RemotePut(it));
+        }
+        d.push(Delta::SetCursor { epoch: head.epoch, cursor: head.seq });
+        d.push(Delta::SetResync(Some(rs)));
+        self.commit(cx.store, d)?;
+        Ok(Refresh::Ok)
+    }
+
+    fn apply_touched(&mut self, cx: &mut Cx, touched: &[Rid], d: &mut Vec<Delta>) -> Result<(), TErr> {
+        // a working copy of the remote map, so ancestors learned in this page count
+        let mut known: BTreeMap<Rid, RItem> = self.st.remote.clone();
+        let root = self.st.root.clone();
+        let mut seen = BTreeSet::new();
+        for id in touched {
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            match cx.tr.stat(id)? {
+                None => {
+                    // gone: it and everything below it
+                    let mut gone = vec![id.clone()];
+                    let mut i = 0;
+                    while i < gone.len() {
+                        let cur = gone[i].clone();
+                        for (k, v) in &known {
+                            if v.parent.as_ref() == Some(&cur) && !gone.contains(k) {
+                                gone.push(k.clone());
+                            }
+                        }
+                        i += 1;
+                    }
+                    for g in gone {
+                        if known.remove(&g).is_some() {
+                            d.push(Delta::RemoteDel(g));
+                        }
+                    }
+                }
+                Some(it) => {
+                    // ancestors first
+                    let mut chain = Vec::new();
+                    let mut cur = it.parent.clone();
+                    let mut ok = true;
+                    for _ in 0..4096 {
+                        match cur {
+                            Some(p) if Some(&p) != root.as_ref() && !known.contains_key(&p) => match cx.tr.stat(&p)? {
+                                Some(pi) => {
+                                    cur = pi.parent.clone();
+                                    chain.push(pi);
+                                }
+                                None => {
+                                    ok = false;
+                                    break;
+                                }
+                            },
+                            _ => break,
+                        }
+                    }
+                    if !ok {
+                        continue;
+                    }
+                    for pi in chain.into_iter().rev() {
+                        known.insert(pi.id.clone(), pi.clone());
+                        d.push(Delta::RemotePut(pi));
+                    }
+                    let is_new_dir = it.is_dir && !known.contains_key(&it.id);
+                    known.insert(it.id.clone(), it.clone());
+                    d.push(Delta::RemotePut(it.clone()));
+                    if is_new_dir {
+                        // a folder that appears (created, or restored from the trash) brings its content with it
+                        let mut queue = vec![it.id.clone()];
+                        while let Some(dir) = queue.pop() {
+                            let mut after: Option<String> = None;
+                            loop {
+                                let pg = cx.tr.list(&dir, after.as_deref())?;
+                                for c in pg.items {
+                                    if c.is_dir {
+                                        queue.push(c.id.clone());
+                                    }
+                                    known.insert(c.id.clone(), c.clone());
+                                    d.push(Delta::RemotePut(c));
+                                }
+                                match pg.next {
+                                    Some(n) => after = Some(n),
+                                    None => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // ---- executing one operation --------------------------------------------------------------
+
+    fn opid(&mut self, cx: &mut Cx, fp: &str) -> Result<String, EngineErr> {
+        if let Some(id) = self.st.opids.get(fp) {
+            return Ok(id.clone());
+        }
+        let id = cx.env.new_op_id();
+        self.commit(cx.store, vec![Delta::OpId(fp.to_owned(), id.clone())])?;
+        Ok(id)
+    }
+
+    fn settle(&mut self, cx: &mut Cx, fp: &str) -> Result<(), EngineErr> {
+        if self.st.opids.contains_key(fp) {
+            self.commit(cx.store, vec![Delta::OpIdDel(fp.to_owned())])?;
+        }
+        Ok(())
+    }
+
+    fn base_from(it: &RItem, fid: Option<u64>) -> BaseEntry {
+        BaseEntry {
+            rid: it.id.clone(),
+            parent: it.parent.clone().unwrap_or_else(|| Rid(String::new())),
+            name: it.name.clone(),
+            is_dir: it.is_dir,
+            hash: it.hash,
+            content_rev: it.content_rev,
+            place_rev: it.place_rev,
+            etag: it.etag.clone(),
+            fid,
+        }
+    }
+
+    /// Map a server error of a mutation: `Net` stops the round (unknown outcome, same op id next time),
+    /// anything else means the world changed and the next round re-plans.
+    fn mutation_err(&mut self, cx: &mut Cx, fp: &str, e: TErr) -> Result<Out, EngineErr> {
+        match e {
+            TErr::Net(_) => Ok(Out::Net),
+            TErr::NoSpace => {
+                self.settle(cx, fp)?;
+                Ok(Out::Full)
+            }
+            _ => {
+                self.settle(cx, fp)?;
+                Ok(Out::Replan)
+            }
+        }
+    }
+
+    fn fid_of(cx: &mut Cx, path: &str) -> Option<u64> {
+        cx.fs.stat(path).ok().flatten().and_then(|e| e.fid)
+    }
+
+    fn exec(&mut self, op: &Op, cx: &mut Cx) -> Result<Out, EngineErr> {
+        let fp = format!("{op:?}");
+        match op {
+            Op::Adopt { rid, lpath } => {
+                let (Some(r), Ok(Some(l))) = (self.st.remote.get(rid).cloned(), cx.fs.stat(lpath)) else { return Ok(Out::Replan) };
+                if !l.is_dir && l.hash != r.hash {
+                    return Ok(Out::Replan);
+                }
+                self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, l.fid))])?;
+                Ok(Out::Done)
+            }
+            Op::Forget { rid } => {
+                self.commit(cx.store, vec![Delta::BaseDel(rid.clone())])?;
+                Ok(Out::Done)
+            }
+            Op::MkdirLocal { rid, lpath } => {
+                let Some(r) = self.st.remote.get(rid).cloned() else { return Ok(Out::Replan) };
+                match cx.fs.mkdir(lpath) {
+                    Ok(()) => {}
+                    Err(FsErr::NoSpace) => return Ok(Out::Full),
+                    Err(_) => return Ok(Out::Replan),
+                }
+                let fid = Self::fid_of(cx, lpath);
+                self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, fid))])?;
+                Ok(Out::Done)
+            }
+            Op::Mkdir { lpath, rpath } => {
+                let id = self.opid(cx, &fp)?;
+                cp!(cx, "before_remote");
+                let res = cx.tr.mkdir(&id, rpath);
+                cp!(cx, "after_remote");
+                match res {
+                    Ok(it) => {
+                        let fid = Self::fid_of(cx, lpath);
+                        self.commit(cx.store, vec![Delta::RemotePut(it.clone()), Delta::BasePut(Self::base_from(&it, fid)), Delta::OpIdDel(fp.clone())])?;
+                        cp!(cx, "after_commit");
+                        Ok(Out::Done)
+                    }
+                    Err(e) => self.mutation_err(cx, &fp, e),
+                }
+            }
+            Op::Download { rid, lpath, replace } => self.download(cx, rid, lpath, replace.as_ref()),
+            Op::ConflictDownload { rid, lpath, copy, local } => {
+                let Ok(Some(l)) = cx.fs.stat(lpath) else { return Ok(Out::Replan) };
+                if l.hash != Some(*local) {
+                    return Ok(Out::Replan);
+                }
+                // the base must stop following this inode BEFORE the bytes move, or the copy would be read as a rename
+                if let Some(b) = self.st.base.get(rid).cloned() {
+                    self.commit(cx.store, vec![Delta::BasePut(BaseEntry { fid: None, ..b })])?;
+                }
+                cp!(cx, "before_conflict_rename");
+                if cx.fs.rename(lpath, copy).is_err() {
+                    return Ok(Out::Replan);
+                }
+                cp!(cx, "after_conflict_rename");
+                self.download(cx, rid, lpath, None)
+            }
+            Op::Upload { lpath, rpath, hash, size, base } => {
+                let id = self.opid(cx, &fp)?;
+                let mut body = match cx.fs.open(lpath) {
+                    Ok(b) => b,
+                    Err(_) => return Ok(Out::Replan),
+                };
+                let pb = match base {
+                    UpBase::Create => PutBase::Create,
+                    UpBase::Update { etag, .. } => PutBase::Etag(etag.clone()),
+                };
+                cp!(cx, "before_remote");
+                let res = cx.tr.put(&id, rpath, &pb, hash, *size, &mut body);
+                cp!(cx, "after_remote");
+                match res {
+                    Ok(it) => {
+                        let fid = Self::fid_of(cx, lpath);
+                        self.commit(cx.store, vec![Delta::RemotePut(it.clone()), Delta::BasePut(Self::base_from(&it, fid)), Delta::OpIdDel(fp.clone())])?;
+                        cp!(cx, "after_commit");
+                        Ok(Out::Done)
+                    }
+                    Err(e) => self.mutation_err(cx, &fp, e),
+                }
+            }
+            Op::MoveRemote { rid, from, to, base_place_rev } => {
+                let id = self.opid(cx, &fp)?;
+                cp!(cx, "before_remote");
+                let res = cx.tr.mv(&id, from, to, Some(*base_place_rev));
+                cp!(cx, "after_remote");
+                match res {
+                    Ok(it) => {
+                        let mut d = vec![Delta::RemotePut(it.clone()), Delta::OpIdDel(fp.clone())];
+                        if let Some(b) = self.st.base.get(rid) {
+                            d.push(Delta::BasePut(BaseEntry {
+                                parent: it.parent.clone().unwrap_or_else(|| b.parent.clone()),
+                                name: it.name.clone(),
+                                place_rev: it.place_rev,
+                                ..b.clone()
+                            }));
+                        }
+                        self.commit(cx.store, d)?;
+                        cp!(cx, "after_commit");
+                        Ok(Out::Done)
+                    }
+                    Err(e) => self.mutation_err(cx, &fp, e),
+                }
+            }
+            Op::MoveLocal { rid, from, to } => {
+                match cx.fs.rename(from, to) {
+                    Ok(()) => {}
+                    Err(FsErr::NoSpace) => return Ok(Out::Full),
+                    Err(_) => return Ok(Out::Replan),
+                }
+                cp!(cx, "after_local_move");
+                self.rebase_place(cx, rid, to)?;
+                Ok(Out::Done)
+            }
+            Op::ChainLocal { steps } => {
+                for (rid, from, to) in steps {
+                    if cx.fs.rename(from, to).is_err() {
+                        return Ok(Out::Replan);
+                    }
+                    cp!(cx, "after_local_move");
+                    if !crate::names::base_name(to).starts_with(crate::names::SWAP_PREFIX) {
+                        self.rebase_place(cx, rid, to)?;
+                    }
+                }
+                Ok(Out::Done)
+            }
+            Op::ChainRemote { steps } => {
+                let mut last_rev: BTreeMap<Rid, i64> = BTreeMap::new();
+                for (i, (rid, from, to, rev)) in steps.iter().enumerate() {
+                    let sfp = format!("{fp}#{i}");
+                    let id = self.opid(cx, &sfp)?;
+                    let br = rev.or_else(|| last_rev.get(rid).copied());
+                    cp!(cx, "before_remote");
+                    let res = cx.tr.mv(&id, from, to, br);
+                    cp!(cx, "after_remote");
+                    match res {
+                        Ok(it) => {
+                            last_rev.insert(rid.clone(), it.place_rev);
+                            let mut d = vec![Delta::RemotePut(it.clone()), Delta::OpIdDel(sfp)];
+                            if !it.name.starts_with(crate::names::SWAP_PREFIX)
+                                && let Some(b) = self.st.base.get(rid)
+                            {
+                                d.push(Delta::BasePut(BaseEntry {
+                                    parent: it.parent.clone().unwrap_or_else(|| b.parent.clone()),
+                                    name: it.name.clone(),
+                                    place_rev: it.place_rev,
+                                    ..b.clone()
+                                }));
+                            }
+                            self.commit(cx.store, d)?;
+                        }
+                        Err(e) => return self.mutation_err(cx, &sfp, e),
+                    }
+                }
+                Ok(Out::Done)
+            }
+            Op::DeleteRemote { rid, rpath, base_content_rev, base_dir_rev, .. } => {
+                let id = self.opid(cx, &fp)?;
+                cp!(cx, "before_remote");
+                let res = cx.tr.delete(&id, rpath, *base_content_rev, *base_dir_rev);
+                cp!(cx, "after_remote");
+                match res {
+                    Ok(_) => {
+                        let mut d = vec![Delta::OpIdDel(fp.clone())];
+                        for g in self.subtree(rid) {
+                            d.push(Delta::RemoteDel(g.clone()));
+                            d.push(Delta::BaseDel(g));
+                        }
+                        self.commit(cx.store, d)?;
+                        cp!(cx, "after_commit");
+                        Ok(Out::Done)
+                    }
+                    Err(e) => self.mutation_err(cx, &fp, e),
+                }
+            }
+            Op::DeleteLocal { rid, lpath, expect, is_dir } => {
+                let ex = if *is_dir { None } else { expect.as_ref() };
+                if cx.fs.trash(lpath, ex).is_err() {
+                    return Ok(Out::Replan);
+                }
+                cp!(cx, "after_local_delete");
+                if let Some(r) = rid {
+                    self.commit(cx.store, vec![Delta::BaseDel(r.clone())])?;
+                }
+                Ok(Out::Done)
+            }
+            Op::RenameLocal { from, to } => match cx.fs.rename(from, to) {
+                Ok(()) => Ok(Out::Done),
+                Err(FsErr::NoSpace) => Ok(Out::Full),
+                Err(_) => Ok(Out::Replan),
+            },
+        }
+    }
+
+    fn subtree(&self, rid: &Rid) -> Vec<Rid> {
+        let mut out = vec![rid.clone()];
+        let mut i = 0;
+        while i < out.len() {
+            let cur = out[i].clone();
+            for (k, v) in &self.st.remote {
+                if v.parent.as_ref() == Some(&cur) && !out.contains(k) {
+                    out.push(k.clone());
+                }
+            }
+            i += 1;
+        }
+        out
+    }
+
+    /// After a local move: the base follows the server's place for the item.
+    fn rebase_place(&mut self, cx: &mut Cx, rid: &Rid, to: &str) -> Result<(), EngineErr> {
+        let (Some(r), Some(b)) = (self.st.remote.get(rid).cloned(), self.st.base.get(rid).cloned()) else { return Ok(()) };
+        let fid = Self::fid_of(cx, to);
+        self.commit(
+            cx.store,
+            vec![Delta::BasePut(BaseEntry {
+                parent: r.parent.clone().unwrap_or_else(|| b.parent.clone()),
+                name: r.name.clone(),
+                place_rev: r.place_rev,
+                fid: fid.or(b.fid),
+                ..b
+            })],
+        )
+    }
+
+    fn download(&mut self, cx: &mut Cx, rid: &Rid, lpath: &str, replace: Option<&crate::types::Hash>) -> Result<Out, EngineErr> {
+        let Some(r) = self.st.remote.get(rid).cloned() else { return Ok(Out::Replan) };
+        let Some(expect) = r.hash else { return Ok(Out::Replan) };
+        let mut staged = match cx.fs.begin_write(lpath, r.size) {
+            Ok(s) => s,
+            Err(FsErr::NoSpace) => return Ok(Out::Full),
+            Err(_) => return Ok(Out::Replan),
+        };
+        cp!(cx, "before_download");
+        if let Err(e) = cx.tr.get(rid, staged.writer()) {
+            staged.abort();
+            return Ok(match e {
+                TErr::Net(_) => Out::Net,
+                TErr::NoSpace => Out::Full,
+                _ => Out::Replan,
+            });
+        }
+        cp!(cx, "before_install");
+        match staged.finish(&expect, replace) {
+            Ok(entry) => {
+                self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, entry.fid))])?;
+                cp!(cx, "after_commit");
+                Ok(Out::Done)
+            }
+            Err(FsErr::NoSpace) => Ok(Out::Full),
+            Err(_) => Ok(Out::Replan),
+        }
+    }
+}
+
+/// Where the base entry lives locally (by its recorded names), used to turn a base into resync hints.
+fn base_lpath(st: &State, b: &BaseEntry) -> Option<String> {
+    let mut parts = vec![b.name.clone()];
+    let mut cur = b.parent.clone();
+    for _ in 0..4096 {
+        if Some(&cur) == st.root.as_ref() || cur.0.is_empty() {
+            parts.reverse();
+            return Some(parts.join("/"));
+        }
+        let p = st.base.get(&cur)?;
+        parts.push(p.name.clone());
+        cur = p.parent.clone();
+    }
+    None
+}

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-sync-core"
+description = "ERI Files sync engine core: the pure three-tree planner, the engine over abstract transport/filesystem/state, and the deterministic simulation (model server, in-memory filesystem, invariants)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+blake3.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+eri-files-core.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

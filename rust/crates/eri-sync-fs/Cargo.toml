@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-sync-fs"
+description = "ERI Files sync, filesystem side: scanner, local state database, applying operations on a real folder, the eri-sync CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-sync-core.workspace = true
+
+[lints]
+workspace = true
