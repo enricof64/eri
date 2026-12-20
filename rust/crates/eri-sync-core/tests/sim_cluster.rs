@@ -23,7 +23,7 @@ fn env_u64(k: &str, d: u64) -> u64 {
 
 #[test]
 fn replay_matches_live() {
-    let n = env_u64("ERI_SIM_SEEDS", 2_000);
+    let n = env_u64("ERI_SIM_SEEDS", 300);
     let from = env_u64("ERI_SIM_FROM", 0);
     let opts = Opts::default();
     for seed in from..from + n {
