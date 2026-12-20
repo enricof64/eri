@@ -1,0 +1,7 @@
+# BLOCKED ON THE SERVER OP-LOOKUP ENDPOINT (docs/brain-assist/spec/0994): I7 seeds whose trace has an upload that the server
+# applied and whose response was lost (lostack > 0). The client cannot tell that its renamed file is that instance. Each entry
+# is removed when `GET /v1/files/{space}/ops/{op_id}` exists and the client uses it.
+2317
+3145
+13188
+14654

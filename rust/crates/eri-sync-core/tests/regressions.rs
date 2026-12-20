@@ -25,3 +25,16 @@ fn a_local_file_with_server_deleted_bytes_is_quarantined() {
         passes(s);
     }
 }
+
+/// I3: a folder the journal names again after it came back (restored, or deleted and re-created within one poll) is listed
+/// again, and what it no longer holds is dropped, so the client's view of the tree equals the server's.
+#[test]
+fn a_folder_that_reappears_is_listed_again() {
+    passes(459);
+}
+
+/// A retried operation can answer with the stored result of an item that was deleted since; nothing may be bound to it.
+#[test]
+fn a_retried_mkdir_whose_stored_result_is_dead_binds_nothing() {
+    passes(1970);
+}

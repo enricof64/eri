@@ -1,56 +1,34 @@
-# Seeds in 0..20000 that the simulation still fails (open issues, docs/dev/eri-files-sync.md, section Open).
-# They are I7 (a deleted instance comes back) and I2/I3 (a client that does not settle); never I1, I4 or I5.
-# The default run skips these; ERI_SIM_STRICT=1 does not. Regenerate: ERI_SIM_STRICT=1 ERI_SIM_LIST=1 ERI_SIM_KEEP_GOING=1 ERI_SIM_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture
-117
-139
+# OPEN PLANNER DEFECTS, seeds in 0..20000 (docs/dev/eri-files-sync.md, Open). Every entry is a bug to fix, not a documented
+# limit; ERI_SIM_STRICT=1 does not skip them. Regenerate: ERI_SIM_STRICT=1 ERI_SIM_LIST=1 ERI_SIM_KEEP_GOING=1 ERI_SIM_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_model million -- --ignored --nocapture
 382
-459
 540
 1460
 1691
-1970
 2162
-2317
 2741
-3145
 3322
 3537
 3793
-3817
 4003
 4036
-4705
 5162
-5274
 6324
-7322
-8141
 8407
 9622
 10411
 10446
 10599
-10749
-10897
 11444
-11651
-12019
 12323
 12615
-13067
-13188
-14422
 14622
-14654
 14950
 14996
 15086
 15335
 17384
 17527
-17625
 17978
-18660
 18827
+19035
 19162
-19497

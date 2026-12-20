@@ -702,7 +702,11 @@ impl<'a> P<'a> {
         if l_swap && !r_swap {
             // a local rename cycle was cut short: finish it by going where the server has the item
             if let Some(to) = self.target_lpath(r) {
-                moves_local.push((b.rid.clone(), l.path.clone(), to));
+                if !self.local_ancestor_is_file(&to) {
+                    if !self.local_ancestor_is_file(&to) {
+                        moves_local.push((b.rid.clone(), l.path.clone(), to));
+                    }
+                }
                 place_busy = true;
             }
         } else if r_swap && !l_swap {
@@ -724,7 +728,9 @@ impl<'a> P<'a> {
                 );
             } else if let Some(to) = self.target_lpath(r) {
                 // two moves of one item: the server's place wins
-                moves_local.push((b.rid.clone(), l.path.clone(), to));
+                if !self.local_ancestor_is_file(&to) {
+                    moves_local.push((b.rid.clone(), l.path.clone(), to));
+                }
                 place_busy = true;
             }
         } else if lp {
@@ -1126,6 +1132,19 @@ impl<'a> P<'a> {
             }
         }
         n
+    }
+
+    /// Some folder on the way to `path` is a FILE in the folder right now (the person made one where the server has a
+    /// folder): a move there cannot land; the name conflict is settled first (the file gets a conflict name).
+    fn local_ancestor_is_file(&self, path: &str) -> bool {
+        let mut p = parent_of(path);
+        while !p.is_empty() {
+            if self.local.get(p).is_some_and(|e| !e.is_dir) {
+                return true;
+            }
+            p = parent_of(p);
+        }
+        false
     }
 
     fn new_dirs_contains(&self, path: &str) -> bool {

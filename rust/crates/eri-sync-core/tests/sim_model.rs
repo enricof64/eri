@@ -24,13 +24,23 @@ fn one(seed: u64, opts: &Opts) -> Result<Report, String> {
     run_scenario(seed, &mut srv, &o)
 }
 
+fn seed_list(t: &str) -> std::collections::BTreeSet<u64> {
+    t.lines().filter_map(|l| l.trim().parse().ok()).collect()
+}
+
+/// Seeds the default run skips. `ERI_SIM_STRICT=1`: none. `ERI_SIM_SKIP=blocked`: only the seeds blocked on the server's
+/// op-lookup endpoint (the CI target once the open planner defects are fixed).
 fn known_failing() -> std::collections::BTreeSet<u64> {
     if std::env::var("ERI_SIM_STRICT").is_ok() {
         return Default::default();
     }
-    include_str!("known_failing_seeds.txt")
-        .lines()
-        .filter_map(|l| l.trim().parse().ok())
+    let blocked = seed_list(include_str!("blocked_on_server_op_lookup.txt"));
+    if std::env::var("ERI_SIM_SKIP").is_ok_and(|v| v == "blocked") {
+        return blocked;
+    }
+    blocked
+        .into_iter()
+        .chain(seed_list(include_str!("known_failing_seeds.txt")))
         .collect()
 }
 

@@ -93,42 +93,31 @@ million model runs stand for the server. Crashes *inside* the server's commit ar
 
 ### Result (2026-12-20, release, 1,000,000 seeds from 0, `ERI_SIM_STRICT=1`)
 
-15,171,434 rounds, 15,572,195 operations, 111,582 injected client crashes, 3,280,467 resyncs, 572,188 quarantined files.
-**997,684 scenarios pass; 2,316 (0.23%) do not, so the command still does not exit 0.** Violation lines over every failing
-seed: I1 (data loss) 0, I4 (idempotency) 0, I5 (spurious conflict) 0 in the random scenarios; I2 1,592, I3 994, I7 511,
-no convergence 41. The crash sweep has 4 failing points of 26,820. Against the real store (150 seeds): 2 fail.
+15,186,153 rounds, 15,589,065 operations, 111,784 injected client crashes, 3,283,086 resyncs, 572,507 quarantined files.
+**998,558 scenarios pass; 1,442 (0.144%) do not, so the command still does not exit 0.** By first violated invariant: I2 772,
+I7 501, I3 168, no convergence 1. I1 (data loss), I4 and I5: 0 in the random scenarios. Of the I7, 90 have a trace with an
+upload the server applied and whose response was lost (`lostack` tag): those are blocked on the server (below). The other
+1,352 are planner defects that are still open. Crash sweep: 2 failing points of 26,820. Real store (150 seeds): 1.
 
-What changed since 1.12% (the oracle is as strict as before or stricter):
-* **The client now asks the server what it deleted** (`Transport::deleted_evidence`, the server's EXISTING
-  `POST /reconcile` and `Store::reconcile`): a local file whose bytes the server holds in its trash or replaced versions is
-  quarantined (`deleted_on_server`), never uploaded as new. In a resync the old base also works as evidence by CONTENT,
-  not only by path, so a file renamed while the client was away is recognised. I7: 7,626 -> 511 lines.
-* Progress bound: five identical plans with nothing achieved = `stuck`, reported (no-convergence 1,469 -> 41).
-* I2 oracle: an item the client followed by file id into a blocked or quarantined path is parked, not missing.
+This round fixed (each with a named test in `tests/regressions.rs`):
+* **I3, a folder that comes back:** the journal names the folder, not what returned inside it; the client now lists a folder
+  again whenever its subtree revision moved, and drops what it no longer lists (seed 459).
+* **A retried operation can answer with the stored result of an item deleted since** (replay returns the item "whatever its
+  state"): the client checks it is alive before binding anything to it (seed 1970); a `DeleteRemote` answered "not found" for
+  an item that `stat` confirms gone is a success.
+* A move that cannot land because a folder on its way is a FILE here is not planned; the name conflict is settled first.
+* (earlier this round) `/reconcile` evidence, content-based resync evidence, the progress bound, the stricter oracle.
 
-### Class table (first violated invariant x what the trace had; 1,000,000 strict)
+Classes, by tag over 1,000,000 seeds (first invariant, `lostack`): I2 754 + 18 with lost acks, I7 411 (+ 90 blocked on the
+server), I3 164 + 4. Verdicts read from traces: the I2 bulk is planner (a resync that adopts by path rather than identity
+when a folder was moved by the server while the client held it; tangled folder/name cases on a case-folding or
+normalising volume; an item moved by the person into a folder that cannot exist here). They are NOT fixed yet. The
+seeds below 20,000 are in `tests/known_failing_seeds.txt` (32 entries) and labelled OPEN PLANNER DEFECTS: each is a bug,
+not a limit. The 4 seeds that are blocked on the server are in `tests/blocked_on_server_op_lookup.txt` with the reason.
+`ERI_SIM_SKIP=blocked cargo test ... --test sim_model seeds` skips ONLY those four; it fails today because of the open
+list, and becomes the CI strict run when that list is empty. The proposal for the endpoint is
+`docs/brain-assist/spec/0994-eri-files-op-lookup-was-this-operation-applied.md`.
 
-| Class | Seeds | Verdict after reading traces |
-|---|---|---|
-| I2, epoch change (rebuild/compaction), no quarantine | 563 | planner: a resync adopts by path; a folder moved by the server while the client had it open is not followed |
-| I2, no epoch change, no quarantine | 481 | planner: tangled folder/name cases (a folder where a file is, a name taken on a case-folding volume, moves into each other) |
-| I2 with database loss and quarantine | 169 + 105 | by design for the quarantined part (reported, waits for `eri-sync release`); the rest as above |
-| I7, epoch change | 206 + 78 + 68 | planner: the instance is not in the old base nor in the server's trash (a copy made while offline); needs instance ids on the server |
-| I3 (stale client view, ghost base entries) | 994 | planner: a journal row for a folder that reappears does not carry its children; a base entry survives a folder moved into a blocked path |
-| no convergence | 41 | reported as `stuck`, not retried |
-| crash I5/I3 | 4 | crash between a local rename and the base update of a safe-saved file |
-
-I7 lost-acknowledgement case, read from seeds 290/453 (an upload is applied, its response is lost, the person renames the
-file, another writer deletes the item): the client holds no record of the item, and **the server has no read-only "was this
-operation applied?" call**. A replay with the same operation id is only a read when the request is identical, and after a
-rename it is not (the path is part of the fingerprint), so replaying would create the file at the old name. The exact
-server change that closes this class (NOT made here, server crates are off limits): `GET /v1/files/{space}/ops/{op_id}`
-returning the stored result (`item`, `content_rev`, `place_rev`, `deleted`) or 404, kept as long as `op_result` rows are
-(`purge_op_results`). The client then asks for every persisted op id of an upload it could not finish, binds the item if it
-exists, and treats `deleted: true` as a tombstone. Until then these seeds stay in `known_failing_seeds.txt`.
-
-The reduced strict CI run is NOT in place and the skip lists are not empty (54, 2 and 4 entries): each listed seed is one of
-the classes above and none is one of the five server defects below, so they cannot be justified by them yet.
 Reading the check: I2 compares every folder with the server tree, leaving out only the paths the client itself reports as
 quarantined or blocked. I7 is a heuristic on content hashes (every scenario writes unique bytes): it exempts a content a
 person has ever *moved by hand* (a client without file ids sees a rename as delete + create), which weakens it for those

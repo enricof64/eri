@@ -153,6 +153,8 @@ struct Faulty {
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
     /// What the deleting folder holds: a rename the client could not follow is a delete plus a new file, not a deletion of bytes.
     own: BTreeSet<Hash>,
+    /// Uploads whose response was lost after the server applied them.
+    lost_acks: Rc<std::cell::Cell<u32>>,
 }
 
 impl Faulty {
@@ -257,9 +259,13 @@ impl Transport for Faulty {
         let mut bytes = Vec::new();
         body.read_to_end(&mut bytes)
             .map_err(|e| TErr::Net(e.to_string()))?;
-        self.roll(true, &mut |t| {
+        let r = self.roll(true, &mut |t| {
             t.put(op, path, base, hash, size, &mut bytes.as_slice())
-        })
+        });
+        if matches!(&r, Err(TErr::Net(m)) if m == "response lost") {
+            self.lost_acks.set(self.lost_acks.get() + 1);
+        }
+        r
     }
     fn get(&mut self, id: &Rid, out: &mut dyn Write) -> TResult<()> {
         if self.rng.pct(self.f.drop_req) {
@@ -368,6 +374,7 @@ pub struct Scenario<'a, S: SimServer> {
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
     /// Contents renamed on a client without file ids.
     moved_nofid: BTreeSet<Hash>,
+    lost_acks: Rc<std::cell::Cell<u32>>,
     counter: u64,
     bad: Violations,
     rep: Report,
@@ -653,6 +660,7 @@ impl<S: SimServer> Scenario<'_, S> {
             tree: self.srv.tree_probe(),
             deleted_log: self.deleted_log.clone(),
             own,
+            lost_acks: self.lost_acks.clone(),
         };
         let mut env = SimEnv {
             cps: 0,
@@ -957,6 +965,7 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         deleted: BTreeSet::new(),
         deleted_log: Rc::new(RefCell::new(BTreeSet::new())),
         moved_nofid: BTreeSet::new(),
+        lost_acks: Rc::new(std::cell::Cell::new(0)),
         counter: 0,
         bad: Rc::new(RefCell::new(vec![])),
         rep: Report::default(),
@@ -1039,13 +1048,14 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         Ok(sc.rep)
     } else {
         Err(format!(
-            "SIM_SEED={seed} failed:\n  {}\ntags: resync={} quarantine={} crash={} dblost={} epoch_moves={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
+            "SIM_SEED={seed} failed:\n  {}\ntags: resync={} quarantine={} crash={} dblost={} epoch_moves={} lostack={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
             bad.join("\n  "),
             sc.rep.resyncs,
             sc.rep.quarantined,
             sc.rep.crashes,
             sc.rep.db_lost,
             sc.rep.epoch_moves,
+            sc.lost_acks.get(),
             opts.suite.0,
             opts.suite.1,
             sc.rep.trace.join("\n  ")

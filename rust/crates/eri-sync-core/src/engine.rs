@@ -500,18 +500,24 @@ impl Engine {
                         known.insert(pi.id.clone(), pi.clone());
                         d.push(Delta::RemotePut(pi));
                     }
-                    let is_new_dir = it.is_dir && !known.contains_key(&it.id);
+                    // a folder that appears (created, or restored from the trash) or whose subtree revision moved is listed
+                    // again: the journal names the folder, not what came back inside it
+                    let relist =
+                        it.is_dir && known.get(&it.id).is_none_or(|k| k.dir_rev != it.dir_rev);
                     known.insert(it.id.clone(), it.clone());
                     d.push(Delta::RemotePut(it.clone()));
-                    if is_new_dir {
-                        // a folder that appears (created, or restored from the trash) brings its content with it
+                    if relist {
                         let mut queue = vec![it.id.clone()];
                         while let Some(dir) = queue.pop() {
                             let mut after: Option<String> = None;
+                            let mut seen: BTreeSet<Rid> = BTreeSet::new();
                             loop {
                                 let pg = cx.tr.list(&dir, after.as_deref())?;
                                 for c in pg.items {
-                                    if c.is_dir {
+                                    seen.insert(c.id.clone());
+                                    if c.is_dir
+                                        && known.get(&c.id).is_none_or(|k| k.dir_rev != c.dir_rev)
+                                    {
                                         queue.push(c.id.clone());
                                     }
                                     known.insert(c.id.clone(), c.clone());
@@ -520,6 +526,32 @@ impl Engine {
                                 match pg.next {
                                     Some(n) => after = Some(n),
                                     None => break,
+                                }
+                            }
+                            // what we knew inside and the folder no longer lists is gone, with everything below it
+                            let missing: Vec<Rid> = known
+                                .iter()
+                                .filter(|(k, v)| {
+                                    v.parent.as_ref() == Some(&dir) && !seen.contains(*k)
+                                })
+                                .map(|(k, _)| k.clone())
+                                .collect();
+                            for m in missing {
+                                let mut gone = vec![m];
+                                let mut i = 0;
+                                while i < gone.len() {
+                                    let cur = gone[i].clone();
+                                    for (k, v) in &known {
+                                        if v.parent.as_ref() == Some(&cur) && !gone.contains(k) {
+                                            gone.push(k.clone());
+                                        }
+                                    }
+                                    i += 1;
+                                }
+                                for g in gone {
+                                    if known.remove(&g).is_some() {
+                                        d.push(Delta::RemoteDel(g));
+                                    }
                                 }
                             }
                         }
@@ -618,12 +650,20 @@ impl Engine {
                 Ok(Out::Done)
             }
             Op::Mkdir { lpath, rpath } => {
+                let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 cp!(cx, "before_remote");
                 let res = cx.tr.mkdir(&id, rpath);
                 cp!(cx, "after_remote");
                 match res {
                     Ok(it) => {
+                        // a retried operation may answer with the stored result of an item that was deleted since:
+                        // that item is not ours any more, and nothing must be bound to it
+                        if retried && matches!(cx.tr.stat(&it.id), Ok(None)) {
+                            self.last_err = "the stored result is a deleted item".into();
+                            self.settle(cx, &fp)?;
+                            return Ok(Out::Replan);
+                        }
                         let fid = Self::fid_of(cx, lpath);
                         self.commit(
                             cx.store,
@@ -674,6 +714,7 @@ impl Engine {
                 size,
                 base,
             } => {
+                let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 let mut body = match cx.fs.open(lpath) {
                     Ok(b) => b,
@@ -688,6 +729,13 @@ impl Engine {
                 cp!(cx, "after_remote");
                 match res {
                     Ok(it) => {
+                        // a retried operation may answer with the stored result of an item that was deleted since:
+                        // that item is not ours any more, and nothing must be bound to it
+                        if retried && matches!(cx.tr.stat(&it.id), Ok(None)) {
+                            self.last_err = "the stored result is a deleted item".into();
+                            self.settle(cx, &fp)?;
+                            return Ok(Out::Replan);
+                        }
                         let fid = Self::fid_of(cx, lpath);
                         self.commit(
                             cx.store,
@@ -709,12 +757,20 @@ impl Engine {
                 to,
                 base_place_rev,
             } => {
+                let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 cp!(cx, "before_remote");
                 let res = cx.tr.mv(&id, from, to, Some(*base_place_rev));
                 cp!(cx, "after_remote");
                 match res {
                     Ok(it) => {
+                        // a retried operation may answer with the stored result of an item that was deleted since:
+                        // that item is not ours any more, and nothing must be bound to it
+                        if retried && matches!(cx.tr.stat(&it.id), Ok(None)) {
+                            self.last_err = "the stored result is a deleted item".into();
+                            self.settle(cx, &fp)?;
+                            return Ok(Out::Replan);
+                        }
                         let mut d = vec![Delta::RemotePut(it.clone()), Delta::OpIdDel(fp.clone())];
                         if let Some(b) = self.st.base.get(rid) {
                             d.push(Delta::BasePut(BaseEntry {
@@ -826,6 +882,16 @@ impl Engine {
                         }
                         self.commit(cx.store, d)?;
                         cp!(cx, "after_commit");
+                        Ok(Out::Done)
+                    }
+                    Err(TErr::NotFound) if matches!(cx.tr.stat(rid), Ok(None)) => {
+                        // already gone (a deletion by somebody else we have not read yet): the goal is met
+                        let mut d = vec![Delta::OpIdDel(fp.clone())];
+                        for g in self.subtree(rid) {
+                            d.push(Delta::RemoteDel(g.clone()));
+                            d.push(Delta::BaseDel(g));
+                        }
+                        self.commit(cx.store, d)?;
                         Ok(Out::Done)
                     }
                     Err(e) => self.mutation_err(cx, &fp, e),
