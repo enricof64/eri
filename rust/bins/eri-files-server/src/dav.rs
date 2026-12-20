@@ -306,16 +306,16 @@ impl Bridge {
                         .store
                         .spaces()
                         .into_iter()
-                        .filter(|s| pr.can_read(&s.scope))
+                        .filter(|s| pr.access(&self.store, s).read)
                         .map(|s| s.name)
                         .collect();
                     return Ok(Res::Root(names));
                 };
                 let space = self.store.space(name).ok_or(FsError::NotFound)?;
-                if !pr.can_read(&space.scope) {
+                if !pr.access(&self.store, &space).read {
                     return Err(FsError::NotFound);
                 }
-                if write && !pr.can_write(&space.scope) {
+                if write && !pr.access(&self.store, &space).write {
                     return Err(FsError::Forbidden);
                 }
                 Ok(Res::Target {
@@ -331,7 +331,9 @@ impl Bridge {
                         .aliases
                         .iter()
                         .filter(|(_, sp)| {
-                            self.store.space(sp).is_some_and(|s| pr.can_read(&s.scope))
+                            self.store
+                                .space(sp)
+                                .is_some_and(|s| pr.access(&self.store, &s).read)
                         })
                         .map(|(a, _)| a.clone())
                         .collect();
@@ -345,10 +347,11 @@ impl Bridge {
                     readonly,
                 } => {
                     let auth = self.store.space(&auth_space).ok_or(FsError::NotFound)?;
-                    if !pr.can_read(&auth.scope) {
+                    let acc = pr.access(&self.store, &auth);
+                    if !acc.read {
                         return Err(FsError::Forbidden);
                     }
-                    if write && (readonly || !pr.can_write(&auth.scope)) {
+                    if write && (readonly || !acc.write) {
                         return Err(FsError::Forbidden);
                     }
                     let sp = self.store.space(&space).ok_or(FsError::NotFound)?;

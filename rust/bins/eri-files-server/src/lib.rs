@@ -16,6 +16,7 @@ pub mod golden;
 pub mod media;
 pub mod preview;
 pub mod runner;
+pub mod share;
 
 use auth::{Auth, Cred, Principal};
 use axum::body::Body;
@@ -103,6 +104,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .route("/metrics", get(api::metrics))
         .merge(api::routes())
         .merge(browse::routes())
+        .merge(share::routes())
         .fallback(dav_entry)
         .layer(axum::middleware::from_fn_with_state(
             (app.clone(), trusted_identity),

@@ -691,7 +691,11 @@ impl Store {
         if let Some(limit) = space.quota_bytes {
             let used = self.usage(space.id)?;
             if used.saturating_sub(replacing).saturating_add(incoming) > limit {
-                return Err(Error::Quota { used, limit });
+                return Err(Error::Quota {
+                    used,
+                    limit,
+                    incoming: incoming.saturating_sub(replacing),
+                });
             }
         }
         let (free, _) = fsops::space(&space.root)?;

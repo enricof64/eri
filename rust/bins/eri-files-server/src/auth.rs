@@ -25,13 +25,46 @@ const CACHE_MAX: usize = 1000;
 pub struct Principal {
     /// For the audit trail only (the token's name); never logged with a user's data.
     pub name: String,
+    /// WHO this is, stable across tokens and devices (the person's scope): what a lock or a grant is attributed to.
+    /// `name` is only a label of the credential and is shared by every identity-header user.
+    pub subject: String,
     pub readable: Vec<String>,
     pub writable: Vec<String>,
     /// The installation's owner credential (`all`).
     pub admin: bool,
 }
 
+/// What a principal may do in one space (spec 992.13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Access {
+    pub read: bool,
+    pub write: bool,
+    /// May change who else has access: write access through the space's OWN scope (or the installation's owner).
+    pub manage: bool,
+}
+
 impl Principal {
+    /// Access to a space: the owning scope first (no query), then the membership table, read live (never cached).
+    pub fn access(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
+        let (own_r, own_w) = (self.can_read(&sp.scope), self.can_write(&sp.scope));
+        if self.admin || (own_r && own_w) {
+            return Access {
+                read: true,
+                write: true,
+                manage: true,
+            };
+        }
+        // a membership lookup that fails is "no extra access": fail closed
+        let (mr, mw) = store
+            .member_access(sp.id, &self.readable, &self.writable)
+            .unwrap_or((false, false));
+        Access {
+            read: own_r || mr,
+            write: own_w || mw,
+            manage: own_w,
+        }
+    }
+
     pub fn can_read(&self, scope: &str) -> bool {
         self.admin || self.readable.iter().any(|s| s == scope)
     }
@@ -260,6 +293,7 @@ impl Auth {
                 scopes.extend(self.shared.iter().cloned());
                 Outcome::Granted(Principal {
                     name: "identity".into(),
+                    subject: scopes[0].clone(),
                     readable: scopes.clone(),
                     writable: scopes,
                     admin: false,
@@ -299,6 +333,7 @@ impl Auth {
                     .collect();
                 let admin = scopes.iter().any(|s| s == "all");
                 Principal {
+                    subject: scopes.first().cloned().unwrap_or_else(|| name.clone()),
                     name,
                     readable: scopes.clone(),
                     writable: scopes,
@@ -361,6 +396,39 @@ impl Auth {
     }
 
     /// Stamp `last_used` of a device at most once a minute (every stamp takes the write lock).
+    /// Forget cached Second Brain verdicts so a revoked token stops working NOW (spec 992.14): one token by the SHA-256
+    /// of its text, or everything. Returns how many cached grants were dropped.
+    pub fn invalidate(&self, token_sha256: Option<&str>) -> usize {
+        let mut n = 0;
+        if let Ok(mut g) = self.grants.lock() {
+            match token_sha256 {
+                Some(k) => {
+                    if g.map.remove(&k.to_ascii_lowercase()).is_some() {
+                        g.order.retain(|x| !x.eq_ignore_ascii_case(k));
+                        n += 1;
+                    }
+                }
+                None => {
+                    n += g.map.len();
+                    g.map.clear();
+                    g.order.clear();
+                }
+            }
+        }
+        if let Ok(mut d) = self.denials.lock() {
+            match token_sha256 {
+                Some(k) => {
+                    d.map.remove(&k.to_ascii_lowercase());
+                }
+                None => {
+                    d.map.clear();
+                    d.order.clear();
+                }
+            }
+        }
+        n
+    }
+
     pub fn touch_device(&self, token: &str) {
         let k = blake3::hash(token.as_bytes()).to_hex().to_string();
         let due = self.touched.lock().ok().is_none_or(|mut t| {
@@ -413,12 +481,20 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
             writable.clear();
         }
     }
+    // who it speaks for: the verdict's person, else its user scope, else the token's own name
+    let subject = ["person", "user_scope"]
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|x| x.as_str()).filter(|x| !x.is_empty()))
+        .or_else(|| v.get("name").and_then(|n| n.as_str()))
+        .unwrap_or("token")
+        .to_ascii_lowercase();
     Some(Principal {
         name: v
             .get("name")
             .and_then(|n| n.as_str())
             .unwrap_or("token")
             .to_owned(),
+        subject,
         readable,
         writable,
         admin,
@@ -443,6 +519,130 @@ mod tests {
             Outcome::Granted(p) => p,
             other => panic!("expected a grant, got {other:?}"),
         }
+    }
+
+    fn live_auth() -> (Auth, std::path::PathBuf) {
+        let d = std::env::temp_dir().join(format!(
+            "erif-auth-inval-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        let st = Store::open(
+            vec![("main".into(), d.clone())],
+            eri_files_core::StoreConfig::default(),
+        )
+        .unwrap();
+        (
+            Auth::new(Arc::new(st), None, "x-eri-user".into(), vec![]),
+            d,
+        )
+    }
+
+    #[test]
+    fn invalidating_drops_cached_verdicts_at_once_one_token_or_all() {
+        let (a, d) = live_auth();
+        let p = Principal {
+            subject: "t".into(),
+            name: "t".into(),
+            readable: vec!["alice".into()],
+            writable: vec![],
+            admin: false,
+        };
+        for k in ["aa", "bb"] {
+            a.grants
+                .lock()
+                .unwrap()
+                .put(k.to_owned(), p.clone(), GRANT_TTL);
+        }
+        a.denials.lock().unwrap().put("cc".to_owned(), (), DENY_TTL);
+        assert_eq!(a.invalidate(Some("AA")), 1, "hex is case-insensitive");
+        assert!(a.grants.lock().unwrap().get("aa").is_none());
+        assert!(a.grants.lock().unwrap().get("bb").is_some());
+        assert_eq!(a.invalidate(Some("zz")), 0);
+        a.denials.lock().unwrap().put("dd".to_owned(), (), DENY_TTL);
+        assert_eq!(a.invalidate(None), 1);
+        assert!(a.grants.lock().unwrap().get("bb").is_none());
+        assert!(
+            a.denials.lock().unwrap().get("dd").is_none(),
+            "a denial is forgotten too: a re-issued token works"
+        );
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_read_only_token_never_gains_write_through_a_write_grant() {
+        let (a, d) = live_auth();
+        let sp = a
+            .store
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        a.store
+            .set_member(
+                sp.id,
+                "alice",
+                "bob",
+                eri_files_core::members::Role::Write,
+                "alice",
+            )
+            .unwrap();
+        let rw = Principal {
+            name: "t".into(),
+            subject: "t".into(),
+            readable: vec!["bob".into()],
+            writable: vec!["bob".into()],
+            admin: false,
+        };
+        let ro = Principal {
+            name: "t".into(),
+            subject: "t".into(),
+            readable: vec!["bob".into()],
+            writable: vec![],
+            admin: false,
+        };
+        let other = Principal {
+            name: "t".into(),
+            subject: "t".into(),
+            readable: vec!["carol".into()],
+            writable: vec!["carol".into()],
+            admin: false,
+        };
+        assert_eq!(
+            rw.access(&a.store, &sp),
+            Access {
+                read: true,
+                write: true,
+                manage: false
+            }
+        );
+        assert_eq!(
+            ro.access(&a.store, &sp),
+            Access {
+                read: true,
+                write: false,
+                manage: false
+            }
+        );
+        assert_eq!(
+            other.access(&a.store, &sp),
+            Access {
+                read: false,
+                write: false,
+                manage: false
+            }
+        );
+        let owner = Principal {
+            name: "t".into(),
+            subject: "t".into(),
+            readable: vec!["alice".into()],
+            writable: vec!["alice".into()],
+            admin: false,
+        };
+        assert!(owner.access(&a.store, &sp).manage);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

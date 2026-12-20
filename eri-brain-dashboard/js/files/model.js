@@ -71,6 +71,40 @@ export function changedFields(before, after) {
 
 /** The sections of the page, in order. `id` keys the label `tab.files.<id>`. */
 export const SECTIONS = ['archive', 'browse', 'review', 'deadlines', 'trash'];
+/** The "Server" section exists only where the owner's read-only helper answers (spec 992). */
+export const sectionsFor = hostro => (hostro ? [...SECTIONS, 'server'] : SECTIONS);
+
+// ---- the read-only server view (host-ro, spec 992): its own helper, its own URL prefix ------------------------
+
+export const HOSTRO = '/host-ro-api';
+
+/** `/host-ro-api/v1/ro/<tail>?<params>`; empty or null params are left out. */
+export function roUrl(tail, params = {}) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '' && v !== false) q.set(k, v === true ? '1' : String(v));
+  const s = q.toString();
+  return `${HOSTRO}/v1/ro/${tail}${s ? `?${s}` : ''}`;
+}
+
+/** What a preview of a host file may be, from the response's own type (the helper decides, the page never guesses). */
+export function roPreviewKind(contentType) {
+  const c = String(contentType || '').toLowerCase();
+  // only the raster types the helper itself recognises by their first bytes; never SVG, never anything it did not sniff
+  if (/^image\/(png|jpeg|gif|webp)\s*(;|$)/.test(c)) return 'image';
+  if (c.startsWith('text/plain')) return 'text';
+  return 'none';
+}
+
+/** The path of a child entry inside a directory path (both relative, no leading slash). */
+export function roJoin(dir, name) {
+  return dir ? `${dir}/${name}` : String(name);
+}
+
+/** The breadcrumb parent of a path: 'a/b/c' -> 'a/b', 'a' -> ''. */
+export function roParent(path) {
+  const i = String(path).lastIndexOf('/');
+  return i < 0 ? '' : String(path).slice(0, i);
+}
 
 // ---- browsing (F2): instant name search, folder pages, thumbnails, preview ---------------------------
 

@@ -28,6 +28,7 @@ pub mod identity;
 pub mod intent;
 pub mod jobs;
 pub mod maint;
+pub mod members;
 pub mod model;
 pub mod names;
 pub mod namesearch;

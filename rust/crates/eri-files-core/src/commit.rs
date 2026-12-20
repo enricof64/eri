@@ -716,11 +716,11 @@ impl Store {
     /// Put a trashed item back where it was. `NameExists` if the name is taken now.
     pub fn restore_trash(&self, space: &SpaceInfo, trash_id: i64, actor: &Actor) -> Result<Meta> {
         let mut conn = self.writer()?;
-        let (item, orig, trel): (i64, String, String) = conn
+        let (item, orig, trel, tsize): (i64, String, String, i64) = conn
             .query_row(
-                "SELECT item,orig_path,rel FROM trash WHERE id=?1 AND space=?2",
+                "SELECT item,orig_path,rel,size FROM trash WHERE id=?1 AND space=?2",
                 params![trash_id, space.id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?
             .ok_or(Error::NotFound)?;
@@ -732,6 +732,8 @@ impl Store {
         if same_key(&conn, parent.id, name)?.is_some() {
             return Err(Error::NameExists);
         }
+        // trash does not count toward the quota (spec 992.15), so bringing it back must: the same 507 as an upload
+        self.quota_check(space, 0, u64::try_from(tsize).unwrap_or(0))?;
         let meta = self.meta_dir(&space.volume).ok_or(Error::NotFound)?;
         let src = meta.join("trash").join(&trel);
         let dst = self.phys(space, &rel).ok_or(Error::InvalidName)?;
@@ -1034,6 +1036,62 @@ pub(crate) mod tests {
         assert!(!base.join("spaces/personal-alice/b").exists());
         // replacing counts the old size as freed
         put(&s, &sp, "a", b"1234567890", &Base::Any).unwrap();
+    }
+
+    #[test]
+    fn concurrent_uploads_never_exceed_the_quota() {
+        let (_b, s, _sp) = mk();
+        s.set_quota("personal-alice", Some(1000)).unwrap();
+        let sp = s.space("personal-alice").unwrap();
+        let s = std::sync::Arc::new(s);
+        let hs: Vec<_> = (0..16)
+            .map(|i| {
+                let (s, sp) = (s.clone(), sp.clone());
+                std::thread::spawn(move || put(&s, &sp, &format!("f{i}"), &[b'x'; 100], &Base::Any))
+            })
+            .collect();
+        let (mut ok, mut over) = (0, 0);
+        for h in hs {
+            match h.join().unwrap() {
+                Ok(_) => ok += 1,
+                Err(Error::Quota {
+                    used,
+                    limit,
+                    incoming,
+                }) => {
+                    assert_eq!((limit, incoming), (1000, 100));
+                    assert!(used <= 1000);
+                    over += 1;
+                }
+                Err(e) => panic!("{e:?}"),
+            }
+        }
+        assert_eq!((ok, over), (10, 6));
+        assert_eq!(s.usage(sp.id).unwrap(), 1000);
+    }
+
+    #[test]
+    fn a_trash_restore_counts_against_the_quota_again() {
+        let (_b, s, _sp) = mk();
+        s.set_quota("personal-alice", Some(1000)).unwrap();
+        let sp = s.space("personal-alice").unwrap();
+        let a = Actor::new("test");
+        put(&s, &sp, "old", &[b'x'; 600], &Base::Any).unwrap();
+        s.commit_delete(&sp, &rel("old"), &Base::Any, &a).unwrap();
+        // the trash is free, so the space can be filled meanwhile
+        put(&s, &sp, "new", &[b'y'; 600], &Base::Any).unwrap();
+        let t = s.trash_list(sp.id).unwrap();
+        assert!(matches!(
+            s.restore_trash(&sp, t[0].0, &a),
+            Err(Error::Quota { .. })
+        ));
+        assert!(
+            s.lookup(sp.id, &rel("old")).unwrap().is_none(),
+            "nothing came back"
+        );
+        s.commit_delete(&sp, &rel("new"), &Base::Any, &a).unwrap();
+        s.restore_trash(&sp, t[0].0, &a).unwrap();
+        assert_eq!(s.usage(sp.id).unwrap(), 600);
     }
 
     #[test]

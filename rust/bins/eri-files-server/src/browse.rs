@@ -116,7 +116,7 @@ async fn search_all(State(app): A, axum::Extension(pr): Pr, Query(q): Q) -> R {
             .store
             .spaces()
             .into_iter()
-            .filter(|s| pr.can_read(&s.scope))
+            .filter(|s| pr.access(&app.store, s).read)
             .collect(),
     };
     let limit = limit_of(&q, 50, 200);

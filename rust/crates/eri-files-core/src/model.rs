@@ -135,6 +135,8 @@ pub enum Error {
     Quota {
         used: u64,
         limit: u64,
+        /// What the refused write would have added (the declared size, minus what it replaces).
+        incoming: u64,
     },
     /// 507: the volume is (nearly) full.
     NoSpace,
@@ -167,7 +169,14 @@ impl fmt::Display for Error {
                 write!(f, "size mismatch (declared {expected}, received {got})")
             }
             Error::HashMismatch => f.write_str("content hash mismatch"),
-            Error::Quota { used, limit } => write!(f, "quota exceeded ({used} of {limit} bytes)"),
+            Error::Quota {
+                used,
+                limit,
+                incoming,
+            } => write!(
+                f,
+                "quota exceeded ({used} used + {incoming} incoming of {limit} bytes)"
+            ),
             Error::NoSpace => f.write_str("volume full"),
             Error::InvalidName => f.write_str("invalid name"),
             Error::ExternalChange(p) => write!(f, "`{p}` was changed outside ERI Files"),
