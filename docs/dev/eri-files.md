@@ -197,11 +197,12 @@ cutover (F3).
   Every item is looked up WITH its space: another space's id is `404`, the same answer as an id that does not exist.
 - **Bounds.** Searches and pages: 16 at once (503 beyond), the query runs on a read-only connection that a dropped request
   interrupts. Decoding (`ERI_FILES_THUMB_WORKERS`, default 2, max 4): input <= 40 MiB, <= 50 megapixels from the header,
-  decoder allocation <= 256 MiB plus the file bytes held beside it (<= 40 MiB), so one decode peaks near 300 MB and the default 2 workers near 600 MB: size the container for it; the full-size picture is never rotated or copied outside that limit (EXIF orientation is applied to the thumbnail), JPEG/PNG/WebP only (no SVG, no GIF), output always a
+  decoder allocation <= 256 MiB plus the file bytes held beside it (<= 40 MiB), so one decode peaks near 300 MB and the default 2 workers near 600 MB: size the container for it; the full-size picture is never rotated or copied outside that limit (EXIF orientation is applied to the thumbnail), JPEG/PNG/WebP, and since F2b GIF (first frame), TIFF (first page) and BMP; never SVG, HEIC or AVIF (SPEC 993.2); output always a
   re-encoded JPEG. A request dropped while it waits for a permit never starts; **a decode that has started cannot be
   killed** (synchronous code): the caps and the worker count are what bound it. Cache: `<volume>/.eri/thumbs/`, keyed by
   content hash and size, atomic writes, pruned to `ERI_FILES_THUMB_CACHE_MB` (512), served only through `(space, uid)`.
 - **Preview.** Images (<= 1600 px JPEG), text and Markdown (first 64 KiB, cut on a character boundary, `X-Preview-Kind`,
-  `X-Preview-Truncated`; a NUL byte or invalid UTF-8 is 415). PDF is 415 `no_renderer`: there is no PDF library in the
-  dependency tree and none is vendored. Archives as folders are NOT here (after F5).
-- **Dependency.** `image` 0.25.10 with `jpeg`, `png`, `webp` only (a new entry in `Cargo.lock`).
+  `X-Preview-Truncated`; a NUL byte or invalid UTF-8 is 415). PDF is 415 `client_render`: the page draws it with a vendored pdf.js from `/content` (the server decodes no PDF, SPEC 993.1).
+  Office documents (docx, xlsx, pptx, odt, ods, odp) are `application/json`, `X-Preview-Kind: office`: text, structure and table cells only, bounded
+  (25 MiB package, 200 x 40 cells per sheet, 400,000 characters, DOCTYPE refused; SPEC 993.3), drawn by the page through `escHtml`. Archives as folders are NOT here (after F5).
+- **Dependency.** `image` 0.25.10 with `jpeg`, `png`, `webp`, `gif`, `tiff`, `bmp`; `zip` 9.10.0 (`deflate-flate2` only) and `quick-xml` 0.42.0 for the Office viewer (F2b).

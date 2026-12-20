@@ -504,7 +504,7 @@ fn hostile_or_unsuitable_files_are_refused_before_they_are_decoded() {
 }
 
 #[test]
-fn previews_of_text_markdown_images_and_the_pdf_that_has_no_renderer() {
+fn previews_of_text_markdown_images_and_the_pdf_left_to_the_browser() {
     let s = start("2", false);
     let long = "line\n".repeat(30_000);
     let t = put(&s.store, "personal-alice", "log.txt", long.as_bytes());
@@ -546,7 +546,7 @@ fn previews_of_text_markdown_images_and_the_pdf_that_has_no_renderer() {
     assert_eq!(p(&bin).status, 415);
     let r = p(&pdf);
     assert_eq!(r.status, 415);
-    assert!(r.text().contains("no_renderer"));
+    assert!(r.text().contains("client_render"));
     let r = p(&img);
     assert_eq!(r.status, 200);
     assert_eq!(r.header("x-preview-kind"), Some("image"));
