@@ -44,6 +44,7 @@ from ingest_core.state import load_state, save_state
 from ingest_core.text import _http_date_to_iso, _md5, is_configured
 from ingest_core import outcome
 
+from ingest_core import parity
 log = logging.getLogger("ingest")
 
 async def ingest_nextcloud():
@@ -56,6 +57,30 @@ async def ingest_nextcloud():
 def _same_origin(url: str, base: str) -> bool:
     a, b = urlparse(url), urlparse(base)
     return bool(a.scheme and a.netloc) and (a.scheme, a.netloc.lower()) == (b.scheme, b.netloc.lower())
+
+def propfind_entries(body: str) -> list:
+    """The `<response>` blocks of one PROPFIND answer, as the walk reads them (pure: golden vectors T2/T6).
+
+    Everything is taken RAW, by regex, exactly as it always was: the href is NOT XML-unescaped (it is the
+    doc_id of 520k indexed chunks, so `&amp;` stays `&amp;`), only `&quot;` is stripped from the ETag.
+    `length`/`lastmodified` are the raw strings or None when the property is absent."""
+    out = []
+    for block in re.findall(r'<[^:]*:response>(.*?)</[^:]*:response>', body, re.DOTALL):
+        m_href = re.search(r'<[^:]*:href>([^<]+)</[^:]*:href>', block)
+        if not m_href:
+            continue
+        m_etag = re.search(r'<[^:]*:getetag>([^<]*)</[^:]*:getetag>', block)
+        m_len = re.search(r'<[^:]*:getcontentlength>([^<]*)</[^:]*:getcontentlength>', block)
+        m_lm = re.search(r'<[^:]*:getlastmodified>([^<]*)</[^:]*:getlastmodified>', block)
+        out.append({"href": m_href.group(1),
+                    "etag": (m_etag.group(1) if m_etag else "").replace("&quot;", "").strip('"'),
+                    "is_dir": bool(re.search(r'<[^:]*:collection\s*/>', block)),
+                    "excluded_tag": bool(_has_excluded_tag(block)),
+                    "nodistill_tag": bool(_has_nodistill_tag(block)),
+                    "length": m_len.group(1) if m_len else None,
+                    "lastmodified": m_lm.group(1) if m_lm else None})
+    return out
+
 
 async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
     config.NC_URL, config.NC_USER = cfg["url"], cfg["user"]
@@ -92,6 +117,7 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         b'<nc:system-tags/></d:prop></d:propfind>')
             etags: dict = {}
             lastmod: dict = {}
+            recorder = parity.Recorder("nextcloud", config.NC_USER)
             _nodistill.clear()
             queue, seen = [dav_base], set()
             max_dirs = int(os.getenv("NEXTCLOUD_MAX_DIRS", "5000"))
@@ -105,13 +131,11 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                     raise RuntimeError(f"Nextcloud directory limit exceeded ({max_dirs})")
                 r = await c.request("PROPFIND", current,
                     headers={"Depth": "1", "Content-Type": "application/xml"}, content=propfind)
+                recorder.record("PROPFIND", urlparse(current).path, r.status_code, r.text)
                 if r.status_code not in (207, 200):
                     raise RuntimeError(f"Nextcloud PROPFIND {current}: HTTP {r.status_code}")
-                for block in re.findall(r'<[^:]*:response>(.*?)</[^:]*:response>', r.text, re.DOTALL):
-                    m_href = re.search(r'<[^:]*:href>([^<]+)</[^:]*:href>', block)
-                    if not m_href:
-                        continue
-                    href = m_href.group(1)
+                for entry in propfind_entries(r.text):
+                    href = entry["href"]
                     if not href.startswith("/") or href.startswith("//"):
                         # An absolute href to another origin would get the
                         # Basic credentials of this account: only same-origin
@@ -121,15 +145,14 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         else:
                             log.warning(f"Nextcloud: href outside {nc_url} ignored: {href[:120]}")
                             continue
-                    m_etag = re.search(r'<[^:]*:getetag>([^<]*)</[^:]*:getetag>', block)
-                    etag = (m_etag.group(1) if m_etag else "").replace("&quot;", "").strip('"')
-                    is_dir = bool(re.search(r'<[^:]*:collection\s*/>', block))
-                    if _has_excluded_tag(block):
+                    etag = entry["etag"]
+                    is_dir = entry["is_dir"]
+                    if entry["excluded_tag"]:
                         # A tag set by the user counts as much as a path in the list: prune here, before
                         # descending or downloading.
                         _tagged_out.append(unquote(href))
                         continue
-                    if _has_nodistill_tag(block):
+                    if entry["nodistill_tag"]:
                         # indexed as usual, only kept out of the distiller (a folder covers its subtree)
                         mark_nodistill(href, is_dir)
                     if is_dir:
@@ -147,15 +170,13 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         # hundreds of MB only to throw them away.
                         # `getcontentlength` is in the same PROPFIND response, so
                         # it costs no extra request. If missing, let it pass.
-                        m_len = re.search(r'<[^:]*:getcontentlength>([^<]*)</[^:]*:getcontentlength>', block)
                         nome = href.split('/')[-1]
-                        if m_len and _is_too_big(nome, m_len.group(1)):
-                            _skipped_big.append((nome, int(m_len.group(1))))
+                        if entry["length"] is not None and _is_too_big(nome, entry["length"]):
+                            _skipped_big.append((nome, int(entry["length"])))
                             continue
                         etags[href] = etag
-                        m_lm = re.search(r'<[^:]*:getlastmodified>([^<]*)</[^:]*:getlastmodified>', block)
-                        if m_lm:
-                            lastmod[href] = _http_date_to_iso(m_lm.group(1))
+                        if entry["lastmodified"] is not None:
+                            lastmod[href] = _http_date_to_iso(entry["lastmodified"])
             files = list(etags)
             if _skipped_big:
                 # A file skipped in SILENCE is indistinguishable from a file never seen: it must be

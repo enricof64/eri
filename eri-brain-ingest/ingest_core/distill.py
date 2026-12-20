@@ -39,6 +39,7 @@ from ingest_core.files import md_path
 from ingest_core.text import _doc_date
 from brain_core.llm_text import completion_text
 
+from ingest_core import parity
 log = logging.getLogger("ingest")
 
 # Suffixes that give away an umbrella key, i.e. a TOPIC disguised as a single-valued
@@ -324,6 +325,7 @@ async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_h
     if excluded_from_distill(source, doc_id):
         log.info(f"Distill weekly: '{title}' is under a nodistill path, not queued")
         return
+    parity.decision("distill", source=source, doc_id=doc_id, user=user or INGEST_USER, content_hash=content_hash)
     try:
         async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
             r = await c.post(f"{RAG_API}/v1/distill/candidates", json={

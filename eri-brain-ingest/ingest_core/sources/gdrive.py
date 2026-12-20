@@ -36,6 +36,7 @@ from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5
 from ingest_core import outcome
 
+from ingest_core import parity
 log = logging.getLogger("ingest")
 
 SOURCE = "gdrive"
@@ -137,6 +138,7 @@ async def ingest_gdrive():
                 # Drive stopped or account disconnected: remove what it had indexed
                 for doc_id, owners in known.items():
                     for owner in owners:
+                        parity.decision("delete", source=SOURCE, doc_id=doc_id, user=owner)
                         await rag_delete(doc_id, SOURCE, owner)
                 seen_all.pop(acc_id, None)
                 if known:
@@ -205,6 +207,7 @@ async def _one_account(acc: dict, flist: List[dict], known: dict, seen: dict):
     if complete:
         for doc_id in set(known) - set(live):
             for owner in known[doc_id]:
+                parity.decision("delete", source=SOURCE, doc_id=doc_id, user=owner)
                 await rag_delete(doc_id, SOURCE, owner)
             seen.pop(doc_id, None)
         for doc_id in set(seen) - set(live):

@@ -22,6 +22,7 @@ from ingest_core.config import (
     RAG_PIPELINE_VERSION,
 )
 from ingest_core import outcome
+from ingest_core import parity
 from ingest_core.files import delete_markdown
 from ingest_core.scopes import all_users
 from ingest_core.text import _iso_day, scrub_json, scrub_text
@@ -176,8 +177,12 @@ async def rag_ingest(text: str, source: str, title: str,
             ps = page_map.slice_starts(starts, *spans[i])
             if ps:
                 part_payload["page_starts"] = ps
-        if await _enqueue_rag_part(part_payload, source, doc_id, title, user, i, len(parts)):
+        created = await _enqueue_rag_part(part_payload, source, doc_id, title, user, i, len(parts))
+        if created:
             queued = True
+        parity.decision("enqueue", source=source, doc_id=doc_id, user=user or INGEST_USER,
+                        content_hash=content_hash, pipeline_version=RAG_PIPELINE_VERSION, part_index=i,
+                        part_total=len(parts), created=bool(created))
     if queued and tag_later:
         # Only documents that created work: an already indexed version keeps the tags it has.
         autotag_queue.add(user or INGEST_USER, source, doc_id, content_hash, title)
@@ -285,6 +290,7 @@ async def rag_fetch_known(source: str, only_user: str = "") -> dict:
                     known.setdefault(item["doc_id"], {})[uid] = f"{item.get('content_hash', '')}\0{item.get('pipeline_version', 'v1')}"
     except Exception as e:
         log.warning(f"rag_fetch_known failed for '{source}': {e}")
+    parity.save_input(f"known-{source}-{only_user or 'all'}", known)
     return known
 
 def is_known_unchanged(known: dict, doc_id: str, h: str, owner: str) -> bool:
@@ -332,6 +338,7 @@ async def evict_if_owner_changed(known: dict, doc_id: str, owner: str, source: s
                 log.error(f"{source}: '{doc_id}' moved from {previous_owner}, but its distilled "
                           f"memories could not be purged: RAG copy kept, retried next cycle")
                 continue
+            parity.decision("evict", source=source, doc_id=doc_id, user=previous_owner, new_owner=owner)
             await rag_delete(doc_id, source, previous_owner)
             delete_markdown(source, doc_id, user=previous_owner if per_user_mirror else "")
             log.info(f"{source}: '{doc_id}' moved {previous_owner} → {owner or 'quarantine'}, re-indexing")
@@ -339,6 +346,8 @@ async def evict_if_owner_changed(known: dict, doc_id: str, owner: str, source: s
 async def rag_delete_known_owners(doc_id: str, source: str, known: dict) -> int:
     """Delete a stale document only from owners recorded for that source."""
     owners = (known.get(doc_id) or {}).keys()
+    for owner in owners:
+        parity.decision("delete", source=source, doc_id=doc_id, user=owner)
     return sum([await rag_delete(doc_id, source, owner) for owner in owners])
 
 async def rag_delete(doc_id: str, source: str, user: str | None = None) -> int:

@@ -11,6 +11,7 @@ from brain_core.connectors import registry as connector_registry
 from ingest_core import autotag, autotag_queue
 from ingest_core import config as _cfg
 from ingest_core import outcome
+from ingest_core import parity
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
 from ingest_core.erased import fetch_erased, sweep_erased
@@ -57,6 +58,17 @@ async def _run_source(name: str, func) -> bool:
     started = datetime.now().isoformat()
     _enqueue_failures.clear()
     outcome.clear()
+    if parity.is_external(name):
+        # Run by another engine (INGEST_EXTERNAL_SOURCES): one writer per source, so nothing here touches it.
+        details = {"last_started_at": started, "last_completed_at": started, "last_error": "", "not_queued": 0}
+        state = load_state()
+        state.setdefault("_source_health", {})[name] = {"status": "delegated", **details}
+        save_state(state)
+        try:
+            await _rag_post(f"/v1/ingest-status/{name}", params={"status": "delegated"}, json=details)
+        except Exception as e:
+            log.warning(f"{name}: status publish failed: {e}")
+        return True
     if name == "siyuan" and not _cfg.siyuan_ingest_on():
         # Retired on purpose (INGEST_SIYUAN=off): not a failure, and the job body never runs.
         state = load_state()
@@ -182,6 +194,8 @@ async def _tag_pending():
 async def _run_cycle():
     log.info(f"=== Ingest avviato {datetime.now().isoformat()} ===")
     autotag.SYNC_BREAKER.reset()
+    parity.start_cycle()
+    parity.save_input("state", load_state())
     refresh_shared_config()
     sweep_erased(fetch_erased())     # people erased since the last cycle: their Markdown mirror goes (audit P-1)
     await _hc_ping("/start")
