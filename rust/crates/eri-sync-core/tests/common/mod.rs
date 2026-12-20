@@ -290,6 +290,7 @@ impl Transport for StoreHandle {
             format!("move|{}|{}|{base_place_rev:?}", f.join("/"), t.join("/")),
         );
         let base = Base::Revs {
+            item: None,
             content: None,
             place: base_place_rev,
         };
@@ -306,6 +307,7 @@ impl Transport for StoreHandle {
         let r = rel(path);
         let ctx = op_ctx(op, format!("delete|{}|{bc:?}|{bd:?}", r.join("/")));
         let base = Base::Revs {
+            item: None,
             content: bc,
             place: None,
         };

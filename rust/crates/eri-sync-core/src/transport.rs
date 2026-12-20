@@ -70,7 +70,35 @@ pub enum PutBase {
     Etag(String),
 }
 
+/// What the server says about an operation id (spec 0994, `GET /v1/files/{space}/ops/{op_id}`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum OpAnswer {
+    /// Applied: what it did. `item` may be deleted since: `stat` it before binding anything to it.
+    Applied {
+        item: Rid,
+        hash: Option<Hash>,
+        content_rev: i64,
+        place_rev: i64,
+        deleted: bool,
+    },
+    /// No record, the id is newer than the retention floor, same epoch: the request never took effect. Safe to send again.
+    NotApplied,
+    /// No record and it cannot be said: older than the stored results, or sent under another epoch. The outcome stays
+    /// unknown (never "not applied"): the engine keeps the pending operation and takes the safe side.
+    Unknown,
+}
+
 pub trait Transport {
+    /// Was the operation `op` applied? `sent_epoch`: the epoch it was sent under; `sent_ts`: unix seconds when it was
+    /// first sent (the server compares it with its retention floor). A server that cannot say answers `Unknown`.
+    fn op_lookup(
+        &mut self,
+        _op: &str,
+        _sent_epoch: i64,
+        _sent_ts: Option<i64>,
+    ) -> TResult<OpAnswer> {
+        Ok(OpAnswer::Unknown)
+    }
     /// Which of these content hashes the server holds as DELETED (its trash, its replaced versions): the
     /// evidence that a local file with those bytes must not be uploaded as new. Servers that cannot say answer none.
     fn deleted_evidence(&mut self, _hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {

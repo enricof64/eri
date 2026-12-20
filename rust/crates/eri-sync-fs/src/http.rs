@@ -3,7 +3,7 @@
 //! choice as `eri_files_core::httpc`: no async runtime and no TLS stack in the sync engine; `https://`
 //! needs the Mac checklist's item "TLS": rustls or the system's NSURLSession).
 
-use eri_sync_core::transport::{Changes, Head, Page, PutBase, TErr, TResult, Transport};
+use eri_sync_core::transport::{Changes, Head, OpAnswer, Page, PutBase, TErr, TResult, Transport};
 use eri_sync_core::types::{Hash, RItem, Rid};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
@@ -208,6 +208,33 @@ fn refusal(status: u16, v: &Value) -> TErr {
 }
 
 impl Transport for HttpTransport {
+    fn op_lookup(&mut self, op: &str, sent_epoch: i64, sent_ts: Option<i64>) -> TResult<OpAnswer> {
+        let mut q = format!("/{}/ops/{op}?epoch={sent_epoch}", self.sp());
+        if let Some(t) = sent_ts {
+            q.push_str(&format!("&sent={t}"));
+        }
+        let (st, v) = self.json("GET", &q, None)?;
+        match st {
+            200 => Ok(OpAnswer::Applied {
+                item: Rid(v["item"].as_str().unwrap_or_default().to_owned()),
+                hash: v["hash"].as_str().and_then(Hash::from_hex),
+                content_rev: v["content_rev"].as_i64().unwrap_or(0),
+                place_rev: v["place_rev"].as_i64().unwrap_or(0),
+                deleted: v["deleted"].as_bool().unwrap_or(false),
+            }),
+            404 if v["error"]["code"] == "unknown_op"
+                && v["error"]["epoch"].as_i64() == Some(sent_epoch) =>
+            {
+                Ok(OpAnswer::NotApplied)
+            }
+            // op_expired, or another epoch: unknown whatever the clocks say
+            404 if v["error"]["code"] == "unknown_op" || v["error"]["code"] == "op_expired" => {
+                Ok(OpAnswer::Unknown)
+            }
+            _ => Err(refusal(st, &v)),
+        }
+    }
+
     /// The server's own `POST /reconcile`: a probe path that does not exist makes it answer from its trash and
     /// version evidence alone (`quarantine` / `deleted_on_server`).
     fn deleted_evidence(&mut self, hashes: &[Hash]) -> TResult<std::collections::BTreeSet<Hash>> {

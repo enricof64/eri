@@ -172,9 +172,14 @@ fn cluster() {
 /// `ERI_SCHED_FILE=path cargo test ... --test sim_cluster replay_schedule -- --nocapture`: replay one schedule with a trace.
 #[test]
 fn replay_schedule() {
-    let Ok(f) = std::env::var("ERI_SCHED_FILE") else { return };
+    let Ok(f) = std::env::var("ERI_SCHED_FILE") else {
+        return;
+    };
     let sch = Schedule::from_text(&std::fs::read_to_string(f).unwrap()).unwrap();
-    let opts = Opts { trace: true, ..Opts::default() };
+    let opts = Opts {
+        trace: true,
+        ..Opts::default()
+    };
     let mut srv = ModelSim::new();
     let o = run_schedule(&sch, &mut srv, &opts);
     for l in &o.rep.trace {
