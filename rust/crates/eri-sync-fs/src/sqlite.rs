@@ -21,7 +21,10 @@ impl SqliteState {
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
         let c = Connection::open(path).map_err(|e| e.to_string())?;
-        c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;").map_err(|e| e.to_string())?;
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;",
+        )
+        .map_err(|e| e.to_string())?;
         c.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
         Ok(SqliteState { c })
     }
@@ -32,12 +35,18 @@ fn js<T: serde::Serialize>(v: &T) -> String {
 }
 
 fn put(tx: &Transaction, kind: &str, key: &str, val: &str) -> rusqlite::Result<()> {
-    tx.execute("INSERT OR REPLACE INTO kv(kind,key,val) VALUES(?1,?2,?3)", params![kind, key, val])?;
+    tx.execute(
+        "INSERT OR REPLACE INTO kv(kind,key,val) VALUES(?1,?2,?3)",
+        params![kind, key, val],
+    )?;
     Ok(())
 }
 
 fn del(tx: &Transaction, kind: &str, key: &str) -> rusqlite::Result<()> {
-    tx.execute("DELETE FROM kv WHERE kind=?1 AND key=?2", params![kind, key])?;
+    tx.execute(
+        "DELETE FROM kv WHERE kind=?1 AND key=?2",
+        params![kind, key],
+    )?;
     Ok(())
 }
 
@@ -74,9 +83,18 @@ fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
 impl StateStore for SqliteState {
     fn load(&mut self) -> Result<State, String> {
         let mut st = State::default();
-        let mut q = self.c.prepare("SELECT kind,key,val FROM kv").map_err(|e| e.to_string())?;
+        let mut q = self
+            .c
+            .prepare("SELECT kind,key,val FROM kv")
+            .map_err(|e| e.to_string())?;
         let rows = q
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
             .map_err(|e| e.to_string())?;
         for row in rows {
             let (kind, key, val) = row.map_err(|e| e.to_string())?;
@@ -100,7 +118,8 @@ impl StateStore for SqliteState {
                     st.remote.insert(i.id.clone(), i);
                 }
                 "quarantine" => {
-                    st.quarantine.insert(key, serde_json::from_str(&val).map_err(bad)?);
+                    st.quarantine
+                        .insert(key, serde_json::from_str(&val).map_err(bad)?);
                 }
                 "opid" => {
                     st.opids.insert(key, val);

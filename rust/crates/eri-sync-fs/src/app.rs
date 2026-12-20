@@ -5,9 +5,9 @@
 use crate::dirfs::{AREA, DirFs, SENTINEL};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
+use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
 use eri_sync_core::state::{Delta, StateStore};
-use eri_sync_core::PlanCfg;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -29,7 +29,12 @@ pub fn config_path(dir: &Path) -> PathBuf {
 }
 
 pub fn load_config(dir: &Path) -> Result<Config, String> {
-    let t = std::fs::read_to_string(config_path(dir)).map_err(|e| format!("no sync configuration in {} ({e}); run `eri-sync init` first", dir.display()))?;
+    let t = std::fs::read_to_string(config_path(dir)).map_err(|e| {
+        format!(
+            "no sync configuration in {} ({e}); run `eri-sync init` first",
+            dir.display()
+        )
+    })?;
     serde_json::from_str(&t).map_err(|e| format!("unreadable {}: {e}", config_path(dir).display()))
 }
 
@@ -37,7 +42,11 @@ pub fn save_config(dir: &Path, c: &Config) -> Result<(), String> {
     std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
     let p = config_path(dir);
     let tmp = p.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(c).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -63,7 +72,11 @@ impl Env for RealEnv {
         uuid::Uuid::now_v7().to_string()
     }
     fn stamp(&mut self) -> String {
-        stamp(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64))
+        stamp(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64),
+        )
     }
 }
 
@@ -79,7 +92,11 @@ pub fn stamp(secs: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02} {:02}-{:02}", rem / 3600, rem % 3600 / 60)
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}-{:02}",
+        rem / 3600,
+        rem % 3600 / 60
+    )
 }
 
 #[derive(Debug, Default)]
@@ -101,9 +118,28 @@ impl Session {
     pub fn open(dir: &Path, confirm_mass_delete: bool) -> Result<Session, String> {
         let c = load_config(dir)?;
         let mut store = SqliteState::open(&dir.join(AREA).join("state.sqlite"))?;
-        let plan = PlanCfg { device: c.device.clone(), ci_volume: c.case_insensitive, strict_names: cfg!(target_os = "macos"), confirm_mass: confirm_mass_delete, ..PlanCfg::default() };
-        let engine = Engine::open(&mut store, EngineCfg { plan, first_sync: c.first_sync, debug: false })?;
-        Ok(Session { dir: dir.to_owned(), fs: DirFs::new(dir), store, tr: HttpTransport::new(&c.url, &c.space, &c.token)?, engine })
+        let plan = PlanCfg {
+            device: c.device.clone(),
+            ci_volume: c.case_insensitive,
+            strict_names: cfg!(target_os = "macos"),
+            confirm_mass: confirm_mass_delete,
+            ..PlanCfg::default()
+        };
+        let engine = Engine::open(
+            &mut store,
+            EngineCfg {
+                plan,
+                first_sync: c.first_sync,
+                debug: false,
+            },
+        )?;
+        Ok(Session {
+            dir: dir.to_owned(),
+            fs: DirFs::new(dir),
+            store,
+            tr: HttpTransport::new(&c.url, &c.space, &c.token)?,
+            engine,
+        })
     }
 
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
@@ -111,10 +147,13 @@ impl Session {
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
         let mut out = Outcome::default();
         for _ in 0..max_rounds {
-            let r = self.engine.round(&mut self.tr, &mut self.fs, &mut self.store, &mut RealEnv).map_err(|e| match e {
-                EngineErr::Crash => "interrupted".to_owned(),
-                EngineErr::Fatal(s) => s,
-            })?;
+            let r = self
+                .engine
+                .round(&mut self.tr, &mut self.fs, &mut self.store, &mut RealEnv)
+                .map_err(|e| match e {
+                    EngineErr::Crash => "interrupted".to_owned(),
+                    EngineErr::Fatal(s) => s,
+                })?;
             out.rounds += 1;
             let stop = r.quiet || r.net_error || r.root_missing || r.revoked || r.guard.is_some();
             out.converged = r.quiet;

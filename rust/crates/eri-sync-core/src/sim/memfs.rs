@@ -37,7 +37,12 @@ pub struct MemFs {
 
 impl MemFs {
     pub fn new(ci: bool, no_fid: bool) -> MemFs {
-        MemFs { ci, no_fid, next_fid: 1, ..Default::default() }
+        MemFs {
+            ci,
+            no_fid,
+            next_fid: 1,
+            ..Default::default()
+        }
     }
 
     fn tick(&mut self) -> i64 {
@@ -58,7 +63,10 @@ impl MemFs {
             return None;
         }
         let k: Vec<String> = path.split('/').map(key).collect();
-        self.nodes.keys().find(|p| p.split('/').map(key).collect::<Vec<_>>() == k).cloned()
+        self.nodes
+            .keys()
+            .find(|p| p.split('/').map(key).collect::<Vec<_>>() == k)
+            .cloned()
     }
 
     /// On a case/normalization-insensitive volume a new name lands in the folder that already
@@ -100,7 +108,15 @@ impl MemFs {
             None => {
                 let fid = self.fid();
                 let cp = self.canon(path);
-                self.nodes.insert(cp, Node { is_dir: false, data: data.to_vec(), fid, mtime: m });
+                self.nodes.insert(
+                    cp,
+                    Node {
+                        is_dir: false,
+                        data: data.to_vec(),
+                        fid,
+                        mtime: m,
+                    },
+                );
                 true
             }
         }
@@ -108,13 +124,23 @@ impl MemFs {
 
     /// Write a temporary and rename over: a NEW inode at the same path.
     pub fn user_safe_save(&mut self, path: &str, data: &[u8]) -> bool {
-        let Some(p) = self.find(path) else { return self.user_write(path, data) };
+        let Some(p) = self.find(path) else {
+            return self.user_write(path, data);
+        };
         if self.nodes[&p].is_dir {
             return false;
         }
         let m = self.tick();
         let fid = self.fid();
-        self.nodes.insert(p, Node { is_dir: false, data: data.to_vec(), fid, mtime: m });
+        self.nodes.insert(
+            p,
+            Node {
+                is_dir: false,
+                data: data.to_vec(),
+                fid,
+                mtime: m,
+            },
+        );
         true
     }
 
@@ -124,14 +150,29 @@ impl MemFs {
         }
         let (m, fid) = (self.tick(), self.fid());
         let cp = self.canon(path);
-        self.nodes.insert(cp, Node { is_dir: true, data: vec![], fid, mtime: m });
+        self.nodes.insert(
+            cp,
+            Node {
+                is_dir: true,
+                data: vec![],
+                fid,
+                mtime: m,
+            },
+        );
         true
     }
 
     /// `rm -r`: gone for good (the person's own act).
     pub fn user_delete(&mut self, path: &str) -> bool {
-        let Some(p) = self.find(path) else { return false };
-        let doomed: Vec<String> = self.nodes.keys().filter(|k| is_under(k, &p)).cloned().collect();
+        let Some(p) = self.find(path) else {
+            return false;
+        };
+        let doomed: Vec<String> = self
+            .nodes
+            .keys()
+            .filter(|k| is_under(k, &p))
+            .cloned()
+            .collect();
         for d in doomed {
             self.nodes.remove(&d);
         }
@@ -143,7 +184,22 @@ impl MemFs {
     }
 
     pub fn contents(&self) -> BTreeMap<String, (bool, Option<Hash>)> {
-        self.nodes.iter().map(|(p, n)| (p.clone(), (n.is_dir, if n.is_dir { None } else { Some(Hash::of(&n.data)) }))).collect()
+        self.nodes
+            .iter()
+            .map(|(p, n)| {
+                (
+                    p.clone(),
+                    (
+                        n.is_dir,
+                        if n.is_dir {
+                            None
+                        } else {
+                            Some(Hash::of(&n.data))
+                        },
+                    ),
+                )
+            })
+            .collect()
     }
 }
 
@@ -183,8 +239,24 @@ impl Staged for MemStaged<'_> {
         let (m, fid) = (fs.tick(), fs.fid());
         let size = buf.len() as u64;
         let path = fs.canon(&path);
-        fs.nodes.insert(path.clone(), Node { is_dir: false, data: buf, fid, mtime: m });
-        Ok(LocalEntry { path, is_dir: false, hash: Some(*expect), size, mtime_ns: m, fid: if fs.no_fid { None } else { Some(fid) }, stable: true })
+        fs.nodes.insert(
+            path.clone(),
+            Node {
+                is_dir: false,
+                data: buf,
+                fid,
+                mtime: m,
+            },
+        );
+        Ok(LocalEntry {
+            path,
+            is_dir: false,
+            hash: Some(*expect),
+            size,
+            mtime_ns: m,
+            fid: if fs.no_fid { None } else { Some(fid) },
+            stable: true,
+        })
     }
     fn abort(self: Box<Self>) {}
 }
@@ -200,7 +272,11 @@ impl LocalFs for MemFs {
             .map(|(p, n)| LocalEntry {
                 path: p.clone(),
                 is_dir: n.is_dir,
-                hash: if n.is_dir { None } else { Some(Hash::of(&n.data)) },
+                hash: if n.is_dir {
+                    None
+                } else {
+                    Some(Hash::of(&n.data))
+                },
                 size: n.data.len() as u64,
                 mtime_ns: n.mtime,
                 fid: if self.no_fid { None } else { Some(n.fid) },
@@ -214,7 +290,11 @@ impl LocalFs for MemFs {
         Ok(self.nodes.get(path).map(|n| LocalEntry {
             path: path.to_owned(),
             is_dir: n.is_dir,
-            hash: if n.is_dir { None } else { Some(Hash::of(&n.data)) },
+            hash: if n.is_dir {
+                None
+            } else {
+                Some(Hash::of(&n.data))
+            },
             size: n.data.len() as u64,
             mtime_ns: n.mtime,
             fid: if no_fid { None } else { Some(n.fid) },
@@ -233,7 +313,11 @@ impl LocalFs for MemFs {
         if self.full {
             return Err(FsErr::NoSpace);
         }
-        Ok(Box::new(MemStaged { fs: self, path: path.to_owned(), buf: Vec::new() }))
+        Ok(Box::new(MemStaged {
+            fs: self,
+            path: path.to_owned(),
+            buf: Vec::new(),
+        }))
     }
 
     fn mkdir(&mut self, path: &str) -> FResult<()> {
@@ -249,14 +333,26 @@ impl LocalFs for MemFs {
             None => {
                 let (m, fid) = (self.tick(), self.fid());
                 let cp = self.canon(path);
-                self.nodes.insert(cp, Node { is_dir: true, data: vec![], fid, mtime: m });
+                self.nodes.insert(
+                    cp,
+                    Node {
+                        is_dir: true,
+                        data: vec![],
+                        fid,
+                        mtime: m,
+                    },
+                );
                 Ok(())
             }
         }
     }
 
     fn rename(&mut self, from: &str, to: &str) -> FResult<()> {
-        let src = self.nodes.contains_key(from).then(|| from.to_owned()).ok_or(FsErr::NotFound)?;
+        let src = self
+            .nodes
+            .contains_key(from)
+            .then(|| from.to_owned())
+            .ok_or(FsErr::NotFound)?;
         let canon_to = self.canon(to);
         if (is_under(to, &src) || is_under(&canon_to, &src)) && canon_to != src {
             return Err(FsErr::Changed);
@@ -270,7 +366,12 @@ impl LocalFs for MemFs {
             return Err(FsErr::Exists);
         }
         let to = &self.canon(to);
-        let moved: Vec<String> = self.nodes.keys().filter(|k| is_under(k, &src)).cloned().collect();
+        let moved: Vec<String> = self
+            .nodes
+            .keys()
+            .filter(|k| is_under(k, &src))
+            .cloned()
+            .collect();
         for old in moved {
             let n = self.nodes.remove(&old).ok_or(FsErr::NotFound)?;
             let new = format!("{to}{}", &old[src.len()..]);

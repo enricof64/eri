@@ -28,6 +28,9 @@ use std::io::{Read, Write};
 use std::rc::Rc;
 
 /// What the simulation needs from a server, whether it is the model or the real store.
+/// path -> (is a folder, content hash)
+pub type TreeMap = BTreeMap<String, (bool, Option<Hash>)>;
+
 pub trait SimServer {
     fn transport(&self, client: usize) -> Box<dyn Transport>;
     fn admin_put(&mut self, path: &str, data: &[u8]) -> bool;
@@ -39,11 +42,11 @@ pub trait SimServer {
     /// Rebuild the index from the tree: a new epoch, and (maybe) new ids.
     fn rebuild(&mut self, new_ids: bool);
     fn set_revoked(&mut self, client: usize, on: bool);
-    fn tree(&self) -> BTreeMap<String, (bool, Option<Hash>)>;
+    fn tree(&self) -> TreeMap;
     fn has_hash(&self, h: &Hash) -> bool;
     fn integrity(&self) -> Vec<String>;
     /// A live view of the alive tree (for the ledger of deletions that reached the server).
-    fn tree_probe(&self) -> Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>>;
+    fn tree_probe(&self) -> Rc<dyn Fn() -> TreeMap>;
     /// A live reading of the number of journal rows (to prove a duplicate did nothing).
     fn journal_probe(&self) -> Rc<dyn Fn() -> i64>;
     fn journal_len(&self) -> i64 {
@@ -58,16 +61,31 @@ pub struct ModelSim {
 
 impl ModelSim {
     pub fn new() -> ModelSim {
-        ModelSim { srv: Rc::new(RefCell::new(ModelServer::new())) }
+        ModelSim {
+            srv: Rc::new(RefCell::new(ModelServer::new())),
+        }
     }
 }
 
 impl SimServer for ModelSim {
     fn transport(&self, client: usize) -> Box<dyn Transport> {
-        Box::new(ModelHandle { srv: self.srv.clone(), client })
+        Box::new(ModelHandle {
+            srv: self.srv.clone(),
+            client,
+        })
     }
     fn admin_put(&mut self, path: &str, data: &[u8]) -> bool {
-        self.srv.borrow_mut().do_put("", path, None, &Hash::of(data), data.len() as u64, data.to_vec()).is_ok()
+        self.srv
+            .borrow_mut()
+            .do_put(
+                "",
+                path,
+                None,
+                &Hash::of(data),
+                data.len() as u64,
+                data.to_vec(),
+            )
+            .is_ok()
     }
     fn admin_mkdir(&mut self, path: &str) -> bool {
         self.srv.borrow_mut().do_mkdir("", path).is_ok()
@@ -76,7 +94,10 @@ impl SimServer for ModelSim {
         self.srv.borrow_mut().do_move("", from, to, None).is_ok()
     }
     fn admin_delete(&mut self, path: &str) -> bool {
-        self.srv.borrow_mut().do_delete("", path, None, None, false).is_ok()
+        self.srv
+            .borrow_mut()
+            .do_delete("", path, None, None, false)
+            .is_ok()
     }
     fn compact(&mut self) {
         self.srv.borrow_mut().compact();
@@ -92,7 +113,7 @@ impl SimServer for ModelSim {
             s.revoked.remove(&client);
         }
     }
-    fn tree(&self) -> BTreeMap<String, (bool, Option<Hash>)> {
+    fn tree(&self) -> TreeMap {
         self.srv.borrow().tree()
     }
     fn has_hash(&self, h: &Hash) -> bool {
@@ -105,7 +126,7 @@ impl SimServer for ModelSim {
         let s = self.srv.clone();
         Rc::new(move || s.borrow().seq)
     }
-    fn tree_probe(&self) -> Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>> {
+    fn tree_probe(&self) -> Rc<dyn Fn() -> TreeMap> {
         let s = self.srv.clone();
         Rc::new(move || s.borrow().tree())
     }
@@ -128,14 +149,18 @@ struct Faulty {
     f: NetFaults,
     bad: Violations,
     seq: Rc<dyn Fn() -> i64>,
-    tree: Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>>,
+    tree: Rc<dyn Fn() -> TreeMap>,
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
     /// What the deleting folder holds: a rename the client could not follow is a delete plus a new file, not a deletion of bytes.
     own: BTreeSet<Hash>,
 }
 
 impl Faulty {
-    fn roll<T>(&mut self, mutating: bool, call: &mut dyn FnMut(&mut dyn Transport) -> TResult<T>) -> TResult<T>
+    fn roll<T>(
+        &mut self,
+        mutating: bool,
+        call: &mut dyn FnMut(&mut dyn Transport) -> TResult<T>,
+    ) -> TResult<T>
     where
         T: PartialEq + std::fmt::Debug,
     {
@@ -148,12 +173,16 @@ impl Faulty {
             let r2 = call(&mut *self.inner);
             // I4: the second delivery has no effect and answers the same
             if (self.seq)() != before {
-                self.bad.borrow_mut().push("I4: a duplicate delivery wrote the journal again".into());
+                self.bad
+                    .borrow_mut()
+                    .push("I4: a duplicate delivery wrote the journal again".into());
             }
             if let (Ok(a), Ok(b)) = (&r, &r2)
                 && a != b
             {
-                self.bad.borrow_mut().push(format!("I4: duplicate answered differently: {a:?} vs {b:?}"));
+                self.bad.borrow_mut().push(format!(
+                    "I4: duplicate answered differently: {a:?} vs {b:?}"
+                ));
             }
         }
         if self.rng.pct(self.f.drop_resp) {
@@ -203,18 +232,28 @@ impl Transport for Faulty {
             if !after.contains_key(p)
                 && let (false, Some(h)) = (v.0, v.1)
                 && crate::names::is_under(p, path.trim_matches('/'))
+                && !self.own.contains(&h)
             {
-                if !self.own.contains(&h) {
-                    self.deleted_log.borrow_mut().insert(h);
-                }
+                self.deleted_log.borrow_mut().insert(h);
             }
         }
         r
     }
-    fn put(&mut self, op: &str, path: &str, base: &PutBase, hash: &Hash, size: u64, body: &mut dyn Read) -> TResult<RItem> {
+    fn put(
+        &mut self,
+        op: &str,
+        path: &str,
+        base: &PutBase,
+        hash: &Hash,
+        size: u64,
+        body: &mut dyn Read,
+    ) -> TResult<RItem> {
         let mut bytes = Vec::new();
-        body.read_to_end(&mut bytes).map_err(|e| TErr::Net(e.to_string()))?;
-        self.roll(true, &mut |t| t.put(op, path, base, hash, size, &mut bytes.as_slice()))
+        body.read_to_end(&mut bytes)
+            .map_err(|e| TErr::Net(e.to_string()))?;
+        self.roll(true, &mut |t| {
+            t.put(op, path, base, hash, size, &mut bytes.as_slice())
+        })
     }
     fn get(&mut self, id: &Rid, out: &mut dyn Write) -> TResult<()> {
         if self.rng.pct(self.f.drop_req) {
@@ -249,7 +288,14 @@ impl Env for SimEnv {
     }
     fn new_op_id(&mut self) -> String {
         self.ids += 1;
-        format!("{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}", (self.seed >> 32) as u32, (self.seed & 0xffff) as u16, (self.ids >> 12) & 0xfff, self.ids & 0xfff, self.seed & 0xffff_ffff_ffff)
+        format!(
+            "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
+            (self.seed >> 32) as u32,
+            (self.seed & 0xffff) as u16,
+            (self.ids >> 12) & 0xfff,
+            self.ids & 0xfff,
+            self.seed & 0xffff_ffff_ffff
+        )
     }
     fn stamp(&mut self) -> String {
         self.stamps += 1;
@@ -278,7 +324,12 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts { steps: 24, faults: true, crash_at: None, trace: false }
+        Opts {
+            steps: 24,
+            faults: true,
+            crash_at: None,
+            trace: false,
+        }
     }
 }
 
@@ -313,7 +364,9 @@ pub struct Scenario<'a, S: SimServer> {
     env_ids: u64,
 }
 
-const NAMES: [&str; 9] = ["a", "A", "b", "c.txt", "C.txt", "d", "\u{e9}", "e\u{301}", "f.md"];
+const NAMES: [&str; 9] = [
+    "a", "A", "b", "c.txt", "C.txt", "d", "\u{e9}", "e\u{301}", "f.md",
+];
 
 impl<S: SimServer> Scenario<'_, S> {
     fn note(&mut self, s: String) {
@@ -324,19 +377,40 @@ impl<S: SimServer> Scenario<'_, S> {
 
     fn content(&mut self) -> Vec<u8> {
         self.counter += 1;
-        let r = self.rng.next() % 1000;
+        let r = self.rng.next_u64() % 1000;
         format!("v{}-{r}", self.counter).into_bytes()
     }
 
     fn new_client(&mut self, ci: bool, no_fid: bool) -> Client {
-        let cfg = EngineCfg { plan: PlanCfg { device: format!("d{}", self.clients.len()), ci_volume: ci, mass_min: 1000, ..PlanCfg::default() }, first_sync: true, debug: self.opts.trace };
+        let cfg = EngineCfg {
+            plan: PlanCfg {
+                device: format!("d{}", self.clients.len()),
+                ci_volume: ci,
+                mass_min: 1000,
+                ..PlanCfg::default()
+            },
+            first_sync: true,
+            debug: self.opts.trace,
+        };
         let mut store = MemStore::default();
         let engine = Engine::open(&mut store, cfg).expect("open");
-        Client { fs: MemFs::new(ci, no_fid), store, engine, last_blocked: vec![], quiet: false }
+        Client {
+            fs: MemFs::new(ci, no_fid),
+            store,
+            engine,
+            last_blocked: vec![],
+            quiet: false,
+        }
     }
 
     fn pick_dir(&mut self, c: usize) -> String {
-        let dirs: Vec<String> = self.clients[c].fs.nodes.iter().filter(|(_, n)| n.is_dir).map(|(p, _)| p.clone()).collect();
+        let dirs: Vec<String> = self.clients[c]
+            .fs
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.is_dir)
+            .map(|(p, _)| p.clone())
+            .collect();
         if dirs.is_empty() || self.rng.pct(50) {
             String::new()
         } else {
@@ -347,12 +421,26 @@ impl<S: SimServer> Scenario<'_, S> {
     fn new_path(&mut self, c: usize) -> String {
         let d = self.pick_dir(c);
         let n = *self.rng.pick(&NAMES);
-        if d.is_empty() { n.to_owned() } else { format!("{d}/{n}") }
+        if d.is_empty() {
+            n.to_owned()
+        } else {
+            format!("{d}/{n}")
+        }
     }
 
     fn pick_node(&mut self, c: usize, want_file: Option<bool>) -> Option<String> {
-        let v: Vec<String> = self.clients[c].fs.nodes.iter().filter(|(_, n)| want_file.is_none_or(|f| f != n.is_dir)).map(|(p, _)| p.clone()).collect();
-        if v.is_empty() { None } else { Some(self.rng.pick(&v).clone()) }
+        let v: Vec<String> = self.clients[c]
+            .fs
+            .nodes
+            .iter()
+            .filter(|(_, n)| want_file.is_none_or(|f| f != n.is_dir))
+            .map(|(p, _)| p.clone())
+            .collect();
+        if v.is_empty() {
+            None
+        } else {
+            Some(self.rng.pick(&v).clone())
+        }
     }
 
     /// The person is about to destroy `hashes` in a folder: bytes nobody else has are theirs to lose.
@@ -366,7 +454,13 @@ impl<S: SimServer> Scenario<'_, S> {
     }
 
     fn hashes_under(&self, c: usize, path: &str) -> Vec<Hash> {
-        self.clients[c].fs.nodes.iter().filter(|(p, n)| is_under(p, path) && !n.is_dir).map(|(_, n)| Hash::of(&n.data)).collect()
+        self.clients[c]
+            .fs
+            .nodes
+            .iter()
+            .filter(|(p, n)| is_under(p, path) && !n.is_dir)
+            .map(|(_, n)| Hash::of(&n.data))
+            .collect()
     }
 
     fn user_action(&mut self, c: usize) {
@@ -375,11 +469,11 @@ impl<S: SimServer> Scenario<'_, S> {
             0..=29 => {
                 let p = self.new_path(c);
                 let data = self.content();
-                if self.clients[c].fs.find_pub(&p).is_none() {
-                    if self.clients[c].fs.user_write(&p, &data) {
-                        self.created.insert(Hash::of(&data));
-                        self.note(format!("c{c} create {p}"));
-                    }
+                if self.clients[c].fs.find_pub(&p).is_none()
+                    && self.clients[c].fs.user_write(&p, &data)
+                {
+                    self.created.insert(Hash::of(&data));
+                    self.note(format!("c{c} create {p}"));
                 }
             }
             30..=49 => {
@@ -387,7 +481,11 @@ impl<S: SimServer> Scenario<'_, S> {
                     let old = self.hashes_under(c, &p);
                     let data = self.content();
                     let safe = self.rng.pct(50);
-                    let ok = if safe { self.clients[c].fs.user_safe_save(&p, &data) } else { self.clients[c].fs.user_write(&p, &data) };
+                    let ok = if safe {
+                        self.clients[c].fs.user_safe_save(&p, &data)
+                    } else {
+                        self.clients[c].fs.user_write(&p, &data)
+                    };
                     if ok {
                         self.user_destroys(old, false);
                         self.created.insert(Hash::of(&data));
@@ -426,15 +524,27 @@ impl<S: SimServer> Scenario<'_, S> {
     fn server_action(&mut self) {
         let tree = self.srv.tree();
         let paths: Vec<String> = tree.keys().cloned().collect();
-        let dirs: Vec<String> = tree.iter().filter(|(_, v)| v.0).map(|(p, _)| p.clone()).collect();
+        let dirs: Vec<String> = tree
+            .iter()
+            .filter(|(_, v)| v.0)
+            .map(|(p, _)| p.clone())
+            .collect();
         let pick_parent = |rng: &mut Rng| {
-            if dirs.is_empty() || rng.pct(50) { String::new() } else { rng.pick(&dirs).clone() }
+            if dirs.is_empty() || rng.pct(50) {
+                String::new()
+            } else {
+                rng.pick(&dirs).clone()
+            }
         };
         match self.rng.below(100) {
             0..=39 => {
                 let d = pick_parent(&mut self.rng);
                 let n = *self.rng.pick(&NAMES);
-                let p = if d.is_empty() { n.to_owned() } else { format!("{d}/{n}") };
+                let p = if d.is_empty() {
+                    n.to_owned()
+                } else {
+                    format!("{d}/{n}")
+                };
                 let data = self.content();
                 if tree.get(&p).is_none_or(|v| !v.0) && self.srv.admin_put(&p, &data) {
                     self.created.insert(Hash::of(&data));
@@ -444,7 +554,11 @@ impl<S: SimServer> Scenario<'_, S> {
             40..=64 => {
                 if !paths.is_empty() {
                     let p = self.rng.pick(&paths).clone();
-                    let gone: Vec<Hash> = tree.iter().filter(|(q, v)| is_under(q, &p) && !v.0).filter_map(|(_, v)| v.1).collect();
+                    let gone: Vec<Hash> = tree
+                        .iter()
+                        .filter(|(q, v)| is_under(q, &p) && !v.0)
+                        .filter_map(|(_, v)| v.1)
+                        .collect();
                     if self.srv.admin_delete(&p) {
                         self.deleted.extend(gone);
                         self.note(format!("srv delete {p}"));
@@ -456,7 +570,11 @@ impl<S: SimServer> Scenario<'_, S> {
                     let from = self.rng.pick(&paths).clone();
                     let d = pick_parent(&mut self.rng);
                     let n = *self.rng.pick(&NAMES);
-                    let to = if d.is_empty() { n.to_owned() } else { format!("{d}/{n}") };
+                    let to = if d.is_empty() {
+                        n.to_owned()
+                    } else {
+                        format!("{d}/{n}")
+                    };
                     if self.srv.admin_move(&from, &to) {
                         self.note(format!("srv move {from} -> {to}"));
                     }
@@ -465,7 +583,11 @@ impl<S: SimServer> Scenario<'_, S> {
             _ => {
                 let d = pick_parent(&mut self.rng);
                 let n = *self.rng.pick(&NAMES);
-                let p = if d.is_empty() { n.to_owned() } else { format!("{d}/{n}") };
+                let p = if d.is_empty() {
+                    n.to_owned()
+                } else {
+                    format!("{d}/{n}")
+                };
                 if self.srv.admin_mkdir(&p) {
                     self.note(format!("srv mkdir {p}"));
                 }
@@ -477,45 +599,130 @@ impl<S: SimServer> Scenario<'_, S> {
     fn sync(&mut self, c: usize, faults: bool) {
         self.sync_no += 1;
         let net = if faults && self.opts.faults && self.rng.pct(35) {
-            NetFaults { drop_req: 6, drop_resp: 8, dup: 12 }
+            NetFaults {
+                drop_req: 6,
+                drop_resp: 8,
+                dup: 12,
+            }
         } else {
             NetFaults::default()
         };
         let crash_at = match self.opts.crash_at {
             Some((n, cp)) if n == self.sync_no => Some(cp),
             Some(_) => None,
-            None if faults && self.opts.faults && self.rng.pct(12) => Some(1 + self.rng.below(40) as u32),
+            None if faults && self.opts.faults && self.rng.pct(12) => {
+                Some(1 + self.rng.below(40) as u32)
+            }
             None => None,
         };
         let bad = self.bad.clone();
         let sv: Rc<dyn Fn() -> i64> = self.srv.journal_probe();
-        let own: BTreeSet<Hash> = self.clients[c].fs.nodes.values().filter(|n| !n.is_dir).map(|n| Hash::of(&n.data)).collect();
-        let mut tr = Faulty { inner: self.srv.transport(c), rng: Rng::new(self.rng.next()), f: net, bad, seq: sv, tree: self.srv.tree_probe(), deleted_log: self.deleted_log.clone(), own };
-        let mut env = SimEnv { cps: 0, crash_at, ids: self.env_ids, seed: self.seed, stamps: self.sync_no as u64 * 1000 };
+        let own: BTreeSet<Hash> = self.clients[c]
+            .fs
+            .nodes
+            .values()
+            .filter(|n| !n.is_dir)
+            .map(|n| Hash::of(&n.data))
+            .collect();
+        let mut tr = Faulty {
+            inner: self.srv.transport(c),
+            rng: Rng::new(self.rng.next_u64()),
+            f: net,
+            bad,
+            seq: sv,
+            tree: self.srv.tree_probe(),
+            deleted_log: self.deleted_log.clone(),
+            own,
+        };
+        let mut env = SimEnv {
+            cps: 0,
+            crash_at,
+            ids: self.env_ids,
+            seed: self.seed,
+            stamps: self.sync_no as u64 * 1000,
+        };
         let cl = &mut self.clients[c];
-        let r = cl.engine.round(&mut tr, &mut cl.fs, &mut cl.store, &mut env);
+        let r = cl
+            .engine
+            .round(&mut tr, &mut cl.fs, &mut cl.store, &mut env);
         self.env_ids = env.ids.max(self.env_ids) + 1;
         self.rep.rounds += 1;
         self.rep.checkpoints_last_round = env.cps;
         if self.opts.trace {
             let t = match &r {
-                Ok(x) => format!("#{} c{c} sync net={net:?} crash={crash_at:?} cps={} planned={} done={} replan={} deferred={} quiet={} net_err={} q={} plan={:?}", self.sync_no, env.cps, x.planned, x.done, x.replanned, x.deferred, x.quiet, x.net_error, x.quarantined, x.plan),
-                Err(e) => format!("#{} c{c} sync net={net:?} crash={crash_at:?} -> {e:?}", self.sync_no),
+                Ok(x) => format!(
+                    "#{} c{c} sync net={net:?} crash={crash_at:?} cps={} planned={} done={} replan={} deferred={} quiet={} net_err={} q={} plan={:?}",
+                    self.sync_no,
+                    env.cps,
+                    x.planned,
+                    x.done,
+                    x.replanned,
+                    x.deferred,
+                    x.quiet,
+                    x.net_error,
+                    x.quarantined,
+                    x.plan
+                ),
+                Err(e) => format!(
+                    "#{} c{c} sync net={net:?} crash={crash_at:?} -> {e:?}",
+                    self.sync_no
+                ),
             };
             if std::env::var("ERI_SIM_LIVE").is_ok() {
                 eprintln!("TRACE {t}");
             }
             self.rep.trace.push(t);
         }
-        if self.opts.trace && std::env::var("ERI_SIM_DUMP").ok().and_then(|v| v.parse::<u32>().ok()) == Some(self.sync_no) {
-            let lines: Vec<String> = (0..self.clients.len()).flat_map(|c| {
-                let cl = &self.clients[c];
-                vec![
-                    format!("DUMP client {c} fs={:?}", cl.fs.nodes.iter().map(|(p, n)| (p.clone(), n.fid, n.is_dir)).collect::<Vec<_>>()),
-                    format!("DUMP q={:?} resync={} base={:?}", cl.engine.st.quarantine.keys().collect::<Vec<_>>(), cl.engine.st.resync.is_some(), cl.engine.st.base.values().map(|b| (b.rid.0.clone(), b.parent.0.clone(), b.name.clone(), b.fid)).collect::<Vec<_>>()),
-                    format!("DUMP remote={:?}", cl.engine.st.remote.values().map(|b| (b.id.0.clone(), b.parent.as_ref().map(|p| p.0.clone()), b.name.clone())).collect::<Vec<_>>()),
-                ]
-            }).collect();
+        if self.opts.trace
+            && std::env::var("ERI_SIM_DUMP")
+                .ok()
+                .and_then(|v| v.parse::<u32>().ok())
+                == Some(self.sync_no)
+        {
+            let lines: Vec<String> = (0..self.clients.len())
+                .flat_map(|c| {
+                    let cl = &self.clients[c];
+                    vec![
+                        format!(
+                            "DUMP client {c} fs={:?}",
+                            cl.fs
+                                .nodes
+                                .iter()
+                                .map(|(p, n)| (p.clone(), n.fid, n.is_dir))
+                                .collect::<Vec<_>>()
+                        ),
+                        format!(
+                            "DUMP q={:?} resync={} base={:?}",
+                            cl.engine.st.quarantine.keys().collect::<Vec<_>>(),
+                            cl.engine.st.resync.is_some(),
+                            cl.engine
+                                .st
+                                .base
+                                .values()
+                                .map(|b| (
+                                    b.rid.0.clone(),
+                                    b.parent.0.clone(),
+                                    b.name.clone(),
+                                    b.fid
+                                ))
+                                .collect::<Vec<_>>()
+                        ),
+                        format!(
+                            "DUMP remote={:?}",
+                            cl.engine
+                                .st
+                                .remote
+                                .values()
+                                .map(|b| (
+                                    b.id.0.clone(),
+                                    b.parent.as_ref().map(|p| p.0.clone()),
+                                    b.name.clone()
+                                ))
+                                .collect::<Vec<_>>()
+                        ),
+                    ]
+                })
+                .collect();
             self.rep.trace.extend(lines);
         }
         match r {
@@ -528,7 +735,9 @@ impl<S: SimServer> Scenario<'_, S> {
                 self.clients[c].last_blocked = rep.blocked.clone();
                 self.clients[c].quiet = rep.quiet;
                 if rep.guard.is_some() {
-                    self.bad.borrow_mut().push("a mass-delete guard tripped in a small scenario".into());
+                    self.bad
+                        .borrow_mut()
+                        .push("a mass-delete guard tripped in a small scenario".into());
                 }
             }
             Err(EngineErr::Crash) => {
@@ -566,7 +775,12 @@ impl<S: SimServer> Scenario<'_, S> {
 
     fn check(&mut self) {
         let mut bad = self.bad.borrow_mut();
-        bad.extend(self.srv.integrity().into_iter().map(|s| format!("I3 server: {s}")));
+        bad.extend(
+            self.srv
+                .integrity()
+                .into_iter()
+                .map(|s| format!("I3 server: {s}")),
+        );
         let tree = self.srv.tree();
         // everything that exists somewhere
         let mut held: BTreeSet<Hash> = BTreeSet::new();
@@ -585,7 +799,14 @@ impl<S: SimServer> Scenario<'_, S> {
         }
         // I2 / I3: folders = server tree (modulo quarantine and blocked names)
         for (i, cl) in self.clients.iter().enumerate() {
-            let skip: Vec<String> = cl.engine.st.quarantine.keys().cloned().chain(cl.last_blocked.iter().map(|b| b.0.clone())).collect();
+            let skip: Vec<String> = cl
+                .engine
+                .st
+                .quarantine
+                .keys()
+                .cloned()
+                .chain(cl.last_blocked.iter().map(|b| b.0.clone()))
+                .collect();
             let skipped = |p: &str| skip.iter().any(|s| is_under(p, s) || key(p) == key(s));
             let kp = |p: &str| p.split('/').map(key).collect::<Vec<_>>().join("/");
             // names that collide on a case-folding client are hidden from it, on both sides
@@ -594,49 +815,89 @@ impl<S: SimServer> Scenario<'_, S> {
                 for p in tree.keys() {
                     groups.entry(kp(p)).or_default().push(p);
                 }
-                groups.into_iter().filter(|(_, v)| v.len() > 1).map(|(k, _)| k).collect()
+                groups
+                    .into_iter()
+                    .filter(|(_, v)| v.len() > 1)
+                    .map(|(k, _)| k)
+                    .collect()
             } else {
                 BTreeSet::new()
             };
-            let hidden = |p: &str| collide.iter().any(|k| {
-                let kk = kp(p);
-                kk == *k || kk.starts_with(&format!("{k}/"))
-            });
-            let local: BTreeMap<String, (bool, Option<Hash>)> = cl.fs.contents().into_iter().filter(|(p, _)| !skipped(p) && !hidden(p)).map(|(p, v)| (kp(&p), v)).collect();
-            let server: BTreeMap<String, (bool, Option<Hash>)> = tree.iter().filter(|(p, _)| !skipped(p) && !hidden(p)).map(|(p, v)| (kp(p), *v)).collect();
+            let hidden = |p: &str| {
+                collide.iter().any(|k| {
+                    let kk = kp(p);
+                    kk == *k || kk.starts_with(&format!("{k}/"))
+                })
+            };
+            let local: TreeMap = cl
+                .fs
+                .contents()
+                .into_iter()
+                .filter(|(p, _)| !skipped(p) && !hidden(p))
+                .map(|(p, v)| (kp(&p), v))
+                .collect();
+            let server: TreeMap = tree
+                .iter()
+                .filter(|(p, _)| !skipped(p) && !hidden(p))
+                .map(|(p, v)| (kp(p), *v))
+                .collect();
             // a client that reports names it cannot hold (two names with one key on a platform that keeps both)
             // is waiting for a person: its folder is not expected to equal the tree
             if local != server && cl.last_blocked.is_empty() && cl.engine.st.quarantine.is_empty() {
-                let only_l: Vec<_> = local.iter().filter(|(k, v)| server.get(*k) != Some(*v)).take(4).collect();
-                let only_s: Vec<_> = server.iter().filter(|(k, v)| local.get(*k) != Some(*v)).take(4).collect();
+                let only_l: Vec<_> = local
+                    .iter()
+                    .filter(|(k, v)| server.get(*k) != Some(*v))
+                    .take(4)
+                    .collect();
+                let only_s: Vec<_> = server
+                    .iter()
+                    .filter(|(k, v)| local.get(*k) != Some(*v))
+                    .take(4)
+                    .collect();
                 bad.push(format!("I2 client {i} does not converge: local-only/different {only_l:?}; server-only/different {only_s:?}"));
             }
             // the client's view of the server tree is the server tree
-            let view: BTreeMap<String, (bool, Option<Hash>)> = cl
+            let view: TreeMap = cl
                 .engine
                 .st
                 .remote
                 .values()
-                .filter_map(|r| cl.engine.st.rpath(&r.id).map(|p| (kp(&p), (r.is_dir, r.hash))))
+                .filter_map(|r| {
+                    cl.engine
+                        .st
+                        .rpath(&r.id)
+                        .map(|p| (kp(&p), (r.is_dir, r.hash)))
+                })
                 .collect();
-            let all_server: BTreeMap<String, (bool, Option<Hash>)> = tree.iter().map(|(p, v)| (kp(p), *v)).collect();
+            let all_server: TreeMap = tree.iter().map(|(p, v)| (kp(p), *v)).collect();
             if view != all_server && cl.quiet {
-                bad.push(format!("I3 client {i}: its view of the server tree differs from the tree"));
+                bad.push(format!(
+                    "I3 client {i}: its view of the server tree differs from the tree"
+                ));
             }
             for (rid, b) in &cl.engine.st.base {
                 if !cl.engine.st.remote.contains_key(rid) {
-                    bad.push(format!("I3 client {i}: ghost base entry {} ({rid:?})", b.name));
+                    bad.push(format!(
+                        "I3 client {i}: ghost base entry {} ({rid:?})",
+                        b.name
+                    ));
                 }
             }
         }
         // I7: nothing deleted on purpose came back
-        let gone: BTreeSet<Hash> = self.deleted.union(&self.deleted_log.borrow()).copied().collect();
+        let gone: BTreeSet<Hash> = self
+            .deleted
+            .union(&self.deleted_log.borrow())
+            .copied()
+            .collect();
         for (p, v) in &tree {
             if let Some(h) = v.1
                 && gone.contains(&h)
                 && !self.moved.contains(&h)
             {
-                bad.push(format!("I7 resurrection: {p} carries content that was deleted on purpose"));
+                bad.push(format!(
+                    "I7 resurrection: {p} carries content that was deleted on purpose"
+                ));
             }
         }
     }
@@ -687,10 +948,14 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
                 85..=86 => {
                     // the client's database is lost (new install, restored backup)
                     let (ci, nf) = (sc.clients[c].fs.ci, sc.clients[c].fs.no_fid);
-                    let cfg = EngineCfg { first_sync: false, ..sc.clients[c].engine.cfg.clone() };
+                    let cfg = EngineCfg {
+                        first_sync: false,
+                        ..sc.clients[c].engine.cfg.clone()
+                    };
                     let _ = (ci, nf);
                     sc.clients[c].store = MemStore::default();
-                    sc.clients[c].engine = Engine::open(&mut sc.clients[c].store, cfg).expect("open");
+                    sc.clients[c].engine =
+                        Engine::open(&mut sc.clients[c].store, cfg).expect("open");
                     sc.note(format!("c{c} database lost"));
                 }
                 87..=88 => {
@@ -715,7 +980,9 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
     }
     let converged = sc.heal();
     if !converged {
-        sc.bad.borrow_mut().push("no convergence after 120 healing passes".into());
+        sc.bad
+            .borrow_mut()
+            .push("no convergence after 120 healing passes".into());
     }
     sc.check();
     if i5 {
@@ -725,7 +992,11 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
     if bad.is_empty() {
         Ok(sc.rep)
     } else {
-        Err(format!("SIM_SEED={seed} failed:\n  {}\nreplay: ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_model replay -- --nocapture\ntrace:\n  {}", bad.join("\n  "), sc.rep.trace.join("\n  ")))
+        Err(format!(
+            "SIM_SEED={seed} failed:\n  {}\nreplay: ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_model replay -- --nocapture\ntrace:\n  {}",
+            bad.join("\n  "),
+            sc.rep.trace.join("\n  ")
+        ))
     }
 }
 
@@ -766,7 +1037,9 @@ impl<S: SimServer> Scenario<'_, S> {
         for (i, cl) in self.clients.iter().enumerate() {
             for p in cl.fs.nodes.keys() {
                 if p.contains("(conflict") {
-                    self.bad.borrow_mut().push(format!("I5 spurious conflict copy at client {i}: {p}"));
+                    self.bad
+                        .borrow_mut()
+                        .push(format!("I5 spurious conflict copy at client {i}: {p}"));
                 }
             }
         }
@@ -782,6 +1055,9 @@ impl MemFs {
             return None;
         }
         let k: Vec<String> = path.split('/').map(key).collect();
-        self.nodes.keys().find(|p| p.split('/').map(key).collect::<Vec<_>>() == k).cloned()
+        self.nodes
+            .keys()
+            .find(|p| p.split('/').map(key).collect::<Vec<_>>() == k)
+            .cloned()
     }
 }

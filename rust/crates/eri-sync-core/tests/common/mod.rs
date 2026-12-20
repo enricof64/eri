@@ -22,8 +22,14 @@ use std::sync::Arc;
 static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub fn tmp(tag: &str) -> PathBuf {
-    let base = std::env::var_os("ERI_FILES_TEST_TMP").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let p = base.join(format!("erisync-{tag}-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let base = std::env::var_os("ERI_FILES_TEST_TMP")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let p = base.join(format!(
+        "erisync-{tag}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&p).expect("tmp dir");
     p
 }
@@ -49,7 +55,10 @@ impl Drop for Inner {
 }
 
 fn rel(p: &str) -> Vec<String> {
-    p.split('/').filter(|c| !c.is_empty()).map(str::to_owned).collect()
+    p.split('/')
+        .filter(|c| !c.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 thread_local! {
@@ -72,7 +81,7 @@ pub fn terr(e: Error) -> TErr {
         Error::NotFound => TErr::NotFound,
         Error::ParentMissing => TErr::ParentMissing,
         Error::NameExists => TErr::NameExists,
-        Error::Stale(c) => TErr::Stale(c.map(|m| ritem_of(&Store_placeholder(), &m))),
+        Error::Stale(c) => TErr::Stale(c.map(|m| Box::new(ritem_of(&Store_placeholder(), &m)))),
         Error::Cycle => TErr::Cycle,
         Error::SizeMismatch { .. } | Error::HashMismatch => TErr::HashMismatch,
         Error::Quota { .. } | Error::NoSpace => TErr::NoSpace,
@@ -91,7 +100,10 @@ fn Store_placeholder() -> Option<()> {
 }
 
 fn hash_of(m: &Meta) -> Option<Hash> {
-    m.hash.as_ref().and_then(|h| <[u8; 32]>::try_from(h.as_slice()).ok()).map(Hash)
+    m.hash
+        .as_ref()
+        .and_then(|h| <[u8; 32]>::try_from(h.as_slice()).ok())
+        .map(Hash)
 }
 
 fn ritem_of(_: &Option<()>, m: &Meta) -> RItem {
@@ -112,7 +124,11 @@ fn ritem_of(_: &Option<()>, m: &Meta) -> RItem {
 fn ritem(store: &Store, m: &Meta) -> RItem {
     let mut r = ritem_of(&None, m);
     if m.parent != 0 {
-        r.parent = store.get(m.parent).ok().flatten().map(|p| Rid(p.uid_string()));
+        r.parent = store
+            .get(m.parent)
+            .ok()
+            .flatten()
+            .map(|p| Rid(p.uid_string()));
     }
     r
 }
@@ -128,7 +144,14 @@ fn uuid_parse(s: &str) -> Option<[u8; 16]> {
 }
 
 fn op_ctx(op: &str, fp: String) -> Option<OpCtx> {
-    if op.is_empty() { None } else { Some(OpCtx { id: op.to_ascii_lowercase(), fingerprint: fp }) }
+    if op.is_empty() {
+        None
+    } else {
+        Some(OpCtx {
+            id: op.to_ascii_lowercase(),
+            fingerprint: fp,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -139,7 +162,11 @@ pub struct StoreHandle {
 
 impl StoreHandle {
     fn gate(&self) -> TResult<()> {
-        if self.inner.borrow().revoked.contains(&self.client) { Err(TErr::Forbidden) } else { Ok(()) }
+        if self.inner.borrow().revoked.contains(&self.client) {
+            Err(TErr::Forbidden)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -148,37 +175,76 @@ impl Transport for StoreHandle {
         self.gate()?;
         let i = self.inner.borrow();
         let sp = i.sp();
-        let (_, head) = i.store.changes(sp.id, sp.epoch, i64::MAX - 1, 1).map_err(terr)?;
-        let root = i.store.get(sp.root_item).map_err(terr)?.ok_or(TErr::NotFound)?;
-        Ok(Head { epoch: sp.epoch, seq: head, root: Rid(root.uid_string()) })
+        let (_, head) = i
+            .store
+            .changes(sp.id, sp.epoch, i64::MAX - 1, 1)
+            .map_err(terr)?;
+        let root = i
+            .store
+            .get(sp.root_item)
+            .map_err(terr)?
+            .ok_or(TErr::NotFound)?;
+        Ok(Head {
+            epoch: sp.epoch,
+            seq: head,
+            root: Rid(root.uid_string()),
+        })
     }
     fn list(&mut self, parent: &Rid, after: Option<&str>) -> TResult<Page> {
         self.gate()?;
         let i = self.inner.borrow();
         let sp = i.sp();
-        let dir = i.store.get_uid(&uid(parent).ok_or(TErr::NotFound)?).map_err(terr)?.filter(|m| m.space == sp.id && m.is_dir).ok_or(TErr::NotFound)?;
+        let dir = i
+            .store
+            .get_uid(&uid(parent).ok_or(TErr::NotFound)?)
+            .map_err(terr)?
+            .filter(|m| m.space == sp.id && m.is_dir)
+            .ok_or(TErr::NotFound)?;
         let kids = i.store.children(dir.id).map_err(terr)?;
-        let kids: Vec<&Meta> = kids.iter().filter(|k| after.is_none_or(|a| k.name.as_str() > a)).collect();
+        let kids: Vec<&Meta> = kids
+            .iter()
+            .filter(|k| after.is_none_or(|a| k.name.as_str() > a))
+            .collect();
         let more = kids.len() > i.page;
-        let items: Vec<RItem> = kids.iter().take(i.page).map(|m| ritem(&i.store, m)).collect();
-        let next = if more { items.last().map(|x| x.name.clone()) } else { None };
+        let items: Vec<RItem> = kids
+            .iter()
+            .take(i.page)
+            .map(|m| ritem(&i.store, m))
+            .collect();
+        let next = if more {
+            items.last().map(|x| x.name.clone())
+        } else {
+            None
+        };
         Ok(Page { items, next })
     }
     fn changes(&mut self, epoch: i64, cursor: i64) -> TResult<Changes> {
         self.gate()?;
         let i = self.inner.borrow();
         let sp = i.sp();
-        let (rows, head) = i.store.changes(sp.id, epoch, cursor, i.page + 2).map_err(terr)?;
+        let (rows, head) = i
+            .store
+            .changes(sp.id, epoch, cursor, i.page + 2)
+            .map_err(terr)?;
         let last = rows.last().map_or(cursor, |c| c.seq);
         let touched = rows.iter().map(|c| Rid(uuid_str(&c.item))).collect();
-        Ok(Changes { epoch: sp.epoch, touched, cursor: last, more: last < head })
+        Ok(Changes {
+            epoch: sp.epoch,
+            touched,
+            cursor: last,
+            more: last < head,
+        })
     }
     fn stat(&mut self, id: &Rid) -> TResult<Option<RItem>> {
         self.gate()?;
         let i = self.inner.borrow();
         let sp = i.sp();
         let Some(u) = uid(id) else { return Ok(None) };
-        Ok(i.store.get_uid(&u).map_err(terr)?.filter(|m| m.space == sp.id).map(|m| ritem(&i.store, &m)))
+        Ok(i.store
+            .get_uid(&u)
+            .map_err(terr)?
+            .filter(|m| m.space == sp.id)
+            .map(|m| ritem(&i.store, &m)))
     }
     fn mkdir(&mut self, op: &str, path: &str) -> TResult<RItem> {
         self.gate()?;
@@ -186,17 +252,35 @@ impl Transport for StoreHandle {
         let sp = i.sp();
         let r = rel(path);
         let ctx = op_ctx(op, format!("mkdir|{}", r.join("/")));
-        let m = i.store.commit_mkdir_op(&sp, &r, &Actor::new("sync"), ctx.as_ref()).map_err(terr)?;
+        let m = i
+            .store
+            .commit_mkdir_op(&sp, &r, &Actor::new("sync"), ctx.as_ref())
+            .map_err(terr)?;
         Ok(ritem(&i.store, &m))
     }
-    fn mv(&mut self, op: &str, from: &str, to: &str, base_place_rev: Option<i64>) -> TResult<RItem> {
+    fn mv(
+        &mut self,
+        op: &str,
+        from: &str,
+        to: &str,
+        base_place_rev: Option<i64>,
+    ) -> TResult<RItem> {
         self.gate()?;
         let i = self.inner.borrow();
         let sp = i.sp();
         let (f, t) = (rel(from), rel(to));
-        let ctx = op_ctx(op, format!("move|{}|{}|{base_place_rev:?}", f.join("/"), t.join("/")));
-        let base = Base::Revs { content: None, place: base_place_rev };
-        let m = i.store.commit_move_op(&sp, &f, &t, false, &base, &Actor::new("sync"), ctx.as_ref()).map_err(terr)?;
+        let ctx = op_ctx(
+            op,
+            format!("move|{}|{}|{base_place_rev:?}", f.join("/"), t.join("/")),
+        );
+        let base = Base::Revs {
+            content: None,
+            place: base_place_rev,
+        };
+        let m = i
+            .store
+            .commit_move_op(&sp, &f, &t, false, &base, &Actor::new("sync"), ctx.as_ref())
+            .map_err(terr)?;
         Ok(ritem(&i.store, &m))
     }
     fn delete(&mut self, op: &str, path: &str, bc: Option<i64>, bd: Option<i64>) -> TResult<RItem> {
@@ -205,14 +289,36 @@ impl Transport for StoreHandle {
         let sp = i.sp();
         let r = rel(path);
         let ctx = op_ctx(op, format!("delete|{}|{bc:?}|{bd:?}", r.join("/")));
-        let base = Base::Revs { content: bc, place: None };
-        let m = i.store.commit_delete_op(&sp, &r, &base, &Actor::new("sync"), ctx.as_ref(), DirGuard::Required(bd)).map_err(terr)?;
+        let base = Base::Revs {
+            content: bc,
+            place: None,
+        };
+        let m = i
+            .store
+            .commit_delete_op(
+                &sp,
+                &r,
+                &base,
+                &Actor::new("sync"),
+                ctx.as_ref(),
+                DirGuard::Required(bd),
+            )
+            .map_err(terr)?;
         Ok(ritem(&i.store, &m))
     }
-    fn put(&mut self, op: &str, path: &str, base: &PutBase, hash: &Hash, size: u64, body: &mut dyn Read) -> TResult<RItem> {
+    fn put(
+        &mut self,
+        op: &str,
+        path: &str,
+        base: &PutBase,
+        hash: &Hash,
+        size: u64,
+        body: &mut dyn Read,
+    ) -> TResult<RItem> {
         self.gate()?;
         let mut bytes = Vec::new();
-        body.read_to_end(&mut bytes).map_err(|e| TErr::Net(e.to_string()))?;
+        body.read_to_end(&mut bytes)
+            .map_err(|e| TErr::Net(e.to_string()))?;
         let i = self.inner.borrow();
         let sp = i.sp();
         let r = rel(path);
@@ -235,8 +341,16 @@ impl Transport for StoreHandle {
         self.gate()?;
         let i = self.inner.borrow();
         let sp = i.sp();
-        let m = i.store.get_uid(&uid(id).ok_or(TErr::NotFound)?).map_err(terr)?.filter(|m| m.space == sp.id && !m.is_dir).ok_or(TErr::NotFound)?;
-        let p = i.store.phys(&sp, &i.store.path_of(m.id).map_err(terr)?).ok_or(TErr::NotFound)?;
+        let m = i
+            .store
+            .get_uid(&uid(id).ok_or(TErr::NotFound)?)
+            .map_err(terr)?
+            .filter(|m| m.space == sp.id && !m.is_dir)
+            .ok_or(TErr::NotFound)?;
+        let p = i
+            .store
+            .phys(&sp, &i.store.path_of(m.id).map_err(terr)?)
+            .ok_or(TErr::NotFound)?;
         let b = std::fs::read(p).map_err(|_| TErr::NotFound)?;
         out.write_all(&b).map_err(|e| TErr::Net(e.to_string()))
     }
@@ -244,7 +358,14 @@ impl Transport for StoreHandle {
 
 fn uuid_str(u: &[u8; 16]) -> String {
     let h = hex(u);
-    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 pub struct RealSim {
@@ -254,13 +375,29 @@ pub struct RealSim {
 impl RealSim {
     pub fn new() -> RealSim {
         let dir = tmp("real");
-        let store = Arc::new(Store::open(vec![("main".into(), dir.clone())], StoreConfig::default()).expect("open store"));
-        store.add_space("sim", "personal", "alice", "main", None).expect("space");
-        RealSim { inner: Rc::new(RefCell::new(Inner { dir, store, space: "sim".into(), revoked: BTreeSet::new(), page: 3 })) }
+        let store = Arc::new(
+            Store::open(vec![("main".into(), dir.clone())], StoreConfig::default())
+                .expect("open store"),
+        );
+        store
+            .add_space("sim", "personal", "alice", "main", None)
+            .expect("space");
+        RealSim {
+            inner: Rc::new(RefCell::new(Inner {
+                dir,
+                store,
+                space: "sim".into(),
+                revoked: BTreeSet::new(),
+                page: 3,
+            })),
+        }
     }
 
     pub fn handle(&self, client: usize) -> StoreHandle {
-        StoreHandle { inner: self.inner.clone(), client }
+        StoreHandle {
+            inner: self.inner.clone(),
+            client,
+        }
     }
 }
 
@@ -277,12 +414,18 @@ fn put_any(i: &Inner, path: &str, data: &[u8]) -> bool {
         return false;
     }
     let (b, a) = (Base::Any, Actor::new("webdav"));
-    i.store.commit_put(&sp, &rel(path), &staged, &Put::new(&b, &a)).is_ok()
+    i.store
+        .commit_put(&sp, &rel(path), &staged, &Put::new(&b, &a))
+        .is_ok()
 }
 
 fn walk(i: &Inner, dir: i64, prefix: &str, out: &mut BTreeMap<String, (bool, Option<Hash>)>) {
     for c in i.store.children(dir).unwrap_or_default() {
-        let p = if prefix.is_empty() { c.name.clone() } else { format!("{prefix}/{}", c.name) };
+        let p = if prefix.is_empty() {
+            c.name.clone()
+        } else {
+            format!("{prefix}/{}", c.name)
+        };
         out.insert(p.clone(), (c.is_dir, hash_of(&c)));
         if c.is_dir {
             walk(i, c.id, &p, out);
@@ -299,15 +442,28 @@ impl SimServer for RealSim {
     }
     fn admin_mkdir(&mut self, path: &str) -> bool {
         let i = self.inner.borrow();
-        i.store.commit_mkdir(&i.sp(), &rel(path), &Actor::new("webdav")).is_ok()
+        i.store
+            .commit_mkdir(&i.sp(), &rel(path), &Actor::new("webdav"))
+            .is_ok()
     }
     fn admin_move(&mut self, from: &str, to: &str) -> bool {
         let i = self.inner.borrow();
-        i.store.commit_move(&i.sp(), &rel(from), &rel(to), false, &Base::Any, &Actor::new("webdav")).is_ok()
+        i.store
+            .commit_move(
+                &i.sp(),
+                &rel(from),
+                &rel(to),
+                false,
+                &Base::Any,
+                &Actor::new("webdav"),
+            )
+            .is_ok()
     }
     fn admin_delete(&mut self, path: &str) -> bool {
         let i = self.inner.borrow();
-        i.store.commit_delete(&i.sp(), &rel(path), &Base::Any, &Actor::new("webdav")).is_ok()
+        i.store
+            .commit_delete(&i.sp(), &rel(path), &Base::Any, &Actor::new("webdav"))
+            .is_ok()
     }
     fn compact(&mut self) {
         // `compact_journal` that empties the journal makes the next `seq` restart at 1, below the floor
@@ -375,7 +531,10 @@ impl SimServer for RealSim {
         Rc::new(move || {
             let i = i.borrow();
             let sp = i.sp();
-            i.store.changes(sp.id, sp.epoch, i64::MAX - 1, 1).map(|(_, h)| h).unwrap_or(0)
+            i.store
+                .changes(sp.id, sp.epoch, i64::MAX - 1, 1)
+                .map(|(_, h)| h)
+                .unwrap_or(0)
         })
     }
     fn tree_probe(&self) -> Rc<dyn Fn() -> BTreeMap<String, (bool, Option<Hash>)>> {
@@ -389,14 +548,14 @@ impl SimServer for RealSim {
     }
 }
 
-
-
 /// Versions and the trash are plain files under `.eri/` (they survive a rebuild of the index): look there too.
 fn on_disk(dir: &std::path::Path, h: &Hash) -> bool {
     for sub in ["versions", "trash"] {
         let mut stack = vec![dir.join(sub)];
         while let Some(d) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&d) else { continue };
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
             for e in rd.flatten() {
                 let p = e.path();
                 if p.is_dir() {

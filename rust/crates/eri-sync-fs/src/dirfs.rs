@@ -43,7 +43,9 @@ pub fn map_io(e: &std::io::Error) -> FsErr {
 }
 
 fn now_ns() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
 }
 
 pub fn hash_file(p: &Path) -> std::io::Result<Hash> {
@@ -62,7 +64,12 @@ pub fn hash_file(p: &Path) -> std::io::Result<Hash> {
 
 impl DirFs {
     pub fn new(root: &Path) -> DirFs {
-        DirFs { root: root.to_owned(), settle_secs: 2, cache: BTreeMap::new(), trash_n: 0 }
+        DirFs {
+            root: root.to_owned(),
+            settle_secs: 2,
+            cache: BTreeMap::new(),
+            trash_n: 0,
+        }
     }
 
     pub fn area(&self) -> PathBuf {
@@ -84,7 +91,11 @@ impl DirFs {
             (None, 0)
         } else {
             let key = (md.len(), mtime, md.ino());
-            let hit = self.cache.get(rel).filter(|(s, m, i, _)| (*s, *m, *i) == key).map(|c| c.3);
+            let hit = self
+                .cache
+                .get(rel)
+                .filter(|(s, m, i, _)| (*s, *m, *i) == key)
+                .map(|c| c.3);
             let h = match hit {
                 Some(h) => h,
                 None => {
@@ -96,13 +107,23 @@ impl DirFs {
             (Some(h), md.len())
         };
         let stable = is_dir || now - mtime > self.settle_secs * 1_000_000_000;
-        Ok(LocalEntry { path: rel.to_owned(), is_dir, hash, size, mtime_ns: mtime, fid: Some(md.ino()), stable })
+        Ok(LocalEntry {
+            path: rel.to_owned(),
+            is_dir,
+            hash,
+            size,
+            mtime_ns: mtime,
+            fid: Some(md.ino()),
+            stable,
+        })
     }
 
     fn trash_slot(&mut self) -> PathBuf {
         self.trash_n += 1;
         let (s, n) = (now_ns() / 1_000_000_000, self.trash_n);
-        self.area().join("trash").join(format!("{s}-{}-{n}", std::process::id()))
+        self.area()
+            .join("trash")
+            .join(format!("{s}-{}-{n}", std::process::id()))
     }
 
     /// Hard-link (or, across devices, copy) `from` into the trash under its relative path.
@@ -208,12 +229,20 @@ impl LocalFs for DirFs {
                 Err(_) => continue,
             };
             for e in rd.flatten() {
-                let Ok(name) = e.file_name().into_string() else { continue }; // a name that is not UTF-8 cannot be synced
+                let Ok(name) = e.file_name().into_string() else {
+                    continue;
+                }; // a name that is not UTF-8 cannot be synced
                 if is_hidden(&name) {
                     continue;
                 }
-                let rel = if dir.is_empty() { name } else { format!("{dir}/{name}") };
-                let Ok(md) = fs::symlink_metadata(e.path()) else { continue };
+                let rel = if dir.is_empty() {
+                    name
+                } else {
+                    format!("{dir}/{name}")
+                };
+                let Ok(md) = fs::symlink_metadata(e.path()) else {
+                    continue;
+                };
                 if md.file_type().is_symlink() {
                     continue; // links are never followed or synced
                 }
@@ -246,14 +275,29 @@ impl LocalFs for DirFs {
     }
 
     fn open(&mut self, path: &str) -> FResult<Box<dyn Read>> {
-        Ok(Box::new(File::open(self.abs(path)).map_err(|e| map_io(&e))?))
+        Ok(Box::new(
+            File::open(self.abs(path)).map_err(|e| map_io(&e))?,
+        ))
     }
 
     fn begin_write(&mut self, path: &str, _size_hint: u64) -> FResult<Box<dyn Staged + '_>> {
         let dest = self.abs(path);
         let part = PathBuf::from(format!("{}.eri-part", dest.display()));
-        let f = fs::OpenOptions::new().write(true).create(true).truncate(true).open(&part).map_err(|e| map_io(&e))?;
-        Ok(Box::new(DirStaged { fs: self, rel: path.to_owned(), part, file: Some(HashingFile { f, h: blake3::Hasher::new() }) }))
+        let f = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&part)
+            .map_err(|e| map_io(&e))?;
+        Ok(Box::new(DirStaged {
+            fs: self,
+            rel: path.to_owned(),
+            part,
+            file: Some(HashingFile {
+                f,
+                h: blake3::Hasher::new(),
+            }),
+        }))
     }
 
     fn mkdir(&mut self, path: &str) -> FResult<()> {
@@ -291,7 +335,11 @@ impl LocalFs for DirFs {
         let p = self.abs(path);
         let md = fs::symlink_metadata(&p).map_err(|e| map_io(&e))?;
         if md.is_dir() {
-            if fs::read_dir(&p).map_err(|e| map_io(&e))?.flatten().any(|e| e.file_name() != AREA) {
+            if fs::read_dir(&p)
+                .map_err(|e| map_io(&e))?
+                .flatten()
+                .any(|e| e.file_name() != AREA)
+            {
                 return Err(FsErr::NotEmpty);
             }
         } else if let Some(h) = expect

@@ -26,8 +26,8 @@
 //! trees and is what makes every round safe to interrupt.
 
 use crate::names::{
-    SWAP_PREFIX, base_name, conflict_name, is_hidden, is_under, join, key, local_name_ok, parent_of,
-    related, same_name,
+    SWAP_PREFIX, base_name, conflict_name, is_hidden, is_under, join, key, local_name_ok,
+    parent_of, related, same_name,
 };
 use crate::state::{Quarantined, State};
 use crate::types::{BaseEntry, Hash, LocalEntry, RItem, Rid};
@@ -74,25 +74,78 @@ pub enum UpBase {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Op {
     /// Record that local `lpath` and remote `rid` are the same thing, as of now. No I/O.
-    Adopt { rid: Rid, lpath: String },
+    Adopt {
+        rid: Rid,
+        lpath: String,
+    },
     /// Drop a base entry (its remote item is gone and the local survivor will be recreated).
-    Forget { rid: Rid },
-    MkdirLocal { rid: Rid, lpath: String },
-    Mkdir { lpath: String, rpath: String },
+    Forget {
+        rid: Rid,
+    },
+    MkdirLocal {
+        rid: Rid,
+        lpath: String,
+    },
+    Mkdir {
+        lpath: String,
+        rpath: String,
+    },
     /// `replace`: the hash the local file must still have; `None`: the path must be free.
-    Download { rid: Rid, lpath: String, replace: Option<Hash> },
+    Download {
+        rid: Rid,
+        lpath: String,
+        replace: Option<Hash>,
+    },
     /// Both sides changed: the local bytes move to `copy` (then upload as new), the remote bytes land at `lpath`.
-    ConflictDownload { rid: Rid, lpath: String, copy: String, local: Hash },
-    Upload { lpath: String, rpath: String, hash: Hash, size: u64, base: UpBase },
-    MoveRemote { rid: Rid, from: String, to: String, base_place_rev: i64 },
-    MoveLocal { rid: Rid, from: String, to: String },
+    ConflictDownload {
+        rid: Rid,
+        lpath: String,
+        copy: String,
+        local: Hash,
+    },
+    Upload {
+        lpath: String,
+        rpath: String,
+        hash: Hash,
+        size: u64,
+        base: UpBase,
+    },
+    MoveRemote {
+        rid: Rid,
+        from: String,
+        to: String,
+        base_place_rev: i64,
+    },
+    MoveLocal {
+        rid: Rid,
+        from: String,
+        to: String,
+    },
     /// A rename cycle on the server: each step is (item, from, to, base_place_rev or "the one the previous step returned").
-    ChainRemote { steps: Vec<(Rid, String, String, Option<i64>)> },
-    ChainLocal { steps: Vec<(Rid, String, String)> },
-    DeleteRemote { rid: Rid, rpath: String, base_content_rev: Option<i64>, base_dir_rev: Option<i64>, is_dir: bool },
-    DeleteLocal { rid: Option<Rid>, lpath: String, expect: Option<Hash>, is_dir: bool },
+    ChainRemote {
+        steps: Vec<(Rid, String, String, Option<i64>)>,
+    },
+    ChainLocal {
+        steps: Vec<(Rid, String, String)>,
+    },
+    DeleteRemote {
+        rid: Rid,
+        rpath: String,
+        base_content_rev: Option<i64>,
+        base_dir_rev: Option<i64>,
+        is_dir: bool,
+    },
+    DeleteLocal {
+        rid: Option<Rid>,
+        lpath: String,
+        expect: Option<Hash>,
+        is_dir: bool,
+    },
     /// Make room: a local entry gets a conflict name.
-    RenameLocal { from: String, to: String },
+    RenameLocal {
+        from: String,
+        to: String,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -183,7 +236,11 @@ struct P<'a> {
 }
 
 fn depth(p: &str) -> usize {
-    if p.is_empty() { 0 } else { p.matches('/').count() + 1 }
+    if p.is_empty() {
+        0
+    } else {
+        p.matches('/').count() + 1
+    }
 }
 
 impl<'a> P<'a> {
@@ -230,12 +287,28 @@ impl<'a> P<'a> {
     fn push(&mut self, op: Op, kind: Kind, phase: u8, paths: Vec<String>) {
         let order = self.items.len();
         let (dests, froms) = match &op {
-            Op::MoveRemote { from, to, .. } | Op::MoveLocal { from, to, .. } | Op::RenameLocal { from, to } => (vec![to.clone()], vec![from.clone()]),
-            Op::ChainRemote { steps } => (steps.iter().map(|s| s.2.clone()).collect(), steps.iter().map(|s| s.1.clone()).collect()),
-            Op::ChainLocal { steps } => (steps.iter().map(|s| s.2.clone()).collect(), steps.iter().map(|s| s.1.clone()).collect()),
+            Op::MoveRemote { from, to, .. }
+            | Op::MoveLocal { from, to, .. }
+            | Op::RenameLocal { from, to } => (vec![to.clone()], vec![from.clone()]),
+            Op::ChainRemote { steps } => (
+                steps.iter().map(|s| s.2.clone()).collect(),
+                steps.iter().map(|s| s.1.clone()).collect(),
+            ),
+            Op::ChainLocal { steps } => (
+                steps.iter().map(|s| s.2.clone()).collect(),
+                steps.iter().map(|s| s.1.clone()).collect(),
+            ),
             _ => (vec![], vec![]),
         };
-        self.items.push(Item { op, kind, paths, dests, froms, phase, order });
+        self.items.push(Item {
+            op,
+            kind,
+            paths,
+            dests,
+            froms,
+            phase,
+            order,
+        });
     }
 
     fn remote_item(&self, rid: &Rid) -> Option<&'a RItem> {
@@ -255,7 +328,11 @@ impl<'a> P<'a> {
         let pr = if pp.is_empty() {
             String::new()
         } else {
-            match self.bound.get(pp).filter(|r| self.st.remote.contains_key(*r)) {
+            match self
+                .bound
+                .get(pp)
+                .filter(|r| self.st.remote.contains_key(*r))
+            {
                 Some(rid) => self.rpath_of(rid)?.clone(),
                 None => self.target_rpath(pp)?,
             }
@@ -278,7 +355,11 @@ impl<'a> P<'a> {
 
     fn remote_child_by_key(&self, parent: &Rid, name: &str) -> Option<&'a RItem> {
         let k = key(name);
-        self.rkids.get(parent)?.iter().copied().find(|c| key(&c.name) == k)
+        self.rkids
+            .get(parent)?
+            .iter()
+            .copied()
+            .find(|c| key(&c.name) == k)
     }
 
     fn local_by_key(&self, path: &str) -> Option<&'a LocalEntry> {
@@ -287,7 +368,11 @@ impl<'a> P<'a> {
         }
         let pp = parent_of(path);
         let k = key(base_name(path));
-        self.lkids.get(pp)?.iter().copied().find(|e| key(base_name(&e.path)) == k)
+        self.lkids
+            .get(pp)?
+            .iter()
+            .copied()
+            .find(|e| key(base_name(&e.path)) == k)
     }
 
     /// A free conflict name next to `path`, free locally AND on the server side `rparent`.
@@ -352,7 +437,17 @@ impl<'a> P<'a> {
                 // the same name in the other Unicode form (macOS hands names back normalized), or, on a
                 // case-folding volume, in another case
                 let want = crate::names::nfc(&exp);
-                self.local.values().copied().find(|e| crate::names::nfc(&e.path) == want).or_else(|| if self.cfg.ci_volume { self.local_by_key(&exp) } else { None })
+                self.local
+                    .values()
+                    .copied()
+                    .find(|e| crate::names::nfc(&e.path) == want)
+                    .or_else(|| {
+                        if self.cfg.ci_volume {
+                            self.local_by_key(&exp)
+                        } else {
+                            None
+                        }
+                    })
             });
             if let Some(e) = cand
                 && !taken_local.contains(e.path.as_str())
@@ -385,11 +480,16 @@ impl<'a> P<'a> {
     // ---- the normal mode -----------------------------------------------------------------------
 
     fn normal(&mut self) {
-        let Some(root) = self.root.clone() else { return };
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         self.match_local();
         self.screen_local();
         if std::env::var("ERI_PLAN_DBG").is_ok() {
-            eprintln!("PLANDBG lpath_of={:?} skip={:?} bound={:?}", self.lpath_of, self.skip, self.bound);
+            eprintln!(
+                "PLANDBG lpath_of={:?} skip={:?} bound={:?}",
+                self.lpath_of, self.skip, self.bound
+            );
         }
 
         let st = self.st;
@@ -403,13 +503,26 @@ impl<'a> P<'a> {
         let mut moves_local: Vec<(Rid, String, String)> = Vec::new();
 
         for b in &bases {
-            let l = self.lpath_of.get(&b.rid).and_then(|p| self.local.get(p.as_str()).copied());
+            let l = self
+                .lpath_of
+                .get(&b.rid)
+                .and_then(|p| self.local.get(p.as_str()).copied());
             let r = self.remote_item(&b.rid);
             if std::env::var("ERI_PLAN_DBG").is_ok() {
-                eprintln!("PLANDBG base {:?} {} lh={:?} bh={:?} l={} r={}", b.rid, b.name, l.map(|x| x.hash), b.hash, l.is_some(), r.is_some());
+                eprintln!(
+                    "PLANDBG base {:?} {} lh={:?} bh={:?} l={} r={}",
+                    b.rid,
+                    b.name,
+                    l.map(|x| x.hash),
+                    b.hash,
+                    l.is_some(),
+                    r.is_some()
+                );
             }
             match (l, r) {
-                (None, None) => self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![]),
+                (None, None) => {
+                    self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![])
+                }
                 (Some(l), Some(r)) => {
                     self.claimed.insert(r.id.clone());
                     self.both(b, l, r, &mut moves_remote, &mut moves_local);
@@ -422,7 +535,16 @@ impl<'a> P<'a> {
                     if l.is_dir {
                         rebind.push(b.rid.clone()); // decided after the children
                     } else if l.hash == b.hash && l.stable {
-                        local_deletes.push((depth(&l.path), Op::DeleteLocal { rid: Some(b.rid.clone()), lpath: l.path.clone(), expect: l.hash, is_dir: false }, l.path.clone()));
+                        local_deletes.push((
+                            depth(&l.path),
+                            Op::DeleteLocal {
+                                rid: Some(b.rid.clone()),
+                                lpath: l.path.clone(),
+                                expect: l.hash,
+                                is_dir: false,
+                            },
+                            l.path.clone(),
+                        ));
                     } else if l.stable {
                         // edited here, deleted there: the edit wins, the file is created again
                         self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![]);
@@ -434,10 +556,15 @@ impl<'a> P<'a> {
         }
 
         // directories deleted on the server: delete locally when nothing survives, else recreate
-        rebind.sort_by_key(|rid| std::cmp::Reverse(depth(self.lpath_of.get(rid).map_or("", String::as_str))));
-        let mut deleting: BTreeSet<String> = local_deletes.iter().map(|(_, _, p)| p.clone()).collect();
+        rebind.sort_by_key(|rid| {
+            std::cmp::Reverse(depth(self.lpath_of.get(rid).map_or("", String::as_str)))
+        });
+        let mut deleting: BTreeSet<String> =
+            local_deletes.iter().map(|(_, _, p)| p.clone()).collect();
         for rid in rebind {
-            let Some(path) = self.lpath_of.get(&rid).cloned() else { continue };
+            let Some(path) = self.lpath_of.get(&rid).cloned() else {
+                continue;
+            };
             let survivors = self
                 .lkids
                 .get(path.as_str())
@@ -447,7 +574,16 @@ impl<'a> P<'a> {
                 self.bound.remove(&path);
             } else {
                 deleting.insert(path.clone());
-                local_deletes.push((depth(&path), Op::DeleteLocal { rid: Some(rid.clone()), lpath: path.clone(), expect: None, is_dir: true }, path));
+                local_deletes.push((
+                    depth(&path),
+                    Op::DeleteLocal {
+                        rid: Some(rid.clone()),
+                        lpath: path.clone(),
+                        expect: None,
+                        is_dir: true,
+                    },
+                    path,
+                ));
             }
         }
         local_deletes.sort_by_key(|(d, _, _)| std::cmp::Reverse(*d));
@@ -469,7 +605,9 @@ impl<'a> P<'a> {
             if is_hidden(name) {
                 skip.insert(e.path.clone());
             } else if !local_name_ok(name, self.cfg.strict_names) {
-                self.out.blocked.push((e.path.clone(), "invalid_name".into()));
+                self.out
+                    .blocked
+                    .push((e.path.clone(), "invalid_name".into()));
                 skip.insert(e.path.clone());
             } else if !e.stable {
                 self.deferred += 1;
@@ -484,10 +622,15 @@ impl<'a> P<'a> {
             }
             for group in by_key.values().filter(|g| g.len() > 1) {
                 // the one that is already bound keeps the name; the others are blocked
-                let keeper = group.iter().find(|e| self.bound.contains_key(&e.path)).map(|e| e.path.clone());
+                let keeper = group
+                    .iter()
+                    .find(|e| self.bound.contains_key(&e.path))
+                    .map(|e| e.path.clone());
                 for e in group {
                     if Some(&e.path) != keeper.as_ref() && !self.bound.contains_key(&e.path) {
-                        self.out.blocked.push((e.path.clone(), "name_collision".into()));
+                        self.out
+                            .blocked
+                            .push((e.path.clone(), "name_collision".into()));
                         skip.insert(e.path.clone());
                     }
                 }
@@ -496,7 +639,10 @@ impl<'a> P<'a> {
         // inside a skipped folder nothing is planned either
         let dirs: Vec<String> = skip.iter().cloned().collect();
         for e in self.local.values() {
-            if dirs.iter().any(|d| e.path != *d && is_under(&e.path, d) && !self.bound.contains_key(d)) {
+            if dirs
+                .iter()
+                .any(|d| e.path != *d && is_under(&e.path, d) && !self.bound.contains_key(d))
+            {
                 skip.insert(e.path.clone());
             }
         }
@@ -506,7 +652,12 @@ impl<'a> P<'a> {
                 Some(e) if !self.bound.contains_key(path) && e.hash == q.hash => {
                     // released only when the server holds exactly these bytes under exactly this name
                     // (then it is simply in sync); any other occupant of the name leaves it quarantined
-                    let same = self.target_rpath(path).and_then(|rp| self.remote_at(&rp)).is_some_and(|x| !x.is_dir && x.hash == e.hash && x.name == base_name(path));
+                    let same = self
+                        .target_rpath(path)
+                        .and_then(|rp| self.remote_at(&rp))
+                        .is_some_and(|x| {
+                            !x.is_dir && x.hash == e.hash && x.name == base_name(path)
+                        });
                     if same {
                         self.out.unquarantine.push(path.clone());
                     } else {
@@ -545,7 +696,11 @@ impl<'a> P<'a> {
         }
         let rpath = self.rpath_of(&r.id).cloned().unwrap_or_default();
         let lp_parent = parent_of(&l.path);
-        let lparent_rid = if lp_parent.is_empty() { self.root.clone() } else { self.bound.get(lp_parent).cloned() };
+        let lparent_rid = if lp_parent.is_empty() {
+            self.root.clone()
+        } else {
+            self.bound.get(lp_parent).cloned()
+        };
         let lname = base_name(&l.path);
         let l_swap = lname.starts_with(SWAP_PREFIX);
         let r_swap = r.name.starts_with(SWAP_PREFIX);
@@ -564,15 +719,21 @@ impl<'a> P<'a> {
             }
         } else if r_swap && !l_swap {
             // a server-side cycle was cut short: finish it where the folder has the item
-            if !local_place_same_as_remote
-                && let Some(to) = self.target_rpath(&l.path)
-            {
+            if !local_place_same_as_remote && let Some(to) = self.target_rpath(&l.path) {
                 moves_remote.push((b.rid.clone(), rpath.clone(), to, r.place_rev));
                 place_busy = true;
             }
         } else if lp && rp {
             if local_place_same_as_remote {
-                self.push(Op::Adopt { rid: b.rid.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
+                self.push(
+                    Op::Adopt {
+                        rid: b.rid.clone(),
+                        lpath: l.path.clone(),
+                    },
+                    Kind::Create,
+                    0,
+                    vec![],
+                );
             } else if let Some(to) = self.target_lpath(r) {
                 // two moves of one item: the server's place wins
                 moves_local.push((b.rid.clone(), l.path.clone(), to));
@@ -585,15 +746,21 @@ impl<'a> P<'a> {
                 moves_remote.push((b.rid.clone(), rpath.clone(), to, r.place_rev));
                 place_busy = true;
             }
-        } else if rp {
-            if let Some(to) = self.target_lpath(r) {
-                moves_local.push((b.rid.clone(), l.path.clone(), to));
-                place_busy = true;
-            }
+        } else if rp && let Some(to) = self.target_lpath(r) {
+            moves_local.push((b.rid.clone(), l.path.clone(), to));
+            place_busy = true;
         }
         if l.is_dir {
             if !place_busy && (b.place_rev != r.place_rev || b.fid != l.fid) {
-                self.push(Op::Adopt { rid: b.rid.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
+                self.push(
+                    Op::Adopt {
+                        rid: b.rid.clone(),
+                        lpath: l.path.clone(),
+                    },
+                    Kind::Create,
+                    0,
+                    vec![],
+                );
             }
             return;
         }
@@ -604,13 +771,30 @@ impl<'a> P<'a> {
         match (lc, rc) {
             (false, false) => {
                 if !place_busy && (r.place_rev != b.place_rev || l.fid != b.fid) {
-                    self.push(Op::Adopt { rid: b.rid.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
+                    self.push(
+                        Op::Adopt {
+                            rid: b.rid.clone(),
+                            lpath: l.path.clone(),
+                        },
+                        Kind::Create,
+                        0,
+                        vec![],
+                    );
                 }
             }
             (true, false) => {
                 if let Some(h) = l.hash {
                     self.push(
-                        Op::Upload { lpath: l.path.clone(), rpath: rpath.clone(), hash: h, size: l.size, base: UpBase::Update { rid: r.id.clone(), etag: r.etag.clone() } },
+                        Op::Upload {
+                            lpath: l.path.clone(),
+                            rpath: rpath.clone(),
+                            hash: h,
+                            size: l.size,
+                            base: UpBase::Update {
+                                rid: r.id.clone(),
+                                etag: r.etag.clone(),
+                            },
+                        },
                         Kind::Content,
                         4,
                         vec![l.path.clone(), rpath],
@@ -618,15 +802,37 @@ impl<'a> P<'a> {
                 }
             }
             (false, true) => {
-                self.push(Op::Download { rid: r.id.clone(), lpath: l.path.clone(), replace: l.hash }, Kind::Content, 4, vec![l.path.clone(), rpath]);
+                self.push(
+                    Op::Download {
+                        rid: r.id.clone(),
+                        lpath: l.path.clone(),
+                        replace: l.hash,
+                    },
+                    Kind::Content,
+                    4,
+                    vec![l.path.clone(), rpath],
+                );
             }
             (true, true) => {
                 if l.hash == r.hash && l.hash.is_some() {
-                    self.push(Op::Adopt { rid: b.rid.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
+                    self.push(
+                        Op::Adopt {
+                            rid: b.rid.clone(),
+                            lpath: l.path.clone(),
+                        },
+                        Kind::Create,
+                        0,
+                        vec![],
+                    );
                 } else if let Some(h) = l.hash {
                     let copy = self.free_conflict(&l.path, false, r.parent.as_ref());
                     self.push(
-                        Op::ConflictDownload { rid: r.id.clone(), lpath: l.path.clone(), copy: copy.clone(), local: h },
+                        Op::ConflictDownload {
+                            rid: r.id.clone(),
+                            lpath: l.path.clone(),
+                            copy: copy.clone(),
+                            local: h,
+                        },
                         Kind::Mv,
                         3,
                         vec![l.path.clone(), copy, rpath],
@@ -638,7 +844,9 @@ impl<'a> P<'a> {
 
     /// The server has it, the folder does not (and the base knew it).
     fn local_missing(&mut self, b: &BaseEntry, r: &RItem) {
-        let Some(rpath) = self.rpath_of(&r.id).cloned() else { return };
+        let Some(rpath) = self.rpath_of(&r.id).cloned() else {
+            return;
+        };
         self.claimed.insert(r.id.clone());
         if r.is_dir {
             // deleted here. If everything under it is known and unchanged, one guarded delete;
@@ -646,21 +854,34 @@ impl<'a> P<'a> {
             let (all_known, survivors) = self.dir_subtree_state(r);
             if all_known && !survivors {
                 self.push(
-                    Op::DeleteRemote { rid: r.id.clone(), rpath: rpath.clone(), base_content_rev: None, base_dir_rev: Some(r.dir_rev), is_dir: true },
+                    Op::DeleteRemote {
+                        rid: r.id.clone(),
+                        rpath: rpath.clone(),
+                        base_content_rev: None,
+                        base_dir_rev: Some(r.dir_rev),
+                        is_dir: true,
+                    },
                     Kind::Del,
                     5,
                     vec![rpath],
                 );
-            } else if survivors {
-                if let Some(to) = self.target_lpath(r) {
-                    if let Some(le) = self.local_by_key(&to) {
-                        // something else is there (a quarantined file, say): it makes room, nothing is overwritten
-                        self.yield_quarantined(le, r.parent.as_ref());
-                        return;
-                    }
-                    self.push(Op::MkdirLocal { rid: r.id.clone(), lpath: to.clone() }, Kind::Create, 1, vec![to]);
-                    self.lpath_of.insert(r.id.clone(), self.target_lpath(r).unwrap_or_default());
+            } else if survivors && let Some(to) = self.target_lpath(r) {
+                if let Some(le) = self.local_by_key(&to) {
+                    // something else is there (a quarantined file, say): it makes room, nothing is overwritten
+                    self.yield_quarantined(le, r.parent.as_ref());
+                    return;
                 }
+                self.push(
+                    Op::MkdirLocal {
+                        rid: r.id.clone(),
+                        lpath: to.clone(),
+                    },
+                    Kind::Create,
+                    1,
+                    vec![to],
+                );
+                self.lpath_of
+                    .insert(r.id.clone(), self.target_lpath(r).unwrap_or_default());
             }
             return;
         }
@@ -670,21 +891,40 @@ impl<'a> P<'a> {
         }
         if r.content_rev == b.content_rev && r.hash == b.hash {
             self.push(
-                Op::DeleteRemote { rid: r.id.clone(), rpath: rpath.clone(), base_content_rev: Some(b.content_rev), base_dir_rev: None, is_dir: false },
+                Op::DeleteRemote {
+                    rid: r.id.clone(),
+                    rpath: rpath.clone(),
+                    base_content_rev: Some(b.content_rev),
+                    base_dir_rev: None,
+                    is_dir: false,
+                },
                 Kind::Del,
                 5,
                 vec![rpath],
             );
         } else if let Some(to) = self.target_lpath(r) {
             // changed there, deleted here: the edit wins, the file comes back
-            self.push(Op::Download { rid: r.id.clone(), lpath: to.clone(), replace: None }, Kind::Create, 4, vec![to, rpath]);
+            self.push(
+                Op::Download {
+                    rid: r.id.clone(),
+                    lpath: to.clone(),
+                    replace: None,
+                },
+                Kind::Create,
+                4,
+                vec![to, rpath],
+            );
         }
     }
 
     /// For a folder missing locally: (every item below is known to the base, some item below must stay).
     fn dir_subtree_state(&self, d: &RItem) -> (bool, bool) {
         let (mut all_known, mut survivors) = (true, false);
-        let mut stack: Vec<&RItem> = self.rkids.get(&d.id).map(|v| v.iter().copied().collect()).unwrap_or_default();
+        let mut stack: Vec<&RItem> = self
+            .rkids
+            .get(&d.id)
+            .map(|v| v.to_vec())
+            .unwrap_or_default();
         while let Some(x) = stack.pop() {
             match self.st.base.get(&x.id) {
                 None => {
@@ -692,7 +932,8 @@ impl<'a> P<'a> {
                     survivors = true;
                 }
                 Some(bx) => {
-                    let changed = !x.is_dir && (x.content_rev != bx.content_rev || x.hash != bx.hash);
+                    let changed =
+                        !x.is_dir && (x.content_rev != bx.content_rev || x.hash != bx.hash);
                     let moved_in = x.parent != Some(bx.parent.clone()) || x.name != bx.name;
                     if changed || moved_in {
                         survivors = true;
@@ -714,7 +955,9 @@ impl<'a> P<'a> {
             if Some(&p) == self.root.as_ref() || n > 4096 {
                 return false;
             }
-            let Some(pi) = self.remote_item(&p) else { return false };
+            let Some(pi) = self.remote_item(&p) else {
+                return false;
+            };
             if self.st.base.contains_key(&p) && !self.lpath_of.contains_key(&p) {
                 let (known, surv) = self.dir_subtree_state(pi);
                 if known && !surv {
@@ -729,53 +972,107 @@ impl<'a> P<'a> {
 
     /// Local entries the server has no item for: new files and folders (and edits that outlived a delete).
     fn local_new(&mut self, _root: &Rid) {
-        let mut paths: Vec<&'a LocalEntry> =
-            self.local.values().copied().filter(|e| !self.bound.contains_key(&e.path) && !self.skip.contains(&e.path)).collect();
-        paths.sort_by(|a, b| depth(&a.path).cmp(&depth(&b.path)).then(a.path.cmp(&b.path)));
+        let mut paths: Vec<&'a LocalEntry> = self
+            .local
+            .values()
+            .copied()
+            .filter(|e| !self.bound.contains_key(&e.path) && !self.skip.contains(&e.path))
+            .collect();
+        paths.sort_by(|a, b| {
+            depth(&a.path)
+                .cmp(&depth(&b.path))
+                .then(a.path.cmp(&b.path))
+        });
         for e in paths {
             // a parent that is skipped (blocked) or not creatable blocks the child
             let pp = parent_of(&e.path);
             if !pp.is_empty() && self.skip.contains(pp) {
                 continue;
             }
-            let Some(rp) = self.target_rpath(&e.path) else { continue };
+            let Some(rp) = self.target_rpath(&e.path) else {
+                continue;
+            };
             let rparent_path = parent_of(&rp).to_owned();
-            let rparent = if rparent_path.is_empty() { self.root.clone() } else { self.remote_at(&rparent_path).filter(|i| i.is_dir).map(|i| i.id.clone()) };
+            let rparent = if rparent_path.is_empty() {
+                self.root.clone()
+            } else {
+                self.remote_at(&rparent_path)
+                    .filter(|i| i.is_dir)
+                    .map(|i| i.id.clone())
+            };
             // the parent must exist on the server, or be created by this very plan (earlier in the list)
             let parent_ok = rparent.is_some() || (!pp.is_empty() && self.new_dirs_contains(pp));
             if !parent_ok {
                 continue;
             }
-            let existing = rparent.as_ref().and_then(|p| self.remote_child_by_key(p, base_name(&e.path)));
+            let existing = rparent
+                .as_ref()
+                .and_then(|p| self.remote_child_by_key(p, base_name(&e.path)));
             match existing {
                 Some(x) if self.claimed.contains(&x.id) => {
                     // the name is taken by an item that is another local entry's: this one yields
                     let to = self.free_conflict(&e.path, e.is_dir, rparent.as_ref());
-                    self.push(Op::RenameLocal { from: e.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![e.path.clone(), to]);
+                    self.push(
+                        Op::RenameLocal {
+                            from: e.path.clone(),
+                            to: to.clone(),
+                        },
+                        Kind::Mv,
+                        3,
+                        vec![e.path.clone(), to],
+                    );
                 }
                 Some(x) => {
                     let same_name_exact = x.name == base_name(&e.path);
-                    if e.is_dir && x.is_dir && same_name_exact {
+                    let adopt = same_name_exact
+                        && ((e.is_dir && x.is_dir)
+                            || (!e.is_dir && !x.is_dir && e.hash.is_some() && e.hash == x.hash));
+                    if adopt {
                         self.claimed.insert(x.id.clone());
                         self.bound.insert(e.path.clone(), x.id.clone());
                         self.lpath_of.insert(x.id.clone(), e.path.clone());
-                        self.push(Op::Adopt { rid: x.id.clone(), lpath: e.path.clone() }, Kind::Create, 0, vec![]);
-                    } else if !e.is_dir && !x.is_dir && same_name_exact && e.hash.is_some() && e.hash == x.hash {
-                        self.claimed.insert(x.id.clone());
-                        self.bound.insert(e.path.clone(), x.id.clone());
-                        self.lpath_of.insert(x.id.clone(), e.path.clone());
-                        self.push(Op::Adopt { rid: x.id.clone(), lpath: e.path.clone() }, Kind::Create, 0, vec![]);
+                        self.push(
+                            Op::Adopt {
+                                rid: x.id.clone(),
+                                lpath: e.path.clone(),
+                            },
+                            Kind::Create,
+                            0,
+                            vec![],
+                        );
                     } else {
                         let to = self.free_conflict(&e.path, e.is_dir, rparent.as_ref());
-                        self.push(Op::RenameLocal { from: e.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![e.path.clone(), to]);
+                        self.push(
+                            Op::RenameLocal {
+                                from: e.path.clone(),
+                                to: to.clone(),
+                            },
+                            Kind::Mv,
+                            3,
+                            vec![e.path.clone(), to],
+                        );
                     }
                 }
                 None => {
                     if e.is_dir {
-                        self.push(Op::Mkdir { lpath: e.path.clone(), rpath: rp.clone() }, Kind::Create, 1, vec![rp]);
+                        self.push(
+                            Op::Mkdir {
+                                lpath: e.path.clone(),
+                                rpath: rp.clone(),
+                            },
+                            Kind::Create,
+                            1,
+                            vec![rp],
+                        );
                     } else if let Some(h) = e.hash {
                         self.push(
-                            Op::Upload { lpath: e.path.clone(), rpath: rp.clone(), hash: h, size: e.size, base: UpBase::Create },
+                            Op::Upload {
+                                lpath: e.path.clone(),
+                                rpath: rp.clone(),
+                                hash: h,
+                                size: e.size,
+                                base: UpBase::Create,
+                            },
                             Kind::Create,
                             4,
                             vec![rp],
@@ -789,14 +1086,28 @@ impl<'a> P<'a> {
     /// A quarantined local entry sits where the server has something else: it moves aside (and stays
     /// quarantined under its new name), so the server's item can land. Nothing is uploaded or deleted.
     fn yield_quarantined(&mut self, le: &LocalEntry, rparent: Option<&Rid>) {
-        let Some(q) = self.st.quarantine.get(&le.path) else { return };
-        if self.items.iter().any(|i| matches!(&i.op, Op::RenameLocal { from, .. } if *from == le.path)) {
+        let Some(q) = self.st.quarantine.get(&le.path) else {
+            return;
+        };
+        if self
+            .items
+            .iter()
+            .any(|i| matches!(&i.op, Op::RenameLocal { from, .. } if *from == le.path))
+        {
             return;
         }
         let to = self.free_conflict(&le.path, le.is_dir, rparent);
         self.out.quarantine.push((to.clone(), q.clone()));
         self.out.unquarantine.push(le.path.clone());
-        self.push(Op::RenameLocal { from: le.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![le.path.clone(), to]);
+        self.push(
+            Op::RenameLocal {
+                from: le.path.clone(),
+                to: to.clone(),
+            },
+            Kind::Mv,
+            3,
+            vec![le.path.clone(), to],
+        );
     }
 
     /// The folder a path would land in exists on the server (as a folder) or is created by this plan.
@@ -820,45 +1131,60 @@ impl<'a> P<'a> {
     }
 
     fn new_dirs_contains(&self, path: &str) -> bool {
-        self.items.iter().any(|i| matches!(&i.op, Op::Mkdir { lpath, .. } if lpath == path))
+        self.items
+            .iter()
+            .any(|i| matches!(&i.op, Op::Mkdir { lpath, .. } if lpath == path))
     }
 
     /// Items the folder does not have and the base never knew: download them.
     fn remote_new(&mut self, root: &Rid) {
-        let mut stack: Vec<&RItem> = self.rkids.get(root).map(|v| v.iter().copied().collect()).unwrap_or_default();
+        let mut stack: Vec<&RItem> = self.rkids.get(root).map(|v| v.to_vec()).unwrap_or_default();
         stack.reverse();
         let mut seen_keys: BTreeMap<(Rid, String), Rid> = BTreeMap::new();
         while let Some(r) = stack.pop() {
             if let Some(k) = self.rkids.get(&r.id) {
-                let mut kk: Vec<&RItem> = k.iter().copied().collect();
+                let mut kk: Vec<&RItem> = k.to_vec();
                 kk.reverse();
                 stack.extend(kk);
             }
             if self.st.base.contains_key(&r.id) || self.claimed.contains(&r.id) {
                 continue;
             }
-            let Some(parent) = r.parent.clone() else { continue };
+            let Some(parent) = r.parent.clone() else {
+                continue;
+            };
             // a case-folding volume cannot hold two server names with one key: the first keeps it
             let k = (parent.clone(), key(&r.name));
             if self.cfg.ci_volume {
                 if let Some(first) = seen_keys.get(&k)
                     && *first != r.id
                 {
-                    self.out.blocked.push((self.rpath_of(&r.id).cloned().unwrap_or_default(), "hidden_to_ci_client".into()));
+                    self.out.blocked.push((
+                        self.rpath_of(&r.id).cloned().unwrap_or_default(),
+                        "hidden_to_ci_client".into(),
+                    ));
                     continue;
                 }
                 seen_keys.insert(k, r.id.clone());
             }
             if !local_name_ok(&r.name, self.cfg.strict_names) || is_hidden(&r.name) {
-                self.out.blocked.push((self.rpath_of(&r.id).cloned().unwrap_or_default(), "invalid_name".into()));
+                self.out.blocked.push((
+                    self.rpath_of(&r.id).cloned().unwrap_or_default(),
+                    "invalid_name".into(),
+                ));
                 continue;
             }
-            let Some(to) = self.target_lpath(r) else { continue };
+            let Some(to) = self.target_lpath(r) else {
+                continue;
+            };
             // the parent must exist locally: bound already, or made by this plan
             let pp = parent_of(&to);
             let parent_ok = pp.is_empty()
                 || self.local.get(pp).is_some_and(|e| e.is_dir)
-                || self.items.iter().any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == pp));
+                || self
+                    .items
+                    .iter()
+                    .any(|i| matches!(&i.op, Op::MkdirLocal { lpath, .. } if lpath == pp));
             if !parent_ok || self.skip.contains(pp) {
                 continue;
             }
@@ -870,9 +1196,26 @@ impl<'a> P<'a> {
             self.lpath_of.insert(r.id.clone(), to.clone());
             let rp = self.rpath_of(&r.id).cloned().unwrap_or_default();
             if r.is_dir {
-                self.push(Op::MkdirLocal { rid: r.id.clone(), lpath: to.clone() }, Kind::Create, 1, vec![to]);
+                self.push(
+                    Op::MkdirLocal {
+                        rid: r.id.clone(),
+                        lpath: to.clone(),
+                    },
+                    Kind::Create,
+                    1,
+                    vec![to],
+                );
             } else {
-                self.push(Op::Download { rid: r.id.clone(), lpath: to.clone(), replace: None }, Kind::Create, 4, vec![to, rp]);
+                self.push(
+                    Op::Download {
+                        rid: r.id.clone(),
+                        lpath: to.clone(),
+                        replace: None,
+                    },
+                    Kind::Create,
+                    4,
+                    vec![to, rp],
+                );
             }
         }
     }
@@ -884,42 +1227,85 @@ impl<'a> P<'a> {
         let (cyc_r, rest_r) = split_cycles(mr.iter().map(|m| (m.1.clone(), m.2.clone())).collect());
         for cyc in cyc_r {
             let idx: Vec<&(Rid, String, String, i64)> = cyc.iter().map(|i| &mr[*i]).collect();
-            let tmp = join(parent_of(&idx[0].1), &format!("{SWAP_PREFIX}{}", idx[0].0 .0));
-            let mut steps = vec![(idx[0].0.clone(), idx[0].1.clone(), tmp.clone(), Some(idx[0].3))];
+            let tmp = join(
+                parent_of(&idx[0].1),
+                &format!("{SWAP_PREFIX}{}", idx[0].0.0),
+            );
+            let mut steps = vec![(
+                idx[0].0.clone(),
+                idx[0].1.clone(),
+                tmp.clone(),
+                Some(idx[0].3),
+            )];
             for m in idx.iter().skip(1).rev() {
                 steps.push((m.0.clone(), m.1.clone(), m.2.clone(), Some(m.3)));
             }
             steps.push((idx[0].0.clone(), tmp, idx[0].2.clone(), None));
-            let paths = idx.iter().flat_map(|m| [m.1.clone(), m.2.clone()]).collect();
+            let paths = idx
+                .iter()
+                .flat_map(|m| [m.1.clone(), m.2.clone()])
+                .collect();
             self.push(Op::ChainRemote { steps }, Kind::Mv, 3, paths);
         }
         for i in rest_r {
             let m = &mr[i];
             // the target name may be held by an unrelated server item: the mover yields locally
             let to_parent = parent_of(&m.2).to_owned();
-            let rparent = if to_parent.is_empty() { self.root.clone() } else { self.remote_at(&to_parent).map(|x| x.id.clone()) };
+            let rparent = if to_parent.is_empty() {
+                self.root.clone()
+            } else {
+                self.remote_at(&to_parent).map(|x| x.id.clone())
+            };
             if let Some(rparent) = rparent
                 && let Some(x) = self.remote_child_by_key(&rparent, base_name(&m.2))
                 && x.id != m.0
             {
                 if let Some(lp) = self.lpath_of.get(&m.0).cloned() {
-                    let to = self.free_conflict(&lp, self.remote_item(&m.0).is_some_and(|r| r.is_dir), Some(&rparent));
-                    self.push(Op::RenameLocal { from: lp.clone(), to: to.clone() }, Kind::Mv, 3, vec![lp, to]);
+                    let to = self.free_conflict(
+                        &lp,
+                        self.remote_item(&m.0).is_some_and(|r| r.is_dir),
+                        Some(&rparent),
+                    );
+                    self.push(
+                        Op::RenameLocal {
+                            from: lp.clone(),
+                            to: to.clone(),
+                        },
+                        Kind::Mv,
+                        3,
+                        vec![lp, to],
+                    );
                 }
                 continue;
             }
-            self.push(Op::MoveRemote { rid: m.0.clone(), from: m.1.clone(), to: m.2.clone(), base_place_rev: m.3 }, Kind::Mv, 3, vec![m.1.clone(), m.2.clone()]);
+            self.push(
+                Op::MoveRemote {
+                    rid: m.0.clone(),
+                    from: m.1.clone(),
+                    to: m.2.clone(),
+                    base_place_rev: m.3,
+                },
+                Kind::Mv,
+                3,
+                vec![m.1.clone(), m.2.clone()],
+            );
         }
         let (cyc_l, rest_l) = split_cycles(ml.iter().map(|m| (m.1.clone(), m.2.clone())).collect());
         for cyc in cyc_l {
             let idx: Vec<&(Rid, String, String)> = cyc.iter().map(|i| &ml[*i]).collect();
-            let tmp = join(parent_of(&idx[0].1), &format!("{SWAP_PREFIX}{}", idx[0].0 .0));
+            let tmp = join(
+                parent_of(&idx[0].1),
+                &format!("{SWAP_PREFIX}{}", idx[0].0.0),
+            );
             let mut steps = vec![(idx[0].0.clone(), idx[0].1.clone(), tmp.clone())];
             for m in idx.iter().skip(1).rev() {
                 steps.push((m.0.clone(), m.1.clone(), m.2.clone()));
             }
             steps.push((idx[0].0.clone(), tmp, idx[0].2.clone()));
-            let paths = idx.iter().flat_map(|m| [m.1.clone(), m.2.clone()]).collect();
+            let paths = idx
+                .iter()
+                .flat_map(|m| [m.1.clone(), m.2.clone()])
+                .collect();
             self.push(Op::ChainLocal { steps }, Kind::Mv, 3, paths);
         }
         for i in rest_l {
@@ -929,32 +1315,57 @@ impl<'a> P<'a> {
                 && self.bound.get(&o.path) != Some(&m.0)
             {
                 let to = self.free_conflict(&o.path, o.is_dir, None);
-                self.push(Op::RenameLocal { from: o.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![o.path.clone(), to]);
+                self.push(
+                    Op::RenameLocal {
+                        from: o.path.clone(),
+                        to: to.clone(),
+                    },
+                    Kind::Mv,
+                    3,
+                    vec![o.path.clone(), to],
+                );
                 continue;
             }
-            self.push(Op::MoveLocal { rid: m.0.clone(), from: m.1.clone(), to: m.2.clone() }, Kind::Mv, 3, vec![m.1.clone(), m.2.clone()]);
+            self.push(
+                Op::MoveLocal {
+                    rid: m.0.clone(),
+                    from: m.1.clone(),
+                    to: m.2.clone(),
+                },
+                Kind::Mv,
+                3,
+                vec![m.1.clone(), m.2.clone()],
+            );
         }
     }
 
     // ---- resync: the server and the folder are listed afresh, ids are not trusted --------------
 
     fn resync(&mut self) {
-        let Some(root) = self.root.clone() else { return };
-        let rs = self.st.resync.clone().unwrap_or_else(|| unreachable_resync());
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let rs = self.st.resync.clone().unwrap_or_else(unreachable_resync);
         let st = self.st;
         // base entries already adopted in this resync keep their binding
         self.match_local();
         self.screen_local();
-        let mut stack: Vec<&RItem> = self.rkids.get(&root).map(|v| v.iter().copied().collect()).unwrap_or_default();
+        let mut stack: Vec<&RItem> = self
+            .rkids
+            .get(&root)
+            .map(|v| v.to_vec())
+            .unwrap_or_default();
         stack.reverse();
         let mut remote_paths: BTreeSet<String> = BTreeSet::new();
         while let Some(r) = stack.pop() {
             if let Some(k) = self.rkids.get(&r.id) {
-                let mut kk: Vec<&RItem> = k.iter().copied().collect();
+                let mut kk: Vec<&RItem> = k.to_vec();
                 kk.reverse();
                 stack.extend(kk);
             }
-            let Some(rp) = self.rpath_of(&r.id).cloned() else { continue };
+            let Some(rp) = self.rpath_of(&r.id).cloned() else {
+                continue;
+            };
             remote_paths.insert(key_path(&rp));
             if !rs.rids.contains(&r.id) {
                 continue; // arrived after the listing: the normal planner's
@@ -975,17 +1386,45 @@ impl<'a> P<'a> {
                         continue;
                     }
                     if r.is_dir {
-                        self.push(Op::MkdirLocal { rid: r.id.clone(), lpath: rp.clone() }, Kind::Create, 1, vec![rp]);
-                    } else if r.hash.is_some() && rs.hints.get(&crate::names::nfc(&rp)).is_some_and(|h| !h.is_dir && h.hash == r.hash) {
+                        self.push(
+                            Op::MkdirLocal {
+                                rid: r.id.clone(),
+                                lpath: rp.clone(),
+                            },
+                            Kind::Create,
+                            1,
+                            vec![rp],
+                        );
+                    } else if r.hash.is_some()
+                        && rs
+                            .hints
+                            .get(&crate::names::nfc(&rp))
+                            .is_some_and(|h| !h.is_dir && h.hash == r.hash)
+                    {
                         // known at this path before, absent from the folder, unchanged on the server since: the person deleted it
                         self.push(
-                            Op::DeleteRemote { rid: r.id.clone(), rpath: rp.clone(), base_content_rev: Some(r.content_rev), base_dir_rev: None, is_dir: false },
+                            Op::DeleteRemote {
+                                rid: r.id.clone(),
+                                rpath: rp.clone(),
+                                base_content_rev: Some(r.content_rev),
+                                base_dir_rev: None,
+                                is_dir: false,
+                            },
                             Kind::Del,
                             5,
                             vec![rp],
                         );
                     } else {
-                        self.push(Op::Download { rid: r.id.clone(), lpath: rp.clone(), replace: None }, Kind::Create, 4, vec![rp]);
+                        self.push(
+                            Op::Download {
+                                rid: r.id.clone(),
+                                lpath: rp.clone(),
+                                replace: None,
+                            },
+                            Kind::Create,
+                            4,
+                            vec![rp],
+                        );
                     }
                     self.claimed.insert(r.id.clone());
                 }
@@ -999,31 +1438,88 @@ impl<'a> P<'a> {
                         // same key, other spelling or other kind: the local one yields (and stays quarantined if
                         // the evidence says it is something the server may have deleted)
                         let to = self.free_conflict(&l.path, l.is_dir, r.parent.as_ref());
-                        let known = rs.hints.get(&crate::names::nfc(&l.path)).is_some_and(|h| h.is_dir == l.is_dir && (l.is_dir || h.hash == l.hash));
+                        let known = rs.hints.get(&crate::names::nfc(&l.path)).is_some_and(|h| {
+                            h.is_dir == l.is_dir && (l.is_dir || h.hash == l.hash)
+                        });
                         if !l.is_dir && (known || (!rs.had_history && !rs.trust_local)) {
-                            let why = if rs.had_history { WHY_AMBIGUOUS } else { WHY_NO_HISTORY };
-                            self.out.quarantine.push((to.clone(), Quarantined { hash: l.hash, why: why.into() }));
+                            let why = if rs.had_history {
+                                WHY_AMBIGUOUS
+                            } else {
+                                WHY_NO_HISTORY
+                            };
+                            self.out.quarantine.push((
+                                to.clone(),
+                                Quarantined {
+                                    hash: l.hash,
+                                    why: why.into(),
+                                },
+                            ));
                         }
-                        self.push(Op::RenameLocal { from: l.path.clone(), to: to.clone() }, Kind::Mv, 3, vec![l.path.clone(), to]);
+                        self.push(
+                            Op::RenameLocal {
+                                from: l.path.clone(),
+                                to: to.clone(),
+                            },
+                            Kind::Mv,
+                            3,
+                            vec![l.path.clone(), to],
+                        );
                         continue;
                     }
                     if r.is_dir {
-                        self.push(Op::Adopt { rid: r.id.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
+                        self.push(
+                            Op::Adopt {
+                                rid: r.id.clone(),
+                                lpath: l.path.clone(),
+                            },
+                            Kind::Create,
+                            0,
+                            vec![],
+                        );
                         self.bound.insert(l.path.clone(), r.id.clone());
                         continue;
                     }
                     if l.hash == r.hash && l.hash.is_some() {
-                        self.push(Op::Adopt { rid: r.id.clone(), lpath: l.path.clone() }, Kind::Create, 0, vec![]);
+                        self.push(
+                            Op::Adopt {
+                                rid: r.id.clone(),
+                                lpath: l.path.clone(),
+                            },
+                            Kind::Create,
+                            0,
+                            vec![],
+                        );
                         continue;
                     }
-                    let hint = rs.hints.get(&crate::names::nfc(&l.path)).and_then(|h| h.hash);
+                    let hint = rs
+                        .hints
+                        .get(&crate::names::nfc(&l.path))
+                        .and_then(|h| h.hash);
                     if hint.is_some() && hint == l.hash {
                         // the folder still has what we last synced: the server changed it
-                        self.push(Op::Download { rid: r.id.clone(), lpath: l.path.clone(), replace: l.hash }, Kind::Content, 4, vec![l.path.clone()]);
+                        self.push(
+                            Op::Download {
+                                rid: r.id.clone(),
+                                lpath: l.path.clone(),
+                                replace: l.hash,
+                            },
+                            Kind::Content,
+                            4,
+                            vec![l.path.clone()],
+                        );
                     } else if hint.is_some() && hint == r.hash {
                         if let Some(h) = l.hash {
                             self.push(
-                                Op::Upload { lpath: l.path.clone(), rpath: rp.clone(), hash: h, size: l.size, base: UpBase::Update { rid: r.id.clone(), etag: r.etag.clone() } },
+                                Op::Upload {
+                                    lpath: l.path.clone(),
+                                    rpath: rp.clone(),
+                                    hash: h,
+                                    size: l.size,
+                                    base: UpBase::Update {
+                                        rid: r.id.clone(),
+                                        etag: r.etag.clone(),
+                                    },
+                                },
                                 Kind::Content,
                                 4,
                                 vec![l.path.clone()],
@@ -1032,25 +1528,61 @@ impl<'a> P<'a> {
                     } else if let Some(h) = l.hash {
                         let copy = self.free_conflict(&l.path, false, r.parent.as_ref());
                         if rs.had_history {
-                            self.push(Op::ConflictDownload { rid: r.id.clone(), lpath: l.path.clone(), copy: copy.clone(), local: h }, Kind::Mv, 3, vec![l.path.clone(), copy]);
+                            self.push(
+                                Op::ConflictDownload {
+                                    rid: r.id.clone(),
+                                    lpath: l.path.clone(),
+                                    copy: copy.clone(),
+                                    local: h,
+                                },
+                                Kind::Mv,
+                                3,
+                                vec![l.path.clone(), copy],
+                            );
                         } else {
                             // no history at all (the database was lost): the local bytes may be something the server deleted on
                             // purpose. They move aside and stay quarantined (never uploaded, never deleted); the server's file lands.
-                            self.out.quarantine.push((copy.clone(), Quarantined { hash: l.hash, why: WHY_NO_HISTORY.into() }));
-                            self.push(Op::RenameLocal { from: l.path.clone(), to: copy.clone() }, Kind::Mv, 3, vec![l.path.clone(), copy]);
+                            self.out.quarantine.push((
+                                copy.clone(),
+                                Quarantined {
+                                    hash: l.hash,
+                                    why: WHY_NO_HISTORY.into(),
+                                },
+                            ));
+                            self.push(
+                                Op::RenameLocal {
+                                    from: l.path.clone(),
+                                    to: copy.clone(),
+                                },
+                                Kind::Mv,
+                                3,
+                                vec![l.path.clone(), copy],
+                            );
                         }
                     }
                 }
             }
         }
         // local entries with no counterpart on the server
-        let mut locals: Vec<&LocalEntry> = self.local.values().copied().filter(|e| !self.skip.contains(&e.path)).collect();
-        locals.sort_by(|a, b| depth(&a.path).cmp(&depth(&b.path)).then(a.path.cmp(&b.path)));
+        let mut locals: Vec<&LocalEntry> = self
+            .local
+            .values()
+            .copied()
+            .filter(|e| !self.skip.contains(&e.path))
+            .collect();
+        locals.sort_by(|a, b| {
+            depth(&a.path)
+                .cmp(&depth(&b.path))
+                .then(a.path.cmp(&b.path))
+        });
         let mut would_upload: BTreeSet<String> = BTreeSet::new();
         let mut decisions: Vec<(&LocalEntry, bool)> = Vec::new();
         for e in locals {
             // on the server, or already known to this client's base (the ordinary rules decide those)
-            if remote_paths.contains(&key_path(&e.path)) || self.bound.contains_key(&e.path) || self.bound.keys().any(|b| is_under(&e.path, b)) {
+            if remote_paths.contains(&key_path(&e.path))
+                || self.bound.contains_key(&e.path)
+                || self.bound.keys().any(|b| is_under(&e.path, b))
+            {
                 continue;
             }
             let hint = rs.hints.get(&crate::names::nfc(&e.path));
@@ -1065,30 +1597,73 @@ impl<'a> P<'a> {
             decisions.push((e, upload));
         }
         for (e, upload) in decisions {
-            let has_live_child = e.is_dir && would_upload.iter().any(|p| is_under(p, &e.path) && *p != e.path);
+            let has_live_child = e.is_dir
+                && would_upload
+                    .iter()
+                    .any(|p| is_under(p, &e.path) && *p != e.path);
             if upload || has_live_child {
                 self.new_item_resync(e, &root);
             } else {
-                let why = if rs.had_history { WHY_AMBIGUOUS } else { WHY_NO_HISTORY };
-                if !self.st.quarantine.contains_key(&e.path) || self.st.quarantine.get(&e.path).is_some_and(|q| q.hash != e.hash) {
-                    self.out.quarantine.push((e.path.clone(), Quarantined { hash: e.hash, why: why.into() }));
+                let why = if rs.had_history {
+                    WHY_AMBIGUOUS
+                } else {
+                    WHY_NO_HISTORY
+                };
+                if !self.st.quarantine.contains_key(&e.path)
+                    || self
+                        .st
+                        .quarantine
+                        .get(&e.path)
+                        .is_some_and(|q| q.hash != e.hash)
+                {
+                    self.out.quarantine.push((
+                        e.path.clone(),
+                        Quarantined {
+                            hash: e.hash,
+                            why: why.into(),
+                        },
+                    ));
                 }
             }
         }
     }
 
     fn new_item_resync(&mut self, e: &LocalEntry, root: &Rid) {
-        let Some(rp) = self.target_rpath_resync(&e.path) else { return };
+        let Some(rp) = self.target_rpath_resync(&e.path) else {
+            return;
+        };
         let _ = root;
         // the parent must be a folder on the server or one this plan creates; otherwise the ordinary planner takes over
         let pp = parent_of(&rp).to_owned();
-        if !pp.is_empty() && !self.remote_at(&pp).is_some_and(|i| i.is_dir) && !self.new_dirs_contains(&pp) {
+        if !pp.is_empty()
+            && !self.remote_at(&pp).is_some_and(|i| i.is_dir)
+            && !self.new_dirs_contains(&pp)
+        {
             return;
         }
         if e.is_dir {
-            self.push(Op::Mkdir { lpath: e.path.clone(), rpath: rp.clone() }, Kind::Create, 1, vec![rp]);
+            self.push(
+                Op::Mkdir {
+                    lpath: e.path.clone(),
+                    rpath: rp.clone(),
+                },
+                Kind::Create,
+                1,
+                vec![rp],
+            );
         } else if let Some(h) = e.hash {
-            self.push(Op::Upload { lpath: e.path.clone(), rpath: rp.clone(), hash: h, size: e.size, base: UpBase::Create }, Kind::Create, 4, vec![rp]);
+            self.push(
+                Op::Upload {
+                    lpath: e.path.clone(),
+                    rpath: rp.clone(),
+                    hash: h,
+                    size: e.size,
+                    base: UpBase::Create,
+                },
+                Kind::Create,
+                4,
+                vec![rp],
+            );
         }
     }
 
@@ -1108,15 +1683,24 @@ impl<'a> P<'a> {
         let mut dels = 0usize;
         for i in &items {
             match &i.op {
-                Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. } => dels += 1,
-                Op::DeleteRemote { is_dir: true, rid, .. } => dels += self.files_below(rid),
+                Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. } => {
+                    dels += 1
+                }
+                Op::DeleteRemote {
+                    is_dir: true, rid, ..
+                } => dels += self.files_below(rid),
                 _ => {}
             }
         }
         let mut tripped = false;
-        if !self.cfg.confirm_mass && dels > self.cfg.mass_min && dels * 100 > total * self.cfg.mass_pct {
+        if !self.cfg.confirm_mass
+            && dels > self.cfg.mass_min
+            && dels * 100 > total * self.cfg.mass_pct
+        {
             tripped = true;
-            self.out.guard = Some(format!("{dels} deletions of {total} files: confirm before they are applied"));
+            self.out.guard = Some(format!(
+                "{dels} deletions of {total} files: confirm before they are applied"
+            ));
             items.retain(|i| !matches!(&i.op, Op::DeleteRemote { .. } | Op::DeleteLocal { .. }));
         }
         // keep what commutes; the rest waits one round
@@ -1138,12 +1722,21 @@ impl<'a> P<'a> {
                         || (a == Kind::Del && matches!(b, Kind::Create | Kind::Content))
                         || (b == Kind::Del && matches!(a, Kind::Create | Kind::Content))
                 };
-                if !(hard(it.kind, k.kind) && it.paths.iter().any(|p| k.paths.iter().any(|q| related(p, q)))) {
+                if !(hard(it.kind, k.kind)
+                    && it
+                        .paths
+                        .iter()
+                        .any(|p| k.paths.iter().any(|q| related(p, q))))
+                {
                     return false;
                 }
                 // a folder that is created so a move can land in it is not in the move's way
                 let is_mkdir = matches!(it.op, Op::Mkdir { .. } | Op::MkdirLocal { .. });
-                !(is_mkdir && it.paths.iter().all(|p| k.dests.iter().any(|d| d.len() > p.len() && is_under(d, p)) && !k.froms.iter().any(|f| related(p, f))))
+                !(is_mkdir
+                    && it.paths.iter().all(|p| {
+                        k.dests.iter().any(|d| d.len() > p.len() && is_under(d, p))
+                            && !k.froms.iter().any(|f| related(p, f))
+                    }))
             });
             if clash {
                 deferred += 1;
@@ -1163,7 +1756,12 @@ impl<'a> P<'a> {
 }
 
 fn unreachable_resync() -> crate::state::Resync {
-    crate::state::Resync { hints: BTreeMap::new(), rids: BTreeSet::new(), trust_local: false, had_history: false }
+    crate::state::Resync {
+        hints: BTreeMap::new(),
+        rids: BTreeSet::new(),
+        trust_local: false,
+        had_history: false,
+    }
 }
 
 fn key_path(p: &str) -> String {
@@ -1173,7 +1771,11 @@ fn key_path(p: &str) -> String {
 /// Moves as (from, to) paths of one side. Returns the cycles (indexes in rotation order, each
 /// element's `to` is the next one's `from`) and the indexes that are not in a cycle.
 fn split_cycles(m: Vec<(String, String)>) -> (Vec<Vec<usize>>, Vec<usize>) {
-    let by_from: BTreeMap<String, usize> = m.iter().enumerate().map(|(i, x)| (key_path(&x.0), i)).collect();
+    let by_from: BTreeMap<String, usize> = m
+        .iter()
+        .enumerate()
+        .map(|(i, x)| (key_path(&x.0), i))
+        .collect();
     let mut in_cycle = vec![false; m.len()];
     let mut cycles = Vec::new();
     for start in 0..m.len() {
@@ -1182,8 +1784,7 @@ fn split_cycles(m: Vec<(String, String)>) -> (Vec<Vec<usize>>, Vec<usize>) {
         }
         let mut path = vec![start];
         let mut cur = start;
-        loop {
-            let Some(&nx) = by_from.get(&key_path(&m[cur].1)) else { break };
+        while let Some(&nx) = by_from.get(&key_path(&m[cur].1)) {
             if nx == start && path.len() > 1 {
                 for i in &path {
                     in_cycle[*i] = true;
@@ -1211,20 +1812,64 @@ mod tests {
         Rid(s.into())
     }
     fn dir(id: &str, parent: &str, name: &str) -> RItem {
-        RItem { id: rid(id), parent: Some(rid(parent)), name: name.into(), is_dir: true, hash: None, size: 0, content_rev: 1, place_rev: 1, dir_rev: 1, etag: "d1".into() }
+        RItem {
+            id: rid(id),
+            parent: Some(rid(parent)),
+            name: name.into(),
+            is_dir: true,
+            hash: None,
+            size: 0,
+            content_rev: 1,
+            place_rev: 1,
+            dir_rev: 1,
+            etag: "d1".into(),
+        }
     }
     fn file(id: &str, parent: &str, name: &str, data: &[u8]) -> RItem {
         let h = Hash::of(data);
-        RItem { id: rid(id), parent: Some(rid(parent)), name: name.into(), is_dir: false, hash: Some(h), size: data.len() as u64, content_rev: 1, place_rev: 1, dir_rev: 0, etag: format!("1-{}", &h.hex()[..16]) }
+        RItem {
+            id: rid(id),
+            parent: Some(rid(parent)),
+            name: name.into(),
+            is_dir: false,
+            hash: Some(h),
+            size: data.len() as u64,
+            content_rev: 1,
+            place_rev: 1,
+            dir_rev: 0,
+            etag: format!("1-{}", &h.hex()[..16]),
+        }
     }
     fn base_of(it: &RItem, fid: Option<u64>) -> BaseEntry {
-        BaseEntry { rid: it.id.clone(), parent: it.parent.clone().unwrap(), name: it.name.clone(), is_dir: it.is_dir, hash: it.hash, content_rev: it.content_rev, place_rev: it.place_rev, etag: it.etag.clone(), fid }
+        BaseEntry {
+            rid: it.id.clone(),
+            parent: it.parent.clone().unwrap(),
+            name: it.name.clone(),
+            is_dir: it.is_dir,
+            hash: it.hash,
+            content_rev: it.content_rev,
+            place_rev: it.place_rev,
+            etag: it.etag.clone(),
+            fid,
+        }
     }
     fn lf(path: &str, data: &[u8], fid: u64) -> LocalEntry {
-        LocalEntry { path: path.into(), is_dir: false, hash: Some(Hash::of(data)), size: data.len() as u64, mtime_ns: 0, fid: Some(fid), stable: true }
+        LocalEntry {
+            path: path.into(),
+            is_dir: false,
+            hash: Some(Hash::of(data)),
+            size: data.len() as u64,
+            mtime_ns: 0,
+            fid: Some(fid),
+            stable: true,
+        }
     }
     fn st(remote: &[RItem], base: &[BaseEntry]) -> State {
-        let mut s = State { root: Some(rid("root")), cursor: Some(1), ..State::default() };
+        let mut s = State {
+            root: Some(rid("root")),
+            cursor: Some(1),
+            ..State::default()
+        };
         for r in remote {
             s.apply(&Delta::RemotePut(r.clone()));
         }
@@ -1240,7 +1885,15 @@ mod tests {
         let g = file("11", "root", "a", b"x");
         let s = st(&[], &[base_of(&f, Some(8)), base_of(&g, Some(8))]);
         let p = plan(&[], &s, &PlanCfg::default());
-        assert_eq!(p.ops.iter().filter(|o| matches!(o, Op::Forget { .. })).count(), 2, "{:?}", p.ops);
+        assert_eq!(
+            p.ops
+                .iter()
+                .filter(|o| matches!(o, Op::Forget { .. }))
+                .count(),
+            2,
+            "{:?}",
+            p.ops
+        );
     }
 
     #[test]
@@ -1248,7 +1901,11 @@ mod tests {
         let f = file("6", "root", "a", b"x");
         let s = st(&[], &[base_of(&f, Some(8))]);
         let p = plan(&[lf("a", b"x", 8)], &s, &PlanCfg::default());
-        assert!(matches!(p.ops.as_slice(), [Op::DeleteLocal { .. }]), "{:?}", p.ops);
+        assert!(
+            matches!(p.ops.as_slice(), [Op::DeleteLocal { .. }]),
+            "{:?}",
+            p.ops
+        );
     }
 
     #[test]
@@ -1260,8 +1917,18 @@ mod tests {
         let s = st(&[moved], &[base_of(&f, Some(8))]);
         let p = plan(&[lf("a", b"edited", 8)], &s, &PlanCfg::default());
         // the rename lands locally first; the edit follows next round (it touches the same path)
-        assert!(p.ops.iter().all(|o| !matches!(o, Op::ConflictDownload { .. } | Op::RenameLocal { .. })), "{:?}", p.ops);
-        assert!(p.ops.iter().any(|o| matches!(o, Op::MoveLocal { .. })), "{:?}", p.ops);
+        assert!(
+            p.ops
+                .iter()
+                .all(|o| !matches!(o, Op::ConflictDownload { .. } | Op::RenameLocal { .. })),
+            "{:?}",
+            p.ops
+        );
+        assert!(
+            p.ops.iter().any(|o| matches!(o, Op::MoveLocal { .. })),
+            "{:?}",
+            p.ops
+        );
     }
 
     #[test]
@@ -1271,16 +1938,31 @@ mod tests {
         r.content_rev = 2;
         let s = st(&[r], &[base_of(&f, Some(8))]);
         let p = plan(&[lf("a", b"mine", 8)], &s, &PlanCfg::default());
-        assert!(matches!(p.ops.as_slice(), [Op::ConflictDownload { .. }]), "{:?}", p.ops);
+        assert!(
+            matches!(p.ops.as_slice(), [Op::ConflictDownload { .. }]),
+            "{:?}",
+            p.ops
+        );
     }
 
     #[test]
     fn a_swap_of_two_names_is_a_chain_not_two_failing_moves() {
         let a = file("1", "root", "a", b"1");
         let b = file("2", "root", "b", b"2");
-        let s = st(&[a.clone(), b.clone()], &[base_of(&a, Some(1)), base_of(&b, Some(2))]);
-        let p = plan(&[lf("b", b"1", 1), lf("a", b"2", 2)], &s, &PlanCfg::default());
-        assert!(matches!(p.ops.as_slice(), [Op::ChainRemote { .. }]), "{:?}", p.ops);
+        let s = st(
+            &[a.clone(), b.clone()],
+            &[base_of(&a, Some(1)), base_of(&b, Some(2))],
+        );
+        let p = plan(
+            &[lf("b", b"1", 1), lf("a", b"2", 2)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(
+            matches!(p.ops.as_slice(), [Op::ChainRemote { .. }]),
+            "{:?}",
+            p.ops
+        );
     }
 
     #[test]
@@ -1293,10 +1975,20 @@ mod tests {
             remote.push(f);
         }
         let s = st(&remote, &base);
-        let cfg = PlanCfg { mass_min: 50, ..PlanCfg::default() };
+        let cfg = PlanCfg {
+            mass_min: 50,
+            ..PlanCfg::default()
+        };
         let p = plan(&[], &s, &cfg);
         assert!(p.guard.is_some() && p.ops.is_empty(), "{:?}", p.ops.len());
-        let p = plan(&[], &s, &PlanCfg { confirm_mass: true, ..cfg });
+        let p = plan(
+            &[],
+            &s,
+            &PlanCfg {
+                confirm_mass: true,
+                ..cfg
+            },
+        );
         assert_eq!(p.ops.len(), 80);
     }
 
@@ -1305,10 +1997,25 @@ mod tests {
         let d = dir("d", "root", "d");
         let known = file("1", "root-d", "k", b"k");
         let _ = known;
-        let k = RItem { parent: Some(rid("d")), ..file("1", "d", "k", b"k") };
-        let n = RItem { parent: Some(rid("d")), ..file("2", "d", "new", b"n") };
-        let s = st(&[d.clone(), k.clone(), n], &[base_of(&d, Some(1)), base_of(&k, Some(2))]);
+        let k = RItem {
+            parent: Some(rid("d")),
+            ..file("1", "d", "k", b"k")
+        };
+        let n = RItem {
+            parent: Some(rid("d")),
+            ..file("2", "d", "new", b"n")
+        };
+        let s = st(
+            &[d.clone(), k.clone(), n],
+            &[base_of(&d, Some(1)), base_of(&k, Some(2))],
+        );
         let p = plan(&[], &s, &PlanCfg::default());
-        assert!(!p.ops.iter().any(|o| matches!(o, Op::DeleteRemote { is_dir: true, .. })), "{:?}", p.ops);
+        assert!(
+            !p.ops
+                .iter()
+                .any(|o| matches!(o, Op::DeleteRemote { is_dir: true, .. })),
+            "{:?}",
+            p.ops
+        );
     }
 }

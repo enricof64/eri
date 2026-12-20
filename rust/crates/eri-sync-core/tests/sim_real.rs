@@ -13,14 +13,20 @@ use common::RealSim;
 use eri_sync_core::sim::scenario::{Opts, run_scenario};
 
 fn env_u64(k: &str, d: u64) -> u64 {
-    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    std::env::var(k)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
 }
 
 fn known_failing() -> std::collections::BTreeSet<u64> {
     if std::env::var("ERI_SIM_STRICT").is_ok() {
         return Default::default();
     }
-    include_str!("known_failing_seeds_real.txt").lines().filter_map(|l| l.trim().parse().ok()).collect()
+    include_str!("known_failing_seeds_real.txt")
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .collect()
 }
 
 fn run(n: u64, from: u64) {
@@ -51,13 +57,28 @@ fn run(n: u64, from: u64) {
             }
         }
     }
-    eprintln!("{n} scenarios against the real store: {ok} passed, {void} void (known store defect), {} failed", fails.len());
-    assert!(fails.is_empty(), "{}", fails.iter().take(3).cloned().collect::<Vec<_>>().join("\n-----\n"));
+    eprintln!(
+        "{n} scenarios against the real store: {ok} passed, {void} void (known store defect), {} failed",
+        fails.len()
+    );
+    assert!(
+        fails.is_empty(),
+        "{}",
+        fails
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n-----\n")
+    );
 }
 
 #[test]
 fn seeds_against_the_real_store() {
-    run(env_u64("ERI_SIM_REAL_SEEDS", 1_500), env_u64("ERI_SIM_FROM", 0));
+    run(
+        env_u64("ERI_SIM_REAL_SEEDS", 1_500),
+        env_u64("ERI_SIM_FROM", 0),
+    );
 }
 
 #[test]
@@ -68,8 +89,16 @@ fn many_seeds_against_the_real_store() {
 
 #[test]
 fn replay_real() {
-    let Some(seed) = std::env::var("ERI_SIM_SEED").ok().and_then(|v| v.parse::<u64>().ok()) else { return };
-    let opts = Opts { trace: std::env::var("ERI_SIM_TRACE").is_ok(), ..Opts::default() };
+    let Some(seed) = std::env::var("ERI_SIM_SEED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    else {
+        return;
+    };
+    let opts = Opts {
+        trace: std::env::var("ERI_SIM_TRACE").is_ok(),
+        ..Opts::default()
+    };
     let mut srv = RealSim::new();
     if let Err(e) = run_scenario(seed, &mut srv, &opts) {
         panic!("{e}");

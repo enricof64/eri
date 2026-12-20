@@ -27,11 +27,17 @@ struct Resp {
 
 impl Resp {
     fn header(&self, k: &str) -> Option<&str> {
-        self.headers.iter().find(|(h, _)| h.eq_ignore_ascii_case(k)).map(|(_, v)| v.as_str())
+        self.headers
+            .iter()
+            .find(|(h, _)| h.eq_ignore_ascii_case(k))
+            .map(|(_, v)| v.as_str())
     }
     fn body(mut self) -> std::io::Result<Vec<u8>> {
         let mut b = Vec::new();
-        match self.header("content-length").and_then(|v| v.parse::<u64>().ok()) {
+        match self
+            .header("content-length")
+            .and_then(|v| v.parse::<u64>().ok())
+        {
             Some(n) => {
                 (&mut self.reader).take(n).read_to_end(&mut b)?;
                 if b.len() as u64 != n {
@@ -53,21 +59,43 @@ fn net(e: impl std::fmt::Display) -> TErr {
 impl HttpTransport {
     /// `base`: `http://host:port`.
     pub fn new(base: &str, space: &str, token: &str) -> Result<HttpTransport, String> {
-        let rest = base.strip_prefix("http://").ok_or("only http:// is supported (TLS: see the Mac checklist)")?;
+        let rest = base
+            .strip_prefix("http://")
+            .ok_or("only http:// is supported (TLS: see the Mac checklist)")?;
         let hp = rest.trim_end_matches('/');
         let (host, port) = match hp.rsplit_once(':') {
             Some((h, p)) => (h.to_owned(), p.parse::<u16>().map_err(|_| "bad port")?),
             None => (hp.to_owned(), 80),
         };
-        Ok(HttpTransport { host, port, space: space.to_owned(), token: token.to_owned(), timeout: Duration::from_secs(30) })
+        Ok(HttpTransport {
+            host,
+            port,
+            space: space.to_owned(),
+            token: token.to_owned(),
+            timeout: Duration::from_secs(30),
+        })
     }
 
-    fn send(&self, method: &str, target: &str, headers: &[(&str, String)], len: Option<u64>, body: &mut dyn Read) -> TResult<Resp> {
-        let addr = (self.host.as_str(), self.port).to_socket_addrs().map_err(net)?.next().ok_or_else(|| net("no address"))?;
+    fn send(
+        &self,
+        method: &str,
+        target: &str,
+        headers: &[(&str, String)],
+        len: Option<u64>,
+        body: &mut dyn Read,
+    ) -> TResult<Resp> {
+        let addr = (self.host.as_str(), self.port)
+            .to_socket_addrs()
+            .map_err(net)?
+            .next()
+            .ok_or_else(|| net("no address"))?;
         let mut s = TcpStream::connect_timeout(&addr, self.timeout).map_err(net)?;
         s.set_read_timeout(Some(self.timeout)).map_err(net)?;
         s.set_write_timeout(Some(self.timeout)).map_err(net)?;
-        let mut head = format!("{method} {target} HTTP/1.1\r\nHost: {}:{}\r\nAuthorization: Bearer {}\r\nConnection: close\r\n", self.host, self.port, self.token);
+        let mut head = format!(
+            "{method} {target} HTTP/1.1\r\nHost: {}:{}\r\nAuthorization: Bearer {}\r\nConnection: close\r\n",
+            self.host, self.port, self.token
+        );
         for (k, v) in headers {
             head.push_str(&format!("{k}: {v}\r\n"));
         }
@@ -86,7 +114,11 @@ impl HttpTransport {
         let mut r = BufReader::new(s);
         let mut line = String::new();
         r.read_line(&mut line).map_err(net)?;
-        let status: u16 = line.split_whitespace().nth(1).and_then(|c| c.parse().ok()).ok_or_else(|| net("no status line"))?;
+        let status: u16 = line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|c| c.parse().ok())
+            .ok_or_else(|| net("no status line"))?;
         let mut headers = Vec::new();
         loop {
             line.clear();
@@ -101,17 +133,30 @@ impl HttpTransport {
                 headers.push((k.trim().to_owned(), v.trim().to_owned()));
             }
         }
-        Ok(Resp { status, headers, reader: r })
+        Ok(Resp {
+            status,
+            headers,
+            reader: r,
+        })
     }
 
     fn json(&self, method: &str, path: &str, body: Option<Value>) -> TResult<(u16, Value)> {
         let target = format!("/v1/files{path}");
         let bytes = body.map(|b| b.to_string().into_bytes());
         let (hdr, len): (Vec<(&str, String)>, Option<u64>) = match &bytes {
-            Some(b) => (vec![("Content-Type", "application/json".into())], Some(b.len() as u64)),
+            Some(b) => (
+                vec![("Content-Type", "application/json".into())],
+                Some(b.len() as u64),
+            ),
             None => (vec![], None),
         };
-        let r = self.send(method, &target, &hdr, len, &mut bytes.as_deref().unwrap_or(&[]))?;
+        let r = self.send(
+            method,
+            &target,
+            &hdr,
+            len,
+            &mut bytes.as_deref().unwrap_or(&[]),
+        )?;
         let status = r.status;
         let b = r.body().map_err(net)?;
         let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
@@ -143,7 +188,7 @@ fn refusal(status: u16, v: &Value) -> TErr {
     let e = &v["error"];
     let code = e["code"].as_str().unwrap_or("");
     match (status, code) {
-        (412, _) => TErr::Stale(item_of(&e["current"])),
+        (412, _) => TErr::Stale(item_of(&e["current"]).map(Box::new)),
         (409, "name_exists") => TErr::NameExists,
         (409, "parent_missing") => TErr::ParentMissing,
         (409, "cycle") => TErr::Cycle,
@@ -166,31 +211,67 @@ impl Transport for HttpTransport {
         if st != 200 {
             return Err(refusal(st, &v));
         }
-        let me = v["spaces"].as_array().and_then(|a| a.iter().find(|s| s["name"] == self.space.as_str())).ok_or(TErr::Forbidden)?;
-        Ok(Head { epoch: me["epoch"].as_i64().unwrap_or(0), seq: me["head"].as_i64().unwrap_or(0), root: Rid(me["root"].as_str().ok_or(TErr::Forbidden)?.to_owned()) })
+        let me = v["spaces"]
+            .as_array()
+            .and_then(|a| a.iter().find(|s| s["name"] == self.space.as_str()))
+            .ok_or(TErr::Forbidden)?;
+        Ok(Head {
+            epoch: me["epoch"].as_i64().unwrap_or(0),
+            seq: me["head"].as_i64().unwrap_or(0),
+            root: Rid(me["root"].as_str().ok_or(TErr::Forbidden)?.to_owned()),
+        })
     }
 
     fn list(&mut self, parent: &Rid, after: Option<&str>) -> TResult<Page> {
         let mut q = format!("/{}/tree?parent={}&limit=500", self.sp(), parent.0);
         if let Some(a) = after {
-            q.push_str(&format!("&after={}", utf8_percent_encode(a, NON_ALPHANUMERIC)));
+            q.push_str(&format!(
+                "&after={}",
+                utf8_percent_encode(a, NON_ALPHANUMERIC)
+            ));
         }
         let (st, v) = self.json("GET", &q, None)?;
         if st != 200 {
             return Err(refusal(st, &v));
         }
-        let items = v["items"].as_array().map(|a| a.iter().filter_map(item_of).collect()).unwrap_or_default();
-        Ok(Page { items, next: v["next"].as_str().map(str::to_owned) })
+        let items = v["items"]
+            .as_array()
+            .map(|a| a.iter().filter_map(item_of).collect())
+            .unwrap_or_default();
+        Ok(Page {
+            items,
+            next: v["next"].as_str().map(str::to_owned),
+        })
     }
 
     fn changes(&mut self, epoch: i64, cursor: i64) -> TResult<Changes> {
-        let (st, v) = self.json("GET", &format!("/{}/changes?cursor={epoch}.{cursor}&limit=500", self.sp()), None)?;
+        let (st, v) = self.json(
+            "GET",
+            &format!("/{}/changes?cursor={epoch}.{cursor}&limit=500", self.sp()),
+            None,
+        )?;
         if st != 200 {
             return Err(refusal(st, &v));
         }
-        let touched = v["changes"].as_array().map(|a| a.iter().filter_map(|c| c["id"].as_str().map(|s| Rid(s.to_owned()))).collect()).unwrap_or_default();
-        let cur = v["cursor"].as_str().and_then(|c| c.split_once('.')).and_then(|(_, s)| s.parse::<i64>().ok()).unwrap_or(cursor);
-        Ok(Changes { epoch: v["epoch"].as_i64().unwrap_or(epoch), touched, cursor: cur, more: v["more"].as_bool().unwrap_or(false) })
+        let touched = v["changes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| c["id"].as_str().map(|s| Rid(s.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let cur = v["cursor"]
+            .as_str()
+            .and_then(|c| c.split_once('.'))
+            .and_then(|(_, s)| s.parse::<i64>().ok())
+            .unwrap_or(cursor);
+        Ok(Changes {
+            epoch: v["epoch"].as_i64().unwrap_or(epoch),
+            touched,
+            cursor: cur,
+            more: v["more"].as_bool().unwrap_or(false),
+        })
     }
 
     fn stat(&mut self, id: &Rid) -> TResult<Option<RItem>> {
@@ -206,17 +287,45 @@ impl Transport for HttpTransport {
         self.one_op(json!({"op": "mkdir", "path": path, "op_id": op}))
     }
 
-    fn mv(&mut self, op: &str, from: &str, to: &str, base_place_rev: Option<i64>) -> TResult<RItem> {
+    fn mv(
+        &mut self,
+        op: &str,
+        from: &str,
+        to: &str,
+        base_place_rev: Option<i64>,
+    ) -> TResult<RItem> {
         self.one_op(json!({"op": "move", "from": from, "to": to, "base_place_rev": base_place_rev, "op_id": op}))
     }
 
-    fn delete(&mut self, op: &str, path: &str, base_content_rev: Option<i64>, base_dir_rev: Option<i64>) -> TResult<RItem> {
+    fn delete(
+        &mut self,
+        op: &str,
+        path: &str,
+        base_content_rev: Option<i64>,
+        base_dir_rev: Option<i64>,
+    ) -> TResult<RItem> {
         self.one_op(json!({"op": "delete", "path": path, "base_content_rev": base_content_rev, "base_dir_rev": base_dir_rev, "op_id": op}))
     }
 
-    fn put(&mut self, op: &str, path: &str, base: &PutBase, hash: &Hash, size: u64, body: &mut dyn Read) -> TResult<RItem> {
-        let target = format!("/v1/files/{}/content?path={}", self.sp(), utf8_percent_encode(path, NON_ALPHANUMERIC));
-        let mut h = vec![("X-Op-Id", op.to_owned()), ("X-Content-Blake3", hash.hex()), ("Content-Type", "application/octet-stream".into())];
+    fn put(
+        &mut self,
+        op: &str,
+        path: &str,
+        base: &PutBase,
+        hash: &Hash,
+        size: u64,
+        body: &mut dyn Read,
+    ) -> TResult<RItem> {
+        let target = format!(
+            "/v1/files/{}/content?path={}",
+            self.sp(),
+            utf8_percent_encode(path, NON_ALPHANUMERIC)
+        );
+        let mut h = vec![
+            ("X-Op-Id", op.to_owned()),
+            ("X-Content-Blake3", hash.hex()),
+            ("Content-Type", "application/octet-stream".into()),
+        ];
         match base {
             PutBase::Create => h.push(("If-None-Match", "*".into())),
             PutBase::Etag(e) => h.push(("If-Match", format!("\"{e}\""))),
@@ -237,9 +346,14 @@ impl Transport for HttpTransport {
         if r.status != 200 {
             let st = r.status;
             let b = r.body().map_err(net)?;
-            return Err(refusal(st, &serde_json::from_slice(&b).unwrap_or(Value::Null)));
+            return Err(refusal(
+                st,
+                &serde_json::from_slice(&b).unwrap_or(Value::Null),
+            ));
         }
-        let want = r.header("content-length").and_then(|v| v.parse::<u64>().ok());
+        let want = r
+            .header("content-length")
+            .and_then(|v| v.parse::<u64>().ok());
         let n = std::io::copy(&mut r.reader, out).map_err(net)?;
         if want.is_some_and(|w| w != n) {
             return Err(net("the transfer was cut"));
@@ -250,7 +364,11 @@ impl Transport for HttpTransport {
 
 impl HttpTransport {
     fn one_op(&mut self, op: Value) -> TResult<RItem> {
-        let (st, v) = self.json("POST", &format!("/{}/ops", self.sp()), Some(json!({ "ops": [op] })))?;
+        let (st, v) = self.json(
+            "POST",
+            &format!("/{}/ops", self.sp()),
+            Some(json!({ "ops": [op] })),
+        )?;
         if st != 200 {
             return Err(refusal(st, &v));
         }

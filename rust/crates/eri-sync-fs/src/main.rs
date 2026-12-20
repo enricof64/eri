@@ -16,7 +16,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn arg(a: &[String], k: &str) -> Option<String> {
-    a.iter().position(|x| x == &format!("--{k}")).and_then(|i| a.get(i + 1)).cloned()
+    a.iter()
+        .position(|x| x == &format!("--{k}"))
+        .and_then(|i| a.get(i + 1))
+        .cloned()
 }
 
 fn flag(a: &[String], k: &str) -> bool {
@@ -24,7 +27,9 @@ fn flag(a: &[String], k: &str) -> bool {
 }
 
 fn dir(a: &[String]) -> Result<PathBuf, String> {
-    arg(a, "dir").map(PathBuf::from).ok_or_else(|| "--dir is required".into())
+    arg(a, "dir")
+        .map(PathBuf::from)
+        .ok_or_else(|| "--dir is required".into())
 }
 
 fn run(a: &[String]) -> Result<ExitCode, String> {
@@ -32,11 +37,14 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
     match cmd {
         "init" => {
             let d = dir(a)?;
-            let token = std::fs::read_to_string(arg(a, "token-file").ok_or("--token-file is required (the token is never taken from the command line)")?)
-                .map_err(|e| e.to_string())?
-                .trim()
-                .to_owned();
-            let device = arg(a, "device").unwrap_or_else(|| std::env::var("HOSTNAME").unwrap_or_else(|_| "device".into()));
+            let token = std::fs::read_to_string(arg(a, "token-file").ok_or(
+                "--token-file is required (the token is never taken from the command line)",
+            )?)
+            .map_err(|e| e.to_string())?
+            .trim()
+            .to_owned();
+            let device = arg(a, "device")
+                .unwrap_or_else(|| std::env::var("HOSTNAME").unwrap_or_else(|_| "device".into()));
             let c = Config {
                 url: arg(a, "url").ok_or("--url is required")?,
                 space: arg(a, "space").ok_or("--space is required")?,
@@ -46,7 +54,11 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),
             };
             init(&d, &c)?;
-            println!("{} is ready; run `eri-sync once --dir {}`", d.display(), d.display());
+            println!(
+                "{} is ready; run `eri-sync once --dir {}`",
+                d.display(),
+                d.display()
+            );
             Ok(ExitCode::SUCCESS)
         }
         "once" | "watch" => {
@@ -54,13 +66,24 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             let mut s = Session::open(&d, flag(a, "confirm-mass-delete"))?;
             let rounds = arg(a, "rounds").and_then(|v| v.parse().ok()).unwrap_or(40);
             if cmd == "watch" {
-                let every = arg(a, "interval").and_then(|v| v.parse().ok()).unwrap_or(10);
+                let every = arg(a, "interval")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(10);
                 loop {
                     match s.sync_once(rounds) {
-                        Ok(o) if o.last.net_error => eprintln!("eri-sync: the server is not reachable, trying again"),
-                        Ok(o) if o.last.root_missing => eprintln!("eri-sync: {} has no .eri-root: nothing is synced", d.display()),
-                        Ok(o) if o.last.revoked => eprintln!("eri-sync: this space is no longer visible to this device"),
-                        Ok(o) if o.last.guard.is_some() => eprintln!("eri-sync: {}", o.last.guard.unwrap_or_default()),
+                        Ok(o) if o.last.net_error => {
+                            eprintln!("eri-sync: the server is not reachable, trying again")
+                        }
+                        Ok(o) if o.last.root_missing => eprintln!(
+                            "eri-sync: {} has no .eri-root: nothing is synced",
+                            d.display()
+                        ),
+                        Ok(o) if o.last.revoked => {
+                            eprintln!("eri-sync: this space is no longer visible to this device")
+                        }
+                        Ok(o) if o.last.guard.is_some() => {
+                            eprintln!("eri-sync: {}", o.last.guard.unwrap_or_default())
+                        }
                         Ok(_) => {}
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
@@ -69,7 +92,13 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             }
             let o = s.sync_once(rounds)?;
             let r = &o.last;
-            println!("rounds={} converged={} quarantined={} blocked={}", o.rounds, o.converged, r.quarantined, r.blocked.len());
+            println!(
+                "rounds={} converged={} quarantined={} blocked={}",
+                o.rounds,
+                o.converged,
+                r.quarantined,
+                r.blocked.len()
+            );
             for (p, why) in &r.blocked {
                 println!("blocked {p}: {why}");
             }
@@ -91,7 +120,14 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             let d = dir(a)?;
             let s = Session::open(&d, false)?;
             let c = load_config(&d)?;
-            println!("space {} at {} (device {}), cursor {:?}, {} items known", c.space, c.url, c.device, s.engine.st.cursor, s.engine.st.base.len());
+            println!(
+                "space {} at {} (device {}), cursor {:?}, {} items known",
+                c.space,
+                c.url,
+                c.device,
+                s.engine.st.cursor,
+                s.engine.st.base.len()
+            );
             for (p, q) in &s.engine.st.quarantine {
                 println!("quarantined {p}: {}", q.why);
             }
@@ -108,7 +144,9 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 Err(format!("{path} is not quarantined"))
             }
         }
-        _ => Err("usage: eri-sync init|once|watch|status|release (see the header of main.rs)".into()),
+        _ => {
+            Err("usage: eri-sync init|once|watch|status|release (see the header of main.rs)".into())
+        }
     }
 }
 

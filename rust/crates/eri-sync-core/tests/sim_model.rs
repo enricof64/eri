@@ -7,11 +7,14 @@
 //!
 //! Every failure prints `SIM_SEED=<n>` and the replay command. `ERI_SIM_FROM` moves the first seed.
 
-use eri_sync_core::sim::scenario::{Opts, ModelSim, Report, run_scenario};
+use eri_sync_core::sim::scenario::{ModelSim, Opts, Report, run_scenario};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 fn env_u64(k: &str, d: u64) -> u64 {
-    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    std::env::var(k)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
 }
 
 fn one(seed: u64, opts: &Opts) -> Result<Report, String> {
@@ -25,12 +28,17 @@ fn known_failing() -> std::collections::BTreeSet<u64> {
     if std::env::var("ERI_SIM_STRICT").is_ok() {
         return Default::default();
     }
-    include_str!("known_failing_seeds.txt").lines().filter_map(|l| l.trim().parse().ok()).collect()
+    include_str!("known_failing_seeds.txt")
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .collect()
 }
 
 fn run_many(n: u64, from: u64, opts: &Opts) {
     let known = known_failing();
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8) as u64;
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(8) as u64;
     let next = AtomicU64::new(0);
     let nfail = AtomicU64::new(0);
     let fails = std::sync::Mutex::new(Vec::<String>::new());
@@ -58,8 +66,24 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
                         Err(e) => {
                             nfail.fetch_add(1, Ordering::Relaxed);
                             if std::env::var("ERI_SIM_LIST").is_ok() {
-                                let last = e.lines().rev().find(|l| l.contains("quiet=false")).map(|l| l.split(" plan=").nth(1).unwrap_or("").chars().take(150).collect::<String>()).unwrap_or_default();
-                                eprintln!("FAIL {} {} || LAST {last}", e.lines().next().unwrap_or(""), e.lines().skip(1).take(1).collect::<Vec<_>>().join(" | "));
+                                let last = e
+                                    .lines()
+                                    .rev()
+                                    .find(|l| l.contains("quiet=false"))
+                                    .map(|l| {
+                                        l.split(" plan=")
+                                            .nth(1)
+                                            .unwrap_or("")
+                                            .chars()
+                                            .take(150)
+                                            .collect::<String>()
+                                    })
+                                    .unwrap_or_default();
+                                eprintln!(
+                                    "FAIL {} {} || LAST {last}",
+                                    e.lines().next().unwrap_or(""),
+                                    e.lines().skip(1).take(1).collect::<Vec<_>>().join(" | ")
+                                );
                             }
                             let mut f = fails.lock().unwrap();
                             if f.len() < 3 {
@@ -81,27 +105,56 @@ fn run_many(n: u64, from: u64, opts: &Opts) {
         }
     });
     let t = tot.lock().unwrap();
-    eprintln!("{n} scenarios from seed {from}: {} rounds, {} operations, {} crashes, {} resyncs, {} quarantined", t.rounds, t.ops, t.crashes, t.resyncs, t.quarantined);
+    eprintln!(
+        "{n} scenarios from seed {from}: {} rounds, {} operations, {} crashes, {} resyncs, {} quarantined",
+        t.rounds, t.ops, t.crashes, t.resyncs, t.quarantined
+    );
     let f = fails.lock().unwrap();
-    assert!(f.is_empty(), "{} failing seeds of {n}; first ones:\n{}", nfail.load(Ordering::Relaxed), f.join("\n-----\n"));
+    assert!(
+        f.is_empty(),
+        "{} failing seeds of {n}; first ones:\n{}",
+        nfail.load(Ordering::Relaxed),
+        f.join("\n-----\n")
+    );
 }
 
 #[test]
 fn seeds() {
-    run_many(env_u64("ERI_SIM_SEEDS", 20_000), env_u64("ERI_SIM_FROM", 0), &Opts::default());
+    run_many(
+        env_u64("ERI_SIM_SEEDS", 20_000),
+        env_u64("ERI_SIM_FROM", 0),
+        &Opts::default(),
+    );
 }
 
 #[test]
 #[ignore = "the million-scenario run: see the file header"]
 fn million() {
-    run_many(env_u64("ERI_SIM_SEEDS", 1_000_000), env_u64("ERI_SIM_FROM", 0), &Opts::default());
+    run_many(
+        env_u64("ERI_SIM_SEEDS", 1_000_000),
+        env_u64("ERI_SIM_FROM", 0),
+        &Opts::default(),
+    );
 }
 
 #[test]
 fn replay() {
-    let Some(seed) = std::env::var("ERI_SIM_SEED").ok().and_then(|v| v.parse::<u64>().ok()) else { return };
-    let crash_at = std::env::var("ERI_SIM_CRASH").ok().and_then(|v| v.split_once(':').map(|(a, b)| (a.parse().unwrap_or(0), b.parse().unwrap_or(0))));
-    let opts = Opts { trace: std::env::var("ERI_SIM_TRACE").is_ok(), faults: crash_at.is_none(), crash_at, ..Opts::default() };
+    let Some(seed) = std::env::var("ERI_SIM_SEED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    else {
+        return;
+    };
+    let crash_at = std::env::var("ERI_SIM_CRASH").ok().and_then(|v| {
+        v.split_once(':')
+            .map(|(a, b)| (a.parse().unwrap_or(0), b.parse().unwrap_or(0)))
+    });
+    let opts = Opts {
+        trace: std::env::var("ERI_SIM_TRACE").is_ok(),
+        faults: crash_at.is_none(),
+        crash_at,
+        ..Opts::default()
+    };
     if let Err(e) = one(seed, &opts) {
         panic!("{e}");
     }
@@ -116,19 +169,29 @@ fn crash_at_every_checkpoint() {
     let known: std::collections::BTreeSet<String> = if std::env::var("ERI_SIM_STRICT").is_ok() {
         Default::default()
     } else {
-        include_str!("known_failing_crash.txt").lines().filter(|l| !l.starts_with('#')).map(|l| l.trim().to_owned()).collect()
+        include_str!("known_failing_crash.txt")
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .map(|l| l.trim().to_owned())
+            .collect()
     };
     let mut bad = Vec::new();
     let mut runs = 0u64;
     for seed in 0..seeds {
-        let base = Opts { faults: false, ..Opts::default() };
+        let base = Opts {
+            faults: false,
+            ..Opts::default()
+        };
         if one(seed, &base).is_err() {
             continue;
         }
         for round in 1..=6u32 {
             for cp in 1..=30u32 {
                 runs += 1;
-                let o = Opts { crash_at: Some((round, cp)), ..base.clone() };
+                let o = Opts {
+                    crash_at: Some((round, cp)),
+                    ..base.clone()
+                };
                 if let Err(e) = one(seed, &o) {
                     let id = format!("{seed} {round} {cp}");
                     if std::env::var("ERI_SIM_LIST").is_ok() {
@@ -142,5 +205,14 @@ fn crash_at_every_checkpoint() {
         }
     }
     eprintln!("{runs} crash points over {seeds} seeds");
-    assert!(bad.is_empty(), "{} crash points broke an invariant; first:\n{}", bad.len(), bad.iter().take(2).cloned().collect::<Vec<_>>().join("\n---\n"));
+    assert!(
+        bad.is_empty(),
+        "{} crash points broke an invariant; first:\n{}",
+        bad.len(),
+        bad.iter()
+            .take(2)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n---\n")
+    );
 }

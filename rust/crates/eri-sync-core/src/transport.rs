@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum TErr {
     /// 412: the revision we sent is not the current one (the current item, if it exists).
-    Stale(Option<RItem>),
+    Stale(Option<Box<RItem>>),
     /// 409 name_exists
     NameExists,
     /// 409 parent_missing
@@ -78,7 +78,8 @@ pub trait Transport {
     /// Current state of an item; `None` if it does not exist (deleted).
     fn stat(&mut self, id: &Rid) -> TResult<Option<RItem>>;
     fn mkdir(&mut self, op: &str, path: &str) -> TResult<RItem>;
-    fn mv(&mut self, op: &str, from: &str, to: &str, base_place_rev: Option<i64>) -> TResult<RItem>;
+    fn mv(&mut self, op: &str, from: &str, to: &str, base_place_rev: Option<i64>)
+    -> TResult<RItem>;
     fn delete(
         &mut self,
         op: &str,
