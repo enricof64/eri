@@ -81,7 +81,7 @@ The **legacy** build is vendored, not the modern one: the modern 6.x build needs
 
 `js/files/pdf.js` loads `pdfjs/pdf.min.mjs` with a dynamic `import()` and points the worker at `pdfjs/pdf.worker.min.mjs`
 (same origin, so `script-src 'self'` and `worker-src 'self'` are enough; nginx serves `.mjs` as JavaScript). 6.5.438 is
-far above the fix of CVE-2024-4367 (font-rendering script injection, fixed in 4.2.67), and 6.x has no `eval`/`new Function`
+far above the fix of CVE-2024-4367 (arbitrary JavaScript on opening a PDF, https://github.com/advisories/GHSA-wgrm-67xf-hhpq, patched in 4.2.67), and 6.x has no `eval`/`new Function`
 path at all. Settings: scripting and XFA off, `disableFontFace` (glyphs are painted as paths, no font object), no system
 fonts, `useWasm:false` with `wasmUrl` on the vendored directory (the CSP has no `wasm-unsafe-eval`; the pure JavaScript
 decoders for JBIG2 and JPEG 2000 are `import()`ed from there), the bytes are fetched by the page with a size cap and passed

@@ -454,21 +454,21 @@ fn a_pptx_follows_the_slide_order_not_the_file_numbers() {
         .unwrap()
         .iter()
         .map(|b| {
-            format!(
-                "{}:{}",
-                b["t"].as_str().unwrap(),
-                b["text"].as_str().unwrap_or("")
-            )
+            let rest = b["text"]
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| b["n"].as_u64().map(|n| n.to_string()));
+            format!("{}:{}", b["t"].as_str().unwrap(), rest.unwrap_or_default())
         })
         .collect();
     assert_eq!(
         texts,
         [
-            "heading:Slide 1",
+            "slide:1",
             "heading:File two",
             "para:body two",
             "image:",
-            "heading:Slide 2",
+            "slide:2",
             "heading:File one",
             "para:body one",
             "image:"
@@ -536,6 +536,7 @@ fn odt_ods_and_odp_are_read_and_a_million_repeated_empty_rows_cost_nothing() {
         "trailing empty cells and rows are not built"
     );
     let jc = json(&alice_preview(&s, &c));
+    assert_eq!(jc["blocks"][0], serde_json::json!({"t": "slide", "n": 1}));
     assert_eq!(jc["blocks"][1]["text"], "slide text");
     assert!(!jc.to_string().contains("speaker secret"));
     assert!(t0.elapsed() < Duration::from_secs(10));

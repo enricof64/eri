@@ -95,3 +95,12 @@ test('the vendored pdf.js files are the ones the README lists', async () => {
     assert.ok(readme.includes(await sha(f)), `${f} checksum is in vendor/README.md`);
   }
 });
+
+test('the vendored pdf.js has no eval or Function constructor call (the CSP forbids them)', async () => {
+  for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+    // the one allowed hit: core-js's last-resort `globalThis` lookup, reached only when globalThis, window, self and global all
+    // fail to exist (never in a browser); under our CSP it would throw instead of running
+    const src = (await readFile(new URL(`../vendor/pdfjs/${f}`, import.meta.url), 'utf8')).replace('||Function("return this")()', '');
+    assert.ok(!/(^|[^\w.$])eval\(|new Function\(|(^|[^\w.$])Function\(/.test(src), f);
+  }
+});

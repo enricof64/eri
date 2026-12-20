@@ -49,6 +49,7 @@ export function officeToHtml(doc, t) {
       html += `<${tag}>${escHtml(String(b.text ?? ''))}</${tag}>`;
     } else if (b.t === 'para') html += `<p>${escHtml(String(b.text ?? ''))}</p>`;
     else if (b.t === 'table') html += tableHtml(b, t);
+    else if (b.t === 'slide') html += `<h3 class="ef-slide">${escHtml(t('tab.files.office_slide', { n: Number(b.n) | 0 }))}</h3>`;
     else if (b.t === 'image') html += `<p class="ef-imgph">${escHtml(t('tab.files.office_image'))}</p>`;
   }
   closeList();

@@ -304,6 +304,8 @@ enum Block {
         more_cols: bool,
     },
     Image,
+    /// A slide boundary (the page writes the label: it is interface text).
+    Slide(usize),
 }
 
 struct Tbl {
@@ -517,6 +519,8 @@ fn docx(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out) -> Result<(), Stop> {
         .ok_or(Stop::Err(MediaErr::Unsupported))?;
     let mut w = Walk::new(&xml);
     let (mut in_t, mut style, mut item, mut img) = (false, None::<String>, false, false);
+    // a text box holds paragraphs inside a paragraph: only the outermost one starts a fresh text
+    let mut depth = 0_u32;
     loop {
         match w.next(cx)? {
             Ev::Eof => break,
@@ -534,10 +538,13 @@ fn docx(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out) -> Result<(), Stop> {
                 // the text of an alternate (a fallback copy of a text box): shown once, from the choice
                 "Fallback" => w.skip(cx)?,
                 "p" => {
-                    out.para.clear();
-                    style = None;
-                    item = false;
-                    img = false;
+                    if depth == 0 {
+                        out.para.clear();
+                        style = None;
+                        item = false;
+                        img = false;
+                    }
+                    depth += 1;
                 }
                 "t" => in_t = true,
                 "drawing" | "pict" => img = true,
@@ -548,6 +555,12 @@ fn docx(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out) -> Result<(), Stop> {
             Ev::End(n) => match n.as_str() {
                 "t" => in_t = false,
                 "p" => {
+                    depth = depth.saturating_sub(1);
+                    if depth > 0 {
+                        // end of a paragraph inside a text box: its text joins the outer paragraph
+                        out.text(cx, " ")?;
+                        continue;
+                    }
                     out.end_para(style.as_deref().and_then(heading_level), item)?;
                     if img {
                         out.image()?;
@@ -600,7 +613,7 @@ fn odf(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out, kind: OfficeKind) -> Resu
                     if slide > MAX_SLIDES {
                         return Err(Stop::Trunc);
                     }
-                    out.push(Block::Heading(2, format!("Slide {slide}")))?;
+                    out.push(Block::Slide(slide))?;
                 }
                 "table" => {
                     tables += 1;
@@ -757,7 +770,7 @@ fn pptx(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out) -> Result<(), Stop> {
         }
     }
     for (n, path) in order.iter().take(MAX_SLIDES).enumerate() {
-        out.push(Block::Heading(2, format!("Slide {}", n + 1)))?;
+        out.push(Block::Slide(n + 1))?;
         let Some(xml) = pkg.part(path)? else { continue };
         let mut w = Walk::new(&xml);
         let (mut in_t, mut title) = (false, false);
@@ -941,7 +954,7 @@ fn xlsx(pkg: &mut Pkg, cx: &mut Ctx<'_>, out: &mut Out) -> Result<(), Stop> {
                     }
                     "row" => {
                         // empty rows between two rows with content keep their place, up to a few
-                        let want = row_no.saturating_sub(1).min(rows.len() + 20);
+                        let want = row_no.saturating_sub(1).min(rows.len() + 20).min(MAX_ROWS);
                         while rows.len() < want {
                             rows.push(Vec::new());
                         }
@@ -1013,6 +1026,7 @@ pub fn render(path: &Path, kind: OfficeKind, cancel: &Cancel) -> Result<Value, M
             Block::Para(t) => json!({"t": "para", "text": t}),
             Block::Item(t) => json!({"t": "item", "text": t}),
             Block::Image => json!({"t": "image"}),
+            Block::Slide(n) => json!({"t": "slide", "n": n}),
             Block::Table {
                 name,
                 rows,

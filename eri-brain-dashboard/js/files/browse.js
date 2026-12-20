@@ -45,7 +45,7 @@ export function mountBrowse(host, space) {
   // ---- the list: only the rows near the viewport exist in the DOM ----
   function rowHtml(it, i) {
     const k = it.is_dir ? 'dir' : M.previewKind(it.name);
-    const leadHtml = k === 'image' || k === 'pdf'
+    const leadHtml = k === 'image' || (k === 'pdf' && it.size <= P.THUMB_MAX_BYTES)
       ? `<span class="ef-ico"><img alt="" data-kind="${escHtml(k)}" data-thumb="${escHtml(it.id)}" ${B.blobs.has(it.id) ? `src="${escHtml(B.blobs.get(it.id))}"` : ''}></span>`
       : `<span class="ef-ico ef-ico-${escHtml(k)}" aria-hidden="true">${escHtml(it.is_dir ? '▸' : '·')}</span>`;
     return `<div class="ef-vrow" role="option" aria-selected="${escHtml(String(i === B.sel))}" data-i="${escHtml(String(i))}" style="top:${escHtml(String(i * M.ROW_H))}px;height:${escHtml(String(M.ROW_H))}px">

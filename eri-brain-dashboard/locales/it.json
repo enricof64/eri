@@ -8627,6 +8627,7 @@
       "office_more_cols": "Altre colonne non sono mostrate.",
       "office_cut": "Il documento è lungo: è mostrata solo la prima parte.",
       "office_empty": "Nessun testo trovato in questo documento.",
+      "office_slide": "Diapositiva {n}",
       "preview_cut": "Mostro i primi {kb} KB."
     }
   },

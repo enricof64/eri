@@ -63,7 +63,7 @@ export async function openPdf(url, { signal, maxBytes = PREVIEW_MAX_BYTES } = {}
   const data = await readCapped(r, maxBytes);
   if (!data) return { tooLarge: true };
   const task = pdfjs.getDocument({
-    data, enableScripting: false, enableXfa: false, disableFontFace: true, useSystemFonts: false,
+    data, isEvalSupported: false, enableScripting: false, enableXfa: false, disableFontFace: true, useSystemFonts: false,
     useWasm: false, wasmUrl: `${BASE}wasm/`, stopAtErrors: false, maxImageSize: 16 * 1024 * 1024, verbosity: 0,
   });
   signal?.addEventListener('abort', () => { task.destroy().catch(() => {}); }, { once: true });

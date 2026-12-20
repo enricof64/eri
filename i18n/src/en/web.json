@@ -7244,6 +7244,7 @@
   "tab.files.office_more_cols": "More columns are not shown.",
   "tab.files.office_cut": "The document is long: only the first part is shown.",
   "tab.files.office_empty": "No text found in this document.",
+  "tab.files.office_slide": "Slide {n}",
   "tab.files.preview_cut": "Showing the first {kb} KB.",
   "connector.carddav.unlocks": "Contacts: your address book and Monica stay in step, in People and in chat.",
   "connector.paperless.summary": "Scanned and archived documents, routed by tag.",

@@ -8525,6 +8525,7 @@
       "office_more_cols": "More columns are not shown.",
       "office_cut": "The document is long: only the first part is shown.",
       "office_empty": "No text found in this document.",
+      "office_slide": "Slide {n}",
       "preview_cut": "Showing the first {kb} KB."
     }
   },
