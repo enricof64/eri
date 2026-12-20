@@ -92,3 +92,20 @@ test('ERI Code has no selector of its own: no model-menu select, no second mappe
   assert.doesNotMatch(src('code-ui-session.js').replace(/function advisorPickHtml[\s\S]*?\n}\n/, ''), /attr: 'code-model'/);
   assert.match(src('code-ui-picker.js'), /modelPickerHtml/);
 });
+
+test('the picker slider in the new-session form sets the executor reasoning (no recursion)', async () => {
+  // the page modules read `document` at import (i18n); a bare stub is enough, nothing here draws
+  globalThis.document ??= { documentElement: {}, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { M, configure } = await import('../js/chat/code-ui-state.js');
+  const { onChange } = await import('../js/chat/code-ui-events.js');
+  configure({ t: T, escHtml: esc, toast() {}, errorText: String, assist: async () => ({}), lang: () => 'en' });
+  M.form = { models: ROWS, executor: 'dense', planner: '', execReasoning: 'low', planReasoning: null };
+  M.picker = { id: 'executor' };
+  const opts = ['off', 'low', 'high'];
+  onChange({ target: { tagName: 'INPUT', type: 'range', value: '2', dataset: { act: 'cmp-effort-slide', opts: JSON.stringify(opts) } } });
+  assert.equal(M.form.execReasoning, 'high');
+  assert.deepEqual(M.picker, { id: 'executor' });      // the sheet stays open
+  // a model pick closes it and starts from the model's own reasoning
+  M.picker = null; M.form = null;
+});

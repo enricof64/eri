@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.code
 
-import io.github.enricof64.eri.shared.history.PickerSurface
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
@@ -40,6 +39,7 @@ import io.github.enricof64.eri.shared.history.NewProjectFormLogic
 import io.github.enricof64.eri.shared.history.NewProjectPhase
 import io.github.enricof64.eri.shared.history.NewProjectSpace
 import io.github.enricof64.eri.shared.history.NewProjectUi
+import io.github.enricof64.eri.shared.history.PickerSurface
 import io.github.enricof64.eri.shared.net.NewProjectRunner
 import io.github.enricof64.eri.shared.net.SectionsApi
 import io.github.enricof64.eri.shared.model.ApprovalDecision

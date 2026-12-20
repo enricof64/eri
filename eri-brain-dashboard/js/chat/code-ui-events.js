@@ -138,7 +138,13 @@ function pickModel(key) {
 function pickReasoning(el) {
   const id = M.picker && M.picker.id;
   if (id === 'session') { changeModel(el); return; }
-  onChange({ target: { tagName: 'INPUT', type: 'range', name: id + '_reasoning', value: el.value, dataset: el.dataset } });
+  const f = M.form;
+  if (!f) return;
+  const role = id === 'planner' ? 'planner' : 'executor';
+  const ch = C.codeModelChoices(f.models, role).find(m => m.id === (role === 'planner' ? f.planner : f.executor));
+  const option = sliderOption(el);
+  if (role === 'planner') f.planReasoning = C.reasoningOf(ch, option); else f.execReasoning = C.reasoningOf(ch, option);
+  render();
 }
 
 function onPickerClick(x) {

@@ -246,12 +246,13 @@ class TestVisibleChat:
             assert "reasoning_levels" in r
             assert "default_reasoning_level" in r
 
-    def test_visible_code_no_thinking_caps(self, think_env):
-        """Code rows do NOT have thinking keys."""
+    def test_visible_code_has_the_same_thinking_caps(self, think_env):
+        """One catalog (model_catalog.py): Code rows carry the same thinking keys as chat rows."""
         rows = model_registry.visible("alice", "code")
+        assert rows
         for r in rows:
-            assert "supports_thinking" not in r
-            assert "reasoning_levels" not in r
+            assert "supports_thinking" in r
+            assert "reasoning_levels" in r
 
 
 class TestHiddenChatIds:
@@ -381,14 +382,14 @@ class TestRegistryEndpoint:
         assert "auto" in data
         assert "supports_thinking" in data["auto"]
 
-    def test_registry_code_no_auto(self, client, code_env, think_env, fake):  # noqa: F811
-        """GET /v1/models/registry?use=code does NOT include 'auto'."""
+    def test_registry_code_has_the_same_auto(self, client, code_env, think_env, fake):  # noqa: F811
+        """GET /v1/models/registry?use=code answers with the same top-level keys as chat (one catalog)."""
         fake.add_token("sbmcp_test", "erin", ["erin"])
         headers = bearer("sbmcp_test")
         r = client.get("/v1/models/registry?use=code", headers=headers)
         assert r.status_code == 200, r.text
         data = r.json()
-        assert "auto" not in data
+        assert "supports_thinking" in data["auto"]
 
 
 # ── mapping table, registry-file models, ironic tone (review additions) ──────
