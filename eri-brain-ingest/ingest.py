@@ -90,7 +90,7 @@ from ingest_core.sources.paperless import (
     paperless_pages,
 )
 from ingest_core.sources.nextcloud import (
-    _ingest_nextcloud_one, _same_origin, ingest_nextcloud,
+    PropfindError, _ingest_nextcloud_one, _same_origin, ingest_nextcloud, propfind_entries,
 )
 from ingest_core.sources.affine import (
     _affine_mcp_url, affine_list_workspaces, affine_mcp_call, ingest_affine,

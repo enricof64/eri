@@ -101,9 +101,10 @@ class TestForeignHrefs(unittest.TestCase):
 
     def test_absolute_href_to_another_host_is_not_followed(self):
         evil = ("<d:response><d:href>http://attacker.example.test/remote.php/dav/files/acct/x/</d:href>"
-                "<d:getetag>&quot;d&quot;</d:getetag><d:collection/></d:response>"
+                "<d:propstat><d:prop><d:getetag>&quot;d&quot;</d:getetag>"
+                "<d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>"
                 "<d:response><d:href>http://attacker.example.test/steal.md</d:href>"
-                "<d:getetag>&quot;e9&quot;</d:getetag></d:response>")
+                "<d:propstat><d:prop><d:getetag>&quot;e9&quot;</d:getetag></d:prop></d:propstat></d:response>")
         with TemporaryDirectory() as tmp:
             mod = _nc_module(tmp)
             dav = _RecordingDAV({f"{BASE}/": "d", f"{BASE}/a.md": "e1"}, extra_blocks=evil)

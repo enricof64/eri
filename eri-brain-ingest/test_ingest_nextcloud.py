@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import unittest
 
-from test_support import ING, _async_stub, _FakeWebDAV, _IngestCase, _run
+from test_support import ING, _async_stub, _FakeResponse, _FakeWebDAV, _IngestCase, _run
 
 
 class TestNextcloudCycle(_IngestCase):
@@ -179,6 +179,37 @@ class TestNextcloudCycle(_IngestCase):
         self.assertNotIn(f"nc:{gone}", ING.load_state())
         self.assertTrue(ING.md_exists("nextcloud", "nota.md",
                                       f"{self.BASE}/nota.md", "alice"))
+
+    def test_un_elenco_illeggibile_non_cancella_nulla(self):
+        """A listing nobody could parse used to read as "no files" and every document was deleted as
+        stale. It stops the pass, loudly, and deletes nothing."""
+        self._cycle()
+        self.deleted.clear()
+
+        class _Broken(_FakeWebDAV):
+            async def request(self, method, url, headers=None, content=None):
+                return _FakeResponse("<html><body>502 Bad Gateway</body></html>")
+
+        self.patch("httpx", _Broken(self.tree))
+        _run(ING._ingest_nextcloud_one("alice", self.CFG))
+        self.assertEqual(self.deleted, [])
+        self.assertTrue(any("not well-formed" in m or "not a DAV" in m for m in self.errors.messages),
+                        self.errors.messages)
+
+    def test_la_sparizione_di_massa_e_rifiutata_dall_interruttore(self):
+        """Many documents vanishing at once is a broken source until proven otherwise: nothing is
+        deleted, the pass is reported as failed. A single removal still goes through."""
+        for i in range(10):
+            self.tree[f"{self.BASE}/f{i}.md"] = f"e{i}"
+        self._cycle()
+        os.environ["INGEST_STALE_MAX_COUNT"] = "2"
+        self.addCleanup(os.environ.pop, "INGEST_STALE_MAX_COUNT", None)
+        for i in range(8):
+            del self.tree[f"{self.BASE}/f{i}.md"]
+        self.deleted.clear()
+        _run(ING._ingest_nextcloud_one("alice", self.CFG))
+        self.assertEqual(self.deleted, [])
+        self.assertTrue(any("stale deletion refused" in m for m in self.errors.messages), self.errors.messages)
 
     def test_il_giro_di_un_account_non_pota_i_documenti_di_un_altro(self):
         """`known` comes from all users: without the filter on the

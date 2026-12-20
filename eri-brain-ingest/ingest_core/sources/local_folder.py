@@ -19,6 +19,7 @@ from ingest_core.extract import extract_text
 from ingest_core.files import _is_excluded_path, delete_markdown, md_exists, write_markdown
 from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fetch_known, rag_ingest
 from ingest_core.scopes import connections
+from ingest_core.stale import stale_verdict
 from ingest_core.state import load_state, save_state
 from ingest_core.text import _md5, is_configured
 from ingest_core import outcome
@@ -102,6 +103,10 @@ async def _ingest_one(owner: str, cfg: dict):
         elif len(text.strip()) < 40:
             seen[doc_id] = {"v": ref.version, "st": "empty"}     # niente da indicizzare: non riprovare a ogni giro
     stale = set(known) - live
+    allowed, why = stale_verdict(len(known), len(stale))
+    if not allowed:
+        log.error(f"LocalFolder[{owner}]: NOT deleting {len(stale)} stale documents: {why}")
+        stale = set()
     for doc_id in stale:
         deleted = await rag_delete_known_owners(doc_id, SOURCE, known)
         delete_markdown(SOURCE, doc_id, owner)
