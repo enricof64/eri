@@ -69,7 +69,6 @@ was changed.
 
 | Case | Answers | Reading |
 |---|---|---|
-| `fec0::1`, `feff::1` (deprecated site-local) | outbound, browser, mail **allow**; eri-pi blocks | Probably a bug: `is_global` is true for `fec0::/10`. |
 | `64:ff9b::<public v4>` (NAT64) | outbound, browser, eri-pi allow (judged by the embedded IPv4); mail blocks | Choice: mail refuses all IETF-reserved IPv6 space, including `::/8`. Stricter, safe. |
 | `64:ff9a::1` | outbound, browser allow; mail, eri-pi block | Same as above (it is outside NAT64, in reserved `::/8`). |
 | `2002:<public v4>::` (6to4) | outbound, browser, mail **block**; eri-pi allows (judges the embedded IPv4) | Choice: Python blocks the whole `2002::/16`, eri-pi judges the inside. |
@@ -105,6 +104,9 @@ strict verdict for every profile and the Rust crate follows.
   outbound and browser used to allow them (`is_global` is true), mail and eri-pi blocked them. Now
   blocked by every profile, before the allowlist (an allowlist of `::/0` does not open them). `::1`
   is not part of the block: an operator who allowed `::1/128` keeps it.
+
+- Deprecated site-local `fec0::/10`: outbound, browser and mail used to allow it (`is_global` is
+  true), eri-pi blocked it. Now blocked by every profile, before the allowlist, mail included.
 
 ## Rust
 

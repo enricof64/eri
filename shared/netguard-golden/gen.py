@@ -375,6 +375,9 @@ for u in ["https://dl.example.com/a/b/archive/main.zip", "https://raw.dl.example
 for a in ["::127.0.0.1", "::10.0.0.1", "::" + PUB4, "::ffff:0:127.0.0.1", "::ffff:0:" + PUB4]:
     ip("allow-never-v4-in-v6", a, env={"networks": ["0.0.0.0/0", "::/0"]}, host="x.example.com",
        only=("outbound", "browser", "mail"))
+for a in ["fec0::1", "feff::1"]:
+    ip("allow-never-site-local", a, env={"networks": ["fec0::/10", "::/0"]}, host="x.example.com",
+       only=("outbound", "browser", "mail"))
 ip("allow-v6-loopback", "::1", env={"networks": ["::1/128"]}, only=("outbound", "browser"),
    note="::1 is not in the IPv4-compatible block: an operator who allowed it keeps it")
 

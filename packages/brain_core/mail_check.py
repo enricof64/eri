@@ -70,7 +70,7 @@ def _operator_private_nets() -> List[Any]:
 def default_policy(ip) -> bool:
     ip = _unwrap(ip)
     if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
-            or ip.is_reserved):
+            or ip.is_reserved or getattr(ip, "is_site_local", False)):
         return False
     if ip.is_global:
         return True

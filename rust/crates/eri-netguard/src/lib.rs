@@ -218,7 +218,7 @@ fn check_outbound(ip: Ip, host: &str, cfg: &Config, allowlist: bool) -> Result<(
     if ip::unspecified(a) || ip::multicast(a) {
         return Err(Blocked::NotUnicast);
     }
-    if ip::v4_in_v6(a) {
+    if ip::v4_in_v6(a) || ip::site_local(a) {
         return Err(Blocked::NotUnicast);
     }
     if ip::is_global(a) {
@@ -242,7 +242,7 @@ fn check_browser(ip: Ip, host: &str, port: u16, cfg: &Config) -> Result<(), Bloc
     if ip::unspecified(a) || ip::multicast(a) {
         return Err(Blocked::NotUnicast);
     }
-    if ip::v4_in_v6(a) {
+    if ip::v4_in_v6(a) || ip::site_local(a) {
         return Err(Blocked::NotUnicast);
     }
     if ip::is_global(a) {
@@ -280,6 +280,7 @@ fn check_mail(ip: Ip, cfg: &Config) -> Result<(), Blocked> {
         || ip::unspecified(a)
         || ip::multicast(a)
         || ip::reserved(a)
+        || ip::site_local(a)
     {
         return Err(Blocked::NotUnicast);
     }

@@ -49,6 +49,7 @@ ALWAYS_BLOCKED = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 # IPv4-compatible (::a.b.c.d, deprecated) and IPv4-translated (::ffff:0:a.b.c.d, SIIT): `is_global` is True for
 # them, but they carry an IPv4 address and no normal host routes them. Never reachable, allowlist or not
+# Same for fec0::/10, deprecated site-local (`is_global` is True for it, it is private by intent).
 # (`::1` stays a plain loopback address, `::` is refused as unspecified).
 V4_IN_V6 = (ipaddress.ip_network("::/96"), ipaddress.ip_network("::ffff:0:0:0/96"))
 
@@ -143,7 +144,7 @@ def check_ip(ip: str, host: str, allowlist: bool = True) -> None:
     if addr.is_unspecified or addr.is_multicast:
         raise BlockedURL(f"address {addr} is not a unicast host")
     if isinstance(addr, ipaddress.IPv6Address) and (
-            (addr != ipaddress.IPv6Address("::1") and any(addr in n for n in V4_IN_V6))):
+            (addr != ipaddress.IPv6Address("::1") and any(addr in n for n in V4_IN_V6)) or addr.is_site_local):
         raise BlockedURL(f"address {addr} is a deprecated or transitional IPv6 form")
     if addr.is_global:
         return

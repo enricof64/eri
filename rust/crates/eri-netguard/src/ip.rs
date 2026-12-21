@@ -215,6 +215,11 @@ pub fn link_local(ip: Ip) -> bool {
     }
 }
 
+/// `fec0::/10`, deprecated site-local (IPv6 only).
+pub fn site_local(ip: Ip) -> bool {
+    matches!(ip, Ip::V6(_)) && in_net(ip, v6(0xfec0_0000_0000_0000_0000_0000_0000_0000, 10))
+}
+
 pub fn reserved(ip: Ip) -> bool {
     match ip {
         Ip::V4(_) => in_net(ip, v4(240, 0, 0, 0, 4)),
