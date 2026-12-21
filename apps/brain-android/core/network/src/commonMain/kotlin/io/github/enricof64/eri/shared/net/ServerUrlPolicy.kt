@@ -46,11 +46,18 @@ object ServerUrlPolicy {
         if (h == "localhost" || h.endsWith(".localhost")) return true
         ipv4(h)?.let { return privateV4(it) }
         if (':' in h) return privateV6(h)
-        if ('.' !in h) return h.all { it.isLetterOrDigit() || it == '-' }   // single-label LAN name
+        if ('.' !in h) return h.all { it.isLetterOrDigit() || it == '-' } && !numericLabel(h)   // single-label LAN name
         return LAN_SUFFIXES.any { h.endsWith(it) }
     }
 
     private val LAN_SUFFIXES = listOf(".local", ".lan", ".home.arpa", ".internal")
+
+    /**
+     * A label a URL parser may read as a NUMBER (`2130706433`, `0x7f000001`): the system resolver (and WHATWG) turn it
+     * into an IPv4 address that can be public, so it is never a "LAN name". Deny in doubt: https still works.
+     */
+    private fun numericLabel(h: String): Boolean =
+        h.all { it.isDigit() } || (h.startsWith("0x") && h.length > 2 && h.drop(2).all { it.isDigit() || it in 'a'..'f' })
 
     private fun ipv4(h: String): IntArray? {
         val parts = h.split('.')
@@ -58,6 +65,8 @@ object ServerUrlPolicy {
         val out = IntArray(4)
         for ((i, p) in parts.withIndex()) {
             if (p.isEmpty() || p.length > 3 || !p.all { it.isDigit() }) return null
+            // `010` is 8 for the resolver (octal), not 10: a leading zero is ambiguous, so the host is not "private"
+            if (p.length > 1 && p[0] == '0') return null
             val n = p.toInt()
             if (n > 255) return null
             out[i] = n
