@@ -521,7 +521,8 @@ def test_the_calendar_window_follows_the_longest_horizon_and_a_wider_ask_is_read
     mon = next_monday()
 
     async def go():
-        await setup_owner(horizon_days=10)
+        # the first read must fall inside the horizon whatever weekday the suite runs on (next_monday() is 8-14 days away)
+        await setup_owner(horizon_days=(mon - datetime.now(UTC).date()).days + 2)
         et = row()
         await service.slots(et, mon, mon)
         n = cal.event_reads
