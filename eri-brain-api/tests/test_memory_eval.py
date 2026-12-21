@@ -24,7 +24,7 @@ def test_the_offline_gate_passes_and_the_quote_check_earns_its_place():
     assert ME.gate(RES)["pass"]
     o, b = ME.totals(RES, "ours"), ME.totals(RES, "baseline")
     assert o["hallucinated"] < b["hallucinated"] and o["stale_live"] == 0 and b["stale_live"] > 0
-    assert o["dropped"] >= 7 and o["spurious"] == 0 and o["error"] == 0
+    assert o["history_lost"] == 0 and o["dropped"] >= 7 and o["spurious"] == 0 and o["error"] == 0
 
 
 def test_known_gaps_are_the_ones_the_mechanical_check_cannot_read():

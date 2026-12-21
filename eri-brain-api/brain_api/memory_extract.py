@@ -2,9 +2,11 @@
 """Fact extraction without mem0 (step B of docs/dev/mem0-replacement.md): `MEMORY_EXTRACT=ours`.
 
 What mem0's `add(infer=True)` does, in our own words: read the new messages and the 10 nearest existing memories,
-ask the batch model ONCE for ADD / UPDATE / DELETE operations (JSON schema, thinking off), apply them through the SQL
-writes, and return mem0's result shape (`{"results": [{"id", "memory", "event"}]}`) so the routes (supersession,
-`fact_key`, provenance, fencing) stay exactly as they are.
+ask the batch model ONCE for ADD / UPDATE / SUPERSEDE operations (JSON schema, thinking off), check each fact against the
+person's own words (memory_verify), apply them through the SQL writes. NOTHING IS EVER DELETED here: a contradicted memory is
+kept and stamped superseded (memory_supersede). mem0's own `add(infer=True)` was ADD-only, so this is the stricter rule.
+The result keeps mem0's shape (`{"results": [{"id", "memory", "event"}]}`; a superseding fact is an ADD that also carries
+`supersedes`), so the routes (supersession, `fact_key`, provenance, fencing) stay exactly as they are.
 
 Off by default (`MEMORY_EXTRACT` unset or `mem0`): the quality gate of the plan (equal or better recall on the
 evaluation set, no more spurious DELETE/UPDATE) has not run yet. A failure is reported the way mem0's was: empty
@@ -18,7 +20,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from . import memory_verify
+from . import memory_supersede, memory_verify
 from .enrich import prompts
 
 log = logging.getLogger("brain_api.extract")
@@ -109,7 +111,9 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
         return {"results": []}
     filters = {k: v for k, v in (("user_id", user_id), ("agent_id", agent_id), ("run_id", run_id)) if v}
     try:
-        near = memory_sql.search(convo[-500:], top_k=NEAREST, filters=filters)["results"] if filters else []
+        near = memory_sql.search(convo[-500:], top_k=NEAREST * 2, filters=filters)["results"] if filters else []
+        # retired and archived rows are history: the model must not see them, or it would "update" one
+        near = [m for m in near if not ({"superseded", "archived"} & set(((m.get("metadata") or {}).get("tags")) or []))][:NEAREST]
         existing = [(m.get("id"), m.get("memory") or "") for m in near]
         reply = (llm or _call_llm)(prompts.SYSTEM, prompts.user_prompt([t for _i, t in existing], convo))
     except Exception as e:  # noqa: BLE001 - reported, never raised: the route answers 200 with the error attached
@@ -138,18 +142,25 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
                 res = memory_sql.add([{"role": "user", "content": text}], user_id=user_id, agent_id=agent_id, run_id=run_id,
                                      metadata=metadata, infer=False)
                 results += [{"id": r["id"], "memory": r["memory"], "event": "ADD"} for r in res["results"]]
-            elif kind in ("UPDATE", "DELETE"):
+            elif kind in ("UPDATE", "SUPERSEDE"):
                 idx = op.get("id")
-                if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < len(existing) or idx in touched:
-                    continue                          # an index the model invented, or the same memory twice
+                if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < len(existing) or idx in touched or not text:
+                    continue                          # an index the model invented, the same memory twice, or no new text
                 touched.add(idx)
                 mem_id, old = existing[idx]
-                if kind == "UPDATE" and text and text != old:
+                if kind == "UPDATE" and text != old:
                     memory_sql.update(mem_id, text=text)         # text only, as mem0 did: the route owns metadata and supersession
                     results.append({"id": mem_id, "memory": text, "event": "UPDATE", "previous_memory": old})
-                elif kind == "DELETE":
-                    memory_sql.delete(mem_id)
-                    results.append({"id": mem_id, "memory": old, "event": "DELETE"})
+                elif kind == "SUPERSEDE":
+                    res = memory_sql.add([{"role": "user", "content": text}], user_id=user_id, agent_id=agent_id, run_id=run_id,
+                                         metadata=metadata, infer=False)
+                    for r in res["results"]:
+                        state = memory_supersede.retire(mem_id, r["id"])
+                        # still an ADD for every consumer; `supersedes` says which memory it replaced
+                        results.append({"id": r["id"], "memory": r["memory"], "event": "ADD", "supersedes": mem_id,
+                                        "previous_memory": old, "superseded": state == "retired"})
+            elif kind == "DELETE":
+                _last.dropped.append("delete is not an extractor operation")     # forgetting is the person's explicit DELETE route
         except Exception as e:  # noqa: BLE001 - one bad operation never loses the others
             log.warning("extract: %s failed (%s)", kind, type(e).__name__)
     return {"results": results}
