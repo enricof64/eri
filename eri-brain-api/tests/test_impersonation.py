@@ -428,3 +428,16 @@ def test_the_pending_table_is_bounded_and_keeps_the_newest(client, w, monkeypatc
         client.post("/v1/impersonation/end", headers={**ALICE, "X-Brain-Impersonation": f"tok-{i}"})
     assert len(impmod._pending_end) == 3
     assert imp.hash_token("tok-4") in impmod._pending_end and imp.hash_token("tok-0") not in impmod._pending_end
+
+
+def test_a_person_deactivated_during_a_session_ends_it(client, w):
+    h, _, _ = as_bob(client)
+    srv._REG_CACHE["users"]["bob"] = {**srv._REG_CACHE["users"]["bob"], "active": False}
+    r = client.get("/v1/users/bob/services", headers=h)
+    assert r.status_code == 403 and r.headers.get("X-Error-Code") == "impersonation.expired"
+
+
+def test_the_token_of_a_deactivated_person_is_refused_by_the_routes_that_ask_who_is_calling(client, w):
+    assert client.get("/v1/users/bob/services", headers=CALLERS["bob-token"]).status_code == 200
+    srv._REG_CACHE["users"]["bob"] = {**srv._REG_CACHE["users"]["bob"], "active": False}
+    assert client.get("/v1/users/bob/services", headers=CALLERS["bob-token"]).status_code == 403

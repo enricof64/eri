@@ -597,3 +597,25 @@ def test_front_door_accepts_what_the_resolver_refuses():
     by = {(c["name"], c["registry"], c["spaces_enabled"]): c["out"] for c in verdicts if c["fn"] == "verdict"}
     assert by[("carol_deactivated", "registry", False)]["valid"] is False
     assert by[("capture_work_scope", "registry", False)]["valid"] is False
+
+
+def test_a_person_who_left_a_space_is_still_seen_alive_by_the_front_door_until_d1():
+    """DIVERGENCE (flagged, left to D1 with point 3): `verdict` kills a space token whose issuer is no longer a member;
+    the front door reads only the row's raw user_scope, so until the Rust front door asks the registry it still
+    admits that token (its work-scope data is then refused by the resolver on every route that asks who is calling)."""
+    import hashlib
+    verdicts = [json.loads(x) for x in (GOLDEN / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()]
+    by = {(c["name"], c["registry"], c["spaces_enabled"]): c["out"] for c in verdicts if c["fn"] == "verdict"}
+    assert by[("space_not_member", "registry", True)]["valid"] is False
+    import rest_auth
+    scope = "w-7k2m9q4z+w-7k2m9q4z-agents"
+    h = hashlib.sha256(b"sbmcp_left").hexdigest()
+    assert rest_auth._verify_hash(lambda: H._Conn({h: (scope, None)}), h) == scope
+
+
+def test_read_only_token_name_matches_the_one_eri_brain_api_registers():
+    """Point 4 narrows the read-only token by name: if the two spellings drift the narrowing silently stops."""
+    import re
+    src = (Path(__file__).resolve().parents[3] / "eri-brain-api" / "brain_api" / "tokens.py").read_text(encoding="utf-8")
+    from brain_core.auth.actor import READ_ONLY_TOKEN_NAME
+    assert re.search(r'READONLY_SERVICE_TOKEN_NAME\s*=\s*"' + re.escape(READ_ONLY_TOKEN_NAME) + '"', src)
