@@ -22,9 +22,12 @@ class ImpWorld(AuditWorld):
     def __init__(self):
         super().__init__()
         self.sess = {}          # id -> dict
+        self.down = False       # the session store raises (the table is unreachable)
 
     def handler(self, sql, params):
         s = " ".join(sql.split())
+        if self.down and "brain_impersonation" in s:
+            raise RuntimeError("session store down")
         if "FROM brain_impersonation WHERE token_hash=%s" in s:
             for r in self.sess.values():
                 if r["token_hash"] == params[0]:
@@ -64,7 +67,7 @@ class ImpWorld(AuditWorld):
 
 
 @pytest.fixture
-def w():
+def w(monkeypatch):
     world = ImpWorld()
     FAKE_DB.handler = world.handler
     from conftest import set_server
@@ -72,6 +75,9 @@ def w():
     impmod._ready = True
     srv._audit_views.clear()
     imp._touched.clear()
+    getattr(impmod, "_pending_end", {}).clear()
+    if hasattr(impmod, "_schedule_flush"):
+        monkeypatch.setattr(impmod, "_schedule_flush", lambda: None)      # no real timers in tests
     auth_deps.set_resolver(ActorResolver(
         srv.registry, AuthConfig(admin_token=ADMIN_TOKEN, rest_token="", trust_identity_header=True),
         mcp_verifier=_verify, imp_verifier=impmod.verify))
@@ -319,7 +325,7 @@ def test_stale_cookie_clears_itself_and_does_not_lock_the_administrator_out(clie
     for r in w.sess.values():
         r["last_seen"] -= imp.IDLE_TTL_S + 5
     r = client.get("/v1/users/bob/services", headers=h)
-    assert r.status_code == 403 and "eri_imp=;" in r.headers["set-cookie"]
+    assert r.status_code == 403 and "Max-Age=0" in r.headers["set-cookie"]
     # the browser now drops the cookie; a stale header on /start does not block a new session either
     assert enter(client).status_code == 200 or client.post(
         "/v1/impersonation/start", headers=h, json={"user_id": "bob"}).status_code == 200
@@ -352,3 +358,73 @@ def test_searches_are_not_audited_as_actions(client, w):
     h, _, _ = as_bob(client)
     client.post("/v1/memories/search/", headers=h, json={"query": "x", "user_id": "bob"})
     assert [x for x in w.audit if x["action"] == "impersonation.action"] == []
+
+
+# ── the session store crashes (point 8 of the authz coherence fix) ─────────────────────────────────────────────
+def test_end_during_a_store_outage_revokes_the_session_when_the_store_returns(client, w):
+    h, tok, _ = as_bob(client)
+    w.down = True
+    # the store is down: data routes stay 503 (fail closed), but the administrator can still end the session
+    assert client.get("/v1/users/bob/services", headers=h).status_code == 503
+    r = client.post("/v1/impersonation/end", headers=h)
+    assert r.status_code == 200 and r.json() == {"active": False} and "Max-Age=0" in r.headers["set-cookie"]
+    assert list(w.sess.values())[0]["ended"] is None            # the row could not be closed: still open
+    w.down = False
+    # the same cookie, replayed after the store is back: refused, and the row is now closed with its end audit row
+    assert client.get("/v1/users/bob/services", headers=h).status_code == 403
+    assert list(w.sess.values())[0]["ended"] is not None
+    ends = [x for x in w.audit if x["action"] == "impersonation.end"]
+    assert len(ends) == 1 and ends[0]["detail"]["reason"] == "exit"
+    assert ends[0]["detail"]["closed_after_store_outage"] is True
+    assert client.get("/v1/users/bob/services", headers=h).status_code == 403     # and it stays dead
+    assert impmod._pending_end == {}
+
+
+def test_a_stolen_cookie_ended_during_an_outage_is_dead_even_while_the_store_is_still_down(client, w):
+    h, _, _ = as_bob(client)
+    w.down = True
+    assert client.post("/v1/impersonation/end", headers=h).status_code == 200
+    # still down: the verifier does not even consult the store for that token
+    assert client.get("/v1/users/bob/services", headers=h).status_code == 403
+    w.down = False
+    assert client.get("/v1/users/bob/services", headers=h).status_code == 403
+
+
+def test_end_during_an_outage_is_not_a_way_to_end_somebody_elses_session(client, w):
+    # only the administrator who owns the row may close it: another admin naming the token closes nothing
+    h, tok, _ = as_bob(client)
+    w.down = True
+    impmod._pending_end[imp.hash_token(tok)] = "somebody-else"
+    w.down = False
+    impmod._flush_pending_end()
+    assert list(w.sess.values())[0]["ended"] is None
+    assert impmod._pending_end == {}                              # nothing to revoke for that pair
+
+
+def test_start_stays_refused_during_an_outage(client, w):
+    h, _, _ = as_bob(client)
+    w.down = True
+    assert client.post("/v1/impersonation/start", headers=h, json={"user_id": "bob"}).status_code == 503
+
+
+def test_a_pending_revocation_is_retried_without_any_request_and_the_row_closes(client, w):
+    """eri-rag-api verifies the same table: the row must close when the store returns even if nobody presents the cookie
+    to eri-brain-api again. The retry is a background timer; here its tick is called by hand."""
+    h, _, _ = as_bob(client)
+    w.down = True
+    assert client.post("/v1/impersonation/end", headers=h).status_code == 200
+    impmod._retry_tick()                                         # still down: stays pending
+    assert len(impmod._pending_end) == 1 and list(w.sess.values())[0]["ended"] is None
+    w.down = False
+    impmod._retry_tick()                                         # back: closed, nothing pending
+    assert impmod._pending_end == {} and list(w.sess.values())[0]["ended"] is not None
+    assert len([x for x in w.audit if x["action"] == "impersonation.end"]) == 1
+
+
+def test_the_pending_table_is_bounded_and_keeps_the_newest(client, w, monkeypatch):
+    monkeypatch.setattr(impmod, "_PENDING_MAX", 3)
+    w.down = True
+    for i in range(5):
+        client.post("/v1/impersonation/end", headers={**ALICE, "X-Brain-Impersonation": f"tok-{i}"})
+    assert len(impmod._pending_end) == 3
+    assert imp.hash_token("tok-4") in impmod._pending_end and imp.hash_token("tok-0") not in impmod._pending_end

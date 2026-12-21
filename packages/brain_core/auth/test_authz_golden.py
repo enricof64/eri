@@ -345,9 +345,15 @@ def test_dead_session_keeps_the_real_admin_only_on_the_session_routes():
             {"error": {"status": 403, "code": "impersonation.expired"}}, p
     # a LIVE session on those routes is still the person's actor (the UI sees who she is)
     assert _run("impersonation.jsonl", own, "oidc_admin|imp_bob|/v1/impersonation/status")["out"]["via"] == "impersonation"
-    # a crashed session store is a 503 even on the session's own routes (only "invalid" keeps the admin)
-    assert _run("impersonation.jsonl", own, "oidc_admin|imp_raises|/v1/impersonation/status") == \
+    # point 8 of the coherence fix: a CRASHED session store keeps the real administrator on /status and /end too
+    # (she must be able to see and end the session, and clear her cookie), but not on /start (the nested-session
+    # rule needs a live store) nor on any data route: those stay 503, fail closed.
+    for p in ("/v1/impersonation/status", "/v1/impersonation/end", "/v1/impersonation/end/"):
+        a = _run("impersonation.jsonl", own, f"oidc_admin|imp_raises|{p}")["out"]
+        assert (a["user_id"], a["is_admin"], a["via"]) == ("alice", True, "oidc"), p
+    assert _run("impersonation.jsonl", own, "oidc_admin|imp_raises|/v1/impersonation/start") == \
         {"error": {"status": 503, "code": None}}
+    assert _imp("oidc_admin|imp_raises") == {"error": {"status": 503, "code": None}}
 
 
 def _chk(m, p):
