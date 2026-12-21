@@ -40,9 +40,9 @@ def test_off_by_default_and_on_with_the_switch(monkeypatch):
 
 def test_add_update_delete_are_applied_and_shaped_like_mem0s_result(monkeypatch):
     s = SqlStub(EXISTING); s.install(monkeypatch)
-    out = mx.extract([{"role": "user", "content": "I moved to Paris and I stopped drinking tea"}], user_id="alice",
-                     llm=_ops({"op": "UPDATE", "id": 0, "text": "Alice lives in Paris"}, {"op": "DELETE", "id": 1},
-                              {"op": "ADD", "text": "Alice has a dog"}))
+    out = mx.extract([{"role": "user", "content": "I moved to Paris and I stopped drinking tea. I have a dog."}], user_id="alice",
+                     llm=_ops({"op": "UPDATE", "id": 0, "text": "Alice lives in Paris", "evidence": "I moved to Paris"}, {"op": "DELETE", "id": 1},
+                              {"op": "ADD", "text": "Alice has a dog", "evidence": "I have a dog"}))
     assert [(r["event"], r["id"]) for r in out["results"]] == [("UPDATE", "m-a"), ("DELETE", "m-b"), ("ADD", "new-1")]
     assert out["results"][0]["previous_memory"] == "Alice lives in Lyon"
     assert ("update", "m-a", {"text": "Alice lives in Paris"}) in s.calls and ("delete", "m-b") in s.calls
@@ -51,14 +51,14 @@ def test_add_update_delete_are_applied_and_shaped_like_mem0s_result(monkeypatch)
 
 def test_invented_indexes_and_repeats_are_ignored(monkeypatch):
     s = SqlStub(EXISTING); s.install(monkeypatch)
-    out = mx.extract("hello", user_id="alice", llm=_ops({"op": "DELETE", "id": 9}, {"op": "UPDATE", "id": True, "text": "x"},
-                                                        {"op": "DELETE", "id": 0}, {"op": "UPDATE", "id": 0, "text": "y"}))
+    out = mx.extract("hello there", user_id="alice", llm=_ops({"op": "DELETE", "id": 9}, {"op": "UPDATE", "id": True, "text": "x", "evidence": "hello"},
+                                                        {"op": "DELETE", "id": 0}, {"op": "UPDATE", "id": 0, "text": "y", "evidence": "hello"}))
     assert [(r["event"], r["id"]) for r in out["results"]] == [("DELETE", "m-a")]
 
 
 def test_an_unchanged_update_and_a_none_write_nothing(monkeypatch):
     s = SqlStub(EXISTING); s.install(monkeypatch)
-    out = mx.extract("hi", user_id="alice", llm=_ops({"op": "UPDATE", "id": 0, "text": "Alice lives in Lyon"}, {"op": "NONE"}))
+    out = mx.extract("hi, I live in Lyon", user_id="alice", llm=_ops({"op": "UPDATE", "id": 0, "text": "Alice lives in Lyon", "evidence": "I live in Lyon"}, {"op": "NONE"}))
     assert out == {"results": []} and not [c for c in s.calls if c[0] != "search"]
 
 
@@ -106,10 +106,51 @@ def test_with_reads_writes_and_extraction_on_ours_mem0_is_never_loaded(monkeypat
     """The removability claim: a fresh stand-in answers add(infer=True) without building mem0."""
     s = SqlStub(EXISTING); s.install(monkeypatch)
     monkeypatch.setenv("MEMORY_READS", "sql"); monkeypatch.setenv("MEMORY_WRITES", "sql"); monkeypatch.setenv("MEMORY_EXTRACT", "ours")
-    monkeypatch.setattr(mx, "_call_llm", _ops({"op": "ADD", "text": "Alice has a dog"}))
+    monkeypatch.setattr(mx, "_call_llm", _ops({"op": "ADD", "text": "Alice has a dog", "evidence": "I have a dog"}))
     fresh = store._LazyMemory()
     monkeypatch.setattr(store, "_build_mem0", lambda: (_ for _ in ()).throw(AssertionError("mem0 was built")))
     out = fresh.add([{"role": "user", "content": "I have a dog"}], user_id="alice", metadata={}, infer=True)
     assert out["results"][0]["event"] == "ADD" and not fresh.loaded()
     fresh.update("m-a", text="x"); fresh.delete("m-b")
     assert not fresh.loaded()
+
+
+def test_a_fact_the_persons_words_do_not_support_is_dropped_and_counted(monkeypatch):
+    s = SqlStub(EXISTING); s.install(monkeypatch)
+    conv = [{"role": "user", "content": "Any ideas for dinner?"}, {"role": "assistant", "content": "You could try the lemon pasta."},
+            {"role": "user", "content": "The wifi code is 12 digits long."}]
+    out = mx.extract(conv, user_id="alice", llm=_ops(
+        {"op": "ADD", "text": "Alice likes lemon pasta", "evidence": "You could try the lemon pasta"},     # the assistant's words
+        {"op": "ADD", "text": "The wifi code is 14 digits long", "evidence": "The wifi code is 12 digits long"},   # a changed number
+        {"op": "ADD", "text": "Alice has a wifi code", "evidence": ""},                                       # no quote
+        {"op": "ADD", "text": "The wifi code is 12 digits long", "evidence": "The wifi code is 12 digits long"}))
+    assert [r["memory"] for r in out["results"]] == ["The wifi code is 12 digits long"]
+    assert sorted(mx.last_dropped()) == ["evidence is not a quote of the person's words", "no evidence quote",
+                                         "number is not in the person's words"]
+
+
+def test_quote_check_dates_and_numbers():
+    from brain_api.memory_verify import verify
+    obs = "2026-12-06"
+    assert verify("alice signed on 2026-12-05", "Yesterday I signed", "Yesterday I signed the lease", obs) is None
+    assert verify("alice signed on 2024-03-05", "Yesterday I signed", "Yesterday I signed the lease", obs)       # far from yesterday (a near date is accepted: known looseness)
+    assert verify("dentist on 2026-12-14", "il 14 dicembre", "Il dentista e il 14 dicembre", obs) is None
+    assert verify("paid 480 euro", "costava 480 euro", "costava 480 euro", obs) is None
+    assert verify("paid 840 euro", "costava 480 euro", "costava 480 euro", obs)
+
+
+def test_a_number_written_out_or_a_clock_time_is_not_a_changed_number():
+    from brain_api.memory_verify import verify
+    obs = "2026-12-06"
+    assert verify("appointment at 9:00", "alle nove", "Il dentista e alle nove", obs) is None
+    assert verify("appointment at 9h", "a neuf heures", "rendez-vous a neuf heures", obs) is None
+    assert verify("bought 2 days ago", "due giorni fa", "Ho comprato il divano due giorni fa", obs) is None
+    assert verify("appointment at 7:00", "alle nove", "Il dentista e alle nove", obs)           # seven is not nine
+
+
+def test_a_trailing_zero_decimal_is_the_same_number_not_a_free_pass():
+    from brain_api.memory_verify import verify
+    obs = "2026-12-06"
+    assert verify("paid 840,00 euro", "costava 840 euro", "costava 840 euro", obs) is None
+    assert verify("paid 840 euro", "costava 840,00 euro", "costava 840,00 euro", obs) is None
+    assert verify("paid 840,00 euro", "costava 480 euro", "costava 480 euro", obs)          # transposed digits with a .00 are still caught
