@@ -150,11 +150,14 @@
             </intent-filter>
         </receiver>
 
-        <!-- Telecom asks the default dialer to show missed calls -->
+        <!-- Telecom asks the default dialer to show missed calls. Telecom runs in the system uid and
+             holds MODIFY_PHONE_STATE (a permission only the system / privileged apps can get), so
+             requiring it here lets Telecom's broadcast through and turns every other app away at the
+             platform, before our code runs (the receiver also checks the dialer role, see MissedCallsPolicy). -->
         <receiver
             android:name=".incall.MissedCallsReceiver"
             android:exported="true"
-            tools:ignore="ExportedReceiver">
+            android:permission="android.permission.MODIFY_PHONE_STATE">
             <intent-filter>
                 <action android:name="android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION" />
             </intent-filter>
