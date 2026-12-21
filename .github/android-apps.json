@@ -298,8 +298,8 @@
   },
   {
     "app": "eri-files",
-    "name": "ERI Files (contract)",
-    "module": "core:files",
+    "name": "ERI Files",
+    "module": "app-files",
     "artifact": "eri-files-debug",
     "workflow": "android-apk.yml",
     "apk": false,
@@ -320,10 +320,15 @@
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
       ":core:files:testDebugUnitTest"
     ],
     "lint": [
-      ":core:files:lintDebug"
+      ":app-files:lintDebug",
+      ":core:files:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug"
     ]
   }
 ]
