@@ -45,5 +45,19 @@ deactivation, capabilities, the 60 s caches.
 `actors.jsonl` (headers → Actor or status/code). CI regenerates them and fails on a difference
 (`python3 shared/authz-golden/gen.py --check`). A change to the verdict or the resolver commits
 the regenerated files with it; a second implementation (a Rust `eri-authz`) must reproduce them.
-Not covered yet: impersonation, `REST_AUTH_MODE`, the proxy secret and project-scoped members in
-`actors.jsonl` (the full matrix of the data-plane plan §7.1).
+The rest of the §7.1 matrix lives next to them, one file per layer (`authz_matrix.py` defines the cases,
+`authz_harness.py` runs one case against the production code, `registries.json` holds the registries, token rows,
+sessions and front-door table the cases name, so a second implementation can replay them alone):
+
+| File | Layer | Covers |
+|---|---|---|
+| `credentials.jsonl` | resolver | proxy secret x trust x allow_unsigned, `AuthConfig.from_env`, LAN origin x every credential, token limits (512/513, non-ASCII, header spelling), the read-only token, the Actor's own rules, capability narrowing |
+| `impersonation.jsonl` | resolver + `impersonation.check` | the session (valid, dead, crashed store, wrong credential), the hard limits per method and path |
+| `members.jsonl` | resolver | work-space roles, whole-space and project-scoped members, expired or malformed memberships, bound tokens, tokens bound to a project, the service credential choosing a space |
+| `frontdoor.jsonl` | `shared/rest_auth.py` | `REST_AUTH_MODE` off/log/enforce x token kind x method and path, `BRAIN_REST_TOKEN_RO`, `MAX_TOKEN_LEN`, non-ASCII header bytes, capture-only tokens, failure floods |
+
+`packages/brain_core/auth/test_authz_golden.py` replays every case and pins the important answers by hand;
+`eri-rag-api/test_authz_golden.py` replays the resolver cases through eri-rag-api's own resolver subclass.
+Differences found between layers and services are pinned as `DIVERGENCE` in those tests: they are facts to
+decide on, not corrections made by the vectors. Not covered: the 429/503 of `/v1/mcp-tokens/verify`, the
+`Busy` 503 of the lookup gate, `rest_auth` caches expiring in time (the vectors clear them), the audit rows.

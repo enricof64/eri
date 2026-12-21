@@ -1,0 +1,1582 @@
+{
+ "front_db": {
+  "sbmcp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": [
+   "all",
+   null
+  ],
+  "sbmcp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": [
+   "all",
+   null
+  ],
+  "sbmcp_fd_all": [
+   "all",
+   null
+  ],
+  "sbmcp_fd_bob": [
+   "bob+family",
+   null
+  ],
+  "sbmcp_fd_capture": [
+   "bob",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_fd_capture_mixed": [
+   "bob",
+   [
+    "memory.read",
+    "code.capture"
+   ]
+  ],
+  "sbmcp_fd_capture_work": [
+   "w-7k2m9q4z",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_fd_carol": [
+   "carol+family",
+   null
+  ],
+  "sbmcp_fd_empty": [
+   "",
+   null
+  ],
+  "sbmcp_fd_narrow": [
+   "bob",
+   [
+    "memory.read"
+   ]
+  ],
+  "sbmcp_fd_ro": [
+   "all",
+   null
+  ],
+  "sbmcp_èé": [
+   "all",
+   null
+  ],
+  "service-rest-token-example": [
+   "all",
+   null
+  ]
+ },
+ "imp_sessions": {
+  "imp_agent": {
+   "admin": "alice",
+   "session_id": "s-agent",
+   "target": "bob-agents"
+  },
+  "imp_bob": {
+   "admin": "alice",
+   "session_id": "s-bob",
+   "target": "bob"
+  },
+  "imp_bob_upper": {
+   "admin": "alice",
+   "session_id": "s-up",
+   "target": "BOB"
+  },
+  "imp_carol": {
+   "admin": "alice",
+   "session_id": "s-carol",
+   "target": "carol"
+  },
+  "imp_dave": {
+   "admin": "alice",
+   "session_id": "s-dave",
+   "target": "dave"
+  },
+  "imp_empty": {
+   "admin": "alice",
+   "session_id": "s-empty",
+   "target": ""
+  },
+  "imp_family": {
+   "admin": "alice",
+   "session_id": "s-fam",
+   "target": "family"
+  },
+  "imp_ghost": {
+   "admin": "alice",
+   "session_id": "s-ghost",
+   "target": "ghost"
+  },
+  "imp_no_id": {
+   "admin": "alice",
+   "target": "bob"
+  },
+  "imp_other_admin": {
+   "admin": "bob",
+   "session_id": "s-oa",
+   "target": "dave"
+  },
+  "imp_raises": {
+   "admin": "alice",
+   "raises": true,
+   "target": "bob"
+  },
+  "imp_self": {
+   "admin": "alice",
+   "session_id": "s-self",
+   "target": "alice"
+  }
+ },
+ "registries": {
+  "base": {
+   "grants": [
+    [
+     "alice",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "bob",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "carol",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "bob-agents",
+     "family",
+     "member",
+     "bob"
+    ],
+    [
+     "bob",
+     "club",
+     "member",
+     "alice"
+    ],
+    [
+     "bob",
+     "alice",
+     "reader",
+     "alice"
+    ],
+    [
+     "dave",
+     "helper",
+     "reader",
+     "alice"
+    ],
+    [
+     "bob",
+     "w-7k2m9q4z",
+     "member",
+     "legacy"
+    ],
+    [
+     "dave",
+     "w-7k2m9q4z-agents",
+     "reader",
+     "alice"
+    ],
+    [
+     "bob",
+     "family",
+     "bogus",
+     "x"
+    ]
+   ],
+   "groups": {
+    "alice": [
+     "family"
+    ],
+    "bob": [
+     "family"
+    ]
+   },
+   "primary": "alice",
+   "projects": {
+    "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": {
+     "slug": "acme",
+     "space_id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0"
+    }
+   },
+   "space_members": {
+    "ws_01JABCDEFGHJKMNPQRSTVWXYZ0": {
+     "bob": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "owner"
+     },
+     "dave": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "member"
+     }
+    },
+    "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0": {
+     "bob": {
+      "expires_at": null,
+      "project_scope": "selected",
+      "projects": {
+       "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": "member"
+      },
+      "role": "member"
+     }
+    }
+   },
+   "spaces": {
+    "ws_01JABCDEFGHJKMNPQRSTVWXYZ0": {
+     "id": "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+     "kind": "work",
+     "name": "W",
+     "scope_id": "w-7k2m9q4z",
+     "status": "active"
+    },
+    "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0": {
+     "id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+     "kind": "work",
+     "name": "S",
+     "scope_id": "w-aaaaaaaa",
+     "status": "active"
+    }
+   },
+   "users": {
+    "alice": {
+     "active": true,
+     "emails": [
+      "alice@example.org"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "alice"
+    },
+    "bob": {
+     "active": true,
+     "emails": [
+      "bob@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "bob"
+    },
+    "bob-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "bob",
+     "user_id": "bob-agents"
+    },
+    "carol": {
+     "active": false,
+     "emails": [
+      "carol@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "carol"
+    },
+    "club": {
+     "active": false,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "owner_id": null,
+     "user_id": "club"
+    },
+    "dave": {
+     "active": true,
+     "emails": [
+      "dave@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "dave"
+    },
+    "family": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "owner_id": null,
+     "user_id": "family"
+    },
+    "helper": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "alice",
+     "user_id": "helper"
+    },
+    "orphan": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "carol",
+     "user_id": "orphan"
+    },
+    "w-7k2m9q4z": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "work",
+     "owner_id": null,
+     "user_id": "w-7k2m9q4z"
+    },
+    "w-7k2m9q4z-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "w-7k2m9q4z",
+     "user_id": "w-7k2m9q4z-agents"
+    },
+    "w-aaaaaaaa": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "work",
+     "owner_id": null,
+     "user_id": "w-aaaaaaaa"
+    },
+    "w-aaaaaaaa-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "w-aaaaaaaa",
+     "user_id": "w-aaaaaaaa-agents"
+    }
+   }
+  },
+  "members": {
+   "grants": [
+    [
+     "alice",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "bob",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "carol",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "bob-agents",
+     "family",
+     "member",
+     "bob"
+    ],
+    [
+     "bob",
+     "club",
+     "member",
+     "alice"
+    ],
+    [
+     "bob",
+     "alice",
+     "reader",
+     "alice"
+    ],
+    [
+     "dave",
+     "helper",
+     "reader",
+     "alice"
+    ],
+    [
+     "bob",
+     "w-7k2m9q4z",
+     "member",
+     "legacy"
+    ],
+    [
+     "dave",
+     "w-7k2m9q4z-agents",
+     "reader",
+     "alice"
+    ],
+    [
+     "bob",
+     "family",
+     "bogus",
+     "x"
+    ]
+   ],
+   "groups": {
+    "alice": [
+     "family"
+    ],
+    "bob": [
+     "family"
+    ]
+   },
+   "primary": "alice",
+   "projects": {
+    "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": {
+     "slug": "acme",
+     "space_id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0"
+    },
+    "pr_01JBBBBBBBBBBBBBBBBBBBBBBB": {
+     "slug": "beta",
+     "space_id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0"
+    },
+    "pr_01JXXXXXXXXXXXXXXXXXXXXXXX": {
+     "slug": "gamma",
+     "space_id": "ws_01JABCDEFGHJKMNPQRSTVWXYZ0"
+    }
+   },
+   "space_members": {
+    "ws_01JABCDEFGHJKMNPQRSTVWXYZ0": {
+     "bob": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "owner"
+     },
+     "dave": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "member"
+     },
+     "fay": {
+      "expires_at": "2000-01-01T00:00:00+00:00",
+      "project_scope": "all",
+      "projects": {},
+      "role": "member"
+     },
+     "gil": {
+      "expires_at": "2999-01-01T00:00:00+00:00",
+      "project_scope": "all",
+      "projects": {},
+      "role": "member"
+     },
+     "ivy": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "admin"
+     },
+     "kim": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "service"
+     },
+     "mia": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "guest"
+     },
+     "zed": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "boss"
+     }
+    },
+    "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0": {
+     "bob": {
+      "expires_at": null,
+      "project_scope": "selected",
+      "projects": {
+       "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": "member"
+      },
+      "role": "member"
+     },
+     "eve": {
+      "expires_at": null,
+      "project_scope": "selected",
+      "projects": {
+       "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": "guest"
+      },
+      "role": "guest"
+     },
+     "fay": {
+      "expires_at": "2000-01-01T00:00:00+00:00",
+      "project_scope": "selected",
+      "projects": {
+       "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": "guest"
+      },
+      "role": "guest"
+     },
+     "hal": {
+      "expires_at": null,
+      "project_scope": "selected",
+      "projects": {
+       "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": "member",
+       "pr_01JBBBBBBBBBBBBBBBBBBBBBBB": "guest_readonly"
+      },
+      "role": "member"
+     },
+     "jon": {
+      "expires_at": null,
+      "project_scope": "selected",
+      "projects": {},
+      "role": "member"
+     }
+    }
+   },
+   "spaces": {
+    "ws_01JABCDEFGHJKMNPQRSTVWXYZ0": {
+     "id": "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+     "kind": "work",
+     "name": "W",
+     "scope_id": "w-7k2m9q4z",
+     "status": "active"
+    },
+    "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0": {
+     "id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+     "kind": "work",
+     "name": "S",
+     "scope_id": "w-aaaaaaaa",
+     "status": "active"
+    }
+   },
+   "users": {
+    "alice": {
+     "active": true,
+     "emails": [
+      "alice@example.org"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "alice"
+    },
+    "bob": {
+     "active": true,
+     "emails": [
+      "bob@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "bob"
+    },
+    "bob-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "bob",
+     "user_id": "bob-agents"
+    },
+    "carol": {
+     "active": false,
+     "emails": [
+      "carol@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "carol"
+    },
+    "club": {
+     "active": false,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "owner_id": null,
+     "user_id": "club"
+    },
+    "dave": {
+     "active": true,
+     "emails": [
+      "dave@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "dave"
+    },
+    "eve": {
+     "active": true,
+     "emails": [
+      "eve@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "eve"
+    },
+    "family": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "owner_id": null,
+     "user_id": "family"
+    },
+    "fay": {
+     "active": true,
+     "emails": [
+      "fay@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "fay"
+    },
+    "gil": {
+     "active": true,
+     "emails": [
+      "gil@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "gil"
+    },
+    "hal": {
+     "active": true,
+     "emails": [
+      "hal@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "hal"
+    },
+    "helper": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "alice",
+     "user_id": "helper"
+    },
+    "ivy": {
+     "active": true,
+     "emails": [
+      "ivy@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "ivy"
+    },
+    "jon": {
+     "active": true,
+     "emails": [
+      "jon@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "jon"
+    },
+    "kim": {
+     "active": true,
+     "emails": [
+      "kim@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "kim"
+    },
+    "mia": {
+     "active": true,
+     "emails": [
+      "mia@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "mia"
+    },
+    "orphan": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "carol",
+     "user_id": "orphan"
+    },
+    "w-7k2m9q4z": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "work",
+     "owner_id": null,
+     "user_id": "w-7k2m9q4z"
+    },
+    "w-7k2m9q4z-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "w-7k2m9q4z",
+     "user_id": "w-7k2m9q4z-agents"
+    },
+    "w-aaaaaaaa": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "work",
+     "owner_id": null,
+     "user_id": "w-aaaaaaaa"
+    },
+    "w-aaaaaaaa-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "w-aaaaaaaa",
+     "user_id": "w-aaaaaaaa-agents"
+    },
+    "zed": {
+     "active": true,
+     "emails": [
+      "zed@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "zed"
+    }
+   }
+  },
+  "no_primary": {
+   "grants": [
+    [
+     "alice",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "bob",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "carol",
+     "family",
+     "member",
+     "alice"
+    ],
+    [
+     "bob-agents",
+     "family",
+     "member",
+     "bob"
+    ],
+    [
+     "bob",
+     "club",
+     "member",
+     "alice"
+    ],
+    [
+     "bob",
+     "alice",
+     "reader",
+     "alice"
+    ],
+    [
+     "dave",
+     "helper",
+     "reader",
+     "alice"
+    ],
+    [
+     "bob",
+     "w-7k2m9q4z",
+     "member",
+     "legacy"
+    ],
+    [
+     "dave",
+     "w-7k2m9q4z-agents",
+     "reader",
+     "alice"
+    ],
+    [
+     "bob",
+     "family",
+     "bogus",
+     "x"
+    ]
+   ],
+   "groups": {
+    "alice": [
+     "family"
+    ],
+    "bob": [
+     "family"
+    ]
+   },
+   "primary": "",
+   "projects": {
+    "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": {
+     "slug": "acme",
+     "space_id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0"
+    }
+   },
+   "space_members": {
+    "ws_01JABCDEFGHJKMNPQRSTVWXYZ0": {
+     "bob": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "owner"
+     },
+     "dave": {
+      "expires_at": null,
+      "project_scope": "all",
+      "projects": {},
+      "role": "member"
+     }
+    },
+    "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0": {
+     "bob": {
+      "expires_at": null,
+      "project_scope": "selected",
+      "projects": {
+       "pr_01JAAAAAAAAAAAAAAAAAAAAAAA": "member"
+      },
+      "role": "member"
+     }
+    }
+   },
+   "spaces": {
+    "ws_01JABCDEFGHJKMNPQRSTVWXYZ0": {
+     "id": "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+     "kind": "work",
+     "name": "W",
+     "scope_id": "w-7k2m9q4z",
+     "status": "active"
+    },
+    "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0": {
+     "id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+     "kind": "work",
+     "name": "S",
+     "scope_id": "w-aaaaaaaa",
+     "status": "active"
+    }
+   },
+   "users": {
+    "alice": {
+     "active": true,
+     "emails": [
+      "alice@example.org"
+     ],
+     "is_admin": true,
+     "is_primary": true,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "alice"
+    },
+    "bob": {
+     "active": true,
+     "emails": [
+      "bob@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "bob"
+    },
+    "bob-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "bob",
+     "user_id": "bob-agents"
+    },
+    "carol": {
+     "active": false,
+     "emails": [
+      "carol@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "carol"
+    },
+    "club": {
+     "active": false,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "owner_id": null,
+     "user_id": "club"
+    },
+    "dave": {
+     "active": true,
+     "emails": [
+      "dave@example.org"
+     ],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "human",
+     "owner_id": null,
+     "user_id": "dave"
+    },
+    "family": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "shared",
+     "owner_id": null,
+     "user_id": "family"
+    },
+    "helper": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "alice",
+     "user_id": "helper"
+    },
+    "orphan": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "carol",
+     "user_id": "orphan"
+    },
+    "w-7k2m9q4z": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "work",
+     "owner_id": null,
+     "user_id": "w-7k2m9q4z"
+    },
+    "w-7k2m9q4z-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "w-7k2m9q4z",
+     "user_id": "w-7k2m9q4z-agents"
+    },
+    "w-aaaaaaaa": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "work",
+     "owner_id": null,
+     "user_id": "w-aaaaaaaa"
+    },
+    "w-aaaaaaaa-agents": {
+     "active": true,
+     "emails": [],
+     "is_admin": false,
+     "is_primary": false,
+     "kind": "agent",
+     "owner_id": "w-aaaaaaaa",
+     "user_id": "w-aaaaaaaa-agents"
+    }
+   }
+  }
+ },
+ "token_rows": {
+  "sbmcp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+   "long512",
+   "bob",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": [
+   "long513",
+   "bob",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_agent_first": [
+   "agent",
+   "bob-agents",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_agent_of_alice": [
+   "agent",
+   "helper",
+   null,
+   "alice",
+   null,
+   null
+  ],
+  "sbmcp_alice_family": [
+   "app-alice",
+   "alice+family",
+   null,
+   "alice",
+   null,
+   null
+  ],
+  "sbmcp_all_personal": [
+   "claude-code-laptop",
+   "ALL",
+   null,
+   "alice",
+   null,
+   null
+  ],
+  "sbmcp_all_service": [
+   "internal-services",
+   "all",
+   null,
+   null,
+   null,
+   null
+  ],
+  "sbmcp_all_with_caps": [
+   "ro",
+   "all",
+   null,
+   null,
+   null,
+   [
+    "memory.read",
+    "docs.read"
+   ]
+  ],
+  "sbmcp_blank_scope": [
+   "t",
+   "  ",
+   null,
+   null,
+   null,
+   null
+  ],
+  "sbmcp_bob": [
+   "app-bob",
+   "bob",
+   "",
+   "bob",
+   "",
+   null
+  ],
+  "sbmcp_bob_double_plus": [
+   "app-bob",
+   "bob++family",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_bob_family": [
+   "app-bob",
+   "bob+family",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_bob_family_spaces": [
+   "app-bob",
+   " Bob + family ",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_bob_with_caps": [
+   "plain",
+   "bob",
+   "",
+   "bob",
+   "",
+   [
+    "memory.read"
+   ]
+  ],
+  "sbmcp_bound_bob_pa": [
+   "bound_bob_pa",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "bob",
+   "pr_01JAAAAAAAAAAAAAAAAAAAAAAA",
+   null
+  ],
+  "sbmcp_bound_bob_pb": [
+   "bound_bob_pb",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "bob",
+   "pr_01JBBBBBBBBBBBBBBBBBBBBBBB",
+   null
+  ],
+  "sbmcp_bound_bob_px": [
+   "bound_bob_px",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "bob",
+   "pr_01JXXXXXXXXXXXXXXXXXXXXXXX",
+   null
+  ],
+  "sbmcp_bound_bob_ws": [
+   "bound_bob_ws",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_bound_dave_sel": [
+   "bound_dave_sel",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "dave",
+   null,
+   null
+  ],
+  "sbmcp_bound_dave_ws": [
+   "bound_dave_ws",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "dave",
+   null,
+   null
+  ],
+  "sbmcp_bound_eve_pa": [
+   "bound_eve_pa",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "eve",
+   "pr_01JAAAAAAAAAAAAAAAAAAAAAAA",
+   [
+    "docs.read"
+   ]
+  ],
+  "sbmcp_bound_fay_ws": [
+   "bound_fay_ws",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "fay",
+   null,
+   null
+  ],
+  "sbmcp_bound_gil_ws": [
+   "bound_gil_ws",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "gil",
+   null,
+   null
+  ],
+  "sbmcp_bound_hal_pa": [
+   "bound_hal_pa",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "hal",
+   "pr_01JAAAAAAAAAAAAAAAAAAAAAAA",
+   null
+  ],
+  "sbmcp_bound_hal_pb": [
+   "bound_hal_pb",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "hal",
+   "pr_01JBBBBBBBBBBBBBBBBBBBBBBB",
+   null
+  ],
+  "sbmcp_bound_jon_sel": [
+   "bound_jon_sel",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "jon",
+   null,
+   null
+  ],
+  "sbmcp_bound_kim_ws": [
+   "bound_kim_ws",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "kim",
+   null,
+   null
+  ],
+  "sbmcp_bound_ws_caps": [
+   "bound_ws_caps",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "bob",
+   null,
+   [
+    "memory.read",
+    "tickets.read"
+   ]
+  ],
+  "sbmcp_capture_agent": [
+   "capture-g",
+   "bob-agents",
+   "",
+   "bob",
+   "",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_capture_all": [
+   "capture-a",
+   "all",
+   "",
+   "alice",
+   "",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_capture_bob": [
+   "capture-x",
+   "bob+family",
+   "",
+   "bob",
+   "",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_capture_carol": [
+   "capture-c",
+   "carol",
+   "",
+   "carol",
+   "",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_capture_work_scope": [
+   "capture-w",
+   "w-7k2m9q4z",
+   "",
+   "bob",
+   "",
+   [
+    "code.capture"
+   ]
+  ],
+  "sbmcp_carol_deactivated": [
+   "app-carol",
+   "carol+family",
+   null,
+   "carol",
+   null,
+   null
+  ],
+  "sbmcp_club_deactivated_group": [
+   "x",
+   "club",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_dave": [
+   "app-dave",
+   "dave",
+   null,
+   "dave",
+   null,
+   null
+  ],
+  "sbmcp_empty_scope": [
+   "t",
+   "",
+   null,
+   null,
+   null,
+   null
+  ],
+  "sbmcp_family_first": [
+   "shared",
+   "family",
+   null,
+   "alice",
+   null,
+   null
+  ],
+  "sbmcp_legacy_four_columns": [
+   "old",
+   "bob",
+   null,
+   "bob"
+  ],
+  "sbmcp_legacy_two_columns": [
+   "old",
+   "bob"
+  ],
+  "sbmcp_m_alice": [
+   "app-alice",
+   "alice",
+   null,
+   "alice",
+   null,
+   null
+  ],
+  "sbmcp_m_bob": [
+   "app-bob",
+   "bob",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_m_dave": [
+   "app-dave",
+   "dave",
+   null,
+   "dave",
+   null,
+   null
+  ],
+  "sbmcp_m_eve": [
+   "app-eve",
+   "eve",
+   null,
+   "eve",
+   null,
+   null
+  ],
+  "sbmcp_m_fay": [
+   "app-fay",
+   "fay",
+   null,
+   "fay",
+   null,
+   null
+  ],
+  "sbmcp_m_gil": [
+   "app-gil",
+   "gil",
+   null,
+   "gil",
+   null,
+   null
+  ],
+  "sbmcp_m_hal": [
+   "app-hal",
+   "hal",
+   null,
+   "hal",
+   null,
+   null
+  ],
+  "sbmcp_m_ivy": [
+   "app-ivy",
+   "ivy",
+   null,
+   "ivy",
+   null,
+   null
+  ],
+  "sbmcp_m_jon": [
+   "app-jon",
+   "jon",
+   null,
+   "jon",
+   null,
+   null
+  ],
+  "sbmcp_m_kim": [
+   "app-kim",
+   "kim",
+   null,
+   "kim",
+   null,
+   null
+  ],
+  "sbmcp_m_mia": [
+   "app-mia",
+   "mia",
+   null,
+   "mia",
+   null,
+   null
+  ],
+  "sbmcp_m_zed": [
+   "app-zed",
+   "zed",
+   null,
+   "zed",
+   null,
+   null
+  ],
+  "sbmcp_orphan_agent": [
+   "agent",
+   "orphan",
+   null,
+   "carol",
+   null,
+   null
+  ],
+  "sbmcp_ro": [
+   "internal-services-ro",
+   "all",
+   null,
+   null,
+   null,
+   null
+  ],
+  "sbmcp_space_four_columns": [
+   "bob-work",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "bob"
+  ],
+  "sbmcp_space_member": [
+   "dave-work",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "dave",
+   "",
+   null
+  ],
+  "sbmcp_space_not_member": [
+   "alice-work",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "alice",
+   "",
+   null
+  ],
+  "sbmcp_space_owner": [
+   "bob-work",
+   "w-7k2m9q4z+w-7k2m9q4z-agents",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_space_owner_caps": [
+   "bob-ro",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "bob",
+   null,
+   [
+    "docs.read"
+   ]
+  ],
+  "sbmcp_space_owner_deactivated": [
+   "carol-work",
+   "w-7k2m9q4z",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "carol",
+   null,
+   null
+  ],
+  "sbmcp_space_project": [
+   "bob-proj",
+   "w-aaaaaaaa",
+   "ws_01JZZZZZZZZZZZZZZZZZZZZZZ0",
+   "bob",
+   "pr_01JAAAAAAAAAAAAAAAAAAAAAAA",
+   null
+  ],
+  "sbmcp_space_unknown": [
+   "bob-x",
+   "w-7k2m9q4z",
+   "ws_01JUNKNOWNUNKNOWNUNKNOWNUN0",
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_unknown_person": [
+   "ghost",
+   "ghost+family",
+   null,
+   "ghost",
+   null,
+   null
+  ],
+  "sbmcp_work_scope_unbound": [
+   "w",
+   "w-7k2m9q4z",
+   null,
+   "bob",
+   null,
+   null
+  ],
+  "sbmcp_èé": [
+   "non-ascii",
+   "bob",
+   null,
+   "bob",
+   null,
+   null
+  ]
+ }
+}
