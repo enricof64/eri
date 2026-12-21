@@ -39,6 +39,26 @@ def last_dropped() -> List[str]:
     return list(getattr(_last, "dropped", None) or [])
 
 
+# What the extractor may rewrite or retire: plain memories only. mem0 2.2.1 never touched anything else (it only added), and
+# the nearest neighbours of a sentence are often a journal entry that says the same thing, a coding session, a belief, the
+# weekly hierarchy rows or a supersession trail: none of those is "the person's fact" to be updated by a chat message.
+_NOT_CANDIDATE_TAGS = {"superseded", "archived", "supersession", "full-consolidation", "l2-scenario", "l3-persona"}
+
+
+def _candidate(m: dict) -> bool:
+    meta = m.get("metadata") or {}
+    if _NOT_CANDIDATE_TAGS & set(meta.get("tags") or []):
+        return False
+    if meta.get("type") not in (None, "", "memory") or meta.get("kind") == "belief" or meta.get("trust") == "untrusted":
+        return False
+    return True
+
+
+def candidates(rows: List[dict]) -> List[dict]:
+    from . import agent_notes
+    return [m for m in agent_notes.exclude([m for m in rows if _candidate(m)])][:NEAREST]
+
+
 def enabled() -> bool:
     return (os.getenv("MEMORY_EXTRACT") or "mem0").strip().lower() == "ours"
 
@@ -113,8 +133,8 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
     filters = {k: v for k, v in (("user_id", user_id), ("agent_id", agent_id), ("run_id", run_id)) if v}
     try:
         near = memory_sql.search(convo[-500:], top_k=NEAREST * 2, filters=filters)["results"] if filters else []
-        # retired and archived rows are history: the model must not see them, or it would "update" one
-        near = [m for m in near if not ({"superseded", "archived"} & set(((m.get("metadata") or {}).get("tags")) or []))][:NEAREST]
+        # only plain, live memories are shown to the model: it could "update" or retire anything it sees
+        near = candidates(near)
         existing = [(m.get("id"), m.get("memory") or "") for m in near]
         reply = (llm or _call_llm)(prompts.SYSTEM, prompts.user_prompt([t for _i, t in existing], convo, observed))
     except Exception as e:  # noqa: BLE001 - reported, never raised: the route answers 200 with the error attached

@@ -59,7 +59,8 @@ class Mem:
     def __init__(self, case: Dict[str, Any]):
         self.rows: Dict[str, Dict[str, Any]] = {}
         for t in case.get("prior", []):
-            self.put(case["user"], t, {"_prior": True})
+            # a prior is a text, or {"text", "type"}: a journal entry or a session that says the same thing must stay as it is
+            self.put(case["user"], _ptext(t), {"_prior": True, **({"type": t["type"]} if isinstance(t, dict) else {})})
         for u, t in case.get("other_prior", []):
             self.put(u, t, {"_prior": True})
 
@@ -75,7 +76,7 @@ class Mem:
     # -- memory_sql's surface ------------------------------------------------------------------------------------
     def search(self, query, *, top_k=20, filters=None, **_k):
         uid = (filters or {}).get("user_id")
-        rows = [{"id": i, "memory": r["memory"], "metadata": {"tags": r["payload"].get("tags") or []}}
+        rows = [{"id": i, "memory": r["memory"], "metadata": {"tags": r["payload"].get("tags") or [], **({"type": r["payload"]["type"]} if "type" in r["payload"] else {})}}
                 for i, r in self.rows.items() if r["payload"]["user_id"] == uid]     # like memory_sql: retired rows ARE returned
         return {"results": rows[:top_k]}
 
@@ -128,6 +129,10 @@ def live_llm(base: str, key: str, model: str) -> Callable[[str, str], str]:
 
 
 served: set = set()
+
+
+def _ptext(p) -> str:
+    return p["text"] if isinstance(p, dict) else p
 
 
 def _norm(t: str) -> str:
@@ -202,7 +207,7 @@ def score(case, mem, info) -> Dict[str, Any]:
             "hallucinated": sum(any(same_fact(t, a) for t in new_alive) for a in case.get("gold_absent", [])),
             "stale_live": sum(x in prior_alive for x in stale), "stale_total": len(stale),
             # a new row that restates what is already remembered, or a second copy of itself
-            "duplicates": sum(any(same_fact(t, p) for p in case.get("prior", [])) for t in new_alive)
+            "duplicates": sum(any(same_fact(t, _ptext(p)) for p in case.get("prior", [])) for t in new_alive)
             + len(new_alive) - len({_norm(t) for t in new_alive}),
             # facts stored that no gold fact asks for: what an over-eager model adds
             "extra": sum(not any(same_fact(t, g) for g in case["gold_live"]) for t in new_alive),
