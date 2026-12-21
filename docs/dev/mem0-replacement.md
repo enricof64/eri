@@ -196,7 +196,7 @@ Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --r
 
 ## 10. Cutover procedure (steps C and D): written 21/12, NOT executed
 
-Nothing below has been run in production. The change needs Enrico's go.
+Nothing below has been run in production. The change needs the owner's go.
 
 **Fallback, concretely.** When our extraction fails, nothing falls back to mem0 (that would keep `mem0ai` alive for ever): the request reports `extraction_error` as before and the messages are parked in `memory_extract_queue`, retried every 15 minutes (5 attempts, 7 days). The only mem0 path left during the observation week is the rollback switch.
 
@@ -217,4 +217,4 @@ Nothing below has been run in production. The change needs Enrico's go.
   3. `memories.py`: the mem0 `history.db` purge helpers (`_mem0_history_*`, `MEM0_DIR`);
   4. `tests/conftest.py`: `FakeMemory` and the `mem0` stub modules go; tests that need a store use the SQL doubles;
   5. `requirements.txt` and `requirements.lock`: `mem0ai` out; regenerate the lock with `pip-compile --generate-hashes` in CI (it also drops mem0's exclusive dependencies: `posthog`, `qdrant-client`, `sqlalchemy`, `pytz`, to be confirmed on the new lock);
-  6. host files (Enrico): remove `MEMORY_BACKEND`, `MEMORY_SHADOW`, `MEMORY_SHADOW_SAMPLE`, `MEM0_TELEMETRY`, `MEM0_DIR` from the compose of `eri-brain-api` (today the container still carries the first three; no code in this repository reads them).
+  6. host files (the owner): remove `MEMORY_BACKEND`, `MEMORY_SHADOW`, `MEMORY_SHADOW_SAMPLE`, `MEM0_TELEMETRY`, `MEM0_DIR` from the compose of `eri-brain-api` (today the container still carries the first three; no code in this repository reads them).
