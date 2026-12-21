@@ -453,7 +453,9 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             await reliability.wait_idle()                   # SPEC §424: a person's turn goes first
             if agent.id.startswith("crew:"):
                 from ..crews import schedule as crew_schedule
-                text = await asyncio.wait_for(crew_schedule.run(p, sch, rid), timeout=limit)
+                if usage_dict is None:
+                    usage_dict = {}             # phase 7: a crew run records its tokens and steps
+                text = await asyncio.wait_for(crew_schedule.run(p, sch, rid, usage_dict), timeout=limit)
                 steps, used, model = 0, [], None
             else:
                 text, steps, used, model = await asyncio.wait_for(
@@ -546,11 +548,12 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
 
     fin = time.time()
     store.update_run(rid, {"status": status, "finished": fin, "conversation_id": cid, "message_id": mid,
-                           "result": text[:600], "error": error, "notified": notified, "steps": steps,
+                           "result": text[:600], "error": error, "notified": notified,
+                           "steps": steps or int((usage_dict or {}).get("steps", 0)),   # phase 7: a crew run's own count
                            "tools": sorted(set(used)), "model": model,
                            **({"tokens": int((usage_dict or {}).get("prompt_tokens", 0))
                                + int((usage_dict or {}).get("completion_tokens", 0))}
-                              if chk is not None or (autonomous and agents_caps.surface()) else {})})
+                              if chk is not None or (autonomous and agents_caps.surface()) or (usage_dict or {}).get("crew") else {})})
     fields: Dict[str, Any] = {"last_run_at": fin, "last_status": status, "last_error": error}
     if status == "ok":
         fields["last_result"] = text[:2000]

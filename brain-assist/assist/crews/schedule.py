@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 
 from .. import spaces
 from ..errors import ApiError
-from . import enabled, model, runner, store
+from . import budget as _budget, enabled, model, runner, store
 
 PREFIX = "crew:"
 _ID = re.compile(r"^crew:(cr_[0-9a-f]{12})$")
@@ -39,8 +39,16 @@ def find(p: Any, agent_id: str) -> Dict[str, Any]:
     return c
 
 
-async def run(p: Any, sch: Dict[str, Any], run_id: str) -> str:
-    """One scheduled run: the schedule's prompt is the crew's goal; the lead's answer is the run's text."""
+async def run(p: Any, sch: Dict[str, Any], run_id: str, usage: Optional[Dict[str, Any]] = None) -> str:
+    """One scheduled run: the schedule's prompt is the crew's goal; the lead's answer is the run's text.
+
+    SPEC §896: the run is metered member by member (tokens and steps go into `usage`, which the scheduler records on the
+    run, also when the run fails or is stopped) and the job's `budget` (token cap, step cap) stops it before the next member."""
     crew = find(p, str(sch.get("agent_id") or ""))
-    text, _steps = await runner.run(p, crew, str(sch.get("prompt") or ""), "sch-" + run_id)
+    b = _budget.of(sch)
+    meter = _budget.Meter(b.get("token_cap", 0), b.get("max_steps", 0))
+    try:
+        text, _steps = await runner.run(p, crew, str(sch.get("prompt") or ""), "sch-" + run_id, meter=meter)
+    finally:
+        meter.into(usage)
     return text

@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..agents import consult
 from ..errors import ApiError
-from . import gate, model
+from . import budget as _budget, gate, model
 
 log = logging.getLogger("brain-assist.crews")
 
@@ -116,8 +116,10 @@ def _brief(task: str, role: str, material: List[Tuple[str, str]]) -> str:
 
 class Run:
     def __init__(self, p: Any, crew: Dict[str, Any], goal: str, agents: Dict[str, Dict[str, Any]], tid: str,
-                 save: Optional[Save] = None, conversation_id: Optional[str] = None, client: str = ""):
+                 save: Optional[Save] = None, conversation_id: Optional[str] = None, client: str = "",
+                 meter: Optional["_budget.Meter"] = None):
         self.p, self.crew, self.goal, self.agents, self.tid = p, crew, goal, agents, tid
+        self.meter = meter                       # SPEC §896: only a scheduled run with a budget has one
         self.save, self.conv, self.client = save, conversation_id, client
         self.sem = asyncio.Semaphore(max_parallel(crew))
         self.slots: Dict[str, Dict[str, Any]] = {s["id"]: {"state": "waiting", "text": "", "steps": 0}
@@ -147,6 +149,8 @@ class Run:
         from .. import orchestrator
         slot, a = self.by_id[sid], self.agents.get(sid)
         st = self.slots[sid]
+        if self.meter is not None:
+            self.meter.check()                   # SPEC §896: a reached cap stops the run before the next member starts
         c = consult.cfg()
         text = _brief(task, slot.get("role") or "", material)
         if slot["kind"] != "chat":
@@ -180,6 +184,8 @@ class Run:
         n = sum(1 for s in (getattr(res, "steps", None) or []) if s.get("kind") == "tool")
         st.update(state="done", text=out, steps=st["steps"] + n)
         self.steps += max(1, n)
+        if self.meter is not None:
+            self.meter.add(sid, res, max(1, n))
         self._flush()
         if not out:
             st["state"] = "failed"
@@ -264,6 +270,8 @@ class Run:
         out = (out or "").strip()[:OUT_CHARS]
         st.update(state="done" if out else "failed", text=out, steps=st["steps"] + 1)
         self.steps += 1
+        if self.meter is not None:
+            self.meter.steps_only(sid, 1)
         self._flush()
         if not out:
             raise ApiError(502, "crews.member_empty", f"{sid} returned nothing")
@@ -327,13 +335,14 @@ class Run:
 
 
 async def run(p: Any, crew: Dict[str, Any], goal: str, tid: str, save: Optional[Save] = None,
-              conversation_id: Optional[str] = None, client: str = "") -> Tuple[str, int]:
+              conversation_id: Optional[str] = None, client: str = "",
+              meter: Optional["_budget.Meter"] = None) -> Tuple[str, int]:
     """The job body (bgtasks origin `crew`): `(the lead's answer, steps)`. A refusal is raised before any step."""
     goal = str(goal or "").strip()
     if not goal:
         raise ApiError(422, "crews.goal", "a crew needs a goal")
     agents = preflight(p, crew)
-    r = Run(p, crew, goal, agents, tid, save, conversation_id, client)
+    r = Run(p, crew, goal, agents, tid, save, conversation_id, client, meter)
     await r.flow()
     answer = await r.lead()
     return answer, r.steps
