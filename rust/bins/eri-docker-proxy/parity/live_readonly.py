@@ -11,7 +11,10 @@ connects to the real socket. The relay is ONE choke point:
   * what is forwarded is rebuilt from the validated method and target alone
     (`GET <target> HTTP/1.1`, `Host: docker`, `Connection: close`): the client's
     headers never reach the daemon, nothing can be smuggled behind them;
-  * a connection serves ONE request (no keep-alive, no pipelining, no upgrade).
+  * a connection serves ONE request (no keep-alive, no pipelining, no upgrade);
+  * the relay socket is 0600/0660, in a directory that is 0750/0770: the relay is a
+    window on the daemon that bypasses the proxies' label checks, so keep the scratch
+    directory where no other container mounts it.
 
 What passes: `GET` and `HEAD` of `_ping`, `version`, `info`, `containers/json`,
 `containers/<id>/json`, `images/json`, `images/<ref>/json`, `networks/<name>`,
@@ -166,7 +169,7 @@ class ReadOnlyRelay:
     """Listens on `listen`, forwards validated reads to the real daemon at `real`. Duck-types the
     `mark()/since()` interface of the scripted daemon of the golden cases."""
 
-    def __init__(self, listen: str, real: str, io_timeout: float = 10.0):
+    def __init__(self, listen: str, real: str, io_timeout: float = 10.0, gid: int | None = None):
         self.listen, self.real, self.io_timeout = listen, real, io_timeout
         self.requests: list[bytes] = []          # the heads that passed, as the proxies sent them
         self.refused: dict[str, int] = {}
@@ -180,7 +183,11 @@ class ReadOnlyRelay:
             if os.path.exists(listen):
                 os.unlink(listen)
             self.loop.run_until_complete(asyncio.start_unix_server(self._handle, path=listen))
-            os.chmod(listen, 0o666)                # the Rust image runs as an unprivileged user
+            # Whoever can connect here can read the daemon (container inspects carry their Env): 0600 root,
+            # or 0660 with the group of the unprivileged Rust image. Never world-accessible.
+            if gid is not None:
+                os.chown(listen, 0, gid)
+            os.chmod(listen, 0o660 if gid is not None else 0o600)
             ready.set()
             self.loop.run_forever()
 

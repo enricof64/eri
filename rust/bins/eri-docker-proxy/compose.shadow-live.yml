@@ -8,13 +8,16 @@
 # code-docker-proxy/tests/test_shadow_live_readonly.py). The proxies here are their own instances,
 # not the production ones: no production socket is touched.
 #
-# Pin the Python side to the image that is IN PRODUCTION (that is the behaviour the Rust one must
-# match), the Rust side to the build under test:
+# `latest` is only the try-it-out default: ALWAYS pin both. Python side = the image that is IN PRODUCTION
+# (the behaviour the Rust one must match), Rust side = the build under test. The scratch directory holds the
+# relay socket, a window on the real daemon that bypasses the proxies' label checks: it must be 0770 with no
+# other container mounting it (the run command makes it private; check `docker inspect` mounts first).
 #
-#   export DOCKER_PROXY_SHADOW_DIR=/srv/scratch/eri-dp-shadow-live      # an empty scratch directory
+#
+#   export DOCKER_PROXY_SHADOW_DIR=/srv/appdata/eri-dp-shadow-live      # an empty directory that NO other container mounts
 #   export SB_TAG_PYTHON=sha-<prod>  SB_TAG_RUST=sha-<build>
 #   export SHADOW_IMAGES=<same value as DOCKER_PROXY_IMAGES of the proxy in production>   # optional
-#   python3 rust/bins/eri-docker-proxy/parity/shadow.py --prepare --dir "$DOCKER_PROXY_SHADOW_DIR"
+#   python3 rust/bins/eri-docker-proxy/parity/shadow.py --live-readonly --prepare --dir "$DOCKER_PROXY_SHADOW_DIR"   # makes it 0770, group 10001
 #   docker compose -f rust/bins/eri-docker-proxy/compose.shadow-live.yml --profile docker-proxy-shadow-live up -d
 #   nice -n 10 python3 rust/bins/eri-docker-proxy/parity/shadow.py --dir "$DOCKER_PROXY_SHADOW_DIR" --live-readonly \
 #       --duration 14400 --interval 60 --stop-file "$DOCKER_PROXY_SHADOW_DIR/STOP" \
@@ -33,7 +36,7 @@ x-shadow: &shadow
   security_opt: ["no-new-privileges:true"]
   cpus: 0.5
   volumes:
-    - ${DOCKER_PROXY_SHADOW_DIR:?an empty scratch directory}:/shadow
+    - ${DOCKER_PROXY_SHADOW_DIR:?a directory no other container mounts}:/shadow
 
 x-env: &env
   ERI_HOST_PLATFORM: generic
@@ -49,7 +52,7 @@ services:
   eri-docker-proxy-shadow-live:
     <<: *shadow
     container_name: eri-docker-proxy-shadow-live
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-docker-proxy:${SB_TAG_RUST:?the Rust build under test}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-docker-proxy:${SB_TAG_RUST:-latest}
     mem_limit: 32m
     pids_limit: 16
     environment:
@@ -59,7 +62,7 @@ services:
   code-docker-proxy-shadow-live:
     <<: *shadow
     container_name: code-docker-proxy-shadow-live
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG_PYTHON:?the Python image in production}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG_PYTHON:-latest}
     mem_limit: 128m
     pids_limit: 16
     environment:

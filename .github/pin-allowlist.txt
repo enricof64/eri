@@ -18,6 +18,7 @@ docker-compose.models.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} |
 docker-compose.browser-crawler.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own image (browser-agent, crawler CDP mode): release selector SB_TAG, pin it in .env
 noop-bridge/compose.example.yml | image-floating | eri/noop-bridge:latest | example snippet of an own image; production uses sha- tags (SB_TAG)
 rust/bins/eri-docker-proxy/compose.shadow.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | shadow pair of own images (parity run, no Docker socket): release selector SB_TAG
+rust/bins/eri-docker-proxy/compose.shadow-live.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG_\w+:-latest\} | shadow pair of own images (read-only relay, no Docker socket in the containers): release selectors, always pinned by the run command
 
 # Opt-in build arg, empty by default: the operator chooses the packages (and
 # the Dockerfile comment shows them pinned). Nothing floats in the published image.

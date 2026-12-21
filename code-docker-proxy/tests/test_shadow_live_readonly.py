@@ -307,7 +307,7 @@ def test_stop_file_ends_the_run(relay):
 # ── the command line: nothing that sends a write can be combined with --live-readonly ──
 
 @pytest.mark.parametrize("extra", [["--fuzz", "10"], ["--bench", "5"], ["--replay", "x.jsonl"], ["--rust", "/bin/true"],
-                                    ["--prepare"], []])
+                                    []])
 def test_live_readonly_refuses_write_modes(extra, tmp_path):
     args = [sys.executable, str(PARITY / "shadow.py"), "--live-readonly"] + extra
     if extra:
@@ -331,3 +331,17 @@ def test_replay_requests_builds_wire_bytes(tmp_path):
 def test_dechunk():
     assert L.dechunk(b"5\r\nhello\r\n3;x=1\r\n!!!\r\n0\r\n\r\n") == b"hello!!!"
     assert L.dechunk(b"zz\r\nhello") == b""
+
+
+def test_live_prepare_makes_the_directory_private(tmp_path):
+    d = tmp_path / "scratch"
+    me = os.getgid()
+    p = subprocess.run([sys.executable, str(PARITY / "shadow.py"), "--live-readonly", "--prepare", "--dir", str(d),
+                        "--socket-gid", str(me)], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    assert (os.stat(d).st_mode & 0o777) == 0o770
+
+
+def test_relay_socket_is_never_world_accessible(relay):
+    r, fake, _ = relay
+    assert (os.stat(r.listen).st_mode & 0o007) == 0

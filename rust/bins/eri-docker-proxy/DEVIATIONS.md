@@ -138,11 +138,13 @@ the number of chunks or trailers. Main's Python and the Rust proxy use a strict
 `[0-9a-fA-F]{1,8}` and the caps, and answer 400 `bad chunk size` / `too many chunks`.
 Against the old build the golden set shows 10 differences of 74 (all chunked bodies on
 `/containers/<id>/start` and `/_ping`: 204/200 there, 400 here). Compare like with like:
-`SB_TAG_PYTHON` / `SB_TAG_RUST` in `compose.shadow.yml` pin each side.
+`SB_TAG_PYTHON` / `SB_TAG_RUST` in `compose.shadow-live.yml` pin each side.
 
-Do real clients send these? The only client of both proxies is the docker CLI
-(`DOCKER_HOST` in `code-runner` and in the attachment worker). Run against a scripted
-daemon, docker 29.5 sends `Content-Length` for `create`, `attach`, `wait`, `start`,
+Do real clients send these? The only clients of both proxies are the code runner's
+sandbox and the attachment worker, and both shell out to the docker CLI (`subprocess`,
+`DOCKER_HOST`); the images ship `docker:27.5.1-cli`. Run against a scripted
+daemon (never the real one), docker 27.5.1 (taken from the code-runner image) and the
+host's 29.5.3 both send `Content-Length` for `create`, `attach`, `wait`, `start`,
 `kill`, `exec` and nothing at all for `_ping`, `version`, `inspect`, `ps`; `docker cp`
 is the only command that streams a body with `Transfer-Encoding: chunked`, and that
 `PUT /archive` is not an allowed route. `parity/cli-requests.jsonl` holds what the CLI

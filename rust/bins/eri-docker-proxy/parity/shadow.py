@@ -30,7 +30,8 @@ path only, no body).
 read-only: see live_readonly.py. The proxies still never see the daemon socket,
 a relay in the scratch directory is the only thing connected to it, and it
 forwards nothing but validated GET/HEAD. In this mode `--fuzz`, `--bench`,
-`--replay`, `--rust` and `--prepare` are refused: all of them send writes.
+`--replay` and `--rust` are refused: all of them send writes. With `--prepare`, --live-readonly
+makes the scratch directory private (0770, group --socket-gid).
     python3 .../shadow.py --dir "$DOCKER_PROXY_SHADOW_DIR" --live-readonly --duration 3600 \\
         --docker-sock /var/run/docker.sock --stop-file "$DOCKER_PROXY_SHADOW_DIR/STOP"
 """
@@ -260,12 +261,16 @@ def bench(daemon, socks: dict, places: dict, n: int) -> dict:
     return res
 
 
-def prepare(base: str, prefix: str) -> None:
+def prepare(base: str, prefix: str, private_gid: int | None = None) -> None:
     """The scratch directory of the compose mode: the bind roots (layout of the golden
     cases, symlinks written with the containers' paths) and write access for the
     unprivileged Rust container, which creates its socket here."""
     os.makedirs(base, exist_ok=True)
-    os.chmod(base, 0o777)
+    if private_gid is None:
+        os.chmod(base, 0o777)
+    else:                                # live mode: the relay is in here, nobody else gets in
+        os.chown(base, 0, private_gid)
+        os.chmod(base, 0o770)
     for d in H.FS_DIRS:
         os.makedirs(os.path.join(base, "roots", d), exist_ok=True)
     for f in H.FS_FILES:
@@ -290,6 +295,7 @@ def main() -> int:
     live = ap.add_argument_group("--live-readonly", "a REAL daemon, reads only (see live_readonly.py)")
     live.add_argument("--live-readonly", action="store_true")
     live.add_argument("--docker-sock", default="/var/run/docker.sock", help="the real daemon socket, opened by the relay only")
+    live.add_argument("--socket-gid", type=int, default=10001, help="group of the unprivileged Rust image (compose.shadow-live.yml); the scratch directory and the relay socket are private to it")
     live.add_argument("--duration", type=float, default=3600.0, help="seconds, hard cap (default 1 h)")
     live.add_argument("--interval", type=float, default=60.0, help="seconds between rounds")
     live.add_argument("--max-requests", type=int, default=20000)
@@ -301,7 +307,7 @@ def main() -> int:
     a = ap.parse_args()
     if a.live_readonly:
         for flag, bad in (("--fuzz", a.fuzz), ("--bench", a.bench), ("--replay", a.replay),
-                          ("--rust", a.rust), ("--prepare", a.prepare)):
+                          ("--rust", a.rust)):
             if bad:
                 ap.error(f"--live-readonly cannot be combined with {flag}: it sends writes")
         if not a.dir:
@@ -319,17 +325,17 @@ def main() -> int:
     if a.prepare:
         if not a.dir:
             ap.error("--prepare needs --dir")
-        prepare(os.path.realpath(a.dir), a.prefix)
+        prepare(os.path.realpath(a.dir), a.prefix, a.socket_gid if a.live_readonly else None)
         return 0
     if a.dir:                                      # compose mode
         base = os.path.realpath(a.dir)
-        prepare(base, a.prefix)
+        prepare(base, a.prefix, a.socket_gid if a.live_readonly else None)
         places = {"{P}": f"{a.prefix}/roots/projects", "{S}": f"{a.prefix}/roots/state", "{B}": f"{a.prefix}/roots"}
         up = os.path.join(base, "upstream.sock")
         if os.path.exists(up):
             os.unlink(up)
         sfx = "-live" if a.live_readonly else ""
-        daemon = L.ReadOnlyRelay(up, a.docker_sock) if a.live_readonly else DaemonThread(up)
+        daemon = L.ReadOnlyRelay(up, a.docker_sock, gid=a.socket_gid) if a.live_readonly else DaemonThread(up)
         socks = {"python": os.path.join(base, "python.sock"), "rust": os.path.join(base, "rust.sock")}
         pids = {"python": container_pid(f"code-docker-proxy-shadow{sfx}"), "rust": container_pid(f"eri-docker-proxy-shadow{sfx}")}
     else:                                          # local mode
