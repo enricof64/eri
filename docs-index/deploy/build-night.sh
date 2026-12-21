@@ -43,7 +43,7 @@ cmd=(ionice -c3 nice -n19 "$DOCS_PYTHON" -m docs_index.build
      --out "$DOCS_INDEX_DIR" --zim-dir "$DOCS_ZIM_DIR" --src-dir "$DOCS_SRC_DIR"
      --shards "$SHARDS" --rate "$RATE" --workers "$WORKERS" --window-end "$WINDOW_END")
 if [ -n "${EMBED_BASE_URL:-}" ]; then
-  cmd+=(--embed-url "$EMBED_BASE_URL" --embed-model "${EMBED_MODEL:-eri-embed}")
+  cmd+=(--embed-url "$EMBED_BASE_URL" --embed-model "${EMBED_MODEL:-local-embed}")
 else
   echo "no EMBED_BASE_URL: building keyword-only shards (run again with it to add vectors)" >&2
   cmd+=(--no-embed)

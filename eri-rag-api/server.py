@@ -16,7 +16,7 @@ log = logging.getLogger("rag-api")
 
 # LiteLLM alias, not the raw model name: routing GPU -> CPU fallback is the
 # router's job (see router_settings.fallbacks in litellm/config.yaml).
-EMBED_MODEL = os.getenv("EMBED_MODEL", "eri-embed")
+EMBED_MODEL = os.getenv("EMBED_MODEL", "local-embed")
 EMBED_BATCH = int(os.getenv("EMBED_BATCH", "4"))
 RERANK_URL  = os.getenv("RERANK_URL", "").rstrip("/")  # optional cross-encoder endpoint
 
@@ -1333,7 +1333,7 @@ def search(req: SearchRequest):
                 path = os.getenv("RERANK_PATH", "/rerank")   # Infinity=/rerank, some=/v1/rerank
                 docs = [m["row"]["payload"]["text"][:800] for m in merged[:topn]]
                 rr = requests.post(f"{RERANK_URL}{path}", timeout=30,
-                                   json={"model": os.getenv("RERANK_MODEL", "reranker"),
+                                   json={"model": os.getenv("RERANK_MODEL", "local-rerank"),  # model-name:allow (default of the setting)
                                          "query": req.query, "documents": docs,
                                          "top_n": len(docs)})
                 rr.raise_for_status()

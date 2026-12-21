@@ -2,7 +2,7 @@
 """Shard builder: checkpointed, resumable, rate limited, incremental by unit hash.
 
     python -m docs_index.build --out DIR --zim-dir ZIMS --src-dir SOURCES --shards devdocs,so \
-        --embed-url http://litellm:4000/v1 --embed-model eri-embed --rate 120 --window-end 06:30
+        --embed-url http://litellm:4000/v1 --embed-model local-embed --rate 120 --window-end 06:30
 
 Exit codes: 0 finished, 75 stopped early (window, SIGTERM, --max-units: run again to resume), 2 embedder down.
 """
@@ -295,7 +295,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--plan", help="JSON plan (default: discover from --zim-dir/--src-dir)")
     ap.add_argument("--shards", default="", help="comma list; default all in the plan")
     ap.add_argument("--embed-url", default=os.getenv("EMBED_BASE_URL", ""))
-    ap.add_argument("--embed-model", default=os.getenv("EMBED_MODEL", "eri-embed"))
+    ap.add_argument("--embed-model", default=os.getenv("EMBED_MODEL", "local-embed"))
     ap.add_argument("--embed-key", default=os.getenv("EMBED_API_KEY", "none"))
     ap.add_argument("--embed-id", default=os.getenv("DOCS_EMBED_ID", "bge-m3-fp16"),
                     help="name of the vector space recorded in the manifest (same value for build and service)")

@@ -16,7 +16,7 @@ from brain_core import embed_dims as _embed_dims
 
 # SPEC §830.1: `dimensions` goes to the API only for models that accept it (it used
 # to go to every model); a vector of another width is refused with the fix.
-_EMBED_DIMS = _embed_dims.load(model=os.getenv("EMBED_MODEL", "eri-embed"))
+_EMBED_DIMS = _embed_dims.load(model=os.getenv("EMBED_MODEL", "local-embed"))
 
 def _batch_model_name() -> str:
     """The BATCH role's model (brain_core.model_roles: BATCH_MODEL, else FAST_MODEL, else LLM_MODEL). Not llm.batch_role():
@@ -31,7 +31,7 @@ def _batch_model_name() -> str:
 config = {
     "vector_store": {"provider":"pgvector","config":{"host":os.getenv("POSTGRES_HOST"),"port":int(os.getenv("POSTGRES_PORT","5432")),"user":os.getenv("POSTGRES_USER"),"password":os.getenv("POSTGRES_PASSWORD"),"dbname":os.getenv("POSTGRES_DB"),"embedding_model_dims":1024,"collection_name":"mem0_memories"}},
     "llm":      {"provider":"openai","config":{"model":_batch_model_name(),"api_key":os.getenv("LLM_API_KEY","dummy"),"openai_base_url":os.getenv("LLM_BASE_URL"),"temperature":0.1,"max_tokens":8000}},
-    "embedder": {"provider":"openai","config":{"model":os.getenv("EMBED_MODEL","eri-embed"),"api_key":EMBED_API_KEY,"openai_base_url":EMBED_BASE_URL,"embedding_dims":(_EMBED_DIMS.target if _EMBED_DIMS.send_dimensions else None)}},
+    "embedder": {"provider":"openai","config":{"model":os.getenv("EMBED_MODEL","local-embed"),"api_key":EMBED_API_KEY,"openai_base_url":EMBED_BASE_URL,"embedding_dims":(_EMBED_DIMS.target if _EMBED_DIMS.send_dimensions else None)}},
 }
 # ── Qwopus guard for mem0 extraction (2026-07-21) ────────────────────────────
 # The mem0 library parses message.content as JSON; with Qwopus the content may

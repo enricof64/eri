@@ -26,11 +26,11 @@ def make_index() -> DocsIndex:
     name = None
     url = os.getenv("EMBED_BASE_URL", "")
     if url:
-        e = Embedder(url, os.getenv("EMBED_MODEL", "eri-embed"), os.getenv("EMBED_API_KEY", "none"), timeout=20, retries=1,
+        e = Embedder(url, os.getenv("EMBED_MODEL", "local-embed"), os.getenv("EMBED_API_KEY", "none"), timeout=20, retries=1,
                      embed_id=os.getenv("DOCS_EMBED_ID", "bge-m3-fp16"))
         emb, name = e.embed_one, e.name
     return DocsIndex(INDEX_DIR, embed=emb, embed_name=name, rerank_url=os.getenv("RERANK_URL", ""),
-                     rerank_model=os.getenv("RERANK_MODEL", "reranker"))
+                     rerank_model=os.getenv("RERANK_MODEL", "local-rerank"))
 
 
 app = FastAPI(title="docs-index", docs_url=None, redoc_url=None)
