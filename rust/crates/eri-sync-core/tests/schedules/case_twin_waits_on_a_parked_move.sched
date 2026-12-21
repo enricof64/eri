@@ -1,0 +1,11 @@
+# the last two I2 seeds of the first million: a file `A` is moved by the server below a folder whose name collides here (a
+# blocked name), so the local move cannot happen; another client creates `a`. On a volume that tells cases apart `a` and `A`
+# live side by side, so `a` must be downloaded even while `A` is waiting (it used to wait on the move for ever).
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci0nf0
+edit 0 A v3-660 0
+create 0 %c3%a9 v6-206
+create 0 e%cc%81 v7-167
+sync 0 0,0,0 crash=- fseed=0
+srv-mkdir e%cc%81
+create 2 a v9-994
+srv-move A e%cc%81/C.txt

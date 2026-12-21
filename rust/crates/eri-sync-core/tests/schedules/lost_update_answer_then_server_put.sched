@@ -1,0 +1,9 @@
+# the answer to an UPDATE was lost (the server applied it), then another writer replaced the file. The pending update is
+# resolved by the lookup: the base is what the update left, so the other writer's file is a download, not a conflict that
+# never settles.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 0 e%cc%81 v2-173
+sync 0 0,0,0 crash=- fseed=0
+edit 0 e%cc%81 v3-64 0
+sync 0 6,8,12 crash=- fseed=619dc3f1cf0c6296
+srv-put e%cc%81 v5-234

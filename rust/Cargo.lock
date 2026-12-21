@@ -443,6 +443,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-sync-core"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "eri-files-core",
+ "rusqlite",
+ "serde",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "eri-sync-fs"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "eri-sync-core",
+ "percent-encoding",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "errno"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

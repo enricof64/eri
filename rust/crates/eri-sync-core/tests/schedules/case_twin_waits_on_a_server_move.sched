@@ -1,0 +1,14 @@
+# second of the two (seed 931882 shape): after a compaction the client resyncs while the server moved and deleted items whose
+# names differ only in case or normalisation from local ones; nothing may keep a differently-cased name from landing.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+srv-put %c3%a9 v1-657
+sync 1 0,0,0 crash=- fseed=0
+sync 0 0,0,0 crash=- fseed=0
+rename 0 %c3%a9 c.txt
+create 1 e%cc%81 v2-52
+srv-delete %c3%a9
+srv-put C.txt v4-509
+srv-mkdir e%cc%81
+compact
+sync 1 0,0,0 crash=- fseed=0
+srv-move C.txt e%cc%81/d

@@ -1,0 +1,1 @@
+# Crash points (seed round checkpoint) whose healing is not clean. None: the crash sweep is strict (ERI_SIM_STRICT=1).

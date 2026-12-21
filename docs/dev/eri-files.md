@@ -58,7 +58,8 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
   instead of adopting it (`ERI_FILES_EXTERNAL_WRITES=report`, default; `accept` restores the old behaviour); a person accepts
   with `POST .../anomalies/{id}/accept` or `scan?accept=1`.
 - **After a 410 or a lost client database** the client posts its files to `POST /v1/files/{space}/reconcile`: `same`,
-  `conflict`, `upload` (provably new) or `quarantine` (never auto-uploaded).
+  `conflict`, `upload` (provably new) or `quarantine` (never auto-uploaded). The evidence that bytes were deleted on purpose
+  (deleted rows, replaced versions, table `deleted_evidence`, schema v5) is carried across `maint::rebuild`, also a second one.
 - **Identities.** `doc_identity` (item, source, owner, exact href, scope, state) replaces `legacy_doc_id` as the model: one
   item, many identities, kept across moves and rebuilds. The stale planner refuses an incomplete traversal or a mass
   disappearance.
@@ -297,3 +298,4 @@ docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
   magic links, a directory swapped for a symlink including a 2 s race; HTTP gates, policy, shares, sizes, spin-down,
   audit, a run as uid 65534) and `cargo test -p eri-files-server --test f4` (the exclusion proof next to a Files server).
 
+The sync client (F2: planner, engine, simulation, `eri-sync`) is documented in [eri-files-sync.md](eri-files-sync.md).

@@ -1,0 +1,2 @@
+# Real-store simulation (ERI_SIM_REAL_SEEDS=20000, tmpfs): none. The 19 seeds that failed (I7 after an index rebuild) passed once the
+# deletion evidence survived maint::rebuild (db schema v5, table deleted_evidence).

@@ -1,0 +1,9 @@
+# a client without file ids deleted one file and renamed another onto its name: the old name holds other bytes than the item
+# it was matched to; the bytes of the renamed one belong to a different item (deleted on the server).
+header seed=0 i5=0 clients=ci0nf0,ci0nf1
+srv-put b v1-179
+create 1 e%cc%81 v2-441
+sync 1 0,0,0 crash=- fseed=0
+srv-delete b
+delete 1 e%cc%81
+rename 1 b e%cc%81

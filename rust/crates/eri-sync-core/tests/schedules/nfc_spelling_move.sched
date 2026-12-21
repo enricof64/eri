@@ -1,0 +1,7 @@
+# cluster STUCK|rename srv-move (41 seeds): the server and the person both respell a folder (NFD -> NFC) the same way.
+# Names compare up to normalisation: that is not a move, it used to plan MoveLocal from "é" to "é" forever.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+mkdir 0 e%cc%81
+sync 0 0,0,0 crash=- fseed=0
+srv-move e%cc%81 %c3%a9
+rename 0 e%cc%81 %c3%a9

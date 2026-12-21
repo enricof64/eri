@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The real `eri-sync` binary against the REAL `eri-files` server binary, on real directories:
+//! convergence of two folders, conflicts, and the chaos the plan asks for (kill -9 of the server and of
+//! the client in the middle of a sync, a connection cut mid-transfer, a vanished folder, a lost client
+//! database, a mass delete, a full disk).
+//!
+//! The server binary is found next to the test binary (`target/<profile>/eri-files`) or in
+//! `ERI_FILES_BIN`. Build it first: `cargo build -p eri-files-server` (`cargo test --workspace` does).
+//! A missing binary FAILS the tests; it never skips them.
+
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+const SYNC: &str = env!("CARGO_BIN_EXE_eri-sync");
+
+fn server_bin() -> PathBuf {
+    if let Some(p) = std::env::var_os("ERI_FILES_BIN") {
+        return PathBuf::from(p);
+    }
+    let mut p = std::env::current_exe().expect("exe");
+    while p.pop() {
+        let c = p.join("eri-files");
+        if c.is_file() {
+            return c;
+        }
+        if p.file_name().is_some_and(|n| n == "target") || p.parent().is_none() {
+            break;
+        }
+    }
+    panic!(
+        "the eri-files server binary was not found next to the tests: run `cargo build -p eri-files-server` (or set ERI_FILES_BIN)"
+    );
+}
+
+fn tmp(tag: &str) -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let base = std::env::var_os("ERI_FILES_TEST_TMP")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let p = base.join(format!(
+        "erisync-cli-{tag}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&p); // a run that was killed leaves its directory behind, and pids repeat
+    std::fs::create_dir_all(&p).expect("tmp");
+    p
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .expect("port")
+        .local_addr()
+        .expect("addr")
+        .port()
+}
+
+struct Server {
+    vol: PathBuf,
+    port: u16,
+    child: Option<Child>,
+    token: String,
+}
+
+impl Server {
+    fn start() -> Server {
+        let vol = tmp("vol");
+        let port = free_port();
+        let adm = |args: &[&str]| -> String {
+            let o = Command::new(server_bin())
+                .args(args)
+                .env("ERI_FILES_VOLUMES", format!("main={}", vol.display()))
+                .env("ERI_FILES_SCAN_INTERVAL", "0")
+                .output()
+                .expect("run admin");
+            assert!(
+                o.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&o.stderr)
+            );
+            String::from_utf8_lossy(&o.stdout).trim().to_owned()
+        };
+        adm(&["space-add", "--name", "docs", "--scope", "alice"]);
+        let token = adm(&["device-add", "--name", "test", "--scope", "alice"]);
+        let mut s = Server {
+            vol,
+            port,
+            child: None,
+            token,
+        };
+        s.up();
+        s
+    }
+
+    fn up(&mut self) {
+        let c = Command::new(server_bin())
+            .arg("serve")
+            .env("ERI_FILES_VOLUMES", format!("main={}", self.vol.display()))
+            .env("ERI_FILES_LISTEN", format!("127.0.0.1:{}", self.port))
+            .env("ERI_FILES_SCAN_INTERVAL", "0")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn server");
+        self.child = Some(c);
+        let t = Instant::now();
+        while TcpStream::connect(("127.0.0.1", self.port)).is_err() {
+            assert!(
+                t.elapsed() < Duration::from_secs(20),
+                "the server did not come up"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn kill9(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+
+    fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    /// What the server holds: path -> (is_dir, bytes hash), read from its tree on disk.
+    fn tree(&self) -> BTreeMap<String, Option<Vec<u8>>> {
+        walk(&self.vol.join("spaces").join("docs"))
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.kill9();
+        let _ = std::fs::remove_dir_all(&self.vol);
+    }
+}
+
+fn walk(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(root.join(&rel)) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name == ".eri-sync" || name == ".eri-root" || name.ends_with(".eri-part") {
+                continue;
+            }
+            let r = rel.join(&name);
+            let key = r.to_string_lossy().into_owned();
+            if e.path().is_dir() {
+                out.insert(key, None);
+                stack.push(r);
+            } else {
+                out.insert(key, Some(std::fs::read(e.path()).unwrap_or_default()));
+            }
+        }
+    }
+    out
+}
+
+struct Folder {
+    dir: PathBuf,
+}
+
+impl Folder {
+    fn new(s: &Server, adopt: bool) -> Folder {
+        let dir = tmp("folder");
+        let tokf = tmp("token").join("t");
+        std::fs::write(&tokf, &s.token).unwrap();
+        let mut args = vec![
+            "init".to_owned(),
+            "--dir".into(),
+            dir.display().to_string(),
+            "--url".into(),
+            s.url(),
+            "--space".into(),
+            "docs".into(),
+            "--token-file".into(),
+            tokf.display().to_string(),
+            "--device".into(),
+            "dev".into(),
+        ];
+        if adopt {
+            args.push("--adopt".into());
+        }
+        let o = Command::new(SYNC).args(&args).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        Folder { dir }
+    }
+
+    fn write(&self, p: &str, d: &str) {
+        let f = self.dir.join(p);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, d).unwrap();
+        // older than the "still being written" window, so the next scan reads it
+        let old = std::time::SystemTime::now() - Duration::from_secs(60);
+        let _ = File_set_mtime(&self.dir.join(p), old);
+    }
+
+    fn once(&self, extra: &[&str]) -> (i32, String) {
+        let o = Command::new(SYNC)
+            .args(["once", "--dir", &self.dir.display().to_string()])
+            .args(extra)
+            .output()
+            .unwrap();
+        (
+            o.status.code().unwrap_or(-1),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            ),
+        )
+    }
+
+    fn until_synced(&self) {
+        for i in 0..30 {
+            let (c, out) = self.once(&[]);
+            if std::env::var("ERI_SYNC_TEST_TRACE").is_ok() {
+                eprintln!("once -> {c}: {}", out.trim());
+            }
+            if c == 0 {
+                return;
+            }
+            assert!(i < 29, "never converged: code {c}: {out}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn tree(&self) -> BTreeMap<String, Option<Vec<u8>>> {
+        walk(&self.dir)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[allow(non_snake_case)]
+fn File_set_mtime(p: &Path, t: std::time::SystemTime) -> std::io::Result<()> {
+    std::fs::File::options()
+        .write(true)
+        .open(p)?
+        .set_modified(t)
+}
+
+#[test]
+fn two_folders_converge_and_keep_both_edits() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    for i in 0..30 {
+        a.write(
+            &format!("docs/y{}/f{i}.txt", i % 4),
+            &format!("content {i}"),
+        );
+    }
+    a.write("top.txt", "top");
+    a.until_synced();
+    assert_eq!(s.tree(), a.tree(), "the server holds what A had");
+    let b = Folder::new(&s, false);
+    b.until_synced();
+    assert_eq!(a.tree(), b.tree(), "B received everything");
+    // an edit and a rename, on different sides: no conflict
+    a.write("top.txt", "top edited");
+    std::fs::rename(b.dir.join("docs/y1"), b.dir.join("docs/renamed")).unwrap();
+    a.until_synced();
+    b.until_synced();
+    a.until_synced();
+    assert_eq!(a.tree(), b.tree());
+    assert_eq!(s.tree(), a.tree());
+    assert!(
+        a.tree().keys().all(|k| !k.contains("conflict")),
+        "an edit and a rename are not a conflict: {:?}",
+        a.tree().keys().collect::<Vec<_>>()
+    );
+    assert_eq!(a.tree().get("top.txt"), Some(&Some(b"top edited".to_vec())));
+    assert!(a.tree().contains_key("docs/renamed/f1.txt"));
+    // the same file edited in both: one wins the name, the other is a conflict COPY, no byte is lost
+    a.write("top.txt", "from A");
+    b.write("top.txt", "from B");
+    a.until_synced();
+    b.until_synced();
+    a.until_synced();
+    let t = a.tree();
+    let all: Vec<&Vec<u8>> = t.values().flatten().collect();
+    assert!(
+        all.contains(&&b"from A".to_vec()) && all.contains(&&b"from B".to_vec()),
+        "both edits survive: {:?}",
+        t.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(t.keys().filter(|k| k.contains("conflict")).count(), 1);
+    assert_eq!(a.tree(), b.tree());
+}
+
+#[test]
+fn a_missing_sentinel_does_nothing_and_deletes_nothing() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("keep.txt", "k");
+    a.until_synced();
+    std::fs::remove_file(a.dir.join(".eri-root")).unwrap();
+    std::fs::remove_file(a.dir.join("keep.txt")).unwrap(); // an unmounted volume looks like an emptied folder
+    let (code, _) = a.once(&[]);
+    assert_eq!(code, 3);
+    assert!(
+        s.tree().contains_key("keep.txt"),
+        "the server kept the file"
+    );
+}
+
+#[test]
+fn a_mass_delete_stops_and_asks() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    for i in 0..80 {
+        a.write(&format!("many/f{i}.txt"), &format!("x{i}"));
+    }
+    a.until_synced();
+    std::fs::remove_dir_all(a.dir.join("many")).unwrap();
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 5, "{out}");
+    assert_eq!(
+        s.tree().keys().filter(|k| k.starts_with("many/")).count(),
+        80,
+        "nothing was deleted on the server"
+    );
+    let (code, out) = a.once(&["--confirm-mass-delete"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        !s.tree().keys().any(|k| k.starts_with("many/f")),
+        "after confirmation the files went (to the server's trash)"
+    );
+}
+
+#[test]
+fn a_lost_client_database_never_resurrects_a_deleted_file() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("gone.txt", "was synced");
+    a.write("stays.txt", "stays");
+    a.until_synced();
+    let b = Folder::new(&s, false);
+    b.until_synced();
+    std::fs::remove_file(b.dir.join("gone.txt")).unwrap();
+    b.until_synced();
+    assert!(!s.tree().contains_key("gone.txt"));
+    // A loses its database (reinstall): it still holds gone.txt, unchanged
+    std::fs::remove_dir_all(a.dir.join(".eri-sync/state.sqlite-wal")).ok();
+    for f in ["state.sqlite", "state.sqlite-wal", "state.sqlite-shm"] {
+        let _ = std::fs::remove_file(a.dir.join(".eri-sync").join(f));
+    }
+    a.until_synced();
+    assert!(
+        !s.tree().contains_key("gone.txt"),
+        "the server must not get the deleted file back"
+    );
+    assert!(
+        a.dir.join("gone.txt").exists(),
+        "and the local file is not deleted either (it is quarantined)"
+    );
+    let (_, status) = Command::new(SYNC)
+        .args(["status", "--dir", &a.dir.display().to_string()])
+        .output()
+        .map(|o| (o.status, String::from_utf8_lossy(&o.stdout).into_owned()))
+        .unwrap();
+    assert!(status.contains("quarantined gone.txt"), "{status}");
+}
+
+#[test]
+fn kill_9_of_the_server_and_of_the_client_in_the_middle_of_a_sync() {
+    let mut s = Server::start();
+    let a = Folder::new(&s, true);
+    for i in 0..400 {
+        a.write(
+            &format!("d{}/file{i}.bin", i % 9),
+            &format!("{i}-{}", "x".repeat(2000)),
+        );
+    }
+    // 1. the client is killed while it uploads, three times
+    for delay in [150, 300, 500] {
+        let mut c = Command::new(SYNC)
+            .args(["once", "--dir", &a.dir.display().to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(delay));
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    // 2. the server is killed while it is being filled, then comes back on the same volume
+    let mut c = Command::new(SYNC)
+        .args(["once", "--dir", &a.dir.display().to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    s.kill9();
+    let _ = c.wait();
+    s.up();
+    a.until_synced();
+    assert_eq!(
+        s.tree(),
+        a.tree(),
+        "after the kills the server holds exactly the folder: no partial file, none lost"
+    );
+    let b = Folder::new(&s, false);
+    b.until_synced();
+    assert_eq!(b.tree(), a.tree());
+}
+
+/// A relay that cuts every connection after `limit` bytes of the answer (and once per `every`).
+fn flaky_proxy(target: u16, limit: usize, stop: Arc<AtomicBool>) -> u16 {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    l.set_nonblocking(true).unwrap();
+    std::thread::spawn(move || {
+        let n = AtomicUsize::new(0);
+        while !stop.load(Ordering::Relaxed) {
+            let Ok((mut c, _)) = l.accept() else {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            };
+            let cut = (n
+                .fetch_add(1, Ordering::Relaxed)
+                .wrapping_mul(2_654_435_761)
+                >> 7)
+                .is_multiple_of(3);
+            let Ok(mut up) = TcpStream::connect(("127.0.0.1", target)) else {
+                continue;
+            };
+            let (mut c2, mut up2) = (c.try_clone().unwrap(), up.try_clone().unwrap());
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut c2, &mut up2);
+            });
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                let mut sent = 0usize;
+                while let Ok(k) = up.read(&mut buf) {
+                    if k == 0 {
+                        break;
+                    }
+                    let take = if cut {
+                        k.min(limit.saturating_sub(sent))
+                    } else {
+                        k
+                    };
+                    if c.write_all(&buf[..take]).is_err() || (cut && sent + take >= limit) {
+                        let _ = c.shutdown(std::net::Shutdown::Both);
+                        break;
+                    }
+                    sent += take;
+                }
+                // the server is done (or the cut happened): the client must see the end of the stream
+                let _ = c.shutdown(std::net::Shutdown::Both);
+            });
+        }
+    });
+    port
+}
+
+#[test]
+fn a_connection_cut_in_the_middle_of_transfers_loses_nothing() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    for i in 0..40 {
+        a.write(&format!("c/f{i}.txt"), &format!("{i}-{}", "y".repeat(5000)));
+    }
+    a.until_synced();
+    let stop = Arc::new(AtomicBool::new(false));
+    let p = flaky_proxy(s.port, 600, stop.clone());
+    let b = Folder::new(&s, false);
+    // point B at the flaky relay
+    let cfg = b.dir.join(".eri-sync/config.json");
+    let t = std::fs::read_to_string(&cfg)
+        .unwrap()
+        .replace(&s.url(), &format!("http://127.0.0.1:{p}"));
+    std::fs::write(&cfg, t).unwrap();
+    b.until_synced();
+    stop.store(true, Ordering::Relaxed);
+    assert_eq!(
+        a.tree(),
+        b.tree(),
+        "every file arrived whole although a third of the connections were cut"
+    );
+}
+
+#[test]
+fn a_space_that_is_not_visible_ends_the_sync_and_deletes_nothing() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("keep.txt", "k");
+    a.until_synced();
+    // the device loses the space (a revoked share looks like a space that does not exist for it)
+    let cfg = a.dir.join(".eri-sync/config.json");
+    let t = std::fs::read_to_string(&cfg)
+        .unwrap()
+        .replace("\"space\": \"docs\"", "\"space\": \"gone\"");
+    std::fs::write(&cfg, t).unwrap();
+    std::fs::remove_file(a.dir.join("keep.txt")).unwrap();
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 4, "{out}");
+    assert!(
+        s.tree().contains_key("keep.txt"),
+        "nothing was deleted on the server"
+    );
+}

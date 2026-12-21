@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The client database: one SQLite file in the synced folder's `.eri-sync/`. A batch of deltas is one
+//! transaction (WAL, `synchronous=FULL`), so a power cut leaves the last committed state, and the
+//! engine re-plans from there. Losing the file is survivable by design (the engine then resyncs and
+//! quarantines what it cannot vouch for), so the schema is a plain key/value table of JSON rows.
+
+use eri_sync_core::state::{Delta, State, StateStore};
+use eri_sync_core::types::Rid;
+use rusqlite::{Connection, Transaction, params};
+use std::path::Path;
+
+pub struct SqliteState {
+    c: Connection,
+}
+
+const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS kv(kind TEXT NOT NULL, key TEXT NOT NULL, val TEXT NOT NULL, PRIMARY KEY(kind, key)) WITHOUT ROWID;";
+
+impl SqliteState {
+    pub fn open(path: &Path) -> Result<SqliteState, String> {
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let c = Connection::open(path).map_err(|e| e.to_string())?;
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;",
+        )
+        .map_err(|e| e.to_string())?;
+        c.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
+        Ok(SqliteState { c })
+    }
+}
+
+fn js<T: serde::Serialize>(v: &T) -> String {
+    serde_json::to_string(v).unwrap_or_default()
+}
+
+fn put(tx: &Transaction, kind: &str, key: &str, val: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO kv(kind,key,val) VALUES(?1,?2,?3)",
+        params![kind, key, val],
+    )?;
+    Ok(())
+}
+
+fn del(tx: &Transaction, kind: &str, key: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "DELETE FROM kv WHERE kind=?1 AND key=?2",
+        params![kind, key],
+    )?;
+    Ok(())
+}
+
+fn clear(tx: &Transaction, kind: &str) -> rusqlite::Result<()> {
+    tx.execute("DELETE FROM kv WHERE kind=?1", params![kind])?;
+    Ok(())
+}
+
+fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
+    match d {
+        Delta::SetCursor { epoch, cursor } => {
+            put(tx, "meta", "epoch", &epoch.to_string())?;
+            put(tx, "meta", "cursor", &cursor.to_string())
+        }
+        Delta::SetRoot(r) => put(tx, "meta", "root", &r.0),
+        Delta::BasePut(b) => put(tx, "base", &b.rid.0, &js(b)),
+        Delta::BaseDel(r) => del(tx, "base", &r.0),
+        Delta::BaseClear => clear(tx, "base"),
+        Delta::RemotePut(i) => put(tx, "remote", &i.id.0, &js(i)),
+        Delta::RemoteDel(r) => del(tx, "remote", &r.0),
+        Delta::RemoteClear => clear(tx, "remote"),
+        Delta::QPut(p, q) => put(tx, "quarantine", p, &js(q)),
+        Delta::QDel(p) => del(tx, "quarantine", p),
+        Delta::OpId(k, v) => put(tx, "opid", k, v),
+        Delta::OpIdDel(k) => del(tx, "opid", k),
+        Delta::PendOp(k, v) => put(tx, "pendop", k, &js(v)),
+        Delta::PendOpDel(k) => del(tx, "pendop", k),
+        Delta::Park(k, v) => put(tx, "park", k, v),
+        Delta::Unpark(k) => del(tx, "park", k),
+        Delta::SetResync(Some(r)) => put(tx, "meta", "resync", &js(r)),
+        Delta::SetResync(None) => del(tx, "meta", "resync"),
+        Delta::SetRevoked(v) => put(tx, "meta", "revoked", if *v { "1" } else { "0" }),
+        Delta::PendMove(r, a, b) => put(tx, "pend", &r.0, &js(&(a, b))),
+        Delta::PendDone(r) => del(tx, "pend", &r.0),
+    }
+}
+
+impl StateStore for SqliteState {
+    fn load(&mut self) -> Result<State, String> {
+        let mut st = State::default();
+        let mut q = self
+            .c
+            .prepare("SELECT kind,key,val FROM kv")
+            .map_err(|e| e.to_string())?;
+        let rows = q
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (kind, key, val) = row.map_err(|e| e.to_string())?;
+            let (k2, key2) = (kind.clone(), key.clone());
+            let bad = move |e: serde_json::Error| format!("state row {k2}/{key2}: {e}");
+            match kind.as_str() {
+                "meta" => match key.as_str() {
+                    "epoch" => st.epoch = val.parse().unwrap_or(0),
+                    "cursor" => st.cursor = val.parse().ok(),
+                    "root" => st.root = Some(Rid(val)),
+                    "resync" => st.resync = Some(serde_json::from_str(&val).map_err(bad)?),
+                    "revoked" => st.revoked = val == "1",
+                    _ => {}
+                },
+                "base" => {
+                    let b: eri_sync_core::BaseEntry = serde_json::from_str(&val).map_err(bad)?;
+                    st.base.insert(b.rid.clone(), b);
+                }
+                "remote" => {
+                    let i: eri_sync_core::RItem = serde_json::from_str(&val).map_err(bad)?;
+                    st.remote.insert(i.id.clone(), i);
+                }
+                "quarantine" => {
+                    st.quarantine
+                        .insert(key, serde_json::from_str(&val).map_err(bad)?);
+                }
+                "opid" => {
+                    st.opids.insert(key, val);
+                }
+                "park" => {
+                    st.parked.insert(key, val);
+                }
+                "pendop" => {
+                    st.pending_ops
+                        .insert(key, serde_json::from_str(&val).map_err(bad)?);
+                }
+                "pend" => {
+                    let (a, b): (String, String) = serde_json::from_str(&val).map_err(bad)?;
+                    st.pending_moves.insert(Rid(key), (a, b));
+                }
+                _ => {}
+            }
+        }
+        Ok(st)
+    }
+
+    fn commit(&mut self, deltas: &[Delta]) -> Result<(), String> {
+        let tx = self.c.transaction().map_err(|e| e.to_string())?;
+        for d in deltas {
+            apply(&tx, d).map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+}

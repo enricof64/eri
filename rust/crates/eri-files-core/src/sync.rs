@@ -93,7 +93,8 @@ impl Store {
             let (deleted, elsewhere) = self.read(|c| {
                 let d: bool = c.query_row(
                     "SELECT EXISTS(SELECT 1 FROM item WHERE space=?1 AND deleted<>0 AND hash=?2)
-                         OR EXISTS(SELECT 1 FROM version WHERE space=?1 AND hash=?2)",
+                         OR EXISTS(SELECT 1 FROM version WHERE space=?1 AND hash=?2)
+                         OR EXISTS(SELECT 1 FROM deleted_evidence WHERE space=?1 AND hash=?2)",
                     params![space.id, f.hash],
                     |r| r.get(0),
                 )?;

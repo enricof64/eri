@@ -1,0 +1,12 @@
+# a file renamed onto a name of another item arrives as an "edit" with the bytes of an item the server deleted: it is held back
+# (not uploaded), stays held while its bytes are unchanged, and a person's release lets it go (it used to flip in and out of
+# quarantine and never settle).
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci0nf0
+create 2 A v1-655
+sync 2 0,0,0 crash=- fseed=0
+rebuild 0
+create 2 %c3%a9 v2-622
+srv-delete A
+sync 2 0,0,0 crash=- fseed=0
+rename 2 A e%cc%81
+delete 2 %c3%a9

@@ -1,0 +1,2 @@
+# Seeds blocked on the server (spec 0994). None: the lost-answer seeds are resolved by the lookup, or, when the server cannot say
+# (a rebuild forgets operation records across an epoch), the client holds the bytes back (`unknown_outcome`).

@@ -1,0 +1,11 @@
+# after a compaction the client resyncs; its file was renamed and the server moved the item too: the bytes identify it.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+create 1 %c3%a9 v1-672
+mkdir 1 A
+sync 1 0,0,0 crash=- fseed=0
+rename 1 %c3%a9 A/C.txt
+srv-move %c3%a9 A/b
+compact
+sync 1 0,0,0 crash=- fseed=0
+sync 1 0,0,0 crash=- fseed=0
+srv-delete A/C.txt

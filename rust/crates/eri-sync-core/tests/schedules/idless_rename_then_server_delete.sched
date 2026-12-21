@@ -1,0 +1,9 @@
+# cluster I7 create+rename+srv-delete, no file ids (873 seeds, 15% of the first table, the largest): a client without file ids
+# renamed a synced file; the server deleted it. The client cannot see a rename, so the file is "gone" from its old path and
+# "new" at the other: it bound nothing and uploaded the deleted bytes again. Local evidence binds them (exactly one base
+# file and one id-less local file carry the bytes), so a rename is a move and the server's delete wins.
+header seed=0 i5=0 clients=ci0nf1,ci0nf0
+create 0 a v1-514
+sync 0 0,0,0 crash=- fseed=0
+srv-delete a
+rename 0 a %c3%a9

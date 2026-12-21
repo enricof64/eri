@@ -1,0 +1,15 @@
+# the base names an item's parent differently from the folder, but the item is where the folder says by name: that is no move
+# (it used to send a move from a path to itself, round after round, with the other client adopting each time).
+header seed=0 i5=0 clients=ci0nf0,ci0nf0
+mkdir 1 %c3%a9
+sync 1 0,0,0 crash=- fseed=0
+srv-mkdir c.txt
+sync 0 0,0,0 crash=- fseed=0
+delete 1 %c3%a9
+sync 1 0,0,0 crash=- fseed=0
+compact
+sync 0 0,0,0 crash=- fseed=0
+sync 1 0,0,0 crash=- fseed=0
+mkdir 0 %c3%a9/f.md
+rename 1 c.txt %c3%a9
+sync 1 0,0,0 crash=- fseed=0

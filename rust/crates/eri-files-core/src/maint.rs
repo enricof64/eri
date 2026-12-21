@@ -732,6 +732,29 @@ impl Store {
                 |r| r.get::<_, i64>(0).map(|n| n > 0),
             )
             .unwrap_or(false);
+        // the deletion evidence of the index being replaced: deleted rows, replaced versions, and what it carried itself
+        // (matched by space NAME: the rebuilt spaces have new ids)
+        let old_has_evidence: bool = c
+            .query_row(
+                "SELECT count(*) FROM old.sqlite_master WHERE type='table' AND name='deleted_evidence'",
+                [],
+                |r| r.get::<_, i64>(0).map(|n| n > 0),
+            )
+            .unwrap_or(false);
+        let mut sources = vec![
+            "SELECT s.name AS n, i.hash AS h, 0 AS t FROM old.item i JOIN old.space s ON s.id=i.space WHERE i.deleted<>0 AND i.hash IS NOT NULL",
+            "SELECT s.name, v.hash, v.ts FROM old.version v JOIN old.space s ON s.id=v.space WHERE v.hash IS NOT NULL",
+        ];
+        if old_has_evidence {
+            sources.push("SELECT s.name, e.hash, e.ts FROM old.deleted_evidence e JOIN old.space s ON s.id=e.space");
+        }
+        c.execute(
+            &format!(
+                "INSERT OR IGNORE INTO deleted_evidence(space,hash,ts) SELECT ns.id, x.h, x.t FROM ({}) x JOIN main.space ns ON ns.name=x.n",
+                sources.join(" UNION ")
+            ),
+            [],
+        )?;
         let r = (|| -> Result<()> {
             for (space, path, new_id, new_hash) in new_rows {
                 let Some((uid, old_hash, old_id, legacy, policy)) = old_map.get(&(space, path))
@@ -903,6 +926,47 @@ mod tests {
         );
         let docs = s2.docs_jsonl().unwrap();
         assert!(docs[0].contains("Invoice 1") && docs[0].contains("\"work\""));
+    }
+
+    /// What proves a file was deleted on purpose (a deleted row, a replaced version) must survive the index being rebuilt,
+    /// and a second rebuild: otherwise a stale client resurrects it (found by the sync simulation against the real store).
+    #[test]
+    fn deletion_evidence_survives_a_rebuild() {
+        use crate::sync::{LocalFile, Verdict};
+        let (base, s, sp) = mk();
+        put(&s, &sp, "gone.txt", b"deleted bytes", &Base::Any).unwrap();
+        put(&s, &sp, "kept.txt", b"old version bytes", &Base::Any).unwrap();
+        put(&s, &sp, "kept.txt", b"new bytes", &Base::Any).unwrap(); // replaces: the old bytes become a version
+        s.commit_delete(&sp, &["gone.txt".into()], &Base::Any, &Actor::new("t"))
+            .unwrap();
+        let lf = |d: &[u8]| LocalFile {
+            path: "elsewhere.txt".into(),
+            hash: blake3::hash(d).as_bytes().to_vec(),
+            mtime_ns: 1,
+        };
+        let check = |s: &Store, sp: &SpaceInfo| {
+            for d in [&b"deleted bytes"[..], b"old version bytes"] {
+                let v = s.reconcile(sp, &[lf(d)], Some(0)).unwrap();
+                assert_eq!(
+                    v[0],
+                    Verdict::Quarantine(crate::sync::WHY_DELETED),
+                    "{}",
+                    String::from_utf8_lossy(d)
+                );
+            }
+            let v = s.reconcile(sp, &[lf(b"never seen")], Some(0)).unwrap();
+            assert_eq!(v[0], Verdict::Upload, "unrelated bytes are still new");
+        };
+        check(&s, &sp);
+        drop(s);
+        let (s2, _) = rebuild(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
+        let sp2 = s2.space("personal-alice").unwrap();
+        check(&s2, &sp2);
+        // and across a second rebuild (the evidence was carried by its own table the first time)
+        drop(s2);
+        let (s3, _) = rebuild(vec![("main".into(), base)], StoreConfig::default()).unwrap();
+        let sp3 = s3.space("personal-alice").unwrap();
+        check(&s3, &sp3);
     }
 
     #[test]

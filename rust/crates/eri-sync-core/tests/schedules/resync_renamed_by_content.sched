@@ -1,0 +1,12 @@
+# cluster I7 compact+rename (the largest after the id-less one): the journal is compacted, the client resyncs; its file was
+# renamed meanwhile and another client deleted the item. The resync saw bytes it had synced under another name and exactly one
+# server item that had them at that name: that item IS the file (a move). When it cannot tell (several candidates, or several
+# renamed files with those bytes) it keeps both and uploads nothing: a later deletion of the item must not meet a twin.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci0nf0
+create 1 A v2-551
+sync 1 0,0,0 crash=- fseed=0
+sync 2 0,0,0 crash=- fseed=0
+rename 1 A f.md
+create 1 a v5-569
+compact
+delete 2 A

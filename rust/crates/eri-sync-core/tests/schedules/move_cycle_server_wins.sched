@@ -1,0 +1,8 @@
+# cluster STUCK|rename srv-move: the person moves folder b into C.txt while the server moves C.txt below b. Together they
+# make a cycle; the server's tree wins, the person's move is undone locally.
+header seed=0 i5=0 clients=ci0nf0,ci0nf0,ci0nf0
+mkdir 2 C.txt
+srv-mkdir b
+sync 2 0,0,0 crash=- fseed=0
+rename 2 b C.txt/C.txt
+srv-move C.txt b/A

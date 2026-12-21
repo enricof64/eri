@@ -1,0 +1,1 @@
+# Seeds the strict model simulation (ERI_SIM_STRICT=1) still fails below 20,000: none. Every entry would be a bug to fix, not a limit.
