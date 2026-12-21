@@ -33,11 +33,18 @@ python3.14 shared/netguard-golden/gen.py --check  # exit 1 when the file is stal
 without asking the owner once it has read private data (an allowlist of public artifact hosts).
 It never sees an IP, so it takes the `download` cases only.
 
-Other code that looks at addresses has a *different contract* and is deliberately not run
-here: `brain-assist/assist/code/forges.py` (`validate_base_url`: `is_global` only, see below),
-`integrations/eri-capture` (`url_allowed`), `brain-assist/assist/discovery.py`
-(`is_local_endpoint`), `install/carddav_check.py` and the Kotlin `ServerUrlPolicy` decide
-whether plain `http` is acceptable because the host is on a LAN (the inverse question).
+Census of the other code that looks at addresses (a grep for `ipaddress`, `is_private`,
+`netguard`, `169.254`, over Python, TypeScript, Kotlin and Rust):
+
+- Covered through a shared module, nothing to adopt: `eri-brain-api/brain_api/connector_guard.py`
+  and `eri-brain-ingest/ingest_core/scopes.py` call `brain_core.netguard`; the brain-assist
+  consumers import it through the shim.
+- Not adopted, the inverse question ("is this host on a LAN, so plain `http` is acceptable?"):
+  `integrations/eri-capture` (`url_allowed`), `brain-assist/assist/discovery.py`
+  (`is_local_endpoint`), `install/carddav_check.py`, Kotlin `ServerUrlPolicy.kt` and
+  `ArtifactMapNetPolicy.kt`, and the desktop app's `config.rs` / `local_model/sources.rs`.
+- Not adopted, an SSRF check of its own: `brain-assist/assist/code/forges.py`
+  (`validate_base_url`, see below).
 
 ## Case format
 
@@ -51,7 +58,9 @@ unified. No copy was changed to produce this file.
 Numeric host forms (`2130706433`, `0x7f.1`, `0177.0.0.1`, `127.1`, trailing dots) carry in `dns`
 the answer the real `getaddrinfo` gave when the file was generated; the Rust crate and eri-pi
 normalise them at parse time instead and agree on every verdict. `010.0.0.1` is `8.0.0.1`
-(octal, public) for the resolver and for WHATWG; a reader that takes it as `10.x` is wrong.
+(octal, public) for the resolver and for WHATWG. Kotlin `ServerUrlPolicy.ipv4` reads the same
+text as decimal `10.0.0.1` (private), so it would accept plain `http` to a public address: a
+candidate finding in the Android stack (its job is the "LAN?" question, not an SSRF guard).
 
 ## Differences between the copies
 
@@ -80,8 +89,10 @@ No cloud-metadata list in mail: with `MAIL_ALLOW_PRIVATE_CIDRS` containing `100.
 stays refused because mail refuses all link-local space first.
 
 `brain-assist/assist/code/forges.py` `validate_base_url` is a seventh SSRF check: it calls
-`ipaddress.ip_address(a).is_global` directly, without unwrapping mapped or NAT64 addresses and
-without the metadata list. It is not run here because it is bound to `ApiError` and an async
+`ipaddress.ip_address(a).is_global` directly, without unwrapping NAT64 addresses and without the
+metadata list. `64:ff9b::a9fe:a9fe` (the metadata address in NAT64 spelling) has `is_global ==
+True` on Python 3.14, so `validate_base_url` accepts it; on a host with NAT64 routing that reaches
+the metadata endpoint. (`::ffff:169.254.169.254` is refused: Python maps it.) It is not run here because it is bound to `ApiError` and an async
 resolver; it is a candidate to move onto `brain_core.netguard`.
 
 Redirects: no guard follows a redirect. A caller that follows one must run `vet` on the new URL;
@@ -93,3 +104,9 @@ Redirects: no guard follows a redirect. A caller that follows one must run `vet`
 verdict for verdict, differences included, with std only. The "public" test is a copy of Python
 3.14's special-purpose table, as data; a Python upgrade shows as a failing case. The `eripi` and
 `download` columns are not read by the crate.
+
+## Not done in this change
+
+`eri-browser-egress` (the egress proxy in Rust), the live probe (LAN and metadata answer 403,
+a public site 200) and a `gen.py --check` step in CI. The per-copy tests already catch drift of
+any behaviour recorded here; `--check` would additionally catch a stale file.

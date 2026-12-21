@@ -224,11 +224,11 @@ for a in ["169.254.169.254", "100.100.100.200", "fd00:ec2::254", "::ffff:169.254
        only=("outbound", "browser"))
 for a in ["0.0.0.0", "224.0.0.1", "::", "ff02::1"]:
     ip("allow-never-special", a, env={"networks": ["0.0.0.0/0", "::/0"]}, only=("outbound", "browser", "mail"))
-ip("allow-metadata-mail", "169.254.169.254", env={"networks": ["169.254.0.0/16"]}, only=("mail",),
+ip("allow-metadata-mail", "169.254.169.254", env={"networks": ["169.254.0.0/16"]}, only=("outbound", "browser", "mail"),
    note="mail refuses link-local before looking at the allowlist")
-ip("allow-metadata-mail", "100.100.100.200", env={"networks": ["100.64.0.0/10"]}, only=("mail",),
+ip("allow-metadata-mail", "100.100.100.200", env={"networks": ["100.64.0.0/10"]}, only=("outbound", "browser", "mail"),
    note="mail has NO cloud-metadata list: an operator who allows CGNAT allows 100.100.100.200 too")
-ip("allow-metadata-mail", "fd00:ec2::254", env={"networks": ["fd00::/8"]}, only=("mail",),
+ip("allow-metadata-mail", "fd00:ec2::254", env={"networks": ["fd00::/8"]}, only=("outbound", "browser", "mail"),
    note="same for the IPv6 metadata address")
 ip("allow-loopback-mail", "127.0.0.1", env={"networks": ["127.0.0.0/8"]}, only=("mail", "outbound"),
    note="mail never opens loopback; outbound does when the operator allows it")
@@ -305,6 +305,8 @@ for u in ["http://127.0.0.1/", "http://10.0.0.1/", "http://192.168.1.1:8080/", "
           "http://255.255.255.255/", "http://192.0.2.1/", "http://198.51.100.1/", "http://203.0.113.1/",
           "http://198.18.0.1/", "http://100.64.0.1/", "http://[2001:db8::1]/"]:
     url("url-private-host", u, D)
+url("url-private-name", "http://printer.local/", {"printer.local": [PUB4]},
+    note="a public answer for a .local name: eri-pi refuses the name, outbound judges the address")
 for u in ["http://localhost/", "http://LOCALHOST/", "http://localhost./", "http://foo.localhost/", "http://localhost:8080/",
           "http://intranet.example.com/", "http://rebind.example.com/", "http://meta.example.com/",
           "http://nowhere.example.com/", "http://printer.local/", "http://db.internal/", "http://x.localdomain/",
@@ -327,7 +329,9 @@ NUMERIC = ["http://2130706433/", "http://0x7f000001/", "http://0x7f.0.0.1/", "ht
 
 def _real_dns(host):
     try:
-        return list(dict.fromkeys(i[4][0] for i in socket.getaddrinfo(host, 80, type=socket.SOCK_STREAM)))
+        # AI_NUMERICHOST: the system's number parsing only, never a DNS query (the file must not depend on a resolver)
+        return list(dict.fromkeys(i[4][0] for i in socket.getaddrinfo(
+            host, 80, type=socket.SOCK_STREAM, flags=socket.AI_NUMERICHOST)))
     except OSError:
         return None
 
@@ -355,14 +359,14 @@ redirect("redirect-origin", "https://www.example.com/a", "/relative", DR, note="
 redirect("redirect-origin", "https://www.example.com/a", "ftp://www.example.com/a", DR)
 
 # ── code-runner: NOT an address guard. It decides which URLs a session may download after it read private data ──
-HOSTS = ["github.com", "hf.co", "pypi.org"]
-for u in ["https://github.com/a/b/archive/main.zip", "https://raw.github.com/x", "https://objects.github.com/x",
-          "https://hf.co/x", "https://cdn-lfs.hf.co/x", "https://nothf.co/x", "https://evilgithub.com/x",
-          "https://github.com.evil.test/x", "http://github.com/x", "https://github.com:443/x", "https://github.com:8443/x",
-          "https://user@github.com/x", "https://github.com@evil.test/x", "https://github.com/x#frag",
-          "https://github.com/x?download=1", "https://github.com/x?token=abc", "https://github.com./x", "https://GITHUB.com/x",
-          "https://github.com/" + "a" * 400, "https://" + PUB4 + "/x", "https://127.0.0.1/x", "ftp://github.com/x",
-          "https://github.com/x y", "https://github.com/x\\y", "", "https://pypi.org/simple/x/"]:
+HOSTS = ["dl.example.com", "files.example.net", "pkg.example.org"]
+for u in ["https://dl.example.com/a/b/archive/main.zip", "https://raw.dl.example.com/x", "https://objects.dl.example.com/x",
+          "https://files.example.net/x", "https://cdn-lfs.files.example.net/x", "https://notfiles.example.net/x", "https://evildl.example.com/x",
+          "https://dl.example.com.evil.test/x", "http://dl.example.com/x", "https://dl.example.com:443/x", "https://dl.example.com:8443/x",
+          "https://user@dl.example.com/x", "https://dl.example.com@evil.test/x", "https://dl.example.com/x#frag",
+          "https://dl.example.com/x?download=1", "https://dl.example.com/x?token=abc", "https://dl.example.com./x", "https://DL.EXAMPLE.com/x",
+          "https://dl.example.com/" + "a" * 400, "https://" + PUB4 + "/x", "https://127.0.0.1/x", "ftp://dl.example.com/x",
+          "https://dl.example.com/x y", "https://dl.example.com/x\\y", "", "https://pkg.example.org/simple/x/"]:
     download("download-url", u, HOSTS)
 
 
