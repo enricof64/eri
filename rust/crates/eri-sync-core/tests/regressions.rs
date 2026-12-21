@@ -151,7 +151,9 @@ fn a_file_held_back_as_an_edit_stays_held_until_released() {
 
 #[test]
 fn a_lost_update_answer_is_resolved_by_the_lookup() {
-    schedule_passes(include_str!("schedules/lost_update_answer_then_server_put.sched"));
+    schedule_passes(include_str!(
+        "schedules/lost_update_answer_then_server_put.sched"
+    ));
 }
 
 #[test]
@@ -171,15 +173,21 @@ fn a_place_under_a_blocked_name_is_reported() {
 
 #[test]
 fn a_resync_follows_a_rename_by_content_when_the_server_moved_it_too() {
-    schedule_passes(include_str!("schedules/resync_follows_a_server_move_by_content.sched"));
+    schedule_passes(include_str!(
+        "schedules/resync_follows_a_server_move_by_content.sched"
+    ));
 }
 
 #[test]
 fn a_file_renamed_onto_a_name_is_not_an_edit_of_its_item() {
-    schedule_passes(include_str!("schedules/renamed_onto_a_name_is_not_an_edit.sched"));
+    schedule_passes(include_str!(
+        "schedules/renamed_onto_a_name_is_not_an_edit.sched"
+    ));
 }
 
 #[test]
 fn an_idless_file_replaced_by_a_renamed_one_binds_by_bytes() {
-    schedule_passes(include_str!("schedules/idless_replaced_by_a_renamed_file.sched"));
+    schedule_passes(include_str!(
+        "schedules/idless_replaced_by_a_renamed_file.sched"
+    ));
 }

@@ -1,2 +1,24 @@
-# Seeds in 0..150 the real-store suite still fails (same open issues as known_failing_seeds.txt).
-124
+# Real-store simulation (ERI_SIM_REAL_SEEDS=20000, tmpfs), seeds 0..150 are clean (seed 124 passes, 3,000 seeds are clean).
+# These 19 of 20,000 fail with I7, and every one of them has an index REBUILD in its schedule: the real store's deletion
+# evidence (`/reconcile`, the trash and version rows) does not survive `maint::rebuild`, so after it the client cannot learn that
+# the bytes of a conflict copy were deleted on purpose. The model server keeps that evidence, which is why the model run is
+# clean. Owner: the server (carry the evidence over a rebuild). Not a client limit to hide: remove when the server does.
+3578
+3915
+4685
+6812
+7425
+8285
+10613
+11620
+12699
+13407
+13982
+14202
+14639
+14711
+15847
+17803
+18002
+18222
+19785
