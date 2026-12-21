@@ -29,6 +29,7 @@ from .identity import (
 )
 from . import agent_notes as _notes
 from . import provenance as _prov
+from . import memory_queue as _memory_queue
 from brain_core.facts import beliefs as _beliefs
 from .models import AddRequest, PatchRequest, SearchRequest, _build_metadata, _match_meta
 
@@ -397,7 +398,10 @@ def add_memory(req: AddRequest):
         res = memory.add(req.messages,
                          user_id=require_known_user(req.user_id, project_filtered=True),
                          metadata=_build_metadata(req), infer=req.infer)
-        res = _with_extraction_error(res, _extract_error())
+        err = _extract_error()
+        res = _with_extraction_error(res, err)
+        if err and req.infer and not (res or {}).get("results"):
+            _memory_queue.enqueue(require_known_user(req.user_id, project_filtered=True), req.messages, _build_metadata(req), err)     # parked for the retry job (ours only)
         if snap:
             lines = []
             for ev in (res or {}).get("results", []):
@@ -410,11 +414,14 @@ def add_memory(req: AddRequest):
                 new = (ev.get("memory") or "").strip()
                 if e == "UPDATE" and old.strip() == new:
                     continue
-                lines.append(f'{e}: "{old}"{_validity(vf)} → "{new if e == "UPDATE" else "(removed)"}"')
+                # Audit P-2: the trail records THAT a fact changed, never what it said (a rewritten value is often "this was
+                # wrong"). Until now this line copied both texts; with mem0 2.2.1 (ADD-only) it never fired.
+                lines.append(f'{e}: memory {_short_id(mid)} {"rewritten" if e == "UPDATE" else "removed"}{_validity(vf)} (text not kept)')
                 if e == "UPDATE":
                     _reset_valid_from(mid)
             _log_supersession(req.user_id, lines)
-        _log_supersession(req.user_id, [f'SUPERSEDE: "{ev.get("previous_memory") or ""}" → "{ev.get("memory") or ""}"'
+        # ids only: the old row is KEPT as history, so the trail needs no copy of either text (audit P-2)
+        _log_supersession(req.user_id, [f'SUPERSEDE: memory {_short_id(ev["supersedes"])} replaced by {_short_id(ev["id"])} (kept as history)'
                                         for ev in (res or {}).get("results", []) if ev.get("supersedes") and ev.get("superseded")])
         # single-valued facts: a new value retires the previous one (see
         # _supersede_by_fact_key). Runs after the write so the new memory is

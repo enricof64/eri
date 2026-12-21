@@ -199,6 +199,23 @@ async def _weekly_distill():
         await enrich.launch("distill")
 
 
+async def _memory_queue_drain():
+    """Ask eri-brain-api to retry the memory extractions parked after a model failure (MEMORY_EXTRACT=ours). The LLM work
+    happens in eri-brain-api, not here; the endpoint answers `skipped` while the switch is off."""
+    import httpx
+    from ingest_core.config import ERI_BRAIN_API_URL, _REST_H
+    try:
+        async with httpx.AsyncClient(timeout=200, headers=_REST_H) as c:
+            r = await c.post(f"{ERI_BRAIN_API_URL}/v1/internal/memory-extract-queue/drain")
+        if r.status_code != 200:
+            # a 401 here means BRAIN_REST_TOKEN is not a service credential: parked messages would then expire unseen
+            log.warning(f"memory extract queue drain: HTTP {r.status_code}")
+        elif r.json().get("done") or r.json().get("failed") or r.json().get("purged"):
+            log.info(f"memory extract queue: {r.json()}")
+    except Exception as e:  # noqa: BLE001 - the next tick tries again
+        log.warning(f"memory extract queue drain failed ({type(e).__name__})")
+
+
 async def main():
     # 2026-09-02 — FROM "every 6h" TO "every night at 01:00", and it is not cosmetic.
     #
@@ -245,6 +262,10 @@ async def main():
     # `subprocess`): `inline` keeps it in this process, `external` leaves it to a host cron.
     scheduler.add_job(_weekly_distill, "cron", day_of_week="sun", hour=3, minute=30,
                       id="weekly-distill", max_instances=1, coalesce=True)
+    drain_min = int(os.getenv("MEMORY_QUEUE_DRAIN_MIN", "15") or 0)
+    if drain_min > 0:
+        scheduler.add_job(_memory_queue_drain, "interval", minutes=drain_min, id="memory-extract-queue",
+                          max_instances=1, coalesce=True)
     scheduler.start()
     worker = asyncio.create_task(queue_worker(), name="rag-queue-worker")
     vivo = asyncio.create_task(liveness_loop(scheduler, worker), name="liveness")

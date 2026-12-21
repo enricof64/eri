@@ -166,6 +166,7 @@ def build_zip(person: str, scopes: List[str]):
         simple("brain_notes", "notes.jsonl", "owner = ANY(%s)")
         simple("brain_phone_sms", "sms.jsonl", "user_id = ANY(%s)")
         simple("memory_proposals", "proposals.jsonl", "user_id = ANY(%s)")
+        simple("memory_extract_queue", "extract_queue.jsonl", "user_id = ANY(%s)")
         simple("brain_insights", "insights.jsonl", "user_id = ANY(%s)")
         simple("capture_sessions", "capture.jsonl", "user_id = ANY(%s)")
 
