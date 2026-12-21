@@ -18,3 +18,7 @@ Report: «outside the app I see nothing» for a missed call. What the code alrea
 
 - `:app-phone:testDebugUnitTest`, `:app-phone:lintDebug`, `:androidApp:compileDebugKotlin` in the `android-dev` container.
 - `MissedFallbackPolicyTest` covers the post-or-not decision (`MissedFallbackPolicy`). The Android glue (`MissedFallback`, the receiver) needs Telecom and a call log: no harness here. Not verified on a real phone.
+
+### 716.3 Who may send the broadcast (2026-12-22, branch `fix/missed-calls-receiver-export`)
+
+`MissedCallsReceiver` was `exported="true"` without a sender permission, so any installed app could send `SHOW_MISSED_CALLS_NOTIFICATION`. The code already ignored it unless ERI Phone is the default dialer and only fired system-created PendingIntents, but the door was open. The sender is Telecom (`MissedCallNotifierImpl`, system uid, explicit package of the default dialer; AOSP's own Dialer declares the receiver exported too). It cannot be `exported="false"` with confidence on every OEM, so the receiver now requires `android:permission="android.permission.MODIFY_PHONE_STATE"`: Telecom holds it, third-party apps cannot. The fallback in 716.1 (`MissedFallback`, no broadcast) is unchanged. Test: `MissedCallsManifestTest` (the manifest keeps the permission and the exported flag); real delivery from Telecom needs a phone.
