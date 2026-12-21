@@ -58,7 +58,8 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
   instead of adopting it (`ERI_FILES_EXTERNAL_WRITES=report`, default; `accept` restores the old behaviour); a person accepts
   with `POST .../anomalies/{id}/accept` or `scan?accept=1`.
 - **After a 410 or a lost client database** the client posts its files to `POST /v1/files/{space}/reconcile`: `same`,
-  `conflict`, `upload` (provably new) or `quarantine` (never auto-uploaded).
+  `conflict`, `upload` (provably new) or `quarantine` (never auto-uploaded). The evidence that bytes were deleted on purpose
+  (deleted rows, replaced versions, table `deleted_evidence`, schema v5) is carried across `maint::rebuild`, also a second one.
 - **Identities.** `doc_identity` (item, source, owner, exact href, scope, state) replaces `legacy_doc_id` as the model: one
   item, many identities, kept across moves and rebuilds. The stale planner refuses an incomplete traversal or a mass
   disappearance.

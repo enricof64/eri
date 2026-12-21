@@ -194,9 +194,10 @@ Regression tests are the minimal schedules themselves (`tests/schedules/*.sched`
 | a file put on a name is not an edit; adoption by content also when the server moved the item | 98 | 19 | 0 | 78 -> 55 | 0 | 1 |
 | oracle: a twin that already stands is another instance (the deletion kills one) | 26 | 19 | 0 | 6 | 0 | 1 |
 | pending operations cover updates; a retried result is bound only after a successful stat; the base is what the operation left | 7 | 6 | 0 | 0 | 0 | 1 |
-| held-back edits stay held; a place under a blocked name is reported; the same place by name is no move | **2** | 2 | 0 | **0** | **0** | **0** |
+| held-back edits stay held; a place under a blocked name is reported; the same place by name is no move | 2 | 2 | 0 | **0** | **0** | **0** |
+| round 3: a differently-cased twin does not wait on another item's parked move (volumes that tell cases apart) | **0** | **0** | 0 | 0 | 0 | 0 |
 
-Round 2 left the strict million at **2 failing seeds (522226, 931882: I2, both above 20,000)**; ends with parked operations:
+Round 2 left the strict million at 2 failing seeds (522226, 931882: I2, both above 20,000); **round 3 closed both: 0 of 1,000,000 fail**; ends with parked operations:
 181 clients in 129+ scenarios (about 0.013%), each one listed by path in every round. Oracle accommodations of this round, all
 named: a blocked name hides its subtree in any Unicode form; an item parked under a blocked name takes its subtree with it,
 and folders the client would only create for a parked operation are not expected; a deletion kills one instance (a twin with
@@ -249,10 +250,12 @@ result of a retry with the same id.
 The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync-core/tests/`:
 
 * `known_failing_seeds.txt`: empty. Every seed below 20,000 passes strict, so `cargo test --workspace` (the `seeds` test, 20,000
-  seeds) is the acceptance gate, with nothing skipped. Beyond it, 2 of 1,000,000 fail (I2, seeds 522226 and 931882).
+  seeds) is the acceptance gate, with nothing skipped. Beyond it, 0 of 1,000,000 fail.
 * `blocked_on_server_op_lookup.txt`: empty. The lost-answer seeds are resolved by the lookup; the one that cannot be (a
   rebuild forgot the record) is handled on the client by holding the bytes back.
-* `known_failing_seeds_real.txt`: empty once the 3,000-seed real-store run confirms (see the PR).
+* `known_failing_seeds_real.txt`: empty. The real store passes 20,000 of 20,000 seeds (it failed 19, all I7 after an index rebuild, until
+  the server kept its deletion evidence across `maint::rebuild`: schema v5, table `deleted_evidence`, filled by the rebuild from
+  the deleted rows, the replaced versions and its own earlier table; `reconcile` reads it. Hashes only).
 * `known_failing_crash.txt`: empty.
 
 ## Not done in this phase
