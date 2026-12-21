@@ -20,15 +20,31 @@ Requests: the golden wire cases that use the default configuration, then
 reads the resident memory of each proxy (RssAnon, VmRSS) at rest and after
 the load. Exit status 1 when any answer differs. Only counts and hashes go to
 the report; nothing leaves the machine.
+
+`--replay FILE` adds recorded requests to the same run against the scripted
+daemon (dry: nothing is executed anywhere): JSON lines `{"method", "target",
+"headers", "body_b64"}`, or the DENY/ALLOW lines of a proxy log (method and
+path only, no body).
+
+`--live-readonly` (compose mode only) swaps the scripted daemon for a REAL one,
+read-only: see live_readonly.py. The proxies still never see the daemon socket,
+a relay in the scratch directory is the only thing connected to it, and it
+forwards nothing but validated GET/HEAD. In this mode `--fuzz`, `--bench`,
+`--replay`, `--rust` and `--prepare` are refused: all of them send writes.
+    python3 .../shadow.py --dir "$DOCKER_PROXY_SHADOW_DIR" --live-readonly --duration 3600 \\
+        --docker-sock /var/run/docker.sock --stop-file "$DOCKER_PROXY_SHADOW_DIR/STOP"
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import hashlib
 import json
 import os
 import random
+import re
+import signal
 import socket
 import statistics
 import subprocess
@@ -39,7 +55,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "code-docker-proxy" / "tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import golden_harness as H  # noqa: E402
+import live_readonly as L  # noqa: E402
 
 IMAGE = "registry.example/acme/code-sandbox"
 LABEL = "eri.code.session"
@@ -161,6 +179,31 @@ def fuzz_requests(n: int, rnd: random.Random, places: dict) -> list[bytes]:
     return out
 
 
+LOG_LINE = re.compile(r"\b(?:DENY|ALLOW) ([A-Z]+) (/\S*)")
+
+
+def replay_requests(path: str) -> list[bytes]:
+    """Recorded requests, rebuilt as wire bytes. For the scripted daemon ONLY (dry replay)."""
+    out = []
+    for line in Path(path).read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("{"):
+            r = json.loads(line)
+            body = base64.b64decode(r["body_b64"]) if r.get("body_b64") else b""
+            headers = {"Host": "docker", **r.get("headers", {})}
+            if body and not any(k.lower() in ("content-length", "transfer-encoding") for k in headers):
+                headers["Content-Length"] = str(len(body))
+            head = f"{r['method']} {r['target']} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+            out.append(head.encode("latin-1") + b"\r\n" + body)
+        else:
+            m = LOG_LINE.search(line)
+            if m:
+                out.append(f"{m.group(1)} {m.group(2)} HTTP/1.1\r\nHost: docker\r\n\r\n".encode("latin-1"))
+    return out
+
+
 # ── processes and memory ────────────────────────────────────────────────────
 
 def mem_of(pid: int) -> dict:
@@ -238,12 +281,33 @@ def main() -> int:
     ap.add_argument("--rust", help="local mode: path of the eri-docker-proxy binary")
     ap.add_argument("--dir", help="compose mode: the shared directory (DOCKER_PROXY_SHADOW_DIR)")
     ap.add_argument("--prefix", default="/shadow", help="compose mode: where --dir is mounted in the containers")
-    ap.add_argument("--fuzz", type=int, default=2000)
+    ap.add_argument("--fuzz", type=int, default=None, help="default 2000 (refused with --live-readonly)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--bench", type=int, default=0)
     ap.add_argument("--report")
     ap.add_argument("--prepare", action="store_true", help="compose mode: create the scratch layout and exit")
+    ap.add_argument("--replay", help="dry replay of recorded requests against the scripted daemon")
+    live = ap.add_argument_group("--live-readonly", "a REAL daemon, reads only (see live_readonly.py)")
+    live.add_argument("--live-readonly", action="store_true")
+    live.add_argument("--docker-sock", default="/var/run/docker.sock", help="the real daemon socket, opened by the relay only")
+    live.add_argument("--duration", type=float, default=3600.0, help="seconds, hard cap (default 1 h)")
+    live.add_argument("--interval", type=float, default=60.0, help="seconds between rounds")
+    live.add_argument("--max-requests", type=int, default=20000)
+    live.add_argument("--max-ids", type=int, default=5, help="containers inspected per round")
+    live.add_argument("--live-image", default="registry.example/acme/code-sandbox:x")
+    live.add_argument("--live-network", default="code-sandbox")
+    live.add_argument("--stop-file", help="the run ends at the next request after this file appears")
+    live.add_argument("--status-file", help="counters rewritten after every round")
     a = ap.parse_args()
+    if a.live_readonly:
+        for flag, bad in (("--fuzz", a.fuzz), ("--bench", a.bench), ("--replay", a.replay),
+                          ("--rust", a.rust), ("--prepare", a.prepare)):
+            if bad:
+                ap.error(f"--live-readonly cannot be combined with {flag}: it sends writes")
+        if not a.dir:
+            ap.error("--live-readonly needs --dir (compose mode)")
+    if a.fuzz is None:
+        a.fuzz = 2000
     sys.path.insert(0, str(ROOT / "shared" / "docker-proxy-golden"))
     import importlib.util
     spec = importlib.util.spec_from_file_location("gen_cases_bodies", ROOT / "shared/docker-proxy-golden/gen.py")
@@ -264,9 +328,10 @@ def main() -> int:
         up = os.path.join(base, "upstream.sock")
         if os.path.exists(up):
             os.unlink(up)
-        daemon = DaemonThread(up)
+        sfx = "-live" if a.live_readonly else ""
+        daemon = L.ReadOnlyRelay(up, a.docker_sock) if a.live_readonly else DaemonThread(up)
         socks = {"python": os.path.join(base, "python.sock"), "rust": os.path.join(base, "rust.sock")}
-        pids = {"python": container_pid("code-docker-proxy-shadow"), "rust": container_pid("eri-docker-proxy-shadow")}
+        pids = {"python": container_pid(f"code-docker-proxy-shadow{sfx}"), "rust": container_pid(f"eri-docker-proxy-shadow{sfx}")}
     else:                                          # local mode
         if not a.rust:
             ap.error("--rust BIN or --dir DIR")
@@ -287,7 +352,23 @@ def main() -> int:
             wait_socket(s)
         time.sleep(0.5)
         report = {"mode": "compose" if a.dir else "local", "memory_kib": {"idle": {k: mem_of(v) for k, v in pids.items()}}}
+        if a.live_readonly:
+            stop = threading.Event()
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                signal.signal(sig, lambda *_: stop.set())
+            report["mode"] = "live-readonly"
+            report.update(L.live_run(daemon, socks, duration=a.duration, interval=a.interval, max_requests=a.max_requests,
+                                     image=a.live_image, network=a.live_network, max_ids=a.max_ids,
+                                     stop_file=a.stop_file, status_file=a.status_file, should_stop=stop.is_set))
+            report["memory_kib"]["after_run"] = {k: mem_of(v) for k, v in pids.items()}
+            text = json.dumps(report, indent=2, ensure_ascii=False)
+            print(text)
+            if a.report:
+                Path(a.report).write_text(text)
+            return 1 if (report["status_diffs"] or report["body_diffs"] or report["upstream_diffs"]) else 0
         reqs = golden_requests(places) + fuzz_requests(a.fuzz, random.Random(a.seed), places)
+        if a.replay:
+            reqs += replay_requests(a.replay)
         diffs, statuses = [], {}
         for raw in reqs:
             got = {name: one(daemon, path, raw) for name, path in socks.items()}
@@ -309,6 +390,8 @@ def main() -> int:
             Path(a.report).write_text(text)
         return 1 if diffs else 0
     finally:
+        if a.live_readonly and a.dir and isinstance(daemon, L.ReadOnlyRelay):
+            daemon.close()
         for p in procs:
             p.terminate()
             try:

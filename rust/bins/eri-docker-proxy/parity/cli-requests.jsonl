@@ -1,0 +1,30 @@
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/v1.54/version", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "POST", "target": "/v1.54/containers/create?name=eri-code-demo", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)", "Content-Length": "1484", "Content-Type": "application/json"}, "body_b64": "eyJIb3N0bmFtZSI6IiIsIkRvbWFpbm5hbWUiOiIiLCJVc2VyIjoiIiwiQXR0YWNoU3RkaW4iOnRydWUsIkF0dGFjaFN0ZG91dCI6dHJ1ZSwiQXR0YWNoU3RkZXJyIjp0cnVlLCJUdHkiOmZhbHNlLCJPcGVuU3RkaW4iOnRydWUsIlN0ZGluT25jZSI6dHJ1ZSwiRW52IjpudWxsLCJDbWQiOlsidHJ1ZSJdLCJJbWFnZSI6ImNvZGUtc2FuZGJveDpsYXRlc3QiLCJWb2x1bWVzIjp7fSwiV29ya2luZ0RpciI6IiIsIkVudHJ5cG9pbnQiOm51bGwsIkxhYmVscyI6eyJlcmkuY29kZS5zZXNzaW9uIjoieCJ9LCJIb3N0Q29uZmlnIjp7IkJpbmRzIjpudWxsLCJDb250YWluZXJJREZpbGUiOiIiLCJMb2dDb25maWciOnsiVHlwZSI6IiIsIkNvbmZpZyI6e319LCJOZXR3b3JrTW9kZSI6Im5vbmUiLCJQb3J0QmluZGluZ3MiOnt9LCJSZXN0YXJ0UG9saWN5Ijp7Ik5hbWUiOiJubyIsIk1heGltdW1SZXRyeUNvdW50IjowfSwiQXV0b1JlbW92ZSI6dHJ1ZSwiVm9sdW1lRHJpdmVyIjoiIiwiVm9sdW1lc0Zyb20iOm51bGwsIkNvbnNvbGVTaXplIjpbMCwwXSwiQ2FwQWRkIjpudWxsLCJDYXBEcm9wIjpudWxsLCJDZ3JvdXBuc01vZGUiOiIiLCJEbnMiOm51bGwsIkRuc09wdGlvbnMiOltdLCJEbnNTZWFyY2giOltdLCJFeHRyYUhvc3RzIjpudWxsLCJHcm91cEFkZCI6bnVsbCwiSXBjTW9kZSI6IiIsIkNncm91cCI6IiIsIkxpbmtzIjpudWxsLCJPb21TY29yZUFkaiI6MCwiUGlkTW9kZSI6IiIsIlByaXZpbGVnZWQiOmZhbHNlLCJQdWJsaXNoQWxsUG9ydHMiOmZhbHNlLCJSZWFkb25seVJvb3RmcyI6ZmFsc2UsIlNlY3VyaXR5T3B0IjpudWxsLCJVVFNNb2RlIjoiIiwiVXNlcm5zTW9kZSI6IiIsIlNobVNpemUiOjAsIklzb2xhdGlvbiI6IiIsIkNwdVNoYXJlcyI6MCwiTWVtb3J5IjowLCJOYW5vQ3B1cyI6MCwiQ2dyb3VwUGFyZW50IjoiIiwiQmxraW9XZWlnaHQiOjAsIkJsa2lvV2VpZ2h0RGV2aWNlIjpbXSwiQmxraW9EZXZpY2VSZWFkQnBzIjpbXSwiQmxraW9EZXZpY2VXcml0ZUJwcyI6W10sIkJsa2lvRGV2aWNlUmVhZElPcHMiOltdLCJCbGtpb0RldmljZVdyaXRlSU9wcyI6W10sIkNwdVBlcmlvZCI6MCwiQ3B1UXVvdGEiOjAsIkNwdVJlYWx0aW1lUGVyaW9kIjowLCJDcHVSZWFsdGltZVJ1bnRpbWUiOjAsIkNwdXNldENwdXMiOiIiLCJDcHVzZXRNZW1zIjoiIiwiRGV2aWNlcyI6W10sIkRldmljZUNncm91cFJ1bGVzIjpudWxsLCJEZXZpY2VSZXF1ZXN0cyI6bnVsbCwiTWVtb3J5UmVzZXJ2YXRpb24iOjAsIk1lbW9yeVN3YXAiOjAsIk1lbW9yeVN3YXBwaW5lc3MiOi0xLCJPb21LaWxsRGlzYWJsZSI6ZmFsc2UsIlBpZHNMaW1pdCI6MCwiVWxpbWl0cyI6W10sIkNwdUNvdW50IjowLCJDcHVQZXJjZW50IjowLCJJT01heGltdW1JT3BzIjowLCJJT01heGltdW1CYW5kd2lkdGgiOjAsIk1hc2tlZFBhdGhzIjpudWxsLCJSZWFkb25seVBhdGhzIjpudWxsfSwiTmV0d29ya2luZ0NvbmZpZyI6eyJFbmRwb2ludHNDb25maWciOnt9fX0="}
+{"method": "POST", "target": "/v1.54/containers/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff/attach?stderr=1&stdin=1&stdout=1&stream=1", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)", "Content-Length": "0", "Connection": "Upgrade", "Content-Type": "text/plain", "Upgrade": "tcp"}}
+{"method": "POST", "target": "/v1.54/containers/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff/wait?condition=removed", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)", "Content-Length": "0"}}
+{"method": "POST", "target": "/v1.54/containers/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff/start", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)", "Content-Length": "0"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "POST", "target": "/v1.54/containers/abc123/kill?signal=KILL", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)", "Content-Length": "0"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/v1.54/containers/abc123/json", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/v1.54/containers/json?all=1", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "DELETE", "target": "/v1.54/containers/abc123?force=1", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/v1.54/images/code-sandbox:latest/json", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "HEAD", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/_ping", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "GET", "target": "/v1.54/containers/abc123/json", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)"}}
+{"method": "POST", "target": "/v1.54/containers/abc123/exec", "headers": {"User-Agent": "Docker-Client/29.5.3 (linux)", "Content-Length": "159", "Content-Type": "application/json"}, "body_b64": "eyJVc2VyIjoiIiwiUHJpdmlsZWdlZCI6ZmFsc2UsIlR0eSI6ZmFsc2UsIkF0dGFjaFN0ZGluIjp0cnVlLCJBdHRhY2hTdGRlcnIiOnRydWUsIkF0dGFjaFN0ZG91dCI6dHJ1ZSwiRGV0YWNoS2V5cyI6IiIsIkVudiI6bnVsbCwiV29ya2luZ0RpciI6IiIsIkNtZCI6WyJ0cnVlIl19"}

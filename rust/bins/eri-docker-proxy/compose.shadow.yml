@@ -13,7 +13,9 @@
 #   docker compose -f rust/bins/eri-docker-proxy/compose.shadow.yml --profile docker-proxy-shadow down
 #
 # SB_TAG / SB_IMAGE_PREFIX pick the pair to compare, as in the other compose
-# files: a PR's sha- tag, or local builds tagged <prefix>/<name>:<tag>.
+# files: a PR's sha- tag, or local builds tagged <prefix>/<name>:<tag>. SB_TAG_RUST and
+# SB_TAG_PYTHON override the tag of one side (code-docker-proxy is not rebuilt for every sha:
+# to compare with what runs in production, pin the Python side to the production tag).
 name: eri-docker-proxy-shadow
 
 x-shadow: &shadow
@@ -40,7 +42,7 @@ services:
   eri-docker-proxy-shadow:
     <<: *shadow
     container_name: eri-docker-proxy-shadow
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-docker-proxy:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-docker-proxy:${SB_TAG_RUST:-${SB_TAG:-latest}}
     mem_limit: 32m
     pids_limit: 16
     environment:
@@ -50,7 +52,7 @@ services:
   code-docker-proxy-shadow:
     <<: *shadow
     container_name: code-docker-proxy-shadow
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG_PYTHON:-${SB_TAG:-latest}}
     mem_limit: 128m
     pids_limit: 16
     environment:
