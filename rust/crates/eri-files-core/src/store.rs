@@ -92,6 +92,8 @@ pub struct Store {
     readers: Mutex<Vec<Connection>>,
     pub(crate) db_path: PathBuf,
     seq: AtomicU64,
+    /// The folder-sharing switch (`ERI_FILES_FOLDER_SHARING`): off, folder grants are stored but never read as access.
+    pub(crate) folder_sharing: std::sync::atomic::AtomicBool,
     spaces: RwLock<Vec<SpaceInfo>>,
     pub cfg: StoreConfig,
     pub counters: Counters,
@@ -146,6 +148,7 @@ impl Store {
             readers: Mutex::new(Vec::new()),
             db_path,
             seq: AtomicU64::new(0),
+            folder_sharing: std::sync::atomic::AtomicBool::new(false),
             spaces: RwLock::new(Vec::new()),
             cfg,
             counters: Counters::default(),
@@ -665,9 +668,21 @@ impl Store {
         actor: &Actor,
         touched_dirs: &[i64],
     ) -> Result<i64> {
+        Self::journal_from(tx, m, op, actor, touched_dirs, None)
+    }
+
+    /// Same, for a move: `from_parent` is the folder the item left.
+    pub(crate) fn journal_from(
+        tx: &Connection,
+        m: &Meta,
+        op: &str,
+        actor: &Actor,
+        touched_dirs: &[i64],
+        from_parent: Option<i64>,
+    ) -> Result<i64> {
         let seq = Self::next_seq(tx, m.space)?;
         tx.execute(
-            "INSERT INTO journal(space,seq,item,op,content_rev,place_rev,parent,name,ts,actor) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+            "INSERT INTO journal(space,seq,item,op,content_rev,place_rev,parent,name,ts,actor,from_parent) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![
                 m.space,
                 seq,
@@ -678,7 +693,8 @@ impl Store {
                 m.parent,
                 m.name,
                 now_ns() / 1_000_000_000,
-                actor.0
+                actor.0,
+                from_parent
             ],
         )?;
         for d in touched_dirs {

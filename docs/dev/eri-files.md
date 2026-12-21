@@ -90,6 +90,7 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 | `ERI_FILES_OCR_URL`, `ERI_FILES_LLM_URL`, `ERI_FILES_LLM_KEY`, `ERI_FILES_LLM_MODEL` | `ocr-proxy`, the LiteLLM proxy, its key, the model (default `local-nothink`; `eri*` names are reserved for the assistant) |
 | `ERI_FILES_STAGE6`, `ERI_FILES_RAG_URL`, `ERI_FILES_RAG_TOKEN` | stage 6 (the RAG writer). **Off.** Turn on only after the cutover |
 | `ERI_FILES_EXTERNAL_WRITES` | `report` (default) or `accept`: what the periodic scan does with a changed hash written outside ERI Files |
+| `ERI_FILES_FOLDER_SHARING` | `1` turns on sharing of a single folder (docs/dev/eri-files-folder-sharing.md). Off by default: folder grants are stored but never read as access, and the folder-sharing routes answer 404. |
 | `ERI_FILES_STALE_MAX_COUNT`, `ERI_FILES_STALE_MAX_RATIO` | the deletion breaker of the scan (50, 0.2); the Python ingest has `INGEST_STALE_MAX_COUNT` / `INGEST_STALE_MAX_RATIO` |
 | `ERI_FILES_REVIEW_THRESHOLD` | confidence below which a document goes to review (0.75) |
 | `ERI_FILES_WORKERS`, `ERI_FILES_SCAN_INTERVAL`, `ERI_FILES_MAINTENANCE_HOUR`, `ERI_FILES_TRASH_DAYS`, `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_RESERVE_MB` | the obvious knobs |

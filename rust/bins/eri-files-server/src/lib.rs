@@ -81,6 +81,7 @@ impl App {
                 .strip_prefix(prefix)
                 .build_handler()
         };
+        store.set_folder_sharing(cfg.folder_sharing);
         let (cfg_thumb_workers, cfg_thumb_cache) = (cfg.thumb_workers, cfg.thumb_cache_bytes);
         App {
             dav_native: mk("/dav"),
