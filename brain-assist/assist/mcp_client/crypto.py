@@ -191,7 +191,7 @@ def decrypt_bound(token: Optional[str], aad: str) -> Optional[str]:
         return None
     try:
         d = json.loads(raw)
-        ok = isinstance(d, dict) and hmac.compare_digest(str(d.get("a")), aad)
+        ok = isinstance(d, dict) and hmac.compare_digest(str(d.get("a")).encode(), aad.encode())
         v = d.get("v") if ok else None
     except ValueError:
         ok, v = False, None

@@ -371,3 +371,10 @@ def test_unsigned_approval_cannot_lift_the_read_denylist(broker, host, monkeypat
     assert r["ok"] and "K=v" in r["output"]
     r = hostd.call(broker, "execute", req)                                         # no approval: still protected
     assert not r["ok"] and "denylist" in r["error"]
+
+
+def test_non_ascii_signature_is_a_refusal_not_a_type_error(hostd_key):
+    req = {"op": "exec", "command": "echo hi"}
+    meta = hostd.sign(req, {"session": "s1", "approval": "r1"})
+    for bad in ("caf\u00e9", "\ud800"):
+        assert "does not match" in hostd.verify(req, {**meta, "approval_sig": bad})

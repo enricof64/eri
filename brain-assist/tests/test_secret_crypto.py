@@ -125,3 +125,10 @@ def test_hex_string_key_keeps_its_old_derivation(monkeypatch):
     assert crypto.decrypt(old) == "kept"
     assert crypto.decrypt(_v1("kept-v1")) == "kept-v1"
     assert crypto.decrypt(crypto.encrypt("v", "c"), "c") == "v"
+
+
+def test_old_bound_value_with_non_ascii_binding_is_refused_not_a_type_error():
+    import json
+    old = _v1(json.dumps({"a": "caf\u00e9|b", "v": "v"}, separators=(",", ":")))
+    with pytest.raises(crypto.SecretError):
+        crypto.decrypt_bound(old, "a|b")

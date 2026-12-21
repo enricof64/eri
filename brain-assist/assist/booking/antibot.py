@@ -180,7 +180,7 @@ def verify(challenge: str, counter: object, scope: str, now: Optional[float] = N
     if len(parts) != 6 or parts[0] != "c1":
         return "malformed"
     body, mac = ".".join(parts[:5]), parts[5]
-    if not hmac.compare_digest(_mac(body), mac):
+    if not hmac.compare_digest(_mac(body).encode(), mac.encode("utf-8", "replace")):
         return "forged"
     try:
         ts, bits = int(parts[1]), int(parts[3])
