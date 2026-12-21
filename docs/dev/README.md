@@ -44,6 +44,7 @@ pages assume you have read it.
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
 | [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
+| [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
 | [eri-pim.md](eri-pim.md) | native contacts and calendar (P0): architecture, schema `pim`, codecs, plain-file mirror, invitations only through a gate, never from data movement |
 | [eri-pim-contract.md](eri-pim-contract.md) | what `/v1/crm` and `/v1/calendar` must keep giving, consumer by consumer, with the golden files in `shared/pim-golden/` |
