@@ -544,8 +544,13 @@ class ActorResolver:
     # -- 1. identità OIDC -----------------------------------------------------
     def _from_identity(self, h: Mapping[str, str]) -> Optional[Actor]:
         if not self.config.trust_identity_header:
-            # Header ignorato del tutto: non lo si legge nemmeno, così non può
-            # finire in un log o in una decisione per distrazione.
+            # Not trusted is not the same as absent. The header only ever arrives through the dashboard's
+            # authenticated port, which injects the service token next to it: ignoring the header would
+            # fall through to that token, i.e. 'all' for whoever signed in. A configuration error is refused
+            # (every service, not only eri-rag-api: one rule, one vector for the port).
+            if (h.get(H_FORWARDED_EMAIL) or "").strip():
+                raise HTTPException(403, "identity header present but not trusted "
+                                         "(set BRAIN_TRUST_IDENTITY_HEADER=1)")
             return None
         email = (h.get(H_FORWARDED_EMAIL) or "").strip().lower()
         if not email:

@@ -11,8 +11,8 @@ Two jobs, kept apart on purpose:
   wrong vector still fails here.
 
 SOLO parity: nothing in this file changes behaviour. Where two layers (or two services) give different
-verdicts for the same input, the test pins BOTH and says so in a `DIVERGENCE` comment: it is a fact to
-decide on, not a fix made here.
+verdicts for the same input, the test pins BOTH and says so in a `DIVERGENCE` comment (by design, or left to D1).
+The incoherences found by the first version of this matrix were fixed in the `fix/authz-coherence` PR.
 """
 from __future__ import annotations
 
@@ -101,13 +101,15 @@ def test_unsigned_identity_only_when_allowed_and_never_a_silent_fallthrough():
     assert _actor("credentials.jsonl", "proxy", "unsigned_refused_no_email")["via"] == "service-token"
 
 
-def test_identity_beats_every_token_and_trust_off_ignores_the_header():
+def test_identity_beats_every_token_and_an_untrusted_header_is_refused_not_ignored():
     assert _actor("credentials.jsonl", "proxy", "oidc_over_admin_token")["via"] == "oidc"
     assert _actor("credentials.jsonl", "proxy", "oidc_over_admin_token")["is_admin"] is False
     assert _actor("credentials.jsonl", "proxy", "oidc_admin_over_mcp")["is_admin"] is True
-    assert _actor("credentials.jsonl", "proxy", "trust_off_email_service")["via"] == "service-token"
-    assert _actor("credentials.jsonl", "proxy", "trust_off_admin_token_email")["via"] == "admin-token"
-    _deny("credentials.jsonl", "proxy", "trust_off_email_only", 403)
+    # An identity header the service does not trust is a configuration error, not "no identity": ignoring it would
+    # fall through to the service/admin token the proxy injected next to it (point 1 of the coherence fix).
+    for n in ("trust_off_email_service", "trust_off_admin_token_email", "trust_off_secret_set_email_service",
+              "trust_off_email_only"):
+        _deny("credentials.jsonl", "proxy", n, 403)
 
 
 def test_token_mechanisms_off_when_not_configured_and_wrong_admin_is_403():
