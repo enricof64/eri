@@ -109,3 +109,4 @@ These are provided by the GitHub Actions runner in every workflow. Do not set th
 | Variable | Default | What it does |
 |---|---|---|
 | `PLAN_MATRIX` | `[]` | Set in `.github/workflows/ios-testflight.yml` from the plan job output; empty means no entries to retry. |
+| `ERI_OCR_FONT` | unset | Path of a TrueType font for `scripts/eval/ocr_check/` (the OCR no-invention benchmark page generator); unset means the first font found on the system. |
