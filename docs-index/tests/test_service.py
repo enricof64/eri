@@ -48,5 +48,5 @@ def test_search_open_manifest_and_validation(client):
 
 def test_non_ascii_wrong_token_is_401_not_500(client):
     """compare_digest on str raises TypeError for non-ASCII: a refusal, never a 500."""
-    r = client.get("/v1/stats", headers={"Authorization": "Bearer töken".encode("latin-1")})
+    r = client.get("/v1/stats", headers={"Authorization": "Bearer t\u00f6ken".encode("latin-1")})
     assert r.status_code == 401

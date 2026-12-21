@@ -426,5 +426,5 @@ def test_egress_upstream_models_asks_the_proxy_with_a_fresh_token(client, monkey
 
 def test_non_ascii_wrong_token_is_401_not_500(client):
     """compare_digest on str raises TypeError for non-ASCII: a refusal, never a 500."""
-    r = client.get("/projects", headers={"Authorization": "Bearer töken".encode("latin-1")})
+    r = client.get("/projects", headers={"Authorization": "Bearer t\u00f6ken".encode("latin-1")})
     assert r.status_code == 401
