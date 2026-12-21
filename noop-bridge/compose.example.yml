@@ -60,6 +60,10 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     read_only: true
+    # SQLite spills big GROUP BY/ORDER BY to a temp file: with a read-only root and no
+    # writable /tmp it fails with "disk I/O error" (2026-12-08). The bridge also forces
+    # temp_store=MEMORY, this is the second belt.
+    tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:

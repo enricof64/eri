@@ -29,6 +29,7 @@ import urllib.request
 
 import compat_env
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -41,6 +42,13 @@ log = logging.getLogger("noop-bridge")
 # limite di corpo ragionevole di un proxy, abbastanza da non fare mille POST.
 CHUNK = int(os.getenv("NOOP_BRIDGE_CHUNK", "2000"))
 HR_SCAN = 50_000
+# Un tratto continuo di frequenza cardiaca si interroga a fette di al più questi secondi:
+# memoria e tempo restano limitati anche dopo settimane di arretrato.
+HR_SLICE_S = 6 * 3600
+# Tentativi immediati per ogni POST verso Open Wearables (errori di rete, 408/429/5xx)
+# prima di rinunciare al giro; i giri successivi ripartono comunque dal segnalibro.
+POST_ATTEMPTS = int(os.getenv("NOOP_BRIDGE_POST_ATTEMPTS", "3") or 3)
+POST_PAUSE_S = float(os.getenv("NOOP_BRIDGE_POST_PAUSE_S", "2") or 2)
 
 
 def _env_int(name: str, default: int) -> int:
@@ -205,6 +213,21 @@ class OpenWearables:
         self._open = opener or _open_no_redirect
 
     def post(self, payload: dict) -> None:
+        """POST con pochi tentativi ravvicinati sugli errori transitori. Open Wearables
+        risponde 202 e lavora in coda: un 2xx vuol dire «preso in carico», non «salvato»
+        (la riconciliazione giornaliera, `--status`, serve a questo)."""
+        last: DeliveryError | None = None
+        for attempt in range(max(1, POST_ATTEMPTS)):
+            try:
+                return self._post_once(payload)
+            except DeliveryError as e:
+                last = e
+                if not e.retryable or attempt + 1 >= max(1, POST_ATTEMPTS):
+                    raise
+                time.sleep(POST_PAUSE_S * (3 ** attempt))
+        raise last  # pragma: no cover — il ciclo o ritorna o solleva
+
+    def _post_once(self, payload: dict) -> None:
         body = json.dumps(payload, separators=(",", ":")).encode()
         req = urllib.request.Request(self.endpoint, data=body, method="POST", headers={
             "Content-Type": "application/json", "Accept": "application/json",
@@ -325,9 +348,13 @@ def sync_heart_rate(user: str, store: NoopStore, ow: OpenWearables, state: Bridg
                 if t is not None and t - prev <= b * 60:
                     prev = t
                     continue
-                means = store.hr_bucket_means(src, dev, run_start, prev + b, b)
-                records += mapping.heart_rate_records(
-                    src, dev, [(t0, v) for t0, v in means if t0 in starts], bucket_s, tz)
+                lo, hi = run_start, prev + b
+                while lo < hi:
+                    cut = min(hi, lo + max(b, (HR_SLICE_S // b) * b))
+                    means = store.hr_bucket_means(src, dev, lo, cut, b)
+                    records += mapping.heart_rate_records(
+                        src, dev, [(t0, v) for t0, v in means if t0 in starts], bucket_s, tz)
+                    lo = cut
                 if t is not None:
                     run_start = prev = t
         for i in range(0, len(records), CHUNK):
@@ -335,6 +362,11 @@ def sync_heart_rate(user: str, store: NoopStore, ow: OpenWearables, state: Bridg
         sent += len(records)
         hw = rows[-1][0]
         state.put(user, "hr_rowid", str(hw))
+        if records:
+            newest = max(int(datetime.fromisoformat(r["startDate"].replace("Z", "+00:00")).timestamp())
+                         for r in records)
+            if newest > int(state.get(user, "hr_sent_ts", "0") or 0):
+                state.put(user, "hr_sent_ts", str(newest))
 
 
 def sync_user(user: str, db: Path, conn: dict, s: Settings, state: BridgeState, ow=None) -> dict:
@@ -351,9 +383,90 @@ def sync_user(user: str, db: Path, conn: dict, s: Settings, state: BridgeState, 
             raise DeliveryError("URL Open Wearables fuori dalle basi ammesse (NOOP_BRIDGE_WEARABLES_BASE)",
                                 retryable=False)
         ow = OpenWearables(conn["url"], conn["token"], str(conn["user_id"]), s.timeout_s)
-    units = sync_mutable(user, store, ow, state, tz)
-    hr = sync_heart_rate(user, store, ow, state, tz, s.hr_bucket_s, s.hr_days)
+    # Due flussi indipendenti: un guasto su uno (es. la frequenza cardiaca) non deve
+    # fermare l'altro (sonno, HRV, giornate). Il primo errore viene rilanciato in fondo.
+    failure: Exception | None = None
+    units = hr = 0
+    try:
+        units = sync_mutable(user, store, ow, state, tz)
+    except DeliveryError:
+        raise                       # Open Wearables non risponde: inutile provare con la FC
+    except Exception as e:  # noqa: BLE001
+        failure = e
+        log.exception("[%s] giornate/notti/allenamenti: %s", user, type(e).__name__)
+    try:
+        hr = sync_heart_rate(user, store, ow, state, tz, s.hr_bucket_s, s.hr_days)
+    except DeliveryError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        failure = failure or e
+        log.exception("[%s] frequenza cardiaca: %s", user, type(e).__name__)
+    if failure is not None:
+        raise failure
     return {"units": units, "hr": hr}
+
+
+def user_status(user: str, db: Path, state: BridgeState, now: float | None = None) -> dict:
+    """Numeri aggregati sulla salute della consegna di un utente (nessun dato personale)."""
+    now = now or time.time()
+    store = NoopStore(db)
+    hw = int(state.get(user, "hr_rowid", "0") or 0)
+    latest = store.hr_latest_ts()
+    sent_ts = int(state.get(user, "hr_sent_ts", "0") or 0)
+    return {
+        "last_ok_ts": int(state.get(user, "last_ok_ts", "0") or 0),
+        "last_attempt_ts": int(state.get(user, "last_attempt_ts", "0") or 0),
+        "consecutive_failures": int(state.get(user, "failures", "0") or 0),
+        "last_error": state.get(user, "last_error", ""),
+        "hr_backlog_rows": store.hr_pending(hw),
+        "receiver_hr_newest_age_s": int(now - latest) if latest else None,
+        "delivered_hr_newest_age_s": int(now - sent_ts) if sent_ts else None,
+        "sent_items": len(state.sent_digests(user)),
+    }
+
+
+def record_cycle(state: BridgeState, user: str, error: str | None, now: float | None = None) -> None:
+    now = int(now or time.time())
+    state.put(user, "last_attempt_ts", str(now))
+    if error is None:
+        state.put(user, "last_ok_ts", str(now))
+        state.put(user, "failures", "0")
+        state.put(user, "last_error", "")
+    else:
+        state.put(user, "failures", str(int(state.get(user, "failures", "0") or 0) + 1))
+        state.put(user, "last_error", error[:200])
+
+
+def write_status(s: Settings, state: BridgeState) -> None:
+    out = {}
+    for user, db in noop_databases(s).items():
+        try:
+            out[user] = user_status(user, db, state)
+        except Exception as e:  # noqa: BLE001
+            out[user] = {"error": type(e).__name__}
+    path = s.heartbeat.parent / "status.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"written": int(time.time()), "users": out}, sort_keys=True))
+    tmp.replace(path)
+
+
+def health_problems(status: dict, interval_min: int, now: float | None = None) -> list[str]:
+    """Perché il ponte NON è sano (lista vuota = sano). Guarda il risultato, non solo che
+    il ciclo giri: un ponte che gira e fallisce a ogni giro era "healthy" (8-10/12/2026)."""
+    now = now or time.time()
+    if now - int(status.get("written", 0)) > 3 * interval_min * 60 + 300:
+        return ["stato non aggiornato: il ciclo del ponte si è fermato"]
+    out = []
+    for user, st in (status.get("users") or {}).items():
+        if "error" in st:
+            out.append(f"{user}: stato illeggibile ({st['error']})")
+            continue
+        if st.get("consecutive_failures", 0) >= 3:
+            out.append(f"{user}: {st['consecutive_failures']} giri consecutivi falliti ({st.get('last_error', '')})")
+        ok = st.get("last_ok_ts", 0)
+        if ok and now - ok > 6 * 3600:
+            out.append(f"{user}: nessun giro riuscito da {int((now - ok) // 3600)} h")
+    return out
 
 
 # ── ciclo ────────────────────────────────────────────────────────────────────
@@ -373,10 +486,12 @@ def run_once(s: Settings, state: BridgeState, backoff: dict | None = None, fetch
         try:
             results[user] = sync_user(user, db, conns[user], s, state)
             backoff.pop(user, None)
+            record_cycle(state, user, None)
             log.info("[%s] inviati a Open Wearables: %d elementi giornalieri/notti/allenamenti, %d punti FC",
                      user, results[user]["units"], results[user]["hr"])
         except DeliveryError as e:
             failures += 1
+            record_cycle(state, user, f"{e}")
             pause = min(6 * 3600, s.interval_min * 60 * (2 ** min(failures, 5)))
             backoff[user] = (time.time() + pause, failures)
             log.warning("[%s] invio fallito (%s%s); nuovo tentativo fra %d min",
@@ -384,6 +499,7 @@ def run_once(s: Settings, state: BridgeState, backoff: dict | None = None, fetch
             results[user] = {"error": str(e)}
         except Exception as e:  # noqa: BLE001 — un utente non deve fermare gli altri
             log.exception("[%s] errore inatteso: %s", user, type(e).__name__)
+            record_cycle(state, user, f"{type(e).__name__}: {e}")
             results[user] = {"error": type(e).__name__}
     return results
 
@@ -392,11 +508,43 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--once", action="store_true", help="un solo giro e poi esci")
     p.add_argument("--reset", metavar="UTENTE", help="dimentica cosa è stato inviato per UTENTE e esci")
+    p.add_argument("--status", action="store_true", help="stampa lo stato aggregato (JSON) e esci")
+    p.add_argument("--health", action="store_true", help="exit 0 se sano, 1 con i motivi su stdout (HEALTHCHECK)")
+    p.add_argument("--replay", nargs=2, metavar=("UTENTE", "GIORNI"),
+                   help="rimanda a Open Wearables la FC degli ultimi GIORNI e tutte le giornate/allenamenti "
+                        "di UTENTE (riconciliazione; idempotente per ID stabili)")
+    p.add_argument("--include-sleep", action="store_true",
+                   help="con --replay: rimanda anche le notti (Open Wearables le fonde per unione di fasi: "
+                        "letto nel codice, NON verificato in produzione)")
     a = p.parse_args(argv)
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = Settings()
+    if a.status or a.health:
+        try:
+            status = json.loads((s.heartbeat.parent / "status.json").read_text())
+        except (OSError, ValueError):
+            print("stato non disponibile")
+            return 1 if a.health else 0
+        if a.status:
+            print(json.dumps(status, indent=1, sort_keys=True))
+            return 0
+        problems = health_problems(status, s.interval_min)
+        print("; ".join(problems) or "ok")
+        return 1 if problems else 0
     state = BridgeState(s.state_path)
+    if a.replay:
+        user, days = a.replay[0].lower(), max(1, int(a.replay[1]))
+        db = noop_databases(s).get(user)
+        if db is None:
+            log.error("nessun database NOOP per %s", user)
+            return 2
+        floor = int(time.time()) - days * 86400
+        state.put(user, "hr_rowid", str(NoopStore(db).hr_rowid_before(floor)))
+        n = state.forget_mutable(user, ("dailyMetric", "workout") + (("sleepSession",) if a.include_sleep else ()))
+        log.info("replay per %s: %d impronte dimenticate, FC riletta da %d giorni fa; "
+                 "il prossimo giro rimanda tutto (idempotente)", user, n, days)
+        return 0
     if a.reset:
         state.reset(a.reset.lower())
         log.info("stato azzerato per %s: il prossimo giro rimanda tutto", a.reset.lower())
@@ -406,6 +554,7 @@ def main(argv=None) -> int:
         run_once(s, state, backoff)
         try:
             s.heartbeat.parent.mkdir(parents=True, exist_ok=True)
+            write_status(s, state)
             s.heartbeat.write_text(str(int(time.time())))
         except OSError:
             pass

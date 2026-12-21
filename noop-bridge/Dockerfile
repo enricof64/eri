@@ -16,7 +16,9 @@ COPY shared/compat_env.py /app/compat_env.py
 RUN useradd -u 10001 -M -s /usr/sbin/nologin noop && mkdir -p /state && chown 10001:10001 /state
 USER 10001
 ENV PYTHONUNBUFFERED=1
-# Sano se l'ultimo giro è finito da meno di 3 intervalli (default 15 min).
-HEALTHCHECK --interval=5m --timeout=5s --start-period=10m --retries=2 \
-  CMD python -c "import os,time,sys; i=int(os.getenv('NOOP_BRIDGE_INTERVAL_MIN','15') or 15); p=os.getenv('NOOP_BRIDGE_HEARTBEAT','/state/heartbeat'); sys.exit(0 if time.time()-int(open(p).read())<3*i*60+300 else 1)"
+# Sano se il ciclo gira E gli ultimi giri non falliscono di fila (`--health` legge
+# /state/status.json): il vecchio controllo guardava solo il battito e restava verde
+# mentre ogni giro falliva (incidente 2026-12-08/10).
+HEALTHCHECK --interval=5m --timeout=8s --start-period=10m --retries=2 \
+  CMD ["python", "-m", "noop_bridge", "--health"]
 CMD ["python", "-m", "noop_bridge"]
