@@ -29,6 +29,7 @@ from .identity import (
 )
 from . import agent_notes as _notes
 from . import provenance as _prov
+from . import memory_queue as _memory_queue
 from brain_core.facts import beliefs as _beliefs
 from .models import AddRequest, PatchRequest, SearchRequest, _build_metadata, _match_meta
 
@@ -397,7 +398,10 @@ def add_memory(req: AddRequest):
         res = memory.add(req.messages,
                          user_id=require_known_user(req.user_id, project_filtered=True),
                          metadata=_build_metadata(req), infer=req.infer)
-        res = _with_extraction_error(res, _extract_error())
+        err = _extract_error()
+        res = _with_extraction_error(res, err)
+        if err and req.infer and not (res or {}).get("results"):
+            _memory_queue.enqueue(require_known_user(req.user_id, project_filtered=True), req.messages, _build_metadata(req), err)     # parked for the retry job (ours only)
         if snap:
             lines = []
             for ev in (res or {}).get("results", []):

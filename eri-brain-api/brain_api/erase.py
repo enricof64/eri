@@ -384,7 +384,7 @@ def layers() -> List[Layer]:
         _stmt_layer("capture", [("capture_events", _USER_KEYED), ("capture_sessions", _USER_KEYED)]),
         _stmt_layer("phone_sms", [("brain_phone_sms", _USER_KEYED)]),
         _stmt_layer("insights", [("insight_dismissals", _USER_KEYED), ("brain_insights", _USER_KEYED)]),
-        _stmt_layer("proposals", [("memory_proposals", _USER_KEYED)]),
+        _stmt_layer("proposals", [("memory_proposals", _USER_KEYED), ("memory_extract_queue", _USER_KEYED)]),
         _stmt_layer("notes", [("brain_notes", "owner = ANY(%s)"), ("brain_notes_backend", _USER_KEYED)]),
         _stmt_layer("google", [
             ("brain_google_events", "account_id IN (SELECT id FROM brain_google_accounts WHERE user_id = ANY(%s))"),

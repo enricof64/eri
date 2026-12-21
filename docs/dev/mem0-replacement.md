@@ -5,7 +5,7 @@
 **Status:**
 - Step 0, the reads, is done in data-plane item 0.4.
 - Step A, the writes that need no model, is in this PR, behind a flag.
-- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 44 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the retry queue (section 4).
+- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 44 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
 - Steps C and D are below and have time gates (7 days in production, then one release): no default flipped, no `mem0ai` removed, no table dropped.
 
 ## 1. What mem0 does for ERI today
@@ -109,9 +109,9 @@ Our replacement:
   | Path | What happens |
   |---|---|
   | Request (`POST /v1/memories` with `infer:true`) | Unchanged contract: it extracts synchronously with the same timeout behaviour as today. `extraction_error` is reported the same way. |
-  | Background (`eri-brain-enrich`, a job of the ingest process, where the distillation already runs) | Retries the requests whose extraction failed. A queue table `memory_extract_queue(id, user_id, messages_hash, payload, attempts, last_error)` keeps the person's messages only until done (erase and export cover it). |
+  | Background (the retry queue) | **Built.** A failed extraction is still reported as `extraction_error`, and its messages are also parked in `memory_extract_queue` (migration 0032, `brain_api/memory_queue.py`). The ingest scheduler calls `POST /v1/internal/memory-extract-queue/drain` every `MEMORY_QUEUE_DRAIN_MIN` (15) minutes; the retry itself runs in eri-brain-api, so the ingest process does no LLM work. Backoff 10 to 120 minutes, 5 attempts, 7 days at most, 200 rows per person; the table is covered by erase and export. |
 
-  There is **no new long-running container**. The plan's RAM budget counts the job inside the ingest.
+  There is **no new long-running container** and no new job process: the drain is a call from the ingest scheduler to eri-brain-api.
 - **Writes go through `memory_sql`.** Supersession, `fact_key`, provenance and fencing stay in the routes, as today.
 - **Switch:** `MEMORY_EXTRACT=ours|mem0`, default `mem0` until the gate below passes.
 - **Quality gate**, before the default flips:
