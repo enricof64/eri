@@ -26,6 +26,8 @@ pub mod headers;
 #[cfg(feature = "actor")]
 pub mod impersonation;
 #[cfg(feature = "actor")]
+pub mod outage_end;
+#[cfg(feature = "actor")]
 pub mod ownership;
 #[cfg(feature = "actor")]
 pub mod registry;
