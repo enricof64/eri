@@ -26,9 +26,10 @@ _ALWAYS = (re.compile(r"^/v1/me/?$"), re.compile(r"^/v1/spaces/?$"), re.compile(
 _SPACE = r"/v1/spaces/[^/]+"
 _RULES = (
     # (path regex, capability for reads, capability for writes)
-    # SPEC §810: the coding-session capture routes, BEFORE the generic rule below,
-    # or a capture token would fall into memory.write.
-    (re.compile(r"^/v1/capture(/.*)?$"), "code.capture", "code.capture"),
+    # SPEC §810: the coding-session capture routes, BEFORE the generic rule below. On a segment boundary,
+    # like the front door: `/v1/capture` alone maps to nothing (denied), `/v1/capture/` and below to capture.
+    #     # or a capture token would fall into memory.write.
+    (re.compile(r"^/v1/capture/.*$"), "code.capture", "code.capture"),
     (re.compile(rf"^{_SPACE}/projects/[^/]+/docs(/.*)?$"), "docs.read", "docs.write"),
     (re.compile(rf"^{_SPACE}/projects/[^/]+/memories/?$"), "memory.read", "memory.write"),
     (re.compile(rf"^{_SPACE}/(tickets|attachments)(/.*)?$"), "tickets.read", "tickets.write"),
