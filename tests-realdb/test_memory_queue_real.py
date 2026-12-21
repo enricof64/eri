@@ -18,7 +18,9 @@ def mq(migrated_db, monkeypatch):
     for p in (ROOT / "eri-brain-api", ROOT / "shared", ROOT / "packages"):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
-    from brain_api import memory_queue
+    from brain_api import memory_queue, store
+    monkeypatch.setattr(store, "PG_POOL_MAX", 0)               # a fresh connection per call: no pooled connection outlives its database
+    monkeypatch.setattr(store, "_pool", None)
     yield memory_queue, migrated_db
 
 
