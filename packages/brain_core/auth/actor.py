@@ -597,7 +597,7 @@ class ActorResolver:
         token = bearer(h)
         if token and not well_formed(token):
             # Not "no credential": with allow_anonymous that would fall through to the primary person.
-            raise HTTPException(403, "malformed bearer token (too long)")
+            raise HTTPException(403, "malformed bearer token (too long or not ASCII)")
         if not token or not token.startswith(MCP_TOKEN_PREFIX):
             return None
         if self.mcp_verifier is None:
