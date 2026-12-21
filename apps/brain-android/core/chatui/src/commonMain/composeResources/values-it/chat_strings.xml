@@ -291,6 +291,7 @@
     <string name="gallery_no_results">Nessun agente trovato.</string>
     <string name="gallery_open">aprire gli agenti</string>
     <string name="gallery_recent">Recenti</string>
+    <string name="gallery_more_page">Menu della pagina Agenti</string>
     <string name="gallery_resume">Toccando un agente riprendi la sua ultima chat</string>
     <string name="gallery_search">Cerca un agente</string>
     <string name="gallery_search_clear">Cancella la ricerca</string>

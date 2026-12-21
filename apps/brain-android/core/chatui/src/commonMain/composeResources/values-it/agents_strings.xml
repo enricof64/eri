@@ -30,4 +30,6 @@
     <string name="outcome_check_match">Corrisponde a ciò che hai approvato</string>
     <string name="outcome_check_unknown">Non posso verificare che il server abbia agito su ciò che hai approvato</string>
     <string name="outcome_check_mismatch">Hai approvato «%1$s», il server ha agito su «%2$s»</string>
+    <string name="agents_hub_mine">I miei</string>
+    <string name="agents_hub_create">Crea</string>
 </resources>

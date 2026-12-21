@@ -30,4 +30,6 @@
     <string name="outcome_check_match">Matches what you approved</string>
     <string name="outcome_check_unknown">Could not verify that the server acted on what you approved</string>
     <string name="outcome_check_mismatch">You approved «%1$s», the server acted on «%2$s»</string>
+    <string name="agents_hub_mine">My agents</string>
+    <string name="agents_hub_create">Create</string>
 </resources>

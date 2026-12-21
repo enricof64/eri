@@ -291,6 +291,7 @@
     <string name="gallery_no_results">No agent matches.</string>
     <string name="gallery_open">open the agents</string>
     <string name="gallery_recent">Recent</string>
+    <string name="gallery_more_page">Agents page menu</string>
     <string name="gallery_resume">Tapping an agent resumes its last chat</string>
     <string name="gallery_search">Search agents</string>
     <string name="gallery_search_clear">Clear search</string>

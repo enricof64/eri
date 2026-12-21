@@ -681,7 +681,7 @@ private fun ChatApp(
             onPendingDraftHandled = { pendingDraft = null },
             otherMembers = { sid -> runCatching { app.repository.spacesApi().members(sid).members.size > 1 }.getOrNull() },
         ),
-        settingsPage = { onClose, modifier ->
+        settingsPage = { onClose, onOpenSafety, modifier ->
             io.github.enricof64.eri.chat.ui.ChatSettingsPage(
                 chatSettings,
                 io.github.enricof64.eri.chat.ui.SettingsSlots(
@@ -690,6 +690,7 @@ private fun ChatApp(
                     location = { io.github.enricof64.eri.chat.ui.LocationSection(active.id, Modifier.padding(bottom = io.github.enricof64.eri.ui.theme.Space.md)) },
                     appearance = { io.github.enricof64.eri.ui.components.BrainThemePicker() }
                 ),
+                onOpenSafety = onOpenSafety,
                 onClose = { onClose(); conversation.loadChatPrefs() },
                 modifier = modifier
             )

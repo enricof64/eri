@@ -230,6 +230,8 @@ fun HistoryPane(
     waiting: (@Composable () -> Unit)? = null,
     /** Replaces the six navigation tiles (ERI Chat on iOS draws its own panel tiles); null = Android's [NavTiles]. */
     tiles: (@Composable () -> Unit)? = null,
+    /** Phone layout: Crew, Studio and Safety are not tiles (they are tabs inside Agents and a row in the profile). false = the full grid. */
+    crewStudioSafetyInAgents: Boolean = false,
     /** First item of the list, above the rows (the offline banner and the messages waiting on iOS); null = nothing. */
     listHead: (@Composable () -> Unit)? = null,
     /** Whether a row's menu offers «Move to project»; Android: any chat the person can edit. */
@@ -270,7 +272,7 @@ fun HistoryPane(
             spaceBar?.let { bar -> Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) { bar() } }
             needsYou?.let { card -> Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) { card() } }
             waiting?.invoke()
-            if (tiles != null) tiles() else NavTiles(actions)
+            if (tiles != null) tiles() else NavTiles(actions, crewStudioSafetyInAgents)
         }
 
         if (!searching) {
@@ -412,16 +414,17 @@ private fun Modifier.drawTopLine(color: Color): Modifier = drawBehind {
 
 /** The 3×2 grid of the drawer: 64 dp tiles, radius 16, icon t2 + label 11.5. */
 @Composable
-private fun NavTiles(actions: HistoryPaneActions) {
+private fun NavTiles(actions: HistoryPaneActions, hubMerged: Boolean) {
+    val extras = AgentsHubLayout.drawerExtras(!hubMerged, actions.onCrews != null, actions.onOpenStudio != null, actions.onSafety != null)
     val tiles = listOfNotNull(
         NavTileSpec(Icons.Rounded.Folder, Res.string.nav_projects, actions.onOpenProjects, actions.pendingInvitations),
         actions.onOpenCode?.let { NavTileSpec(Icons.Rounded.Code, Res.string.nav_code, it) },
         NavTileSpec(Icons.Rounded.Dashboard, Res.string.nav_artifacts, actions.onOpenArtifacts),
         actions.onOpenSchedules?.let { NavTileSpec(Icons.Rounded.Schedule, Res.string.nav_scheduled, it) },
         actions.onAgents?.let { NavTileSpec(Icons.Rounded.SmartToy, Res.string.nav_agents, it) },
-        actions.onCrews?.let { NavTileSpec(Icons.Rounded.Groups, Res.string.crews_entry, it) },
-        actions.onSafety?.let { NavTileSpec(Icons.Rounded.Lock, Res.string.safety_entry, it) },
-        actions.onOpenStudio?.let { NavTileSpec(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
+        actions.onCrews?.takeIf { extras.crew }?.let { NavTileSpec(Icons.Rounded.Groups, Res.string.crews_entry, it) },
+        actions.onSafety?.takeIf { extras.safety }?.let { NavTileSpec(Icons.Rounded.Lock, Res.string.safety_entry, it) },
+        actions.onOpenStudio?.takeIf { extras.studio }?.let { NavTileSpec(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
     )
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tiles.chunked(3).forEach { row ->

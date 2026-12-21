@@ -12,6 +12,7 @@ import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.car_setup_summary_missing
 import io.github.enricof64.eri.chatui.resources.car_setup_summary_ok
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chatui.resources.safety_entry
 import io.github.enricof64.eri.chatui.resources.settings_appearance
 import io.github.enricof64.eri.chatui.resources.settings_notifications
 import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
@@ -37,6 +38,8 @@ fun ChatSettingsPage(
     slots: SettingsSlots,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the Safety page (it is no longer a tile of the phone's drawer); null = the server has none, no row. */
+    onOpenSafety: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.chatContainer
@@ -53,6 +56,10 @@ fun ChatSettingsPage(
         SettingsExtraPage("account_pages", { stringResource(CoreRes.string.pp_account_title) }) {
             io.github.enricof64.eri.ui.prefs.AccountPagesCard(app.profiles, app.http)
         },
+        // the Safety page itself is unchanged: this row is just its entry point from the profile
+        *listOfNotNull(onOpenSafety?.let { open ->
+            SettingsExtraPage("safety", { stringResource(Res.string.safety_entry) }, onOpen = open) {}
+        }).toTypedArray(),
         SettingsExtraPage("appearance", { stringResource(Res.string.settings_appearance) }) { slots.appearance() },
         // SPEC §172: the permissions of ERI in Android Auto, granted once here
         SettingsExtraPage("car", { androidx.compose.ui.res.stringResource(R.string.car_setup_title) }, summary = {
