@@ -49,7 +49,7 @@ from brain_api import memory_verify  # noqa: E402
 OBS = "2026-12-06"
 RECALL_FLOOR = 0.80          # an absolute floor: "equal to the baseline" alone passes when the model extracts nothing at all
 # What a contradiction is written as. The scripted answers say "REPLACE"; the extractor's vocabulary decides the verb.
-REPLACE_OP = os.getenv("MEMORY_EVAL_REPLACE_OP", "UPDATE")
+REPLACE_OP = "UPDATE"      # the verb a scripted contradiction is written as (PR1 vocabulary; SUPERSEDE once the extractor has it)
 CASES: List[Dict[str, Any]] = json.loads((HERE / "memory_eval_cases.json").read_text(encoding="utf-8"))
 
 
