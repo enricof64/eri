@@ -9914,7 +9914,17 @@
     "img_alt_label": "Descrivila per chi non può vederla",
     "img_insert": "Inserisci",
     "img_uploading": "Carico l'immagine…",
-    "img_added": "Immagine aggiunta."
+    "img_added": "Immagine aggiunta.",
+    "qs_title": "Vai alla pagina",
+    "qs_ph": "Scrivi il nome di una pagina…",
+    "purge": "Elimina definitivamente",
+    "confirm_purge": "Eliminare «{title}» per sempre?",
+    "confirm_purge_note": "Dopo non si può più ripristinare.",
+    "purged": "Eliminata definitivamente.",
+    "code_lang": "Linguaggio del blocco di codice",
+    "code_lang_filter": "Filtra i linguaggi",
+    "code_plain": "Testo semplice",
+    "insert": "Inserisci"
   },
   "tab.sistema.paid.allproj.label": "Usa in tutti i progetti",
   "tab.sistema.paid.allproj.note": "Solo gli amministratori. I modelli di questa chiave compaiono in ogni progetto, anche di lavoro, ma solo per te: gli altri membri non la ricevono (a meno di una condivisione qui sotto). La spesa resta sul budget di questa chiave e vale la stessa conferma dei modelli a pagamento. Dati di finanza e salute restano sul modello locale.",

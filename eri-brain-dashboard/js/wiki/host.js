@@ -70,6 +70,7 @@ export const api = {
   diff: (id, from, to) => wassist(`/v1/wiki/page/${id}/diff${q({ from, to })}`).then(r => r.data),
   restoreVersion: (id, vid) => wassist(`/v1/wiki/page/${id}/versions/${vid}/restore`, { body: {} }).then(r => r.data),
   trash: (space, slug) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/trash`).then(r => r.data.pages),
+  purgePage: (id) => wassist(`/v1/wiki/page/${id}/purge`, { method: 'DELETE' }),
   restorePage: (id) => wassist(`/v1/wiki/page/${id}/restore`, { body: {} }).then(r => r.data),
   templates: (space, slug) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/templates`).then(r => r.data.templates),
   daily: (space, slug, date) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/daily${q({ date })}`, { body: {} }).then(r => r.data),

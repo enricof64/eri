@@ -200,6 +200,7 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
     const names = { server: t('nwiki.section_server'), home: t('nwiki.section_home'), other: t('nwiki.section_rest'), reference: t('nwiki.section_reference') };
     let html = `<div class="nw-search"><label class="visually-hidden" for="nw-q">${escHtml(t('nwiki.search_label'))}</label>
       <input id="nw-q" type="search" value="${escHtml(S.query)}" placeholder="${escHtml(t('nwiki.search_ph'))}" autocomplete="off">
+      <button type="button" class="btn" data-act="quick" title="${escHtml(t('nwiki.qs_title'))}" aria-label="${escHtml(t('nwiki.qs_title'))}" aria-keyshortcuts="Control+K Meta+K">${icon('search', { size: 16 })}</button>
       ${M.canCreateIn(S.cur) ? `<button type="button" class="btn" data-act="new" title="${escHtml(t('nwiki.new_page'))}" aria-label="${escHtml(t('nwiki.new_page'))}">${icon('add', { size: 16 })}</button>` : ''}</div>`;
     if (S.query.trim()) return html + '<div id="nw-results">' + resultsHtml() + '</div>';
     if (S.pins.length) html += '<div class="nw-group-title">' + escHtml(t('nwiki.pinned')) + '</div>' + miniList(S.pins, 'open');
@@ -370,7 +371,8 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
 
   function trashHtml() {
     return `<h1 class="nw-title">${escHtml(t('nwiki.trash'))}</h1><p class="nw-crumbs">${escHtml(t('nwiki.trash_note'))}</p>
-      ${S.trash.length ? `<ul class="nw-card">${S.trash.map(x => `<li>${escHtml(x.title)} <button type="button" class="btn" data-act="restore-page" data-id="${escHtml(x.id)}">${escHtml(t('nwiki.restore'))}</button></li>`).join('')}</ul>` : `<div class="nw-empty">${escHtml(t('nwiki.trash_empty'))}</div>`}`;
+      ${S.trash.length ? `<ul class="nw-card">${S.trash.map(x => `<li class="nw-trash-row"><span>${escHtml(x.title)}</span> <button type="button" class="btn" data-act="restore-page" data-id="${escHtml(x.id)}">${escHtml(t('nwiki.restore'))}</button>
+        <button type="button" class="btn nw-danger" data-act="purge-page" data-id="${escHtml(x.id)}" data-title="${escHtml(x.title)}">${escHtml(t('nwiki.purge'))}</button></li>`).join('')}</ul>` : `<div class="nw-empty">${escHtml(t('nwiki.trash_empty'))}</div>`}`;
   }
 
   function asideHtml() {
@@ -619,6 +621,35 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
     }
   }
 
+  /** A code block: unwrap when the selection already is one, else ask the language (the reader highlights and the copy button knows it). */
+  async function codeBlock(ta) {
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    if (/^```[^\n]*\n[\s\S]*?\n?```$/.test(ta.value.slice(s, e))) { applyEdit(ta, E.toggleCodeBlock(ta.value, s, e)); return; }
+    const lang = await D.askPick({ title: t('nwiki.code_lang'), ok: t('nwiki.insert'), cancel: t('common.cancel'), filterLabel: t('nwiki.code_lang_filter'), empty: t('nwiki.no_results'),
+      items: M.CODE_LANGS.map(l => ({ value: l, label: l || t('nwiki.code_plain') })) });
+    if (lang === null) return;
+    const live = root.querySelector('#nw-text');
+    if (live) applyEdit(live, E.toggleCodeBlock(live.value, Math.min(s, live.value.length), Math.min(e, live.value.length), lang));
+  }
+
+  /** Ctrl/Cmd-K: go to a page by name (pinned and recent first), or search every wiki as you type. */
+  async function quickOpen() {
+    const hint = (it) => (it.via ? '(' + it.via + ')' : it.group === 'pin' ? t('nwiki.pinned') : it.group === 'recent' ? t('nwiki.recent') : '');
+    const id = await D.askSwitch({
+      title: t('nwiki.qs_title'), placeholder: t('nwiki.qs_ph'), empty: t('nwiki.no_results'), searching: t('nwiki.searching'), cancel: t('common.cancel'),
+      local: (q) => M.switcherItems(q, { pins: S.pins, recent: S.recent, pages: S.pageIndex }).map(it => ({ value: it.id, label: it.title, hint: hint(it) })),
+      remote: async (q) => (await api.search({ q, project, limit: 8 })).map(h => ({ value: h.id, label: h.title, hint: M.hitPlace(h, S.wikis) })),
+    });
+    if (id) await openPage(id);
+  }
+  const onGlobalKey = (ev) => {
+    if (!root.isConnected || !(ev.metaKey || ev.ctrlKey) || ev.shiftKey || ev.altKey || String(ev.key).toLowerCase() !== 'k') return;
+    if (ev.target && ev.target.id === 'nw-text') return;                       // in the editor Ctrl/Cmd-K is «link»
+    if (document.querySelector('dialog.nw-dialog[open]')) return;
+    ev.preventDefault(); quickOpen().catch(fail);
+  };
+  document.addEventListener('keydown', onGlobalKey);
+
   // ── pictures: toolbar, `/image`, paste, drop ──────────────────────────────────
   const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
   const MAX_UPLOAD = 10 * 1024 * 1024;
@@ -682,7 +713,14 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
       if (f) await addImage(f);
       return;
     }
-    const ins = E.slashInsert(it.slash, { date: new Date().toISOString().slice(0, 10) });
+    let lang = '';
+    if (it.slash === 'code') {
+      const pick = await D.askPick({ title: t('nwiki.code_lang'), ok: t('nwiki.insert'), cancel: t('common.cancel'), filterLabel: t('nwiki.code_lang_filter'), empty: t('nwiki.no_results'),
+        items: M.CODE_LANGS.map(l => ({ value: l, label: l || t('nwiki.code_plain') })) });
+      if (pick === null) return;
+      lang = pick;
+    }
+    const ins = E.slashInsert(it.slash, { date: new Date().toISOString().slice(0, 10), lang });
     applyEdit(ta, E.applySlash(ta.value, ctx, ta.selectionStart, ins));
   }
 
@@ -780,6 +818,7 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
     if (fmtBtn) {
       const ta = root.querySelector('#nw-text');
       const f = FORMATS[fmtBtn.dataset.fmt];
+      if (ta && fmtBtn.dataset.fmt === 'codeblock') { await codeBlock(ta); return; }
       if (ta && f) applyEdit(ta, f(ta.value, ta.selectionStart, ta.selectionEnd));
       return;
     }
@@ -845,6 +884,11 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
       } else if (act === 'restore-version') {
         S.page = await api.restoreVersion(S.page.id, el2.dataset.vid); toast(t('nwiki.restored')); await openPage(S.page.id);
       } else if (act === 'trash') { S.trash = await api.trash(S.cur.space, S.cur.slug); S.page = null; draw(); }
+      else if (act === 'quick') await quickOpen();
+      else if (act === 'purge-page') {
+        if (!await D.askConfirm({ title: t('nwiki.confirm_purge', { title: el2.dataset.title }), message: t('nwiki.confirm_purge_note'), ok: t('nwiki.purge'), cancel: t('common.cancel'), danger: true })) return;
+        await api.purgePage(el2.dataset.id); S.trash = await api.trash(S.cur.space, S.cur.slug); toast(t('nwiki.purged')); draw();
+      }
       else if (act === 'restore-page') { const p = await api.restorePage(el2.dataset.id); S.trash = null; await selectWiki(S.cur); await openPage(p.id); }
       else if (act === 'daily') { const p = await api.daily(S.cur.space, S.cur.slug, ''); await selectWiki(S.cur); await openPage(p.id); }
       else if (act === 'link-mention') {
@@ -873,5 +917,5 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
   const onHash = () => { const id = M.pageIdFromHash(location.hash); if (id && (!S.page || S.page.id !== id)) openPage(id); };
   window.addEventListener('hashchange', onHash);
   boot();
-  return { destroy() { gone.v = true; window.removeEventListener('hashchange', onHash); }, refresh: boot, WikiError };
+  return { destroy() { gone.v = true; window.removeEventListener('hashchange', onHash); document.removeEventListener('keydown', onGlobalKey); }, refresh: boot, WikiError };
 }

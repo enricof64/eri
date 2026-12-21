@@ -115,4 +115,5 @@
     <string name="wiki_image_alt_label">Describe it for people who cannot see it</string>
     <string name="wiki_image_insert">Insert</string>
     <string name="wiki_err_bad_asset">Only png, jpeg, gif and webp pictures up to 10 MB can be added.</string>
+    <string name="wiki_code_plain">Plain text</string>
 </resources>

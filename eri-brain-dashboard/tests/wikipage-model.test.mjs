@@ -130,3 +130,28 @@ test('a hit shows where it lives, folder pages without their file name', () => {
   assert.equal(M.hitPlace({ space: 'personal:a', wiki: 'other', path: 'x.md' }, wikis), 'other');
   assert.equal(M.duplicateTitle('Setup ', '(copy)'), 'Setup (copy)');
 });
+
+test('the quick switcher: pinned then recent when empty; typed, fuzzy over titles and aliases, favourites first', () => {
+  const pins = [{ id: 'P1', title: 'Router setup' }];
+  const recent = [{ id: 'A', title: 'Disk replacement' }, { id: 'P1', title: 'Router setup' }];
+  const pages = [
+    { id: 'A', title: 'Disk replacement', aliases: ['HDD swap'] }, { id: 'B', title: 'Backup plan' }, { id: 'C', title: 'Network diagram', aliases: [] },
+    { id: 'D', title: 'Router setup' }, { id: 'E', title: 'Disaster recovery' },
+  ];
+  assert.deepEqual(M.switcherItems('', { pins, recent, pages }).map(x => [x.id, x.group]), [['P1', 'pin'], ['A', 'recent']]);
+  assert.deepEqual(M.switcherItems('dis', { pins, recent, pages }).map(x => x.id), ['A', 'E']);          // prefix; the recent one first
+  assert.equal(M.switcherItems('hdd', { pages })[0].via, 'HDD swap');                                     // found by alias, shown with it
+  assert.equal(M.switcherItems('nwd', { pages })[0].id, 'C');                                             // letters in order (fuzzy)
+  assert.deepEqual(M.switcherItems('zzz', { pages }), []);
+  assert.deepEqual(M.switcherItems('x', { pages }), []);                                                  // one letter does not fuzzy-match everything
+  assert.equal(M.switcherItems('s', { pages: Array.from({ length: 40 }, (_, i) => ({ id: 'I' + i, title: 'sa' + i })) }).length, 12);
+  assert.equal(M.fuzzyRank('Router setup', 'set'), 1);
+  assert.equal(M.fuzzyRank('Router setup', 'outer'), 2);
+});
+
+test('every language offered for a code block is highlighted by the reader (same list as the phones)', async () => {
+  const { langFamily } = await import('../js/chat/markdown.js');
+  assert.equal(M.CODE_LANGS[0], '');
+  for (const l of M.CODE_LANGS.slice(1)) assert.notEqual(langFamily(l), '', l);
+  assert.equal(new Set(M.CODE_LANGS).size, M.CODE_LANGS.length);
+});

@@ -366,3 +366,46 @@ export const duplicateTitle = (title, suffix) => `${String(title || '').trim()} 
 
 /** Is this wiki a reference one (muted, read-only by nature)? */
 export const isReference = w => !!w && w.kind === 'reference';
+
+/** Fuzzy rank of `name` for `q` (both lower case): 0 prefix, 1 word start, 2 contains, 3 letters in order, 9 no match. */
+export function fuzzyRank(name, q) {
+  if (!q) return 0;
+  const n = String(name || '').toLowerCase();
+  if (n.startsWith(q)) return 0;
+  if (n.split(/[\s\-_/.:]+/).some(w => w.startsWith(q))) return 1;
+  if (n.includes(q)) return 2;
+  let at = 0;
+  for (const ch of q) { at = n.indexOf(ch, at); if (at < 0) return 9; at++; }
+  return q.length >= 3 ? 3 : 9;
+}
+
+/**
+ * The quick switcher (Ctrl/Cmd-K): what to offer for what was typed. Nothing typed = pinned, then recent. Typed = pages of the open wiki,
+ * pinned and recent ones first among equals, matched on title and aliases. Each item is `{id, title, via, group}`; `group` says where it comes from.
+ */
+export function switcherItems(query, { pins = [], recent = [], pages = [], limit = 12 } = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  const seen = new Set();
+  const out = [];
+  const add = (it) => { if (it && it.id && !seen.has(it.id)) { seen.add(it.id); out.push(it); } };
+  if (!q) {
+    pins.forEach(p => add({ id: p.id, title: p.title, via: '', group: 'pin' }));
+    recent.forEach(p => add({ id: p.id, title: p.title, via: '', group: 'recent' }));
+    return out.slice(0, limit);
+  }
+  const fav = new Set([...pins, ...recent].map(x => x.id));
+  const scored = [];
+  for (const p of [...pins, ...recent, ...pages]) {
+    if (!p || !p.id) continue;
+    const names = [p.title, ...(p.aliases || [])];
+    let best = 9, via = '';
+    names.forEach((nm, i) => { const r = fuzzyRank(nm, q); if (r < best) { best = r; via = i === 0 ? '' : nm; } });
+    if (best < 9) scored.push({ id: p.id, title: p.title, via, rank: best + (fav.has(p.id) ? -0.5 : 0), group: 'page' });
+  }
+  scored.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+  scored.forEach(add);
+  return out.slice(0, limit);
+}
+
+/** The languages offered for a code block (empty = plain text). Kotlin `WikiLogic.CODE_LANGS` is the same list; both highlighters know every one. */
+export const CODE_LANGS = ['', 'javascript', 'typescript', 'python', 'bash', 'json', 'yaml', 'sql', 'html', 'css', 'go', 'rust', 'kotlin', 'swift', 'java', 'cpp', 'markdown'];
