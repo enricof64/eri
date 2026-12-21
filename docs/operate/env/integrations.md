@@ -108,6 +108,8 @@ The bridge alerts ntfy directly when WhatsApp gets unlinked, even if brain-assis
 | `NOOP_BRIDGE_CHUNK` | 2000 | Records per request to Open Wearables. Lower it if a proxy rejects large bodies. |
 | `NOOP_BRIDGE_HEARTBEAT` | `/state/heartbeat` | File the bridge rewrites with the current Unix time after each cycle. The image healthcheck reads it, and reports unhealthy when it is older than three intervals plus five minutes. |
 | `NOOP_BRIDGE_HTTP_TIMEOUT_S` | 60 | Timeout in seconds for HTTP calls to the Brain API and Open Wearables. |
+| `NOOP_BRIDGE_POST_ATTEMPTS` | 3 | Attempts per POST to Open Wearables when the error looks transient (client errors are never retried). |
+| `NOOP_BRIDGE_POST_PAUSE_S` | 2 | Pause in seconds between those attempts. |
 
 ## Matrix login proxy
 
