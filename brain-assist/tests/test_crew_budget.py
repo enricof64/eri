@@ -58,13 +58,13 @@ def metered_turns(monkeypatch, tokens=600):
     return calls
 
 
-def test_budget_is_refused_for_a_target_that_is_not_a_crew(world, client, ids):
+def test_budget_is_refused_for_a_target_that_is_not_a_crew(world, client, ids):  # noqa: F811
     sch = {"name": "x", "prompt": "p", "schedule": {"kind": "daily", "time": "08:00"}, "budget": {"token_cap": 5000}}
     r = client.post("/v1/schedules", json=sch, headers=A)
     assert r.status_code == 422, r.text
 
 
-def test_a_crew_schedule_stops_at_its_token_cap_and_records_the_tokens(world, client, ids, monkeypatch, tmp_path):
+def test_a_crew_schedule_stops_at_its_token_cap_and_records_the_tokens(world, client, ids, monkeypatch, tmp_path):  # noqa: F811
     from assist import notify
     from assist.schedules import runner as sched, store as sstore
     monkeypatch.setenv("SCHEDULES_STORE", str(tmp_path / "schedules.sqlite"))
