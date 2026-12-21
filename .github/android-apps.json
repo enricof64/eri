@@ -35,6 +35,7 @@
       ":core:push:testDebugUnitTest",
       ":core:kanban:testDebugUnitTest",
       ":core:finance:testDebugUnitTest",
+      ":core:files:testDebugUnitTest",
       ":core:today:testDebugUnitTest",
       ":core:wiki:testDebugUnitTest",
       ":core:brainshell:testDebugUnitTest",
@@ -52,7 +53,8 @@
       ":core:network:lintDebug",
       ":core:assist:lintDebug",
       ":core:kanban:lintDebug",
-      ":core:finance:lintDebug"
+      ":core:finance:lintDebug",
+      ":core:files:lintDebug"
     ],
     "release": true
   },

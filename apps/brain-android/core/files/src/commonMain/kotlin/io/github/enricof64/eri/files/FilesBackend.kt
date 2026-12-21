@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+/** A mutation of the tree, addressed by PATH (the native `ops` route). Rename is a [Move] inside one folder. */
+sealed interface FileOp {
+    /** Client-chosen UUID, stored by the server with the result: a retry of the SAME request returns it. */
+    val opId: String
+
+    data class Mkdir(override val opId: String, val path: String) : FileOp
+    data class Move(
+        override val opId: String,
+        val from: String,
+        val to: String,
+        val replace: Boolean = false,
+        val baseContentRev: Long? = null,
+        val basePlaceRev: Long? = null,
+        val expectedItem: String? = null,
+    ) : FileOp
+    /** A folder with children needs [baseDirRev] (428 `dir_rev_required` otherwise). */
+    data class Delete(
+        override val opId: String,
+        val path: String,
+        val baseContentRev: Long? = null,
+        val basePlaceRev: Long? = null,
+        val baseDirRev: Long? = null,
+        val expectedItem: String? = null,
+    ) : FileOp
+    data class RestoreTrash(override val opId: String, val trashId: Long) : FileOp
+}
+
+/** One answer of a batch: the new item, or the error of THAT operation (the others stand). */
+sealed interface OpOutcome {
+    data class Done(val item: FileItem) : OpOutcome
+    data class Failed(val error: FilesError) : OpOutcome
+}
+
+/**
+ * What an upload sends. Every field is part of the request fingerprint of [opId]: the same id with another path, size or hash is
+ * 409 `op_id_reused`, so a queue persists ALL of them before the first request and never edits them.
+ */
+@kotlinx.serialization.Serializable
+data class UploadRequest(
+    val opId: String,
+    val path: String,
+    val size: Long,
+    /** BLAKE3 hex, optional (no Kotlin hasher in common). When given the server verifies it. */
+    val hash: String? = null,
+    val createOnly: Boolean = false,
+    val baseContentRev: Long? = null,
+    val basePlaceRev: Long? = null,
+)
+
+/** Where the app's calls go. Everything suspends; failures are [FilesError]. A backend states what it can do in [capabilities]. */
+interface FilesBackend {
+    val capabilities: Capabilities
+
+    // ---- browse (BROWSE) ----
+    suspend fun spaces(): List<Space>
+    /** One page of [parent] (null = the space root). [after] is the previous page's `next`. */
+    suspend fun listFolder(space: String, parent: String? = null, after: String? = null, limit: Int = 500): FolderPage
+    suspend fun item(space: String, id: String): FileItem
+
+    // ---- read (READ, THUMBNAILS, PREVIEW) ----
+    /** [length] null = to the end. Callers read in chunks; streaming types come with the HTTP client (S1). */
+    suspend fun readContent(space: String, id: String, offset: Long = 0, length: Long? = null): ByteArray
+    suspend fun thumbnail(space: String, id: String, size: Int): ByteArray
+    suspend fun preview(space: String, id: String): Preview
+
+    // ---- search (NAME_SEARCH) ----
+    /** Filename search across [space] or, when null, every space the caller reads. */
+    suspend fun searchNames(query: String, space: String? = null, limit: Int = 50): List<FileItem>
+
+    /** SEMANTIC_SEARCH: search by meaning and an answer with its sources. The native server has no such route (GAPS): a composed backend calls the Brain. */
+    suspend fun ask(query: String, space: String? = null): SemanticAnswer
+
+    // ---- write (WRITE) ----
+    suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome>
+
+    // ---- resumable uploads (WRITE + RESUMABLE_UPLOAD) ----
+    suspend fun openUpload(space: String, request: UploadRequest): UploadHandle
+    /** Bytes the server holds (`HEAD`). [FilesError.NotFound] when the session is gone: ask [opStatus] BEFORE reopening. */
+    suspend fun uploadOffset(space: String, uploadId: String): Long
+    /** Append at [offset] (must equal the stored length: otherwise [FilesError.OffsetMismatch] with the real one). Returns the new offset. */
+    suspend fun appendUpload(space: String, uploadId: String, offset: Long, bytes: ByteArray): Long
+    suspend fun commitUpload(space: String, uploadId: String): FileItem
+    suspend fun abortUpload(space: String, uploadId: String)
+
+    // ---- unknown outcomes (OP_LOOKUP) ----
+    suspend fun opStatus(space: String, opId: String, sentAtSec: Long? = null, epoch: Long? = null): OpStatus
+
+    // ---- journal (TWO_WAY_SYNC) ----
+    suspend fun changes(space: String, cursor: String? = null, limit: Int = 500): ChangesPage
+
+    // ---- versions and trash (VERSIONS, TRASH) ----
+    suspend fun versions(space: String, id: String): List<FileVersion>
+    suspend fun restoreVersion(space: String, versionId: Long): FileItem
+    suspend fun trash(space: String): List<TrashEntry>
+
+    // ---- sharing (SHARE_WITH_PEOPLE; the owner only) ----
+    suspend fun members(space: String): MembersResponse
+    suspend fun setMember(space: String, member: String, role: SpaceRole)
+    suspend fun removeMember(space: String, member: String)
+}
+
+/**
+ * Enforces [Capability] in ONE place: a call whose capability the wrapped backend lacks fails with
+ * [FilesError.CapabilityMissing] before it reaches it. The UI hides the action by [FilesGate]; this is the safety net.
+ */
+class GatedBackend(private val inner: FilesBackend) : FilesBackend {
+    override val capabilities: Capabilities get() = inner.capabilities
+    private fun need(vararg c: Capability) {
+        c.firstOrNull { it !in inner.capabilities }?.let { throw FilesError.CapabilityMissing(it) }
+    }
+
+    override suspend fun spaces() = inner.spaces()
+    override suspend fun listFolder(space: String, parent: String?, after: String?, limit: Int): FolderPage {
+        need(Capability.BROWSE); return inner.listFolder(space, parent, after, limit.coerceIn(1, inner.capabilities.limits.maxPageSize))
+    }
+    override suspend fun item(space: String, id: String): FileItem { need(Capability.BROWSE); return inner.item(space, id) }
+    override suspend fun readContent(space: String, id: String, offset: Long, length: Long?): ByteArray { need(Capability.READ); return inner.readContent(space, id, offset, length) }
+    override suspend fun thumbnail(space: String, id: String, size: Int): ByteArray { need(Capability.THUMBNAILS); return inner.thumbnail(space, id, size) }
+    override suspend fun preview(space: String, id: String): Preview { need(Capability.PREVIEW); return inner.preview(space, id) }
+    override suspend fun searchNames(query: String, space: String?, limit: Int): List<FileItem> {
+        need(Capability.NAME_SEARCH); return inner.searchNames(query, space, limit.coerceIn(1, inner.capabilities.limits.maxSearchResults))
+    }
+    override suspend fun ask(query: String, space: String?): SemanticAnswer { need(Capability.SEMANTIC_SEARCH); return inner.ask(query, space) }
+    override suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome> {
+        need(Capability.WRITE)
+        require(ops.isNotEmpty() && ops.size <= inner.capabilities.limits.maxOpsPerBatch) { "1..${inner.capabilities.limits.maxOpsPerBatch} operations per batch" }
+        return inner.apply(space, ops)
+    }
+    override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle { need(Capability.WRITE, Capability.RESUMABLE_UPLOAD); return inner.openUpload(space, request) }
+    override suspend fun uploadOffset(space: String, uploadId: String): Long { need(Capability.RESUMABLE_UPLOAD); return inner.uploadOffset(space, uploadId) }
+    override suspend fun appendUpload(space: String, uploadId: String, offset: Long, bytes: ByteArray): Long { need(Capability.RESUMABLE_UPLOAD); return inner.appendUpload(space, uploadId, offset, bytes) }
+    override suspend fun commitUpload(space: String, uploadId: String): FileItem { need(Capability.RESUMABLE_UPLOAD); return inner.commitUpload(space, uploadId) }
+    override suspend fun abortUpload(space: String, uploadId: String) { need(Capability.RESUMABLE_UPLOAD); inner.abortUpload(space, uploadId) }
+    override suspend fun opStatus(space: String, opId: String, sentAtSec: Long?, epoch: Long?): OpStatus { need(Capability.OP_LOOKUP); return inner.opStatus(space, opId, sentAtSec, epoch) }
+    override suspend fun changes(space: String, cursor: String?, limit: Int): ChangesPage { need(Capability.TWO_WAY_SYNC); return inner.changes(space, cursor, limit) }
+    override suspend fun versions(space: String, id: String): List<FileVersion> { need(Capability.VERSIONS); return inner.versions(space, id) }
+    override suspend fun restoreVersion(space: String, versionId: Long): FileItem { need(Capability.VERSIONS, Capability.WRITE); return inner.restoreVersion(space, versionId) }
+    override suspend fun trash(space: String): List<TrashEntry> { need(Capability.TRASH); return inner.trash(space) }
+    override suspend fun members(space: String): MembersResponse { need(Capability.SHARE_WITH_PEOPLE); return inner.members(space) }
+    override suspend fun setMember(space: String, member: String, role: SpaceRole) { need(Capability.SHARE_WITH_PEOPLE); inner.setMember(space, member, role) }
+    override suspend fun removeMember(space: String, member: String) { need(Capability.SHARE_WITH_PEOPLE); inner.removeMember(space, member) }
+}
