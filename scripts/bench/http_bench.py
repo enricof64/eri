@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Sequential GET latency per route, keep-alive connection (like the app's HTTP client).
 
 Usage: BENCH_TOKEN=... python3 http_bench.py BASE_URL ROUTES_FILE [N] [--label x] [--host-header h] [--rps 4]

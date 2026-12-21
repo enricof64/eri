@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """RAM per container and per process, from the host, read only (no docker exec).
 
 Usage: python3 ram_probe.py [container ...] [--json out.json]

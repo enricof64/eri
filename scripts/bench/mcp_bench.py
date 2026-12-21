@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Latency of an MCP server over streamable-http (read-only tools only).
 
 Usage: MCP_TOKEN=... python3 mcp_bench.py URL [N] [--calls tool:jsonargs,...]

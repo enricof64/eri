@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Sample anon / file / memory.current of containers matching a name prefix, every 0.5 s, for N seconds.
   python3 cg_sampler.py eribench- 180 > out.json
 Reports, per container, the PEAK of anon (the RAM that cannot be reclaimed) separately from the peak of

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """LiteLLM's own cost on a call: the same tiny request via LiteLLM and directly to the backend.
 
   docker run --rm --network container:brain-assist -e LITELLM_KEY=... -v $PWD:/bench:ro \
@@ -36,7 +37,7 @@ def main():
         legs["chat_litellm"].append(post(f"{LL}/chat/completions", {"model": os.environ.get("LL_CHAT", "local-nothink"), "messages": msg, "max_tokens": 1}, KEY))
         legs["chat_direct"].append(post(f"{DIRECT}/chat/completions", {"model": os.environ.get("DIRECT_CHAT", "qwen4-35b-a3b"), "messages": msg, "max_tokens": 1,
                                                                        "chat_template_kwargs": {"enable_thinking": False}}))
-        legs["embed_litellm"].append(post(f"{LL}/embeddings", {"model": os.environ.get("LL_EMBED", "jarvis-embed"), "input": ["prova"]}, KEY))
+        legs["embed_litellm"].append(post(f"{LL}/embeddings", {"model": os.environ.get("LL_EMBED", "embed"), "input": ["prova"]}, KEY))
         legs["embed_direct"].append(post(f"{DIRECT}/embeddings", {"model": "bge-m3", "input": ["prova"]}))
     out = {k: {"p50": pct(v, 50), "p95": pct(v, 95)} for k, v in legs.items()}
     out["delta_chat_p50"] = round(out["chat_litellm"]["p50"] - out["chat_direct"]["p50"], 1)

@@ -4,7 +4,6 @@
 # Never attach this to the live networks (eri-ai, eri-bus, caddy-network).
 services:
   postgres:
-    image: ${BENCH_PG_IMAGE:-pgvector/pgvector:pg16}
     cpus: 2
   eri-core:
     ports: !reset []

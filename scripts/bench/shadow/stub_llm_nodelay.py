@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """A fixed-latency OpenAI-compatible stub, so the shadow stack measures ERI's own code, not a model.
 
 /v1/embeddings      -> deterministic 1024-dim unit vectors (hash of the text), after STUB_EMBED_MS

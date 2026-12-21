@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Cost of brain-assist's history-store access pattern on a given storage (WAL, one connection per operation).
 
   docker run --rm --network none -v <dir>:/db --entrypoint python <brain-assist image> /bench/sqlite_pattern.py /db [N]

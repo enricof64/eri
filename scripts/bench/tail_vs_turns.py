@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Are the slow tails of the app's light GETs caused by chat turns running in the same process?
 
 Usage: python3 tail_vs_turns.py [--days 10]

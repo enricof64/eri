@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Production latency per route from Caddy JSON access logs (read only).
 
 Usage: nice python3 caddy_latency.py [--hosts app.example.org,brain.example.org] [--days 10] [--min 20] [--json out.json]

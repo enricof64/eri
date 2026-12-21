@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Text extraction time of eri-brain-ingest on the repo's own PDF fixtures (no network, no OCR).
 
   docker run --rm --network none -v <repo>/eri-brain-ingest/fixtures:/fx:ro -v $PWD:/bench:ro \

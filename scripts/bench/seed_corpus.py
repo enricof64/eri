@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Seed the SHADOW database (project eribench) with a synthetic corpus of ~50k chunks (phase 0.7c).
 
   python3 seed_corpus.py [--chunks 50000] [--user bench] [--seed 42]      (shadow must be up and healthy)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
 # Start / stop the shadow `essential` stack (project `eribench`) used by the rust-bench.
 #   bash shadow_up.sh up [REPO]     copy the compose files from REPO (default: the checkout holding this script), write a fresh .env, start
 #   bash shadow_up.sh down          stop and DELETE the shadow (volumes included)

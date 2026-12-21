@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
 # RAM of "interpreter + imported libraries" per ERI service, measured in a throw-away container of the
 # SAME image (network none, 1 CPU, 1 GiB cap), never inside the live container (that would add to its cgroup).
 #   bash baseline_import.sh [out.json]

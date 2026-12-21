@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
 # A/B of brain-assist images on the shadow stack: for each image, shadow up, chat_only N twice, down -v.
 #   bash ab_assist_chat.sh TAG N IMAGE_A IMAGE_B
 # Only brain-assist changes (overlay docker-compose.assist-image.yml); results in results/ab-chat-<TAG>.jsonl

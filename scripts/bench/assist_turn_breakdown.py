@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Where the time of a chat turn goes, from brain-assist's own per-turn traces (read only).
 
 Usage: python3 assist_turn_breakdown.py [--db /path/history.sqlite] [--days 30] [--json out.json]

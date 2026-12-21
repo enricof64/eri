@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Cost of the REAL history store (assist/history/store.py) for one chat turn's bookkeeping, old vs new code.
 
   docker run --rm --network none -v <dir>:/db -v <worktree>/brain-assist:/app2:ro -v <bench>:/bench:ro \

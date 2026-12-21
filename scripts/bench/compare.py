@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Compare two rust-bench runs: python3 compare.py OLD_TAG NEW_TAG [filter] [--only-out]
 
 Flattens every $BENCH_RESULTS/<step>-<TAG>.json (default ./results), keeps the numeric leaves that measure latency or
@@ -29,6 +30,9 @@ def flat(o, pre=""):
             if k == "procs":
                 continue
             yield from flat(v, f"{pre}.{k}" if pre else str(k))
+    elif isinstance(o, list):   # e.g. caddy: a list of {route, p50, ...}: keyed by route, else by position
+        for i, v in enumerate(o):
+            yield from flat(v, f"{pre}[{v['route'] if isinstance(v, dict) and 'route' in v else i}]")
     elif isinstance(o, (int, float)) and not isinstance(o, bool):
         yield pre, o
 

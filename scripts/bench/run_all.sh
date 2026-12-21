@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
 # rust-bench: repeat the BASELINE measurements after every phase of the Rust migration (rust-baseline.md §4).
 #
 #   bash run_all.sh [TAG] [steps...]        TAG default = date (YYYYMMDD-HHMM); results in results/<step>-<TAG>.json
@@ -43,6 +44,7 @@ BENCH_SEED_CHUNKS=${BENCH_SEED_CHUNKS:-50000}
 BENCH_AXUM_BIN=${BENCH_AXUM_BIN:-$PWD/axum-floor/eri-bench-floor}
 # one heavy thing at a time on the shared server (fd 9 = the lock, held until this script ends)
 if [ -z "${BENCH_HEAVY_LOCK_HELD:-}" ]; then
+  [ -n "${BENCH_HEAVY_LOCK:-}" ] || echo "warning: BENCH_HEAVY_LOCK is not set: using a private lock that builds and other agents do NOT share" >&2
   HL=${BENCH_HEAVY_LOCK:-/tmp/eri-bench-heavy.lock}; mkdir -p "$(dirname "$HL")"
   exec 9>"$HL"; flock 9; export BENCH_HEAVY_LOCK_HELD=1
 fi
@@ -103,7 +105,7 @@ for s in $STEPS; do
              if [ -n "${BENCH_PUBLIC_MCP:-}" ]; then nice python3 mcp_bench.py "$BENCH_PUBLIC_MCP" 10 > "$R/mcp-brain-caddy-$TAG.json"; else skip BENCH_PUBLIC_MCP; fi
              unset MCP_TOKEN ;;
     litellm) envof brain-assist | grep -E '^LITELLM_(KEY|BASE)=' | sed 's#^LITELLM_BASE=#LITELLM_URL=#' > "$TMP/ll.env"
-             nice docker run --rm --network container:brain-assist --env-file "$TMP/ll.env" -v "$PWD:/bench:ro" --cpus 1 \
+             nice docker run --rm --network container:brain-assist --env-file "$TMP/ll.env" ${LL_EMBED:+-e LL_EMBED=$LL_EMBED} ${LL_CHAT:+-e LL_CHAT=$LL_CHAT} -v "$PWD:/bench:ro" --cpus 1 \
                --memory 256m --entrypoint python "$(img brain-assist)" /bench/litellm_overhead.py 15 2>/dev/null > "$R/litellm-overhead-$TAG.json" ;;
     extract) nice docker run --rm --network none --cpus 1 --memory 1g -v "$REPO/eri-brain-ingest/fixtures:/fx:ro" -v "$PWD:/bench:ro" \
                --entrypoint python "$(img eri-brain-ingest)" /bench/ingest_extract_bench.py 10 2>/dev/null \

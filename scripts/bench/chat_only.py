@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """N chat turns against the shadow brain-assist (stub model), for profiling the non-LLM chat path.
 Run in the `bench` service of the shadow: .../run --rm -T bench /bench/chat_only.py 40
 """
 import json, sys, time
-sys.argv += []
-exec(open("/bench/shadow_load.py").read().split("def main")[0])
+sys.path.insert(0, "/bench")
+from shadow_load import mint_token, pct, req  # noqa: E402
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 tok, _ = mint_token()
 ms_all = []

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Scenario benchmark against the SHADOW essential stack (project eribench), from inside its internal network.
 
   bash shadow/shadow_up.sh up
@@ -12,6 +13,7 @@ ERI's own time: framework, auth, JSON, DB, orchestration. Scenarios (sequential,
   mem_search      POST eri-brain-api:8050/v1/memories/search/      (mem0 path, embed stub)
   mcp_list        MCP  eri-mcp:8766/mcp tools/list                (FastMCP + auth, no backend)
   mcp_search      MCP  tools/call search_documents                (MCP -> rag)
+  rag_search_corpus / mcp_search_corpus   the same two, with words of the synthetic corpus (seed_corpus.py)
   app_settings    GET  brain-assist:8000/v1/app/settings          (gateway: auth + small JSON)
   app_history     GET  brain-assist:8000/v1/history               (gateway + sqlite)
   chat_turn       POST brain-assist:8000/v1/chat/completions      (whole non-LLM chat path, stub answers at once)
@@ -88,6 +90,9 @@ def main():
         sid = hdr.get("mcp-session-id") or hdr.get("Mcp-Session-Id")
         req("eri-mcp", 8766, "POST", "/mcp", {"jsonrpc": "2.0", "method": "notifications/initialized"}, tok, {"Mcp-Session-Id": sid or ""})
     qs = ["documento di prova", "banco di misura", "numero 3", "prova", "misura documento"]
+    # words that exist in the synthetic corpus of seed_corpus.py (IT/FR): they hit the FTS branches and rank real rows.
+    # NEW scenario names (rag_search_corpus, mcp_search_corpus): the old ones keep their meaning for continuity.
+    cqs = ["contratto di affitto", "fattura", "facture du mois dernier", "assicurazione auto", "taxe fonciere", "Alice Martin"]
     for i in range(rounds):
         q = qs[i % len(qs)]
         ms, st, _, _ = req("eri-brain-api", 8050, "GET", "/health"); rec("api_health", ms, st == 200 or st)
@@ -104,6 +109,10 @@ def main():
                                  "messages": [{"role": "user", "content": f"ciao, prova {i}"}]}, tok); rec("chat_turn", ms, st == 200 or st)
         ms, st, _, _ = req("eri-rag-api", 8771, "POST", "/v1/ingest", {"text": DOC + f" giro {i}", "source": "bench",
                            "title": f"giro {i}", "doc_id": f"bench/run-{i}", "user_id": USER}, TOK_REST); rec("ingest_doc", ms, st == 200 or st)
+        ms, st, _, _ = req("eri-rag-api", 8771, "POST", "/v1/search", {"query": cqs[i % len(cqs)], "user_id": USER, "limit": 8}, TOK_REST); rec("rag_search_corpus", ms, st == 200 or st)
+        if tok and sid:
+            ms, st, _, _ = req("eri-mcp", 8766, "POST", "/mcp", {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
+                "name": "search_documents", "arguments": {"query": cqs[i % len(cqs)], "limit": 5}}}, tok, {"Mcp-Session-Id": sid}); rec("mcp_search_corpus", ms, st == 200 or st)
     out = {}
     for k, d in res.items():
         out[k] = {"n": len(d["ms"]), "ok": d["ok"], "err": d["err"], "p50": pct(d["ms"], 50), "p95": pct(d["ms"], 95),

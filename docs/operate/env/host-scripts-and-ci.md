@@ -110,3 +110,45 @@ These are provided by the GitHub Actions runner in every workflow. Do not set th
 |---|---|---|
 | `PLAN_MATRIX` | `[]` | Set in `.github/workflows/ios-testflight.yml` from the plan job output; empty means no entries to retry. |
 | `ERI_OCR_FONT` | unset | Path of a TrueType font for `scripts/eval/ocr_check/` (the OCR no-invention benchmark page generator); unset means the first font found on the system. |
+
+## `scripts/bench/` (the rust-bench harness)
+
+Measurement harness for the Rust migration gates (`scripts/bench/run_all.sh`, `compare.py`; the header of `run_all.sh` explains the steps). Nothing measured and nothing personal lives in the repository: the addresses and paths of the machine under test go in a private file named by `BENCH_CONF`. All of these are optional.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BENCH_CONF` | unset | Private shell file sourced by `run_all.sh` with the settings of the machine under test (addresses, public hostnames, token file, log paths). |
+| `BENCH_RESULTS` | `./results` | Where `run_all.sh` writes `<step>-<tag>.json` and where `compare.py` reads them. |
+| `BENCH_SB_TAG` | `sha-f2655f9` | Image tag of every ERI image of the shadow stack. Pin it when comparing phases; `latest` has to be asked for explicitly. |
+| `BENCH_COMPOSE_REF` | the commit of `SB_TAG=sha-<commit>` | Git ref whose `docker-compose.yml` and `docker-compose.core.yml` the shadow stack uses. |
+| `BENCH_STUB_NAGLE` | `0` | `1` brings back the model stub without `TCP_NODELAY` (about 40 ms of delayed-ACK artefact), only to reproduce an old measurement. |
+| `BENCH_STUB_IMAGE` | a pinned `eri-rag-api` image | Image that runs the model stub and the load generator of the shadow stack. |
+| `BENCH_ASSIST_IMAGE` | unset | Image of brain-assist only, for A/B runs (`docker-compose.assist-image.yml`). |
+| `BENCH_SEED_CHUNKS` | `50000` | Size of the synthetic corpus loaded into the shadow database (`seed_corpus.py`); `0` leaves the database empty. |
+| `BENCH_AXUM_BIN` | `axum-floor/eri-bench-floor` | Binary of the axum floor, built from `scripts/bench/axum-floor/`. |
+| `FLOOR_AXUM_BIN` | `/floor/eri-bench-floor` | Same binary, as seen from inside the container that runs `framework_floor.py`. |
+| `BENCH_HEAVY_LOCK` | `/tmp/eri-bench-heavy.lock` | Lock file `run_all.sh` takes for the whole run. Set it to the lock your other heavy jobs use. |
+| `BENCH_HEAVY_LOCK_HELD` | unset | Set to `1` by a caller that already holds the lock, so `run_all.sh` does not wait on itself. |
+| `BENCH_LAN` | `http://localhost` | Base address of the live services for the `app` and `mcp` steps. |
+| `BENCH_PUBLIC_ASSIST` | unset | Public URL of brain-assist for the `app` step; unset skips that leg. |
+| `BENCH_PUBLIC_MCP` | unset | Public URL of the Brain MCP endpoint for the `mcp` step; unset skips that leg. |
+| `BENCH_CLAUDE_JSON` | `~/.claude.json` | File the `app` and `mcp` steps read the bearer token from (`BENCH_TOKEN_VALUE` overrides it). |
+| `BENCH_CLAUDE_PROJECT` | `/root` | Project key inside that file. |
+| `BENCH_TOKEN_VALUE` | unset | Bearer token itself, instead of reading `BENCH_CLAUDE_JSON`. |
+| `BENCH_TOKEN` | unset | Bearer token as passed by `run_all.sh` to `http_bench.py`. |
+| `MCP_TOKEN` | unset | Bearer token as passed by `run_all.sh` to `mcp_bench.py`. |
+| `BENCH_CADDY_HOST` | `app.example.org` | Host name whose Caddy access log the `caddy` step summarises; unset skips the step. |
+| `BENCH_CADDY_LOGDIR` | `/var/log/caddy` | Directory of the Caddy access logs. |
+| `BENCH_ASSIST_DB` | unset | brain-assist history database read (as a copy) by the `turns` step; unset skips the step. |
+| `BENCH_INGEST_SINCE` | `30h` | Log window the `ingest_cycle` step reads. |
+| `BENCH_EMBED_DIRECT` | `http://llama-swap:8080/v1/embeddings` | Embedding backend the `rag_phases.py` step also measures directly. |
+| `BENCH_EMBED_DIRECT_MODEL` | `bge-m3` | Model name used for that direct call. |
+| `DIRECT_URL` | `http://llama-swap:8080/v1` | Backend address `litellm_overhead.py` measures directly, to subtract from the proxy figure. |
+| `DIRECT_CHAT` | `qwen4-35b-a3b` | Chat model name used for that direct call. |
+| `LITELLM_URL` | unset | LiteLLM base address read by `litellm_overhead.py` (set by `run_all.sh`). |
+| `LL_CHAT` | `local-nothink` | Chat model alias `litellm_overhead.py` calls. |
+| `LL_EMBED` | `embed` | Embedding model alias `litellm_overhead.py` calls. |
+| `STUB_PORT` | `4000` | Port of the model stub of the shadow stack. |
+| `STUB_DIM` | `1024` | Dimension of the stub embeddings. |
+| `STUB_EMBED_MS` | `0` | Artificial delay of the stub embeddings, in milliseconds. |
+| `STUB_CHAT_MS` | `0` | Artificial delay of the stub chat answers, in milliseconds. |

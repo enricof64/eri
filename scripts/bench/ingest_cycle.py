@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Duration of the nightly ingest cycle, read from the log of eri-brain-ingest (READ ONLY: `docker logs`).
 
   python3 ingest_cycle.py [--container eri-brain-ingest] [--since 48h] [--json out.json]

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Phase-by-phase timing of eri-rag-api /v1/search, using the service's OWN code (read only).
 
 Runs inside a throw-away container of the SAME image, sharing the live container's network

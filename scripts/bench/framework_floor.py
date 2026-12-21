@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """Floor of the Python web stack ERI uses: an EMPTY FastAPI route under uvicorn, same image, same Python.
 
   docker run --rm --network none --cpus 2 -v $PWD:/bench:ro --entrypoint python <brain-assist image> /bench/framework_floor.py
