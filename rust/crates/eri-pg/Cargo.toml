@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pg"
+description = "Postgres side of eri-authz: pool, registry snapshot, token rows and impersonation sessions (SQL copied 1:1 from the Python services)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-authz = { workspace = true }
+tokio-postgres = { workspace = true }
+deadpool-postgres = { workspace = true }
+indexmap = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }

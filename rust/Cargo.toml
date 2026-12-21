@@ -20,6 +20,7 @@ repository = "https://github.com/enricof64/eri"
 [workspace.dependencies]
 eri-config = { path = "crates/eri-config" }
 eri-obs = { path = "crates/eri-obs" }
+eri-authz = { path = "crates/eri-authz" }
 eri-files-core = { path = "crates/eri-files-core" }
 eri-sync-core = { path = "crates/eri-sync-core" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
@@ -48,6 +49,9 @@ tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net"
 subtle = { version = "=2.6.1", default-features = false, features = ["std"] }
 regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode", "perf"] }
 indexmap = { version = "=2.15.0", default-features = false, features = ["std", "serde"] }
+
+tokio-postgres = { version = "=0.7.19", default-features = false }
+deadpool-postgres = { version = "=0.15.0", default-features = false, features = ["rt_tokio_1"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
