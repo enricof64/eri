@@ -28,56 +28,149 @@ use serde_json::{Value, json};
 const NOW_MICROS: i128 = 1_796_083_200_000_000;
 const DEFAULT_PRIMARY: &str = "owner";
 
-/// The cases Python answers inconsistently between two layers or services (each is a `DIVERGENCE` in
-/// `packages/brain_core/auth/test_authz_golden.py` or `eri-rag-api/test_authz_golden.py`). They are
-/// settled by `fix/authz-coherence`; until its fixture lands they are kept OUT of the gate, but still
-/// evaluated and reported, so nobody has to guess which side wins. Reconnect them (delete the
-/// matching arm) once the fixture is regenerated.
+const LAN: &str = "RO service token (`internal-services-ro`, scope all, service=false) is not narrowed on the LAN port; the full service token is";
+const LEN: &str = "MAX_TOKEN_LEN (512) is enforced by the front door only; the resolver and the verifiers have no limit";
+const PUB: &str = "public paths: eri-brain-api opens four, eri-rag-api one";
+const FDV: &str = "the front door checks the raw user_scope only; tokens::verdict refuses a deactivated person and a work-scope capture token";
+const TRUST: &str = "X-Forwarded-Email with identity headers untrusted: eri-brain-api ignores it, eri-rag-api answers 403";
+
+/// The cases the DIVERGENCE tests of `packages/brain_core/auth/test_authz_golden.py` and
+/// `eri-rag-api/test_authz_golden.py` assert on, on BOTH layers (file, fn, group, name, reason).
+/// The two layers or services answer differently today and `fix/authz-coherence` settles it: until
+/// its fixture lands they stay out of the gate (no guessing which side wins) but are still evaluated
+/// and reported. After the fix regenerates the files, delete the matching rows.
+const SKIPPED: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "lan",
+        "mcp_read_only|origin='lan'|narrow=True",
+        LAN,
+    ),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "lan",
+        "mcp_read_only|origin='LAN'|narrow=True",
+        LAN,
+    ),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "lan",
+        "mcp_read_only|origin=' lan '|narrow=True",
+        LAN,
+    ),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "limits",
+        "len_513",
+        LEN,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "token",
+        "enforce|len_513",
+        LEN,
+    ),
+    ("frontdoor.jsonl", "frontdoor", "token", "log|len_513", LEN),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "public",
+        "enforce|brain|/v1/mcp-tokens/verify",
+        PUB,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "public",
+        "enforce|brain|/health/deep",
+        PUB,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "public",
+        "enforce|brain|/metrics",
+        PUB,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "public",
+        "enforce|rag|/v1/mcp-tokens/verify",
+        PUB,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "public",
+        "enforce|rag|/health/deep",
+        PUB,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "public",
+        "enforce|rag|/metrics",
+        PUB,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "token",
+        "enforce|capture_on_work_scope_capture_path",
+        FDV,
+    ),
+    (
+        "frontdoor.jsonl",
+        "frontdoor",
+        "token",
+        "enforce|deactivated_person_scope",
+        FDV,
+    ),
+    // verdicts.jsonl has no group; the name covers both `spaces_enabled` variants
+    ("verdicts.jsonl", "verdict", "", "carol_deactivated", FDV),
+    ("verdicts.jsonl", "verdict", "", "capture_work_scope", FDV),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "proxy",
+        "trust_off_email_only",
+        TRUST,
+    ),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "proxy",
+        "trust_off_email_service",
+        TRUST,
+    ),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "proxy",
+        "trust_off_secret_set_email_service",
+        TRUST,
+    ),
+    (
+        "credentials.jsonl",
+        "resolve_headers",
+        "proxy",
+        "trust_off_admin_token_email",
+        TRUST,
+    ),
+];
+
 fn divergence(file: &str, case: &Value) -> Option<&'static str> {
-    let (group, name) = (s(case, "group"), s(case, "name"));
-    match file {
-        "credentials.jsonl" if group == "lan" && name.starts_with("mcp_read_only|") => Some(
-            "RO service token (`internal-services-ro`, scope all, service=false) is not narrowed on the LAN port; the full service token is",
-        ),
-        "credentials.jsonl" if group == "limits" && name == "len_513" => Some(
-            "MAX_TOKEN_LEN (512) is enforced by the front door only; the resolver and the verifiers have no limit",
-        ),
-        "frontdoor.jsonl" if group == "public" && name.starts_with("enforce|") => {
-            let brain_only = ["/v1/mcp-tokens/verify", "/health/deep", "/metrics"];
-            brain_only
-                .iter()
-                .any(|p| name.ends_with(p))
-                .then_some("public paths: eri-brain-api opens four, eri-rag-api one")
-        }
-        "frontdoor.jsonl"
-            if matches!(
-                name,
-                "log|deactivated_person_scope"
-                    | "enforce|deactivated_person_scope"
-                    | "log|capture_on_work_scope_capture_path"
-                    | "enforce|capture_on_work_scope_capture_path"
-            ) =>
-        {
-            Some(
-                "the front door checks the raw user_scope only; tokens::verdict refuses a deactivated person and a work-scope capture token",
-            )
-        }
-        "credentials.jsonl" | "impersonation.jsonl" | "members.jsonl"
-            if matches!(s(case, "fn"), "resolve_headers" | "actor_rules") =>
-        {
-            let trust = case["config"]["trust_identity_header"]
-                .as_bool()
-                .unwrap_or(false);
-            let email = case["headers"].as_object().is_some_and(|o| {
-                o.iter().any(|(k, v)| {
-                    k.to_lowercase() == "x-forwarded-email"
-                        && !v.as_str().unwrap_or("").trim().is_empty()
-                })
-            });
-            (!trust && email).then_some("X-Forwarded-Email with identity headers untrusted: eri-brain-api ignores it, eri-rag-api answers 403")
-        }
-        _ => None,
-    }
+    let key = key_of(file, case);
+    SKIPPED
+        .iter()
+        .find(|(f, fun, g, n, _)| format!("{f}|{fun}|{g}|{n}") == key)
+        .map(|r| r.4)
 }
 
 #[derive(Deserialize)]
@@ -503,6 +596,8 @@ fn every_golden_case_gives_the_python_answer() {
     let world = load_world();
     let mut skip_why: BTreeMap<&'static str, usize> = BTreeMap::new();
     let (mut skip_match, mut skip_differ) = (0usize, 0usize);
+    let mut seen: Vec<String> = Vec::new();
+    let mut skip_differ_keys: Vec<String> = Vec::new();
     let (mut total, mut passed, mut skipped_n) = (0usize, 0usize, 0usize);
     let mut failures: Vec<String> = Vec::new();
     for file in FILES {
@@ -516,11 +611,15 @@ fn every_golden_case_gives_the_python_answer() {
                 sk += 1;
                 skipped_n += 1;
                 *skip_why.entry(why).or_default() += 1;
+                seen.push(key.clone());
                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     run_case(&world, file, c)
                 })) {
                     Ok(g) if matches(file, &g, c) => skip_match += 1,
-                    _ => skip_differ += 1,
+                    _ => {
+                        skip_differ += 1;
+                        skip_differ_keys.push(key.clone());
+                    }
                 }
                 continue;
             }
