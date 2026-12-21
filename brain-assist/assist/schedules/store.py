@@ -68,6 +68,8 @@ _STEP_COLUMNS.append(((("delivery", "TEXT"),), (("delivery", "TEXT"),)))
 _STEP_COLUMNS.append(((("capability", "TEXT"),), (("actions", "TEXT"),)))
 # SPEC §899 (mail delivery: the stored recipients and the ones a rejection switched off, both JSON lists)
 _STEP_COLUMNS.append(((("mail_to", "TEXT"), ("mail_off", "TEXT")), ()))
+# Phase 7 of the unified schedules (cost of a crew run): JSON `{max_steps, token_cap}`; NULL = the server's own caps
+_STEP_COLUMNS.append(((("budget", "TEXT"),), ()))
 
 # The two tables of the system rows (`system_rows.py`) live in this same file, so they share its version.
 SYSTEM_DDL = [
@@ -101,6 +103,7 @@ MIGRATIONS = [
     _sqlite_migrate.Migration(3, "delivery", fn=_columns_step(1)),
     _sqlite_migrate.Migration(4, "capability", fn=_columns_step(2)),
     _sqlite_migrate.Migration(5, "mail", fn=_columns_step(3)),
+    _sqlite_migrate.Migration(6, "budget", fn=_columns_step(4)),
 ]
 EXPECT = {
     "schedules": ("id", "owner", "cron", "next_run", "principal") + tuple(c for st in _STEP_COLUMNS for c, _ in st[0]),
@@ -138,7 +141,7 @@ def _decode(r: sqlite3.Row) -> Dict[str, Any]:
                 d[k] = json.loads(d[k] or ("[]" if k == "tools" else "{}"))
             except ValueError:
                 d[k] = [] if k == "tools" else {}
-    for k in ("checks", "checks_result"):            # NULL stays None (SPEC §424)
+    for k in ("checks", "checks_result", "budget"):  # NULL stays None (SPEC §424)
         if d.get(k):
             try:
                 d[k] = json.loads(d[k])
@@ -185,7 +188,7 @@ def write(sql: str, args: tuple = ()) -> int:
 
 def _enc(fields: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(fields)
-    for k in ("spec", "principal", "tools", "template", "checks", "checks_result", "delivery", "mail_to", "mail_off"):
+    for k in ("spec", "principal", "tools", "template", "checks", "checks_result", "delivery", "mail_to", "mail_off", "budget"):
         if k in out and out[k] is not None and not isinstance(out[k], str):
             out[k] = json.dumps(out[k], ensure_ascii=False)
     for k in ("enabled", "notified"):

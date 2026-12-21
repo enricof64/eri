@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
+from ..crews import budget as crew_budget
 from . import capability, checks, deliver_mail, delivery, runner, store
 from .cron import Cron, CronError, min_gap, to_cron
 
@@ -63,6 +64,8 @@ class ScheduleIn(BaseModel):
     # returned for exactly that list. Never read from a model, a prompt or a document.
     mail_to: Optional[List[str]] = Field(None, max_length=deliver_mail.MAX_RECIPIENTS)
     mail_confirm: Optional[str] = Field(None, max_length=64)
+    # Phase 7: cost of a crew run, `{max_steps, token_cap}`; crews only (422 `schedule.budget` otherwise)
+    budget: Optional[dict] = None
 
 
 class SchedulePatch(BaseModel):
@@ -80,6 +83,7 @@ class SchedulePatch(BaseModel):
     capability: Optional[Literal["read", "inbox", "propose"]] = None
     mail_to: Optional[List[str]] = Field(None, max_length=deliver_mail.MAX_RECIPIENTS)
     mail_confirm: Optional[str] = Field(None, max_length=64)
+    budget: Optional[dict] = None
 
 
 class MailCheckIn(BaseModel):
@@ -246,6 +250,8 @@ def _iso(ts: Optional[float], tz: str) -> Optional[str]:
 def public(s: Dict[str, Any]) -> Dict[str, Any]:
     tz = runner.cfg()["tz"]
     out = _public(s, tz)
+    if s.get("budget"):
+        out["budget"] = s["budget"]
     if checks.enabled():              # SPEC §424: additive, only while the flag is on
         out.update(checks=s.get("checks") or [], model_override=s.get("model_override"),
                    last_checked_at=s.get("last_checked_at"), quiet_streak=int(s.get("quiet_streak") or 0),
@@ -306,6 +312,14 @@ def _own(sid: str, p: Principal) -> Dict[str, Any]:
     if s.get("space_id") and not spaces.manager(p) and s.get("run_as") != spaces.person(p):
         raise ApiError(403, "schedule.forbidden", "only its creator or a space admin can change it")
     return s
+
+
+def _budget_ok(agent_id: Optional[str], raw: Any) -> Optional[Dict[str, int]]:
+    """Phase 7: a budget is validated and kept for a crew target only (null clears it)."""
+    b = crew_budget.clean(raw)
+    if b and not str(agent_id or "").startswith("crew:"):
+        raise ApiError(422, "schedule.budget", "a budget applies to a crew target only")
+    return b
 
 
 def _runtime(v: Optional[float], c: Dict[str, Any]) -> float:
@@ -385,7 +399,8 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
                       "next_run": nxt, "principal": {}, **work, **({"capability": cap} if cap else {}),
                       **({"checks": checks.validate(req.checks), "model_override": _model_ok(p, req.model_override)}
                          if checks.enabled() else {}),
-                      **({"delivery": dlv} if dlv is not None else {}), **mail})
+                      **({"delivery": dlv} if dlv is not None else {}), **mail,
+                      **({"budget": b} if (b := _budget_ok(agent_id, req.budget)) else {})})
     store.update(s["id"], {"principal": runner.principal_snapshot(p, s["id"])}, touch=False)
     runner.wake()
     return public(store.get(s["id"]) or s)
@@ -434,6 +449,8 @@ async def patch(sid: str, req: SchedulePatch, p: Principal = Depends(require_pri
                 f["quiet_streak"] = 0
         if "model_override" in sent:
             f["model_override"] = _model_ok(p, req.model_override)
+    if "budget" in sent:                     # phase 7 (null clears it)
+        f["budget"] = _budget_ok(f["agent_id"] if "agent_id" in f else s.get("agent_id"), req.budget)
     if "delivery" in sent:
         f["delivery"] = _delivery_ok(p, req.delivery)      # null = back to the default
     if "delivery" in sent or "mail_to" in sent:            # SPEC §899
