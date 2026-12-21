@@ -70,9 +70,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -108,8 +110,8 @@ class TasksEnv(
     val accountSection: (@Composable () -> Unit)? = null,
     /** The quick-add orb dictates with ERI's own speech-to-text (SPEC 441/445); null = the orb does nothing. */
     val dictation: io.github.enricof64.eri.tasks.dictation.TaskDictationSource? = null,
-    /** SPEC §470: the titles the share extension left for this app, for the quick-add line; each call hands them over once. Null = no extension. */
-    val shareDrain: (suspend () -> List<String>)? = null,
+    /** SPEC §470: the titles the share extension left for this app, for the quick-add line; each leaves the inbox only after it was used (`SharedText.done`). Null = no extension. */
+    val shareDrain: (suspend () -> List<io.github.enricof64.eri.shared.share.SharedText>)? = null,
     /** SPEC §471: taps on the widget: `new` (focus the quick-add line) or a task's local id (open it); each value is delivered once. Null = no widget. */
     val linkRequests: Flow<String>? = null,
     /** SPEC §561: the server is worth trying (the shared reachability rule); null = follows the sync status. */
@@ -187,8 +189,19 @@ fun TasksApp(env: TasksEnv) {
         }
     }
     // SPEC §470: a share from another app lands in the quick-add line (as Android's ACTION_SEND); the person confirms it
-    suspend fun takeShares() { env.shareDrain?.invoke()?.lastOrNull()?.let { quick.value = it } }
+    // One share at a time, and only into an empty line: the next would otherwise replace what the person has not confirmed. A share leaves the
+    // inbox once the line took it (the same moment the text becomes visible), so a kill before that loses nothing and the rest wait their turn.
+    val shareLock = remember(env) { kotlinx.coroutines.sync.Mutex() }
+    val inFlight = remember(env) { mutableListOf<() -> Unit>() }
+    suspend fun takeShares() = shareLock.withLock {
+        if (inFlight.isNotEmpty() || vm.ui.value.quickText.isNotBlank()) return@withLock
+        val next = env.shareDrain?.invoke()?.firstOrNull() ?: return@withLock
+        inFlight += next.done
+        quick.value = next.text
+    }
     LaunchedEffect(env) { runCatching { env.sync?.refresh() }; takeShares() }
+    // the line was confirmed or cleared: the next waiting share may come in
+    LaunchedEffect(env) { vm.ui.map { it.quickText.isBlank() }.distinctUntilChanged().collect { if (it) takeShares() } }
     // Coming back to the front: redo the notifications (the permission may have changed in the system settings) and
     // take what was shared meanwhile; the home screen itself syncs on every return.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -216,7 +229,7 @@ fun TasksApp(env: TasksEnv) {
             afterChange = { }, appName = stringResource(Res.string.app_title), assistantName = assistant, relativeAgo = env.relativeAgo,
             openTask = openTask, onOpenTaskHandled = { openTask.value = null },
             openLink = openLink, onOpenLinkHandled = { openLink.value = null },
-            quickRequests = quick, onQuickHandled = { quick.value = null },
+            quickRequests = quick, onQuickHandled = { quick.value = null; inFlight.forEach { it() }; inFlight.clear() },
             slots = slots, dev = env.dev, items = itemsVm,
         )
         val c = BrainTheme.colors
