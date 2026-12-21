@@ -44,7 +44,7 @@ def index() -> DocsIndex:
 
 
 def auth(authorization: Optional[str] = Header(None)) -> None:
-    if TOKEN and not hmac.compare_digest((authorization or "").removeprefix("Bearer "), TOKEN):
+    if TOKEN and not hmac.compare_digest((authorization or "").removeprefix("Bearer ").encode(), TOKEN.encode()):
         raise HTTPException(401, "bad token")
 
 

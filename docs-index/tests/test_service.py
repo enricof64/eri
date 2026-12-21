@@ -44,3 +44,9 @@ def test_search_open_manifest_and_validation(client):
     assert client.post("/v1/search", headers=H, json={"query": "x" * 301}).status_code == 422
     assert client.post("/v1/open", headers=H, json={"id": uid, "max_chars": 10}).status_code == 422
     assert "ours" in client.get("/v1/manifest", headers=H).json()["shards"]
+
+
+def test_non_ascii_wrong_token_is_401_not_500(client):
+    """compare_digest on str raises TypeError for non-ASCII: a refusal, never a 500."""
+    r = client.get("/v1/stats", headers={"Authorization": "Bearer töken".encode("latin-1")})
+    assert r.status_code == 401

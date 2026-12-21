@@ -147,7 +147,7 @@ def _auth(request: Request) -> None:
     want = settings().token
     got = request.headers.get("authorization", "")
     got = got[7:] if got.lower().startswith("bearer ") else ""
-    if not want or not hmac.compare_digest(want, got):
+    if not want or not hmac.compare_digest(want.encode(), got.encode()):
         raise HTTPException(401, {"code": "runner.auth", "message": "invalid runner token"})
 
 

@@ -138,7 +138,7 @@ def verify(req: Dict[str, Any], meta: Dict[str, Any], key: Optional[bytes] = Non
     if exp < t or exp > t + SIG_MAX_TTL_S:
         return "approval signature expired"
     want = _mac(key, str(meta.get("session") or ""), approval, req, nonce, exp)
-    if not hmac.compare_digest(want, sig):
+    if not hmac.compare_digest(want.encode(), sig.encode("utf-8", "replace")):
         return "approval signature does not match this request"
     with _nonce_lock:
         for n in [n for n, e in _seen_nonces.items() if e < t]:
