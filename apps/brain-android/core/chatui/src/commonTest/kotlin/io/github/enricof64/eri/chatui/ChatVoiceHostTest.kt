@@ -36,6 +36,8 @@ class ChatVoiceHostTest {
         var conversation: String? = "unset"
         var options: (() -> TurnOptions)? = null
         var onVoice: ((Flow<VoiceState>, Flow<VoiceEvent>?) -> Unit)? = null
+        var ended = 0
+        override fun end() { ended++ }
         override fun start(conversationId: String?) { plain = conversationId }
         override fun start(conversationId: String?, turnOptions: (() -> TurnOptions)?, onVoice: (Flow<VoiceState>, Flow<VoiceEvent>?) -> Unit) {
             conversation = conversationId; options = turnOptions; this.onVoice = onVoice
@@ -58,6 +60,14 @@ class ChatVoiceHostTest {
         assertNotNull(hook.options)
         assertEquals(hook.conversation, hook.options!!().conversationId, "the turn options name the same chat")
         assertEquals(hook.conversation, c.state.value.conversation.conversation?.id)
+    }
+
+    @Test fun leavingTheHostEndsTheOpenVoiceChat() = runTest {
+        val hook = Hook()
+        val c = host(hook)
+        c.newChat(); advanceUntilIdle()
+        c.close()
+        assertEquals(1, hook.ended, "a profile switch or sign-out must not leave the microphone and socket to the next account")
     }
 
     @Test fun aSpokenTurnAndItsAnswerAreMessagesOfTheChatAndAnApprovalIsACard() = runTest {

@@ -70,6 +70,26 @@ object AttachmentRules {
         return out
     }
 
+    /** What a file read may do, given the size the file system reports right before it (not the one noted at pick time, which can be stale or unknown). */
+    enum class ReadCheck { OK, UNREADABLE, TOO_BIG }
+
+    /** Checked BEFORE the bytes are loaded, so an oversized file is never allocated: [onDisk] null = the file is not there or cannot be inspected. */
+    fun checkReadable(onDisk: Long?, limit: Long = maxBytes): ReadCheck = when {
+        onDisk == null || onDisk < 0 -> ReadCheck.UNREADABLE
+        onDisk > limit -> ReadCheck.TOO_BIG
+        else -> ReadCheck.OK
+    }
+
+    /**
+     * A picker that cannot limit the selection (iOS' document picker) hands over more files than there is room for ([room]). Keeps the first
+     * `room + 1`: the one extra is what makes [add] say «too many» as usual, and is dropped there. The rest never get processed: the
+     * caller deletes them. Returns (kept, surplus).
+     */
+    fun <T> capPicked(items: List<T>, room: Int): Pair<List<T>, List<T>> {
+        val keep = (room.coerceAtLeast(0) + 1).coerceAtMost(items.size)
+        return items.take(keep) to items.drop(keep)
+    }
+
     /** Why a picked file was not added. */
     enum class Issue { TOO_MANY, TOO_BIG }
 

@@ -1383,6 +1383,7 @@ class ChatHost(
 
     fun close() {
         voiceJob?.cancel()
+        voice?.end()
         closeTemporaryChat()
         offline?.close()
         openJob?.cancel()

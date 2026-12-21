@@ -60,9 +60,9 @@ class ChatAppEnv(
     /** Where the composer remembers each chat's model and reasoning choice (the device's storage); null = a memory-only one. */
     val composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** Where the list remembers when each chat was last seen, for the «unread» dots (the device's storage); null = memory only. */
-    val seenStore: io.github.enricof64.eri.chatui.ChatSeenStore? = null,
+    val seenStore: ((profileId: String) -> io.github.enricof64.eri.chatui.ChatSeenStore)? = null,
     /** SPEC §432: the agent filter of the chat list, kept on the device; null = memory only. */
-    val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
+    val agentFilterStore: ((profileId: String) -> io.github.enricof64.eri.shared.history.AgentFilterStore)? = null,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
     /** DEBUG SEAM: use the scripted [FixtureChatBackend] instead of a server. */
@@ -118,6 +118,8 @@ class ChatAppEnv(
     val offlineRetain: ((profileIds: Collection<String>) -> Unit)? = null,
     /** Keeps a secret card out of the app switcher and screen recordings (SPEC §838); null = none. */
     val secureScreen: io.github.enricof64.eri.chatui.secretcard.SecureScreen? = null,
+    /** Where the agent gallery's «Resume the last chat» is kept, per profile; null = remembered while the screen lives. */
+    val galleryResume: ((profileId: String) -> io.github.enricof64.eri.chatui.panel.GalleryResumePrefs)? = null,
     /** The agents' autonomy flags (Crew tile, roster) kept on the device, per profile; null = none kept. */
     val autonomyCache: ((profileId: String) -> io.github.enricof64.eri.chat.data.AutonomyCache)? = null,
     /** DEBUG SEAM (with the fixture): the fixture server is unreachable, as in airplane mode. */
@@ -184,12 +186,15 @@ fun ChatApp(env: ChatAppEnv) {
         val offlineStores = remember(active?.id, env.devFixture) {
             env.offline?.invoke(if (env.devFixture) "fixture" else active?.id ?: return@remember null)
         }
+        // one set per profile: the unread dots and the agent filter of one account never show on another (the stores write on creation)
+        val seen = remember(active?.id, env.devFixture) { if (env.devFixture) null else active?.id?.let { id -> env.seenStore?.invoke(id) } }
+        val agentFilter = remember(active?.id, env.devFixture) { if (env.devFixture) null else active?.id?.let { id -> env.agentFilterStore?.invoke(id) } }
         val controller = rememberChatHost(
             backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate, offlineStores = offlineStores,
             // the fixture's recent chats start unread so a screenshot shows the dots
             focusStore = env.focusStore,
-            agentFilterStore = if (env.devFixture) null else env.agentFilterStore,
-            seenStore = if (env.devFixture) io.github.enricof64.eri.chatui.MemoryChatSeenStore(baseline = kotlin.time.Clock.System.now().epochSeconds - 3500.0) else env.seenStore,
+            agentFilterStore = if (env.devFixture) null else agentFilter,
+            seenStore = if (env.devFixture) io.github.enricof64.eri.chatui.MemoryChatSeenStore(baseline = kotlin.time.Clock.System.now().epochSeconds - 3500.0) else seen,
             composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()
                 else env.composerPrefs ?: io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs(),
             deviceTools = env.deviceTools,
@@ -216,14 +221,26 @@ fun ChatApp(env: ChatAppEnv) {
             else io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { controller.open(it) }
         }
         // SPEC §470: shares from other apps wait in the App Group inbox; each one becomes a new chat, sent at once (Android's sheet does too)
+        // A share leaves the queue only when the chat took it (a turn started, or the text and files are in the composer / the paid-model
+        // question); a failed send used to drop it. The shares behind it wait, and go on once the question is answered.
+        val shares = remember(controller) { io.github.enricof64.eri.chatui.ShareDelivery<SharedChat>() }
         val takeShares = {
-            env.shareDrain?.invoke()?.forEach { r ->
-                controller.newChat()
-                if (r.files.isNotEmpty()) controller.addAttachments(r.files)
-                controller.send(r.text)
-            }
+            env.shareDrain?.invoke()?.let(shares::add)
+            shares.deliver(
+                open = { r ->
+                    controller.newChat()
+                    if (r.files.isNotEmpty()) controller.addAttachments(r.files)
+                    controller.send(r.text)
+                },
+                choicePending = { controller.modelChoice.value.confirm != null },
+                settle = { r, held -> if (!held) controller.conv.setDraft(r.text) },
+            )
+            Unit
         }
         LaunchedEffect(controller) { takeShares() }
+        // the paid-model question of a share was answered: the shares that waited behind it go on
+        val choiceOpen = controller.modelChoice.collectAsState().value.confirm != null
+        LaunchedEffect(choiceOpen) { if (!choiceOpen && shares.size > 0) takeShares() }
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { takeShares() }
         LaunchedEffect(env.devIntent) {
             env.devIntent?.let { io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.post(io.github.enricof64.eri.chatui.shortcuts.LaunchRequest(it.takeIf { t -> t != "-" }.orEmpty())) }
@@ -275,7 +292,7 @@ fun ChatApp(env: ChatAppEnv) {
             panelAreas = env.panelAreas, account = env.accounts?.let { m -> { ChatAccountCard(m) } }, fixture = env.devFixture,
             devPanel = env.devPanel, devArtifact = env.devArtifact, devArtifactMode = env.devArtifactMode, devCodeSession = env.devCodeSession,
             devCodeTab = env.devCodeTab, devCodeNew = env.devCodeNew, devPage = env.devPage, devSource = env.devSource, devPhone = env.devPhone,
-            autonomyCache = env.autonomyCache, secureScreen = env.secureScreen,
+            autonomyCache = env.autonomyCache, secureScreen = env.secureScreen, galleryResume = env.galleryResume,
         ))
         val voice = env.voice
         if (voice != null) {

@@ -66,6 +66,8 @@ class ChatFullEnv(
     /** Keeps a secret card out of the app switcher and screen recordings (SPEC §838); null = no protection (the host cannot). */
     val secureScreen: io.github.enricof64.eri.chatui.secretcard.SecureScreen? = null,
     val autonomyCache: ((profileId: String) -> io.github.enricof64.eri.chat.data.AutonomyCache)? = null,
+    /** Where the agent gallery's «Resume the last chat» choice is kept, per profile (the device's storage); null = remembered while the screen lives. */
+    val galleryResume: ((profileId: String) -> io.github.enricof64.eri.chatui.panel.GalleryResumePrefs)? = null,
 )
 
 /** SPEC §853.7: how the screen fetches the server voice (the streamed read-aloud); null without a repository (the fixture). */
@@ -123,10 +125,13 @@ fun ChatFull(controller: ChatHost, backend: ChatBackend, repository: BrainReposi
     val autonomyCache = remember(activeProfileId, env.autonomyCache) {
         activeProfileId?.let { env.autonomyCache?.invoke(it) } ?: io.github.enricof64.eri.chat.data.NoAutonomyCache
     }
+    val galleryResume = remember(activeProfileId, env.galleryResume) {
+        activeProfileId?.let { env.galleryResume?.invoke(it) } ?: io.github.enricof64.eri.chatui.panel.MemoryGalleryResumePrefs()
+    }
     // SPEC §853.7: read-aloud in ERI's own voice, streamed; a fixture has no server, so it keeps the system voice
     val serverSpeech = remember(repository, env.fixture) { serverSpeechFetch(repository.takeUnless { env.fixture }) }
-    val panel = remember(controller, backend, codeArea, artifacts, autonomyCache) {
-        backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area) + io.github.enricof64.eri.chatui.panel.SafetyArea()), autonomyCache) }
+    val panel = remember(controller, backend, codeArea, artifacts, autonomyCache, galleryResume) {
+        backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area) + io.github.enricof64.eri.chatui.panel.SafetyArea()), autonomyCache, galleryResume) }
     }
     // SPEC 760 (step C2): a Code conversation opens in the chat's own pane with the session's extras
     remember(controller, codeArea) { controller.codeVm = codeArea.vm }

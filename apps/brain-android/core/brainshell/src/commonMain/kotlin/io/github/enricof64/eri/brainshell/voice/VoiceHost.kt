@@ -82,7 +82,7 @@ class VoiceHost(
     }
 
     /** The close button, or leaving the screen: microphone, voice, socket and audio engine are released. */
-    fun end() {
+    override fun end() {
         _session.value?.end()
         _session.value = null
     }

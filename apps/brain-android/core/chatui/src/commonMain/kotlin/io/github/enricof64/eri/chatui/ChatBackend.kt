@@ -392,4 +392,10 @@ interface ChatVoiceHook {
             events: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
         ) -> Unit,
     ) = Unit
+
+    /**
+     * Ends the voice conversation that is open, if any. The host calls it when it goes away (the profile was switched or signed
+     * out), so one account's microphone and socket never carry on under another. A hook that has nothing to end ignores it.
+     */
+    fun end() = Unit
 }
