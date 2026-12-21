@@ -28,6 +28,10 @@ from typing import Callable, List, Optional, Tuple
 
 ALWAYS_BLOCKED = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200"})  # privacy-guard: allow (cloud metadata endpoints, refused)
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+# IPv4-compatible (::a.b.c.d), IPv4-translated (::ffff:0:a.b.c.d, SIIT):
+# `is_global` is True for both, no normal host routes them, never reachable (allowlist or not).
+# `::1` stays a plain loopback address, `::` is refused as unspecified.
+V4_IN_V6 = (ipaddress.ip_network("::/96"), ipaddress.ip_network("::ffff:0:0:0/96"))
 MAX_HOST = 253
 
 # Chromium flags that keep EVERY byte on the egress proxy, shared by the agent's browser
@@ -134,6 +138,9 @@ def check_ip(ip: str, host: str, port: int) -> None:
         raise Blocked("cloud metadata address")
     if addr.is_unspecified or addr.is_multicast:
         raise Blocked(f"{host} is not a unicast host")
+    if isinstance(addr, ipaddress.IPv6Address) and (
+            (addr != ipaddress.IPv6Address("::1") and any(addr in n for n in V4_IN_V6))):
+        raise Blocked(f"{host} is a deprecated or transitional IPv6 address")
     if addr.is_global:
         if port not in allowed_ports():
             raise Blocked(f"port {port} is not allowed (BROWSER_ALLOWED_PORTS)")

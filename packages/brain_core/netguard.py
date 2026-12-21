@@ -47,6 +47,10 @@ ALWAYS_BLOCKED = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200
 # NAT64 prefixes: `is_global` is True for the well-known one, but the address
 # carries an IPv4 one (64:ff9b::7f00:1 = 127.0.0.1) that is what gets reached.
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+# IPv4-compatible (::a.b.c.d, deprecated) and IPv4-translated (::ffff:0:a.b.c.d, SIIT): `is_global` is True for
+# them, but they carry an IPv4 address and no normal host routes them. Never reachable, allowlist or not
+# (`::1` stays a plain loopback address, `::` is refused as unspecified).
+V4_IN_V6 = (ipaddress.ip_network("::/96"), ipaddress.ip_network("::ffff:0:0:0/96"))
 
 
 class BlockedURL(ValueError):
@@ -138,6 +142,9 @@ def check_ip(ip: str, host: str, allowlist: bool = True) -> None:
         raise BlockedURL("cloud metadata address")
     if addr.is_unspecified or addr.is_multicast:
         raise BlockedURL(f"address {addr} is not a unicast host")
+    if isinstance(addr, ipaddress.IPv6Address) and (
+            (addr != ipaddress.IPv6Address("::1") and any(addr in n for n in V4_IN_V6))):
+        raise BlockedURL(f"address {addr} is a deprecated or transitional IPv6 form")
     if addr.is_global:
         return
     if not allowlist:

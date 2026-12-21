@@ -100,6 +100,15 @@ pub const NAT64: [Net; 2] = [
     v6(0x0064_ff9b_0000_0000_0000_0000_0000_0000, 96),
     v6(0x0064_ff9b_0001_0000_0000_0000_0000_0000, 48),
 ];
+/// `::/96` (IPv4-compatible) and `::ffff:0:0:0/96` (IPv4-translated, SIIT)
+const V4_IN_V6: [Net; 2] = [v6(0, 96), v6(0xffff_0000_0000_0000, 96)];
+
+/// An IPv6 address that carries an IPv4 one in a deprecated or transitional form, `::1` aside:
+/// `ipaddress.is_global` says yes, no normal host routes it, never reachable.
+pub fn v4_in_v6(ip: Ip) -> bool {
+    !matches!(ip, Ip::V6(1)) && in_any(ip, &V4_IN_V6)
+}
+
 /// 169.254.169.254, fd00:ec2::254, 100.100.100.200: instance-metadata endpoints, never.
 pub const ALWAYS_BLOCKED: [Ip; 3] = [
     Ip::V4(0xa9fe_a9fe),

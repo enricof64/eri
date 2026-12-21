@@ -69,13 +69,11 @@ was changed.
 
 | Case | Answers | Reading |
 |---|---|---|
-| `::127.0.0.1`, `::7f00:1`, `::10.0.0.1`, `::<public>` (IPv4-compatible) and `::ffff:0:a.b.c.d` (SIIT) | outbound and browser **allow**; mail and eri-pi block | Likely a **bug** of outbound/browser: Python's `is_global` is true for `::/96` other than `::` and `::1`, and the guard only unwraps `::ffff:0:0/96`. Not routable on a normal host, so low severity, but eri-pi and mail refuse them. |
 | `fec0::1`, `feff::1` (deprecated site-local) | outbound, browser, mail **allow**; eri-pi blocks | Probably a bug: `is_global` is true for `fec0::/10`. |
 | `64:ff9b::<public v4>` (NAT64) | outbound, browser, eri-pi allow (judged by the embedded IPv4); mail blocks | Choice: mail refuses all IETF-reserved IPv6 space, including `::/8`. Stricter, safe. |
 | `64:ff9a::1` | outbound, browser allow; mail, eri-pi block | Same as above (it is outside NAT64, in reserved `::/8`). |
 | `2002:<public v4>::` (6to4) | outbound, browser, mail **block**; eri-pi allows (judges the embedded IPv4) | Choice: Python blocks the whole `2002::/16`, eri-pi judges the inside. |
 | `2001:2::1`, `2001:4::1` | outbound, browser, mail block; eri-pi allows | eri-pi blocks only part of `2001::/23` (Teredo `2001::/32`, ORCHID, documentation). |
-| `http://[::127.0.0.1]/`, `http://[::ffff:0:127.0.0.1]/` | outbound allows; eri-pi blocks | Same bug as the first row, seen through a URL. |
 | `https://www.example.com/#frag` and `#a@b` | outbound blocks (fragments are refused); eri-pi allows | Choice. |
 | `https://@www.example.com/`, `https://h\@addr/`, `http:www.example.com` | outbound blocks; eri-pi allows | eri-pi's `checkUrl` tests `username`/`password` after WHATWG parsing, so an empty userinfo or a backslash form is normalised away. outbound refuses any `@` in the authority. Choice, outbound is stricter. |
 | allowlisted host, written `NAS.Home.Test` | outbound allows (lowercases); browser blocks | `check_ip` of the browser compares the host as given; `resolve` lowercases first, so through the proxy path both agree. |
@@ -97,6 +95,16 @@ resolver; it is a candidate to move onto `brain_core.netguard`.
 
 Redirects: no guard follows a redirect. A caller that follows one must run `vet` on the new URL;
 `same_origin` only says when a hop stays on the same scheme, host and port (the `redirect` cases).
+
+## Fixed in the hardening change
+
+Each was a verdict where one copy was looser than the others; the golden cases now carry the
+strict verdict for every profile and the Rust crate follows.
+
+- IPv4-compatible `::a.b.c.d` (`::/96`) and IPv4-translated `::ffff:0:a.b.c.d` (`::ffff:0:0:0/96`):
+  outbound and browser used to allow them (`is_global` is true), mail and eri-pi blocked them. Now
+  blocked by every profile, before the allowlist (an allowlist of `::/0` does not open them). `::1`
+  is not part of the block: an operator who allowed `::1/128` keeps it.
 
 ## Rust
 
