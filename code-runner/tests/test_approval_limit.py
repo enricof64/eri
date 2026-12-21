@@ -239,7 +239,7 @@ def test_host_rename_past_the_denylist_is_flagged(env):
             return {"reason": "run a command on the server", "args": req.get("command")}
         return {"ok": True}
 
-    async def ask(_s, tool, reason, args, remember_key=None, net_offer=False):
+    async def ask(_s, tool, reason, args, remember_key=None, net_offer=False, **_kw):
         asked.append(reason)
         return False, "r1", LIMIT
 

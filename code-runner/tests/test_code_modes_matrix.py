@@ -54,8 +54,9 @@ MATRIX = [
     (("bash", {"command": "git push origin main"}), ("phone", "deny", "phone", "runner")),
     (("bash", {"command": "git push --force origin HEAD"}), ("phone", "deny", "phone", "runner")),
     (("pi-worker", {"task": "x"}), ("phone", "deny", "auto", "auto")),
-    (("eri-brain_add_memory", {"text": "x"}), ("phone", "deny", "auto", "auto")),
-    (("eri-brain_delete_memory", {"id": "1"}), ("phone", "deny", "auto", "auto")),
+    # personal data (memories, reminders, contacts) is asked in Semi-auto too (policy review 2026-12); the coding MCP is not
+    (("eri-brain_add_memory", {"text": "x"}), ("phone", "deny", "phone", "auto")),
+    (("eri-brain_delete_memory", {"id": "1"}), ("phone", "deny", "phone", "auto")),
     (("bash", {"command": "docker ps"}), ("deny", "deny", "deny", "deny")),
     (("bash", {"command": "sudo ls"}), ("deny", "deny", "deny", "deny")),
 ]
@@ -195,13 +196,13 @@ def test_ask_lists():
     assert A.asks("full_auto") == [A.EXFIL_UNKNOWN, A.DEPENDENCY]      # dependency = block
     assert set(A.asks("semi_auto")) == {A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE,
                                         A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
-                                        A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE}
+                                        A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE, A.HOST_NET_WRITE, A.HOST_FILE_WRITE, A.MCP_WRITE}
     # SPEC §855: Classic asks for what leaves the session's own sandbox/worktree or is hard to reverse, nothing else
     free = {A.LOCAL, A.SANDBOX_LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.GIT_REWRITE}
     assert set(A.asks("classic")) == set(A.CATEGORIES) - free and A.CLASSIC_FREE == free
     for cat in (A.PUSH_BRANCH, A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.MERGE_OTHER, A.HOST_WRITE, A.HOST_EXEC, A.HOST_DESTRUCTIVE,
                 A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_KNOWN, A.EXFIL_UNKNOWN, A.DEPENDENCY, A.HOST_SERVICE,
-                A.HOST_DATA, A.HOST_MOVE, A.MCP_WRITE, A.DELETE_OUTSIDE, A.CHILD_AGENT, A.SANDBOX):
+                A.HOST_DATA, A.HOST_MOVE, A.HOST_NET_WRITE, A.HOST_FILE_WRITE, A.MCP_CODE_WRITE, A.HOST_OWN_REWRITE, A.MCP_WRITE, A.DELETE_OUTSIDE, A.CHILD_AGENT, A.SANDBOX):
         assert A.verdict("classic", cat) == "ask", cat
     for cat in free:
         assert all(A.verdict(m, cat) == "auto" for m in ("classic", "plan", "semi_auto", "full_auto")), cat
@@ -235,7 +236,7 @@ def test_ask_lists():
 # ── Full-auto on the server: only destructive commands ask ─────────────────
 
 @pytest.mark.parametrize("cmd", [
-    "docker logs app", "sed -i s/a/b/ /srv/app/conf.yml",
+    "docker logs app", "sed -n 1p /srv/app/conf.yml",
     "systemctl status nginx", "python3 /srv/app/migrate.py", "git status", "docker run --rm alpine true",
     "bash -c 'docker compose pull'", "docker compose pull",
 ])

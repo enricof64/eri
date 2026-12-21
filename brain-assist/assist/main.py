@@ -75,6 +75,7 @@ from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
 from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
+from .approval_policy_settings import router as approval_policy_router
 from .safety_settings import router as safety_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
@@ -408,6 +409,7 @@ app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(project_memory_router)  # memory of a shared work project, through the space scope
 app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
 app.include_router(_voice.live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
+app.include_router(approval_policy_router)   # the approval policy of ERI Code (before `/v1/app/settings/{…}`)
 app.include_router(safety_router)          # the person's safety settings (SPEC §857): BEFORE `/v1/app/settings/{…}`
 app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag

@@ -28,7 +28,7 @@ What makes a command NOT read-only (ask):
   `tee`, `env`, `python`, `curl`, …) or one of its writing / executing flags
   (`find -exec|-delete|-fprint`, `sed -i` and sed's `w`/`e`/`r` commands,
   awk's `system`/`getline`/pipes/redirections, `sort -o`, `uniq IN OUT`,
-  `date -s`, `tail -f`, `rg --pre`, `docker exec`, `git -c`, …). GNU long
+  `date -s`, `tail -f`, `rg --pre`, `docker exec` of anything but a plain read, `git -c`, …). GNU long
   options may be abbreviated (`sort --out=x` is `--output`), so a forbidden
   long option is matched by every prefix of it.
 - an unquoted glob for a program whose arguments can turn into options or
@@ -721,6 +721,36 @@ def _jq(words: List[Word], _c: Ctx) -> None:
         i += 1
 
 
+_CTR_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def _docker_exec(rest: List[str], c: Ctx) -> None:
+    """`docker exec [-i] [-t] CONTAINER COMMAND…` where COMMAND is itself a read-only command (the same classifier, host
+    flavour, nothing rewritten): `docker exec app ls /app`, `docker exec app sh -c "ls /app; grep -n x /app/f"`.
+    No `-u`/`-e`/`-w`/`--privileged`/`--env-file`: the container's own user and environment."""
+    k = 0
+    while k < len(rest) and rest[k] in ("-i", "-t", "-it", "-ti"):
+        k += 1
+    if k >= len(rest) or not _CTR_RX.match(rest[k]):
+        raise Unsafe("docker exec: only [-i] [-t] CONTAINER COMMAND")
+    inner = rest[k + 1:]
+    if not inner:
+        raise Unsafe("docker exec without a command")
+    if inner[0] in ("sh", "bash", "ash", "dash") and inner[1:2] == ["-c"]:
+        if len(inner) != 3:
+            raise Unsafe("docker exec sh -c: one command string")
+        text = inner[2]
+    elif inner[0] in ("sh", "bash", "ash", "dash") or inner[0].startswith(("/", ".", "-")):
+        raise Unsafe("docker exec: an interpreter or a program given by path")
+    else:
+        text = shlex.join(inner)
+    if c.depth >= 2 or c.cwd is None:
+        raise Unsafe("docker exec: nested too deep")
+    v = classify(text, host=True, cwd="/", untrusted=c.untrusted_raw, _depth=c.depth + 1)
+    if not v.readonly or v.command != text:
+        raise Unsafe("docker exec: the command inside is not a plain read" + (f" ({v.reason})" if v.reason else ""))
+
+
 def _docker(words: List[Word], _c: Ctx) -> None:
     args = [w.text for w in words[1:]]
     if not args:
@@ -728,6 +758,9 @@ def _docker(words: List[Word], _c: Ctx) -> None:
     if args[0].startswith("-"):
         raise Unsafe("docker global options (-H, --context, --config)")
     sub, rest = args[0], args[1:]
+    if sub == "exec":
+        _docker_exec(rest, _c)
+        return
     if sub in ("container", "image", "network", "volume") and rest:
         obj, sub, rest = sub, rest[0], rest[1:]
         allowed = {"container": ("ls", "ps", "inspect", "logs"), "image": ("ls", "inspect"),
@@ -1228,9 +1261,9 @@ def _host_checks(sc: Simple, prog: Prog, name: str, ctx: Ctx) -> None:
         if name == "cut" and _env_names_only(words, t):
             continue
         for cand in (t, t.split("=", 1)[1] if "=" in t else ""):
-            if cand and hostops.deny_reason(_abs(cand, ctx.cwd) or cand):
+            if cand and hostops.read_deny_reason(_abs(cand, ctx.cwd) or cand):
                 raise Unsafe(f"{cand}: matches the secrets denylist")
-    if ctx.cwd is not None and hostops.deny_reason(ctx.cwd):
+    if ctx.cwd is not None and hostops.read_deny_reason(ctx.cwd):
         raise Unsafe("working directory matches the secrets denylist")
     args = [w.text for w in words[1:]]
     operands = [w for w in words[1:] if not w.text.startswith("-") or w.text == "-"]
