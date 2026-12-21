@@ -491,6 +491,7 @@ name = "eri-authz"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "proptest",
  "regex",
  "serde",
  "serde_json",

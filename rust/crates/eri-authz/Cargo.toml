@@ -31,3 +31,4 @@ workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 indexmap = { workspace = true }
+proptest = { workspace = true }

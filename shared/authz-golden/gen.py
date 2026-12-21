@@ -209,6 +209,8 @@ def files():
     out["registries.json"] = json.dumps(world, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
     for name, rows in cases.items():
         out[name] = _render([{**c, **harness.run_case(world, c)} for c in rows])
+    import scopes_gen
+    out["scopes.jsonl"] = scopes_gen.render()
     return out
 
 
