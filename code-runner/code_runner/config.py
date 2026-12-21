@@ -14,6 +14,11 @@ from typing import Optional, Tuple
 
 from . import hostplatform, netguard
 
+# The one built-in default model name of the runner (code maps when no env names one). Same value as
+# `brain_core.llm_guard.RAW_MODEL`, repeated because the runner image does not ship brain_core; `eri*` is reserved
+# for the ERI Brain endpoint, the raw model of LiteLLM is `local-*`.
+DEFAULT_RAW_MODEL = "local-nothink"  # model-name:allow (the runner's single built-in default model name)
+
 
 def _num(name: str, default: float) -> float:
     try:
@@ -255,7 +260,7 @@ class Settings:
     maps_enabled: bool = True
     maps_dir: str = ""
     maps_network: str = ""
-    maps_model: str = "eri-nothink"
+    maps_model: str = DEFAULT_RAW_MODEL
     maps_context: int = 122880
     maps_timeout_s: float = 7200.0
     maps_max_tokens: int = 3_000_000
@@ -408,7 +413,7 @@ class Settings:
             maps_network=(e.get("CODE_MAPS_NETWORK", "").strip()
                           or e.get("CODE_SANDBOX_NETWORK", "code-sandbox")),
             maps_model=(e.get("CODE_MAPS_MODEL", "").strip() or e.get("LLM_MODEL_FAST", "").strip()
-                        or e.get("LLM_MODEL", "").strip() or "eri-nothink"),
+                        or e.get("LLM_MODEL", "").strip() or DEFAULT_RAW_MODEL),
             maps_context=max(8192, _int("CODE_MAPS_CONTEXT", 122880)),
             maps_timeout_s=max(60.0, _num("CODE_MAPS_TIMEOUT_S", 7200)),
             maps_max_tokens=max(10_000, _int("CODE_MAPS_MAX_TOKENS", 3_000_000)),

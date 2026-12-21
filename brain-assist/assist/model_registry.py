@@ -57,6 +57,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import model_blurbs, model_sampling, thinking_presets
 from .config import settings
 from . import instance as _inst
+from brain_core import llm_guard
 
 log = logging.getLogger(__name__)
 
@@ -669,7 +670,9 @@ def default_document() -> Dict[str, Any]:
     chat's default model is listed too, as THE local model: the pickers fold the aliases into it
     (`variant_of`) instead of showing «ERI» and «ERI (ragiona)» next to «Auto»."""
     s = settings()
-    executor = os.getenv("CODE_MODEL", "").strip() or "eri-nothink"
+    # The Code executor: CODE_MODEL, else the install's raw model (LLM_MODEL_FAST / LLM_MODEL, then the one documented
+    # default `llm_guard.RAW_MODEL`): no alias is written here (`eri*` names are reserved for the ERI Brain endpoint).
+    executor = os.getenv("CODE_MODEL", "").strip() or llm_guard.raw_model()
     planner = s.model_deep
     raw_name = _inst.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or "ERI"
     name = display_name(raw_name, False)

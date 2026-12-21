@@ -179,7 +179,7 @@ def test_a_job_maps_the_commit_in_a_scratch_copy_and_stores_the_folder(world):
     head = sh("git", "-C", world["repo"], "rev-parse", "HEAD").strip()
     meta = maps.read_meta(SP, PR)
     assert meta["commit"] == head and meta["branch"] == "main" and meta["tool"] == "floorplan"
-    assert meta["tool_commit"] == maps.FLOORPLAN_COMMIT and meta["model"] == "eri-nothink"
+    assert meta["tool_commit"] == maps.FLOORPLAN_COMMIT and meta["model"] == config.DEFAULT_RAW_MODEL
     assert meta["input_tokens"] == 100 and meta["output_tokens"] == 20 and meta["llm_calls"] == 1
     assert meta["stats"] == {"files": 2, "files_described": 1, "files_unassigned": 1, "routes": 1,
                              "routes_described": 1, "nodes": 1, "flows": 0, "health_high": 1,
@@ -195,7 +195,7 @@ def test_a_job_maps_the_commit_in_a_scratch_copy_and_stores_the_folder(world):
     # the agent dir held a session token for the maps model only
     m = eng.models["providers"]["eri"]
     claims = tokens.verify("k" * 40, m["apiKey"])
-    assert claims["models"] == ["eri-nothink"] and claims["sid"].startswith("maps-")
+    assert claims["models"] == [config.DEFAULT_RAW_MODEL] and claims["sid"].startswith("maps-")
     assert m["baseUrl"] == config.settings().egress_url
     assert str(world["root"]) not in json.dumps(st)                            # no host path shown
 
@@ -416,7 +416,7 @@ def test_the_model_is_chosen_per_run_and_the_kind_is_recorded(world):
     assert _flag(eng.argvs[0], "--model") == ["p3f/claude-haiku-4-5-20251001"]
     run(q, SP, PR, "acme")                                    # a refresh: the local model by default
     meta = maps.read_meta(SP, PR)
-    assert meta["model"] == "eri-nothink" and meta["cloud"] is False and meta["kind"] == "refresh"
+    assert meta["model"] == config.DEFAULT_RAW_MODEL and meta["cloud"] is False and meta["kind"] == "refresh"
     with pytest.raises(maps.MapsError):
         asyncio.run(_submit(q, model="bad model; rm -rf"))
 
@@ -517,7 +517,7 @@ def test_maps_model_follows_the_install_names(monkeypatch):
     for k in ("CODE_MAPS_MODEL", "LLM_MODEL_FAST", "LLM_MODEL"):
         monkeypatch.delenv(k, raising=False)
     config.reset()
-    assert config.settings().maps_model == "eri-nothink"
+    assert config.settings().maps_model == config.DEFAULT_RAW_MODEL == "local-nothink"
     monkeypatch.setenv("LLM_MODEL", "m")
     config.reset()
     assert config.settings().maps_model == "m"

@@ -132,7 +132,7 @@ def world(fake, monkeypatch, tmp_path):
                  "OPS_APPROVER_TOKENS": "app-alice,app-bob,app-carol,app-dave",
                  "OPS_APPROVALS_STORE": str(tmp_path / "approvals.sqlite"),
                  "NOTIFY_INBOX_STORE": str(tmp_path / "notifications.sqlite"),
-                 "OPS_APPROVAL_KEY_FILE": str(kf), "MODEL_REGISTRY_FILE": "", "MCP_SECRET_KEY": "k" * 40,
+                 "OPS_APPROVAL_KEY_FILE": str(kf), "MODEL_REGISTRY_FILE": "", "CODE_MODEL": "eri-nothink", "MCP_SECRET_KEY": "k" * 40,
                  "CODE_GITHUB_API": "https://api.github.test", "CODE_GITHUB_WEB": GH,
                  "CODE_FORGE_HOSTS": "forge.internal", "CODE_MEMORY": "0", "SPACES_ENABLED": "1"}.items():
         monkeypatch.setenv(k, v)

@@ -157,7 +157,7 @@ def test_a_diagram_is_verified_checked_and_stored_with_its_receipt(world):  # no
     meta = json.load(open(os.path.join(d, "meta.json")))
     assert meta["type"] == "sequence" and meta["title"] == "Flusso di un turno vocale"
     assert meta["tool_commit"] == maps_archify.ARCHIFY_COMMIT and meta["browser_check"] == "not_run"
-    assert meta["input_tokens"] == 900 and meta["model"] == "eri-nothink" and meta["requested_by"] == "alice"
+    assert meta["input_tokens"] == 900 and meta["model"] == config.DEFAULT_RAW_MODEL and meta["requested_by"] == "alice"
     rec = json.load(open(os.path.join(d, "receipt.json")))
     assert rec["gates"]["browser_check"] == {"status": "not_run", "reason": maps_archify.NO_BROWSER}
     assert rec["gates"]["check"] == {"status": "pass", "checks": 2, "failed": []}

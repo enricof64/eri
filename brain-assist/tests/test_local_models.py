@@ -21,6 +21,7 @@ def _env(monkeypatch, tmp_path):
     monkeypatch.delenv("MODEL_REGISTRY_FILE", raising=False)
     monkeypatch.setenv("LOCAL_MODELS_STORE", str(tmp_path / "local_models.json"))
     monkeypatch.delenv("ASSIST_CODE_MODELS", raising=False)
+    monkeypatch.setenv("CODE_MODEL", "eri-nothink")  # the executor is named by the install, not a built-in
     monkeypatch.setenv("ASSIST_CHAT_MODELS", json.dumps([{"id": "local-uncensored", "label": "Heretic (local)"}]))
     config.reset()
     local_models._CACHE.clear()

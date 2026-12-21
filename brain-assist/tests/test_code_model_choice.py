@@ -161,6 +161,7 @@ class TestChangeBetweenPrompts:
 
 def test_alias_form_only_uses_the_aliases(code_env, monkeypatch):  # noqa: F811
     monkeypatch.setenv("ASSIST_MODEL", "eri-nothink")
+    monkeypatch.setenv("CODE_MODEL", "eri-nothink")      # the executor is named, not a built-in fallback
     monkeypatch.setenv("ASSIST_MODEL_DEEP", "eri-high")
     monkeypatch.delenv("ASSIST_REASONING_PARAMS", raising=False)
     monkeypatch.setenv("ASSIST_REASONING_LEVELS", "low=eri-low,high=eri-high")

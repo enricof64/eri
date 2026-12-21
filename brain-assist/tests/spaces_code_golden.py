@@ -95,7 +95,7 @@ def build(client, fake, monkeypatch, tmp_path) -> Dict[str, Any]:
                  "OPS_APPROVER_TOKENS": "app-alice",
                  "OPS_APPROVALS_STORE": str(tmp_path / "approvals.sqlite"),
                  "NOTIFY_INBOX_STORE": str(tmp_path / "notifications.sqlite"),
-                 "OPS_APPROVAL_KEY_FILE": str(kf), "MODEL_REGISTRY_FILE": "",
+                 "OPS_APPROVAL_KEY_FILE": str(kf), "MODEL_REGISTRY_FILE": "", "CODE_MODEL": "eri-nothink",
                  "ASSIST_PROXY_SECRET": SECRET, "MCP_SECRET_KEY": "k" * 40,
                  "CODE_GITHUB_API": "https://api.github.test",
                  "CODE_GITHUB_WEB": "https://github.test", "CODE_MEMORY": "0"}.items():
