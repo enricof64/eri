@@ -180,16 +180,25 @@ def test_lan_with_no_primary_registry_falls_back_to_the_default_user():
 
 # ── limits of the credential ────────────────────────────────────────────────────
 
-def test_token_length_is_a_front_door_rule_not_a_resolver_rule():
-    # DIVERGENCE (flagged): the front door refuses a token over 512 characters before hashing; the resolver
-    # and the verifiers have no limit, so 513 characters resolve to a person when the front door is `off`/`log`.
+def test_token_length_limit_is_the_same_at_the_front_door_and_the_resolver():
+    # Point 2 of the coherence fix: the front door refused a token over 512 characters before hashing while the
+    # resolver had no limit, so 513 characters resolved to a person when the front door was `off`/`log`.
     assert _actor("credentials.jsonl", "limits", "len_512")["user_id"] == "bob"
-    assert _actor("credentials.jsonl", "limits", "len_513")["user_id"] == "bob"
+    _deny("credentials.jsonl", "limits", "len_513", 403)
     assert _run("frontdoor.jsonl", "token", "enforce|len_512")["out"]["status"] == 200
     assert _run("frontdoor.jsonl", "token", "enforce|len_513")["out"] == \
         {"status": 401, "code": None, "reached": False, "scope": None}
     assert _run("frontdoor.jsonl", "token", "log|len_513")["out"] == \
         {"status": 200, "code": None, "reached": True, "scope": ""}      # no token: let through, no scope
+
+
+def test_an_oversized_bearer_is_refused_never_treated_as_no_credential():
+    # with allow_anonymous a bearer that "vanished" would become the primary person
+    res = H.make_resolver(WORLD, {"registry": "base", "config": {**H.BASE_CFG_FOR_TESTS, "allow_anonymous": True}})
+    with pytest.raises(H.HTTPException) as e:
+        res.resolve_headers({"Authorization": "Bearer sbmcp_" + "a" * 600})
+    assert e.value.status_code == 403
+    assert res.resolve_headers({}).via == "anonymous"
 
 
 def test_non_ascii_token_is_hashed_as_utf8_of_what_the_framework_decoded():

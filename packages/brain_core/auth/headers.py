@@ -50,6 +50,10 @@ H_ORIGIN = "x-brain-origin"
 #: Prefisso dei token MCP show-once emessi da /v1/mcp-tokens/.
 MCP_TOKEN_PREFIX = "sbmcp_"
 
+#: Longest bearer credential any layer will look at (a real token is ~54 characters). Same value as
+#: shared/rest_auth.MAX_TOKEN_LEN: the front door and the resolver now agree.
+MAX_TOKEN_LEN = 512
+
 #: Prefisso di tutti gli header di inoltro che un proxy deve *sovrascrivere*.
 FORWARDED_PREFIX = "x-forwarded-"
 
@@ -112,3 +116,9 @@ def bearer(headers: Mapping[str, str]) -> str:
     if raw[:7].lower() == "bearer ":
         return raw[7:].strip()
     return ""
+
+
+def well_formed(token: str) -> bool:
+    """A credential either layer is willing to hash or compare: at most MAX_TOKEN_LEN characters (a real token
+    is ~54). The resolver used to have no limit while the front door refused longer ones."""
+    return len(token) <= MAX_TOKEN_LEN

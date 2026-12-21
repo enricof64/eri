@@ -294,7 +294,9 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
         failed = False
         h = ""
         if token and len(token) > MAX_TOKEN_LEN:
-            token = ""                                # absurd size: same answer as no token, no hashing, no lookup
+            # absurd size: same answer as no token, no hashing, no lookup.
+            # The resolver (brain_core.auth.headers.well_formed) applies the same rule.
+            token = ""
         if token:
             h = hashlib.sha256(token.encode()).hexdigest()
             ro = read_only_hash()
