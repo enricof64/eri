@@ -27,7 +27,11 @@ class FinishMixin:
     def _mode_approval(mode: str) -> str:
         """The approval id of an action the mode approves by itself; code-hostd
         re-checks it against that mode's ask list (`hostd.handle`)."""
-        return f"{'fullauto' if mode == 'full_auto' else 'semiauto'}:{uuid.uuid4().hex[:16]}"
+        from . import approval_policy
+        # an administrator's Full-auto (explicit opt-in) is the one case the floor does not bind, on the server's own categories:
+        # code-hostd is told with a distinct signed prefix, every other `fullauto:` id is floored there
+        pre = "semiauto" if mode != "full_auto" else ("fullauto-admin" if approval_policy.current().admin else "fullauto")
+        return f"{pre}:{uuid.uuid4().hex[:16]}"
 
     # ── `!<command>`: the owner's own keystroke skips the phone wait (SPEC §27.10) ──
     async def direct_exec(self, sid: str, command: str, by: str) -> Dict[str, Any]:

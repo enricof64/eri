@@ -97,25 +97,35 @@ def validate(raw: Any) -> Dict[str, Dict[str, str]]:
     return out
 
 
+def _exempt_from_floor(mode: str, category: str, admin: bool) -> bool:
+    """The one place the floor does not bind: an ADMINISTRATOR in Full-auto (an explicit opt-in) on the server's own
+    `host_*` categories. Everyone else, every other mode and every other category are floored, defaults included."""
+    return admin and mode == "full_auto" and category.startswith("host_")
+
+
+def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:
+    if _exempt_from_floor(mode, category, admin):
+        return lvl
+    f = floor_of(mode, category)
+    return f if RANK[f] > RANK[lvl] else lvl
+
+
 def effective_level(mode: str, category: str, overrides: Optional[Mapping[str, Mapping[str, str]]] = None,
                     admin: bool = False) -> str:
-    """allow | ask | deny for this person, mode and category: the system default, the person's override clamped by the floor,
-    by the administrator-only rule and by «a read never asks»."""
+    """allow | ask | deny for this person, mode and category: the system default, the person's override (not below the
+    default for the administrator-only categories, not raised on a read in the auto modes), and then ALWAYS the floor:
+    the floor binds the defaults too (Full-auto's included), with or without a policy of the person."""
     base = default_level(mode, category)
-    lvl = ((overrides or {}).get(mode) or {}).get(category)
-    if lvl not in LEVELS or lvl == base:
-        return base
-    if category in NEVER_ASK_IN_AUTO and mode in ("semi_auto", "full_auto"):
-        return base                                     # a read never asks: no override raises it
-    if RANK[lvl] < RANK[base]:                          # a person asks to be LESS strict
-        if category in ADMIN_ONLY and not admin:
-            return base
-        if RANK[lvl] < RANK[floor_of(mode, category)]:
-            lvl = floor_of(mode, category)
-            if RANK[lvl] > RANK[base]:
-                return base
-        return lvl
-    return lvl                                          # stricter than the default is always allowed
+    lvl = base
+    ov = ((overrides or {}).get(mode) or {}).get(category)
+    if ov in LEVELS and ov != base:
+        if category in NEVER_ASK_IN_AUTO and mode in ("semi_auto", "full_auto"):
+            pass                                        # a read never asks: no override raises it
+        elif RANK[ov] < RANK[base] and category in ADMIN_ONLY and not admin:
+            pass                                        # only an administrator makes the server's tools less strict
+        else:
+            lvl = ov
+    return _floored(mode, category, lvl, admin)
 
 
 def table(overrides: Optional[Mapping[str, Mapping[str, str]]] = None, admin: bool = False) -> Dict[str, Dict[str, str]]:

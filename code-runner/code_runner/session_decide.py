@@ -275,9 +275,9 @@ class DecideMixin:
         safety: Dict[str, Any] = {}
         if cat == asklist.GIT_REWRITE:
             try:
-                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, cmd[:120])
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, "a history rewrite in the session worktree")
             except Exception as e:  # noqa: BLE001
-                log.warning("session %s: snapshot before %r failed: %s", sess.id, cmd[:80], e)
+                log.warning("session %s: snapshot before a history rewrite failed (%s)", sess.id, type(e).__name__)
                 if how == "auto":
                     return None
         if how == "auto":

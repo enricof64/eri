@@ -24,6 +24,7 @@ def test_both_clamps_agree_on_every_combination():
     for admin in (False, True):
         for mode in P.MODES:
             for cat in P.categories():
+                assert S.effective_level(mode, cat, {}, admin) == P.effective_level(mode, cat, {}, admin), (mode, cat, "default", admin)
                 for lvl in P.LEVELS:
                     ov = {mode: {cat: lvl}}
                     assert S.effective_level(mode, cat, ov, admin) == P.effective_level(mode, cat, ov, admin), (mode, cat, lvl, admin)

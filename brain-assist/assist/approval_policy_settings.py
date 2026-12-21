@@ -9,6 +9,11 @@ the web and the apps (`GET /v1/app/settings/approvals`), sent to the runner with
 (`meta.approval_policy`). The clients only DISPLAY it: a change is a `PUT` here, from the person's own client (`strong_caller`).
 
 - `GET` → `{overrides, effective, defaults, floor, admin_only, never_ask_in_auto, rate, caps, admin, audit}`.
+- `full_auto_allowed` (per person, default TRUE: Full-auto is open to everyone; an administrator may close it for a person, from the
+  admin editor): `PUT {full_auto_allowed: bool, user?: id}` is administrator-only, checked here; `brain-assist` refuses to start or switch
+  to Full-auto for a person it is closed for (`code/session_requests.request_full_auto`). It never widens anything else: the floor,
+  the administrator-only server categories and the block on ERI Code's own services are the same in Full-auto, and a member still
+  cannot turn the server tools on.
 - `PUT {overrides?, rate?}` replaces the given part: a level below the floor, an administrator-only category by a person who is
   not one, an unknown mode/category/level or a rate outside the steps is a 422 with the field as the code.
 - Every change is audited content-free: the (mode, category) pairs that changed and the new level, never a command or a path.
@@ -53,23 +58,27 @@ def floor_of(mode: str, category: str) -> str:
     return FLOOR_MODE.get(f"{mode}:{category}") or FLOOR.get(category) or "allow"
 
 
+def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:
+    if admin and mode == "full_auto" and category.startswith("host_"):
+        return lvl                                       # an administrator in Full-auto, the server's own categories only
+    f = floor_of(mode, category)
+    return f if RANK[f] > RANK[lvl] else lvl
+
+
 def effective_level(mode: str, category: str, overrides: Mapping[str, Mapping[str, str]], admin: bool) -> str:
-    """The same clamp as the runner's `approval_policy.effective_level` (a test runs both over every combination)."""
+    """The same as the runner's `approval_policy.effective_level` (a test runs both over every combination): the floor binds the
+    defaults too."""
     base = default_level(mode, category)
-    lvl = ((overrides or {}).get(mode) or {}).get(category)
-    if lvl not in LEVELS or lvl == base:
-        return base
-    if category in NEVER_ASK_IN_AUTO and mode in ("semi_auto", "full_auto"):
-        return base
-    if RANK[lvl] < RANK[base]:
-        if category in ADMIN_ONLY and not admin:
-            return base
-        if RANK[lvl] < RANK[floor_of(mode, category)]:
-            lvl = floor_of(mode, category)
-            if RANK[lvl] > RANK[base]:
-                return base
-        return lvl
-    return lvl
+    lvl = base
+    ov = ((overrides or {}).get(mode) or {}).get(category)
+    if ov in LEVELS and ov != base:
+        if category in NEVER_ASK_IN_AUTO and mode in ("semi_auto", "full_auto"):
+            pass
+        elif RANK[ov] < RANK[base] and category in ADMIN_ONLY and not admin:
+            pass
+        else:
+            lvl = ov
+    return _floored(mode, category, lvl, admin)
 
 
 def validate_overrides(raw: Any, admin: bool) -> Dict[str, Dict[str, str]]:
@@ -125,12 +134,19 @@ def _path() -> str:
 
 
 def _load() -> Dict[str, Any]:
+    """The store. A store that does not exist yet is the first time (no policy: the defaults and the floor); a store that EXISTS
+    and cannot be read, is corrupt or is not an object is an error, never «no restrictions»: whoever needs the policy fails
+    closed (503), and a PUT cannot replace what it could not read."""
     try:
         with open(_path(), encoding="utf-8") as f:
             d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError):
+        raise ApiError(503, "approvals.unavailable", "the approval policy cannot be read: nothing was changed") from None
+    if not isinstance(d, dict):
+        raise ApiError(503, "approvals.unavailable", "the approval policy cannot be read: nothing was changed")
+    return d
 
 
 def _save(data: Dict[str, Any]) -> None:
@@ -140,6 +156,14 @@ def _save(data: Dict[str, Any]) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f)
     os.replace(tmp, path)
+
+
+def full_auto_allowed(user: str) -> bool:
+    """Full-auto is open by default; only an explicit `False` stored by an administrator closes it."""
+    try:
+        return record_of(user).get("full_auto_allowed") is not False
+    except ApiError:
+        return False                                 # unreadable store: closed, not open
 
 
 def record_of(user: str) -> Dict[str, Any]:
@@ -182,7 +206,10 @@ def rate_cap(user: str, category: str) -> int:
     """Approval requests per window the person's cap allows for this category (their step, else the default)."""
     if category in RATE_FIXED or category not in CATEGORIES:
         return RATE_DEFAULT[0]
-    n = (record_of(user).get("rate") or {}).get(category)
+    try:
+        n = (record_of(user).get("rate") or {}).get(category)
+    except ApiError:
+        return RATE_DEFAULT[0]                       # unreadable store: the default (strictest) cap
     return int(n) if n in RATE_STEPS else RATE_DEFAULT[0]
 
 
@@ -194,13 +221,33 @@ def view(user: str, admin: bool) -> Dict[str, Any]:
             "levels": list(LEVELS), "categories": list(CATEGORIES), "floor": FLOOR, "floor_mode": FLOOR_MODE,
             "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
             "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FIXED), "caps": st["rate"]},
+            "full_auto_allowed": full_auto_allowed(user),
             "admin": bool(admin), "audit": list(rec.get("audit") or [])[-MAX_AUDIT:]}
 
 
 async def put(user: str, body: Mapping[str, Any], admin: bool, by: str) -> Dict[str, Any]:
     for k in body:
-        if k not in ("overrides", "rate"):
+        if k not in ("overrides", "rate", "full_auto_allowed", "user"):
             raise ApiError(422, "approvals.unknown", f"unknown field: {str(k)[:40]}")
+    if "full_auto_allowed" in body or "user" in body:
+        if not admin:
+            raise ApiError(403, "approvals.admin_only", "only an administrator opens or closes Full-auto for a person")
+        if "full_auto_allowed" not in body or not isinstance(body["full_auto_allowed"], bool):
+            raise ApiError(422, "approvals.full_auto_allowed", "full_auto_allowed is true or false")
+        target = str(body.get("user") or user).strip().lower()
+        if not target or len(target) > 64 or not target.replace("-", "").replace("_", "").replace(".", "").isalnum():
+            raise ApiError(422, "approvals.user", "user: a person id")
+        if set(body) - {"full_auto_allowed", "user"}:
+            raise ApiError(422, "approvals.unknown", "full_auto_allowed is set on its own")
+        async with _lock:
+            data = _load()
+            rec = data.setdefault(target, {})
+            if (rec.get("full_auto_allowed") is not False) != body["full_auto_allowed"]:
+                rec["full_auto_allowed"] = body["full_auto_allowed"]
+                rec["audit"] = (list(rec.get("audit") or []) + [{"at": int(time.time()), "by": by, "changes": [
+                    {"mode": "full_auto", "category": "*", "level": "open" if body["full_auto_allowed"] else "closed"}]}])[-MAX_AUDIT:]
+                _save(data)
+        return view(target, False) if target != user else view(user, admin)
     async with _lock:
         data = _load()
         rec = data.setdefault(str(user), {})

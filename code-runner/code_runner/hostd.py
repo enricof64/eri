@@ -210,11 +210,12 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
                                               "(it needs the owner's phone approval)"}
             approval = ""                 # never lifts the read denylist
-        elif approval.startswith(("semiauto:", "fullauto:", "policy:")):
+        elif approval.startswith(("semiauto:", "fullauto:", "fullauto-admin:", "policy:")):
             # SPEC §25.22: an action the session's mode approved without the phone;
             # the mode's ask list is checked again here (defence in depth)
             from . import asklist
-            mode = "full_auto" if approval.startswith("fullauto:") else "semi_auto"
+            mode = "full_auto" if approval.startswith(("fullauto:", "fullauto-admin:")) else "semi_auto"
+            adm = approval.startswith("fullauto-admin:")
             protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
                 or list(fullauto.DEFAULT_PROTECTED)
             if op == "exec":
@@ -237,11 +238,15 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
             else:
                 cat, why = asklist.HOST_PROTECTED_READ, "a protected path"
             from . import approval_policy
+            # the floor binds EVERY automatic approval, unconditionally; only a signed administrator Full-auto id lifts it,
+            # and only for the server's own `host_*` categories (never `dependency`)
+            pmode = "classic" if approval.startswith("policy:") else mode
+            lvl = approval_policy.effective_level(pmode, cat, {}, adm)
             if approval.startswith("policy:"):
-                # the person's own policy approved what the mode's list would ask for: allowed only above the floor
+                # the person's own policy let it through where the mode's list would ask: allowed only above the floor
                 refused = cat in approval_policy.FLOOR or cat == asklist.DEPENDENCY
             else:
-                refused = asklist.verdict(mode, cat) != "auto"
+                refused = lvl != "allow"
             if refused:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: {why or cat} "
                                               "(it needs the owner's phone approval)"}

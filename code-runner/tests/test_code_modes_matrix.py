@@ -49,10 +49,11 @@ MATRIX = [
     (("bash", {"command": "gh pr merge 12"}), ("phone", "deny", "auto", "auto")),
     (("bash", {"command": "gh api -X POST repos/o/r/issues"}), ("phone", "deny", "auto", "auto")),
     (("bash", {"command": "npm publish"}), ("phone", "deny", "auto", "auto")),
-    (("bash", {"command": "rm -rf /tmp/../etc"}), ("phone", "deny", "auto", "auto")),
+    # the floor (review 2026-12): a deletion outside the workspace, a push to main and a force push ask in EVERY mode, Full-auto too
+    (("bash", {"command": "rm -rf /tmp/../etc"}), ("phone", "deny", "phone", "phone")),
     (("bash", {"command": BRANCH_PUSH}), ("phone", "deny", "runner", "runner")),
-    (("bash", {"command": "git push origin main"}), ("phone", "deny", "phone", "runner")),
-    (("bash", {"command": "git push --force origin HEAD"}), ("phone", "deny", "phone", "runner")),
+    (("bash", {"command": "git push origin main"}), ("phone", "deny", "phone", "phone")),
+    (("bash", {"command": "git push --force origin HEAD"}), ("phone", "deny", "phone", "phone")),
     (("pi-worker", {"task": "x"}), ("phone", "deny", "auto", "auto")),
     # personal data (memories, reminders, contacts) is asked in Semi-auto too (policy review 2026-12); the coding MCP is not
     (("eri-brain_add_memory", {"text": "x"}), ("phone", "deny", "phone", "auto")),
@@ -271,6 +272,8 @@ def _host_session(m, mode):
                              branch="eri/x", base="main")
     sess = Session(id=f"h-{mode}", owner="alice", task="t", ws=ws, model="eri-nothink", models=MODELS,
                    code_mode=mode)
+    # the server's tools are the owner's: an administrator, the one person for whom a Full-auto opt-in lifts the floor on `host_*`
+    sess.meta["approval_policy"] = {"overrides": {}, "admin": True}
     m._register(sess)
     m._refresh_host(sess)
     m._init_mode(sess)
@@ -324,8 +327,8 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
     assert blocked == [("full_auto", "docker restart litellm")]
     assert [r for r in ran if r[0] != "classic"] == [
         ("semi_auto", "/srv/app.conf", "semiauto"),
-        ("full_auto", "docker restart app", "fullauto"), ("full_auto", "docker volume rm data", "fullauto"),
-        ("full_auto", "/srv/app.conf", "fullauto"), ("full_auto", "/boot/config/go", "fullauto")]
+        ("full_auto", "docker restart app", "fullauto-admin"), ("full_auto", "docker volume rm data", "fullauto-admin"),
+        ("full_auto", "/srv/app.conf", "fullauto-admin"), ("full_auto", "/boot/config/go", "fullauto-admin")]
 
 
 def test_hostd_rechecks_the_mode_ids():
@@ -579,8 +582,8 @@ def test_merge_follows_the_ask_list(full_env, monkeypatch):  # noqa: F811
             assert out["ok"], out
 
     asyncio.run(go())
-    assert asked == ["classic", "semi_auto"]               # into main: Semi-auto asks too
-    assert merged == [("classic", "rid-phone"), ("semi_auto", "rid-phone"), ("full_auto", "fullauto")]
+    assert asked == ["classic", "semi_auto", "full_auto"]   # into main: every mode asks (the floor), Full-auto too
+    assert merged == [("classic", "rid-phone"), ("semi_auto", "rid-phone"), ("full_auto", "rid-phone")]
     config.reset()
 
 

@@ -16,7 +16,7 @@ import types as pytypes
 
 import pytest
 
-from code_runner import asklist, fullauto, hostd, hostops, pyreadonly, readonly
+from code_runner import approval_policy, asklist, fullauto, hostd, hostops, pyreadonly, readonly
 from code_runner.sessions import Manager
 
 from conftest import requires_git  # noqa: F401
@@ -442,7 +442,12 @@ def test_service_changes_ask_in_semi_auto(cmd):
     cat, why = fullauto.host_exec_class(cmd)
     assert cat == asklist.HOST_SERVICE and why, cmd
     assert asklist.verdict("semi_auto", cat) == "ask" and asklist.verdict("classic", cat) == "ask"
-    assert asklist.verdict("full_auto", cat) == "auto"                    # Full-auto asks for nothing but exfiltration
+    assert asklist.verdict("full_auto", cat) == "ask"                     # the floor binds Full-auto too, for everyone...
+    tok = approval_policy.use(approval_policy.Policy({}, True))            # ...except an administrator's explicit Full-auto, on `host_*`
+    try:
+        assert asklist.verdict("full_auto", cat) == "auto"
+    finally:
+        approval_policy.restore(tok)
 
 
 @pytest.mark.parametrize("cmd", [
