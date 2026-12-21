@@ -269,7 +269,7 @@ from ragcore import (CHUNK_INDEX_STRIDE, CHUNK_MIN, CHUNK_OVER, CHUNK_SIZE,  # n
 from brain_core.auth import deps as auth_deps  # noqa: E402
 from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
                                    VIA_LAN, VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
-from brain_core.auth.headers import H_FORWARDED_EMAIL, bearer as _bearer  # noqa: E402
+from brain_core.auth.headers import bearer as _bearer  # noqa: E402
 from brain_core.scopes import spaces as _spaces  # noqa: E402
 
 # The cache windows between a database change and a verdict (registry, token verdicts): 60 s.
@@ -380,19 +380,9 @@ def _verify_imp(token: str, admin: str):
         conn.close()
 
 
-class _RagActorResolver(ActorResolver):
-    """An identity header this service does not trust is a configuration
-    error, not "no identity": it only arrives through the dashboard's
-    authenticated port, and ignoring it would fall back to the service token
-    the proxy injects — i.e. 'all' for whoever signed in. Refuse instead."""
-
-    def resolve_headers(self, headers, path: str = ""):
-        if not self.config.trust_identity_header:
-            h = {str(k).lower(): v for k, v in dict(headers).items()}
-            if (h.get(H_FORWARDED_EMAIL) or "").strip():
-                raise HTTPException(403, "identity header present but not trusted "
-                                         "(set BRAIN_TRUST_IDENTITY_HEADER=1)")
-        return super().resolve_headers(headers, path)
+# The refusal of an untrusted X-Forwarded-Email used to live in a subclass here; it is now the rule of
+# brain_core.auth.ActorResolver itself (same answer on every service). The name stays for the tests.
+_RagActorResolver = ActorResolver
 
 
 auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_token, _verify_imp))
