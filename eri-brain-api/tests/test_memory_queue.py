@@ -91,6 +91,16 @@ def test_run_one_goes_through_the_route_stand_in_and_reports_the_error(monkeypat
     assert mq._run_one(row) is None and seen == [("alice", "address")]
 
 
+def test_a_retry_keeps_the_original_time_as_the_observation_date(monkeypatch):
+    from datetime import datetime, timezone
+    seen = []
+    monkeypatch.setattr(store.memory, "add", lambda msgs, **k: seen.append(k["metadata"]) or store._extract_reset() or {"results": [{"id": "n"}]})
+    row = {"messages": [{"role": "user", "content": "yesterday I moved"}], "user_id": "alice", "metadata": {"tags": ["a"]},
+           "created_at": datetime(2026, 12, 10, 9, 30, tzinfo=timezone.utc)}
+    assert mq._run_one(row) is None
+    assert seen[0]["created_at"].startswith("2026-12-10") and seen[0]["tags"] == ["a"] and "created_at" not in row["metadata"]
+
+
 def test_the_route_is_service_only_and_skips_while_off(monkeypatch):
     monkeypatch.setenv("MEMORY_EXTRACT", "mem0")
     assert mq.drain_route(max_items=5, act=None) == {"skipped": "MEMORY_EXTRACT is not ours"}

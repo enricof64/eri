@@ -207,7 +207,10 @@ async def _memory_queue_drain():
     try:
         async with httpx.AsyncClient(timeout=200, headers=_REST_H) as c:
             r = await c.post(f"{ERI_BRAIN_API_URL}/v1/internal/memory-extract-queue/drain")
-        if r.status_code == 200 and (r.json().get("done") or r.json().get("failed") or r.json().get("purged")):
+        if r.status_code != 200:
+            # a 401 here means BRAIN_REST_TOKEN is not a service credential: parked messages would then expire unseen
+            log.warning(f"memory extract queue drain: HTTP {r.status_code}")
+        elif r.json().get("done") or r.json().get("failed") or r.json().get("purged"):
             log.info(f"memory extract queue: {r.json()}")
     except Exception as e:  # noqa: BLE001 - the next tick tries again
         log.warning(f"memory extract queue drain failed ({type(e).__name__})")

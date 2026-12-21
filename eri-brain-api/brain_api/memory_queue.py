@@ -83,9 +83,10 @@ def _claim() -> Optional[Dict[str, Any]]:
             cur.execute("UPDATE memory_extract_queue SET attempts = attempts + 1, next_attempt_at = now() + make_interval(mins => %s) "
                         "WHERE id = (SELECT id FROM memory_extract_queue WHERE next_attempt_at <= now() AND attempts < %s "
                         "ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) "
-                        "RETURNING id, user_id, messages, metadata, attempts", (LEASE_MIN, MAX_ATTEMPTS))
+                        "RETURNING id, user_id, messages, metadata, attempts, created_at", (LEASE_MIN, MAX_ATTEMPTS))
             r = cur.fetchone()
-            return {"id": r[0], "user_id": r[1], "messages": r[2], "metadata": r[3] or {}, "attempts": r[4]} if r else None
+            return {"id": r[0], "user_id": r[1], "messages": r[2], "metadata": r[3] or {}, "attempts": r[4],
+                                                                                  "created_at": r[5]} if r else None
     finally:
         conn.close()
 
@@ -108,11 +109,16 @@ def _run_one(row: Dict[str, Any]) -> Optional[str]:
     """One parked extraction, through the same stand-in the route uses. None = done, else the error."""
     from . import store
     store._extract_reset()
-    res = store.memory.add(row["messages"], user_id=row["user_id"], metadata=row["metadata"], infer=True)
+    meta = dict(row["metadata"] or {})
+    when = row.get("created_at")
+    if when and not meta.get("created_at"):
+        # "yesterday" means the day before the person SAID it, not before this retry: the original time is the observation date
+        meta["created_at"] = when.isoformat() if hasattr(when, "isoformat") else str(when)
+    res = store.memory.add(row["messages"], user_id=row["user_id"], metadata=meta, infer=True)
     err = store._extract_error()
     if err and not (res or {}).get("results"):
         return err
-    fk = str((row["metadata"] or {}).get("fact_key") or "").strip().lower()
+    fk = str(meta.get("fact_key") or "").strip().lower()
     if fk:                                                  # the route's own follow-up, for a single-valued fact
         from .memories import _supersede_by_fact_key
         _supersede_by_fact_key(row["user_id"], fk)
