@@ -16,6 +16,11 @@ fun setting(property: String, env: String): String? =
 
 /** This app's id (`.debug` is appended for debug builds). */
 val filesApplicationId = setting("brain.files.applicationId", "BRAIN_FILES_APPLICATION_ID") ?: "io.github.enricof64.eri.files"
+/** Server pre-filled in onboarding; empty = the user types it. */
+val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
+
+fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 /** Launcher name. */
 val filesAppName = setting("brain.files.appName", "BRAIN_FILES_APP_NAME") ?: "ERI Files"
 
@@ -25,10 +30,12 @@ android {
     defaultConfig {
         applicationId = filesApplicationId
         resValue("string", "app_name", filesAppName)
+        buildConfigField("String", "DEFAULT_SERVER_URL", quoted(defaultServerUrl))
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions.unitTests.isIncludeAndroidResources = true
@@ -40,12 +47,16 @@ android {
 
 dependencies {
     implementation(project(":core:files"))
+    implementation(project(":core:filesui"))
+    implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.compose.bom))
     debugImplementation(libs.compose.ui.tooling)
 

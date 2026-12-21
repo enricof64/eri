@@ -135,18 +135,32 @@ Built in `:core:files` (branch `feat/eri-files-s1`, stacked on S0):
 Tests: 13 on `NativeBackend` (URLs, escaping, ranges, error mapping, nothing leaves for what is not built), the file kinds and the
 preview dispatch, the SQLite stores on real SQLite through Robolectric, the browse state, the pin sweep.
 
+### The screens (`:core:filesui`) and the app (`:app-files`)
+
+| Piece | What it does |
+|---|---|
+| `FilesRoot` | Three tabs, File · Cerca · Condivisi (an "Add" button is not a tab: it comes with the write path). Browse (spaces, folders, folders first, paging, cache age banner, pin), search by name, the Shared tab (the spaces you do not own; sharing one folder needs the server change of [eri-files-folder-sharing.md](eri-files-folder-sharing.md)) |
+| Preview | A pager over the files of the folder (swipe). Image, text, Markdown and the Office blocks of SPEC 993 are drawn from the server's preview; PDF, picture originals (HEIC, GIF), audio, video and a ZIP listing from a local copy; every other file gets a details card with Share and "Open with" as secondary actions. No file jumps to another app |
+| `LocalFileHost` | What the platform gives: a local copy (chunked download, resumable, in the index of `:core:files`), the drawing of the kinds only it can show, share and open-with through a read-only content URI. `NoLocalFiles` is the host of a platform without one (iOS until the Mac pass) |
+| `PdfEngine` | The PDF engine behind an interface. S1 ships Android's `PdfRenderer`; the comparison with PDFium and MuPDF is in [eri-files-pdf-engines.md](eri-files-pdf-engines.md) (a comparison, not a decision) |
+| `:app-files` | Sign-in with the family's onboarding (token or code), then the screens on `NativeBackend`; "Try with demo data" runs the same screens on the `FakeBackend` with a banner. The files server address is the profile's `files_url`, else derived from `server_url` (`FilesEndpoint`) |
+
+Strings are Compose Resources (en, it) like `:core:phone`; the error texts are generated from `i18n/src/*/errors.json` and a
+test keeps them equal, so there is one truth. Whether Kotlin should read `i18n/src` directly is still the owner's decision.
+
+Tests: the screens run on the JVM through Robolectric with the compose test library, against the `FakeBackend` (open a space and
+a folder, pin a file, search by name); pure tests for sizes, dates, the cache age and the Office blocks; the texts test.
+
 ### Not yet in S1 (needs the owner or a device)
 
-- **The screens** (`:core:filesui`, boards 1, 3, 4) and the **app module** (`:app-files`): the application id and the label are
-  the owner's decision (open point 2 of the plan). Without an `:app-files` entry in `.github/android-apps.json` CI does not run
-  these tests.
-- **Where the files server is reached.** `NativeBackend` takes a base URL and a token. The profile has only `server_url` (the
-  brain-assist address); the files server is a different listener. The app needs a `files_url` on the profile (or a route on
-  brain-assist that proxies it): the owner decides.
-- **The PDF engine.** The contract is `PreviewContent.LocalFile(PDF)`: the screen gets a local file and draws it. Platform
-  renderer first, the engine behind an interface; the choice between the platform viewer and PDFium is after the spike.
-- **Semantic search**: the server has name search only. A composed backend adds the Brain's answer; `ask` stays in the interface.
-- **iOS**: Quick Look and PDFKit hosts, the iOS name normaliser and SQLite wiring are for the Mac pass.
+- **Not tried on a device**: scrolling feel, the PDF pages on a real file, the video player, share and "open with" intents,
+  the keyboard on the search field, dark and light themes, a real server. No screenshot (image-comparison) test: none of the
+  tooling for it is in this module yet.
+- **The address of the files server.** Until it is known, the fallback of `FilesEndpoint` is used (a host that starts with
+  `assist.` becomes `files.`; otherwise the same address).
+- **Zoom** in the image viewer, text selection in a PDF, thumbnails in the list, the "Add" button, folder-level sharing.
+- **Semantic search**: the server has name search only; `ask` stays in the interface.
+- **iOS**: Quick Look and PDFKit hosts, the iOS name normaliser and the SQLite wiring are for the Mac pass.
 
 The next steps after S1 and what each needs from the owner are in the plan; the per-folder sharing server work that must precede
 S5 is in [eri-files-folder-sharing.md](eri-files-folder-sharing.md).

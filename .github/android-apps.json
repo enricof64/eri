@@ -321,11 +321,13 @@
     "tests": [
       ":core:model:testDebugUnitTest",
       ":core:network:testDebugUnitTest",
-      ":core:files:testDebugUnitTest"
+      ":core:files:testDebugUnitTest",
+      ":core:filesui:testDebugUnitTest"
     ],
     "lint": [
       ":app-files:lintDebug",
       ":core:files:lintDebug",
+      ":core:filesui:lintDebug",
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
       ":core:network:lintDebug"

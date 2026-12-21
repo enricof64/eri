@@ -2,5 +2,7 @@
 <resources>
     <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.files.appName). -->
     <string name="shell_title">ERI Files</string>
-    <string name="shell_body">The files screens arrive with the next step. Nothing is stored or sent from this build.</string>
+    <string name="shell_body">Your files, also offline. Connect a profile to start.</string>
+    <string name="use_demo">Try with demo data</string>
+    <string name="not_configured">The files server is not configured for this profile.</string>
 </resources>

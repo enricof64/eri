@@ -34,6 +34,12 @@ class BrowseController(
 
     val current: Crumb? get() = _state.value.crumbs.lastOrNull()
 
+    /** A space another screen asked to open (the Shared tab): the browse screen opens it as soon as it has the spaces. */
+    var pendingSpace: String? = null
+
+    /** Back to the list of spaces. */
+    fun closeAll() { _state.value = BrowseState() }
+
     suspend fun openSpace(space: Space) = go(listOf(Crumb(space.name, null, "", space.name)))
 
     suspend fun open(folder: Entry) {
