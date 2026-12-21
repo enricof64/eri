@@ -396,7 +396,7 @@ def test_service_kind_and_sensitivity():
     sk = {c["name"]: c["out"] for (f, g, n), c in BY_NAME.items() if g == "service_kind" for c in [c]}
     assert sk["'gmail'"] == "mail" and sk["'Mail'"] == "mail" and sk["'icloud:work'"] == "mail"
     assert sk["'google'"] == "oauth" and sk["'Google:Drive'"] == "oauth" and sk["'webdav'"] is None and sk["''"] is None
-    assert sk["'xgmail'"] is None and sk["'mailchimp'"] == "mail"       # a prefix match: `mailchimp` starts with `mail`
+    assert sk["'xgmail'"] is None and sk["'mailchimp'"] == "mail"       # a prefix match, BY DESIGN (point 7: only used to refuse, so an over-match is the safe side)
     sens = lambda m, p: BY_NAME[("impersonation.jsonl", "sensitive", f"{m} {p}")]["out"]   # noqa: E731
     assert sens("GET", "/v1/memories/1") is False and sens("POST", "/v1/search") is False
     assert sens("POST", "/v1/memories") is True and sens("DELETE", "/v1/tasks/3") is True
