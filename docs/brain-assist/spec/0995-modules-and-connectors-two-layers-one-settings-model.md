@@ -61,6 +61,6 @@ M3 Finance: move wrapper/native switch to its module page (behaviour unchanged, 
 M4 Files: module page with FilesBackend choice (native now, WebDAV later).
 M5 Health, then others.
 
-### 995.7 Open points
-1. Does the manifest declare settings as a JSON schema rendered by the dashboard, or does each module ship its own tab? Recommended: schema first (apps get parity for free), custom tab only for exceptions.
-2. Whether Health and Finance feeds (legacy, `ERI_LEGACY_FEEDS`) become connectors or stay add-on feeds (17/12 decision says add-on feeds). Recommended: stay as is until M5.
+### 995.7 Decisions (2026-12-21)
+1. Module settings are declared as a **schema** that the dashboard renders and the apps follow in parity; a custom tab only for an exception that a schema cannot express.
+2. The legacy Finance and Health feeds stay add-on feeds (17/12 decision) until M5.
