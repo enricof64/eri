@@ -5,7 +5,7 @@
 **Status:**
 - Step 0, the reads, is done in data-plane item 0.4.
 - Step A, the writes that need no model, is in this PR, behind a flag.
-- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. **Not done, and why:** the evaluation gate of section 4 (it needs a burst of calls to the production model and the synthetic IT/FR/EN conversations), and the retry queue with the `eri-brain-enrich` job (it needs a migration and the ingest container; the request path already reports a failed extraction as mem0 did, so nothing is lost without it).
+- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 44 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the retry queue (section 4).
 - Steps C and D are below and have time gates (7 days in production, then one release): no default flipped, no `mem0ai` removed, no table dropped.
 
 ## 1. What mem0 does for ERI today
@@ -86,10 +86,14 @@ Differences from mem0, all deliberate:
 
 ## 4. Extraction without mem0 (step B): the `eri-brain-enrich` job
 
-`infer=True` today is mem0's "v3 pipeline":
-1. read the last messages of the session and the 10 nearest memories;
-2. one LLM call with mem0's prompt, returning ADD/UPDATE/DELETE operations on those memories;
-3. apply them.
+**What mem0 2.2.1 really does (read from its source, corrected 21/12).** `add(infer=True)` is ADD-only:
+1. it reads the last messages of the session and the 10 nearest memories;
+2. it makes one LLM call with its own prompt, which returns new facts only;
+3. it adds them (an exact md5 duplicate is skipped). It never updates, retires or deletes an existing memory.
+
+The ADD/UPDATE/DELETE prompt is still in the library's file but nothing calls it. Contradictions were always resolved by ERI's own `fact_key` rules afterwards, in the routes. An earlier version of this plan said mem0 returned ADD/UPDATE/DELETE operations: that was wrong.
+
+**Product rule:** when a new fact contradicts an old one, the old one is KEPT and marked superseded (never deleted). The extractor therefore has no DELETE operation: explicit forgetting stays on `DELETE /v1/memories/{id}`. UPDATE is for the same fact, refined; a changed value is a SUPERSEDE (PR "supersede").
 
 Our replacement:
 - **Our prompts, versioned in the repo.**
@@ -111,9 +115,11 @@ Our replacement:
 - **Writes go through `memory_sql`.** Supersession, `fact_key`, provenance and fencing stay in the routes, as today.
 - **Switch:** `MEMORY_EXTRACT=ours|mem0`, default `mem0` until the gate below passes.
 - **Quality gate**, before the default flips:
-  - Run both extractors on the existing evaluation set (`eri-brain-api/eval/`, extended with 50 synthetic conversations IT/FR/EN).
-  - Required: equal or better recall of the facts, no more spurious DELETE/UPDATE operations, and the same handling of `fact_key` supersession.
-  - Measured on the server with the production model; the numbers go in this file.
+  - `python3 eri-brain-api/eval/memory_eval.py --live URL MODEL --repeats 3` on `eval/memory_eval_cases.json` (44 synthetic conversations, en/it/fr; the plan said 50, the rest can be added as data). Offline (`tests/test_memory_eval.py`) the same harness runs scripted answers: it measures the guardrails, not the model.
+  - **The baseline is not mem0's prompt.** It is mem0's behaviour (ADD-only, trust every fact, exact duplicate skipped) applied to the SAME model answer as `ours`. So the gate compares what the quote check and the replace/supersede handling add; it cannot compare mem0's prompt with ours.
+  - Required: recall equal or better; zero spurious changes to memories that should stay as they are; stored hallucinations and stale facts not above the baseline; no duplicate; nothing crossing from one person to another.
+  - Measured with a model alias taken from the settings (the batch role), on synthetic data, read-only; the numbers go in this file.
+  - Known limit, listed as `known_gap` cases: the check is mechanical, so a hypothesis with a real quote ("I might buy a boat someday") or an injection that quotes itself gets through. Only the prompt rules and the model's judgment cover them; the live run measures that.
 
 ## 5. Removal (steps C and D)
 

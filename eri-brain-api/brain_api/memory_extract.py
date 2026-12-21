@@ -14,8 +14,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
+from . import memory_verify
 from .enrich import prompts
 
 log = logging.getLogger("brain_api.extract")
@@ -24,6 +27,14 @@ NEAREST = 10
 MAX_CONVERSATION_CHARS = 8000
 MAX_FACT_CHARS = 1000
 MAX_OPERATIONS = 20
+
+
+_last = threading.local()
+
+
+def last_dropped() -> List[str]:
+    """Why the last extraction of this thread dropped operations (reasons only, never text): read by the evaluation."""
+    return list(getattr(_last, "dropped", None) or [])
 
 
 def enabled() -> bool:
@@ -106,6 +117,13 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
         store._extract_state.error = f"LLM extraction failed ({type(e).__name__}): content not logged"
         return {"results": []}
     ops = _parse(reply)
+    _last.dropped = []
+    if ops is not None:
+        # a fact the person's own words do not support is dropped here, before anything is written
+        observed = str((metadata or {}).get("created_at") or "")[:10] or datetime.now(timezone.utc).date().isoformat()
+        ops, _last.dropped = memory_verify.supported(ops[:MAX_OPERATIONS], memory_verify.user_text(messages), observed)
+        if _last.dropped:
+            log.info("extract: %d operation(s) dropped by the quote check", len(_last.dropped))
     if ops is None:
         store._extract_state.error = (f"LLM extraction is not parseable as JSON ({len(reply or '')} chars): (content not logged)"
                                       if reply else "empty LLM extraction")
