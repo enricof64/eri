@@ -20,6 +20,10 @@ use tokio_postgres::Client;
 
 const NOW_MICROS: i128 = 1_796_083_200_000_000;
 
+/// The tests of this file share one database and one pair of session tables (CREATE TABLE IF NOT
+/// EXISTS also races with itself): they take this lock first and count only their own session ids.
+static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn world() -> Value {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../shared/authz-golden/registries.json");
@@ -227,6 +231,7 @@ async fn the_loaded_registry_and_the_token_rows_give_the_golden_verdicts() {
         eprintln!("ERI_PG_TEST_DSN not set: realdb test skipped");
         return;
     };
+    let _db = DB_LOCK.lock().await;
     let pool = pool(&PoolConfig {
         dsn,
         max_size: 2,
@@ -432,7 +437,7 @@ async fn the_loaded_registry_and_the_token_rows_give_the_golden_verdicts() {
     assert_eq!(ended.as_deref(), Some("idle"));
     let audits: i64 = c
         .query_one(
-            "SELECT count(*) FROM brain_admin_audit WHERE action='impersonation.end'",
+            "SELECT count(*) FROM brain_admin_audit WHERE action='impersonation.end' AND detail->>'session'='s1'",
             &[],
         )
         .await
@@ -447,4 +452,108 @@ async fn the_loaded_registry_and_the_token_rows_give_the_golden_verdicts() {
             .is_none(),
         "an ended session stays ended"
     );
+}
+
+/// The two tables the session store touches, nothing else: this test runs on a bare throwaway
+/// Postgres (no migrations) as well as on a migrated one, and never touches users or tokens. Its
+/// sessions have their own ids (`out-1`, `out-2`); it clears those and nothing else, and counts
+/// only those.
+#[tokio::test]
+async fn a_session_ended_during_an_outage_is_closed_once_by_its_own_administrator() {
+    let Ok(dsn) = std::env::var("ERI_PG_TEST_DSN") else {
+        eprintln!("ERI_PG_TEST_DSN not set: realdb test skipped");
+        return;
+    };
+    let _db = DB_LOCK.lock().await;
+    let pool = pool(&PoolConfig {
+        dsn,
+        max_size: 2,
+        statement_timeout_ms: 20_000,
+        read_only: false,
+    })
+    .expect("pool");
+    let mut c = pool.get().await.expect("connection");
+    for s in DDL {
+        c.batch_execute(s).await.expect("ddl");
+    }
+    c.batch_execute("DELETE FROM brain_admin_audit WHERE detail->>'session' IN ('out-1','out-2'); DELETE FROM brain_impersonation WHERE id IN ('out-1','out-2')")
+        .await
+        .expect("clear own rows");
+
+    let (store, h) = (SessionStore::default(), hash_token("outage_tok"));
+    c.execute("INSERT INTO brain_impersonation(id, token_hash, admin, target, started_at, last_seen, hard_expires_at) VALUES('out-1',$1,'alice','bob',1000,1000,100000)", &[&h]).await.expect("session");
+    // another administrator naming the token closes nothing, and the entry is "done"
+    store
+        .end_after_outage(&mut c, &h, "carol", 2000.0)
+        .await
+        .expect("mismatch");
+    let open: i64 = c
+        .query_one(
+            "SELECT count(*) FROM brain_impersonation WHERE id='out-1' AND ended_at IS NULL",
+            &[],
+        )
+        .await
+        .expect("open")
+        .get(0);
+    assert_eq!(open, 1);
+    // the owner closes it, with the end audit row flagged as closed after the outage
+    store
+        .end_after_outage(&mut c, &h, "alice", 2000.0)
+        .await
+        .expect("close");
+    let (reason, detail): (String, String) = {
+        let r = c
+            .query_one(
+                "SELECT s.end_reason, a.detail::text FROM brain_impersonation s, brain_admin_audit a WHERE s.id='out-1' AND a.action='impersonation.end' AND a.detail->>'session'='out-1'",
+                &[],
+            )
+            .await
+            .expect("closed");
+        (r.get(0), r.get(1))
+    };
+    assert_eq!(reason, "exit");
+    let d: Value = serde_json::from_str(&detail).expect("detail");
+    assert_eq!(d["closed_after_store_outage"], Value::Bool(true));
+    assert_eq!(d["seconds"], Value::from(1000));
+    assert_eq!(d["session"], Value::from("out-1"));
+    // and again, or for a token nobody knows: nothing happens, no second audit row
+    store
+        .end_after_outage(&mut c, &h, "alice", 2100.0)
+        .await
+        .expect("again");
+    store
+        .end_after_outage(&mut c, &hash_token("nobody"), "alice", 2100.0)
+        .await
+        .expect("unknown");
+    let audits: i64 = c
+        .query_one(
+            "SELECT count(*) FROM brain_admin_audit WHERE action='impersonation.end' AND detail->>'session' IN ('out-1','out-2')",
+            &[],
+        )
+        .await
+        .expect("audits")
+        .get(0);
+    assert_eq!(audits, 1);
+
+    // flush_pending: the entries it closes are forgotten, the lock is free afterwards
+    c.execute("INSERT INTO brain_impersonation(id, token_hash, admin, target, started_at, last_seen, hard_expires_at) VALUES('out-2',$1,'alice','bob',1000,1000,100000)", &[&hash_token("second")]).await.expect("session 2");
+    let pending = std::sync::Mutex::new(eri_authz::outage_end::PendingEnds::default());
+    let admin = eri_authz::Actor {
+        user_id: "alice".into(),
+        is_admin: true,
+        via: "oidc".into(),
+        ..Default::default()
+    };
+    pending.lock().expect("lock").note_end(&admin, "second");
+    store.flush_pending(&pending, &mut c, 3000.0).await;
+    assert!(pending.lock().expect("lock").is_empty());
+    let closed: i64 = c
+        .query_one(
+            "SELECT count(*) FROM brain_impersonation WHERE id IN ('out-1','out-2') AND ended_at IS NOT NULL",
+            &[],
+        )
+        .await
+        .expect("closed")
+        .get(0);
+    assert_eq!(closed, 2);
 }
