@@ -146,12 +146,12 @@ class ChatAppEnv(
     val devImageMode: String? = null,
     /** DEBUG SEAM: press the microphone button at start (the fixture plays a scripted spoken turn), SPEC 725. */
     val devVoice: Boolean = false,
-    /** SPEC §470: the shares the share extension left for ERI Chat (the files already copied to the app's own temp folder); each call hands them over once. Null = no extension. */
-    val shareDrain: (() -> List<SharedChat>)? = null,
+    /** SPEC §470: the oldest share the share extension left for ERI Chat (its files already copied to the app's own temp folder); [SharedChat.done] removes it from the inbox. Null = no extension. */
+    val shareNext: (() -> SharedChat?)? = null,
 )
 
 /** A message shared from another app: what ERI Chat sends, as a new chat (the same as Android's sheet «Chiedi a ERI»). */
-class SharedChat(val text: String, val files: List<io.github.enricof64.eri.chat.data.PendingAttachment>)
+class SharedChat(val text: String, val files: List<io.github.enricof64.eri.chat.data.PendingAttachment>, val done: () -> Unit = {})
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
 @Composable
@@ -221,27 +221,30 @@ fun ChatApp(env: ChatAppEnv) {
             else io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { controller.open(it) }
         }
         // SPEC §470: shares from other apps wait in the App Group inbox; each one becomes a new chat, sent at once (Android's sheet does too)
-        // A share leaves the queue only when the chat took it (a turn started, or the text and files are in the composer / the paid-model
-        // question); a failed send used to drop it. The shares behind it wait, and go on once the question is answered.
-        val shares = remember(controller) { io.github.enricof64.eri.chatui.ShareDelivery<SharedChat>() }
+        // The inbox is the queue (core ShareDelivery): a share leaves it only when the chat took it. A share that could not start a turn sits in the
+        // composer, unsent, and nothing else is opened until that chat has sent a turn or the person left it (a new chat would wipe it).
+        val shares = remember(controller) {
+            io.github.enricof64.eri.chatui.ShareDelivery<SharedChat>({ env.shareNext?.invoke() }, { it.done() })
+        }
         val takeShares = {
-            env.shareDrain?.invoke()?.let(shares::add)
-            shares.deliver(
+            shares.pump(
                 open = { r ->
                     controller.newChat()
                     if (r.files.isNotEmpty()) controller.addAttachments(r.files)
                     controller.send(r.text)
                 },
                 choicePending = { controller.modelChoice.value.confirm != null },
-                settle = { r, held -> if (!held) controller.conv.setDraft(r.text) },
+                // also while the paid-model question holds the text: dismissing it would drop it (the draft is emptied when the turn is sent)
+                settle = { r, _ -> controller.conv.setDraft(r.text) },
             )
             Unit
         }
         LaunchedEffect(controller) { takeShares() }
-        // the paid-model question of a share was answered: the shares that waited behind it go on
-        val choiceOpen = controller.modelChoice.collectAsState().value.confirm != null
-        LaunchedEffect(choiceOpen) { if (!choiceOpen && shares.size > 0) takeShares() }
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { takeShares() }
+        // the share's chat sent its turn, or the person went back to the list: the shares that waited go on
+        val screen by controller.state.collectAsState()
+        val shareChatDone = !screen.open || screen.conversation.messages.isNotEmpty()
+        LaunchedEffect(controller, shareChatDone) { if (shareChatDone && shares.blocked) { shares.unblock(); takeShares() } }
         LaunchedEffect(env.devIntent) {
             env.devIntent?.let { io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.post(io.github.enricof64.eri.chatui.shortcuts.LaunchRequest(it.takeIf { t -> t != "-" }.orEmpty())) }
         }

@@ -2,32 +2,33 @@
 package io.github.enricof64.eri.chatui
 
 /**
- * Shares from other apps that wait to become chats (ERI Chat on iOS, SPEC §470). A share leaves the queue only once the chat took it:
- * a turn that started, a paid-model question that now holds the text, or the composer that now has the text and the files. A share that
- * could not even be handed over stays where it is, so nothing the person shared is lost, and the shares behind it wait their turn.
+ * Shares from other apps that become chats (ERI Chat on iOS, SPEC §470). The platform's inbox is the queue ([next] hands over the oldest share
+ * that waits, [done] removes it): a share is removed only once the chat took it, that is a turn that started, or its text and files now sit in
+ * the composer (or in the paid-model question). So nothing is lost on a failed send, a profile switch or a kill of the app.
+ *
+ * A share that did not start a turn leaves its chat on screen with something the person has not sent yet. The queue then BLOCKS: the next share
+ * would open a new chat and wipe that composer. It goes on after [unblock], called when that chat has started a turn or the person left it.
  */
-class ShareDelivery<T> {
-    private val waiting = ArrayDeque<T>()
+class ShareDelivery<T>(private val next: () -> T?, private val done: (T) -> Unit) {
+    /** A share is waiting in a composer, unsent: nothing else is opened until [unblock]. */
+    var blocked: Boolean = false
+        private set
 
-    /** How many shares still wait. */
-    val size: Int get() = waiting.size
-
-    /** Puts [items] at the back, in the order given. */
-    fun add(items: List<T>) { waiting.addAll(items) }
+    fun unblock() { blocked = false }
 
     /**
-     * Hands the shares over one at a time, in order. [open] makes the chat for a share and sends it; it answers true when the turn started.
-     * When it answers false, [settle] runs for that share ([choicePending]: the chat asks the person something first and already holds
-     * the text; otherwise the share must go into the composer) and delivery stops: the next share would replace that chat.
-     * Returns how many turns started.
+     * Hands shares over one at a time, in order, until the inbox is empty or a share could not start. [open] makes the chat for a share and
+     * sends it; true = the turn started. When it answers false, [settle] runs (`choicePending`: the chat asks the person something first and holds
+     * the text; otherwise nothing holds it): it must put the text in the composer. Returns how many turns started.
      */
-    fun deliver(open: (T) -> Boolean, choicePending: () -> Boolean, settle: (T, choicePending: Boolean) -> Unit): Int {
+    fun pump(open: (T) -> Boolean, choicePending: () -> Boolean, settle: (T, choicePending: Boolean) -> Unit): Int {
         var started = 0
-        while (waiting.isNotEmpty()) {
-            val item = waiting.removeFirst()
-            if (open(item)) { started++; continue }
+        while (!blocked) {
+            val item = next() ?: break
+            if (open(item)) { started++; done(item); continue }
             settle(item, choicePending())
-            break
+            done(item)
+            blocked = true
         }
         return started
     }

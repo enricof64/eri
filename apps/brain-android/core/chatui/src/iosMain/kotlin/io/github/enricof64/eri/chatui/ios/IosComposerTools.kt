@@ -128,7 +128,7 @@ class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
 
     override fun stopRecording(): ByteArray? {
         if (canned) return CANNED_WAV
-        val r = recorder ?: run { AVAudioSession.sharedInstance().setActive(false, error = null); return null }
+        val r = recorder ?: return null
         r.stop()
         recorder = null
         AVAudioSession.sharedInstance().setActive(false, error = null)

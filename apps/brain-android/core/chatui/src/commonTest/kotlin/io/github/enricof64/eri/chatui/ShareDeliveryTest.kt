@@ -3,46 +3,55 @@ package io.github.enricof64.eri.chatui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-/** Shares reach the chat in order and never vanish on a failed send. Invented data only. */
+/** Shares reach the chat in order, leave the inbox only when the chat took them, and never wipe an unsent composer. Invented data only. */
 class ShareDeliveryTest {
-    @Test fun sharesGoInOrderAndTheQueueEmpties() {
-        val q = ShareDelivery<String>()
-        q.add(listOf("a", "b", "c"))
+    /** The inbox: oldest first; `done` removes. */
+    private class Inbox(vararg items: String) {
+        val waiting = ArrayDeque(items.toList())
+        val removed = mutableListOf<String>()
+        fun delivery() = ShareDelivery<String>({ waiting.firstOrNull() }, { waiting.remove(it); removed += it })
+    }
+
+    @Test fun sharesGoInOrderAndLeaveTheInboxOneByOne() {
+        val box = Inbox("a", "b", "c")
         val seen = mutableListOf<String>()
-        assertEquals(3, q.deliver({ seen += it; true }, { false }, { _, _ -> error("nothing to settle") }))
+        assertEquals(3, box.delivery().pump({ seen += it; true }, { false }, { _, _ -> error("nothing to settle") }))
         assertEquals(listOf("a", "b", "c"), seen)
-        assertEquals(0, q.size)
+        assertTrue(box.waiting.isEmpty())
     }
 
-    @Test fun aFailedSendKeepsTheShareForTheComposerAndTheRestWaits() {
-        val q = ShareDelivery<String>()
-        q.add(listOf("a", "b", "c"))
+    @Test fun aFailedSendPutsTheShareInTheComposerAndStopsTheQueue() {
+        val box = Inbox("a", "b", "c")
+        val d = box.delivery()
         val settled = mutableListOf<Pair<String, Boolean>>()
-        q.deliver({ it != "b" }, { false }) { s, held -> settled += s to held }
+        d.pump({ it != "b" }, { false }) { s, held -> settled += s to held }
         assertEquals(listOf("b" to false), settled)
-        assertEquals(1, q.size, "c waits")
-        val seen = mutableListOf<String>()
-        q.deliver({ seen += it; true }, { false }, { _, _ -> })
-        assertEquals(listOf("c"), seen)
+        assertEquals(listOf("a", "b"), box.removed, "b is in the composer now, so it leaves the inbox")
+        assertEquals(listOf("c"), box.waiting.toList(), "c stays in the inbox, not in memory")
+        assertTrue(d.blocked)
     }
 
-    @Test fun aPaidQuestionHoldsTheShareAndStopsTheQueue() {
-        val q = ShareDelivery<String>()
-        q.add(listOf("a", "b"))
-        val settled = mutableListOf<Pair<String, Boolean>>()
-        assertEquals(0, q.deliver({ false }, { true }) { s, held -> settled += s to held })
-        assertEquals(listOf("a" to true), settled)
-        assertEquals(1, q.size)
+    @Test fun whileAShareWaitsInTheComposerNothingElseIsOpened() {
+        val box = Inbox("a", "b")
+        val d = box.delivery()
+        d.pump({ false }, { true }) { _, _ -> }
+        val opened = mutableListOf<String>()
+        assertEquals(0, d.pump({ opened += it; true }, { false }, { _, _ -> }), "a resume while blocked opens nothing")
+        assertTrue(opened.isEmpty())
+        assertEquals(listOf("b"), box.waiting.toList())
+        d.unblock()
+        assertEquals(1, d.pump({ opened += it; true }, { false }, { _, _ -> }))
+        assertEquals(listOf("b"), opened)
     }
 
-    @Test fun addingWhileShareWaitDoesNotDuplicateOrReorder() {
-        val q = ShareDelivery<String>()
-        q.add(listOf("a"))
-        q.deliver({ false }, { true }) { _, _ -> }
-        q.add(listOf("b"))
-        val seen = mutableListOf<String>()
-        q.deliver({ seen += it; true }, { false }, { _, _ -> })
-        assertEquals(listOf("b"), seen)
+    @Test fun aShareThatNeverArrivedStaysInTheInboxForTheNextLaunch() {
+        val box = Inbox("a")
+        val d = box.delivery()
+        // the app dies inside open(): done() never ran
+        runCatching { d.pump({ error("killed") }, { false }, { _, _ -> }) }
+        assertEquals(listOf("a"), box.waiting.toList())
+        assertTrue(box.removed.isEmpty())
     }
 }

@@ -119,7 +119,7 @@ fun MainViewController(): UIViewController {
         devFocus = dev?.focus,
         devImageMode = dev?.imageMode,
         devVoice = dev?.voice == true,
-        shareDrain = ::drainChatShares,
+        shareNext = ::nextChatShare,
     )
     return ComposeUIViewController { ChatApp(env) }
 }
