@@ -37,7 +37,7 @@ WALL_SECONDS = 150
 
 
 def enabled() -> bool:
-    return (os.getenv("MEMORY_EXTRACT") or "mem0").strip().lower() == "ours" \
+    return (os.getenv("MEMORY_EXTRACT") or "ours").strip().lower() != "mem0" \
         and (os.getenv("MEMORY_EXTRACT_QUEUE") or "on").strip().lower() not in ("0", "off", "false", "no")
 
 

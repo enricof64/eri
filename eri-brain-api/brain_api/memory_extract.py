@@ -60,7 +60,7 @@ def candidates(rows: List[dict]) -> List[dict]:
 
 
 def enabled() -> bool:
-    return (os.getenv("MEMORY_EXTRACT") or "mem0").strip().lower() == "ours"
+    return (os.getenv("MEMORY_EXTRACT") or "ours").strip().lower() != "mem0"
 
 
 def _conversation(messages: Any) -> str:

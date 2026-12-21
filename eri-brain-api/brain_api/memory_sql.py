@@ -356,8 +356,8 @@ DELETE_ALL_BATCH = 1000
 
 
 def writes_enabled() -> bool:
-    """SQL writes only with MEMORY_WRITES=sql (unset or empty = mem0, as before)."""
-    return (os.getenv("MEMORY_WRITES") or "mem0").strip().lower() == "sql"
+    """SQL writes unless MEMORY_WRITES=mem0 (unset or empty = sql, since step C of docs/dev/mem0-replacement.md)."""
+    return (os.getenv("MEMORY_WRITES") or "sql").strip().lower() != "mem0"
 
 
 def _now() -> str:

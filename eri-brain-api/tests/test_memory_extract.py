@@ -32,8 +32,10 @@ def _ops(*ops):
     return lambda system, user: json.dumps({"operations": list(ops)})
 
 
-def test_off_by_default_and_on_with_the_switch(monkeypatch):
+def test_on_by_default_and_mem0_is_the_rollback(monkeypatch):
     monkeypatch.delenv("MEMORY_EXTRACT", raising=False)
+    assert mx.enabled()                              # step C: unset = ours
+    monkeypatch.setenv("MEMORY_EXTRACT", "mem0")
     assert not mx.enabled()
     monkeypatch.setenv("MEMORY_EXTRACT", "ours")
     assert mx.enabled()
