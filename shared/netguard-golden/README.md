@@ -81,6 +81,44 @@ was changed.
 | `["garbage", "<public>"]` as DNS answer | mail allows (skips the bad entry); outbound and browser block | Choice; mail connects to the first parsed address. |
 | `https://host:0/` | outbound and eri-pi allow (port 0 becomes 443 in Python: `parts.port or default`) | A quirk worth a decision; the Rust crate reproduces it. |
 
+`brain-assist/assist/code/forges.py`
+  (`validate_base_url`, see below).
+
+## Case format
+
+`kind` is `ip` (an address, optional `port`, `host`), `resolve` (a host name and the fake DNS
+`dns` that answers it; an unknown name fails), `url`, `redirect` (is `location` the same origin as
+`base`) or `download`. `env` gives the allowlist (`networks`, `hosts`, `ports`, `private_ports`)
+mapped by each test onto the copy's own variables. `expect` has a verdict per profile. `diverge`
+marks a case where the profiles answer differently: those are findings (below), not silently
+unified. No copy was changed to produce this file.
+
+Numeric host forms (`2130706433`, `0x7f.1`, `0177.0.0.1`, `127.1`, trailing dots) carry in `dns`
+the answer the real `getaddrinfo` gave when the file was generated; the Rust crate and eri-pi
+normalise them at parse time instead and agree on every verdict. `010.0.0.1` is `8.0.0.1`
+(octal, public) for the resolver and for WHATWG. Kotlin `ServerUrlPolicy.ipv4` reads the same
+text as decimal `10.0.0.1` (private), so it would accept plain `http` to a public address: a
+candidate finding in the Android stack (its job is the "LAN?" question, not an SSRF guard).
+
+## Differences between the copies
+
+Where two copies answer the same case differently. Each needs a decision (bug or choice); none
+was changed.
+
+| Case | Answers | Reading |
+|---|---|---|
+| `64:ff9b::<public v4>` (NAT64) | outbound, browser, eri-pi allow (judged by the embedded IPv4); mail blocks | Choice: mail refuses all IETF-reserved IPv6 space, including `::/8`. Stricter, safe. |
+| `64:ff9a::1` | outbound, browser allow; mail, eri-pi block | Same as above (it is outside NAT64, in reserved `::/8`). |
+| `2002:<public v4>::` (6to4) | outbound, browser, mail **block**; eri-pi allows (judges the embedded IPv4) | Choice: Python blocks the whole `2002::/16`, eri-pi judges the inside. |
+| `2001:2::1`, `2001:4::1` | outbound, browser, mail block; eri-pi allows | eri-pi blocks only part of `2001::/23` (Teredo `2001::/32`, ORCHID, documentation). |
+| `https://www.example.com/#frag` and `#a@b` | outbound blocks (fragments are refused); eri-pi allows | Choice. |
+| `https://@www.example.com/`, `https://h\@addr/`, `http:www.example.com` | outbound blocks; eri-pi allows | eri-pi's `checkUrl` tests `username`/`password` after WHATWG parsing, so an empty userinfo or a backslash form is normalised away. outbound refuses any `@` in the authority. Choice, outbound is stricter. |
+| allowlisted host, written `NAS.Home.Test` | outbound allows (lowercases); browser blocks | `check_ip` of the browser compares the host as given; `resolve` lowercases first, so through the proxy path both agree. |
+| `nas.home.test.` (trailing dot) allowlisted by `nas.home.test` | outbound blocks; browser allows (`resolve` strips the dot) | Choice or drift: the browser strips dots, netguard does not. |
+| `127.0.0.1` inside an allowed `127.0.0.0/8` | outbound allows; mail blocks | Choice: mail never opens loopback or link-local. |
+| `["garbage", "<public>"]` as DNS answer | mail allows (skips the bad entry); outbound and browser block | Choice; mail connects to the first parsed address. |
+| `https://host:0/` | outbound and eri-pi allow (port 0 becomes 443 in Python: `parts.port or default`) | A quirk worth a decision; the Rust crate reproduces it. |
+
 No cloud-metadata list in mail: with `MAIL_ALLOW_PRIVATE_CIDRS` containing `100.64.0.0/10` or
 `fd00::/8`, mail allows `100.100.100.200` and `fd00:ec2::254`. Link-local (`169.254.169.254`)
 stays refused because mail refuses all link-local space first.
@@ -107,6 +145,10 @@ strict verdict for every profile and the Rust crate follows.
 
 - Deprecated site-local `fec0::/10`: outbound, browser and mail used to allow it (`is_global` is
   true), eri-pi blocked it. Now blocked by every profile, before the allowlist, mail included.
+
+- Cloud metadata in mail: mail had no metadata list, so `MAIL_ALLOW_PRIVATE_CIDRS` with
+  `100.64.0.0/10` or `fd00::/8` opened `100.100.100.200` and `fd00:ec2::254`. Mail now refuses the
+  same three addresses as the other profiles, whatever the operator lists.
 
 ## Rust
 

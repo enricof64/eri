@@ -40,7 +40,7 @@ import ssl
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
-from . import mail_auth, mail_providers
+from . import mail_auth, mail_providers, netguard
 
 TIMEOUT_S = 10.0
 DEADLINE_S = 25.0          # hard cap for the whole test, whatever the server does
@@ -69,6 +69,8 @@ def _operator_private_nets() -> List[Any]:
 
 def default_policy(ip) -> bool:
     ip = _unwrap(ip)
+    if str(ip) in netguard.ALWAYS_BLOCKED:         # cloud metadata: no operator CIDR (CGNAT, ULA) opens it
+        return False
     if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
             or ip.is_reserved or getattr(ip, "is_site_local", False)):
         return False

@@ -12,7 +12,8 @@
 //! - [`Profile::Browser`]: as outbound, plus the port: public addresses on `ports` (80, 443), a
 //!   private destination only when allowed AND on a `private_ports` port.
 //! - [`Profile::Mail`]: public only, loopback/link-local/reserved never, an operator list of
-//!   private networks; no host-name allowlist, no metadata list, no port.
+//!   private networks; the cloud-metadata addresses never, whatever the operator lists; no host-name
+//!   allowlist, no port.
 //!
 //! The crate is pure: it reads no environment and opens no socket. A caller builds a [`Config`]
 //! (`eri-config` reads the variables), resolves the name itself (or hands in a resolver) and connects
@@ -275,6 +276,9 @@ fn check_browser(ip: Ip, host: &str, port: u16, cfg: &Config) -> Result<(), Bloc
 fn check_mail(ip: Ip, cfg: &Config) -> Result<(), Blocked> {
     // only the IPv4-mapped form is unwrapped: a NAT64 address is IETF-reserved space here and is refused
     let a = unwrap_v4(ip, false);
+    if metadata(a) {
+        return Err(Blocked::Metadata);
+    }
     if ip::loopback(a)
         || ip::link_local(a)
         || ip::unspecified(a)

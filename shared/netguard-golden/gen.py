@@ -221,13 +221,13 @@ ip("allow-off", "198.51.100.5", env={"hosts": ["nas.home.test"]}, host="nas.home
 # the allowlist never opens these
 for a in ["169.254.169.254", "100.100.100.200", "fd00:ec2::254", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe"]:
     ip("allow-never-metadata", a, env={"networks": ["0.0.0.0/0", "::/0"]}, host="x.example.com",
-       only=("outbound", "browser"))
+       only=("outbound", "browser", "mail"))
 for a in ["0.0.0.0", "224.0.0.1", "::", "ff02::1"]:
     ip("allow-never-special", a, env={"networks": ["0.0.0.0/0", "::/0"]}, only=("outbound", "browser", "mail"))
 ip("allow-metadata-mail", "169.254.169.254", env={"networks": ["169.254.0.0/16"]}, only=("outbound", "browser", "mail"),
    note="mail refuses link-local before looking at the allowlist")
 ip("allow-metadata-mail", "100.100.100.200", env={"networks": ["100.64.0.0/10"]}, only=("outbound", "browser", "mail"),
-   note="mail has NO cloud-metadata list: an operator who allows CGNAT allows 100.100.100.200 too")
+   note="an operator who allows CGNAT does not allow 100.100.100.200: the metadata list applies to mail too")
 ip("allow-metadata-mail", "fd00:ec2::254", env={"networks": ["fd00::/8"]}, only=("outbound", "browser", "mail"),
    note="same for the IPv6 metadata address")
 ip("allow-loopback-mail", "127.0.0.1", env={"networks": ["127.0.0.0/8"]}, only=("mail", "outbound"),
