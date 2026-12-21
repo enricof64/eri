@@ -110,6 +110,11 @@ fun AgentGalleryPage(
     resume: Boolean,
     actions: AgentGalleryActions,
     modifier: Modifier = Modifier,
+    /**
+     * Compact page of the Agents hub (Android ERI Chat): Crew and Proposals are tabs of the hub's strip (not text rows), «Live status» is a
+     * chip beside the title, «resume the last chat» is in the ⋮ menu, no subtitle: the list starts right under the search. false = as before (iOS).
+     */
+    hub: Boolean = false,
 ) {
     LaunchedEffect(Unit) { actions.onRetry() }
     var query by rememberSaveable { mutableStateOf("") }
@@ -119,13 +124,32 @@ fun AgentGalleryPage(
 
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().background(c.bg)) {
-        PageTopBar(stringResource(Res.string.agents_title), actions.onClose, subtitle = stringResource(Res.string.agents_sub)) {
-            ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.agents_new), actions.onNew)
+        PageTopBar(stringResource(Res.string.agents_title), actions.onClose, subtitle = if (hub) null else stringResource(Res.string.agents_sub)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hub) {
+                    actions.onRoster?.let { go -> ChatChip(stringResource(Res.string.roster_open), selected = false, onClick = go, height = 32.dp, fontSize = 12.sp) }
+                }
+                ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.agents_new), actions.onNew)
+                if (hub) {
+                    var more by remember { mutableStateOf(false) }
+                    Box {
+                        ChatIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.gallery_more_page), { more = true })
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.gallery_resume)) },
+                                trailingIcon = { io.github.enricof64.eri.ui.components.BrainSwitch(checked = resume, onCheckedChange = { actions.onResume(it); more = false }) },
+                                onClick = { actions.onResume(!resume); more = false },
+                            )
+                        }
+                    }
+                }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(Res.string.gallery_search), Modifier.weight(1f))
             if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Clear, stringResource(Res.string.gallery_search_clear), { query = "" }, size = 40.dp)
         }
+        if (!hub) {
         actions.onRoster?.let { go ->
             Text(stringResource(Res.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
@@ -146,6 +170,7 @@ fun AgentGalleryPage(
         ) {
             Text(stringResource(Res.string.gallery_resume), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, modifier = Modifier.weight(1f))
             io.github.enricof64.eri.ui.components.BrainSwitch(checked = resume, onCheckedChange = { actions.onResume(it) })
+        }
         }
         when {
             state.loading && state.agents.isEmpty() -> Loading()

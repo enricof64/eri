@@ -46,6 +46,8 @@ class SettingsExtraPage(
     val id: String,
     val title: @Composable () -> String,
     val summary: @Composable () -> String = { "" },
+    /** Not null = the row opens a page of the chat app instead of a sub-page of the settings (e.g. Safety). */
+    val onOpen: (() -> Unit)? = null,
     val content: @Composable () -> Unit,
 )
 
@@ -118,7 +120,7 @@ private fun SettingsRootPage(
                 onClick = { onSubpage("server") }
             )
             slots.pages.forEach { page ->
-                SettingsRow(title = page.title(), summary = page.summary(), onClick = { onSubpage(page.id) })
+                SettingsRow(title = page.title(), summary = page.summary(), onClick = { page.onOpen?.invoke() ?: onSubpage(page.id) })
             }
         }
     }

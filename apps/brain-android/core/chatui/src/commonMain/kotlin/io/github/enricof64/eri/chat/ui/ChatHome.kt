@@ -7,6 +7,7 @@ import io.github.enricof64.eri.chat.conversation.stopBoard
 import io.github.enricof64.eri.chat.conversation.stopBoardCard
 import io.github.enricof64.eri.ui.components.HideKeyboardWhenDrawerOpens
 import io.github.enricof64.eri.chatui.artifacts.InlineCards
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -148,7 +149,8 @@ fun ChatHome(
     onCrewsRequestHandled: () -> Unit = {},
     onProjectsRequestHandled: () -> Unit = {},
     /** The «Impostazioni» page (Account, Chat, Collegamenti…, see ChatSettingsPage); null = no entry. */
-    settingsPage: (@Composable (onClose: () -> Unit, modifier: Modifier) -> Unit)? = null,
+    /** [onOpenSafety] (null = the server has no Safety page) opens the Safety page: the profile has a row for it. */
+    settingsPage: (@Composable (onClose: () -> Unit, onOpenSafety: (() -> Unit)?, modifier: Modifier) -> Unit)? = null,
     /** The Agent Studio (SPEC §17.7); null = not offered. */
     studio: io.github.enricof64.eri.chat.studio.StudioViewModel? = null,
     /** The person's spaces and the active one (SPEC §56); null or not [ChatSpaces.visible] = as before. */
@@ -1033,9 +1035,8 @@ fun ChatHome(
         else closePage()
     }
 
-    /** A page of the side panel (projects, artifacts, code, scheduled tasks, MCP); false = none open. */
     @Composable
-    fun Page(modifier: Modifier): Boolean {
+    fun PageBody(modifier: Modifier): Boolean {
         when (settings) {
             SettingsPage.SCHEDULES -> if (schedules != null) SchedulesScreen(schedules, onClose = closePage,
                 onOpenChat = { id -> settings = null; normal.open(id) }, onNotice = ::toast, modifier = modifier) else return false
@@ -1189,6 +1190,7 @@ fun ChatHome(
                     onProposals = if (proposalsModel != null && ags.autonomy?.proposalsInbox == true) { { proposalsAgent = null; settings = SettingsPage.PROPOSALS } } else null,
                 ),
                 modifier = modifier,
+                hub = true,
             )
             SettingsPage.STUDIO -> if (studio != null && sts != null) {
                 val studioActions = agentStudio.studioActions(onClose = closePage)
@@ -1208,14 +1210,58 @@ fun ChatHome(
                     modifier = modifier,
                 )
             } else return false
-            SettingsPage.ACCOUNT -> if (settingsPage != null) settingsPage(closePage, modifier) else return false
+            SettingsPage.ACCOUNT -> if (settingsPage != null) settingsPage(closePage, safety?.let { { settings = SettingsPage.SAFETY } }, modifier) else return false
             null -> return false
         }
         return true
     }
 
+    /** The tab of the Agents hub the open page belongs to; null = not an Agents page (the proposals of ONE agent belong to the roster). */
+    fun hubTab(): AgentsHubTab? = when (settings) {
+        SettingsPage.AGENTS -> AgentsHubTab.MINE
+        SettingsPage.CREWS -> AgentsHubTab.CREW
+        SettingsPage.PROPOSALS -> if (proposalsAgent == null) AgentsHubTab.PROPOSALS else null
+        SettingsPage.STUDIO -> AgentsHubTab.CREATE
+        else -> null
+    }
+
+    /**
+     * A page of the side panel (projects, artifacts, code, scheduled tasks, MCP); false = none open.
+     * The Agents pages (the list, Crew, Proposals, Studio) get the hub's tab strip on top: the pages themselves are unchanged.
+     */
+    @Composable
+    fun Page(modifier: Modifier): Boolean {
+        val tab = hubTab()
+        if (tab == null) return PageBody(modifier)
+        val available = when (tab) {
+            AgentsHubTab.CREW -> crews != null
+            AgentsHubTab.PROPOSALS -> proposalsModel != null
+            AgentsHubTab.CREATE -> studio != null && sts != null
+            AgentsHubTab.MINE -> true
+        }
+        if (!available) return false
+        Column(modifier.then(Modifier.background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg))) {
+            AgentsHubTabs(
+                AgentsHub.tabs(
+                    tab, crewsOn = ags.autonomy?.crews == true, crewsAvailable = crews != null, createAvailable = studio != null && sts != null,
+                    proposalsOn = ags.autonomy?.proposalsInbox == true, proposalsAvailable = proposalsModel != null,
+                ),
+                tab,
+            ) { t ->
+                when (t) {
+                    AgentsHubTab.MINE -> settings = SettingsPage.AGENTS
+                    AgentsHubTab.CREW -> { crews?.back(); settings = SettingsPage.CREWS }
+                    AgentsHubTab.PROPOSALS -> { proposalsAgent = null; settings = SettingsPage.PROPOSALS }
+                    AgentsHubTab.CREATE -> { agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO }
+                }
+            }
+            Box(Modifier.weight(1f)) { PageBody(Modifier.fillMaxSize()) }
+        }
+        return true
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 600.dp
+        val expanded = AgentsHubLayout.isWide(maxWidth.value)
         SideEffect { wide = expanded }
         val sideViewer = expanded && viewer.open
         // With an artifact open, the history panel stays only if all three fit.
@@ -1243,7 +1289,8 @@ fun ChatHome(
         } else if (historyPanel) {
             Row(Modifier.fillMaxSize().then(chrome)) {
                 HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.width(panelWidth).fillMaxHeight(),
-                    userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot, waiting = waitingSlot)
+                    userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot, waiting = waitingSlot,
+                    crewStudioSafetyInAgents = !expanded)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // a page of the panel takes the conversation's place
                 if (!Page(Modifier.weight(1f).fillMaxHeight())) ChatAndViewer(compact = false, modifier = Modifier.fillMaxHeight())
@@ -1255,7 +1302,8 @@ fun ChatHome(
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {
                         HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.statusBarsPadding().navigationBarsPadding(),
-                            userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot, waiting = waitingSlot)
+                            userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot, waiting = waitingSlot,
+                            crewStudioSafetyInAgents = !expanded)
                     }
                 },
             ) {
