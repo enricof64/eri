@@ -23,6 +23,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-config             environment variables, NAME_FILE secrets, switches, lists
     eri-obs                JSON log lines on stdout (the tracing subscriber)
     eri-files-core         ERI Files: spaces, items, the commit path, scanner, jobs, pipeline (see eri-files.md)
+    eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
   bins/                    one binary per trust level (never one "infra" binary)
 third-party/dav-server     vendored WebDAV engine (Apache-2.0, patches in PATCHES.md): outside rust/ on purpose, NOT a member
 apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
