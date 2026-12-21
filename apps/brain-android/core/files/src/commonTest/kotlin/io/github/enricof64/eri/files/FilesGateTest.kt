@@ -62,6 +62,6 @@ class FilesGateTest {
     @Test fun gatedBackendClampsPageSizeAndBatchSize() = runTest {
         val g = GatedBackend(FakeBackend())
         g.listFolder("alice", null, null, 1_000_000)
-        assertFailsWith<IllegalArgumentException> { g.apply("alice", emptyList()) }
+        assertFailsWith<FilesError.BadRequest> { g.apply("alice", emptyList()) }
     }
 }

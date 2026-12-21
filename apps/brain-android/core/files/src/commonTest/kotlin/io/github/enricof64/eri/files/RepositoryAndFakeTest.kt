@@ -105,6 +105,14 @@ class RepositoryAndFakeTest {
         assertEquals(assertIs<OpOutcome.Done>(a[0]).item.id, assertIs<OpOutcome.Done>(b[0]).item.id)
     }
 
+    @Test fun theSameOperationIdWithAnotherRequestIsRefused() = runTest {
+        fake.apply("alice", listOf(FileOp.Mkdir("${op}20", "One")))
+        assertIs<FilesError.OpIdReused>(assertIs<OpOutcome.Failed>(fake.apply("alice", listOf(FileOp.Mkdir("${op}20", "Two")))[0]).error)
+        val h = fake.openUpload("alice", UploadRequest("${op}21", "a.txt", 1))
+        fake.appendUpload("alice", h.id, 0, byteArrayOf(1)); fake.commitUpload("alice", h.id)
+        assertFailsWith<FilesError.OpIdReused> { fake.openUpload("alice", UploadRequest("${op}21", "b.txt", 1)) }
+    }
+
     @Test fun cycleAndInvalidNames() = runTest {
         assertIs<FilesError.Cycle>(assertIs<OpOutcome.Failed>(fake.apply("alice", listOf(FileOp.Move("${op}10", "Taxes", "Taxes/2026/Taxes")))[0]).error)
         assertIs<FilesError.InvalidName>(assertIs<OpOutcome.Failed>(fake.apply("alice", listOf(FileOp.Mkdir("${op}11", "a/../b")))[0]).error)

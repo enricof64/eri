@@ -240,7 +240,8 @@
       "network": "Il server non è raggiungibile. Probabilmente sei offline.",
       "timeout": "Il server ci ha messo troppo a rispondere.",
       "decode": "La risposta del server non è stata capita: forse serve aggiornare l'app.",
-      "capability_missing": "Questo archivio non supporta l'azione."
+      "capability_missing": "Questo archivio non supporta l'azione.",
+      "unknown": "Qualcosa è andato storto con questa azione sul file. Riprova e, se si ripete, segnalalo."
     }
   },
   "tab": {

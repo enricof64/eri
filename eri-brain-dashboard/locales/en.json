@@ -240,7 +240,8 @@
       "network": "The server cannot be reached. You are probably offline.",
       "timeout": "The server took too long to answer.",
       "decode": "The server's answer was not understood — the app may need an update.",
-      "capability_missing": "This storage does not support that action."
+      "capability_missing": "This storage does not support that action.",
+      "unknown": "Something went wrong with this file action. Try again, and report it if it keeps happening."
     }
   },
   "tab": {

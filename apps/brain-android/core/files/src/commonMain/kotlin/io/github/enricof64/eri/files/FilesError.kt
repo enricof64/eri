@@ -23,7 +23,8 @@ enum class Retry {
  * `decode`). The user text is `error.files.<code>` in `i18n/src` ([i18nKey]): the server's English message is for logs only.
  */
 sealed class FilesError(val code: String, val retry: Retry, message: String, cause: Throwable? = null) : Exception(message, cause) {
-    val i18nKey: String get() = "error.files.$code"
+    /** The text key; a code without a text falls back to `error.files.unknown`, so a raw key is never shown. */
+    val i18nKey: String get() = if (code in TEXT_CODES) "error.files.$code" else "error.files.unknown"
 
     /** 412 `stale_revision`: the item moved on; [current] is what the server has now. */
     class Stale(val current: FileItem?, m: String = "") : FilesError("stale_revision", Retry.AFTER_REFRESH, m)
@@ -66,6 +67,15 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
     class Other(code: String, val status: Int, m: String = "") : FilesError(code, if (status >= 500) Retry.LATER else Retry.NEVER, m)
 
     companion object {
+        /** The codes that have an `error.files.<code>` text in `i18n/src` (a test keeps this list and the catalog in step). */
+        val TEXT_CODES: Set<String> = setOf(
+            "stale_revision", "item_mismatch", "name_exists", "parent_missing", "cycle", "not_found", "invalid_name", "external_change",
+            "op_id_reused", "dir_rev_required", "quota", "no_space", "too_large", "size_mismatch", "hash_mismatch", "locked", "offset",
+            "resync", "forbidden", "unauthorized", "client_render", "unsupported", "busy", "internal", "network", "timeout", "decode",
+            "capability_missing",
+        )
+        const val UNKNOWN_KEY = "error.files.unknown"
+
         /**
          * Map an HTTP failure to a [FilesError] from the status and the body (the `{"error": {...}}` envelope; a body that is not
          * one maps by status alone). Pure and golden-tested: this is the only place the server's codes are interpreted.

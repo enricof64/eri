@@ -26,6 +26,7 @@ class FakeBackend(
         val journal = ArrayList<Change>()
         val members = LinkedHashMap<String, SpaceRole>()
         val opResults = HashMap<String, OpRecord>()
+        val opFingerprints = HashMap<String, String>()
         var epoch = 1L
     }
 
@@ -195,7 +196,14 @@ class FakeBackend(
     // ---- write ----
     override suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome> {
         call("apply"); val st = spaceOf(space); requireWrite(st)
-        return ops.map { op -> st.opResults[op.opId]?.let { r -> findById(st.root, r.item.orEmpty())?.let { OpOutcome.Done(json(it, st)) } } ?: runOp(st, op) }
+        return ops.map { op ->
+            val fp = op.withOpId("").toString()
+            val seen = st.opFingerprints[op.opId]
+            when {
+                seen != null && seen != fp -> OpOutcome.Failed(FilesError.OpIdReused())
+                else -> st.opResults[op.opId]?.let { r -> findById(st.root, r.item.orEmpty())?.let { OpOutcome.Done(json(it, st)) } } ?: runOp(st, op).also { if (it is OpOutcome.Done) st.opFingerprints[op.opId] = fp }
+            }
+        }
     }
 
     private fun runOp(st: SpaceState, op: FileOp): OpOutcome = try {
@@ -239,7 +247,13 @@ class FakeBackend(
         OpOutcome.Done(json(item, st))
     } catch (e: FilesError) { OpOutcome.Failed(e) }
 
+    private fun FileOp.withOpId(opId: String): FileOp = when (this) {
+        is FileOp.Mkdir -> copy(opId = opId); is FileOp.Move -> copy(opId = opId); is FileOp.Delete -> copy(opId = opId); is FileOp.RestoreTrash -> copy(opId = opId)
+    }
+
     private fun FileOp.kind() = when (this) { is FileOp.Mkdir -> "mkdir"; is FileOp.Move -> "move"; is FileOp.Delete -> "delete"; is FileOp.RestoreTrash -> "restore" }
+
+    private fun uploadFp(r: UploadRequest) = "upload|${r.path}|${r.size}|${r.hash.orEmpty()}"
 
     private fun checkPath(p: String) { if (FilePath.problem(p) != null) throw FilesError.InvalidName() }
 
@@ -254,6 +268,7 @@ class FakeBackend(
         checkPath(request.path)
         val quota = st.info.quotaBytes
         if (quota != null && used(st.root) + request.size > quota) throw FilesError.Quota(used(st.root), quota, request.size)
+        if (st.opFingerprints[request.opId].let { it != null && it != uploadFp(request) }) throw FilesError.OpIdReused()
         uploadCounter++
         val id = "up" + uploadCounter.toString().padStart(4, '0')
         uploads["$space/$id"] = Upload(request)
@@ -279,6 +294,7 @@ class FakeBackend(
         val u = uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")
         val r = u.request
         if (u.data.size.toLong() != r.size) throw FilesError.SizeMismatch()
+        if (st.opFingerprints[r.opId].let { it != null && it != uploadFp(r) }) throw FilesError.OpIdReused()
         st.opResults[r.opId]?.let { rec -> uploads.remove("$space/$uploadId"); return json(findById(st.root, rec.item.orEmpty()) ?: throw FilesError.NotFound(), st) }
         val parts = FilePath.split(r.path)
         val parent = find(st.root, parts.dropLast(1))?.takeIf { it.isDir } ?: mkdirs(st, parts.dropLast(1))
@@ -296,6 +312,7 @@ class FakeBackend(
         } else {
             node = Node(newId(), parts.last(), false, parent, u.data).also { parent.children.add(it); touch(st, it, "create") }
         }
+        st.opFingerprints[r.opId] = uploadFp(r)
         st.opResults[r.opId] = OpRecord(r.opId, "upload", node.id, node.contentRev, node.placeRev, hashOf(node), false, clockSec())
         uploads.remove("$space/$uploadId")
         if (loseNextCommitAnswer) { loseNextCommitAnswer = false; throw FilesError.Unreachable("response lost") }

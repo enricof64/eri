@@ -126,7 +126,7 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun ask(query: String, space: String?): SemanticAnswer { need(Capability.SEMANTIC_SEARCH); return inner.ask(query, space) }
     override suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome> {
         need(Capability.WRITE)
-        require(ops.isNotEmpty() && ops.size <= inner.capabilities.limits.maxOpsPerBatch) { "1..${inner.capabilities.limits.maxOpsPerBatch} operations per batch" }
+        if (ops.isEmpty() || ops.size > inner.capabilities.limits.maxOpsPerBatch) throw FilesError.BadRequest("bad_request", "1..${inner.capabilities.limits.maxOpsPerBatch} operations per batch")
         return inner.apply(space, ops)
     }
     override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle { need(Capability.WRITE, Capability.RESUMABLE_UPLOAD); return inner.openUpload(space, request) }

@@ -77,5 +77,6 @@
   "error.files.network": "Il server non è raggiungibile. Probabilmente sei offline.",
   "error.files.timeout": "Il server ci ha messo troppo a rispondere.",
   "error.files.decode": "La risposta del server non è stata capita: forse serve aggiornare l'app.",
-  "error.files.capability_missing": "Questo archivio non supporta l'azione."
+  "error.files.capability_missing": "Questo archivio non supporta l'azione.",
+  "error.files.unknown": "Qualcosa è andato storto con questa azione sul file. Riprova e, se si ripete, segnalalo."
 }

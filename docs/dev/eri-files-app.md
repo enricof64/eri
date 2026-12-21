@@ -77,7 +77,10 @@ The queue is a transition function, not a thread. A platform driver loads the jo
 4. 409 `offset` resumes from the offset the server reports. Lost connections do not count as attempts; other transient
    errors back off (2 s doubling to 15 min) and give up after 8 attempts into `BLOCKED(GAVE_UP)` until a person retries.
 5. Errors a person must settle block with a reason: conflict (stale revision, other item at the path, changed outside),
-   name collision, invalid name, quota, too large, sign-in, forbidden.
+   name collision, invalid name, quota, too large, sign-in, forbidden. For conflict, name collision, invalid name and too
+   large a plain retry would fail the same way, so `Retry` does nothing: `UploadMachine.resolve` cancels the job and
+   enqueues a **different request under a fresh operation id** (keep both = another path, replace = another base). Quota,
+   sign-in and forbidden may retry the same request: the server records an operation only when it succeeds.
 6. Scheduling: FIFO, one active job per path (a later edit waits behind it; a job that never reached a commit is
    superseded), no two active uploads whose names collide in one folder, nothing runs offline or on a metered
    connection that the person excluded.

@@ -134,6 +134,25 @@ class UploadMachineTest {
         assertEquals(j, r(j, UploadEvent.Retry(0)))
     }
 
+    @Test fun retryOnAConflictChangesNothingAndResolveNeedsANewRequestAndANewId() {
+        for (why in listOf(BlockReason.CONFLICT, BlockReason.NAME_COLLISION, BlockReason.INVALID_NAME, BlockReason.TOO_LARGE, BlockReason.UNSUPPORTED)) {
+            val j = job().copy(state = UploadState.BLOCKED, blocked = why, uploadId = "u1")
+            assertEquals(j, r(j, UploadEvent.Retry(5)), "retry must not loop back into $why")
+        }
+        val blocked = job().copy(state = UploadState.BLOCKED, blocked = BlockReason.CONFLICT)
+        val keepBoth = blocked.request.copy(opId = "0190c0de-0000-4000-8000-0000000000b2", path = "Notes/hello (copy).txt")
+        val (old, fresh) = UploadMachine.resolve(blocked, keepBoth, "j2", 50)!!
+        assertEquals(UploadState.CANCELLED, old.state)
+        assertEquals(UploadState.QUEUED, fresh.state); assertTrue(fresh.request.opId != blocked.request.opId); assertNull(fresh.uploadId)
+        assertNull(UploadMachine.resolve(blocked, blocked.request, "j3", 50), "the same id cannot carry another request")
+        assertNull(UploadMachine.resolve(job(), keepBoth, "j3", 50), "only a blocked job is resolved")
+    }
+
+    @Test fun quotaAndSignInRetryWithTheSameRequest() {
+        for (why in listOf(BlockReason.QUOTA, BlockReason.AUTH, BlockReason.FORBIDDEN, BlockReason.GAVE_UP))
+            assertEquals(UploadState.QUEUED, r(job().copy(state = UploadState.BLOCKED, blocked = why), UploadEvent.Retry(5)).state)
+    }
+
     @Test fun sizeMismatchRestartsTheSessionKeepingTheOperationId() {
         val j = r(job().copy(state = UploadState.UPLOADING, uploadId = "u1", offset = 3, offsetVerified = true), UploadEvent.Failed(FilesError.SizeMismatch(), 0))
         assertEquals(UploadState.QUEUED, j.state); assertNull(j.uploadId); assertEquals(0L, j.offset); assertEquals(opId, j.request.opId)
@@ -171,6 +190,7 @@ class UploadMachineTest {
         for (loseAnswer in listOf(false, true)) for (after in listOf(false, true)) {
             for (p in 0..40) {
                 val (fake, end, deaths) = runWithDeathAt(p, after, loseAnswer)
+                assertTrue(end.lastError != "op_id_reused", "the request was never changed under its id, p=$p")
                 assertEquals(UploadState.DONE, end.state, "p=$p after=$after lose=$loseAnswer: ${end.state} ${end.lastError}")
                 val hits = fake.searchNames("hello.txt", "alice")
                 assertEquals(1, hits.size, "exactly one file, p=$p after=$after lose=$loseAnswer")

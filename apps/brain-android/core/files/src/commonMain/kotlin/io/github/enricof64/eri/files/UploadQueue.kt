@@ -135,7 +135,11 @@ object UploadMachine {
                 else when (job.blocked) {
                     // the answer is still unknown: check again rather than send blindly
                     BlockReason.OP_EXPIRED -> job.copy(state = UploadState.CHECKING, blocked = null, attempts = 0, notBeforeMs = 0)
-                    BlockReason.INTERNAL -> job
+                    // the SAME request would fail the same way: a person changes the request (see `resolve`)
+                    BlockReason.INTERNAL, BlockReason.CONFLICT, BlockReason.NAME_COLLISION, BlockReason.INVALID_NAME,
+                    BlockReason.TOO_LARGE, BlockReason.UNSUPPORTED -> job
+                    // quota, sign-in, forbidden, gave up: nothing was stored under the id (the server records an operation only
+                    // when it succeeds), so the same request may be sent again
                     else -> job.copy(state = if (job.uploadId != null) UploadState.UPLOADING else UploadState.QUEUED, blocked = null, attempts = 0, offsetVerified = false, notBeforeMs = e.nowMs)
                 }
             is UploadEvent.Restarted -> when (job.state) {
@@ -169,6 +173,19 @@ object UploadMachine {
             }
             is UploadEvent.Failed -> fail(job, e.error, e.nowMs)
         }
+    }
+
+    /**
+     * A person settled a blocked job ("keep both" = another path, "replace" = another base, "skip" = no new request). The old job is
+     * cancelled (the driver aborts its session if it has one) and the new one carries a DIFFERENT request under a FRESH operation id:
+     * an id is bound to one request. Returns null when the job is not blocked for a reason a person can settle this way.
+     */
+    fun resolve(job: UploadJob, newRequest: UploadRequest, newLocalId: String, nowMs: Long): Pair<UploadJob, UploadJob>? {
+        if (job.state != UploadState.BLOCKED) return null
+        if (newRequest.opId == job.request.opId) return null
+        val fresh = job.copy(localId = newLocalId, request = newRequest, enqueuedAtMs = nowMs, state = UploadState.QUEUED, uploadId = null, offset = 0,
+            offsetVerified = false, attempts = 0, notBeforeMs = 0, lastError = null, blocked = null, commitSentAtSec = null, resultItemId = null)
+        return job.copy(state = UploadState.CANCELLED) to fresh
     }
 
     private fun restartSession(job: UploadJob) =

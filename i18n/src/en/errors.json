@@ -77,5 +77,6 @@
   "error.files.network": "The server cannot be reached. You are probably offline.",
   "error.files.timeout": "The server took too long to answer.",
   "error.files.decode": "The server's answer was not understood — the app may need an update.",
-  "error.files.capability_missing": "This storage does not support that action."
+  "error.files.capability_missing": "This storage does not support that action.",
+  "error.files.unknown": "Something went wrong with this file action. Try again, and report it if it keeps happening."
 }
