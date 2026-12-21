@@ -414,6 +414,8 @@ def add_memory(req: AddRequest):
                 if e == "UPDATE":
                     _reset_valid_from(mid)
             _log_supersession(req.user_id, lines)
+        _log_supersession(req.user_id, [f'SUPERSEDE: "{ev.get("previous_memory") or ""}" → "{ev.get("memory") or ""}"'
+                                        for ev in (res or {}).get("results", []) if ev.get("supersedes") and ev.get("superseded")])
         # single-valued facts: a new value retires the previous one (see
         # _supersede_by_fact_key). Runs after the write so the new memory is
         # already a candidate to win.

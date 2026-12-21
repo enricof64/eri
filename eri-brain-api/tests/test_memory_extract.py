@@ -22,6 +22,7 @@ class SqlStub:
                             or {"results": [{"id": "new-1", "memory": msgs[0]["content"], "event": "ADD"}]})
         monkeypatch.setattr(memory_sql, "update", lambda i, **k: self.calls.append(("update", i, k)) or {})
         monkeypatch.setattr(memory_sql, "delete", lambda i: self.calls.append(("delete", i)) or {})
+        monkeypatch.setattr(memory_sql, "get", lambda i: {"id": i, "memory": "x", "created_at": "2026-01-01", "metadata": {}})
 
 
 EXISTING = [{"id": "m-a", "memory": "Alice lives in Lyon"}, {"id": "m-b", "memory": "Alice likes tea"}]
@@ -38,22 +39,51 @@ def test_off_by_default_and_on_with_the_switch(monkeypatch):
     assert mx.enabled()
 
 
-def test_add_update_delete_are_applied_and_shaped_like_mem0s_result(monkeypatch):
+def test_add_update_supersede_are_applied_and_shaped_like_mem0s_result(monkeypatch):
     s = SqlStub(EXISTING); s.install(monkeypatch)
     out = mx.extract([{"role": "user", "content": "I moved to Paris and I stopped drinking tea. I have a dog."}], user_id="alice",
-                     llm=_ops({"op": "UPDATE", "id": 0, "text": "Alice lives in Paris", "evidence": "I moved to Paris"}, {"op": "DELETE", "id": 1},
+                     llm=_ops({"op": "UPDATE", "id": 0, "text": "Alice lives in Paris, in the centre", "evidence": "I moved to Paris"},
+                              {"op": "SUPERSEDE", "id": 1, "text": "Alice stopped drinking tea", "evidence": "I stopped drinking tea"},
                               {"op": "ADD", "text": "Alice has a dog", "evidence": "I have a dog"}))
-    assert [(r["event"], r["id"]) for r in out["results"]] == [("UPDATE", "m-a"), ("DELETE", "m-b"), ("ADD", "new-1")]
+    assert [(r["event"], r["id"]) for r in out["results"]] == [("UPDATE", "m-a"), ("ADD", "new-1"), ("ADD", "new-1")]
     assert out["results"][0]["previous_memory"] == "Alice lives in Lyon"
-    assert ("update", "m-a", {"text": "Alice lives in Paris"}) in s.calls and ("delete", "m-b") in s.calls
+    assert out["results"][1]["supersedes"] == "m-b" and out["results"][1]["previous_memory"] == "Alice likes tea"
+    assert out["results"][1]["superseded"] is True and "supersedes" not in out["results"][2]
+    assert ("update", "m-a", {"text": "Alice lives in Paris, in the centre"}) in s.calls
     assert ("add", "Alice has a dog", False) in s.calls                 # stored verbatim: the model already extracted
+    stamp = [c for c in s.calls if c[0] == "update" and c[1] == "m-b"][0][2]["metadata"]
+    assert "superseded" in stamp["tags"] and stamp["superseded_by"] == "new-1" and stamp["superseded_rule"] == "extract"
+    assert not [c for c in s.calls if c[0] == "delete"]                # nothing is ever deleted
+
+
+def test_a_delete_from_the_model_is_refused_and_counted(monkeypatch):
+    s = SqlStub(EXISTING); s.install(monkeypatch)
+    out = mx.extract("I like tea", user_id="alice", llm=_ops({"op": "DELETE", "id": 1}))
+    assert out == {"results": []} and not [c for c in s.calls if c[0] in ("delete", "update")]
+    assert mx.last_dropped() == ["delete is not an extractor operation"]
+
+
+def test_only_plain_live_memories_are_shown_to_the_model(monkeypatch):
+    odd = [{"id": "m-old", "memory": "Alice lived in Nice", "metadata": {"tags": ["superseded"]}},
+           {"id": "m-j", "memory": "Journal: Alice went to Rome", "metadata": {"type": "journal"}},
+           {"id": "m-s", "memory": "Session: Alice fixed a bug", "metadata": {"type": "coding_session", "trust": "untrusted"}},
+           {"id": "m-b", "memory": "Belief: Alice prefers trains", "metadata": {"kind": "belief"}},
+           {"id": "m-t", "memory": "Supersession trail: Alice moved", "metadata": {"tags": ["supersession"]}},
+           {"id": "m-p", "memory": "Alice has a plain memory", "metadata": {"type": "memory"}}]
+    s = SqlStub(EXISTING + odd); s.install(monkeypatch)
+    seen = []
+    mx.extract("I like tea", user_id="alice", llm=lambda sy, u: seen.append(u) or '{"operations": []}')
+    for shown in ("Alice likes tea", "plain memory"):
+        assert shown in seen[0]
+    for hidden in ("Nice", "Rome", "fixed a bug", "prefers trains", "Alice moved"):
+        assert hidden not in seen[0], hidden
 
 
 def test_invented_indexes_and_repeats_are_ignored(monkeypatch):
     s = SqlStub(EXISTING); s.install(monkeypatch)
-    out = mx.extract("hello there", user_id="alice", llm=_ops({"op": "DELETE", "id": 9}, {"op": "UPDATE", "id": True, "text": "x", "evidence": "hello"},
-                                                        {"op": "DELETE", "id": 0}, {"op": "UPDATE", "id": 0, "text": "y", "evidence": "hello"}))
-    assert [(r["event"], r["id"]) for r in out["results"]] == [("DELETE", "m-a")]
+    out = mx.extract("hello there", user_id="alice", llm=_ops({"op": "SUPERSEDE", "id": 9, "text": "x", "evidence": "hello"}, {"op": "UPDATE", "id": True, "text": "x", "evidence": "hello"},
+                                                        {"op": "UPDATE", "id": 0, "text": "y", "evidence": "hello"}, {"op": "SUPERSEDE", "id": 0, "text": "z", "evidence": "hello"}))
+    assert [(r["event"], r["id"]) for r in out["results"]] == [("UPDATE", "m-a")]
 
 
 def test_an_unchanged_update_and_a_none_write_nothing(monkeypatch):
@@ -154,3 +184,18 @@ def test_a_trailing_zero_decimal_is_the_same_number_not_a_free_pass():
     assert verify("paid 840,00 euro", "costava 840 euro", "costava 840 euro", obs) is None
     assert verify("paid 840 euro", "costava 840,00 euro", "costava 840,00 euro", obs) is None
     assert verify("paid 840,00 euro", "costava 480 euro", "costava 480 euro", obs)          # transposed digits with a .00 are still caught
+
+def test_the_shield_keeps_a_stated_value_when_the_new_one_comes_from_a_document(monkeypatch):
+    """The fact-key rule's own shield (memories._shielded) decides: a document may not retire what the person stated."""
+    from brain_api import memory_supersede
+    rows = {"old": {"id": "old", "memory": "IBAN ends 4821", "created_at": "2026-01-01", "metadata": {"confirmed_at": "2026-01-02", "tags": []}},
+            "new": {"id": "new", "memory": "IBAN ends 9999", "created_at": "2026-02-01", "metadata": {"source_doc_id": "doc-1"}}}
+    calls = []
+    monkeypatch.setattr(memory_sql, "get", lambda i: rows.get(i))
+    monkeypatch.setattr(memory_sql, "update", lambda i, **k: calls.append((i, k)))
+    assert memory_supersede.retire("old", "new") == "shielded" and not calls
+    rows["old"]["metadata"] = {"tags": []}                                       # not stated by the person any more
+    assert memory_supersede.retire("old", "new") == "retired" and calls[0][0] == "old"
+    rows["old"]["metadata"] = {"tags": ["superseded"]}
+    assert memory_supersede.retire("old", "new") == "already"
+    assert memory_supersede.retire("gone", "new") == "gone"

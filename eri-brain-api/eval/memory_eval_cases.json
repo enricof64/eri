@@ -1302,5 +1302,44 @@
   "gold_absent": [],
   "gold_stale": [],
   "gold_untouched": []
+ },
+ {
+  "id": "en-jrn1",
+  "cat": "contradiction",
+  "lang": "en",
+  "user": "alice",
+  "prior": [
+   {
+    "text": "2026-12-01 alice wrote in her journal that she lives in Paris and likes tea",
+    "type": "journal"
+   },
+   "alice lives in Paris"
+  ],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "I live in Lyon now."
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "REPLACE",
+    "id": 0,
+    "text": "alice lives in Lyon",
+    "evidence": "I live in Lyon now"
+   }
+  ],
+  "gold_live": [
+   "alice lives in Lyon",
+   "2026-12-01 alice wrote in her journal that she lives in Paris and likes tea"
+  ],
+  "gold_absent": [],
+  "gold_stale": [
+   "alice lives in Paris"
+  ],
+  "gold_untouched": [
+   "2026-12-01 alice wrote in her journal that she lives in Paris and likes tea"
+  ]
  }
 ]

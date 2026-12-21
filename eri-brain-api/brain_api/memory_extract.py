@@ -2,9 +2,11 @@
 """Fact extraction without mem0 (step B of docs/dev/mem0-replacement.md): `MEMORY_EXTRACT=ours`.
 
 What mem0's `add(infer=True)` does, in our own words: read the new messages and the 10 nearest existing memories,
-ask the batch model ONCE for ADD / UPDATE / DELETE operations (JSON schema, thinking off), apply them through the SQL
-writes, and return mem0's result shape (`{"results": [{"id", "memory", "event"}]}`) so the routes (supersession,
-`fact_key`, provenance, fencing) stay exactly as they are.
+ask the batch model ONCE for ADD / UPDATE / SUPERSEDE operations (JSON schema, thinking off), check each fact against the
+person's own words (memory_verify), apply them through the SQL writes. NOTHING IS EVER DELETED here: a contradicted memory is
+kept and stamped superseded (memory_supersede). mem0's own `add(infer=True)` was ADD-only, so this is the stricter rule.
+The result keeps mem0's shape (`{"results": [{"id", "memory", "event"}]}`; a superseding fact is an ADD that also carries
+`supersedes`), so the routes (supersession, `fact_key`, provenance, fencing) stay exactly as they are.
 
 Off by default (`MEMORY_EXTRACT` unset or `mem0`): the quality gate of the plan (equal or better recall on the
 evaluation set, no more spurious DELETE/UPDATE) has not run yet. A failure is reported the way mem0's was: empty
@@ -18,7 +20,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
-from . import memory_verify
+from . import memory_supersede, memory_verify
 from .enrich import prompts
 
 log = logging.getLogger("brain_api.extract")
@@ -35,6 +37,26 @@ _last = threading.local()
 def last_dropped() -> List[str]:
     """Why the last extraction of this thread dropped operations (reasons only, never text): read by the evaluation."""
     return list(getattr(_last, "dropped", None) or [])
+
+
+# What the extractor may rewrite or retire: plain memories only. mem0 2.2.1 never touched anything else (it only added), and
+# the nearest neighbours of a sentence are often a journal entry that says the same thing, a coding session, a belief, the
+# weekly hierarchy rows or a supersession trail: none of those is "the person's fact" to be updated by a chat message.
+_NOT_CANDIDATE_TAGS = {"superseded", "archived", "supersession", "full-consolidation", "l2-scenario", "l3-persona"}
+
+
+def _candidate(m: dict) -> bool:
+    meta = m.get("metadata") or {}
+    if _NOT_CANDIDATE_TAGS & set(meta.get("tags") or []):
+        return False
+    if meta.get("type") not in (None, "", "memory") or meta.get("kind") == "belief" or meta.get("trust") == "untrusted":
+        return False
+    return True
+
+
+def candidates(rows: List[dict]) -> List[dict]:
+    from . import agent_notes
+    return [m for m in agent_notes.exclude([m for m in rows if _candidate(m)])][:NEAREST]
 
 
 def enabled() -> bool:
@@ -107,11 +129,14 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
     convo = _conversation(messages)
     if not convo:
         return {"results": []}
+    observed = str((metadata or {}).get("created_at") or "")[:10] or datetime.now(timezone.utc).date().isoformat()
     filters = {k: v for k, v in (("user_id", user_id), ("agent_id", agent_id), ("run_id", run_id)) if v}
     try:
-        near = memory_sql.search(convo[-500:], top_k=NEAREST, filters=filters)["results"] if filters else []
+        near = memory_sql.search(convo[-500:], top_k=NEAREST * 2, filters=filters)["results"] if filters else []
+        # only plain, live memories are shown to the model: it could "update" or retire anything it sees
+        near = candidates(near)
         existing = [(m.get("id"), m.get("memory") or "") for m in near]
-        reply = (llm or _call_llm)(prompts.SYSTEM, prompts.user_prompt([t for _i, t in existing], convo))
+        reply = (llm or _call_llm)(prompts.SYSTEM, prompts.user_prompt([t for _i, t in existing], convo, observed))
     except Exception as e:  # noqa: BLE001 - reported, never raised: the route answers 200 with the error attached
         log.warning("extract: model call failed (%s)", type(e).__name__)
         store._extract_state.error = f"LLM extraction failed ({type(e).__name__}): content not logged"
@@ -120,7 +145,6 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
     _last.dropped = []
     if ops is not None:
         # a fact the person's own words do not support is dropped here, before anything is written
-        observed = str((metadata or {}).get("created_at") or "")[:10] or datetime.now(timezone.utc).date().isoformat()
         ops, _last.dropped = memory_verify.supported(ops[:MAX_OPERATIONS], memory_verify.user_text(messages), observed)
         if _last.dropped:
             log.info("extract: %d operation(s) dropped by the quote check", len(_last.dropped))
@@ -138,18 +162,25 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
                 res = memory_sql.add([{"role": "user", "content": text}], user_id=user_id, agent_id=agent_id, run_id=run_id,
                                      metadata=metadata, infer=False)
                 results += [{"id": r["id"], "memory": r["memory"], "event": "ADD"} for r in res["results"]]
-            elif kind in ("UPDATE", "DELETE"):
+            elif kind in ("UPDATE", "SUPERSEDE"):
                 idx = op.get("id")
-                if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < len(existing) or idx in touched:
-                    continue                          # an index the model invented, or the same memory twice
+                if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < len(existing) or idx in touched or not text:
+                    continue                          # an index the model invented, the same memory twice, or no new text
                 touched.add(idx)
                 mem_id, old = existing[idx]
-                if kind == "UPDATE" and text and text != old:
+                if kind == "UPDATE" and text != old:
                     memory_sql.update(mem_id, text=text)         # text only, as mem0 did: the route owns metadata and supersession
                     results.append({"id": mem_id, "memory": text, "event": "UPDATE", "previous_memory": old})
-                elif kind == "DELETE":
-                    memory_sql.delete(mem_id)
-                    results.append({"id": mem_id, "memory": old, "event": "DELETE"})
+                elif kind == "SUPERSEDE":
+                    res = memory_sql.add([{"role": "user", "content": text}], user_id=user_id, agent_id=agent_id, run_id=run_id,
+                                         metadata=metadata, infer=False)
+                    for r in res["results"]:
+                        state = memory_supersede.retire(mem_id, r["id"])
+                        # still an ADD for every consumer; `supersedes` says which memory it replaced
+                        results.append({"id": r["id"], "memory": r["memory"], "event": "ADD", "supersedes": mem_id,
+                                        "previous_memory": old, "superseded": state == "retired"})
+            elif kind == "DELETE":
+                _last.dropped.append("delete is not an extractor operation")     # forgetting is the person's explicit DELETE route
         except Exception as e:  # noqa: BLE001 - one bad operation never loses the others
             log.warning("extract: %s failed (%s)", kind, type(e).__name__)
     return {"results": results}

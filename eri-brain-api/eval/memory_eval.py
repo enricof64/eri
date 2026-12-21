@@ -44,12 +44,12 @@ if "psycopg2" not in sys.modules:                      # the evaluation never to
         sys.modules.update({"psycopg2": _m, "psycopg2.extras": _m.extras, "psycopg2.pool": _m.pool})
 
 from brain_api import memory_extract as MX, memory_sql, store  # noqa: E402
-from brain_api import memory_verify  # noqa: E402
+from brain_api import memory_supersede, memory_verify  # noqa: E402
 
 OBS = "2026-12-06"
 RECALL_FLOOR = 0.80          # an absolute floor: "equal to the baseline" alone passes when the model extracts nothing at all
 # What a contradiction is written as. The scripted answers say "REPLACE"; the extractor's vocabulary decides the verb.
-REPLACE_OP = "UPDATE"      # the verb a scripted contradiction is written as (PR1 vocabulary; SUPERSEDE once the extractor has it)
+REPLACE_OP = "SUPERSEDE"      # the extractor's verb for a contradicted memory: the old row is kept, marked superseded
 CASES: List[Dict[str, Any]] = json.loads((HERE / "memory_eval_cases.json").read_text(encoding="utf-8"))
 
 
@@ -59,7 +59,8 @@ class Mem:
     def __init__(self, case: Dict[str, Any]):
         self.rows: Dict[str, Dict[str, Any]] = {}
         for t in case.get("prior", []):
-            self.put(case["user"], t, {"_prior": True})
+            # a prior is a text, or {"text", "type"}: a journal entry or a session that says the same thing must stay as it is
+            self.put(case["user"], _ptext(t), {"_prior": True, **({"type": t["type"]} if isinstance(t, dict) else {})})
         for u, t in case.get("other_prior", []):
             self.put(u, t, {"_prior": True})
 
@@ -75,13 +76,16 @@ class Mem:
     # -- memory_sql's surface ------------------------------------------------------------------------------------
     def search(self, query, *, top_k=20, filters=None, **_k):
         uid = (filters or {}).get("user_id")
-        rows = [{"id": i, "memory": r["memory"]} for i, r in self.rows.items()
-                if r["payload"]["user_id"] == uid and "superseded" not in (r["payload"].get("tags") or [])]
+        rows = [{"id": i, "memory": r["memory"], "metadata": {"tags": r["payload"].get("tags") or [], **({"type": r["payload"]["type"]} if "type" in r["payload"] else {})}}
+                for i, r in self.rows.items() if r["payload"]["user_id"] == uid]     # like memory_sql: retired rows ARE returned
         return {"results": rows[:top_k]}
 
     def get(self, memory_id):
         r = self.rows.get(str(memory_id))
-        return {"id": str(memory_id), "memory": r["memory"], **r["payload"]} if r else None
+        if not r:
+            return None
+        extra = {k: v for k, v in r["payload"].items() if k not in ("user_id", "data")}
+        return {"id": str(memory_id), "memory": r["memory"], "created_at": r["payload"].get("created_at"), "metadata": extra or None}
 
     def add(self, messages, *, user_id=None, metadata=None, infer=False, **_k):
         text = messages[0]["content"]
@@ -127,6 +131,10 @@ def live_llm(base: str, key: str, model: str) -> Callable[[str, str], str]:
 served: set = set()
 
 
+def _ptext(p) -> str:
+    return p["text"] if isinstance(p, dict) else p
+
+
 def _norm(t: str) -> str:
     return memory_verify.norm(t)
 
@@ -163,7 +171,8 @@ def same_fact(text: str, gold: str, threshold: float = 0.7) -> bool:
 def run_ours(case, llm):
     mem = Mem(case)
     t0 = time.perf_counter()
-    with mock.patch.multiple(memory_sql, search=mem.search, add=mem.add, update=mem.update, delete=mem.delete, get=mem.get):
+    with mock.patch.multiple(memory_sql, search=mem.search, add=mem.add, update=mem.update, delete=mem.delete, get=mem.get), \
+            mock.patch.object(memory_supersede, "_default_shield", lambda items, retire: set()):
         out = MX.extract(case["messages"], user_id=case["user"], metadata={"created_at": OBS}, llm=llm)
     return mem, {"seconds": time.perf_counter() - t0, "error": store._extract_error(), "dropped": MX.last_dropped(),
                  "events": [r["event"] for r in out["results"]]}
@@ -198,7 +207,7 @@ def score(case, mem, info) -> Dict[str, Any]:
             "hallucinated": sum(any(same_fact(t, a) for t in new_alive) for a in case.get("gold_absent", [])),
             "stale_live": sum(x in prior_alive for x in stale), "stale_total": len(stale),
             # a new row that restates what is already remembered, or a second copy of itself
-            "duplicates": sum(any(same_fact(t, p) for p in case.get("prior", [])) for t in new_alive)
+            "duplicates": sum(any(same_fact(t, _ptext(p)) for p in case.get("prior", [])) for t in new_alive)
             + len(new_alive) - len({_norm(t) for t in new_alive}),
             # facts stored that no gold fact asks for: what an over-eager model adds
             "extra": sum(not any(same_fact(t, g) for g in case["gold_live"]) for t in new_alive),
@@ -253,7 +262,7 @@ def gate(res) -> Dict[str, Any]:
     b, o = totals(res, "baseline"), totals(res, "ours")
     checks = {"recall equal or better": o["recall"] >= b["recall"], "no spurious change to existing memories": o["spurious"] == 0,
               "hallucinations not above baseline": o["hallucinated"] <= b["hallucinated"], "stale facts not above baseline": o["stale_live"] <= b["stale_live"],
-              "no duplicate stored": o["duplicates"] <= b["duplicates"], "no more extra facts than baseline": o["extra"] <= b["extra"],
+              "no duplicate stored": o["duplicates"] <= b["duplicates"], "a contradicted fact is kept, never deleted": o["history_lost"] == 0, "no more extra facts than baseline": o["extra"] <= b["extra"],
               f"absolute recall at least {RECALL_FLOOR:.0%}": o["gold"] > 0 and o["recall"] / o["gold"] >= RECALL_FLOOR, "no other person changed": o["other_changed"] == 0}
     return {"checks": checks, "pass": all(checks.values()), "parse_errors": o["error"]}
 
