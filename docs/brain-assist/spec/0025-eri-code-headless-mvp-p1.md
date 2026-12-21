@@ -112,7 +112,7 @@ differs: non-internal network, open default toolset, MCP servers, git credential
 ### 25.4 Model registry (shared with ERI Chat)
 `assist/model_registry.py`, file `MODEL_REGISTRY_FILE` (JSON; example
 `brain-assist/model-registry.example.json`; `python -m assist.model_registry check <file>`).
-Without a file: the local models (`CODE_MODEL`, default `eri-nothink`, and `ASSIST_MODEL_DEEP`).
+Without a file: the local models (`CODE_MODEL`, default the install's raw model (`LLM_MODEL_FAST`, `LLM_MODEL`, else `local-nothink`), and `ASSIST_MODEL_DEEP`).
 - **Provider** `{id, kind: litellm|openai|anthropic|openrouter|openai_compatible, base_url?,
   enabled, paid, api_key_enc | api_key_env, note}`. Plaintext `api_key` is rejected;
   `api_key_enc` = Fernet with the MCP secret key (`MCP_SECRET_KEY_FILE`, §19), produced by
