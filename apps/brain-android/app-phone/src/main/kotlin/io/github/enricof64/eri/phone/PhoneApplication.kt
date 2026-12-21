@@ -165,6 +165,8 @@ class PhoneApplication : Application() {
             c.replies.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_REPLY_TEMPLATES) }
             // §189.27: start/stop the VoIP monitor per the person's choice
             io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(this)
+            // blocked numbers saved in a raw spelling also get their canonical E.164 row (additive, idempotent)
+            c.scope.launch(Dispatchers.IO) { runCatching { c.blocker.migrate() } }
         } catch (t: Throwable) {
             android.util.Log.e("EriPhone", "container failed: safe mode", t)
             SafeMode.containerError = t
