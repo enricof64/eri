@@ -109,13 +109,14 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
     convo = _conversation(messages)
     if not convo:
         return {"results": []}
+    observed = str((metadata or {}).get("created_at") or "")[:10] or datetime.now(timezone.utc).date().isoformat()
     filters = {k: v for k, v in (("user_id", user_id), ("agent_id", agent_id), ("run_id", run_id)) if v}
     try:
         near = memory_sql.search(convo[-500:], top_k=NEAREST * 2, filters=filters)["results"] if filters else []
         # retired and archived rows are history: the model must not see them, or it would "update" one
         near = [m for m in near if not ({"superseded", "archived"} & set(((m.get("metadata") or {}).get("tags")) or []))][:NEAREST]
         existing = [(m.get("id"), m.get("memory") or "") for m in near]
-        reply = (llm or _call_llm)(prompts.SYSTEM, prompts.user_prompt([t for _i, t in existing], convo))
+        reply = (llm or _call_llm)(prompts.SYSTEM, prompts.user_prompt([t for _i, t in existing], convo, observed))
     except Exception as e:  # noqa: BLE001 - reported, never raised: the route answers 200 with the error attached
         log.warning("extract: model call failed (%s)", type(e).__name__)
         store._extract_state.error = f"LLM extraction failed ({type(e).__name__}): content not logged"
@@ -124,7 +125,6 @@ def extract(messages: Any, *, user_id: Optional[str] = None, agent_id: Optional[
     _last.dropped = []
     if ops is not None:
         # a fact the person's own words do not support is dropped here, before anything is written
-        observed = str((metadata or {}).get("created_at") or "")[:10] or datetime.now(timezone.utc).date().isoformat()
         ops, _last.dropped = memory_verify.supported(ops[:MAX_OPERATIONS], memory_verify.user_text(messages), observed)
         if _last.dropped:
             log.info("extract: %d operation(s) dropped by the quote check", len(_last.dropped))
