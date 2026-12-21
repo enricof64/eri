@@ -63,11 +63,20 @@ def test_a_delete_from_the_model_is_refused_and_counted(monkeypatch):
     assert mx.last_dropped() == ["delete is not an extractor operation"]
 
 
-def test_retired_rows_are_not_shown_to_the_model(monkeypatch):
-    s = SqlStub(EXISTING + [{"id": "m-old", "memory": "Alice lived in Nice", "metadata": {"tags": ["superseded"]}}]); s.install(monkeypatch)
+def test_only_plain_live_memories_are_shown_to_the_model(monkeypatch):
+    odd = [{"id": "m-old", "memory": "Alice lived in Nice", "metadata": {"tags": ["superseded"]}},
+           {"id": "m-j", "memory": "Journal: Alice went to Rome", "metadata": {"type": "journal"}},
+           {"id": "m-s", "memory": "Session: Alice fixed a bug", "metadata": {"type": "coding_session", "trust": "untrusted"}},
+           {"id": "m-b", "memory": "Belief: Alice prefers trains", "metadata": {"kind": "belief"}},
+           {"id": "m-t", "memory": "Supersession trail: Alice moved", "metadata": {"tags": ["supersession"]}},
+           {"id": "m-p", "memory": "Alice has a plain memory", "metadata": {"type": "memory"}}]
+    s = SqlStub(EXISTING + odd); s.install(monkeypatch)
     seen = []
     mx.extract("I like tea", user_id="alice", llm=lambda sy, u: seen.append(u) or '{"operations": []}')
-    assert "Alice likes tea" in seen[0] and "Nice" not in seen[0]
+    for shown in ("Alice likes tea", "plain memory"):
+        assert shown in seen[0]
+    for hidden in ("Nice", "Rome", "fixed a bug", "prefers trains", "Alice moved"):
+        assert hidden not in seen[0], hidden
 
 
 def test_invented_indexes_and_repeats_are_ignored(monkeypatch):
