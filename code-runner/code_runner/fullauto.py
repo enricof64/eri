@@ -228,6 +228,12 @@ def _plain_risk(words: List[str], writes: List[str], depth: int, env: Optional["
     if prog in CONTAINER_PROGS or (prog == "compose"):
         if any(a in CONTAINER_DESTRUCTIVE for a in args):
             return f"{prog} rm/rmi/down/prune (removes containers, images, volumes or networks)"
+        inner = _exec_inner(args)
+        if inner:
+            # `docker exec app sh -c 'rm -rf /data'` is the command INSIDE: judged like one typed on the server
+            if posixpath.basename(inner[0]) in SHELLS and "-c" in inner[1:] and inner.index("-c") + 1 < len(inner):
+                return host_exec_risk(inner[inner.index("-c") + 1], depth + 1, env)
+            return _simple_risk(inner, [], depth + 1, env)
     if prog == "git":
         # the subcommand: the first word that is not an option (or the value of -C/-c)
         sub, i = "", 0
@@ -261,6 +267,26 @@ def _plain_risk(words: List[str], writes: List[str], depth: int, env: Optional["
         if inline or not [a for a in args if not a.startswith("-")]:
             return f"inline {prog} code (cannot be checked)"
     return ""
+
+
+_EXEC_VALUE_OPTS = {"-u", "--user", "-w", "--workdir", "-e", "--env", "--env-file", "--detach-keys"}
+
+
+def _exec_inner(args: List[str]) -> List[str]:
+    """The command `docker [container] exec [options] CONTAINER COMMAND…` runs inside, [] when `args` is no exec."""
+    k = 0
+    while k < len(args) and args[k].startswith("-"):
+        k += 2 if args[k] in ("-H", "--host", "-c", "--context", "--config", "--log-level") else 1
+    if k < len(args) and args[k] in ("container", "compose"):
+        k += 1
+        while k < len(args) and args[k].startswith("-"):
+            k += 2 if args[k] in ("-f", "--file", "-p", "--project-name", "--profile", "--env-file") else 1
+    if k >= len(args) or args[k] != "exec":
+        return []
+    k += 1
+    while k < len(args) and args[k].startswith("-"):
+        k += 2 if args[k] in _EXEC_VALUE_OPTS else 1
+    return args[k + 1:]            # args[k] is the container
 
 
 def host_exec_risk(cmd: str, depth: int = 0, env: Optional[_Env] = None) -> str:
@@ -474,6 +500,111 @@ def _data_risk(argv: List[str], depth: int = 0) -> str:
     return ""
 
 
+# ── what leaves the server, or cannot be taken back (policy review 2026-12) ─────────────────────────
+_CURL_SEND = re.compile(r"^(?:-d|-F|-T|--data(?:-[a-z]+)?(?:=.*)?|--form(?:-string)?(?:=.*)?|--upload-file(?:=.*)?|--json(?:=.*)?)$")
+_WGET_SEND = re.compile(r"^--(?:post-data|post-file|body-data|body-file|method)(?:=.*)?$")
+_REMOTE_PROGS = {"ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "lftp", "rclone"}
+_GH_WRITE = {("pr", "merge"), ("pr", "create"), ("pr", "close"), ("pr", "edit"), ("pr", "comment"), ("pr", "review"),
+             ("issue", "create"), ("issue", "close"), ("issue", "edit"), ("issue", "comment"), ("issue", "delete"),
+             ("release", "create"), ("release", "delete"), ("release", "edit"), ("release", "upload"),
+             ("repo", "create"), ("repo", "delete"), ("repo", "edit"), ("repo", "fork"), ("workflow", "run"),
+             ("secret", "set"), ("secret", "delete"), ("variable", "set")}
+
+
+_LAN_RX = re.compile(r"^(localhost|127(\.\d{1,3}){3}|192\.168\.\d{1,3}\.\d{1,3}|10(\.\d{1,3}){3}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})$")
+
+
+def _lan_or_known(host: str) -> bool:
+    from . import asklist
+    return bool(_LAN_RX.match(host)) or asklist.known_host(host, list(asklist.REGISTRIES) + list(asklist.FORGES))
+
+
+_FILE_WRITERS = {"tee", "chmod", "chown", "chgrp", "install", "ln", "touch", "mkdir", "setfacl", "chattr"}
+_SCRATCH_OK = ("/tmp/", "/var/tmp/", "/dev/null", "/dev/stdout", "/dev/stderr")
+
+
+def _file_write_risk(argv: List[str], writes: List[str], env: "_Env") -> str:
+    """A command that changes a server file outside the session's own worktree (checked before: HOST_OWN) and outside /tmp, with
+    no `.bak` and no undo (`host_write` makes a `.bak`; a command does not): `sed -i`, `tee`, `chmod`, a redirection `>`."""
+    for w in writes:
+        if not w.startswith(_SCRATCH_OK) and not _in_scratch(w, env.scratch):
+            return f"a redirection to {w} (a file change without a backup)"
+    prog = posixpath.basename(argv[0])
+    args = argv[1:]
+    ops = [a for a in args if not a.startswith("-")]
+    if prog == "sed" and any(a == "-i" or a.startswith("-i") or (a.startswith("-") and not a.startswith("--") and "i" in a[1:])
+                             or a.startswith("--in-place") for a in args):
+        targets = [a for a in ops[1:]] or ops
+    elif prog in _FILE_WRITERS:
+        targets = ops
+    else:
+        return ""
+    bad = [t for t in targets if t.startswith("/") and not t.startswith(_SCRATCH_OK) and not _in_scratch(t, env.scratch)]
+    if bad or (targets and any(not t.startswith("/") for t in targets)):
+        return f"{prog} on {(bad or targets)[0]} (a file change without a backup)"
+    return ""
+
+
+def _net_write_risk(argv: List[str]) -> str:
+    """A command that sends data out, publishes, or installs for the whole machine; '' when it does not (as far as seen)."""
+    prog = posixpath.basename(argv[0])
+    args = argv[1:]
+    if prog in ("curl", "wget", "wget2"):
+        # the exfiltration guard does not look at the server's own commands: a GET to a host that is not the LAN, a registry or
+        # a forge can carry what an earlier read printed (`?k=…`), so it asks like a write
+        for a in args:
+            if a.startswith("-"):
+                continue
+            host = re.sub(r"^[a-z][a-z0-9+.-]*://", "", a, flags=re.I).split("/")[0].split("?")[0].rsplit("@", 1)[-1].split(":")[0].lower()
+            if host and ("." in host or host == "localhost") and not _lan_or_known(host):
+                return f"{prog} to {host} (data towards a host that is not on the LAN, a registry or a forge)"
+    if prog == "curl":
+        for k, a in enumerate(args):
+            if a in ("-X", "--request") and k + 1 < len(args) and args[k + 1].upper() not in ("GET", "HEAD"):
+                return f"curl -X {args[k + 1]} (a write to another system)"
+            if a.startswith("--request=") and a.split("=", 1)[1].upper() not in ("GET", "HEAD"):
+                return "curl --request (a write to another system)"
+            if a.startswith("-X") and len(a) > 2 and a[2:].upper() not in ("GET", "HEAD"):
+                return f"curl {a} (a write to another system)"
+            if _CURL_SEND.match(a):
+                return "curl that sends data (a write to another system)"
+        return ""
+    if prog in ("wget", "wget2") and any(_WGET_SEND.match(a) for a in args):
+        return "wget that sends data (a write to another system)"
+    if prog in _REMOTE_PROGS:
+        return f"{prog} (data to or a command on another machine)"
+    if prog == "gh":
+        pos = [a for a in args if not a.startswith("-")]
+        if tuple(pos[:2]) in _GH_WRITE:
+            return f"gh {pos[0]} {pos[1]} (changes the forge)"
+        if pos[:1] == ["api"] and any(a in ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input") for a in args):
+            return "gh api that writes (changes the forge)"
+        return ""
+    if prog == "docker" and [a for a in args if not a.startswith("-")][:1] == ["push"]:
+        return "docker push (publishes an image)"
+    if prog in ("npm", "pnpm", "yarn", "bun"):
+        pos = [a for a in args if not a.startswith("-")]
+        if pos[:1] == ["publish"]:
+            return f"{prog} publish (publishes a package)"
+        if pos[:1] in (["install"], ["i"], ["add"]) and any(a in ("-g", "--global") for a in args):
+            return f"{prog} install -g (changes the whole machine)"
+    if prog in ("pip", "pip3", "uv") or re.match(r"^python3?(\.\d+)?$", prog):
+        pos = [a for a in args if not a.startswith("-")]
+        if prog.startswith("python"):
+            if args[:2] == ["-m", "pip"] and "install" in args and "--target" not in args:
+                return "pip install for the whole machine"
+            if args[:2] == ["-m", "twine"]:
+                return "twine (publishes a package)"
+        elif pos[:1] == ["install"] and not any(a in ("--target", "-t", "-r", "--dry-run") or a.startswith("--target")
+                                                for a in args) and "VIRTUAL_ENV" not in " ".join(args):
+            return f"{prog} install (outside a virtual environment, changes the whole machine)"
+    if prog in ("twine", "cargo") and (args[:1] == ["upload"] or args[:1] == ["publish"]):
+        return f"{prog} {args[0]} (publishes a package)"
+    if prog in ("apt", "apt-get", "apk", "dnf", "yum", "pacman", "brew") and any(a in ("install", "add", "-S", "upgrade", "remove") for a in args):
+        return f"{prog} (changes the packages of the machine)"
+    return ""
+
+
 def _abs_in(p: str, cwd: Optional[str]) -> str:
     """The operand as an absolute path; a relative one with an unknown cwd stays relative."""
     if p.startswith("/"):
@@ -560,6 +691,20 @@ def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") 
             why = _data_risk(argv)
             if why:
                 return asklist.HOST_DATA, why
+            why = _net_write_risk(argv)
+            if why:
+                return asklist.HOST_NET_WRITE, why
+            why = _file_write_risk(argv, list(simple.writes) if j == 0 else [], env)
+            if why:
+                return asklist.HOST_FILE_WRITE, why
+            inner = _exec_inner(argv[1:]) if prog in CONTAINER_PROGS or prog == "compose" else []
+            if inner:
+                # what runs INSIDE a container is judged like a command on the server (`docker exec app sh -c 'kill 1'`)
+                text = inner[inner.index("-c") + 1] if (posixpath.basename(inner[0]) in SHELLS and "-c" in inner[1:]
+                                                          and inner.index("-c") + 1 < len(inner)) else shlex.join(inner)
+                cat, why = _state_class(text, env, depth + 1, "/")
+                if cat:
+                    return cat, why
             why = _service_risk(argv)
             if why:
                 return asklist.HOST_SERVICE, why

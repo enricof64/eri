@@ -76,13 +76,20 @@ def _fast_approved(r: Dict[str, Any]) -> bool:
             and float(r["decided_at"]) - float(r["created"]) <= _ap.FAST_APPROVAL_S)
 
 
-def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any]]:
+def window_limit(who_w: str, who_a: tuple, now: float, cat: str = "", cap: Optional[int] = None,
+                 hard_only: bool = False) -> Optional[Dict[str, Any]]:
     """None when one more request fits the window, else the `too_many` result
     with `limit: "window"`, `max`, `window_s` and `retry_after_s` (when the
     oldest request that counts leaves the window). SPEC §171."""
-    # approved by the policy (SPEC §225) = not a question: never counts
+    # approved by the policy (SPEC §225) = not a question: never counts. A request of ERI Code names its category of action
+    # (`payload.cat`): its cap counts only that category (the person's own step, `approval_policy_settings.rate_cap`), so a
+    # loop of one kind of request does not block the others; the global window stays for requests without a category
+    extra, args = "", ()
+    if cat:
+        extra, args = " AND payload LIKE ?", (f'%"cat": "{cat}"%',)
     rows = _ap._rows(f"SELECT created, status, decided_at, group_id FROM approvals WHERE {who_w} AND created>? "
-                 "AND COALESCE(decided_by,'') NOT LIKE 'policy:%' ORDER BY created", (*who_a, now - _ap.WINDOW_S))
+                 f"AND COALESCE(decided_by,'') NOT LIKE 'policy:%'{extra} ORDER BY created", (*who_a, now - _ap.WINDOW_S, *args))
+    limit = int(cap or _ap.MAX_PER_WINDOW)
     seen_groups: set = set()
     kept = []
     for r in rows:                         # a group is one question: its first row only
@@ -94,13 +101,14 @@ def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any
         kept.append(r)
     rows = kept
     counted = [r for r in rows if not _fast_approved(r)]
-    if len(counted) >= _ap.MAX_PER_WINDOW:
-        oldest = float(counted[len(counted) - _ap.MAX_PER_WINDOW]["created"])
-    elif len(rows) >= _ap.HARD_MAX_PER_WINDOW:
-        oldest = float(rows[len(rows) - _ap.HARD_MAX_PER_WINDOW]["created"])
+    hard = max(_ap.HARD_MAX_PER_WINDOW, limit)
+    if len(counted) >= limit and not hard_only:
+        oldest = float(counted[len(counted) - limit]["created"])
+    elif len(rows) >= hard:
+        oldest = float(rows[len(rows) - hard]["created"])
     else:
         return None
-    return {"status": "too_many", "limit": "window", "max": _ap.MAX_PER_WINDOW, "window_s": _ap.WINDOW_S,
+    return {"status": "too_many", "limit": "window", "max": limit, "window_s": _ap.WINDOW_S,
             "retry_after_s": max(1.0, oldest + _ap.WINDOW_S - now)}
 
 
@@ -196,7 +204,15 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
               "AND status='pending'", who_a)
     if not joined and n and n[0]["n"] >= _ap.MAX_PENDING:
         return {"status": "too_many", "limit": "pending", "max": _ap.MAX_PENDING}
-    lim = None if joined else window_limit(who_w, who_a, now)
+    cat = str(_ap._payload_dict(payload).get("cat") or "") if (kind == "code" and payload) else ""
+    if cat:
+        from .. import approval_policy_settings, spaces as _sp
+        cap = approval_policy_settings.rate_cap(str(_sp.person(p) or p.user_id), cat)
+    else:
+        cap = None
+    lim = None if joined else window_limit(who_w, who_a, now, cat, cap)
+    if lim is None and cat and not joined:
+        lim = window_limit(who_w, who_a, now, hard_only=True)     # one global brake across every category stays: the hard cap
     if lim is not None:
         log.warning("APPROVAZIONI: troppe richieste per %s in %d s", p.user_id, int(_ap.WINDOW_S))
         return lim

@@ -180,6 +180,21 @@ def _under(p: str, trees: Tuple[str, ...]) -> str:
     return ""
 
 
+# Kernel files that only describe the machine (memory, load, cpu): READING them is a read like any other. Read path only
+# (`read_deny_reason`): the write checks keep `deny_reason`. NOT `environ`, `cmdline`, `mem`, `kcore`, `maps`, `fd/`,
+# per-pid anything, nothing writable (`/proc/sys/*`, pressure triggers), `/sys` firmware or keys.
+SAFE_KERNEL_FILES = frozenset({
+    "/proc/meminfo", "/proc/cpuinfo", "/proc/loadavg", "/proc/uptime", "/proc/version", "/proc/vmstat", "/proc/stat",
+    "/proc/diskstats", "/proc/swaps", "/proc/partitions", "/proc/filesystems"})
+
+
+def read_deny_reason(p: str) -> str:
+    """`deny_reason` for a path that is only going to be READ."""
+    if ".." not in _parts(p) and "/" + "/".join(_parts(p)).lower() in SAFE_KERNEL_FILES:
+        return ""
+    return deny_reason(p)
+
+
 def deny_reason(p: str) -> str:
     """Why a server path is not readable without approval ('' = readable)."""
     t = _under(p, DENY_TREES)
@@ -309,12 +324,12 @@ def _readable(p: str, approved: bool = False) -> Tuple[str, str]:
     the requested or the resolved path is denied and the read was not
     approved by the owner."""
     sp = _server_path(p)
-    bad = deny_reason(sp)
+    bad = read_deny_reason(sp)
     if bad and not approved:
         raise ProtectedPath(f"read blocked: {p} matches the secrets denylist ({bad!r}); "
                             "it needs the owner's approval")
     rp = _resolve(sp)
-    bad = deny_reason(rp)
+    bad = read_deny_reason(rp)
     if bad and not approved:
         raise ProtectedPath(f"read blocked: {p} resolves to {rp}, which matches the secrets "
                             f"denylist ({bad!r}); it needs the owner's approval")
@@ -763,12 +778,12 @@ def approval_preview(req: Dict[str, Any]) -> Dict[str, Any]:
         # a denylisted path (SPEC §27.8): the card names it, never its content
         p = str(req.get("path") or "/")
         sp = _server_path(p)
-        bad = deny_reason(sp)
+        bad = read_deny_reason(sp)
         try:
             rp = _resolve(sp)
         except HostPathError:
             rp = sp
-        bad = bad or deny_reason(rp)
+        bad = bad or read_deny_reason(rp)
         what = "read a protected file" if op == "read" else "list a protected folder"
         detail = p + (f"\n-> {rp}" if rp != sp else "")
         detail += (f"\n(matches the secrets denylist: {bad!r}; what it contains will be shown in the "

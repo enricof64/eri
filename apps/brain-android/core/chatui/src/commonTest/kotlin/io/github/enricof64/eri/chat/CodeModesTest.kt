@@ -14,6 +14,7 @@ import io.github.enricof64.eri.chat.code.CodeReducer
 import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeTab
 import io.github.enricof64.eri.chat.code.CodeViewModel
+import io.github.enricof64.eri.chat.code.SemiAutoPolicy
 import io.github.enricof64.eri.chat.code.NewSessionForm
 import io.github.enricof64.eri.chat.code.OpenSession
 import io.github.enricof64.eri.chat.conversation.StepTimeline
@@ -158,6 +159,30 @@ class CodeSessionModeTest {
         assertEquals("off", s3.hostAccess!!.state)
         assertNull(s3.hostAccess!!.until)
         assertNull(s3.hostAccess!!.by)
+    }
+}
+
+/**
+ * Semi-auto, policy review 2026-12: the app shows what the mode asks and never asks. The ids are the runner's risk categories
+ * (`asklist.ASK["semi_auto"]`); the runner's test `test_the_ask_list_of_semi_auto` holds the same set.
+ */
+class SemiAutoPolicyTest {
+    @Test fun theAskListIsTheRunnersAndNeverOverlapsTheFreeOnes() {
+        assertEquals(15, SemiAutoPolicy.ASKS.size)
+        assertTrue(SemiAutoPolicy.ASKS.containsAll(listOf("push_default", "force_push", "merge_default", "host_destructive", "host_service",
+            "host_net_write", "host_file_write", "host_protected_read", "exfil_unknown", "mcp_write")))
+        assertTrue(SemiAutoPolicy.ASKS.intersect(SemiAutoPolicy.NEVER).isEmpty())
+    }
+
+    @Test fun readsAndTheSessionsOwnWorkNeverAsk() {
+        // a read is not a category at all; the free ones are the session's own work and the reads on the owner's network
+        assertTrue(SemiAutoPolicy.NEVER.containsAll(listOf("local", "host_own", "host_own_rewrite", "net_read", "forge_read")))
+        assertFalse("host_protected_read" in SemiAutoPolicy.NEVER)       // the one exception: files of secrets, discussed in the PR
+    }
+
+    @Test fun semiAutoIsAnAutoModeAndOnlyItsOwnPickerShowsTheLists() {
+        assertTrue(CodeMode.SEMI_AUTO in CodeMode.AUTO)
+        assertEquals(listOf("classic", "plan", "semi_auto", "full_auto"), CodeMode.ALL)
     }
 }
 

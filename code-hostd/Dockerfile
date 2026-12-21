@@ -18,7 +18,7 @@ WORKDIR /app
 COPY code-runner/code_runner/__init__.py code-runner/code_runner/hostd.py code-runner/code_runner/hostops.py \
      code-runner/code_runner/hostplatform.py code-runner/code_runner/readonly.py code-runner/code_runner/pyreadonly.py \
      code-runner/code_runner/fullauto.py code-runner/code_runner/asklist.py code-runner/code_runner/classic_params.py \
-     code-runner/code_runner/autorules.py \
+     code-runner/code_runner/autorules.py code-runner/code_runner/approval_policy.py \
      /app/code_runner/
 COPY eri-pi/core/policy/platforms.json /app/code_runner/platforms.json
 # read-only root in production: compile now, nothing is written at start

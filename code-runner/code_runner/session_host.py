@@ -11,9 +11,9 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import asklist, autorules, classic_params
+from . import approval_policy, asklist, autorules, classic_params
 from . import engine as engines
-from . import fullauto, hostd, hostops, modes, readonly
+from . import fullauto, hostd, hostops, modes, readonly, workspace
 from . import approvalguard
 from .session_common import (
     HOST_ENABLE_MAX_DENIALS,
@@ -340,9 +340,11 @@ class HostMixin:
 
     async def _host(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
+        ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
         try:
             return await self._host_inner(sess, ev)
         finally:
+            approval_policy.restore(ptok)
             classic_params.restore(tok)
 
     async def _host_inner(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
@@ -390,7 +392,7 @@ class HostMixin:
                 self._risky(sess, asklist.HOST_PROTECTED_READ, f"host_{op}", what, "auto")
                 return await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
             approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", prev["reason"],
-                                                          prev.get("args") or "")
+                                                          prev.get("args") or "", category=asklist.HOST_PROTECTED_READ)
             if not approved:
                 self._host_refused(sess, prev["reason"], str(req.get("path") or ""))
                 return {"ok": False, "error": self.refused_text(
@@ -432,6 +434,12 @@ class HostMixin:
             if cat == asklist.HOST_EXEC and autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
                                                                     self._own_paths(sess)):
                 cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855)
+            elif cat == asklist.HOST_FILE_WRITE and autorules.host_own_file_write(
+                    str(req.get("command") or ""), str(req.get("cwd") or ""), self._own_paths(sess)):
+                cat = asklist.HOST_OWN          # `sed -i` / `tee` / `>` on files of the session's own worktree
+            elif cat == asklist.HOST_DESTRUCTIVE and autorules.host_own_rewrite(
+                    str(req.get("command") or ""), str(req.get("cwd") or ""), self._own_paths(sess)):
+                cat = asklist.HOST_OWN_REWRITE  # rm / git reset --hard … inside the own worktree: snapshot first, then no tap
         else:
             why = (fullauto.host_write_risk(str(req.get("path") or ""))
                    or fullauto.host_write_risk(str(prev.get("target") or "")))
@@ -447,12 +455,28 @@ class HostMixin:
                                           "the mode)."}
         if op == "write" and prev.get("target"):
             req["_approved_target"] = prev["target"]
+        approval = self._mode_approval(mode)
+        if v == "auto" and asklist.verdict_default(mode, cat) != "auto":
+            approval = "policy:" + approval.split(":", 1)[1]    # the person's own policy lets it through: code-hostd checks the floor
+        safety: Dict[str, Any] = {}
+        if v == "auto" and cat == asklist.HOST_OWN_REWRITE:
+            # the net first: the worktree (tracked, changed and untracked files) as a commit under refs/eri/snapshots
+            try:
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, str(req.get("command") or "")[:120])
+            except Exception as e:  # noqa: BLE001
+                log.warning("session %s: snapshot before %r failed: %s", sess.id, str(req.get("command") or "")[:80], e)
+                safety = {}
+            if safety.get("ref"):
+                approval = approval.replace(":", ":ownrw:", 1)   # code-hostd re-checks the command is confined to the cwd (`hostd.handle`)
+                why = f"{why or 'inside the session worktree'}; snapshot {safety['ref']}"
+            else:
+                v = "ask"                        # no snapshot, no automatic cleanup
         if v == "auto":
             await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
             if cat in asklist.RISKY and not (cat == asklist.HOST_EXEC and op == "exec"
                                              and fullauto.plain_read(str(req.get("command") or ""))):
-                self._risky(sess, cat, f"host_{op}", what, "auto")
-            out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
+                self._risky(sess, cat, f"host_{op}", what, "auto", safety)
+            out = await self._host_call("execute", req, {**meta, "approval": approval}, signed=True)
             if cat == asklist.HOST_DESTRUCTIVE and out.get("ok"):
                 # nobody approved it: the owner hears about it at once (brain-assist pushes)
                 await self.emit(sess, {"type": "risky_action", "category": cat, "tool": f"host_{op}",
@@ -481,7 +505,7 @@ class HostMixin:
                 return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"}, signed=True)
         approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", reason,
                                                       prev.get("args") or summarize_args(f"host_{op}", req),
-                                                      remember_key=key)
+                                                      remember_key=key, category=cat)
         if not approved:
             self._host_refused(sess, reason, self._host_text(req))
             return {"ok": False, "error": self.refused_text(

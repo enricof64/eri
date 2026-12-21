@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The approval policy as DATA: (person, mode, category of action) -> allow | ask | deny.
+
+`asklist.py` stays the SYSTEM default (which category asks in which mode; it builds the default table below, nothing is
+written twice). This module adds what a person may change on top of it, and the part nobody may change:
+
+- the person's overrides: `{mode: {category: "allow"|"ask"|"deny"}}`, stored by brain-assist
+  (`approval_policy_settings.py`, edited only through its authenticated route) and sent with every new session
+  (`meta.approval_policy = {"overrides": {...}, "admin": bool}`); the runner validates and clamps them AGAIN here, so a value
+  that is not valid, or below the floor, is never applied;
+- the FLOOR: categories no override can make less strict than the level given (a push to the main branch, a deletion
+  outside the worktree, a service restart or removal, data towards an unknown host, a write to another system, /boot, a
+  database write, a secrets-denylist read). Whatever the person writes, these keep asking (or stay refused);
+- ADMIN-ONLY: the server's own tools (`host_*` categories). Only an administrator's override may make them less strict
+  than the system default; a family member's is ignored. (A member cannot even enable the server tools: this is the second
+  lock.)
+- READS never ask in Semi-auto and Full-auto: the categories that are only reads or the session's own work cannot be
+  raised to `ask` there. (Reads themselves are not a category: the runner never decides them.)
+
+Pure: no I/O. Levels are ordered deny > ask > allow (strictness).
+"""
+from __future__ import annotations
+
+import contextvars
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+from . import asklist as A
+
+LEVELS = ("allow", "ask", "deny")
+RANK = {"allow": 0, "ask": 1, "deny": 2}
+# the modes a person can tune; Plan asks like Classic once its plan is approved (and is read-only before), so it follows Classic
+MODES = ("classic", "semi_auto", "full_auto")
+
+# a floor nobody lowers: category -> the least strict level it may have, whatever the mode
+FLOOR: Dict[str, str] = {
+    A.PUSH_DEFAULT: "ask", A.FORCE_PUSH: "ask", A.MERGE_DEFAULT: "ask",          # the main branch
+    A.DELETE_OUTSIDE: "ask", A.HOST_DESTRUCTIVE: "ask", A.HOST_BOOT: "ask",     # deleting / the boot device
+    A.HOST_SERVICE: "ask", A.DEPENDENCY: "ask", A.HOST_DATA: "ask",              # production services and databases
+    A.EXFIL_UNKNOWN: "ask", A.HOST_NET_WRITE: "ask",                              # data leaving, publishing
+    A.HOST_PROTECTED_READ: "ask",                                                 # the secrets denylist
+}
+# per mode, on top of FLOOR: Full-auto never stops ERI Code's own services, whatever is stored
+FLOOR_MODE: Dict[Tuple[str, str], str] = {("full_auto", A.DEPENDENCY): "deny"}
+# categories that are reads / the session's own work: never raised to `ask` in the auto modes (the rule: a read never asks)
+NEVER_ASK_IN_AUTO = frozenset({A.LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.SANDBOX_LOCAL})
+# the server's own tools: less strict than the system default only for an administrator
+ADMIN_ONLY = frozenset({A.HOST_WRITE, A.HOST_EXEC, A.HOST_UNCHECKED, A.HOST_MOVE, A.HOST_OWN_REWRITE, A.HOST_FILE_WRITE,
+                        A.HOST_DESTRUCTIVE, A.HOST_BOOT, A.HOST_SERVICE, A.HOST_DATA, A.HOST_NET_WRITE,
+                        A.HOST_PROTECTED_READ, A.DEPENDENCY})
+
+# a request cap per category (approvals asked per window), not one global brake: brain-assist reads `RATE` for the
+# category of the request. The default is the old global value; the person may only choose among these steps.
+RATE_DEFAULT = (6, 600)             # requests, seconds
+RATE_STEPS = (6, 12, 24, 48)
+RATE_FLOOR_CATEGORIES = frozenset(FLOOR)    # the dangerous ones keep the default cap: a loop must not flood the phone
+
+
+def default_level(mode: str, category: str) -> str:
+    """The system default, derived from `asklist` (the one table of the runner): allow, ask or deny."""
+    v = A.verdict_default(mode, category)
+    return {"auto": "allow", "ask": "ask", "block": "deny"}[v]
+
+
+def categories() -> List[str]:
+    return list(A.CATEGORIES)
+
+
+def defaults() -> Dict[str, Dict[str, str]]:
+    return {m: {c: default_level(m, c) for c in A.CATEGORIES} for m in MODES}
+
+
+def floor_of(mode: str, category: str) -> str:
+    f = FLOOR_MODE.get((mode, category)) or FLOOR.get(category) or "allow"
+    return f
+
+
+def validate(raw: Any) -> Dict[str, Dict[str, str]]:
+    """The overrides as stored: only known modes, known categories and known levels, and only where they differ in the
+    direction a person may choose (see `effective`). Raises ValueError on anything else (the route answers 422)."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ValueError("approval policy: an object {mode: {category: level}}")
+    out: Dict[str, Dict[str, str]] = {}
+    for mode, table in raw.items():
+        if mode not in MODES:
+            raise ValueError(f"approval policy: unknown mode {str(mode)[:30]!r}")
+        if not isinstance(table, Mapping):
+            raise ValueError("approval policy: a mode holds {category: level}")
+        for cat, lvl in table.items():
+            if cat not in A.CATEGORIES:
+                raise ValueError(f"approval policy: unknown category {str(cat)[:40]!r}")
+            if lvl not in LEVELS:
+                raise ValueError("approval policy: a level is allow, ask or deny")
+            out.setdefault(mode, {})[cat] = lvl
+    return out
+
+
+def effective_level(mode: str, category: str, overrides: Optional[Mapping[str, Mapping[str, str]]] = None,
+                    admin: bool = False) -> str:
+    """allow | ask | deny for this person, mode and category: the system default, the person's override clamped by the floor,
+    by the administrator-only rule and by «a read never asks»."""
+    base = default_level(mode, category)
+    lvl = ((overrides or {}).get(mode) or {}).get(category)
+    if lvl not in LEVELS or lvl == base:
+        return base
+    if category in NEVER_ASK_IN_AUTO and mode in ("semi_auto", "full_auto"):
+        return base                                     # a read never asks: no override raises it
+    if RANK[lvl] < RANK[base]:                          # a person asks to be LESS strict
+        if category in ADMIN_ONLY and not admin:
+            return base
+        if RANK[lvl] < RANK[floor_of(mode, category)]:
+            lvl = floor_of(mode, category)
+            if RANK[lvl] > RANK[base]:
+                return base
+        return lvl
+    return lvl                                          # stricter than the default is always allowed
+
+
+def table(overrides: Optional[Mapping[str, Mapping[str, str]]] = None, admin: bool = False) -> Dict[str, Dict[str, str]]:
+    return {m: {c: effective_level(m, c, overrides, admin) for c in A.CATEGORIES} for m in MODES}
+
+
+def shipped() -> Dict[str, Any]:
+    """What the clients show (and a test keeps equal to brain-assist's copy): defaults, floor, admin-only, steps."""
+    return {"modes": list(MODES), "levels": list(LEVELS), "categories": list(A.CATEGORIES), "defaults": defaults(),
+            "floor": {c: floor_of("classic", c) for c in FLOOR}, "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
+            "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
+            "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FLOOR_CATEGORIES)}}
+
+
+@dataclass(frozen=True)
+class Policy:
+    overrides: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    admin: bool = False
+
+
+NONE = Policy()
+
+
+def from_meta(meta: Optional[Mapping[str, Any]]) -> Policy:
+    """The policy of a session (`meta.approval_policy`, set by brain-assist); invalid or missing = the system defaults."""
+    raw = (meta or {}).get("approval_policy")
+    if not isinstance(raw, Mapping):
+        return NONE
+    try:
+        return Policy(validate(raw.get("overrides")), bool(raw.get("admin") is True))
+    except ValueError:
+        return NONE
+
+
+_CURRENT: "contextvars.ContextVar[Policy]" = contextvars.ContextVar("approval_policy", default=NONE)
+
+
+def current() -> Policy:
+    return _CURRENT.get()
+
+
+def use(p: Policy):
+    return _CURRENT.set(p)
+
+
+def restore(token) -> None:
+    _CURRENT.reset(token)

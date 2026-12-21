@@ -60,6 +60,16 @@ cat, _ = fullauto.host_exec_class("systemctl restart nginx", list(fullauto.DEFAU
 assert cat in asklist.CATEGORIES, cat
 assert asklist.verdict("semi_auto", asklist.HOST_WRITE) in ("ask", "auto", "block")
 asklist.relaxed()                                                           # imports classic_params
+# the approval policy of the person (`approval_policy`, imported by asklist.verdict) and the ids it adds
+sc = os.path.join(ROOT, "tmp-sc")
+c = {"op": "exec", "command": "echo cleanup-ok", "cwd": "/"}
+r = call("execute", c, hostd.sign(c, {**meta, "approval": "semiauto:ownrw:abc"}))     # not a cleanup: refused by the broker
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+d = {"op": "exec", "command": "rm -rf /etc", "cwd": "/"}
+r = call("execute", d, hostd.sign(d, {**meta, "approval": "policy:abc"}))           # the person's policy cannot lift a floor category
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "policy:abc"}))           # a plain command with a policy id: allowed above the floor
+assert r.get("ok") and "broker-ok" in r.get("output", ""), r
 
 loaded = sorted(m for m in sys.modules if m.startswith("code_runner"))
 print("hostd selftest ok:", " ".join(loaded))

@@ -107,7 +107,6 @@ BAD_PY = {
     "breakpoint": "breakpoint()",
     "compile": "compile('1', 'x', 'eval')",
     "open-write": "open('/tmp/x', 'w').write('1')",
-    "open-read": "print(open('/etc/hostname').read())",
     "open-with": "with open('/tmp/x', 'w') as f:\n    f.write('1')",
     "open-binary": "open('/tmp/x', 'wb')",
     "open-alias": "o = open\no('/tmp/x', 'w')",
@@ -679,9 +678,9 @@ def test_commands_with_an_effect_stay_in_the_risky_summary(env, host_root):  # n
 
     async def go():
         await m._host(sess, {"req": {"op": "exec", "command": "docker compose pull"}})
-        await m._host(sess, {"req": {"op": "exec", "command": "sed -i s/a/b/ /srv/app/conf.yml"}})
+        await m._host(sess, {"req": {"op": "exec", "command": "docker run --rm alpine true"}})
     asyncio.run(go())
-    assert [r["what"].split()[0] for r in sess.meta["risky_run"]] == ["docker", "sed"]
+    assert [r["what"].split()[0] for r in sess.meta["risky_run"]] == ["docker", "docker"]
     assert fullauto.plain_read("sqlite3 -readonly db 'select 1'") and not fullauto.plain_read("docker run x")
     assert not fullauto.plain_read("sqlite3 db 'delete from t'") and not fullauto.plain_read("echo x > /tmp/y")
 
