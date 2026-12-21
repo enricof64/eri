@@ -191,3 +191,19 @@ fn an_idless_file_replaced_by_a_renamed_one_binds_by_bytes() {
         "schedules/idless_replaced_by_a_renamed_file.sched"
     ));
 }
+
+/// `a` and `A` live side by side on a volume that tells cases apart: a differently-cased item that waits on a move that
+/// cannot happen (its folder is a blocked name) does not keep the other one from landing.
+#[test]
+fn a_case_twin_waiting_on_a_parked_move_does_not_block_the_other() {
+    schedule_passes(include_str!(
+        "schedules/case_twin_waits_on_a_parked_move.sched"
+    ));
+}
+
+#[test]
+fn a_case_twin_after_a_compaction_and_server_moves_lands() {
+    schedule_passes(include_str!(
+        "schedules/case_twin_waits_on_a_server_move.sched"
+    ));
+}

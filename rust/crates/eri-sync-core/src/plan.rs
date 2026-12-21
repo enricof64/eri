@@ -1418,9 +1418,17 @@ impl<'a> P<'a> {
                 continue;
             }
             if let Some(le) = self.local_by_key(&to) {
-                // a local entry is there: local_new decides (adopt or conflict name); a quarantined one makes room
-                self.yield_quarantined(le, r.parent.as_ref());
-                continue;
+                // a volume that tells cases apart holds `A` and `a` side by side: another item standing under the other
+                // spelling does not stand in the way of this one (it may even be waiting on a move that cannot happen yet)
+                let coexists = !self.cfg.ci_volume
+                    && le.path != to
+                    && !self.local.contains_key(to.as_str())
+                    && self.bound.contains_key(&le.path);
+                if !coexists {
+                    // a local entry is there: local_new decides (adopt or conflict name); a quarantined one makes room
+                    self.yield_quarantined(le, r.parent.as_ref());
+                    continue;
+                }
             }
             self.lpath_of.insert(r.id.clone(), to.clone());
             let rp = self.rpath_of(&r.id).cloned().unwrap_or_default();
