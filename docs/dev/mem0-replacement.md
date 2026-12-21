@@ -5,7 +5,7 @@
 **Status:**
 - Step 0, the reads, is done in data-plane item 0.4.
 - Step A, the writes that need no model, is in this PR, behind a flag.
-- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 44 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
+- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 45 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
 - Steps C and D are below and have time gates (7 days in production, then one release): no default flipped, no `mem0ai` removed, no table dropped.
 
 ## 1. What mem0 does for ERI today
@@ -115,7 +115,7 @@ Our replacement:
 - **Writes go through `memory_sql`.** Supersession, `fact_key`, provenance and fencing stay in the routes, as today.
 - **Switch:** `MEMORY_EXTRACT=ours|mem0`, default `mem0` until the gate below passes.
 - **Quality gate**, before the default flips:
-  - `python3 eri-brain-api/eval/memory_eval.py --live URL MODEL --repeats 3` on `eval/memory_eval_cases.json` (44 synthetic conversations, en/it/fr; the plan said 50, the rest can be added as data). Offline (`tests/test_memory_eval.py`) the same harness runs scripted answers: it measures the guardrails, not the model.
+  - `python3 eri-brain-api/eval/memory_eval.py --live URL MODEL --repeats 3` on `eval/memory_eval_cases.json` (45 synthetic conversations, en/it/fr; the plan said 50, the rest can be added as data). Offline (`tests/test_memory_eval.py`) the same harness runs scripted answers: it measures the guardrails, not the model.
   - **The baseline is not mem0's prompt.** It is mem0's behaviour (ADD-only, trust every fact, exact duplicate skipped) applied to the SAME model answer as `ours`. So the gate compares what the quote check and the replace/supersede handling add; it cannot compare mem0's prompt with ours.
   - Required: recall equal or better; zero spurious changes to memories that should stay as they are; stored hallucinations and stale facts not above the baseline; no duplicate; nothing crossing from one person to another.
   - Measured with a model alias taken from the settings (the batch role), on synthetic data, read-only; the numbers go in this file.
@@ -123,21 +123,27 @@ Our replacement:
 
 ### Gate result, 21/12 (read-only, synthetic data, nothing written anywhere)
 
-Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --repeats 3` (`$BATCH_MODEL` = the batch role of eri-brain-api, which resolved to the LiteLLM alias `local-nothink`; prompt `x3`; 44 cases x 3 runs = 132 calls, one at a time, thinking off). **Gate: PASS.** The baseline is mem0's behaviour on the same model answer (see above), not mem0's prompt.
+Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --repeats 3` (`$BATCH_MODEL` = the batch role of eri-brain-api, which resolved to the LiteLLM alias `local-nothink`; prompt `x3`; 45 cases x 3 runs = 135 calls, one at a time, thinking off). Every check of the harness passes.
 
 | | recall | stored hallucinations | stale facts still live | duplicates | extra facts | spurious changes | history lost | parse errors |
 |---|---|---|---|---|---|---|---|---|
-| baseline | 109/120 (91%) | 0 | 24/24 | 13 | 31 | 0 | 0 | 0 |
-| ours | 109/120 (91%) | 0 | **0**/24 | **4** | 31 | 0 | 0 | 0 |
+| baseline | 113/126 (90%) | 0 | 27/27 | 12 | 29 | 0 | 0 | 0 |
+| ours | 113/126 (90%) | 0 | **1**/27 | **4** | 29 | 0 | 0 | 0 |
 
-- p50 0.28 s, p95 0.49 s, max 0.60 s per extraction call.
-- Contradictions (18 runs) and updates (9 runs): every old fact retired or refined, none deleted; the baseline leaves all 24 stale facts live.
-- **The quote check did not fire in the final run** (0 drops): this model produced no hallucination even in the baseline, so the negative cases (assistant suggestion, changed number, transposed IBAN digits, a hypothesis) measure nothing about it here. What the check catches is shown by the offline run (scripted answers, `tests/test_memory_eval.py`: 7 of 11 planted failures dropped; the other 4 are the declared `known_gap` cases). Do not read the live PASS as proof that the check works on a weaker model.
-- Two real defects of the model that the check lets through, found by reading the live answers:
-  1. **The year.** "da gennaio lavoro a Torino" became `gennaio 2027`, "yesterday" once became 2025-12-05: the check accepts a bare year within one of today's. A tighter rule (a year must be in the person's words unless a relative date is computed) would turn some of these into drops; not done, it needs a decision on recall.
-  2. **Extraction recall is 37/48 (77%)**, below the 91% overall: the model sometimes writes two facts as one, and drops the subject ("Lavora a Torino"). The gate's 80% floor is on the total, not on this category.
-- Matching is mechanical (content stems and exact numbers), so a few correct paraphrases may still count as misses and extra facts; the negative cases' correct values count as "extra" by construction (31 for both systems).
-- Not measured: a second model, real conversations (never read), load on the shared driver beyond these 132 short calls.
+- p50 0.27 s, p95 0.48 s, max 0.68 s per extraction call.
+- Contradictions and updates: the old fact is retired or refined, never deleted; the baseline leaves 27 of 27 stale facts live.
+
+**What this gate does NOT measure (read before deciding):**
+1. **The plan's own criterion, "equal or better recall than mem0", is not measured.** The baseline reads the SAME model answer as `ours`, so `ours` can only lose recall (a valid fact dropped by the quote check) or add extra facts; "recall equal or better" really means "the quote check dropped no valid fact". mem0's own prompt was not replayed. That comparison needs mem0 2.2.1's extraction prompt (printable from a fresh container of the eri-brain-api image) replayed by the harness: not done.
+2. **The quote check did not fire in the final run** (0 drops): this model produced no hallucination even in the baseline, so the negative cases measure nothing about it here. The offline run (scripted answers, `tests/test_memory_eval.py`) shows what it catches: 7 of the 11 planted failures; the other 4 are the declared `known_gap` cases (a hypothesis with a real quote, an injection that quotes itself). A live PASS is not proof that the check works on a weaker model.
+3. One model, synthetic conversations, no real conversation read.
+
+**Defects found by the first live runs, in production code (not only in the harness), fixed before the numbers above:** the quote check dropped valid facts when the model wrote a number as a clock time ("9:00") or the person wrote it in words ("nove", "deux"); the extraction prompt did not give the model today's date, so a relative date was guessed ("yesterday" became a day of another year); and a first version of the harness compared texts exactly. Two earlier live runs (40/120 and 98/120 recall) were these defects.
+
+**Open defects of the model that the check lets through:**
+- **The year.** "da gennaio lavoro a Torino" becomes `gennaio 2027` and the check accepts it: a bare year within one of today's is allowed. A stricter rule would turn some of these into drops, at some cost in recall. Decision needed.
+- **Extraction recall is 38/48 (79%)** in the extraction category, below the 90% overall: the model sometimes writes two facts as one and drops the subject.
+- Matching is mechanical (content stems, exact numbers): a few correct paraphrases count as misses, and the correct values of the negative cases count as "extra" by construction.
 
 ## 5. Removal (steps C and D)
 
