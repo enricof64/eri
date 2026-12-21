@@ -45,7 +45,7 @@ from pydantic import BaseModel, Field
 from .. import http
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from ..mcp_client import crypto
+from ..mcp_client import crypto, netguard
 from . import service as svc
 
 log = logging.getLogger("brain-assist.code.forges")
@@ -108,8 +108,15 @@ async def validate_base_url(url: str) -> str:
     except OSError:
         raise ApiError(422, "code.connection_url", "base_url: host not found")
     for a in addrs:
+        # BOTH checks must pass: `is_global` (what this function always asked, it also refuses the local-use NAT64
+        # prefix 64:ff9b:1::/48) and the shared guard (NAT64 / IPv4-mapped judged by the IPv4 inside, metadata never,
+        # IPv4-compatible and site-local refused). Never looser than before.
         ip = ipaddress.ip_address(a.split("%")[0])
-        if not ip.is_global:
+        try:
+            if not ip.is_global:
+                raise netguard.BlockedURL("not public")
+            netguard.check_ip(a, host, allowlist=False)
+        except netguard.BlockedURL:
             raise ApiError(422, "code.connection_private",
                            "base_url points to a private address: add the host to CODE_FORGE_HOSTS")
     return url

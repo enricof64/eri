@@ -43,8 +43,10 @@ Census of the other code that looks at addresses (a grep for `ipaddress`, `is_pr
   `integrations/eri-capture` (`url_allowed`), `brain-assist/assist/discovery.py`
   (`is_local_endpoint`), `install/carddav_check.py`, Kotlin `ServerUrlPolicy.kt` and
   `ArtifactMapNetPolicy.kt`, and the desktop app's `config.rs` / `local_model/sources.rs`.
-- Not adopted, an SSRF check of its own: `brain-assist/assist/code/forges.py`
-  (`validate_base_url`, see below).
+- Adopted in the hardening change: `brain-assist/assist/code/forges.py` (`validate_base_url`) now
+  calls `brain_core.netguard.check_ip` (no allowlist) instead of `is_global` on its own. Its tests
+  (`test_code_forges.py`) cover the NAT64 metadata spelling; it is not run through this file because
+  it is bound to `ApiError` and an async resolver.
 
 ## Case format
 
@@ -80,9 +82,6 @@ was changed.
 | `127.0.0.1` inside an allowed `127.0.0.0/8` | outbound allows; mail blocks | Choice: mail never opens loopback or link-local. |
 | `["garbage", "<public>"]` as DNS answer | mail allows (skips the bad entry); outbound and browser block | Choice; mail connects to the first parsed address. |
 | `https://host:0/` | outbound and eri-pi allow (port 0 becomes 443 in Python: `parts.port or default`) | A quirk worth a decision; the Rust crate reproduces it. |
-
-`brain-assist/assist/code/forges.py`
-  (`validate_base_url`, see below).
 
 ## Case format
 
@@ -123,13 +122,6 @@ No cloud-metadata list in mail: with `MAIL_ALLOW_PRIVATE_CIDRS` containing `100.
 `fd00::/8`, mail allows `100.100.100.200` and `fd00:ec2::254`. Link-local (`169.254.169.254`)
 stays refused because mail refuses all link-local space first.
 
-`brain-assist/assist/code/forges.py` `validate_base_url` is a seventh SSRF check: it calls
-`ipaddress.ip_address(a).is_global` directly, without unwrapping NAT64 addresses and without the
-metadata list. `64:ff9b::a9fe:a9fe` (the metadata address in NAT64 spelling) has `is_global ==
-True` on Python 3.14, so `validate_base_url` accepts it; on a host with NAT64 routing that reaches
-the metadata endpoint. (`::ffff:169.254.169.254` is refused: Python maps it.) It is not run here because it is bound to `ApiError` and an async
-resolver; it is a candidate to move onto `brain_core.netguard`.
-
 Redirects: no guard follows a redirect. A caller that follows one must run `vet` on the new URL;
 `same_origin` only says when a hop stays on the same scheme, host and port (the `redirect` cases).
 
@@ -149,6 +141,10 @@ strict verdict for every profile and the Rust crate follows.
 - Cloud metadata in mail: mail had no metadata list, so `MAIL_ALLOW_PRIVATE_CIDRS` with
   `100.64.0.0/10` or `fd00::/8` opened `100.100.100.200` and `fd00:ec2::254`. Mail now refuses the
   same three addresses as the other profiles, whatever the operator lists.
+
+- `brain-assist/assist/code/forges.py` `validate_base_url`: it called `is_global` directly, so
+  `64:ff9b::a9fe:a9fe` (metadata in NAT64 spelling) and `64:ff9b::7f00:1` were accepted as public.
+  It now uses the shared check, which judges NAT64 and IPv4-mapped addresses by the IPv4 inside.
 
 ## Rust
 
