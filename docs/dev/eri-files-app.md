@@ -92,8 +92,10 @@ lost, with and without a lost commit answer) and asserts that the file lands exa
 
 Nothing below is faked in the native client.
 
-1. **Sharing is per space, not per folder.** Members hang off `/v1/files/{space}/members`. "Sharing is per folder" needs
-   either a server change or a product decision to share spaces; the owner decides before S5.
+1. **Sharing is per space, not per folder.** Members hang off `/v1/files/{space}/members`. The owner decided (2026-12-21) that
+   ERI Files shares **both per space and per folder**. The per-folder half needs a server change; the plan (schema, API,
+   authz, what must be filtered) is in [eri-files-folder-sharing.md](eri-files-folder-sharing.md) and must be built before S5.
+   Until then the app offers sharing of a space only and does not fake the folder.
 2. **Members are scopes, not people.** There is no directory to pick a person from, and a member cannot see the other members.
 3. **No "shared with me / shared by me" aggregate.** `spaces` lists what the caller can read (with `role`); "shared by me"
    is one `/members` call per owned space.
@@ -118,11 +120,33 @@ Nothing below is faked in the native client.
 No `NativeBackend` (the HTTP client), no screens (`:core:filesui`), no Android app (`:app-files`), no WorkManager driver,
 no DocumentsProvider, no scanning, no WebDAV adapter, no external links.
 
-## What S1 does
+## S1: the read path (what is built, what is not)
 
-S1 is the read path: the REST `NativeBackend` over `:core:network` (profile and token), the platform name normalisers,
-the SQLite `FilesCache` and `PinStore`, browse, preview (image, text and Markdown, PDF), offline pin, filename search.
+Built in `:core:files` (branch `feat/eri-files-s1`, stacked on S0):
 
-S1 needs from the owner: the **application id and the module name of the app** (`:app-files`), the decision on GAP 1
-(sharing per folder), the decision on how Kotlin consumes `i18n/src` (today only the web catalogs are generated; Compose
-reads `composeResources`), and which PDF renderer to use.
+| Piece | What it does |
+|---|---|
+| `NativeBackend` | The read routes of the server over ktor: spaces, folder pages, item, content (HTTP `Range`), thumbnails (snapped to 128/256/512), preview, filename search, versions and trash (read). Bearer = the profile token. Every failure goes through `FilesError.fromHttp`. Its `capabilities` (`NativeBackend.READ_PATH`) do **not** include write, upload, op lookup, journal or members: those answer `Unsupported` and the UI never offers them |
+| `FilesSchema`, `SqlFilesCache`, `SqlPinStore`, `LocalFileIndex` | The app's own SQLite file (never the Notes or Tasks one): last good answer per screen, pins per owner, and the index of downloaded copies that a viewer needs (one copy per item and revision, pinned files kept, the rest LRU under a cap, 512 MiB by default). The platform deletes the files the index names |
+| `FileKinds`, `PreviewLoader`, `PreviewContent` | Which preview a file gets: image (HEIC and GIF from the original), PDF, text, Markdown, code, audio, video, Office blocks (SPEC 993), archive, **unknown = a real screen**, never a jump to another app |
+| `BrowseController`, `PinSweep` | The state of the browse screen: folder stack, paging, folders first, cache age, pins, and which pins went stale |
+| `AndroidNameNormalizer` | NFC through `java.text.Normalizer` (the iOS twin is for the Mac pass) |
+
+Tests: 13 on `NativeBackend` (URLs, escaping, ranges, error mapping, nothing leaves for what is not built), the file kinds and the
+preview dispatch, the SQLite stores on real SQLite through Robolectric, the browse state, the pin sweep.
+
+### Not yet in S1 (needs the owner or a device)
+
+- **The screens** (`:core:filesui`, boards 1, 3, 4) and the **app module** (`:app-files`): the application id and the label are
+  the owner's decision (open point 2 of the plan). Without an `:app-files` entry in `.github/android-apps.json` CI does not run
+  these tests.
+- **Where the files server is reached.** `NativeBackend` takes a base URL and a token. The profile has only `server_url` (the
+  brain-assist address); the files server is a different listener. The app needs a `files_url` on the profile (or a route on
+  brain-assist that proxies it): the owner decides.
+- **The PDF engine.** The contract is `PreviewContent.LocalFile(PDF)`: the screen gets a local file and draws it. Platform
+  renderer first, the engine behind an interface; the choice between the platform viewer and PDFium is after the spike.
+- **Semantic search**: the server has name search only. A composed backend adds the Brain's answer; `ask` stays in the interface.
+- **iOS**: Quick Look and PDFKit hosts, the iOS name normaliser and SQLite wiring are for the Mac pass.
+
+The next steps after S1 and what each needs from the owner are in the plan; the per-folder sharing server work that must precede
+S5 is in [eri-files-folder-sharing.md](eri-files-folder-sharing.md).

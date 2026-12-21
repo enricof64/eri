@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** One place in the browser: a space, or a folder inside it. The first crumb of a space has `id == null` and an empty path. */
+data class Crumb(val space: String, val id: String?, val path: String, val title: String)
+
+data class BrowseState(
+    val crumbs: List<Crumb> = emptyList(),
+    val entries: List<Entry> = emptyList(),
+    val next: String? = null,
+    val loading: Boolean = false,
+    /** Set when the list comes from the cache because the server could not be reached. */
+    val offline: FilesOffline? = null,
+    val error: FilesError? = null,
+    val pinned: Set<String> = emptySet(),
+)
+
+/**
+ * The state holder of the browse screen (board 1): the folder stack, paging, folders first then names, the cache age, and the
+ * pins of the folder. Pure: the screen collects [state] and calls [open], [back], [more], [togglePin]. The repository carries the
+ * path down; this class never builds a path itself except through it.
+ */
+class BrowseController(
+    private val repo: FilesRepository,
+    private val pins: PinStore,
+    private val now: () -> Long,
+) {
+    private val _state = MutableStateFlow(BrowseState())
+    val state: StateFlow<BrowseState> = _state.asStateFlow()
+
+    val current: Crumb? get() = _state.value.crumbs.lastOrNull()
+
+    suspend fun openSpace(space: Space) = go(listOf(Crumb(space.name, null, "", space.name)))
+
+    suspend fun open(folder: Entry) {
+        val c = current ?: return
+        if (!folder.item.isDir) return
+        go(_state.value.crumbs + Crumb(c.space, folder.item.id, folder.path, folder.item.name))
+    }
+
+    /** Back one folder; false when already at the top (the caller leaves the screen). */
+    suspend fun back(): Boolean {
+        val cs = _state.value.crumbs
+        if (cs.size <= 1) return false
+        go(cs.dropLast(1)); return true
+    }
+
+    suspend fun refresh() { current?.let { go(_state.value.crumbs) } }
+
+    suspend fun more() {
+        val s = _state.value; val c = current ?: return; val after = s.next ?: return
+        if (s.loading) return
+        _state.value = s.copy(loading = true)
+        when (val r = repo.folder(c.space, c.id, c.path, after)) {
+            is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
+            is FilesLoad.Ready -> _state.value = _state.value.copy(
+                entries = order(s.entries + r.data.entries), next = r.data.next, loading = false, offline = r.offline, error = null,
+            )
+        }
+    }
+
+    fun togglePin(e: Entry, space: String) {
+        if (e.item.isDir) return
+        val had = pins.all().any { it.space == space && it.itemId == e.item.id }
+        if (had) pins.remove(space, e.item.id) else pins.put(Pin(space, e.item.id, e.path, e.item.etag, e.item.size, now()))
+        _state.value = _state.value.copy(pinned = pinnedIds(space))
+    }
+
+    private fun pinnedIds(space: String) = pins.all().filter { it.space == space }.map { it.itemId }.toSet()
+
+    private suspend fun go(crumbs: List<Crumb>) {
+        val c = crumbs.last()
+        _state.value = _state.value.copy(crumbs = crumbs, loading = true, error = null, entries = emptyList(), next = null)
+        when (val r = repo.folder(c.space, c.id, c.path)) {
+            is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
+            is FilesLoad.Ready -> _state.value = BrowseState(
+                crumbs = crumbs, entries = order(r.data.entries), next = r.data.next, offline = r.offline, pinned = pinnedIds(c.space),
+            )
+        }
+    }
+
+    /** Folders first, then by name without regard to case: a stable order the person can predict. */
+    private fun order(l: List<Entry>): List<Entry> =
+        l.sortedWith(compareBy<Entry>({ !it.item.isDir }, { it.item.name.lowercase() }))
+}
+
+/** What a pin needs now: the pins whose item changed or moved on the server, so the app can download the new copy. */
+object PinSweep {
+    fun stale(pins: List<Pin>, current: Map<String, Entry?>): List<Pin> =
+        pins.filter { Pins.status(it, current[it.space + "/" + it.itemId]) != PinStatus.UP_TO_DATE }
+}
