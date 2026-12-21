@@ -11,13 +11,16 @@ use std::fmt;
 use crate::capabilities;
 use crate::headers::{
     H_ADMIN_TOKEN, H_BRAIN_SPACE, H_FORWARDED_EMAIL, H_IMPERSONATION, H_ORIGIN, H_PROXY_SECRET,
-    MCP_TOKEN_PREFIX, bearer, lower_headers,
+    MCP_TOKEN_PREFIX, bearer, lower_headers, well_formed,
 };
 use crate::impersonation;
 use crate::registry::Registry;
 use crate::spaces::{self, SpaceContext, SpaceRequest};
 use crate::tokens::{SCOPE_ALL, TokenVerdict};
 use crate::util::{code_points, ct_eq, norm, norm_opt, strip};
+
+/// The read-only service token (eri-brain-api registers it from `BRAIN_REST_TOKEN_RO`).
+pub const READ_ONLY_TOKEN_NAME: &str = "internal-services-ro";
 
 pub const VIA_OIDC: &str = "oidc";
 pub const VIA_ADMIN_TOKEN: &str = "admin-token";
@@ -96,6 +99,10 @@ pub struct Actor {
     pub capabilities: Option<BTreeSet<String>>,
     /// Credential between containers (service token, or a service-named MCP token).
     pub service: bool,
+    /// The read-only service credential (the MCP token named `internal-services-ro`, scope `all`,
+    /// not bound to a space). Not `service`: it never selects a space. Only [`ActorResolver::apply_origin`]
+    /// reads it, to narrow it on the LAN port like the full one.
+    pub read_only: bool,
     pub impersonator: String,
     pub imp_session: String,
 }
@@ -439,7 +446,7 @@ impl ActorResolver {
         let injected = matches!(
             act.via.as_str(),
             VIA_ADMIN_TOKEN | VIA_SERVICE_TOKEN | VIA_ANONYMOUS
-        ) || (act.via == VIA_MCP_TOKEN && act.service);
+        ) || (act.via == VIA_MCP_TOKEN && (act.service || act.read_only));
         if !injected {
             return act;
         }
@@ -474,6 +481,18 @@ impl ActorResolver {
         ]
         .iter()
         .any(|s| own.ends_with(s));
+        // The two routes that only look at, or end, a session: they stay reachable when the
+        // session store is down, or the administrator could not even clear her cookie. `start` is
+        // not one of them: with her own actor it would skip the nested-session rule.
+        let exit_route = ["/v1/impersonation/status", "/v1/impersonation/end"]
+            .iter()
+            .any(|s| {
+                path.split('?')
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches('/')
+                    .ends_with(s)
+            });
         let expired = || {
             AuthError::with_code(
                 403,
@@ -490,6 +509,9 @@ impl ActorResolver {
                 Ok(x) => x,
                 Err(VerifyFailure::Http(e)) => return Err(e),
                 Err(VerifyFailure::Failed) => {
+                    if exit_route {
+                        return Ok(act); // store down: the real administrator can still look at / end it
+                    }
                     return Err(AuthError::new(503, "impersonation verification failed"));
                 }
             };
@@ -571,7 +593,17 @@ impl ActorResolver {
         h: &HashMap<String, String>,
     ) -> Result<Option<Actor>, AuthError> {
         if !self.config.trust_identity_header {
-            return Ok(None); // the header is not even read
+            // Not trusted is not the same as absent. The header only ever arrives through the
+            // authenticated dashboard port, which injects the service token next to it: ignoring
+            // it would fall through to that token, i.e. `all` for whoever signed in. A
+            // configuration error is refused, in every service.
+            if !strip(h.get(H_FORWARDED_EMAIL).map_or("", String::as_str)).is_empty() {
+                return Err(AuthError::new(
+                    403,
+                    "identity header present but not trusted (set BRAIN_TRUST_IDENTITY_HEADER=1)",
+                ));
+            }
+            return Ok(None);
         }
         let email = norm(h.get(H_FORWARDED_EMAIL).map_or("", String::as_str));
         if email.is_empty() {
@@ -637,6 +669,13 @@ impl ActorResolver {
         h: &HashMap<String, String>,
     ) -> Result<Option<Actor>, AuthError> {
         let token = bearer(h);
+        if !token.is_empty() && !well_formed(&token) {
+            // Not "no credential": with allow_anonymous that would fall through to the primary person.
+            return Err(AuthError::new(
+                403,
+                "malformed bearer token (too long or not ASCII)",
+            ));
+        }
         if token.is_empty() || !token.starts_with(MCP_TOKEN_PREFIX) {
             return Ok(None);
         }
@@ -699,6 +738,8 @@ impl ActorResolver {
                 .config
                 .service_token_names
                 .contains(&norm_opt(data.name.as_deref()));
+        let read_only =
+            has_all && bound.is_empty() && norm_opt(data.name.as_deref()) == READ_ONLY_TOKEN_NAME;
         let write = match &data.writable_scopes {
             Some(raw) if !has_all => Some(
                 raw.iter()
@@ -726,6 +767,7 @@ impl ActorResolver {
             write_scopes: write,
             bound_space: bound,
             service,
+            read_only,
             bound_project: project,
             capabilities: caps,
             ..Actor::default()

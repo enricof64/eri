@@ -3,9 +3,9 @@
 //! answer here. The files are the contract (data-plane plan §7.1); this test only replays them.
 //!
 //! Cases that Python itself answers inconsistently between two layers are listed in `SKIPPED`
-//! (a `DIVERGENCE` in `packages/brain_core/auth/test_authz_golden.py`): the other agent is
-//! settling them in `fix/authz-coherence`, and the Rust port must not guess. Each skip names its
-//! case and its reason, and the test fails if a skipped key no longer exists in the fixture.
+//! (a `DIVERGENCE` in `packages/brain_core/auth/test_authz_golden.py`) and are decided, not guessed.
+//! Each skip names its case and its reason, and the test fails if a skipped key no longer exists
+//! in the fixture.
 //!
 //! Failures print the case key (file, function, group, name), never headers or tokens.
 
@@ -28,54 +28,17 @@ use serde_json::{Value, json};
 const NOW_MICROS: i128 = 1_796_083_200_000_000;
 const DEFAULT_PRIMARY: &str = "owner";
 
-const LAN: &str = "RO service token (`internal-services-ro`, scope all, service=false) is not narrowed on the LAN port; the full service token is";
-const LEN: &str = "MAX_TOKEN_LEN (512) is enforced by the front door only; the resolver and the verifiers have no limit";
 const PUB: &str = "public paths: eri-brain-api opens four, eri-rag-api one";
 const FDV: &str = "the front door checks the raw user_scope only; tokens::verdict refuses a deactivated person and a work-scope capture token";
-const TRUST: &str = "X-Forwarded-Email with identity headers untrusted: eri-brain-api ignores it, eri-rag-api answers 403";
 
 /// The cases the DIVERGENCE tests of `packages/brain_core/auth/test_authz_golden.py` and
 /// `eri-rag-api/test_authz_golden.py` assert on, on BOTH layers (file, fn, group, name, reason).
-/// The two layers or services answer differently today and `fix/authz-coherence` settles it: until
-/// its fixture lands they stay out of the gate (no guessing which side wins) but are still evaluated
-/// and reported. After the fix regenerates the files, delete the matching rows.
+/// What `fix/authz-coherence` settled is gone from this list. Two groups stay, out of the gate but
+/// still evaluated and reported: the public paths (by design, the two services differ) and point 3
+/// (the front door reads the raw scope of the token; the Rust front door asking the registry is a
+/// D1 decision, see `docs/dev/` and the route audit). Delete a row only with the fixture that
+/// settles it.
 const SKIPPED: &[(&str, &str, &str, &str, &str)] = &[
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "lan",
-        "mcp_read_only|origin='lan'|narrow=True",
-        LAN,
-    ),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "lan",
-        "mcp_read_only|origin='LAN'|narrow=True",
-        LAN,
-    ),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "lan",
-        "mcp_read_only|origin=' lan '|narrow=True",
-        LAN,
-    ),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "limits",
-        "len_513",
-        LEN,
-    ),
-    (
-        "frontdoor.jsonl",
-        "frontdoor",
-        "token",
-        "enforce|len_513",
-        LEN,
-    ),
-    ("frontdoor.jsonl", "frontdoor", "token", "log|len_513", LEN),
     (
         "frontdoor.jsonl",
         "frontdoor",
@@ -135,34 +98,6 @@ const SKIPPED: &[(&str, &str, &str, &str, &str)] = &[
     // verdicts.jsonl has no group; the name covers both `spaces_enabled` variants
     ("verdicts.jsonl", "verdict", "", "carol_deactivated", FDV),
     ("verdicts.jsonl", "verdict", "", "capture_work_scope", FDV),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "proxy",
-        "trust_off_email_only",
-        TRUST,
-    ),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "proxy",
-        "trust_off_email_service",
-        TRUST,
-    ),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "proxy",
-        "trust_off_secret_set_email_service",
-        TRUST,
-    ),
-    (
-        "credentials.jsonl",
-        "resolve_headers",
-        "proxy",
-        "trust_off_admin_token_email",
-        TRUST,
-    ),
 ];
 
 fn divergence(file: &str, case: &Value) -> Option<&'static str> {
@@ -647,10 +582,11 @@ fn every_golden_case_gives_the_python_answer() {
     for (why, n) in &skip_why {
         println!("  {n:3}  {why}");
     }
-    // the five arms must keep matching something: a skip that no longer applies must be deleted
+    // the two arms must keep matching something: a skip that no longer applies must be deleted
+    // (#155 settled the other three; what stays is by design (public paths) or left to D1 (point 3))
     assert_eq!(
         skip_why.len(),
-        5,
+        2,
         "a divergence arm matches no case any more: reconnect it to the gate"
     );
     assert!(

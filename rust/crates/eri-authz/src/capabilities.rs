@@ -61,7 +61,7 @@ fn tables() -> &'static Tables {
             ],
             rules: vec![
                 rule(
-                    "^/v1/capture(/.*)?$".into(),
+                    "^/v1/capture/.*$".into(),
                     "code.capture",
                     Some("code.capture"),
                 ),

@@ -16,6 +16,10 @@ pub const H_ORIGIN: &str = "x-brain-origin";
 pub const MCP_TOKEN_PREFIX: &str = "sbmcp_";
 pub const FORWARDED_PREFIX: &str = "x-forwarded-";
 
+/// Longest bearer credential any layer will look at (a real token is ~54 characters); the same
+/// value as the front door's `MAX_TOKEN_LEN`.
+pub const MAX_TOKEN_LEN: usize = 512;
+
 const EXTRA_IDENTITY_HEADERS: [&str; 6] = [
     "x-auth-request-email",
     "x-auth-request-user",
@@ -62,6 +66,13 @@ pub fn bearer(h: &HashMap<String, String>) -> String {
     }
 }
 
+/// A credential either layer is willing to hash or compare: at most [`MAX_TOKEN_LEN`] code points
+/// and pure ASCII. Every minted token is ASCII; a non-ASCII bearer is refused outright instead of
+/// re-decoded (`brain_core.auth.headers.well_formed`).
+pub fn well_formed(token: &str) -> bool {
+    token.chars().count() <= MAX_TOKEN_LEN && token.is_ascii()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +88,13 @@ mod tests {
             strip_forwarded(h),
             vec![("accept".to_string(), "c".to_string())]
         );
+    }
+
+    #[test]
+    fn a_credential_is_short_and_ascii() {
+        assert!(well_formed(&"a".repeat(512)));
+        assert!(!well_formed(&"a".repeat(513)));
+        assert!(!well_formed("sbmcp_caf\u{e9}"));
     }
 
     #[test]
