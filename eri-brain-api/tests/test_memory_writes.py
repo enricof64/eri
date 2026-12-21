@@ -97,18 +97,23 @@ def test_the_switch_routes_writes(monkeypatch, db):
     fake = type("M", (), {"add": lambda self, *a, **k: calls.append("mem0.add") or {"results": []},
                           "delete": lambda self, *a, **k: calls.append("mem0.delete")})()
     monkeypatch.setattr(store, "_build_mem0", lambda: fake)
-    monkeypatch.delenv("MEMORY_WRITES", raising=False)
+    monkeypatch.setenv("MEMORY_WRITES", "mem0")
     lazy.add([{"role": "user", "content": "x"}], user_id="alice", infer=False)
-    assert calls == ["mem0.add"]                                    # default: unchanged
+    assert calls == ["mem0.add"]                                    # the rollback switch
     monkeypatch.setenv("MEMORY_WRITES", "sql")
     out = lazy.add([{"role": "user", "content": "x"}], user_id="alice", infer=False)
     assert out["results"][0]["event"] == "ADD" and calls == ["mem0.add"]
-    lazy.add([{"role": "user", "content": "x"}], user_id="alice", infer=True)   # extraction: still mem0
+    monkeypatch.setenv("MEMORY_EXTRACT", "mem0")
+    lazy.add([{"role": "user", "content": "x"}], user_id="alice", infer=True)   # extraction with MEMORY_EXTRACT=mem0: still mem0
     assert calls == ["mem0.add", "mem0.add"]
 
 
-def test_an_empty_switch_means_mem0(monkeypatch):
+def test_the_default_is_sql_and_mem0_is_the_rollback(monkeypatch):
     monkeypatch.setenv("MEMORY_WRITES", "")
+    assert ms.writes_enabled()                      # step C: unset or empty = sql
+    monkeypatch.delenv("MEMORY_WRITES", raising=False)
+    assert ms.writes_enabled()
+    monkeypatch.setenv("MEMORY_WRITES", "mem0")
     assert not ms.writes_enabled()
 
 

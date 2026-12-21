@@ -145,11 +145,25 @@ Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --r
 - **Extraction recall is 38/48 (79%)** in the extraction category, below the 90% overall: the model sometimes writes two facts as one and drops the subject.
 - Matching is mechanical (content stems, exact numbers): a few correct paraphrases count as misses, and the correct values of the negative cases count as "extra" by construction.
 
+
+### Comparison with mem0's own prompt, 21/12 (same model, same 45 synthetic cases, 3 runs each)
+
+mem0 2.2.1's system and user prompts were printed from a throwaway container of the production image (`--network none`, nothing executed in a live container) and replayed through the same model by `memory_eval.py --live ... --mem0-prompts FILE`. The prompt itself is not stored in this repository. mem0's behaviour is applied as it does: ADD every extracted text, skip an exact duplicate, nothing else.
+
+| | recall | stored hallucinations | stale facts still live | duplicates | extra facts |
+|---|---|---|---|---|---|
+| mem0 prompt | 63/126 (50%) | 0 | 27/27 | 12 | 78 |
+| ours (x3) | 108/126 (86%) | 0 | 0/27 | 5 | 30 |
+
+By language (recall): English mem0 42/54, ours 53/54; Italian mem0 15/45, ours 35/45; French mem0 6/27, ours 20/27.
+
+How to read it: mem0's prompt answers in English with "User ..." whatever the language of the person (`User has a daughter named Lea who is allergic to peanuts (arachides)`), and the harness matches content words, so the Italian and French gap is partly mem0 translating, not losing the fact. The English row is the fair one: 78% against 98%. Also in ours' favour: mem0 never retires a contradicted fact (27/27 stay live) and writes 78 extra facts against 30. Against ours: recall in this run was 86% (the earlier gate run: 90%), the year defect and the 79% extraction category remain. One model, synthetic data.
+
 ## 5. Removal (steps C and D)
 
 | Step | Change | Gate |
 |---|---|---|
-| C | `MEMORY_WRITES=sql` and `MEMORY_EXTRACT=ours` by default | 7 days in production with no write error in the logs; realdb green; the 24 h `ram_probe` of eri-brain-api below the 0.4 number |
+| C | `MEMORY_WRITES=sql` and `MEMORY_EXTRACT=ours` by default (PR `feat/memory-ours-default`, **draft**: merging and deploying it flips production) | 7 days in production with no write error in the logs; realdb green; the 24 h `ram_probe` of eri-brain-api below the 0.4 number |
 | D | `mem0ai` out of `requirements.txt` and the lock; `store._build_mem0`, the class patches and `MEMORY_*=mem0` removed; migration that drops `mem0migrations` (empty); `history.db` deleted at the next image | one release after C with no rollback used |
 
 ## 6. Compatibility
@@ -193,3 +207,28 @@ Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --r
   | B: prompts, job, queue, eval | 20-30 |
   | C: defaults, purge without mem0, a week of observation | 3-5 |
   | D: removal, lock, migration | 3-5 |
+
+## 10. Cutover procedure (steps C and D): written 21/12, NOT executed
+
+Nothing below has been run in production. The change needs the owner's go.
+
+**Fallback, concretely.** When our extraction fails, nothing falls back to mem0 (that would keep `mem0ai` alive for ever): the request reports `extraction_error` as before and the messages are parked in `memory_extract_queue`, retried every 15 minutes (5 attempts, 7 days). The only mem0 path left during the observation week is the rollback switch.
+
+**C. Deploy the image of `feat/memory-ours-default`** (after PRs "gate", "supersede" and "retry queue" are merged and migration 0032 has run).
+1. Before: `eri-brain-api` env must NOT set `MEMORY_WRITES` or `MEMORY_EXTRACT` (it does not today). `MEMORY_BACKEND` and `MEMORY_SHADOW*` are inert in this code: leave them for step D.
+2. After, every day for 7 days, read-only (`psql` with `default_transaction_read_only=on`):
+   - parked messages: `SELECT count(*), max(attempts), min(created_at) FROM memory_extract_queue;` (should stay near 0; rows older than a day mean the model is failing);
+   - what extraction did: `SELECT payload->>'superseded_rule', count(*) FROM mem0_memories WHERE payload->'tags' ? 'superseded' AND payload->>'superseded_at' >= current_date - 7 GROUP BY 1;` (`extract` rows are ours; `fact_key` are the old rule);
+   - write errors: `docker logs eri-brain-api --since 24h | grep -ciE "extract: .* failed|memory queue"`;
+   - the RAM probe of the plan (`ram_probe` at 24 h) below the 0.4 number.
+3. Rollback at any time, no data to move: set `MEMORY_WRITES=mem0` and `MEMORY_EXTRACT=mem0` on the container and restart. Rows written by either path are identical in format. Parked messages stay in the queue (the drain is a no-op while `MEMORY_EXTRACT=mem0`).
+
+**D. One release after C with no rollback used** (PR `feat/memory-mem0-removal`, **draft**, only the migration is ready):
+- done in the draft: migration 0033 drops `memory_shadow_log` (production holds 10 rows of counts from the unmerged shadow-mode branch; the old number 0028 stays the documented hole) and `mem0migrations` (0 rows), each only if still unused, with a rollback that recreates both empty;
+- still to do, in this order, each its own commit:
+  1. `store.py`: remove `_build_mem0`, `_patch_mem0_classes`, `_qwopus_parse_response` and the rest of the class patches, `_LazyMemory` falls through to `memory_sql` only; `NeedsMem0` becomes a plain error;
+  2. `memory_sql.py` and `memory_extract.py`: drop the `MEMORY_*=mem0` branches and the switches themselves;
+  3. `memories.py`: the mem0 `history.db` purge helpers (`_mem0_history_*`, `MEM0_DIR`);
+  4. `tests/conftest.py`: `FakeMemory` and the `mem0` stub modules go; tests that need a store use the SQL doubles;
+  5. `requirements.txt` and `requirements.lock`: `mem0ai` out; regenerate the lock with `pip-compile --generate-hashes` in CI (it also drops mem0's exclusive dependencies: `posthog`, `qdrant-client`, `sqlalchemy`, `pytz`, to be confirmed on the new lock);
+  6. host files (the owner): remove `MEMORY_BACKEND`, `MEMORY_SHADOW`, `MEMORY_SHADOW_SAMPLE`, `MEM0_TELEMETRY`, `MEM0_DIR` from the compose of `eri-brain-api` (today the container still carries the first three; no code in this repository reads them).

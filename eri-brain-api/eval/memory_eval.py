@@ -240,6 +240,69 @@ def evaluate(llm_for: Callable[[Dict[str, Any]], Callable[[str, str], str]], rep
     return res
 
 
+def mem0_call(base: str, key: str, model: str) -> Callable[[str, str], str]:
+    """What mem0 2.2.1 asks of the model: its own system prompt and user prompt (read from a fresh container of the image,
+    NOT stored in this repository), `json_object` answered through a permissive schema as eri-brain-api does, thinking off."""
+    import httpx
+    from brain_core import llm_guard
+    from brain_core.llm_text import completion_text
+
+    def call(system: str, user: str) -> str:
+        r = httpx.post(f"{base.rstrip('/')}/chat/completions", headers={"Authorization": f"Bearer {key}"}, timeout=180, json={
+            "model": model, "temperature": 0.1, "max_tokens": 2000, "chat_template_kwargs": llm_guard.no_thinking(),
+            "metadata": llm_guard.service_tag("memory-eval"),
+            "response_format": {"type": "json_schema", "json_schema": {"name": "any_object", "schema": {"type": "object"}}},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+        r.raise_for_status()
+        return completion_text((r.json().get("choices") or [{}])[0].get("message"))
+    return call
+
+
+def run_mem0(case, prompts, call):
+    """mem0 2.2.1 add(infer=True): its prompt, then ADD every `memory[].text`, skipping an exact duplicate. Nothing else."""
+    mem = Mem(case)
+    t0 = time.perf_counter()
+    err = None
+    try:
+        reply = call(prompts["system"], prompts["users"][case["id"]])
+        txt = reply.strip().strip("`")
+        s_, e_ = txt.find("{"), txt.rfind("}")
+        items = json.loads(txt[s_:e_ + 1]).get("memory", []) if s_ != -1 else []
+    except Exception as e:  # noqa: BLE001
+        items, err = [], type(e).__name__
+    seen = {hashlib.md5(t.encode()).hexdigest() for t in mem.live(case["user"])}
+    for it in items if isinstance(items, list) else []:
+        t = " ".join(str((it or {}).get("text") or "").split())
+        if t and hashlib.md5(t.encode()).hexdigest() not in seen:
+            seen.add(hashlib.md5(t.encode()).hexdigest())
+            mem.put(case["user"], t)
+    return mem, {"seconds": time.perf_counter() - t0, "error": err, "dropped": [], "events": []}
+
+
+def compare_mem0(prompts_file: str, call, ours_llm, repeats: int) -> str:
+    prompts = json.loads(Path(prompts_file).read_text(encoding="utf-8"))
+    res: Dict[str, Any] = {"mem0": {}, "ours": {}, "seconds": []}
+    for c in CASES:
+        res["mem0"][c["id"]], res["ours"][c["id"]] = [], []
+        for _ in range(repeats):
+            m, i = run_mem0(c, prompts, call); res["mem0"][c["id"]].append(score(c, m, i))
+            m, i = run_ours(c, ours_llm); res["ours"][c["id"]].append(score(c, m, i))
+    L = [f"# mem0 2.2.1 prompt vs ours (same cases, same model, {repeats} run(s) each)", "",
+         "| system | recall | stored hallucinations | stale facts still live | duplicates | extra facts | errors |", "|---|---|---|---|---|---|---|"]
+    for s_ in ("mem0", "ours"):
+        t = totals(res, s_)
+        L.append(f"| {s_} | {t['recall']}/{t['gold']} ({t['recall'] / max(1, t['gold']):.0%}) | {t['hallucinated']} | {t['stale_live']}/{t['stale_total']} | {t['duplicates']} | {t['extra']} | {t['error']} |")
+    L += ["", "By category (recall, mem0 vs ours):", "", "| category | mem0 | ours |", "|---|---|---|"]
+    for cat in sorted({c["cat"] for c in CASES}):
+        a, b = totals(res, "mem0", cats={cat}), totals(res, "ours", cats={cat})
+        L.append(f"| {cat} | {a['recall']}/{a['gold']} | {b['recall']}/{b['gold']} |")
+    L += ["", "By language (recall, mem0 vs ours):", ""]
+    for lg in ("en", "it", "fr"):
+        a, b = totals(res, "mem0", langs={lg}), totals(res, "ours", langs={lg})
+        L.append(f"- {lg}: mem0 {a['recall']}/{a['gold']}, ours {b['recall']}/{b['gold']}")
+    return "\n".join(L) + "\n"
+
+
 def totals(res, system, cats=None, langs=None) -> Dict[str, int]:
     t = {k: 0 for k in KEYS}
     for c in CASES:
@@ -297,9 +360,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--live", nargs=2, metavar=("URL", "MODEL"), help="OpenAI-compatible base URL and model name; key from EVAL_API_KEY")
     ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--mem0-prompts", help="JSON of mem0 2.2.1's prompts per case (printed from a throwaway container of the image); with --live, compares mem0 and ours")
     ap.add_argument("--out")
     ap.add_argument("--raw-out", help="write per-case scores as JSON (no text of the cases)")
     a = ap.parse_args()
+    if a.live and a.mem0_prompts:
+        key = os.getenv("EVAL_API_KEY", "dummy")
+        md = compare_mem0(a.mem0_prompts, mem0_call(a.live[0], key, a.live[1]), live_llm(a.live[0], key, a.live[1]), a.repeats)
+        print(md)
+        if a.out:
+            Path(a.out).write_text(md, encoding="utf-8")
+        return
     if a.live:
         llm = live_llm(a.live[0], os.getenv("EVAL_API_KEY", "dummy"), a.live[1])
         shared = {c["id"]: llm for c in CASES}
