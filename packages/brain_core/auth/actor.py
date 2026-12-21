@@ -489,6 +489,11 @@ class ActorResolver:
             return act
         own = (path or "").split("?")[0].rstrip("/").endswith(
             ("/v1/impersonation/status", "/v1/impersonation/end", "/v1/impersonation/start"))
+        # The two routes that only look at, or end, a session: they must stay reachable when the session store
+        # is down, or the administrator cannot even clear her cookie. `start` is NOT one of them: with the
+        # administrator's own actor it would skip the nested-session rule.
+        exit_route = (path or "").split("?")[0].rstrip("/").endswith(
+            ("/v1/impersonation/status", "/v1/impersonation/end"))
         verdict = None
         if act.via == VIA_OIDC and act.is_admin and self.imp_verifier is not None:
             try:
@@ -496,6 +501,8 @@ class ActorResolver:
             except HTTPException:
                 raise
             except Exception:
+                if exit_route:
+                    return act          # store down: the real administrator can still look at / end the session
                 raise HTTPException(503, "impersonation verification failed")
         if not verdict:
             if own:
