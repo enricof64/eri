@@ -5,7 +5,7 @@
 //! Rules (data-plane plan, §5.5, §5.6, §5.12):
 //!
 //! - **SQL is copied 1:1** from the Python services and kept as constants, so a "tidy-up" cannot
-//!   change a plan. The only differences are `%s` -> `$1` and `expires_at::text` and the `::text::jsonb` of the audit detail (the driver is built
+//!   change a plan. The only differences are `%s` -> `$1` and the `to_char` of `expires_at` and the `::text::jsonb` of the audit detail (the driver is built
 //!   without date types; the value is parsed by `eri-authz`).
 //! - **No fallbacks for old schemas** (no 0005/0006/0009 `try/except`): [`check_schema`] refuses to
 //!   start under the migrations the SQL needs. Rust never runs DDL: the schema is the Python
@@ -145,9 +145,10 @@ pub const USERS_SQL: &str =
 pub const GROUPS_SQL: &str = "SELECT user_id, shared_id FROM brain_user_groups";
 pub const GRANTS_SQL: &str = "SELECT subject, object, mode, granted_by FROM brain_scope_grants ORDER BY subject, mode, object";
 pub const SPACES_SQL: &str = "SELECT id, kind, scope_id, name, status FROM brain_spaces";
-/// `expires_at::text`: the only change to the Python statement (see the module docs).
-pub const MEMBERS_SQL: &str =
-    "SELECT space_id, user_id, role, project_scope, expires_at::text FROM brain_space_members";
+/// `expires_at` comes back as ISO-8601 UTC text built by `to_char`, which does not depend on the
+/// session's `DateStyle` or `TimeZone` (a plain `::text` does, and an unreadable expiry would mean
+/// "never expires"). The one change to the Python statement besides `%s` -> `$1`.
+pub const MEMBERS_SQL: &str = "SELECT space_id, user_id, role, project_scope, to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"+00:00\"') FROM brain_space_members";
 pub const PROJECTS_SQL: &str = "SELECT id, space_id, slug FROM brain_projects";
 pub const PROJECT_MEMBERS_SQL: &str = "SELECT p.space_id, pm.project_id, pm.user_id, pm.role FROM brain_project_members pm JOIN brain_projects p ON p.id = pm.project_id";
 
