@@ -18,10 +18,14 @@ def mq(migrated_db, monkeypatch):
     for p in (ROOT / "eri-brain-api", ROOT / "shared", ROOT / "packages"):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
+    before = {k for k in sys.modules if k == "brain_api" or k.startswith("brain_api.")}
     from brain_api import memory_queue, store
     monkeypatch.setattr(store, "PG_POOL_MAX", 0)               # a fresh connection per call: no pooled connection outlives its database
     monkeypatch.setattr(store, "_pool", None)
     yield memory_queue, migrated_db
+    # `brain_api.store` binds its database at import: leave no module behind that points at this module's database
+    for k in [k for k in sys.modules if (k == "brain_api" or k.startswith("brain_api.")) and k not in before]:
+        del sys.modules[k]
 
 
 def _count(dsn):
