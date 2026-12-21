@@ -378,6 +378,8 @@ for a in ["::127.0.0.1", "::10.0.0.1", "::" + PUB4, "::ffff:0:127.0.0.1", "::fff
 for a in ["fec0::1", "feff::1"]:
     ip("allow-never-site-local", a, env={"networks": ["fec0::/10", "::/0"]}, host="x.example.com",
        only=("outbound", "browser", "mail"))
+ip("v6-nat64-local-use", "64:ff9b:1::5db8:d70e",
+   note="local-use NAT64 /48 around a public IPv4: outbound and browser take the low 32 bits, mail and eri-pi refuse the prefix")
 ip("allow-v6-loopback", "::1", env={"networks": ["::1/128"]}, only=("outbound", "browser"),
    note="::1 is not in the IPv4-compatible block: an operator who allowed it keeps it")
 

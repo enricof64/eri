@@ -17,7 +17,7 @@ Security properties (each one has a test in test_mail_check.py):
   library, and therefore DNS rebinding, cannot happen. Private networks (the
   install's own services live there) are refused unless the OPERATOR lists them
   in `MAIL_ALLOW_PRIVATE_CIDRS`; loopback, link-local (cloud metadata),
-  unspecified and multicast addresses are refused even then. Nothing a person
+  unspecified, multicast, cloud-metadata and site-local addresses are refused even then. Nothing a person
   sends can relax this. No redirects exist in these protocols.
 - Hard timeouts on every socket operation; the caller adds an overall deadline.
 - Only short codes come back, never server text, never the credential.
