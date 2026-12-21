@@ -16,6 +16,7 @@ pub mod golden;
 pub mod media;
 pub mod preview;
 pub mod runner;
+pub mod scope;
 pub mod share;
 
 use auth::{Auth, Cred, Principal};

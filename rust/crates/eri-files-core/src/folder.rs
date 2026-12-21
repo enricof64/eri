@@ -26,6 +26,8 @@ pub struct Grant {
     pub uid: [u8; 16],
     pub read: bool,
     pub write: bool,
+    /// A fingerprint of the rows behind this grant (who, role, when): a change of grants changes it.
+    pub stamp: u64,
 }
 
 /// A grant as stored, for the owner's sheet.
@@ -268,7 +270,7 @@ impl Store {
         writable: &[String],
     ) -> Result<Vec<(i64, Grant)>> {
         let mut st = c.prepare_cached(
-            "SELECT f.space,i.id,f.item_uid,f.member,f.role FROM folder_member f
+            "SELECT f.space,i.id,f.item_uid,f.member,f.role,f.ts FROM folder_member f
              JOIN item i ON i.uid=f.item_uid AND i.space=f.space
              WHERE (?1 IS NULL OR f.space=?1) AND i.deleted=0 AND i.is_dir=1 AND i.parent<>0 ORDER BY f.space,i.id",
         )?;
@@ -280,11 +282,20 @@ impl Store {
                     r.get::<_, Vec<u8>>(2)?,
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)?,
                 ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let mut out: Vec<(i64, Grant)> = Vec::new();
-        for (sp, item, uid, member, role) in rows {
+        for (sp, item, uid, member, role, ts) in rows {
+            let stamp = {
+                let mut h = blake3::Hasher::new();
+                h.update(&uid);
+                h.update(member.as_bytes());
+                h.update(role.as_bytes());
+                h.update(&ts.to_le_bytes());
+                u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap_or([0; 8]))
+            };
             let read = readable.contains(&member);
             let write = role == "write" && writable.contains(&member);
             if !read && !write {
@@ -294,6 +305,7 @@ impl Store {
                 Some((_, g)) => {
                     g.read |= read;
                     g.write |= write;
+                    g.stamp ^= stamp;
                 }
                 None => out.push((
                     sp,
@@ -302,6 +314,7 @@ impl Store {
                         uid: arr16(&uid),
                         read: read || write,
                         write,
+                        stamp,
                     },
                 )),
             }

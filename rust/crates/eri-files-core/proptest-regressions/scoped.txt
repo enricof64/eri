@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c7beb48adcc649f43a75fe37651f3d031077407ea96fda4e5efa5eaa06171a68 # shrinks to ops = [Mkdir(3, 0), Mkdir(2, 0), Mkdir(6, 0), Delete(3), Move(6, 0, 1)], checkpoints = [0]
+cc d2ed80babfd43b2524c37eb606aab4faffa4f9ce5e6c38996085e56fb69cc780 # shrinks to ops = [Mkdir(2, 0), Delete(3), Move(0, 0, 0), Put(2, 0), Move(2, 4, 0), Mkdir(0, 0)], checkpoints = [2, 2]

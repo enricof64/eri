@@ -10,6 +10,7 @@
 use crate::App;
 use crate::api::{ApiErr, err, from_core, space_for, uid_of};
 use crate::auth::Principal;
+use crate::scope::scope_for;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -138,6 +139,30 @@ async fn member_remove(
 
 // ---- locks -------------------------------------------------------------------------------------------
 
+/// A lock is addressed by its token: the person must be able to write where the locked file is (404 otherwise: the token is a secret
+/// and a lock outside the person's folders does not exist for them).
+fn lock_item_ok(
+    sc: &crate::scope::Scope,
+    st: &eri_files_core::Store,
+    space: i64,
+    token: &str,
+) -> Result<(), ApiErr> {
+    if sc.plain() {
+        return Ok(());
+    }
+    let l = st
+        .locks(space, None)
+        .map_err(|e| from_core(e, st))?
+        .into_iter()
+        .find(|l| l.token == token)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such lock"))?;
+    let m = st
+        .get_any(l.item)
+        .map_err(|e| from_core(e, st))?
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such lock"))?;
+    sc.item_ok(st, &m, true)
+}
+
 fn lock_json(
     l: &eri_files_core::members::Lock,
     store: &eri_files_core::Store,
@@ -163,7 +188,9 @@ async fn lock_take(
     Path(space): Path<String>,
     Json(b): Json<Value>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let uid = b["item"]
         .as_str()
         .and_then(uid_of)
@@ -175,6 +202,7 @@ async fn lock_take(
             .map_err(|e| from_core(e, &st))?
             .filter(|m| m.space == sp.id && !m.is_dir)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
+        sc.item_ok(&st, &m, true)?;
         let r = st
             .lock_take(sp.id, m.id, &owner, ttl)
             .map_err(|e| from_core(e, &st))?;
@@ -202,9 +230,12 @@ async fn lock_refresh(
     Path((space, token)): Path<(String, String)>,
     Json(b): Json<Value>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let (st, ttl) = (app.store.clone(), ttl_of(&b));
     let l = blk(move || {
+        lock_item_ok(&sc, &st, sp.id, &token)?;
         st.lock_refresh(sp.id, &token, ttl)
             .map_err(|e| from_core(e, &st))
             .map(|l| (l, st.clone()))
@@ -225,10 +256,13 @@ async fn lock_release(
     axum::Extension(pr): Pr,
     Path((space, token)): Path<(String, String)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let st = app.store.clone();
     // by token: whoever holds the token releases it. (There is no "owner force-clears a lock" route: a lock expires by itself.)
     let gone = blk(move || {
+        lock_item_ok(&sc, &st, sp.id, &token)?;
         st.lock_release(sp.id, Some(&token), None)
             .map_err(|e| from_core(e, &st))
     })
@@ -246,7 +280,8 @@ async fn locks_list(
     Path(space): Path<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    let sp = sc.sp.clone();
     let item = q
         .get("item")
         .map(|u| uid_of(u).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item")))
@@ -258,12 +293,17 @@ async fn locks_list(
                 st.get_uid(&u)
                     .map_err(|e| from_core(e, &st))?
                     .filter(|m| m.space == sp.id)
-                    .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?
+                    .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))
+                    .and_then(|m| sc.item_ok(&st, &m, false).map(|()| m))?
                     .id,
             ),
             None => None,
         };
-        let ls = st.locks(sp.id, id).map_err(|e| from_core(e, &st))?;
+        let mut ls = st.locks(sp.id, id).map_err(|e| from_core(e, &st))?;
+        if !sc.plain() {
+            // only the locks on what the person may see
+            ls.retain(|l| sc.rights(&st, l.item).is_ok_and(|(read, _)| read));
+        }
         // the token is a secret of the holder: never listed
         Ok(ls
             .iter()
