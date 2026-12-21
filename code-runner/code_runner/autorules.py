@@ -550,6 +550,8 @@ def _rewrite_path(a: str, here: str, own: Tuple[str, ...], real: Callable[[str],
     full = posixpath.normpath(a if a.startswith("/") else posixpath.join(here, a))
     g = _GLOB_CH.search(full)
     if g:
+        if _GLOB_CH.search(posixpath.dirname(full)):
+            return False                              # a wildcard in a FOLDER component (`build/*/x`) walks through links the check never sees
         if posixpath.basename(full).startswith("."):
             return False                              # `.*` would match `.git` and `..`
         pre = full[:g.start()]
@@ -564,6 +566,9 @@ def _rewrite_path(a: str, here: str, own: Tuple[str, ...], real: Callable[[str],
     if a.endswith("/"):
         return _real_inside(full, own, real)
     return _real_inside(posixpath.dirname(full), own, real)
+# Known limit, said plainly: the check resolves symlinks when it runs and code-hostd runs it again just before the command,
+# but a link swapped in between (a race with the sandbox) is not excluded; a wildcard is only ever the LAST component, and
+# what it matches is removed as itself (a link is removed as a link, never followed).
 
 
 def host_own_rewrite(cmd: str, cwd: str, own: Tuple[str, ...], real: Optional[Callable[[str], str]] = None) -> bool:

@@ -1011,7 +1011,16 @@ def _python(words: List[Word], c: Ctx) -> None:
     except pyreadonly.Reject as e:
         raise Unsafe(f"python: {e}") from None
     for p in paths:
-        if any(_under(p, r) for r in c.untrusted):
+        # the SPELLING is not the file: resolve every symlink in the server's own namespace, then judge the TARGET (the
+        # secrets denylist and the folders the sandbox can write). A link swapped in after this check is a known limit
+        # (the same one `host_read` has: it re-checks at open time, an inline python cannot).
+        try:
+            rp = hostops._resolve(hostops._server_path(p), strict=False)
+        except hostops.HostPathError:
+            raise Unsafe(f"python: {p} cannot be resolved") from None
+        if hostops.read_deny_reason(rp):
+            raise Unsafe(f"python: {p} resolves to a path that matches the secrets denylist")
+        if any(_under(p, r) or _under(rp, r) for r in c.untrusted):
             raise Unsafe(f"python: {p} is inside a folder the sandbox can write (symlinks)")
 
 

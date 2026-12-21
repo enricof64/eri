@@ -8,6 +8,7 @@ import pytest
 
 from conftest import bearer
 from assist import approval_policy_settings as S
+from assist.auth import Principal
 
 A, B = bearer("sbmcp_alice"), bearer("sbmcp_bob")
 
@@ -27,7 +28,10 @@ def world(fake, tmp_path, monkeypatch):
 def test_defaults_come_from_the_system_and_show_the_locks(client, world):
     v = client.get("/v1/app/settings/approvals", headers=B).json()
     assert v["overrides"] == {} and v["admin"] is False
-    assert v["effective"] == v["defaults"]
+    # the floor binds the defaults too: what the system default would let through in Full-auto asks, for a member
+    assert v["effective"]["full_auto"]["push_default"] == "ask" and v["effective"]["full_auto"]["host_service"] == "ask"
+    assert v["defaults"]["full_auto"]["push_default"] == "allow" and v["effective"]["full_auto"]["dependency"] == "deny"
+    assert v["effective"]["semi_auto"]["mcp_write"] == "ask" and v["effective"]["semi_auto"]["net_read"] == "allow"
     assert v["effective"]["semi_auto"]["host_service"] == "ask" and v["effective"]["semi_auto"]["host_exec"] == "allow"
     assert "push_default" in v["floor"] and "host_exec" in v["admin_only"] and "net_read" in v["never_ask_in_auto"]
 
@@ -61,7 +65,7 @@ def test_what_nobody_may_unlock(client, world, body, status, code):
 def test_the_floor_holds_for_an_administrator_too(client, world):
     for body in ({"semi_auto": {"push_default": "allow"}}, {"classic": {"host_destructive": "allow"}}, {"classic": {"exfil_unknown": "allow"}}):
         r = client.put("/v1/app/settings/approvals", json={"overrides": body}, headers=A)
-        assert r.status_code == 403 and "approvals.floor" in r.text
+        assert r.status_code == 403 and ("approvals.floor" in r.text or "approvals.admin_only" in r.text)
     ok = client.put("/v1/app/settings/approvals", json={"overrides": {"classic": {"host_exec": "allow"}}}, headers=A)
     assert ok.status_code == 200 and ok.json()["effective"]["classic"]["host_exec"] == "allow" and ok.json()["admin"] is True
 
@@ -109,3 +113,65 @@ def test_the_hard_cap_stays_global(world, monkeypatch):
     assert creation.window_limit("owner=?", ("bob",), 1100.0, "", None, hard_only=True) is not None
     monkeypatch.setattr(creation._ap, "_rows", lambda sql, args=(): rows[:10])
     assert creation.window_limit("owner=?", ("bob",), 1100.0, "", None, hard_only=True) is None           # 10 < 20: not tripped
+
+
+def test_full_auto_is_open_by_default_and_only_an_administrator_closes_it(client, world):
+    assert client.get("/v1/app/settings/approvals", headers=B).json()["full_auto_allowed"] is True
+    assert S.full_auto_allowed("bob") and S.full_auto_allowed("nobody-yet")
+    # a member cannot change it, for himself or for anyone
+    for body in ({"full_auto_allowed": False}, {"full_auto_allowed": False, "user": "bob"}, {"full_auto_allowed": True, "user": "alice"}):
+        r = client.put("/v1/app/settings/approvals", json=body, headers=B)
+        assert r.status_code == 403 and "approvals.admin_only" in r.text, body
+    # the administrator closes it for bob, then reopens it
+    r = client.put("/v1/app/settings/approvals", json={"full_auto_allowed": False, "user": "bob"}, headers=A)
+    assert r.status_code == 200 and r.json()["full_auto_allowed"] is False
+    assert not S.full_auto_allowed("bob") and S.full_auto_allowed("alice")
+    assert client.get("/v1/app/settings/approvals", headers=B).json()["full_auto_allowed"] is False
+    assert client.put("/v1/app/settings/approvals", json={"full_auto_allowed": True, "user": "bob"}, headers=A).json()["full_auto_allowed"] is True
+    for bad, code in (({"full_auto_allowed": "no"}, "approvals.full_auto_allowed"), ({"user": "bob"}, "approvals.full_auto_allowed"),
+                      ({"full_auto_allowed": False, "user": "../x"}, "approvals.user"), ({"full_auto_allowed": False, "rate": {}}, "approvals.unknown")):
+        r = client.put("/v1/app/settings/approvals", json=bad, headers=A)
+        assert r.status_code == 422 and code in r.text, bad
+    # the audit names the change, content-free
+    assert S.view("bob", False)["audit"][-1]["changes"][0] == {"mode": "full_auto", "category": "*", "level": "open"}
+
+
+def test_opening_full_auto_does_not_open_anything_else(client, world):
+    """Full-auto for everyone leaves the floor and the administrator-only server categories where they are."""
+    for who in (A, B):
+        r = client.put("/v1/app/settings/approvals", json={"overrides": {"semi_auto": {"host_destructive": "allow"}}}, headers=who)
+        assert r.status_code == 403 and ("approvals.floor" in r.text or "approvals.admin_only" in r.text)
+    r = client.put("/v1/app/settings/approvals", json={"overrides": {"full_auto": {"host_exec": "deny"}}}, headers=B)
+    assert r.status_code == 200 and r.json()["effective"]["full_auto"]["dependency"] == "deny"      # still blocked
+
+
+def test_the_session_is_refused_full_auto_when_it_is_closed_for_the_person(world):
+    from assist.code import session_requests as R
+    from assist.errors import ApiError
+    asyncio.run(S.put("bob", {"full_auto_allowed": False}, True, "web"))
+    p = Principal(user_id="bob", scopes=("bob",), token_name="app-bob", declared_scope="bob")
+    with pytest.raises(ApiError) as e:
+        asyncio.run(R.request_full_auto(p, {"id": "s1", "title": "t"}))
+    assert e.value.status_code == 403 and e.value.code == "code.full_auto_not_allowed"
+
+
+# ── code review 2026-12-22: an unreadable store never means «no restrictions» ──
+
+def test_a_first_time_store_is_the_defaults_and_a_broken_one_is_an_error(client, world):
+    assert client.get("/v1/app/settings/approvals", headers=B).status_code == 200            # absent: the first time
+    path = world / "policy.json"
+    for broken in ("{not json", "[1, 2]", '"x"'):
+        path.write_text(broken)
+        assert client.get("/v1/app/settings/approvals", headers=B).status_code == 503
+        r = client.put("/v1/app/settings/approvals", json={"overrides": {"classic": {"mcp_write": "allow"}}}, headers=B)
+        assert r.status_code == 503 and "approvals.unavailable" in r.text
+        assert path.read_text() == broken                       # the PUT did not replace what it could not read
+        with pytest.raises(Exception) as e:
+            S.runner_policy("bob", False)                       # a new session is not started on a guess
+        assert getattr(e.value, "status_code", 0) == 503
+
+
+def test_an_unreadable_store_closes_full_auto_and_keeps_the_default_cap(world):
+    (world / "policy.json").write_text("{broken")
+    assert S.full_auto_allowed("bob") is False
+    assert S.rate_cap("bob", "mcp_write") == S.RATE_DEFAULT[0]

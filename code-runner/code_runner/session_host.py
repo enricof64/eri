@@ -462,9 +462,10 @@ class HostMixin:
         if v == "auto" and cat == asklist.HOST_OWN_REWRITE:
             # the net first: the worktree (tracked, changed and untracked files) as a commit under refs/eri/snapshots
             try:
-                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, str(req.get("command") or "")[:120])
+                # category only: the command (a file name may be personal or secret) never goes into a git commit or a log
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, "a cleanup in the session worktree")
             except Exception as e:  # noqa: BLE001
-                log.warning("session %s: snapshot before %r failed: %s", sess.id, str(req.get("command") or "")[:80], e)
+                log.warning("session %s: snapshot before a worktree cleanup failed (%s)", sess.id, type(e).__name__)
                 safety = {}
             if safety.get("ref"):
                 approval = approval.replace(":", ":ownrw:", 1)   # code-hostd re-checks the command is confined to the cwd (`hostd.handle`)
@@ -472,6 +473,9 @@ class HostMixin:
             else:
                 v = "ask"                        # no snapshot, no automatic cleanup
         if v == "auto":
+            if cat == asklist.HOST_OWN_REWRITE:
+                # nobody was asked, so the record carries the category, not the file names (they may be personal or secret)
+                what = reason = "cleanup in the session worktree"
             await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
             if cat in asklist.RISKY and not (cat == asklist.HOST_EXEC and op == "exec"
                                              and fullauto.plain_read(str(req.get("command") or ""))):

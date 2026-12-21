@@ -217,7 +217,7 @@ def _plain_risk(words: List[str], writes: List[str], depth: int, env: Optional["
                 if reads_only:
                     continue
                 return "a command on /boot (the server's boot device)"
-            if hostops.deny_reason(a) and a not in (".", ".."):
+            if hostops.deny_reason(a) and a not in (".", "..", "/dev/null"):
                 return "a protected path (secrets denylist)"
     if prog in VERB_DESTRUCTIVE and any(a in VERB_DESTRUCTIVE[prog] for a in args):
         return f"a destructive command on the server ({prog})"
@@ -501,7 +501,23 @@ def _data_risk(argv: List[str], depth: int = 0) -> str:
 
 
 # ── what leaves the server, or cannot be taken back (policy review 2026-12) ─────────────────────────
-_CURL_SEND = re.compile(r"^(?:-d|-F|-T|--data(?:-[a-z]+)?(?:=.*)?|--form(?:-string)?(?:=.*)?|--upload-file(?:=.*)?|--json(?:=.*)?)$")
+# curl, parsed with its own option semantics (a short option may carry its value attached, `-d@file`; a cluster may hide one,
+# `-sd x`; a long option may be abbreviated, `--data-b`). What is not recognised ASKS: it is on the floor (`host_net_write`).
+_CURL_SEND_SHORT = set("dFT")               # data, form, upload: a body leaves the machine
+_CURL_CRED_SHORT = set("uUEKxcb")           # credentials, certificates, a config file, a proxy, cookie jars: input the check cannot read
+_CURL_VALUE_OK_SHORT = set("mHAewXoYyzrCtQ")  # options that take a value and are harmless here (-X and -o are checked below)
+_CURL_FLAG_OK_SHORT = set("sSfLkiIvgG46NsRnO#") - {"G", "O"}
+_CURL_SEND_LONG = ("data", "data-ascii", "data-binary", "data-raw", "data-urlencode", "form", "form-string", "upload-file", "json",
+                   "post301", "post302", "post303", "get")
+_CURL_CRED_LONG = ("user", "proxy-user", "cert", "key", "config", "proxy", "preproxy", "cookie", "cookie-jar", "netrc", "netrc-file",
+                   "oauth2-bearer", "aws-sigv4", "pass", "cacert", "capath", "crlfile", "unix-socket", "connect-to", "resolve",
+                   "interface", "dns-servers", "doh-url", "ftp-account", "variable", "expand-url")
+_CURL_OK_LONG = ("silent", "show-error", "fail", "location", "insecure", "head", "include", "verbose", "compressed", "max-time",
+                 "connect-timeout", "header", "request", "write-out", "output", "user-agent", "referer", "retry", "range",
+                 "no-progress-meter", "fail-with-body", "ipv4", "ipv6", "globoff", "no-buffer", "http1.1", "http2", "limit-rate")
+_CURL_LONG_VALUE = {"max-time", "connect-timeout", "header", "request", "write-out", "output", "user-agent", "referer", "retry",
+                    "range", "limit-rate"}
+_SAFE_OUT = ("/dev/null", "/tmp/")
 _WGET_SEND = re.compile(r"^--(?:post-data|post-file|body-data|body-file|method)(?:=.*)?$")
 _REMOTE_PROGS = {"ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "lftp", "rclone"}
 _GH_WRITE = {("pr", "merge"), ("pr", "create"), ("pr", "close"), ("pr", "edit"), ("pr", "comment"), ("pr", "review"),
@@ -545,6 +561,81 @@ def _file_write_risk(argv: List[str], writes: List[str], env: "_Env") -> str:
     return ""
 
 
+def _long_match(name: str, table: Tuple[str, ...]) -> Optional[str]:
+    """The curl long option `name` (exact or an unambiguous abbreviation across ALL known options) in `table`, else None."""
+    known = _CURL_SEND_LONG + _CURL_CRED_LONG + _CURL_OK_LONG
+    if name in known:
+        return name if name in table else None
+    hits = [k for k in known if k.startswith(name)] if name else []
+    if len(hits) == 1:
+        return hits[0] if hits[0] in table else None
+    if hits and all(h in table for h in hits):
+        return hits[0]
+    if hits and any(h in table for h in hits):
+        return "ambiguous"
+    return None
+
+
+def _curl_risk(args: List[str]) -> str:
+    """'' when the curl call only fetches (a GET/HEAD, no body, no credential input, no file written outside /tmp); else why."""
+    out_files: List[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            break
+        if a.startswith("--"):
+            name, eq, val = a[2:].partition("=")
+            if _long_match(name, _CURL_SEND_LONG):
+                return f"curl --{name} (sends a body)"
+            if _long_match(name, _CURL_CRED_LONG):
+                return f"curl --{name} (credentials, a config file, a proxy or a redirect the check cannot read)"
+            full = _long_match(name, _CURL_OK_LONG)
+            if not full or full == "ambiguous":
+                return f"curl --{name} (an option the check does not know)"
+            if full in _CURL_LONG_VALUE:
+                if not eq:
+                    if i >= len(args):
+                        return "curl: an option without its value"
+                    val, i = args[i], i + 1
+                if full == "request" and val.upper() not in ("GET", "HEAD"):
+                    return f"curl --request {val[:20]} (a write to another system)"
+                if full == "output":
+                    out_files.append(val)
+                if full == "header" and val.startswith("@"):
+                    return "curl --header @file (headers read from a file)"
+            continue
+        if a.startswith("-") and a != "-":
+            cluster = a[1:]
+            for k, ch in enumerate(cluster):
+                rest = cluster[k + 1:]
+                if ch in _CURL_SEND_SHORT:
+                    return f"curl -{ch} (sends a body or a file)"
+                if ch in _CURL_CRED_SHORT:
+                    return f"curl -{ch} (credentials, a config file, a proxy or cookies the check cannot read)"
+                if ch in _CURL_VALUE_OK_SHORT:
+                    val = rest
+                    if not val:
+                        if i >= len(args):
+                            return "curl: an option without its value"
+                        val, i = args[i], i + 1
+                    if ch == "X" and val.upper() not in ("GET", "HEAD"):
+                        return f"curl -X {val[:20]} (a write to another system)"
+                    if ch == "o":
+                        out_files.append(val)
+                    if ch == "H" and val.startswith("@"):
+                        return "curl -H @file (headers read from a file)"
+                    break
+                if ch in _CURL_FLAG_OK_SHORT:
+                    continue
+                return f"curl -{ch} (an option the check does not know)"
+    for o in out_files:
+        if not o.startswith(_SAFE_OUT):
+            return f"curl -o {o[:60]} (writes a file outside /tmp)"
+    return ""
+
+
 def _net_write_risk(argv: List[str]) -> str:
     """A command that sends data out, publishes, or installs for the whole machine; '' when it does not (as far as seen)."""
     prog = posixpath.basename(argv[0])
@@ -559,16 +650,7 @@ def _net_write_risk(argv: List[str]) -> str:
             if host and ("." in host or host == "localhost") and not _lan_or_known(host):
                 return f"{prog} to {host} (data towards a host that is not on the LAN, a registry or a forge)"
     if prog == "curl":
-        for k, a in enumerate(args):
-            if a in ("-X", "--request") and k + 1 < len(args) and args[k + 1].upper() not in ("GET", "HEAD"):
-                return f"curl -X {args[k + 1]} (a write to another system)"
-            if a.startswith("--request=") and a.split("=", 1)[1].upper() not in ("GET", "HEAD"):
-                return "curl --request (a write to another system)"
-            if a.startswith("-X") and len(a) > 2 and a[2:].upper() not in ("GET", "HEAD"):
-                return f"curl {a} (a write to another system)"
-            if _CURL_SEND.match(a):
-                return "curl that sends data (a write to another system)"
-        return ""
+        return _curl_risk(args)
     if prog in ("wget", "wget2") and any(_WGET_SEND.match(a) for a in args):
         return "wget that sends data (a write to another system)"
     if prog in _REMOTE_PROGS:

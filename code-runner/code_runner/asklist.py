@@ -104,13 +104,14 @@ def relaxed() -> bool:
 
 
 def verdict(mode: str, category: str) -> str:
-    """auto | ask | block: the system default (`verdict_default`) under the person's own policy (`approval_policy`: their
-    overrides, clamped by the floor)."""
+    """auto | ask | block: the system default (`verdict_default`) under the person's own policy and ALWAYS under the floor
+    (`approval_policy`): a category on the floor never runs without a tap for anyone, in any mode, policy or no policy."""
     from . import approval_policy
     pol = approval_policy.current()
-    if pol.overrides and mode in approval_policy.MODES:
+    m = "classic" if mode == "plan" else mode          # Plan, once approved, asks like Classic
+    if m in approval_policy.MODES:
         return {"allow": "auto", "ask": "ask", "deny": "block"}[
-            approval_policy.effective_level(mode, category, pol.overrides, pol.admin)]
+            approval_policy.effective_level(m, category, pol.overrides, pol.admin)]
     return verdict_default(mode, category)
 
 
@@ -124,7 +125,7 @@ def verdict_default(mode: str, category: str) -> str:
 
 def asks(mode: str) -> List[str]:
     """The ask list of a mode, in a stable order (the clients show it)."""
-    return [c for c in CATEGORIES if verdict(mode, c) != "auto"]
+    return [c for c in CATEGORIES if verdict_default(mode, c) != "auto"]
 
 
 # ── push targets ───────────────────────────────────────────────────────────

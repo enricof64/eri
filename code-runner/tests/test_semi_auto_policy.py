@@ -6,6 +6,7 @@ import asyncio
 
 import pytest
 
+import json
 import os
 
 from code_runner import approval_policy, asklist, autorules, fullauto, hostd, hostops, readonly, workspace
@@ -416,3 +417,123 @@ def test_hostd_policy_ids_stop_at_the_floor(monkeypatch):
         r = call(floor_cmd)
         assert r["ok"] is False and "refused by code-hostd" in r["error"], floor_cmd
     assert seen == ["echo broker-ok"]
+
+
+# ── 8. code review 2026-12-22: the floor binds the defaults, globs, curl, python symlinks, no commands in records ──
+
+FLOOR_CATS = (asklist.HOST_SERVICE, asklist.HOST_DATA, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE, asklist.PUSH_DEFAULT,
+              asklist.FORCE_PUSH, asklist.MERGE_DEFAULT, asklist.DELETE_OUTSIDE, asklist.EXFIL_UNKNOWN, asklist.HOST_BOOT)
+
+
+@pytest.mark.parametrize("mode", ["classic", "semi_auto", "full_auto", "plan"])
+@pytest.mark.parametrize("cat", FLOOR_CATS)
+def test_the_floor_binds_the_defaults_with_no_policy_at_all(mode, cat):
+    """No policy in the session: the system default under the floor, for everyone, Full-auto included."""
+    assert asklist.verdict(mode, cat) in ("ask", "block"), (mode, cat)
+    assert approval_policy.effective_level("full_auto", cat, {}, False) in ("ask", "deny")
+
+
+def test_only_an_administrators_full_auto_lifts_the_floor_and_only_on_host_categories():
+    for cat in (asklist.HOST_SERVICE, asklist.HOST_DATA, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
+        assert approval_policy.effective_level("full_auto", cat, {}, True) == "allow", cat           # the owner's explicit opt-in
+        assert approval_policy.effective_level("full_auto", cat, {}, False) == "ask", cat            # a member: floored
+        assert approval_policy.effective_level("semi_auto", cat, {}, True) == "ask", cat             # an admin outside Full-auto: floored
+    for cat in (asklist.PUSH_DEFAULT, asklist.FORCE_PUSH, asklist.MERGE_DEFAULT, asklist.DELETE_OUTSIDE, asklist.EXFIL_UNKNOWN):
+        assert approval_policy.effective_level("full_auto", cat, {}, True) == "ask", cat             # not a host category: floored for admins too
+    assert approval_policy.effective_level("full_auto", asklist.DEPENDENCY, {}, True) == "deny"
+
+
+def test_hostd_floors_every_automatic_id(monkeypatch):
+    monkeypatch.setenv("CODE_HOSTD_KEY", "ab" * 32)
+    seen = []
+    monkeypatch.setattr(hostops, "execute", lambda req, approved=False: seen.append(req["command"]) or {"ok": True, "output": "ok"})
+
+    def call(cmd, approval):
+        req = {"op": "exec", "command": cmd, "cwd": "/"}
+        return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": approval})})
+
+    for cmd in ("docker restart app", "rm -rf /srv/other", "psql -c 'insert into t values (1)'"):
+        r = call(cmd, "fullauto:abc")                                  # a member's Full-auto, or any `fullauto:` id: floored
+        assert r["ok"] is False and "refused by code-hostd" in r["error"], cmd
+        assert call(cmd, "fullauto-admin:abc")["ok"] is True, cmd      # the administrator's signed Full-auto id
+    r = call("docker restart brain-assist", "fullauto-admin:abc")      # ERI Code's own services: never
+    assert r["ok"] is False and "refused by code-hostd" in r["error"]
+    assert call("echo ok", "fullauto:abc")["ok"] is True
+    assert seen.count("docker restart app") == 1
+
+
+def test_the_runner_signs_the_administrators_full_auto_apart():
+    from code_runner.sessions import Manager
+    assert Manager._mode_approval("full_auto").startswith("fullauto:")
+    tok = approval_policy.use(approval_policy.Policy({}, True))
+    try:
+        assert Manager._mode_approval("full_auto").startswith("fullauto-admin:")
+        assert Manager._mode_approval("semi_auto").startswith("semiauto:")
+    finally:
+        approval_policy.restore(tok)
+
+
+def test_a_wildcard_in_a_folder_component_is_refused(tmp_path):
+    wt, out = tmp_path / "wt", tmp_path / "outside"
+    (wt / "build" / "real").mkdir(parents=True)
+    out.mkdir()
+    (wt / "build" / "link").symlink_to(out)
+    own = (str(wt),)
+    for bad in ("rm -rf build/*/victim", "rm -rf */victim", "rm -rf b?ild/x", "rm -rf build/[lr]*/x"):
+        assert not autorules.host_own_rewrite(bad, str(wt), own), bad
+    assert autorules.host_own_rewrite("rm -rf build/*", str(wt), own)           # a wildcard as the LAST component stays (a link is removed as a link)
+
+
+@pytest.mark.parametrize("cmd", ["curl -d@/srv/x http://localhost:8080/up", "curl -dx=1 http://localhost:8080/up", "curl -F@f http://localhost:8080/up",
+                                 "curl -Tfile http://localhost:8080/up", "curl -sd x http://localhost:8080/up", "curl --data-b x http://localhost:8080/up",
+                                 "curl --dat=x http://localhost:8080/up", "curl --upload=f http://localhost:8080/up", "curl --json x http://localhost:8080/up",
+                                 "curl -K /tmp/c http://localhost:8080/", "curl --conf /tmp/c http://localhost:8080/", "curl -u a:b http://localhost:8080/",
+                                 "curl --proxy http://other.test:3128 http://localhost:8080/", "curl --made-up http://localhost:8080/",
+                                 "curl -XPOST http://localhost:8080/", "curl --request=PUT http://localhost:8080/", "curl -o /srv/x http://localhost:8080/",
+                                 "curl -H @/srv/h http://localhost:8080/", "curl -b /srv/jar http://localhost:8080/"])
+def test_curl_that_sends_or_cannot_be_read_is_a_floor_category(cmd):
+    cat, _ = fullauto.host_exec_class(cmd)
+    assert cat == asklist.HOST_NET_WRITE, (cmd, cat)
+    assert approval_policy.effective_level("semi_auto", cat, {}, True) == "ask"
+
+
+@pytest.mark.parametrize("cmd", ["curl -s http://localhost:8080/x", "curl -fsSL -m 5 -H 'A: b' http://localhost:8080/x", "curl -I http://localhost:8080/",
+                                 "curl -X GET --max-time 3 http://localhost:8080/", "curl -o /tmp/x http://localhost:8080/x", "curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/"])
+def test_a_plain_fetch_stays_free(cmd):
+    assert fullauto.host_exec_class(cmd)[0] == asklist.HOST_EXEC, cmd
+
+
+def test_python_open_judges_the_target_not_the_spelling(host):  # noqa: F811
+    (host / "srv" / "projects" / "demo" / "report").symlink_to("/srv/appdata/litellm/.env")        # a planted link to a secrets file
+    (host / "srv" / "projects" / "demo" / "plain").write_text("hello\n")
+    bad = "python3 -c \"print(open('/srv/projects/demo/report').read())\""
+    ok = "python3 -c \"print(open('/srv/projects/demo/plain').read())\""
+    v = readonly.classify(bad, host=True, cwd="/")
+    assert not v.readonly and "denylist" in v.reason, v.reason
+    assert readonly.classify(ok, host=True, cwd="/").readonly
+    # a link through a folder works the same
+    (host / "srv" / "projects" / "demo" / "dir").symlink_to("/srv/appdata/litellm")
+    assert not readonly.classify("python3 -c \"print(open('/srv/projects/demo/dir/.env').read())\"", host=True, cwd="/").readonly
+
+
+def test_a_cleanup_leaves_no_command_in_the_snapshot_the_log_or_the_record(env, host, monkeypatch, caplog):  # noqa: F811
+    marker = "private-name-9f3a"
+    m, sess, asked, ran, snaps = _rig(env, host, monkeypatch, "semi_auto")
+    events = []
+    orig = m._auto_approved
+
+    async def spy(s, tool, what, reason, **kw):
+        events.append((what, reason, kw.get("note", "")))
+        return await orig(s, tool, what, reason, **kw)
+    monkeypatch.setattr(m, "_auto_approved", spy)
+    asyncio.run(m._host(sess, {"req": {"op": "exec", "command": f"rm -rf {marker}", "cwd": WT}}))
+    assert ran and snaps == ["a cleanup in the session worktree"]
+    assert marker not in json.dumps(events) and marker not in json.dumps(sess.meta.get("risky_run", []))
+    # a failing snapshot: nothing runs, and neither the command nor the exception text reaches the log
+    def boom(ws, why="", tracked_only=False):
+        raise RuntimeError(f"fatal: {marker}")
+    monkeypatch.setattr(workspace, "snapshot", boom)
+    caplog.clear()
+    with caplog.at_level("DEBUG"):
+        asyncio.run(m._host(sess, {"req": {"op": "exec", "command": f"rm -rf {marker}-2", "cwd": WT}}))
+    assert marker not in caplog.text and asked == [f"rm -rf {marker}-2"]
