@@ -31,6 +31,11 @@ class NoopStore:
         uri = self.path.absolute().as_uri() + "?mode=ro"
         db = sqlite3.connect(uri, uri=True, timeout=10)
         db.execute("PRAGMA query_only=ON")
+        # Il container gira con filesystem di sola lettura e senza /tmp scrivibile: un
+        # GROUP BY/ORDER BY che non sta nella cache di SQLite scrive un file temporaneo
+        # e fallisce con «disk I/O error» (incidente 2026-12-08: ogni giro falliva sullo
+        # stesso lotto di frequenza cardiaca, per due giorni). I temporanei restano in RAM.
+        db.execute("PRAGMA temp_store=MEMORY")
         return db
 
     def exists(self) -> bool:
@@ -83,6 +88,27 @@ class NoopStore:
         with closing(self._connect()) as db:
             row = db.execute("SELECT MAX(rowid) FROM records WHERE stream='hrSample'").fetchone()
         return int(row[0] or 0)
+
+    def hr_latest_ts(self) -> int:
+        """Istante dell'ultimo campione hrSample ricevuto (0 se non ce ne sono)."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT MAX(selector_ts) FROM records WHERE stream='hrSample'").fetchone()
+        return int(row[0] or 0)
+
+    def hr_pending(self, after_rowid: int) -> int:
+        """Quanti campioni hrSample il ponte non ha ancora visto (arretrato)."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT COUNT(*) FROM records WHERE stream='hrSample' AND rowid>?",
+                             (after_rowid,)).fetchone()
+        return int(row[0] or 0)
+
+    def hr_rowid_before(self, since_ts: int) -> int:
+        """rowid appena prima del primo campione con selector_ts >= since_ts, per
+        rimandare gli ultimi giorni (0 se nessun campione è così recente)."""
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT MIN(rowid) FROM records WHERE stream='hrSample' AND selector_ts>=?",
+                             (since_ts,)).fetchone()
+        return max(0, int(row[0]) - 1) if row and row[0] else 0
 
     def hr_bucket_means(self, source_id: str, device_id: str, start_ts: int, end_ts: int,
                         bucket_s: int) -> list[tuple[int, float]]:
@@ -144,6 +170,14 @@ class BridgeState:
         with closing(self._connect()) as db, db:
             db.execute("INSERT INTO meta(user,k,v) VALUES(?,?,?) "
                        "ON CONFLICT(user,k) DO UPDATE SET v=excluded.v", (user, k, str(v)))
+
+    def forget_mutable(self, user: str, streams=("dailyMetric", "workout")) -> int:
+        """Dimentica le impronte degli elementi di questi stream (item = «stream|…»): il
+        prossimo giro li rimanda (upsert idempotente sugli ID stabili). Non è «gli ultimi
+        N giorni»: riguarda tutti gli elementi di quegli stream, che sono poche decine."""
+        with closing(self._connect()) as db, db:
+            return sum(db.execute("DELETE FROM sent WHERE user=? AND item LIKE ?", (user, f"{st}|%")).rowcount
+                       for st in streams)
 
     def reset(self, user: str) -> None:
         with closing(self._connect()) as db, db:

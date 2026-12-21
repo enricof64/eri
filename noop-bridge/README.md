@@ -121,12 +121,33 @@ diary. They stay in noop_sync's database; its optional MCP endpoint
   noop_sync's rowid; a minute completed by a late catch-up is recomputed
   in full and overwrites the partial one (same instant, same ID). The state
   advances only after a 2xx response.
-* **Errors.** Network, 408, 429, 5xx: retried with growing back-off (up to 6 h).
+* **Errors.** Network, 408, 429, 5xx: 3 quick attempts per request, then the round
+  is abandoned and retried with growing back-off (up to 6 h); the bookmark never moves
+  past undelivered data. HR and daily items are independent: a failure in one does
+  not stop the other.
   401/403/404/422: configuration error, written to the log. A user in
   error does not stop the others. Tokens and bodies never end up in the log.
 * **Receiver recreated** (`receiverStateId` changed): the bridge starts over
   for that user. `python -m noop_bridge --reset <user>` does the same by
   hand.
+
+## Operating it: status, health, replay, freshness
+
+* `python -m noop_bridge --status` prints the aggregate delivery state (last OK
+  round, consecutive failures, HR backlog in rows, age of the newest HR sample
+  received and delivered). It never prints health records.
+* The container `HEALTHCHECK` is `--health`: unhealthy after 3 failed rounds in a
+  row, or when no round succeeded for 6 h, or when the loop stopped. (The old check
+  only looked at the loop heartbeat and stayed green while every round failed.)
+* `python -m noop_bridge --replay <user> <days>` re-sends the HR of the last N days
+  and ALL daily items and workouts (a few dozen rows) as a reconciliation; Open
+  Wearables upserts on stable ids/instants. Nights are NOT replayed unless you add
+  `--include-sleep`: Open Wearables merges a re-sent night by union of stages (read in
+  its code, not verified in production), so only do that on purpose.
+* `tools/noop_freshness.py` is a host-cron check (wrap it in `hc-run`) that
+  separates PHONE (no new samples reach noop_sync), BRIDGE (receiver has data Open
+  Wearables lacks) and LOOP (bridge stopped) and can push gauges to a Pushgateway.
+  It also works with the old image: it only reads the two SQLite files.
 
 ## Known limits
 
