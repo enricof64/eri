@@ -72,7 +72,7 @@ def call_paddle(url: str, page_file: Path, timeout: float) -> dict:
             "min_confidence": d.get("ocr_min_confidence"), "lines": d.get("ocr_line_count")}
 
 
-def call_vlm(url: str, page_file: Path, timeout: float, model: str = "jarvis-ocr") -> dict:
+def call_vlm(url: str, page_file: Path, timeout: float, model: str = "paddleocr-vl-1.6") -> dict:
     """The request ocr-proxy sends in ``OCR_BACKEND: vlm``, straight to llama-swap's OpenAI API."""
     b = page_file.read_bytes()
     mime = "jpeg" if b[:2] == b"\xff\xd8" else "png"
