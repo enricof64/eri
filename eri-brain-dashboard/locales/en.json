@@ -9799,7 +9799,17 @@
     "img_alt_label": "Describe it for people who cannot see it",
     "img_insert": "Insert",
     "img_uploading": "Uploading the picture…",
-    "img_added": "Picture added."
+    "img_added": "Picture added.",
+    "qs_title": "Go to page",
+    "qs_ph": "Type a page name…",
+    "purge": "Delete for good",
+    "confirm_purge": "Delete “{title}” for good?",
+    "confirm_purge_note": "It cannot be restored afterwards.",
+    "purged": "Deleted for good.",
+    "code_lang": "Language of the code block",
+    "code_lang_filter": "Filter languages",
+    "code_plain": "Plain text",
+    "insert": "Insert"
   },
   "tab.sistema.paid.allproj.label": "Use in all projects",
   "tab.sistema.paid.allproj.note": "Administrators only. This key's models appear in every project, work projects included, but only for you: other members do not get it (unless shared below). Spending stays on this key's budget and the same paid-model confirmation applies. Finance and health data stay on the local model.",

@@ -26,6 +26,9 @@ object WikiLogic {
 
     private val LINK_RE = Regex("^brain://wiki/([^/?#]+)(?:[?#].*)?$", RegexOption.IGNORE_CASE)
 
+    /** The languages offered for a code block (the readers highlight them; empty = plain text). Same list as `CODE_LANGS` in js/wiki/view.js. */
+    val CODE_LANGS = listOf("", "javascript", "typescript", "python", "bash", "json", "yaml", "sql", "html", "css", "go", "rust", "kotlin", "swift", "java", "cpp", "markdown")
+
     // ── images ───────────────────────────────────────────────────────────────
     /**
      * The path inside the wiki's `_assets/` folder that a page-relative image address points at, decoded

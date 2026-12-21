@@ -352,3 +352,15 @@ Decisions: the editing model stays Markdown (806.7); highlighting stays the in-h
   (415/422) and `wiki.too_large` (413). The editor asks for the alt text, then writes `![alt](../_assets/uploads/…)` with one `../` per folder of the page (`assetRef`,
   the exact inverse of the reader's `assetPath`; one case table in web and Kotlin tests).
 - **Where**: toolbar button and `/picture` (file chooser: gallery and camera on a phone), paste of a clipboard image, drag and drop (web); toolbar button on Android and iOS.
+
+### 806.16 Closing the wiki, part 3: code blocks, quick switcher, trash (2026-12-02)
+
+- **Quick switcher** (web): Ctrl/Cmd-K (not inside the editor, where it stays «link») or the search button of the sidebar. Empty = pinned then recent;
+  typed = the open wiki's pages by title and alias (prefix, word start, contains, letters in order; favourites first), and from two letters on the
+  server search of every wiki is merged underneath. Ranking is `switcherItems` in `js/wiki/model.js` (pure, tested).
+- **Code blocks**: the toolbar and `/code` ask for the language (web: filterable list; phones: a menu), then write the fence with it; the readers highlight with the
+  in-house tokenizers (`highlight()` on the web, `highlightedCode` on the phones), with copy and a wrap toggle. The editor's live preview highlights too; the
+  text box itself stays plain (an overlay highlighter was cut: it misaligns with the caret on phones). `CODE_LANGS` is one list in `model.js` and `WikiLogic`.
+- **Trash**: restore and, new, «Delete for good» (asks first, `DELETE /page/{id}/purge`); deleting a page offers Undo for 8 seconds.
+- **Mermaid: cut.** The library is about 2.5 MB of JavaScript plus a licence notice to vendor for a feature that appears in few pages; the CSP would allow it
+  (`style-src 'unsafe-inline'`) but a diagram block shows its source, which is readable and diffable. Revisit if pages with diagrams appear.

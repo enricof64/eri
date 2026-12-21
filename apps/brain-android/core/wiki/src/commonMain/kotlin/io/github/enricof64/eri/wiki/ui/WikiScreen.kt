@@ -687,6 +687,7 @@ private fun EditorScreen(host: WikiHost, s: WikiState, e: WikiEdit, controller: 
     var picked by remember { mutableStateOf<WikiPicked?>(null) }
     var imageAlt by remember { mutableStateOf("") }
     var uploading by remember { mutableStateOf(false) }
+    var langMenu by remember { mutableStateOf(false) }
     val canAddImage = host.media.canPickImage && s.page != null && !uploading
 
     picked?.let { p ->
@@ -774,7 +775,17 @@ private fun EditorScreen(host: WikiHost, s: WikiState, e: WikiEdit, controller: 
                 ToolbarButton(Icons.Rounded.FormatBold, Res.string.wiki_tb_bold) { edit { t, a, b -> MdEdit.wrap(t, a, b, "**") } }
                 ToolbarButton(Icons.Rounded.FormatItalic, Res.string.wiki_tb_italic) { edit { t, a, b -> MdEdit.wrap(t, a, b, "*") } }
                 ToolbarButton(Icons.Rounded.Code, Res.string.wiki_tb_code) { edit { t, a, b -> MdEdit.wrap(t, a, b, "`") } }
-                ToolbarButton(Icons.Rounded.DataObject, Res.string.wiki_tb_codeblock) { edit { t, a, b -> MdEdit.codeBlock(t, a, b) } }
+                Box {
+                    ToolbarButton(Icons.Rounded.DataObject, Res.string.wiki_tb_codeblock) { langMenu = true }
+                    androidx.compose.material3.DropdownMenu(langMenu, { langMenu = false }) {
+                        WikiLogic.CODE_LANGS.forEach { l ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(if (l.isEmpty()) stringResource(Res.string.wiki_code_plain) else l) },
+                                onClick = { langMenu = false; edit { t, a, b -> MdEdit.codeBlock(t, a, b, l) } },
+                            )
+                        }
+                    }
+                }
                 ToolbarButton(Icons.Rounded.Title, Res.string.wiki_tb_heading) { edit { t, a, b -> MdEdit.heading(t, a, b, MdEdit.nextHeadingLevel(t, a)) } }
                 ToolbarButton(Icons.AutoMirrored.Rounded.FormatListBulleted, Res.string.wiki_tb_bullet) { edit { t, a, b -> MdEdit.togglePrefix(t, a, b, MdEdit.LinePrefix.Bullet) } }
                 ToolbarButton(Icons.Rounded.FormatListNumbered, Res.string.wiki_tb_numbered) { edit { t, a, b -> MdEdit.togglePrefix(t, a, b, MdEdit.LinePrefix.Numbered) } }

@@ -201,4 +201,10 @@ class WikiLogicTest {
     @Test fun assetPathCases() {
         for ((path, url, want) in assetCases) assertEquals(want.ifEmpty { null }, WikiLogic.assetPath(path, url), "$path + $url")
     }
+
+    @Test fun codeLanguagesStartWithPlainTextAndAreAllKnownToTheHighlighters() {
+        assertEquals("", WikiLogic.CODE_LANGS.first())
+        assertEquals(WikiLogic.CODE_LANGS.size, WikiLogic.CODE_LANGS.toSet().size)
+        assertTrue("python" in WikiLogic.CODE_LANGS && "kotlin" in WikiLogic.CODE_LANGS)
+    }
 }

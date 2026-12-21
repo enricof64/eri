@@ -91,3 +91,49 @@ export function showImage({ src, alt, close, original }) {
     dlg.querySelector('img').addEventListener('click', () => finish(null));
   });
 }
+
+/**
+ * The quick switcher: one filter box over a list. `local(q)` answers at once (`{value, label, hint?}` items); `remote(q)` (optional) answers
+ * later with more, which are merged under the local ones. Arrows move, Enter opens, Esc closes. Resolves the value or null.
+ */
+export function askSwitch({ title, placeholder, local, remote, empty, searching, cancel }) {
+  return open(`<form method="dialog" class="nw-dlg-form nw-switch">
+      <h2 class="visually-hidden">${escHtml(title)}</h2>
+      <input id="nw-sw-f" class="nw-dlg-input" data-autofocus type="search" placeholder="${escHtml(placeholder)}" aria-label="${escHtml(title)}" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="nw-sw-list">
+      <ul class="nw-dlg-list" id="nw-sw-list" role="listbox"></ul>
+      <p class="nw-dlg-msg" id="nw-sw-note" role="status"></p>
+      <div class="nw-dlg-actions"><button type="button" class="btn" data-no>${escHtml(cancel)}</button></div></form>`,
+  (dlg, finish) => {
+    const input = dlg.querySelector('input'), ul = dlg.querySelector('ul'), note = dlg.querySelector('#nw-sw-note');
+    let list = [], at = 0, timer = 0, token = 0;
+    const draw = () => {
+      ul.innerHTML = list.length
+        ? list.map((it, i) => `<li><button type="button" role="option" class="nw-dlg-opt" aria-selected="${i === at}" data-i="${Number(i)}">${escHtml(it.label)}${it.hint ? `<span class="nw-dlg-hint">${escHtml(it.hint)}</span>` : ''}</button></li>`).join('')
+        : '';
+      const cur = ul.querySelector('[aria-selected="true"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+    };
+    const run = () => {
+      const q = input.value.trim();
+      list = local(q); at = 0; note.textContent = list.length || !q ? '' : (remote ? searching : empty); draw();
+      clearTimeout(timer); const mine = ++token;
+      if (remote && q.length >= 2) {
+        timer = setTimeout(async () => {
+          let more = [];
+          try { more = await remote(q); } catch { more = []; }
+          if (mine !== token) return;
+          const have = new Set(list.map(x => x.value));
+          list = [...list, ...more.filter(x => !have.has(x.value))];
+          note.textContent = list.length ? '' : empty; draw();
+        }, 220);
+      }
+    };
+    input.addEventListener('input', run);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.length) at = (at + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; draw(); }
+    });
+    ul.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) finish(list[Number(b.dataset.i)].value); });
+    dlg.querySelector('[data-no]').addEventListener('click', () => finish(null));
+    dlg.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); finish(list.length ? list[at].value : null); });
+    run();
+  });
+}
