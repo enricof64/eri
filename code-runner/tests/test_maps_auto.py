@@ -179,7 +179,7 @@ def test_a_move_on_the_default_branch_refreshes_after_the_debounce_once(world, m
     jobs = tick(s)
     assert len(jobs) == 1 and jobs[0]["reason"] == "auto:merge" and jobs[0]["requested_by"] == "alice"
     meta = maps.read_meta(SP, PR)
-    assert meta["commit"] == head(repo) and meta["model"] == "eri-nothink" and meta["cloud"] is False
+    assert meta["commit"] == head(repo) and meta["model"] == config.DEFAULT_RAW_MODEL and meta["cloud"] is False
     clock.t += 5000
     assert tick(s) == []                                       # mapped: nothing more
     st = maps_auto.public_state(maps_auto.read_state(SP, PR))
@@ -267,7 +267,7 @@ def test_cloud_only_when_chosen_and_confirmed_else_the_local_model(world, monkey
     commit(repo, "c1 (#8)")
     tick(s)
     meta = maps.read_meta(SP, PR)
-    assert meta["model"] == "eri-nothink" and meta["cloud"] is False
+    assert meta["model"] == config.DEFAULT_RAW_MODEL and meta["cloud"] is False
     assert meta["cloud_fallback"] == "models.budget_exceeded"
     assert [c for c in calls if c[0] == "check"][0] == (
         "check", {"space_id": SP, "project_id": PR, "model": "p3f/claude-haiku-4-5"})

@@ -134,7 +134,8 @@ def code_env(fake, tmp_path, monkeypatch):
                  "CODE_STORE": str(tmp_path / "code.sqlite"), "CODE_WATCH": "0",
                  "CODE_PRIORITY_TOKEN": "prio", "OPS_APPROVER_TOKENS": "app-erin",
                  "OPS_APPROVALS_STORE": str(tmp_path / "approvals.sqlite"),
-                 "OPS_APPROVAL_KEY_FILE": str(kf), "MODEL_REGISTRY_FILE": ""}.items():
+                 "OPS_APPROVAL_KEY_FILE": str(kf), "MODEL_REGISTRY_FILE": "",
+                 "CODE_MODEL": "eri-nothink"}.items():  # the executor is named by the install, not a built-in
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("MODEL_PAID_USERS", raising=False)
     model_registry.reset()

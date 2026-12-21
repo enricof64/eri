@@ -22,7 +22,7 @@ CLI = bearer("sbmcp_cli")
 @pytest.fixture
 def local(fake, tmp_path, monkeypatch):
     for k, v in {"CODE_RUNNER_URL": "http://runner", "CODE_RUNNER_TOKEN": "rt", "CODE_OWNERS": "erin",
-                 "CODE_STORE": str(tmp_path / "code.sqlite"), "CODE_WATCH": "0", "MODEL_REGISTRY_FILE": "",
+                 "CODE_STORE": str(tmp_path / "code.sqlite"), "CODE_WATCH": "0", "MODEL_REGISTRY_FILE": "", "CODE_MODEL": "eri-nothink",
                  "CODE_LOCAL_LLM": "1", "CODE_EGRESS_URL": "http://code-egress:8080/v1"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("CODE_TOKEN_NAMES", raising=False)
