@@ -1,0 +1,44 @@
+# Shadow overlay for the rust-bench: the `essential` profile on the core topology (postgres + eri-core +
+# brain-assist + eri-brain-ingest), on an INTERNAL network, no published port, fresh named volumes,
+# no GPU, a model stub instead of LiteLLM. Project name is always `eribench` (shadow_up.sh).
+# Never attach this to the live networks (eri-ai, eri-bus, caddy-network).
+services:
+  postgres:
+    image: ${BENCH_PG_IMAGE:-pgvector/pgvector:pg16}
+    cpus: 2
+  eri-core:
+    ports: !reset []
+    cpus: 2
+  brain-assist:
+    ports: !reset []
+    networks: !override [default]
+    cpus: 2
+  eri-brain-ingest:
+    cpus: 1
+  stub:
+    image: ${BENCH_STUB_IMAGE:-ghcr.io/enricof64/eri/eri-rag-api:sha-2f561b7}
+    entrypoint: ["python", "/stub/stub_llm.py"]
+    environment:
+      STUB_EMBED_MS: ${STUB_EMBED_MS:-0}
+      STUB_CHAT_MS: ${STUB_CHAT_MS:-0}
+    volumes:
+      - ./stub_llm.py:/stub/stub_llm.py:ro
+    networks:
+      default:
+        aliases: [litellm, reranker, llm]
+    mem_limit: 128m
+    cpus: 1
+  # The load generator lives INSIDE the internal network (nothing is published to the host).
+  bench:
+    image: ${BENCH_STUB_IMAGE:-ghcr.io/enricof64/eri/eri-rag-api:sha-2f561b7}
+    profiles: ["bench"]
+    entrypoint: ["python"]
+    volumes:
+      - ..:/bench:ro
+    env_file: [.env]
+    mem_limit: 256m
+    cpus: 1
+
+networks:
+  default:
+    internal: true

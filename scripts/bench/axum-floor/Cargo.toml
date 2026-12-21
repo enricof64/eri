@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# The Rust side of the `floor` step: the same three routes as framework_floor.py, in axum, in the same host
+# (the brain-assist container, driven by the same Python client). Standalone on purpose (own [workspace], own
+# Cargo.lock): a bench tool does not belong in the product workspace and its CI. Versions = rust/Cargo.toml.
+[package]
+name = "eri-bench-floor"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MPL-2.0"
+
+[workspace]
+
+[dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "json"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "macros"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

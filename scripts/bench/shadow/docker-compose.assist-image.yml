@@ -1,0 +1,6 @@
+# Optional overlay: pin ONLY brain-assist's image (BENCH_ASSIST_IMAGE), every other ERI image stays as in .env.
+# Used for the phase-0.2 A/B (main vs a branch image) so a comparison changes one image only.
+services:
+  brain-assist:
+    image: ${BENCH_ASSIST_IMAGE}
+    pull_policy: never

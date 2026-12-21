@@ -1,0 +1,5 @@
+# Optional overlay: the same model stub with TCP_NODELAY (disable_nagle_algorithm) on its responses.
+services:
+  stub:
+    volumes: !override
+      - ./stub_llm_nodelay.py:/stub/stub_llm.py:ro
