@@ -212,6 +212,9 @@ fn metadata(ip: Ip) -> bool {
 }
 
 fn check_outbound(ip: Ip, host: &str, cfg: &Config, allowlist: bool) -> Result<(), Blocked> {
+    if ip::in_net(ip, ip::NAT64[1]) {
+        return Err(Blocked::NotUnicast); // local-use NAT64 (RFC 8215): never
+    }
     let a = unwrap_v4(ip, true);
     if metadata(a) {
         return Err(Blocked::Metadata);
@@ -236,6 +239,9 @@ fn check_outbound(ip: Ip, host: &str, cfg: &Config, allowlist: bool) -> Result<(
 }
 
 fn check_browser(ip: Ip, host: &str, port: u16, cfg: &Config) -> Result<(), Blocked> {
+    if ip::in_net(ip, ip::NAT64[1]) {
+        return Err(Blocked::NotUnicast); // local-use NAT64 (RFC 8215): never
+    }
     let a = unwrap_v4(ip, true);
     if metadata(a) {
         return Err(Blocked::Metadata);

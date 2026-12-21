@@ -379,7 +379,9 @@ for a in ["fec0::1", "feff::1"]:
     ip("allow-never-site-local", a, env={"networks": ["fec0::/10", "::/0"]}, host="x.example.com",
        only=("outbound", "browser", "mail"))
 ip("v6-nat64-local-use", "64:ff9b:1::5db8:d70e",
-   note="local-use NAT64 /48 around a public IPv4: outbound and browser take the low 32 bits, mail and eri-pi refuse the prefix")
+   note="local-use NAT64 /48 (RFC 8215) around a public IPv4: refused by every profile")
+ip("allow-never-local-nat64", "64:ff9b:1::5db8:d70e", env={"networks": ["64:ff9b:1::/48", "::/0"]}, host="x.example.com",
+   only=("outbound", "browser", "mail"))
 ip("allow-v6-loopback", "::1", env={"networks": ["::1/128"]}, only=("outbound", "browser"),
    note="::1 is not in the IPv4-compatible block: an operator who allowed it keeps it")
 

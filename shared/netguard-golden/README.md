@@ -73,7 +73,6 @@ was changed.
 |---|---|---|
 | `64:ff9b::<public v4>` (NAT64) | outbound, browser, eri-pi allow (judged by the embedded IPv4); mail blocks | Choice: mail refuses all IETF-reserved IPv6 space, including `::/8`. Stricter, safe. |
 | `64:ff9a::1` | outbound, browser allow; mail, eri-pi block | Same as above (it is outside NAT64, in reserved `::/8`). |
-| `64:ff9b:1::<public v4>` (local-use NAT64, RFC 8215) | outbound and browser **allow** (low 32 bits judged as IPv4); mail and eri-pi block the whole /48 | **Found while fixing forges, not changed here:** Python itself says the /48 is not global (forges refuses it), and the low 32 bits are not the embedded IPv4 for a /48 prefix (RFC 6052). Likely a bug of outbound/browser; needs a decision. |
 | `2002:<public v4>::` (6to4) | outbound, browser, mail **block**; eri-pi allows (judges the embedded IPv4) | Choice: Python blocks the whole `2002::/16`, eri-pi judges the inside. |
 | `2001:2::1`, `2001:4::1` | outbound, browser, mail block; eri-pi allows | eri-pi blocks only part of `2001::/23` (Teredo `2001::/32`, ORCHID, documentation). |
 | `https://www.example.com/#frag` and `#a@b` | outbound blocks (fragments are refused); eri-pi allows | Choice. |
@@ -146,6 +145,10 @@ strict verdict for every profile and the Rust crate follows.
 - `brain-assist/assist/code/forges.py` `validate_base_url`: it called `is_global` directly, so
   `64:ff9b::a9fe:a9fe` (metadata in NAT64 spelling) and `64:ff9b::7f00:1` were accepted as public.
   It now uses the shared check, which judges NAT64 and IPv4-mapped addresses by the IPv4 inside.
+
+- Local-use NAT64 `64:ff9b:1::/48` (RFC 8215): outbound and browser used to judge it by the low 32 bits
+  (not the embedded IPv4 for a /48 prefix) and allowed `64:ff9b:1::<public>`; mail, eri-pi, `is_global`
+  and forges refused it. Now blocked by every profile, before the allowlist.
 
 ## Rust
 

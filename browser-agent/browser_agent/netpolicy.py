@@ -133,6 +133,8 @@ def check_ip(ip: str, host: str, port: int) -> None:
         raise Blocked(f"unparseable address for {host}")
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
         addr = addr.ipv4_mapped
+    if isinstance(addr, ipaddress.IPv6Address) and addr in NAT64[1]:     # 64:ff9b:1::/48, local-use (RFC 8215): never
+        raise Blocked(f"{host} is a local-use NAT64 address (RFC 8215)")
     if isinstance(addr, ipaddress.IPv6Address) and any(addr in n for n in NAT64):
         addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
     if str(addr) in ALWAYS_BLOCKED:
