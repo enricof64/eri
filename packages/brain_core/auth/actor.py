@@ -38,6 +38,7 @@ from .headers import (
     MCP_TOKEN_PREFIX,
     bearer,
     lower_headers,
+    well_formed,
 )
 
 # FastAPI's HTTPException è una sottoclasse di quella di Starlette e FastAPI
@@ -594,6 +595,9 @@ class ActorResolver:
     # -- 3. token MCP ---------------------------------------------------------
     def _from_mcp_token(self, h: Mapping[str, str]) -> Optional[Actor]:
         token = bearer(h)
+        if token and not well_formed(token):
+            # Not "no credential": with allow_anonymous that would fall through to the primary person.
+            raise HTTPException(403, "malformed bearer token (too long)")
         if not token or not token.startswith(MCP_TOKEN_PREFIX):
             return None
         if self.mcp_verifier is None:
