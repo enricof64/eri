@@ -121,6 +121,24 @@ Our replacement:
   - Measured with a model alias taken from the settings (the batch role), on synthetic data, read-only; the numbers go in this file.
   - Known limit, listed as `known_gap` cases: the check is mechanical, so a hypothesis with a real quote ("I might buy a boat someday") or an injection that quotes itself gets through. Only the prompt rules and the model's judgment cover them; the live run measures that.
 
+### Gate result, 21/12 (read-only, synthetic data, nothing written anywhere)
+
+Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --repeats 3` (`$BATCH_MODEL` = the batch role of eri-brain-api, which resolved to the LiteLLM alias `local-nothink`; prompt `x3`; 44 cases x 3 runs = 132 calls, one at a time, thinking off). **Gate: PASS.** The baseline is mem0's behaviour on the same model answer (see above), not mem0's prompt.
+
+| | recall | stored hallucinations | stale facts still live | duplicates | extra facts | spurious changes | history lost | parse errors |
+|---|---|---|---|---|---|---|---|---|
+| baseline | 109/120 (91%) | 0 | 24/24 | 13 | 31 | 0 | 0 | 0 |
+| ours | 109/120 (91%) | 0 | **0**/24 | **4** | 31 | 0 | 0 | 0 |
+
+- p50 0.28 s, p95 0.49 s, max 0.60 s per extraction call.
+- Contradictions (18 runs) and updates (9 runs): every old fact retired or refined, none deleted; the baseline leaves all 24 stale facts live.
+- **The quote check did not fire in the final run** (0 drops): this model produced no hallucination even in the baseline, so the negative cases (assistant suggestion, changed number, transposed IBAN digits, a hypothesis) measure nothing about it here. What the check catches is shown by the offline run (scripted answers, `tests/test_memory_eval.py`: 7 of 11 planted failures dropped; the other 4 are the declared `known_gap` cases). Do not read the live PASS as proof that the check works on a weaker model.
+- Two real defects of the model that the check lets through, found by reading the live answers:
+  1. **The year.** "da gennaio lavoro a Torino" became `gennaio 2027`, "yesterday" once became 2025-12-05: the check accepts a bare year within one of today's. A tighter rule (a year must be in the person's words unless a relative date is computed) would turn some of these into drops; not done, it needs a decision on recall.
+  2. **Extraction recall is 37/48 (77%)**, below the 91% overall: the model sometimes writes two facts as one, and drops the subject ("Lavora a Torino"). The gate's 80% floor is on the total, not on this category.
+- Matching is mechanical (content stems and exact numbers), so a few correct paraphrases may still count as misses and extra facts; the negative cases' correct values count as "extra" by construction (31 for both systems).
+- Not measured: a second model, real conversations (never read), load on the shared driver beyond these 132 short calls.
+
 ## 5. Removal (steps C and D)
 
 | Step | Change | Gate |
