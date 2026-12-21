@@ -1,6 +1,6 @@
 ## 928. OCR no-invention check: reference pages, metrics, ingest guard (2026-12-14, branch `docs/doc-ideas`)
 
-**Design only, nothing implemented.** Born from the survey of Unstructured (`docs/design/2026-12-document-ideas-unstructured.md`, point 2).
+**Phase 1 implemented (generator, metrics, CLI with `--fake` backends, tests in `tests/test_ocr_check.py`); phases 2-5 are design only. No benchmark numbers have been measured yet.** Born from the survey of Unstructured (`docs/design/2026-12-document-ideas-unstructured.md`, point 2).
 ERI's fear about OCR is not a wrong letter but **plausible text that was never on the page** in a legal or financial document (the
 generative `paddleocr-vl` backend) and, with the CPU engine, **a digit that changed**. Today the only signal is the engine's own
 `ocr_confidence`/`ocr_min_confidence` (mean and lowest page, `payload.ocr_metadata`), which says how sure the engine is, not whether it is right,
