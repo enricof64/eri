@@ -33,6 +33,15 @@ pub fn routes() -> axum::Router<Arc<App>> {
             "/v1/files/{space}/members/{member}",
             put(member_set).delete(member_remove),
         )
+        .route(
+            "/v1/files/{space}/items/{uid}/members",
+            get(folder_members_list),
+        )
+        .route(
+            "/v1/files/{space}/items/{uid}/members/{member}",
+            put(folder_member_set).delete(folder_member_remove),
+        )
+        .route("/v1/files/shared", get(shared))
         .route("/v1/files/{space}/locks", get(locks_list).post(lock_take))
         .route(
             "/v1/files/{space}/locks/{token}",
@@ -135,6 +144,192 @@ async fn member_remove(
     } else {
         Err(err(StatusCode::NOT_FOUND, "not_found", "no such member"))
     }
+}
+
+// ---- folder members ------------------------------------------------------------------------------------
+
+/// Folder sharing is off: its routes do not exist (the app reads the presence of `GET /v1/files/shared`).
+fn sharing_on(app: &App) -> Result<(), ApiErr> {
+    if app.store.folder_sharing() {
+        Ok(())
+    } else {
+        Err(err(StatusCode::NOT_FOUND, "not_found", "not found"))
+    }
+}
+
+/// A folder of the space the owner manages, by its public id.
+fn folder_of(
+    st: &eri_files_core::Store,
+    space: i64,
+    uid: &str,
+) -> Result<eri_files_core::Meta, ApiErr> {
+    uid_of(uid)
+        .and_then(|u| st.get_uid(&u).ok().flatten())
+        .filter(|m| m.space == space && m.is_dir && m.parent != 0)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such folder"))
+}
+
+/// The sheet of a folder: who has it directly, and who has it through a parent folder or the space (`from`). A grant lower than an
+/// inherited one is a no-op; the sheet shows both so the owner sees why.
+async fn folder_members_list(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid)): Path<(String, String)>,
+) -> R {
+    sharing_on(&app)?;
+    let sp = space_owned(&app, &pr, &space)?;
+    let st = app.store.clone();
+    let out = blk(move || {
+        let m = folder_of(&st, sp.id, &uid)?;
+        let direct = st
+            .folder_members_on(sp.id, &m.uid)
+            .map_err(|e| from_core(e, &st))?;
+        let above = st
+            .folder_members_above(sp.id, m.id)
+            .map_err(|e| from_core(e, &st))?;
+        let space_level = st.members(sp.id).map_err(|e| from_core(e, &st))?;
+        let mut inherited: Vec<Value> = above
+            .iter()
+            .map(|(u, name, mm)| {
+                json!({"member": mm.member, "role": mm.role.as_str(), "from": {"id": crate::api::uuid_str(u), "name": name}})
+            })
+            .collect();
+        inherited.extend(space_level.iter().map(
+            |mm| json!({"member": mm.member, "role": mm.role.as_str(), "from": "space"}),
+        ));
+        Ok(json!({
+            "owner": sp.scope,
+            "item": m.uid_string(),
+            "members": direct.iter().map(|d| json!({"member": d.member, "role": d.role.as_str(), "granted_by": d.granted_by, "ts": d.ts})).collect::<Vec<_>>(),
+            "inherited": inherited,
+        }))
+    })
+    .await?;
+    Ok(Json(out).into_response())
+}
+
+async fn folder_member_set(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid, member)): Path<(String, String, String)>,
+    Json(b): Json<Value>,
+) -> R {
+    sharing_on(&app)?;
+    let sp = space_owned(&app, &pr, &space)?;
+    let member = member.to_ascii_lowercase();
+    let role = b["role"].as_str().and_then(Role::parse).ok_or_else(|| {
+        err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "role is read or write",
+        )
+    })?;
+    // a person can give away only what they could use themselves: a read-only token cannot hand out write
+    if role == Role::Write && !pr.admin && !pr.can_write(&sp.scope) {
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "you cannot grant write here",
+        ));
+    }
+    if !valid_member(&member) || member == sp.scope {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "that is not a scope that can be a member",
+        ));
+    }
+    let (st, by, m2) = (app.store.clone(), pr.subject.clone(), member.clone());
+    blk(move || {
+        let m = folder_of(&st, sp.id, &uid)?;
+        st.set_folder_member(sp.id, &sp.scope, &m.uid, &m2, role, &by)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
+    Ok(Json(json!({"member": member, "role": role.as_str()})).into_response())
+}
+
+async fn folder_member_remove(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, uid, member)): Path<(String, String, String)>,
+) -> R {
+    sharing_on(&app)?;
+    let sp = space_owned(&app, &pr, &space)?;
+    let (st, member) = (app.store.clone(), member.to_ascii_lowercase());
+    let gone = blk(move || {
+        let m = folder_of(&st, sp.id, &uid)?;
+        st.remove_folder_member(sp.id, &m.uid, &member)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
+    if gone {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    } else {
+        Err(err(StatusCode::NOT_FOUND, "not_found", "no such member"))
+    }
+}
+
+/// The Shared tab in one call: what others gave me (`with_me`) and what I gave (`by_me`), for spaces and for single folders.
+/// A folder-only person enters a shared folder from here: `space` and `item`, then `tree?parent=<item>`.
+async fn shared(State(app): A, axum::Extension(pr): Pr) -> R {
+    sharing_on(&app)?;
+    let st = app.store.clone();
+    let out = blk(move || {
+        let mut with_me: Vec<Value> = Vec::new();
+        let mut by_me: Vec<Value> = Vec::new();
+        let role_of = |read: bool, write: bool| if write { "write" } else if read { "read" } else { "none" };
+        for sp in st.spaces() {
+            let acc = pr.access(&st, &sp);
+            let owner = pr.can_read(&sp.scope) && !pr.admin;
+            let grants = if acc.read && acc.write {
+                Vec::new()
+            } else {
+                st.grants_for(sp.id, &pr.readable, &pr.writable)
+                    .unwrap_or_default()
+            };
+            // the space as a whole, given to me
+            if !owner && !pr.admin && acc.read {
+                with_me.push(json!({"kind": "space", "space": sp.name, "item": Value::Null, "name": sp.name,
+                    "role": role_of(acc.read, acc.write), "owner": sp.scope}));
+            }
+            // single folders given to me
+            if !owner {
+                // the topmost grants only: a grant under another one is the same folder of the same share
+                for g in &st.top_roots(&grants).unwrap_or_default() {
+                    let Some(m) = st.get(g.item).ok().flatten() else { continue };
+                    let (r, w) = st
+                        .rights((acc.read, acc.write), &grants, g.item)
+                        .unwrap_or((false, false));
+                    with_me.push(json!({"kind": "folder", "space": sp.name, "item": m.uid_string(), "name": m.name,
+                        "role": role_of(r, w), "owner": sp.scope}));
+                }
+            }
+            // what I gave: only where I manage the space
+            if acc.manage {
+                let members = st.members(sp.id).unwrap_or_default();
+                if !members.is_empty() {
+                    by_me.push(json!({"kind": "space", "space": sp.name, "item": Value::Null, "name": sp.name,
+                        "members": members.iter().map(|m| json!({"member": m.member, "role": m.role.as_str()})).collect::<Vec<_>>()}));
+                }
+                let mut folders: Vec<(String, String, Vec<Value>)> = Vec::new();
+                for f in st.folder_shares(sp.id).unwrap_or_default() {
+                    let uid = crate::api::uuid_str(&f.uid);
+                    let entry = json!({"member": f.member.member, "role": f.member.role.as_str()});
+                    match folders.iter_mut().find(|(u, _, _)| *u == uid) {
+                        Some((_, _, v)) => v.push(entry),
+                        None => folders.push((uid, f.name.clone(), vec![entry])),
+                    }
+                }
+                for (uid, name, members) in folders {
+                    by_me.push(json!({"kind": "folder", "space": sp.name, "item": uid, "name": name, "members": members}));
+                }
+            }
+        }
+        Ok(json!({"with_me": with_me, "by_me": by_me}))
+    })
+    .await?;
+    Ok(Json(out).into_response())
 }
 
 // ---- locks -------------------------------------------------------------------------------------------

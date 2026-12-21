@@ -1123,3 +1123,235 @@ fn a_full_space_is_a_507_without_the_numbers_of_the_whole_space() {
     assert_eq!(r.status, 507);
     assert!(json_of(&r)["error"]["quota_bytes"].is_number());
 }
+
+// ---- the routes that manage grants ---------------------------------------------------------------------
+
+fn put_member(s: &Srv, who: &str, folder: &[u8; 16], member: &str, role: &str) -> httpc::Resp {
+    call(
+        s,
+        who,
+        "PUT",
+        &format!("{SP}/items/{}/members/{member}", uid_str(folder)),
+        json!({"role": role}).to_string().as_bytes(),
+    )
+}
+
+#[test]
+fn the_owner_shares_a_folder_through_the_routes_and_revokes_it_at_once() {
+    let s = start(true);
+    let pics = mkdir(&s, "Pics");
+    mkdir(&s, "Pics/trip");
+    let note = put_file(&s, "Pics/b.txt", b"hi");
+    let (p, note_u) = (uid_str(&pics), uid_str(&note));
+    assert_eq!(
+        get(&s, &s.bob, &format!("{SP}/tree?parent={p}")).status,
+        404
+    );
+    // the owner shares; the grant is live on the next request, and PUT is idempotent
+    assert_eq!(put_member(&s, &s.alice, &pics, "bob", "read").status, 200);
+    assert_eq!(put_member(&s, &s.alice, &pics, "bob", "read").status, 200);
+    assert_eq!(
+        get(&s, &s.bob, &format!("{SP}/tree?parent={p}")).status,
+        200
+    );
+    assert_eq!(
+        get(&s, &s.bob, &format!("{SP}/items/{note_u}/content")).body,
+        b"hi"
+    );
+    // the sheet: direct grants, and (for a subfolder) the inherited one with where it comes from
+    let sheet = json_of(&get(&s, &s.alice, &format!("{SP}/items/{p}/members")));
+    assert_eq!(sheet["members"][0]["member"], "bob");
+    assert_eq!(sheet["members"][0]["role"], "read");
+    let trip = s
+        .store
+        .lookup(
+            s.store.space("personal-alice").unwrap().id,
+            &rel("Pics/trip"),
+        )
+        .unwrap()
+        .unwrap();
+    let sheet = json_of(&get(
+        &s,
+        &s.alice,
+        &format!("{SP}/items/{}/members", uid_str(&trip.uid)),
+    ));
+    assert!(sheet["members"].as_array().unwrap().is_empty());
+    assert_eq!(sheet["inherited"][0]["from"]["name"], "Pics");
+    // a lower direct grant is allowed (and is a no-op); the maximum rules
+    assert_eq!(
+        put_member(&s, &s.alice, &trip.uid, "bob", "read").status,
+        200
+    );
+    // revoke: gone on the very next request, everywhere
+    let r = call(
+        &s,
+        &s.alice,
+        "DELETE",
+        &format!("{SP}/items/{p}/members/bob"),
+        b"",
+    );
+    assert_eq!(r.status, 204);
+    for path in [
+        format!("{SP}/tree?parent={p}"),
+        format!("{SP}/items/{note_u}/content"),
+        format!("{SP}/items/{note_u}"),
+    ] {
+        assert_eq!(get(&s, &s.bob, &path).status, 404, "{path}");
+    }
+    assert_eq!(
+        call(
+            &s,
+            &s.alice,
+            "DELETE",
+            &format!("{SP}/items/{p}/members/bob"),
+            b""
+        )
+        .status,
+        404
+    );
+}
+
+#[test]
+fn only_the_owner_manages_folder_grants_and_only_on_folders() {
+    let s = start(true);
+    let w = world(&s);
+    let sp = s.store.space("personal-alice").unwrap();
+    // bob has WRITE on Shared: he still cannot share it on, and does not even see the route
+    assert_eq!(
+        put_member(&s, &s.bob, &w.shared, "carol", "read").status,
+        404
+    );
+    assert_eq!(
+        get(
+            &s,
+            &s.bob,
+            &format!("{SP}/items/{}/members", uid_str(&w.shared))
+        )
+        .status,
+        404
+    );
+    // a member with write on the SPACE is not the owner either
+    s.store
+        .set_member(sp.id, "alice", "carol", Role::Write, "alice")
+        .unwrap();
+    assert_eq!(
+        put_member(&s, &s.carol, &w.shared, "bob", "read").status,
+        403
+    );
+    assert_eq!(
+        call(
+            &s,
+            &s.carol,
+            "DELETE",
+            &format!("{SP}/items/{}/members/bob", uid_str(&w.shared)),
+            b""
+        )
+        .status,
+        403
+    );
+    // a file, the space root, an unknown id, a bad role, the owner, nonsense
+    assert_eq!(put_member(&s, &s.alice, &w.note, "bob", "read").status, 404);
+    let root = s.store.get(sp.root_item).unwrap().unwrap().uid;
+    assert_eq!(put_member(&s, &s.alice, &root, "bob", "read").status, 404);
+    assert_eq!(
+        put_member(&s, &s.alice, &[9; 16], "bob", "read").status,
+        404
+    );
+    assert_eq!(
+        put_member(&s, &s.alice, &w.pics, "bob", "admin").status,
+        400
+    );
+    assert_eq!(
+        put_member(&s, &s.alice, &w.pics, "alice", "read").status,
+        400
+    );
+    assert_eq!(put_member(&s, &s.alice, &w.pics, "all", "read").status, 400);
+    // a member of another space cannot manage this one
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "DELETE",
+            &format!("{SP}/items/{}/members/bob", uid_str(&w.pics)),
+            b""
+        )
+        .status,
+        404
+    );
+}
+
+#[test]
+fn the_shared_tab_lists_what_is_given_to_me_and_what_i_gave() {
+    let s = start(true);
+    let w = world(&s);
+    let sp = s.store.space("personal-alice").unwrap();
+    s.store
+        .set_member(sp.id, "alice", "carol", Role::Read, "alice")
+        .unwrap();
+    let b = json_of(&get(&s, &s.bob, "/v1/files/shared"));
+    let with_me = b["with_me"].as_array().unwrap();
+    assert_eq!(with_me.len(), 2, "{b}");
+    let pics = with_me.iter().find(|x| x["name"] == "Pics").unwrap();
+    assert_eq!(
+        (
+            pics["kind"].as_str(),
+            pics["role"].as_str(),
+            pics["owner"].as_str()
+        ),
+        (Some("folder"), Some("read"), Some("alice"))
+    );
+    assert_eq!(pics["space"], "personal-alice");
+    assert_eq!(pics["item"], json!(uid_str(&w.pics)));
+    assert_eq!(
+        with_me.iter().find(|x| x["name"] == "Shared").unwrap()["role"],
+        "write"
+    );
+    assert!(b["by_me"].as_array().unwrap().is_empty());
+    // carol has the space itself
+    let c = json_of(&get(&s, &s.carol, "/v1/files/shared"));
+    assert_eq!(c["with_me"][0]["kind"], "space");
+    assert_eq!(c["with_me"][0]["role"], "read");
+    // alice: the space she gave to carol and the two folders she gave to bob
+    let a = json_of(&get(&s, &s.alice, "/v1/files/shared"));
+    assert!(a["with_me"].as_array().unwrap().is_empty());
+    let by = a["by_me"].as_array().unwrap();
+    assert_eq!(by.len(), 3, "{a}");
+    assert!(
+        by.iter()
+            .any(|x| x["kind"] == "space" && x["members"][0]["member"] == "carol")
+    );
+    assert!(
+        by.iter()
+            .any(|x| x["name"] == "Pics" && x["members"][0]["member"] == "bob")
+    );
+    // nothing about other people's spaces
+    assert!(!b.to_string().contains("personal-bob"));
+}
+
+#[test]
+fn with_the_switch_off_the_folder_sharing_routes_do_not_exist() {
+    let s = start(false);
+    let pics = mkdir(&s, "Pics");
+    assert_eq!(get(&s, &s.alice, "/v1/files/shared").status, 404);
+    assert_eq!(put_member(&s, &s.alice, &pics, "bob", "read").status, 404);
+    assert_eq!(
+        get(
+            &s,
+            &s.alice,
+            &format!("{SP}/items/{}/members", uid_str(&pics))
+        )
+        .status,
+        404
+    );
+    assert_eq!(
+        call(
+            &s,
+            &s.alice,
+            "DELETE",
+            &format!("{SP}/items/{}/members/bob", uid_str(&pics)),
+            b""
+        )
+        .status,
+        404
+    );
+}
