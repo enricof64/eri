@@ -93,14 +93,14 @@ Differences from mem0, all deliberate:
 
 The ADD/UPDATE/DELETE prompt is still in the library's file but nothing calls it. Contradictions were always resolved by ERI's own `fact_key` rules afterwards, in the routes. An earlier version of this plan said mem0 returned ADD/UPDATE/DELETE operations: that was wrong.
 
-**Product rule:** when a new fact contradicts an old one, the old one is KEPT and marked superseded (never deleted). The extractor therefore has no DELETE operation: explicit forgetting stays on `DELETE /v1/memories/{id}`. UPDATE is for the same fact, refined; a changed value is a SUPERSEDE (PR "supersede").
+**Product rule:** when a new fact contradicts an old one, the old one is KEPT and marked superseded (never deleted). The extractor therefore has no DELETE operation: explicit forgetting stays on `DELETE /v1/memories/{id}`. UPDATE is for the same fact, refined; a changed value is a SUPERSEDE: the new fact is written as a new row and the old row is stamped exactly like a fact-key loser (`tags += superseded`, `superseded_by`, `superseded_at`, plus `superseded_rule: "extract"`), so history, beliefs and the fact-key tools read it unchanged and search hides it. The provenance shield of the fact-key rule applies: a document-derived fact may not retire what the person stated or confirmed (both stay live; the review queue shows the conflict). The superseding fact is an `ADD` for every consumer; its result item also carries `supersedes`, `previous_memory` and `superseded` (additive fields, the route logs the trail line `SUPERSEDE: "old" → "new"`).
 
 Our replacement:
 - **Our prompts, versioned in the repo.**
   - In English, per the prompt-language rule; the reply language comes from the person.
   - The prompt and its schema live in `brain_api/enrich/prompts.py`, each with a version string, like the graph prompt `g1`/`g2` (SPEC §827).
 - **One model call per request, with a JSON schema.**
-  - The schema is `{"operations": [{"op": "ADD|UPDATE|DELETE|NONE", "id": "<index>", "text": "...", "fact_key": "..."}]}`.
+  - The schema is `{"operations": [{"op": "ADD|UPDATE|SUPERSEDE|NONE", "id": <index>, "text": "...", "evidence": "<quote>"}]}` (prompt `x3`). A `DELETE` from the model is refused and counted.
   - It uses the batch model role. Thinking stays off.
   - The existing guards are reused: `_coerce_response_format` and `_repair_json`.
   - Existing memories reach the model as small integer indexes, never uuids (the anti-hallucination mapping mem0 also uses).
