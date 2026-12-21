@@ -51,6 +51,9 @@ try:  # pragma: no cover - dipende solo da cosa è installato
 except ImportError:  # pragma: no cover
     from starlette.exceptions import HTTPException  # type: ignore
 
+#: Name of the read-only service token (eri-brain-api registers it from BRAIN_REST_TOKEN_RO: tokens.py).
+READ_ONLY_TOKEN_NAME = "internal-services-ro"
+
 VIA_OIDC = "oidc"
 VIA_ADMIN_TOKEN = "admin-token"
 VIA_MCP_TOKEN = "mcp-token"
@@ -110,6 +113,9 @@ class Actor:
     capabilities: Optional[frozenset] = None
     #: Credenziale fra container (token di servizio o token MCP di servizio).
     service: bool = False
+    #: The read-only service credential (token named READ_ONLY_TOKEN_NAME, scope 'all'). Not `service`: it never
+    #: selects a space. Only read by apply_origin, which narrows it on the LAN port like the full one.
+    read_only: bool = False
     #: «Configura come»: l'amministratore che agisce al posto di `user_id` e la
     #: sessione server che lo autorizza ('' = nessuna). Mai amministratore.
     impersonator: str = ""
@@ -466,9 +472,10 @@ class ActorResolver:
         if not self.config.lan_narrow or (origin or "").strip().lower() != "lan":
             return act
         # the injected credentials: admin token, service token (which is also an MCP
-        # token named like a service) and the anonymous fallback; never a person's own token
+        # token named like a service, or the read-only service token) and the anonymous fallback; never a
+        # person's own token
         if not (act.via in (VIA_ADMIN_TOKEN, VIA_SERVICE_TOKEN, "anonymous")
-                or (act.via == VIA_MCP_TOKEN and act.service)):
+                or (act.via == VIA_MCP_TOKEN and (act.service or act.read_only))):
             return act
         primary = self.registry.primary or _DEFAULT_USER
         return Actor(user_id=primary, is_admin=False, via=VIA_LAN, email="",
@@ -671,10 +678,12 @@ class ActorResolver:
         caps = data.get("capabilities")
         caps = frozenset(str(c).strip().lower() for c in caps if str(c).strip()) \
             if isinstance(caps, (list, tuple)) else None
+        read_only = (SCOPE_ALL in allowed and not bound
+                     and str(data.get("name") or "").strip().lower() == READ_ONLY_TOKEN_NAME)
         return Actor(user_id=user_id, is_admin=False, via=VIA_MCP_TOKEN,
                      email="", scopes=allowed, write_scopes=write,
                      bound_space=bound, service=service, bound_project=project,
-                     capabilities=caps)
+                     capabilities=caps, read_only=read_only)
 
     # -- 4. token di servizio -------------------------------------------------
     def _from_service_token(self, h: Mapping[str, str]) -> Optional[Actor]:

@@ -163,12 +163,20 @@ def test_lan_port_narrows_the_injected_credentials_to_the_primary_person():
     assert _lan("service_token", "lan", False)["via"] == "service-token"
 
 
-def test_read_only_service_token_on_the_lan_port_is_not_narrowed():
-    # DIVERGENCE (flagged, not fixed): the full service token (and any `internal-services` token) is narrowed to
-    # the primary person on the LAN port, the read-only token (`internal-services-ro`, scope all, service=False
-    # because it is not in BRAIN_SERVICE_TOKEN_NAMES) is not: it keeps scope `all`. Reads only, but all users.
-    a = _lan("mcp_read_only", "lan")
-    assert (a["via"], a["scopes"], a["service"]) == ("mcp-token", ["all"], False)
+def test_read_only_service_token_on_the_lan_port_is_narrowed_like_the_full_one():
+    # Point 4 of the coherence fix. The read-only service token (`internal-services-ro`, scope `all`, service=False
+    # because it is not in BRAIN_SERVICE_TOKEN_NAMES) used to keep scope `all` on the LAN port while the full
+    # service token was narrowed to the primary person. Narrowed by exact NAME, so that a person's own `all`
+    # token (never narrowed, see above) is untouched.
+    for origin in ("lan", "LAN", " lan "):
+        a = _lan("mcp_read_only", origin)
+        assert (a["via"], a["user_id"], a["is_admin"], a["service"], a["scopes"]) == \
+            ("lan", "alice", False, False, ["alice", "family", "helper"]), origin
+    for origin in ("wan", "", None):
+        a = _lan("mcp_read_only", origin)
+        assert (a["via"], a["scopes"], a["service"]) == ("mcp-token", ["all"], False), origin
+    a = _lan("mcp_read_only", "lan", False)          # BRAIN_LAN_NARROW=0: the old break-glass, unchanged
+    assert (a["via"], a["scopes"]) == ("mcp-token", ["all"])
 
 
 def test_lan_with_no_primary_registry_falls_back_to_the_default_user():
