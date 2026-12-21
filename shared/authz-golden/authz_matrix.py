@@ -268,7 +268,7 @@ def credentials():
         for m, p in (("GET", "/v1/memories"), ("POST", "/v1/memories"), ("POST", "/v1/memories/search"), ("POST", "/v1/search/"),
                      ("POST", "/v1/ask"), ("GET", "/v1/me"), ("GET", "/v1/me/"), ("GET", "/v1/spaces"), ("GET", "/health"),
                      ("GET", "/healthz"), ("POST", "/v1/mcp-tokens/verify"), ("POST", "/v1/capture/session"),
-                     ("GET", "/v1/capture"), ("GET", f"/v1/spaces/{WS}/projects"), ("POST", f"/v1/spaces/{WS}/projects"),
+                     ("GET", "/v1/capture"), ("GET", "/v1/capture/"), ("POST", "/v1/capture/x/y"), ("GET", "/v1/captured"), ("GET", f"/v1/spaces/{WS}/projects"), ("POST", f"/v1/spaces/{WS}/projects"),
                      ("GET", f"/v1/spaces/{WS}/projects/acme/docs/x"), ("PUT", f"/v1/spaces/{WS}/projects/acme/docs/x"),
                      ("GET", f"/v1/spaces/{WS}/tickets"), ("PATCH", f"/v1/spaces/{WS}/tickets/1"),
                      ("GET", f"/v1/spaces/{WS}/projects/acme/memories"), ("GET", "/v1/me/work"), ("GET", "/v1/users/bob"),

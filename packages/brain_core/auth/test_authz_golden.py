@@ -282,9 +282,13 @@ def test_capability_narrowing_is_fail_closed():
     assert _allows(["memory.read"], "GET", "/v1/users/bob") is False                # unmapped route
     assert _allows(["memory.read"], "GET", "/v1/me") is True and _allows(["memory.read"], "GET", "/healthz") is True
     assert _allows(["code.capture"], "POST", "/v1/capture/session") is True
-    assert _allows(["code.capture"], "GET", "/v1/capture") is True                  # `/v1/capture(/.*)?` here...
+    # point 5 of the coherence fix: `/v1/capture` alone is NOT a capture route, here as at the front door
+    # (segment boundary, "/v1/capture/"); it used to be allowed here and denied there
+    assert _allows(["code.capture"], "GET", "/v1/capture") is False
+    assert _allows(["code.capture"], "GET", "/v1/capture/") is True
+    assert _allows(["code.capture"], "POST", "/v1/capture/x/y") is True
+    assert _allows(["code.capture"], "GET", "/v1/captured") is False
     assert _allows(["code.capture"], "POST", "/v1/memories") is False
-    # ... while the FRONT DOOR is stricter on the same path (segment boundary, "/v1/capture/")
     assert _run("frontdoor.jsonl", "capture_only", "enforce|sbmcp_fd_capture|/v1/capture")["out"]["status"] == 403
 
 
