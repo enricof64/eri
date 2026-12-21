@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -97,7 +97,12 @@ CREATE TABLE IF NOT EXISTS dead_prop(
 /// Forward-only migrations: `(version it brings the database to, statements)`. Every step runs
 /// together with its version bump in ONE transaction, so a crash leaves the old or the new schema,
 /// never a mix. Fresh databases run `SCHEMA_V1` and then every step.
-pub const MIGRATIONS: &[(i64, &str)] = &[(2, MIGRATE_V2), (3, MIGRATE_V3), (4, MIGRATE_V4)];
+pub const MIGRATIONS: &[(i64, &str)] = &[
+    (2, MIGRATE_V2),
+    (3, MIGRATE_V3),
+    (4, MIGRATE_V4),
+    (5, MIGRATE_V5),
+];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
 /// results, out-of-band change reports.
@@ -166,6 +171,19 @@ CREATE TABLE file_lock(
   token TEXT NOT NULL UNIQUE, ts INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE UNIQUE INDEX file_lock_item ON file_lock(item);
 CREATE INDEX file_lock_expires ON file_lock(expires);
+";
+
+/// v5 (sync): the deletion evidence that outlives the index. What proves a file was deleted on purpose (so a stale client
+/// cannot bring it back) is its hash in a deleted item row or a replaced version; a rebuilt index starts with live items only,
+/// so the rebuild copies those hashes from the index it replaces into this table (`Store::carry_over`), and `reconcile` reads it
+/// next to the rows. Content hashes only: no name, no path, nothing to leak.
+const MIGRATE_V5: &str = "
+CREATE TABLE deleted_evidence(
+  space INTEGER NOT NULL, hash BLOB NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(space, hash)) WITHOUT ROWID;
+INSERT OR IGNORE INTO deleted_evidence(space,hash,ts)
+  SELECT space, hash, 0 FROM item WHERE deleted<>0 AND hash IS NOT NULL;
+INSERT OR IGNORE INTO deleted_evidence(space,hash,ts)
+  SELECT space, hash, ts FROM version WHERE hash IS NOT NULL;
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
