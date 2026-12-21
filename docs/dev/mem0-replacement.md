@@ -145,6 +145,20 @@ Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --r
 - **Extraction recall is 38/48 (79%)** in the extraction category, below the 90% overall: the model sometimes writes two facts as one and drops the subject.
 - Matching is mechanical (content stems, exact numbers): a few correct paraphrases count as misses, and the correct values of the negative cases count as "extra" by construction.
 
+
+### Comparison with mem0's own prompt, 21/12 (same model, same 45 synthetic cases, 3 runs each)
+
+mem0 2.2.1's system and user prompts were printed from a throwaway container of the production image (`--network none`, nothing executed in a live container) and replayed through the same model by `memory_eval.py --live ... --mem0-prompts FILE`. The prompt itself is not stored in this repository. mem0's behaviour is applied as it does: ADD every extracted text, skip an exact duplicate, nothing else.
+
+| | recall | stored hallucinations | stale facts still live | duplicates | extra facts |
+|---|---|---|---|---|---|
+| mem0 prompt | 63/126 (50%) | 0 | 27/27 | 12 | 78 |
+| ours (x3) | 108/126 (86%) | 0 | 0/27 | 5 | 30 |
+
+By language (recall): English mem0 42/54, ours 53/54; Italian mem0 15/45, ours 35/45; French mem0 6/27, ours 20/27.
+
+How to read it: mem0's prompt answers in English with "User ..." whatever the language of the person (`User has a daughter named Lea who is allergic to peanuts (arachides)`), and the harness matches content words, so the Italian and French gap is partly mem0 translating, not losing the fact. The English row is the fair one: 78% against 98%. Also in ours' favour: mem0 never retires a contradicted fact (27/27 stay live) and writes 78 extra facts against 30. Against ours: recall in this run was 86% (the earlier gate run: 90%), the year defect and the 79% extraction category remain. One model, synthetic data.
+
 ## 5. Removal (steps C and D)
 
 | Step | Change | Gate |
