@@ -168,6 +168,13 @@
     <string name="media_gallery_empty_documents">No PDF documents shared yet.</string>
     <string name="media_gallery_empty_links">No links shared yet.</string>
     <string name="media_gallery_empty_media">No media shared yet.</string>
+    <string name="maps_chooser_title">Open map link with</string>
+    <string name="maps_chooser_remember">Remember my choice</string>
+    <string name="maps_app_title">App for map links</string>
+    <string name="maps_app_hint">Which app opens map links (Google Maps links, geo: and similar). Choose «Ask every time» to be asked each time; if the chosen app is uninstalled you are asked again.</string>
+    <string name="maps_app_ask">Ask every time</string>
+    <string name="maps_app_none_found">No app found for map links on this phone.</string>
+    <string name="open_link_failed">Couldn't open this link. No app on this phone can handle it.</string>
     <string name="media_gallery_open_link_failed">Couldn't open this link.</string>
     <string name="media_gallery_tab_documents">Documents</string>
     <string name="media_gallery_tab_links">Links</string>

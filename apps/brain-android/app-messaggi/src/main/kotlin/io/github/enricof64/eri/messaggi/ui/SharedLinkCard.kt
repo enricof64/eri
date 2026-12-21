@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
-import android.content.Intent
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,16 +48,13 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun SharedLinkCard(link: SharedLink, thumbnails: ImageThumbnailLoader, fg: Color, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+    val openLinkTap = rememberLinkOpener()
     val image by produceState<ImageBitmap?>(null, link.imageMxc) {
         value = link.imageMxc?.let { mxc ->
             thumbnails.load(mxc)?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
         }
     }
-    val open = {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        Unit
-    }
+    val open = { openLinkTap(link.url) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fg.copy(alpha = 0.08f)).clickable(onClick = open)) {
         if (link.imageMxc != null) {
             Box(Modifier.fillMaxWidth().height(180.dp).background(fg.copy(alpha = 0.06f))) {

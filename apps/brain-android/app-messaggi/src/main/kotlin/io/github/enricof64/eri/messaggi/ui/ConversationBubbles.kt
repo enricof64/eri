@@ -266,10 +266,12 @@ internal fun MessageBubble(
                     "m.location" -> LocationBubble(msg, fg, staticMaps)
                     else -> {
                         val bodyText = displayBody(msg)
+                        val onOpenLink = rememberLinkOpener()
+                        val linkable = msg.msgtype == "m.text" || msg.msgtype == "m.notice"
                         if (searchQuery.isNotBlank() && msg.msgtype == "m.text") {
-                            Text(searchHighlighted(mentionHighlightedText(bodyText, msg.mentions), searchQuery, fg), color = fg, style = BrainType.body)
+                            Text(searchHighlighted(mentionHighlightedText(bodyText, msg.mentions), searchQuery, fg).let { if (linkable) withClickableLinks(it, onOpenLink) else it }, color = fg, style = BrainType.body)
                         } else if (msg.mentions.isEmpty()) {
-                            Text(bodyText, color = fg, style = BrainType.body)
+                            Text(if (linkable) withClickableLinks(AnnotatedString(bodyText), onOpenLink) else AnnotatedString(bodyText), color = fg, style = BrainType.body)
                         } else {
                             // Visually recognizing a received "@" mention (feature request) —
                             // bold, not a new colour, per DESIGN.md's monochrome-with-sparse-color
@@ -277,7 +279,7 @@ internal fun MessageBubble(
                             // this module). Only the plain-text `m.text` bubble: a caption on a
                             // media bubble would need its own span-aware renderer, out of scope
                             // this round.
-                            Text(mentionHighlightedText(bodyText, msg.mentions), color = fg, style = BrainType.body)
+                            Text(mentionHighlightedText(bodyText, msg.mentions).let { if (linkable) withClickableLinks(it, onOpenLink) else it }, color = fg, style = BrainType.body)
                         }
                         // A verification code in a message from someone else: «Copia codice» under the text. Computed
                         // locally (OtpCodeDetector), nothing leaves the phone; the clipboard copy is cleared after a minute.

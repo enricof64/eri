@@ -627,8 +627,8 @@ internal fun WaveformBars(
 fun LocationBubble(msg: ChatMessage, fg: Color, staticMaps: StaticMapLoader) {
     val geoUri = msg.geoUri
     val coords = remember(geoUri) { geoUri?.let(::parseGeoCoordinates) }
-    val context = LocalContext.current
-    val onTap: () -> Unit = { if (geoUri != null) openDeviceMapsApp(context, geoUri, coords) }
+    val linkOpener = rememberLinkOpener()
+    val onTap: () -> Unit = { if (geoUri != null) openDeviceMapsApp(linkOpener, geoUri, coords) }
 
     if (coords == null) {
         LocationFallbackRow(geoUri, fg, clickable = geoUri != null, onClick = onTap)
@@ -753,23 +753,12 @@ private const val MAP_HEIGHT_PX = 240
  * not hypothetical, on a stripped-down/no-Play-Services device — same "niente GMS" world this
  * app's other `ACTION_VIEW` call sites already assume, see [FileOpening]'s own doc): falls back to
  * the plain OpenStreetMap website, which every device's browser can open. */
-internal fun openDeviceMapsApp(context: Context, geoUri: String, coords: Pair<Double, Double>?) {
-    val primaryUri = if (coords != null) {
-        val (lat, lon) = coords
-        val latStr = formatGeoCoordinate(lat)
-        val lonStr = formatGeoCoordinate(lon)
-        "geo:$latStr,$lonStr?q=$latStr,$lonStr"
-    } else {
-        geoUri
-    }
-    val openedPrimary = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))) }.isSuccess
-    if (!openedPrimary && coords != null) {
-        val (lat, lon) = coords
-        val latStr = formatGeoCoordinate(lat)
-        val lonStr = formatGeoCoordinate(lon)
-        val webUrl = "https://www.openstreetmap.org/?mlat=$latStr&mlon=$lonStr#map=16/$latStr/$lonStr"
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl))) }
-    }
+internal fun openDeviceMapsApp(opener: LinkOpener, geoUri: String, coords: Pair<Double, Double>?) {
+    if (coords == null) { opener(geoUri); return }
+    val (lat, lon) = coords
+    val latStr = formatGeoCoordinate(lat)
+    val lonStr = formatGeoCoordinate(lon)
+    opener("geo:$latStr,$lonStr?q=$latStr,$lonStr", "https://www.openstreetmap.org/?mlat=$latStr&mlon=$lonStr#map=16/$latStr/$lonStr")
 }
 
 /** [FileBubble]'s PDF-only preview, see that function's own doc for the download-before-preview

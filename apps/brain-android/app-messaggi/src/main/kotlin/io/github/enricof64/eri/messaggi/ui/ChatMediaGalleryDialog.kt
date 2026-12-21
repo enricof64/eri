@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
-import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.net.toUri
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.FileOpening
 import io.github.enricof64.eri.messaggi.data.FullImageLoader
@@ -132,7 +130,7 @@ fun ChatMediaGalleryDialog(
     // that order is kept as-is rather than re-sorted again here.
     val viewerImages = remember(mediaMessages) { imageViewerItems(mediaMessages) }
 
-    val openLinkFailedMessage = stringResource(Res.string.media_gallery_open_link_failed)
+    val openLinkTap = rememberLinkOpener()
     val fileOpenFailedMessage = stringResource(Res.string.file_open_failed)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -182,8 +180,7 @@ fun ChatMediaGalleryDialog(
                     GalleryTab.LINKS -> LinkList(
                         links,
                         onOpenLink = { url ->
-                            val intent = Intent(Intent.ACTION_VIEW, url.toUri())
-                            runCatching { context.startActivity(intent) }.onFailure { error = openLinkFailedMessage }
+                            openLinkTap(url)
                         },
                     )
                     GalleryTab.DOCUMENTS -> DocumentList(

@@ -87,6 +87,21 @@
          declares for the same shortcut. -->
     <queries>
         <package android:name="${secondBrainPackage}" />
+        <!-- Map links: the in-app chooser asks the package manager which apps can open a web / geo: /
+             navigation link (Android 11+ hides other packages unless a query declares the intent). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="google.navigation" />
+        </intent>
     </queries>
 
     <application
