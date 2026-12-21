@@ -293,8 +293,9 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
         scope = None
         failed = False
         h = ""
-        if token and len(token) > MAX_TOKEN_LEN:
-            # absurd size: same answer as no token, no hashing, no lookup.
+        if token and not (len(token) <= MAX_TOKEN_LEN and token.isascii()):
+            # absurd size, or not ASCII (every minted token is; Starlette decodes the bytes as latin-1, so a UTF-8
+            # sender could never match its own hash): same answer as no token, no hashing, no lookup.
             # The resolver (brain_core.auth.headers.well_formed) applies the same rule.
             token = ""
         if token:

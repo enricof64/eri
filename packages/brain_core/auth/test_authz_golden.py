@@ -201,15 +201,18 @@ def test_an_oversized_bearer_is_refused_never_treated_as_no_credential():
     assert res.resolve_headers({}).via == "anonymous"
 
 
-def test_non_ascii_token_is_hashed_as_utf8_of_what_the_framework_decoded():
-    # Starlette decodes header bytes as latin-1. The token the middleware hashes is therefore
-    # `decoded.encode("utf-8")`: a client that sends UTF-8 bytes (the usual case) can never match the stored
-    # hash of its own text, one that sends latin-1 bytes does. A port must reproduce exactly this.
-    assert _run("frontdoor.jsonl", "token", "enforce|non_ascii_sent_as_utf8")["out"]["status"] == 401
-    assert _run("frontdoor.jsonl", "token", "enforce|non_ascii_sent_as_latin1")["out"] == \
-        {"status": 200, "code": None, "reached": True, "scope": "all"}
-    # at the resolver the header arrives already decoded, and hash_token(text) is what is looked up
-    assert _actor("credentials.jsonl", "limits", "non_ascii_as_text")["user_id"] == "bob"
+def test_non_ascii_token_is_refused_by_both_layers():
+    # Point 6 of the coherence fix. Starlette decodes header bytes as latin-1, so a token sent as UTF-8 reached the
+    # hash as different text and could never match the hash of its own text, while one sent as latin-1 matched.
+    # Every minted token is ASCII: a non-ASCII bearer is refused outright (no re-decoding, no new class of
+    # verifiable strings). Front door: same answer as no token (401 in enforce, no scope in log).
+    for n in ("non_ascii_sent_as_utf8", "non_ascii_sent_as_latin1"):
+        assert _run("frontdoor.jsonl", "token", f"enforce|{n}")["out"] == \
+            {"status": 401, "code": None, "reached": False, "scope": None}, n
+        assert _run("frontdoor.jsonl", "token", f"log|{n}")["out"] == \
+            {"status": 200, "code": None, "reached": True, "scope": ""}, n
+    # resolver: 403 whatever the text, even one the verifier would know
+    _deny("credentials.jsonl", "limits", "non_ascii_as_text", 403)
     _deny("credentials.jsonl", "limits", "non_ascii_as_utf8_read_as_latin1", 403)
 
 

@@ -455,4 +455,5 @@ def test_non_ascii_all_scope_token_on_service_route_is_403_not_500(client, monke
     rest_auth._cache[hashlib.sha256(seen.encode()).hexdigest()] = (time.time() + 3600, "all")
     monkeypatch.setenv("BRAIN_REST_TOKEN", "x" * 24)
     r = client.get("/v1/ingest-status", headers={"Authorization": f"Bearer {sent}".encode("latin-1")})
-    assert r.status_code == 403, r.text[:200]
+    # point 6 of the coherence fix: the front door refuses a non-ASCII bearer outright (401); never a 500
+    assert r.status_code in (401, 403), r.text[:200]
