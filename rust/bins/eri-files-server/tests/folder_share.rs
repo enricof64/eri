@@ -332,17 +332,9 @@ fn a_person_with_one_folder_sees_that_subtree_and_nothing_around_it() {
     }
     // search: inside only, with paths below the granted folder
     let hits = json_of(&get(&s, &s.bob, &format!("{SP}/search?q=txt")));
-    assert_eq!(
-        names(&hits, "items"),
-        vec!["b.txt", "doc.txt"]
-            .into_iter()
-            .map(String::from)
-            .collect::<Vec<_>>()
-            .iter()
-            .filter(|n| names(&hits, "items").contains(n))
-            .cloned()
-            .collect::<Vec<_>>()
-    );
+    let mut found = names(&hits, "items");
+    found.sort();
+    assert_eq!(found, vec!["b.txt".to_owned(), "doc.txt".to_owned()]);
     let all = hits.to_string();
     for outside in ["secret", "Work", "plan", "personal-bob"] {
         assert!(!all.contains(outside), "{outside} leaked in search: {all}");
@@ -1086,4 +1078,48 @@ fn the_route_matrix_matches_the_golden_file() {
         }
         assert_eq!(lookup("no-grant", &route, "inside"), 404, "{route}");
     }
+}
+
+#[test]
+fn a_full_space_is_a_507_without_the_numbers_of_the_whole_space() {
+    let s = start(true);
+    let w = world(&s);
+    s.store.set_quota("personal-alice", Some(300)).unwrap();
+    let shared = uid_str(&w.shared);
+    // the declared size alone is enough for the refusal: no byte is written, and no number of the space comes back
+    let r = call(
+        &s,
+        &s.bob,
+        "PUT",
+        &format!("{SP}/content?path=big.bin&root={shared}"),
+        &vec![1_u8; 4096],
+    );
+    assert_eq!(r.status, 507);
+    let up = call(
+        &s,
+        &s.bob,
+        "POST",
+        &format!("{SP}/uploads"),
+        json!({"path": "big.bin", "root": shared, "size": 1_000_000})
+            .to_string()
+            .as_bytes(),
+    );
+    assert_eq!(up.status, 507);
+    for r in [r, up] {
+        let text = String::from_utf8_lossy(&r.body).into_owned();
+        for k in ["used_bytes", "quota_bytes", "incoming_bytes"] {
+            assert!(!text.contains(k), "{k} of the whole space in a 507: {text}");
+        }
+        assert_eq!(json_of(&r)["error"]["code"], "quota");
+    }
+    // the owner still gets the numbers
+    let r = call(
+        &s,
+        &s.alice,
+        "PUT",
+        &format!("{SP}/content?path=big.bin"),
+        &vec![1_u8; 4096],
+    );
+    assert_eq!(r.status, 507);
+    assert!(json_of(&r)["error"]["quota_bytes"].is_number());
 }

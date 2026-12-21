@@ -137,4 +137,10 @@ a directory of people.
 * **Limits.** An empty page with `more: true` still tells a folder-only person that something happened elsewhere (at most one batch of
   5000 journal rows per page). A journal row older than the compaction floor cannot say where a moved item came from: it is treated as
   "not inside before". Grants are not carried by a rebuild of the index from scratch (nor are `space_member` rows); access then fails
-  closed. WebDAV is not part of folder sharing.
+  closed. WebDAV is not part of folder sharing (it also stays read-only for a reader of the space who holds a folder `write` grant:
+  it fails closed).
+* **More limits, said plainly.** A 507 carries no numbers for a folder-only person, but the threshold itself still tells them how much
+  room is left, which is inherent once a refusal exists. Trash and version ids are counters of the whole space (the app models them as
+  numbers), so they are the same class of side channel as a sequence number and are not sealed. `ops/{id}` for an unknown id still
+  carries the epoch and the retention floor. A write is authorised on a resolved path and then committed by path: if the owner moves
+  and recreates the folder in the same instant, one write can land in the new folder; the member cannot trigger it.

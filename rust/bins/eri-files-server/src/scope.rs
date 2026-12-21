@@ -132,6 +132,10 @@ impl Scope {
         if self.plain() {
             return Ok(());
         }
+        // a name the tree can never hold (`..`, empty, with a slash) does not name anything: it is not a way out of the folder
+        if !abs.iter().all(|c| eri_files_core::model::valid_name(c)) {
+            return Err(not_found("no such item"));
+        }
         let m = store
             .deepest_existing(self.sp.id, abs)
             .map_err(|e| from_core(e, store))?;
@@ -191,6 +195,9 @@ impl Scope {
     ) -> Result<Vec<String>, ApiErr> {
         if !self.folder_only() {
             return Ok(rel);
+        }
+        if !rel.iter().all(|c| eri_files_core::model::valid_name(c)) {
+            return Err(not_found("no such item"));
         }
         let uid = root
             .and_then(uid_of)
@@ -257,6 +264,10 @@ impl Scope {
             return ae;
         }
         let ApiErr(status, code, msg, cur) = ae;
+        // the numbers of a full space are the whole space's: used bytes, the quota, what was asked for
+        if code == "quota" {
+            return ApiErr(status, code, msg, None);
+        }
         if code == "external_change" {
             return ApiErr(
                 status,

@@ -228,6 +228,30 @@ impl Store {
 
     /// Was the operation with this id applied? Reads only (spec 0994). `op_id` is compared lower
     /// case; the lookup is per space.
+    /// The answer for an operation that is not on record, with the retention floor and the epoch.
+    pub fn op_unknown(&self, space: i64) -> Result<OpLookup> {
+        self.read(|c| Self::op_unknown_in(c, space))
+    }
+
+    fn op_unknown_in(c: &Connection, space: i64) -> Result<OpLookup> {
+        let floor: i64 = c
+            .query_row(
+                "SELECT CAST(v AS INTEGER) FROM meta WHERE k='op_result_floor'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(0);
+        let epoch: i64 = c
+            .query_row("SELECT epoch FROM space WHERE id=?1", [space], |r| r.get(0))
+            .optional()?
+            .unwrap_or(0);
+        Ok(OpLookup::Unknown {
+            floor_ts: floor,
+            epoch,
+        })
+    }
+
     pub fn op_lookup(&self, space: i64, op_id: &str) -> Result<OpLookup> {
         let op_id = op_id.to_ascii_lowercase();
         self.read(|c| {
@@ -241,22 +265,7 @@ impl Store {
             let Some((kind, item, result, ts)) = row else {
                 // the floor is read AFTER the miss: it moves in the same transaction as the delete and
                 // never goes back, so what is read here is at least as new as the miss
-                let floor: i64 = c
-                    .query_row(
-                        "SELECT CAST(v AS INTEGER) FROM meta WHERE k='op_result_floor'",
-                        [],
-                        |r| r.get(0),
-                    )
-                    .optional()?
-                    .unwrap_or(0);
-                let epoch: i64 = c
-                    .query_row("SELECT epoch FROM space WHERE id=?1", [space], |r| r.get(0))
-                    .optional()?
-                    .unwrap_or(0);
-                return Ok(OpLookup::Unknown {
-                    floor_ts: floor,
-                    epoch,
-                });
+                return Self::op_unknown_in(c, space);
             };
             let v: serde_json::Value = serde_json::from_str(&result).unwrap_or_default();
             // the item row is gone after a purge of the trash: that is "deleted" too

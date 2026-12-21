@@ -924,7 +924,8 @@ async fn path_put(
         tokio::task::spawn_blocking(move || st.quota_check(&sp2, 0, n))
             .await
             .ok()
-            .transpose_err(&app.store)?;
+            .transpose_err(&app.store)
+            .map_err(|e| sc.scrub(e, &app.store))?;
     }
     let staged = stage_body(&app, &sp, body, app.cfg.max_upload).await?;
     let m = blocking!(app, |s| {
@@ -1134,9 +1135,7 @@ async fn op_lookup(
                     space == sp.id && sc.rights(&s, id).is_ok_and(|(read, _)| read)
                 });
             if !visible {
-                return s
-                    .op_lookup(sp.id, "00000000-0000-0000-0000-000000000000")
-                    .map_err(|e| from_core(e, &s));
+                return s.op_unknown(sp.id).map_err(|e| from_core(e, &s));
             }
         }
         Ok::<_, ApiErr>(r)
@@ -1264,7 +1263,7 @@ async fn upload_open(
     })
     .await
     .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
-    .map_err(|e| from_core(e, &app.store))?;
+    .map_err(|e| sc.err(e, &app.store))?;
     Ok((StatusCode::CREATED, Json(json!({"id": id, "offset": 0}))).into_response())
 }
 

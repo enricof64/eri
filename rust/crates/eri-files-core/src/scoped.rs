@@ -101,6 +101,9 @@ fn in_roots(c: &Connection, id: Option<i64>, roots: &[i64]) -> Result<bool> {
 /// What the member sees of one journal row: nothing, the row, or (the item left the subtree) a blank delete.
 fn classify(c: &Connection, roots: &[i64], r: &Raw) -> Result<Option<Change>> {
     let is_root = roots.contains(&r.item);
+    // the size and the hash are the item's CURRENT ones: once it has left the subtree they are not the member's to know. Such a
+    // row is always followed by the delete that tells the member the item is gone, so the end state does not change.
+    let here_now = is_root || in_roots(c, Some(r.item), roots)?;
     let after = is_root || in_roots(c, r.parent, roots)?;
     let before = r.op == "move" && in_roots(c, r.from_parent, roots)?;
     let ch = |op: &str, parent: Option<[u8; 16]>, blank: bool| Change {
@@ -116,12 +119,16 @@ fn classify(c: &Connection, roots: &[i64], r: &Raw) -> Result<Option<Change>> {
         },
         content_rev: if blank { 0 } else { r.content_rev.unwrap_or(0) },
         place_rev: if blank { 0 } else { r.place_rev.unwrap_or(0) },
-        size: if blank {
+        size: if blank || !here_now {
             0
         } else {
             u64::try_from(r.size).unwrap_or(0)
         },
-        hash: if blank { None } else { r.hash.clone() },
+        hash: if blank || !here_now {
+            None
+        } else {
+            r.hash.clone()
+        },
         ts: r.ts,
         actor: if blank {
             String::new()
@@ -673,6 +680,34 @@ mod tests {
         let c0 = &f.rows[0];
         assert_eq!(c0.parent, Some(r.uid));
         assert!(!f.more);
+    }
+
+    #[test]
+    fn an_item_that_left_shows_no_content_it_got_after_it_left() {
+        let (s, sp) = mk();
+        let r = dir(&s, &sp, "R");
+        dir(&s, &sp, "X");
+        grant_root(&s, &sp, &r);
+        let start = s.journal_head(sp.id).unwrap();
+        file(&s, &sp, "R/f.txt", b"inside");
+        mv(&s, &sp, "R/f.txt", "X/f.txt");
+        let outside = file(&s, &sp, "X/f.txt", b"written after it left, outside");
+        let f = feed(&s, &sp, start, &[r.id]).unwrap();
+        assert_eq!(
+            names(&f),
+            vec![
+                ("create".into(), "f.txt".into()),
+                ("delete".into(), String::new())
+            ]
+        );
+        let bad = outside.hash.clone().unwrap();
+        for c in &f.rows {
+            assert!(
+                c.hash.is_none() && c.size == 0,
+                "later content of an item that left: {c:?}"
+            );
+            assert_ne!(c.hash.as_deref(), Some(bad.as_slice()));
+        }
     }
 
     #[test]
