@@ -25,7 +25,7 @@ GRAPH = {"project": {"name": "Acme"}, "meta": {"root": "/srv/projects/acme", "re
     "health": {"summary": {"high": 2}, "issues": [{"id": "secret:app.py", "severity": "high"}]}}
 HTML = ('<!doctype html><html><head></head><body><script>window.FLOORPLAN = '
         + json.dumps(GRAPH) + ';</script><script>render()</script></body></html>')
-META = {"tool": "floorplan", "commit": "a" * 40, "generated_at": "2026-11-08T01:00:00Z", "model": "eri-nothink",
+META = {"tool": "floorplan", "commit": "a" * 40, "generated_at": "2026-11-08T01:00:00Z", "model": "local-maps",
         "stats": {"files": 10, "files_described": 10, "health_high": 2}, "summary": "Report: 2 high"}
 
 
@@ -214,7 +214,7 @@ def _state(maps_world, fake, meta, settings=None):
     def state(r):
         return httpx.Response(200, json={"status": None, "meta": meta, "history": [], "enabled": True,
                                          "settings": settings or {"initial_model": "auto"},
-                                         "local_model": "eri-nothink", "head": {"commit": "b" * 40}, "behind": 0})
+                                         "local_model": "local-maps", "head": {"commit": "b" * 40}, "behind": 0})
     fake.routes[f"GET {RUNNER_MAPS}"] = state
 
 
@@ -232,7 +232,7 @@ def test_the_first_map_runs_on_the_spaces_haiku_and_refreshes_run_locally(client
     # once a map exists: the local model, nothing leaves the server
     _state(maps_world, fake, META)
     d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
-    assert d["next_run"] == {"kind": "refresh", "model": "eri-nothink", "cloud": False}
+    assert d["next_run"] == {"kind": "refresh", "model": "local-maps", "cloud": False}
     client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
     assert "model" not in maps_world["jobs"][-1] and "cloud" not in maps_world["jobs"][-1]
 
@@ -242,7 +242,7 @@ def test_a_project_can_force_the_local_model_and_without_byok_it_is_local(client
     _byok(monkeypatch, tmp_path)
     _state(maps_world, fake, None, {"initial_model": "local"})
     d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
-    assert d["next_run"] == {"kind": "initial", "model": "eri-nothink", "cloud": False}
+    assert d["next_run"] == {"kind": "initial", "model": "local-maps", "cloud": False}
     monkeypatch.setenv("CODE_MAPS_INITIAL_MODEL", "local")
     _state(maps_world, fake, None)
     d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
@@ -253,7 +253,7 @@ def test_no_byok_model_means_a_local_first_map(client, fake, maps_world, monkeyp
     monkeypatch.setenv("PAID_MODELS_STORE", str(tmp_path / "empty.sqlite"))
     _state(maps_world, fake, None)
     d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
-    assert d["next_run"] == {"kind": "initial", "model": "eri-nothink", "cloud": False}
+    assert d["next_run"] == {"kind": "initial", "model": "local-maps", "cloud": False}
 
 
 def test_a_used_up_budget_refuses_a_cloud_first_map(client, fake, maps_world, monkeypatch, tmp_path):
@@ -336,7 +336,7 @@ def test_generate_runs_the_chosen_model_and_language(client, fake, maps_world, m
     url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate"
     _state(maps_world, fake, None)
     r = client.post(url, headers=H, json={"model": "local", "language": "de"})     # a first map, kept local
-    assert r.status_code == 200 and r.json()["run"] == {"kind": "initial", "model": "eri-nothink", "cloud": False}
+    assert r.status_code == 200 and r.json()["run"] == {"kind": "initial", "model": "local-maps", "cloud": False}
     job = maps_world["jobs"][-1]
     assert job["language"] == "de" and "model" not in job and "cloud" not in job
     _state(maps_world, fake, META)
@@ -431,7 +431,7 @@ def test_the_tab_shows_auto_without_private_settings(client, fake, maps_world):
                                                       "auto_repo": "acme-care", "auto_by": "alice",
                                                       "auto_cloud": {"model": "p3f/x", "context_window": 1}},
                                          "auto_state": {"due_at": 5.0, "head_seen": "c" * 40, "recorded": "j"},
-                                         "local_model": "eri-nothink"})
+                                         "local_model": "local-maps"})
     fake.routes[f"GET {RUNNER_MAPS}"] = state
     d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
     assert d["can_auto"] is True
@@ -475,7 +475,7 @@ def _over_budget(tokens=1000, used=5000):
         c.execute("INSERT INTO project_budget (space_id, project_id, monthly_tokens, alert_pct, hard_stop, updated)"
                   " VALUES (?,?,?,?,?,?)", (WS, PID, tokens, 80, 0, 0))
     c.close()
-    work_budget.record(WS, PID, "code", "s1", "eri-nothink", used, 0)
+    work_budget.record(WS, PID, "code", "s1", "local-maps", used, 0)
 
 
 def test_every_finished_run_is_charged_to_the_project_once(client, fake, maps_world):
@@ -487,7 +487,7 @@ def test_every_finished_run_is_charged_to_the_project_once(client, fake, maps_wo
     def state(r):
         return httpx.Response(200, json={"status": None, "meta": local, "history": [local, older],
                                          "enabled": True, "settings": {"initial_model": "auto"},
-                                         "local_model": "eri-nothink", "head": {"commit": "b" * 40}})
+                                         "local_model": "local-maps", "head": {"commit": "b" * 40}})
     fake.routes[f"GET {RUNNER_MAPS}"] = state
     for _ in range(2):
         d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
@@ -514,7 +514,7 @@ def test_a_project_over_its_budget_runs_cloud_requests_locally(client, fake, map
     assert r.status_code == 200, r.text
     job = maps_world["jobs"][-1]
     assert "model" not in job and "cloud" not in job and job["cloud_fallback"] == "budget.project_over"
-    assert r.json()["run"] == {"kind": "refresh", "model": "eri-nothink", "cloud": False,
+    assert r.json()["run"] == {"kind": "refresh", "model": "local-maps", "cloud": False,
                                "cloud_fallback": "budget.project_over"}
     # a local run is never held back by the project's budget
     r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={"model": "local"})
@@ -533,7 +533,7 @@ def test_the_runners_cloud_check_refuses_a_project_over_its_budget(client, fake,
     # a local run's record: on the project, not on the space's key
     from assist import paid_models, work_budget
     rec = {"op": "record", "space_id": WS, "project_id": PID,
-           "meta": {"job_id": "jl", "model": "eri-nothink", "cloud": False, "input_tokens": 10, "output_tokens": 5,
+           "meta": {"job_id": "jl", "model": "local-maps", "cloud": False, "input_tokens": 10, "output_tokens": 5,
                     "duration_s": 12}}
     assert client.post("/v1/code/internal/maps", headers=RT, json=rec).status_code == 200
     assert not paid_models._q("SELECT * FROM paid_usage WHERE source='maps'")
@@ -544,7 +544,7 @@ def test_the_runners_cloud_check_refuses_a_project_over_its_budget(client, fake,
 
 DMETA = {"tool": "archify", "slug": "flusso-di-login", "title": "Flusso di login", "type": "sequence",
          "question": "il flusso di login", "commit": "c" * 40, "generated_at": "2026-11-09T01:00:00Z",
-         "model": "eri-nothink", "cloud": False, "language": "it", "duration_s": 420, "input_tokens": 50_000,
+         "model": "local-maps", "cloud": False, "language": "it", "duration_s": 420, "input_tokens": 50_000,
          "output_tokens": 8_000, "requested_by": "alice", "job_id": "jd1", "summary": "Report", "browser_check": "not_run"}
 IR = {"schema_version": 1, "diagram_type": "sequence", "meta": {"title": "Flusso di login", "output": "x"},
       "participants": [{"id": "web", "label": "Web", "x": 10}], "messages": [{"from": "web", "to": "api"}]}
@@ -556,7 +556,7 @@ def _draw_world(maps_world, fake, settings=None, meta=None):
     def state(r):
         return httpx.Response(200, json={"status": None, "meta": meta, "history": [], "enabled": True,
                                          "settings": settings or {"initial_model": "auto"},
-                                         "local_model": "eri-nothink", "head": {"commit": "b" * 40},
+                                         "local_model": "local-maps", "head": {"commit": "b" * 40},
                                          "diagrams": [DMETA], "archify_status": {"state": "done", "slug": "x"},
                                          "archify_max": 50})
     fake.routes[f"GET {RUNNER_MAPS}"] = state
@@ -592,7 +592,7 @@ def test_a_new_diagram_is_queued_for_the_projects_folder(client, fake, maps_worl
     assert maps_world["jobs"][-1] == {"space_id": WS, "project_id": PID, "repo": "acme-care", "tool": "archify",
                                       "requested_by": "alice", "reason": "manual", "question": "il flusso di login",
                                       "diagram": "sequence"}
-    assert r.json()["run"] == {"kind": "diagram", "model": "eri-nothink", "cloud": False}
+    assert r.json()["run"] == {"kind": "diagram", "model": "local-maps", "cloud": False}
     assert maps_world["puts"] == []                      # no choice made: nothing remembered
     for bad in ({"question": "x"}, {"question": "il flusso", "type": "pie"}, {"question": "il flusso", "model": "x"},
                 {"question": "il flusso", "language": "xx"}):
@@ -680,7 +680,7 @@ def test_the_default_first_map_is_local_even_with_a_byok_model(client, fake, map
     monkeypatch.delenv("CODE_MAPS_INITIAL_MODEL")        # nothing chosen anywhere
     _state(maps_world, fake, None)
     run = _first_run(client)
-    assert run == {"kind": "initial", "model": "eri-nothink", "cloud": False}      # the runner's model, from the fake state
+    assert run == {"kind": "initial", "model": "local-maps", "cloud": False}      # the runner's model, from the fake state
 
 
 def test_a_model_saved_in_settings_is_the_first_map_model(client, fake, maps_world, monkeypatch, tmp_path, maps_setting):
@@ -702,3 +702,25 @@ def test_the_environment_overrides_the_saved_model(client, fake, maps_world, mon
     monkeypatch.setenv("CODE_MAPS_INITIAL_MODEL", "local")
     _state(maps_world, fake, None)
     assert _first_run(client)["cloud"] is False
+
+
+def test_a_local_model_picked_in_settings_runs_the_first_map_only(client, fake, maps_world, monkeypatch, tmp_path,
+                                                                   maps_setting):
+    from assist import model_registry
+    monkeypatch.setenv("CODE_MODEL", "local-pick")               # a local model the registry knows
+    model_registry.reset()
+    maps_setting._apply({"stored": {"code_maps_model": "local-pick"}})
+    _state(maps_world, fake, None)
+    assert _first_run(client) == {"kind": "initial", "model": "local-pick", "cloud": False}
+    client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={})
+    assert maps_world["jobs"][-1]["model"] == "local-pick" and "cloud" not in maps_world["jobs"][-1]
+    _state(maps_world, fake, META)                               # a refresh stays on the runner's model
+    assert _first_run(client) == {"kind": "refresh", "model": "local-maps", "cloud": False}
+
+
+def test_a_name_that_is_no_local_model_never_reaches_the_runner(client, fake, maps_world, monkeypatch, tmp_path,
+                                                                 maps_setting):
+    for bad in ("eri-brain", "claude-haiku-4-5", "not-in-the-registry"):
+        maps_setting._apply({"stored": {"code_maps_model": bad}})
+        _state(maps_world, fake, None)
+        assert _first_run(client) == {"kind": "initial", "model": "local-maps", "cloud": False}, bad

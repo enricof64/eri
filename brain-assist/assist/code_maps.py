@@ -200,6 +200,25 @@ def initial_cloud(p: Principal) -> Optional[Dict[str, Any]]:
     return None
 
 
+_LOCAL_WORDS = ("", "local", "off", "none")
+_MODEL_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$")     # the runner's own check (code-runner maps.MODEL_RX)
+
+
+def chosen_local() -> str:
+    """The LOCAL model picked in Settings for a project's first map, or "" (then the runner's own model runs).
+    Only a non-paid model of the registry counts (a cloud name never goes to the runner as a local one), and never
+    an `eri*` name (reserved for the ERI Brain endpoint)."""
+    from . import model_registry
+    want = (_inst.getenv("CODE_MAPS_INITIAL_MODEL", "") or "").strip()
+    if want.lower() in _LOCAL_WORDS or want.lower().startswith("eri") or not _MODEL_RX.match(want):
+        return ""
+    try:
+        m = model_registry.load().models.get(want)
+    except Exception:  # noqa: BLE001 - no registry = the runner's model
+        return ""
+    return want if m is not None and not m.paid else ""
+
+
 def next_run(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: Optional[Dict[str, Any]],
              local_model: str) -> Dict[str, Any]:
     """What «Genera / Aggiorna» would run: `kind` initial | refresh, the
@@ -209,7 +228,7 @@ def next_run(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: O
     if cloud and (settings_ or {}).get("initial_model", "auto") == "auto":
         return {"kind": "initial", "model": cloud["id"], "label": cloud["label"], "upstream": cloud["upstream"],
                 "vendor": cloud["vendor"], "cloud": True, "context_window": cloud["context_window"]}
-    return {"kind": "initial", "model": local_model, "cloud": False}
+    return {"kind": "initial", "model": chosen_local() or local_model, "cloud": False}
 
 
 def choices(meta: Optional[Dict[str, Any]], settings_: Dict[str, Any], cloud: Optional[Dict[str, Any]],
@@ -236,7 +255,7 @@ def resolve_run(choice: Optional[str], meta: Optional[Dict[str, Any]], settings_
         return next_run(meta, settings_, cloud, local_model)
     kind = "refresh" if meta else "initial"
     if choice == "local":
-        return {"kind": kind, "model": local_model, "cloud": False}
+        return {"kind": kind, "model": (chosen_local() if kind == "initial" else "") or local_model, "cloud": False}
     opt = choices(meta, settings_, cloud)["models"][1]
     if not opt["available"] or not cloud:
         if opt.get("reason") == "no_key":
@@ -386,6 +405,8 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
             nxt = {"kind": nxt["kind"], "model": str(st.get("local_model") or ""), "cloud": False,
                    "cloud_fallback": over}
             job_in["cloud_fallback"] = over
+    if not nxt["cloud"] and nxt["kind"] == "initial" and nxt["model"] and nxt["model"] == chosen_local():
+        job_in["model"] = nxt["model"]          # the local model picked in Settings (otherwise the runner's own)
     if nxt["cloud"]:
         from . import paid_models
         paid_models.ensure_budget(nxt["model"], spaces.person(p))        # 402 models.budget_exceeded

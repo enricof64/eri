@@ -214,8 +214,8 @@ The owner's answers to the open questions of this section (2026-11-08), plus one
 7. **Models**: the local model by default; a cloud model (BYOK, §73) only where decision 8 says so, with
    the warning on screen.
 8. **The first map on Claude Haiku** (owner decision after P0, supersedes «local only» for first maps): a
-   project's **initial** run uses the configured initial model — by default the work space's own Claude
-   Haiku BYOK model (`claude-haiku-4-5…`) when the space has one, else the local model; every **refresh**
+   project's **initial** run uses the configured initial model — by default (since 2026-12-22) the local model; the owner may choose the work space's own
+   BYOK model (e.g. `claude-haiku-4-5…`) in Settings > Models; every **refresh**
    runs on the local model. The owner accepts that for the initial map the repository's code is sent to
    Anthropic; the tab says so before «Genera» («Prima mappa con Claude Haiku (cloud)»), and a per-project
    override (`initial_model: local`, owners/admins) keeps even the first map local.
@@ -333,9 +333,10 @@ stream is large (≈ 100 MB for this run, mostly deltas) and is read and dropped
 | `GET …/maps/floorplan/view` | project readers (the space from the path: an iframe sends no `X-Brain-Space`) | the stored `index.html` in Floorplan's own «export» shape — `meta.exported` (no Ask bar, no «Fix with…»), `meta.root` null, no git `remote` (it can carry a token) — and **without the `health` block** for a reader without the code permission (removed from the data, not hidden). Headers: the artifacts' `html` policy (`render.headers("html")`: `sandbox allow-scripts`, `default-src 'none'`, inline script/style only, `connect-src 'none'`, `worker-src 'none'`, `nosniff`), `no-store`, gzip |
 
 - **The model of a run** (decision 8): `next_run` — a refresh (a map exists) always on the local model
-  (`CODE_MAPS_MODEL`, the runner's); a first map on the space's own BYOK model whose upstream starts with
-  `CODE_MAPS_INITIAL_MODEL` (default `claude-haiku-4-5`; enabled, synced to LiteLLM; `local`/`off` =
-  never), unless the project's `initial_model` is `local`; no such model = local. A cloud run checks the
+  (`CODE_MAPS_MODEL`, the runner's); a first map on the model chosen in Settings > Models (`code_maps_model`; `CODE_MAPS_INITIAL_MODEL`
+  overrides it; **default empty = the local model**, changed from `claude-haiku-4-5` on 2026-12-22 by the owner): a BYOK model of
+  the space (its id, or the start of its upstream; enabled, synced to LiteLLM), or a local model of the registry (`local`/`off` =
+  the runner's), unless the project's `initial_model` is `local`; no such model = local. A cloud run checks the
   provider's monthly budget first and its tokens are recorded once on the space's key (`paid_usage`,
   source `maps`, ref = job id) when the tab next reads the finished meta.
 - nginx (`mem0-dashboard/nginx.conf`) lets `maps`, `maps/generate`, `maps/settings`, `maps/floorplan/view`
