@@ -466,10 +466,22 @@ async fn offer_create(
     if !valid_member(&member) || member == pr.subject {
         return Err(bad("that is not a person that can be offered a share"));
     }
+    // a shared group cannot answer: nobody is `family`, people are
+    if app
+        .cfg
+        .identity_shared_scopes
+        .iter()
+        .any(|g| g.eq_ignore_ascii_case(&member))
+    {
+        return Err(bad(
+            "offer to a person, not to a shared group (use the member routes for a group)",
+        ));
+    }
     let item = b["item"].as_str().map(str::to_owned);
     let role_s = b["role"].as_str().unwrap_or("");
     let (st, by) = (app.store.clone(), pr.subject.clone());
     let m2 = member.clone();
+    let mut basis = "owner";
     let (sp, role, uid) = if let Some(uid) = item {
         sharing_on(&app)?;
         let role = Role::parse_folder(role_s).ok_or_else(|| bad("role is read, write or admin"))?;
@@ -481,6 +493,9 @@ async fn offer_create(
         let own = pr.readable.contains(&member) || pr.writable.contains(&member);
         let (owner_may_write, can_write) =
             (pr.admin || pr.can_write(&sp.scope), pr.can_write(&sp.scope));
+        if !sc.manage {
+            basis = "folder";
+        }
         let (st2, uid2) = (st.clone(), uid.clone());
         let u = blk(move || {
             let m = folder_gate(&sc, &st2, &uid2)?;
@@ -526,7 +541,7 @@ async fn offer_create(
     };
     let sid = sp.id;
     let id = blk(move || {
-        st.offer_share(sid, uid.as_ref(), &m2, role, &by)
+        st.offer_share(sid, uid.as_ref(), &m2, role, &by, basis)
             .map_err(|e| from_core(e, &st))
     })
     .await?;

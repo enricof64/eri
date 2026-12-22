@@ -31,6 +31,10 @@ impl Drop for Srv {
 }
 
 fn start(notify: Option<(&str, &str)>) -> Srv {
+    start_with(notify, None)
+}
+
+fn start_with(notify: Option<(&str, &str)>, brain: Option<&str>) -> Srv {
     let dir = std::env::var_os("ERI_FILES_TEST_TMP")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
@@ -57,6 +61,9 @@ fn start(notify: Option<(&str, &str)>) -> Srv {
             "ERI_FILES_NOTIFY_SECRETS_FILE",
             secrets.display().to_string(),
         ));
+    }
+    if let Some(b) = brain {
+        env.push(("ERI_FILES_BRAIN_API", b.to_owned()));
     }
     let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let cfg = Config::from_source(&env[..]).unwrap();
@@ -826,7 +833,7 @@ fn the_route_matrix_matches_the_golden_file() {
             (
                 "offer space write",
                 "POST personal-alice".into(),
-                json!({"member": "erin", "role": "write"}),
+                json!({"member": "ivy", "role": "write"}),
             ),
             (
                 "offer folder admin",
@@ -836,7 +843,7 @@ fn the_route_matrix_matches_the_golden_file() {
             (
                 "offer family space",
                 "POST family-space".into(),
-                json!({"member": "gina", "role": "read"}),
+                json!({"member": "jade", "role": "read"}),
             ),
         ];
         for (label, route, body) in cases {
@@ -886,4 +893,195 @@ fn the_route_matrix_matches_the_golden_file() {
             assert_ne!(who, "carol-stranger");
         }
     }
+}
+
+/// A stand-in for eri-brain-api's `POST /v1/mcp-tokens/verify`: answers the verdict registered for the SHA-256 of a token.
+fn fake_verifier(verdicts: Vec<(String, Value)>) -> String {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for st in l.incoming() {
+            let Ok(mut st) = st else { break };
+            let mut data: Vec<u8> = Vec::new();
+            loop {
+                let mut buf = [0_u8; 4096];
+                let n = st.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                data.extend_from_slice(&buf[..n]);
+                let t = String::from_utf8_lossy(&data).to_string();
+                if let Some((h, b)) = t.split_once("\r\n\r\n") {
+                    let want = h
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length: ")
+                                .and_then(|v| v.trim().parse::<usize>().ok())
+                        })
+                        .unwrap_or(0);
+                    if b.len() >= want {
+                        break;
+                    }
+                }
+            }
+            let text = String::from_utf8_lossy(&data).to_string();
+            let body: Value = serde_json::from_str(text.split("\r\n\r\n").nth(1).unwrap_or("{}"))
+                .unwrap_or_default();
+            let h = body["token_hash"].as_str().unwrap_or("");
+            let v = verdicts
+                .iter()
+                .find(|(k, _)| k == h)
+                .map_or(json!({"valid": false}), |(_, v)| v.clone());
+            let out = v.to_string();
+            let _ = st.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len()).as_bytes());
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn family_members_with_their_eri_tokens_offer_and_answer_as_themselves() {
+    let verdict = |person: &str, caps: Option<Value>| {
+        let mut v = json!({"valid": true, "name": format!("{person}-app"), "user_scope": format!("{person}+family"),
+            "allowed_scopes": [person, "family"], "writable_scopes": [person, "family"], "primary": person, "person": person});
+        if let Some(c) = caps {
+            v["capabilities"] = c;
+        }
+        v
+    };
+    let sha = eri_files_server::auth::sha256_hex;
+    let (ta, tb, tc, td) = (
+        "sbmcp_alice_app_token",
+        "sbmcp_bob_app_token",
+        "sbmcp_carol_chat_only",
+        "sbmcp_owner_service_token",
+    );
+    let brain = fake_verifier(vec![
+        (sha(ta), verdict("alice", None)),
+        (sha(tb), verdict("bob", None)),
+        // a restricted token that is not for files
+        (sha(tc), verdict("carol", Some(json!(["chat"])))),
+        // the installation's service credential: speaks for nobody in particular
+        (
+            sha(td),
+            json!({"valid": true, "name": "svc", "user_scope": "all", "allowed_scopes": ["all"], "primary": "alice"}),
+        ),
+    ]);
+    let s = start_with(None, Some(&brain));
+    let r = offer(
+        &s,
+        ta,
+        "personal-alice",
+        json!({"member": "bob", "role": "write"}),
+    );
+    assert_eq!(r.status, 201, "{}", String::from_utf8_lossy(&r.body));
+    let id = j(&r)["id"].as_i64().unwrap();
+    assert_eq!(inbox(&s, tb, "received")[0]["from"], "alice");
+    assert_ne!(can_read_alice(&s, tb), 200, "an offer is not access");
+    // the service credential cannot answer for bob, bob can, as himself
+    assert_eq!(
+        call(
+            &s,
+            Some(td),
+            "POST",
+            &format!("/v1/files/invitations/{id}/accept"),
+            &Value::Null
+        )
+        .status,
+        404
+    );
+    assert_eq!(
+        call(
+            &s,
+            Some(tb),
+            "POST",
+            &format!("/v1/files/invitations/{id}/accept"),
+            &Value::Null
+        )
+        .status,
+        200
+    );
+    assert_eq!(can_read_alice(&s, tb), 200);
+    // a token that is not for files gets nothing, however valid it is elsewhere
+    assert_eq!(
+        call(&s, Some(tc), "GET", "/v1/files/invitations", &Value::Null).status,
+        401
+    );
+    // devices: the person's ERI token and their device token are the same person, so the list holds alice's phone and nobody else's
+    let d = j(&call(
+        &s,
+        Some(ta),
+        "GET",
+        "/v1/files/devices",
+        &Value::Null,
+    ));
+    let names: Vec<&str> = d["devices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["alice-phone"]);
+}
+
+#[test]
+fn an_offer_made_by_a_folder_admin_stops_when_the_admin_grant_goes() {
+    let s = start(None);
+    let folder = mkdir(&s, "Shared");
+    let sp = s.store.space("personal-alice").unwrap();
+    let f16 = eri_files_server::api::uid_of(&folder).unwrap();
+    s.store
+        .set_folder_member(
+            sp.id,
+            "alice",
+            &f16,
+            "bob",
+            eri_files_core::members::Role::Admin,
+            "alice",
+        )
+        .unwrap();
+    let r = offer(
+        &s,
+        &s.bob,
+        "personal-alice",
+        json!({"member": "carol", "role": "write", "item": folder}),
+    );
+    assert_eq!(r.status, 201, "{}", String::from_utf8_lossy(&r.body));
+    let id = j(&r)["id"].as_i64().unwrap();
+    // the owner lowers bob to plain write before carol answers
+    s.store
+        .set_folder_member(
+            sp.id,
+            "alice",
+            &f16,
+            "bob",
+            eri_files_core::members::Role::Write,
+            "alice",
+        )
+        .unwrap();
+    assert_eq!(
+        call(
+            &s,
+            Some(&s.carol),
+            "POST",
+            &format!("/v1/files/invitations/{id}/accept"),
+            &Value::Null
+        )
+        .status,
+        404
+    );
+    assert_eq!(
+        j(&call(
+            &s,
+            Some(&s.carol),
+            "GET",
+            "/v1/files/shared",
+            &Value::Null
+        ))["with_me"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
 }

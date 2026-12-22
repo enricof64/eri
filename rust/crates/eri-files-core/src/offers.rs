@@ -21,6 +21,8 @@ pub struct Offer {
     pub member: String,
     pub role: Role,
     pub invited_by: String,
+    /// `owner`: made as (a co-owner of) the space; `folder`: made as an admin of the folder, re-checked at accept time.
+    pub basis: String,
     pub created: i64,
     pub expires: i64,
     /// `pending`, `accepted`, `declined`, `revoked`.
@@ -57,6 +59,7 @@ impl Store {
         member: &str,
         role: Role,
         invited_by: &str,
+        basis: &str,
     ) -> Result<Option<i64>> {
         if (item_uid.is_none() && role == Role::Admin) || member.is_empty() {
             return Err(Error::InvalidName);
@@ -83,7 +86,7 @@ impl Store {
             other => (other.as_str(), 0),
         };
         let r = c.execute(
-            "INSERT INTO share_invite(space,item_uid,member,role,admin,invited_by,created,expires) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+            "INSERT INTO share_invite(space,item_uid,member,role,admin,invited_by,basis,created,expires) VALUES(?1,?2,?3,?4,?5,?6,?9,?7,?8)",
             params![
                 space,
                 item_uid.map(|u| u.to_vec()),
@@ -92,7 +95,8 @@ impl Store {
                 admin,
                 invited_by,
                 now,
-                now + OFFER_TTL_SECS
+                now + OFFER_TTL_SECS,
+                basis
             ],
         );
         match r {
@@ -110,7 +114,7 @@ impl Store {
     pub fn offers(&self) -> Result<Vec<Offer>> {
         self.read(|c| {
             let mut st = c.prepare(
-                "SELECT id,space,item_uid,member,role,admin,invited_by,created,expires,status,answered FROM share_invite ORDER BY id DESC LIMIT 500",
+                "SELECT id,space,item_uid,member,role,admin,invited_by,created,expires,status,answered,basis FROM share_invite ORDER BY id DESC LIMIT 500",
             )?;
             let v = st
                 .query_map([], |r| {
@@ -129,6 +133,7 @@ impl Store {
                             expires: r.get(8)?,
                             status: r.get(9)?,
                             answered: r.get(10)?,
+                            basis: r.get(11)?,
                         },
                         to_role(&role, admin),
                     ))
@@ -154,6 +159,30 @@ impl Store {
             "UPDATE share_invite SET status='revoked', answered=?2 WHERE id=?1 AND status='pending'",
             params![id, now_secs()],
         )? > 0)
+    }
+
+    /// Does the person who made a `folder` offer still hold the right it was made with: admin of that folder (or a parent), and, for
+    /// more than read, write there themselves?
+    fn inviter_still_may(&self, o: &Offer) -> Result<bool> {
+        let Some(u) = o.item_uid else {
+            return Ok(false);
+        };
+        let who = [o.invited_by.clone()];
+        let Some(m) = self.get_uid(&u)? else {
+            return Ok(false);
+        };
+        if m.space != o.space {
+            return Ok(false);
+        }
+        let grants = self.grants_for(o.space, &who, &who)?;
+        if !self.can_manage_folder(false, &grants, m.id)? {
+            return Ok(false);
+        }
+        if o.role == Role::Read {
+            return Ok(true);
+        }
+        let base = self.member_access(o.space, &who, &who)?;
+        Ok(self.rights(base, &grants, m.id)?.1)
     }
 
     pub fn decline_offer(&self, id: i64, member: &str) -> Result<bool> {
@@ -183,6 +212,12 @@ impl Store {
         let Some(o) = self.offer(id)? else {
             return Ok(None);
         };
+        // an offer made as the admin of a folder is only as good as that admin grant: gone or lowered since, it is closed, not honoured
+        if o.basis == "folder" && !self.inviter_still_may(&o)? {
+            self.writer()?
+                .execute("UPDATE share_invite SET status='revoked' WHERE id=?1", [id])?;
+            return Ok(None);
+        }
         let applied = match (self.space_by_id(o.space), o.item_uid) {
             (Some(sp), None) => self.set_member(sp.id, &sp.scope, &o.member, o.role, &o.invited_by),
             (Some(sp), Some(u)) => {
@@ -229,12 +264,12 @@ mod tests {
             .add_space("personal-alice", "personal", "alice", "main", None)
             .unwrap();
         let id = s
-            .offer_share(sp.id, None, "bob", Role::Write, "alice")
+            .offer_share(sp.id, None, "bob", Role::Write, "alice", "owner")
             .unwrap()
             .unwrap();
         // the same offer again: refused, not duplicated
         assert!(
-            s.offer_share(sp.id, None, "bob", Role::Read, "alice")
+            s.offer_share(sp.id, None, "bob", Role::Read, "alice", "owner")
                 .unwrap()
                 .is_none()
         );
@@ -250,7 +285,7 @@ mod tests {
         assert!(!s.withdraw_offer(id).unwrap());
         // a declined offer can be offered again
         let id2 = s
-            .offer_share(sp.id, None, "carol", Role::Read, "alice")
+            .offer_share(sp.id, None, "carol", Role::Read, "alice", "owner")
             .unwrap()
             .unwrap();
         assert!(s.decline_offer(id2, "carol").unwrap());
@@ -261,13 +296,13 @@ mod tests {
                 .all(|m| m.member != "carol")
         );
         assert!(
-            s.offer_share(sp.id, None, "carol", Role::Read, "alice")
+            s.offer_share(sp.id, None, "carol", Role::Read, "alice", "owner")
                 .unwrap()
                 .is_some()
         );
         // the owner role of a whole space does not exist
         assert!(
-            s.offer_share(sp.id, None, "dave", Role::Admin, "alice")
+            s.offer_share(sp.id, None, "dave", Role::Admin, "alice", "owner")
                 .is_err()
         );
         let _ = std::fs::remove_dir_all(dir);
@@ -280,13 +315,13 @@ mod tests {
             .add_space("personal-alice", "personal", "alice", "main", None)
             .unwrap();
         let id = s
-            .offer_share(sp.id, None, "bob", Role::Read, "alice")
+            .offer_share(sp.id, None, "bob", Role::Read, "alice", "owner")
             .unwrap()
             .unwrap();
         assert!(s.withdraw_offer(id).unwrap());
         assert!(s.accept_offer(id, "bob").unwrap().is_none());
         let id = s
-            .offer_share(sp.id, None, "bob", Role::Read, "alice")
+            .offer_share(sp.id, None, "bob", Role::Read, "alice", "owner")
             .unwrap()
             .unwrap();
         s.writer()
@@ -296,6 +331,56 @@ mod tests {
         assert!(s.accept_offer(id, "bob").unwrap().is_none());
         assert!(s.members(sp.id).unwrap().is_empty());
         assert_eq!(s.offer(id).unwrap().unwrap().state(now_secs()), "expired");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_offer_made_as_a_folder_admin_dies_with_that_admin_grant() {
+        let (s, dir) = store();
+        s.set_folder_sharing(true);
+        let sp = s
+            .add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        let f = s
+            .commit_mkdir(&sp, &["Top".to_owned()], &crate::Actor::new("t"))
+            .unwrap()
+            .uid;
+        s.set_folder_member(sp.id, "alice", &f, "bob", Role::Admin, "alice")
+            .unwrap();
+        // bob, an admin of the folder, offers it to carol
+        let id = s
+            .offer_share(sp.id, Some(&f), "carol", Role::Write, "bob", "folder")
+            .unwrap()
+            .unwrap();
+        // alice takes bob's admin away before carol answers
+        s.set_folder_member(sp.id, "alice", &f, "bob", Role::Write, "alice")
+            .unwrap();
+        assert!(
+            s.accept_offer(id, "carol").unwrap().is_none(),
+            "bob is no longer an admin"
+        );
+        assert!(
+            s.folder_members_on(sp.id, &f)
+                .unwrap()
+                .iter()
+                .all(|m| m.member != "carol")
+        );
+        assert_eq!(s.offer(id).unwrap().unwrap().status, "revoked");
+        // still an admin: it goes through; but write is bounded by the inviter's own write
+        s.set_folder_member(sp.id, "alice", &f, "bob", Role::Admin, "alice")
+            .unwrap();
+        let id2 = s
+            .offer_share(sp.id, Some(&f), "carol", Role::Read, "bob", "folder")
+            .unwrap()
+            .unwrap();
+        assert!(s.accept_offer(id2, "carol").unwrap().is_some());
+        // an offer made by the owner is not tied to any folder grant
+        let id3 = s
+            .offer_share(sp.id, Some(&f), "dave", Role::Write, "alice", "owner")
+            .unwrap()
+            .unwrap();
+        s.remove_folder_member(sp.id, &f, "bob").unwrap();
+        assert!(s.accept_offer(id3, "dave").unwrap().is_some());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

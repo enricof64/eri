@@ -255,7 +255,7 @@ pub(crate) fn space_for(
     Ok(s)
 }
 
-pub(crate) fn uid_of(s: &str) -> Option<[u8; 16]> {
+pub fn uid_of(s: &str) -> Option<[u8; 16]> {
     uuid_parse(s)
 }
 

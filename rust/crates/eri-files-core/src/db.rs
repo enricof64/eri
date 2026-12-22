@@ -229,8 +229,9 @@ CREATE INDEX share_audit_id ON share_audit(id, ts);
 
 /// v9 (invitations): who OWNS a device (so a person lists and revokes their own devices and nobody else's), whether it is read-only,
 /// and `share_invite`: an OFFER of a space or a folder to a person, waiting for an answer. An offer gives NO access: it is not a grant.
-/// Accepting it writes the ordinary `space_member` / `folder_member` row in one transaction, so no access query ever has to know
-/// about "pending". Additive; one-way, like v6 and v7: an older build refuses this database. Legacy devices get the first scope as
+/// Accepting it claims the offer with one UPDATE and then writes the ordinary `space_member` / `folder_member` row, so no access query ever
+/// has to know about "pending". `basis` says what authority the offer was made on: `owner` (the space), or `folder` (an admin grant that can be
+/// lost, so it is checked again when the offer is accepted). Additive; one-way, like v6 and v7: an older build refuses this database. Legacy devices get the first scope as
 /// owner, which is what `Principal::subject` already is for them.
 const MIGRATE_V9: &str = "
 ALTER TABLE device ADD COLUMN owner TEXT;
@@ -239,7 +240,7 @@ UPDATE device SET owner = CASE WHEN instr(scope,'+')>0 THEN substr(scope,1,instr
 CREATE TABLE share_invite(
   id INTEGER PRIMARY KEY, space INTEGER NOT NULL, item_uid BLOB, member TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('read','write')), admin INTEGER NOT NULL DEFAULT 0,
-  invited_by TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  invited_by TEXT NOT NULL, basis TEXT NOT NULL DEFAULT 'owner', created INTEGER NOT NULL, expires INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','revoked')),
   answered INTEGER);
 CREATE INDEX share_invite_member ON share_invite(member, status);

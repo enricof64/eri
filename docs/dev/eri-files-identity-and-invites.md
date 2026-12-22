@@ -38,11 +38,11 @@ never consulted by the code that says yes or no to a request.
 |---|---|---|
 | `POST /v1/files/{space}/invitations` `{member, role, item?}` | who may change access there (the exact checks of the direct `PUT .../members/{member}` routes) | creates the offer; `item` = a folder's public id, absent = the whole space. 201, or 409 `already_offered` when one is waiting |
 | `GET /v1/files/invitations` | anyone | `received` (waiting for YOUR answer) and `sent` (what you offered and how it went; the owner credential sees all) |
-| `POST /v1/files/invitations/{id}/accept` and `/decline` | only the person it is for, as themselves | accept claims the offer with one UPDATE (two taps cannot both win), then writes the grant |
+| `POST /v1/files/invitations/{id}/accept` and `/decline` | only the person it is for, as themselves | accept claims the offer with one UPDATE (two taps cannot both win), re-checks the inviter's authority when it was a folder admin's, then writes the grant |
 | `DELETE /v1/files/invitations/{id}` | who offered it, who manages the space, the owner | withdraws an offer nobody answered; an accepted one is taken back with the member routes |
-| `GET /v1/files/devices`, `POST`, `DELETE /{id}` | a person | lists, mints and revokes **their own** devices; the owner credential sees and revokes all |
+| `GET /v1/files/devices`, `POST`, `DELETE /{id}` | a person | lists, mints and revokes **their own** devices; a credential with scope `all` sees and revokes all |
 
-Rules: only `Principal::subject == member` answers (the owner credential and a shared scope such as `family` cannot answer for a person); a folder
+Rules: only `Principal::subject == member` answers (a device or token whose subject is `all`, the installation's service credential, and a shared scope such as `family` cannot answer for a person; an offer to a scope listed in `ERI_FILES_IDENTITY_SHARED_SCOPES` is refused); a folder
 offer needs `ERI_FILES_FOLDER_SHARING=1`, like the folder routes; an offer expires after 30 days; if the folder or space is gone when the person says
 yes the answer is a clean 404 and nothing is granted; one open offer per (space, folder, person); no offer to yourself or to the owner of the space.
 The direct `PUT .../members/{member}` routes remain (the owner credential and self-hosted installs use them); the apps use offers.
@@ -68,7 +68,8 @@ Deep link: `brain://files/invitations?id=<offer id>` (only the numeric id travel
 | Threat | Answer |
 |---|---|
 | A pending offer leaks content, or a revoked offer leaves access | An offer is never read by an access check; accept writes the grant, withdraw only closes the row |
-| Someone answers for another person | Only `subject == member`; the owner credential has subject `all` and cannot |
+| Someone answers for another person | Only `subject == member`; the service credential (scope `all`) has subject `all` and cannot |
+| An offer outlives its author's authority | An offer made as the admin of a folder (`basis=folder`) is checked again at accept time: the inviter must still be an admin of that folder or a parent (and hold write for more than read), else it is closed. An offer made as (co-)owner of a space is not tied to a grant: if a person is removed from a group scope in the registry (which Files does not see), their open offers stand until they are withdrawn or expire (30 days); the owner sees and withdraws every offer in `sent` |
 | Replay or double accept | One UPDATE `pending -> accepted` with `member` and `expires` in its WHERE; the second tap is a 404 |
 | Offering above your own right | The checks of the direct grant routes are reused: only the one who manages the space or the folder, no write you do not hold, a folder admin never changes their own access |
 | A person learns about spaces by offers | The inbox shows only offers addressed to them, with the names of the thing offered (that is the point) |
@@ -92,9 +93,19 @@ migration test (`v9_gives_old_devices_...`) builds a v8 database by hand and mig
 ## 6. What the owner does to share with a family member
 
 1. The person has an ERI identity and the Files app with their ERI profile (nothing to create on the Files side).
-2. Configure once: `ERI_FILES_NOTIFY_URL` and `ERI_FILES_NOTIFY_SECRETS_FILE` (a `push-<person>` route and secret per person in the assistant).
+2. Configure once, for each person to be notified: a route `push-<person>` in the assistant (`PUSH_ROUTES` with `{"user": "<person>"}` and its HMAC secret, `PUSH_ROUTE_SECRETS_FILE`), the same secret in the Files file `ERI_FILES_NOTIFY_SECRETS_FILE`, and `ERI_FILES_NOTIFY_URL` pointing at the assistant's `/v1/internal/push`.
 3. In the Files app: Share on the space or folder, pick the person and the role. The person gets a push and finds it under Invitations: Accept or Decline.
 4. To take it back: withdraw while it waits, or remove the member afterwards. Devices: Settings, My devices.
+
+## 6b. Verified identity path, and what is left to the owner to decide
+
+Checked in `packages/brain_core/auth/tokens.py` and `eri-brain-api/app_pairing.py`: the token an app gets from "connect the app" is minted with scope
+`@me` and **no `capabilities` list**, so it is not restricted; its verdict carries `person` (the lowercase user id, the same string that owns the
+person's spaces and appears in `space_member.member`), which is the `subject` here. A restricted token without `files` (for example a chat-only one)
+is refused by Files (`tests/offers.rs`, `family_members_with_their_eri_tokens_...`, against a stand-in for the verifier). **Decision for the owner:**
+the app sends the ERI token it already holds directly to Files, instead of exchanging it for a per-device Files token or a signed actor header.
+It is simpler and stronger today (the person's own credential is verified at the source), but the ERI token then also travels to the Files host,
+so Files is as trusted as the other ERI services. The alternative is a short-lived Files token minted by the assistant after login.
 
 ## 7. Tests
 
