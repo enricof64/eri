@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MPL-2.0
+# Shadow run of eri-docker-proxy (Rust) next to code-docker-proxy (Python) against a REAL daemon, READ-ONLY.
+#
+# The containers do NOT mount the Docker socket, ever (same invariant as compose.shadow.yml). Their
+# upstream is /shadow/upstream.sock, a relay that `parity/shadow.py --live-readonly` runs on the host,
+# in the scratch directory: the relay is the only process connected to the real socket and forwards
+# nothing but validated GET/HEAD reads (parity/live_readonly.py, proved by
+# code-docker-proxy/tests/test_shadow_live_readonly.py). The proxies here are their own instances,
+# not the production ones: no production socket is touched.
+#
+# `latest` is only the try-it-out default: ALWAYS pin both. Python side = the image that is IN PRODUCTION
+# (the behaviour the Rust one must match), Rust side = the build under test. The scratch directory holds the
+# relay socket, a window on the real daemon that bypasses the proxies' label checks: it must be 0770 with no
+# other container mounting it (the run command makes it private; check `docker inspect` mounts first).
+#
+#
+#   export DOCKER_PROXY_SHADOW_DIR=/srv/appdata/eri-dp-shadow-live      # an empty directory that NO other container mounts
+#   export SB_TAG_PYTHON=sha-<prod>  SB_TAG_RUST=sha-<build>
+#   export SHADOW_IMAGES=<same value as DOCKER_PROXY_IMAGES of the proxy in production>   # optional
+#   python3 rust/bins/eri-docker-proxy/parity/shadow.py --live-readonly --prepare --dir "$DOCKER_PROXY_SHADOW_DIR"   # makes it 0770, group 10001
+#   docker compose -f rust/bins/eri-docker-proxy/compose.shadow-live.yml --profile docker-proxy-shadow-live up -d
+#   nice -n 10 python3 rust/bins/eri-docker-proxy/parity/shadow.py --dir "$DOCKER_PROXY_SHADOW_DIR" --live-readonly \
+#       --duration 14400 --interval 60 --stop-file "$DOCKER_PROXY_SHADOW_DIR/STOP" \
+#       --status-file "$DOCKER_PROXY_SHADOW_DIR/status.json" --report "$DOCKER_PROXY_SHADOW_DIR/report.json"
+#
+# Stop it: `touch "$DOCKER_PROXY_SHADOW_DIR/STOP"` (the run ends at the next request and prints its report),
+# then `docker compose -f rust/bins/eri-docker-proxy/compose.shadow-live.yml --profile docker-proxy-shadow-live down`.
+name: eri-docker-proxy-shadow-live
+
+x-shadow: &shadow
+  profiles: ["docker-proxy-shadow-live"]
+  restart: "no"
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpus: 0.5
+  volumes:
+    - ${DOCKER_PROXY_SHADOW_DIR:?a directory no other container mounts}:/shadow
+
+x-env: &env
+  ERI_HOST_PLATFORM: generic
+  ERI_LOG_LEVEL: warn
+  # the read-only relay of parity/shadow.py --live-readonly, never /var/run/docker.sock
+  DOCKER_PROXY_UPSTREAM: /shadow/upstream.sock
+  DOCKER_PROXY_IMAGES: ${SHADOW_IMAGES:-registry.example/acme/code-sandbox:,code-sandbox:latest}
+  DOCKER_PROXY_NETWORKS: ${SHADOW_NETWORKS:-code-sandbox}
+  DOCKER_PROXY_BIND_ROOTS: /shadow/roots/projects,/shadow/roots/state
+  DOCKER_PROXY_SOCKET_MODE: "666"
+
+services:
+  eri-docker-proxy-shadow-live:
+    <<: *shadow
+    container_name: eri-docker-proxy-shadow-live
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-docker-proxy:${SB_TAG_RUST:-latest}
+    mem_limit: 32m
+    pids_limit: 16
+    environment:
+      <<: *env
+      DOCKER_PROXY_LISTEN: unix:///shadow/rust.sock
+
+  code-docker-proxy-shadow-live:
+    <<: *shadow
+    container_name: code-docker-proxy-shadow-live
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG_PYTHON:-latest}
+    mem_limit: 128m
+    pids_limit: 16
+    environment:
+      <<: *env
+      DOCKER_PROXY_LISTEN: unix:///shadow/python.sock
