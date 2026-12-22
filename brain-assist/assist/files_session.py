@@ -14,6 +14,9 @@ for), a work-space request. `wr` is the person's own writable scopes (itself and
 write. Revoking the ERI token stops new sessions at once; sessions already out live until `exp` (<= 15 minutes) unless the Files host is told
 to deny the device (`POST /v1/files/auth/invalidate`).
 
+A token narrowed with `capabilities: ["files"]` cannot get a session either (the general rule above): once an ERI Files host stops
+accepting long-lived `sbmcp_` tokens, such a token has no way in and needs an `erif_` device token instead. A deliberate limit.
+
 Rate limit: `FILES_SESSION_PER_MIN` (default 12) per person on top of the general per-user tier. Audit line: person, device id, expiry. Never the token.
 """
 from __future__ import annotations

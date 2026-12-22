@@ -57,7 +57,8 @@ def _scopes(v: Any) -> Optional[List[str]]:
         return None
     out = []
     for s in v:
-        if not isinstance(s, str) or not s or len(s) > 64 or s != s.strip().lower():
+        # lower-case and trimmed; never `all`: a session speaks for one person, the owner credential is not a person
+        if not isinstance(s, str) or not s or len(s) > 64 or s != s.strip().lower() or s == "all":
             return None
         out.append(s)
     return out
@@ -90,10 +91,10 @@ def verify(token: str, *, keys: Mapping[str, bytes], audience: str = AUDIENCE, n
         raise SessionError("issuer")
     if claims.get("aud") != audience:
         raise SessionError("audience")
-    try:
-        iat, nbf, exp = float(claims["iat"]), float(claims["nbf"]), float(claims["exp"])
-    except (KeyError, TypeError, ValueError):
-        raise SessionError("malformed") from None
+    # whole seconds, as JSON integers: not a string, not a boolean, not a fraction (the Rust verifier is as strict)
+    if not all(isinstance(claims.get(k), int) and not isinstance(claims.get(k), bool) for k in ("iat", "nbf", "exp")):
+        raise SessionError("malformed")
+    iat, nbf, exp = claims["iat"], claims["nbf"], claims["exp"]
     if exp < now - leeway:
         raise SessionError("expired")
     if nbf > now + leeway or iat > now + leeway:
