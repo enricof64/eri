@@ -4,6 +4,7 @@ package io.github.enricof64.eri.financeui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,7 +57,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * ERI Finance. The gate, in order: the lock (a placeholder hook), then the demo or the active profile, else the shared onboarding with
+ * ERI Finance. The gate, in order: the lock ([AppLockController]; while locked NOTHING below is composed, so no figure is ever drawn or
+ * read from the cache, whatever intent or link started the app), then the demo or the active profile, else the shared onboarding with
  * a visible «Try the demo» that needs no server. Everything below the gate reads through [FinanceSession].
  */
 @Composable
@@ -64,9 +67,9 @@ fun FinanceApp(env: FinanceAppEnv) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
         if (!ready) return@BrainTheme
-        var unlocked by remember { mutableStateOf(!env.appLock.enabled) }
-        if (!unlocked) {
-            LockScreen(env.appLock) { unlocked = true }
+        val lockState by env.appLock.state.collectAsState()
+        (lockState as? LockState.Locked)?.let { locked ->
+            LockScreen(env.appLock, locked.reason)
             return@BrainTheme
         }
         var demo by rememberSaveable { mutableStateOf(env.startInDemo) }
@@ -81,12 +84,50 @@ fun FinanceApp(env: FinanceAppEnv) {
 }
 
 @Composable
-private fun LockScreen(lock: AppLock, onUnlocked: () -> Unit) {
+private fun LockScreen(lock: AppLockController, reason: LockReason) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(lock) { if (lock.unlock()) onUnlocked() }
-    Column(Modifier.fillMaxSize().padding(Space.xl), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    val prompt = LockPrompt(stringResource(Res.string.lock_prompt_title), stringResource(Res.string.lock_prompt_reason))
+    // the system prompt opens by itself on a cold start and when the idle time ran out; after a cancel or a refusal the person taps Unlock
+    LaunchedEffect(reason) { if (reason == LockReason.START || reason == LockReason.IDLE || reason == LockReason.MANUAL) lock.unlock(prompt) }
+    val notAvailable = reason == LockReason.NOT_AVAILABLE
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Space.xl), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(Res.string.lock_title), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
-        Button(onClick = { scope.launch { if (lock.unlock()) onUnlocked() } }, modifier = Modifier.padding(top = Space.lg)) { Text(stringResource(Res.string.lock_unlock)) }
+        Text(
+            stringResource(when (reason) {
+                LockReason.NOT_AVAILABLE -> Res.string.lock_not_available_body
+                LockReason.FAILED -> Res.string.lock_failed_body
+                else -> Res.string.lock_body
+            }),
+            style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.sm),
+        )
+        if (!notAvailable) {
+            Button(onClick = { scope.launch { lock.unlock(prompt) } }, modifier = Modifier.padding(top = Space.lg)) { Text(stringResource(Res.string.lock_unlock)) }
+        } else {
+            // a conscious choice, never a silent fallback: the lock turns OFF and the settings say so
+            OutlinedButton(onClick = lock::continueWithoutLock, modifier = Modifier.padding(top = Space.lg)) { Text(stringResource(Res.string.lock_continue_without)) }
+        }
+    }
+}
+
+/** Settings: the lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */
+@Composable
+private fun PrivacySettings(lock: AppLockController) {
+    val config by lock.config.collectAsState()
+    Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
+        Text(stringResource(Res.string.privacy_title), style = BrainType.label, color = BrainTheme.colors.t2)
+        Row(Modifier.fillMaxWidth().padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.privacy_lock_toggle), style = BrainType.body, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+            Switch(checked = config.enabled, onCheckedChange = lock::setEnabled)
+        }
+        Text(stringResource(Res.string.privacy_lock_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+        if (config.enabled) {
+            Segmented(
+                AppLockController.IDLE_CHOICES_MS, config.idleTimeoutMs,
+                { ms -> when (ms) { 0L -> stringResource(Res.string.privacy_idle_now); 60_000L -> stringResource(Res.string.privacy_idle_1m); 300_000L -> stringResource(Res.string.privacy_idle_5m); else -> stringResource(Res.string.privacy_idle_15m) } },
+                lock::setIdleTimeoutMs, Modifier.fillMaxWidth().padding(top = Space.sm),
+            )
+            Text(stringResource(Res.string.privacy_idle_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.xs))
+        }
     }
 }
 
@@ -200,6 +241,7 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, onLeave: () -> Un
                     Text(stringResource(if (session.demo) Res.string.demo_exit else Res.string.sign_out), style = BrainType.label, color = BrainTheme.colors.t2)
                 }
                 if (!session.demo) Text(stringResource(Res.string.sign_out_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+                PrivacySettings(env.appLock)
             }
         }
     }

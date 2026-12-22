@@ -78,6 +78,20 @@
     <!-- lock and account -->
     <string name="lock_title">ERI Finance is locked</string>
     <string name="lock_unlock">Unlock</string>
+    <string name="lock_body">Unlock with your fingerprint, face or the passcode of this phone to see your accounts.</string>
+    <string name="lock_failed_body">The phone refused the attempt. Wait a moment and try again.</string>
+    <string name="lock_not_available_body">This phone has no screen lock or biometrics set up, so ERI Finance cannot lock itself. Set a screen lock in the phone settings, or continue without the lock.</string>
+    <string name="lock_continue_without">Continue without lock</string>
+    <string name="lock_prompt_title">Unlock ERI Finance</string>
+    <string name="lock_prompt_reason">Confirm it is you to see your accounts</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_lock_toggle">Lock with fingerprint, face or passcode</string>
+    <string name="privacy_lock_hint">Asked when you open the app and after it has been in the background for a while. The phone limits wrong attempts.</string>
+    <string name="privacy_idle_now">At once</string>
+    <string name="privacy_idle_1m">1 min</string>
+    <string name="privacy_idle_5m">5 min</string>
+    <string name="privacy_idle_15m">15 min</string>
+    <string name="privacy_idle_hint">How long the app may stay in the background before it locks again.</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_hint">Removes this server and the saved figures from this phone.</string>
 
