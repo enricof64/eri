@@ -215,3 +215,31 @@ html[data-theme="light"] .fa-body {
 .fa-member h3 { margin: 0; font-size: 14px; text-transform: capitalize; }
 .fa-future .fa-msg { background: transparent; border-style: dashed; }
 @media (max-width: 860px) { .fa-card { padding: 14px; border-radius: var(--r-list); } }
+
+/* ── accounts, holdings, ledgers ───────────────────────────────────────────────────────────────── */
+.fa-tabs { display: inline-flex; gap: 4px; margin: 0 0 var(--fa-gap); padding: 3px; background: var(--s2); border-radius: var(--r-pill); }
+.fa-tab { padding: 7px 16px; border-radius: var(--r-pill); color: var(--t2); text-decoration: none; font-weight: 500; }
+.fa-tab[aria-current="page"] { background: var(--fa-gold-fill); color: var(--fa-on-gold); }
+.fa-back { margin: 0 0 var(--fa-gap); }
+.fa-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.fa-filter input[type="search"], .fa-filter select { background: var(--s2); color: var(--t1); border: 1px solid var(--line2); border-radius: var(--r-pill); padding: 8px 14px; font: inherit; min-height: 36px; box-sizing: border-box; }
+.fa-filter input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.fa-acc-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fa-acc-main .fa-muted { font-size: 12px; }
+.fa-rows li[hidden], .fa-agroup[hidden], .fa-table tr[hidden] { display: none; }
+.fa-left { text-align: left !important; }
+.fa-table th[scope="row"] { display: table-cell; }
+.fa-table th[scope="row"] .fa-muted { display: block; font-weight: 400; }
+.fa-sticky thead th { position: sticky; top: 0; background: var(--s1); z-index: 1; }
+.fa-sort { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 500; cursor: pointer; padding: 2px 0; }
+.fa-sort:hover { color: var(--t1); }
+.fa-gain { white-space: nowrap; }
+.fa-weight { min-width: 90px; }
+.fa-weight .fa-bar-track { margin-top: 4px; }
+.fa-conc { color: var(--t2); font-size: 13px; }
+.fa-ledger .fa-day th, .fa-ledger .fa-day td { background: var(--s2); font-weight: 600; font-size: 12.5px; }
+.fa-ledger tbody th[scope="row"] { font-weight: 500; white-space: normal; }
+.fa-chip-dim { color: var(--t3); }
+.fa-table td .fa-up, .fa-table td .fa-dn { white-space: nowrap; }
+.fa-table a { color: var(--t1); font-weight: 500; text-decoration: none; }
+.fa-table a:hover { text-decoration: underline; }

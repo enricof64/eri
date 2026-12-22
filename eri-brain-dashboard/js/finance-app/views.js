@@ -9,12 +9,12 @@
  */
 import { soonHtml } from './states.js';
 import { overview } from './view-overview.js';
+import { accounts, holdings } from './view-accounts.js';
 
 export const views = {
-  // replaced by the real screens in the next steps of the rollout; until then the classic views carry the content
   overview,
-  accounts: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'next') },
-  holdings: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'next') },
+  accounts,
+  holdings,
   flows: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'flows') },
   goals: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'goals') },
   analysis: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'analysis') },

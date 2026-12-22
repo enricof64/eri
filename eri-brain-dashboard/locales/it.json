@@ -11124,6 +11124,35 @@
         "privacy": "Si condividono solo i totali: nessuno vede conti, spese o categorie di un altro adulto.",
         "members": "Chi condivide",
         "joint": "Conti cointestati"
+      },
+      "acc": {
+        "tab_accounts": "Conti",
+        "filter": "Filtra per nome",
+        "shown": "{count} mostrati",
+        "total": "Totale",
+        "none_title": "Ancora nessun conto",
+        "none_body": "Collega una banca o un intermediario, o aggiungi un conto a mano dalle viste classiche.",
+        "no_detail": "Questo conto è valutato a mano: non ha posizioni o movimenti da elencare.",
+        "lots_note": "Lotti fiscali e scritture (importa, collega, modifica) sono ancora nelle viste classiche.",
+        "transactions": "Movimenti",
+        "family_title": "I conti sono personali",
+        "family_body": "Passa a Io per vedere i tuoi conti e titoli. La vista Famiglia mostra solo i totali che le persone hanno scelto di condividere."
+      },
+      "col": {
+        "cost": "Costo",
+        "gain": "Utile"
+      },
+      "mv": {
+        "type": "Tipo",
+        "all": "Tutti i tipi"
+      },
+      "hold": {
+        "none_title": "Nessun titolo",
+        "none_body": "Non c'è ancora un conto di investimento con posizioni collegato.",
+        "partial": "Alcuni conti di investimento non si sono potuti leggere: l'elenco può essere incompleto.",
+        "conc": "Concentrazione: {name} è il {top1} del portafoglio, i primi tre il {top3}.",
+        "back": "Torna ai titoli",
+        "in_accounts": "Detenuto in"
       }
     }
   },
