@@ -1,6 +1,6 @@
 # App icons
 
-**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for the four apps this script covers (ERI Message, ERI Telefono and ERI Auto have their own icon resources):
+**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for the five apps this script covers (ERI Telefono and ERI Auto have their own icon resources; ERI Messaggi joined the script after its prototype icon, teal orb, was replaced):
 
 | App | Module | Glyph |
 |---|---|---|
@@ -8,6 +8,7 @@
 | ERI Chat | `app-chat` | orb with a speech-bubble tail |
 | ERI Note | `app-notes` | orb with three text lines |
 | ERI Task | `app-tasks` | orb with a check mark |
+| ERI Messaggi | `app-messaggi` | orb with an outlined message bubble |
 | ERI Files | (module not created yet) | orb with a page with a folded corner |
 | ERI Finance | (module not created yet) | orb with a rising line and end dot, inside the Brain ring |
 

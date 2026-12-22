@@ -129,11 +129,11 @@ def feature_graphic(repo, glyph, tile):
 
 # ------------------------------------------------------------------------------------ preview sheet
 def preview_sheet(repo, out):
-    apps = [("Chat", "chat"), ("Brain", "brain"), ("Note", "note"), ("Task", "task"), ("Files", "files"), ("Finance", "finance")]
-    tiles = [(n, Image.open(f"{repo}/design/icons/options/png/B-orb-{g}-dark.png").convert("RGB")) for n, g in apps]
+    apps = [("Chat", "chat"), ("Brain", "brain"), ("Note", "note"), ("Task", "task"), ("Messaggi", "messaggi"), ("Files", "files"), ("Finance", "finance")]
+    tiles = [(n, Image.open(f"{repo}/design/icons/options/png/B-orb-{g}-dark.png").convert("RGB")) for n, g in apps]  
     fd = os.path.join(repo, FONT_DIR)
     lab, head = ImageFont.truetype(f"{fd}/geist_medium.ttf", 22), ImageFont.truetype(f"{fd}/geist_bold.ttf", 26)
-    cw, ph, M = 210, 420, 40
+    cw, ph, M = 190, 420, 40
     W = M * 2 + cw * len(tiles)
     sheet = Image.new("RGB", (W, ph * 2), (0, 0, 0))
     for r, (name, bg, fg, sub) in enumerate((("Light home screen", (0xE9, 0xE7, 0xE2), (0x1B, 0x1D, 0x22), (0x6B, 0x6E, 0x78)),
@@ -192,10 +192,16 @@ def main():
         feature_graphic(repo, glyph, tile).save(f"{kdir}/feature-graphic-1024x500.png", optimize=True)
         icons.append(ic)
         print(f"{kit}: done")
+    # ERI Messaggi: its launcher resources come from build_launcher_icons.py; here only the 1024 tile the iOS generator reads
+    msg_svg = open(f"{repo}/design/icons/options/svg/B-orb-messaggi-dark.svg", encoding="utf-8").read()
+    bl.render(msg_svg, 1024).convert("RGB").save(f"{repo}/design/icons/options/png/B-orb-messaggi-dark.png", optimize=True)
     if args.previews:
         os.makedirs(args.previews, exist_ok=True)
         preview_sheet(repo, f"{args.previews}/preview-sheet.png")
-        bl.previews(icons, args.previews, "files-finance")  # masks, themed icons, safe zone
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:  # Messaggi rendered into a temp dir: its real resources come from build_launcher_icons.py
+            msg = bl.build_app(repo, "B-orb", "dark", "messaggi", "vector", res=tmp)
+        bl.previews([msg] + icons, args.previews, "messaggi-files-finance")  # masks, themed icons, safe zone
 
 
 if __name__ == "__main__":
