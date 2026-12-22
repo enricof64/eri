@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx
 
 from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTransaction, Institution
-from .providers import BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, register, secret
+from .providers import BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, RawFeedRow, register, secret
 
 WEBVIEW_URL = "https://webview.powens.com/en/connect"
 LINK_PREFIX = "link:"           # vault key of the user a link request is bound to (the value is a Powens user id, not a secret)
@@ -117,6 +117,8 @@ def _split_id(connection_id: str) -> Tuple[str, str]:
 
 class PowensProvider(BankFeedProvider):
     id = "powens"
+    id_stability = "session"        # a re-link issues new ids: the fingerprint tiers carry the dedup (SPEC §925.2)
+    raw_version = "pw-1"
     caps = {"institutions": True, "consent": True, "transactions": True, "balances": True, "logos": True}
 
     def __init__(self, domain: str, client_id: str, client_secret: str, vault: TokenVault,
@@ -310,11 +312,11 @@ class PowensProvider(BankFeedProvider):
         return [FeedBalance(account_uid=account_uid, amount=v, currency=str(cur or "EUR").upper(),
                             as_of=stamp.date() if stamp else None)]
 
-    async def transactions(self, connection: Connection, account_uid: str, since: date,
-                           until: date) -> List[FeedTransaction]:
+    async def _walk(self, connection: Connection, account_uid: str, since: date, until: date):
+        """(FeedTransaction, the object as Powens sent it) of every booked movement, page by page."""
         token = self._token(connection)
         await self._check_state(connection, token)              # a connection that needs the person must not insert rows
-        out: List[FeedTransaction] = []
+        out: List[Tuple[FeedTransaction, Dict[str, Any]]] = []
         acc = await self._call("GET", f"/users/me/accounts/{account_uid}", token=token)
         cur = (acc.get("accounts") or [acc])[0].get("currency")
         currency = str((cur.get("id") if isinstance(cur, dict) else cur) or "EUR").upper()
@@ -325,12 +327,31 @@ class PowensProvider(BankFeedProvider):
             for t in d.get("transactions") or []:
                 x = self._tx(account_uid, t, currency)
                 if x is not None:
-                    out.append(x)
+                    out.append((x, t))
             href = ((d.get("_links") or {}).get("next") or {}).get("href")
             if not href:
                 break
             nxt, params = str(href), None
         return out
+
+    async def transactions(self, connection: Connection, account_uid: str, since: date,
+                           until: date) -> List[FeedTransaction]:
+        return [x for x, _t in await self._walk(connection, account_uid, since, until)]
+
+    async def raw_transactions(self, connection: Connection, account_uid: str, since: date,
+                               until: date) -> Optional[List[RawFeedRow]]:
+        """Booked movements with the object as Powens sent it (pending ones are not listed by this provider's adapter)."""
+        return [RawFeedRow(x, t, "booked") for x, t in await self._walk(connection, account_uid, since, until)]
+
+    async def account_number(self, connection: Connection, account_uid: str) -> str:
+        """The full number, only to compute the salted `account_ref` (never stored): the same number gives the same ledger account
+        with any provider. Empty when Powens does not expose it (then the person confirms the mapping)."""
+        try:
+            acc = await self._call("GET", f"/users/me/accounts/{account_uid}", token=self._token(connection))
+        except (ConsentExpired, ProviderError):
+            return ""
+        a = (acc.get("accounts") or [acc])[0]
+        return str(a.get("iban") or a.get("number") or "")
 
     @staticmethod
     def _tx(account_uid: str, t: Dict[str, Any], currency: str = "EUR") -> Optional[FeedTransaction]:

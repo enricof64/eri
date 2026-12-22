@@ -167,6 +167,26 @@ class RawSession(abc.ABC):
         """The `account_ref` a feed already wrote for this provider account (so a file lands on the feed's record), or None."""
     @abc.abstractmethod
     async def save_decisions(self, account_ref: str, decided_by: str, decisions: Sequence[Decision]) -> int: ...
+    async def map_get(self, provider: str, uid: str) -> Optional[str]:
+        """The `account_ref` the person confirmed for this provider account, or None (`account_ref_map`)."""
+        raise NotImplementedError
+
+    async def map_put(self, provider: str, uid: str, account_ref: str, confirmed_by: str) -> str:
+        """`created` | `same` | `conflict`. An existing mapping is NEVER re-pointed: later rows would land on another account."""
+        raise NotImplementedError
+
+    async def map_list(self) -> List[Tuple[str, str, str]]:
+        """(provider, provider account uid, account_ref) of every confirmed mapping of this person."""
+        raise NotImplementedError
+
+    async def account_refs(self) -> List[str]:
+        """Every `account_ref` the person's ledger holds a record for."""
+        raise NotImplementedError
+
+    async def provider_overlap(self, provider_a: str, provider_b: str, lo: date, hi: date) -> List[Tuple[str, int, int, int]]:
+        """Per account: (account_ref, records only `a` saw, records only `b` saw, records both saw) with `lo <= day <= hi`. Counts only."""
+        raise NotImplementedError
+
     @abc.abstractmethod
     async def audit(self, actor: str, scope: str, action: str) -> None:
         """One `finance.audit` row in THIS transaction: it exists if and only if what it says happened. Never a row's content."""
@@ -194,6 +214,7 @@ class MemoryRawStore(RawStore):
         self.batches: Dict[int, dict] = {}
         self.decided: List[dict] = []
         self.audits: List[dict] = []
+        self.refmap: Dict[Tuple[str, str, str], Tuple[str, str]] = {}
         self._locks: Dict[str, asyncio.Lock] = {}
         self._rid = self._sid = self._bid = 0
 
@@ -204,11 +225,11 @@ class MemoryRawStore(RawStore):
     async def session(self, person: str) -> AsyncIterator["MemorySession"]:
         lock = self._locks.setdefault(person, asyncio.Lock())
         async with lock:
-            snap = copy.deepcopy((self.keys, self.records, self.sources, self.batches, self.decided, self.audits, self._rid, self._sid, self._bid))
+            snap = copy.deepcopy((self.keys, self.records, self.sources, self.batches, self.decided, self.audits, self.refmap, self._rid, self._sid, self._bid))
             try:
                 yield MemorySession(self, person)
             except BaseException:
-                (self.keys, self.records, self.sources, self.batches, self.decided, self.audits, self._rid, self._sid, self._bid) = snap
+                (self.keys, self.records, self.sources, self.batches, self.decided, self.audits, self.refmap, self._rid, self._sid, self._bid) = snap
                 raise
 
 
@@ -288,7 +309,8 @@ class MemorySession(RawSession):
 
     async def feed_state(self, account_ref, provider):
         days = [r["booked_at"] for r in self.st.records.values() if r["person"] == self.person and r["account_ref"] == account_ref
-                and any(s["raw_id"] == r["id"] and s["provider"] == provider and s["status"] == "booked" for s in self.st.sources)]
+                and any(s["raw_id"] == r["id"] and (s["provider"] == provider or s["provider"].startswith("migration:"))
+                        and s["status"] == "booked" for s in self.st.sources)]
         pending = sum(1 for r in self.st.records.values() if r["person"] == self.person and r["account_ref"] == account_ref
                       and not any(s["raw_id"] == r["id"] and s["status"] == "booked" for s in self.st.sources))
         return (max(days) if days else None), pending
@@ -317,6 +339,35 @@ class MemorySession(RawSession):
                                     "raw_id": d.raw_id, "decision": d.decision, "by": decided_by})
             n += 1
         return n
+
+    async def map_get(self, provider, uid):
+        row = self.st.refmap.get((self.person, provider, uid))
+        return row[0] if row else None
+
+    async def map_put(self, provider, uid, account_ref, confirmed_by):
+        key = (self.person, provider, uid)
+        if key in self.st.refmap:
+            return "same" if self.st.refmap[key][0] == account_ref else "conflict"
+        self.st.refmap[key] = (account_ref, confirmed_by)
+        return "created"
+
+    async def map_list(self):
+        return sorted((p, u, v[0]) for (who, p, u), v in self.st.refmap.items() if who == self.person)
+
+    async def account_refs(self):
+        return sorted({r["account_ref"] for r in self.st.records.values() if r["person"] == self.person})
+
+    async def provider_overlap(self, provider_a, provider_b, lo, hi):
+        out: Dict[str, List[int]] = {}
+        for r in self.st.records.values():
+            if r["person"] != self.person or not (lo <= r["booked_at"] <= hi):
+                continue
+            seen = {s["provider"] for s in self.st.sources if s["raw_id"] == r["id"]}
+            a, b = provider_a in seen, provider_b in seen
+            if a or b:
+                c = out.setdefault(r["account_ref"], [0, 0, 0])
+                c[2 if a and b else (0 if a else 1)] += 1
+        return sorted((ref, c[0], c[1], c[2]) for ref, c in out.items())
 
     async def audit(self, actor, scope, action):
         self.st.audits.append({"actor": actor, "scope": scope, "action": action})
@@ -362,7 +413,8 @@ SQL_INSERT_SOURCE = ("INSERT INTO finance.raw_source (raw_id, person, account_re
 SQL_PAYLOADS = ("SELECT s.provider, s.provider_txn_id, s.status, s.payload_sha256, s.payload, s.account_ref, s.payload_redacted "
                 "FROM finance.raw_source s WHERE s.raw_id = %(raw_id)s AND s.person = %(person)s ORDER BY s.id")
 SQL_HIGH_WATER = ("SELECT max(t.booked_at) AS high_water FROM finance.raw_transaction t JOIN finance.raw_source s ON s.raw_id = t.id "
-                  "WHERE t.person = %(person)s AND t.account_ref = %(ref)s AND s.provider = %(provider)s AND s.status = 'booked'")
+                  "WHERE t.person = %(person)s AND t.account_ref = %(ref)s AND (s.provider = %(provider)s OR s.provider LIKE 'migration:%%') "
+                  "AND s.status = 'booked'")
 SQL_PENDING = ("SELECT count(*) AS n FROM finance.raw_record_state WHERE person = %(person)s AND account_ref = %(ref)s "
                "AND state = 'pending'")
 SQL_FEED_WINDOWS = ("SELECT DISTINCT b.window_from, b.window_to FROM finance.raw_batch b JOIN finance.raw_source s ON s.batch_id = b.id "
@@ -375,10 +427,24 @@ SQL_REF_FOR_UID = ("SELECT account_ref FROM finance.raw_source WHERE person = %(
 SQL_DECISION_PUT = ("INSERT INTO finance.raw_match_decision (person, account_ref, incoming_key, raw_id, decision, decided_by) "
                     "VALUES (%(person)s, %(ref)s, %(key)s, %(raw_id)s, %(decision)s, %(by)s) "
                     "ON CONFLICT (person, incoming_key, raw_id) DO NOTHING RETURNING id")
+SQL_MAP_GET = ("SELECT account_ref FROM finance.account_ref_map WHERE person = %(person)s AND provider = %(provider)s "
+               "AND provider_account_uid = %(uid)s")
+SQL_MAP_PUT = ("INSERT INTO finance.account_ref_map (person, provider, provider_account_uid, account_ref, confirmed_by) "
+               "VALUES (%(person)s, %(provider)s, %(uid)s, %(ref)s, %(by)s) ON CONFLICT (person, provider, provider_account_uid) "
+               "DO NOTHING RETURNING account_ref")
+SQL_MAP_LIST = ("SELECT provider, provider_account_uid, account_ref FROM finance.account_ref_map WHERE person = %(person)s "
+                "ORDER BY provider, provider_account_uid")
+SQL_OVERLAP = ("SELECT account_ref, count(*) FILTER (WHERE a AND NOT b) AS only_a, count(*) FILTER (WHERE b AND NOT a) AS only_b, "
+               "count(*) FILTER (WHERE a AND b) AS both FROM (SELECT t.id, t.account_ref, bool_or(s.provider = %(a)s) AS a, "
+               "bool_or(s.provider = %(b)s) AS b FROM finance.raw_transaction t JOIN finance.raw_source s ON s.raw_id = t.id "
+               "WHERE t.person = %(person)s AND t.booked_at >= %(lo)s AND t.booked_at <= %(hi)s GROUP BY t.id, t.account_ref) x "
+               "WHERE a OR b GROUP BY account_ref ORDER BY account_ref")
+SQL_ACCOUNT_REFS = "SELECT DISTINCT account_ref FROM finance.raw_transaction WHERE person = %(person)s ORDER BY account_ref"
 SQL_AUDIT = "INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)"
 SQL_ROLE_CHECK = ("SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user")
 STATEMENTS = (SQL_LOCK, SQL_KEY_GET, SQL_KEY_PUT, SQL_RECORDS, SQL_SIGHTINGS, SQL_EXTRA_FPS, SQL_DECISIONS, SQL_BATCH_START,
-              SQL_BATCH_FINISH, SQL_INSERT_RECORD, SQL_INSERT_SOURCE, SQL_PAYLOADS, SQL_HIGH_WATER, SQL_PENDING, SQL_FEED_WINDOWS, SQL_REF_FOR_UID, SQL_DECISION_PUT, SQL_AUDIT, SQL_ROLE_CHECK)
+              SQL_BATCH_FINISH, SQL_INSERT_RECORD, SQL_INSERT_SOURCE, SQL_PAYLOADS, SQL_HIGH_WATER, SQL_PENDING, SQL_FEED_WINDOWS, SQL_REF_FOR_UID, SQL_DECISION_PUT, SQL_AUDIT, SQL_ROLE_CHECK,
+              SQL_MAP_GET, SQL_MAP_PUT, SQL_MAP_LIST, SQL_ACCOUNT_REFS, SQL_OVERLAP)
 
 
 class PgRawStore(RawStore):
@@ -541,6 +607,28 @@ class PgSession(RawSession):
                                                       "raw_id": d.raw_id, "decision": d.decision, "by": decided_by}))
         return n
 
+    async def map_get(self, provider, uid):
+        rows = await self.run(SQL_MAP_GET, {"person": self.person, "provider": provider, "uid": uid})
+        return rows[0]["account_ref"] if rows else None
+
+    async def map_put(self, provider, uid, account_ref, confirmed_by):
+        rows = await self.run(SQL_MAP_PUT, {"person": self.person, "provider": provider, "uid": uid, "ref": account_ref,
+                                            "by": confirmed_by})
+        if rows:
+            return "created"
+        return "same" if await self.map_get(provider, uid) == account_ref else "conflict"
+
+    async def map_list(self):
+        return [(r["provider"], r["provider_account_uid"], r["account_ref"])
+                for r in await self.run(SQL_MAP_LIST, {"person": self.person})]
+
+    async def account_refs(self):
+        return [r["account_ref"] for r in await self.run(SQL_ACCOUNT_REFS, {"person": self.person})]
+
+    async def provider_overlap(self, provider_a, provider_b, lo, hi):
+        rows = await self.run(SQL_OVERLAP, {"person": self.person, "a": provider_a, "b": provider_b, "lo": lo, "hi": hi})
+        return [(r["account_ref"], int(r["only_a"]), int(r["only_b"]), int(r["both"])) for r in rows]
+
     async def audit(self, actor, scope, action):
         await self.run(SQL_AUDIT, {"actor": actor, "scope": scope, "action": action}, fetch=False)
 
@@ -576,6 +664,36 @@ class RawSink:
         async with self.store.session(person) as s:
             return await s.ref_for_uid(provider_account_uid, connection_id or "")
 
+    async def mapped_ref(self, person: str, provider: str, provider_account_uid: str) -> Optional[str]:
+        """The `account_ref` the person confirmed for this provider's account (read-only: nothing is created, no key is stored)."""
+        if not provider_account_uid:
+            return None
+        async with self.store.session(person) as s:
+            return await s.map_get(provider, provider_account_uid)
+
+    async def map_account(self, person: str, provider: str, provider_account_uid: str, account_ref: str, actor: str) -> str:
+        """Confirms that this provider account IS the ledger account `account_ref` (many provider accounts may share one ref).
+        `created` | `same` | `conflict`: a mapping is never re-pointed (that would split an account's history in two)."""
+        if not provider or not provider_account_uid or not account_ref:
+            raise ValueError("a mapping needs a provider, a provider account and an account_ref")
+        async with self.store.session(person) as s:
+            out = await s.map_put(provider, provider_account_uid, account_ref, actor or person)
+            if out == "created":
+                await s.audit(actor or person, "finance.raw.map", f"map provider={provider} ref={account_ref[:8]}")
+            return out
+
+    async def mappings(self, person: str) -> List[Tuple[str, str, str]]:
+        async with self.store.session(person) as s:
+            return await s.map_list()
+
+    async def overlap(self, person: str, provider_a: str, provider_b: str, lo: date, hi: date) -> List[Tuple[str, int, int, int]]:
+        async with self.store.session(person) as s:
+            return await s.provider_overlap(provider_a, provider_b, lo, hi)
+
+    async def account_refs(self, person: str) -> List[str]:
+        async with self.store.session(person) as s:
+            return await s.account_refs()
+
     async def _retry(self, fn, attempts: int):
         for n in range(attempts):
             try:
@@ -587,14 +705,14 @@ class RawSink:
         raise AssertionError("unreachable")  # pragma: no cover
 
     async def append(self, person: str, spec: BatchSpec, inputs: Sequence[RawInput], *, coverage: Optional[Coverage] = None,
-                     attempts: int = 3) -> AppendResult:
+                     attempts: int = 3, fuzzy_days: int = dedup.FUZZY_DAYS) -> AppendResult:
         if spec.kind not in KINDS:
             raise ValueError("unknown batch kind")
-        return await self._retry(lambda: self._append_once(person, spec, inputs, coverage), attempts)
+        return await self._retry(lambda: self._append_once(person, spec, inputs, coverage, fuzzy_days), attempts)
 
     async def _plan(self, s: RawSession, person: str, keys: PersonKeys, inputs: Sequence[RawInput], *,
                     coverage: Optional[Coverage] = None, feed_coverage: bool = False, decisions: Sequence[Decision] = (),
-                    bind: str = "") -> ImportPlan:
+                    bind: str = "", fuzzy_days: int = dedup.FUZZY_DAYS) -> ImportPlan:
         """The ONE planning step of append, preview and commit: the same input and the same ledger give the same plan, so a
         preview and the commit that follows it cannot disagree. Writes nothing."""
         # redact, canonicalise and hash BEFORE planning: the hash is part of what a sighting is
@@ -626,13 +744,13 @@ class RawSink:
         provided = list(decisions)
         merged = dict(stored)
         if provided:
-            ask = {(it.incoming_key, c) for it in dedup.plan(rows, records, decisions=stored, coverage=coverage).doubtful()
+            ask = {(it.incoming_key, c) for it in dedup.plan(rows, records, decisions=stored, coverage=coverage, fuzzy_days=fuzzy_days).doubtful()
                    for c in it.candidates}
             for d in provided:
                 if d.decision not in DECISIONS or (d.incoming_key, d.raw_id) not in ask:
                     raise BadDecision("a decision names a pair that is not in question")
                 merged[(d.incoming_key, d.raw_id)] = d.decision
-        plan = dedup.plan(rows, records, decisions=merged, coverage=coverage)
+        plan = dedup.plan(rows, records, decisions=merged, coverage=coverage, fuzzy_days=fuzzy_days)
         counts = plan.counts()
         counts["total"] += len(inputs) - len(rows)
         counts["present"] += len(inputs) - len(rows)
@@ -658,10 +776,10 @@ class RawSink:
         return writes
 
     async def _append_once(self, person: str, spec: BatchSpec, inputs: Sequence[RawInput],
-                           coverage: Optional[Coverage]) -> AppendResult:
+                           coverage: Optional[Coverage], fuzzy_days: int = dedup.FUZZY_DAYS) -> AppendResult:
         async with self.store.session(person) as s:
             keys = await s.keys(self._master)
-            ip = await self._plan(s, person, keys, inputs, coverage=coverage)
+            ip = await self._plan(s, person, keys, inputs, coverage=coverage, fuzzy_days=fuzzy_days)
             batch_id = await s.start_batch(spec)
             stats = await s.write(batch_id, self._writes(person, keys, ip), [])
             await s.finish_batch(batch_id, len(inputs), ip.counts)
@@ -669,13 +787,15 @@ class RawSink:
 
     # -- statement files through the ledger (SPEC §925.2 rule 7, phase R4) ----------------------------------------
 
-    async def preview(self, person: str, inputs: Sequence[RawInput], *, decisions: Sequence[Decision] = (), bind: str = "") -> ImportPlan:
+    async def preview(self, person: str, inputs: Sequence[RawInput], *, decisions: Sequence[Decision] = (), bind: str = "",
+                      fuzzy_days: int = dedup.FUZZY_DAYS, feed_coverage: bool = True) -> ImportPlan:
         """What importing these rows would do: N already present, M new, K doubtful. READ-ONLY: no batch, record, sighting,
         decision, audit row or key is written. `decisions` are what the person would answer to the doubtful pairs; they
         are only applied in the plan, and remembered when the same plan is committed."""
         async with self.store.session(person) as s:
             keys = await s.keys(self._master, False)
-            return await self._plan(s, person, keys, inputs, feed_coverage=True, decisions=decisions, bind=bind)
+            return await self._plan(s, person, keys, inputs, feed_coverage=feed_coverage, decisions=decisions, bind=bind,
+                                   fuzzy_days=fuzzy_days)
 
     async def commit(self, person: str, spec: BatchSpec, inputs: Sequence[RawInput], *, expect: str, decisions: Sequence[Decision] = (),
                      bind: str = "", actor: str = "", attempts: int = 3) -> CommitResult:
