@@ -58,7 +58,7 @@ build() {
 }
 
 # ── 1. build, $PARALLEL at a time ────────────────────────────────────────────
-declare -A RC=()
+declare -A RC=() PUSH_WHY=()
 running=0
 for s in "$@"; do
   build "$s" &
@@ -86,29 +86,47 @@ for s in "$@"; do
 done
 
 # ── 3. push only what passed ─────────────────────────────────────────────────
+# Pass 1: up to $PARALLEL pushes at once, ONE attempt each (the fast path).
+# Pass 2: whatever GHCR refused (`unknown blob`, 429, 5xx...) is pushed again one
+# at a time, with backoff (image-push.sh): the same image, so the same digest.
 push() {
-  local s=$1 t start=$SECONDS
-  for t in $(tags_of "$s"); do
-    docker push -q "$t" > /dev/null 2>> "$LOGS/$s.push" || return 1
-  done
-  # The digest the registry now holds: it is what images.yml's `attest` job
-  # signs (the retag on merge keeps it, so the attestation follows the image).
-  docker buildx imagetools inspect "$(tags_of "$s" | head -1)" --format '{{json .Manifest}}' 2>> "$LOGS/$s.push" \
-    | jq -r '.digest // empty' > "$LOGS/$s.digest"
-  [ -s "$LOGS/$s.digest" ] || return 1
+  local s=$1 start=$SECONDS dig
+  # shellcheck disable=SC2046
+  dig="$("$HERE/image-push.sh" $(tags_of "$s") 2>> "$LOGS/$s.push")" || return 1
+  printf '%s\n' "$dig" | tail -1 > "$LOGS/$s.digest"
   echo $((SECONDS - start)) > "$LOGS/$s.push_s"
 }
 if [ "$PUBBLICA" = true ]; then
+  running=0
   for s in "$@"; do
     [ "${RC[$s]}" = ok ] || continue
-    push "$s" &
+    PUSH_ATTEMPTS=1 push "$s" &
+    running=$((running + 1))
+    if [ $running -ge "$PARALLEL" ]; then wait -n; running=$((running - 1)); fi
   done
   wait
   for s in "$@"; do
     [ "${RC[$s]}" = ok ] || continue
-    [ -f "$LOGS/$s.push_s" ] || { RC[$s]=push; echo "::error title=$s::push failed"; cat "$LOGS/$s.push"; }
+    [ -f "$LOGS/$s.push_s" ] && continue
+    echo "::warning title=$s::first push attempt refused by the registry, retrying alone"
+    : > "$LOGS/$s.push"
+    PUSH_RETRIED_BASE=1 PUSH_ATTEMPTS="${PUSH_ATTEMPTS:-3}" push "$s"
+  done
+  for s in "$@"; do
+    [ "${RC[$s]}" = ok ] || continue
+    [ -f "$LOGS/$s.push_s" ] && continue
+    RC[$s]=push
+    PUSH_WHY[$s]="$(grep -h '^push failed' "$LOGS/$s.push" | tail -1)"; : "${PUSH_WHY[$s]:=push failed}"
+    echo "::error title=$s::${PUSH_WHY[$s]}"; cat "$LOGS/$s.push"
   done
 fi
+
+# Only when the registry's refusal is the SOLE failure (nothing broke in a build
+# or smoke test) tell "Fail-fast" it is infrastructure: the run is not cancelled.
+only_push=0
+for s in "$@"; do [ "${RC[$s]}" = push ] && [[ "${PUSH_WHY[$s]}" == *"(retried"* ]] && only_push=1; done
+for s in "$@"; do case "${RC[$s]}" in build|smoke) only_push=0; break ;; push) [[ "${PUSH_WHY[$s]}" == *"(retried"* ]] || { only_push=0; break; } ;; esac; done
+[ $only_push = 1 ] && echo "INFRA-PUSH-REFUSED: GHCR refused the push of an image that built and started fine"
 
 # ── digests to attest (images.yml `attest` job: one matrix entry per image) ───
 if [ "$PUBBLICA" = true ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
@@ -131,7 +149,7 @@ for s in "$@"; do [ "${RC[$s]}" = ok ] || fail=1; done
       ok) e="✅ $([ "$PUBBLICA" = true ] && echo published || echo 'built (not published)')" ;;
       build) e="❌ build failed" ;;
       smoke) e="❌ **does not start** (smoke test): not published" ;;
-      push) e="❌ push failed" ;;
+      push) e="❌ ${PUSH_WHY[$s]:-push failed}" ;;
     esac
     r() { if [ -f "$LOGS/$s.$1" ]; then echo "$(cat "$LOGS/$s.$1") s"; else echo –; fi; }
     echo "| $s | $e | $(r build_s) | $(r smoke_s) | $(r push_s) |"

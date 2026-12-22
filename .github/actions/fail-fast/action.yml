@@ -51,7 +51,7 @@ runs:
       run: |
         set -u
         [ "${GITHUB_EVENT_NAME}" = pull_request ] || exit 0
-        INFRA='Gradle build daemon disappeared|DirectoryNotEmptyException|Could not (resolve|GET|HEAD)|UnknownHostException|Temporary failure in name resolution|Connection (reset|refused|timed out)|Read timed out|TLS handshake timeout|i/o timeout|received a shutdown signal|lost communication|No space left on device|toomanyrequests|503 Service Unavailable|502 Bad Gateway'
+        INFRA='Gradle build daemon disappeared|DirectoryNotEmptyException|Could not (resolve|GET|HEAD)|UnknownHostException|Temporary failure in name resolution|Connection (reset|refused|timed out)|Read timed out|TLS handshake timeout|i/o timeout|received a shutdown signal|lost communication|No space left on device|toomanyrequests|INFRA-PUSH-REFUSED|503 Service Unavailable|502 Bad Gateway'
         if [ -n "$LOG" ] && [ -f "$LOG" ] && grep -qE "$INFRA" "$LOG"; then
           {
             echo "### Fail-fast: NOT cancelling"

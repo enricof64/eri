@@ -269,7 +269,7 @@ jobs:
           # The INFRA regex is the one of .github/actions/fail-fast (a test checks
           # they stay identical).
           first_failure() {
-            local INFRA='Gradle build daemon disappeared|DirectoryNotEmptyException|Could not (resolve|GET|HEAD)|UnknownHostException|Temporary failure in name resolution|Connection (reset|refused|timed out)|Read timed out|TLS handshake timeout|i/o timeout|received a shutdown signal|lost communication|No space left on device|toomanyrequests|503 Service Unavailable|502 Bad Gateway'
+            local INFRA='Gradle build daemon disappeared|DirectoryNotEmptyException|Could not (resolve|GET|HEAD)|UnknownHostException|Temporary failure in name resolution|Connection (reset|refused|timed out)|Read timed out|TLS handshake timeout|i/o timeout|received a shutdown signal|lost communication|No space left on device|toomanyrequests|INFRA-PUSH-REFUSED|503 Service Unavailable|502 Bad Gateway'
             local api="repos/${GITHUB_REPOSITORY}/actions" tmp row jid jname jstep log err kind cancelled
             tmp=$(mktemp -d)
             gh api "$api/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --paginate --jq '.jobs[]' > "$tmp/jobs.json" 2>/dev/null || true
