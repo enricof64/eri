@@ -435,3 +435,98 @@ def test_forge_for_omits_author_when_unknown(client, env):
     row = forges.get("alice", gh["id"])
     out = forges.forge_for(row, "alice", "app")
     assert "author" not in out
+
+
+# ── DNS rebinding: the vetted address is the one connected to ───────────────
+
+def test_forge_get_pins_the_vetted_ip_when_dns_changes(monkeypatch):
+    """Public on the check, loopback on any later lookup: the request must go to the vetted IP, with the
+    original Host and SNI, and never trigger a second resolution."""
+    import asyncio
+    import socket
+    from assist import http as ahttp
+    calls = {"n": 0}
+
+    def getaddrinfo(host, *a, **k):
+        calls["n"] += 1
+        ip = "93.184.216.34" if calls["n"] == 1 else "127.0.0.1"          # rebinds after the first answer
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))]
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    seen = {}
+
+    def handler(req):
+        seen.update(host=req.url.host, port=req.url.port, header=req.headers["host"],
+                    sni=req.extensions.get("sni_hostname"), auth=req.headers.get("authorization"))
+        return httpx.Response(200, json={"login": "x"})
+    ahttp.reset(httpx.MockTransport(handler))
+    try:
+        r = asyncio.run(forges.forge_get("https://git.example.org:8443/api/v1/user",
+                                         headers={"Authorization": "token t"}))
+    finally:
+        ahttp.reset()
+    assert r.status_code == 200
+    assert seen == {"host": "93.184.216.34", "port": 8443, "header": "git.example.org:8443",
+                    "sni": "git.example.org", "auth": "token t"}
+    assert calls["n"] == 1                                                # one lookup, no re-resolve at connect
+
+
+def test_forge_get_refuses_when_the_host_is_private_at_connect_time(monkeypatch):
+    import asyncio
+    import socket
+    from assist import http as ahttp
+    from assist.errors import ApiError
+    monkeypatch.setattr(socket, "getaddrinfo",
+                        lambda host, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 0))])
+    ahttp.reset(httpx.MockTransport(lambda req: pytest.fail("must not connect")))
+    try:
+        with pytest.raises(ApiError):
+            asyncio.run(forges.forge_get("https://git.example.org/api/v1/user", headers={}))
+    finally:
+        ahttp.reset()
+
+
+def test_forge_get_prefers_ipv4_and_falls_back_over_vetted_addresses(monkeypatch):
+    import asyncio
+    import socket
+    from assist import http as ahttp
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:2800:220:1::1", 0, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))])
+    hosts = []
+
+    def handler(req):
+        hosts.append(req.url.host)
+        return httpx.Response(200, json={})
+    ahttp.reset(httpx.MockTransport(handler))
+    try:
+        asyncio.run(forges.forge_get("https://git.example.org/x", headers={}))
+        assert hosts == ["93.184.216.34"]                                 # IPv4 first
+        hosts.clear()
+
+        def v4_down(req):
+            hosts.append(req.url.host)
+            if "." in req.url.host:
+                raise httpx.ConnectError("down")
+            return httpx.Response(200, json={})
+        ahttp.reset(httpx.MockTransport(v4_down))
+        asyncio.run(forges.forge_get("https://git.example.org/x", headers={}))
+        assert hosts == ["93.184.216.34", "2606:2800:220:1::1"]           # falls back to the other vetted one
+    finally:
+        ahttp.reset()
+
+
+def test_add_connection_rebinding_between_check_and_connect_never_reaches_the_host(client, env, monkeypatch):
+    """First lookup (validation) public, second (connection) loopback: the connection is refused, nothing is sent."""
+    import socket
+    n = {"i": 0}
+
+    def gai(host, *a, **k):
+        n["i"] += 1
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34" if n["i"] == 1 else "127.0.0.1", 0))]
+    monkeypatch.setattr(socket, "getaddrinfo", gai)
+    hits = []
+    env["fake"].routes["GET 93.184.216.34/api/v1/user"] = lambda req: (hits.append(req.headers["host"]),
+                                                                       httpx.Response(200, json={"login": "a"}))[1]
+    r = add(client, base_url="https://git.example.org")
+    assert r.status_code >= 400 and r.json()["error"]["code"] == "code.connection_private"   # refused at connect time
+    assert hits == [] and not env["seen"]

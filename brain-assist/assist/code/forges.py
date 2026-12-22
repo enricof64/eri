@@ -37,7 +37,9 @@ import socket
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -103,8 +105,15 @@ async def validate_base_url(url: str) -> str:
     if p.scheme != "https":
         raise ApiError(422, "code.connection_url",
                        "base_url: plain http is allowed only for hosts in CODE_FORGE_HOSTS")
+    await _vet_public(host)
+    return url
+
+
+async def _vet_public(host: str) -> List[str]:
+    """Resolve [host] and require EVERY address to be global; returns the vetted addresses.
+    Raises ApiError (the same two errors the Forgejo card shows)."""
     try:
-        addrs = [host] if _is_ip(host) else await asyncio.to_thread(_resolve, host)
+        addrs = [host.strip("[]")] if _is_ip(host) else await asyncio.to_thread(_resolve, host)
     except OSError:
         raise ApiError(422, "code.connection_url", "base_url: host not found")
     for a in addrs:
@@ -119,7 +128,42 @@ async def validate_base_url(url: str) -> str:
         except netguard.BlockedURL:
             raise ApiError(422, "code.connection_private",
                            "base_url points to a private address: add the host to CODE_FORGE_HOSTS")
-    return url
+    return addrs
+
+
+def _trusted_host(host: str) -> bool:
+    """Hosts the operator configured (CODE_FORGE_HOSTS, the GitHub API/web): not pinned, by design."""
+    names = {urlsplit(u).hostname for u in (github_api(), github_web())}
+    return host in allowed_hosts() or host in names
+
+
+async def forge_get(url: str, *, headers: Dict[str, str], params: Optional[Dict[str, Any]] = None,
+                    timeout: float = 20) -> httpx.Response:
+    """GET [url] without a second DNS lookup between the SSRF check and the connection (rebinding).
+    For a user-supplied host: resolve once, require every address to be global, then connect to the
+    vetted IP, keeping the original `Host` header and TLS SNI/certificate name. A DEDICATED client per
+    call, so the connection pool (keyed by the IP) never mixes two hosts behind one address.
+    Redirects are never followed."""
+    p = urlsplit(url)
+    host = (p.hostname or "").lower()
+    if not host or _trusted_host(host):
+        return await http.client().get(url, headers=headers, params=params, timeout=timeout,
+                                       follow_redirects=False)
+    addrs = sorted((x.split("%")[0] for x in await _vet_public(host)), key=lambda x: (":" in x, x))   # IPv4 first
+    host_header = f"{host}:{p.port}" if p.port else host
+    last: Optional[Exception] = None
+    for ip in addrs:                  # every address is vetted: falling back to the next one stays safe
+        ip_host = f"[{ip}]" if ":" in ip else ip
+        netloc = f"{ip_host}:{p.port}" if p.port else ip_host
+        pinned = urlunsplit((p.scheme, netloc, p.path, p.query, ""))
+        try:
+            async with httpx.AsyncClient(transport=http.TRANSPORT, follow_redirects=False,
+                                         timeout=httpx.Timeout(timeout, connect=5.0)) as c:
+                return await c.get(pinned, headers={**headers, "Host": host_header}, params=params,
+                                   extensions={"sni_hostname": host})
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            last = e
+    raise last or httpx.ConnectError("no address")
 
 
 def _is_ip(host: str) -> bool:
@@ -321,7 +365,9 @@ async def check_token(provider: str, base_url: str, token: str) -> Dict[str, Any
         headers = {"Authorization": f"token {token}", "Accept": "application/json"}
     out: Dict[str, Any] = {"ok": False, "checked": time.time()}
     try:
-        r = await http.client().get(url, headers=headers, timeout=15, follow_redirects=False)
+        r = await forge_get(url, headers=headers, timeout=15)
+    except ApiError:
+        raise                          # refused by the SSRF guard: say so, not "unreachable"
     except Exception as e:  # noqa: BLE001
         out["error"] = f"unreachable ({type(e).__name__})"
         return out
