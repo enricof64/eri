@@ -23,8 +23,8 @@ its writes are not idempotent). The app learns whether it may show forms from `s
 `app_screen_writes` (brain-assist switch on) and `app_portfolio_writes` (finance service switch on AND this person's investment
 source is the native ledger). Both absent means: no forms, no error.
 
-IMPORTANT, and the first residual risk: today nobody is on the native ledger in production, so the app forms reach no one until
-a person is switched to native (SPEC 942.11). Everything below is built and tested, and inert until then.
+IMPORTANT: the forms reach only people whose investment source is the native ledger (SPEC 942.11). Until a person is switched to
+native, everything below is inert for them: the app shows no form and the routes answer 409 `not_native`.
 
 ## 2. The writes
 
@@ -85,8 +85,10 @@ correction of the same row fails. So brain-assist keeps, per (person, key), the 
 - a deterministic refusal (404, 409, 422) is stored too, and replayed; a timeout or a 5xx stores NOTHING, so the retry may run;
 - the key is stored hashed, the person hashed; the stored answer holds ids and an operation name, never an amount or a note.
 
-An unknown outcome (the phone lost the answer) is safe to retry: for W1 the finance service would say `already_recorded`, which
-the app shows as "this looks already recorded, check the list" and offers a second identical trade only on purpose (`rank`).
+An unknown outcome (the phone lost the answer) is safe to retry with the same key. A confirmation token spent by a request that then
+got no answer (timeout, 5xx) is given back, so the retry of that very request can use it. If the first attempt did reach the ledger
+but its answer was lost AND the key is no longer known (24 hours later), the domain still protects the ledger: a create answers
+`already_recorded`, an edit answers `stale`, a delete is idempotent; the app shows "reload and check the list".
 
 ### 3.2 Optimistic concurrency without an etag
 
@@ -126,7 +128,7 @@ requires proof that the sheet was shown, for the risky ones:
 
 | Write | Needs the confirmation token when |
 |---|---|
-| create (W1) | the value is at or above `FINANCE_SCREEN_CONFIRM_ABOVE` (default 5000, compared as written, no conversion: foreign amounts only ever ask more often) |
+| create (W1) | the value is at or above `FINANCE_SCREEN_CONFIRM_ABOVE` (default 5000, compared as written, no currency conversion: the owner sets the number knowing that a currency worth more per unit asks less often) |
 | correct (W2) | always (the app has just called `check` for the before and after, so it costs nothing) |
 | delete (W3), restore (W4) | always |
 | bulk | there is no bulk route: nothing to confirm |
@@ -177,15 +179,15 @@ Assets: the person's ledger (what they own, what it cost), its integrity above a
 
 | Threat | Mitigation | Residual |
 |---|---|---|
-| Stolen or compromised phone token (app token, not unlocked app) | the token is a per-person app token: it reaches only that person's own ledger; the write routes are per-person rate limited; every risky write needs a `check` token that the client must ask for in a separate call; deletes are soft (a void flag) and restorable; the ledger keeps every superseded row | a thief with the token can record or correct small rows (under the threshold, no token) up to 10 a minute and 60 an hour, and can void and restore. Blast radius: that person's native ledger only, no money moves, nothing leaves the system. Mitigation: revoke the token (it is a normal app token), the audit shows `created_by=person` rows by time |
-| Replay of a captured request | single-use confirmation token, 5 minutes, bound to the body; idempotency key makes a replay return the stored answer, never a second write; TLS plus Tailscale-only edge (the host is not on the public edge) | an attacker on the path with the live token inside 5 minutes can spend it once, only for the exact body captured |
+| Stolen or compromised phone token (app token, not unlocked app) | the token is a per-person app token (minted by pairing, at most 365 days, revocable at any time; there is no shorter write-only token in v1): it reaches only that person's own ledger; the write routes are per-person rate limited; every risky write needs a `check` token that the client must ask for in a separate call; deletes are soft (a void flag) and restorable; the ledger keeps every superseded row | a thief with the token can record or correct small rows (under the threshold, no token) up to 10 a minute and 60 an hour, and can void and restore. Blast radius: that person's native ledger only, no money moves, nothing leaves the system. Mitigation: revoke the token (it is a normal app token), the audit shows `created_by=person` rows by time |
+| Replay of a captured request | single-use confirmation token, 5 minutes, bound to the body; idempotency key makes a replay return the stored answer, never a second write; TLS and the private-network-only edge the operator chooses (see the exposure decision of the finance audit) | an attacker on the path with the live token inside 5 minutes can spend it once, only for the exact body captured |
 | Another person's data through the API | signed per-caller identity, no person field, everything looked up under the caller, 404 not 403, tests on both stores | none known |
 | Body or log leaks | strings only, values never in query strings, errors name fields never values, logs carry operation and short hashes, idempotency store has no values | the finance service's generic access log still prints the path; ids are content hashes |
 | Overflow and malformed numbers | strings with a regex, 13 digits, 8 decimals, finance service bound 1e13, floats refused | none known |
 | Double submit from a flaky network | stored answer per key; the same trade twice is `already_recorded`, a second identical trade is explicit (`rank`) | an app bug that reuses a key for a different intent is refused (422), not applied |
 | Confusing the agent path and the app path | different routes, different `created_by`, agent routes still need a card; app routes are not agent tools | none |
 | Wrapper people editing something that does not exist | `not_native` 409; the app hides the forms | none |
-| Token secret lost on restart | tokens are 5 minutes; with several brain-assist workers set `FINANCE_SCREEN_SECRET` (24 or more characters) so they agree | single process today |
+| Token secret lost on restart | tokens are 5 minutes; with more than one worker set `FINANCE_SCREEN_SECRET` (24 or more characters) so they agree | brain-assist runs one worker (the Dockerfile says so) |
 
 Not covered here: device theft with the app unlocked (the app lock, its own work), account takeover of the identity provider,
 and a malicious operator (the operator can read the database; at-rest encryption is the raw-ledger work).
@@ -210,4 +212,4 @@ shape (415, 413, extra and wrong fields name the field not the value), confirmat
 undo (own inverse only, once, window, given back on failure), cross-person 404, rate limit, audit and store redaction.
 finance-agent `tests/test_portfolio_screen_writes.py`: hidden and off, wrapper person 409, create, edit and undo, void, restore and
 its guard, two people on both store backends, field names without values, check writes nothing, capability, log content.
-Not verified: a real phone, a real native person (none exists in production), the live finance service.
+Not verified: a real phone, a real person on the native ledger, the live finance service.

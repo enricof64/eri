@@ -161,7 +161,7 @@ class ActivityBody(BaseModel):
 
     def value(self) -> Decimal:
         """The size of the trade, for the confirmation threshold: the amount, else quantity x unit price (no currency conversion, on
-        purpose: a foreign amount is compared as written, which only ever asks MORE often)."""
+        purpose: a foreign amount is compared as written, so a currency worth more per unit asks less often: the owner sets the threshold knowing that)."""
         amt = Decimal(self.amount or "0")
         return amt if amt > 0 else Decimal(self.quantity or "0") * Decimal(self.unit_price or "0")
 
@@ -345,6 +345,16 @@ def _take_undo(who: str, orig_key: str, op: str, activity_id: str) -> bool:
             c.close()
 
 
+def _release(token: str) -> None:
+    """A token spent by a write that then did not get an answer (timeout, 5xx) goes back: the retry of the SAME request must be able to use it."""
+    with _LOCK:
+        c = _db()
+        try:
+            c.execute("DELETE FROM confirm_used WHERE h=?", (_h(token, 32),))
+        finally:
+            c.close()
+
+
 def _give_back_undo(who: str, orig_key: str) -> None:
     with _LOCK:
         c = _db()
@@ -505,17 +515,23 @@ async def _write(request: Request, p: Principal, op: str, activity_id: Optional[
         return _replay(*stored)
     undo_of = request.headers.get("x-undo-of") or ""
     spent_undo = False
+    spent_token = ""
     try:
         reasons = reasons_for(op, args)
         if undo_of and KEY_RX.match(undo_of) and activity_id and _take_undo(who, undo_of, up_op, activity_id):
             spent_undo = True                          # the inverse of a write of this person, once, inside the window
-        elif reasons and not _spend(who, up_op, bh, request.headers.get("x-finance-confirm") or ""):
-            raise ApiError(403, "finance.confirm_required", "confirm this edit first (" + ", ".join(reasons) + ")")
+        elif reasons:
+            tok = request.headers.get("x-finance-confirm") or ""
+            if not _spend(who, up_op, bh, tok):
+                raise ApiError(403, "finance.confirm_required", "confirm this edit first (" + ", ".join(reasons) + ")")
+            spent_token = tok
         status, out = await _upstream(who, "/write", wire)
     except ApiError as e:
         if spent_undo:
             _give_back_undo(who, undo_of)
         if e.status_code >= 500 or e.code == "finance.confirm_required":
+            if spent_token and e.status_code >= 500:
+                _release(spent_token)                   # the retry of this very request needs it again
             _abandon(who, key)                          # nothing was decided: the same key may be used again
             _audit(up_op, who, key, e.status_code, t0)
             raise

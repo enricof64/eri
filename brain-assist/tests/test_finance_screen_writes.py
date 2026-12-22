@@ -352,3 +352,21 @@ def test_an_edit_names_only_what_changes_and_always_asks_for_the_token(client, w
     # the token of one edit does not open another
     c2 = confirm(client, "edit", ACT, {"quantity": "5"})
     assert client.put(P + "/" + ACT, json={"quantity": "6"}, headers=H(**{"X-Finance-Confirm": c2["confirm"]["token"]})).status_code == 403
+
+
+def test_a_timeout_after_the_token_was_spent_lets_the_same_request_retry(client, world):
+    seen, state = world
+    c = confirm(client, "delete", ACT)
+    hdr = {"X-Finance-Confirm": c["confirm"]["token"]}
+    k = key()
+    state["mode"] = "timeout"
+    assert client.delete(P + "/" + ACT, headers=H(k=k, **hdr)).status_code == 504
+    state["mode"] = "ok"
+    assert client.delete(P + "/" + ACT, headers=H(k=k, **hdr)).status_code == 200      # same key, same token: it was given back
+    assert len(writes(seen)) == 2
+    assert client.delete(P + "/" + ACT, headers=H(**hdr)).status_code == 403            # and it still buys one write only
+
+
+def test_a_real_activity_id_shape_goes_through(client, world):
+    from importlib import import_module
+    assert sw.ACT_RX.match("act-" + "0123456789abcdef01234567")
