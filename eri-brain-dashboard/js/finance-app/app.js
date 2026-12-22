@@ -67,9 +67,15 @@ export async function boot(doc = document, win = window) {
     if (key) { const again = tools.querySelector(key); if (again) again.focus(); }   // the rebuilt button keeps the keyboard focus
   }
 
+  // the width charts draw at: the content box of <main>, so SVG text keeps its real size instead of being scaled down on a phone
+  function contentWidth() {
+    const cs = win.getComputedStyle(main);
+    return Math.max(0, main.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+  }
+
   function renderCurrent() {
     if (!current || !current.view.render) return;
-    const ctx = { ...current.ctx, h: helpers(), prefs };
+    const ctx = { ...current.ctx, h: helpers(), prefs, width: contentWidth() };
     main.innerHTML = current.view.render(current.data, ctx);
     if (current.view.after) current.view.after(main, current.data, ctx);
   }
@@ -93,10 +99,10 @@ export async function boot(doc = document, win = window) {
     const view = views[route.name];
     if (!view) { main.innerHTML = errorHtml(h, 'not_found'); return; }
     main.innerHTML = skeletonHtml(h, { rows: 6, tall: true });
-    const ctx = { client, route, prefs, signal: abort.signal, caps: (status && status.capabilities) || {}, status, retry: () => show({ focus: false }),
+    const ctx = { client, route, prefs, signal: abort.signal, caps: (status && status.capabilities) || {}, status, retry: () => show({ focus: false }), main, setPref, rerender: () => renderCurrent(),
       setCommands: list => { extraCommands.length = 0; extraCommands.push(...list); } };
     try {
-      const data = await view.load({ ...ctx, h });
+      const data = await view.load({ ...ctx, h, width: contentWidth() });
       if (mine !== seq) return;
       current = { view, data, ctx };
       renderCurrent();
@@ -123,10 +129,11 @@ export async function boot(doc = document, win = window) {
     onRun: id => command(id),
   });
 
-  function setPref(key, value) {
+  function setPref(key, value, { render = true } = {}) {
     prefs[key] = value;
     savePref(stores, key, value);
     paintTools();
+    if (!render) return;
     if (key === 'person') show({ focus: false }); else renderCurrent();
   }
   function command(id) {
@@ -146,7 +153,6 @@ export async function boot(doc = document, win = window) {
     else if (b.dataset.act === 'theme') command('act:theme');
     else if (b.dataset.act === 'palette') palette.open();
     else if (b.dataset.act === 'retry') show({ focus: false });
-    else if (b.dataset.act === 'range') setPref('range', b.dataset.value);
   });
 
   // One shortcut only: Ctrl/Cmd+K. Single-key shortcuts are left out on purpose: a stray keypress must not reveal hidden

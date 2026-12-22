@@ -8,10 +8,11 @@
  * (`soonHtml`) instead of showing a zero or an empty chart.
  */
 import { soonHtml } from './states.js';
+import { overview } from './view-overview.js';
 
 export const views = {
   // replaced by the real screens in the next steps of the rollout; until then the classic views carry the content
-  overview: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'next') },
+  overview,
   accounts: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'next') },
   holdings: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'next') },
   flows: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'flows') },

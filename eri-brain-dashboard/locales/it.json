@@ -11072,7 +11072,59 @@
         "light": "chiaro",
         "dark": "scuro"
       },
-      "theme_label": "Tema: {mode}"
+      "theme_label": "Tema: {mode}",
+      "up": "in aumento",
+      "down": "in calo",
+      "flat": "invariato",
+      "amount_hidden": "importo nascosto",
+      "table": "Mostra come tabella",
+      "other": "Altro",
+      "ov": {
+        "nonetworth": "Il fornitore non ha restituito il patrimonio netto.",
+        "over": "negli ultimi periodi: {period}",
+        "assets_debts": "Attività {assets}, debiti {debts}",
+        "changed": "Cosa è cambiato",
+        "nochange": "Per ora nulla da segnalare: serve più storico.",
+        "noalloc": "Questo fornitore non dà l'allocazione.",
+        "cash": "Flusso di cassa",
+        "nocash": "Nessun flusso bancario disponibile: collega un conto o importa un estratto.",
+        "income": "Entrate",
+        "expenses": "Uscite",
+        "rate": "Tasso di risparmio",
+        "rate_avg": "media {avg}",
+        "returns": "Rendimenti",
+        "noreturns": "Nessun rendimento degli investimenti disponibile.",
+        "nobench": "Il confronto con un benchmark non è ancora disponibile: il server non ha una rotta per questo.",
+        "realised": "Utile realizzato",
+        "dividends": "Dividendi",
+        "fees": "Costi",
+        "twr": "Ponderato nel tempo, annuo",
+        "mwr": "Ponderato sul denaro, annuo",
+        "all_accounts": "Tutti i conti",
+        "noaccounts": "Nessun conto disponibile.",
+        "nogoals": "Nessun obiettivo impostato."
+      },
+      "chg": {
+        "networth": "Patrimonio, {period}",
+        "saving": "Tasso di risparmio del mese",
+        "saving_text": "{rate} del reddito risparmiato",
+        "saving_vs": "{delta} rispetto ai mesi precedenti",
+        "category": "{category} è in aumento",
+        "category_ev": "il mese scorso {previous}",
+        "best": "Meglio: {name}",
+        "worst": "Peggio: {name}",
+        "stale_one": "{count} prezzo non è aggiornato",
+        "stale_other": "{count} prezzi non sono aggiornati",
+        "stale_text": "il più vecchio ha {days} giorni",
+        "stale_many": "{count} prezzi non sono aggiornati"
+      },
+      "fam": {
+        "not_sharing": "Non condivide i suoi totali con la famiglia. Per lei o lui non si conta nulla, e non è zero.",
+        "joint_wait": "(contato quando tutti i titolari condividono)",
+        "privacy": "Si condividono solo i totali: nessuno vede conti, spese o categorie di un altro adulto.",
+        "members": "Chi condivide",
+        "joint": "Conti cointestati"
+      }
     }
   },
   "booking": {
