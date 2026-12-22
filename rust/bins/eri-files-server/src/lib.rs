@@ -18,6 +18,7 @@ pub mod notify;
 pub mod preview;
 pub mod runner;
 pub mod scope;
+pub mod session;
 pub mod share;
 pub mod sharelinks;
 
@@ -68,7 +69,16 @@ impl App {
                 cfg.identity_header.clone(),
                 cfg.identity_shared_scopes.clone(),
             )
-            .with_identity_map(map),
+            .with_identity_map(map)
+            .with_session(
+                session::SessionVerifier::new(
+                    cfg.session_jwks_url.clone(),
+                    cfg.session_audience.clone(),
+                    cfg.session_max_ttl,
+                )
+                .min_gap(std::time::Duration::from_secs(cfg.session_jwks_min_gap)),
+                cfg.accept_eri_tokens,
+            ),
         );
         let bridge = Bridge {
             store: store.clone(),

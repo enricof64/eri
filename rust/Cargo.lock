@@ -748,6 +748,7 @@ dependencies = [
  "blake3",
  "bytes",
  "dav-server",
+ "ed25519-compact",
  "eri-config",
  "eri-files-core",
  "eri-files-hostro",

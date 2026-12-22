@@ -64,6 +64,18 @@ pub struct Config {
     pub share_notify_token: Option<String>,
     /// `ERI_FILES_NOTIFY_URL` + `ERI_FILES_NOTIFY_SECRETS_FILE`: where an offer of a space or a folder is announced (see `notify.rs`).
     pub notify: crate::notify::Notifier,
+    /// `ERI_FILES_SESSION_JWKS_URL`: where the keys that sign the apps' short-lived session tokens are published (brain-assist
+    /// `/v1/broker/jwks`). Unset = session tokens are not accepted.
+    pub session_jwks_url: Option<String>,
+    /// `ERI_FILES_SESSION_AUDIENCE` (default `eri-files`): must equal brain-assist's `FILES_SESSION_AUDIENCE`.
+    pub session_audience: String,
+    /// `ERI_FILES_SESSION_MAX_TTL` seconds (default 900): a token that lives longer between `iat` and `exp` is refused, whatever the signer says.
+    pub session_max_ttl: i64,
+    /// `ERI_FILES_SESSION_JWKS_MIN_GAP` seconds (default 30): the least time between two fetches of the JWKS, so unknown key ids are no amplifier.
+    pub session_jwks_min_gap: u64,
+    /// `ERI_FILES_ACCEPT_ERI_TOKENS`: may the long-lived ERI token (`sbmcp_`) be presented here? Default ON when no session JWKS is set (today's
+    /// behaviour), OFF as soon as one is (the apps then never send it).
+    pub accept_eri_tokens: bool,
     /// Image decodes that may run at once (thumbnails and previews): each can hold ~100 MB.
     pub thumb_workers: usize,
     /// Size cap of the thumbnail cache (oldest files go first).
@@ -116,6 +128,14 @@ impl Config {
             rag_token: sec("ERI_FILES_RAG_TOKEN")?,
             stage6,
             pipeline,
+            session_jwks_url: get(src, "ERI_FILES_SESSION_JWKS_URL"),
+            session_audience: get_or(src, "ERI_FILES_SESSION_AUDIENCE", "eri-files"),
+            session_max_ttl: i64::try_from(num("ERI_FILES_SESSION_MAX_TTL", 900)?).unwrap_or(900),
+            session_jwks_min_gap: num("ERI_FILES_SESSION_JWKS_MIN_GAP", 30)?,
+            accept_eri_tokens: match get(src, "ERI_FILES_ACCEPT_ERI_TOKENS") {
+                Some(_) => flag(src, "ERI_FILES_ACCEPT_ERI_TOKENS"),
+                None => get(src, "ERI_FILES_SESSION_JWKS_URL").is_none(),
+            },
             folder_sharing,
             public_links: flag(src, "ERI_FILES_PUBLIC_LINKS"),
             share_volume,

@@ -865,6 +865,35 @@ async fn invalidate(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>
     if !pr.admin {
         return Err(err(StatusCode::FORBIDDEN, "forbidden", "admin only"));
     }
+    // a session token's device (or one token by its jti) is denied until its tokens would have expired anyway: revocation without waiting
+    // for `exp`. The ids are the ones in the claims; nothing here is a secret.
+    if let Some(d) = b["device"].as_str().or_else(|| b["jti"].as_str()) {
+        let kind = if b["device"].is_string() {
+            "dev"
+        } else {
+            "jti"
+        };
+        if d.is_empty()
+            || d.len() > 64
+            || !d
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+        {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "device or jti is a short id",
+            ));
+        }
+        let until =
+            eri_files_core::time::now_secs() + app.auth.session.max_ttl + crate::session::LEEWAY;
+        app.auth
+            .session
+            .denylist
+            .deny(&format!("{kind}:{d}"), until);
+        eri_obs::tracing::info!(event = "session_denied", kind);
+        return Ok(Json(json!({"denied": d, "until": until})).into_response());
+    }
     let n = if b["all"].as_bool() == Some(true) {
         app.auth.invalidate(None)
     } else {

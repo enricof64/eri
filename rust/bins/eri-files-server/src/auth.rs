@@ -174,6 +174,10 @@ pub struct Auth {
     denials: Mutex<Bounded<()>>,
     touched: Mutex<HashMap<String, Instant>>,
     pub failures: FailureWindow,
+    /// The short-lived session tokens of the apps (see `session.rs`): a credential family of its own, verified offline.
+    pub session: crate::session::SessionVerifier,
+    /// May a long-lived ERI token (`sbmcp_`) be presented to this host at all? Off when session tokens are the way in.
+    pub accept_eri_tokens: bool,
 }
 
 pub fn sha256_hex(s: &str) -> String {
@@ -262,6 +266,12 @@ impl Auth {
             denials: Mutex::new(Bounded::new(4096)),
             touched: Mutex::new(HashMap::new()),
             failures: FailureWindow::new(60),
+            session: crate::session::SessionVerifier::new(
+                None,
+                crate::session::DEFAULT_AUDIENCE.to_owned(),
+                crate::session::DEFAULT_MAX_TTL,
+            ),
+            accept_eri_tokens: true,
         }
     }
 
@@ -271,6 +281,17 @@ impl Auth {
             .into_iter()
             .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
             .collect();
+        self
+    }
+
+    /// Turn on the session-token family (and, usually, turn the long-lived ERI token off).
+    pub fn with_session(
+        mut self,
+        v: crate::session::SessionVerifier,
+        accept_eri_tokens: bool,
+    ) -> Auth {
+        self.session = v;
+        self.accept_eri_tokens = accept_eri_tokens;
         self
     }
 
@@ -303,10 +324,40 @@ impl Auth {
                 if t.is_empty() || t.len() > MAX_TOKEN_LEN {
                     return Outcome::Denied;
                 }
+                // three credential families, told apart by shape and never tried one as another:
+                // `erif_...` a device token of this server; `eyJ...` a short-lived session token (offline); `sbmcp_...` the long-lived ERI token
                 if t.starts_with(TOKEN_PREFIX) {
                     return self.device(&t).map_or(Outcome::Denied, Outcome::Granted);
                 }
+                if crate::session::looks_like_session(&t) {
+                    return self
+                        .session_principal(&t)
+                        .map_or(Outcome::Denied, Outcome::Granted);
+                }
+                if !self.accept_eri_tokens {
+                    return Outcome::Denied;
+                }
                 self.brain_verdict(&t, throttled)
+            }
+        }
+    }
+
+    /// A session token: person, readable and writable scopes straight from the signed claims. Never the owner credential.
+    fn session_principal(&self, token: &str) -> Option<Principal> {
+        if !self.session.enabled() {
+            return None;
+        }
+        match self.session.check(token, eri_files_core::time::now_secs()) {
+            Ok(c) => Some(Principal {
+                name: "session".into(),
+                subject: c.sub,
+                readable: c.rd,
+                writable: c.wr,
+                admin: false,
+            }),
+            Err(code) => {
+                eri_obs::tracing::debug!(event = "session_refused", code);
+                None
             }
         }
     }
