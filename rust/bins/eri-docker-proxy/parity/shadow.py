@@ -269,7 +269,9 @@ def prepare(base: str, prefix: str, private_gid: int | None = None) -> None:
     if private_gid is None:
         os.chmod(base, 0o777)
     else:                                # live mode: the relay is in here, nobody else gets in
-        os.chown(base, 0, private_gid)
+        # root:gid on the server; unprivileged (CI) can only hand the group to one it belongs to,
+        # and a gid it cannot take still fails loudly: the directory is never left half-private.
+        os.chown(base, 0 if os.geteuid() == 0 else -1, private_gid)
         os.chmod(base, 0o770)
     for d in H.FS_DIRS:
         os.makedirs(os.path.join(base, "roots", d), exist_ok=True)
