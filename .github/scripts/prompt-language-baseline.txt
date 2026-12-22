@@ -1,7 +1,6 @@
 # Known non-English model-facing strings in the service code (ratchet: may only shrink).
 # Fix the prompt (or mark a legitimate data value with `prompt-lang:allow`) and delete the line.
 brain-assist/assist/channels/whatsapp.py::Rispondi
-brain-assist/assist/code_maps.py::model:claude-haiku-4-5
 brain-assist/assist/config.py::model:eri-high
 brain-assist/assist/config.py::model:eri-tastiera
 brain-assist/assist/openai_compat.py::model:eri-high

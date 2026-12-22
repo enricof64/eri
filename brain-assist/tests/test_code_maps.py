@@ -195,6 +195,7 @@ def _byok(monkeypatch, tmp_path, upstream="claude-haiku-4-5-20251001", budget=10
 
     from assist import model_registry, paid_models
     monkeypatch.setenv("PAID_MODELS_STORE", str(tmp_path / "paid.sqlite"))
+    monkeypatch.setenv("CODE_MAPS_INITIAL_MODEL", "claude-haiku-4-5")     # the cloud first map is a CHOICE (default: local)
     now = _t.time()
     paid_models._q("INSERT INTO paid_providers (id, owner, kind, label, key_enc, key_hint, monthly_budget, currency,"
                    " created, updated, last_check, space_id, added_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -656,3 +657,48 @@ def test_deleting_a_diagram_needs_the_code_permission(client, fake, maps_world):
     assert client.delete(url, headers=H).status_code == 403 and seen == []
     _set_code(maps_world, True)
     assert client.delete(url, headers=H).json()["deleted"] == "flusso-di-login" and seen == [1]
+
+
+# ── F4: the model of the first map is a Setting (Settings > Models), default = the local model ──────────────────────────
+
+def _first_run(client):
+    return client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()["next_run"]
+
+
+@pytest.fixture
+def maps_setting(monkeypatch):
+    from assist import instance as inst
+    monkeypatch.delenv("CODE_MAPS_INITIAL_MODEL", raising=False)
+    inst.reset()
+    yield inst
+    inst.reset()
+
+
+def test_the_default_first_map_is_local_even_with_a_byok_model(client, fake, maps_world, monkeypatch, tmp_path,
+                                                               maps_setting):
+    _byok(monkeypatch, tmp_path)
+    monkeypatch.delenv("CODE_MAPS_INITIAL_MODEL")        # nothing chosen anywhere
+    _state(maps_world, fake, None)
+    run = _first_run(client)
+    assert run == {"kind": "initial", "model": "eri-nothink", "cloud": False}      # the runner's model, from the fake state
+
+
+def test_a_model_saved_in_settings_is_the_first_map_model(client, fake, maps_world, monkeypatch, tmp_path, maps_setting):
+    mid = _byok(monkeypatch, tmp_path)
+    monkeypatch.delenv("CODE_MAPS_INITIAL_MODEL")
+    maps_setting._apply({"stored": {"code_maps_model": "claude-haiku-4-5"}})
+    _state(maps_world, fake, None)
+    run = _first_run(client)
+    assert run["cloud"] is True and run["model"] == mid
+    maps_setting._apply({"stored": {"code_maps_model": mid}})              # the registry picker stores the model id
+    assert _first_run(client)["model"] == mid
+    maps_setting._apply({"stored": {"code_maps_model": "local"}})          # and the owner can go back to local
+    assert _first_run(client)["cloud"] is False
+
+
+def test_the_environment_overrides_the_saved_model(client, fake, maps_world, monkeypatch, tmp_path, maps_setting):
+    _byok(monkeypatch, tmp_path)
+    maps_setting._apply({"stored": {"code_maps_model": "claude-haiku-4-5"}})
+    monkeypatch.setenv("CODE_MAPS_INITIAL_MODEL", "local")
+    _state(maps_world, fake, None)
+    assert _first_run(client)["cloud"] is False

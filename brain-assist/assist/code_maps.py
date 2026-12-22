@@ -58,10 +58,11 @@ month's spend.
 
 The model of a run (owner decisions 7, 8 and 9, 2026-11-08): the person
 chooses per run between the local model («Tutto in locale») and the work
-space's own Claude Haiku BYOK model (SPEC §73; CODE_MAPS_INITIAL_MODEL, the
-code then leaves the server for the provider). Without a choice: a project's
-FIRST map on Haiku when the space has it, every refresh on the local model.
-No Haiku key in the space, or the project's `initial_model: local`, = the
+space's own BYOK model chosen in Settings > Models (`code_maps_model`, default:
+the local model, so nothing leaves the server; with a cloud model the code
+leaves the server for the provider). Without a choice: a project's FIRST map
+on that cloud model when one is chosen, every refresh on the local model.
+No such key in the space, or the project's `initial_model: local`, = the
 cloud choice is refused (422 `maps.cloud_no_key` / `maps.cloud_policy`). A
 cloud run checks the provider's monthly budget first (402) and its tokens are
 recorded on the space's key once the run is done (`paid_usage`, source
@@ -94,6 +95,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from . import http, spaces
+from . import instance as _inst
 from .auth import Principal, require_principal
 from .errors import ApiError
 from .work_hub import _PROJECT_RE, _SPACE_RE, _in_space, _project
@@ -174,10 +176,12 @@ def _public_meta(meta: Optional[Dict[str, Any]], code: bool) -> Optional[Dict[st
 def initial_cloud(p: Principal) -> Optional[Dict[str, Any]]:
     """The work space's BYOK model for first maps, or None: an enabled model
     synced to LiteLLM, of the space's own scope, whose upstream id starts
-    with CODE_MAPS_INITIAL_MODEL (default `claude-haiku-4-5`; `local`/`off`
-    = never a cloud model)."""
+    chosen in Settings > Models (`code_maps_model`; CODE_MAPS_INITIAL_MODEL in the
+    environment overrides it): the model's id, or the start of its upstream id.
+    Default (empty), `local`, `off`, `none` or any name that is no BYOK model of
+    the space = the local model, never a cloud one."""
     from . import model_registry, paid_models
-    want = os.getenv("CODE_MAPS_INITIAL_MODEL", "claude-haiku-4-5").strip()
+    want = (_inst.getenv("CODE_MAPS_INITIAL_MODEL", "") or "").strip()
     if not want or want.lower() in ("local", "off", "none"):
         return None
     person, scope = model_registry.caller(p)
@@ -189,7 +193,7 @@ def initial_cloud(p: Principal) -> Optional[Dict[str, Any]]:
     except Exception:  # noqa: BLE001 - no store = no cloud model
         return None
     for m in rows:
-        if m.get("enabled") and m.get("synced") and str(m.get("upstream") or "").startswith(want):
+        if m.get("enabled") and m.get("synced") and (m.get("id") == want or str(m.get("upstream") or "").startswith(want)):
             prov = provs.get(m.get("provider_id")) or {}
             return {"id": m["id"], "label": m.get("label") or m["upstream"], "upstream": m["upstream"],
                     "vendor": prov.get("kind") or "", "context_window": int(m.get("context_window") or 0)}
