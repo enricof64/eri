@@ -195,10 +195,10 @@ def test_ios_scheme_and_paths(repo):
     assert released(p) == {"chat": "0.4.1", "note": "0.4.1"}
 
 
-def test_current_catalog_has_six_apps_and_no_auto():
+def test_current_catalog_has_seven_apps_and_no_auto():
     cat = json.loads((REPO / ".github/android-apps.json").read_text())
     names = [e["prefix"] for e in rp.entries_for("android", cat)]
-    assert names == ["brain", "chat", "note", "task", "phone", "messaggi"]
+    assert names == ["brain", "chat", "note", "task", "phone", "messaggi", "files"]
 
 
 def test_cli_prints_json_and_summary(repo, tmp_path_factory, capsys):

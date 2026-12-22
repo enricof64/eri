@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Android RELEASE: the six apps, R8, signed with the release key, attached to a
+# Android RELEASE: the seven apps, R8, signed with the release key, attached to a
 # GitHub Release. This is what Obtainium (and later F-Droid) installs from.
 #
 # Trigger: workflow_dispatch ONLY. A pushed tag starts nothing (a stray `v*` tag can no
@@ -19,13 +19,13 @@
 # ONE GitHub Release PER APP (Obtainium compares the release's version string with the
 # installed versionName, and one release can carry only one version string: a shared
 # release made every app look outdated after a partial release). For each built app:
-#   tag      <app>-v<version>       e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi)
+#   tag      <app>-v<version>       e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi, files)
 #   title    <ERI name> <version>   e.g. "ERI Chat 1.1.21"
 #   assets   eri-<app>-<versionName>.apk (stable name, one regex per app in Obtainium)
 #            mapping-eri-<app>-<versionName>.txt (R8 mapping, for retrace)
 #            SHA256SUMS (of those two files)
 # Modules: brain=:androidApp, chat=:app-chat, note=:app-notes, task=:app-tasks,
-# phone=:app-phone (ERI Telefono), messaggi=:app-messaggi (ERI Message).
+# phone=:app-phone (ERI Telefono), messaggi=:app-messaggi (ERI Message), files=:app-files (ERI Files).
 # The plain `vX.Y.Z` tag is never created by this workflow.
 #
 # Version: versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` (global, as the
@@ -46,7 +46,7 @@
 # every APK must carry exactly that certificate.
 #
 # Input `apps`: `auto` (default, the plan above), `all`, or a comma list from
-# brain,chat,note,task,phone,messaggi. Only the apps to release are built; the others get
+# brain,chat,note,task,phone,messaggi,files. Only the apps to release are built; the others get
 # NO release this time, so their latest release (and the installed version) stays as it is.
 # Obtainium needs, per app: APK filter `^eri-<app>-`, "Fallback to older releases" ON and
 # the version trim regex `\d+\.\d+\.\d+` (docs/dev/android.md, "Obtainium"). Logic and
@@ -68,7 +68,7 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: "auto = only the apps updated since their last release tag; all; or a comma list of brain,chat,note,task,phone,messaggi."
+        description: "auto = only the apps updated since their last release tag; all; or a comma list of brain,chat,note,task,phone,messaggi,files."
         required: false
         default: auto
         type: string

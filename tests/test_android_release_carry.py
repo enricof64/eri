@@ -19,7 +19,7 @@ def names(r, k):
 
 def test_all_builds_everything_as_today():
     r = carry.plan("all", APPS)
-    assert names(r, "build") == ["eri-brain", "eri-chat", "eri-note", "eri-task", "eri-phone", "eri-messaggi"]
+    assert names(r, "build") == ["eri-brain", "eri-chat", "eri-note", "eri-task", "eri-phone", "eri-messaggi", "eri-files"]
     assert r["carry"] == []
     assert carry.plan("", APPS) == r
 
@@ -36,7 +36,7 @@ def test_chat_only():
     r = carry.plan("chat", APPS)
     assert names(r, "build") == ["eri-chat"]
     assert r["build"][0]["module"] == "app-chat"
-    assert names(r, "carry") == ["eri-brain", "eri-note", "eri-task", "eri-phone", "eri-messaggi"]
+    assert names(r, "carry") == ["eri-brain", "eri-note", "eri-task", "eri-phone", "eri-messaggi", "eri-files"]
 
 
 def test_list_with_spaces_and_brain_alias():
@@ -61,9 +61,10 @@ def test_every_app_gets_its_own_release_tag_and_title():
         "eri-task": ("task", "ERI Task"),
         "eri-phone": ("phone", "ERI Telefono"),
         "eri-messaggi": ("messaggi", "ERI Message"),
+        "eri-files": ("files", "ERI Files"),
     }
     # the tag prefixes are the short names accepted by the `apps` input, and are unique
-    assert len({e["tag_prefix"] for e in r["build"]}) == 6
+    assert len({e["tag_prefix"] for e in r["build"]}) == 7
 
 
 def test_unbuilt_apps_get_no_release():
