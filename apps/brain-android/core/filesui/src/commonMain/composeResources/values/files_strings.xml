@@ -69,7 +69,7 @@
     <string name="error_files_internal">The server had a problem. Try again later.</string>
     <string name="error_files_network">The server cannot be reached. You are probably offline.</string>
     <string name="error_files_timeout">The server took too long to answer.</string>
-    <string name="error_files_decode">The server\'s answer was not understood — the app may need an update.</string>
+    <string name="error_files_decode">The server's answer was not understood — the app may need an update.</string>
     <string name="error_files_capability_missing">This storage does not support that action.</string>
     <string name="error_files_unknown">Something went wrong with this file action. Try again, and report it if it keeps happening.</string>
 </resources>
