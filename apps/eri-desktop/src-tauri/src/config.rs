@@ -51,6 +51,9 @@ pub struct Config {
     /// SPEC §762: check for updates in the background (daily) and offer them; the menu item «Check for Updates…» always works.
     #[serde(default = "yes")]
     pub auto_update: bool,
+    /// The version the person chose «Skip this version» for: background checks stay quiet about it (the menu check does not).
+    #[serde(default)]
+    pub skipped_update: String,
     /// SPEC §761: native notifications and the Dock badge from the server's notification archive. On by default.
     #[serde(default = "yes")]
     pub notifications: bool,
@@ -102,6 +105,7 @@ impl Default for Config {
             computer_use: false,
             computer_level: 1,
             auto_update: true,
+            skipped_update: String::new(),
             notifications: true,
             notify_poll_seconds: 0,
             native_look: true,

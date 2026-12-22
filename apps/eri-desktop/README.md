@@ -13,14 +13,14 @@ Four apps built from this ONE codebase (Tauri v2, Rust; SPEC §289), each a nati
 All four have a **tray icon**; closing a window keeps the app in the tray. They install side by side: each has its own server address and its own
 session (config and web-view data are keyed by the bundle identifier), so you sign in once per app: the first run offers the address of a sibling app (not stored until you press Connect), and because the system browser already holds your web login, signing in the second app is one click on the page that opens, no passkey prompt. (A shared Keychain/Credential Manager item was rejected: ad-hoc signed apps have no stable identity, SPEC §289.2.) The old **ERI Desktop** (`desktop-v0.1.x`,
 identifier `io.github.enricof64.eri.desktop`) is superseded and gets no more releases: quit and uninstall it; its settings are not migrated.
-The icons are placeholders (the old icon tinted, with a C / B / N / T badge); there is no final design asset yet.
+The icons are the phone apps' icons (the orb tiles of `design/icons/options/png/`), set on the macOS app-icon grid (squircle, margins, soft shadow) by `design/icons/build_desktop_icons.py`; rerun it to regenerate `src-tauri/icons/<app>/` and `ui/brand/<app>.png`.
 
 **How the products differ in code:** `src-tauri/src/product.rs` is the one table; `src-tauri/tauri.chat.conf.json`, `tauri.brain.conf.json`, `tauri.note.conf.json` and `tauri.task.conf.json`
 overlay `tauri.conf.json` (name, identifier, binary name, icons, MSI upgrade code). Adding another product (as ERI Note and ERI Task were) = a table entry, an overlay, an
 `icons/<key>/` folder and a workflow matrix line.
 
 There is no code of the chat here: the app loads the pages the server serves, so a server update is an app update.
-No server address is built in. The first run asks for it (stored in the app's config directory, `config.json`).
+No server address is built in. The first run (`ui/index.html`) asks for it: the address is checked while typing with the same rules as `config.rs` (unencrypted `http` to a public host gets a warning), the quick-chat shortcut is recorded by pressing the keys, and the quick-chat and computer-use settings sit under a collapsed **Advanced**. It asks for it (stored in the app's config directory, `config.json`).
 
 ## Run it
 
@@ -58,7 +58,7 @@ Windows: run the `.msi`; SmartScreen → More info → Run anyway. Check the dow
 
 ### Updates
 
-The app checks for a newer release a minute after start and daily, and asks «Update and restart» or «Later»; **ERI Chat/Brain → Check for Updates…** does it now.
+The app checks for a newer release a minute after start and daily, and opens the app's own **update window** (`ui/update.html`): the new version and the one you have, the release notes when the feed has them, «Update and restart», «Later» and «Skip this version» (`skipped_update` in `config.json`; the background check stays quiet about it, the menu check does not), a progress bar while it downloads and «Try again» on an error. **ERI Chat/Brain → Check for Updates…** does it now and answers in the same window, also when there is nothing new. A debug build can show every state with invented data: `ERI_UPDATE_DEMO=offer|downloading|error|uptodate|checkfail`.
 `"auto_update": false` in `config.json` stops the background checks. The feed and the maintainer's steps (keys, GitHub secrets, Apple account) are in SPEC §762.
 
 ## A model of this computer, or your own API key (SPEC §789)

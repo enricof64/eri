@@ -78,3 +78,10 @@ orb lilac `#B3A6FF` as accent. ERI Chat and ERI Task (`drawable-*dpi/ic_stat_*.p
 are still the v1 glyph silhouettes from `legacy-v1/` (the old JPG artwork and its
 `build_icons.py`). Running the legacy script would overwrite the launcher
 icons with v1 again (and its `ic_stat_brain` PNGs are no longer used).
+
+## Desktop apps (macOS / Windows)
+
+`python3 design/icons/build_desktop_icons.py` (Pillow only) turns `options/png/B-orb-<app>-dark.png` into the desktop icons:
+`apps/eri-desktop/src-tauri/icons/<app>/` (`icon.icns` with the 16-1024 px and @2x entries, `icon.ico`, the PNGs Tauri lists) and the 256 px
+`apps/eri-desktop/ui/brand/<app>.png` the app's own windows show. macOS grid: 1024 canvas, 824 px continuous-corner tile (superellipse),
+100 px margin, soft shadow, 1 px light inner edge; the Windows `.ico` has no margin or shadow. `--apps chat,brain` limits it, `--out DIR` also writes the 1024 master and an `.iconset`.

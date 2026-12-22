@@ -4,21 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ERI</title>
-<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="shell.css">
 </head>
 <body>
 <main>
-  <p id="product" class="hint"></p>
-  <h1 id="t-title">Connect to your ERI server</h1>
-  <p id="t-lead">Type the address you use in the browser. It is kept on this computer only.</p>
-  <form id="form" autocomplete="off">
+  <header class="brand">
+    <img id="logo" src="brand/brain.png" alt="" width="76" height="76">
+    <p class="name" id="product"></p>
+    <div>
+      <h1 id="t-title">Connect to your ERI server</h1>
+      <p class="lead" id="t-lead">Type the address you use in the browser. It is kept on this computer only.</p>
+    </div>
+  </header>
+  <form id="form" autocomplete="off" novalidate>
     <label for="url" id="t-url">Server address</label>
-    <input id="url" name="url" type="text" inputmode="url" placeholder="https://eri.example.org" required autofocus>
-    <label for="shortcut" id="t-shortcut">Quick chat shortcut</label>
-    <input id="shortcut" name="shortcut" type="text" placeholder="CommandOrControl+Shift+Space">
-    <p id="shortcut-error" class="warn" role="alert" hidden></p>
-    <fieldset id="pill" hidden>
-      <legend id="t-pill">Quick chat</legend>
+    <div class="field" id="url-field">
+      <input id="url" name="url" type="text" inputmode="url" placeholder="https://brain.example" aria-describedby="url-note" autocapitalize="off" spellcheck="false" required autofocus>
+      <svg class="badge" id="badge" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
+    </div>
+    <p class="note" id="url-note" aria-live="polite"></p>
+    <p id="error" role="alert" hidden></p>
+    <button type="submit" id="t-save" class="primary">Connect</button>
+    <button type="button" id="t-local" class="quiet">No server? Use a model on this computer</button>
+  </form>
+  <p class="hint" id="t-hint">Sign-in opens in your browser, with the same account you use on the web.</p>
+
+  <details class="adv" id="adv" hidden>
+    <summary id="t-adv">Advanced</summary>
+    <section class="group" id="pill" hidden>
+      <h2 id="t-pill">Quick chat</h2>
+      <span class="label" id="t-shortcut">Quick chat shortcut</span>
+      <div class="row-between">
+        <button type="button" class="rec" id="rec" aria-labelledby="t-shortcut rec"><span id="rec-text"></span></button>
+        <button type="button" class="link" id="rec-reset">Reset</button>
+      </div>
+      <input id="shortcut" name="shortcut" type="hidden">
+      <p class="hint" id="rec-hint"></p>
+      <p id="shortcut-error" class="note warn" role="alert" hidden></p>
       <label class="check"><input type="checkbox" id="classic"> <span id="t-classic">Old look: the whole chat in a window (default: a single bar)</span></label>
       <label class="check"><input type="checkbox" id="autostart"> <span id="t-autostart">Open at login (off by default)</span></label>
       <label class="check"><input type="checkbox" id="keep-open"> <span id="t-keep">Keep it open when I click elsewhere (close with Esc or the shortcut)</span></label>
@@ -27,23 +49,19 @@
       <p class="hint" id="t-context-hint">Only shown as chips you can add or remove; nothing is sent unless you add it. The selected text needs the Accessibility permission.</p>
       <p class="hint" id="ax-row" hidden><span id="ax-state"></span> <button type="button" id="ax-grant">Grant…</button></p>
       <label class="check" id="menubar-row" hidden><input type="checkbox" id="menubar"> <span id="t-menubar">Menu bar only, no Dock icon (applies at the next start)</span></label>
-    </fieldset>
-    <p id="error" role="alert" hidden></p>
-    <button type="submit" id="t-save">Connect</button>
-    <button type="button" id="t-local">No server? Use a model on this computer</button>
-  </form>
-  <p class="hint" id="t-hint">Sign-in happens in this window, with the same account you use on the web.</p>
-<fieldset id="computer" hidden>
-  <legend id="c-legend">Computer use (experimental, off)</legend>
-  <p id="c-lead"></p>
-  <label><input type="checkbox" id="c-on"> <span id="c-on-t"></span></label>
-  <label><span id="c-level-t"></span>
-    <select id="c-level"><option value="1"></option><option value="2"></option><option value="3"></option></select></label>
-  <p id="c-state"></p>
-  <button type="button" id="c-rearm" hidden></button>
-  <p id="c-error" hidden></p>
-  <details><summary id="c-recent-t"></summary><ul id="c-recent"></ul></details>
-</fieldset>
+    </section>
+    <section class="group" id="computer" hidden>
+      <h2 id="c-legend">Computer use (experimental, off)</h2>
+      <p id="c-lead"></p>
+      <label class="check"><input type="checkbox" id="c-on"> <span id="c-on-t"></span></label>
+      <label class="check" style="display:block"><span id="c-level-t"></span>
+        <select id="c-level"><option value="1"></option><option value="2"></option><option value="3"></option></select></label>
+      <p id="c-state"></p>
+      <button type="button" id="c-rearm" hidden></button>
+      <p id="c-error" hidden></p>
+      <details><summary id="c-recent-t"></summary><ul id="c-recent"></ul></details>
+    </section>
+  </details>
 </main>
 <script src="setup.js"></script>
 </body>
