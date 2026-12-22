@@ -10999,7 +10999,8 @@
         "worst": "Weakest: {name}",
         "stale_one": "{count} price is out of date",
         "stale_other": "{count} prices are out of date",
-        "stale_text": "the oldest is {days} days old"
+        "stale_text": "the oldest is {days} days old",
+        "stale_many": "{count} prices are out of date"
       },
       "fam": {
         "not_sharing": "Does not share their totals with the family. Nothing is counted for them, and it is not zero.",

@@ -84,3 +84,9 @@ test('views registry: overview is the real screen; the stubs for later steps are
   assert.equal(views.overview, overview);
   for (const k of ['accounts', 'holdings', 'flows', 'goals', 'analysis']) assert.equal(typeof views[k].render, 'function', k);
 });
+
+test('fmt.monthYear: month and two-digit year for long-range axes; bad input is the dash', async () => {
+  const { makeFmt } = await import('../js/finance-app/fmt.js');
+  assert.match(makeFmt({ loc: 'en' }).monthYear('2026-12-11'), /Dec.*26/);
+  assert.equal(makeFmt({ loc: 'en' }).monthYear('nope'), '—');
+});

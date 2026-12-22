@@ -121,7 +121,7 @@ html[data-theme="light"] .fa-body {
 
 /* ── cards and the overview grid ───────────────────────────────────────────────────────────────── */
 #fa-main { container-type: inline-size; }
-.fa-grid-ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fa-gap); }
+.fa-grid-ov { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fa-gap); align-items: start; }
 @container (min-width: 900px) { .fa-grid-ov { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fa-span-2 { grid-column: 1 / -1; } }
 .fa-card { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fa-card-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
@@ -198,7 +198,7 @@ html[data-theme="light"] .fa-body {
 .fa-agroup-h .fa-bar-track { grid-column: 1 / -1; }
 .fa-rows { list-style: none; margin: 0; padding: 0; }
 .fa-rows li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
-.fa-rows a { color: var(--t1); text-decoration: none; font-weight: 500; }
+.fa-rows a, .fa-table a { color: var(--t1); text-decoration: none; font-weight: 500; }
 .fa-rows a:hover { text-decoration: underline; }
 .fa-bar-track { display: block; height: 6px; border-radius: 3px; background: var(--s3); overflow: hidden; }
 .fa-bar-fill { display: block; height: 100%; background: var(--fa-gold-fill); border-radius: 3px; }

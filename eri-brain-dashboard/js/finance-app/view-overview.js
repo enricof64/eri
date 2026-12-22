@@ -73,7 +73,7 @@ export const overview = {
     const head = headline(data.ov.net_worth, data.view);
     if (head && head.points.length > 1) {
       const fig = el.querySelector('#fa-nw-chart');
-      const built = nwChart(head, h, ctx);
+      const built = nwChart(head, h, ctx, data.period);
       attachCrosshair(fig, built.geom, built.tips);
     }
     attachDonutLinks(el);
@@ -82,11 +82,11 @@ export const overview = {
 
 /* ── hero: net worth ───────────────────────────────────────────────────────────────────────────── */
 
-function nwChart(head, h, ctx) {
+function nwChart(head, h, ctx, period) {
   const f = h.f;
   const label = h.t('finance.chart.history', { view: h.t(`finance.nw.${head.view}`) });
   const width = chartWidth(ctx, true);
-  const built = lineArea(head.points, { width, height: width < 480 ? 200 : 260, label, gid: 'fa-g-nw', fmtY: v => axisLabel(f, v), fmtX: d => f.day(d, 'short') });
+  const built = lineArea(head.points, { width, height: width < 480 ? 200 : 260, label, gid: 'fa-g-nw', fmtY: v => axisLabel(f, v), fmtX: d => (period === 'ALL' || period === '1Y' ? f.monthYear(d) : f.day(d, 'short')) });
   const tips = head.points.map(p => (f.hidden ? f.day(p.date) : `${f.day(p.date)} · ${f.money(p.value)}`));
   return { ...built, tips, label };
 }
@@ -99,7 +99,7 @@ function heroHtml(data, ctx) {
   const views = ['total', 'net', 'financial'].filter(v => (nw.totals || []).some(l => l.view === v)).map(v => ({ value: v, label: h.t(`finance.nwshort.${v}`) }));
   const ranges = RANGES.map(r => ({ value: r, label: h.t(`finance.period.short.${r === 'ALL' ? 'ALL' : r}`) }));
   const periodMsg = `finance.period.${data.period}`;
-  const built = nwChart(head, h, ctx);
+  const built = nwChart(head, h, ctx, data.period);
   const chartHtml = built.html ? chartFigureHtml({ svgHtml: built.html, label: built.label, id: 'fa-nw-chart' }) : partMissingHtml(h, 'finance.chart.nodata');
   const tableBlockHtml = built.html ? tableHtml({
     summary: h.t('finance.app.table'), caption: built.label,
@@ -119,7 +119,7 @@ function heroHtml(data, ctx) {
 function changedSentence(c, h) {
   const f = h.f, n = c.nums;
   switch (c.key) {
-    case 'networth': return { title: h.t('finance.app.chg.networth', { period: h.t(n.periodMsg) }), text: `${f.money(n.abs, { signed: true })} (${f.pct(n.ratio)})`, ev: `${f.day(n.from, 'short')} → ${f.day(n.to, 'short')}` };
+    case 'networth': return { title: h.t('finance.app.chg.networth', { period: h.t(n.periodMsg) }), text: `${f.money(n.abs, { signed: true })} (${f.pct(n.ratio)})`, ev: `${f.day(n.from)} → ${f.day(n.to)}` };
     case 'saving': return { title: h.t('finance.app.chg.saving'), text: h.t('finance.app.chg.saving_text', { rate: f.pct(n.rate, { signed: false, digits: 0 }) }), ev: n.delta === null ? '' : h.t('finance.app.chg.saving_vs', { delta: f.pct(n.delta, { digits: 0 }) }) };
     case 'category': return { title: h.t('finance.app.chg.category', { category: n.category }), text: `${f.money(n.amount)} (${f.pct(n.ratio, { digits: 0 })})`, ev: h.t('finance.app.chg.category_ev', { previous: f.money(n.previous) }) };
     case 'best': return { title: h.t('finance.app.chg.best', { name: n.name }), text: f.pct(n.ratio), ev: n.abs === null ? '' : f.money(n.abs, { signed: true }) };

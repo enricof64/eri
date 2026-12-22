@@ -32,6 +32,11 @@ export function makeFmt({ loc, currency = 'EUR', hidden = false } = {}) {
     pct: (r, o = {}) => fmtPct(r, o, loc),
     num: (v, o = {}) => fmtNum(v, o, loc),
     day: (iso, style) => fmtDay(iso, style, loc),
+    /** «Dec 25»: month and two-digit year, for the axis of a long range where two «Dec 11» would look the same. */
+    monthYear(iso) {
+      const m = /^(\d{4})-(\d{2})/.exec(String(iso || ''));
+      return m ? new Intl.DateTimeFormat(loc, { month: 'short', year: '2-digit' }).format(new Date(Number(m[1]), Number(m[2]) - 1, 1)) : DASH;
+    },
   };
 }
 

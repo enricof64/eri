@@ -100,7 +100,9 @@ export function whatChanged({ head, cash, categories, movers, attention, periodM
   const worst = movers && movers.worst && movers.worst[0];
   if (best && isNum(best.change_ratio) && best.change_ratio > 0) cards.push({ id: 'best', tone: 'up', key: 'best', nums: { name: best.name || best.symbol, ratio: best.change_ratio, abs: isNum(best.change_abs) ? best.change_abs : null } });
   if (worst && isNum(worst.change_ratio) && worst.change_ratio < 0) cards.push({ id: 'worst', tone: 'dn', key: 'worst', nums: { name: worst.name || worst.symbol, ratio: worst.change_ratio, abs: isNum(worst.change_abs) ? worst.change_abs : null } });
-  if (head && head.stale && head.stale.length) cards.push({ id: 'stale', tone: 'warn', key: 'stale', nums: { count: head.stale.length, maxDays: Math.max(...head.stale.map(s => s.days || 0)) } });
+  // the server's own attention card about stale prices already says it: no second card for the same thing
+  const serverSaysStale = (attention || []).some(a => a.kind === 'stale_prices');
+  if (!serverSaysStale && head && head.stale && head.stale.length) cards.push({ id: 'stale', tone: 'warn', key: 'stale', nums: { count: head.stale.length, maxDays: Math.max(...head.stale.map(s => s.days || 0)) } });
   for (const a of (attention || []).slice(0, 3)) cards.push({ id: 'att-' + (a.kind || cards.length), tone: a.severity === 'alert' ? 'dn' : a.severity === 'warn' ? 'warn' : 'info', key: 'attention', nums: { title: a.title || '', detail: a.detail || '', account: a.account_id || '' } });
   return cards;
 }

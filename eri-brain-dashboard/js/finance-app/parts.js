@@ -71,5 +71,5 @@ export function partMissingHtml(h, key) {
 export function chartWidth(ctx, full = false) {
   const W = ctx.width || 800;
   const col = W >= 900 && !full ? (W - 16) / 2 : W;
-  return Math.round(Math.max(260, Math.min(900, col - 34)));
+  return Math.round(Math.max(260, Math.min(1100, col - 34)));
 }

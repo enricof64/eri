@@ -9098,5 +9098,6 @@
   "finance.app.fam.joint_wait": "(counted once every holder shares)",
   "finance.app.fam.privacy": "Only totals are shared: nobody sees another adult's accounts, spending or categories.",
   "finance.app.fam.members": "Who shares",
-  "finance.app.fam.joint": "Joint accounts"
+  "finance.app.fam.joint": "Joint accounts",
+  "finance.app.chg.stale_many": "{count} prices are out of date"
 }

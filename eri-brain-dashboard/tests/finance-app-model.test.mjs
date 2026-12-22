@@ -51,7 +51,9 @@ test('whatChanged: cards from the data the server returned, each with a tone and
   const attention = demoGet('attention').cards;
   const cards = whatChanged({ head, cash, categories, movers: demoGet('movers'), attention, periodMsg: 'finance.period.1M' });
   const ids = cards.map(c => c.id);
-  for (const id of ['networth', 'saving', 'best', 'worst', 'stale']) assert.ok(ids.includes(id), id);
+  for (const id of ['networth', 'saving', 'best', 'worst']) assert.ok(ids.includes(id), id);
+  assert.ok(!ids.includes('stale'), 'the server attention card about stale prices already says it');
+  assert.ok(whatChanged({ head: { change: null, stale: [{ days: 3 }] } }).some(c => c.id === 'stale'), 'without it we say it ourselves');
   assert.ok(ids.filter(i => i.startsWith('att-')).length === 3);
   const nwc = cards.find(c => c.id === 'networth');
   assert.equal(nwc.tone, head.change.abs > 0 ? 'up' : 'dn');
