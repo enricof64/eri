@@ -198,5 +198,20 @@ cli:                        # small static binaries into bin/ (the image already
     url: https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64
     sha256_url: https://github.com/jqlang/jq/releases/download/jq-1.8.1/sha256sum.txt
 
-# iOS: Xcode and the Apple SDKs run only on macOS; they cannot live in this
-# cache on a Linux host. A future macOS runner would have its own.
+swift:                      # swift.org Linux toolchain (~3.3 GB unpacked)
+  # PINNED, not "latest": it must match the Xcode of the Mac the iOS SDK is
+  # taken from (Xcode 26.6 <-> Swift 6.3.3; the map is swift.org/api/v1/install/releases.json).
+  # swift.org publishes a detached GPG signature, not a hash: when you bump
+  # the version, verify the .sig against swift.org/keys/all-keys.asc once and
+  # pin the SHA-256 of the tarball here.
+  version: "6.3.3"
+  platform: debian12        # the code-sandbox image is Debian 12
+  sha256: 19e0c78cad5418ad48bfa87aa20c53ac9ac9996d1695d04dd94f7c7ea4eb133f
+
+xtool:                      # xtool-org/xtool GitHub release, AppImage unpacked (~0.2 GB); SHA-256 = the release digest
+  version: latest
+
+# iOS SDK: Apple's component, it cannot be downloaded and must never be
+# committed or published. It is NOT in this manifest: the operator installs it
+# from a Mac's Xcode with scripts/toolchains_ios_sdk_from_mac.sh (it becomes
+# the store item `ios-sdk`, carried over by every later fill).
