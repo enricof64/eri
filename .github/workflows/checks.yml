@@ -343,6 +343,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/spec-sections.py
 
+      # Literal model names in Kotlin, Rust, TypeScript and JSON (own baseline: .github/scripts/model-name-baseline.txt,
+      # it only shrinks). Here, not in `lint`: a Kotlin-only PR skips the lint job, and that is where this rule matters.
+      - name: model-name-check
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/model-name-check.py
+
   lint:
     name: Lint
     needs: piano
@@ -366,11 +372,6 @@ jobs:
       # dashboard prompts and in the tool descriptions of the domain agents.
       - name: prompt-language-check
         run: python3 .github/scripts/prompt-language-check.py
-
-      # The same rule for the literal model names in Kotlin, Rust, TypeScript and JSON (own baseline:
-      # .github/scripts/model-name-baseline.txt; it only shrinks).
-      - name: model-name-check
-        run: python3 .github/scripts/model-name-check.py
 
       # English-only docs and catalogues: no .it.md twins, no Italian .md outside the
       # allow-list, no Italian string in an English catalogue; the baseline only shrinks.

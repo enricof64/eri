@@ -30,8 +30,9 @@ SKIP_PARTS = {"node_modules", "build", "dist", "target", "third-party", "tests",
               "i18n", "composeResources", "res", ".gradle", "docs"}
 SKIP_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "tsconfig.json", "components.example.json"}
 TEST_FILE = re.compile(r"(Test|Tests|Spec)\.kt$|\.(test|spec)\.tsx?$|_test\.rs$")
-STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
-COMMENT = re.compile(r"^\s*(//|/\*|\*|#)")
+# "x", and for TypeScript also 'x' and `x` (no ${}); escaped quotes inside a string (Gradle `\"x\"`) are dropped from the value
+STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`([^`$\\\n]*)`')
+COMMENT = re.compile(r"^\s*(//|/\*|\*)")
 
 
 def _load_python_check():
@@ -70,11 +71,14 @@ def findings(path: Path):
             if line.strip():
                 prev = line
             continue
-        for m in STRING.finditer(line):
-            v = m.group(1).strip()
+        scan = line
+        for m in STRING.finditer(scan):
+            if m.group(1) is None and path.suffix not in (".ts", ".tsx"):
+                continue                      # single quotes / backticks are strings only in TypeScript
+            v = next(g for g in m.groups() if g is not None).replace('\\"', "").strip()   # \"x\" (Gradle): the quotes are not the name
             if len(v) > 60 or not MODEL_NAME.match(v):
                 continue
-            before = line[:m.start()]
+            before = scan[:m.start()]
             # a literal that opens its line (array or argument continuation) takes the context of the line above
             ctx = before if before.strip(" \t,[(") else prev + before
             if "model" in ctx.lower():
