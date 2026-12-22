@@ -316,6 +316,29 @@ async def plan_write(body: PlanIn, p: Principal = Depends(require_principal)):
     return await finance_view._call(p, "native/plan/write", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
 
 
+# The books (docs/dev/eri-finance-settings.md): the person's own accounts, securities, categories and attribution. Screens only, never a card:
+# the proxy knows the operations by name (an unknown one is refused here, before the finance service), per person, through the caller's identity.
+BOOKS_OPS = ("account_create", "account_update", "account_archive", "account_restore", "security_create", "security_map", "security_link",
+             "security_unlink", "security_reject")
+
+
+@router.post("/books/prepare")
+async def books_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
+    """The person's own screen asks what a books change would do (validation, current revision, a safe preview). Writes nothing."""
+    if body.operation not in BOOKS_OPS:
+        raise ApiError(422, "finance.invalid", "unknown operation")
+    return await finance_view._call(p, "books/prepare", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
+
+
+@router.post("/books/write")
+async def books_write(body: PlanIn, p: Principal = Depends(require_principal)):
+    """A DIRECT edit of the person's own books from their own screen: audited by name, undoable by the domain. The agent never uses this route."""
+    if body.operation not in BOOKS_OPS:
+        raise ApiError(422, "finance.invalid", "unknown operation")
+    _gate(p)
+    return await finance_view._call(p, "books/write", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
+
+
 @router.post("/assets/prepare")
 async def assets_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
     """The person's own screen asks what an assets change would do (validation, current revision, a safe preview). Writes nothing."""
