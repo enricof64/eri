@@ -14,6 +14,8 @@ class BooksCtx(Ctx):
     engine: Any = None                  # tests inject a `FallbackEngine`; otherwise `engine.select()` from the environment
     llm: Any = None                     # tests inject the model callable; otherwise `llm.configured()` from the environment
     llm_local: bool = False
+    today: Any = None                   # tests inject a date; otherwise the service's own «today»
+    joint_loader: Any = None            # tests inject `async (person) -> {account id: number of holders}`
     rules_flag: Any = None              # tests inject True/False; otherwise the plan's own answer for this person
     llm_flag: Any = None
     transfers_flag: Any = None          # tests inject True/False; otherwise the plan's own answer for this person
@@ -44,6 +46,23 @@ class BooksCtx(Ctx):
             return bool(self.llm_flag)
         from ..plan import flags
         return flags.feature("LLM")
+
+    async def joint(self, person: str) -> Any:
+        """{account id: number of holders} of the joint accounts THE PERSON HOLDS (the operator's scope file and the native store, SPEC 917).
+        Only a count of holders, never their names."""
+        if self.joint_loader is not None:
+            return await self.joint_loader(person)
+        from ..identity import Caller
+        from ..view import routes as R
+        try:
+            _sc, mine = R._A()._conti(Caller(user=person))
+        except Exception:  # noqa: BLE001 - no account in scope (or the store is down): no joint account to attribute
+            return {}
+        return {c.id: len(c.titolari) for c in mine if c.cointestato and len(c.titolari) >= 2}
+
+    def attribution_in_budgets(self) -> bool:
+        from . import flags
+        return flags.attribution()
 
     async def get(self, name: str) -> Any:
         if name in self._stores:

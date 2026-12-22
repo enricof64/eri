@@ -13,6 +13,7 @@ from finance_agent.native.portfolio import entry, instruments as ins
 from finance_agent.native.portfolio.store import MemoryPortfolioStore, PortfolioAccount
 from finance_agent.native.store import MemoryStore
 from finance_agent.books.store_b import MemoryCategories
+from finance_agent.books.store_c import MemoryAttribution
 from finance_agent.plan.settings import MemorySettings
 from finance_agent.plan.store_links import MemoryLinks
 from finance_agent.plan.store_rules import MemoryRuleStore
@@ -35,6 +36,7 @@ class World:
         self.security = MemorySecurity()
         self.rules = MemoryRuleStore()
         self.cats = MemoryCategories()
+        self.attribution = MemoryAttribution()
         self.settings = MemorySettings()
         self.rows = {"alice": [], "bob": []}
         for a in (StoredAccount("a-bank", "alice", "Current", "bank", "EUR", manual=True),
@@ -52,8 +54,13 @@ class World:
         async def accts(p):
             return {a.id: PlanAccount(a.id, a.name, a.kind, "", a.currency) for a in await self.native.accounts(p)}
         c = BooksCtx(stores={"native": self.native, "portfolio": self.ps, "links": self.links, "security": self.security,
-                             "rules": self.rules, "categories": self.cats, "settings": self.settings},
+                             "rules": self.rules, "categories": self.cats, "settings": self.settings, "attribution": self.attribution},
                      actor=actor, tx_loader=txs, accounts_loader=accts)
+        c.today = TODAY
+
+        async def joint(p):                                              # alice and bob hold a-joint (two holders); alice also holds a three-way account
+            return {"alice": {"a-joint": 2, "a-trio": 3}, "bob": {"a-joint": 2}}.get(p, {})
+        c.joint_loader = joint
         c.rules_flag = c.llm_flag = True                              # the plan's categorisation and the operator's model switch are on; a test turns them off on purpose
         c.transfers_flag = True                                      # the plan's single filter runs; a test turns it off on purpose
         return c

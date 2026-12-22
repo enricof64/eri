@@ -45,12 +45,16 @@ def _month(m: str) -> str:
     return m or R._A().oggi().strftime("%Y-%m")
 
 
-async def _txs(request: Request, who: Caller, month: str, back: int = 14) -> List[PlanTx]:
+async def _txs(request: Request, who: Caller, month: str, back: int = 14, attributed: bool = True) -> List[PlanTx]:
     A = R._A()
     t = A.oggi()
     start = ev._shift(month, -back) + "-01"
     txs, _, _ = await A._load_txs(request, who, date.fromisoformat(start), t if month <= t.strftime("%Y-%m") else date(int(month[:4]), int(month[5:7]), 28))
-    return to_plan_txs(txs, native_currency())
+    out = to_plan_txs(txs, native_currency())
+    if attributed:                                       # docs/dev/eri-finance-settings.md 3.4: the person's part of their joint accounts, flag off = today
+        from ..books import attribution
+        out = await attribution.apply_for(request, who.user, out)
+    return out
 
 
 def native_currency() -> str:
@@ -116,7 +120,7 @@ async def _afford(request, who, amount: str, day: str, category: str, with_incom
     month = t.strftime("%Y-%m")
     setting = await runtime.person_setting(request, who.user)
     defs, ov = await _envs(request, who)
-    txs = await _txs(request, who, month)
+    txs = await _txs(request, who, month, attributed=False)     # balances are counted whole: affordability pairs whole spending with whole cash
     rows = ev.month_view(defs, txs, month, t, ov)
     env_id = next((d.id for d in defs if category and (d.name.lower() == category.lower() or category in d.category_ids)), "")
     accts, bal, last = await _accounts(request, who)
@@ -145,7 +149,7 @@ async def daily_spend_day(request: Request, day: str = Query(..., pattern=r"^\d{
     """The movements behind one heatmap cell. Same transactions, same single transfer filter as `daily-spend`."""
     m = day[:7]
     accts, _, _ = await _accounts(request, who)
-    return charts.day_movements(await _txs(request, who, m, 1), day, {a.id: a.name for a in accts})
+    return charts.day_movements(await _txs(request, who, m, 1, attributed=False), day, {a.id: a.name for a in accts})
 
 
 @router.get("/waterfall", dependencies=[Depends(_gate("CHARTS"))])

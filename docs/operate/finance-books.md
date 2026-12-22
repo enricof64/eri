@@ -10,6 +10,7 @@ Everything is off by default and acts only for the caller; nothing is rewritten 
 | `FINANCE_BOOKS_ENABLED` | the books are available. They need `FINANCE_NATIVE_ENABLED` and `FINANCE_VIEW_ENABLED`; securities and the purchase link also need `FINANCE_PORTFOLIO_ENABLED` (a person whose portfolio is the wrapper's gets a `409` saying so, and the account settings still work) |
 | `FINANCE_MATCH_URL` | slice B: the Rust match engine (`eri-finance-match`) over a local address (empty = the Python reference; a non-local URL is ignored, the movements never leave the host). If it is set and unreachable or malformed, the run falls back to Python and the answer says so |
 | `FINANCE_BOOKS_LLM_URL`, `FINANCE_BOOKS_LLM_MODEL`, `FINANCE_BOOKS_LLM_KEY_FILE`, `FINANCE_BOOKS_LLM_LOCAL` | slice B: the model that may SUGGEST a category (OpenAI-compatible, strict JSON). Off unless the URL and the model are set AND `FINANCE_BOOKS_LLM_LOCAL=1` declares the URL to be the local gateway. The finance service must be on a network that reaches it (`eri-ai`): an operator step in the compose file, not done by this change |
+| `FINANCE_BOOKS_ATTRIBUTION` | slice C: the person's own budget reads (envelopes, daily spend, waterfall) count THEIR part of the joint accounts they hold (envelopes, daily spend, waterfall; **not** cash flow, categories, Sankey, the category totals of `/budget`, the movement lists, or can-I-afford, which pairs spending with whole account balances). Off: every figure is exactly what it is today. On: the default is an equal share among the holders (50% for two), so turning it on changes the budget numbers of everybody who holds a joint account |
 | `BOOKS_TEST_PG_DSN` | tests only: a throw-away Postgres for `tests/test_books_*_live_pg.py` (never a real database; skipped when unset) |
 
 No per-person switch: these are the person's own settings. With the flag off every `books/*` route answers `404` and the OpenAPI document is unchanged.
@@ -34,6 +35,13 @@ data moved, and replaying the same call changes nothing.
 - The model sees merchant keys, a direction, an amount band and the closed category list: no description, no exact amount, no account, no date. Its answer is validated field by field; anything outside the contract is discarded and the 0.6 confidence threshold of SPEC 943.6.3 applies.
 - Schema `schema_books_b.sql` (971), rollback `schema_books_b_rollback.sql` (drops the tree and the audit of runs only).
 - The JSON of the Rust engine is a draft in `books/engine.py`, to be aligned with `docs/dev/eri-finance-match.md` when it is published; `tests/test_books_b_engine_parity.py` runs when `FINANCE_MATCH_URL` is set.
+
+## Slice C: attribution of joint-account spending
+
+- `GET books/attribution`: the caller's own joint accounts (declared by the operator, SPEC 917), their rows with history, the value in force today and whether it is the default. The number of holders is a count, never names; **another holder's percentage is never returned**.
+- Ops `attribution_set {account_id, percent, category?, valid_from?}` and `attribution_reset {account_id, category?, valid_from?}`. `percent` is a string from 0 to 100 with at most four decimals. A change closes the previous row at its day and opens the next one (history kept); the same day replaces in place; a change cannot reach back before the first day of the current month (closed months keep their percentage) nor more than a year ahead. Reset closes the open row (back to the default from that day): nothing is deleted.
+- It is a **private view parameter**: two holders may choose 60 and 50. It does not change what they owe each other (SPEC 920 settlement, untouched) and does not touch the household view.
+- Schema `schema_books_c.sql` (972), rollback `schema_books_c_rollback.sql`. The store serialises the changes of one key with an advisory lock (found by the real-Postgres test: a row lock alone lets two concurrent changes both insert).
 
 ## Schema and rollback
 
