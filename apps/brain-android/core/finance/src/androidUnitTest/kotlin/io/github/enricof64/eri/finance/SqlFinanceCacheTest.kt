@@ -7,12 +7,15 @@ import org.junit.runner.RunWith
 import org.junit.Test
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The SQLite cache of the Finance app on the real framework SQLite (Robolectric): round trip, replace, owner isolation, restart. */
+// sdk 34 like :core:store: the CI runs JDK 17 and Robolectric's sdk 36 needs 21
+@Config(sdk = [34])
 @RunWith(RobolectricTestRunner::class)
 class SqlFinanceCacheTest {
     private fun open(name: String) = SqlFinanceCache(

@@ -28,21 +28,26 @@ object FinanceSchema : DbSchema {
 
 /** [FinanceCache] on SQLite ([FinanceSchema]); platform-neutral, the host opens the [SqlDb] (Android helper, iOS system SQLite). */
 class SqlFinanceCache(private val db: SqlDb) : FinanceCache {
-    override fun get(key: String): CachedPayload? =
+    // The cache is best effort: a failing or closed database (a sign-out closes it while a read may still be finishing) is a cache
+    // miss or a skipped write, never a crash of a screen that has fresh data in hand.
+    private inline fun <T> safely(fallback: T, block: () -> T): T = try { block() } catch (e: Exception) { fallback }
+
+    override fun get(key: String): CachedPayload? = safely(null) {
         db.query("SELECT json, saved_at FROM payload WHERE key = ?", listOf(key)) { r ->
             CachedPayload(r.string("json"), r.longOrNull("saved_at") ?: 0L)
         }.firstOrNull()
+    }
 
-    override fun put(key: String, payload: CachedPayload) {
+    override fun put(key: String, payload: CachedPayload) = safely(Unit) {
         db.execute("INSERT OR REPLACE INTO payload (key, json, saved_at) VALUES (?, ?, ?)", key, payload.json, payload.savedAtMs)
     }
 
-    override fun remove(key: String) = db.execute("DELETE FROM payload WHERE key = ?", key)
+    override fun remove(key: String) = safely(Unit) { db.execute("DELETE FROM payload WHERE key = ?", key) }
 
-    override fun clear() = db.execute("DELETE FROM payload")
+    override fun clear() = safely(Unit) { db.execute("DELETE FROM payload") }
 
     /** Drops every payload of [owner] (a profile signed out) without touching the others. */
-    fun forgetOwner(owner: String) {
+    fun forgetOwner(owner: String) = safely(Unit) {
         db.execute("DELETE FROM payload WHERE key LIKE ? ESCAPE '\\'", owner.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "|%")
     }
 

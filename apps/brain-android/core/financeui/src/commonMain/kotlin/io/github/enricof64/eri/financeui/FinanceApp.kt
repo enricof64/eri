@@ -130,23 +130,35 @@ private fun SessionHost(env: FinanceAppEnv, profileId: String, demo: Boolean, on
     // the reads and the SQLite cache run off the main thread; the screens only collect StateFlows
     val work = remember(profileId, demo) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     DisposableEffect(work) { onDispose { work.cancel() } }
+    var failed by remember(profileId, demo) { mutableStateOf(false) }
     val session by produceState<FinanceSession?>(null, profileId, demo) {
         value = if (demo) FinanceSession.demo(work, env.nowMs)
-        else runCatching { FinanceSession.live(env.repository, env.cacheFor, work, env.nowMs) }.getOrNull()
+        else runCatching { FinanceSession.live(env.repository, env.cacheFor, work, env.nowMs) }.onFailure { failed = true }.getOrNull()
     }
     DisposableEffect(session) { onDispose { session?.stop() } }
-    val s = session
-    if (s == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp) }
-        return
-    }
-    Shell(env, s, onLeave = {
-        if (!demo) scope.launch {
-            env.repository.profiles.remove(profileId)
+    // signing out: stop every read first, then delete the profile and its cached figures (the cache also survives a late write)
+    val leave: () -> Unit = {
+        if (!demo) {
+            session?.stop()
+            work.cancel()
+            // the cached figures go first and synchronously: removing the profile leaves the composition, which cancels [scope]
             env.onSignedOut(profileId)
+            scope.launch { env.repository.profiles.remove(profileId) }
         }
         onLeave()
-    })
+    }
+    val s = session
+    if (s == null) {
+        // a profile without a usable token must not leave a spinner forever: say it and offer the way out
+        if (failed) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                StateCard(io.github.enricof64.eri.finance.FinanceReason.AUTH, onRetry = {})
+                TextButton(onClick = leave) { Text(stringResource(Res.string.sign_out), style = BrainType.label, color = BrainTheme.colors.t2) }
+            }
+        } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp) }
+        return
+    }
+    Shell(env, s, onLeave = leave)
 }
 
 @Composable

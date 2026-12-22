@@ -7,11 +7,14 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+// sdk 34 like :core:store: the CI runs JDK 17 and Robolectric's sdk 36 needs 21
+@Config(sdk = [34])
 @RunWith(RobolectricTestRunner::class)
 class SecureWindowTest {
     @Test

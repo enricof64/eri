@@ -7,7 +7,7 @@ module, an Android host, an iOS host, a catalog entry with **release off**. All 
 
 The scaffold is deliberately small: it reuses what the server contract and the ERI Brain Finance section already have, and adds
 only what a standalone app needs. The product plan and the server slices (R4, C8-a, R7, ...) are in
-`docs/dev/eri-finance-plan.md`; the contracts are `docs/brain-assist/spec/0900-finance-read-contract.md`, `0905`-`0908`,
+`docs/dev/eri-finance-plan.md` (PR #187, not merged yet); the contracts are `docs/brain-assist/spec/0900-finance-read-contract.md`, `0905`-`0908`,
 `0917`, `0923`.
 
 ## What already existed, and what this adds
@@ -112,7 +112,9 @@ sign-out cleanup.
 cd apps/brain-android
 ./gradlew :core:financeui:iosSimulatorArm64Test :core:finance:iosSimulatorArm64Test
 ./gradlew :app-ios-finance:linkDebugFrameworkIosSimulatorArm64
-cd ../brain-ios && ruby generate-xcodeproj.rb ERIFinance      # then build ERIFinance.xcodeproj for a simulator
+cd ../brain-ios && ruby scripts/generate_xcodeproj_test.rb       # the generator's push logic changed (`push: false` per app): ERIFinance has no test yet
+ruby generate-xcodeproj.rb ERIFinance                            # then build ERIFinance.xcodeproj for a simulator
+# scripts/ios-verify-all.sh has no ERIFinance entry yet: add it with the first Mac run
 xcrun simctl launch <udid> io.github.enricof64.eri.finance.ios -eriDevDemo YES     # the demo, for screenshots
 ```
 
@@ -130,7 +132,7 @@ listing and release.
 
 ## Roadmap: slices of the app, tied to the server slices
 
-Server slice names are those of `docs/dev/eri-finance-plan.md`. Each app slice is one branch, one PR, release stays off until the owner decides.
+Server slice names are those of `docs/dev/eri-finance-plan.md` (PR #187). Each app slice is one branch, one PR, release stays off until the owner decides.
 
 | Slice | App | Needs from the server | Acceptance |
 |---|---|---|---|
@@ -144,6 +146,10 @@ Server slice names are those of `docs/dev/eri-finance-plan.md`. Each app slice i
 | R-app 7 | household split and settle-up | household phases (spec 920, 921, 923) | only totals and joint accounts cross between adults |
 | R-app 8 | native portfolio and budget screens | spec 942, 943 | a source switch per person on one Finance screen |
 | R-app 9 | store listing, icon, release lane, privacy answers | owner decisions | release flags on in a dedicated PR |
+
+## Expected merge conflicts
+
+PR #140 (ERI Files S0) and the Files iOS branch touch the same lines: `.github/android-apps.json` (new entries and the exclude lists), `apps/brain-android/settings.gradle.kts`, `apps/brain-ios/generate-xcodeproj.rb`, `.github/workflows/ios-compile-linux.yml`, `docs/dev/android.md` and `docs/dev/README.md`. Resolve by keeping both sides.
 
 ## Follow-ups (recorded, not done here)
 
