@@ -595,6 +595,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-files-sync"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "blake3",
+ "eri-files-core",
+ "eri-files-server",
+ "eri-sync-core",
+ "eri-sync-fs",
+ "rusqlite",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "eri-netguard"
 version = "0.1.0"
 dependencies = [
