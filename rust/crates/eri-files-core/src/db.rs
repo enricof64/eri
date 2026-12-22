@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -103,6 +103,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (4, MIGRATE_V4),
     (5, MIGRATE_V5),
     (6, MIGRATE_V6),
+    (7, MIGRATE_V7),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -199,6 +200,13 @@ CREATE TABLE folder_member(
 CREATE INDEX folder_member_member ON folder_member(member);
 ALTER TABLE journal ADD COLUMN from_parent INTEGER;
 CREATE INDEX journal_item ON journal(item, seq);
+";
+
+/// v7 (folder admin): a folder grant can also carry the right to manage who else has the folder. One additive column, so the CHECK on
+/// `role` stays as it is: an admin grant is `role='write'` with `admin=1` (the invariant is kept by `set_folder_member`). One-way, like
+/// v6: an older build refuses this database.
+const MIGRATE_V7: &str = "
+ALTER TABLE folder_member ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
@@ -332,6 +340,34 @@ mod tests {
             })
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION.to_string());
+    }
+
+    #[test]
+    fn v7_adds_the_admin_column_and_keeps_every_v6_grant_as_it_was() {
+        let mut c = rusqlite::Connection::open_in_memory().unwrap();
+        migrate(&mut c).unwrap();
+        // build a v6 database by hand: drop the column the way an older build never had it
+        c.execute_batch(
+            "ALTER TABLE folder_member DROP COLUMN admin;
+             INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'00','bob','write','alice',5);
+             UPDATE meta SET v='6' WHERE k='schema_version';",
+        )
+        .unwrap();
+        assert_eq!(migrate(&mut c).unwrap(), SCHEMA_VERSION);
+        let (role, admin): (String, i64) = c
+            .query_row("SELECT role,admin FROM folder_member", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((role.as_str(), admin), ("write", 0));
+        // the CHECK of v6 still refuses an unknown role: admin is stored as write + the flag
+        assert!(
+            c.execute(
+                "INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'01','bob','admin','a',1)",
+                []
+            )
+            .is_err()
+        );
     }
 
     #[test]

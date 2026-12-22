@@ -169,6 +169,39 @@ fn folder_of(
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such folder"))
 }
 
+/// The folder, for somebody who may change who has it: the owner of the space, or an admin of the folder or of one of its parents
+/// (the maximum over the whole chain). 404 when the person does not see the folder at all, 403 when they see it and may not.
+fn folder_gate(
+    sc: &crate::scope::Scope,
+    st: &eri_files_core::Store,
+    uid: &str,
+) -> Result<eri_files_core::Meta, ApiErr> {
+    let m = folder_of(st, sc.sp.id, uid)?;
+    if sc.manage {
+        return Ok(m);
+    }
+    let not_found = || err(StatusCode::NOT_FOUND, "not_found", "no such folder");
+    if !sc.rights(st, m.id)?.0 {
+        return Err(not_found());
+    }
+    if !st
+        .can_manage_folder(false, &sc.grants, m.id)
+        .map_err(|e| from_core(e, st))?
+    {
+        // somebody who sees the space gets the same 403 as always; a person who holds nothing but folders does not even see the route
+        return Err(if sc.base.0 {
+            err(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "only the owner or an admin of this folder can change who has access",
+            )
+        } else {
+            not_found()
+        });
+    }
+    Ok(m)
+}
+
 /// The sheet of a folder: who has it directly, and who has it through a parent folder or the space (`from`). A grant lower than an
 /// inherited one is a no-op; the sheet shows both so the owner sees why.
 async fn folder_members_list(
@@ -177,19 +210,35 @@ async fn folder_members_list(
     Path((space, uid)): Path<(String, String)>,
 ) -> R {
     sharing_on(&app)?;
-    let sp = space_owned(&app, &pr, &space)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    let sp = sc.sp.clone();
     let st = app.store.clone();
     let out = blk(move || {
-        let m = folder_of(&st, sp.id, &uid)?;
+        let m = folder_gate(&sc, &st, &uid)?;
         let direct = st
             .folder_members_on(sp.id, &m.uid)
             .map_err(|e| from_core(e, &st))?;
+        // an admin who is not the owner sees what reaches the folder from inside their own reach only: a parent above the folder they
+        // were given, and the space level, are not theirs to learn about
+        let roots = sc.root_ids();
         let above = st
             .folder_members_above(sp.id, m.id)
             .map_err(|e| from_core(e, &st))?;
-        let space_level = st.members(sp.id).map_err(|e| from_core(e, &st))?;
+        let space_level = if sc.manage {
+            st.members(sp.id).map_err(|e| from_core(e, &st))?
+        } else {
+            Vec::new()
+        };
         let mut inherited: Vec<Value> = above
             .iter()
+            .filter(|(u, ..)| {
+                sc.manage
+                    || st
+                        .get_uid(u)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|a| st.is_inside(a.id, &roots).unwrap_or(false))
+            })
             .map(|(u, name, mm)| {
                 json!({"member": mm.member, "role": mm.role.as_str(), "from": {"id": crate::api::uuid_str(u), "name": name}})
             })
@@ -215,23 +264,19 @@ async fn folder_member_set(
     Json(b): Json<Value>,
 ) -> R {
     sharing_on(&app)?;
-    let sp = space_owned(&app, &pr, &space)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    let sp = sc.sp.clone();
     let member = member.to_ascii_lowercase();
-    let role = b["role"].as_str().and_then(Role::parse).ok_or_else(|| {
-        err(
-            StatusCode::BAD_REQUEST,
-            "bad_request",
-            "role is read or write",
-        )
-    })?;
-    // a person can give away only what they could use themselves: a read-only token cannot hand out write
-    if role == Role::Write && !pr.admin && !pr.can_write(&sp.scope) {
-        return Err(err(
-            StatusCode::FORBIDDEN,
-            "forbidden",
-            "you cannot grant write here",
-        ));
-    }
+    let role = b["role"]
+        .as_str()
+        .and_then(Role::parse_folder)
+        .ok_or_else(|| {
+            err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "role is read, write or admin",
+            )
+        })?;
     if !valid_member(&member) || member == sp.scope {
         return Err(err(
             StatusCode::BAD_REQUEST,
@@ -240,8 +285,34 @@ async fn folder_member_set(
         ));
     }
     let (st, by, m2) = (app.store.clone(), pr.subject.clone(), member.clone());
+    let own = pr.readable.contains(&member) || pr.writable.contains(&member);
+    let (owner_may_write, can_write) =
+        (pr.admin || pr.can_write(&sp.scope), pr.can_write(&sp.scope));
     blk(move || {
-        let m = folder_of(&st, sp.id, &uid)?;
+        let m = folder_gate(&sc, &st, &uid)?;
+        // a folder admin does not change their own access (no lock-out, no self-promotion through a second scope of theirs)
+        if !sc.manage && own {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "you cannot change your own access",
+            ));
+        }
+        // a person can give away only what they could use themselves: a read-only token cannot hand out write or admin
+        if role != Role::Read {
+            let may = if sc.manage {
+                owner_may_write
+            } else {
+                can_write || sc.rights(&st, m.id)?.1
+            };
+            if !may {
+                return Err(err(
+                    StatusCode::FORBIDDEN,
+                    "forbidden",
+                    "you cannot grant write here",
+                ));
+            }
+        }
         st.set_folder_member(sp.id, &sp.scope, &m.uid, &m2, role, &by)
             .map_err(|e| from_core(e, &st))
     })
@@ -255,10 +326,19 @@ async fn folder_member_remove(
     Path((space, uid, member)): Path<(String, String, String)>,
 ) -> R {
     sharing_on(&app)?;
-    let sp = space_owned(&app, &pr, &space)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    let sp = sc.sp.clone();
     let (st, member) = (app.store.clone(), member.to_ascii_lowercase());
+    let own = pr.readable.contains(&member) || pr.writable.contains(&member);
     let gone = blk(move || {
-        let m = folder_of(&st, sp.id, &uid)?;
+        let m = folder_gate(&sc, &st, &uid)?;
+        if !sc.manage && own {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "you cannot change your own access",
+            ));
+        }
         st.remove_folder_member(sp.id, &m.uid, &member)
             .map_err(|e| from_core(e, &st))
     })
@@ -301,8 +381,9 @@ async fn shared(State(app): A, axum::Extension(pr): Pr) -> R {
                     let (r, w) = st
                         .rights((acc.read, acc.write), &grants, g.item)
                         .unwrap_or((false, false));
+                    let admin = st.can_manage_folder(false, &grants, g.item).unwrap_or(false);
                     with_me.push(json!({"kind": "folder", "space": sp.name, "item": m.uid_string(), "name": m.name,
-                        "role": role_of(r, w), "owner": sp.scope}));
+                        "role": if admin { "admin" } else { role_of(r, w) }, "owner": sp.scope}));
                 }
             }
             // what I gave: only where I manage the space

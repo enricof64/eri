@@ -1258,7 +1258,7 @@ fn only_the_owner_manages_folder_grants_and_only_on_folders() {
         404
     );
     assert_eq!(
-        put_member(&s, &s.alice, &w.pics, "bob", "admin").status,
+        put_member(&s, &s.alice, &w.pics, "bob", "owner").status,
         400
     );
     assert_eq!(
