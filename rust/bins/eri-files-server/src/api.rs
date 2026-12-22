@@ -214,7 +214,8 @@ pub fn routes() -> axum::Router<Arc<App>> {
             "/v1/files/{space}/versions/{vid}/restore",
             post(version_restore),
         )
-        .route("/v1/files/{space}/trash", get(trash))
+        .route("/v1/files/{space}/trash", get(trash).delete(trash_empty))
+        .route("/v1/files/{space}/trash/{id}", delete(trash_purge))
         .route("/v1/files/{space}/trash/{id}/restore", post(trash_restore))
         .route("/v1/files/{space}/docs", get(docs))
         .route("/v1/files/{space}/docs/{uid}", patch(doc_patch))
@@ -1482,6 +1483,65 @@ async fn trash_restore(
             .map(|m| sc.out(&s, &m))
     })?;
     Ok(Json(v).into_response())
+}
+
+/// `DELETE /v1/files/{space}/trash/{id}[?op_id=<uuid>]`: delete one trash entry for good. Needs write on the entry's former place
+/// (404 when it was not inside what the person sees, 403 when it is read-only). Idempotent with `op_id`.
+async fn trash_purge(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, id)): Path<(String, i64)>,
+    Query(q): Q,
+) -> R {
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let ctx = op_ctx(
+        q.get("op_id").map(String::as_str),
+        format!("purge_trash:{id}"),
+    )?;
+    let sp = sc.sp.clone();
+    let r = blocking!(app, |s| {
+        // a retry that already took effect answers as the first call did, not 404
+        if let Some(c) = &ctx
+            && let Some(r) = s.purge_replay(&sp, c).map_err(|e| sc.err(e, &s))?
+        {
+            return Ok(r);
+        }
+        sc.purge_ok(&s, id)?;
+        s.purge_trash_entries(&sp, &[id], true, ctx.as_ref())
+            .map_err(|e| sc.err(e, &s))
+    })?;
+    Ok(Json(json!({"removed": r.removed, "bytes": r.bytes})).into_response())
+}
+
+/// `DELETE /v1/files/{space}/trash[?op_id=<uuid>]`: empty the trash. A person with write on the whole space empties all of it; a
+/// person with write only on some folders empties the entries that used to be inside them, and nothing else.
+async fn trash_empty(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Query(q): Q,
+) -> R {
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let ctx = op_ctx(q.get("op_id").map(String::as_str), "empty_trash".to_owned())?;
+    let sp = sc.sp.clone();
+    let r = blocking!(app, |s| {
+        if let Some(c) = &ctx
+            && let Some(r) = s.purge_replay(&sp, c).map_err(|e| sc.err(e, &s))?
+        {
+            return Ok(r);
+        }
+        let mut ids: Vec<i64> = Vec::new();
+        for (id, ..) in s.trash_list(sp.id).map_err(|e| from_core(e, &s))? {
+            if sc.purge_ok(&s, id).is_ok() {
+                ids.push(id);
+            }
+        }
+        s.purge_trash_entries(&sp, &ids, false, ctx.as_ref())
+            .map_err(|e| sc.err(e, &s))
+    })?;
+    Ok(Json(json!({"removed": r.removed, "bytes": r.bytes})).into_response())
 }
 
 // ---- documents -----------------------------------------------------------------------------

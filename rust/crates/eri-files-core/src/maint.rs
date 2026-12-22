@@ -6,6 +6,7 @@
 //! back, the document metadata.
 
 use crate::fsops::reflink_or_copy;
+use crate::intent::OpCtx;
 use crate::model::{Actor, Error, Result, SpaceInfo, hex};
 use crate::scan::{ScanOpts, ScanReport};
 use crate::store::{Store, StoreConfig, hash_file};
@@ -98,6 +99,15 @@ pub struct VerifyReport {
     pub missing: Vec<String>,
 }
 
+/// What a purge of trash entries on request did.
+#[derive(Debug, Default, Clone)]
+pub struct TrashPurge {
+    pub removed: u64,
+    pub bytes: u64,
+    /// The stored result of an earlier call with the same operation id.
+    pub replayed: bool,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RebuildReport {
     pub spaces: u64,
@@ -177,6 +187,122 @@ impl Store {
             rep.trash_bytes += u64::try_from(size).unwrap_or(0);
         }
         Ok(rep)
+    }
+
+    /// The stored result of a purge with this operation id, if any (`OpIdReused` when the id was used for another request).
+    pub fn purge_replay(&self, space: &SpaceInfo, op: &OpCtx) -> Result<Option<TrashPurge>> {
+        let conn = self.writer()?;
+        Self::purge_replay_in(&conn, space.id, op)
+    }
+
+    fn purge_replay_in(conn: &Connection, space: i64, op: &OpCtx) -> Result<Option<TrashPurge>> {
+        let row: Option<(String, String)> = conn
+            .query_row(
+                "SELECT fingerprint,result FROM op_result WHERE space=?1 AND op_id=?2",
+                params![space, op.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((fp, result)) = row else {
+            return Ok(None);
+        };
+        if fp != op.fingerprint {
+            return Err(Error::OpIdReused);
+        }
+        let v: serde_json::Value = serde_json::from_str(&result).unwrap_or_default();
+        Ok(Some(TrashPurge {
+            removed: v["removed"].as_u64().unwrap_or(0),
+            bytes: v["bytes"].as_u64().unwrap_or(0),
+            replayed: true,
+        }))
+    }
+
+    /// Delete trash entries for good, on the person's request (the nightly `purge_trash` is the age-based sibling).
+    ///
+    /// * Rows first, in ONE transaction with the operation result: the trash row goes, the items it held become `deleted = -2` ("gone
+    ///   from the tree, nothing in the trash") and KEEP their uid and hash. A client that is behind therefore still reads the delete
+    ///   in the feed, and `reconcile` still finds the hash as deletion evidence, so a stale copy is quarantined and not brought back.
+    ///   Only then are the files removed: a crash in between leaves an orphan file in `.eri/trash` (never a row that points at nothing).
+    /// * Only the entry's own files go: versions live in their own files (reflinks with their own inode), so a version of a live item
+    ///   never loses a byte, and the versions of the purged items are left to the retention pass.
+    /// * `strict` (one entry asked by id): an unknown id is `NotFound`. Otherwise ids that are gone are skipped.
+    /// * With `op`, a retry returns the stored result (`replayed`); the same id for another request is `OpIdReused`.
+    pub fn purge_trash_entries(
+        &self,
+        space: &SpaceInfo,
+        ids: &[i64],
+        strict: bool,
+        op: Option<&OpCtx>,
+    ) -> Result<TrashPurge> {
+        let mut conn = self.writer()?;
+        let kind = if strict { "purge_trash" } else { "empty_trash" };
+        if let Some(op) = op
+            && let Some(r) = Self::purge_replay_in(&conn, space.id, op)?
+        {
+            return Ok(r);
+        }
+        let mut out = TrashPurge::default();
+        let mut files: Vec<String> = Vec::new();
+        let tx = conn.transaction()?;
+        for id in ids {
+            let row: Option<(String, i64)> = tx
+                .query_row(
+                    "SELECT rel,size FROM trash WHERE id=?1 AND space=?2",
+                    params![id, space.id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((rel, size)) = row else {
+                if strict {
+                    return Err(Error::NotFound);
+                }
+                continue;
+            };
+            tx.execute(
+                "DELETE FROM file_lock WHERE item IN (SELECT id FROM item WHERE deleted=?1)",
+                [id],
+            )?;
+            tx.execute("UPDATE item SET deleted=-2 WHERE deleted=?1", [id])?;
+            tx.execute("DELETE FROM trash WHERE id=?1", [id])?;
+            out.removed += 1;
+            out.bytes += u64::try_from(size).unwrap_or(0);
+            files.push(rel);
+        }
+        if let Some(op) = op {
+            tx.execute(
+                "INSERT OR REPLACE INTO op_result(space,op_id,fingerprint,kind,item,result,ts) VALUES(?1,?2,?3,?4,NULL,?5,?6)",
+                params![
+                    space.id,
+                    op.id,
+                    op.fingerprint,
+                    kind,
+                    format!("{{\"removed\":{},\"bytes\":{}}}", out.removed, out.bytes),
+                    now_secs()
+                ],
+            )?;
+        }
+        tx.commit()?;
+        drop(conn);
+        if let Some(meta) = self.meta_dir(&space.volume) {
+            let root = meta.join("trash");
+            for rel in files {
+                // a path that is not plain names (`..`, absolute) is never followed out of the trash
+                if Path::new(&rel)
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+                {
+                    continue;
+                }
+                let p = root.join(&rel);
+                if p.is_dir() {
+                    let _ = fs::remove_dir_all(&p);
+                } else {
+                    let _ = fs::remove_file(&p);
+                }
+                prune_empty_parents(&p, &root);
+            }
+        }
+        Ok(out)
     }
 
     /// Forget journal entries older than `days` and push the horizon: a client behind it resyncs.
@@ -1001,5 +1127,130 @@ mod tests {
             s.changes(sp.id, sp.epoch, 0, 10),
             Err(Error::Resync)
         ));
+    }
+
+    fn files_under(d: &Path) -> usize {
+        fs::read_dir(d).map_or(0, |rd| {
+            rd.flatten()
+                .map(|e| {
+                    if e.path().is_dir() {
+                        files_under(&e.path())
+                    } else {
+                        1
+                    }
+                })
+                .sum()
+        })
+    }
+
+    #[test]
+    fn a_purge_on_request_removes_the_entry_and_spares_the_versions_of_live_items() {
+        let (base, s, sp) = mk();
+        let a = Actor::new("t");
+        put(&s, &sp, "keep", b"one", &Base::Any).unwrap();
+        put(&s, &sp, "keep", b"two", &Base::Any).unwrap();
+        put(&s, &sp, "x", b"one", &Base::Any).unwrap();
+        s.commit_delete(&sp, &["x".into()], &Base::Any, &a).unwrap();
+        let keep = s.lookup(sp.id, &["keep".into()]).unwrap().unwrap();
+        assert_eq!(s.versions(keep.id).unwrap().len(), 1);
+        let (tid, ..) = s.trash_list(sp.id).unwrap().remove(0);
+        let r = s.purge_trash_entries(&sp, &[tid], true, None).unwrap();
+        assert_eq!((r.removed, r.bytes, r.replayed), (1, 3, false));
+        assert!(s.trash_list(sp.id).unwrap().is_empty());
+        assert_eq!(files_under(&base.join(".eri/trash")), 0);
+        // the version of the live item is untouched, and still restorable
+        let v = s.versions(keep.id).unwrap();
+        assert_eq!(v.len(), 1);
+        s.restore_version(&sp, v[0].0, &a).unwrap();
+        assert_eq!(
+            fs::read(s.phys(&sp, &["keep".into()]).unwrap()).unwrap(),
+            b"one"
+        );
+        // the entry cannot come back, and asking for it again is a plain not found
+        assert!(matches!(
+            s.restore_trash(&sp, tid, &a),
+            Err(Error::NotFound)
+        ));
+        assert!(matches!(
+            s.purge_trash_entries(&sp, &[tid], true, None),
+            Err(Error::NotFound)
+        ));
+        // a client that is behind still reads the delete, and a stale copy of the bytes is still recognised as deleted
+        let (rows, _) = s.changes(sp.id, sp.epoch, 0, 100).unwrap();
+        assert!(rows.iter().any(|c| c.op == "delete" && c.name == "x"));
+        let lf = crate::sync::LocalFile {
+            path: "x".into(),
+            hash: blake3::hash(b"one").as_bytes().to_vec(),
+            mtime_ns: i64::MAX,
+        };
+        let v = s.reconcile(&sp, &[lf], Some(1)).unwrap();
+        assert!(matches!(v[0], crate::sync::Verdict::Quarantine(_)));
+    }
+
+    #[test]
+    fn a_purge_on_request_is_idempotent_with_an_operation_id() {
+        let (_b, s, sp) = mk();
+        let a = Actor::new("t");
+        for n in ["p", "q", "r"] {
+            put(&s, &sp, n, b"zz", &Base::Any).unwrap();
+            s.commit_delete(&sp, &[n.into()], &Base::Any, &a).unwrap();
+        }
+        let ids: Vec<i64> = s.trash_list(sp.id).unwrap().iter().map(|t| t.0).collect();
+        let op = OpCtx {
+            id: "0b0b0b0b-0000-4000-8000-000000000001".into(),
+            fingerprint: "purge:1".into(),
+        };
+        let r = s
+            .purge_trash_entries(&sp, &ids[..1], true, Some(&op))
+            .unwrap();
+        assert!(!r.replayed);
+        let again = s.purge_replay(&sp, &op).unwrap().unwrap();
+        assert!((again.replayed, again.removed) == (true, 1));
+        let other = OpCtx {
+            fingerprint: "empty".into(),
+            ..op.clone()
+        };
+        assert!(matches!(
+            s.purge_replay(&sp, &other),
+            Err(Error::OpIdReused)
+        ));
+        assert!(matches!(
+            s.purge_trash_entries(&sp, &ids[1..], false, Some(&other)),
+            Err(Error::OpIdReused)
+        ));
+        assert_eq!(s.trash_list(sp.id).unwrap().len(), 2);
+        // empty, with ids that are already gone skipped
+        let op2 = OpCtx {
+            id: "0b0b0b0b-0000-4000-8000-000000000002".into(),
+            fingerprint: "empty".into(),
+        };
+        let r = s.purge_trash_entries(&sp, &ids, false, Some(&op2)).unwrap();
+        assert_eq!((r.removed, r.bytes), (2, 4));
+        assert!(s.trash_list(sp.id).unwrap().is_empty());
+        let r = s.purge_replay(&sp, &op2).unwrap().unwrap();
+        assert_eq!((r.replayed, r.removed), (true, 2));
+        // the operation lookup reads it as applied
+        assert!(matches!(
+            s.op_lookup(sp.id, &op2.id).unwrap(),
+            OpLookup::Applied(_)
+        ));
+    }
+
+    #[test]
+    fn purging_a_trashed_folder_removes_its_tree_and_keeps_live_content_with_the_same_bytes() {
+        let (base, s, sp) = mk();
+        let a = Actor::new("t");
+        s.commit_mkdir(&sp, &["d".into()], &a).unwrap();
+        put(&s, &sp, "d/f", b"same", &Base::Any).unwrap();
+        put(&s, &sp, "live", b"same", &Base::Any).unwrap();
+        s.commit_delete(&sp, &["d".into()], &Base::Any, &a).unwrap();
+        let (tid, ..) = s.trash_list(sp.id).unwrap().remove(0);
+        s.purge_trash_entries(&sp, &[tid], true, None).unwrap();
+        assert_eq!(files_under(&base.join(".eri/trash")), 0);
+        assert_eq!(
+            fs::read(s.phys(&sp, &["live".into()]).unwrap()).unwrap(),
+            b"same"
+        );
+        assert!(s.lookup(sp.id, &["d".into()]).unwrap().is_none());
     }
 }

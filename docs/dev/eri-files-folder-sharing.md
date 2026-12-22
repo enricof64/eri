@@ -155,3 +155,17 @@ a directory of people.
   numbers), so they are the same class of side channel as a sequence number and are not sealed. `ops/{id}` for an unknown id still
   carries the epoch and the retention floor. A write is authorised on a resolved path and then committed by path: if the owner moves
   and recreates the folder in the same instant, one write can land in the new folder; the member cannot trigger it.
+
+## Trash: delete for good
+
+Two routes, on top of the nightly age-based purge. Both need **write** (a reader of the space gets 403; so does a folder-only person on an entry whose former place is read-only). Both take an optional `?op_id=<uuid>`.
+
+| Route | What |
+|---|---|
+| `DELETE /v1/files/{space}/trash/{id}` | removes one entry; answers `{"removed":1,"bytes":n}`; an unknown id, or one whose former place is outside what the person sees, is 404 |
+| `DELETE /v1/files/{space}/trash` | empties the trash; a person who can write only in some folders empties just the entries that used to be inside them. An empty trash is `{"removed":0}`, not an error |
+
+* **Idempotent.** With `op_id` the result is stored in the same transaction as the removal; a retry returns it (`removed` and `bytes` of the first call), the same id for another request is 409 `op_id_reused`. Without an id a second call on the same entry is 404.
+* **Order.** Rows and the stored result first (one transaction), files after: a crash leaves an orphan file in `.eri/trash`, never a row that points at nothing. The items of the entry become `deleted = -2` and keep their uid and hash, so a client that is behind still reads the delete in the feed and `reconcile` still treats a stale copy of the bytes as deleted on purpose.
+* **Versions are never touched.** They are separate files (own inode), so the version of a live item loses nothing; the versions of the purged items are left to the retention pass. Files are removed only inside `.eri/trash`, by names taken from the entry's own row.
+* **Not journaled in the feed.** The delete already is (when the item went to the trash); a purge adds no row a client would have to interpret.
