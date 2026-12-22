@@ -23,7 +23,7 @@ from typing import Any, Dict, Tuple
 __all__ = ["enabled", "intake_hint", "register_setup_tools", "ROUTERS", "REGISTERS"]
 
 #: submodules of `assist` whose `router` main.py includes, in registration order (see `assist.modules.TABLE`)
-ROUTERS: Tuple[str, ...] = ("finance.source", "finance.writes", "finance.portfolio_switch", "finance.view")
+ROUTERS: Tuple[str, ...] = ("finance.source", "finance.writes", "finance.screen_writes", "finance.portfolio_switch", "finance.view")
 #: submodules imported only for the tools they register
 REGISTERS: Tuple[str, ...] = ("finance.agent_tools", "finance.plan_tools", "finance.asset_tools",
                               "finance.portfolio_tools", "finance.entity_tools")
