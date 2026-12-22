@@ -199,8 +199,9 @@ def test_git_on_the_session_repository_is_still_refused_in_semi_auto(env, host, 
 
 def test_no_snapshot_no_automatic_cleanup(env, host, monkeypatch):  # noqa: F811
     m, sess, asked, ran, snaps = _rig(env, host, monkeypatch, "semi_auto", snapshot=False)
-    asyncio.run(m._host(sess, {"req": {"op": "exec", "command": "rm -rf build", "cwd": WT}}))
-    assert asked == ["rm -rf build"] and ran == []
+    out = asyncio.run(m._host(sess, {"req": {"op": "exec", "command": "rm -rf build", "cwd": WT}}))
+    # nobody can be asked about a command nobody may log: it is refused, category only
+    assert asked == [] and ran == [] and out["ok"] is False and "snapshot" in out["error"] and "build" not in out["error"]
 
 
 def test_classic_still_asks_for_a_cleanup(env, host, monkeypatch):  # noqa: F811
@@ -217,7 +218,7 @@ def test_semi_auto_asks_for_a_network_write_and_a_publish(env, host, monkeypatch
         for c in cmds:
             await m._host(sess, {"req": {"op": "exec", "command": c, "cwd": WT}})
     asyncio.run(go())
-    assert asked == cmds and ran == []
+    assert asked == [fullauto.harden_curl(c) for c in cmds] and ran == []
 
 
 # ── 4. the rule: a read never asks in Semi-auto ───────────────────────────────────────────────────────
@@ -336,7 +337,7 @@ def test_a_request_to_an_unknown_host_asks(cmd):
     assert fullauto.host_exec_class(cmd)[0] == asklist.HOST_NET_WRITE
 
 
-@pytest.mark.parametrize("cmd", ["curl -s http://localhost:8096/x", "curl -s 192.168.50.7:8096/x", "curl -s https://github.com/a/b"])
+@pytest.mark.parametrize("cmd", ["curl -s http://localhost:8096/x", "curl -s http://192.168.50.7:8096/x", "curl -s https://github.com/a/b"])
 def test_the_lan_registries_and_forges_do_not_ask(cmd):
     assert fullauto.host_exec_class(cmd)[0] == asklist.HOST_EXEC
 
@@ -377,8 +378,11 @@ def test_the_persons_policy_changes_the_verdict_and_never_below_the_floor():
 
 
 def test_a_malformed_policy_in_the_session_is_ignored():
-    for bad in ({"overrides": {"yolo": {"x": "allow"}}}, {"overrides": {"classic": {"mcp_write": "maybe"}}}, "x", None, {"overrides": 3}):
-        assert approval_policy.from_meta({"approval_policy": bad}) == approval_policy.NONE
+    """Present but invalid is NOT the defaults: it asks for everything that is not a read (`approval_policy.INVALID`). Absent is the defaults."""
+    for bad in ({"overrides": {"yolo": {"x": "allow"}}}, {"overrides": {"classic": {"mcp_write": "maybe"}}}, "x", None, {"overrides": 3},
+                {"overrides": {}, "admin": "yes"}, {"overrides": {}, "extra": 1}, []):
+        assert approval_policy.from_meta({"approval_policy": bad}) == approval_policy.INVALID, bad
+    assert approval_policy.from_meta({}) == approval_policy.NONE and approval_policy.from_meta(None) == approval_policy.NONE
 
 
 def test_forge_tools_run_under_the_persons_policy(env, host, monkeypatch):  # noqa: F811
@@ -410,9 +414,15 @@ def test_hostd_policy_ids_stop_at_the_floor(monkeypatch):
 
     def call(cmd):
         req = {"op": "exec", "command": cmd, "cwd": "/"}
-        return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": "policy:abc"})})
+        return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": "policy-admin:abc"})})
 
-    assert call("echo broker-ok")["ok"] is True
+    def call_as(cmd, approval):
+        req = {"op": "exec", "command": cmd, "cwd": "/"}
+        return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": approval})})
+
+    assert call_as("echo broker-ok", "policy-admin:abc")["ok"] is True     # an administrator's policy let it through
+    r = call_as("echo broker-ok", "policy:abc")                            # a member's policy never runs the server's own categories
+    assert r["ok"] is False and "refused by code-hostd" in r["error"]
     for floor_cmd in ("rm -rf /etc", "docker restart app", "curl -X POST http://localhost:80/x", "git push origin main"):
         r = call(floor_cmd)
         assert r["ok"] is False and "refused by code-hostd" in r["error"], floor_cmd
@@ -536,4 +546,4 @@ def test_a_cleanup_leaves_no_command_in_the_snapshot_the_log_or_the_record(env, 
     caplog.clear()
     with caplog.at_level("DEBUG"):
         asyncio.run(m._host(sess, {"req": {"op": "exec", "command": f"rm -rf {marker}-2", "cwd": WT}}))
-    assert marker not in caplog.text and asked == [f"rm -rf {marker}-2"]
+    assert marker not in caplog.text and asked == [] and ran == ran[:1]     # refused, no card, no log, nothing run

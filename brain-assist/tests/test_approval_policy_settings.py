@@ -175,3 +175,43 @@ def test_an_unreadable_store_closes_full_auto_and_keeps_the_default_cap(world):
     (world / "policy.json").write_text("{broken")
     assert S.full_auto_allowed("bob") is False
     assert S.rate_cap("bob", "mcp_write") == S.RATE_DEFAULT[0]
+
+
+# ── third review round: a stored record is validated whole; invalid is not absent ──
+
+BAD_RECORDS = [None, 5, "x", [], {"overrides": None}, {"overrides": []}, {"overrides": "x"}, {"overrides": {"classic": None}},
+               {"overrides": {"classic": []}}, {"overrides": {"yolo": {"mcp_write": "allow"}}}, {"overrides": {"classic": {"nope": "allow"}}},
+               {"overrides": {"classic": {"mcp_write": "maybe"}}}, {"rate": []}, {"rate": {"mcp_write": 7}}, {"rate": {"nope": 12}},
+               {"full_auto_allowed": "no"}, {"full_auto_allowed": 0}, {"audit": "x"}, {"audit": [1]}, {"surprise": 1}]
+
+
+@pytest.mark.parametrize("rec", BAD_RECORDS)
+def test_an_invalid_record_is_an_error_never_the_defaults(client, world, rec):
+    path = world / "policy.json"
+    raw = json.dumps({"bob": rec, "alice": {"overrides": {"classic": {"mcp_write": "allow"}}}})
+    path.write_text(raw)
+    assert client.get("/v1/app/settings/approvals", headers=B).status_code == 503
+    r = client.put("/v1/app/settings/approvals", json={"overrides": {"classic": {"mcp_write": "allow"}}}, headers=B)
+    assert r.status_code == 503 and path.read_text() == raw                       # nothing replaced
+    with pytest.raises(Exception) as e:
+        S.runner_policy("bob", False)                                             # no session is started on it
+    assert getattr(e.value, "status_code", 0) == 503
+    assert S.full_auto_allowed("bob") is False                                    # a closed Full-auto stays closed
+    assert S.rate_cap("bob", "mcp_write") == S.RATE_DEFAULT[0]
+    r = client.put("/v1/app/settings/approvals", json={"user": "bob", "full_auto_allowed": True}, headers=A)
+    assert r.status_code == 503 and path.read_text() == raw                       # the administrator's PUT cannot replace it either
+    assert client.get("/v1/app/settings/approvals", headers=A).status_code == 200  # someone else's record is not affected
+
+
+def test_a_missing_record_is_the_defaults_and_a_role_drop_is_not_an_error(client, world):
+    (world / "policy.json").write_text(json.dumps({"alice": {"overrides": {"classic": {"mcp_write": "allow"}}}}))
+    assert client.get("/v1/app/settings/approvals", headers=B).status_code == 200            # absent for bob: the first time
+    # a stored override the role no longer allows (host_exec lowered by someone who is not an administrator) is dropped, stricter
+    (world / "policy.json").write_text(json.dumps({"bob": {"overrides": {"classic": {"host_exec": "allow", "mcp_write": "allow"}}}}))
+    assert S.runner_policy("bob", False)["overrides"] == {"classic": {"mcp_write": "allow"}}
+
+
+def test_the_non_admin_floor_is_in_both_clamps():
+    assert S.effective_level("full_auto", "host_unchecked", {}, False) == "ask"
+    assert S.effective_level("full_auto", "host_unchecked", {}, True) == "allow"
+    assert S.effective_level("semi_auto", "host_unchecked", {"semi_auto": {"host_unchecked": "allow"}}, False) == "ask"

@@ -505,8 +505,8 @@ def _data_risk(argv: List[str], depth: int = 0) -> str:
 # `-sd x`; a long option may be abbreviated, `--data-b`). What is not recognised ASKS: it is on the floor (`host_net_write`).
 _CURL_SEND_SHORT = set("dFT")               # data, form, upload: a body leaves the machine
 _CURL_CRED_SHORT = set("uUEKxcb")           # credentials, certificates, a config file, a proxy, cookie jars: input the check cannot read
-_CURL_VALUE_OK_SHORT = set("mHAewXoYyzrCtQ")  # options that take a value and are harmless here (-X and -o are checked below)
-_CURL_FLAG_OK_SHORT = set("sSfLkiIvgG46NsRnO#") - {"G", "O"}
+_CURL_VALUE_OK_SHORT = set("mHAeXorw")         # options that take a value and are harmless here (-X and -o are checked below)
+_CURL_FLAG_OK_SHORT = set("sSfLkiIvg46NRq#")  # `-q`: no ~/.curlrc (the runner puts it first, see `harden_curl`); no -n (netrc), -G, -O
 _CURL_SEND_LONG = ("data", "data-ascii", "data-binary", "data-raw", "data-urlencode", "form", "form-string", "upload-file", "json",
                    "post301", "post302", "post303", "get")
 _CURL_CRED_LONG = ("user", "proxy-user", "cert", "key", "config", "proxy", "preproxy", "cookie", "cookie-jar", "netrc", "netrc-file",
@@ -514,9 +514,17 @@ _CURL_CRED_LONG = ("user", "proxy-user", "cert", "key", "config", "proxy", "prep
                    "interface", "dns-servers", "doh-url", "ftp-account", "variable", "expand-url")
 _CURL_OK_LONG = ("silent", "show-error", "fail", "location", "insecure", "head", "include", "verbose", "compressed", "max-time",
                  "connect-timeout", "header", "request", "write-out", "output", "user-agent", "referer", "retry", "range",
-                 "no-progress-meter", "fail-with-body", "ipv4", "ipv6", "globoff", "no-buffer", "http1.1", "http2", "limit-rate")
+                 "no-progress-meter", "fail-with-body", "ipv4", "ipv6", "globoff", "no-buffer", "http1.1", "http2", "limit-rate",
+                 "proto", "proto-redir", "disable")
 _CURL_LONG_VALUE = {"max-time", "connect-timeout", "header", "request", "write-out", "output", "user-agent", "referer", "retry",
-                    "range", "limit-rate"}
+                    "range", "limit-rate", "proto", "proto-redir"}
+# what the runner puts right after `curl` before it signs the command: no default config file (`-q` must be the FIRST argument),
+# and neither the transfer nor a redirect may leave http(s) (file:, gopher:, ftp:, …). code-hostd refuses an automatic id whose
+# command is not in this form.
+CURL_HARDEN = " -q --proto =http,https --proto-redir =http,https"
+_CURL_HARDEN_WORDS = CURL_HARDEN.split()
+_CURL_PROTO_OK = {"=http,https", "=https,http", "=http", "=https"}
+_CURL_HOST_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")      # a bare name (a container on the network), never a number or a guess
 _SAFE_OUT = ("/dev/null", "/tmp/")
 _WGET_SEND = re.compile(r"^--(?:post-data|post-file|body-data|body-file|method)(?:=.*)?$")
 _REMOTE_PROGS = {"ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "lftp", "rclone"}
@@ -576,14 +584,36 @@ def _long_match(name: str, table: Tuple[str, ...]) -> Optional[str]:
     return None
 
 
+def _curl_url_risk(u: str) -> str:
+    """Why this curl operand is not a plain http(s) URL to a host that is the LAN, a registry or a forge ('' = it is). Curl guesses
+    a protocol from the host name when there is no scheme (`ftp.`, `dict.`, `ldap.` …) and takes `file:` / `gopher:` / URL
+    globbing (`{a,b}`, `[1-9]`) at face value, so only an explicit, literal http(s) URL passes."""
+    from urllib.parse import urlsplit
+    if not re.match(r"(?i)^https?://", u) or re.search(r"[{}\\\[\]\s\x00-\x1f\x7f]", u):
+        return f"curl {u[:50]} (not a literal http(s) URL)"
+    try:
+        sp = urlsplit(u)
+        host, _port = (sp.hostname or "").lower(), sp.port
+    except ValueError:
+        return "curl: a URL the check cannot read"
+    if not host or "@" in sp.netloc:
+        return "curl: a URL with credentials or without a host"
+    if not (_lan_or_known(host) or _CURL_HOST_NAME.match(host)):
+        return f"curl to {host} (data towards a host that is not on the LAN, a registry or a forge)"
+    return ""
+
+
 def _curl_risk(args: List[str]) -> str:
-    """'' when the curl call only fetches (a GET/HEAD, no body, no credential input, no file written outside /tmp); else why."""
+    """'' when the curl call is a structured http(s) GET/HEAD: literal http(s) URLs to the LAN, a registry or a forge, no body, no
+    credential or file-backed input, no file written outside /tmp; else why. (The runner also hardens the command: `harden_curl`.)"""
     out_files: List[str] = []
+    urls: List[str] = []
     i = 0
     while i < len(args):
         a = args[i]
         i += 1
         if a == "--":
+            urls.extend(args[i:])
             break
         if a.startswith("--"):
             name, eq, val = a[2:].partition("=")
@@ -599,8 +629,12 @@ def _curl_risk(args: List[str]) -> str:
                     if i >= len(args):
                         return "curl: an option without its value"
                     val, i = args[i], i + 1
+                if val.startswith("@"):
+                    return f"curl --{full} @file (a value read from a file)"
                 if full == "request" and val.upper() not in ("GET", "HEAD"):
                     return f"curl --request {val[:20]} (a write to another system)"
+                if full in ("proto", "proto-redir") and val not in _CURL_PROTO_OK:
+                    return f"curl --{full} {val[:30]} (a protocol other than http(s))"
                 if full == "output":
                     out_files.append(val)
                 if full == "header" and val.startswith("@"):
@@ -620,26 +654,59 @@ def _curl_risk(args: List[str]) -> str:
                         if i >= len(args):
                             return "curl: an option without its value"
                         val, i = args[i], i + 1
+                    if val.startswith("@"):
+                        return f"curl -{ch} @file (a value read from a file)"
                     if ch == "X" and val.upper() not in ("GET", "HEAD"):
                         return f"curl -X {val[:20]} (a write to another system)"
                     if ch == "o":
                         out_files.append(val)
-                    if ch == "H" and val.startswith("@"):
-                        return "curl -H @file (headers read from a file)"
                     break
                 if ch in _CURL_FLAG_OK_SHORT:
                     continue
                 return f"curl -{ch} (an option the check does not know)"
+            continue
+        urls.append(a)
+    if not urls:
+        return "curl without a URL"
+    for u in urls:
+        why = _curl_url_risk(u)
+        if why:
+            return why
     for o in out_files:
-        if not o.startswith(_SAFE_OUT):
+        n = posixpath.normpath(o) if o.startswith("/") else ""
+        if not (n == "/dev/null" or n.startswith("/tmp/")):
             return f"curl -o {o[:60]} (writes a file outside /tmp)"
     return ""
 
 
-def _net_write_risk(argv: List[str]) -> str:
-    """A command that sends data out, publishes, or installs for the whole machine; '' when it does not (as far as seen)."""
+def harden_curl(cmd: str) -> str:
+    """The command with `CURL_HARDEN` right after every `curl` that starts a simple command (idempotent). Anything that cannot be
+    tokenised is returned unchanged (it is classified as «cannot be checked» and never runs by itself)."""
+    try:
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
+    except readonly.Unsafe:
+        return str(cmd or "")
+    ins: List[int] = []
+    for simple in parts:
+        w = simple.words
+        if w and w[0].text == "curl" and [x.text for x in w[1:1 + len(_CURL_HARDEN_WORDS)]] != _CURL_HARDEN_WORDS:
+            ins.append(w[0].end)
+    out = str(cmd or "")
+    for off in sorted(ins, reverse=True):
+        out = out[:off] + CURL_HARDEN + out[off:]
+    return out
+
+
+def _net_write_risk(argv: List[str], hardened: bool = True) -> str:
+    """A command that sends data out, publishes, or installs for the whole machine; '' when it does not (as far as seen).
+    `hardened`: the runner could put `CURL_HARDEN` in front of this word (a curl behind a wrapper or inside `sh -c '…'` could not
+    be: it is a risk, so it asks)."""
     prog = posixpath.basename(argv[0])
     args = argv[1:]
+    if prog == "curl":
+        if not hardened or posixpath.basename(argv[0]) != argv[0]:
+            return "curl where it cannot be hardened (behind a wrapper, a path or a nested shell)"
+        return _curl_risk(args)
     if prog in ("curl", "wget", "wget2"):
         # the exfiltration guard does not look at the server's own commands: a GET to a host that is not the LAN, a registry or
         # a forge can carry what an earlier read printed (`?k=…`), so it asks like a write
@@ -649,8 +716,6 @@ def _net_write_risk(argv: List[str]) -> str:
             host = re.sub(r"^[a-z][a-z0-9+.-]*://", "", a, flags=re.I).split("/")[0].split("?")[0].rsplit("@", 1)[-1].split(":")[0].lower()
             if host and ("." in host or host == "localhost") and not _lan_or_known(host):
                 return f"{prog} to {host} (data towards a host that is not on the LAN, a registry or a forge)"
-    if prog == "curl":
-        return _curl_risk(args)
     if prog in ("wget", "wget2") and any(_WGET_SEND.match(a) for a in args):
         return "wget that sends data (a write to another system)"
     if prog in _REMOTE_PROGS:
@@ -738,7 +803,7 @@ def _move_risk(argv: List[str], env: _Env, cwd: Optional[str] = "/") -> str:
     return f"cp over a file in a service folder ({dest})"
 
 
-def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") -> Tuple[str, str]:
+def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/", top: bool = True) -> Tuple[str, str]:
     """(HOST_SERVICE | HOST_DATA | HOST_MOVE, why) of a command that passed the other checks, else ('', '')."""
     from . import asklist
     if depth > MAX_DEPTH:
@@ -758,7 +823,7 @@ def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") 
                 continue
             prog = posixpath.basename(argv[0])
             if prog in SHELLS and "-c" in argv[1:] and argv.index("-c") + 1 < len(argv):
-                cat, why = _state_class(argv[argv.index("-c") + 1], env, depth + 1, cwd)
+                cat, why = _state_class(argv[argv.index("-c") + 1], env, depth + 1, cwd, False)
                 if cat:
                     return cat, why
             if prog == "cd":
@@ -773,7 +838,7 @@ def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") 
             why = _data_risk(argv)
             if why:
                 return asklist.HOST_DATA, why
-            why = _net_write_risk(argv)
+            why = _net_write_risk(argv, hardened=top and j == 0)
             if why:
                 return asklist.HOST_NET_WRITE, why
             why = _file_write_risk(argv, list(simple.writes) if j == 0 else [], env)
@@ -784,7 +849,7 @@ def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") 
                 # what runs INSIDE a container is judged like a command on the server (`docker exec app sh -c 'kill 1'`)
                 text = inner[inner.index("-c") + 1] if (posixpath.basename(inner[0]) in SHELLS and "-c" in inner[1:]
                                                           and inner.index("-c") + 1 < len(inner)) else shlex.join(inner)
-                cat, why = _state_class(text, env, depth + 1, "/")
+                cat, why = _state_class(text, env, depth + 1, "/", True)     # a container's own curl: nothing of ours to harden
                 if cat:
                     return cat, why
             why = _service_risk(argv)
@@ -794,6 +859,39 @@ def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") 
             if why:
                 return asklist.HOST_MOVE, why
     return "", ""
+
+
+_SCRIPT_RUNNERS = re.compile(r"^(?:python[0-9.]*|bash|sh|dash|zsh|ash|ksh|node|nodejs|deno|bun|perl|ruby|php|lua|tclsh|Rscript|pwsh)$")
+_WRITABLE_BY_AGENT = ("/tmp/", "/var/tmp/", "/dev/shm/")
+
+
+def _scratch_script_risk(cmd: str, env: "_Env") -> str:
+    """The command RUNS a file from a folder the agent can fill (`python3 /tmp/x.py`, `/tmp/x`, `bash /dev/shm/x.sh`, a file in the
+    session's scratch): whatever the script does is not in the command, so it is as unclassifiable as inline code."""
+    try:
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
+    except readonly.Unsafe:
+        return ""
+    for simple in parts:
+        words = [w.text for w in simple.words]
+        # the command word: the first, or one right after a wrapper, an option, a number or an option's value (`sudo -u root /tmp/x`);
+        # not any later word (`sudo rm /tmp/x` removes the file, it does not run it)
+        starts = [0]
+        if words and posixpath.basename(words[0]) in WRAPPERS:
+            starts += [j for j in range(1, len(words))
+                       if posixpath.basename(words[j - 1]) in WRAPPERS or words[j - 1].startswith("-") or words[j - 1].isdigit()
+                       or readonly._ASSIGN_RX.match(words[j - 1]) or (j >= 2 and words[j - 2].startswith("-"))]
+        for j in starts:
+            argv = words[j:]
+            if not argv:
+                continue
+            cands = [argv[0]]
+            if _SCRIPT_RUNNERS.match(posixpath.basename(argv[0])):
+                cands += [a for a in argv[1:] if not a.startswith("-")][:1]
+            for c in cands:
+                if c.startswith("/") and (_norm(c).startswith(_WRITABLE_BY_AGENT) or _in_scratch(c, env.scratch)):
+                    return "runs a file from a folder the agent writes (cannot be checked)"
+    return ""
 
 
 def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
@@ -809,7 +907,10 @@ def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
     why = host_exec_risk(cmd, 0, env)
     if not why:
         cat, swhy = _state_class(cmd, env, 0, _norm(cwd) if cwd and cwd.startswith("/") else "/")
-        return (cat, swhy) if cat else (asklist.HOST_EXEC, "")
+        if cat:
+            return cat, swhy
+        why = _scratch_script_risk(cmd, env)
+        return (asklist.HOST_UNCHECKED, why) if why else (asklist.HOST_EXEC, "")
     if "/boot" in why:
         return asklist.HOST_BOOT, why
     if "protected path" in why:

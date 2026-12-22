@@ -49,9 +49,29 @@ class HostMixin:
         every mode — from the start in every personal session of a person who
         may use them (each action then follows the mode's ask list)."""
         meta = getattr(sess, "meta", None) or {}
+        if not self.host_person_ok(sess):
+            return False          # the person comes FIRST: a project, a grant or the default never gives the server to a member
         return (self.host_always(sess) or self._grant_applies(sess)
                 or (self.s.host_default_on and not meta.get("space_id") and not meta.get("host_off")
                     and not self.host_request_problem(sess)))
+
+    def host_person_ok(self, sess: Any, person: Optional[str] = None) -> bool:
+        """May THIS person use the server's tools at all, whatever the project, the grant or the defaults say (server-side, not
+        a client's word). `CODE_HOST_OWNERS`, when set, is the list. When it is empty that does NOT mean «everybody»: only an
+        administrator (the `admin` the session was created with, `meta.approval_policy`, set by brain-assist from its own
+        roles) or the full-access owner. Fail closed: no valid policy in the session, no host tools."""
+        who = (person if person is not None else self.host_person(sess)).strip().lower()
+        if not who:
+            return False
+        meta = getattr(sess, "meta", None) or {}
+        if self.s.host_owners:
+            return who in self.s.host_owners
+        if self.s.full_access and self.s.full_access_owner and who == self.s.full_access_owner.strip().lower():
+            return True
+        if meta.get("space_id"):
+            return False          # a work space: only the owners above (SPEC §143)
+        pol = approval_policy.from_meta(meta)
+        return bool(pol.admin and not pol.invalid and who == self.host_person(sess))
 
     @staticmethod
     def _grant_applies(sess: Any) -> bool:
@@ -97,6 +117,10 @@ class HostMixin:
         `manager`: in a work space, whether `person` is an owner/admin of the
         space (brain-assist says so; None = the session's driver's, as last
         reported in `meta.space_manager`)."""
+        who0 = (person if person is not None else self.host_person(sess)).strip().lower()
+        if not self.host_person_ok(sess, who0):
+            return ("the server's tools are for the server's owners and administrators "
+                    "(CODE_HOST_OWNERS, or an administrator account)")
         if self.host_always(sess):
             return ""
         if not self.s.host_on_request:
@@ -422,6 +446,9 @@ class HostMixin:
         if op == "exec" and hostops.forbidden_reason(str(req.get("command") or "")):
             return {"ok": False, "error": f"refused: {hostops.forbidden_reason(str(req.get('command') or ''))}. "
                                           "Do not retry it; tell the owner."}
+        if op == "exec":
+            # curl never reads ~/.curlrc and never leaves http(s): the hardened text is what is previewed, signed and checked again
+            req = {**req, "command": fullauto.harden_curl(str(req.get("command") or ""))}
         # the card shows what will change: a write's diff, an exec's whole command
         prev = await self._host_call("preview", req, meta)
         if "reason" not in prev:          # broker down / error: fail closed, no card
@@ -457,7 +484,7 @@ class HostMixin:
             req["_approved_target"] = prev["target"]
         approval = self._mode_approval(mode)
         if v == "auto" and asklist.verdict_default(mode, cat) != "auto":
-            approval = "policy:" + approval.split(":", 1)[1]    # the person's own policy lets it through: code-hostd checks the floor
+            approval = self._mode_approval(mode, policy=True)   # the person's own policy lets it through: code-hostd checks the floor
         safety: Dict[str, Any] = {}
         if v == "auto" and cat == asklist.HOST_OWN_REWRITE:
             # the net first: the worktree (tracked, changed and untracked files) as a commit under refs/eri/snapshots
@@ -471,7 +498,10 @@ class HostMixin:
                 approval = approval.replace(":", ":ownrw:", 1)   # code-hostd re-checks the command is confined to the cwd (`hostd.handle`)
                 why = f"{why or 'inside the session worktree'}; snapshot {safety['ref']}"
             else:
-                v = "ask"                        # no snapshot, no automatic cleanup
+                # No snapshot, no automatic cleanup. Nobody was asked and nobody will be: the command (a file name may be personal or
+                # secret) goes into no approval card, activity, event or log, only this category-only refusal to the agent
+                return {"ok": False, "error": "refused: a cleanup in the session worktree needs a safety snapshot first, and it could "
+                                              "not be taken. Do not retry it; tell the owner (they can run it themselves)."}
         if v == "auto":
             if cat == asklist.HOST_OWN_REWRITE:
                 # nobody was asked, so the record carries the category, not the file names (they may be personal or secret)

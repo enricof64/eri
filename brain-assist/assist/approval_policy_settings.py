@@ -41,6 +41,7 @@ CATEGORIES = tuple(SHIPPED["categories"])
 RANK = {"allow": 0, "ask": 1, "deny": 2}
 FLOOR: Dict[str, str] = dict(SHIPPED["floor"])
 FLOOR_MODE: Dict[str, str] = dict(SHIPPED["floor_mode"])           # "mode:category" -> level
+FLOOR_NON_ADMIN: Dict[str, str] = dict(SHIPPED["floor_non_admin"])  # on top of FLOOR for everyone who is not an administrator
 ADMIN_ONLY = frozenset(SHIPPED["admin_only"])
 NEVER_ASK_IN_AUTO = frozenset(SHIPPED["never_ask_in_auto"])
 RATE_STEPS = tuple(SHIPPED["rate"]["steps"])
@@ -54,14 +55,16 @@ def default_level(mode: str, category: str) -> str:
     return SHIPPED["defaults"][mode][category]
 
 
-def floor_of(mode: str, category: str) -> str:
-    return FLOOR_MODE.get(f"{mode}:{category}") or FLOOR.get(category) or "allow"
+def floor_of(mode: str, category: str, admin: bool = False) -> str:
+    f = FLOOR_MODE.get(f"{mode}:{category}") or FLOOR.get(category) or "allow"
+    g = None if admin else FLOOR_NON_ADMIN.get(category)
+    return g if g and RANK[g] > RANK[f] else f
 
 
 def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:
     if admin and mode == "full_auto" and category.startswith("host_"):
         return lvl                                       # an administrator in Full-auto, the server's own categories only
-    f = floor_of(mode, category)
+    f = floor_of(mode, category, admin)
     return f if RANK[f] > RANK[lvl] else lvl
 
 
@@ -105,7 +108,7 @@ def validate_overrides(raw: Any, admin: bool) -> Dict[str, Dict[str, str]]:
             if RANK[lvl] < RANK[base]:
                 if cat in ADMIN_ONLY and not admin:
                     raise ApiError(403, "approvals.admin_only", f"{cat}: only an administrator makes the server's tools less strict")
-                if RANK[lvl] < RANK[floor_of(mode, cat)]:
+                if RANK[lvl] < RANK[floor_of(mode, cat, admin)]:
                     raise ApiError(403, "approvals.floor", f"{cat}: this one always asks, in every mode")
             out.setdefault(mode, {})[cat] = lvl
     return out
@@ -133,6 +136,10 @@ def _path() -> str:
     return os.getenv("APPROVAL_POLICY_STORE", "/data/approval_policy.json")
 
 
+def _unavailable() -> ApiError:
+    return ApiError(503, "approvals.unavailable", "the approval policy cannot be read: nothing was changed")
+
+
 def _load() -> Dict[str, Any]:
     """The store. A store that does not exist yet is the first time (no policy: the defaults and the floor); a store that EXISTS
     and cannot be read, is corrupt or is not an object is an error, never «no restrictions»: whoever needs the policy fails
@@ -143,10 +150,38 @@ def _load() -> Dict[str, Any]:
     except FileNotFoundError:
         return {}
     except (OSError, ValueError):
-        raise ApiError(503, "approvals.unavailable", "the approval policy cannot be read: nothing was changed") from None
+        raise _unavailable() from None
     if not isinstance(d, dict):
-        raise ApiError(503, "approvals.unavailable", "the approval policy cannot be read: nothing was changed")
+        raise _unavailable()
     return d
+
+
+_ROLE_DROPS = frozenset({"approvals.floor", "approvals.admin_only", "approvals.reads_never_ask"})
+_RECORD_KEYS = frozenset({"overrides", "rate", "full_auto_allowed", "audit"})
+
+
+def _check_record(rec: Any) -> Dict[str, Any]:
+    """The WHOLE stored record, structurally: an object with known keys, `overrides` {known mode: {known category: known level}},
+    `rate` {known category: a step}, `full_auto_allowed` a boolean, `audit` a list of objects. ABSENT is not here (the caller
+    answers `{}`); a record that is present and wrong in any part is a 503, never a record with the broken part left out
+    (a corrupt record must not give back a restriction it lost, nor Full-auto it had closed)."""
+    if not isinstance(rec, dict) or set(rec) - _RECORD_KEYS:
+        raise _unavailable()
+    ov, rate, fa, audit = rec.get("overrides", {}), rec.get("rate", {}), rec.get("full_auto_allowed", True), rec.get("audit", [])
+    if not isinstance(fa, bool) or not isinstance(audit, list) or not all(isinstance(a, dict) for a in audit):
+        raise _unavailable()
+    if not isinstance(ov, dict) or not isinstance(rate, dict):
+        raise _unavailable()
+    for mode, tab in ov.items():
+        if mode not in MODES or not isinstance(tab, dict):
+            raise _unavailable()
+        for cat, lvl in tab.items():
+            if cat not in CATEGORIES or lvl not in LEVELS:
+                raise _unavailable()
+    for cat, n in rate.items():
+        if cat not in CATEGORIES or isinstance(n, bool) or n not in RATE_STEPS:
+            raise _unavailable()
+    return rec
 
 
 def _save(data: Dict[str, Any]) -> None:
@@ -167,24 +202,31 @@ def full_auto_allowed(user: str) -> bool:
 
 
 def record_of(user: str) -> Dict[str, Any]:
-    r = _load().get(str(user))
-    return r if isinstance(r, dict) else {}
+    """The person's record: `{}` when there is none (absent), the validated record when there is one, 503 when it is invalid."""
+    data = _load()
+    if str(user) not in data:
+        return {}
+    return _check_record(data[str(user)])
 
 
 def stored(user: str, admin: bool) -> Dict[str, Any]:
     """The person's stored policy, validated again with the CURRENT role: a record that is no longer valid (or whose person lost
     the administrator role) loses the parts that are not allowed, never the whole."""
-    rec = record_of(user)
+    rec = record_of(user)                       # structurally invalid = 503 here, before anything is applied
     ov: Dict[str, Dict[str, str]] = {}
-    for mode, tab in (rec.get("overrides") or {}).items():
-        for cat, lvl in (tab or {}).items():
+    for mode, tab in rec.get("overrides", {}).items():
+        for cat, lvl in tab.items():
             try:
                 ov = _merge(ov, validate_overrides({mode: {cat: lvl}}, admin))
-            except ApiError:
-                continue
+            except ApiError as e:
+                if e.code in _ROLE_DROPS:       # the role (or a newer default) no longer allows it: dropped; only ever stricter
+                    continue
+                raise _unavailable() from None
     try:
         rate = validate_rate(rec.get("rate"))
-    except ApiError:
+    except ApiError as e:
+        if e.code not in _ROLE_DROPS:
+            raise _unavailable() from None
         rate = {}
     return {"overrides": ov, "rate": rate}
 
@@ -240,6 +282,7 @@ async def put(user: str, body: Mapping[str, Any], admin: bool, by: str) -> Dict[
         if set(body) - {"full_auto_allowed", "user"}:
             raise ApiError(422, "approvals.unknown", "full_auto_allowed is set on its own")
         async with _lock:
+            record_of(target)                                   # an invalid record is refused here, not overwritten
             data = _load()
             rec = data.setdefault(target, {})
             if (rec.get("full_auto_allowed") is not False) != body["full_auto_allowed"]:
@@ -249,9 +292,9 @@ async def put(user: str, body: Mapping[str, Any], admin: bool, by: str) -> Dict[
                 _save(data)
         return view(target, False) if target != user else view(user, admin)
     async with _lock:
+        before = stored(user, admin)                           # an invalid record is a 503 here: nothing is replaced
         data = _load()
         rec = data.setdefault(str(user), {})
-        before = stored(user, admin)
         changes: List[Dict[str, str]] = []
         if "overrides" in body:
             new = validate_overrides(body["overrides"], admin)

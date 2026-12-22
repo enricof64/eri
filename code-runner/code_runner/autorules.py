@@ -538,6 +538,22 @@ def _real_inside(path: str, own: Tuple[str, ...], real: Callable[[str], str]) ->
         return False
 
 
+def _link_free(path: str, own: Tuple[str, ...], real: Callable[[str], str]) -> bool:
+    """No symlink anywhere between the worktree root and `path`: resolving it gives the root's own resolution plus the same
+    tail. This is what leaves the sandbox nothing to swap AFTER the check that is not already a link at the moment of the check
+    (a swap in the microseconds before the shell walks the path is the residual window, said in the PR)."""
+    try:
+        p = posixpath.normpath(path)
+        for o in own:
+            o = posixpath.normpath(o)
+            if p == o or p.startswith(o.rstrip("/") + "/"):
+                want = posixpath.normpath(real(o).rstrip("/") + p[len(o):])
+                return posixpath.normpath(real(p)) == want
+    except Exception:  # noqa: BLE001 - not resolvable: not provably free of links
+        return False
+    return False
+
+
 _GLOB_CH = re.compile(r"[*?\[]")
 
 
@@ -558,14 +574,14 @@ def _rewrite_path(a: str, here: str, own: Tuple[str, ...], real: Callable[[str],
         pre = pre.rstrip("/") if pre.endswith("/") else posixpath.dirname(pre)
         if any(posixpath.normpath(o) == posixpath.normpath(pre) for o in own):
             return False                              # `rm -rf *` at the top of the worktree: too wide (ignored files are not in the snapshot)
-        return bool(pre) and _inside_own(pre, "/", own) and _real_inside(pre, own, real) and ".git" not in full.split("/")
+        return bool(pre) and _inside_own(pre, "/", own) and _link_free(pre, own, real) and ".git" not in full.split("/")
     if not _inside_own(full, "/", own) or ".git" in full.split("/"):
         return False
     if any(posixpath.normpath(o) == full for o in own):
         return False                                  # the worktree itself
     if a.endswith("/"):
-        return _real_inside(full, own, real)
-    return _real_inside(posixpath.dirname(full), own, real)
+        return _link_free(full, own, real)
+    return _link_free(posixpath.dirname(full), own, real)
 # Known limit, said plainly: the check resolves symlinks when it runs and code-hostd runs it again just before the command,
 # but a link swapped in between (a race with the sandbox) is not excluded; a wildcard is only ever the LAST component, and
 # what it matches is removed as itself (a link is removed as a link, never followed).
@@ -578,7 +594,7 @@ def host_own_rewrite(cmd: str, cwd: str, own: Tuple[str, ...], real: Optional[Ca
     from . import readonly
     real = real or os.path.realpath
     own = tuple(p for p in own if p)
-    if not own or not cwd or not _inside_own(cwd, "/", own) or not _real_inside(cwd, own, real):
+    if not own or not cwd or not _inside_own(cwd, "/", own) or not _real_inside(cwd, own, real) or not _link_free(cwd, own, real):
         return False
     try:
         parts = readonly.tokenize(str(cmd or ""), collect_writes=False)
@@ -603,6 +619,8 @@ def host_own_rewrite(cmd: str, cwd: str, own: Tuple[str, ...], real: Optional[Ca
             if len(args) != 1 or not _inside_own(args[0], here, own):
                 return False
             here = posixpath.normpath(args[0] if args[0].startswith("/") else posixpath.join(here, args[0]))
+            if not _link_free(here, own, real):
+                return False
             continue
         if prog in ("rm", "rmdir"):
             flags = [a for a in args if a.startswith("-")]
@@ -629,7 +647,7 @@ def host_own_rewrite(cmd: str, cwd: str, own: Tuple[str, ...], real: Optional[Ca
                     i += 2
                 else:
                     return False
-            if not all((a == "." and _real_inside(here, own, real)) or (a != "." and _rewrite_path(a.rstrip("/") + "/", here, own, real))
+            if not all((a == "." and _link_free(here, own, real)) or (a != "." and _rewrite_path(a.rstrip("/") + "/", here, own, real))
                        for a in targets):
                 return False
         else:
