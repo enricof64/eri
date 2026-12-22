@@ -3,12 +3,18 @@
 // Wire models of the ERI Files server (/v1/files, SPEC 991-994), the `FilesBackend` interface and its `Capabilities`,
 // the error taxonomy, name rules, a repository with an offline-cache interface, the restart-safe upload-queue state
 // machine and a `FakeBackend` with invented data. No UI, no HTTP client and no platform code yet (S1).
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+
 plugins {
     alias(libs.plugins.brain.kmp.library)
     alias(libs.plugins.kotlin.serialization)
 }
 
 kotlin {
+    // The iOS test binaries of this module link the SQLite driver of :core:store (IosFilesDbTest): the system SQLite, in every iOS SDK.
+    targets.withType<KotlinNativeTarget>().configureEach {
+        binaries.configureEach { linkerOpts("-lsqlite3") }
+    }
     sourceSets {
         commonMain.dependencies {
             api(project(":core:model"))

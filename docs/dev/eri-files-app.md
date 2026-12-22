@@ -63,7 +63,7 @@ hides write for everyone.
   collide. It is **not** a full case fold: `Straße` and `STRASSE` do not collide in `name_key` (they do in the search
   key, which only looks names up). A name is never rewritten by the client.
 - Without a platform normaliser the client sees case collisions only; the server's 409 `name_exists` stays the
-  authority. The Android implementation (`java.text.Normalizer`) is tested in `androidUnitTest`; the iOS one arrives with S1.
+  authority. The Android implementation (`java.text.Normalizer`) is tested in `androidUnitTest`; the iOS one (`IosNameNormalizer`) in `iosTest` ([iOS](eri-files-ios.md)).
 
 ### The upload queue (restart-safe by design)
 
@@ -132,7 +132,7 @@ Built in `:core:files` (branch `feat/eri-files-s1`, stacked on S0):
 | `FilesSchema`, `SqlFilesCache`, `SqlPinStore`, `LocalFileIndex` | The app's own SQLite file (never the Notes or Tasks one): last good answer per screen, pins per owner, and the index of downloaded copies that a viewer needs (one copy per item and revision, pinned files kept, the rest LRU under a cap, 512 MiB by default). The platform deletes the files the index names |
 | `FileKinds`, `PreviewLoader`, `PreviewContent` | Which preview a file gets: image (HEIC and GIF from the original), PDF, text, Markdown, code, audio, video, Office blocks (SPEC 993), archive, **unknown = a real screen**, never a jump to another app |
 | `BrowseController`, `PinSweep` | The state of the browse screen: folder stack, paging, folders first, cache age, pins, and which pins went stale |
-| `AndroidNameNormalizer` | NFC through `java.text.Normalizer` (the iOS twin is for the Mac pass) |
+| `AndroidNameNormalizer` | NFC through `java.text.Normalizer` (the iOS twin is `IosNameNormalizer`, see [iOS](eri-files-ios.md)) |
 
 Tests: 13 on `NativeBackend` (URLs, escaping, ranges, error mapping, nothing leaves for what is not built), the file kinds and the
 preview dispatch, the SQLite stores on real SQLite through Robolectric, the browse state, the pin sweep.
@@ -143,7 +143,7 @@ preview dispatch, the SQLite stores on real SQLite through Robolectric, the brow
 |---|---|
 | `FilesRoot` | Three tabs, File · Cerca · Condivisi (an "Add" button is not a tab: it comes with the write path). Browse (spaces, folders, folders first, paging, cache age banner, pin), search by name, the Shared tab (the spaces you do not own; sharing one folder needs the server change of [eri-files-folder-sharing.md](eri-files-folder-sharing.md)) |
 | Preview | A pager over the files of the folder (swipe). Image, text, Markdown and the Office blocks of SPEC 993 are drawn from the server's preview; PDF, picture originals (HEIC, GIF), audio, video and a ZIP listing from a local copy; every other file gets a details card with Share and "Open with" as secondary actions. No file jumps to another app |
-| `LocalFileHost` | What the platform gives: a local copy (chunked download, resumable, in the index of `:core:files`), the drawing of the kinds only it can show, share and open-with through a read-only content URI. `NoLocalFiles` is the host of a platform without one (iOS until the Mac pass) |
+| `LocalFileHost` | What the platform gives: a local copy (chunked download, resumable, in the index of `:core:files`), the drawing of the kinds only it can show, share and open-with through a read-only content URI. `NoLocalFiles` is the host of a platform without one; iOS has `IosLocalFileHost` ([iOS](eri-files-ios.md)) |
 | `PdfEngine` | The PDF engine behind an interface. S1 ships Android's `PdfRenderer`; the comparison with PDFium and MuPDF is in [eri-files-pdf-engines.md](eri-files-pdf-engines.md) (a comparison, not a decision) |
 | PDF viewer | `PdfPagesView` over `PdfEngine.open(path)` (a LOCAL file, never the network: a pinned PDF reads offline, a test proves that opening an indexed copy makes no server call). Pages are drawn only when they scroll into view, into a byte-budgeted LRU (`PageCache`, 96 MB, evicted bitmaps are forgotten, never recycled). Two fingers (or a double tap) zoom 1x to 4x; the render width is stepped, capped at 8 million pixels per page, and a blurry copy shows while the sharp one is drawn. The page chip opens "Go to page". A damaged, password-protected or empty PDF (`LocalFileHost.canRender`) goes to the details card with Share and "Open with", not a blank viewer; a page that fails to draw offers a retry. The platform engine serialises renders and defers `close()` until the page in flight is done. The logic (`PdfZoom`, `PageJump`, `PageCache`, `PdfOpenResult`) is pure Kotlin in `PdfLogic.kt` |
 | Search | Name and **path** search over what the phone already knows: each folder page read is cached with its paths, `FilesRepository.localIndex()` builds the index once when the screen opens (case and accents folded the same way on both sides), and it answers at once while the server is asked. `SearchReducer` (pure) decides what shows: live results (the server's first, then the phone-only ones), the last saved answer with its age, the phone's own list with "No connection", an empty list that says whether it is the offline copy or everything, and a sign-in or permission error that is never hidden behind old data. "Ask" (an answer from the contents, `FilesBackend.ask`) is offered only when the backend has `SEMANTIC_SEARCH`: the server has no such route, so it is hidden today |
@@ -165,7 +165,7 @@ a folder, pin a file, search by name); pure tests for sizes, dates, the cache ag
 - **Zoom** in the image viewer, text selection in a PDF, thumbnails in the list, the "Add" button, folder-level sharing.
 - **Semantic search**: the server's `/v1/files/search` matches file names only (`search_names_in`), so `ask` stays in the interface and the Ask mode is hidden. It appears when a composed backend adds `SEMANTIC_SEARCH`.
 - **Not tried on a device (PDF and search)**: pinch feel, the memory use of a 500-page file, the keyboard of the page field. The PDF engine decision (PDFium or MuPDF) is still open: [eri-files-pdf-engines.md](eri-files-pdf-engines.md).
-- **iOS**: Quick Look and PDFKit hosts, the iOS name normaliser and the SQLite wiring are for the Mac pass.
+- **iOS**: the hosts, the name normaliser and the SQLite wiring are in [eri-files-ios.md](eri-files-ios.md).
 
 The next steps after S1 and what each needs from the owner are in the plan; the per-folder sharing server work that must precede
 S5 is in [eri-files-folder-sharing.md](eri-files-folder-sharing.md).

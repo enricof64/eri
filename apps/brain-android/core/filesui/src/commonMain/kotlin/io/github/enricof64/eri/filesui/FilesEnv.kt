@@ -73,4 +73,6 @@ class FilesEnv(
     val kickUploads: (() -> Unit)? = null,
     /** Where the profile keeps its files server address, for the "Files server" screen; null in the demo (nothing to set). */
     val address: FilesAddressStore? = null,
+    /** Unicode rules of the platform (iOS: NFC and case-insensitive collisions); the default sees "e + accent" and "é" as two names, the server decides. */
+    val names: io.github.enricof64.eri.files.NameNormalizer = io.github.enricof64.eri.files.NoNormalizer,
 )

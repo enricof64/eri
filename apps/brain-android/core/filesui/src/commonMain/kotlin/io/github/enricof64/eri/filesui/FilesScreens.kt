@@ -106,12 +106,14 @@ private enum class Tab { FILES, SEARCH, SHARED }
 
 /** ERI Files: File · Cerca · Condivisi (boards 1, 3, 4 of the F5 plan). "Add" is not a tab: it is the "+" of a folder, shown to a person who may write there (S2). */
 @Composable
-fun FilesRoot(env: FilesEnv) {
+fun FilesRoot(env: FilesEnv, openAt: String? = null) {
     var tab by remember { mutableStateOf(Tab.FILES) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     // reset with the environment: a saved address rebuilds it, and the screen closes by itself
     var settings by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
+    // DEBUG SEAM (a host passes it only from a debug launch argument): "space/Folder/file.pdf" opens that file, "space/Folder" that folder
+    LaunchedEffect(openAt) { if (openAt != null) openDevPath(env, ctl, openAt) { preview = it } }
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -134,6 +136,19 @@ fun FilesRoot(env: FilesEnv) {
         }
         preview?.let { PreviewScreen(env, it) { preview = null } }
         if (settings) FilesServerScreen(env) { settings = false }
+    }
+}
+
+/** Walks [path] from the spaces list, folder by folder, and opens the last part as a file when it is one. Silent when a part is missing. */
+private suspend fun openDevPath(env: FilesEnv, ctl: BrowseController, path: String, open: (PreviewRequest) -> Unit) {
+    val parts = path.trim('/').split('/').filter { it.isNotEmpty() }
+    val space = (env.repo.spaces() as? FilesLoad.Ready)?.data?.firstOrNull { it.name == parts.firstOrNull() } ?: return
+    ctl.openSpace(space)
+    for ((i, name) in parts.drop(1).withIndex()) {
+        val entries = ctl.state.value.entries
+        val e = entries.firstOrNull { it.item.name == name } ?: return
+        if (e.item.isDir) ctl.open(e)
+        else if (i == parts.size - 2) open(PreviewRequest(space.name, entries.filter { !it.item.isDir }, entries.filter { !it.item.isDir }.indexOf(e)))
     }
 }
 
@@ -200,7 +215,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
     val role = if (sharedRoot != null) SharedFolders.ROLE_IN_APP
         else (spaces as? FilesLoad.Ready)?.data?.firstOrNull { it.name == crumb.space }?.let { FilesGate.roleOf(it) } ?: SpaceRole.READ
     fun may(a: FilesAction) = FilesGate.allowed(a, caps, role)
-    val writer = remember(env, crumb.space) { WriteController(env.backend, crumb.space, { OpIds.newId() }, { env.nowMs() / 1000 }) }
+    val writer = remember(env, crumb.space) { WriteController(env.backend, crumb.space, { OpIds.newId() }, { env.nowMs() / 1000 }, env.names) }
     var dialog by remember { mutableStateOf<WriteDialog?>(null) }
     var notice by remember { mutableStateOf<WriteNotice?>(null) }
     var addMenu by remember { mutableStateOf(false) }

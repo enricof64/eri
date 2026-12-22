@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.IosNameNormalizer
+import io.github.enricof64.eri.files.LocalFile
+import io.github.enricof64.eri.files.LocalFileIndex
+import io.github.enricof64.eri.files.PreviewKind
+import io.github.enricof64.eri.files.UploadSource
+import io.github.enricof64.eri.filesui.resources.Res
+import io.github.enricof64.eri.filesui.resources.preview_cannot
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import platform.Foundation.NSURL
+import platform.Foundation.NSUUID
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
+import platform.UniformTypeIdentifiers.UTTypeItem
+import platform.darwin.NSObject
+
+/**
+ * Local copies on iOS: downloads into `Application Support/ERIFiles/local/<revision>/<real name>` in chunks (a partial file is
+ * continued with a range request), keeps the [LocalFileIndex] (one copy per item and revision; pinned ones survive the LRU) and
+ * draws what the app can itself: PDF (PDFKit, [IosPdfEngine]) and pictures (UIKit decodes HEIC). Everything else gets the details
+ * card, whose "Open with" is Quick Look and whose Share is the share sheet. The real name is kept as the file name so Quick Look
+ * shows it and finds the type from the extension.
+ */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+class IosLocalFileHost(
+    private val index: LocalFileIndex,
+    private val nowMs: () -> Long,
+    private val pdf: PdfEngine = IosPdfEngine,
+) : LocalFileHost {
+    private val dir get() = IosFiles.appDir("local")
+    private val outgoing get() = IosFiles.appDir("outgoing")
+
+    override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
+        withContext(Dispatchers.Default) {
+            index.find(space, item.id, item.etag, nowMs())?.let { f ->
+                "$dir/${f.file}".takeIf { IosFiles.exists(it) && IosFiles.size(it) == f.size }?.let { return@withContext it }
+            }
+            val base = safeBase(space, item)
+            val folder = "$dir/$base"
+            IosFiles.mkdirs(folder)
+            val part = "$folder/.part"
+            val out = "$folder/${IosNameNormalizer.nfc(item.name)}"
+            var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
+            if (offset == 0L) IosFiles.delete(part)
+            val chunk = 1L shl 20
+            while (offset < item.size) {
+                val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                if (b.isEmpty()) break
+                IosFiles.append(part, b); offset += b.size
+                onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+            }
+            check(IosFiles.move(part, out)) { "cannot finish the local copy" }
+            index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs())).forEach(::dropCopy)
+            out
+        }
+
+    /** The index names `<revision>/<name>`: the whole revision folder goes. */
+    private fun dropCopy(file: String) = IosFiles.delete("$dir/${file.substringBefore('/')}")
+
+    override fun forget(space: String, itemId: String) { index.forget(space, itemId).forEach(::dropCopy) }
+
+    private fun safeBase(space: String, item: FileItem): String =
+        "${space}_${item.id}_${item.etag}".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+
+    override fun canShow(kind: PreviewKind) = kind == PreviewKind.PDF || kind == PreviewKind.IMAGE
+
+    @Composable
+    override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) {
+        when (kind) {
+            PreviewKind.PDF -> PdfPagesView(pdf, handle, modifier)
+            PreviewKind.IMAGE -> {
+                val bmp by produceState<ImageBitmap?>(null, handle) { value = withContext(Dispatchers.Default) { IosFiles.decodeImage(handle) } }
+                bmp?.let { Image(it, name, modifier, contentScale = ContentScale.Fit) } ?: Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+            }
+            else -> Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+        }
+    }
+
+    override fun openWith(handle: String, name: String) = IosQuickLook.preview(handle, name)
+    override fun share(handle: String, name: String) = IosQuickLook.share(handle)
+
+    // ---- Upload files: the system document picker. Each pick is COPIED (asCopy) and then moved under outgoing/, because a queued
+    // upload may run long after the picker's temporary file is gone.
+
+    @Composable
+    override fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? {
+        val callback = remember { Holder(onPicked) }.also { it.onPicked = onPicked }
+        return { present(callback) }
+    }
+
+    private class Holder(var onPicked: (List<PickedFile>) -> Unit)
+
+    /** The picker keeps its delegate weakly; the one on screen is held here. */
+    private var delegate: PickerDelegate? = null
+
+    private fun present(h: Holder) {
+        val top = IosFiles.topViewController() ?: return
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
+        picker.allowsMultipleSelection = true
+        val d = PickerDelegate { urls -> h.onPicked(urls.mapNotNull(::adopt)) }.also { delegate = it }
+        picker.delegate = d
+        top.presentViewController(picker, animated = true, completion = null)
+    }
+
+    /** Moves a picked copy to `outgoing/<id>/<NFC name>`: iOS volumes may hand back decomposed (NFD) names, the server compares NFC. */
+    private fun adopt(url: NSURL): PickedFile? {
+        val src = url.path ?: return null
+        val name = IosNameNormalizer.nfc(url.lastPathComponent ?: return null)
+        val folder = "$outgoing/${NSUUID().UUIDString}"
+        IosFiles.mkdirs(folder)
+        val to = "$folder/$name"
+        if (!IosFiles.move(src, to) && !IosFiles.copy(src, to)) return null
+        return PickedFile(name, IosFiles.size(to), to)
+    }
+
+    override fun uploadSource(): UploadSource = object : UploadSource {
+        override suspend fun read(source: String, offset: Long, max: Int): ByteArray =
+            withContext(Dispatchers.Default) { IosFiles.read(source, offset, max) }
+    }
+}
+
+private class PickerDelegate(private val done: (List<NSURL>) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+        done(didPickDocumentsAtURLs.filterIsInstance<NSURL>())
+    }
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = Unit
+}

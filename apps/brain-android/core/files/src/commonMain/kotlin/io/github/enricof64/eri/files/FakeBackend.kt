@@ -137,6 +137,9 @@ class FakeBackend(
         return n
     }
 
+    /** Adds an invented file (a host's demo that needs real bytes, e.g. a PDF a viewer can open). Creates the folders. */
+    fun addFile(space: String, path: String, bytes: ByteArray) = put(space, path, bytes)
+
     private fun put(space: String, path: String, bytes: ByteArray) {
         val st = spaces[space]!!
         val parts = FilePath.split(path)

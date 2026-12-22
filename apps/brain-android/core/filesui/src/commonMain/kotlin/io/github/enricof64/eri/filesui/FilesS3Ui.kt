@@ -138,7 +138,7 @@ internal fun MoveDialog(env: FilesEnv, space: String, item: FileItem, fromPath: 
 internal fun TrashScreen(env: FilesEnv, space: String, role: SpaceRole, onClose: () -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     val caps = env.backend.capabilities
-    val writer = remember(env, space) { WriteController(env.backend, space, { OpIds.newId() }, { env.nowMs() / 1000 }) }
+    val writer = remember(env, space) { WriteController(env.backend, space, { OpIds.newId() }, { env.nowMs() / 1000 }, env.names) }
     val ctl = remember(env, space) { TrashController(env.backend, space, writer) }
     var listing by remember { mutableStateOf<TrashController.Listing?>(null) }
     var notice by remember { mutableStateOf<WriteNotice?>(null) }
