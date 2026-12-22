@@ -37,8 +37,9 @@ object ServerUrlPolicy {
      * and normalise fullwidth/IDNA characters (`０ｘ０８０８０８０８` -> 8.8.8.8), so anything outside plain ASCII
      * `[a-z0-9.-]` (IPv6: `[0-9a-f:.]`, no zone id) is refused BEFORE parsing. https still works for such hosts.
      */
-    internal fun hostOf(rest: String): String? {
-        if ('\\' in rest) return null
+    internal fun hostOf(rawRest: String): String? {
+        if ('\\' in rawRest) return null
+        val rest = rawRest.lowercase()
         val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
         if (authority.isEmpty()) return null
         val host: String
@@ -53,7 +54,7 @@ object ServerUrlPolicy {
         } else {
             host = authority.substringBefore(':')
             port = authority.substringAfter(':', "")
-            if (!host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) return null
+            if (!host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' || it == '_' }) return null
         }
         if (!port.all { it in '0'..'9' }) return null
         return host.trimEnd('.').ifEmpty { null }

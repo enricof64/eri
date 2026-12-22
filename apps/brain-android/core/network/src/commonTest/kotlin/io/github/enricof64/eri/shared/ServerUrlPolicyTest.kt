@@ -75,6 +75,8 @@ class ServerUrlPolicyTest {
             "http://user@10.0.0.2", "http://user:pw@192.168.1.5:8790/x?y=1#z", "http://HOST.Local:8790", "http://my-nas:80",
             "http://eri.home.arpa./", "http://[FD7A:115C:A1E0::1]:8790/path",
         ).forEach { assertNull(ServerUrlPolicy.problem(it), it) }
+        assertEquals("eri.local", ServerUrlPolicy.hostOf("ERI.Local:8790"))
+        assertNull(ServerUrlPolicy.problem("http://x_y.lan"))
         assertEquals("localhost", ServerUrlPolicy.hostOf("localhost:8000/x"))
         assertEquals("::1", ServerUrlPolicy.hostOf("[::1]:8000"))
     }
