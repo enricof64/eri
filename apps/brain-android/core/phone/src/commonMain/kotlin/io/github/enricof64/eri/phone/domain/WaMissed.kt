@@ -16,7 +16,7 @@ object WaMissed {
     /** What a missed-call notification says in the languages WhatsApp ships here (voice or video). */
     private const val WORDS =
         "(?:(?:chiamata|videochiamata|appel|llamada|videollamada|chamada|videochamada|anruf|videoanruf).{0,24}" +
-            "(?:persa|persi|senza risposta|manqu|perdida|perdidas|verpasst)|" +
+            "(?:persa|persi|senza risposta|manqu[eé]e?s?|perdida|perdidas|verpasst)|" +
             "(?:missed|verpasster).{0,16}(?:call|anruf|voice|video|vid[eé]o))"
 
     /** The WHOLE line must be the phrase (optionally led by a count): a friend's message that quotes it is not a call. */
