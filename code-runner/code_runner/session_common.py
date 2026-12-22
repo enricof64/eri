@@ -153,15 +153,28 @@ def summarize_args(tool: str, args: Optional[Dict[str, Any]]) -> str:
     return _clip(a.get("path") or a.get("file_path") or "", ARGS_CHARS)
 
 
-_CLEANUP_SHAPE = re.compile(r"(?:^|[\s;&|(])(?:rm|rmdir|unlink|shred)(?:\s|$)|\bfind\b[^\n]*\s-delete\b")
+_CLEANUP_PROGS = {"rm", "rmdir", "unlink", "shred"}
+
+
+def _is_cleanup(command: str) -> bool:
+    """The command may delete: any word that names rm/rmdir/unlink/shred (by its base name, quotes removed) or `-delete`, in any
+    spelling the tokenizer accepts; a command the tokenizer cannot read counts as one (fail closed)."""
+    import posixpath
+
+    from . import readonly
+    try:
+        parts = readonly.tokenize(str(command or ""), collect_writes=True, status_ok=True)
+    except readonly.Unsafe:
+        return True
+    return any(posixpath.basename(w.text) in _CLEANUP_PROGS or w.text == "-delete" for sp in parts for w in sp.words)
 
 
 def event_args(tool: str, args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """The arguments of a tool call as the session's EVENTS, activity and stored state may carry them: a host command that has the
-    shape of a cleanup (`rm`, `find -delete`…) shows no operands (a file name may be personal or secret, and a cleanup inside the
-    session worktree is approved with no one asked). The tool itself still gets the real arguments."""
+    """The arguments of a tool call as the session's EVENTS, activity and stored state may carry them: a host command that may
+    delete (`rm`, `find -delete`, in any spelling the tokenizer reads, or one it cannot read) shows no operands (a file name may be
+    personal or secret, and a cleanup inside the session worktree is approved with no one asked). The tool gets the real arguments."""
     a = dict(args or {})
-    if tool == "host_exec" and _CLEANUP_SHAPE.search(str(a.get("command") or "")):
+    if tool == "host_exec" and _is_cleanup(str(a.get("command") or "")):
         a["command"] = "a cleanup command (operands not shown)"
     return a
 
