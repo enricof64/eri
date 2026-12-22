@@ -332,6 +332,8 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `zip` 9.10.0 (`deflate-flate2` only; with `typed-path`, `zeroize`, `crc32fast`, `flate2`) | MIT | `eri-files-server`: reads Office documents (docx, xlsx, pptx, odt, ods, odp) for the read-only viewer, behind our own zip-bomb limits (F2b); writes nothing |
 | `quick-xml` 0.42.0 | MIT | `eri-files-server`: streaming XML reader of the Office viewer: no DTD, no custom entities, event and size budgets (F2b) |
 | `image` features `gif`, `tiff`, `bmp` (with `gif`, `tiff`, `weezl`, `fax`, `half`, `color_quant`) | MIT OR Apache-2.0 (`weezl`, `half`: MIT OR Apache-2.0; `fax`: MIT) | `eri-files-server`: thumbnails of GIF (first frame), TIFF (first page) and BMP, pure Rust (F2b) |
+| `indexmap` 2.15.0 (`std`, `serde`; with `hashbrown`, `equivalent`) | MIT OR Apache-2.0 | `eri-authz`: scope tables that keep the order of declaration (D1) |
+| `subtle` 2.6.1 (`std`) | BSD-3-Clause | `eri-authz`: constant-time comparison of tokens (D1) |
 
 ### 2.4 Android (the four APKs)
 
