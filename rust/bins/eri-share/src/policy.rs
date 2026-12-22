@@ -19,10 +19,22 @@ const DAY: i64 = 86_400;
 
 pub fn of(producer: &str) -> Option<Policy> {
     match producer {
-        "files" => Some(Policy { max_life_secs: 180 * DAY, zip: true, inline: true }),
+        "files" => Some(Policy {
+            max_life_secs: 180 * DAY,
+            zip: true,
+            inline: true,
+        }),
         // a financial report: short life, one file at a time, nothing shown inline
-        "finance" => Some(Policy { max_life_secs: 14 * DAY, zip: false, inline: false }),
-        "brain" => Some(Policy { max_life_secs: 30 * DAY, zip: true, inline: true }),
+        "finance" => Some(Policy {
+            max_life_secs: 14 * DAY,
+            zip: false,
+            inline: false,
+        }),
+        "brain" => Some(Policy {
+            max_life_secs: 30 * DAY,
+            zip: true,
+            inline: true,
+        }),
         _ => None,
     }
 }

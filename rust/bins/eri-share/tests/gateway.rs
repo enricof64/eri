@@ -158,6 +158,8 @@ impl Default for Opts {
             mode: "download",
             life: 86_400,
             epoch: 1,
+            producer: "files",
+            scan: "clean",
         }
     }
 }
@@ -370,14 +372,23 @@ fn a_cookie_is_bound_to_its_share_its_password_and_its_maker() {
         401
     );
     let bad = format!("{}x", ca);
-    assert_eq!(get(&g, &format!("/files/{a}/f/1"), Some(&bad), &[]).status, 401);
-    assert_eq!(get(&g, &format!("/files/{a}/f/1"), Some(&ca), &[]).status, 200);
+    assert_eq!(
+        get(&g, &format!("/files/{a}/f/1"), Some(&bad), &[]).status,
+        401
+    );
+    assert_eq!(
+        get(&g, &format!("/files/{a}/f/1"), Some(&ca), &[]).status,
+        200
+    );
     // the owner changes the password (the epoch moves): the old session ends
     let mp = g.bundles().join(&a).join("manifest.json");
     let mut m = Manifest::parse(&std::fs::read(&mp).unwrap()).unwrap();
     m.epoch = 2;
     std::fs::write(&mp, m.to_json().unwrap()).unwrap();
-    assert_eq!(get(&g, &format!("/files/{a}/f/1"), Some(&ca), &[]).status, 401);
+    assert_eq!(
+        get(&g, &format!("/files/{a}/f/1"), Some(&ca), &[]).status,
+        401
+    );
 }
 
 #[test]
@@ -385,9 +396,15 @@ fn revocation_and_expiry_are_immediate() {
     let g = start(|_| {});
     let id = standard(&g);
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 200);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        200
+    );
     std::fs::remove_dir_all(g.bundles().join(&id)).unwrap();
-    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 401);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        401
+    );
     // an expired manifest is not served even though the files are still there
     let id = standard(&g);
     let c = session(&g, &id);
@@ -396,7 +413,10 @@ fn revocation_and_expiry_are_immediate() {
     m.created = now() - 1000;
     m.expires = now() - 1;
     std::fs::write(&mp, m.to_json().unwrap()).unwrap();
-    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 401);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        401
+    );
 }
 
 // ---- brute force --------------------------------------------------------------------------------------------------------
@@ -596,7 +616,14 @@ fn the_url_cannot_name_anything_but_an_entry() {
         );
     }
     // there is no listing of bundles, of ids or of directories
-    for p in ["/files", "/files/", "/bundles", "/state", "/events", "/.git/config"] {
+    for p in [
+        "/files",
+        "/files/",
+        "/bundles",
+        "/state",
+        "/events",
+        "/.git/config",
+    ] {
         let r = get(&g, p, None, &[]);
         assert!(r.status == 404 || r.status == 405, "{p}: {}", r.status);
     }
@@ -618,7 +645,10 @@ fn links_and_odd_files_in_the_area_are_never_followed() {
     // a blob whose size is not the manifest's
     std::fs::remove_file(&blob).unwrap();
     std::fs::write(&blob, b"much longer than the manifest said").unwrap();
-    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 404);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        404
+    );
     // a bundle that is a link to another directory, and a manifest that is a link
     let linked = ids::new_id().unwrap();
     std::os::unix::fs::symlink(g.bundles().join(&id), g.bundles().join(&linked)).unwrap();
@@ -670,7 +700,10 @@ fn the_download_counter_counts_sessions_and_units_not_ranges() {
         401,
         "the maximum is reached: it looks like a dead link"
     );
-    assert_eq!(get(&g, &format!("/files/{id}/zip"), Some(&c2), &[]).status, 401);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/zip"), Some(&c2), &[]).status,
+        401
+    );
     assert_eq!(
         get(&g, &p(1), Some(&c1), &[]).status,
         200,
@@ -699,7 +732,10 @@ fn a_restart_counts_the_downloads_already_taken() {
     );
     std::fs::write(g.state().join("counters").join(ids::short(&id)), "1").unwrap();
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/files/{id}/f/0"), Some(&c), &[]).status, 401);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/0"), Some(&c), &[]).status,
+        401
+    );
 }
 
 // ---- ZIP -----------------------------------------------------------------------------------------------------------------
@@ -752,7 +788,10 @@ fn view_mode_has_no_zip_and_zips_are_bounded() {
         },
     );
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status, 404);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status,
+        404
+    );
     assert!(
         !get(&g, &format!("/files/{id}"), Some(&c), &[])
             .text()
@@ -761,11 +800,17 @@ fn view_mode_has_no_zip_and_zips_are_bounded() {
     let g = start(|c| c.max_zips = 0);
     let id = standard(&g);
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status, 503);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status,
+        503
+    );
     let g = start(|c| c.max_streams = 0);
     let id = standard(&g);
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 503);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        503
+    );
 }
 
 // ---- headers, pages, events ----------------------------------------------------------------------------------------------
@@ -961,7 +1006,10 @@ fn a_refused_or_empty_request_does_not_spend_the_allowance() {
     let n = std::fs::read_to_string(g.state().join("counters").join(ids::short(&id))).unwrap();
     assert_eq!(n.trim(), "1");
     let c2 = unlock(&g, &id, PW, "198.51.100.9").1.unwrap();
-    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c2), &[]).status, 401);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c2), &[]).status,
+        401
+    );
 }
 
 #[test]
@@ -1001,10 +1049,22 @@ fn the_producer_is_the_prefix_and_must_match_the_bundle() {
     // the same id under another producer, or under one that does not exist, is just not there
     for p in ["finance", "brain", "s", "assets", "files%2f..", "Files"] {
         let r = get(&g, &format!("/{p}/{id}"), Some(&c), &[]);
-        assert!(r.text().contains("type=\"password\"") && !r.text().contains("b.txt"), "{p}");
+        assert!(
+            r.text().contains("type=\"password\"") && !r.text().contains("b.txt"),
+            "{p}"
+        );
         let body = format!("password={PW}");
-        let r = req(&g, "POST", &format!("/{p}/{id}/unlock"), &[("X-Client-Ip", "198.51.100.41")], body.as_bytes());
-        assert!(r.h("set-cookie").is_none(), "{p}: no cookie under a wrong prefix");
+        let r = req(
+            &g,
+            "POST",
+            &format!("/{p}/{id}/unlock"),
+            &[("X-Client-Ip", "198.51.100.41")],
+            body.as_bytes(),
+        );
+        assert!(
+            r.h("set-cookie").is_none(),
+            "{p}: no cookie under a wrong prefix"
+        );
     }
     // the form of a failure names only a known producer
     let f = get(&g, &format!("/evil\"onload=x/{id}"), None, &[]).text();
@@ -1015,32 +1075,89 @@ fn the_producer_is_the_prefix_and_must_match_the_bundle() {
 fn the_finance_policy_is_stricter_than_the_files_one() {
     let g = start(|_| {});
     let png = png();
-    let ok = make(&g.bundles(), &[("a.png", png.clone()), ("b.txt", b"b".to_vec())], &Opts { producer: "finance", life: 7 * 86_400, ..Opts::default() });
+    let ok = make(
+        &g.bundles(),
+        &[("a.png", png.clone()), ("b.txt", b"b".to_vec())],
+        &Opts {
+            producer: "finance",
+            life: 7 * 86_400,
+            ..Opts::default()
+        },
+    );
     let c = unlock(&g, &ok, PW, "198.51.100.50");
     // under /finance: the password works, there is no ZIP, no preview
     let body = format!("password={PW}");
-    let r = req(&g, "POST", &format!("/finance/{ok}/unlock"), &[("X-Client-Ip", "198.51.100.50")], body.as_bytes());
+    let r = req(
+        &g,
+        "POST",
+        &format!("/finance/{ok}/unlock"),
+        &[("X-Client-Ip", "198.51.100.50")],
+        body.as_bytes(),
+    );
     assert_eq!(r.status, 303);
-    let ck = r.h("set-cookie").unwrap().split(';').next().unwrap().to_owned();
+    let ck = r
+        .h("set-cookie")
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
     assert!(c.1.is_none(), "the same bundle does not open under /files");
     let page = get(&g, &format!("/finance/{ok}"), Some(&ck), &[]).text();
     assert!(page.contains("b.txt") && !page.contains("/zip") && !page.contains("inline=1"));
-    assert_eq!(get(&g, &format!("/finance/{ok}/zip"), Some(&ck), &[]).status, 404);
+    assert_eq!(
+        get(&g, &format!("/finance/{ok}/zip"), Some(&ck), &[]).status,
+        404
+    );
     let r = get(&g, &format!("/finance/{ok}/f/0?inline=1"), Some(&ck), &[]);
-    assert!(r.h("content-disposition").unwrap().starts_with("attachment"), "an image is a download here");
+    assert!(
+        r.h("content-disposition")
+            .unwrap()
+            .starts_with("attachment"),
+        "an image is a download here"
+    );
     // a finance bundle that lives longer than its policy allows is not served at all
-    let long = make(&g.bundles(), &[("b.txt", b"b".to_vec())], &Opts { producer: "finance", life: 30 * 86_400, ..Opts::default() });
-    let r = req(&g, "POST", &format!("/finance/{long}/unlock"), &[("X-Client-Ip", "198.51.100.51")], body.as_bytes());
+    let long = make(
+        &g.bundles(),
+        &[("b.txt", b"b".to_vec())],
+        &Opts {
+            producer: "finance",
+            life: 30 * 86_400,
+            ..Opts::default()
+        },
+    );
+    let r = req(
+        &g,
+        "POST",
+        &format!("/finance/{long}/unlock"),
+        &[("X-Client-Ip", "198.51.100.51")],
+        body.as_bytes(),
+    );
     assert_eq!(r.status, 401);
 }
 
 #[test]
 fn an_unscanned_bundle_says_so() {
     let g = start(|_| {});
-    let id = make(&g.bundles(), &[("a.txt", b"a".to_vec())], &Opts { scan: "unscanned", ..Opts::default() });
+    let id = make(
+        &g.bundles(),
+        &[("a.txt", b"a".to_vec())],
+        &Opts {
+            scan: "unscanned",
+            ..Opts::default()
+        },
+    );
     let c = session(&g, &id);
-    assert!(get(&g, &format!("/files/{id}"), Some(&c), &[]).text().contains("could not be checked for malware"));
+    assert!(
+        get(&g, &format!("/files/{id}"), Some(&c), &[])
+            .text()
+            .contains("could not be checked for malware")
+    );
     let id = standard(&g);
     let c = session(&g, &id);
-    assert!(!get(&g, &format!("/files/{id}"), Some(&c), &[]).text().contains("malware"));
+    assert!(
+        !get(&g, &format!("/files/{id}"), Some(&c), &[])
+            .text()
+            .contains("malware")
+    );
 }

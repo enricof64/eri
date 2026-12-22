@@ -34,7 +34,6 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate; every file of a snapshot is scanned when set |
 | `ERI_FILES_SHARE_MAX_MB` | 2048 | largest snapshot |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 20 | active links per person |
-| `ERI_FILES_SHARE_CREATE` | `write` | who may create: `write` (whoever may write the items) or `manage` (the owner of the space only) |
 | `ERI_FILES_SHARE_MAX_LIFE_DAYS` | 180 | total life of a link, creation plus extensions (30 to 180) |
 | `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link) |
 | `ERI_FILES_SHARE_QUOTA_MB` | 20480 | bytes of active snapshots per person |

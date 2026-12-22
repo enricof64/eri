@@ -267,14 +267,26 @@ async fn unlock(
     let t0 = Instant::now();
     // every limit BEFORE the hash
     if let Err(wait) = app.throttle.check(ip, &id, t0) {
-        let mut r = pw_page(l, &producer, &id, StatusCode::TOO_MANY_REQUESTS, Some("slow"));
+        let mut r = pw_page(
+            l,
+            &producer,
+            &id,
+            StatusCode::TOO_MANY_REQUESTS,
+            Some("slow"),
+        );
         if let Ok(v) = HeaderValue::from_str(&wait.to_string()) {
             r.headers_mut().insert(header::RETRY_AFTER, v);
         }
         return r;
     }
     let Ok(permit) = app.verify.clone().try_acquire_owned() else {
-        return pw_page(l, &producer, &id, StatusCode::SERVICE_UNAVAILABLE, Some("busy"));
+        return pw_page(
+            l,
+            &producer,
+            &id,
+            StatusCode::SERVICE_UNAVAILABLE,
+            Some("busy"),
+        );
     };
     let b = load(&app, &producer, &id).await;
     let given = form_password(&body).unwrap_or_default();
@@ -297,14 +309,21 @@ async fn unlock(
                 .sessions
                 .issue(&id, b.m.epoch, now_s, app.cfg.session_secs)
             else {
-                return pw_page(l, &producer, &id, StatusCode::INTERNAL_SERVER_ERROR, Some("busy"));
+                return pw_page(
+                    l,
+                    &producer,
+                    &id,
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Some("busy"),
+                );
             };
             app.events.log(&id, "unlock_ok", None, ip, now_s);
             let mut r = Response::new(Body::empty());
             *r.status_mut() = StatusCode::SEE_OTHER;
             r.headers_mut().insert(
                 header::LOCATION,
-                HeaderValue::from_str(&format!("/{producer}/{id}")).unwrap_or(HeaderValue::from_static("/")),
+                HeaderValue::from_str(&format!("/{producer}/{id}"))
+                    .unwrap_or(HeaderValue::from_static("/")),
             );
             let c = format!(
                 "{}={v}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={}",
@@ -468,7 +487,15 @@ async fn file(
     let unit = e.n;
     let first = match reserve(&app, &b, &s, unit) {
         Ok(r) => matches!(r, Reserve::New(_)),
-        Err(()) => return pw_page(lang(&headers), &producer, &id, StatusCode::UNAUTHORIZED, None),
+        Err(()) => {
+            return pw_page(
+                lang(&headers),
+                &producer,
+                &id,
+                StatusCode::UNAUTHORIZED,
+                None,
+            );
+        }
     };
     let mut f = tokio::fs::File::from_std(std_f);
     let (start, end) = range.unwrap_or((0, e.size.saturating_sub(1)));
@@ -487,8 +514,10 @@ async fn file(
     let len = if e.size == 0 { 0 } else { end - start + 1 };
     // inline only for what the producer sniffed as a safe image kind, only when asked, and never under a download limit (it would be a
     // download that does not count)
-    let inline =
-        q.get("inline").is_some_and(|v| v == "1") && e.inline && b.policy.inline && b.m.max_downloads.is_none();
+    let inline = q.get("inline").is_some_and(|v| v == "1")
+        && e.inline
+        && b.policy.inline
+        && b.m.max_downloads.is_none();
     let ct = if inline {
         names::inline_type(&e.kind).unwrap_or("application/octet-stream")
     } else {
@@ -563,7 +592,15 @@ async fn zip(
     };
     let first = match reserve(&app, &b, &s, ZIP_UNIT) {
         Ok(r) => matches!(r, Reserve::New(_)),
-        Err(()) => return pw_page(lang(&headers), &producer, &id, StatusCode::UNAUTHORIZED, None),
+        Err(()) => {
+            return pw_page(
+                lang(&headers),
+                &producer,
+                &id,
+                StatusCode::UNAUTHORIZED,
+                None,
+            );
+        }
     };
     if first || b.m.max_downloads.is_none() {
         app.events.log(
