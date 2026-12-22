@@ -30,6 +30,14 @@ use. Nothing here is on by default and nothing here is enabled in production by 
 - With the flag on, the only visible change is one index line (`code_mode — run ONE Python program ... for 1-2 calls
   use the tools directly`); the declared block is unchanged, so the cached prefix stays.
 
+**Index and nudge.** The pack's index line says to use it to chain about 8 or more calls, loop over results or aggregate over
+many items, and NOT for 1-3 calls. `CODE_MODE_NUDGE_AFTER` (default 6, 0 = off): after the model's 6th tool call of a turn,
+once per turn, the result of that call (a read-only one; a write never carries it) ends with «Consider load_tools(code_mode)
+to batch the remaining calls into one program.», only when the flag is on, the pack is offered and not loaded. It is in the
+volatile tail, the prefix is untouched; the log line `code_mode_nudge turn=... calls=6` and the call's entry record it.
+`use_tool(name="load_tools"|"use_tool")` answers a corrective error («call it directly; use_tool is only for tools already
+listed in a loaded pack») instead of «unknown tool», which the phase-0b benchmark showed the model repeating until the turn cap.
+
 ### 996.3 What the program can call
 
 `code_mode.bridge_tools(avail)`: the tools of the packs THIS turn's person is offered (already filtered by owner-only,
