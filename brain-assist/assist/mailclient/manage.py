@@ -231,6 +231,40 @@ async def job_action(box: V.Box, jid: str, action: str, *, purge: bool = False, 
         raise ManageError(404 if e.code == "mail.job_not_found" else 409, e.code, str(e)) from None
 
 
+# Gmail API quota units per call (Google's quota page of 2026-12-22: messages.list 5, messages.get 20 as the roadmap read it,
+# messages.get with full/raw 60). Kept as constants here, in ONE place, so the estimate follows the page when it changes.
+UNITS_LIST_PAGE, UNITS_GET_METADATA, UNITS_GET_RAW, UNITS_PER_MIN_PER_USER = 5, 20, 60, 6000
+
+
+def units_spent(done: int, skipped: int, full: bool, page: int = backfill.PAGE) -> int:
+    """Estimated Gmail API units a backfill has used: one listing per page plus one read per message listed; a full copy
+    also reads the raw message of each stored one. An ESTIMATE from counters, not a measurement of Google's meter."""
+    listed = done + skipped
+    return (listed + page - 1) // page * UNITS_LIST_PAGE + listed * UNITS_GET_METADATA + (done * UNITS_GET_RAW if full else 0)
+
+
+async def archive_view(box: V.Box) -> Dict[str, Any]:
+    """Where the stored copy of a mailbox stands: counts and dates only (never a subject or an address), search coverage,
+    the last backfill's progress, the pace in Gmail quota units, and whether the search index is in step with the rows."""
+    st = await asyncio.to_thread(_store, box)
+    a = await asyncio.to_thread(st.archive_status)
+    cov = await asyncio.to_thread(V.coverage_of, st)
+    job = await asyncio.to_thread(jobs.latest, st)
+    out: Dict[str, Any] = {"mode": V.mode_of(box)[0], "archive": a, "coverage": cov, "job": None, "search": {"index": a["fts_rows"] is not None,
+                           "in_step": a["fts_missing"] == 0 if a["fts_missing"] is not None else None}}
+    if job:
+        full = job["mode"] == "full"
+        pct = int(100 * (job["done"] + job["skipped"]) / job["total_est"]) if job["total_est"] else None
+        u = units_spent(job["done"], job["skipped"], full) if box.provider == "gmail_api" else None
+        out["job"] = {"id": job["id"], "state": job["state"], "reason": job["reason"], "phase": job["phase"], "mode": job["mode"],
+                      "done": job["done"], "skipped": job["skipped"], "failed": job["failed"], "total_est": job["total_est"], "percent": pct,
+                      "rate_per_s": job["rate_per_s"], "eta_s": job["eta_s"], "throttle": job["throttle"], "updated_at": job["updated_at"],
+                      "units_spent_est": u, "units_per_min_at_rate": int(job["rate_per_s"] * 60 * (UNITS_GET_RAW if full else UNITS_GET_METADATA))
+                      if box.provider == "gmail_api" and job["rate_per_s"] else None,
+                      "units_per_min_limit": UNITS_PER_MIN_PER_USER if box.provider == "gmail_api" else None}
+    return out
+
+
 async def job_view(box: V.Box, jid: str) -> Dict[str, Any]:
     st = await asyncio.to_thread(_store, box)
     try:

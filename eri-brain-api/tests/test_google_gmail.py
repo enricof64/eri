@@ -96,7 +96,7 @@ def test_new_gmail_only_account_never_asks_for_calendar(client, world):  # noqa:
     assert done.status_code == 200, done.text
     body = done.json()
     assert body["features"] == ["gmail_readonly"] and body["calendars"] == [] and body["calendar_on"] is False
-    assert body["mail"] == {"enabled": True, "granted": True, "allowed": True}
+    assert {k: v for k, v in body["mail"].items() if k != "write"} == {"enabled": True, "granted": True, "allowed": True}
     assert not [x for x in world.requests if "calendar" in str(x.url)]    # no calendarList call, no 403 noise
 
 
@@ -114,7 +114,7 @@ def test_incremental_consent_adds_mail_and_keeps_the_calendar(client, world):  #
 
 def test_an_existing_account_is_not_asked_again_for_the_calendar(client, world):  # noqa: F811
     r = link(client, world)
-    assert r.json()["mail"] == {"enabled": False, "granted": False, "allowed": False}     # nothing until asked
+    assert {k: v for k, v in r.json()["mail"].items() if k != "write"} == {"enabled": False, "granted": False, "allowed": False}     # nothing until asked
     _, done = add_mail(client, world)
     assert done.json()["features"].count("calendar_mirror") == 1
 
@@ -190,7 +190,7 @@ def test_internal_accounts_list_has_no_token_and_needs_the_service_token(client,
     aid = done.json()["id"]
     r = client.get("/v1/internal/google/mail/accounts", headers=SVC)
     assert r.status_code == 200
-    assert r.json() == {"users": {"bob": [{"id": aid, "email": "bob@gmail.example", "needs_reauth": False}]}}
+    assert r.json() == {"users": {"bob": [{"id": aid, "email": "bob@gmail.example", "needs_reauth": False, "can": []}]}}
     for secret in (RT_BOB, "ya29", "sbenc:"):
         assert secret not in r.text
     for who in ("no-token", "bob-token"):

@@ -111,6 +111,14 @@ async def create_backfill(mailbox: str, req: BackfillIn, p: Principal = Depends(
         raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
 
 
+@router.get("/mailboxes/{mailbox}/archive")
+async def get_archive(mailbox: str, p: Principal = Depends(require_principal)):
+    """Counts, dates, search coverage and backfill pace (with Gmail quota units): no subject, no address, no text."""
+    uid = _person(p)
+    _rate(uid, "list", 120)
+    return await _run(manage.archive_view(await _box(uid, mailbox)))
+
+
 @router.get("/mailboxes/{mailbox}/jobs")
 async def latest_job(mailbox: str, p: Principal = Depends(require_principal)):
     uid = _person(p)
