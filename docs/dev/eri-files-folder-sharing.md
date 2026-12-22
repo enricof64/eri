@@ -1,6 +1,6 @@
 # ERI Files: sharing a folder (server plan, before S5)
 
-**Status: server side built behind `ERI_FILES_FOLDER_SHARING` (off), in three steps: rights and schema, subtree filters, routes. See "What the server does" at the end.** The text below is the plan it was built from. Decision of the owner (2026-12-21): ERI Files shares **both per space and per folder**, the way a
+**Status: server side built behind `ERI_FILES_FOLDER_SHARING` (off), in three steps: rights and schema, subtree filters, routes (all three are in). See "What the server does" at the end.** The text below is the plan it was built from. Decision of the owner (2026-12-21): ERI Files shares **both per space and per folder**, the way a
 shared folder works in a file manager: the owner picks one folder, picks who sees it, and that person gets exactly that
 subtree, nothing around it. Today only the space can be shared (`space_member`, spec 992.13; `docs/dev/eri-files-app.md`,
 GAP 1). This page says what the server needs, so the app (S5) can be built against a contract. Nothing here is implemented,

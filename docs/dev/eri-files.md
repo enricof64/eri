@@ -241,6 +241,16 @@ Contract: spec 992 (`docs/brain-assist/spec/0992-...`). Nothing here is deployed
 - **Advisory locks** (`/v1/files/{space}/locks`, TTL 1 min to 24 h, default 1 h): `409 locked` for a second holder;
   `item_get` shows `locked_by`. A lock never blocks a write, move or delete. WebDAV `LOCK` is still the in-memory one.
 
+### Sharing one folder (`ERI_FILES_FOLDER_SHARING=1`, off by default)
+
+- `PUT /v1/files/{space}/items/{uid}/members/{scope}` (`{"role":"read"|"write"}`), `DELETE` the same path, and
+  `GET /v1/files/{space}/items/{uid}/members` (the grants on a folder and the inherited ones) are for the space's owner only.
+  `GET /v1/files/shared` is the Shared tab: `with_me` and `by_me`, for spaces and for single folders. With the switch off none of
+  these routes exists (404).
+- A person with only a folder sees that subtree and nothing around it; the rights on an item are the maximum of the space role and
+  every grant on the item and its ancestors. Everything not converted to a subtree check stays shut to them (404), WebDAV included.
+  Design, decisions and limits: `docs/dev/eri-files-folder-sharing.md`; tests: `rust/bins/eri-files-server/tests/folder_share.rs`.
+
 ### host-ro: the read-only server view
 
 A separate binary, `eri-files-hostro` (`rust/bins/eri-files-hostro`), with no dependency on `eri-files-core`: it has no
