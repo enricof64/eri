@@ -57,7 +57,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import model_blurbs, model_sampling, thinking_presets
 from .config import settings
 from . import instance as _inst
-from brain_core import llm_guard
+from brain_core import llm_guard, model_roles
 
 log = logging.getLogger(__name__)
 
@@ -663,6 +663,23 @@ def space_note_applies(person: str, reg: "Registry") -> bool:
     return not mine or any(not m.all_projects for m in mine)
 
 
+def code_executor_default() -> str:
+    """The Code executor: CODE_MODEL, else the «fast» model the owner chose (Settings > Models, or FAST_MODEL), else the
+    install's raw model (LLM_MODEL_FAST / LLM_MODEL, then the one documented default `llm_guard.RAW_MODEL`).
+    Only an EXPLICIT fast model counts: the chat fallback of the role is not taken (it may be the ERI Brain endpoint, and
+    `eri*` names are reserved for it). No alias is written here."""
+    explicit = os.getenv("CODE_MODEL", "").strip()
+    if explicit:
+        return explicit
+    try:
+        fast = model_roles.resolve_role("fast", _inst.resolved_full(), os.environ)
+        if fast.source.startswith("model_fast:") and not fast.source.endswith(":default"):
+            return fast.name
+    except model_roles.RoleNotConfigured:
+        pass
+    return llm_guard.raw_model()
+
+
 def default_document() -> Dict[str, Any]:
     """Local models only: what this server has without a registry file.
 
@@ -670,9 +687,7 @@ def default_document() -> Dict[str, Any]:
     chat's default model is listed too, as THE local model: the pickers fold the aliases into it
     (`variant_of`) instead of showing «ERI» and «ERI (ragiona)» next to «Auto»."""
     s = settings()
-    # The Code executor: CODE_MODEL, else the install's raw model (LLM_MODEL_FAST / LLM_MODEL, then the one documented
-    # default `llm_guard.RAW_MODEL`): no alias is written here (`eri*` names are reserved for the ERI Brain endpoint).
-    executor = os.getenv("CODE_MODEL", "").strip() or llm_guard.raw_model()
+    executor = code_executor_default()
     planner = s.model_deep
     raw_name = _inst.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or "ERI"
     name = display_name(raw_name, False)
@@ -911,7 +926,7 @@ def load() -> Registry:
     except OSError:
         mtime = None
     from . import local_models, paid_models
-    key = (path, mtime, os.getenv("CODE_MODEL", ""), settings().model_deep, paid_models.version(),
+    key = (path, mtime, code_executor_default(), settings().model_deep, paid_models.version(),
            os.getenv("ASSIST_CHAT_MODELS", ""), os.getenv("ASSIST_CODE_MODELS", ""), local_models.version())
     if _CACHE.get("key") == key:
         return _CACHE["reg"]
