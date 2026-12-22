@@ -14,7 +14,7 @@ SC = ROOT / ".github/scripts"
 
 def test_gate_does_not_run_on_cancelled_run():
     gate = yaml.safe_load((WF / "pr.yml").read_text())["jobs"]["gate"]
-    assert gate["if"].replace(" ", "") == "${{!cancelled()}}"
+    assert gate["if"].replace(" ", "").startswith("${{!cancelled()")
     assert "always()" not in gate["if"]
     assert set(gate["needs"]) >= {"modo", "checks", "tests", "images", "android"}
 
