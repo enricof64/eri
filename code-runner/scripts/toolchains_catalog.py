@@ -281,7 +281,9 @@ def render_md(lock: Dict[str, Any], v: Dict[str, Any], root: str) -> str:
     w(". \"$ERI_TOOLCHAINS/env.sh\"")
     w("swift --version && xtool --version")
     w("swift build                          # Linux target: needs only Swift")
-    w("xtool dev build                      # iOS target (no signing, no device): needs the iOS SDK below")
+    w("# iOS target, no signing and no device (needs the iOS SDK item below). Once per HOME:")
+    w("xtool sdk install \"$ERI_TOOLCHAINS/ios-sdk/darwin.xtoolsdk\"")
+    w("xtool new Hello --skip-setup && cd Hello && xtool dev build    # writes xtool/Hello.app")
     w("```")
     if v["swift"] and not v["ios_sdk"]:
         w("The iOS SDK is **not installed**: it is Apple's and is installed by the operator from a Mac "

@@ -3,7 +3,7 @@
 # Install the iOS SDK for xtool into the shared toolchain cache, from the Xcode of a Mac you own.
 #
 # Apple's SDK cannot be downloaded: it ships only inside Xcode. This script READS the
-# platform SDKs of an Xcode.app over SSH (tar of three directories + two plists; nothing
+# platform SDKs of an Xcode.app over SSH (tar of the iPhoneOS/iPhoneSimulator/MacOSX platforms, the toolchain's usr/lib/swift and usr/lib/clang, and a few plists; nothing
 # on the Mac is written or deleted), lets `xtool sdk build` turn them into a Swift SDK
 # (darwin.xtoolsdk) in a scratch directory, and registers the result as the store item
 # `ios-sdk` of a new generation (toolchains_fill.py --adopt-ios-sdk; every later fill
@@ -70,11 +70,13 @@ fi
 
 STEP=copy
 P=Contents/Developer/Platforms
+T=Contents/Developer/Toolchains/XcodeDefault.xctoolchain
 # READ-ONLY on the Mac: tar writes to stdout. Only what `xtool sdk build` reads.
 "${SSH[@]}" "cd \"\$(dirname '$XCODE')\" && COPYFILE_DISABLE=1 tar -cf - \
   '$(basename "$XCODE")/Contents/version.plist' '$(basename "$XCODE")/Contents/Info.plist' \
   '$(basename "$XCODE")/$P/iPhoneOS.platform' '$(basename "$XCODE")/$P/iPhoneSimulator.platform' \
-  '$(basename "$XCODE")/$P/MacOSX.platform'" \
+  '$(basename "$XCODE")/$P/MacOSX.platform' \
+  '$(basename "$XCODE")/$T/usr/lib/swift' '$(basename "$XCODE")/$T/usr/lib/clang'" \
   | tar --warning=no-unknown-keyword -xf - -C "$WORK/in" || exit 20
 APP="$WORK/in/$(basename "$XCODE")"
 [ -d "$APP/$P/MacOSX.platform/Developer/SDKs/MacOSX.sdk" ] || { say "the copy is incomplete"; exit 21; }

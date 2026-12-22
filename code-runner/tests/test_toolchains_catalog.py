@@ -75,7 +75,7 @@ def test_catalog_mentions_what_is_there_and_what_is_planned():
                    "--offline", "uv venv", "xtool dev build", "For agent prompts"):
         assert needle in md, needle
     assert "ios-sdk" in md.lower() or "iOS SDK" in md
-    assert "darwin" not in md.lower().replace("darwin swift", "")          # no Apple content or detail
+    assert "xtool sdk install" in md and "--skip-setup" in md
     links = dict(LINKS, **{"ios-sdk": "x"})
     md2 = cat.render(dict(LOCK, items=dict(LOCK["items"], **{"ios-sdk": {"version": "Xcode 26.6"}})), links, BINS, "/data/tc")["TOOLCHAINS.md"]
     assert "is **not installed**" not in md2 and "Xcode 26.6" in md2
