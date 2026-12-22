@@ -101,3 +101,20 @@ class FilesDbTest {
         assertTrue(!FilesNames.collide("Straße", "STRASSE", AndroidNameNormalizer))
     }
 }
+
+/** The prefix scan the offline search reads the cached folders with. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SqlFilesCacheScanTest {
+    @Test fun scanMatchesAPrefixAndTreatsLikeCharactersLiterally() {
+        val db = openAndroidSqlDb(RuntimeEnvironment.getApplication(), "files-scan-${System.nanoTime()}.db", FilesSchema)
+        try {
+            val c = SqlFilesCache(db)
+            c.put("a_b|native|folder|s1", CachedEntry("1", 1)); c.put("axb|native|folder|s1", CachedEntry("2", 2))
+            c.put("a%b|native|folder|s1", CachedEntry("3", 3)); c.put("a_b|native|spaces", CachedEntry("4", 4))
+            assertEquals(listOf("a_b|native|folder|s1"), c.scan("a_b|native|folder|").map { it.first })
+            assertEquals(listOf("a%b|native|folder|s1"), c.scan("a%b|").map { it.first })
+            assertTrue(c.scan("zz|").isEmpty())
+        } finally { db.close() }
+    }
+}
