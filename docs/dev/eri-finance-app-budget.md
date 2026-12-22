@@ -37,7 +37,7 @@ the month, personal envelopes when the capability is on), **Spending** (top cate
 the server says `assets`). Family scope tabs: **Totals** and **Split** (only totals and the split; the Cashflow and Spending tabs do not
 exist in the family scope).
 
-- Models and client: `FinanceBudgetModels.kt` (split, assets, liabilities, envelopes) and a repository extension, in new files of
+- Models and client: `FinanceBudgetModels.kt` (split, assets and liabilities are in the contract schema and checked against it; the envelopes are not) and a repository extension, in new files of
   `:core:finance`. The path list of `FinanceApi` gains `household/split`, `assets`, `liabilities`, `envelopes` and the proxy code
   `finance.asset_disabled` maps to "not active", not to an error.
 - Cache: every read goes through `FinanceRepository.load`, so it is cached per owner and path in whatever `FinanceCache` the app injects.
@@ -58,13 +58,17 @@ exist in the family scope).
 
 ## 4. Server slices to build next (ranked)
 
-Hours are for one worker, tests included, flag off by default, contract regenerated.
+Hours are for one worker, tests included, flag off by default, contract regenerated. Every new route also needs the proxy
+(`brain-assist/assist/finance/view.py`) to learn it: a `PATH_RX` entry and, where the route takes a new query key, an entry in `QUERY_KEYS`;
+then the app's `FinanceApi.PATH_RX`. Per slice: S1 `household/envelopes`; S2 `categories/transactions` (keys `category`, `limit`, `offset` exist);
+S3 `household/history` (key `period` exists); S4 `assets/history` (key `period`); F1 `forecast` (new keys `horizon`, `assumed_return`);
+I1 `insights` (key `limit` exists); A1 `allocation` (new key `as_of`).
 
 | Rank | Slice | Why | Hours |
 |---|---|---|---|
 | 1 | **S1 Shared envelopes** (§920 + §943): a monthly limit per split bucket, `GET household/envelopes?month`, `PUT household/envelopes/{bucket}`; spent comes from the posted shared expenses | the only budget ERI owns; screens and agent already have the buckets | 10 |
 | 2 | **C8-a** derive `finance.transaction` from the ledger (`raw_id`, `normaliser_version`) | stable categories and edits that survive a rebuild; prerequisite of a category drill-down | 12 |
-| 3 | **S2 Category drill-down**: `GET categories/{category}/transactions?dal&al` across the person's accounts | the Spending screen can open a category | 4 |
+| 3 | **S2 Category drill-down**: `GET categories/transactions?category=&dal&al` across the person's accounts | the Spending screen can open a category | 4 |
 | 4 | **R5** ledger history from a legacy table and parity | cash flow and trend older than the bank feed's window | 14 |
 | 5 | **S3 Household history**: `GET household/history?period` (totals per member who shares, per day) | a family net-worth chart | 6 |
 | 6 | **S4 Beni history**: `GET assets/history?period` (sum of dated valuations, one series per currency) | Beni over time | 5 |
@@ -88,12 +92,12 @@ and `basis`, a missing figure is `null` with a warning, never 0, and mixed curre
   "basis": {"includes": ["expenses a payer chose to share"], "excludes": ["anyone's own accounts, categories and merchants"], "source": "household split", "as_of": "2026-12-22"} }
 ```
 
-`PUT /app/view/v1/household/envelopes/{bucket} {"limit": number|null, "rev": int}` (approval card like every finance write, §919).
+`PUT /app/view/v1/household/envelopes/{bucket} {"limit": number|null, "rev": int}`. Like every other household-split write (§920) it moves no money and asks for no phone approval: a limit is a proposal that is in force only when every adult agreed, with the same `rev` check.
 Authz: only members of the household; a limit is in force only when every adult agreed (same rule and `rev` check as the split rule,
 §920); `bucket` must be in the household's bucket list; `limit: null` removes it. Privacy: spent is the sum of the posted shared expenses
 only, never a person's transactions; no payer breakdown beyond what `household/split` already shows.
 
-**S2 `GET /app/view/v1/categories/{category}/transactions?dal&al&limit&offset`**: answers `BankAccount`-like `{meta, days[], count}` over the
+**S2 `GET /app/view/v1/categories/transactions?category=&dal&al&limit&offset`** (the category is a query value, not a path segment: names contain spaces and the proxy path pattern only allows plain tokens): answers `BankAccount`-like `{meta, days[], count}` over the
 caller's own accounts only (a joint account the caller holds included, flagged `joint`). Authz: the caller's accounts only; the family scope
 never reaches it (the household models have no category field). 404 when the category has no movement in the range.
 
@@ -155,7 +159,7 @@ create and edit (approval card, §919) and a per-goal contribution plan, which F
 **A1 allocation over time**: `GET allocation` is a snapshot. For the overview donut with a trend add `allocation?dimension=&as_of=`
 (a past day) so the app can show "then and now". About 4 hours.
 
-Total of the extra slices: F1 14, I1 12, H1 10, G1 6, A1 4 = 46 hours, on top of S1-S4 (25) and C8-a, S2, R5 of 4.
+Totals: S1 to S4 = 25 h, C8-a 12 h, R5 14 h, and the redesign slices F1 14 + I1 12 + H1 10 + G1 6 + A1 4 = 46 h.
 
 ## 5. Navigation and capability gating
 

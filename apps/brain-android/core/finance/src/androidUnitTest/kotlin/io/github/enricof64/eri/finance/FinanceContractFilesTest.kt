@@ -59,18 +59,15 @@ class FinanceContractFilesTest {
         val roots = schema["responses"]!!.jsonObject.keys - "Meta"
         assertEquals(
             setOf("NetWorth", "Allocation", "Accounts", "InvestmentAccount", "Movers", "Goals", "BankAccount", "Cashflow", "Categories",
-                "Sankey", "Recurring", "Budget", "Attention", "Overview", "Household"),
+                "Sankey", "Recurring", "Budget", "Attention", "Overview", "Household", "HouseholdSplit", "Assets", "Liabilities"),
             roots - NOT_IN_THE_APPS_YET,
             "a response was added to the contract: model it in FinanceModels.kt and add an example",
         )
     }
 
-    /**
-     * Shared expenses and settle-up (SPEC §920) and the per-asset read, Finance -> Beni (SPEC §922 slice 1): server and web only for now,
-     * the apps do not draw them (owner decision D5; the Beni slice landed in 4bc33941f without the apps).
-     */
+    /** The per-asset read and the rest of Beni: server and web only for now (the split, Assets and Liabilities are read by the app since R-app 1). */
     private val NOT_IN_THE_APPS_YET = setOf(
-        "HouseholdSplit", "Assets", "AssetDetail", "Liabilities",
+        "AssetDetail",
         // Companies, participations and the per-asset reads (SPEC §922, §926): server and web only, the apps do not draw them yet.
         "AssetDocuments", "AssetProfitability", "AssetTransactions", "AssetValuations", "DayMovements", "Entities", "EntityAccounts",
         "EntityDetail", "EntityRegister", "HouseholdAssets", "Reconciliation", "ShareholderLoans", "StakeDetail",
@@ -184,5 +181,55 @@ class FinanceContractFilesTest {
             val body = f.readText()
             for (b in banned) assertTrue(!body.contains(b), "${f.name} contains '$b': no finance data in any log")
         }
+    }
+
+    // ── split, Beni (read by the app since R-app 1): the Kotlin fields are a subset of the schema, and nothing banned crosses ─────────
+
+    private fun props(o: JsonObject) = o["properties"]!!.jsonObject.keys
+
+    @Test fun theSplitAndBeniClassesOnlyUseFieldsOfTheSchema() {
+        val checks: List<Pair<Set<String>, Set<String>>> = listOf(
+            elementNames(HouseholdSplit.serializer()) to props(responses("HouseholdSplit")),
+            elementNames(SplitRule.serializer()) to props(defs("SplitRule")),
+            elementNames(SplitWeight.serializer()) to props(defs("SplitWeight")),
+            elementNames(SharedExpense.serializer()) to props(defs("SharedExpense")),
+            elementNames(SplitMember.serializer()) to props(defs("SplitMember")),
+            elementNames(SplitTransfer.serializer()) to props(defs("SplitTransfer")),
+            elementNames(SplitBalance.serializer()) to props(defs("SplitBalance")),
+            elementNames(SplitSettlement.serializer()) to props(defs("SplitSettlement")),
+            elementNames(Assets.serializer()) to props(responses("Assets")),
+            elementNames(BeniAsset.serializer()) to props(defs("Asset")),
+            elementNames(AssetTotal.serializer()) to props(defs("AssetTotal")),
+            elementNames(Liabilities.serializer()) to props(responses("Liabilities")),
+            elementNames(BeniLiability.serializer()) to props(defs("Liability")),
+        )
+        for ((kotlin, schema) in checks) assertTrue(schema.containsAll(kotlin), "fields the contract does not have: ${kotlin - schema}")
+    }
+
+    @Test fun noSplitFieldCanCarryAnAdultsAccountMovementCategoryOrMerchant() {
+        val banned = setOf("accounts", "movements", "transactions", "days", "category", "categories", "merchant", "payee", "counterparty", "account_id")
+        val all = listOf("HouseholdSplit").flatMap { props(responses(it)) } +
+            listOf("SplitRule", "SplitWeight", "SharedExpense", "SplitMember", "SplitTransfer", "SplitBalance", "SplitSettlement").flatMap { props(defs(it)) }
+        assertTrue(all.none { it in banned }, "the contract itself grew a field that must never cross: ${all.filter { it in banned }}")
+        val kotlin = listOf(HouseholdSplit.serializer(), SharedExpense.serializer(), SplitMember.serializer()).flatMap { elementNames(it) }
+        assertTrue(kotlin.none { it in banned })
+    }
+
+    @Test fun theDemoSplitAndBeniBodiesAreStrictlyTheContractAndHaveItsRequiredKeys() {
+        val bodies = FinanceDemoBudgetJson.bodies
+        strict.decodeFromString(HouseholdSplit.serializer(), bodies.getValue("household/split"))
+        strict.decodeFromString(Assets.serializer(), bodies.getValue("assets"))
+        strict.decodeFromString(Liabilities.serializer(), bodies.getValue("liabilities"))
+        fun req(o: JsonObject) = o["required"]!!.jsonArray.map { it.jsonPrimitive.content }
+        val split = Json.parseToJsonElement(bodies.getValue("household/split")).jsonObject
+        assertTrue(split.keys.containsAll(req(responses("HouseholdSplit"))))
+        for (e in split["expenses"]!!.jsonArray) assertTrue(e.jsonObject.keys.containsAll(req(defs("SharedExpense"))))
+        for (m in split["balance"]!!.jsonObject["members"]!!.jsonArray) assertTrue(m.jsonObject.keys.containsAll(req(defs("SplitMember"))))
+        val assets = Json.parseToJsonElement(bodies.getValue("assets")).jsonObject
+        assertTrue(assets.keys.containsAll(req(responses("Assets"))))
+        for (a in assets["assets"]!!.jsonArray) assertTrue(a.jsonObject.keys.containsAll(req(defs("Asset"))), a.jsonObject["id"].toString())
+        val li = Json.parseToJsonElement(bodies.getValue("liabilities")).jsonObject
+        assertTrue(li.keys.containsAll(req(responses("Liabilities"))))
+        for (l in li["liabilities"]!!.jsonArray) assertTrue(l.jsonObject.keys.containsAll(req(defs("Liability"))), l.jsonObject["id"].toString())
     }
 }

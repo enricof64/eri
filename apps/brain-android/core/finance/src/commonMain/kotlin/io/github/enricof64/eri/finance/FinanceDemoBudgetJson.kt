@@ -4,7 +4,7 @@ package io.github.enricof64.eri.finance
 /**
  * Demo bodies of the reads that are additive to the contract's core examples (docs/dev/eri-finance-app-budget.md): the split, Beni and the
  * personal envelopes. INVENTED data, the same two-person household as [FinanceDemoHousehold]. The demo ignores the query, so every month
- * shows these figures. Not generated from the contract files: these routes are not in the v1 schema.
+ * shows these figures. Hand-written; checked against the schema by FinanceContractFilesTest (the envelopes are not in the schema).
  */
 object FinanceDemoBudgetJson {
     private const val META = """"meta":{"contract_version":"1","provider":"demo","as_of":"2026-12-22","currency":"EUR","sources":[],"warnings":[],"assumptions":[],"capabilities":{}}"""

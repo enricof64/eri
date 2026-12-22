@@ -4,8 +4,8 @@ package io.github.enricof64.eri.finance
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// Reads that are additive to the contract's core v1 (docs/dev/eri-finance-app-budget.md): shared expenses and the split (SPEC §920),
-// Beni (SPEC §922, read only) and the personal envelopes of the plan (SPEC §943). They are not in the v1 schema file, so they live
+// Reads the app got after the core v1 set (docs/dev/eri-finance-app-budget.md): shared expenses and the split (SPEC §920), Beni (SPEC §922,
+// read only) are in the contract schema (FinanceContractFilesTest checks them); the personal envelopes of the plan (SPEC §943) are not. They live
 // here and not in FinanceModels.kt. Unknown fields are ignored (BrainJson); a figure the server cannot give is null, never 0.
 
 // ── shared expenses and the split (SPEC §920) ──────────────────────────────
