@@ -56,6 +56,7 @@ struct T {
     abuse: &'static str,
     home_sub: &'static str,
     footer: &'static str,
+    unscanned: &'static str,
 }
 
 const EN: T = T {
@@ -79,6 +80,7 @@ const EN: T = T {
     abuse: "To report abuse or ask for a link to be removed, write to",
     home_sub: "Private file delivery. If someone sent you a link, open it from your message.",
     footer: "Sent with ERI Share",
+    unscanned: "These files could not be checked for malware. Open them only if you trust the sender.",
 };
 const IT: T = T {
     title_pw: "File condivisi con te",
@@ -101,6 +103,7 @@ const IT: T = T {
     abuse: "Per segnalare un abuso o chiedere la rimozione di un link, scrivi a",
     home_sub: "Consegna privata di file. Se qualcuno ti ha mandato un link, aprilo dal messaggio.",
     footer: "Inviato con ERI Share",
+    unscanned: "Questi file non sono stati controllati per malware. Aprili solo se ti fidi del mittente.",
 };
 const FR: T = T {
     title_pw: "Fichiers partagés avec vous",
@@ -123,6 +126,7 @@ const FR: T = T {
     abuse: "Pour signaler un abus ou demander le retrait d'un lien, écrivez à",
     home_sub: "Remise privée de fichiers. Si quelqu'un vous a envoyé un lien, ouvrez-le depuis votre message.",
     footer: "Envoyé avec ERI Share",
+    unscanned: "Ces fichiers n'ont pas pu être analysés contre les logiciels malveillants. Ne les ouvrez que si vous faites confiance à l'expéditeur.",
 };
 
 fn t(l: Lang) -> &'static T {
@@ -165,7 +169,7 @@ fn shell(l: Lang, title: &str, body: &str) -> String {
 }
 
 /// The id is embedded only when it is a valid id (the caller passes a fixed dummy otherwise).
-pub fn password(l: Lang, id: &str, msg: Option<&str>) -> String {
+pub fn password(l: Lang, producer: &str, id: &str, msg: Option<&str>) -> String {
     let x = t(l);
     let m = match msg {
         Some("wrong") => format!("<p class=\"msg bad\" role=\"alert\">{}</p>", x.wrong),
@@ -177,11 +181,12 @@ pub fn password(l: Lang, id: &str, msg: Option<&str>) -> String {
         l,
         x.title_pw,
         &format!(
-            "<h1>{}</h1><p class=\"sub\">{}</p><form class=\"card\" method=\"post\" action=\"/s/{}/unlock\" autocomplete=\"off\">{m}\
+            "<h1>{}</h1><p class=\"sub\">{}</p><form class=\"card\" method=\"post\" action=\"/{}/{}/unlock\" autocomplete=\"off\">{m}\
 <label for=\"p\">{}</label><input id=\"p\" name=\"password\" type=\"password\" required autofocus maxlength=\"256\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">\
 <button type=\"submit\">{}</button></form><p class=\"fine\">{}</p>",
             x.title_pw,
             x.sub_pw,
+            esc(producer),
             esc(id),
             x.label,
             x.open,
@@ -242,7 +247,7 @@ fn remaining(l: Lang, secs: i64) -> String {
     format!("{n}{u} {}", x.left)
 }
 
-pub fn listing(l: Lang, m: &Manifest, now: i64) -> String {
+pub fn listing(l: Lang, m: &Manifest, p: crate::policy::Policy, now: i64) -> String {
     let x = t(l);
     let left = m.expires - now;
     let soon = left < 86_400;
@@ -253,9 +258,10 @@ pub fn listing(l: Lang, m: &Manifest, now: i64) -> String {
             None => ("", e.path.as_str()),
         };
         // a preview is one more request for the file: with a download limit it would spend the allowance before the person chose
-        let thumb = if e.inline && e.size <= 5_000_000 && m.max_downloads.is_none() {
+        let thumb = if e.inline && p.inline && e.size <= 5_000_000 && m.max_downloads.is_none() {
             format!(
-                "<div class=\"thumb\"><img src=\"/s/{}/f/{}?inline=1\" loading=\"lazy\" alt=\"{}\"></div>",
+                "<div class=\"thumb\"><img src=\"/{}/{}/f/{}?inline=1\" loading=\"lazy\" alt=\"{}\"></div>",
+                m.producer,
                 m.id,
                 e.n,
                 esc(leaf)
@@ -264,22 +270,29 @@ pub fn listing(l: Lang, m: &Manifest, now: i64) -> String {
             String::new()
         };
         rows += &format!(
-            "<li><span class=\"nm\"><span class=\"dir\">{}</span>{}</span><span><a class=\"btn ghost\" href=\"/s/{}/f/{}\" download>{}</a> <span class=\"sz\">{}</span></span>{thumb}</li>",
+            "<li><span class=\"nm\"><span class=\"dir\">{}</span>{}</span><span><a class=\"btn ghost\" href=\"/{}/{}/f/{}\" download>{}</a> <span class=\"sz\">{}</span></span>{thumb}</li>",
             esc(dir),
             esc(leaf),
+            m.producer,
             m.id,
             e.n,
             x.download,
             human_size(e.size)
         );
     }
-    let zip = if m.mode == "download" && m.entries.len() > 1 {
+    let zip = if m.mode == "download" && p.zip && m.entries.len() > 1 {
         format!(
-            "<a class=\"btn\" href=\"/s/{}/zip\">{} ({})</a>",
+            "<a class=\"btn\" href=\"/{}/{}/zip\">{} ({})</a>",
+            m.producer,
             m.id,
             x.zip,
             human_size(m.total_bytes())
         )
+    } else {
+        String::new()
+    };
+    let scan = if m.scan == "unscanned" {
+        format!("<p class=\"msg\" role=\"status\">{}</p>", x.unscanned)
     } else {
         String::new()
     };
@@ -292,7 +305,7 @@ pub fn listing(l: Lang, m: &Manifest, now: i64) -> String {
         l,
         &m.title,
         &format!(
-            "<h1>{}</h1><p class=\"meta\"><span>{} <b>{}</b></span><span class=\"{}\">{}</span><span>{} {}</span></p>{note}\
+            "<h1>{}</h1><p class=\"meta\"><span>{} <b>{}</b></span><span class=\"{}\">{}</span><span>{} {}</span></p>{scan}{note}\
 <section class=\"card\"><div class=\"bar\"><span>{}</span>{zip}</div><ul class=\"files\">{rows}</ul></section>",
             esc(&m.title),
             x.available,
@@ -369,7 +382,7 @@ mod tests {
         m.title = "<script>alert(1)</script>".into();
         m.note = "<img src=x onerror=alert(1)>".into();
         m.entries[0].path = "d\"><b>/e<script>.txt".into();
-        let h = listing(Lang::En, &m, m.created);
+        let h = listing(Lang::En, &m, crate::policy::of("files").unwrap(), m.created);
         assert!(
             !h.contains("<script>") && !h.contains("<img src=x") && !h.contains("<b>/"),
             "{h}"

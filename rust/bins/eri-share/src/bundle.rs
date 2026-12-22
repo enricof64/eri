@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 pub struct Bundle {
     pub m: Manifest,
+    pub policy: crate::policy::Policy,
     dir: PathBuf,
 }
 
@@ -18,7 +19,7 @@ fn plain_dir(p: &Path) -> bool {
 }
 
 /// `None` for an id that is malformed, unknown, expired, or whose bundle is not exactly what the contract says.
-pub fn load(root: &Path, id: &str, now: i64) -> Option<Bundle> {
+pub fn load(root: &Path, producer: &str, id: &str, now: i64) -> Option<Bundle> {
     if !ids::valid_id(id) {
         return None;
     }
@@ -41,7 +42,9 @@ pub fn load(root: &Path, id: &str, now: i64) -> Option<Bundle> {
     if m.id != id || m.expired(now) {
         return None;
     }
-    Some(Bundle { m, dir })
+    // the prefix of the URL is the producer, and the producer's policy is enforced here, not trusted from the manifest
+    let policy = crate::policy::admits(producer, &m)?;
+    Some(Bundle { m, dir, policy })
 }
 
 fn open_nofollow(p: &Path) -> std::io::Result<std::fs::File> {

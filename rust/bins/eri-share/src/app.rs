@@ -7,6 +7,7 @@ use crate::config::Config;
 use crate::events::Events;
 use crate::limits::{Counters, Reserve, Throttle, ZIP_UNIT};
 use crate::page::{self, Lang};
+use crate::policy;
 use crate::session::{Session, Sessions};
 use axum::body::Body;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, State};
@@ -88,10 +89,10 @@ pub fn router(app: Arc<App>) -> axum::Router {
             "/assets/orb.svg",
             get(|| async { asset("image/svg+xml", ORB) }),
         )
-        .route("/s/{id}", get(share_page))
-        .route("/s/{id}/unlock", post(unlock))
-        .route("/s/{id}/f/{n}", get(file))
-        .route("/s/{id}/zip", get(zip))
+        .route("/{producer}/{id}", get(share_page))
+        .route("/{producer}/{id}/unlock", post(unlock))
+        .route("/{producer}/{id}/f/{n}", get(file))
+        .route("/{producer}/{id}/zip", get(zip))
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
         .layer(DefaultBodyLimit::max(4096))
         .layer(axum::middleware::from_fn(headers))
@@ -166,16 +167,19 @@ fn html(status: StatusCode, body: String) -> Response {
 }
 
 /// The page for "you need the password" and for every failure. The id appears only when it is a valid id.
-fn pw_page(l: Lang, id: &str, status: StatusCode, msg: Option<&str>) -> Response {
-    html(
-        status,
-        page::password(l, if ids::valid_id(id) { id } else { DUMMY_ID }, msg),
-    )
+fn pw_page(l: Lang, producer: &str, id: &str, status: StatusCode, msg: Option<&str>) -> Response {
+    // the producer and the id are reflected only when both are valid; anything else gets the same form for a dummy link
+    let (p, i) = if policy::of(producer).is_some() && ids::valid_id(id) {
+        (producer, id)
+    } else {
+        ("files", DUMMY_ID)
+    };
+    html(status, page::password(l, p, i, msg))
 }
 
-async fn load(app: &Arc<App>, id: &str) -> Option<Bundle> {
-    let (root, id) = (app.cfg.bundles.clone(), id.to_owned());
-    tokio::task::spawn_blocking(move || bundle::load(&root, &id, now()))
+async fn load(app: &Arc<App>, producer: &str, id: &str) -> Option<Bundle> {
+    let (root, id, producer) = (app.cfg.bundles.clone(), id.to_owned(), producer.to_owned());
+    tokio::task::spawn_blocking(move || bundle::load(&root, &producer, &id, now()))
         .await
         .ok()
         .flatten()
@@ -212,10 +216,10 @@ async fn share_page(
     State(app): State<Arc<App>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((producer, id)): Path<(String, String)>,
 ) -> Response {
     let l = lang(&headers);
-    if let Some(b) = load(&app, &id).await
+    if let Some(b) = load(&app, &producer, &id).await
         && session_of(&app, &headers, &b).is_some()
     {
         app.events.log(
@@ -225,9 +229,9 @@ async fn share_page(
             client_ip(&app.cfg, peer.ip(), &headers),
             now(),
         );
-        return html(StatusCode::OK, page::listing(l, &b.m, now()));
+        return html(StatusCode::OK, page::listing(l, &b.m, b.policy, now()));
     }
-    pw_page(l, &id, StatusCode::OK, None)
+    pw_page(l, &producer, &id, StatusCode::OK, None)
 }
 
 fn form_password(body: &[u8]) -> Option<String> {
@@ -255,7 +259,7 @@ async fn unlock(
     State(app): State<Arc<App>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((producer, id)): Path<(String, String)>,
     body: Bytes,
 ) -> Response {
     let l = lang(&headers);
@@ -263,16 +267,16 @@ async fn unlock(
     let t0 = Instant::now();
     // every limit BEFORE the hash
     if let Err(wait) = app.throttle.check(ip, &id, t0) {
-        let mut r = pw_page(l, &id, StatusCode::TOO_MANY_REQUESTS, Some("slow"));
+        let mut r = pw_page(l, &producer, &id, StatusCode::TOO_MANY_REQUESTS, Some("slow"));
         if let Ok(v) = HeaderValue::from_str(&wait.to_string()) {
             r.headers_mut().insert(header::RETRY_AFTER, v);
         }
         return r;
     }
     let Ok(permit) = app.verify.clone().try_acquire_owned() else {
-        return pw_page(l, &id, StatusCode::SERVICE_UNAVAILABLE, Some("busy"));
+        return pw_page(l, &producer, &id, StatusCode::SERVICE_UNAVAILABLE, Some("busy"));
     };
-    let b = load(&app, &id).await;
+    let b = load(&app, &producer, &id).await;
     let given = form_password(&body).unwrap_or_default();
     // an unknown id costs the same as a wrong password
     let target = b
@@ -293,14 +297,14 @@ async fn unlock(
                 .sessions
                 .issue(&id, b.m.epoch, now_s, app.cfg.session_secs)
             else {
-                return pw_page(l, &id, StatusCode::INTERNAL_SERVER_ERROR, Some("busy"));
+                return pw_page(l, &producer, &id, StatusCode::INTERNAL_SERVER_ERROR, Some("busy"));
             };
             app.events.log(&id, "unlock_ok", None, ip, now_s);
             let mut r = Response::new(Body::empty());
             *r.status_mut() = StatusCode::SEE_OTHER;
             r.headers_mut().insert(
                 header::LOCATION,
-                HeaderValue::from_str(&format!("/s/{id}")).unwrap_or(HeaderValue::from_static("/")),
+                HeaderValue::from_str(&format!("/{producer}/{id}")).unwrap_or(HeaderValue::from_static("/")),
             );
             let c = format!(
                 "{}={v}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={}",
@@ -317,7 +321,7 @@ async fn unlock(
             if other.is_some() {
                 app.events.log(&id, "unlock_fail", None, ip, now_s);
             }
-            pw_page(l, &id, StatusCode::UNAUTHORIZED, Some("wrong"))
+            pw_page(l, &producer, &id, StatusCode::UNAUTHORIZED, Some("wrong"))
         }
     }
 }
@@ -326,15 +330,16 @@ async fn unlock(
 async fn gate(
     app: &Arc<App>,
     headers: &HeaderMap,
+    producer: &str,
     id: &str,
 ) -> Result<(Bundle, Session), Response> {
     let l = lang(headers);
-    match load(app, id).await {
+    match load(app, producer, id).await {
         Some(b) => match session_of(app, headers, &b) {
             Some(s) => Ok((b, s)),
-            None => Err(pw_page(l, id, StatusCode::UNAUTHORIZED, None)),
+            None => Err(pw_page(l, producer, id, StatusCode::UNAUTHORIZED, None)),
         },
-        None => Err(pw_page(l, id, StatusCode::UNAUTHORIZED, None)),
+        None => Err(pw_page(l, producer, id, StatusCode::UNAUTHORIZED, None)),
     }
 }
 
@@ -417,10 +422,10 @@ async fn file(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     method: Method,
     headers: HeaderMap,
-    Path((id, n)): Path<(String, String)>,
+    Path((producer, id, n)): Path<(String, String, String)>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let (b, s) = match gate(&app, &headers, &id).await {
+    let (b, s) = match gate(&app, &headers, &producer, &id).await {
         Ok(x) => x,
         Err(r) => return r,
     };
@@ -463,7 +468,7 @@ async fn file(
     let unit = e.n;
     let first = match reserve(&app, &b, &s, unit) {
         Ok(r) => matches!(r, Reserve::New(_)),
-        Err(()) => return pw_page(lang(&headers), &id, StatusCode::UNAUTHORIZED, None),
+        Err(()) => return pw_page(lang(&headers), &producer, &id, StatusCode::UNAUTHORIZED, None),
     };
     let mut f = tokio::fs::File::from_std(std_f);
     let (start, end) = range.unwrap_or((0, e.size.saturating_sub(1)));
@@ -483,7 +488,7 @@ async fn file(
     // inline only for what the producer sniffed as a safe image kind, only when asked, and never under a download limit (it would be a
     // download that does not count)
     let inline =
-        q.get("inline").is_some_and(|v| v == "1") && e.inline && b.m.max_downloads.is_none();
+        q.get("inline").is_some_and(|v| v == "1") && e.inline && b.policy.inline && b.m.max_downloads.is_none();
     let ct = if inline {
         names::inline_type(&e.kind).unwrap_or("application/octet-stream")
     } else {
@@ -536,13 +541,13 @@ async fn zip(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     method: Method,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((producer, id)): Path<(String, String)>,
 ) -> Response {
-    let (b, s) = match gate(&app, &headers, &id).await {
+    let (b, s) = match gate(&app, &headers, &producer, &id).await {
         Ok(x) => x,
         Err(r) => return r,
     };
-    if b.m.mode != "download" {
+    if b.m.mode != "download" || !b.policy.zip {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
     if method == Method::HEAD {
@@ -558,7 +563,7 @@ async fn zip(
     };
     let first = match reserve(&app, &b, &s, ZIP_UNIT) {
         Ok(r) => matches!(r, Reserve::New(_)),
-        Err(()) => return pw_page(lang(&headers), &id, StatusCode::UNAUTHORIZED, None),
+        Err(()) => return pw_page(lang(&headers), &producer, &id, StatusCode::UNAUTHORIZED, None),
     };
     if first || b.m.max_downloads.is_none() {
         app.events.log(

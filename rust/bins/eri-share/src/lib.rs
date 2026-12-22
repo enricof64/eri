@@ -10,6 +10,7 @@ pub mod config;
 pub mod events;
 pub mod limits;
 pub mod page;
+pub mod policy;
 pub mod session;
 pub mod zipstream;
 
@@ -29,6 +30,7 @@ pub mod tests_support {
             mode: "download".into(),
             note: String::new(),
             title: "t".into(),
+            scan: "clean".into(),
             entries: vec![Entry {
                 n: 0,
                 path: "a.txt".into(),

@@ -10,6 +10,10 @@ setup. Hosts below are invented (`share.example`, `files.example`).
 Nothing here is on by default. `ERI_FILES_PUBLIC_LINKS` is off, so the Files server's `/v1/share-links` routes answer 404 until you turn
 it on, and without this gateway a created link opens nowhere.
 
+One public host serves every producer of published bundles: the producer is the first path segment (`/files/<id>`, later `/finance/<id>`),
+and the gateway applies a policy per producer (for example a financial report: a shorter life, no ZIP, no inline images). The reasons for
+one host rather than one per producer are in the design page, section 6.1.
+
 ## 1. What runs where
 
 | Piece | Where | Reachable from |
@@ -30,6 +34,9 @@ it on, and without this gateway a created link opens nowhere.
 | `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate; every file of a snapshot is scanned when set |
 | `ERI_FILES_SHARE_MAX_MB` | 2048 | largest snapshot |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 20 | active links per person |
+| `ERI_FILES_SHARE_CREATE` | `write` | who may create: `write` (whoever may write the items) or `manage` (the owner of the space only) |
+| `ERI_FILES_SHARE_MAX_LIFE_DAYS` | 180 | total life of a link, creation plus extensions (30 to 180) |
+| `ERI_FILES_SHARE_NOTIFY_URL`, `ERI_FILES_SHARE_NOTIFY_TOKEN` | unset | where the creator is told that somebody else extended a link (a small JSON, never the link) |
 | `ERI_FILES_SHARE_QUOTA_MB` | 20480 | bytes of active snapshots per person |
 
 Make the area group-readable for the gateway: give `<volume>/.eri/shares` the gateway's group and the setgid bit
@@ -127,16 +134,33 @@ docker run --rm --network eri-share-net alpine sh -c '
 out of reach even after a kernel-level escape, run it on a separate machine; nothing in the design changes, it only needs a read-only
 copy of the bundles.
 
-## 6. First test
+## 6. Cutover from the previous transfer service
+
+The hostname you want (`share.example`) is probably in use by the service this replaces, so the new gateway does not take it first:
+
+1. **Bring the gateway up on a temporary hostname** (`share-new.example`): a second site block like the one in section 4, the same
+   upstream. Run the first test below from a phone outside your network.
+2. **Do not move live links.** Let the last live share of the old service expire (its own list shows the date), or create it again here
+   and send the new link and password. Create nothing new on the old service from now on.
+3. **Switch the assistant**: its existing share-link provider (the operate page about external link providers) must create links with
+   `POST /v1/share-links` instead of the old service, and a link it makes must open on the temporary hostname. Until this is done the
+   old service stays.
+4. **Move the name** only when 2 and 3 are done: remove the old service's block from the public edge and from the private reverse proxy, and
+   put the site block of section 4 on `share.example`. Links made with the temporary name stop working then: do it when none is live.
+5. Stop the old service (`restart: no`), close its published port, keep its data untouched for 30 days, then delete it.
+
+Nothing in this repository names the real hosts: the names above are the invented ones, and the steps are the same with yours.
+
+## 7. First test
 
 1. Set `ERI_FILES_PUBLIC_LINKS=1` and restart the Files server.
 2. Create a link: `POST /v1/share-links` with a space and an item (the app does this from "Share with link"). Keep the returned password.
-3. Open `https://share.example/s/<id>` from a phone outside your network: the password form appears; the files after the password.
+3. Open `https://share.example/files/<id>` from a phone outside your network: the password form appears; the files after the password.
 4. Wrong password five times: the form answers more slowly each time. A second device is not slowed.
 5. `DELETE /v1/share-links/<id>`: reload the page, it is the plain password form again.
 6. The owner's report (`GET /v1/share-links/<id>/report`) lists the visit.
 
-## 7. Runbook
+## 8. Runbook
 
 * **Suspected compromise of the gateway:** stop the container, delete `/state`, revoke the live links and re-issue them with new passwords.
   Nothing else needs rotating: the gateway held no secret.

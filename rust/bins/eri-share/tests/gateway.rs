@@ -147,6 +147,8 @@ struct Opts {
     mode: &'static str,
     life: i64,
     epoch: u32,
+    producer: &'static str,
+    scan: &'static str,
 }
 impl Default for Opts {
     fn default() -> Self {
@@ -194,7 +196,7 @@ fn make(root: &Path, files: &[(&str, Vec<u8>)], o: &Opts) -> String {
     let m = Manifest {
         v: 1,
         id: id.clone(),
-        producer: "files".into(),
+        producer: o.producer.into(),
         created: now() - 10,
         expires: now() - 10 + o.life.max(11),
         password: pass::hash_password(o.pw).unwrap(),
@@ -202,6 +204,7 @@ fn make(root: &Path, files: &[(&str, Vec<u8>)], o: &Opts) -> String {
         max_downloads: o.max_downloads,
         mode: o.mode.into(),
         note: "A note <b>with</b> markup".into(),
+        scan: o.scan.into(),
         title: "Meeting documents".into(),
         entries,
     };
@@ -233,7 +236,7 @@ fn unlock(g: &Gw, id: &str, pw: &str, ip: &str) -> (Resp, Option<String>) {
     let r = req(
         g,
         "POST",
-        &format!("/s/{id}/unlock"),
+        &format!("/files/{id}/unlock"),
         &[
             ("Content-Type", "application/x-www-form-urlencoded"),
             ("X-Client-Ip", ip),
@@ -256,13 +259,13 @@ fn session(g: &Gw, id: &str) -> String {
 fn the_password_opens_the_list_and_nothing_else_does() {
     let g = start(|_| {});
     let id = standard(&g);
-    let r = get(&g, &format!("/s/{id}"), None, &[]);
+    let r = get(&g, &format!("/files/{id}"), None, &[]);
     assert_eq!(r.status, 200);
     assert!(
         r.text().contains("type=\"password\"") && !r.text().contains("b.txt"),
         "no listing before the password"
     );
-    for p in [format!("/s/{id}/f/0"), format!("/s/{id}/zip")] {
+    for p in [format!("/files/{id}/f/0"), format!("/files/{id}/zip")] {
         let r = get(&g, &p, None, &[]);
         assert_eq!(r.status, 401, "{p}");
         assert!(
@@ -272,7 +275,7 @@ fn the_password_opens_the_list_and_nothing_else_does() {
     }
     let (r, c) = unlock(&g, &id, PW, "198.51.100.1");
     assert_eq!(r.status, 303);
-    assert_eq!(r.h("location"), Some(format!("/s/{id}").as_str()));
+    assert_eq!(r.h("location"), Some(format!("/files/{id}").as_str()));
     let set = r.h("set-cookie").unwrap();
     assert!(
         set.starts_with("__Host-s-")
@@ -281,7 +284,7 @@ fn the_password_opens_the_list_and_nothing_else_does() {
             && set.contains("SameSite=Strict")
             && set.contains("Path=/")
     );
-    let r = get(&g, &format!("/s/{id}"), c.as_deref(), &[]);
+    let r = get(&g, &format!("/files/{id}"), c.as_deref(), &[]);
     assert_eq!(r.status, 200);
     let t = r.text();
     assert!(t.contains("b.txt") && t.contains("Meeting documents") && t.contains("ZIP"));
@@ -290,11 +293,11 @@ fn the_password_opens_the_list_and_nothing_else_does() {
         "the note is escaped"
     );
     assert!(
-        t.contains(&format!("/s/{id}/f/0?inline=1")),
+        t.contains(&format!("/files/{id}/f/0?inline=1")),
         "an image gets a preview"
     );
     assert!(
-        !t.contains("page.html?inline") && !t.contains("/s/{id}/f/2?inline=1"),
+        !t.contains("page.html?inline") && !t.contains("/files/{id}/f/2?inline=1"),
         "a page of HTML never does"
     );
 }
@@ -344,10 +347,10 @@ fn every_failure_looks_the_same() {
     }
     assert!(first.contains("not valid, or the link has expired"));
     // the GET page of an unknown id is the plain form, like a known one without a session
-    let a = get(&g, &format!("/s/{id}"), None, &[])
+    let a = get(&g, &format!("/files/{id}"), None, &[])
         .text()
         .replace(&id, "ID");
-    let b = get(&g, &format!("/s/{other}"), None, &[])
+    let b = get(&g, &format!("/files/{other}"), None, &[])
         .text()
         .replace(&other, "ID");
     assert_eq!(a, b);
@@ -363,18 +366,18 @@ fn a_cookie_is_bound_to_its_share_its_password_and_its_maker() {
     let value = ca.split_once('=').unwrap().1;
     let as_b = format!("__Host-s-{}={value}", ids::short(&b));
     assert_eq!(
-        get(&g, &format!("/s/{b}/f/1"), Some(&as_b), &[]).status,
+        get(&g, &format!("/files/{b}/f/1"), Some(&as_b), &[]).status,
         401
     );
     let bad = format!("{}x", ca);
-    assert_eq!(get(&g, &format!("/s/{a}/f/1"), Some(&bad), &[]).status, 401);
-    assert_eq!(get(&g, &format!("/s/{a}/f/1"), Some(&ca), &[]).status, 200);
+    assert_eq!(get(&g, &format!("/files/{a}/f/1"), Some(&bad), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{a}/f/1"), Some(&ca), &[]).status, 200);
     // the owner changes the password (the epoch moves): the old session ends
     let mp = g.bundles().join(&a).join("manifest.json");
     let mut m = Manifest::parse(&std::fs::read(&mp).unwrap()).unwrap();
     m.epoch = 2;
     std::fs::write(&mp, m.to_json().unwrap()).unwrap();
-    assert_eq!(get(&g, &format!("/s/{a}/f/1"), Some(&ca), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{a}/f/1"), Some(&ca), &[]).status, 401);
 }
 
 #[test]
@@ -382,9 +385,9 @@ fn revocation_and_expiry_are_immediate() {
     let g = start(|_| {});
     let id = standard(&g);
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]).status, 200);
+    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 200);
     std::fs::remove_dir_all(g.bundles().join(&id)).unwrap();
-    assert_eq!(get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 401);
     // an expired manifest is not served even though the files are still there
     let id = standard(&g);
     let c = session(&g, &id);
@@ -393,7 +396,7 @@ fn revocation_and_expiry_are_immediate() {
     m.created = now() - 1000;
     m.expires = now() - 1;
     std::fs::write(&mp, m.to_json().unwrap()).unwrap();
-    assert_eq!(get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 401);
 }
 
 // ---- brute force --------------------------------------------------------------------------------------------------------
@@ -500,7 +503,7 @@ fn a_download_is_an_attachment_with_the_safe_headers() {
     let g = start(|_| {});
     let id = standard(&g);
     let c = session(&g, &id);
-    let r = get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]);
     assert_eq!((r.status, r.body.as_slice()), (200, &b"hello b"[..]));
     assert_eq!(r.h("content-type"), Some("application/octet-stream"));
     assert!(
@@ -518,7 +521,7 @@ fn a_download_is_an_attachment_with_the_safe_headers() {
     assert!(r.h("x-robots-tag").unwrap().contains("noindex"));
     assert!(r.h("server").is_none());
     // a page of HTML is served as a download even when inline is asked for
-    let r = get(&g, &format!("/s/{id}/f/2?inline=1"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/f/2?inline=1"), Some(&c), &[]);
     assert_eq!(r.h("content-type"), Some("application/octet-stream"));
     assert!(
         r.h("content-disposition")
@@ -526,19 +529,19 @@ fn a_download_is_an_attachment_with_the_safe_headers() {
             .starts_with("attachment")
     );
     // an image may be shown, only when asked, with the fixed type
-    let r = get(&g, &format!("/s/{id}/f/0?inline=1"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/f/0?inline=1"), Some(&c), &[]);
     assert_eq!(r.h("content-type"), Some("image/png"));
     assert!(r.h("content-disposition").is_none());
     assert_eq!(
         r.h("content-security-policy"),
         Some("default-src 'none'; sandbox")
     );
-    let r = get(&g, &format!("/s/{id}/f/0"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/f/0"), Some(&c), &[]);
     assert_eq!(r.h("content-type"), Some("application/octet-stream"));
     // ranges
     let r = get(
         &g,
-        &format!("/s/{id}/f/1"),
+        &format!("/files/{id}/f/1"),
         Some(&c),
         &[("Range", "bytes=1-3")],
     );
@@ -548,7 +551,7 @@ fn a_download_is_an_attachment_with_the_safe_headers() {
     );
     let r = get(
         &g,
-        &format!("/s/{id}/f/1"),
+        &format!("/files/{id}/f/1"),
         Some(&c),
         &[("Range", "bytes=99-")],
     );
@@ -574,17 +577,17 @@ fn the_url_cannot_name_anything_but_an_entry() {
         "f",
         "1%00",
     ] {
-        let r = get(&g, &format!("/s/{id}/f/{n}"), Some(&c), &[]);
+        let r = get(&g, &format!("/files/{id}/f/{n}"), Some(&c), &[]);
         assert!(r.status == 404 || r.status == 400, "{n}: {}", r.status);
         assert!(!r.text().contains("TOP SECRET"), "{n}");
     }
     for p in [
-        "/s/../secret.txt",
-        "/s/%2e%2e/secret.txt",
-        &format!("/s/{id}/../secret.txt"),
-        &format!("/s/{id}/f/0/../../manifest.json"),
-        &format!("/s/{id}/manifest.json"),
-        &format!("/s/{id}/f/"),
+        "/files/../secret.txt",
+        "/files/%2e%2e/secret.txt",
+        &format!("/files/{id}/../secret.txt"),
+        &format!("/files/{id}/f/0/../../manifest.json"),
+        &format!("/files/{id}/manifest.json"),
+        &format!("/files/{id}/f/"),
     ] {
         let r = get(&g, p, Some(&c), &[]);
         assert!(
@@ -593,7 +596,7 @@ fn the_url_cannot_name_anything_but_an_entry() {
         );
     }
     // there is no listing of bundles, of ids or of directories
-    for p in ["/s", "/s/", "/bundles", "/state", "/events", "/.git/config"] {
+    for p in ["/files", "/files/", "/bundles", "/state", "/events", "/.git/config"] {
         let r = get(&g, p, None, &[]);
         assert!(r.status == 404 || r.status == 405, "{p}: {}", r.status);
     }
@@ -609,13 +612,13 @@ fn links_and_odd_files_in_the_area_are_never_followed() {
     let blob = g.bundles().join(&id).join("f/1");
     std::fs::remove_file(&blob).unwrap();
     std::os::unix::fs::symlink(g.dir.join("secret.txt"), &blob).unwrap();
-    let r = get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]);
     assert_eq!(r.status, 404);
     assert!(!r.text().contains("TOP SECRET"));
     // a blob whose size is not the manifest's
     std::fs::remove_file(&blob).unwrap();
     std::fs::write(&blob, b"much longer than the manifest said").unwrap();
-    assert_eq!(get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]).status, 404);
+    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 404);
     // a bundle that is a link to another directory, and a manifest that is a link
     let linked = ids::new_id().unwrap();
     std::os::unix::fs::symlink(g.bundles().join(&id), g.bundles().join(&linked)).unwrap();
@@ -652,7 +655,7 @@ fn the_download_counter_counts_sessions_and_units_not_ranges() {
         },
     );
     let c1 = session(&g, &id);
-    let p = |n: u32| format!("/s/{id}/f/{n}");
+    let p = |n: u32| format!("/files/{id}/f/{n}");
     assert_eq!(get(&g, &p(0), Some(&c1), &[]).status, 200);
     assert_eq!(
         get(&g, &p(0), Some(&c1), &[("Range", "bytes=2-")]).status,
@@ -667,7 +670,7 @@ fn the_download_counter_counts_sessions_and_units_not_ranges() {
         401,
         "the maximum is reached: it looks like a dead link"
     );
-    assert_eq!(get(&g, &format!("/s/{id}/zip"), Some(&c2), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{id}/zip"), Some(&c2), &[]).status, 401);
     assert_eq!(
         get(&g, &p(1), Some(&c1), &[]).status,
         200,
@@ -696,7 +699,7 @@ fn a_restart_counts_the_downloads_already_taken() {
     );
     std::fs::write(g.state().join("counters").join(ids::short(&id)), "1").unwrap();
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/s/{id}/f/0"), Some(&c), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{id}/f/0"), Some(&c), &[]).status, 401);
 }
 
 // ---- ZIP -----------------------------------------------------------------------------------------------------------------
@@ -706,7 +709,7 @@ fn the_zip_holds_the_files_by_their_clean_names() {
     let g = start(|_| {});
     let id = standard(&g);
     let c = session(&g, &id);
-    let r = get(&g, &format!("/s/{id}/zip"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/zip"), Some(&c), &[]);
     assert_eq!(r.status, 200);
     assert_eq!(r.h("content-type"), Some("application/zip"));
     assert!(
@@ -749,20 +752,20 @@ fn view_mode_has_no_zip_and_zips_are_bounded() {
         },
     );
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/s/{id}/zip"), Some(&c), &[]).status, 404);
+    assert_eq!(get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status, 404);
     assert!(
-        !get(&g, &format!("/s/{id}"), Some(&c), &[])
+        !get(&g, &format!("/files/{id}"), Some(&c), &[])
             .text()
             .contains("/zip")
     );
     let g = start(|c| c.max_zips = 0);
     let id = standard(&g);
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/s/{id}/zip"), Some(&c), &[]).status, 503);
+    assert_eq!(get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status, 503);
     let g = start(|c| c.max_streams = 0);
     let id = standard(&g);
     let c = session(&g, &id);
-    assert_eq!(get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]).status, 503);
+    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status, 503);
 }
 
 // ---- headers, pages, events ----------------------------------------------------------------------------------------------
@@ -775,8 +778,8 @@ fn every_page_carries_the_privacy_headers_and_no_script() {
     for (p, ck) in [
         ("/".to_owned(), None),
         ("/legal".to_owned(), None),
-        (format!("/s/{id}"), None),
-        (format!("/s/{id}"), Some(c.as_str())),
+        (format!("/files/{id}"), None),
+        (format!("/files/{id}"), Some(c.as_str())),
         ("/nothing".to_owned(), None),
         ("/assets/app.css".to_owned(), None),
         ("/robots.txt".to_owned(), None),
@@ -812,7 +815,7 @@ fn every_page_carries_the_privacy_headers_and_no_script() {
         "User-agent: *\nDisallow: /\n"
     );
     // the page CSP lets the form and the images work, and nothing else
-    let csp = get(&g, &format!("/s/{id}"), None, &[])
+    let csp = get(&g, &format!("/files/{id}"), None, &[])
         .h("content-security-policy")
         .unwrap()
         .to_owned();
@@ -826,7 +829,7 @@ fn every_page_carries_the_privacy_headers_and_no_script() {
     let r = req(
         &g,
         "POST",
-        &format!("/s/{id}/unlock"),
+        &format!("/files/{id}/unlock"),
         &[("X-Client-Ip", "198.51.100.77")],
         &vec![b'a'; 10_000],
     );
@@ -841,19 +844,19 @@ fn events_hold_no_secret_and_no_full_address() {
     let c = unlock(&g, &id, PW, "198.51.100.1").1.unwrap();
     get(
         &g,
-        &format!("/s/{id}"),
+        &format!("/files/{id}"),
         Some(&c),
         &[("X-Client-Ip", "198.51.100.1")],
     );
     get(
         &g,
-        &format!("/s/{id}/f/1"),
+        &format!("/files/{id}/f/1"),
         Some(&c),
         &[("X-Client-Ip", "198.51.100.1")],
     );
     get(
         &g,
-        &format!("/s/{id}/zip"),
+        &format!("/files/{id}/zip"),
         Some(&c),
         &[("X-Client-Ip", "198.51.100.1")],
     );
@@ -905,13 +908,13 @@ fn it_refuses_to_start_on_a_writable_area_and_caps_its_logs() {
     let id = standard(&g);
     let c = session(&g, &id);
     for _ in 0..40 {
-        get(&g, &format!("/s/{id}"), Some(&c), &[]);
+        get(&g, &format!("/files/{id}"), Some(&c), &[]);
     }
     let f = g.state().join("events").join(event::file_name(&id));
     let len = std::fs::metadata(&f).unwrap().len();
     assert!(len < 1000, "views were capped: {len}");
     assert_eq!(
-        get(&g, &format!("/s/{id}/f/1"), Some(&c), &[]).status,
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
         200,
         "serving never stops"
     );
@@ -938,7 +941,7 @@ fn a_refused_or_empty_request_does_not_spend_the_allowance() {
         req(
             &g,
             "HEAD",
-            &format!("/s/{id}/f/1"),
+            &format!("/files/{id}/f/1"),
             &[("Cookie", c.as_str())],
             b""
         )
@@ -946,9 +949,9 @@ fn a_refused_or_empty_request_does_not_spend_the_allowance() {
         200
     );
     // under a limit the page shows no previews and ?inline is a download like any other
-    let page = get(&g, &format!("/s/{id}"), Some(&c), &[]).text();
+    let page = get(&g, &format!("/files/{id}"), Some(&c), &[]).text();
     assert!(!page.contains("inline=1"));
-    let r = get(&g, &format!("/s/{id}/f/0?inline=1"), Some(&c), &[]);
+    let r = get(&g, &format!("/files/{id}/f/0?inline=1"), Some(&c), &[]);
     assert!(
         r.h("content-disposition")
             .unwrap()
@@ -958,7 +961,7 @@ fn a_refused_or_empty_request_does_not_spend_the_allowance() {
     let n = std::fs::read_to_string(g.state().join("counters").join(ids::short(&id))).unwrap();
     assert_eq!(n.trim(), "1");
     let c2 = unlock(&g, &id, PW, "198.51.100.9").1.unwrap();
-    assert_eq!(get(&g, &format!("/s/{id}/f/1"), Some(&c2), &[]).status, 401);
+    assert_eq!(get(&g, &format!("/files/{id}/f/1"), Some(&c2), &[]).status, 401);
 }
 
 #[test]
@@ -986,4 +989,58 @@ fn a_flood_of_failures_on_one_share_does_not_shut_the_recipient_out() {
         303,
         "the address that opened it is not held back"
     );
+}
+
+// ---- one host, several producers -----------------------------------------------------------------------------------------
+
+#[test]
+fn the_producer_is_the_prefix_and_must_match_the_bundle() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    // the same id under another producer, or under one that does not exist, is just not there
+    for p in ["finance", "brain", "s", "assets", "files%2f..", "Files"] {
+        let r = get(&g, &format!("/{p}/{id}"), Some(&c), &[]);
+        assert!(r.text().contains("type=\"password\"") && !r.text().contains("b.txt"), "{p}");
+        let body = format!("password={PW}");
+        let r = req(&g, "POST", &format!("/{p}/{id}/unlock"), &[("X-Client-Ip", "198.51.100.41")], body.as_bytes());
+        assert!(r.h("set-cookie").is_none(), "{p}: no cookie under a wrong prefix");
+    }
+    // the form of a failure names only a known producer
+    let f = get(&g, &format!("/evil\"onload=x/{id}"), None, &[]).text();
+    assert!(!f.contains("evil") && f.contains("action=\"/files/"));
+}
+
+#[test]
+fn the_finance_policy_is_stricter_than_the_files_one() {
+    let g = start(|_| {});
+    let png = png();
+    let ok = make(&g.bundles(), &[("a.png", png.clone()), ("b.txt", b"b".to_vec())], &Opts { producer: "finance", life: 7 * 86_400, ..Opts::default() });
+    let c = unlock(&g, &ok, PW, "198.51.100.50");
+    // under /finance: the password works, there is no ZIP, no preview
+    let body = format!("password={PW}");
+    let r = req(&g, "POST", &format!("/finance/{ok}/unlock"), &[("X-Client-Ip", "198.51.100.50")], body.as_bytes());
+    assert_eq!(r.status, 303);
+    let ck = r.h("set-cookie").unwrap().split(';').next().unwrap().to_owned();
+    assert!(c.1.is_none(), "the same bundle does not open under /files");
+    let page = get(&g, &format!("/finance/{ok}"), Some(&ck), &[]).text();
+    assert!(page.contains("b.txt") && !page.contains("/zip") && !page.contains("inline=1"));
+    assert_eq!(get(&g, &format!("/finance/{ok}/zip"), Some(&ck), &[]).status, 404);
+    let r = get(&g, &format!("/finance/{ok}/f/0?inline=1"), Some(&ck), &[]);
+    assert!(r.h("content-disposition").unwrap().starts_with("attachment"), "an image is a download here");
+    // a finance bundle that lives longer than its policy allows is not served at all
+    let long = make(&g.bundles(), &[("b.txt", b"b".to_vec())], &Opts { producer: "finance", life: 30 * 86_400, ..Opts::default() });
+    let r = req(&g, "POST", &format!("/finance/{long}/unlock"), &[("X-Client-Ip", "198.51.100.51")], body.as_bytes());
+    assert_eq!(r.status, 401);
+}
+
+#[test]
+fn an_unscanned_bundle_says_so() {
+    let g = start(|_| {});
+    let id = make(&g.bundles(), &[("a.txt", b"a".to_vec())], &Opts { scan: "unscanned", ..Opts::default() });
+    let c = session(&g, &id);
+    assert!(get(&g, &format!("/files/{id}"), Some(&c), &[]).text().contains("could not be checked for malware"));
+    let id = standard(&g);
+    let c = session(&g, &id);
+    assert!(!get(&g, &format!("/files/{id}"), Some(&c), &[]).text().contains("malware"));
 }
