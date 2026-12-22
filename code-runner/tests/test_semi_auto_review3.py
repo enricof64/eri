@@ -30,7 +30,8 @@ def test_unclassifiable_commands_are_host_unchecked(cmd):
                                       ("cd /tmp && python3 x.py", "/srv"), ("bash -c 'cd /tmp; ./x'", "/"), ("sudo -u root /tmp/x", "/srv"),
                                       ("python3 /tmp/payload.py -m", "/srv"), ("python3 -W ignore /tmp/payload.py", "/srv"),
                                       ("python3 -m pytest /tmp/t.py", "/srv"),
-                                      ("python3 payload", "/tmp"), ("bash payload", "/var/tmp/q")])
+                                      ("python3 payload", "/tmp"), ("bash payload", "/var/tmp/q"),
+                                      ("bash -- -job /usr/share", "/tmp")])
 def test_scripts_in_writable_folders_are_unchecked_through_relative_paths_and_nested_shells(cmd, cwd):
     assert fullauto.host_exec_class(cmd, session="s1", cwd=cwd)[0] == asklist.HOST_UNCHECKED, (cmd, cwd)
 
@@ -282,7 +283,8 @@ def test_tool_events_carry_no_cleanup_operands():
     from code_runner.session_common import event_args, summarize_args
     for cmd in ("rm -rf private-name-77c1", "cd build && rm private-name-77c1", "find . -name 'private-name-77c1' -delete"):
         assert "private-name" not in summarize_args("host_exec", event_args("host_exec", {"command": cmd})), cmd
-    for cmd in ("/bin/rm -rf private-name-77c1", "r'm' -rf private-name-77c1", "sudo rm private-name-77c1", "echo $(unbalanced private-name-77c1"):
+    for cmd in ("/bin/rm -rf private-name-77c1", "r'm' -rf private-name-77c1", "sudo rm private-name-77c1", "echo $(unbalanced private-name-77c1",
+                "sh -c 'rm -rf private-name-77c1'", "bash -c \"cd x && rm private-name-77c1\"", "sh -c 'find . -name private-name-77c1 -delete'"):
         assert "private-name" not in summarize_args("host_exec", event_args("host_exec", {"command": cmd})), cmd
     assert summarize_args("host_exec", event_args("host_exec", {"command": "ls /srv/x"})) == "ls /srv/x"
     assert summarize_args("bash", event_args("bash", {"command": "rm -rf x"})) == "rm -rf x"      # the sandbox's own shell: unchanged

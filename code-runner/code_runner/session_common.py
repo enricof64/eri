@@ -166,7 +166,9 @@ def _is_cleanup(command: str) -> bool:
         parts = readonly.tokenize(str(command or ""), collect_writes=True, status_ok=True)
     except readonly.Unsafe:
         return True
-    return any(posixpath.basename(w.text) in _CLEANUP_PROGS or w.text == "-delete" for sp in parts for w in sp.words)
+    inside = re.compile(r"(?:^|[\s;&|(`'\"/])(?:rm|rmdir|unlink|shred)(?:\s|$)|(?:^|\s)-delete\b")      # a shell body is ONE word: look in it
+    return any(posixpath.basename(w.text) in _CLEANUP_PROGS or w.text == "-delete" or inside.search(w.text)
+               for sp in parts for w in sp.words)
 
 
 def event_args(tool: str, args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
