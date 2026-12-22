@@ -4,7 +4,7 @@
 > tags `ios-<app>-vX.Y.Z`): see [ios-build-ci.md](ios-build-ci.md), "TestFlight workflow". The script below is the same one the workflow runs,
 > so it also serves for a manual run when CI is not available.
 
-**In breve (italiano).** `apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>` genera il progetto
+**In breve (italiano).** `apps/brain-ios/scripts/testflight.sh <brain|chat|note|task|files|finance> <archive|export|check|validate|upload>` genera il progetto
 Xcode (squadra, entitlement, icona, privacy manifest), fa l'archivio Release firmato per l'App Store, lo esporta in `.ipa`, lo controlla e lo
 valida, senza GUI e senza toccare il Portachiavi di login (usa un Portachiavi temporaneo con il certificato Apple Distribution). Il numero
 di build è automatico (minuti dal 2026-01-01 UTC). `upload` si rifiuta di partire senza `ERI_UPLOAD_OK=1`: lo si imposta solo dopo il via

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MPL-2.0
 # Archive, check, validate (and, only on an explicit go, upload) an ERI iOS app for TestFlight. Runs on the Mac over SSH, no GUI.
-#   apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>
+#   apps/brain-ios/scripts/testflight.sh <brain|chat|note|task|files|finance> <archive|export|check|validate|upload>
 # Details, prerequisites and the manual steps in the Apple portal: docs/dev/testflight.md.
 #
 # Configuration comes from the environment or from the file named by ERI_TF_ENV (default ~/.eri-testflight.env, NOT in the repo, 0600):
@@ -26,7 +26,10 @@ case "$APP" in
   chat)  NAME=ERIChat;  BUNDLE=io.github.enricof64.eri.chat.ios;  EXTRAS="share widgets nse" ;;
   note)  NAME=ERINote;  BUNDLE=io.github.enricof64.eri.notes.ios; EXTRAS="share widgets nse" ;;
   task)  NAME=ERITask;  BUNDLE=io.github.enricof64.eri.tasks.ios; EXTRAS="share widgets nse" ;;
-  *) echo "usage: $0 <brain|chat|note|task> <archive|export|check|validate|upload>" >&2; exit 2 ;;
+  # ERI Files and ERI Finance: no push, no App Group, no extensions (generate-xcodeproj.rb `push: false`), so the profile needs no capability
+  files)   NAME=ERIFiles;   BUNDLE=io.github.enricof64.eri.files.ios;   EXTRAS=""; export ERI_PUSH=0 ERI_APP_GROUP=0 ;;
+  finance) NAME=ERIFinance; BUNDLE=io.github.enricof64.eri.finance.ios; EXTRAS=""; export ERI_PUSH=0 ERI_APP_GROUP=0 ;;
+  *) echo "usage: $0 <brain|chat|note|task|files|finance> <archive|export|check|validate|upload>" >&2; exit 2 ;;
 esac
 
 # ERI_LOCK_DIR / ERI_TF_WORK_DIR default to the Mac's ~/eri-dev (unchanged); CI points them under the runner's temp dir
