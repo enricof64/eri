@@ -1,0 +1,189 @@
+# ERI Finance matching cores (`eri-finance-match`)
+
+Status: crate, loopback binary and a shared golden file. **Nothing calls it yet**: Python still runs
+`plan/transfers.py`, `plan/rules.py`, `plan/subscriptions.py` and `plan/merchants.py` in production, and
+`FINANCE_PLAN_TRANSFERS` and friends are unchanged. Switching a caller over is a later slice.
+All names and figures in this page, in the tests and in the golden file are invented.
+
+Python keeps orchestration, data access and the AI suggestions. Rust is the fast, tested core of four
+deterministic jobs (SPEC 943.5, 943.6, 943.8 and the household split of SPEC 920):
+
+| Job | Module | What it does |
+|---|---|---|
+| Reconcile | `transfers` | proposes the two legs of a movement between a person's own accounts |
+| Subscriptions | `subs` | finds recurring payments and their events |
+| Classify | `rules` | a rule engine with explanations, conflicts and dry runs |
+| Attribute | `attrib` | splits joint-account spending per person from editable parameters |
+
+Layout: library `rust/crates/eri-finance-match` (pure: no I/O, no clock, no network), binary
+`rust/bins/eri-finance-match-server` (`eri-finance-match run | serve`). One crate and no shared types
+crate: `docs/dev/rust.md` allows a shared crate once a second Rust consumer exists. The sibling
+`eri-finance-engine` (performance, forecast) is a different crate; if both end up needing the same
+transaction type, that is the moment to extract it.
+
+## The contract `eri.finance.match/v1`
+
+One envelope. In: `{"v":1,"op":"<op>", ...fields}`. Out: `{"v":1,"op":"<op>","result":{...}}`, or
+`{"v":1,"error":{"code","message"}}` with `code` one of `bad_json`, `bad_request`, `unsupported_version`,
+`unknown_op`, `limit_exceeded` (HTTP 400, 400, 400, 400, 413). Unknown fields are ignored (additive
+changes keep `v`); a change of meaning bumps `v`.
+Money is **integer cents** (outflows negative), dates are ISO `YYYY-MM-DD`, ids are the caller's strings
+(unique per request). Error messages never repeat user text beyond a short clipped excerpt.
+
+Shared inputs: `Tx {id, date, cents, account, desc, merchant?, category?, currency="EUR", pending?, manual_spend?, kind?, tipo?}`
+and `Account {id, name?, kind="bank", mask?, currency, is_card?, holders?[], person?, joint?}` (`mask` is the
+last four characters at most).
+
+Ops: `describe` (contract, ops and limits), `reconcile`, `subscriptions`, `classify`, `explain`, `rule_test`,
+`validate_rule`, `normalise`, `attribute`, `family_view`.
+
+### `reconcile`
+
+In: `accounts[]`, `txs[]`, `skip[]` (ids already in a live link), `rejected[[out_id,in_id]]` (never re-proposed),
+`rules[]` (transfer rules: `{id, account_a, account_b, text_pattern?, amount_cents?, cadence?, kind?, review_only?}`),
+`confirmed[{out_account,in_account,n}]` (prior), `rates[{currency, rate, from?}]` (base units per one unit, caller
+supplied: the crate has no network) and `params`:
+
+| Param | Default | Meaning |
+|---|---|---|
+| `window` | 3 | business days, counted from the earlier booking (Mon-Fri, minus `holidays[]`) |
+| `window_by_pair[{a,b,days}]` | none | per account pair, 0..5 (instant against standard SEPA, bank holidays) |
+| `weights` | `[.30,.15,.25,.20,.10]` | amount, date, text, prior, uniqueness |
+| `fee_abs_cents`, `fee_ratio` | 500, 0.02 | a positive delta up to `min(500, 2%)` is a fee, emitted as `fee_cents` |
+| `fx_tol`, `fx_tol_weekend`, `base` | 0.015, 0.03, EUR | different currencies compare in `base` through `rates` on the earlier day |
+| `words[]` | invented generic list | transfer words (no bank wording is hard-coded) |
+| `max_component` | 12 | components with more movements per side than this go to review whole (0 = solve any size) |
+| `cross_person` | false | allow a pair across two accounts with different `person` |
+| `many_to_one` | false | also propose one movement against two (sums to the cent), never auto |
+| `include_pending` | false | pending legs become "waiting for booking", never auto |
+| `auto` | false | the person opted in: clear pairs (score >= 0.90) go to `auto` |
+| `today`, `horizon_days` | none, 60 | candidates older than the horizon are ignored |
+
+Rule: a candidate pair has opposite signs, different accounts, the same currency and the same amount to the cent
+(or the fee / FX case), a date within the window, and passes the person guard. Score
+`0.30A + 0.15D + 0.25T + 0.20P + 0.10U`: amount (1.0 exact, 0.7 fee or FX), date (1.0, .8, .55, .3, .15 by
+business days), text (1.0 other account's mask or own holder name with a transfer word, 0.6 a transfer word),
+prior (a transfer rule or 3 confirmations 1.0, one 0.5), uniqueness (1.0 sole candidate on both sides, 0.5 one
+side). Evidence override (mask + exact + next business day + unique -> 0.92); cap 0.80 with no text and no prior;
+`review_only` and pending cap below 0.90; candidates below 0.60 are dropped.
+Resolution: connected components, then an **exact maximum-weight assignment (Hungarian)** on integer values
+(score in thousandths, then the smaller total date distance, then a rank penalty over ids sorted ascending),
+not a greedy pass. If the best two assignments differ by less than 0.05 the whole component is a **tie** and goes
+to review with both options. Nothing is linked before the person opts in.
+
+Out: `auto[]` and `review[]`; a `review` entry is `{why: ""|"tie"|"large", pairs[], options[[...]]}` (`pairs`
+holds the single proposal when `why` is empty); each pair is `{out, in, score, reason[], kind, fee_cents, fx_rate,
+fx_cost_cents, rule_id, wait_for_booking, days_apart}`; `splits[{side,one,many[],score,reason[]}]` (flag),
+`unmatched_out[]`, `unmatched_in[]` (listed, sorted), `stats`. The output does not depend on the order of the input.
+
+### `subscriptions`
+
+In: `today` (default: the latest date), `txs[]` (put `tipo: "trasferimento"|"investimento"` on transfers: they are
+skipped), `merchants{key: {id,name,kind,service_group,category,person_defined}}`, `processor_shapes[]`.
+Method: merchant key, then groups by `(key, account, currency, direction)`, 1-D amount clusters (8% band; a price
+step is one stream, interleaved clusters are two services), the cadence from the median gap (weekly 7+-2, monthly
+30+-4 with a day-of-month anchor and month-end clamping, bimonthly 61+-5, quarterly 91+-8, semiannual 182+-12,
+annual 365+-15; at least 60% of the gaps; 3 charges, 2 equal ones for semiannual and annual), confidence
+`.35 regularity + .25 amount stability + .20 count + .20 merchant signal` (>= 0.75 `active`, >= 0.5 `maybe`),
+`next_due`. A payment to a named person is never a subscription. Inflows use the same detector (salary, rent).
+Out: `streams[]` (`sid` = sha1 prefix as in Python, `cadence`, `n`, dates, `last_amount_cents`,
+`median_amount_cents`, `price_history[[date,cents]]`, `yearly_cents`, `monthly_cents`, `confidence`, `tier`,
+`status` = `active|late|stopped` derived from `today`, `trial_from`, `tx_ids`), `events[]`
+(`price_up|price_down`, `late`, `ended_candidate`, `renewal` 14 days ahead, `overlap`, `trial_to_paid`,
+`duplicate_charge`; each with a plain `basis` and numbers in `data`), `totals` (monthly and yearly cost of the
+active outflow streams, monthly income). ERI never says "cancel" and never assumes a payment was cancelled.
+
+### `classify`, `explain`, `rule_test`, `validate_rule`, `normalise`
+
+A rule is `{id, category, conditions, priority=100, origin=person|learned|accepted_llm|default, mode=apply|ask,
+enabled, tags[], attribution{person: basis points}}`. `conditions` is a tree of `{"all":[..]}`, `{"any":[..]}`,
+`{"not":{..}}` over leaves `merchant`, `text {contains|regex}`, `amount {min,max}` (units, absolute), `account`,
+`direction`, `day_of_month`, `kind`; depth <= 4, <= 20 leaves; a regex is anchored, <= 80 characters and has no
+nested repetition. `select`: `first` (default: by origin, priority, id) or `scored` (within one origin the most
+specific rule wins). Order of authority: linked transfer, the person's own category, rules (person, learned,
+accepted, default), the merchant profile (`profiles{key: category}`), an accepted suggestion, `Uncategorised`.
+An `ask` rule never applies, it appears as `proposal`.
+
+`classify` {rules, txs, own{id:cat}, linked[], profiles, suggestions, report_conflicts} gives per movement
+`category, source, rule_id, tags, attribution, proposal, merchant_key, merchant`; with `report_conflicts`,
+`report{conflicts[{winner,loser,count,examples}], never_wins[], matches_nothing[]}`. `explain` {rules, tx, ...}
+answers "why this category": every rule in order with `matched`, `winner`, `shadowed_by` and a per-condition trace.
+`rule_test` {rule, rules, txs, own} is the dry run before saving: `matched`, `changed`, `kept` (the person's
+own categories are never changed), `changed_ids`, and `plan`, the **query plan** for "apply to similar past
+transactions" (a conservative database pre-filter: `merchant_keys, accounts, text_contains, direction,
+min_cents, max_cents, day_of_month, exact`). `validate_rule` {conditions} -> `{valid, error?, plan?}`.
+`normalise` {descriptions[]} -> `{items[{key,display,person_like}]}` (card and POS noise, processor wrappers,
+accents, case; byte-identical to `cashflow.mkey`, because stored rules carry these keys).
+
+### `attribute`
+
+In: `people[{id, label?, external?, family_view?}]` (their order is the tie order), `accounts[]` (`joint`,
+`person` = owner), `txs[]`, `categories{id: cat}`, `skip[]` (linked transfers), `rule_overrides{id: shares}`, `viewer?`,
+and the parameters, which the person edits (a **share** is `{person: basis points}`, 10000 = 100%; people left out
+share the rest equally; all named means exactly 10000):
+
+```
+"default":     {"alice": 5000}                       # default 50%: the other person gets the rest
+"by_category": {"Home": {"alice": 3000, "bob": 7000}}
+"history":     [{"from": "2026-06-01", "default": {...}, "by_category": {...}}]   # effective-dated overlays
+"tx_overrides": {"<tx id>": {...}}
+"remainder":   "largest" | "people_order"
+```
+Precedence per movement: its own override, the classifying rule's override, the category share, the default
+share (all as in force on the movement's date), then an equal split. A movement on a non-joint account goes 100%
+to its owner. Whole cents are split by largest remainder: **the parts always add up to the movement**, for any
+number of people and either sign; a person with a 0 share never gets a cent.
+Out: `rows[{id, source, shares_bp, parts_cents}]`, `by_person`, `cells[{person,category,month,cents}]` (see the viewer rule below),
+`family`, `totals{total_cents, attributed_cents, unattributed_cents, closes}`.
+
+Household rules that travel with the numbers (shared ownership design, `eri-finance-shared-ownership.md`):
+* **The family view has ONE switch: the household consent of SPEC 917**, opt-in, default OFF, per person.
+  This crate stores nothing and audits nothing: the caller fills `people[].family_view` from that consent, and the
+  Python store keeps the switch and writes the audit row. `family.members` lists every member; one who did not
+  consent has `totals: null` (no figure, not zero) and is named under `excludes`. The `family_view` op is only a pure
+  helper that returns the new switch map and the shape of the audit line (`action`, `person`, `actor`, `at`: never an
+  amount); calling it persists nothing.
+* **External counterparts are label-only.** A person with `external: true` (someone outside the household who holds
+  the rest of a company, say) can receive a part so that sums close, is flagged `third_party`, never appears in
+  `family`, has no switch, and the crate has no way to contact anyone: it has no network and no clock.
+* **Categories stay private (D4).** Per-category cells are returned only for the `viewer` named in the request; with no
+  `viewer` there are none (`cells_visible_to: null`), and `"viewer": "*"` is the explicit trusted server-side ask for
+  every person's cells, never for a screen.
+* A shared item with no privileged owner (a mortgage either person creates and shares) is not modelled here: the
+  household split of SPEC 920 and the shared items of the ownership design keep their own rules; this crate only
+  computes shares from the parameters it is given.
+
+## Binary and limits
+
+`eri-finance-match run` reads one request on stdin and writes the answer on stdout (exit 0 ok, 2 contract
+error, 1 usage). `eri-finance-match serve`: `POST /v1/match`, `GET /health`, **loopback only** (a non-loopback
+`ERI_FINANCE_MATCH_LISTEN` is refused; default `127.0.0.1:8798`). `ERI_FINANCE_MATCH_MAX_BODY` (64 MiB),
+`ERI_FINANCE_MATCH_MAX_TXS` (500000), `ERI_FINANCE_MATCH_MAX_RULES` (5000), `ERI_FINANCE_MATCH_CONCURRENCY` (2; more
+gets 429), `ERI_FINANCE_MATCH_TIMEOUT_SECS` (120). No database, no outgoing connection, no file access, no logging of bodies.
+
+## Held to Python
+
+`shared/finance-match-golden/` (`gen.py` from the Python reference, `--check` fails when stale) holds merchant
+keys (byte for byte), transfer pairs and tiers, streams and events, and rule verdicts. Read by
+`cargo test -p eri-finance-match --test golden`. Deliberate differences from the Python:
+
+1. Reconcile solves any component exactly (Hungarian) instead of a bitmask DP; `max_component` keeps the spec's 12 as the default.
+2. The FX weekend test is "a Saturday or Sunday inside the range"; Python tests `toordinal() % 7 in (5, 6)`, which is a Friday or a Saturday. No golden case covers it.
+3. A rule's merchant leaf falls back to the merchant derived from the description when the transaction has no `merchant`.
+4. Subscription money is cents (Python floats); confidences agree to a thousandth. `duplicate_charge`, `status`, `totals`, `not` conditions, `scored` selection, tags, attribution overrides, conflicts, explanations, query plans, many-to-one, `cross_person`, pending legs and the whole attribution engine are new.
+
+## Tests and numbers
+
+Unit tests per module, `tests/golden.rs`, `tests/props.rs` (proptest: a valid assignment, every movement shown
+exactly once, deterministic, order free, idempotent; shares always sum to the total), and a timing run on
+200000 invented transactions (400 monthly subscriptions over 36 months, 5% own-account transfers, the rest
+card noise): `cargo test --release -p eri-finance-match --test bench -- --ignored --nocapture`.
+Measured on the shared build host with other jobs running, best of two runs: see the PR description for the figures.
+`many_to_one` bounds its search by date like the one-to-one path but is not benchmarked at scale; pass `today`
+(60-day horizon) to keep the pool small in real calls.
+
+## Follow-ups (not in this slice)
+
+* Python `plan/rules.validate` does not accept `not`, so a `not` rule cannot be stored until it does.
+* The Python FX weekend test looks at a Friday or a Saturday (`toordinal() % 7 in (5, 6)`); the Rust side uses Saturday and Sunday.
+* Nothing calls the crate yet: the wiring of `finance_agent/plan` to the loopback endpoint (with the Python as fallback) is the next slice.
