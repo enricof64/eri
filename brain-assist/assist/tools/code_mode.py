@@ -5,7 +5,7 @@ Python program (SPEC §996).
 Why: an aggregation ("spending per category over 12 months, every account") costs one model round trip per
 call, and the model adds the numbers in its head. Here it writes one program; the loops, filters and sums run
 outside the model and only what the program prints comes back. It is OFF by default (`CODE_MODE=off`), a
-pack of its own (`code_mode`) that the model loads with `load_tools` only when it expects about five calls
+pack of its own (`code_mode`) that the model loads with `load_tools` only when it expects about eight calls
 or more, so with few calls nothing changes and its schema costs nothing.
 
 Safety, in layers (the boundary is the dispatcher in THIS file, never the stub module):
@@ -429,7 +429,7 @@ async def _run_code(ctx: ToolContext, args: Dict[str, Any]) -> str:
 register(ServerTool(
     NAME,
     "Run ONE short Python 3 program that calls many read-only tools in loops and filters, and get only what it "
-    "prints. Use it when you expect about 5 or more calls (a scan per month, per account or per item, sums, "
+    "prints. Use it when you expect about 8 or more calls (a scan per month, per account or per item, sums, "
     "top-N, counting); for 1-3 calls use the tools directly. The functions it can call are listed when the "
     "code_mode pack is loaded. No network, 30 s, at most 50 tool calls, read-only.",
     {"type": "object", "properties": {
@@ -445,9 +445,6 @@ register(ServerTool(
 # ── the nudge ────────────────────────────────────────────────────────────────
 
 NUDGE_TEXT = "Consider load_tools(code_mode) to batch the remaining calls into one program."
-_SEEN: "OrderedDict[str, int]" = OrderedDict()      # turn id -> model tool calls so far (-1 = nudged already)
-
-
 def nudge_after() -> int:
     """`CODE_MODE_NUDGE_AFTER` (default 6, 0 = off): the model's tool call after which the hint is given."""
     try:
@@ -457,32 +454,23 @@ def nudge_after() -> int:
 
 
 def nudge(ctx: ToolContext, name: str, out: Any, ok: bool, entry: Dict[str, Any]) -> Any:
-    """After the Nth tool call of a turn, once: a short hint at the end of THAT result (the volatile tail; the
-    stable prefix is untouched). Never with the flag off, the pack unavailable or already loaded, nor on the result
-    of a call that is not a read-only tool of the bridge's kind (a write)."""
+    """Called by the turn loop once per tool call the MODEL made (not the router's prefetch, not a program's bridged
+    call). After the Nth read-only call, once per turn, that result ends with a short hint (the volatile tail; the
+    stable prefix is untouched). Only calls `run_code` could have batched are counted (the bridge's kind of tool), so
+    writes neither count nor carry it. Never with the flag off, the pack unavailable or already loaded."""
     n = nudge_after()
     pk = getattr(ctx, "packs", None)
-    if n <= 0 or pk is None or name in ("load_tools", "use_tool") or not isinstance(out, str) or toollog.VIA.get():
+    if n <= 0 or pk is None or pk.nudged or not isinstance(out, str) or not ok or toollog.VIA.get():
         return out
     if PACK not in pk.avail or PACK in pk.loaded or not available(ctx.principal):
         return out
-    tid = ctx.turn_id
-    c = _SEEN.get(tid, 0)
-    if c < 0:
-        return out
-    c += 1
-    _SEEN[tid] = c
-    _SEEN.move_to_end(tid)
-    while len(_SEEN) > 512:
-        _SEEN.popitem(last=False)
-    if c < n:
-        return out
-    from ..eval import policy
     from ..tool_core import REGISTRY
-    t = ctx.extra_tools.get(name) or REGISTRY.get(name)
-    if not ok or t is None or not (name in policy.READ_ONLY or getattr(t, "read_only", False) is True):
-        return out                              # keeps counting: the next read-only call may carry it
-    _SEEN[tid] = -1
+    if not bridgeable(name, ctx.extra_tools.get(name) or REGISTRY.get(name)):
+        return out
+    pk.model_calls += 1
+    if pk.model_calls < n:
+        return out
+    pk.nudged = True
     entry["code_mode_nudge"] = True
-    log.info("code_mode_nudge turn=%s user=%s calls=%d", tid, ctx.principal.user_id, c)
+    log.info("code_mode_nudge turn=%s user=%s calls=%d", ctx.turn_id, ctx.principal.user_id, pk.model_calls)
     return out + "\n\n" + NUDGE_TEXT

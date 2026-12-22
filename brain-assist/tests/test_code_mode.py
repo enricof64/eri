@@ -661,83 +661,105 @@ def test_an_agent_program_reaches_only_its_connector_and_only_to_read(agent_worl
 
 # ── the nudge and the meta-tool loop ─────────────────────────────────────────
 
-def _nctx(world, turn="n1"):
-    ctx = _ctx(world, turn=turn)
-    ctx.packs.avail["code_mode"] = ["run_code"]
-    return ctx
-
-
-def _call(ctx, name="oapi__fin__total", args='{"month": "2026-01"}'):
-    from assist import orchestrator
-    return asyncio.run(orchestrator._exec_tool(ctx, {"id": "c", "function": {"name": name, "arguments": args}}))
-
-
 @pytest.fixture
-def nudge_on(cm, monkeypatch):
+def nstack(cm, fake, client, monkeypatch):
+    _people(fake)
+    for k, v in (("TOOL_PACKS", "on"), ("TOOL_PACKS_USERS", "alice"), ("TOOL_PACKS_GENEROUS", "off")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("MAX_STEPS", "30")
     monkeypatch.delenv("CODE_MODE_NUDGE_AFTER", raising=False)
-    code_mode._SEEN.clear()
+    config.reset()
+    state = {"reads": 0, "writes": 0}
+
+    async def task_list(ctx, args):
+        state["reads"] += 1
+        return f"{state['reads']}. open task"
+
+    async def task_add(ctx, args):
+        state["writes"] += 1
+        return f"added {state['writes']}"
+    monkeypatch.setattr(REGISTRY["task_list"], "handler", task_list)
+    monkeypatch.setattr(REGISTRY["task_add"], "handler", task_add)
+    return fake, client, state
 
 
-def _run_n(ctx, n):
-    return [_call(ctx) for _ in range(n)]
+def _turn(fake, client, calls, text="Ciao"):
+    for c in calls:
+        fake.llm_reply("", tool_calls=[c])
+    fake.llm_reply("done")
+    r = client.post("/v1/assist", json={"text": text, "client": "chat"}, headers=A)
+    assert r.status_code == 200, r.text
+    reqs = fake.llm_requests[-(len(calls) + 1):]
+    tool_msgs = [[m["content"] for m in q["messages"] if m["role"] == "tool"] for q in reqs]
+    return r.json(), reqs, tool_msgs[-1]
 
 
-def test_nudge_fires_exactly_once_at_the_sixth_call(nudge_on, world, caplog):
+def _reads(n, name="task_list"):
+    return [("use_tool", {"name": name, "args": {"query": f"q{i}"}}) for i in range(n)]
+
+
+def test_nudge_fires_exactly_once_at_the_sixth_use_tool_call(nstack, caplog):
+    fake, client, st = nstack
     caplog.set_level(logging.INFO)
-    ctx = _nctx(world)
-    res = _run_n(ctx, 8)
-    hits = [i + 1 for i, r in enumerate(res) if code_mode.NUDGE_TEXT in r[2]]
-    assert hits == [6]
-    assert res[5][5].get("code_mode_nudge") is True and not any(r[5].get("code_mode_nudge") for r in res[:5] + res[6:])
+    res, reqs, tools = _turn(fake, client, _reads(8))
+    hits = [i + 1 for i, t in enumerate(tools) if code_mode.NUDGE_TEXT in t]
+    assert hits == [6] and tools[5].endswith(code_mode.NUDGE_TEXT)
     assert sum("code_mode_nudge" in r.getMessage() for r in caplog.records) == 1
-    assert res[5][2].startswith("2026-01: 120.5 EUR\n\n")           # the hint is the tail of the result only
+    assert [t for t in res["timings"]["tools"] if t.get("code_mode_nudge")][0]["name"] == "task_list"
 
 
-def test_no_nudge_at_five_flag_off_loaded_or_disabled(nudge_on, world, monkeypatch):
-    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(_nctx(world, "a"), 5))
-    ctx = _nctx(world, "b")
-    ctx.packs.loaded["code_mode"] = "model"
-    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(ctx, 9))
+def test_no_nudge_at_five(nstack):
+    fake, client, st = nstack
+    _res, _reqs, tools = _turn(fake, client, _reads(5))
+    assert not any(code_mode.NUDGE_TEXT in t for t in tools)
+
+
+def test_no_nudge_when_off_disabled_or_loaded(nstack, monkeypatch):
+    fake, client, st = nstack
     monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", "0")
-    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(_nctx(world, "c"), 9))
+    assert not any(code_mode.NUDGE_TEXT in t for t in _turn(fake, client, _reads(8))[2])
     monkeypatch.delenv("CODE_MODE_NUDGE_AFTER")
     monkeypatch.setenv("CODE_MODE", "off")
-    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(_nctx(world, "d"), 9))
-    monkeypatch.setenv("CODE_MODE", "on")
-    ctx = _ctx(world, turn="e")
-    ctx.packs.avail.pop("code_mode", None)
-    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(ctx, 9))     # pack not offered
-
-
-def test_nudge_configurable_and_never_on_a_write(nudge_on, world, monkeypatch):
-    monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", "2")
-    ctx = _nctx(world, "w")
-    _call(ctx)
-    r = _call(ctx, "oapi__fin__pay", '{"month": "2026-01"}')          # the 2nd call is a write: no hint on it
-    assert code_mode.NUDGE_TEXT not in r[2]
-    assert code_mode.NUDGE_TEXT in _call(ctx)[2]                      # the next read carries it, once
-    assert code_mode.NUDGE_TEXT not in _call(ctx)[2]
-
-
-def test_nudge_leaves_the_prefix_alone(fake, client, monkeypatch):
-    _people(fake)
-    for k, v in (("TOOL_PACKS", "on"), ("TOOL_PACKS_USERS", "alice"), ("CODE_MODE", "on"),
-                 ("CODE_RUNNER_URL", "http://runner.test"), ("CODE_RUNNER_TOKEN", "t")):
-        monkeypatch.setenv(k, v)
     config.reset()
-    code_mode._SEEN.clear()
-    fake.llm_reply("ok")
-    client.post("/v1/assist", json={"text": "Ciao", "client": "chat"}, headers=A)
-    base = _first(fake)
-    monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", "1")
-    fake.llm_reply("ok")
-    client.post("/v1/assist", json={"text": "Ciao", "client": "chat"}, headers=A)
-    assert _first(fake) == base                      # tools and system prompt: byte for byte, whatever the nudge setting
+    assert not any(code_mode.NUDGE_TEXT in t for t in _turn(fake, client, _reads(8))[2])
+    monkeypatch.setenv("CODE_MODE", "on")
+    config.reset()
+    calls = [("load_tools", {"packs": ["code_mode"]})] + _reads(8)           # the model loaded it first
+    assert not any(code_mode.NUDGE_TEXT in t for t in _turn(fake, client, calls)[2])
 
 
-def test_use_tool_with_a_meta_tool_name_gets_a_loop_breaking_error(world):
+def test_writes_neither_count_nor_carry_the_hint(nstack):
+    fake, client, st = nstack
+    writes = [("use_tool", {"name": "task_add", "args": {"title": f"t{i}"}}) for i in range(7)]
+    _res, _r, tools = _turn(fake, client, writes)
+    assert st["writes"] >= 1 and not any(code_mode.NUDGE_TEXT in t for t in tools)
+    _res, _r, tools = _turn(fake, client, writes[:3] + _reads(6))        # 3 writes then 6 reads: the 6th READ carries it
+    assert [i + 1 for i, t in enumerate(tools) if code_mode.NUDGE_TEXT in t] == [9]
+
+
+def test_nudge_leaves_the_prefix_alone(nstack, monkeypatch):
+    fake, client, st = nstack
+    runs = {}
+    for after in ("6", "0"):
+        monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", after)
+        _res, reqs, tools = _turn(fake, client, _reads(7))
+        runs[after] = ([json.dumps(q.get("tools"), sort_keys=True) for q in reqs], [q["messages"][0]["content"] for q in reqs])
+        assert any(code_mode.NUDGE_TEXT in t for t in tools) == (after == "6")
+    assert runs["6"] == runs["0"]                                         # tools and system prompt: byte for byte
+
+
+def test_use_tool_load_tools_does_what_the_model_meant(nstack):
+    """The benchmark's livelock: use_tool(name="load_tools") never loaded the pack. Now it loads it, and says how
+    to call it next time."""
+    fake, client, st = nstack
+    res, reqs, tools = _turn(fake, client, [("use_tool", {"name": "load_tools", "args": {"packs": ["code_mode"]}})])
+    assert tools[0].startswith("load_tools is a tool, call it directly; use_tool is only for tools already listed in a loaded pack.")
+    assert "[Tool packs loaded: code_mode." in tools[0] and "def " in tools[0]
+    assert res["timings"]["packs"].get("code_mode") == "model"
+
+
+def test_use_tool_inside_use_tool_is_a_corrective_error(world):
     ctx = _ctx(world)
-    for n in ("load_tools", "use_tool"):
-        inner, _a, err = ctx.packs.resolve({"name": n, "args": {"packs": ["code_mode"]}})
-        assert inner == n and err.startswith(f"use_tool: {n} is a tool, call it directly; use_tool is only for tools already listed in a loaded pack.")
-        assert "unknown tool" not in err
+    inner, _a, err = ctx.packs.resolve({"name": "use_tool", "args": {}})
+    assert inner == "use_tool" and err.startswith("use_tool: use_tool is a tool, call it directly")
+    assert "unknown tool" not in err

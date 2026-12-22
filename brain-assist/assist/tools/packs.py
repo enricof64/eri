@@ -802,6 +802,8 @@ class TurnPacks:
     avail: Dict[str, List[str]]
     loaded: Dict[str, str] = field(default_factory=dict)
     session: Any = None
+    model_calls: int = 0            # SPEC §996: the model's own read-only tool calls this turn (the nudge)
+    nudged: bool = False            # ... and whether the hint was already given
     errors: int = 0                 # use_tool calls refused by the validation
     autoloads: int = 0              # SPEC §745.8: use_tool calls that loaded their pack themselves
     new_native: List[str] = field(default_factory=list)

@@ -146,6 +146,22 @@ async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple
     handler, policy, log line and step, under the INNER name, `via`). A tool
     of a pack not loaded yet loads it: its text follows the result."""
     pk: packs_mod.TurnPacks = ctx.packs
+    if isinstance(args.get("name"), str) and args["name"].strip() == packs_mod.LOAD:
+        # the model wrote load_tools INSIDE use_tool (a loop seen in the phase-0b benchmark: an error alone did not end
+        # it, the pack never got loaded): do what it meant, and say how to call it next time
+        la = args.get("args")
+        if isinstance(la, str):
+            try:
+                la = json.loads(la)
+            except ValueError:
+                la = {}
+        out = await packs_mod._load(ctx, la if isinstance(la, dict) else {})
+        out = ("load_tools is a tool, call it directly; use_tool is only for tools already listed in a loaded pack. "
+               "Loaded for you:\n" + out)
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, packs_mod.LOAD, "packs", la if isinstance(la, dict) else {},
+                             None, 0, True)
+        entry["via"] = packs_mod.USE
+        return call.get("id") or "", packs_mod.LOAD, out, True, 0, entry
     inner, iargs, err = pk.resolve(args)
     if err:
         pk.errors += 1
@@ -393,14 +409,7 @@ async def _run_handler(tool: Any, run_ctx: ToolContext, args: Dict[str, Any], ti
 
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     """One tool call. Wraps `_exec_tool_inner` with a trace span and the observer hooks (hooks.py); both
-    are no-ops for the call itself. SPEC §996: after the Nth call of a turn the result may carry one hint."""
-    res = await _exec_tool_traced(ctx, call)
-    from ..tools import code_mode
-    out = code_mode.nudge(ctx, res[1], res[2], res[3], res[5])
-    return res if out is res[2] else (res[0], res[1], out, *res[3:])
-
-
-async def _exec_tool_traced(ctx: ToolContext, call: dict) -> tuple:
+    are no-ops for the call itself."""
     tok = trace.begin(inherit=True) if trace.current() is not None else None
     try:
         if not hooks.active():

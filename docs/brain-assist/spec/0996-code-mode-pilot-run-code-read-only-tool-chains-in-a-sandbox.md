@@ -3,7 +3,7 @@
 **Implemented (pilot, behind a flag that defaults to off).** One tool, `run_code(code)`, lets the model chain many
 **read-only** tool calls in one short Python program. The loops, filters and sums run outside the model; only what
 the program prints comes back. It is a pack of its own (`code_mode`) that is **not loaded by default**: the model
-asks for it with `load_tools` when it expects about five calls or more, so a turn with few calls does not change and
+asks for it with `load_tools` when it expects about eight calls or more, so a turn with few calls does not change and
 the schema costs nothing.
 
 ### 996.1 Why (and why only a pilot)
@@ -27,16 +27,19 @@ use. Nothing here is on by default and nothing here is enabled in production by 
 - **Flag off = the pack does not exist**: `run_code` is not in the names `packs.available` receives, so the index,
   the declared tool block and `load_tools` are byte for byte what they were; `load_tools(["code_mode"])` answers
   «Unknown pack». Tested. No router rule or trigger word preloads it: only the model's own `load_tools` does.
-- With the flag on, the only visible change is one index line (`code_mode — run ONE Python program ... for 1-2 calls
-  use the tools directly`); the declared block is unchanged, so the cached prefix stays.
+- With the flag on, the only visible change is one index line (`code_mode — run ONE Python program over read-only tools: use it when you need to chain about 8
+  or more tool calls ... do NOT use it for 1-3 calls`); the declared block is unchanged, so the cached prefix stays.
 
 **Index and nudge.** The pack's index line says to use it to chain about 8 or more calls, loop over results or aggregate over
-many items, and NOT for 1-3 calls. `CODE_MODE_NUDGE_AFTER` (default 6, 0 = off): after the model's 6th tool call of a turn,
-once per turn, the result of that call (a read-only one; a write never carries it) ends with «Consider load_tools(code_mode)
+many items, and NOT for 1-3 calls. `CODE_MODE_NUDGE_AFTER` (default 6, 0 = off): after the model's 6th read-only tool call of a turn
+(counted where the loop dispatches the calls the model made: not the router's prefetch, not a program's bridged calls,
+not writes), once per turn, the result of that call ends with «Consider load_tools(code_mode)
 to batch the remaining calls into one program.», only when the flag is on, the pack is offered and not loaded. It is in the
 volatile tail, the prefix is untouched; the log line `code_mode_nudge turn=... calls=6` and the call's entry record it.
-`use_tool(name="load_tools"|"use_tool")` answers a corrective error («call it directly; use_tool is only for tools already
-listed in a loaded pack») instead of «unknown tool», which the phase-0b benchmark showed the model repeating until the turn cap.
+`use_tool(name="load_tools", args={packs})` now LOADS those packs and says «call it directly; use_tool is only for tools
+already listed in a loaded pack» (the phase-0b benchmark showed the model repeating that call up to the turn cap, even
+though its harness already answered with a «call it directly» error: an error alone did not end it); `use_tool(name="use_tool")`
+gets the corrective error.
 
 ### 996.3 What the program can call
 
