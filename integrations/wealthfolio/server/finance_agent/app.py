@@ -238,10 +238,10 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date) -> Tuple
 
 
 def _month_start(d: date, back: int = 0) -> date:
-    y, m = d.year, d.month - back
-    while m <= 0:
-        y, m = y - 1, m + 12
-    return date(y, m, 1)
+    y, m0 = divmod(d.year * 12 + d.month - 1 - back, 12)         # divmod wraps the year both ways: December + 1 is January
+    if not 1 <= y <= 9999:
+        raise ValueError("month out of range")
+    return date(y, m0 + 1, 1)
 
 
 def _parse_day(s: str, end: bool = False) -> Optional[date]:
