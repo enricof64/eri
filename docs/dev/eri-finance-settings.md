@@ -93,7 +93,9 @@ A **security** is the existing `instrument` (isin, ticker, listing, aliases). `s
 
 Categories are **names** today (`categorie.json`, `category_rule.category`, `category_override.category`, `merchant_profile.category`). The tree is a layer over the names so nothing that refers to a name changes:
 
-`finance.category (person, name, parent NULL, kind expense|income, position, archived, created_at)`, unique `(person, name)`. A name used by a rule but missing from the table is a **root** (so an existing person sees today's flat list unchanged). Ops: `category_create`, `category_move` (re-parent; a cycle is refused), `category_archive`. A **rename** is not offered (it would rewrite rules, overrides and history): archive and create. A parent is a roll-up only: a movement is categorised with a leaf **or** any node, and the reports roll up with `descendants(name)`.
+`finance.category (person, name, parent NULL, kind expense|income, position, archived, created_at)`, unique `(person, name)`. A name used by a rule but missing from the table is a **root** (so an existing person sees today's flat list unchanged). Ops: `category_create` (on an archived name it brings the category back: that is the undo of an archive), `category_move` (re-parent; a cycle or more than three levels is refused; an implicit root, a name only a rule uses, gets its row on the first move), `category_archive` (refused while it has live sub-categories). A **rename** is not offered (it would rewrite rules, overrides and history): archive and create. A parent is a roll-up only: a movement is categorised with a leaf **or** any node. In this slice the tree is exposed for the screens (`descendants(name)` is the roll-up helper); **the server's aggregates (cash flow, categories, budget) are unchanged**, a later slice rolls them up.
+
+Classification and suggestions are the plan's rules feature: `classify_run`, `suggestion_accept` and `suggestion_reject` answer `409` while the plan's categorisation (`FINANCE_PLAN_RULES` and the person's switch) is off, because a category set then would not show, and they never bypass the plan's own `category_set`; the model also needs the operator's `FINANCE_PLAN_LLM`. A run asks the model **once**, for at most 20 merchants (the proxy answers in 25 s); the rest is reported and the next run takes it.
 
 **Classification run** (`classify_run`): applies the person's rules to the movements of the last N days and records the audit:
 `finance.classification_run (id, person, at, engine, days, matched, suggested, model_calls)` and `finance.rule_match (person, tx_id, rule_id, category, run_id)` (the **last** application per movement; no description, no amount). It bumps `category_rule.hits`. Rules marked `mode = ask` and the model's suggestions go to the **review queue** (`category_suggestion`, existing); `mode = apply` rules need no row because they already categorise at read time.
@@ -171,7 +173,7 @@ Reads are added to `PATH_RX` as explicit paths (`books/accounts`, `books/securit
 | `GET books/attribution` | the caller's rows, history, the effective value per joint account and whether it is the default |
 | `POST books/prepare`, `POST books/write` | `{operation, args, via: "screen"}` -> `{rev, preview}` / `{ok, message}` |
 
-Ops: `account_create, account_update, account_archive, account_restore, security_create, security_map, security_link {activity_id, out_tx, amount?, ack}, security_unlink, security_reject, category_create, category_move, category_archive, classify_run, attribution_set, attribution_reset`.
+Ops: `account_create, account_update, account_archive, account_restore, security_create, security_map, security_link {activity_id, out_tx, amount?, ack}, security_unlink, security_reject, category_create, category_move, category_archive, classify_run, suggestion_accept, suggestion_reject, attribution_set, attribution_reset`.
 
 ## 13. Tests that pin this
 

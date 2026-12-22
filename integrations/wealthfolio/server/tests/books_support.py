@@ -12,7 +12,10 @@ from finance_agent.native.model import StoredAccount
 from finance_agent.native.portfolio import entry, instruments as ins
 from finance_agent.native.portfolio.store import MemoryPortfolioStore, PortfolioAccount
 from finance_agent.native.store import MemoryStore
+from finance_agent.books.store_b import MemoryCategories
+from finance_agent.plan.settings import MemorySettings
 from finance_agent.plan.store_links import MemoryLinks
+from finance_agent.plan.store_rules import MemoryRuleStore
 from finance_agent.plan.types import PlanAccount, tx_ids
 
 TODAY = date(2026, 12, 15)
@@ -30,6 +33,9 @@ class World:
         self.ps = MemoryPortfolioStore(self.native)
         self.links = MemoryLinks()
         self.security = MemorySecurity()
+        self.rules = MemoryRuleStore()
+        self.cats = MemoryCategories()
+        self.settings = MemorySettings()
         self.rows = {"alice": [], "bob": []}
         for a in (StoredAccount("a-bank", "alice", "Current", "bank", "EUR", manual=True),
                   StoredAccount("a-save", "alice", "Rainy day", "savings", "EUR", manual=True),
@@ -45,13 +51,15 @@ class World:
 
         async def accts(p):
             return {a.id: PlanAccount(a.id, a.name, a.kind, "", a.currency) for a in await self.native.accounts(p)}
-        c = BooksCtx(stores={"native": self.native, "portfolio": self.ps, "links": self.links, "security": self.security},
+        c = BooksCtx(stores={"native": self.native, "portfolio": self.ps, "links": self.links, "security": self.security,
+                             "rules": self.rules, "categories": self.cats, "settings": self.settings},
                      actor=actor, tx_loader=txs, accounts_loader=accts)
+        c.rules_flag = c.llm_flag = True                              # the plan's categorisation and the operator's model switch are on; a test turns them off on purpose
         c.transfers_flag = True                                      # the plan's single filter runs; a test turns it off on purpose
         return c
 
-    def add_tx(self, person, account, day, amount, desc):
-        self.rows[person].append(Tx(day, amount, account, desc, "test"))
+    def add_tx(self, person, account, day, amount, desc, merchant=""):
+        self.rows[person].append(Tx(day, amount, account, desc, "test", merchant))
         return tx_ids(self.rows[person])[-1]
 
     def buy(self, person="alice", qty="10", price="50.00", fee="1.00", day=date(2026, 12, 10)):

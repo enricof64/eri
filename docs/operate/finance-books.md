@@ -8,6 +8,8 @@ Everything is off by default and acts only for the caller; nothing is rewritten 
 | Variable (finance-agent) | What |
 |---|---|
 | `FINANCE_BOOKS_ENABLED` | the books are available. They need `FINANCE_NATIVE_ENABLED` and `FINANCE_VIEW_ENABLED`; securities and the purchase link also need `FINANCE_PORTFOLIO_ENABLED` (a person whose portfolio is the wrapper's gets a `409` saying so, and the account settings still work) |
+| `FINANCE_MATCH_URL` | slice B: the Rust match engine (`eri-finance-match`) over a local address (empty = the Python reference; a non-local URL is ignored, the movements never leave the host). If it is set and unreachable or malformed, the run falls back to Python and the answer says so |
+| `FINANCE_BOOKS_LLM_URL`, `FINANCE_BOOKS_LLM_MODEL`, `FINANCE_BOOKS_LLM_KEY_FILE`, `FINANCE_BOOKS_LLM_LOCAL` | slice B: the model that may SUGGEST a category (OpenAI-compatible, strict JSON). Off unless the URL and the model are set AND `FINANCE_BOOKS_LLM_LOCAL=1` declares the URL to be the local gateway. The finance service must be on a network that reaches it (`eri-ai`): an operator step in the compose file, not done by this change |
 | `BOOKS_TEST_PG_DSN` | tests only: a throw-away Postgres for `tests/test_books_*_live_pg.py` (never a real database; skipped when unset) |
 
 No per-person switch: these are the person's own settings. With the flag off every `books/*` route answers `404` and the OpenAPI document is unchanged.
@@ -22,6 +24,16 @@ data moved, and replaying the same call changes nothing.
 - A person with `require_cards` in their plan settings is refused on `books/write` (403): their changes go by phone approval.
 - The cost basis follows the corrected fee at the next recompute of the account, not at the moment of the write.
 - The outflow stops counting as spending only while the plan's transfers feature is on for the person (`FINANCE_PLAN_TRANSFERS` and their switch); otherwise the link is kept and applies when it is turned on, and the preview says so.
+
+## Slice B: categories and classification
+
+- `GET books/categories` (the tree, names used by rules shown as implicit roots), `GET books/classification` (last run, the engine in use, whether a local model is configured, the review queue).
+- Ops: `category_create` (also brings an archived one back), `category_move`, `category_archive` (three levels at most, no rename: archive and create), `classify_run {days, use_model}`, `suggestion_accept`, `suggestion_reject`.
+- `classify_run`, `suggestion_accept` and `suggestion_reject` need the plan's categorisation on for the person (`FINANCE_PLAN_ENABLED`, `FINANCE_PLAN_RULES` and their switch), else `409`; the model also needs `FINANCE_PLAN_LLM`. A run asks the model once, for at most 20 merchants, and says how many are left.
+- A run **changes no category**. It records which rule decided which movement, queues the suggestions of rules marked «ask» and, with `use_model`, of the local model; the person accepts (`suggestion_accept` is the plan's own `category_set`) or dismisses. A decided suggestion is never reopened.
+- The model sees merchant keys, a direction, an amount band and the closed category list: no description, no exact amount, no account, no date. Its answer is validated field by field; anything outside the contract is discarded and the 0.6 confidence threshold of SPEC 943.6.3 applies.
+- Schema `schema_books_b.sql` (971), rollback `schema_books_b_rollback.sql` (drops the tree and the audit of runs only).
+- The JSON of the Rust engine is a draft in `books/engine.py`, to be aligned with `docs/dev/eri-finance-match.md` when it is published; `tests/test_books_b_engine_parity.py` runs when `FINANCE_MATCH_URL` is set.
 
 ## Schema and rollback
 
