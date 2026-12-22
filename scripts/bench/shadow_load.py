@@ -62,7 +62,7 @@ def mint_token():
     return d.get("token") or d.get("secret") or d.get("value"), st
 
 
-DOC = ("Questo e' un documento di prova per il banco di misura. " * 8 + "\n") * 18   # ~8 KB
+DOC = ("Questo e' un documento di prova per il banco di misura. " * 8 + "\n") * 18   # ~8 KB  prompt-lang:allow
 
 
 def main():
