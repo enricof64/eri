@@ -53,6 +53,7 @@ Autonomous agent runs and the per-turn tool guards. The autonomy caps can only b
 | `TEXT_TOOL_CALLS` | `local` | Whether a tool call written as text in the model's answer may be executed. `local` = only models served by the local llama.cpp, `off` = never, `all` = any model, or a comma list of model-id globs (for example `qwen*, gemma-4*`). Paid cloud models never use it. |
 | `CODE_MODE` | `off` | Code Mode pilot (SPEC §996): `on` offers `run_code`, one tool that chains many READ-ONLY tool calls in a Python program, as a pack (`code_mode`) the model loads only when it expects about 5 calls or more. Needs `TOOL_PACKS=on` and a configured code-runner. `off` = the pack does not exist and nothing the model sees changes. |
 | `CODE_MODE_USERS` | unset: everybody | Comma-separated user ids that get `run_code` when `CODE_MODE=on` (the owner first, as for `TOOL_PACKS_USERS`). |
+| `CODE_MODE_AGENTS` | unset: no agent | Comma-separated names or ids of SCOPED agents that also get `run_code`, over their own connectors only (for example the Finance agent's read-only operations). Needs `CODE_MODE=on` and `AGENT_TOOL_PACKS=on`. |
 | `TOOL_PACKS_PLACEMENT` | `head` | Where the pinned tool-pack block goes in the user message: `head` or `tail`. `tail` is an experiment, changes the cached prompt prefix; leave it unless you are running the evaluation. |
 
 ## Previews, GIFs and project folders

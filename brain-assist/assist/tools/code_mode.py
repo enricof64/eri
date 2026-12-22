@@ -50,6 +50,7 @@ MAX_CODE_CHARS = 20_000
 OUT_CHARS = 4000            # what the model reads back
 MAX_STUB_CHARS = 14_000     # the generated module's size; tools beyond it are neither shown nor bridged
 MAX_ARG_CHARS = 20_000      # one bridged call's arguments, serialised
+RESULT_CHARS = 16_000       # one bridged result, as the PROGRAM reads it (the central cap is for the model's context)
 
 #: Read-only is not the same as safe. These are never bridged whatever their metadata says.
 DENY = frozenset({
@@ -87,9 +88,19 @@ def available(principal: Any = None) -> bool:
     return bool(c["url"] and c["token"])
 
 
-def offer(principal: Any = None) -> List[str]:
+def agent_listed(agent: Any) -> bool:
+    """`CODE_MODE_AGENTS` (commas of agent names or ids, lower case; default none): the SCOPED agents whose turns get
+    `run_code`, over THEIR connectors only (e.g. the Finance agent's read-only operations)."""
+    raw = tuple(u.strip().lower() for u in os.environ.get("CODE_MODE_AGENTS", "").split(",") if u.strip())
+    return bool(raw) and any(str(getattr(agent, a, "") or "").strip().lower() in raw for a in ("name", "id"))
+
+
+def offer(principal: Any = None, agent: Any = None) -> List[str]:
     """The names this turn's pack table gets (`packs.available` keeps only what a profile's pack lists):
-    `run_code` when the flag is on for the person, none otherwise: flag off = the pack does not exist."""
+    `run_code` when the flag is on for the person, none otherwise: flag off = the pack does not exist.
+    An agent turn also needs the agent to be listed in `CODE_MODE_AGENTS`."""
+    if agent is not None and not agent_listed(agent):
+        return []
     return [NAME] if available(principal) else []
 
 
@@ -137,10 +148,11 @@ def _signature(name: str, tool: ServerTool) -> Optional[Tuple[str, str]]:
             return None
         ann = _py_type(v)
         parts.append(f"{k}: {ann}" if k in req else f"{k}: {ann} = None")
-        desc = _doc((v or {}).get("description") if isinstance(v, dict) else "")
+        desc = str((v or {}).get("description") or "") if isinstance(v, dict) else ""
         enum = (v or {}).get("enum") if isinstance(v, dict) else None
         if isinstance(enum, list) and enum:
             desc = (desc + " " if desc else "") + "One of: " + ", ".join(map(str, enum[:10])) + "."
+        desc = _doc(desc)                       # AFTER the enum is appended: a connector's value is text too
         if desc:
             notes.append(f"{k}: {desc}")
     sig = f"def {name}(" + ("*, " + ", ".join(parts) if parts else "") + ") -> str:"
@@ -215,13 +227,19 @@ def stubs_text(avail: Dict[str, List[str]]) -> str:
 
 def _unwrap(out: str) -> str:
     """A tool result as the program reads it: our `<dati_esterni>` wrapper peeled off (the program's final
-    output is wrapped again as a whole before the model sees it)."""
+    output is wrapped again as a whole before the model sees it). A result cut by the central cap ends with
+    its closed block and a truncation note outside it: the note is kept, as a last line."""
     s = out if isinstance(out, str) else str(out or "")
     t = s.strip()
-    if t.startswith(OPEN_PREFIX) and t.endswith(CLOSE):
-        nl = t.find("\n")
-        return t[nl + 1:-len(CLOSE)].strip("\n") if nl >= 0 else ""
-    return s
+    if not t.startswith(OPEN_PREFIX):
+        return s
+    end = t.rfind(CLOSE)
+    nl = t.find("\n")
+    if end < 0 or nl < 0 or nl > end:
+        return s
+    body = t[nl + 1:end].strip("\n")
+    note = t[end + len(CLOSE):].strip()
+    return body + (("\n" + note) if note else "")
 
 
 class CapExceeded(Exception):

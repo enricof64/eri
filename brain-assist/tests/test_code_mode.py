@@ -521,3 +521,139 @@ def test_runner_executor_aborts_past_the_deadline(cm, world, monkeypatch):
     br = code_mode.Bridge(ctx, code_mode.bridge_tools(ctx.packs.avail), "s")
     res = asyncio.run(code_mode.RunnerExecutor().run("x", "", ["oapi__fin__total"], br))
     assert res.timed_out and sent == ["/python/bridge/start", "/python/bridge/r9/abort"] and world.reads == []
+
+
+# ── review follow-ups ────────────────────────────────────────────────────────
+
+def test_an_enum_value_cannot_break_out_of_the_docstring():
+    t = ServerTool("oapi__x__e", "plain", {"type": "object", "properties": {
+        "kind": {"type": "string", "enum": ['x"""\nimport os; os.system("boom")', "b"]}}},
+        None, read_only=True, idempotency="natural")
+    src = code_mode.prelude_source({"oapi__x__e": t})
+    ns = {"_call": lambda n, k: ""}
+    exec(compile(src, "<t>", "exec"), ns)                       # still ONE valid function
+    assert [k for k in ns if not k.startswith("__") and k != "_call"] == ["oapi__x__e"]
+    assert "\n        import os" not in src and "os.system" in src.split('"""')[1]     # inside the docstring, one line
+
+
+def test_unwrap_peels_the_wrapper_even_when_the_central_cap_cut_the_result():
+    from assist import untrusted
+    wrapped = untrusted.wrap_untrusted("x", "line1\nline2")
+    assert code_mode._unwrap(wrapped) == "line1\nline2"
+    cut = untrusted.cap("t", untrusted.wrap_untrusted("x", "row\n" * 5000), 2000)
+    assert "[" in cut.splitlines()[-1] and cut.count("</dati_esterni>") == 1
+    got = code_mode._unwrap(cut)
+    assert "<dati_esterni" not in got and "</dati_esterni>" not in got and got.splitlines()[-1].startswith("[")
+    assert code_mode._unwrap("plain text") == "plain text"
+
+
+def test_a_bridged_result_is_not_cut_at_the_models_context_cap(cm, world):
+    """The program sums a long list: the central 6000-char cap is for the model's context, not for it."""
+    rows = "\n".join(f"{i}: 1.00 EUR" for i in range(900))           # ~11 000 characters
+    assert 7_000 < len(rows) < 16_000
+
+    async def big(ctx, args):
+        return rows
+    world.read.handler = big
+    ctx = _ctx(world)
+    br = code_mode.Bridge(ctx, code_mode.bridge_tools(ctx.packs.avail), "s")
+    ok, text = asyncio.run(br.call("oapi__fin__total", {"month": "2026-01"}))
+    assert ok and text.count("\n") == 899 and "cut" not in text
+    # the same call made by the model itself is still capped as always
+    from assist import orchestrator
+    out = asyncio.run(orchestrator._exec_tool(ctx, {"id": "c", "function": {"name": "oapi__fin__total",
+                                                                           "arguments": '{"month": "2026-01"}'}}))[2]
+    assert len(out) < 7000
+
+
+def test_native_mode_never_gets_it(fake, client, monkeypatch):
+    """Native tool-packs mode has no pack text, so no stub module: the pack is not offered."""
+    _people(fake)
+    monkeypatch.setenv("TOOL_PACKS", "on")
+    monkeypatch.setenv("TOOL_PACKS_USERS", "alice")
+    monkeypatch.setenv("TOOL_PACKS_MODE", "native")
+    monkeypatch.setenv("CODE_MODE", "on")
+    monkeypatch.setenv("CODE_RUNNER_URL", "http://runner.test")
+    monkeypatch.setenv("CODE_RUNNER_TOKEN", "t")
+    config.reset()
+    fake.llm_reply("Ciao!")
+    assert client.post("/v1/assist", json={"text": "Ciao", "client": "chat"}, headers=A).status_code == 200
+    body = fake.llm_requests[-1]
+    assert "run_code" not in json.dumps(body["tools"]) and "code_mode" not in body["messages"][0]["content"]
+
+
+def test_the_eval_arm_sets_the_flag_for_the_process_only(monkeypatch):
+    from assist.eval import __main__ as ev
+    monkeypatch.delenv("CODE_MODE", raising=False)
+    monkeypatch.setenv("CODE_MODE_USERS", "alice")
+    ev.set_code_mode("on")
+    import os
+    assert os.environ["CODE_MODE"] == "on" and "CODE_MODE_USERS" not in os.environ
+    monkeypatch.delenv("CODE_MODE")
+    config.reset()
+
+
+# ── a scoped agent (the Finance agent's case) ────────────────────────────────
+
+@pytest.fixture
+def agent_world(fake, client, monkeypatch, world):
+    from assist import orchestrator
+    from assist.agents import service as agents
+    _people(fake)
+    agents.store()._rows("DELETE FROM agents")
+    for k, v in (("AGENT_TOOLS_MODE", "scoped"), ("TOOL_PACKS", "on"), ("TOOL_PACKS_USERS", "alice"),
+                 ("AGENT_TOOL_PACKS", "on"), ("AGENT_TOOL_PACKS_MIN", "2"), ("CODE_MODE", "on"),
+                 ("CODE_MODE_USERS", "alice"), ("CODE_RUNNER_URL", "http://runner.test"), ("CODE_RUNNER_TOKEN", "t")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("TOOL_PACKS_MODE", raising=False)
+    monkeypatch.delenv("CODE_MODE_AGENTS", raising=False)
+    config.reset()
+    code_mode._PROGRAMS.clear()
+    monkeypatch.setattr(orchestrator, "mcp_tools_for", lambda *a, **kw: list(world.servers))
+    r = client.post("/v1/agents", json={"name": "Ledger", "instructions": "Read the ledger.",
+                                        "tools": ["ask_brain", "oapi__fin__*"]}, headers=A)
+    assert r.status_code == 201, r.text
+    c = client.post("/v1/history/conversations", json={"agent_id": r.json()["id"]}, headers=A)
+    yield c.json()["id"]
+    code_mode._EXECUTOR = None
+    config.reset()
+
+
+def _agent_turn(client, fake, cid, *calls):
+    for c in calls:
+        fake.llm_reply("", tool_calls=[c])
+    fake.llm_reply("ok")
+    r = client.post("/v1/assist", json={"text": "total per month", "conversation_id": cid, "client": "chat"}, headers=A)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_an_agent_gets_it_only_when_listed(agent_world, client, fake, monkeypatch):
+    _agent_turn(client, fake, agent_world)
+    assert "- code_mode —" not in fake.llm_requests[-1]["messages"][0]["content"]      # not listed: nothing changes
+    monkeypatch.setenv("CODE_MODE_AGENTS", "ledger")
+    _agent_turn(client, fake, agent_world)
+    system = fake.llm_requests[-1]["messages"][0]["content"]
+    assert "\n- code_mode —" in system and "run_code" not in json.dumps(fake.llm_requests[-1]["tools"])
+
+
+def test_an_agent_program_reaches_only_its_connector_and_only_to_read(agent_world, client, fake, monkeypatch, world):
+    monkeypatch.setenv("CODE_MODE_AGENTS", "ledger")
+    seen = []
+
+    class Ex:
+        async def run(self, code, prelude, names, bridge):
+            seen.append(names)
+            res = [await bridge.call("oapi__fin__total", {"month": "2026-01"}),
+                   await bridge.call("oapi__fin__pay", {"month": "2026-01"}),        # a write of the SAME connector
+                   await bridge.call("task_list", {})]                               # a tool outside the agent's list
+            seen.append(res)
+            return code_mode.Result(True, "120.5")
+    code_mode._EXECUTOR = Ex()
+    _agent_turn(client, fake, agent_world, ("load_tools", {"packs": ["code_mode"]}),
+                ("use_tool", {"name": "run_code", "args": {"code": "print(oapi__fin__total(month='2026-01'))"}}))
+    out = [m["content"] for m in fake.llm_requests[-1]["messages"] if m["role"] == "tool"][-1]
+    assert "120.5" in out and "[3 tool calls in" in out
+    assert seen[0] == ["oapi__fin__total"]
+    assert [ok for ok, _ in seen[1]] == [True, False, False]
+    assert world.reads == [{"month": "2026-01"}] and world.writes == []

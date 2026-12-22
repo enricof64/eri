@@ -17,8 +17,13 @@ use. Nothing here is on by default and nothing here is enabled in production by 
 ### 996.2 Flag
 
 - `CODE_MODE` = `off` (default) | `on`. `CODE_MODE_USERS` (commas) limits `on` to those people, exactly like
-  `TOOL_PACKS_USERS` (no list = everybody). Needs `TOOL_PACKS=on` for the person (the tool exists only as a pack
-  tool), the `chat` profile (plain ERI, no agent, no work space) and a configured code-runner.
+  `TOOL_PACKS_USERS` (no list = everybody). Needs `TOOL_PACKS=on` in **dispatch** mode for the person (the tool exists
+  only as a pack tool whose text carries the stub module; native mode never gets it), the `chat` profile and a
+  configured code-runner. Plain ERI (no agent, no work space) gets it from that alone.
+- **Scoped agents** (the Finance agent's case, §692/§745): only the agents named in `CODE_MODE_AGENTS` (commas of agent
+  names or ids, default none) get it, and then over THEIR connectors only (the packs `AGENT_TOOL_PACKS` builds); the
+  agent's own tool list and `may_call` still decide every bridged call. `_agent_ok` lets `run_code` through only when
+  the turn's packs hold it, the way it does for `load_tools`/`use_tool`.
 - **Flag off = the pack does not exist**: `run_code` is not in the names `packs.available` receives, so the index,
   the declared tool block and `load_tools` are byte for byte what they were; `load_tools(["code_mode"])` answers
   «Unknown pack». Tested. No router rule or trigger word preloads it: only the model's own `load_tools` does.
@@ -53,8 +58,15 @@ egress and taint rules, idempotency, per-class policy, timeout, central output c
 `<dati_esterni>` wrapper peeled off; the program's final output is wrapped once as a whole, as untrusted data.
 
 **Audit.** The tool log line of a bridged call ends with `via=code_mode step=<uuid8>-<sha256[:8] of the code>`
-(`toollog.VIA`), refused and invalid calls included; the timings entry carries `via`/`step`. The program text is never
-logged. Nothing else changes in the log format.
+(`toollog.VIA`), refused and invalid calls included, and one summary line per program (`code_mode step=... calls=...
+refused=...`). The program text is never logged. Nothing else changes in the log format. The bridged calls' entries are
+NOT added to the turn's timings or `meta.trace` (the program's own `run_code` call is, with its call count): the log is
+the audit.
+
+**Result size.** A bridged result is read by the program, not by the model, so it is capped at `RESULT_CHARS` (16000)
+instead of the model's-context cap (6000), otherwise a program summing a long list would get wrong totals without any
+error. A result over that still ends with the central truncation note, kept as the last line. A connector's own cap
+(for example `MCP_RESULT_MAX_CHARS`) is unchanged. What the MODEL reads is only the program's output (≤ 4000).
 
 ### 996.5 Limits (hard)
 
@@ -85,15 +97,19 @@ every `session_*` module are untouched. `eri_bridge.py` joins `LIB_FILES`, so th
 ### 996.7 Not done (deliberately)
 
 - Writes, approvals and cards inside a program (needs abort + replay, a phase 2); today a write is refused.
-- Agents, crews, ERI Code, the pill and voice, MCP clients: chat profile only.
+- Crews, ERI Code, the pill and voice, MCP clients: chat profile only (agents only when listed in `CODE_MODE_AGENTS`).
 - Typed return shapes: connectors answer text; an `outputSchema` where a server keeps one is not used yet.
-- A `codemode` arm in the evaluation (see the PR): the benchmark harness of the audit folder is the reference until then.
+- A set of eval cases for it: the arm exists (`python -m assist.eval run --tool-packs dispatch --code-mode on`, recorded as
+  `code_mode` in the saved run) but eval turns have no sandbox yet, so it measures what the model chooses to load; the
+  benchmark harness of the audit folder is the reference for the token/time numbers until a fixture runner exists.
 - Real-container verification of the 256 MiB limit and of the cold start time on the server.
 - Redaction of results before a cloud model (`egress`, §945): with a cloud model the finance and health tools are refused as
   always, and nothing else changes.
 
 ### 996.8 Trial
 
-`CODE_MODE=on`, `CODE_MODE_USERS=<owner>`, `TOOL_PACKS=on` (already the case in production), restart brain-assist; code-runner
-updated first. Turn it off with `CODE_MODE=off`: the pack disappears from the next turn on. Telemetry: the tool log lines
+`CODE_MODE=on`, `CODE_MODE_USERS=<owner>`, `TOOL_PACKS=on` (already the case in production), plus `CODE_MODE_AGENTS=<agent>`
+for an agent; restart brain-assist. **code-runner must be updated first, and that rebuilds its Python environment** (`eri_bridge.py`
+joins `LIB_FILES`, so the environment key changes and the warm pool restarts): code-runner is also ERI Code's runner, so
+update it when no ERI Code measurement is running. Turn it off with `CODE_MODE=off`: the pack disappears from the next turn on. Telemetry: the tool log lines
 `tool=run_code` and `via=code_mode`, and `code_mode step=... calls=... refused=...` per program.

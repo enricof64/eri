@@ -452,10 +452,15 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
             # SPEC §745.8: the threshold counts a connector's tools; the themed split (flag) happens after it
             avail = packs_mod.split(packs_mod.server_only(packs_mod.available([], mcp, prof),
                                                          packs_mod.agent_packs_min()), True)
+            if prof == "chat":
+                # SPEC §996: a scoped agent listed in CODE_MODE_AGENTS gets `run_code` over ITS connectors (the
+                # agent's own list already filtered `mcp`; each bridged call is checked again by `may_call`)
+                avail.update(packs_mod.available(code_mode_tools.offer(p, agent), [], prof))
         else:
             # SPEC §996: `run_code` exists only with CODE_MODE on for this person (chat profile, plain ERI), and
             # only as a pack tool: it is never declared, so with the flag off the block is byte for byte as before
-            cm_names = code_mode_tools.offer(p) if prof == "chat" else []
+            # (dispatch only: the stub module is the text of the pack, native mode has none)
+            cm_names = code_mode_tools.offer(p) if prof == "chat" and pmode == "dispatch" else []
             avail = packs_mod.split(packs_mod.available(r.server_tools + ticket_names + cm_names, mcp, prof))
         if avail:
             r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
