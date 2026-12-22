@@ -10,6 +10,7 @@
   "mode": "download",
   "note": "Documents for the meeting",
   "title": "Meeting documents",
+  "scan": "clean",
   "entries": [
     {
       "n": 0,

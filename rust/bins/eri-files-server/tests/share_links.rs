@@ -236,7 +236,11 @@ fn a_snapshot_is_a_copy_with_a_manifest_and_a_password() {
     let id = j["id"].as_str().unwrap().to_owned();
     let pw = j["password"].as_str().unwrap().to_owned();
     assert!(ids::valid_id(&id));
-    assert_eq!(j["url_path"], format!("/s/{id}"));
+    assert_eq!(j["url_path"], format!("/files/{id}"));
+    assert_eq!(
+        j["scan"], "unscanned",
+        "no scanner is configured, and the answer says so"
+    );
     assert_eq!(j["entries"], 4);
 
     let m = manifest_of(&s, &id);
@@ -349,7 +353,7 @@ fn a_chosen_password_must_be_strong_and_limits_are_enforced() {
 }
 
 #[test]
-fn only_the_owner_of_the_space_may_publish() {
+fn who_may_publish_follows_the_effective_role_on_the_items() {
     let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
     let (docs, solo) = world(&s);
     let sp = s.store.space(A).unwrap();
@@ -359,17 +363,47 @@ fn only_the_owner_of_the_space_may_publish() {
     s.store
         .set_member(sp.id, "alice", "carol", Role::Read, "alice")
         .unwrap();
-    // a member with write, and a reader: 403 (they see the space, so its existence is no secret)
-    assert_eq!(create(&s, &s.bob, &[docs], json!({})).0, 403);
+    // an editor may, and sees his own link afterwards; a reader may not: 403, since the space is visible to him
+    let (st, j) = create(&s, &s.bob, &[docs], json!({}));
+    assert_eq!(st, 201, "{j}");
+    let id = j["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "GET",
+            &format!("/v1/share-links/{id}"),
+            &Value::Null
+        )
+        .0,
+        200
+    );
     assert_eq!(create(&s, &s.carol, &[docs], json!({})).0, 403);
-    // somebody with a folder grant only: 404, as for every route that was not made for them
-    let dave = eri_files_server::auth::new_token().unwrap();
-    s.store.add_device("dave", "dave", &dave).unwrap();
+    // a person with ONE folder: write on it means they may publish what is inside; read does not
+    let sp_id = sp.id;
+    let (reader, writer) = (
+        eri_files_server::auth::new_token().unwrap(),
+        eri_files_server::auth::new_token().unwrap(),
+    );
+    s.store.add_device("dave", "dave", &reader).unwrap();
+    s.store.add_device("frank", "frank", &writer).unwrap();
     s.store
-        .set_folder_member(sp.id, "alice", &docs, "dave", Role::Write, "alice")
+        .set_folder_member(sp_id, "alice", &docs, "dave", Role::Read, "alice")
         .unwrap();
-    assert_eq!(create(&s, &dave, &[docs], json!({})).0, 404);
-    // a stranger: 404; an item of another space: 404; the root of a space: refused
+    s.store
+        .set_folder_member(sp_id, "alice", &docs, "frank", Role::Write, "alice")
+        .unwrap();
+    assert_eq!(create(&s, &reader, &[docs], json!({})).0, 403);
+    assert_eq!(create(&s, &writer, &[docs], json!({})).0, 201);
+    // ...and not what is outside the folder: that does not exist for them
+    assert_eq!(create(&s, &writer, &[solo], json!({})).0, 404);
+    // the effective role is the MAXIMUM: a reader of the space with a write grant on the folder may publish it, not the rest
+    s.store
+        .set_folder_member(sp_id, "alice", &docs, "carol", Role::Write, "alice")
+        .unwrap();
+    assert_eq!(create(&s, &s.carol, &[docs], json!({})).0, 201);
+    assert_eq!(create(&s, &s.carol, &[solo], json!({})).0, 403);
+    // a stranger, another space's item, a missing item and the root of a space
     let stranger = eri_files_server::auth::new_token().unwrap();
     s.store.add_device("eve", "eve", &stranger).unwrap();
     assert_eq!(create(&s, &stranger, &[docs], json!({})).0, 404);
@@ -378,14 +412,27 @@ fn only_the_owner_of_the_space_may_publish() {
     assert_eq!(create(&s, &s.alice, &[[9; 16]], json!({})).0, 404);
     let root = s.store.get(sp.root_item).unwrap().unwrap().uid;
     assert_eq!(create(&s, &s.alice, &[root], json!({})).0, 400);
+    // the instance can restrict creation to the owner of the space
+    let m = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_CREATE", "manage"),
+    ]);
+    let (docs, _) = world(&m);
+    let sp = m.store.space(A).unwrap();
+    m.store
+        .set_member(sp.id, "alice", "bob", Role::Write, "alice")
+        .unwrap();
+    assert_eq!(create(&m, &m.bob, &[docs], json!({})).0, 403);
+    assert_eq!(create(&m, &m.alice, &[docs], json!({})).0, 201);
     assert!(
-        std::fs::read_dir(shares_dir(&s))
-            .map(|d| d.count())
-            .unwrap_or(0)
-            == 0,
-        "no refusal leaves a bundle"
+        Config::from_source(
+            &[
+                ("ERI_FILES_VOLUMES", "main=/x"),
+                ("ERI_FILES_SHARE_CREATE", "everybody")
+            ][..]
+        )
+        .is_err()
     );
-    let _ = solo;
 }
 
 #[test]
@@ -477,7 +524,7 @@ fn listing_is_per_person_and_a_manager_can_revoke() {
 }
 
 #[test]
-fn extending_is_capped_at_thirty_days_from_creation_and_the_password_can_change() {
+fn extending_has_a_window_a_total_cap_and_an_audit() {
     let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
     let (docs, _) = world(&s);
     let j = create(&s, &s.alice, &[docs], json!({"days": 1})).1;
@@ -492,7 +539,10 @@ fn extending_is_capped_at_thirty_days_from_creation_and_the_password_can_change(
     );
     assert_eq!(st, 200, "{r}");
     let m = manifest_of(&s, &id);
-    assert!(m.expires <= created + 30 * 86_400 && m.expires > created + 29 * 86_400 - 5);
+    assert!(
+        m.expires >= created + 30 * 86_400 - 5 && m.expires <= created + 31 * 86_400,
+        "each extension reaches 30 days ahead of now"
+    );
     assert_eq!(
         call(
             &s,
@@ -547,6 +597,50 @@ fn extending_is_capped_at_thirty_days_from_creation_and_the_password_can_change(
         std::fs::read(shares_dir(&s).join(&id).join("f/1")).unwrap(),
         b"hello b"
     );
+    // the total life has a hard cap from the creation: age the link by hand to 170 days
+    let mpath = shares_dir(&s).join(&id).join("manifest.json");
+    let mut m = manifest_of(&s, &id);
+    let now = eri_files_core::time::now_secs();
+    m.created = now - 170 * 86_400;
+    m.expires = now + 86_400;
+    std::fs::write(&mpath, m.to_json().unwrap()).unwrap();
+    s.store
+        .share_update(&id, m.expires, m.max_downloads, "test", "age")
+        .unwrap();
+    let (st, r) = call(
+        &s,
+        &s.alice,
+        "PATCH",
+        &format!("/v1/share-links/{id}"),
+        &json!({"days": 30}),
+    );
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(
+        manifest_of(&s, &id).expires,
+        m.created + 180 * 86_400,
+        "cut at the cap"
+    );
+    let (st, r) = call(
+        &s,
+        &s.alice,
+        "PATCH",
+        &format!("/v1/share-links/{id}"),
+        &json!({"days": 30}),
+    );
+    assert_eq!(
+        (st, r["error"]["code"].as_str()),
+        (409, Some("lifetime_cap"))
+    );
+    // every extension is in the audit with who did it
+    let ops: Vec<_> = s
+        .store
+        .share_audit(&id)
+        .unwrap()
+        .into_iter()
+        .filter(|a| a.3.starts_with("expiry"))
+        .map(|a| a.1)
+        .collect();
+    assert!(ops.len() >= 2 && ops.iter().all(|a| a == "alice"));
     // an ended share cannot be extended
     call(
         &s,
@@ -712,12 +806,20 @@ fn the_report_reads_hostile_events_safely() {
 #[test]
 fn the_route_matrix_matches_the_golden_file() {
     let mut lines = Vec::new();
-    for on in [false, true] {
-        let s = start(if on {
-            &[("ERI_FILES_PUBLIC_LINKS", "1")]
-        } else {
-            &[]
-        });
+    let configs: [(&str, Vec<(&str, &str)>); 3] = [
+        ("off", vec![]),
+        ("on", vec![("ERI_FILES_PUBLIC_LINKS", "1")]),
+        (
+            "manage-only",
+            vec![
+                ("ERI_FILES_PUBLIC_LINKS", "1"),
+                ("ERI_FILES_SHARE_CREATE", "manage"),
+            ],
+        ),
+    ];
+    for (feature, env) in configs {
+        let on = feature != "off";
+        let s = start(&env);
         let (docs, _) = world(&s);
         let sp = s.store.space(A).unwrap();
         s.store
@@ -731,6 +833,11 @@ fn the_route_matrix_matches_the_golden_file() {
         s.store
             .set_folder_member(sp.id, "alice", &docs, "dave", Role::Read, "alice")
             .unwrap();
+        let frank = eri_files_server::auth::new_token().unwrap();
+        s.store.add_device("frank", "frank", &frank).unwrap();
+        s.store
+            .set_folder_member(sp.id, "alice", &docs, "frank", Role::Write, "alice")
+            .unwrap();
         let eve = eri_files_server::auth::new_token().unwrap();
         s.store.add_device("eve", "eve", &eve).unwrap();
         let root = eri_files_server::auth::new_token().unwrap();
@@ -739,7 +846,8 @@ fn the_route_matrix_matches_the_golden_file() {
             ("owner", s.alice.clone()),
             ("space-writer", s.bob.clone()),
             ("space-reader", s.carol.clone()),
-            ("folder-only", dave),
+            ("folder-read", dave),
+            ("folder-write", frank),
             ("stranger", eve),
             ("admin", root),
         ];
@@ -768,14 +876,14 @@ fn the_route_matrix_matches_the_golden_file() {
                 // a fresh bundle for the owner each time keeps the quota out of the table
                 let (st, _) = call(&s, tok, m, &p, &b);
                 let shown = p.replace(&made, "<id>");
-                lines.push(json!({"feature": if on {"on"} else {"off"}, "method": m, "principal": who, "route": shown, "status": st}).to_string());
+                lines.push(json!({"feature": feature, "method": m, "principal": who, "route": shown, "status": st}).to_string());
             }
         }
         // revoke last, so the other rows see a live share
         for (who, tok) in &principals {
             let (m, p) = ("DELETE", format!("/v1/share-links/{made}"));
             let (st, _) = call(&s, tok, m, &p, &Value::Null);
-            lines.push(json!({"feature": if on {"on"} else {"off"}, "method": m, "principal": who, "route": "/v1/share-links/<id>", "status": st}).to_string());
+            lines.push(json!({"feature": feature, "method": m, "principal": who, "route": "/v1/share-links/<id>", "status": st}).to_string());
             if st == 200 && *who != "admin" {
                 // the first successful revoke ended it; the rest are idempotent for those who can see it
             }
@@ -792,27 +900,88 @@ fn the_route_matrix_matches_the_golden_file() {
         want, text,
         "stale: ERI_FILES_GOLDEN_WRITE=1 cargo test -p eri-files-server --test share_links"
     );
-    // properties of the table itself: with the feature off nothing is anything but 404; only the owner and the admin create
+    // properties of the table itself: with the feature off nothing is anything but 404; who creates is decided by the effective role on
+    // the items (write: the owner, an editor, a folder grant with write; never a reader), or by `manage` alone under the setting
     for l in text
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).unwrap())
     {
+        let who = l["principal"].as_str().unwrap();
         if l["feature"] == "off" {
             assert_eq!(l["status"], 404, "{l}");
         }
-        if l["feature"] == "on" && l["method"] == "POST" {
-            let ok = l["status"] == 201 || l["status"] == 409;
-            assert_eq!(
-                ok,
-                matches!(l["principal"].as_str(), Some("owner" | "admin")),
-                "{l}"
-            );
+        if l["feature"] != "off" && l["method"] == "POST" {
+            let made = l["status"] == 201 || l["status"] == 409;
+            let may = if l["feature"] == "manage-only" {
+                matches!(who, "owner" | "admin")
+            } else {
+                matches!(who, "owner" | "admin" | "space-writer" | "folder-write")
+            };
+            assert_eq!(made, may, "{l}");
+            if !may && matches!(who, "space-reader" | "folder-read") && l["feature"] == "on" {
+                assert_eq!(
+                    l["status"], 403,
+                    "a reader sees the item, so it is a 403: {l}"
+                );
+            }
         }
-        if l["feature"] == "on"
-            && matches!(l["principal"].as_str(), Some("stranger" | "folder-only"))
-            && l["route"] != "/v1/share-links"
-        {
+        if l["feature"] != "off" && who == "stranger" && l["route"] != "/v1/share-links" {
             assert_eq!(l["status"], 404, "{l}");
         }
     }
+}
+
+#[test]
+fn the_creator_is_told_when_somebody_else_extends_a_link() {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/n", l.local_addr().unwrap());
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_NOTIFY_URL", url.as_str()),
+    ]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let admin = eri_files_server::auth::new_token().unwrap();
+    s.store.add_device("root", "all", &admin).unwrap();
+    let h = std::thread::spawn(move || {
+        let (mut c, _) = l.accept().unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0_u8; 2048];
+        while !String::from_utf8_lossy(&buf).contains("share_extended") || !buf.ends_with(b"}") {
+            let n = c.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        String::from_utf8_lossy(&buf).into_owned()
+    });
+    let (st, _) = call(
+        &s,
+        &admin,
+        "PATCH",
+        &format!("/v1/share-links/{id}"),
+        &json!({"days": 10}),
+    );
+    assert_eq!(st, 200);
+    let req = h.join().unwrap();
+    assert!(
+        req.contains("\"to\":\"alice\"") && req.contains("\"by\":\"all\""),
+        "{req}"
+    );
+    assert!(!req.contains(&id), "the link itself never travels");
+    // the audit says who
+    assert!(
+        s.store
+            .share_audit(&id)
+            .unwrap()
+            .iter()
+            .any(|a| a.1 == "all" && a.3.starts_with("expiry"))
+    );
 }

@@ -21,10 +21,11 @@ pub struct ShareRow {
     pub max_downloads: Option<u32>,
     pub mode: String,
     pub ended: Option<i64>,
+    /// `clean` or `unscanned`.
+    pub scan: String,
 }
 
-const COLS: &str =
-    "id,producer,owner,space,title,created,expires,state,bytes,entries,max_downloads,mode,ended";
+const COLS: &str = "id,producer,owner,space,title,created,expires,state,bytes,entries,max_downloads,mode,ended,scan";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ShareRow> {
     Ok(ShareRow {
@@ -43,6 +44,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ShareRow> {
             .and_then(|n| u32::try_from(n).ok()),
         mode: r.get(11)?,
         ended: r.get(12)?,
+        scan: r.get(13)?,
     })
 }
 
@@ -51,8 +53,8 @@ impl Store {
         let mut c = self.writer()?;
         let tx = c.transaction()?;
         tx.execute(
-            "INSERT INTO share_link(id,producer,owner,space,title,created,expires,state,bytes,entries,max_downloads,mode,ended)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,'active',?8,?9,?10,?11,NULL)",
+            "INSERT INTO share_link(id,producer,owner,space,title,created,expires,state,bytes,entries,max_downloads,mode,ended,scan)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,'active',?8,?9,?10,?11,NULL,?12)",
             params![
                 s.id,
                 s.producer,
@@ -64,7 +66,8 @@ impl Store {
                 i64::try_from(s.bytes).unwrap_or(i64::MAX),
                 s.entries,
                 s.max_downloads,
-                s.mode
+                s.mode,
+                s.scan
             ],
         )?;
         tx.execute(

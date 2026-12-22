@@ -57,6 +57,13 @@ pub struct Config {
     pub share_max_bytes: u64,
     pub share_max_active: u64,
     pub share_quota_bytes: u64,
+    /// Who may create a public link: `write` (default: anybody who can write the items, `manage` included) or `manage` only.
+    pub share_create_role: String,
+    /// The longest total life of a link (creation plus extensions), in seconds: 30 to 180 days, default 180.
+    pub share_max_life_secs: i64,
+    /// Where the creator is told that somebody else extended a link (best effort): `POST` of a small JSON, optional bearer.
+    pub share_notify_url: Option<String>,
+    pub share_notify_token: Option<String>,
     /// Image decodes that may run at once (thumbnails and previews): each can hold ~100 MB.
     pub thumb_workers: usize,
     /// Size cap of the thumbnail cache (oldest files go first).
@@ -117,6 +124,16 @@ impl Config {
             share_scan_token: sec("ERI_FILES_SHARE_SCAN_TOKEN")?,
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 2048)? * 1024 * 1024,
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 20)?,
+            share_create_role: match get_or(src, "ERI_FILES_SHARE_CREATE", "write").as_str() {
+                r @ ("write" | "manage") => r.to_owned(),
+                _ => return Err("ERI_FILES_SHARE_CREATE must be write or manage".into()),
+            },
+            share_max_life_secs: i64::try_from(num("ERI_FILES_SHARE_MAX_LIFE_DAYS", 180)?)
+                .unwrap_or(180)
+                .clamp(30, 180)
+                * 86_400,
+            share_notify_url: get(src, "ERI_FILES_SHARE_NOTIFY_URL"),
+            share_notify_token: sec("ERI_FILES_SHARE_NOTIFY_TOKEN")?,
             share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 20 * 1024)? * 1024 * 1024,
             workers: usize::try_from(num("ERI_FILES_WORKERS", 1)?)
                 .unwrap_or(1)

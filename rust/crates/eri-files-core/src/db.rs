@@ -218,7 +218,8 @@ CREATE TABLE share_link(
   id TEXT PRIMARY KEY, producer TEXT NOT NULL, owner TEXT NOT NULL, space INTEGER, title TEXT NOT NULL,
   created INTEGER NOT NULL, expires INTEGER NOT NULL,
   state TEXT NOT NULL CHECK(state IN ('active','revoked','expired')),
-  bytes INTEGER NOT NULL, entries INTEGER NOT NULL, max_downloads INTEGER, mode TEXT NOT NULL, ended INTEGER) WITHOUT ROWID;
+  bytes INTEGER NOT NULL, entries INTEGER NOT NULL, max_downloads INTEGER, mode TEXT NOT NULL, ended INTEGER,
+  scan TEXT NOT NULL DEFAULT 'unscanned') WITHOUT ROWID;
 CREATE INDEX share_link_owner ON share_link(owner, state);
 CREATE INDEX share_link_expiry ON share_link(state, expires);
 CREATE TABLE share_audit(ts INTEGER NOT NULL, id TEXT NOT NULL, actor TEXT NOT NULL, op TEXT NOT NULL, detail TEXT NOT NULL);

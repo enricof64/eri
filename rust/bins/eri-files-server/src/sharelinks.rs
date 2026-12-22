@@ -3,7 +3,8 @@
 //! report. The PUBLIC gateway (`eri-share`) only reads what this module writes under `<volume>/.eri/shares`.
 //!
 //! * Off unless `ERI_FILES_PUBLIC_LINKS=1`: every route answers 404.
-//! * Creating needs `manage` on the space (the owner): an external link is a bigger leak than an internal re-share.
+//! * Creating needs the right to WRITE the chosen items (the effective role: the maximum over the space and every folder grant
+//!   above them), so an editor can, a reader cannot; `ERI_FILES_SHARE_CREATE=manage` restricts it to the owner of the space.
 //! * A share is a COPY (reflink, or a full copy where the filesystem cannot): never a hard link, so an in-place edit of the
 //!   original cannot change what the recipient downloads.
 //! * Nothing here talks to the gateway. The gateway's events are read from a directory mounted read-only, as hostile input.
@@ -117,9 +118,9 @@ fn mk_dir(p: &FsPath) -> std::io::Result<()> {
         .create(p)
 }
 
-/// The caller may create public links in this space: the owner of it (`manage`), nobody else.
-pub fn create_allowed(manage: bool) -> bool {
-    manage
+/// The instance setting: with `manage` only the owner of the space may create; with `write` (default) the items' own rights decide.
+pub fn create_allowed(manage: bool, setting: &str) -> bool {
+    manage || setting == "write"
 }
 
 // ---- create -----------------------------------------------------------------------------------------------------------
@@ -357,7 +358,7 @@ struct Made {
     expires: i64,
     entries: usize,
     bytes: u64,
-    scanned: bool,
+    scan: String,
     title: String,
 }
 
@@ -474,6 +475,7 @@ fn build(
             mode: req.mode.clone(),
             note: req.note.clone(),
             title: title.chars().take(manifest::MAX_TITLE).collect(),
+            scan: if all_scanned { "clean" } else { "unscanned" }.to_owned(),
             entries,
         };
         let json = m
@@ -493,7 +495,7 @@ fn build(
             expires,
             entries: m.entries.len(),
             bytes: m.total_bytes(),
-            scanned: all_scanned,
+            scan: if all_scanned { "clean" } else { "unscanned" }.to_owned(),
             title: m.title.clone(),
         })
     })();
@@ -535,7 +537,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
     on(&app)?;
     let req = parse_req(&b)?;
     let sc = scope_for(&app, &pr, &req.space)?;
-    if !create_allowed(sc.manage) {
+    if !create_allowed(sc.manage, &app.cfg.share_create_role) {
         if sc.folder_only() {
             // somebody who sees one folder of the space learns nothing about it, not even that this route is for owners
             return Err(err(StatusCode::NOT_FOUND, "not_found", "no such space"));
@@ -543,7 +545,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
         return Err(err(
             StatusCode::FORBIDDEN,
             "forbidden",
-            "only the owner of a space can publish a link outside",
+            "only the owner of this space can publish a link outside",
         ));
     }
     let (shares, work) = dirs(&app)?;
@@ -563,7 +565,8 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
                     .map_err(|e| from_core(e, store))?
                     .filter(|m| m.space == sp.id)
                     .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
-                sc.item_ok(store, &m, false)?;
+                // the effective role on the item decides: write (an editor, or a folder grant) to publish it; a reader gets 403
+                sc.item_ok(store, &m, !sc.manage)?;
                 metas.push(m);
             }
             let made = build(store, &cfg, (&shares, &work), &sp, &owner, &req, metas)?;
@@ -581,6 +584,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
                 max_downloads: req.max_downloads,
                 mode: req.mode.clone(),
                 ended: None,
+                scan: made.scan.clone(),
             };
             if let Err(e) = store.share_insert(&row, &owner) {
                 let _ = remove_bundle(&shares, &work, &made.id);
@@ -592,8 +596,8 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
     .await?;
     eri_obs::tracing::info!(share = %ids::short(&made.id), entries = made.entries, bytes = made.bytes, "share created");
     let mut j = json!({
-        "id": made.id, "url_path": format!("/s/{}", made.id), "title": made.title, "expires": made.expires,
-        "entries": made.entries, "bytes": made.bytes, "scanned": made.scanned,
+        "id": made.id, "url_path": format!("/{PRODUCER}/{}", made.id), "title": made.title, "expires": made.expires,
+        "entries": made.entries, "bytes": made.bytes, "scan": made.scan,
     });
     if let Some(p) = made.password {
         j["password"] = json!(p);
@@ -612,7 +616,7 @@ fn row_json(app: &App, r: &ShareRow, with_events: bool) -> Value {
     };
     let mut j = json!({
         "id": r.id, "producer": r.producer, "title": r.title, "state": state, "created": r.created, "expires": r.expires,
-        "bytes": r.bytes, "entries": r.entries, "max_downloads": r.max_downloads, "mode": r.mode,
+        "bytes": r.bytes, "entries": r.entries, "max_downloads": r.max_downloads, "mode": r.mode, "scan": r.scan,
         "space": r.space.and_then(|s| app.store.space_by_id(s)).map(|s| s.name),
     });
     if with_events {
@@ -631,7 +635,7 @@ fn visible(app: &App, pr: &Principal, r: &ShareRow) -> bool {
         || r.owner == pr.subject
             && r.space
                 .and_then(|s| app.store.space_by_id(s))
-                .is_none_or(|sp| pr.access(&app.store, &sp).manage)
+                .is_none_or(|sp| scope_for(app, pr, &sp.name).is_ok())
         || r.space
             .and_then(|s| app.store.space_by_id(s))
             .is_some_and(|sp| pr.access(&app.store, &sp).manage)
@@ -800,9 +804,18 @@ async fn update(
                 .as_i64()
                 .filter(|d| (1..=30).contains(d))
                 .ok_or_else(|| bad("days must be 1 to 30"))?;
-            // one invariant: never later than 30 days after creation
-            m.expires = (now + d * 86_400).min(m.created + manifest::MAX_LIFE_SECS);
-            what.push("expiry");
+            // each extension reaches at most 30 days ahead of NOW, and the total life has a hard cap counted from creation
+            let wanted = now + d * 86_400;
+            let capped = wanted.min(m.created + app.cfg.share_max_life_secs);
+            if wanted > m.expires && capped <= m.expires {
+                return Err(err(
+                    StatusCode::CONFLICT,
+                    "lifetime_cap",
+                    "this link already has the longest life it can have: create a new one",
+                ));
+            }
+            m.expires = capped;
+            what.push(format!("expiry={capped}"));
         }
         if let Some(n) = b.get("note") {
             let n = n.as_str().ok_or_else(|| bad("bad note"))?;
@@ -812,7 +825,7 @@ async fn update(
                 return Err(bad("bad note"));
             }
             m.note = n.to_owned();
-            what.push("note");
+            what.push("note".to_owned());
         }
         if let Some(x) = b.get("max_downloads") {
             m.max_downloads = match x {
@@ -824,7 +837,7 @@ async fn update(
                         .ok_or_else(|| bad("max_downloads must be 1 to 100000"))?,
                 ),
             };
-            what.push("max_downloads");
+            what.push("max_downloads".to_owned());
         }
         let pw = match (
             b.get("password").and_then(Value::as_str),
@@ -846,7 +859,7 @@ async fn update(
                 )
             })?;
             m.epoch += 1;
-            what.push("password");
+            what.push("password".to_owned());
             if generated {
                 new_password = Some(p);
             }
@@ -867,6 +880,9 @@ async fn update(
             )
             .map_err(|e| from_core(e, &app.store))?;
         let r = app.store.share_get(&r.id).ok().flatten().unwrap_or(r);
+        if what.iter().any(|w| w.starts_with("expiry")) && pr.subject != r.owner {
+            notify_creator(&app, &r, &pr.subject);
+        }
         let mut j = row_json(&app, &r, false);
         if let Some(p) = new_password {
             j["password"] = json!(p);
@@ -875,6 +891,38 @@ async fn update(
     })
     .await?;
     Ok(Json(v).into_response())
+}
+
+/// The creator is told when somebody else extends a link of theirs (best effort, never blocks the change). Only the title and the new
+/// date travel: never the id, the link or the password.
+fn notify_creator(app: &Arc<App>, r: &ShareRow, by: &str) {
+    let Some(url) = app.cfg.share_notify_url.clone() else {
+        return;
+    };
+    let token = app.cfg.share_notify_token.clone();
+    let body = json!({"kind": "share_extended", "to": r.owner, "by": by, "title": r.title, "expires": r.expires}).to_string();
+    std::thread::spawn(move || {
+        let auth = token.map(|t| format!("Bearer {t}"));
+        let mut h = vec![("Content-Type", "application/json")];
+        if let Some(a) = &auth {
+            h.push(("Authorization", a.as_str()));
+        }
+        let ok = eri_files_core::httpc::request(
+            "POST",
+            &url,
+            &h,
+            body.as_bytes(),
+            Duration::from_secs(10),
+            64 * 1024,
+        )
+        .is_ok_and(|r| r.status < 300);
+        if !ok {
+            eri_obs::tracing::warn!(
+                kind = "share_notify",
+                "the creator could not be told about an extension"
+            );
+        }
+    });
 }
 
 /// Take a bundle out of the gateway's reach at once (a rename), then delete it.

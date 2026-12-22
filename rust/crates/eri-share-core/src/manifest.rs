@@ -13,8 +13,11 @@ pub const MAX_JSON: usize = 2 * 1024 * 1024;
 pub const MAX_ENTRIES: usize = 2000;
 pub const MAX_NOTE: usize = 500;
 pub const MAX_TITLE: usize = 200;
-/// The longest life of any bundle, whatever the producer.
-pub const MAX_LIFE_SECS: i64 = 30 * 86400;
+/// The longest TOTAL life of any bundle, whatever the producer (creation plus every extension). A producer or a gateway policy
+/// may set a lower one.
+pub const MAX_LIFE_SECS: i64 = 180 * 86400;
+/// At creation, and for each extension counted from now.
+pub const WINDOW_SECS: i64 = 30 * 86400;
 pub const DEFAULT_LIFE_SECS: i64 = 7 * 86400;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +50,9 @@ pub struct Manifest {
     pub mode: String,
     pub note: String,
     pub title: String,
+    /// What the scan said: `clean`, or `unscanned` (the scanner did not answer or the file was too big). An infected file never
+    /// makes a bundle. The page says so when it is `unscanned`.
+    pub scan: String,
     pub entries: Vec<Entry>,
 }
 
@@ -95,6 +101,9 @@ impl Manifest {
         }
         if !matches!(self.mode.as_str(), "download" | "view") {
             return bad("bad mode");
+        }
+        if !matches!(self.scan.as_str(), "clean" | "unscanned") {
+            return bad("bad scan state");
         }
         if self.max_downloads == Some(0) {
             return bad("max_downloads must be positive");
@@ -162,6 +171,7 @@ mod tests {
             mode: "download".into(),
             note: "hello".into(),
             title: "Meeting".into(),
+            scan: "clean".into(),
             entries: vec![Entry {
                 n: 0,
                 path: "a/b.png".into(),
@@ -203,7 +213,7 @@ mod tests {
             &|m| m.password = "$argon2id$v=19$m=4194304,t=9,p=8$x$y".into()
         ));
         assert!(!ok(&|m| m.expires = m.created));
-        assert!(!ok(&|m| m.expires = m.created + 31 * 86400));
+        assert!(!ok(&|m| m.expires = m.created + 181 * 86400));
         assert!(!ok(&|m| m.entries.clear()));
         assert!(!ok(&|m| m.entries[0].n = 1));
         assert!(!ok(&|m| m.max_downloads = Some(0)));
