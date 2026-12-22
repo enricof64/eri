@@ -176,6 +176,7 @@ fn get(app: &AppHandle, server: &Url, path: &str) -> Option<String> {
         req = req.header("Cookie", &c);
     }
     let mut r = req.call().ok()?;
+    crate::auth::absorb_renewal(app, server, r.headers());
     (r.status().as_u16() == 200).then(|| r.body_mut().read_to_string().ok()).flatten()
 }
 

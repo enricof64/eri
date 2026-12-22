@@ -238,6 +238,49 @@ pub fn build_cookie(server: &Url, c: &Claimed) -> Cookie<'static> {
         .build()
 }
 
+
+// ── session cookies the proxy renews on a background request (pure) ─────────
+
+/// What a response's `Set-Cookie` headers did to the session cookies.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Renewed {
+    /// renewed values, to be put in the web view
+    pub set: Vec<Claimed>,
+    /// parts the proxy cleared in the same answer (a shorter session): to be removed, but only when `set` is not empty
+    pub gone: Vec<String>,
+}
+
+/// The renewal of the session carried by `Set-Cookie` headers. The proxy re-issues the cookie when it is older than `--cookie-refresh`,
+/// and with rotating refresh tokens the OLD cookie stops working once the provider has accepted it: a request that sends the session and
+/// drops the new cookie leaves the web view holding a dead copy (the next page load is a login). Only `_oauth2*` names with a clean value
+/// count; a clearing cookie (empty value, `Max-Age<=0`, past `Expires`) is never applied alone.
+pub(crate) fn renewed_cookies(set_cookie: &[&str], now: i64) -> Renewed {
+    let mut out = Renewed::default();
+    for raw in set_cookie.iter().take(32) {
+        let Ok(c) = Cookie::parse(raw.to_string()) else { continue };
+        // the proxy's login-flow cookie (`…_csrf`) is not the session: the server never hands it over either
+        if !cookie_name_ok(c.name()) || c.name().ends_with("_csrf") {
+            continue;
+        }
+        let left = c.max_age().map(|d| d.whole_seconds()).or_else(|| c.expires_datetime().map(|t| t.unix_timestamp() - now));
+        let cleared = c.value().is_empty() || left.is_some_and(|l| l <= 0);
+        if cleared {
+            out.gone.push(c.name().to_string());
+        } else if cookie_value_ok(c.value()) {
+            // no lifetime given (a session cookie): the proxy's own `--cookie-expire` is unknown here, keep the longest the app accepts
+            let max_age = left.unwrap_or(MAX_COOKIE_AGE_S).clamp(60, MAX_COOKIE_AGE_S);
+            out.set.retain(|x: &Claimed| x.name != c.name());
+            out.set.push(Claimed { name: c.name().to_string(), value: c.value().to_string(), max_age });
+        }
+    }
+    out.gone.retain(|g| !out.set.iter().any(|s| &s.name == g));
+    if out.set.is_empty() {
+        out.gone.clear();
+    }
+    out
+}
+
+
 // ── I/O ─────────────────────────────────────────────────────────────────────
 
 /// Bumped by every sign-in: a running one that finds the number changed stops.
@@ -387,6 +430,34 @@ fn claim_full(server: &Url, ticket: &str, verifier: &str) -> Result<(Vec<Claimed
         400 => fail("the server refused the ticket (it lasts 90 seconds and works once): try again"),
         s => fail(format!("the server answered {s}")),
     }
+}
+
+
+/// Call after EVERY background request that sent the session cookie (notifier, offline, continuity, the sign-in probe): puts a renewed
+/// session cookie in the web view and in the credential store, so the copy the app holds never goes stale. Never logs a value.
+pub(crate) fn absorb_renewal(app: &AppHandle, server: &Url, headers: &ureq::http::HeaderMap) {
+    let raw: Vec<&str> = headers.get_all(ureq::http::header::SET_COOKIE).iter().filter_map(|v| v.to_str().ok()).collect();
+    if raw.is_empty() {
+        return;
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let r = renewed_cookies(&raw, now);
+    if r.set.is_empty() {
+        return;
+    }
+    let Some(w) = any_window(app) else { return };
+    for name in &r.gone {
+        for c in session_cookies(&w, server).into_iter().filter(|c| c.name() == name) {
+            let _ = w.delete_cookie(c);
+        }
+    }
+    for c in &r.set {
+        if w.set_cookie(build_cookie(server, c)).is_err() {
+            eprintln!("session: a renewed cookie was refused by the web view");
+            return;
+        }
+    }
+    crate::session_store::save_soon(app);
 }
 
 /// Any window works for the cookie store: all of them share one.
@@ -592,18 +663,21 @@ fn cookie_header(cookies: &[Cookie<'static>]) -> String {
     cookies.iter().map(|c| format!("{}={}", c.name(), c.value())).collect::<Vec<_>>().join("; ")
 }
 
-fn probe_login_page(server: &Url, cookies: &[Cookie<'static>]) -> Probe {
+fn probe_login_page(app: &AppHandle, server: &Url, cookies: &[Cookie<'static>]) -> Probe {
     let url = server.join(LOGIN_PAGE).expect("a fixed path joins an origin");
     let mut req = agent().get(url.as_str());
     if !cookies.is_empty() {
         req = req.header("Cookie", &cookie_header(cookies));
     }
     match req.call() {
-        Ok(r) => match r.status().as_u16() {
-            200 => Probe::LoggedIn,
-            301 | 302 | 303 | 307 | 308 | 401 | 403 => Probe::LoginWall,
-            _ => Probe::Unreachable,
-        },
+        Ok(r) => {
+            absorb_renewal(app, server, r.headers());
+            match r.status().as_u16() {
+                200 => Probe::LoggedIn,
+                301 | 302 | 303 | 307 | 308 | 401 | 403 => Probe::LoginWall,
+                _ => Probe::Unreachable,
+            }
+        }
         Err(_) => Probe::Unreachable,
     }
 }
@@ -628,7 +702,7 @@ pub fn auto_sign_in(app: &AppHandle) {
     let _ = std::thread::Builder::new().name("eri-sign-in-check".into()).spawn(move || {
         std::thread::sleep(Duration::from_secs(2)); // let the first window exist
         let cookies = any_window(&app).map(|w| session_cookies(&w, &server)).unwrap_or_default();
-        let probe = probe_login_page(&server, &cookies);
+        let probe = probe_login_page(&app, &server, &cookies);
         if probe == Probe::LoggedIn && !cookies.is_empty() {
             HAD_SESSION.store(true, Ordering::SeqCst);
         }
@@ -767,6 +841,40 @@ mod tests {
         }
         let (head, body) = r.split_once("\r\n\r\n").unwrap();
         assert!(head.contains(&format!("Content-Length: {}", body.len())));
+    }
+
+
+    #[test]
+    fn a_renewed_session_cookie_is_picked_up_and_a_clearing_one_never_alone() {
+        let now = 1_000_000;
+        let r = renewed_cookies(&["_oauth2_proxy_0=NEWa|b; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax", "_oauth2_proxy_csrf=zzz; Path=/; Max-Age=900", "other=1"], now);
+        assert_eq!(r.set, vec![Claimed { name: "_oauth2_proxy_0".into(), value: "NEWa|b".into(), max_age: 2_592_000 }]);
+        assert!(r.gone.is_empty());
+        // a shorter session: the part the proxy clears goes away, but only together with a renewal
+        let r = renewed_cookies(&["_oauth2_proxy_0=N; Max-Age=3600", "_oauth2_proxy_1=; Max-Age=0"], now);
+        assert_eq!((r.set.len(), r.gone.as_slice()), (1, &["_oauth2_proxy_1".to_string()][..]));
+        // the proxy clearing the session (a failed refresh) must not wipe the web view from a background request
+        let r = renewed_cookies(&["_oauth2_proxy=; Max-Age=0; Path=/", "_oauth2_proxy=x; Expires=Thu, 01 Jan 1970 00:00:00 GMT"], now);
+        assert_eq!(r, Renewed::default());
+        // Expires instead of Max-Age, a bad value, a session cookie
+        let r = renewed_cookies(&["_oauth2_proxy=A; Expires=Mon, 12 Jan 1970 13:46:40 GMT"], 900_000); // 1_000_000 s after the epoch
+        assert_eq!(r.set[0].max_age, 100_000);
+        assert!(renewed_cookies(&["_oauth2_proxy=a b; Max-Age=3600"], now).set.is_empty(), "a value with a space is not a cookie-octet string");
+        assert_eq!(renewed_cookies(&["_oauth2_proxy=S"], now).set[0].max_age, MAX_COOKIE_AGE_S);
+    }
+
+    /// The regression: a background request that sends the session cookie and drops the proxy's renewal kills a session whose refresh
+    /// token rotates. Every file that sends the cookie must hand the response to `absorb_renewal`.
+    #[test]
+    fn every_background_request_with_the_session_absorbs_the_renewal() {
+        for (name, src) in [("notifier", include_str!("notifier.rs")), ("offline", include_str!("offline.rs")), ("continuity", include_str!("continuity.rs"))] {
+            let sends = src.matches("session_cookie_header(").count();
+            let absorbs = src.matches("absorb_renewal(").count();
+            assert!(sends > 0 && absorbs >= sends, "{name}: {sends} requests carry the session cookie but only {absorbs} absorb its renewal");
+        }
+        let me = include_str!("auth.rs");
+        let prod = &me[..me.find("#[cfg(test)]\nmod tests").unwrap()];
+        assert!(prod.contains("absorb_renewal(app, server, r.headers())"), "the sign-in probe must absorb the renewal too");
     }
 
     #[test]
