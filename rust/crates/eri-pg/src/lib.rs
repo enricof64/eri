@@ -12,6 +12,8 @@
 //!   runner's.
 //! - Nothing here logs a token, a hash or an identity.
 
+pub mod scopes;
+
 use std::sync::Mutex;
 
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime};
@@ -20,7 +22,7 @@ use eri_authz::registry::{GrantRow, MemberRow, ProjectRow, Registry, SpaceRow, U
 use eri_authz::tokens::TokenRow;
 use indexmap::IndexMap;
 use serde_json::Value;
-use tokio_postgres::{Client, NoTls};
+use tokio_postgres::{Client, GenericClient, NoTls};
 
 /// Anything that can go wrong. The text never holds a credential.
 #[derive(Debug)]
@@ -155,6 +157,16 @@ pub const PROJECT_MEMBERS_SQL: &str = "SELECT p.space_id, pm.project_id, pm.user
 /// The registry snapshot, as eri-rag-api's `registry()` builds it. `primary_fallback` is who stands in
 /// when nobody is primary (`BRAIN_DEFAULT_USER` for eri-brain-api, `""` for eri-rag-api).
 pub async fn load_registry(c: &Client, primary_fallback: &str) -> Result<Registry, PgError> {
+    load_registry_in(c, primary_fallback).await
+}
+
+/// [`load_registry`] on anything that runs queries: a client, or a transaction (the snapshot of
+/// `scopes::load_scope_snapshot` reads inside one). A separate name, so that a pooled connection
+/// still dereferences to a `Client` at the existing call sites.
+pub async fn load_registry_in<C: GenericClient>(
+    c: &C,
+    primary_fallback: &str,
+) -> Result<Registry, PgError> {
     let mut reg = Registry::default();
     let mut is_primary: IndexMap<String, bool> = IndexMap::new();
     for r in c.query(USERS_SQL, &[]).await? {
