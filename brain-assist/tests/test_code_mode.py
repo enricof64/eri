@@ -733,3 +733,11 @@ def test_nudge_leaves_the_prefix_alone(fake, client, monkeypatch):
     fake.llm_reply("ok")
     client.post("/v1/assist", json={"text": "Ciao", "client": "chat"}, headers=A)
     assert _first(fake) == base                      # tools and system prompt: byte for byte, whatever the nudge setting
+
+
+def test_use_tool_with_a_meta_tool_name_gets_a_loop_breaking_error(world):
+    ctx = _ctx(world)
+    for n in ("load_tools", "use_tool"):
+        inner, _a, err = ctx.packs.resolve({"name": n, "args": {"packs": ["code_mode"]}})
+        assert inner == n and err.startswith(f"use_tool: {n} is a tool, call it directly; use_tool is only for tools already listed in a loaded pack.")
+        assert "unknown tool" not in err

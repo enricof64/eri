@@ -880,6 +880,10 @@ class TurnPacks:
             return "", {}, ('use_tool: "name" (a tool of a loaded pack) and "args" (a JSON object) '
                             "are required. " + self._listing())
         name = name.strip()
+        if name in (LOAD, USE):
+            # the benchmark's loop: use_tool(name="load_tools") over and over, the pack never loaded
+            return name, {}, (f"use_tool: {name} is a tool, call it directly; use_tool is only for tools already "
+                              "listed in a loaded pack. " + self._listing())
         if self.pack_of(name) is None:
             full, hint = self.canonical(name) if self.themed else (None, "")    # SPEC §745.8: the short name is an alias
             if full is None:
