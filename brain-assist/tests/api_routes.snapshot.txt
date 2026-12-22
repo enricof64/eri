@@ -706,6 +706,7 @@ POST /v1/crews/{cid}/runs
 POST /v1/desktop/claim
 POST /v1/desktop/handoff
 POST /v1/exact-schedules
+POST /v1/files/session
 POST /v1/finance/portfolio/export
 POST /v1/finance/portfolio/source
 POST /v1/finance/source

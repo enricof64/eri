@@ -312,6 +312,8 @@ app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier
 app.add_middleware(booking_public.HostGuard)  # SPEC 952: on the public booking host ONLY /b/ exists; /b/ exists nowhere else
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
+from .files_session import router as _files_session_router  # noqa: E402
+app.include_router(_files_session_router)  # short-lived ERI Files token for the apps
 for _finance_router in _FINANCE_ROUTERS:  # source (SPEC §937), writes (§919, BEFORE the view's catch-all GET), portfolio switch (§942.11), view (§900)
     app.include_router(_finance_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
