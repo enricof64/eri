@@ -189,6 +189,10 @@ def c_prompt_lang(ctx: Ctx) -> Result:
     return py_script(ctx, ".github/scripts/prompt-language-check.py")
 
 
+def c_model_name(ctx: Ctx) -> Result:
+    return py_script(ctx, ".github/scripts/model-name-check.py")
+
+
 def c_word_guard(ctx: Ctx) -> Result:
     return py_script(ctx, "scripts/word-guard.py", "--base", ctx.base)
 
@@ -450,6 +454,7 @@ CHECKS: list[Check] = [
     Check("commit-hygiene", 0.3, True, lambda c: True, c_commit_hygiene, "no session link / Co-Authored-By / personal e-mail"),
     Check("spec-sections", 0.3, True, lambda c: _any(c, "docs/brain-assist"), c_spec, "duplicate section numbers, file/heading"),
     Check("prompt-language", 0.3, True, lambda c: _any(c, "brain-assist", ".github/scripts") or any("-agent/" in f for f in c.files), c_prompt_lang, "English prompts"),
+    Check("model-name", 0.3, True, lambda c: _any(c, ".github/scripts") or _any(c, "", suffix=(".kt", ".kts", ".rs", ".ts", ".tsx", ".json")), c_model_name, "no literal model names (Kotlin/Rust/TS/JSON)"),
     Check("runner-guard", 0.5, True, lambda c: _any(c, ".github/workflows", ".github/scripts/runner-guard"), c_runner_guard, "runs-on rules in workflows"),
     Check("pin-check", 0.5, True, lambda c: _deps_touched(c) or _any(c, "docker-compose", suffix=".yml"), c_pin, "floating versions"),
     Check("licence-check", 1, True, lambda c: _deps_touched(c) or _any(c, "apps/brain-android", suffix=(".toml", ".kts")), c_licence, "dependencies listed in THIRD_PARTY_NOTICES"),

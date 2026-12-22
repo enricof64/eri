@@ -1,0 +1,14 @@
+# Known literal model names in Kotlin/Rust/TypeScript/JSON (ratchet: may only shrink).
+# Own file: the Python list is prompt-language-baseline.txt. Replace the literal with a setting
+# (or mark a built-in default VALUE with `model-name:allow`) and delete the line.
+apps/brain-android/androidApp/src/debug/kotlin/io/github/enricof64/eri/ui/GallerySamples.kt::model:eri-high
+apps/brain-android/androidApp/src/main/kotlin/io/github/enricof64/eri/assist/local/LocalModelManager.kt::model:local-model-test.litertlm
+apps/brain-android/androidApp/src/main/kotlin/io/github/enricof64/eri/ui/ViewModels.kt::model:eri-high
+apps/brain-android/androidApp/src/main/kotlin/io/github/enricof64/eri/ui/assist/AssistScreen.kt::model:eri-high
+apps/brain-android/app-chat/build.gradle.kts::model:eri-high
+apps/brain-android/app-chat/src/debug/kotlin/io/github/enricof64/eri/chat/debug/ChatGalleryActivity.kt::model:eri-high
+apps/brain-android/app-chat/src/debug/kotlin/io/github/enricof64/eri/chat/debug/GalleryPages.kt::model:eri-high
+apps/brain-android/core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chatui/code/CodeFixture.kt::model:gemma-31b
+apps/brain-android/core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chatui/code/CodeFixture.kt::model:qwen-27b
+code-sandbox/pi-advisor/index.ts::model:claude-fable-5
+rust/bins/eri-files-server/src/config.rs::model:local-nothink
