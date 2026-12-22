@@ -605,7 +605,7 @@ def _curl_url_risk(u: str) -> str:
 
 def _curl_risk(args: List[str]) -> str:
     """'' when the curl call is a structured http(s) GET/HEAD: literal http(s) URLs to the LAN, a registry or a forge, no body, no
-    credential or file-backed input, no file written outside /tmp; else why. (The runner also hardens the command: `harden_curl`.)"""
+    credential or file-backed input, no file written (but /dev/null); else why. (The runner also hardens the command: `harden_curl`.)"""
     out_files: List[str] = []
     urls: List[str] = []
     i = 0
@@ -631,6 +631,8 @@ def _curl_risk(args: List[str]) -> str:
                     val, i = args[i], i + 1
                 if val.startswith("@"):
                     return f"curl --{full} @file (a value read from a file)"
+                if full == "write-out" and "%output" in val.lower():
+                    return "curl --write-out %output{…} (writes a file)"
                 if full == "request" and val.upper() not in ("GET", "HEAD"):
                     return f"curl --request {val[:20]} (a write to another system)"
                 if full in ("proto", "proto-redir") and val not in _CURL_PROTO_OK:
@@ -656,6 +658,8 @@ def _curl_risk(args: List[str]) -> str:
                         val, i = args[i], i + 1
                     if val.startswith("@"):
                         return f"curl -{ch} @file (a value read from a file)"
+                    if ch == "w" and "%output" in val.lower():
+                        return "curl -w %output{…} (writes a file)"
                     if ch == "X" and val.upper() not in ("GET", "HEAD"):
                         return f"curl -X {val[:20]} (a write to another system)"
                     if ch == "o":
@@ -673,9 +677,8 @@ def _curl_risk(args: List[str]) -> str:
         if why:
             return why
     for o in out_files:
-        n = posixpath.normpath(o) if o.startswith("/") else ""
-        if not (n == "/dev/null" or n.startswith("/tmp/")):
-            return f"curl -o {o[:60]} (writes a file outside /tmp)"
+        if o != "/dev/null":                   # a path in /tmp can be a link planted to a file elsewhere: only the null device is free
+            return f"curl -o {o[:60]} (writes a file)"
     return ""
 
 
@@ -849,7 +852,7 @@ def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/", 
                 # what runs INSIDE a container is judged like a command on the server (`docker exec app sh -c 'kill 1'`)
                 text = inner[inner.index("-c") + 1] if (posixpath.basename(inner[0]) in SHELLS and "-c" in inner[1:]
                                                           and inner.index("-c") + 1 < len(inner)) else shlex.join(inner)
-                cat, why = _state_class(text, env, depth + 1, "/", True)     # a container's own curl: nothing of ours to harden
+                cat, why = _state_class(text, env, depth + 1, "/", False)    # a container's own curl cannot be hardened by us: it asks
                 if cat:
                     return cat, why
             why = _service_risk(argv)
