@@ -69,7 +69,7 @@ def test_build_script_wiring():
     assert ".github/scripts/image-push.sh" in (ROOT / ".github/workflows/images.yml").read_text()
 
 
-def build_run(tmp_path: Path, failures: int):
+def build_run(tmp_path: Path, failures: int, message: str = "unknown blob"):
     """images-build.sh end to end with a fake docker: build ok, smoke ok, push refused `failures` times."""
     import shutil
     scripts = tmp_path / ".github/scripts"
@@ -88,7 +88,7 @@ def build_run(tmp_path: Path, failures: int):
     (bin_ / "docker").write_text(f"""#!/bin/sh
 if [ "$1" = push ]; then
   n=$(cat {count}); echo $((n + 1)) > {count}
-  if [ "$n" -lt {failures} ]; then echo "unknown blob" >&2; exit 1; fi
+  if [ "$n" -lt {failures} ]; then echo "{message}" >&2; exit 1; fi
   exit 0
 fi
 if [ "$2" = imagetools ]; then echo '{{"digest":"{DIGEST}"}}'; fi
@@ -115,3 +115,8 @@ def test_build_refused_once_then_published_and_attested(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "published" in summary and "INFRA-PUSH-REFUSED" not in r.stdout
     assert out.startswith("attest=") and DIGEST in out
+
+
+def test_build_denied_is_not_marked_infrastructure(tmp_path):
+    r, summary, _ = build_run(tmp_path, 99, "denied: permission_denied")
+    assert r.returncode == 1 and "INFRA-PUSH-REFUSED" not in r.stdout and "denied" in summary

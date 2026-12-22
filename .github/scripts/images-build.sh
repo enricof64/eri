@@ -124,8 +124,8 @@ fi
 # Only when the registry's refusal is the SOLE failure (nothing broke in a build
 # or smoke test) tell "Fail-fast" it is infrastructure: the run is not cancelled.
 only_push=0
-for s in "$@"; do [ "${RC[$s]}" = push ] && only_push=1; done
-for s in "$@"; do case "${RC[$s]}" in build|smoke) only_push=0; break ;; esac; done
+for s in "$@"; do [ "${RC[$s]}" = push ] && [[ "${PUSH_WHY[$s]}" == *"(retried"* ]] && only_push=1; done
+for s in "$@"; do case "${RC[$s]}" in build|smoke) only_push=0; break ;; push) [[ "${PUSH_WHY[$s]}" == *"(retried"* ]] || { only_push=0; break; } ;; esac; done
 [ $only_push = 1 ] && echo "INFRA-PUSH-REFUSED: GHCR refused the push of an image that built and started fine"
 
 # ── digests to attest (images.yml `attest` job: one matrix entry per image) ───
