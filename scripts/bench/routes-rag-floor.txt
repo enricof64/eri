@@ -1,0 +1,4 @@
+# rag-api floor: no auth vs service-token auth on trivial routes
+/health
+/v1/about
+/v1/ingest-status
