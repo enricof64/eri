@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Servizi: connector catalog, server add-ons and the ingest sources (Sorgenti). */
+import { tileHtml } from './conn-ui.js';
 import { api } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';
 import { lang, n, t } from '../i18n.js';
@@ -218,14 +219,6 @@ const CAT_TONE = {
   eventi: 'other', notifiche: 'other', cucina: 'life', casa: 'place', media: 'note', posta: 'people',
 };
 
-// Two letters, not one: with fourteen connectors single initials collide at
-// once (Monica/Immich/Nextcloud → M/I/N, but also Paperless and hermes-push
-// would end up looking alike). On a one-letter label the one there is is taken.
-function catMark(label) {
-  const clean = String(label || '?').replace(/[^\p{L}\p{N}]/gu, '');
-  return clean.slice(0, 2) || '?';
-}
-
 function catCard(key, c, src, it) {
   const tone = CAT_TONE[c.category] || 'other';
   const configured = !!src?.configured;
@@ -250,10 +243,11 @@ function catCard(key, c, src, it) {
   const unlocksHtml = unset && c.unlocks ? `<div class="cat-desc cat-unlocks">${escHtml(t('tab.sistema.svc.unlocks', { text: cText(key, 'unlocks', c.unlocks) }))}</div>` : '';
   const docsHtml = unset && c.docs ? `<a class="cat-docs" href="${escHtml(c.docs)}" target="_blank" rel="noopener">${escHtml(t('tab.sistema.svc.docs'))} ↗</a>` : '';
 
+  const logoHtml = tileHtml(key, cText(key, 'label', c.label));
   return `
-    <div class="cat-card">
+    <div class="cat-card" data-tone="${escHtml(tone)}">
       <div class="cat-head">
-        <span class="cat-mark cat-mark--${escHtml(tone)}" aria-hidden="true">${escHtml(catMark(cText(key, 'label', c.label)))}</span>
+        ${logoHtml}
         <span class="cat-name">${escHtml(cText(key, 'label', c.label))}</span>
       </div>
       <div><span class="set-chip ${escHtml(chipCls)}">${escHtml(chipText)}</span></div>
