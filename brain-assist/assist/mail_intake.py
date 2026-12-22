@@ -430,7 +430,9 @@ def validate_order(o: Dict[str, Any], evidence: str, today: Optional[date] = Non
 
 def fingerprint(person: str, a: Dict[str, Any]) -> str:
     amount = round((a.get("quantita") or 0) * (a.get("prezzo") or 0), 2) if a["tipo"] in ("BUY", "SELL") else round(a.get("importo") or 0, 2)
-    raw = f"{person}|{a['data']}|{a['tipo']}|{a.get('simbolo', '')}|{amount:.2f}"
+    # quantity and price are part of it: 10 at 400 and 20 at 200 are two orders with the same total
+    qp = f"{a.get('quantita') or 0:.6g}@{a.get('prezzo') or 0:.6g}" if a["tipo"] in ("BUY", "SELL") else ""
+    raw = f"{person}|{a['data']}|{a['tipo']}|{a.get('simbolo', '')}|{amount:.2f}|{qp}"
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -462,7 +464,13 @@ async def classify(person: str, body: str, outcomes: List[att.Outcome], attachme
     except ApiError as e:
         log.warning("mail-intake: model unavailable (%s)", e.code)
         return None
-    return parse_verdict((r.get("message") or {}).get("content") or "")
+    # an answer that is not the fixed JSON is a poison mail, not an outage: it is answered once (never retried every run, never counted
+    # against the per-run cap again); only an unavailable model (ApiError above) defers
+    content = (r.get("message") or {}).get("content") or ""
+    if not content.strip():
+        return None                                  # empty (a reasoning model out of tokens, a hiccup): looked at again next run
+    return parse_verdict(content) or {"kind": "unreadable", "title": "", "correspondent": "",
+                                                                         "question": "", "order": {}}
 
 
 def job_model() -> str:
@@ -585,7 +593,10 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
         else:
             fp = fingerprint(person, args)
             what = describe(args)
-            if fp in fp_state:
+            prev = fp_state.get(fp)
+            # a proposal blocks a re-forward only while its card can still be answered; after that (denied or lapsed) the owner may
+            # forward again, and Wealthfolio's own duplicate check (dry run below) is what stops an order that WAS recorded
+            if prev is not None and now - float(prev.get("ts", 0) if isinstance(prev, dict) else prev) < approvals.ttl_s():
                 lines.append(tx("duplicate", lang, what=what))
             else:
                 ok, text = await (sinks.get("finance") or RegistryFinance()).call(person, dict(args, conferma=False))
@@ -615,6 +626,8 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
                         lines.append(tx("no_finance", lang))
                     else:
                         lines.append(tx("approval_failed", lang, why=str(st or "?")[:40]))
+    elif kind == "unreadable":
+        lines.append(tx("unreadable", lang))
     elif kind == "unclear":
         lines.append(tx("ask_kind", lang, q=verdict["question"]))
     else:
