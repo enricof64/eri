@@ -20,12 +20,19 @@ from finance_agent.native.store import MemoryStore
 
 P = "/app/view/v1/native/raw/import"
 DAVE = {"X-Brain-User": "dave", "X-Brain-Connectors": ""}
-MARK_CP, MARK_FREE, MARK_IBAN = "ZZ-MARKER-COUNTERPARTY", "ZZ-MARKER-FREE-TEXT", "FR7600001000020000000000150"
-CSV = ("Date;Description;Counterparty;Register;Amount\n"
-       f"2026-10-01;COFFEE HOUSE;{MARK_CP};{MARK_FREE} {MARK_IBAN};-3,50\n"
-       "2026-10-02;SALARY ACME CORP;ACME;;2000,00\n"
-       "2026-10-03;GROCERY MARKET;;;-82,30\n"
-       "2026-10-03;GROCERY MARKET;;;-82,30\n")
+MARK_CP, MARK_FREE, MARK_REG = "ZZ-MARKER-COUNTERPARTY", "ZZ-MARKER-FREE-TEXT", "ZZ-MARKER-REGISTER"
+IBAN = "FR7600001000020000000000150"                      # invented
+# `Reference` is a column the parser READS (it joins the description); `Register` is one it does not read, so MARK_REG only proves
+# «never read»; MARK_FREE and the IBAN are in text the service does read and keep, and are the real test.
+CSV = ("Date;Description;Counterparty;Reference;Register;Amount\n"
+       f"2026-10-01;COFFEE HOUSE;{MARK_CP};{MARK_FREE} {IBAN};{MARK_REG};-3,50\n"
+       "2026-10-02;SALARY ACME CORP;ACME;;;2000,00\n"
+       "2026-10-03;GROCERY MARKET;;;;-82,30\n"
+       "2026-10-03;GROCERY MARKET;;;;-82,30\n")
+
+
+PLAIN = ("Date;Description;Amount\n2026-10-01;COFFEE HOUSE;-3,50\n2026-10-02;SALARY ACME CORP;2000,00\n"
+         "2026-10-03;GROCERY MARKET;-82,30\n2026-10-03;GROCERY MARKET;-82,30\n")
 
 
 def run(c):
@@ -100,7 +107,7 @@ def test_commit_applies_exactly_the_previewed_plan_and_is_audited_once(w):
     assert r.status_code == 200, r.text
     j = r.json()
     assert (j["present"], j["new"], j["doubtful_left"]) == (p["present"], p["new"], p["doubtful"] + 0) or j["new"] == p["new"]
-    assert (j["new"], j["records_created"], j["sightings_added"], j["replayed"]) == (4, 4, 0, False)
+    assert (j["new"], j["records_created"], j["sightings_added"], j["nothing_to_write"]) == (4, 4, 0, False)
     assert len(ledger.records) == 4 and len(ledger.sources) == 4
     assert sorted(r["occurrence"] for r in ledger.records.values() if r["description"] == "GROCERY MARKET") == [1, 2]
     assert len(ledger.audits) == 1 and ledger.audits[0]["scope"] == "finance.raw.import" and ledger.audits[0]["actor"] == "carol"
@@ -116,10 +123,10 @@ def test_the_same_file_twice_changes_nothing_and_a_retry_of_the_commit_is_a_repl
     snap = (len(ledger.records), len(ledger.sources), len(ledger.batches), len(ledger.audits), len(ledger.decided))
     again = preview(c, CSV).json()
     assert (again["present"], again["new"], again["doubtful"]) == (4, 0, 0) and again["outcomes"] == {"known": 4}
-    retry = commit(c, CSV, p["plan"])                           # the first card is replayed: nothing is left to write
-    assert retry.status_code == 200 and retry.json()["replayed"] is True and retry.json()["new"] == 0
+    retry = commit(c, CSV, p["plan"])                           # the first card is nothing_to_write: nothing is left to write
+    assert retry.status_code == 200 and retry.json()["nothing_to_write"] is True and retry.json()["new"] == 0
     second = commit(c, CSV, again["plan"])
-    assert second.status_code == 200 and second.json()["replayed"] is True and second.json()["batch"] is None
+    assert second.status_code == 200 and second.json()["nothing_to_write"] is True and second.json()["batch"] is None
     assert snap == (len(ledger.records), len(ledger.sources), len(ledger.batches), len(ledger.audits), len(ledger.decided))
     assert retry.json()["legacy"]["inserted"] == 0                                  # idempotent in the legacy table too
 
@@ -132,7 +139,7 @@ def test_identical_same_day_transactions_are_counted_not_collapsed(w):
     assert commit(c, two, preview(c, two).json()["plan"]).json()["new"] == 2
     p1 = preview(c, one).json()                                 # a file with ONE matches one and adds nothing
     assert (p1["present"], p1["new"]) == (1, 0)
-    assert commit(c, one, p1["plan"]).json()["replayed"] is True and len(ledger.records) == 2
+    assert commit(c, one, p1["plan"]).json()["nothing_to_write"] is True and len(ledger.records) == 2
     p3 = preview(c, three).json()                               # a file with three: two present, one more
     assert (p3["present"], p3["new"]) == (2, 1)
     assert commit(c, three, p3["plan"]).json()["new"] == 1 and len(ledger.records) == 3
@@ -146,9 +153,9 @@ def test_a_statement_after_a_feed_adds_sightings_to_the_feed_records_not_second_
             RawInput(dedup.Row(ref, date(2026, 10, 2), 2000.0, "EUR", "SALARY ACME CORP", provider="fake", txn_id="f2", id_stability="session"),
                      payload={"x": 2}, provider_account_uid="uid-main", connection_id="sess-1")]
     run(sink.append("carol", BatchSpec("fake", "sync", "sess-1", date(2026, 9, 25), date(2026, 10, 12)), feed))
-    p = preview(c, CSV, account="acc-main").json()             # the feed's own account: the file lands on the feed's account_ref
+    p = preview(c, PLAIN, account="acc-main").json()             # the feed's own account: the file lands on the feed's account_ref
     assert (p["present"], p["new"], p["doubtful"]) == (2, 2, 0) and p["tiers"] == {"fingerprint": 2, "new": 2}
-    j = commit(c, CSV, p["plan"], account="acc-main").json()
+    j = commit(c, PLAIN, p["plan"], account="acc-main").json()
     assert (j["records_created"], j["sightings_added"]) == (2, 2)
     assert len(ledger.records) == 4
     assert sorted(s["provider"] for s in ledger.sources if s["raw_id"] == 1) == ["fake", "import:csv"]
@@ -224,15 +231,15 @@ def test_a_decision_about_a_pair_nobody_asked_is_refused_and_writes_nothing(w):
 
 def test_a_ledger_that_moved_since_the_preview_refuses_the_commit_and_writes_nothing(w):
     c, _s, ledger, sink = w
-    p = preview(c, CSV).json()
+    p = preview(c, PLAIN).json()
     ref = run(sink.account_ref("carol", "eri-account:acc-sav"))
     run(sink.append("carol", BatchSpec("fake", "sync"), [RawInput(dedup.Row(
         ref, date(2026, 10, 1), -3.5, "EUR", "COFFEE HOUSE", provider="fake", txn_id="z", id_stability="session"), payload={"z": 1})]))
     before = (len(ledger.records), len(ledger.sources), len(ledger.batches), len(ledger.audits))
-    r = commit(c, CSV, p["plan"])
+    r = commit(c, PLAIN, p["plan"])
     assert r.status_code == 409 and "ledger changed" in r.json()["detail"]
     assert before == (len(ledger.records), len(ledger.sources), len(ledger.batches), len(ledger.audits))
-    assert commit(c, CSV, preview(c, CSV).json()["plan"]).status_code == 200      # a fresh preview commits
+    assert commit(c, PLAIN, preview(c, PLAIN).json()["plan"]).status_code == 200      # a fresh preview commits
 
 
 def test_a_commit_for_another_file_or_a_made_up_plan_is_refused(w):
@@ -243,7 +250,7 @@ def test_a_commit_for_another_file_or_a_made_up_plan_is_refused(w):
     assert r.status_code == 409 and "not the one that was approved" in r.json()["detail"]
     assert commit(c, CSV, "f" * 64).status_code == 409
     assert commit(c, CSV, "nothex").status_code == 422
-    assert untouched(ledger) or not ledger.records
+    assert not ledger.records
 
 
 def test_a_failed_commit_leaves_the_ledger_as_it_was(w, monkeypatch):
@@ -271,6 +278,18 @@ def test_another_persons_account_is_a_404_for_both_routes_and_nothing_is_written
     assert preview(c, CSV, account="acc-sav", who=DAVE).status_code == 404           # and the other way round
     assert untouched(ledger)
     assert preview(c, CSV, account="acc-dave", who=DAVE).status_code == 200          # his own works
+
+
+def test_a_co_holder_of_a_joint_account_imports_into_their_own_ledger_and_a_stranger_cannot(w):
+    c, store, ledger, _ = w
+    run(store.save_account(StoredAccount(id="acc-joint", person="carol", name="Joint", kind="bank", tipo="cointestato",
+                                         titolari=("carol", "dave"), manual=True)))
+    mine = preview(c, CSV, account="acc-joint", who=DAVE)            # same rule as the older statement route: holders are in
+    assert mine.status_code == 200 and mine.json()["new"] == 4
+    assert commit(c, CSV, mine.json()["plan"], account="acc-joint", who=DAVE).json()["new"] == 4
+    assert {r["person"] for r in ledger.records.values()} == {"dave"}                 # the ledger is per person: carol's has nothing
+    assert preview(c, CSV, account="acc-joint").json()["new"] == 4                    # for her it is still all new
+    assert preview(c, CSV, account="acc-joint", who={"X-Brain-User": "erin", "X-Brain-Connectors": ""}).status_code == 404
 
 
 def test_a_body_cannot_name_another_person(w):
@@ -324,22 +343,24 @@ def test_bad_input_is_refused_before_anything_is_planned(w):
 
 
 OFX = ("OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n"
-       "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261001<TRNAMT>-3.50<FITID>F-100<NAME>COFFEE HOUSE</STMTTRN>\n"
+       "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261001<TRNAMT>-3.50<FITID>F-100<NAME>COFFEE HOUSE<MEMO>card</STMTTRN>\n"
        "<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261002<TRNAMT>2000.00<FITID>F-101<NAME>SALARY ACME CORP</STMTTRN>\n"
        "</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n")
 
 
-def test_an_ofx_id_is_trusted_and_a_reordered_or_overlapping_file_adds_nothing(w):
+def test_an_ofx_id_is_trusted_a_reordered_file_adds_nothing_and_a_csv_overlap_asks(w):
     c, _s, ledger, _ = w
     p = preview(c, OFX).json()
     assert p["format"] == "ofx" and p["new"] == 2
     assert commit(c, OFX, p["plan"]).json()["new"] == 2
-    swapped = OFX.replace("F-100", "F-1XX").replace("F-101", "F-100").replace("F-1XX", "F-101")
+    first, second = OFX.split("<STMTTRN>")[1:3]
+    reordered = OFX.replace("<STMTTRN>" + first + "<STMTTRN>" + second, "<STMTTRN>" + second + "<STMTTRN>" + first)
+    assert reordered != OFX and preview(c, reordered).json()["outcomes"] == {"known": 2}
     assert preview(c, OFX).json()["outcomes"] == {"known": 2}
     overlap = "Date;Description;Amount\n2026-10-01;COFFEE HOUSE;-3,50\n2026-10-05;NEW SHOP;-9,00\n"
-    po = preview(c, overlap).json()                              # a CSV of the same account that overlaps the OFX
-    assert (po["present"], po["new"]) == (1, 1) and po["tiers"] == {"fingerprint": 1, "new": 1}
-    assert len(ledger.records) == 2 and swapped != OFX
+    po = preview(c, overlap).json()      # the bank's own text is «COFFEE HOUSE card»: a file that lacks the memo is a question, not a silent merge
+    assert (po["present"], po["new"], po["doubtful"]) == (0, 1, 1)
+    assert len(ledger.records) == 2
 
 
 def test_a_date_format_or_description_change_between_files_is_still_the_same_transaction(w):
@@ -361,29 +382,27 @@ def test_a_different_amount_is_never_fuzzy_matched(w):
 
 # -- privacy ------------------------------------------------------------------------------------------------------
 
-def test_markers_never_appear_in_a_response_a_log_or_the_audit_trail(w, caplog):
+def test_markers_never_appear_in_a_default_response_a_log_the_audit_trail_or_a_refusal(w, caplog):
     c, _s, ledger, sink = w
     caplog.set_level(logging.DEBUG)
-    seen = []
-    for detail in (False, True):
-        p = preview(c, CSV, detail=detail)
-        seen.append(p.text)
-        assert p.status_code == 200
     j = preview(c, CSV).json()
-    seen.append(commit(c, CSV, j["plan"], detail=True).text)
-    seen.append(commit(c, CSV, j["plan"]).text)                     # the replay
-    seen.append(preview(c, CSV, detail=True).text)
-    seen.append(preview(c, CSV + "garbage line\n").text)
-    seen.append(commit(c, CSV, "f" * 64).text)
-    seen += [r.getMessage() for r in caplog.records] + [json.dumps(ledger.audits)]
-    blob = "\n".join(seen)
-    for m in (MARK_CP, MARK_FREE, MARK_IBAN, "FR7600001000020000000000150"):
-        assert m not in blob
-    only_detail = preview(c, CSV, detail=False).text
-    assert "COFFEE HOUSE" not in only_detail and "description" not in only_detail      # counts and dates only by default
-    assert "COFFEE HOUSE" in preview(c, CSV, detail=True).text                         # the owner's own screen
-    for s in ledger.sources:                                                           # at rest: ciphertext only
-        assert s["payload"] and MARK_CP.encode() not in s["payload"]
+    bodies = [preview(c, CSV).text, commit(c, CSV, j["plan"]).text, commit(c, CSV, j["plan"]).text,        # the commit and its retry
+              preview(c, CSV + "garbage line\n").text, commit(c, CSV, "f" * 64).text,                       # a 409
+              preview(c, CSV, decisions=[{"incoming_key": "k", "raw_id": 1, "decision": "same"}]).text,       # a 422
+              c.post(P + "/preview", headers=CAROL, json={"account": "acc-sav", "content_b64": b64(CSV), "x": 1}).text]
+    blob = "\n".join(bodies + [r.getMessage() for r in caplog.records] + [json.dumps(ledger.audits)])
+    for m in (MARK_CP, MARK_FREE, MARK_REG, IBAN, "COFFEE HOUSE"):
+        assert m not in blob                                         # counts, dates and a digest: no text at all by default
+    for s in ledger.sources:                                         # at rest the payload is ciphertext
+        assert s["payload"] and MARK_CP.encode() not in s["payload"] and MARK_FREE.encode() not in s["payload"]
+
+
+def test_detail_shows_the_description_to_the_owner_but_never_the_counterparty_or_a_full_account_number(w):
+    c, *_ = w
+    t = preview(c, CSV, detail=True).text
+    assert "COFFEE HOUSE" in t and MARK_FREE in t                    # the description the owner's own file carries
+    assert MARK_CP not in t and MARK_REG not in t and IBAN not in t  # not the counterparty column, not an unread one, not the number
+    assert json.loads(t)["rows"][0]["description"].endswith("\u20260150")           # the number is cut to its last four characters
 
 
 def test_a_failed_preview_error_names_a_code_not_a_row(w):

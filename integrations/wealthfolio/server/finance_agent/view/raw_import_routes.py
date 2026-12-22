@@ -10,8 +10,15 @@ Same rules as the other native writes (§919): identity from the signed header, 
 is a 404), hidden from the OpenAPI document, so none of them is an agent tool; they are called after the approval card. They
 need the raw ledger (`FINANCE_RAW_ENABLED`, which needs the native mode) and a person whose source is native: in wrapper mode ERI
 keeps no raw copy (§925.4, §924), so the answer is 404. The response carries counts, dates and an opaque digest by default; row
-text (the description, a category guess, the two sides of a doubtful pair) only with `detail: true`, for the owner's own screen.
-The bank's original object, the counterparty and any account number are never in a response.
+text only with `detail: true`, for the owner's own screen: each row's date, amount, currency and DESCRIPTION (for OFX and QIF that is
+the name plus the memo, so it may name the merchant; long digit runs and IBAN-like tokens are cut to their last four characters), a
+category guess, and the two sides of a doubtful pair. The bank's original object (the payload), the counterparty column and any full
+account number are never in a response, a log or the audit row. No agent tool reaches these routes (hidden, called after a card).
+
+Who may call: the same rule as the older statement route, `st.accounts(person)`: an account the caller owns or is a holder of
+(`titolari`). A co-holder of a joint account therefore imports into THEIR OWN ledger (the ledger is per person); somebody else is 404.
+The token rules of §936 (a secretary, channel, space-restricted or unrestricted token never writes) are enforced by brain-assist
+before a card is shown (`assist/finance/writes.py`); this service sees only the signed person header, as for every §919 write.
 """
 from __future__ import annotations
 
@@ -123,7 +130,7 @@ def _rows(ip: ImportPlan, inputs: List[RawInput], rules) -> Dict[str, Any]:
         r = ip.work[it.index][0].row
         cat, _tipo = cashflow.categorize(r.description, it.cents / 100, rules)
         row = {"date": r.booked_at.isoformat(), "amount": dedup.amount_text(it.cents), "currency": r.currency.upper(),
-               "description": r.description[:120], "outcome": it.outcome, "tier": it.tier, "category_guess": cat,
+               "description": _text(r.description), "outcome": it.outcome, "tier": it.tier, "category_guess": cat,
                "needs_review": it.needs_review, "key": it.incoming_key}
         if it.outcome == dedup.DOUBTFUL:
             row["candidates"] = [_side(ip.records[c]) for c in it.candidates if c in ip.records]
@@ -134,9 +141,19 @@ def _rows(ip: ImportPlan, inputs: List[RawInput], rules) -> Dict[str, Any]:
     return {"rows": shown, "rows_truncated": len(ip.plan.items) > ROWS_SHOWN, "doubtful_rows": doubtful[:ROWS_SHOWN]}
 
 
+_IBAN = re.compile(r"\b[A-Za-z]{2}\d{2}[A-Za-z0-9]{10,30}\b")
+_LONG = re.compile(r"\b\d{9,}\b")
+
+
+def _text(s: str) -> str:
+    """Description for the owner's screen: an account-number-like token keeps its last four characters only."""
+    cut = lambda m: "\u2026" + m.group()[-4:]    # noqa: E731
+    return _LONG.sub(cut, _IBAN.sub(cut, s or ""))[:120]
+
+
 def _side(rec) -> Dict[str, Any]:
     return {"raw_id": rec.raw_id, "date": rec.booked_at.isoformat(), "amount": dedup.amount_text(rec.amount),
-            "currency": rec.currency.upper(), "description": rec.description[:120]}
+            "currency": rec.currency.upper(), "description": _text(rec.description)}
 
 
 def _summary(ip: ImportPlan, res, a, sha: str, detail: bool, inputs: List[RawInput]) -> Dict[str, Any]:
@@ -184,13 +201,13 @@ async def commit(body: _Commit, request: Request, who: Caller = Depends(_caller)
     except PlanChanged as e:
         raise HTTPException(409, str(e))
     # The ledger transaction is over. The statement then feeds `finance.transaction` as before (§904: derived from the ledger is
-    # a later step): its own fingerprints make it idempotent, so a retry after a failure here (answered `replayed`) finishes it.
+    # a later step): its own fingerprints make it idempotent, so a retry after a failure here (answered `nothing_to_write`) finishes it.
     try:
         legacy = await service.import_statement(st, person, a.id, data, body.format, None, True, R._A().oggi())
         legacy = {"ok": True, "inserted": legacy["inserted"], "already_there": legacy["already_there"]}
     except (StoreError, importer.ImportError_):
         legacy = {"ok": False}
     c = done.counts
-    return {"account": a.id, "format": res.format, "sha256": sha, "batch": done.batch_id, "replayed": done.replayed,
+    return {"account": a.id, "format": res.format, "sha256": sha, "batch": done.batch_id, "nothing_to_write": done.nothing_to_write,
             "present": c["present"], "new": c["new"], "doubtful_left": c["doubtful"], "decided": done.decided,
             "records_created": done.stats["records_created"], "sightings_added": done.stats["sightings_added"], "legacy": legacy}

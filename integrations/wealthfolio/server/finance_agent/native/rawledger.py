@@ -132,7 +132,7 @@ class CommitResult:
     stats: Dict[str, int]
     doubtful: List[Item]
     decided: int = 0
-    replayed: bool = False                   # nothing left to write: the plan is already in the ledger
+    nothing_to_write: bool = False           # nothing was written: the plan is already in the ledger (or only undecided questions are left)
 
 
 # -- the session contract -----------------------------------------------------------------------------------------
@@ -682,7 +682,7 @@ class RawSink:
         """Applies the plan whose digest the person approved, in ONE transaction under the person's lock: the decisions, the
         batch, the records, the sightings and the audit row all exist or none does. If the ledger moved since the preview
         (another job, another file) and there is still something to write, `PlanChanged` and nothing is written; if there is
-        nothing left to write (a retry of a commit that already went through) the answer is «replayed» and nothing is written
+        nothing left to write (a retry of a commit that already went through) the answer is `nothing_to_write` and nothing is written
         either. No path updates or deletes a ledger row."""
         if spec.kind != "file":
             raise ValueError("a statement import is a `file` batch")
