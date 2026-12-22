@@ -4,6 +4,8 @@ For operators who used a host-side workflow that downloads bank movements into a
 copied **once, before a hard boundary date**; from that date the native feed runs. Nothing is merged. Off by default: nothing happens unless you run the commands below
 (`FINANCE_NATIVE_ENABLED=1`).
 
+The encrypted raw ledger gets the same history through `finance-migration-from-workflow.md`; run that first (ledger parity), then this one.
+
 ## What the connector reads
 
 Table `public.raw_transactions`, read-only. Columns used (the startup check names any that is missing or has an unexpected type):
