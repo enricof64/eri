@@ -68,6 +68,7 @@ class IosLocalFileHost(
                 IosFiles.append(part, b); offset += b.size
                 onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
             }
+            check(offset == item.size) { "the server stopped before the end of the file" }
             check(IosFiles.move(part, out)) { "cannot finish the local copy" }
             index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs())).forEach(::dropCopy)
             out
