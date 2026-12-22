@@ -98,6 +98,10 @@ FIELDS: Tuple[Field, ...] = (
     # (batch -> fast -> chat), so an install that sets nothing keeps working with its chat model.
     Field("model_fast", ("FAST_MODEL", "LLM_MODEL_FAST", "ERI_STACK_MODEL_FAST"), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("model_batch", ("BATCH_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
+    # ERI Code maps (SPEC §73): the model of a project's FIRST map. Empty (default) = the local model: nothing leaves the
+    # server. A BYOK model of the space (its id, or the start of its upstream id) = the first map on that model. The
+    # words local / off / none mean local too. CODE_MAPS_INITIAL_MODEL in the environment overrides a saved value.
+    Field("code_maps_model", ("CODE_MAPS_INITIAL_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("batch_thinking", ("BATCH_THINKING",), "off", kind="choice", choices=("off", "low", "medium", "high", "xhigh"),
           section="models", ui="thinking"),
     Field("batch_local", ("BATCH_MODEL_LOCAL",), True, kind="bool", section="models"),
