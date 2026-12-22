@@ -323,3 +323,13 @@ def test_a_row_goes_back_to_the_record_that_already_carries_its_own_sighting():
     p = led.commit([b, a])
     assert p.counts() == {"present": 2, "new": 0, "doubtful": 0, "sightings_added": 0, "total": 2}
     assert len(led.records) == 2 and all(len(r.sightings) == 1 for r in led.records)
+
+
+def test_incoming_keys_are_the_keys_a_decision_is_stored_under():
+    """R4: a decision about a row with no provider id (a file) is looked up by its derived id, ranked among identical rows."""
+    from datetime import date as _d
+    rows = [D.Row("r", _d(2026, 10, 1), -5, "EUR", "SHOP", provider="import:csv", id_stability="none") for _ in range(2)]
+    rows.append(D.Row("r", _d(2026, 10, 2), -5, "EUR", "SHOP", provider="import:csv", txn_id="F1"))
+    keys = D.incoming_keys(rows)
+    assert keys[2] == "import:csv|F1" and keys[0] != keys[1] and keys[0].startswith("import:csv|derived:")
+    assert {f"{it.row.provider}|{it.txn_id}" for it in D.plan(rows, []).items} == set(keys)
