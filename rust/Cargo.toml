@@ -23,6 +23,7 @@ eri-obs = { path = "crates/eri-obs" }
 eri-authz = { path = "crates/eri-authz" }
 eri-files-core = { path = "crates/eri-files-core" }
 eri-sync-core = { path = "crates/eri-sync-core" }
+eri-share-core = { path = "crates/eri-share-core" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
 # so fmt/clippy skip it and licence-check.py does not read it as ERI code. Apache-2.0, see its NOTICE.
 dav-server = { path = "../third-party/dav-server", default-features = false, features = ["proppatch"] }
@@ -40,6 +41,8 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "tok
 bytes = "=1.12.2"
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
 sha2 = "=0.10.9"
+# argon2id for the share passwords (MIT OR Apache-2.0); pure Rust, no rand_core feature: salts come from /dev/urandom
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 xmltree = "=0.12.0"
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff", "bmp"] }
 zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2"] }

@@ -18,6 +18,7 @@ pub mod preview;
 pub mod runner;
 pub mod scope;
 pub mod share;
+pub mod sharelinks;
 
 use auth::{Auth, Cred, Principal};
 use axum::body::Body;
@@ -107,6 +108,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .merge(api::routes())
         .merge(browse::routes())
         .merge(share::routes())
+        .merge(sharelinks::routes())
         .fallback(dav_entry)
         .layer(axum::middleware::from_fn_with_state(
             (app.clone(), trusted_identity),

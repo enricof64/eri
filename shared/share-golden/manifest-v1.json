@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "id": "AAAAAAAAAAAAAAAAAAAAAA",
+  "producer": "files",
+  "created": 1790000000,
+  "expires": 1790604800,
+  "password": "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2E$Zm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmE",
+  "epoch": 1,
+  "max_downloads": null,
+  "mode": "download",
+  "note": "Documents for the meeting",
+  "title": "Meeting documents",
+  "entries": [
+    {
+      "n": 0,
+      "path": "Contract/contract.pdf",
+      "size": 120331,
+      "blake3": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "pdf",
+      "inline": false
+    },
+    {
+      "n": 1,
+      "path": "Contract/photo.png",
+      "size": 48122,
+      "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "png",
+      "inline": true
+    }
+  ]
+}

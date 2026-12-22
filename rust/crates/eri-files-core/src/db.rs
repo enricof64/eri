@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -104,6 +104,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (5, MIGRATE_V5),
     (6, MIGRATE_V6),
     (7, MIGRATE_V7),
+    (8, MIGRATE_V8),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -207,6 +208,21 @@ CREATE INDEX journal_item ON journal(item, seq);
 /// v6: an older build refuses this database.
 const MIGRATE_V7: &str = "
 ALTER TABLE folder_member ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
+";
+
+/// v8 (public links, docs/dev/eri-files-share-links.md): the index of the bundles published for people outside, and their
+/// audit trail. The password hash lives only in the bundle's manifest, never here; the items are not listed (a snapshot is a copy).
+/// One-way: an older build refuses this database.
+const MIGRATE_V8: &str = "
+CREATE TABLE share_link(
+  id TEXT PRIMARY KEY, producer TEXT NOT NULL, owner TEXT NOT NULL, space INTEGER, title TEXT NOT NULL,
+  created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('active','revoked','expired')),
+  bytes INTEGER NOT NULL, entries INTEGER NOT NULL, max_downloads INTEGER, mode TEXT NOT NULL, ended INTEGER) WITHOUT ROWID;
+CREATE INDEX share_link_owner ON share_link(owner, state);
+CREATE INDEX share_link_expiry ON share_link(state, expires);
+CREATE TABLE share_audit(ts INTEGER NOT NULL, id TEXT NOT NULL, actor TEXT NOT NULL, op TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX share_audit_id ON share_audit(id, ts);
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer

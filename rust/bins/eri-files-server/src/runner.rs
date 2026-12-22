@@ -136,6 +136,7 @@ pub fn spawn(app: Arc<App>) -> Vec<JoinHandle<()>> {
         let mut last_day = -1_i64;
         while nap(&a, 60) {
             let now = now_secs();
+            crate::sharelinks::sweep(&a, now);
             let day = now / 86_400;
             let hour = u32::try_from((now % 86_400) / 3600).unwrap_or(0);
             if day == last_day || hour != a.cfg.maintenance_hour_utc {

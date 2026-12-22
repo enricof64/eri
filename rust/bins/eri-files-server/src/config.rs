@@ -43,6 +43,20 @@ pub struct Config {
     /// `ERI_FILES_FOLDER_SHARING=1`: a folder of a space can be shared on its own (docs/dev/eri-files-folder-sharing.md). OFF by default:
     /// with it off, folder grants are never read as access and the folder-sharing routes answer 404.
     pub folder_sharing: bool,
+    /// `ERI_FILES_PUBLIC_LINKS=1`: owners can publish a snapshot for people outside, through the public gateway
+    /// (docs/dev/eri-files-share-links.md). OFF by default: with it off the `/v1/share-links` routes answer 404.
+    pub public_links: bool,
+    /// Where the bundles are written: the volume's `.eri/shares` (the gateway mounts only that, read-only).
+    pub share_volume: String,
+    /// The gateway's event directory, mounted READ-ONLY here: the source of the owner's access report.
+    pub share_events_dir: Option<PathBuf>,
+    /// The attachment gate (`POST /v1/scan`): every file of a snapshot goes through it when set.
+    pub share_scan_url: Option<String>,
+    pub share_scan_token: Option<String>,
+    /// Largest snapshot, active snapshots per person, and bytes of active snapshots per person.
+    pub share_max_bytes: u64,
+    pub share_max_active: u64,
+    pub share_quota_bytes: u64,
     /// Image decodes that may run at once (thumbnails and previews): each can hold ~100 MB.
     pub thumb_workers: usize,
     /// Size cap of the thumbnail cache (oldest files go first).
@@ -72,6 +86,11 @@ impl Config {
         }
         let pipeline = flag(src, "ERI_FILES_PIPELINE");
         let folder_sharing = flag(src, "ERI_FILES_FOLDER_SHARING");
+        let share_volume =
+            get(src, "ERI_FILES_SHARE_VOLUME").unwrap_or_else(|| volumes[0].0.clone());
+        if !volumes.iter().any(|(n, _)| *n == share_volume) {
+            return Err("ERI_FILES_SHARE_VOLUME is not one of ERI_FILES_VOLUMES".into());
+        }
         Ok(Config {
             volumes,
             listen: get_or(src, "ERI_FILES_LISTEN", "0.0.0.0:8795"),
@@ -91,6 +110,14 @@ impl Config {
             stage6,
             pipeline,
             folder_sharing,
+            public_links: flag(src, "ERI_FILES_PUBLIC_LINKS"),
+            share_volume,
+            share_events_dir: get(src, "ERI_FILES_SHARE_EVENTS_DIR").map(PathBuf::from),
+            share_scan_url: get(src, "ERI_FILES_SHARE_SCAN_URL"),
+            share_scan_token: sec("ERI_FILES_SHARE_SCAN_TOKEN")?,
+            share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 2048)? * 1024 * 1024,
+            share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 20)?,
+            share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 20 * 1024)? * 1024 * 1024,
             workers: usize::try_from(num("ERI_FILES_WORKERS", 1)?)
                 .unwrap_or(1)
                 .clamp(1, 8),
