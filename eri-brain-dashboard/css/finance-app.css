@@ -1,0 +1,117 @@
+/* ERI Finance, the new web UI (finance.html, js/finance-app/*). Prefix `fa-`; the classic views keep `fx-` (finance.css).
+ *
+ * TOKENS. The dashboard's own (tokens.css: --bg --s1..s3 --line --t1..t3) plus the Finance accent set below, scoped to
+ * `.fa-body` so nothing else on the dashboard changes. Gold is the Finance accent (main series, active state, progress);
+ * lavender is ERI's. The light gold for TEXT is darker than the fill because #B97A12 does not reach 4.5:1 on white at
+ * small sizes. Up/down colours always travel with an arrow and a sign. Categorical colours are validated for colour
+ * blindness (design notes 22/12); a slice is also told apart by its label, never by colour alone.
+ * Every colour a chart uses is a class, never a literal in JS. */
+
+.fa-body {
+  --fa-gold: #F4B860; --fa-gold-fill: #F4B860; --fa-gold-text: #F4B860; --fa-on-gold: #1a1204;
+  --fa-lav: #B3A6FF;
+  --fa-up: #7FD6C8; --fa-dn: #FF8A80;
+  --fa-c1: #8FBA55; --fa-c2: #A596F8; --fa-c3: #4DAEE0; --fa-c4: #DD7FAE; --fa-c5: #8D8F98;
+  --fa-grid: rgba(255, 255, 255, .07);
+  --fa-focus: #B3A6FF;
+  --fa-gap: 16px;
+  margin: 0; background: var(--bg); color: var(--t1); font-family: var(--font-ui); font-size: var(--fs, 14px);
+}
+html[data-theme="light"] .fa-body {
+  --fa-gold: #D9972B; --fa-gold-fill: #D9972B; --fa-gold-text: #8A5A06; --fa-on-gold: #1a1204;
+  --fa-lav: #6C5BD6;
+  --fa-up: #17705F; --fa-dn: #B73A31;
+  --fa-c1: #5E8F2E; --fa-c2: #6C5BD6; --fa-c3: #2F7FC9; --fa-c4: #C0508F; --fa-c5: #666871;
+  --fa-grid: rgba(17, 18, 20, .08);
+  --fa-focus: #6C5BD6;
+}
+@media (prefers-contrast: more) {
+  .fa-body { --fa-grid: color-mix(in oklab, var(--t1) 28%, transparent); }
+  .fa-body .fa-card, .fa-body .fa-msg { border-color: var(--t2); }
+}
+
+.fa-body :focus-visible { outline: 2px solid var(--fa-focus); outline-offset: 2px; border-radius: 6px; }
+.fa-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.fa-skip { position: absolute; left: 8px; top: -48px; z-index: 50; background: var(--s2); color: var(--t1); padding: 8px 12px; border-radius: var(--r-btn); }
+.fa-skip:focus { top: 8px; }
+.fa-num { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; }
+.fa-up { color: var(--fa-up); }
+.fa-dn { color: var(--fa-dn); }
+
+/* ── shell ─────────────────────────────────────────────────────────────────────────────────────── */
+.fa-app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+.fa-side { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--line); background: var(--bg); }
+.fa-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; padding: 0 8px; }
+.fa-mark { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 32% 30%, #fff8, transparent 40%), var(--fa-lav); box-shadow: inset -3px -3px 0 #f4b86066; }
+.fa-nav, .fa-tabbar ul { list-style: none; margin: 0; padding: 0; }
+.fa-nav { display: flex; flex-direction: column; gap: 2px; }
+.fa-nav-link { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-btn); color: var(--t2); text-decoration: none; font-weight: 500; }
+.fa-nav-link:hover { background: var(--s2); color: var(--t1); }
+.fa-nav-link[aria-current="page"] { background: var(--s2); color: var(--t1); box-shadow: inset 3px 0 0 var(--fa-gold); }
+.fa-side-note { margin: auto 8px 0; font-size: 12px; line-height: 1.5; color: var(--t3); }
+.fa-col { min-width: 0; display: flex; flex-direction: column; }
+.fa-top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 28px; background: var(--glass); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.fa-top h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.fa-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#fa-main { padding: 24px 28px 48px; max-width: 1180px; width: 100%; box-sizing: border-box; outline: none; }
+.fa-demo { margin: 0; padding: 8px 28px; font-size: 12.5px; color: var(--t2); background: var(--s1); border-bottom: 1px solid var(--line); }
+
+.fa-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--s2); border-radius: var(--r-pill); }
+.fa-seg button { appearance: none; border: 0; background: transparent; color: var(--t2); font: inherit; font-weight: 500; padding: 6px 14px; border-radius: var(--r-pill); cursor: pointer; min-height: 32px; }
+.fa-seg button[aria-pressed="true"] { background: var(--fa-gold-fill); color: var(--fa-on-gold); }
+.fa-icon-btn, .fa-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line2); background: var(--s1); color: var(--t1); font: inherit; font-weight: 500; border-radius: var(--r-pill); cursor: pointer; text-decoration: none; }
+.fa-icon-btn { width: 36px; height: 36px; padding: 0; }
+.fa-btn { padding: 8px 14px; min-height: 36px; }
+.fa-icon-btn:hover, .fa-btn:hover { background: var(--s2); }
+.fa-icon-btn[aria-pressed="true"] { background: var(--s2); border-color: var(--fa-gold); }
+.fa-pal-open kbd { font-family: var(--font-mono); font-size: 11px; color: var(--t3); border: 1px solid var(--line2); border-radius: 6px; padding: 1px 6px; }
+
+.fa-tabbar { display: none; }
+@media (max-width: 860px) {
+  .fa-app { grid-template-columns: minmax(0, 1fr); }
+  .fa-side { display: none; }
+  .fa-top { padding: 12px 16px; }
+  .fa-top h1 { font-size: 18px; }
+  #fa-main { padding: 16px 16px calc(84px + env(safe-area-inset-bottom)); }
+  .fa-demo { padding: 8px 16px; }
+  .fa-pal-open span, .fa-pal-open kbd { display: none; }
+  .fa-pal-open { width: 36px; padding: 0; }
+  .fa-tabbar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--glass); backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .fa-tabbar ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .fa-tab-link { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; min-height: 52px; color: var(--t2); text-decoration: none; font-size: 10.5px; text-align: center; overflow-wrap: anywhere; }
+  .fa-tab-link[aria-current="page"] { color: var(--t1); box-shadow: inset 0 2px 0 var(--fa-gold); }
+}
+
+/* ── command palette ───────────────────────────────────────────────────────────────────────────── */
+.fa-pal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 0; background: var(--scrim); }
+.fa-pal[hidden] { display: none; }
+.fa-pal-box { width: min(560px, 100%); background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-card); box-shadow: var(--ask-shadow); overflow: hidden; }
+.fa-pal-box input { width: 100%; box-sizing: border-box; padding: 16px 18px; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--t1); font: inherit; font-size: 16px; outline: none; }
+.fa-pal-box ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
+.fa-pal-box li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--r-btn); cursor: pointer; }
+.fa-pal-box li[aria-selected="true"] { background: var(--s2); box-shadow: inset 3px 0 0 var(--fa-gold); }
+.fa-pal-box li small, .fa-pal-none, .fa-pal-hint { color: var(--t3); }
+.fa-pal-hint { margin: 0; padding: 8px 16px 12px; font-size: 12px; }
+
+/* ── states ────────────────────────────────────────────────────────────────────────────────────── */
+.fa-msg { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s1); }
+.fa-msg h2 { margin: 0 0 4px; font-size: 15px; }
+.fa-msg p { margin: 0; color: var(--t2); line-height: 1.5; max-width: 60ch; }
+.fa-msg > div { flex: 1 1 260px; min-width: 0; }
+.fa-msg-error { border-color: var(--fa-dn); }
+.fa-msg-soon .ms { color: var(--fa-lav); }
+.fa-skeleton { display: flex; flex-direction: column; gap: 12px; }
+.fa-sk-line { display: block; height: 18px; border-radius: 8px; width: 100%; background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 50%, var(--s2) 75%); background-size: 200% 100%; animation: fa-shimmer 1.4s linear infinite; }
+.fa-sk-line[data-w="1"] { width: 72%; }
+.fa-sk-line[data-w="2"] { width: 48%; }
+.fa-sk-tall .fa-sk-line:first-of-type { height: 120px; }
+@keyframes fa-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .fa-sk-line { animation: none; } }
+@media (forced-colors: active) {
+  .fa-seg button[aria-pressed="true"], .fa-nav-link[aria-current="page"], .fa-pal-box li[aria-selected="true"] { outline: 2px solid Highlight; }
+}
+
+/* the classic views mounted under #/legacy keep their own CSS; this only lifts one low-contrast line (lilac on --s2 is under 4.5:1 in the light theme) */
+.fa-body .fx-demo { color: var(--t2); }
+.fa-body .fx-up { color: var(--fa-up); }
+.fa-body .fx-dn { color: var(--fa-dn); }
