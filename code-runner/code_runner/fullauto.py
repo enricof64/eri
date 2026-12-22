@@ -868,17 +868,30 @@ _SCRIPT_RUNNERS = re.compile(r"^(?:python[0-9.]*|bash|sh|dash|zsh|ash|ksh|node|n
 _WRITABLE_BY_AGENT = ("/tmp/", "/var/tmp/", "/dev/shm/")
 
 
-def _scratch_script_risk(cmd: str, env: "_Env") -> str:
-    """The command RUNS a file from a folder the agent can fill (`python3 /tmp/x.py`, `/tmp/x`, `bash /dev/shm/x.sh`, a file in the
-    session's scratch): whatever the script does is not in the command, so it is as unclassifiable as inline code."""
+def _scratch_script_risk(cmd: str, env: "_Env", cwd: str = "/", depth: int = 0) -> str:
+    """The command RUNS a file from a folder the agent can fill (`python3 /tmp/x.py`, `/tmp/x`, `bash /var/tmp/x.sh`, a file in the
+    session's scratch, a RELATIVE operand when the working directory is one of those, inside `sh -c '…'` too): whatever the script
+    does is not in the command, so it is as unclassifiable as inline code. A working directory that is not known stays safe only
+    when the operand is absolute."""
+    if depth > MAX_DEPTH:
+        return "nested shells (cannot be checked)"
     try:
         parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
     except readonly.Unsafe:
         return ""
+    here: Optional[str] = _norm(cwd) if cwd and cwd.startswith("/") else None
+
+    def risky(path: str) -> bool:
+        if path.startswith("/"):
+            p = _norm(path)
+        elif here is not None and not path.startswith(("~", "$")):
+            p = _norm(posixpath.join(here, path))
+        else:
+            return False
+        return (p + "/").startswith(_WRITABLE_BY_AGENT) or _in_scratch(p, env.scratch)
+
     for simple in parts:
         words = [w.text for w in simple.words]
-        # the command word: the first, or one right after a wrapper, an option, a number or an option's value (`sudo -u root /tmp/x`);
-        # not any later word (`sudo rm /tmp/x` removes the file, it does not run it)
         starts = [0]
         if words and posixpath.basename(words[0]) in WRAPPERS:
             starts += [j for j in range(1, len(words))
@@ -888,12 +901,20 @@ def _scratch_script_risk(cmd: str, env: "_Env") -> str:
             argv = words[j:]
             if not argv:
                 continue
-            cands = [argv[0]]
-            if _SCRIPT_RUNNERS.match(posixpath.basename(argv[0])):
+            prog = posixpath.basename(argv[0])
+            if prog == "cd" and len(argv) == 2:
+                here = _norm(argv[1] if argv[1].startswith("/") else posixpath.join(here, argv[1])) \
+                    if (argv[1].startswith("/") or here is not None) and not argv[1].startswith(("-", "~", "$")) else None
+                continue
+            if prog in SHELLS and "-c" in argv[1:] and argv.index("-c") + 1 < len(argv):
+                why = _scratch_script_risk(argv[argv.index("-c") + 1], env, here or "", depth + 1)
+                if why:
+                    return why
+            cands = [argv[0]] if "/" in argv[0] else []              # a path invoked as a command (`./x`, `/tmp/x`); a bare name is PATH's
+            if _SCRIPT_RUNNERS.match(prog) and "-m" not in argv[1:]:        # `python3 -m pytest`: a module, not a file
                 cands += [a for a in argv[1:] if not a.startswith("-")][:1]
-            for c in cands:
-                if c.startswith("/") and (_norm(c).startswith(_WRITABLE_BY_AGENT) or _in_scratch(c, env.scratch)):
-                    return "runs a file from a folder the agent writes (cannot be checked)"
+            if any(risky(c) for c in cands):
+                return "runs a file from a folder the agent writes (cannot be checked)"
     return ""
 
 
@@ -912,7 +933,7 @@ def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
         cat, swhy = _state_class(cmd, env, 0, _norm(cwd) if cwd and cwd.startswith("/") else "/")
         if cat:
             return cat, swhy
-        why = _scratch_script_risk(cmd, env)
+        why = _scratch_script_risk(cmd, env, cwd)
         return (asklist.HOST_UNCHECKED, why) if why else (asklist.HOST_EXEC, "")
     if "/boot" in why:
         return asklist.HOST_BOOT, why
