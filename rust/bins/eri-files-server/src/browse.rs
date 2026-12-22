@@ -8,16 +8,17 @@
 //! asks (the web page asks only for rows on screen) and a dropped request cancels what it can.
 
 use crate::App;
-use crate::api::{ApiErr, err, from_core, item_json, space_for, uid_of};
+use crate::api::{ApiErr, err, from_core, item_json, uid_of, uuid_str};
 use crate::auth::Principal;
 use crate::media::{self, Kind, MediaErr};
+use crate::scope::{Scope, scope_for};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use eri_files_core::Meta;
 use eri_files_core::namesearch::Cancel;
-use eri_files_core::{Meta, SpaceInfo};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -75,7 +76,7 @@ fn limit_of(q: &HashMap<String, String>, default: usize, max: usize) -> usize {
         .clamp(1, max)
 }
 
-async fn run_search(app: Arc<App>, spaces: Vec<SpaceInfo>, text: String, limit: usize) -> R {
+async fn run_search(app: Arc<App>, scopes: Vec<Scope>, text: String, limit: usize) -> R {
     if text.trim().is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "bad_request", "q is required"));
     }
@@ -86,20 +87,41 @@ async fn run_search(app: Arc<App>, spaces: Vec<SpaceInfo>, text: String, limit: 
     let cancel = Arc::new(Cancel::new());
     let _guard = CancelOnDrop(cancel.clone());
     let store = app.store.clone();
-    let names: HashMap<i64, String> = spaces.iter().map(|s| (s.id, s.name.clone())).collect();
-    let ids: Vec<i64> = spaces.iter().map(|s| s.id).collect();
+    let by_id: HashMap<i64, Scope> = scopes.iter().map(|s| (s.sp.id, s.clone())).collect();
+    let ids: Vec<i64> = scopes
+        .iter()
+        .filter(|s| !s.folder_only())
+        .map(|s| s.sp.id)
+        .collect();
+    let only: Vec<Scope> = scopes.into_iter().filter(Scope::folder_only).collect();
     let items = blocking(move || {
-        let hits = store
+        let mut hits = store
             .search_names_in(&ids, &text, limit, Some(&cancel))
             .map_err(|e| from_core(e, &store))?;
+        // somebody who sees only some folders searches inside those folders, never the space
+        for sc in &only {
+            let more = store
+                .search_names_scoped(sc.sp.id, &sc.root_ids(), &text, limit, Some(&cancel))
+                .map_err(|e| from_core(e, &store))?;
+            hits.extend(more);
+        }
+        hits.truncate(limit);
         Ok(hits
             .iter()
-            .map(|m| {
-                let mut j = item_json(&store, m, None);
-                j["path"] = json!(store.path_of(m.id).unwrap_or_default().join("/"));
-                j["space"] = json!(names.get(&m.space));
+            .filter_map(|m| {
+                let sc = by_id.get(&m.space)?;
+                let mut j = sc.out(&store, m);
+                let (path, root) = sc.path_of(&store, m);
+                j["path"] = json!(path);
+                if let Some(r) = root {
+                    j["root"] = json!(r);
+                }
+                j["space"] = json!(sc.sp.name);
                 j["doc"] = crate::api::doc_json(&store, m.id).unwrap_or(Value::Null);
-                j
+                if sc.folder_only() && j["doc"].is_object() {
+                    j["doc"]["duplicate_of"] = Value::Null;
+                }
+                Some(j)
             })
             .collect::<Vec<_>>())
     })
@@ -110,13 +132,13 @@ async fn run_search(app: Arc<App>, spaces: Vec<SpaceInfo>, text: String, limit: 
 /// Search across every space the caller can read (or the one named by `space`).
 async fn search_all(State(app): A, axum::Extension(pr): Pr, Query(q): Q) -> R {
     let text = q.get("q").cloned().unwrap_or_default();
-    let spaces: Vec<SpaceInfo> = match q.get("space") {
-        Some(n) => vec![space_for(&app, &pr, n, false)?],
+    let spaces: Vec<Scope> = match q.get("space") {
+        Some(n) => vec![scope_for(&app, &pr, n)?],
         None => app
             .store
             .spaces()
-            .into_iter()
-            .filter(|s| pr.access(&app.store, s).read)
+            .iter()
+            .filter_map(|s| scope_for(&app, &pr, &s.name).ok())
             .collect(),
     };
     let limit = limit_of(&q, 50, 200);
@@ -129,10 +151,10 @@ async fn search_one(
     Path(space): Path<String>,
     Query(q): Q,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
     let text = q.get("q").cloned().unwrap_or_default();
     let limit = limit_of(&q, 50, 200);
-    run_search(app, vec![sp], text, limit).await
+    run_search(app, vec![sc], text, limit).await
 }
 
 // ---- folder pages ---------------------------------------------------------------------------
@@ -140,8 +162,12 @@ async fn search_one(
 /// One page of a folder. `after` is the name the previous page ended with; `next` is the cursor of
 /// the following page, `null` at the end. The query is keyset-paginated in SQL: a page costs a page.
 async fn tree(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>, Query(q): Q) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
     let parent = q.get("parent").and_then(|p| uid_of(p));
+    if sc.folder_only() && parent.is_none() {
+        // the root of a space is not listable by somebody who sees only some of its folders
+        return Err(err(StatusCode::NOT_FOUND, "not_found", "no such folder"));
+    }
     let limit = limit_of(&q, 500, 2000);
     let after = q.get("after").cloned().filter(|a| !a.is_empty());
     let _permit = tokio::time::timeout(Duration::from_secs(5), app.queries.acquire())
@@ -157,19 +183,42 @@ async fn tree(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>,
             Some(u) => s
                 .get_uid(&u)
                 .map_err(|e| from_core(e, &s))?
-                .filter(|m| m.space == sp.id && m.is_dir)
+                .filter(|m| m.space == sc.sp.id && m.is_dir)
                 .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such folder"))?,
             None => s
-                .get(sp.root_item)
+                .get(sc.sp.root_item)
                 .map_err(|e| from_core(e, &s))?
                 .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))?,
         };
+        if parent.is_some() {
+            sc.item_ok(&s, &dir, false)?;
+        } else if !sc.base.0 {
+            return Err(err(StatusCode::NOT_FOUND, "not_found", "no such space"));
+        }
         let kids = s
-            .children_page(sp.id, dir.id, after.as_deref(), limit + 1, Some(&cancel))
+            .children_page(sc.sp.id, dir.id, after.as_deref(), limit + 1, Some(&cancel))
             .map_err(|e| from_core(e, &s))?;
         let puid = dir.uid_string();
-        let items: Vec<Value> = kids.iter().map(|k| item_json(&s, k, Some(&puid))).collect();
-        Ok((puid, dir.etag(), items))
+        let mut items: Vec<Value> = kids.iter().map(|k| item_json(&s, k, Some(&puid))).collect();
+        let mut etag = dir.etag();
+        if sc.folder_only() {
+            // the children of a folder the person may see are inside by construction; only the folder revisions are sealed
+            let root = s
+                .rel_to_root(dir.id, &sc.roots)
+                .ok()
+                .flatten()
+                .map(|(r, _)| uuid_str(&r));
+            for (j, k) in items.iter_mut().zip(&kids) {
+                if k.is_dir {
+                    let view = s.dir_rev_view(&k.uid, k.dir_rev);
+                    j["dir_rev"] = json!(view);
+                    j["etag"] = json!(format!("d{view}"));
+                }
+                j["root"] = json!(root);
+            }
+            etag = format!("d{}", s.dir_rev_view(&dir.uid, dir.dir_rev));
+        }
+        Ok((puid, etag, items))
     })
     .await?;
     let more = items.len() > limit;
@@ -195,7 +244,8 @@ pub(crate) struct Located {
 
 /// The file `uid` of space `space`, after the read check: the item must belong to THIS space.
 async fn locate(app: &Arc<App>, pr: &Principal, space: &str, uid: &str) -> Result<Located, ApiErr> {
-    let sp = space_for(app, pr, space, false)?;
+    let sc = scope_for(app, pr, space)?;
+    let sp = sc.sp.clone();
     let u = uid_of(uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
     let store = app.store.clone();
     blocking(move || {
@@ -204,6 +254,7 @@ async fn locate(app: &Arc<App>, pr: &Principal, space: &str, uid: &str) -> Resul
             .map_err(|e| from_core(e, &store))?
             .filter(|m| m.space == sp.id && !m.is_dir)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
+        sc.item_ok(&store, &m, false)?;
         let rel = store.path_of(m.id).map_err(|e| from_core(e, &store))?;
         let path = store
             .phys(&sp, &rel)

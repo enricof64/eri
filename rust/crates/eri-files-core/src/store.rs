@@ -94,6 +94,8 @@ pub struct Store {
     seq: AtomicU64,
     /// The folder-sharing switch (`ERI_FILES_FOLDER_SHARING`): off, folder grants are stored but never read as access.
     pub(crate) folder_sharing: std::sync::atomic::AtomicBool,
+    /// Secret of the sealed values a folder-only member sees (cursors, folder revisions); lives in `meta`.
+    pub(crate) view_key: std::sync::OnceLock<[u8; 32]>,
     spaces: RwLock<Vec<SpaceInfo>>,
     pub cfg: StoreConfig,
     pub counters: Counters,
@@ -149,6 +151,7 @@ impl Store {
             db_path,
             seq: AtomicU64::new(0),
             folder_sharing: std::sync::atomic::AtomicBool::new(false),
+            view_key: std::sync::OnceLock::new(),
             spaces: RwLock::new(Vec::new()),
             cfg,
             counters: Counters::default(),

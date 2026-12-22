@@ -1,6 +1,6 @@
 # ERI Files: sharing a folder (server plan, before S5)
 
-**Status: plan, not built.** Decision of the owner (2026-12-21): ERI Files shares **both per space and per folder**, the way a
+**Status: server side built behind `ERI_FILES_FOLDER_SHARING` (off), in three steps: rights and schema, subtree filters, routes. See "What the server does" at the end.** The text below is the plan it was built from. Decision of the owner (2026-12-21): ERI Files shares **both per space and per folder**, the way a
 shared folder works in a file manager: the owner picks one folder, picks who sees it, and that person gets exactly that
 subtree, nothing around it. Today only the space can be shared (`space_member`, spec 992.13; `docs/dev/eri-files-app.md`,
 GAP 1). This page says what the server needs, so the app (S5) can be built against a contract. Nothing here is implemented,
@@ -109,3 +109,38 @@ decision and is not part of this plan.
 
 Not in this plan: external links for people without an account (their own spec and the exposure decision), copy-on-share, and
 a directory of people.
+
+## What the server does (decisions taken while building it)
+
+* **Default deny.** `Principal::access` still answers about the whole space. A person with only folder grants therefore gets 404 on every
+  route that was not converted: documents, deadlines, scan, reconcile, anomalies, WebDAV. The converted routes ask for a `Scope`
+  (`scope.rs`): `spaces`, `changes`, `tree`, both searches, item, content, thumbnail, preview, versions and version restore, path
+  content and put, `ops`, the five upload calls, `ops/{id}` lookup, trash and trash restore, locks. `tests/folder_share.rs` and
+  `shared/authz-golden/files-folder-routes.jsonl` hold the table.
+* **Rights are a pair** `(read, write)`, the maximum over the space role and every grant on the item or its ancestors; a read-only
+  scope never gains write (`shared/authz-golden/files-folder-rights.jsonl`). A person with the space as reader and a `write` grant writes
+  in that folder; elsewhere in the space it is the old 403. Taking a granted folder itself out of its parent needs write in the parent,
+  so a member never can.
+* **Paths.** A person with only folders addresses paths RELATIVE to a granted folder and names it with `root=<uid>` (query on
+  `content`, field on `ops` and `uploads`): a member can hold several granted folders in one space, so a relative path alone would be
+  ambiguous. No `root`, a folder that is not granted, or a path that climbs out of it (`..`) is 404. Item and search answers carry
+  `root` and a `path` below it. An upload stores the granted folder and the relative path and resolves them at EVERY call, so a folder
+  renamed or moved since still receives its uploads, and a revoked grant ends an upload that is already open. An upload opened by a
+  folder-only person belongs to that person.
+* **Feed.** `changes` of a folder-only person: no cursor is a 410 that hands out a sealed cursor (the journal is never replayed from its
+  start); the cursor is sealed (fresh nonce, MAC) and bound to the space and to the set of grants, so a change of grants is a 410;
+  a page carries no `seq`, `head` or `epoch`. Each row is decided from its recorded parent (and, for a move, the folder it came from)
+  by the current ancestors. A move out of the subtree is a blank delete (id only), a move in is a `create`, and a FOLDER that enters the
+  subtree (moved in or restored) is a 410: its contents have no rows of their own, so the client lists the folder again.
+  `dir_rev` and the folder `etag` are journal sequence numbers of the whole space, so a folder-only person sees a keyed hash of them
+  and `base_dir_rev` is checked against it.
+* **Limits.** An empty page with `more: true` still tells a folder-only person that something happened elsewhere (at most one batch of
+  5000 journal rows per page). A journal row older than the compaction floor cannot say where a moved item came from: it is treated as
+  "not inside before". Grants are not carried by a rebuild of the index from scratch (nor are `space_member` rows); access then fails
+  closed. WebDAV is not part of folder sharing (it also stays read-only for a reader of the space who holds a folder `write` grant:
+  it fails closed).
+* **More limits, said plainly.** A 507 carries no numbers for a folder-only person, but the threshold itself still tells them how much
+  room is left, which is inherent once a refusal exists. Trash and version ids are counters of the whole space (the app models them as
+  numbers), so they are the same class of side channel as a sequence number and are not sealed. `ops/{id}` for an unknown id still
+  carries the epoch and the retention floor. A write is authorised on a resolved path and then committed by path: if the owner moves
+  and recreates the folder in the same instant, one write can land in the new folder; the member cannot trigger it.

@@ -6,6 +6,7 @@
 
 use crate::App;
 use crate::auth::Principal;
+use crate::scope::{Scope, scope_for};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
@@ -26,7 +27,12 @@ type Pr = axum::Extension<Arc<Principal>>;
 type Q = Query<HashMap<String, String>>;
 type R = Result<Response, ApiErr>;
 
-pub struct ApiErr(StatusCode, &'static str, String, Option<Value>);
+pub struct ApiErr(
+    pub(crate) StatusCode,
+    pub(crate) &'static str,
+    pub(crate) String,
+    pub(crate) Option<Value>,
+);
 
 impl IntoResponse for ApiErr {
     fn into_response(self) -> Response {
@@ -258,7 +264,7 @@ fn uuid_parse(s: &str) -> Option<[u8; 16]> {
     <[u8; 16]>::try_from(v.as_slice()).ok()
 }
 
-fn rel_of(path: &str) -> Vec<String> {
+pub(crate) fn rel_of(path: &str) -> Vec<String> {
     path.split('/')
         .filter(|c| !c.is_empty())
         .map(str::to_owned)
@@ -319,7 +325,24 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
         let mut out = Vec::new();
         for sp in s.spaces() {
             let acc = pr.access(&s, &sp);
+            let grants = if acc.read && acc.write {
+                Vec::new()
+            } else {
+                s.grants_for(sp.id, &pr.readable, &pr.writable)
+                    .unwrap_or_default()
+            };
+            let roots: Vec<Value> = s
+                .top_roots(&grants)
+                .unwrap_or_default()
+                .iter()
+                .map(|g| json!(uuid_str(&g.uid)))
+                .collect();
             if !acc.read {
+                // folders only: the owner and the folders, nothing about the space as a whole (no root, no sizes, no head)
+                if !roots.is_empty() {
+                    out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": false, "manage": false,
+                        "role": "folder", "shared_roots": roots, "root": Value::Null}));
+                }
                 continue;
             }
             let used = s.usage(sp.id).unwrap_or(0);
@@ -330,7 +353,7 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
             out.push(json!({"name": sp.name, "kind": sp.kind, "scope": sp.scope, "writable": acc.write, "manage": acc.manage,
                 "role": if acc.manage { "owner" } else if acc.write { "write" } else { "read" },
                 "quota_bytes": sp.quota_bytes, "used_bytes": used, "versions_bytes": s.versions_usage(sp.id).unwrap_or(0),
-                "epoch": sp.epoch, "head": head, "root": uid_hex(&s, sp.root_item)}));
+                "epoch": sp.epoch, "head": head, "root": uid_hex(&s, sp.root_item), "shared_roots": roots}));
         }
         out
     });
@@ -441,7 +464,11 @@ async fn changes(
     Path(space): Path<String>,
     Query(q): Q,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    if sc.folder_only() {
+        return changes_scoped(&app, &sc, &q).await;
+    }
+    let sp = sc.sp;
     // cursor = "<epoch>.<seq>"; none = from the start of this epoch
     let (epoch, seq) = match q.get("cursor") {
         Some(c) => {
@@ -494,7 +521,61 @@ async fn changes(
     Ok(Json(json!({"epoch": sp.epoch, "cursor": format!("{}.{}", sp.epoch, last), "head": head, "more": last < head, "changes": items})).into_response())
 }
 
-fn uuid_str(u: &[u8; 16]) -> String {
+/// The feed of somebody who sees only some folders of the space. The cursor is SEALED (no sequence number of the space leaves the
+/// server), a page carries no `seq` and no `head`, and a start without a cursor is a 410: the person lists the folder first and
+/// resumes from the cursor of that answer, never from the beginning of the journal.
+async fn changes_scoped(app: &Arc<App>, sc: &Scope, q: &HashMap<String, String>) -> R {
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<usize>().ok())
+        .unwrap_or(500)
+        .clamp(1, 2000);
+    let (sc2, cur) = (sc.clone(), q.get("cursor").cloned());
+    let r = blocking!(app, |s| {
+        let stamp = sc2.stamp();
+        let resync = |s: &Store| -> Value {
+            let head = s.journal_head(sc2.sp.id).unwrap_or(0);
+            let tok = s
+                .seal_cursor(sc2.sp.id, sc2.sp.epoch, head, stamp)
+                .unwrap_or_default();
+            json!({"error": {"code": "resync",
+                "message": "the cursor is missing, too old or no longer valid: list the folder again"}, "cursor": tok})
+        };
+        let Some(c) = cur else {
+            return Ok(Err(resync(&s)));
+        };
+        let Some((epoch, seq)) = s.open_cursor(&c, sc2.sp.id, stamp) else {
+            return Ok(Err(resync(&s)));
+        };
+        match s.changes_scoped(sc2.sp.id, epoch, seq, limit, &sc2.root_ids()) {
+            Err(Error::Resync) => Ok(Err(resync(&s))),
+            Err(e) => Err(sc2.err(e, &s)),
+            Ok(f) => {
+                let items: Vec<Value> = f
+                    .rows
+                    .iter()
+                    .map(|c| {
+                        json!({"op": c.op, "id": uuid_str(&c.item), "is_dir": c.is_dir, "parent": c.parent.as_ref().map(uuid_str),
+                            "name": c.name, "content_rev": c.content_rev, "place_rev": c.place_rev, "size": c.size,
+                            "hash": c.hash.as_deref().map(hex), "ts": c.ts, "actor": c.actor})
+                    })
+                    .collect();
+                let cursor = s
+                    .seal_cursor(sc2.sp.id, sc2.sp.epoch, f.next, stamp)
+                    .map_err(|e| sc2.err(e, &s))?;
+                Ok(Ok(
+                    json!({"cursor": cursor, "more": f.more, "changes": items}),
+                ))
+            }
+        }
+    });
+    match r? {
+        Ok(v) => Ok(Json(v).into_response()),
+        Err(body) => Ok((StatusCode::GONE, Json(body)).into_response()),
+    }
+}
+
+pub(crate) fn uuid_str(u: &[u8; 16]) -> String {
     let h = hex(u);
     format!(
         "{}-{}-{}-{}-{}",
@@ -511,17 +592,26 @@ async fn item_get(
     axum::Extension(pr): Pr,
     Path((space, uid)): Path<(String, String)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
     let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
     let v = blocking!(app, |s| {
         let m = s
             .get_uid(&u)
             .map_err(|e| from_core(e, &s))?
-            .filter(|m| m.space == sp.id)
+            .filter(|m| m.space == sc.sp.id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
-        let mut j = item_json(&s, &m, None);
-        j["path"] = json!(s.path_of(m.id).unwrap_or_default().join("/"));
+        sc.item_ok(&s, &m, false)?;
+        let mut j = sc.out(&s, &m);
+        let (path, root) = sc.path_of(&s, &m);
+        j["path"] = json!(path);
+        if let Some(r) = root {
+            j["root"] = json!(r);
+        }
         j["doc"] = doc_json(&s, m.id).unwrap_or(Value::Null);
+        if sc.folder_only() && j["doc"].is_object() {
+            // another item's internal id: not for somebody who sees one folder
+            j["doc"]["duplicate_of"] = Value::Null;
+        }
         j["versions"] = json!(s.versions(m.id).map(|v| v.len()).unwrap_or(0));
         // advisory only (spec 992.16): who has it open, never a reason to refuse a write
         j["locked_by"] = s.lock_on(m.id).ok().flatten().map_or(
@@ -538,14 +628,15 @@ async fn versions(
     axum::Extension(pr): Pr,
     Path((space, uid)): Path<(String, String)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
     let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
     let v = blocking!(app, |s| {
         let m = s
             .get_uid(&u)
             .map_err(|e| from_core(e, &s))?
-            .filter(|m| m.space == sp.id)
+            .filter(|m| m.space == sc.sp.id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+        sc.item_ok(&s, &m, false)?;
         s.versions(m.id).map_err(|e| from_core(e, &s))
     })?;
     let out: Vec<Value> = v
@@ -655,17 +746,18 @@ async fn item_content(
     Path((space, uid)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
     let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
     let (path, m) = blocking!(app, |s| {
         let m = s
             .get_uid(&u)
             .map_err(|e| from_core(e, &s))?
-            .filter(|m| m.space == sp.id && !m.is_dir)
+            .filter(|m| m.space == sc.sp.id && !m.is_dir)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
+        sc.item_ok(&s, &m, false)?;
         let rel = s.path_of(m.id).map_err(|e| from_core(e, &s))?;
         let p = s
-            .phys(&sp, &rel)
+            .phys(&sc.sp, &rel)
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
         Ok::<_, ApiErr>((p, m))
     })?;
@@ -679,16 +771,21 @@ async fn path_content(
     Query(q): Q,
     headers: HeaderMap,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
-    let rel = rel_of(q.get("path").map_or("", String::as_str));
+    let sc = scope_for(&app, &pr, &space)?;
+    let rel = sc.abs(
+        &app.store,
+        q.get("root").map(String::as_str),
+        rel_of(q.get("path").map_or("", String::as_str)),
+    )?;
     let (path, m) = blocking!(app, |s| {
         let m = s
-            .lookup(sp.id, &rel)
+            .lookup(sc.sp.id, &rel)
             .map_err(|e| from_core(e, &s))?
             .filter(|m| !m.is_dir)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such file"))?;
+        sc.item_ok(&s, &m, false)?;
         let p = s
-            .phys(&sp, &rel)
+            .phys(&sc.sp, &rel)
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
         Ok::<_, ApiErr>((p, m))
     })?;
@@ -789,8 +886,20 @@ async fn path_put(
     headers: HeaderMap,
     body: Body,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
-    let rel = rel_of(q.get("path").map_or("", String::as_str));
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let given = rel_of(q.get("path").map_or("", String::as_str));
+    if sc.folder_only() && given.is_empty() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "path is required",
+        ));
+    }
+    let rel = sc.abs(&app.store, q.get("root").map(String::as_str), given)?;
+    // a write lands in a folder the person may write to, or it is refused before a single byte is read
+    sc.path_ok(&app.store, &rel, true)?;
+    let sp = sc.sp.clone();
     let declared = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
@@ -815,7 +924,8 @@ async fn path_put(
         tokio::task::spawn_blocking(move || st.quota_check(&sp2, 0, n))
             .await
             .ok()
-            .transpose_err(&app.store)?;
+            .transpose_err(&app.store)
+            .map_err(|e| sc.scrub(e, &app.store))?;
     }
     let staged = stage_body(&app, &sp, body, app.cfg.max_upload).await?;
     let m = blocking!(app, |s| {
@@ -825,8 +935,8 @@ async fn path_put(
         o.expected_hash = want_hash.as_deref();
         o.op = op.as_ref();
         s.commit_put(&sp, &rel, &staged, &o)
-            .map_err(|e| from_core(e, &s))
-            .map(|m| item_json(&s, &m, None))
+            .map_err(|e| sc.err(e, &s))
+            .map(|m| sc.out(&s, &m))
     })?;
     Ok((StatusCode::OK, Json(m)).into_response())
 }
@@ -849,7 +959,9 @@ async fn ops(
     Path(space): Path<String>,
     Json(b): Json<Value>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let list = b["ops"].as_array().cloned().unwrap_or_default();
     if list.is_empty() || list.len() > 200 {
         return Err(err(
@@ -863,7 +975,46 @@ async fn ops(
         let mut results = Vec::new();
         for o in &list {
             let op = o["op"].as_str().unwrap_or("");
-            let path = |k: &str| rel_of(o[k].as_str().unwrap_or(""));
+            // paths of a person who sees one folder are relative to a granted folder, named by `root` (per operation or per batch)
+            let root = o["root"].as_str().or(b["root"].as_str());
+            let prep = (|| -> Result<(Vec<String>, Vec<String>), ApiErr> {
+                let path = |k: &str| -> Result<Vec<String>, ApiErr> {
+                    let given = rel_of(o[k].as_str().unwrap_or(""));
+                    if sc.folder_only() && given.is_empty() {
+                        return Err(err(
+                            StatusCode::BAD_REQUEST,
+                            "bad_request",
+                            "a path is required",
+                        ));
+                    }
+                    sc.abs(&s, root, given)
+                };
+                let (p1, p2) = match op {
+                    "mkdir" | "delete" => (path("path")?, Vec::new()),
+                    "move" => (path("from")?, path("to")?),
+                    _ => (Vec::new(), Vec::new()),
+                };
+                if !sc.plain() {
+                    match op {
+                        "mkdir" => sc.path_ok(&s, &p1, true)?,
+                        "delete" => sc.entry_ok(&s, &p1)?,
+                        "move" => {
+                            sc.entry_ok(&s, &p1)?;
+                            sc.path_ok(&s, &p2, true)?;
+                        }
+                        "restore" => sc.restore_ok(&s, o["trash_id"].as_i64().unwrap_or(-1))?,
+                        _ => {}
+                    }
+                }
+                Ok((p1, p2))
+            })();
+            let (p1, p2) = match prep {
+                Ok(v) => v,
+                Err(e) => {
+                    results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                    continue;
+                }
+            };
             // optional: the item id the caller expects at the path (a recreated name is not it)
             let expected = match o.get("expected_item").filter(|v| !v.is_null()) {
                 None => None,
@@ -894,41 +1045,54 @@ async fn ops(
                     continue;
                 }
             };
+            // a folder-only person saw `dir_rev` as a keyed hash: it is checked here against the folder's real current revision
+            let base_dir_rev = match o["base_dir_rev"].as_i64() {
+                Some(v) if sc.folder_only() && op == "delete" => {
+                    s.lookup(sp.id, &p1).ok().flatten().map(|m| {
+                        if s.dir_rev_view(&m.uid, m.dir_rev) == v {
+                            m.dir_rev
+                        } else {
+                            -1
+                        }
+                    })
+                }
+                other => other,
+            };
             let r = match op {
                 "mkdir" => s
-                    .commit_mkdir_op(&sp, &path("path"), &a, ctx.as_ref())
-                    .map(|m| item_json(&s, &m, None)),
+                    .commit_mkdir_op(&sp, &p1, &a, ctx.as_ref())
+                    .map(|m| sc.out(&s, &m)),
                 "move" => s
                     .commit_move_op(
                         &sp,
-                        &path("from"),
-                        &path("to"),
+                        &p1,
+                        &p2,
                         o["replace"].as_bool().unwrap_or(false),
                         &revs,
                         &a,
                         ctx.as_ref(),
                     )
-                    .map(|m| item_json(&s, &m, None)),
+                    .map(|m| sc.out(&s, &m)),
                 // a folder is deleted only against the folder revision the caller saw
                 "delete" => s
                     .commit_delete_op(
                         &sp,
-                        &path("path"),
+                        &p1,
                         &revs,
                         &a,
                         ctx.as_ref(),
-                        DirGuard::Required(o["base_dir_rev"].as_i64()),
+                        DirGuard::Required(base_dir_rev),
                     )
-                    .map(|m| item_json(&s, &m, None)),
+                    .map(|m| sc.out(&s, &m)),
                 "restore" => s
                     .restore_trash(&sp, o["trash_id"].as_i64().unwrap_or(-1), &a)
-                    .map(|m| item_json(&s, &m, None)),
+                    .map(|m| sc.out(&s, &m)),
                 _ => Err(Error::InvalidName),
             };
             results.push(match r {
                 Ok(v) => json!({"ok": true, "item": v}),
                 Err(e) => {
-                    let ae = from_core(e, &s);
+                    let ae = sc.err(e, &s);
                     json!({"ok": false, "status": ae.0.as_u16(), "error": {"code": ae.1, "message": ae.2, "current": ae.3}})
                 }
             });
@@ -948,7 +1112,8 @@ async fn op_lookup(
     Path((space, op_id)): Path<(String, String)>,
     Query(q): Q,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    let sp = sc.sp.clone();
     let ctx = op_ctx(Some(&op_id), String::new())?.ok_or_else(|| {
         err(
             StatusCode::BAD_REQUEST,
@@ -958,9 +1123,23 @@ async fn op_lookup(
     })?;
     let sent = q.get("sent").and_then(|v| v.parse::<i64>().ok());
     let sent_epoch = q.get("epoch").and_then(|v| v.parse::<i64>().ok());
-    let r = blocking!(app, |s| s
-        .op_lookup(sp.id, &ctx.id)
-        .map_err(|e| from_core(e, &s)))?;
+    let r = blocking!(app, |s| {
+        let r = s.op_lookup(sp.id, &ctx.id).map_err(|e| from_core(e, &s))?;
+        // the stored result of an operation on an item outside the person's folders does not exist for them
+        if let OpLookup::Applied(rec) = &r
+            && !sc.plain()
+        {
+            let visible = uid_of(&rec.item)
+                .and_then(|u| s.id_by_uid_any(&u).ok().flatten())
+                .is_some_and(|(id, space)| {
+                    space == sp.id && sc.rights(&s, id).is_ok_and(|(read, _)| read)
+                });
+            if !visible {
+                return s.op_unknown(sp.id).map_err(|e| from_core(e, &s));
+            }
+        }
+        Ok::<_, ApiErr>(r)
+    })?;
     Ok(match r {
         OpLookup::Applied(r) => Json(json!({
             "op_id": r.op_id, "kind": r.kind, "item": r.item, "content_rev": r.content_rev,
@@ -1008,13 +1187,45 @@ fn upload_paths(
     ))
 }
 
+/// The space path an open upload would be committed to, after the rights of the caller are checked AGAIN (every call of an upload
+/// is a request of its own: a grant removed since it was opened ends it). A person with the space gets the stored path unchanged.
+/// An upload opened by a folder-only person belongs to that person.
+fn upload_target(
+    sc: &Scope,
+    store: &Store,
+    pr: &Principal,
+    doc: &Value,
+) -> Result<Vec<String>, ApiErr> {
+    let given = rel_of(doc["path"].as_str().unwrap_or(""));
+    if sc.plain() {
+        return Ok(given);
+    }
+    if doc["owner"].as_str().is_some_and(|o| o != pr.subject) {
+        return Err(err(StatusCode::NOT_FOUND, "not_found", "no such upload"));
+    }
+    let abs = sc.abs(store, doc["root"].as_str(), given)?;
+    sc.path_ok(store, &abs, true)?;
+    Ok(abs)
+}
+
+async fn read_upload_doc(meta: &std::path::Path) -> Result<Value, ApiErr> {
+    Ok(serde_json::from_slice(
+        &tokio::fs::read(meta)
+            .await
+            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?,
+    )
+    .unwrap_or(Value::Null))
+}
+
 async fn upload_open(
     State(app): A,
     axum::Extension(pr): Pr,
     Path(space): Path<String>,
     Json(b): Json<Value>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let size = b["size"]
         .as_u64()
         .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "size is required"))?;
@@ -1038,7 +1249,11 @@ async fn upload_open(
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
     let (st, sp2, d2) = (app.store.clone(), sp.clone(), data.clone());
     let m2 = meta.clone();
-    let doc = json!({"path": path, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"]});
+    if !sc.plain() {
+        let probe = json!({"path": path, "root": b["root"], "owner": pr.subject});
+        upload_target(&sc, &app.store, &pr, &probe)?;
+    }
+    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"]});
     // the declared size is checked NOW (quota and free space), not at the end of a long transfer
     tokio::task::spawn_blocking(move || -> Result<(), Error> {
         st.quota_check(&sp2, 0, size)?;
@@ -1048,7 +1263,7 @@ async fn upload_open(
     })
     .await
     .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
-    .map_err(|e| from_core(e, &app.store))?;
+    .map_err(|e| sc.err(e, &app.store))?;
     Ok((StatusCode::CREATED, Json(json!({"id": id, "offset": 0}))).into_response())
 }
 
@@ -1057,9 +1272,14 @@ async fn upload_head(
     axum::Extension(pr): Pr,
     Path((space, id)): Path<(String, String)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
-    let (data, _) = upload_paths(&app, &sp, &id)
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
+    let (data, meta) = upload_paths(&app, &sp, &id)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
+    if !sc.plain() {
+        upload_target(&sc, &app.store, &pr, &read_upload_doc(&meta).await?)?;
+    }
     let md = tokio::fs::metadata(&data)
         .await
         .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
@@ -1077,15 +1297,15 @@ async fn upload_patch(
     headers: HeaderMap,
     body: Body,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let (data, meta) = upload_paths(&app, &sp, &id)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
-    let doc: Value = serde_json::from_slice(
-        &tokio::fs::read(&meta)
-            .await
-            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?,
-    )
-    .unwrap_or(Value::Null);
+    let doc = read_upload_doc(&meta).await?;
+    if !sc.plain() {
+        upload_target(&sc, &app.store, &pr, &doc)?;
+    }
     let size = doc["size"].as_u64().unwrap_or(0);
     let cur = tokio::fs::metadata(&data)
         .await
@@ -1134,8 +1354,14 @@ async fn upload_abort(
     axum::Extension(pr): Pr,
     Path((space, id)): Path<(String, String)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     if let Some((d, m)) = upload_paths(&app, &sp, &id) {
+        // a person who may not use the upload cannot cancel it either (it answers as if it did not exist)
+        if !sc.plain() {
+            upload_target(&sc, &app.store, &pr, &read_upload_doc(&m).await?)?;
+        }
         let _ = tokio::fs::remove_file(d).await;
         let _ = tokio::fs::remove_file(m).await;
     }
@@ -1147,18 +1373,16 @@ async fn upload_commit(
     axum::Extension(pr): Pr,
     Path((space, id)): Path<(String, String)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
     let (data, meta) = upload_paths(&app, &sp, &id)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?;
-    let doc: Value = serde_json::from_slice(
-        &tokio::fs::read(&meta)
-            .await
-            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "no such upload"))?,
-    )
-    .unwrap_or(Value::Null);
+    let doc = read_upload_doc(&meta).await?;
     let size = doc["size"].as_u64().unwrap_or(0);
     let hash = doc["hash"].as_str().and_then(parse_hex);
-    let rel = rel_of(doc["path"].as_str().unwrap_or(""));
+    // the target is resolved NOW, from the granted folder as it is now: a folder moved since still receives its own uploads
+    let rel = upload_target(&sc, &app.store, &pr, &doc)?;
     let base = if doc["create_only"].as_bool().unwrap_or(false) {
         Base::IfNoneMatch
     } else if doc["base_content_rev"].is_i64() || doc["base_place_rev"].is_i64() {
@@ -1186,8 +1410,8 @@ async fn upload_commit(
         o.op = op.as_ref();
         let r = s
             .commit_put(&sp, &rel, &data, &o)
-            .map_err(|e| from_core(e, &s))
-            .map(|m| item_json(&s, &m, None));
+            .map_err(|e| sc.err(e, &s))
+            .map(|m| sc.out(&s, &m));
         if !matches!(&r, Err(ApiErr(StatusCode::INTERNAL_SERVER_ERROR, ..))) {
             let _ = std::fs::remove_file(&meta);
         }
@@ -1203,16 +1427,41 @@ async fn version_restore(
     axum::Extension(pr): Pr,
     Path((space, vid)): Path<(String, i64)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
-    let v = blocking!(app, |s| s
-        .restore_version(&sp, vid, &Actor::new("api"))
-        .map_err(|e| from_core(e, &s))
-        .map(|m| item_json(&s, &m, None)))?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
+    let v = blocking!(app, |s| {
+        if !sc.plain() {
+            // the version belongs to an item: the person must be able to write where that item is
+            let m = s
+                .version_item(sp.id, vid)
+                .map_err(|e| from_core(e, &s))?
+                .and_then(|id| s.get_any(id).ok().flatten())
+                .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such version"))?;
+            sc.item_ok(&s, &m, true)?;
+        }
+        s.restore_version(&sp, vid, &Actor::new("api"))
+            .map_err(|e| sc.err(e, &s))
+            .map(|m| sc.out(&s, &m))
+    })?;
     Ok(Json(v).into_response())
 }
 
 async fn trash(State(app): A, axum::Extension(pr): Pr, Path(space): Path<String>) -> R {
-    let sp = space_for(&app, &pr, &space, false)?;
+    let sc = scope_for(&app, &pr, &space)?;
+    if sc.folder_only() {
+        // only what used to be inside the granted folders, with its path below the folder (decided from the deleted item's own
+        // parent chain, never from the path text it had when it was deleted)
+        let v = blocking!(app, |s| s
+            .trash_scoped(sc.sp.id, &sc.roots)
+            .map_err(|e| from_core(e, &s)))?;
+        let out: Vec<Value> = v
+            .into_iter()
+            .map(|(id, root, rel, size, d, ts)| json!({"id": id, "root": uuid_str(&root), "path": rel.join("/"), "size": size, "is_dir": d, "ts": ts}))
+            .collect();
+        return Ok(Json(json!({ "trash": out })).into_response());
+    }
+    let sp = sc.sp.clone();
     let v = blocking!(app, |s| s.trash_list(sp.id).map_err(|e| from_core(e, &s)))?;
     let out: Vec<Value> = v.into_iter().map(|(id, p, size, d, ts)| json!({"id": id, "path": p, "size": size, "is_dir": d, "ts": ts})).collect();
     Ok(Json(json!({ "trash": out })).into_response())
@@ -1223,11 +1472,15 @@ async fn trash_restore(
     axum::Extension(pr): Pr,
     Path((space, id)): Path<(String, i64)>,
 ) -> R {
-    let sp = space_for(&app, &pr, &space, true)?;
-    let v = blocking!(app, |s| s
-        .restore_trash(&sp, id, &Actor::new("api"))
-        .map_err(|e| from_core(e, &s))
-        .map(|m| item_json(&s, &m, None)))?;
+    let sc = scope_for(&app, &pr, &space)?;
+    sc.write_gate()?;
+    let sp = sc.sp.clone();
+    let v = blocking!(app, |s| {
+        sc.restore_ok(&s, id)?;
+        s.restore_trash(&sp, id, &Actor::new("api"))
+            .map_err(|e| sc.err(e, &s))
+            .map(|m| sc.out(&s, &m))
+    })?;
     Ok(Json(v).into_response())
 }
 
