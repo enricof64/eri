@@ -26,6 +26,8 @@ pub struct Grant {
     pub uid: [u8; 16],
     pub read: bool,
     pub write: bool,
+    /// May manage who else has this folder (and the ones below it). Implies `write`.
+    pub admin: bool,
     /// A fingerprint of the rows behind this grant (who, role, when): a change of grants changes it.
     pub stamp: u64,
 }
@@ -105,16 +107,22 @@ impl Store {
         if ok.is_none() {
             return Err(Error::NotFound);
         }
+        // `admin` is stored as write + a flag, so the CHECK on `role` of v6 never has to change
+        let (stored, admin) = match role {
+            Role::Admin => ("write", 1),
+            other => (other.as_str(), 0),
+        };
         c.execute(
-            "INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(?1,?2,?3,?4,?5,?6)
-             ON CONFLICT(space,item_uid,member) DO UPDATE SET role=excluded.role, granted_by=excluded.granted_by, ts=excluded.ts",
+            "INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts,admin) VALUES(?1,?2,?3,?4,?5,?6,?7)
+             ON CONFLICT(space,item_uid,member) DO UPDATE SET role=excluded.role, admin=excluded.admin, granted_by=excluded.granted_by, ts=excluded.ts",
             params![
                 space,
                 item_uid.as_slice(),
                 member,
-                role.as_str(),
+                stored,
                 by,
-                now_secs()
+                now_secs(),
+                admin
             ],
         )?;
         Ok(())
@@ -141,7 +149,7 @@ impl Store {
                     u,
                     Member {
                         member: m,
-                        role: Role::parse(&role)?,
+                        role: Role::parse_folder(&role)?,
                         granted_by: by,
                         ts,
                     },
@@ -154,7 +162,7 @@ impl Store {
     pub fn folder_members_on(&self, space: i64, uid: &[u8; 16]) -> Result<Vec<Member>> {
         self.read(|c| {
             let mut st = c.prepare_cached(
-                "SELECT item_uid,member,role,granted_by,ts FROM folder_member WHERE space=?1 AND item_uid=?2 ORDER BY member",
+                "SELECT item_uid,member,CASE WHEN admin=1 THEN 'admin' ELSE role END,granted_by,ts FROM folder_member WHERE space=?1 AND item_uid=?2 ORDER BY member",
             )?;
             let rows = st
                 .query_map(params![space, uid.as_slice()], |r| {
@@ -180,7 +188,7 @@ impl Store {
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
                 let mut st = c.prepare_cached(
-                    "SELECT item_uid,member,role,granted_by,ts FROM folder_member WHERE space=?1 AND item_uid=?2 ORDER BY member",
+                    "SELECT item_uid,member,CASE WHEN admin=1 THEN 'admin' ELSE role END,granted_by,ts FROM folder_member WHERE space=?1 AND item_uid=?2 ORDER BY member",
                 )?;
                 let rows = st
                     .query_map(params![space, uid], |r| {
@@ -199,7 +207,7 @@ impl Store {
     pub fn folder_shares(&self, space: i64) -> Result<Vec<FolderMember>> {
         self.read(|c| {
             let mut st = c.prepare_cached(
-                "SELECT i.id,f.item_uid,i.name,f.member,f.role,f.granted_by,f.ts
+                "SELECT i.id,f.item_uid,i.name,f.member,CASE WHEN f.admin=1 THEN 'admin' ELSE f.role END,f.granted_by,f.ts
                  FROM folder_member f JOIN item i ON i.uid=f.item_uid AND i.space=f.space
                  WHERE f.space=?1 AND i.deleted=0 AND i.is_dir=1 AND i.parent<>0 ORDER BY i.id,f.member",
             )?;
@@ -224,7 +232,7 @@ impl Store {
                         name,
                         member: Member {
                             member: m,
-                            role: Role::parse(&role)?,
+                            role: Role::parse_folder(&role)?,
                             granted_by: by,
                             ts,
                         },
@@ -270,7 +278,7 @@ impl Store {
         writable: &[String],
     ) -> Result<Vec<(i64, Grant)>> {
         let mut st = c.prepare_cached(
-            "SELECT f.space,i.id,f.item_uid,f.member,f.role,f.ts FROM folder_member f
+            "SELECT f.space,i.id,f.item_uid,f.member,CASE WHEN f.admin=1 THEN 'admin' ELSE f.role END,f.ts FROM folder_member f
              JOIN item i ON i.uid=f.item_uid AND i.space=f.space
              WHERE (?1 IS NULL OR f.space=?1) AND i.deleted=0 AND i.is_dir=1 AND i.parent<>0 ORDER BY f.space,i.id",
         )?;
@@ -297,7 +305,8 @@ impl Store {
                 u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().unwrap_or([0; 8]))
             };
             let read = readable.contains(&member);
-            let write = role == "write" && writable.contains(&member);
+            let admin = role == "admin" && writable.contains(&member);
+            let write = (role == "write" || role == "admin") && writable.contains(&member);
             if !read && !write {
                 continue;
             }
@@ -305,6 +314,7 @@ impl Store {
                 Some((_, g)) => {
                     g.read |= read;
                     g.write |= write;
+                    g.admin |= admin;
                     g.stamp ^= stamp;
                 }
                 None => out.push((
@@ -314,6 +324,7 @@ impl Store {
                         uid: arr16(&uid),
                         read: read || write,
                         write,
+                        admin,
                         stamp,
                     },
                 )),
@@ -345,6 +356,22 @@ impl Store {
             }
         }
         Ok((read, write))
+    }
+
+    /// May the principal manage who has `item` (a folder)? The owner of the space always may (`owner`); otherwise an admin grant on
+    /// the folder or on ANY ancestor does: the maximum over the whole chain, like the rights.
+    pub fn can_manage_folder(&self, owner: bool, grants: &[Grant], item: i64) -> Result<bool> {
+        if owner {
+            return Ok(true);
+        }
+        if !grants.iter().any(|g| g.admin) {
+            return Ok(false);
+        }
+        self.read(|c| {
+            Ok(chain_in(c, item)?
+                .iter()
+                .any(|a| grants.iter().any(|g| g.admin && g.item == *a)))
+        })
     }
 
     /// The topmost grants: a grant under another grant of the same principal is not a root of its own.
@@ -581,6 +608,107 @@ pub(crate) mod tests {
         assert_eq!(
             want, text,
             "shared/authz-golden/files-folder-rights.jsonl is stale: ERI_FILES_GOLDEN_WRITE=1 cargo test -p eri-files-core folder"
+        );
+    }
+
+    /// Who may manage a folder: the owner, or an admin grant on the folder or any ancestor (never a lower one, never a read-only token).
+    #[test]
+    fn the_right_to_manage_is_the_maximum_over_the_chain_and_matches_the_golden_file() {
+        let positions = ["", "A", "A/B", "A/B/f.txt", "A/g.txt", "C", "C/h.txt"];
+        let cases: Vec<(&str, Vec<(&str, Role)>)> = vec![
+            ("none", vec![]),
+            ("write@A", vec![("A", Role::Write)]),
+            ("admin@A", vec![("A", Role::Admin)]),
+            ("admin@A/B", vec![("A/B", Role::Admin)]),
+            (
+                "admin@A+read@A/B",
+                vec![("A", Role::Admin), ("A/B", Role::Read)],
+            ),
+            (
+                "read@A+admin@A/B",
+                vec![("A", Role::Read), ("A/B", Role::Admin)],
+            ),
+            (
+                "admin@A/B+write@C",
+                vec![("A/B", Role::Admin), ("C", Role::Write)],
+            ),
+        ];
+        let mut lines = Vec::new();
+        for (label, grants) in &cases {
+            for rw_token in [true, false] {
+                for owner in [false, true] {
+                    let (s, sp) = mk();
+                    let t = tree(&s, &sp);
+                    for (p, role) in grants {
+                        grant(&s, &sp, &t, p, "bob", *role);
+                    }
+                    let readable = sc(&["bob"]);
+                    let writable = if rw_token { sc(&["bob"]) } else { vec![] };
+                    let gs = s.grants_for(sp.id, &readable, &writable).unwrap();
+                    for pos in positions {
+                        let id = if pos.is_empty() {
+                            sp.root_item
+                        } else {
+                            uid_of(&t, pos).id
+                        };
+                        let got = s.can_manage_folder(owner, &gs, id).unwrap();
+                        let under = |r: &str| pos == r || pos.starts_with(&format!("{r}/"));
+                        let want = owner
+                            || (rw_token
+                                && grants
+                                    .iter()
+                                    .any(|(r, role)| *role == Role::Admin && under(r)));
+                        assert_eq!(got, want, "{label} rw={rw_token} owner={owner} at {pos:?}");
+                        // admin is write: the pair says so too
+                        let rw = s.rights((false, false), &gs, id).unwrap();
+                        if got && !owner {
+                            assert_eq!(rw, (true, true), "{label} at {pos:?}");
+                        }
+                        lines.push(
+                            serde_json::json!({"grants": label, "token": if rw_token {"rw"} else {"ro"},
+                                "owner": owner, "pos": pos, "manage": got})
+                            .to_string(),
+                        );
+                    }
+                }
+            }
+        }
+        let text = lines.join("\n") + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../shared/authz-golden/files-folder-manage.jsonl");
+        if std::env::var_os("ERI_FILES_GOLDEN_WRITE").is_some() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        let want = std::fs::read_to_string(&path).unwrap_or_default();
+        assert_eq!(
+            want, text,
+            "shared/authz-golden/files-folder-manage.jsonl is stale: ERI_FILES_GOLDEN_WRITE=1 cargo test -p eri-files-core folder"
+        );
+    }
+
+    #[test]
+    fn an_admin_grant_is_stored_as_write_with_a_flag_and_reads_back_as_admin() {
+        let (s, sp) = mk();
+        let t = tree(&s, &sp);
+        grant(&s, &sp, &t, "A", "bob", Role::Admin);
+        let on = s.folder_members_on(sp.id, &uid_of(&t, "A").uid).unwrap();
+        assert_eq!(on[0].role, Role::Admin);
+        let c = s.reader().unwrap();
+        let (role, admin): (String, i64) = c
+            .query_row("SELECT role,admin FROM folder_member", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!((role.as_str(), admin), ("write", 1));
+        // the same member back to write drops the flag; the space table never takes admin
+        grant(&s, &sp, &t, "A", "bob", Role::Write);
+        assert_eq!(
+            s.folder_members_on(sp.id, &uid_of(&t, "A").uid).unwrap()[0].role,
+            Role::Write
+        );
+        assert!(
+            s.set_member(sp.id, "alice", "bob", Role::Admin, "alice")
+                .is_err()
         );
     }
 

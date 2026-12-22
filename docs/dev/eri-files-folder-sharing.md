@@ -100,6 +100,17 @@ decision and is not part of this plan.
   trees and random moves).
 - Search, trash and `ops` answers of a folder-only member contain no path outside the subtree.
 
+## Folder admin (a grant above `write`)
+
+A folder grant can be `read`, `write` or `admin`. **Admin is write, plus the right to manage who else has that folder** (and every folder below it): the three members routes above, which until now were the owner's alone.
+
+* **Effective role = the MAXIMUM over the space role and ALL grants on the folder and its ancestors.** An admin grant on `A` makes the person admin on `A/B` whatever lower grants say; an admin grant on `A/B` gives nothing on `A`. A read-only token never gains write or admin through a grant (the scope must be writable).
+* **Who may call the members routes:** the owner of the space, or an admin on the folder's chain. A person who sees the space but is not an admin there gets 403, as before. A person who holds only folders and is not an admin of the folder gets 404 (the route does not exist for them); so does a folder they do not see. The space-level routes (`/members`) stay the owner's alone, and a space role is never `admin` (400).
+* **Limits of an admin.** They cannot change or remove their own grant (403: no lock-out, no promotion through a second scope of theirs), cannot hand out write or admin without holding write themselves, and see in the sheet only what reaches the folder from their own grant downward (no parent above it, no space-level members).
+* **Wire.** `PUT .../members/{member}` takes `{"role":"read"|"write"|"admin"}`; lists and `GET /v1/files/shared` report `admin` (the `role` of a folder in `with_me` is the person's effective role at the shared root).
+* **Storage (schema v7, additive, one-way like v6).** One column, `folder_member.admin INTEGER NOT NULL DEFAULT 0`; an admin grant is `role='write'` with `admin=1`, so the v6 CHECK on `role` is untouched and every existing row stays valid. An older build refuses a v7 database.
+* **Tests.** `shared/authz-golden/files-folder-manage.jsonl` (principal-by-position table of who may manage, over the same trees as the rights table) and `files-folder-admin-routes.jsonl` (status of the three routes, 8 principals by 5 positions); `tests/folder_admin.rs`.
+
 ## Order
 
 1. Schema and the effective-role function, with the matrix, behind a switch that is off.
