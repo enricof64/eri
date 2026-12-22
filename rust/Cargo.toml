@@ -26,6 +26,7 @@ eri-sync-core = { path = "crates/eri-sync-core" }
 eri-share-core = { path = "crates/eri-share-core" }
 eri-pim-core = { path = "crates/eri-pim-core" }
 eri-pim-store = { path = "crates/eri-pim-store" }
+eri-finance-engine = { path = "crates/eri-finance-engine", default-features = false }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
 # so fmt/clippy skip it and licence-check.py does not read it as ERI code. Apache-2.0, see its NOTICE.
 dav-server = { path = "../third-party/dav-server", default-features = false, features = ["proppatch"] }
@@ -56,6 +57,8 @@ chrono = { version = "=0.4.46", default-features = false, features = ["std"] }
 chrono-tz = { version = "=0.10.4", default-features = false }
 # recurrence expansion (MIT OR Apache-2.0): chrono, chrono-tz, regex, log, thiserror; chosen after a spike (docs/dev/eri-pim.md, "Recurrence")
 rrule = { version = "=0.14.0", default-features = false }
+rayon = "=1.12.0"
+criterion = { version = "=0.8.2", default-features = false, features = ["cargo_bench_support"] }
 tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
 
 subtle = { version = "=2.6.1", default-features = false, features = ["std"] }

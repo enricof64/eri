@@ -253,6 +253,13 @@ case "$SVC" in
     start --read-only --cap-drop ALL --tmpfs /bundles:uid=10002,gid=10003,mode=0750 --tmpfs /state:uid=10002,gid=10003,mode=0750 \
       -e ERI_SHARE_ALLOW_WRITABLE_BUNDLES=1
     ;;
+  eri-finance-engine)
+    # Scratch image, pure compute: it must start with no network (the loopback
+    # of the container is enough), a read-only root and no capability, and pass
+    # its own HEALTHCHECK (`--health` asks the listener for /health).
+    cmd /eri-finance-engine --version
+    start --read-only --cap-drop ALL
+    ;;
   matrix-login-proxy)
     # No env needed to start: MATRIX_LOGIN_PROXY_PG_DSN_FILE/_TOKEN/OWNER_MXID
     # are only read per-request (app.py's own `_check_auth`/`_source`), same
