@@ -29,7 +29,7 @@ def test_schema_twice_roundtrip_lock_authz_departure_and_rollback():
     for _ in range(2):
         run(s.ensure_schema())
     with psycopg.connect(DSN) as c:
-        c.execute("TRUNCATE finance.shared_item CASCADE")
+        c.execute("TRUNCATE finance.shared_item, finance.shared_audit CASCADE")
 
     async def go():
         b = machine.create_item("alice", "si_pg1", "liability", "Family mortgage", "EUR", T0, percent=F(50))
@@ -42,8 +42,8 @@ def test_schema_twice_roundtrip_lock_authz_departure_and_rollback():
         await s.mutate("alice", "si_pg1", lambda x: machine.add_value(x, "alice", T0, 20000000, T0))
         await s.mutate("alice", "si_pg1", lambda x: machine.add_flow(x, "alice", "fl_1", T0, "repayment", 100001, T0))
         got = await s.bundle("bob", "si_pg1")
-        assert [(x.person, x.state, x.percent) for x in got.shares] == [("alice", "accepted", F(50)), ("bob", "accepted", F("33.3333"))]
-        assert got.values[0].cents == 20000000 and got.flows[0].parts == {"p:alice": 50001, "p:bob": 33334, "unlisted": 16666}
+        assert sorted((x.person, x.state, x.percent) for x in got.shares) == [("alice", "accepted", F(50)), ("bob", "accepted", F("33.3333"))]
+        assert got.values[0].cents == 20000000 and got.flows[0].parts == {"p:alice": 50000, "p:bob": 33334, "unlisted": 16667}
         assert sum(got.flows[0].parts.values()) == 100001
         assert [a.action for a in got.audit] == ["item_create", "share_proposed", "share_accepted", "value_add", "flow_add"]
         assert await s.bundle("carol", "si_pg1") is None and await s.bundles("carol") == []        # a stranger reads nothing

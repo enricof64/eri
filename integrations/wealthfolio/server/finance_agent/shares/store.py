@@ -160,7 +160,7 @@ def _bundles(items, shares, values, rules, flows, audit) -> List[Bundle]:
     return [out[k] for k in sorted(out)]
 
 
-class PgShares(ShareStore, PgBase):
+class PgShares(PgBase, ShareStore):
     schema_files = (SCHEMA_FILE,)
 
     def __init__(self, dsn: str):
