@@ -20,6 +20,8 @@ import io.ktor.http.isSuccess
 import io.ktor.http.parameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 
 /**
  * The HTTP of «Accedi con <provider>» (SPEC §94.3, §94.6). Two parties:
@@ -99,12 +101,16 @@ class AuthApi(private val http: HttpClient) {
     }
 
     /**
-     * `POST {server}/v1/auth/logout`: revokes THIS device's token (SPEC §94.3). True = the server revoked it or no longer knows it
-     * (401/404: already gone, nothing left to revoke); false = it could not be reached or refused (the caller signs out locally anyway).
+     * `POST {server}/v1/auth/logout`: revokes THIS device's token (SPEC §94.3). True = the server revoked it (`{"revoked":"<name>"}`) or
+     * no longer knows it (401/404: already gone, nothing left to revoke); false = it could not be reached, refused, or answered
+     * `{"revoked":null}` (not a stored device token): the caller signs out locally anyway.
      */
     suspend fun logout(server: String, token: String): Boolean = try {
         val resp = http.post("${normalizeServerUrl(server)}/v1/auth/logout") { header(HttpHeaders.Authorization, "Bearer $token") }
-        resp.status.isSuccess() || resp.status.value == 401 || resp.status.value == 404
+        if (resp.status.isSuccess()) {
+            val revoked = runCatching { BrainJson.parseToJsonElement(resp.bodyAsText()).jsonObject["revoked"] }.getOrNull()
+            revoked != null && revoked !is JsonNull
+        } else resp.status.value == 401 || resp.status.value == 404
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

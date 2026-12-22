@@ -53,7 +53,7 @@ Nothing new was invented: ERI Finance is a fifth app of the existing browser sig
 
 **Sign-out revokes.** `FinanceSignOut`: the cached figures are deleted, then `POST /v1/auth/logout` (the device's own bearer,
 `AuthApi.logout`, bounded to 4 s, an unreachable or refusing server never holds it back), then the profile and token leave the secure
-store. A token the server has already forgotten (401/404) counts as revoked. Errors of the sign-in itself use the shared messages
+store. A token the server has already forgotten (401/404) counts as revoked; `{"revoked":null}` does not. The result is not shown yet (follow-up: a one-line notice when the revocation was not confirmed). Errors of the sign-in itself use the shared messages
 (`auth.identity_unknown`, `auth.rate_limited`, `oidc.*`) and a new one for `auth.bad_request`, which is what a server that predates
 the `finance` registration answers.
 

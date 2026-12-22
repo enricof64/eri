@@ -234,6 +234,8 @@ class OidcTest {
         assertEquals("Bearer sbmcp_T", bearer); assertEquals("/v1/auth/logout", path)
         assertTrue(api(HttpStatusCode.Unauthorized).logout("https://assist.example", "sbmcp_T"), "already gone = nothing left to revoke")
         assertTrue(api(HttpStatusCode.NotFound).logout("https://assist.example", "sbmcp_T"))
+        val unknown = AuthApi(brainHttpClient(MockEngine { respond("""{"revoked":null}""", HttpStatusCode.OK, json) }))
+        assertFalse(unknown.logout("https://assist.example", "sbmcp_T"), "200 with revoked:null = nothing was revoked")
         assertFalse(api(HttpStatusCode.ServiceUnavailable).logout("https://assist.example", "sbmcp_T"))
         val down = AuthApi(brainHttpClient(MockEngine { error("offline") }))
         assertFalse(down.logout("https://assist.example", "sbmcp_T"))
