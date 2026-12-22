@@ -108,6 +108,10 @@ interface FilesBackend {
     /** TRASH_PURGE: [id] null empties the trash of [space]. */
     suspend fun purgeTrash(space: String, id: Long? = null): Unit = throw FilesError.Unsupported("deleting from the trash for good")
 
+    // ---- folders shared with the caller (SHARE_FOLDER) ----
+    /** `GET /v1/files/shared`, the `with_me` half: the folders other people shared with the caller, each a root to browse by its item id. */
+    suspend fun sharedWithMe(): List<SharedFolder> = throw FilesError.Unsupported("folders shared with you")
+
     // ---- sharing ONE folder (SHARE_FOLDER; the owner of the space only) ----
     suspend fun folderMembers(space: String, folderId: String): FolderMembers = throw FilesError.Unsupported("folder sharing")
     suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole): Unit = throw FilesError.Unsupported("folder sharing")
@@ -156,6 +160,7 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun removeMember(space: String, member: String) { need(Capability.SHARE_WITH_PEOPLE); inner.removeMember(space, member) }
     override suspend fun refreshCapabilities() = inner.refreshCapabilities()
     override suspend fun purgeTrash(space: String, id: Long?) { need(Capability.TRASH, Capability.TRASH_PURGE); inner.purgeTrash(space, id) }
+    override suspend fun sharedWithMe(): List<SharedFolder> { need(Capability.SHARE_FOLDER); return inner.sharedWithMe() }
     override suspend fun folderMembers(space: String, folderId: String): FolderMembers { need(Capability.SHARE_FOLDER); return inner.folderMembers(space, folderId) }
     override suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole) { need(Capability.SHARE_FOLDER); inner.setFolderMember(space, folderId, member, role) }
     override suspend fun removeFolderMember(space: String, folderId: String, member: String) { need(Capability.SHARE_FOLDER); inner.removeFolderMember(space, folderId, member) }

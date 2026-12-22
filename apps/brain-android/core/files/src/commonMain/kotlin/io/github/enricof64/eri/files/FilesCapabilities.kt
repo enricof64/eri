@@ -80,6 +80,8 @@ enum class FilesAction(val needs: Set<Capability>, val role: SpaceRole) {
     PURGE_TRASH_ITEM(setOf(Capability.TRASH, Capability.TRASH_PURGE), SpaceRole.WRITE),
     /** Delete everything in the trash: the owner only. */
     EMPTY_TRASH(setOf(Capability.TRASH, Capability.TRASH_PURGE), SpaceRole.OWNER),
+    /** The folders other people shared with me (`GET /v1/files/shared`): any role, as long as the server has the route. */
+    VIEW_SHARED_FOLDERS(setOf(Capability.SHARE_FOLDER), SpaceRole.READ),
     /** Who can see ONE folder: the server lets the owner of the space manage it, nobody else. */
     SHARE_FOLDER(setOf(Capability.SHARE_FOLDER), SpaceRole.OWNER),
     VIEW_VERSIONS(setOf(Capability.VERSIONS), SpaceRole.READ),

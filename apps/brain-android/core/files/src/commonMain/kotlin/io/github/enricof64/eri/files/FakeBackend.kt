@@ -11,6 +11,11 @@ class FakeBackend(
     override val capabilities: Capabilities = Capabilities.NATIVE,
     private val names: NameNormalizer = NoNormalizer,
     private val clockSec: () -> Long = { 1_800_000_000L },
+    /**
+     * Adds a space of Carla's that the caller sees ONLY through two shared folders (no root to list, `shared_roots` set), the way the
+     * server will treat a person with folder grants only. Off by default so the other tests keep their three spaces.
+     */
+    folderOnlyDemo: Boolean = false,
 ) : FilesBackend {
     private class Node(
         val id: String, var name: String, val isDir: Boolean, var parent: Node?, var bytes: ByteArray = ByteArray(0),
@@ -51,7 +56,44 @@ class FakeBackend(
     var opFloorSec = 0L
     var callLog = ArrayList<String>()
 
-    init { seed() }
+    /** space -> (folder id -> role) of the folders shared with the caller; a space listed here has no root for the caller. */
+    private val sharedRoots = LinkedHashMap<String, LinkedHashMap<String, SpaceRole>>()
+
+    init {
+        seed()
+        if (folderOnlyDemo) {
+            addSpace("carla-docs", "carla", SpaceRole.READ, null)
+            put("carla-docs", "Trip/plan.md", "# Trip\n- train at 8".encodeToByteArray())
+            put("carla-docs", "Trip/Photos/readme.txt", "photos of the trip".encodeToByteArray())
+            put("carla-docs", "Private/diary.txt", "not for you".encodeToByteArray())
+            put("carla-docs", "Budget/2026.csv", "month,amount\njan,10".encodeToByteArray())
+            shareWithCaller("carla-docs", "Trip", SpaceRole.READ)
+            shareWithCaller("carla-docs", "Budget", SpaceRole.WRITE)
+        }
+    }
+
+    /** Test and demo setup: [path] of [space] is shared with the caller as [role], and the caller loses the root of that space. */
+    fun shareWithCaller(space: String, path: String, role: SpaceRole) {
+        val st = spaceOf(space)
+        val f = find(st.root, FilePath.split(path))?.takeIf { it.isDir } ?: throw IllegalArgumentException("no such folder: $path")
+        sharedRoots.getOrPut(space) { LinkedHashMap() }[f.id] = role
+    }
+
+    /** Is [n] inside a folder shared with the caller (or one itself)? */
+    private fun inShared(space: String, st: SpaceState, n: Node): Boolean {
+        val roots = sharedRoots[space] ?: return true
+        var a: Node? = n
+        while (a != null) { if (a.id in roots) return true; a = a.parent }
+        return false
+    }
+
+    override suspend fun sharedWithMe(): List<SharedFolder> {
+        call("sharedWithMe")
+        return sharedRoots.flatMap { (space, m) ->
+            val st = spaceOf(space)
+            m.mapNotNull { (id, role) -> findById(st.root, id)?.let { SharedFolder(space, it.id, it.name, role.wire, st.info.scope) } }
+        }
+    }
 
     private fun newId(): String { idCounter++; return "0190c0de-0000-7000-8000-" + idCounter.toString().padStart(12, '0') }
 
@@ -126,13 +168,22 @@ class FakeBackend(
     private fun requireWrite(st: SpaceState) { if (!st.info.writable) throw FilesError.Forbidden("read-only space") }
 
     // ---- browse ----
-    override suspend fun spaces(): List<Space> { call("spaces"); return spaces.values.map { s -> s.info.copy(usedBytes = used(s.root), head = seq, epoch = s.epoch) } }
+    override suspend fun spaces(): List<Space> {
+        call("spaces")
+        return spaces.values.map { s ->
+            val roots = sharedRoots[s.info.name]
+            // a person with folder grants only learns nothing about the space as a whole: no root, no size, no head
+            if (roots != null) s.info.copy(root = null, sharedRoots = roots.keys.toList(), role = SpaceRole.READ.wire, writable = false, manage = false)
+            else s.info.copy(usedBytes = used(s.root), head = seq, epoch = s.epoch)
+        }
+    }
     private fun used(n: Node): Long = if (n.isDir) n.children.filter { !it.deleted }.sumOf { used(it) } else n.bytes.size.toLong()
 
     override suspend fun listFolder(space: String, parent: String?, after: String?, limit: Int): FolderPage {
         call("listFolder")
         val st = spaceOf(space)
-        val dir = if (parent == null) st.root else findById(st.root, parent)?.takeIf { it.isDir } ?: throw FilesError.NotFound("no such folder")
+        val dir = if (parent == null) st.root.takeIf { sharedRoots[space] == null } ?: throw FilesError.NotFound("no such folder")
+            else findById(st.root, parent)?.takeIf { it.isDir && inShared(space, st, it) } ?: throw FilesError.NotFound("no such folder")
         val sorted = dir.children.filter { !it.deleted }.sortedBy { it.name.lowercase() }
         val rest = if (after == null) sorted else sorted.dropWhile { it.name.lowercase() <= after.lowercase() }
         val page = rest.take(limit)
@@ -148,7 +199,7 @@ class FakeBackend(
 
     override suspend fun item(space: String, id: String): FileItem {
         call("item"); val st = spaceOf(space)
-        val n = findById(st.root, id) ?: throw FilesError.NotFound("no such item")
+        val n = findById(st.root, id)?.takeIf { inShared(space, st, it) } ?: throw FilesError.NotFound("no such item")
         return json(n, st, pathOf(n), detail = true)
     }
 
