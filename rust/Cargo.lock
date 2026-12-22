@@ -436,6 +436,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-netguard"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "eri-obs"
 version = "0.1.0"
 dependencies = [

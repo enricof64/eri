@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-netguard"
+description = "The network exit guard: which addresses a server may connect to (outbound, browser and mail profiles)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# std only: no runtime dependency. The tests read shared/netguard-golden/cases.jsonl.
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

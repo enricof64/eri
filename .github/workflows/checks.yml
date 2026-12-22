@@ -156,6 +156,7 @@ jobs:
           workflow: pr.yml
           percorsi: |
             eri-pi
+            shared/netguard-golden
             .github/workflows/checks.yml
             eri-brain-dashboard/js/chat/queri.js
             eri-brain-dashboard/locales
