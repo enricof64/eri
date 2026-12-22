@@ -18,6 +18,7 @@
 #   ERI_TC_DIR    toolchains directory (holds tc/)         default: the directory of this script
 #   ERI_TC_CLONE  git clone with origin = the repository    default: /mnt/cache/projects/eri/eri  # privacy-guard: allow
 #   ERI_TC_KEEP   generations to keep                       default: 3
+#   ERI_TC_FILL_ARGS  extra filler arguments, e.g. --dry-run (resolve everything, download and publish nothing)
 #   ERI_TC_REF    git ref to take the filler from (a PR branch to try it before the merge)   default: origin/main
 set -uo pipefail
 
@@ -25,6 +26,7 @@ D="${ERI_TC_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 CLONE="${ERI_TC_CLONE:-/mnt/cache/projects/eri/eri}"
 KEEP="${ERI_TC_KEEP:-3}"
 REF="${ERI_TC_REF:-origin/main}"
+FILL_ARGS="${ERI_TC_FILL_ARGS:-}"
 HISTORY="$D/update-history.log"
 SNAP="$D/.snap"
 STEP=start
@@ -89,8 +91,9 @@ nice -n 10 docker run --rm --user 0 --name eri-toolchains-fill \
   "$IMG" \
   python3 -u /filler/scripts/toolchains_fill.py --root /out/tc \
     --manifest /filler/toolchains/toolchains.yaml --accept-android-licenses \
-    --warm-project /warm/brain-android::assembleDebug --keep "$KEEP" || exit 40
+    --warm-project /warm/brain-android::assembleDebug --keep "$KEEP" $FILL_ARGS || exit 40
 
+case " $FILL_ARGS " in *" --dry-run "*) GEN=dry-run; STEP=done; exit 0;; esac
 STEP=verify
 AFTER=$(readlink "$D/tc/current" 2>/dev/null || true)
 [ -n "$AFTER" ] || { echo "tc/current is missing after the fill"; exit 50; }
