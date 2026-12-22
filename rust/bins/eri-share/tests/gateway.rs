@@ -622,7 +622,7 @@ fn the_url_cannot_name_anything_but_an_entry() {
         "/bundles",
         "/state",
         "/events",
-        "/.git/config",
+        "/.git",
     ] {
         let r = get(&g, p, None, &[]);
         assert!(r.status == 404 || r.status == 405, "{p}: {}", r.status);
