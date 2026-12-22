@@ -350,6 +350,18 @@ def test_logout_needs_a_valid_token(client, fake):
     assert client.post("/v1/auth/logout", headers={"Authorization": "Bearer sbmcp_unknown"}).status_code == 401
 
 
+def test_finance_app_signs_in_and_an_unknown_app_does_not(client, idp, mint):
+    """ERI Finance registers its own app id (redirect eri://oauth/callback/finance): same exchange, same token, nothing new."""
+    r = exchange(client, sign(claims()), device={"kind": "app", "name": "Pixel 9", "app": "finance"})
+    assert r.status_code == 200, r.text
+    assert r.json()["token"].startswith("sbmcp_") and r.json()["user_id"] == "erin"
+    assert len(mint) == 1 and mint[0][1]["name"] == "app-erin-pixel-9"
+    # an app that is not registered is still refused before anything is minted
+    r = exchange(client, sign(claims(), ), device={"kind": "app", "name": "Pixel 9", "app": "finances"})
+    assert r.status_code == 400 and r.json()["error"]["code"] == "auth.bad_request" and "finance" in r.json()["error"]["message"]
+    assert len(mint) == 1
+
+
 def test_slug_and_names():
     assert auth_exchange.slug("Pixel 9 (Alice)") == "pixel-9-alice"
     assert auth_exchange.slug("???") == "device"

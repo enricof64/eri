@@ -39,7 +39,7 @@ WINDOW_S = 60.0
 PER_IP = 10
 GLOBAL = 60
 TOKEN_DAYS = 365
-APPS = ("brain", "chat", "notes", "tasks", "cli")
+APPS = ("brain", "chat", "notes", "tasks", "finance", "cli")
 
 _by_ip: Dict[str, Deque[float]] = {}
 _all: Deque[float] = deque()
@@ -113,7 +113,7 @@ async def exchange(body: ExchangeIn, request: Request):
     kind = (body.device.kind or "app").strip().lower()
     app = (body.device.app or ("cli" if kind == "cli" else "brain")).strip().lower()
     if kind not in ("app", "cli") or app not in APPS or len(body.device.name or "") > 120:
-        raise ApiError(400, "auth.bad_request", "device: kind app|cli, app brain|chat|notes|tasks|cli")
+        raise ApiError(400, "auth.bad_request", "device: kind app|cli, app brain|chat|notes|tasks|finance|cli")
     if p.type == "oidc" and not (body.id_token or "").strip():
         raise ApiError(400, "auth.bad_request", "id_token is required")
     claims = await auth_providers.verify(p, body.model_dump())
