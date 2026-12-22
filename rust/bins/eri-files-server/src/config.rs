@@ -40,6 +40,9 @@ pub struct Config {
     /// `ERI_FILES_EXTERNAL_WRITES=report` (default): the periodic scan reports content changes made
     /// outside ERI Files instead of adopting them; `accept` adopts them (the pre-F1b behaviour).
     pub external_report: bool,
+    /// `ERI_FILES_FOLDER_SHARING=1`: a folder of a space can be shared on its own (docs/dev/eri-files-folder-sharing.md). OFF by default:
+    /// with it off, folder grants are never read as access and the folder-sharing routes answer 404.
+    pub folder_sharing: bool,
     /// Image decodes that may run at once (thumbnails and previews): each can hold ~100 MB.
     pub thumb_workers: usize,
     /// Size cap of the thumbnail cache (oldest files go first).
@@ -68,6 +71,7 @@ impl Config {
             return Err("ERI_FILES_STAGE6 needs ERI_FILES_RAG_URL".into());
         }
         let pipeline = flag(src, "ERI_FILES_PIPELINE");
+        let folder_sharing = flag(src, "ERI_FILES_FOLDER_SHARING");
         Ok(Config {
             volumes,
             listen: get_or(src, "ERI_FILES_LISTEN", "0.0.0.0:8795"),
@@ -86,6 +90,7 @@ impl Config {
             rag_token: sec("ERI_FILES_RAG_TOKEN")?,
             stage6,
             pipeline,
+            folder_sharing,
             workers: usize::try_from(num("ERI_FILES_WORKERS", 1)?)
                 .unwrap_or(1)
                 .clamp(1, 8),
@@ -126,5 +131,25 @@ impl Config {
             }
             None => Ok(Compat::default()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_sharing_is_off_unless_asked_for() {
+        let base = [("ERI_FILES_VOLUMES", "main=/srv/x")];
+        let off = Config::from_source(&base[..]).unwrap();
+        assert!(!off.folder_sharing);
+        let on = Config::from_source(
+            &[
+                ("ERI_FILES_VOLUMES", "main=/srv/x"),
+                ("ERI_FILES_FOLDER_SHARING", "1"),
+            ][..],
+        )
+        .unwrap();
+        assert!(on.folder_sharing);
     }
 }

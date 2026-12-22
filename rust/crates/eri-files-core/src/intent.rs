@@ -464,6 +464,8 @@ impl Store {
             params![it.space, cur.id, it.p1, trash_rel, size, i64::from(cur.is_dir), now_secs()],
         )?;
         let tid = tx.last_insert_rowid();
+        // a deleted folder takes its folder grants with it: a restore must not bring back what the owner may have removed
+        Self::drop_folder_grants_under(tx, cur.id)?;
         tx.execute(
             "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT item.id FROM item JOIN sub ON item.parent=sub.id WHERE item.deleted=0)
              UPDATE item SET deleted=?2 WHERE id IN (SELECT id FROM sub)",
@@ -509,6 +511,7 @@ impl Store {
                     ],
                 )?;
                 let tid = tx.last_insert_rowid();
+                Self::drop_folder_grants_under(tx, t.id)?;
                 tx.execute(
                     "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT item.id FROM item JOIN sub ON item.parent=sub.id WHERE item.deleted=0)
                      UPDATE item SET deleted=?2 WHERE id IN (SELECT id FROM sub)",
@@ -522,7 +525,14 @@ impl Store {
             params![to_parent, to_name, name_key(to_name), cur.id, search_key(to_name)],
         )?;
         let m = Self::get_in(tx, cur.id)?.ok_or(Error::NotFound)?;
-        Self::journal(tx, &m, "move", &actor, &[to_parent, cur.parent])?;
+        Self::journal_from(
+            tx,
+            &m,
+            "move",
+            &actor,
+            &[to_parent, cur.parent],
+            Some(cur.parent),
+        )?;
         Self::record_op(tx, it, "move", &m)?;
         it.drop_row(tx)?;
         #[cfg(test)]

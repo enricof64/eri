@@ -22,6 +22,7 @@ pub mod compat;
 #[cfg(test)]
 mod crash_tests;
 pub mod db;
+pub mod folder;
 pub mod fsops;
 pub mod httpc;
 pub mod identity;

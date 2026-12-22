@@ -676,7 +676,14 @@ impl Store {
             [row.id],
             row_meta,
         )?;
-        Self::journal(&tx, &m, "move", actor, &[parent, cur.parent])?;
+        Self::journal_from(
+            &tx,
+            &m,
+            "move",
+            actor,
+            &[parent, cur.parent],
+            Some(cur.parent),
+        )?;
         tx.commit()?;
         let _ = space;
         Ok(true)
@@ -815,6 +822,7 @@ impl Store {
             return Ok(0);
         }
         for id in &ids {
+            Self::drop_folder_grants_of(&tx, *id)?;
             n += tx.execute("UPDATE item SET deleted=-2 WHERE id=?1 AND deleted=0", [id])?;
         }
         Self::journal(&tx, &cur, "delete", actor, &[cur.parent])?;

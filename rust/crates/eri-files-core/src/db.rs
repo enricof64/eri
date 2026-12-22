@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -102,6 +102,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (3, MIGRATE_V3),
     (4, MIGRATE_V4),
     (5, MIGRATE_V5),
+    (6, MIGRATE_V6),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -184,6 +185,20 @@ INSERT OR IGNORE INTO deleted_evidence(space,hash,ts)
   SELECT space, hash, 0 FROM item WHERE deleted<>0 AND hash IS NOT NULL;
 INSERT OR IGNORE INTO deleted_evidence(space,hash,ts)
   SELECT space, hash, ts FROM version WHERE hash IS NOT NULL;
+";
+
+/// v6 (folder sharing, docs/dev/eri-files-folder-sharing.md): who may use ONE folder of a space, keyed by the folder's uid (so a
+/// rename or a move keeps the grant). Read on every request, never cached. `journal.from_parent` is where a moved item came from: the
+/// feed of a person who sees only a subtree needs it to tell "moved out of my folder" (a delete for them) from "moved elsewhere
+/// outside". The index makes "the previous places of this item" a lookup. One-way: an older build refuses this database.
+const MIGRATE_V6: &str = "
+CREATE TABLE folder_member(
+  space INTEGER NOT NULL, item_uid BLOB NOT NULL, member TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('read','write')), granted_by TEXT NOT NULL, ts INTEGER NOT NULL,
+  PRIMARY KEY(space, item_uid, member)) WITHOUT ROWID;
+CREATE INDEX folder_member_member ON folder_member(member);
+ALTER TABLE journal ADD COLUMN from_parent INTEGER;
+CREATE INDEX journal_item ON journal(item, seq);
 ";
 
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
