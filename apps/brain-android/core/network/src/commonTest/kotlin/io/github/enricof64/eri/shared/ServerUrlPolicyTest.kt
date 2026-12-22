@@ -37,4 +37,25 @@ class ServerUrlPolicyTest {
         ).forEach { assertNotNull(ServerUrlPolicy.problem(it), it) }
         assertFailsWith<IllegalArgumentException> { ServerUrlPolicy.require("http://assist.example.com") }
     }
+
+    /** `010.0.0.1` is 8.0.0.1 (octal) for the system resolver and for WHATWG: public. Not decimal 10.x. */
+    @Test fun leadingZeroOctetsAreNotReadAsDecimalPrivate() {
+        listOf(
+            "http://010.0.0.1", "http://192.168.001.010", "http://127.000.000.001", "http://172.016.0.1",
+            "http://0127.0.0.1", "http://100.064.0.1", "http://00.0.0.0",
+        ).forEach { assertNotNull(ServerUrlPolicy.problem(it), it) }
+        assertNull(ServerUrlPolicy.problem("https://010.0.0.1"))        // https is not affected
+        assertNull(ServerUrlPolicy.problem("http://10.0.0.1"))          // the canonical private forms still work
+        assertNull(ServerUrlPolicy.problem("http://192.168.0.10"))
+        assertNull(ServerUrlPolicy.problem("http://10.0.0.0"))          // a lone 0 is fine
+    }
+
+    /** A number that is not a dotted quad is not a "single-label LAN name": it may be a public IPv4 address. */
+    @Test fun numericSingleLabelHostsAreNotLanNames() {
+        listOf("http://134744072", "http://2130706433", "http://0x08080808", "http://0x7f000001", "http://17179869185")
+            .forEach { assertNotNull(ServerUrlPolicy.problem(it), it) }
+        assertNull(ServerUrlPolicy.problem("http://eri:8790"))          // real single-label names keep working
+        assertNull(ServerUrlPolicy.problem("http://nas-2"))
+        assertNull(ServerUrlPolicy.problem("http://0xnas"))
+    }
 }
