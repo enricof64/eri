@@ -99,7 +99,13 @@ def _period(code: str) -> str:
 
 
 def _range(dal: str, al: str, months: int) -> Tuple[date, date]:
-    return _A()._period(dal, al, months)
+    try:
+        d, a = _A()._period(dal, al, months)
+    except (ValueError, OverflowError):
+        raise HTTPException(400, "date out of range") from None
+    if d.year < 1900 or a.year > 2100:                   # the helpers go back a year and more: keep clear of date's own limits
+        raise HTTPException(400, "date out of range (years 1900-2100)")
+    return d, a
 
 
 def _bank_meta(today: date) -> Meta:
@@ -305,8 +311,11 @@ async def recurring(request: Request, ambito: str = Query("tutti"), who: Caller 
     return bank.recurring_view(meta, txs, t)
 
 
+_YEAR_MONTH = "^((19|20)\\d{2}-(0[1-9]|1[0-2]))?$"       # a real month of a sane year: anything else is a 422, never a 500
+
+
 @router.get("/budget", dependencies=[Depends(_on)], response_model=Budget)
-async def budget(request: Request, month: str = Query("", pattern="^(\\d{4}-\\d{2})?$"), ambito: str = Query("tutti"),
+async def budget(request: Request, month: str = Query("", pattern=_YEAR_MONTH), ambito: str = Query("tutti"),
                  who: Caller = Depends(_caller)):
     A = _A()
     t = A.oggi()

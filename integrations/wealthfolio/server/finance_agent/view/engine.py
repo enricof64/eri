@@ -17,6 +17,7 @@ Conventions (written here once, on purpose):
 """
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -52,11 +53,14 @@ def period_start(code: str, today: date, first: Optional[date] = None) -> date:
 
 
 def month_back(d: date, n: int) -> date:
-    y, m = d.year, d.month - n
-    while m <= 0:
-        y, m = y - 1, m + 12
-    last = [31, 29 if y % 4 == 0 and (y % 100 != 0 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
-    return date(y, m, min(d.day, last))
+    """`d` shifted `n` months back (a negative `n` goes forward), the day clamped to the target month's length.
+
+    Plain divmod on the month index, so any `n` and any month wrap the year correctly (December + 1 is January).
+    Raises ValueError when the result falls outside the years `date` can hold."""
+    y, m0 = divmod(d.year * 12 + d.month - 1 - n, 12)
+    if not 1 <= y <= 9999:
+        raise ValueError("month out of range")
+    return date(y, m0 + 1, min(d.day, calendar.monthrange(y, m0 + 1)[1]))
 
 
 # ── returns ─────────────────────────────────────────────────────────────────
