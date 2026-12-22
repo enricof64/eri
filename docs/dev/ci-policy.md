@@ -201,6 +201,27 @@ No duplicated trigger was found: `privacy.yml` is `pull_request` + push to
 main/tags (no branch push), `pr.yml` is the only PR entry for tests/images/
 Android, and `android-apk.yml` runs only on main.
 
+## Stacked PRs: after the base merges, rebase and push
+
+A stacked PR (base = another PR's branch) loses its base when that branch is
+deleted at merge. GitHub then retargets the PR to `main` but the head does not
+move, so by itself no `synchronize` event fires and **no CI runs**. Runs that
+were cancelled in the meantime are never resumed either.
+
+**Rule: when the base of a stacked PR has merged, rebase the PR onto `main`
+and push** (`git rebase --onto origin/main <old-base> <branch>`, then a normal
+force-with-lease push; never `gh pr update-branch`). That is the reliable path.
+
+Safety net: `pr.yml` also listens to `edited`, but acts only when the event
+carries `changes.base` (a retarget). Title and body edits get a throwaway
+concurrency group and every job is skipped, so they cannot cancel a full run.
+`reopened` and `ready_for_review` were already triggers. Limits: the `edited`
+event may not arrive when the merge or the branch deletion is done with a bot
+token, and after a squash merge the merge ref of the retargeted PR can conflict
+and the checkout fail: in both cases rebase and push. The path-scoped workflows
+outside "Checks result" (`install-smoke`, `ios-compile-linux`, `privacy`,
+`migrations`) are not retriggered by a retarget; a push does it.
+
 ## Gradle cache
 
 Already in place: `org.gradle.caching=true` in `apps/brain-android/gradle.properties`

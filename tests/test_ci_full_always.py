@@ -117,8 +117,21 @@ def test_heavy_jobs_depend_on_full_mode_only():
 def test_gate_waits_for_all_and_runs_unless_cancelled():
     g = _load("pr.yml")["jobs"]["gate"]
     assert set(g["needs"]) == {"modo", "checks", "tests", "images", "android"}
-    assert g["if"] == "${{ !cancelled() }}"
+    assert g["if"].replace(" ", "").startswith("${{!cancelled()")   # runs unless the run is cancelled
+    assert "always()" not in g["if"]
     assert g["name"] == "Checks result"
+
+
+def test_edited_without_base_change_runs_no_job():
+    """`edited` is a trigger only for a retarget (changes.base); a title/body edit skips every root job."""
+    doc = _load("pr.yml")
+    on = doc.get("on") or doc[True]
+    assert "edited" in on["pull_request"]["types"]
+    guard = "github.event.action!='edited'||github.event.changes.base"
+    for j in ("modo", "checks", "gate"):
+        assert guard in doc["jobs"][j]["if"].replace(" ", ""), j
+    grp = doc["concurrency"]["group"]
+    assert "edited" in grp and "run_id" in grp and doc["concurrency"]["cancel-in-progress"] is True
 
 
 def _gate_script():

@@ -42,7 +42,12 @@ on:
     # `ready_for_review` is what starts the full run of a PR that was a draft
     # (see "Policy" above). Label events are NOT listed: the `ci:full` label is
     # a no-op and must not cancel and restart a run already in progress.
-    types: [opened, synchronize, reopened, ready_for_review]
+    #
+    # `edited` is here ONLY for a base change: when the base branch of a stacked PR is
+    # deleted at merge, GitHub retargets the PR to main but starts no run (the head
+    # did not move). The event arrives as `edited` with `changes.base`. Every other
+    # `edited` (title, body) is a no-op: see the concurrency group and the `if:` below.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 # The bare minimum at workflow level: read the code. The only write
 # permission is `packages: write` on the `images` job, below.
@@ -52,13 +57,17 @@ permissions:
 concurrency:
   # One PR at a time. Whoever commits three times in a row within two minutes
   # cancels the previous runs by themselves instead of queueing three builds of nine images.
-  group: pr-${{ github.event.pull_request.number }}
+  # A title/body edit gets its own throwaway group, so it can never cancel the full CI
+  # of the PR (its jobs are all skipped by the guard below).
+  group: pr-${{ github.event.pull_request.number }}${{ (github.event.action == 'edited' && !github.event.changes.base) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
   # -- Which kind of run is it? ----------------------------------------------
   modo:
     name: Mode
+    # Title/body edits do nothing; only a base change (retarget) is a real trigger.
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
@@ -118,6 +127,7 @@ jobs:
   # for 45 minutes).
   checks:
     name: Code
+    if: github.event.action != 'edited' || github.event.changes.base
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
@@ -204,7 +214,7 @@ jobs:
     # dependency FAILS or is skipped (a skipped gate would not signal red) but
     # never when the whole run was cancelled: that run ends "cancelled", which
     # GitHub does not mail.
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || github.event.changes.base) }}
     needs: [modo, checks, tests, images, android]
     timeout-minutes: 5
     permissions:
