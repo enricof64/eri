@@ -1669,7 +1669,26 @@
         "unreachable": "GitHub non risponde: l'elenco può essere vecchio.",
         "web_only": "Apri le impostazioni dal browser per collegare GitHub.",
         "via_connect": "via «Connetti GitHub»",
-        "error": "GitHub: {message}"
+        "error": "GitHub: {message}",
+        "dialog": {
+          "title": "Connetti GitHub",
+          "starting": "Chiedo un codice a GitHub…",
+          "waiting": "Scrivi questo codice su github.com/login/device e autorizza ERI. Questa pagina prosegue da sola.",
+          "open": "Apri GitHub",
+          "copy": "Copia codice",
+          "copied": "Codice copiato",
+          "cancel": "Annulla",
+          "close": "Chiudi",
+          "retry": "Riprova",
+          "done": "Collegato come @{login}. Ora scegli a quali repo ERI può accedere.",
+          "denied": "L'autorizzazione è stata rifiutata su GitHub. Nulla è stato collegato.",
+          "expired": "Il codice è scaduto prima dell'uso. Riprova.",
+          "cancelled": "Annullato.",
+          "disabled": "Questa GitHub App ha il device flow spento: chiedi al manutentore di attivarlo.",
+          "rate_limited": "Troppi tentativi: aspetta qualche minuto.",
+          "error": "Impossibile collegare GitHub ({message})."
+        },
+        "revoke_hint": "Per revocare anche l'accesso di ERI su GitHub, rimuovilo da github.com/settings/apps/authorizations."
       },
       "servizi": {
         "addons_note": "Accese dall'ambiente del server: si vedono qui, si cambiano nella configurazione del server."

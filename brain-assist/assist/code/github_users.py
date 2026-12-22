@@ -29,6 +29,8 @@ Rules:
   and never returned, logged or put in a URL;
 * «Disconnetti» revokes the grant on GitHub, then forgets everything here
   (the person's links into work spaces go with it);
+* the DEVICE FLOW (SPEC §996) is the second way in, for installs that have only
+  the App's public client id: no client secret, no callback URL, no private key;
 * the App's webhook keeps this in step: an uninstalled installation is
   unlinked everywhere, a revoked authorization disconnects the person.
 """
@@ -37,6 +39,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import secrets
 import time
 import uuid
@@ -57,6 +60,17 @@ log = logging.getLogger("brain-assist.code.github_users")
 router = APIRouter(prefix="/v1/github")
 
 STATE_TTL_S = 600
+# The public client id of the shared "ERI" GitHub App (docs/operate/github-app.md), the default of every
+# instance that does not set GITHUB_APP_CLIENT_ID. A client id is public by design (no secret). EMPTY until the
+# maintainer has created the App: nothing is invented here.
+DEFAULT_CLIENT_ID = ""
+DEFAULT_SLUG = ""
+DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+DEVICE_START_MAX = 5           # flows a person may start ...
+DEVICE_START_WINDOW_S = 600    # ... in this window
+DEVICE_FAILS_MAX = 4           # consecutive unreachable polls before the flow is an error
+DEVICE_KEEP_S = 3600
+REVOKE_URL = "https://github.com/settings/apps/authorizations"
 REFRESH_MARGIN_S = 600         # refresh a user token this long before it expires
 STATE_PREFIX = "gh1."          # tells the dashboard's return page which flow came back
 _LOCKS: Dict[str, asyncio.Lock] = {}
@@ -68,7 +82,13 @@ _SCHEMA = (
     "account TEXT, account_type TEXT, repository_selection TEXT, html_url TEXT, updated REAL, "
     "PRIMARY KEY (user_id, installation_id))",
     "CREATE TABLE IF NOT EXISTS gh_states (state TEXT PRIMARY KEY, who TEXT NOT NULL, created REAL NOT NULL)",
+    # device flow (SPEC §996): `device_enc` is the device_code, encrypted, never returned
+    "CREATE TABLE IF NOT EXISTS gh_device (id TEXT PRIMARY KEY, who TEXT NOT NULL, device_enc TEXT, user_code TEXT, "
+    "verification_uri TEXT, expires_at REAL, interval_s REAL, next_poll REAL, state TEXT, fails INTEGER DEFAULT 0, "
+    "created REAL)",
 )
+_ADDED = (("flow", "TEXT"), ("name", "TEXT"), ("avatar", "TEXT"))     # gh_users: how it was obtained, who
+_MIGRATED: set = set()
 
 
 def _q(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
@@ -79,6 +99,13 @@ def _q(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
         try:
             for s in _SCHEMA:
                 c.execute(s)
+            if ga._path() not in _MIGRATED:
+                have = {r[1] for r in c.execute("PRAGMA table_info(gh_users)").fetchall()}
+                for col, decl in _ADDED:
+                    if col not in have:
+                        c.execute(f"ALTER TABLE gh_users ADD COLUMN {col} {decl}")
+                c.commit()
+                _MIGRATED.add(ga._path())
             with c:
                 return [dict(r) for r in c.execute(sql, args).fetchall()]
         finally:
@@ -101,6 +128,24 @@ def oauth() -> Optional[Dict[str, str]]:
     if not (cid and sec and cb.startswith("https://") and row.get("slug") and crypto.available()):
         return None
     return {"client_id": cid, "client_secret": sec, "callback_url": cb, "slug": str(row["slug"])}
+
+
+def device_cfg() -> Optional[Dict[str, str]]:
+    """What the DEVICE FLOW needs (SPEC §996): the App's public client id and the key that encrypts the
+    tokens. No secret, no callback, no private key. The slug (for the installation link) is optional."""
+    cid = os.getenv("GITHUB_APP_CLIENT_ID", "").strip() or DEFAULT_CLIENT_ID
+    if not cid or not crypto.available():
+        return None
+    return {"client_id": cid, "slug": os.getenv("GITHUB_APP_SLUG", "").strip() or DEFAULT_SLUG}
+
+
+def available() -> bool:
+    """This install offers «Connetti GitHub»: the web sign-in or the device flow."""
+    return oauth() is not None or device_cfg() is not None
+
+
+def _slug() -> str:
+    return str((oauth() or device_cfg() or {}).get("slug") or "")
 
 
 def install_url(slug: str) -> str:
@@ -156,13 +201,16 @@ async def api(method: str, path: str, token: str, body: Optional[Dict[str, Any]]
 
 async def _oauth_token(cfg: Dict[str, str], fields: Dict[str, str]) -> Dict[str, Any]:
     """GitHub's token endpoint (code or refresh). It answers 200 with `error`
-    on failure; neither the code nor any token is ever logged."""
+    on failure; neither the code nor any token is ever logged. `client_secret`
+    is sent only when the install has one (a device-flow token refreshes without)."""
+    data = {"client_id": cfg["client_id"], **fields}
+    if cfg.get("client_secret"):
+        data["client_secret"] = cfg["client_secret"]
     try:
         r = await http.client().post(f"{forges.github_web()}/login/oauth/access_token",
                                      headers={"Accept": "application/json"}, timeout=20.0,
                                      follow_redirects=False,
-                                     data={"client_id": cfg["client_id"], "client_secret": cfg["client_secret"],
-                                           **fields})
+                                     data=data)
     except httpx.HTTPError as e:
         raise ApiError(502, "github.unreachable", type(e).__name__)
     try:
@@ -243,6 +291,8 @@ async def user_token(user_id: str) -> Optional[Tuple[str, float, str]]:
                 return None
             return (tok, float(exp or 0), str(r.get("login") or "")) if tok else None
         cfg = oauth()
+        if r.get("flow") == "device":           # refreshed with the client id alone (docs: no secret needed)
+            cfg = device_cfg()
         rexp = r.get("refresh_exp")
         if cfg is None or not r.get("refresh_enc") or (rexp is not None and float(rexp) < now):
             _mark_broken(user_id, "expired")
@@ -387,13 +437,17 @@ def _public_installs(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 async def _status(who: str, p: Principal, live: bool = True) -> Dict[str, Any]:
     cfg = oauth()
-    out: Dict[str, Any] = {"available": cfg is not None, "connected": False, "login": None, "broken": None,
-                           "installations": [], "install_url": install_url(cfg["slug"]) if cfg else None,
-                           "app": cfg["slug"] if cfg else None, "can_connect": _is_web(p), "error": None}
+    slug = _slug()
+    out: Dict[str, Any] = {"available": available(), "connected": False, "login": None, "broken": None,
+                           "installations": [], "install_url": install_url(slug) if slug else None,
+                           "app": slug or None, "can_connect": _is_web(p), "error": None,
+                           "methods": {"web": cfg is not None, "device": device_cfg() is not None},
+                           "name": None, "avatar_url": None, "flow": None, "revoke_url": REVOKE_URL}
     r = user_row(who)
     if r is None:
         return out
-    out.update(connected=not r.get("broken"), login=r.get("login"), broken=r.get("broken"))
+    out.update(connected=not r.get("broken"), login=r.get("login"), broken=r.get("broken"),
+               name=r.get("name") or None, avatar_url=r.get("avatar") or None, flow=r.get("flow") or "web")
     if live and not r.get("broken"):
         try:
             await sync_installations(who)
@@ -425,6 +479,212 @@ async def connect(p: Principal = Depends(require_principal)):
     url = f"{forges.github_web()}/login/oauth/authorize?" + urlencode(
         {"client_id": cfg["client_id"], "redirect_uri": cfg["callback_url"], "state": state})
     return {"url": url, "state": state, "install_url": install_url(cfg["slug"])}
+
+
+# ── the device flow (SPEC §996): no client secret, no callback ───────────────
+# start → the person types the one-time code on github.com/login/device → the
+# client asks `poll` (the SERVER talks to GitHub, never faster than GitHub's
+# `interval`, +5 s on `slow_down`) → tokens saved encrypted. The device_code never
+# leaves the server; the flow id is the only handle the client gets.
+
+_DEV_LOCKS: Dict[str, asyncio.Lock] = {}
+AVATAR_MAX = 60_000
+
+
+async def _avatar(url: str) -> str:
+    """The person's GitHub avatar as a small `data:` URI (the dashboard's CSP allows no third-party image
+    host, and the browser never contacts GitHub's CDN for it). Best effort: '' on anything odd."""
+    import base64
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(url)
+        web = urlsplit(forges.github_web()).hostname or ""
+        host = u.hostname or ""
+        if u.scheme != "https" or not (host.endswith(".githubusercontent.com") or host.endswith("." + web)):
+            return ""
+        r = await http.client().get(url + ("&" if u.query else "?") + "s=80", timeout=10.0,
+                                    follow_redirects=False)
+        ct = str(r.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if r.status_code != 200 or ct not in ("image/png", "image/jpeg") or len(r.content) > AVATAR_MAX:
+            return ""
+        return f"data:{ct};base64," + base64.b64encode(r.content).decode()
+    except Exception:  # noqa: BLE001 - a missing picture never blocks the connection
+        return ""
+
+
+def _audit_line(event: str, who: str, **kv: Any) -> None:
+    """One audit line: names and outcomes, never a code or a token."""
+    extra = " ".join(f"{k}={v}" for k, v in kv.items())
+    log.info("github.audit %s user=%s %s", event, who, extra)
+
+
+def _device_public(r: Dict[str, Any], now: float) -> Dict[str, Any]:
+    left = max(0, int(float(r["expires_at"]) - now))
+    return {"flow_id": r["id"], "state": r["state"], "user_code": r["user_code"],
+            "verification_uri": r["verification_uri"], "expires_in": left,
+            "interval": int(float(r["interval_s"])), "retry_in": max(0, int(float(r["next_poll"]) - now + 0.999))}
+
+
+def _device_fail(r: Dict[str, Any], state: str, code: str) -> Dict[str, Any]:
+    _q("UPDATE gh_device SET state=? WHERE id=?", (state, r["id"]))
+    out = _device_public({**r, "state": state}, time.time())
+    out["error"] = code
+    return out
+
+
+@router.post("/device/start")
+async def device_start(p: Principal = Depends(require_principal)):
+    """Begin «Connetti GitHub» with the device flow: the one-time code to show, where to type it.
+    Dashboard session only (like `/callback`: an agent holding a token cannot start a flow for
+    a person). Five starts per person per ten minutes; a new start cancels the previous flow."""
+    who = _person(p)
+    if not _is_web(p):
+        raise ApiError(403, "github.web_only", "finish «Connetti GitHub» in the dashboard")
+    cfg = device_cfg()
+    if cfg is None:
+        raise ApiError(409, "github.unavailable", "this install does not offer «Connetti GitHub»")
+    now = time.time()
+    _q("DELETE FROM gh_device WHERE created < ?", (now - DEVICE_KEEP_S,))
+    if len(_q("SELECT 1 FROM gh_device WHERE who=? AND created >= ?", (who, now - DEVICE_START_WINDOW_S))) \
+            >= DEVICE_START_MAX:
+        _audit_line("device.rate_limited", who)
+        raise ApiError(429, "github.rate_limited", "too many attempts: wait a few minutes")
+    _q("UPDATE gh_device SET state='cancelled' WHERE who=? AND state='pending'", (who,))
+    try:
+        resp = await http.client().post(f"{forges.github_web()}/login/device/code",
+                                        headers={"Accept": "application/json"}, timeout=20.0,
+                                        follow_redirects=False,
+                                        data={"client_id": cfg["client_id"], "scope": "offline_access"})
+    except httpx.HTTPError as e:
+        raise ApiError(502, "github.unreachable", type(e).__name__)
+    try:
+        d = resp.json()
+    except ValueError:
+        d = {}
+    if not isinstance(d, dict) or d.get("error") or not d.get("device_code") or not d.get("user_code"):
+        err = str(d.get("error") or "") if isinstance(d, dict) else ""
+        if err == "device_flow_disabled":
+            raise ApiError(409, "github.device_disabled",
+                           "the GitHub App has «Enable Device Flow» off: the maintainer must turn it on")
+        raise ApiError(409, "github.oauth", f"GitHub refused to start the sign-in ({err[:60] or resp.status_code})")
+    web = forges.github_web()
+    uri = str(d.get("verification_uri") or "")
+    if not uri.startswith(web + "/"):          # only ever GitHub's own page
+        uri = f"{web}/login/device"
+    try:
+        ttl = max(60, min(int(d.get("expires_in") or 900), 1800))
+        interval = max(1, min(int(d.get("interval") or 5), 60))
+    except (TypeError, ValueError):
+        ttl, interval = 900, 5
+    fid = "gd1." + secrets.token_urlsafe(18)
+    _q("INSERT INTO gh_device (id, who, device_enc, user_code, verification_uri, expires_at, interval_s, "
+       "next_poll, state, fails, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+       (fid, who, crypto.encrypt(str(d["device_code"])), str(d["user_code"])[:20], uri, now + ttl, interval,
+        now + interval, "pending", 0, now))
+    _audit_line("device.start", who)
+    out = _device_public(_q("SELECT * FROM gh_device WHERE id=?", (fid,))[0], now)
+    out["install_url"] = install_url(cfg["slug"]) if cfg.get("slug") else None
+    return out
+
+
+def _own_flow(fid: str, who: str) -> Dict[str, Any]:
+    rows = _q("SELECT * FROM gh_device WHERE id=?", (fid,)) if fid.startswith("gd1.") else []
+    if not rows or rows[0]["who"] != who:
+        raise ApiError(404, "github.no_flow", "no such sign-in: start again")
+    return rows[0]
+
+
+@router.post("/device/{fid}/poll")
+async def device_poll(fid: str, p: Principal = Depends(require_principal)):
+    """Ask GitHub whether the person entered the code. The client may call as often as it likes: the
+    server contacts GitHub at most once per `interval` and answers `pending` with `retry_in` otherwise.
+    States: pending, done (+ the status), denied, expired, cancelled, error (+ `error` code)."""
+    who = _person(p)
+    if not _is_web(p):
+        raise ApiError(403, "github.web_only", "finish «Connetti GitHub» in the dashboard")
+    cfg = device_cfg()
+    if cfg is None:
+        raise ApiError(409, "github.unavailable", "this install does not offer «Connetti GitHub»")
+    async with _DEV_LOCKS.setdefault(fid, asyncio.Lock()):
+        r = _own_flow(fid, who)
+        now = time.time()
+        if r["state"] != "pending":
+            return _device_public(r, now)
+        if now >= float(r["expires_at"]):
+            _audit_line("device.expired", who)
+            return _device_fail(r, "expired", "expired")
+        if now < float(r["next_poll"]):
+            return _device_public(r, now)
+        try:
+            device = crypto.decrypt(r["device_enc"]) or ""
+        except crypto.SecretError:
+            return _device_fail(r, "error", "secret")
+        try:
+            resp = await http.client().post(
+                f"{forges.github_web()}/login/oauth/access_token", headers={"Accept": "application/json"},
+                timeout=20.0, follow_redirects=False,
+                data={"client_id": cfg["client_id"], "device_code": device, "grant_type": DEVICE_GRANT})
+            d = resp.json()
+        except (httpx.HTTPError, ValueError):
+            fails = int(r.get("fails") or 0) + 1
+            if fails >= DEVICE_FAILS_MAX:
+                return _device_fail(r, "error", "github.unreachable")
+            _q("UPDATE gh_device SET fails=?, next_poll=? WHERE id=?",
+               (fails, now + float(r["interval_s"]), fid))
+            return _device_public(_q("SELECT * FROM gh_device WHERE id=?", (fid,))[0], now)
+        err = str(d.get("error") or "") if isinstance(d, dict) else "bad_answer"
+        if err == "authorization_pending":
+            _q("UPDATE gh_device SET next_poll=?, fails=0 WHERE id=?", (now + float(r["interval_s"]), fid))
+            return _device_public(_q("SELECT * FROM gh_device WHERE id=?", (fid,))[0], now)
+        if err == "slow_down":
+            try:
+                iv = int(d.get("interval") or 0)
+            except (TypeError, ValueError):
+                iv = 0
+            iv = max(iv, int(float(r["interval_s"])) + 5)      # GitHub: «add 5 seconds»
+            _q("UPDATE gh_device SET interval_s=?, next_poll=? WHERE id=?", (iv, now + iv, fid))
+            return _device_public(_q("SELECT * FROM gh_device WHERE id=?", (fid,))[0], now)
+        if err in ("expired_token",):
+            _audit_line("device.expired", who)
+            return _device_fail(r, "expired", "expired")
+        if err == "access_denied":
+            _audit_line("device.denied", who)
+            return _device_fail(r, "denied", "denied")
+        if err:
+            _audit_line("device.error", who, code=err[:40])
+            code = "github.device_disabled" if err == "device_flow_disabled" else "github.oauth"
+            return _device_fail(r, "error", code)
+        if not isinstance(d, dict) or not d.get("access_token"):
+            return _device_fail(r, "error", "github.oauth")
+        try:
+            me = await api("GET", "/user", str(d["access_token"]))
+        except ApiError as e:
+            return _device_fail(r, "error", e.code)
+        login, gh_id = str((me or {}).get("login") or "")[:100], int((me or {}).get("id") or 0)
+        if not login or not gh_id:
+            return _device_fail(r, "error", "github.upstream")
+        _q("INSERT INTO gh_users (user_id, gh_id, login, created, updated) VALUES (?,?,?,?,?) "
+           "ON CONFLICT(user_id) DO UPDATE SET gh_id=excluded.gh_id, login=excluded.login, "
+           "updated=excluded.updated", (who, gh_id, login, now, now))
+        _save_tokens(who, d, now)
+        _q("UPDATE gh_users SET flow='device', name=?, avatar=? WHERE user_id=?",
+           (str((me or {}).get("name") or "")[:100], await _avatar(str((me or {}).get("avatar_url") or "")), who))
+        _ensure_conn(who, login)
+        _q("UPDATE gh_device SET state='done', device_enc=NULL WHERE id=?", (fid,))
+        _audit_line("device.connected", who, login=login)
+        out = _device_public(_q("SELECT * FROM gh_device WHERE id=?", (fid,))[0], now)
+        out["status"] = await _status(who, p)
+        return out
+
+
+@router.delete("/device/{fid}")
+async def device_cancel(fid: str, p: Principal = Depends(require_principal)):
+    who = _person(p)
+    r = _own_flow(fid, who)
+    if r["state"] == "pending":
+        _q("UPDATE gh_device SET state='cancelled', device_enc=NULL WHERE id=?", (fid,))
+        _audit_line("device.cancelled", who)
+    return {"cancelled": True}
 
 
 @router.post("/callback")
@@ -498,7 +758,7 @@ async def disconnect(p: Principal = Depends(require_principal)):
             log.warning("github: revoking %s's grant failed (%s)", who, type(e).__name__)
     await _forget(who, "github_disconnected")
     log.info("github: %s disconnected GitHub (revoked on GitHub: %s)", who, revoked)
-    return {"connected": False, "revoked": revoked}
+    return {"connected": False, "revoked": revoked, **({} if revoked else {"revoke_url": REVOKE_URL})}
 
 
 async def _space_manager(p: Principal, space_id: str) -> Tuple[str, Dict[str, Any]]:

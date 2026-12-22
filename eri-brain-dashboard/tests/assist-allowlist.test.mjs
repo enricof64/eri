@@ -174,6 +174,7 @@ const INDIRECT = {
   'js/tabs/import-chats-model.js': [['/v1/onboarding/import/export', 'skip']],
   'js/tabs/import-chats.js': [['/v1/onboarding/import', 'skip']],
   'js/tabs/github-connect.js': [['/v1/github', 'assist']],
+  'js/tabs/github-connect-dialog.js': [['/v1/github', 'assist']],   // SPEC §996: device/start, device/{id}/poll (nginx: github/device/…)
   'js/tabs/google-connect.js': [['/v1/users/', 'mem0']],   // SPEC §310: eri-brain-api, the person's own Google accounts
   'js/tabs/google-drive.js': [['/v1/users/', 'mem0']],   // SPEC §862: eri-brain-api, the person's own Drive folders
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],

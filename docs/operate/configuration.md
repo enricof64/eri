@@ -537,8 +537,8 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
 | `GITHUB_APP_ID` | no | (empty) | Id of the single GitHub App used by everyone |
-| `GITHUB_APP_SLUG` | no | (empty) | URL name of the App (github.com/apps/slug) |
-| `GITHUB_APP_CLIENT_ID` | no | (empty) | Client ID of the App |
+| `GITHUB_APP_SLUG` | no | built-in default | URL name of the App (github.com/apps/slug): the «choose repositories» link |
+| `GITHUB_APP_CLIENT_ID` | no | built-in default (empty until the shared App exists) | Public client ID of the App. **Alone** (with `MCP_SECRET_KEY`) it turns on «Connect GitHub» with the device flow: no secret, no callback (SPEC §996, `docs/operate/github-app.md`) |
 | `GITHUB_APP_PRIVATE_KEY_FILE` | no | (empty) | Mounted .pem private key (or GITHUB_APP_PRIVATE_KEY) |
 | `GITHUB_APP_CLIENT_SECRET_FILE` | no | (empty) | Client secret from a file (or GITHUB_APP_CLIENT_SECRET) |
 | `GITHUB_APP_WEBHOOK_SECRET_FILE` | no | (empty) | Webhook secret from a file (or GITHUB_APP_WEBHOOK_SECRET) |
