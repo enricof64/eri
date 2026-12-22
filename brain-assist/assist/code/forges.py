@@ -149,15 +149,21 @@ async def forge_get(url: str, *, headers: Dict[str, str], params: Optional[Dict[
     if not host or _trusted_host(host):
         return await http.client().get(url, headers=headers, params=params, timeout=timeout,
                                        follow_redirects=False)
-    ip = (await _vet_public(host))[0].split("%")[0]
-    ip_host = f"[{ip}]" if ":" in ip else ip
-    netloc = f"{ip_host}:{p.port}" if p.port else ip_host
-    pinned = urlunsplit((p.scheme, netloc, p.path, p.query, ""))
+    addrs = sorted((x.split("%")[0] for x in await _vet_public(host)), key=lambda x: (":" in x, x))   # IPv4 first
     host_header = f"{host}:{p.port}" if p.port else host
-    async with httpx.AsyncClient(transport=http.TRANSPORT, follow_redirects=False,
-                                 timeout=httpx.Timeout(timeout, connect=5.0)) as c:
-        return await c.get(pinned, headers={**headers, "Host": host_header}, params=params,
-                           extensions={"sni_hostname": host})
+    last: Optional[Exception] = None
+    for ip in addrs:                  # every address is vetted: falling back to the next one stays safe
+        ip_host = f"[{ip}]" if ":" in ip else ip
+        netloc = f"{ip_host}:{p.port}" if p.port else ip_host
+        pinned = urlunsplit((p.scheme, netloc, p.path, p.query, ""))
+        try:
+            async with httpx.AsyncClient(transport=http.TRANSPORT, follow_redirects=False,
+                                         timeout=httpx.Timeout(timeout, connect=5.0)) as c:
+                return await c.get(pinned, headers={**headers, "Host": host_header}, params=params,
+                                   extensions={"sni_hostname": host})
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            last = e
+    raise last or httpx.ConnectError("no address")
 
 
 def _is_ip(host: str) -> bool:
@@ -360,6 +366,8 @@ async def check_token(provider: str, base_url: str, token: str) -> Dict[str, Any
     out: Dict[str, Any] = {"ok": False, "checked": time.time()}
     try:
         r = await forge_get(url, headers=headers, timeout=15)
+    except ApiError:
+        raise                          # refused by the SSRF guard: say so, not "unreachable"
     except Exception as e:  # noqa: BLE001
         out["error"] = f"unreachable ({type(e).__name__})"
         return out
