@@ -302,3 +302,12 @@ person stays identical, value for value.
 | `space_scopes(space, membership, personal_readable=…)` | readable/writable scopes in the space; in the personal one it passes today's unchanged |
 | `spaces_enabled(env)`, `visible_spaces(...)` | flag `SPACES_ENABLED` (off by default): off = only the personal space |
 | `default_admin_read_all(reg)`, `resolve_admin_read_all(...)`, `admin_access(...)` | the `spaces.admin_read_all` setting (§3.3) |
+
+## Rust port and golden vectors
+
+`rust/crates/eri-authz/src/scopes.rs` is the same resolver in Rust (D1 of the data plane). The contract is
+`shared/authz-golden/scopes.jsonl`: worlds (a registry and its grants) with the queries asked of them and the
+answers of this module, written by `shared/authz-golden/scopes_gen.py` from a seeded generator and checked by
+`gen.py --check`. Changing a rule here means regenerating that file in the same commit. The TTL cache is not in
+the vectors (an injected clock: unit tests in both languages), and neither is running a `Statement` on a
+connection.

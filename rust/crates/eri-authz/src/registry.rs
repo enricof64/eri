@@ -38,6 +38,11 @@ pub struct UserRow {
     pub owner_id: Option<String>,
     #[serde(default, deserialize_with = "null_default")]
     pub emails: Vec<Option<String>>,
+    /// Raw, as stored: only the visibility listing of `scopes` reads it (`display_name or uid`).
+    #[serde(default)]
+    pub display_name: Option<Value>,
+    #[serde(default, deserialize_with = "lenient_bool")]
+    pub is_primary: bool,
 }
 
 /// One row of `spaces`.

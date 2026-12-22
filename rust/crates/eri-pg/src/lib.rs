@@ -169,6 +169,10 @@ pub async fn load_registry(c: &Client, primary_fallback: &str) -> Result<Registr
                 active: r.try_get(4)?,
                 is_admin: r.try_get(5)?,
                 owner_id: r.try_get(6)?,
+                // the Actor never reads it: only `scopes::Snapshot::visible_users` does, and the
+                // selector listing is wired with the resolver (USERS_SQL then gains display_name)
+                display_name: None,
+                is_primary: r.try_get(3)?,
             },
         );
     }
