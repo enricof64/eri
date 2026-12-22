@@ -50,6 +50,8 @@ yours to choose; the container paths are fixed by the images.
 | brain-assist suspended turns | `brain-assist:/data/suspended_turns.sqlite` | 0 (off), else KBs | **no** (skipped by `sqlite-snapshot.py`) | minutes of phone-round-trip work in flight, off unless `ASSIST_SUSPENDED_TURNS=1`; holds a copy of a turn's messages for `SUSPENDED_TURNS_TTL_S` (300 s), so it must not reach a backup (SPEC §219) |
 | ERI Health / ERI Chef stores | `health-agent:/data`, `chef-agent:/data` | small | **yes** (`sqlite-snapshot.py`, §4.4) | `manuale.sqlite` and per-person encrypted files |
 | noop_sync / noop-bridge SQLite | host directories of those services | small | **yes** (`sqlite-snapshot.py`, §4.4) | WHOOP sync state: re-sync, not a loss of history |
+| ERI Files volume | `<volume>/spaces/` (the tree) and `<volume>/.eri/` (`meta.sqlite` index, `versions/`, `trash/`, `backup/`) | the size of your archive | **partly**: the server writes its own daily consistent snapshot to `.eri/backup/` (`meta-YYYYMMDD.sqlite` via `VACUUM INTO`, `docs-YYYYMMDD.jsonl`); nothing copies the volume off-host | the tree is the truth for bytes and `.eri/versions` and `.eri/trash` are plain files; `meta.sqlite` is rebuildable (`eri-files rebuild`). Back up the tree, `versions/`, `trash/` and `backup/`; **exclude `.eri/tmp`** (uploads in progress). A hot copy of `meta.sqlite` is not a backup: restore from `.eri/backup/` or rebuild |
+| `memory_extract_queue` table (migration 0032) | inside the PostgreSQL database | rows, short-lived | **yes**, it is part of the logical dump | nothing to restore on purpose: it parks failed memory-extraction requests and is purged after success, the attempt cap or 7 days. It holds a person's messages, so keep it in the dump, and let erase/export cover it as they already do |
 | codegraph SQLite | `codegraph:/data` | 0 | no | recreated |
 | Reranker model cache | `hf-cache` volume (`/hf` in the reranker) | a few GB | no | re-downloaded — slow, not a loss |
 | Repository clones | read-only into the code services | GBs | no | they are clones |
@@ -596,6 +598,9 @@ Honest list, all of it derived above and none of it fixed by this document:
 7. Retention is a flat 14 days: no weekly or monthly generation, so a corruption
    discovered after two weeks is unrecoverable — [`backup-db.sh`](../../scripts/backup-db.sh).
 8. No documented, rehearsed full restore. §5 is a first draft awaiting its first
+9. The ERI Files volume has no scheduled off-host copy, and no drill restores from `.eri/backup/` — pick the
+   volume paths up in whatever file-level backup you run (restic or similar), skip `.eri/tmp`, and rehearse by
+   opening the newest `meta-*.sqlite` read-only (`PRAGMA integrity_check`) in a scratch directory.
    real rehearsal.
 
 ---
