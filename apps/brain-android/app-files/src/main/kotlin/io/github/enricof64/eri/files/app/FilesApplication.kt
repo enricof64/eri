@@ -9,6 +9,8 @@ import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSchema
+import io.github.enricof64.eri.files.SqlUploadStore
+import io.github.enricof64.eri.files.UploadManager
 import io.github.enricof64.eri.files.GatedBackend
 import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.NativeBackend
@@ -48,9 +50,12 @@ class FilesContainer(private val context: Context) {
         val pins = SqlPinStore(db, owner)
         val now = { System.currentTimeMillis() }
         // a demo owner has its own cache key space, so demo answers never reach a real profile
+        val host = AndroidLocalFileHost(context, LocalFileIndex(db, owner, pins), now)
+        // uploads read real files of the phone: the demo shows the screens and sends nothing
+        val uploads = if (demo) null else host.uploadSource().let { UploadManager(backend, SqlUploadStore(db, owner), it, now) }
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = now),
-            pins, AndroidLocalFileHost(context, LocalFileIndex(db, owner, pins), now), now, demo,
+            pins, host, now, demo, uploads,
         )
     }
 }

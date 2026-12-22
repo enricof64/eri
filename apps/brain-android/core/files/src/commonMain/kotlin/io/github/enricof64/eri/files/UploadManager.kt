@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * What a screen holds to upload: puts picked files in the persistent queue and runs them ([UploadDriver]) while the app is in the
+ * foreground. A background worker (WorkManager) calls [drain] the same way; that wrapper is not here yet. [jobs] is the queue as the
+ * store has it, refreshed after every change, for the progress list.
+ */
+class UploadManager(
+    backend: FilesBackend,
+    private val store: UploadStore,
+    source: UploadSource,
+    private val nowMs: () -> Long,
+    private val newId: () -> String = { OpIds.newId() },
+    private val names: NameNormalizer = NoNormalizer,
+    chunkBytes: Int = UploadDriver.DEFAULT_CHUNK,
+) {
+    private val driver = UploadDriver(backend, store, source, nowMs, chunkBytes)
+    private val _jobs = MutableStateFlow(store.load())
+    val jobs: StateFlow<List<UploadJob>> = _jobs.asStateFlow()
+    private val _finished = MutableStateFlow(0)
+    /** Counts the jobs that ended DONE since the start: the screen reloads its folder when it changes. */
+    val finished: StateFlow<Int> = _finished.asStateFlow()
+
+    /** Once per process: what was in flight when the app died is put in the state that asks the server first. */
+    fun start() { driver.afterRestart(); refresh() }
+
+    /** A picked file goes at `folderPath/name`. [existingNames] are the names of that folder as listed (a different spelling is refused before any request). */
+    fun enqueue(space: String, folderPath: String, name: String, size: Long, sourceRef: String, existingNames: Collection<String> = emptyList()): EnqueueResult {
+        val request = UploadRequest(opId = newId(), path = FilePath.child(folderPath, name), size = size, createOnly = true)
+        val job = UploadJob(localId = newId(), space = space, request = request, source = sourceRef, enqueuedAtMs = nowMs())
+        val q = UploadQueue(store.load(), names)
+        val r = q.enqueue(job, existingNames)
+        if (r is EnqueueResult.Queued) {
+            // a newer pick of the same path replaces a job that never reached a commit
+            val old = q.supersededBy(job)
+            old.forEach { id -> store.load().firstOrNull { it.localId == id }?.let { store.save(UploadMachine.reduce(it, UploadEvent.Cancel)) } }
+            store.save(job)
+            refresh()
+            return EnqueueResult.Queued(job, old)
+        }
+        return r
+    }
+
+    /** Runs what can run now, one job at a time. Returns when the next job may run (a backoff), or null when nothing is waiting. */
+    suspend fun drain(conditions: RunConditions = RunConditions(online = true)): Long? {
+        val now = nowMs()
+        for (j in UploadQueue(store.load(), names).runnable(now, conditions, limit = 8)) {
+            val before = store.load().firstOrNull { it.localId == j.localId }?.state
+            driver.run(j.localId)
+            if (before != UploadState.DONE && store.load().firstOrNull { it.localId == j.localId }?.state == UploadState.DONE) _finished.value = _finished.value + 1
+            refresh()
+        }
+        return UploadQueue(store.load(), names).nextWakeMs(nowMs())
+    }
+
+    suspend fun cancel(localId: String) { driver.cancel(localId); refresh() }
+
+    /** A person taps retry on a blocked job. */
+    fun retry(localId: String) {
+        store.load().firstOrNull { it.localId == localId }?.let { store.save(UploadMachine.reduce(it, UploadEvent.Retry(nowMs()))) }
+        refresh()
+    }
+
+    /** Forgets a job that is over (done, cancelled) or that the person gives up on. A job in doubt (committing, checking) stays. */
+    fun dismiss(localId: String) {
+        val j = store.load().firstOrNull { it.localId == localId } ?: return
+        if (j.state == UploadState.COMMITTING || j.state == UploadState.CHECKING) return
+        store.remove(localId); refresh()
+    }
+
+    private fun refresh() { _jobs.value = store.load() }
+}

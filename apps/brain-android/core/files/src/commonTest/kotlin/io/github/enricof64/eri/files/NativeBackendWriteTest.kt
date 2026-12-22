@@ -45,6 +45,8 @@ class NativeBackendWriteTest {
         }
         val out = b.apply("alice", listOf(FileOp.Mkdir(opId, "New"), FileOp.Move("o2", "a", "b", baseContentRev = 1), FileOp.Delete("o3", "c", expectedItem = "z")))
         assertEquals("https://files.example.test/v1/files/alice/ops", seen.single().url.toString())
+        // the server's JSON extractor answers 415 to anything else
+        assertTrue((seen.single().body as TextContent).contentType?.match(io.ktor.http.ContentType.Application.Json) == true)
         assertEquals(HttpMethod.Post, seen.single().method)
         assertEquals("Bearer sbmcp_test", seen.single().headers[HttpHeaders.Authorization])
         assertIs<OpOutcome.Done>(out[0])
@@ -105,6 +107,7 @@ class NativeBackendWriteTest {
         }
         val h = b.openUpload("alice", UploadRequest(opId, "Taxes/a.pdf", 7, createOnly = true))
         assertEquals("u1", h.id)
+        assertTrue((seen.last().body as TextContent).contentType?.match(io.ktor.http.ContentType.Application.Json) == true)
         val open = body(seen.last())
         assertEquals("Taxes/a.pdf", open["path"].toString().trim('"')); assertEquals("true", open["create_only"].toString()); assertTrue("hash" !in open)
         assertEquals(4L, b.uploadOffset("alice", "u1"))

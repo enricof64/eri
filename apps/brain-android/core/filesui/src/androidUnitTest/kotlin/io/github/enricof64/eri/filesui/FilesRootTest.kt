@@ -4,6 +4,7 @@ package io.github.enricof64.eri.filesui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -65,5 +66,30 @@ class FilesRootTest {
         rule.onNodeWithText("Search by file name").performTextInput("tax")
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Taxes", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodes(hasText("Taxes", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun openSpace(name: String) {
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(name).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun anOwnerCreatesAFolderFromTheAddMenuAndSeesIt() {
+        show(env())
+        openSpace("alice")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Notes").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Add").performClick()
+        rule.onNodeWithText("New folder").performClick()
+        rule.onNodeWithText("Name").performTextInput("Drafts")
+        rule.onNodeWithText("OK").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Drafts").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aReaderIsOfferedNoWriteAction() {
+        show(env())
+        openSpace("bob-shared")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Garden").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodesWithContentDescription("Add").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithContentDescription("More actions").fetchSemanticsNodes().isEmpty())
     }
 }

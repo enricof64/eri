@@ -188,6 +188,15 @@ Built, all with JVM unit tests (a scripted server, the `FakeBackend`, Robolectri
   a delete), refuses bad names, name collisions and a folder moved into itself before any request, and settles a lost answer by
   asking first. A trash restore has no stored result on the server, so a lost answer there is "unknown" and the screen refreshes.
 
-Not done (S2 screens and the rest): the actions in `:core:filesui` (the Add button, rename/move/delete menus, the upload progress
-list), the WorkManager worker and the share-sheet entry, BLAKE3 for uploads (no hash is sent; the server then trusts the size),
-the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
+- **Screens (`:core:filesui`)**: in a folder, the "+" menu (new folder, upload files) and a "more" menu per row (rename, move to
+  trash, with a confirmation), each shown only when `FilesGate` allows it for the backend and the role in that space (a reader sees
+  none of them). A failure shows its text; a lost answer shows "could not confirm" with "check again". Uploads are picked with the
+  system document picker, queued (`UploadManager`, persistent) and run while the Files tab is on screen; the folder reloads when
+  one ends; a blocked job shows its reason with retry and dismiss. `LocalFileHost` gained the picker and the byte source; the demo
+  has no uploads.
+- **Operation ids** are canonical UUIDs (`OpIds`): the server refuses anything else.
+
+Not done: move with a folder picker, the trash list screen (restore from the trash and old versions have logic, no screen), the
+WorkManager worker and the share-sheet entry (uploads run only while the Files tab is shown), BLAKE3 for uploads (no hash is sent;
+the server then trusts the size), the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
+Not tried on a device or against a real server.
