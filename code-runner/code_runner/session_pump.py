@@ -19,6 +19,7 @@ from .session_common import (
     log,
     model_error,
     rel_work,
+    event_args,
     summarize_args,
 )
 from .session_model import (
@@ -94,10 +95,10 @@ class PumpMixin:
                     starts[ev["id"]] = time.monotonic()
                     await self.emit(sess, {"type": "step", "step": {
                         "id": ev["id"], "kind": "tool", "name": ev["name"],
-                        "args": summarize_args(ev["name"], ev["args"]), "status": "running"}})
+                        "args": summarize_args(ev["name"], event_args(ev["name"], ev["args"])), "status": "running"}})
                     await self.set_activity(sess, "tool", tool=ev["name"],
-                                            args=_clip(summarize_args(ev["name"], ev["args"]), 160))
-                    sess.meta.setdefault("args", {})[ev["id"]] = ev["args"]
+                                            args=_clip(summarize_args(ev["name"], event_args(ev["name"], ev["args"])), 160))
+                    sess.meta.setdefault("args", {})[ev["id"]] = event_args(ev["name"], ev["args"])
                 elif k == "tool_update":
                     if ev["name"] == "bash" and time.monotonic() - last_term.get(ev["id"], 0) > 1.0:
                         last_term[ev["id"]] = time.monotonic()
@@ -121,7 +122,7 @@ class PumpMixin:
                     # interrupted: tool failed during an abort (by user or timeout/stall)
                     interrupted = (not ev["ok"]) and (abort_sent_at is not None or sess.abort_requested)
                     step = {"id": ev["id"], "kind": "tool", "name": ev["name"],
-                            "args": summarize_args(ev["name"], args),
+                            "args": summarize_args(ev["name"], event_args(ev["name"], args)),
                             "status": "ok" if ev["ok"] else "error", "ms": ms}
                     if not ev["ok"]:
                         if interrupted:

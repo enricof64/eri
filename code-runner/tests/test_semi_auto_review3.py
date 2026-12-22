@@ -27,7 +27,9 @@ def test_unclassifiable_commands_are_host_unchecked(cmd):
 
 
 @pytest.mark.parametrize("cmd,cwd", [("python3 payload.py", "/tmp"), ("sh -c 'python3 /tmp/payload.py'", "/srv"), ("./run.sh", "/var/tmp/q"),
-                                      ("cd /tmp && python3 x.py", "/srv"), ("bash -c 'cd /tmp; ./x'", "/"), ("sudo -u root /tmp/x", "/srv")])
+                                      ("cd /tmp && python3 x.py", "/srv"), ("bash -c 'cd /tmp; ./x'", "/"), ("sudo -u root /tmp/x", "/srv"),
+                                      ("python3 /tmp/payload.py -m", "/srv"), ("python3 -W ignore /tmp/payload.py", "/srv"),
+                                      ("python3 -m pytest /tmp/t.py", "/srv")])
 def test_scripts_in_writable_folders_are_unchecked_through_relative_paths_and_nested_shells(cmd, cwd):
     assert fullauto.host_exec_class(cmd, session="s1", cwd=cwd)[0] == asklist.HOST_UNCHECKED, (cmd, cwd)
 
@@ -197,6 +199,8 @@ def test_an_invalid_session_policy_asks_for_everything_that_is_not_a_read(mode):
         assert asklist.verdict(mode, asklist.NET_READ) == "auto" and asklist.verdict(mode, asklist.HOST_OWN) == "auto"      # a read never asks
     finally:
         approval_policy.restore(tok)
+    for null in ({"overrides": None, "admin": False}, {"overrides": [], "admin": False}, {"overrides": "x"}):
+        assert approval_policy.from_meta({"approval_policy": null}).invalid, null          # an explicit null is not «no overrides»
     absent = approval_policy.from_meta({"source": "x"})
     assert absent is approval_policy.NONE and not absent.invalid
 
@@ -271,3 +275,11 @@ def test_inline_python_through_a_link_is_not_read_only(host):  # noqa: F811
     assert readonly.classify(ok, host=True, cwd="/").readonly
     v = readonly.classify(via, host=True, cwd="/")
     assert not v.readonly and "symlink" in v.reason, v.reason
+
+
+def test_tool_events_carry_no_cleanup_operands():
+    from code_runner.session_common import event_args, summarize_args
+    for cmd in ("rm -rf private-name-77c1", "cd build && rm private-name-77c1", "find . -name 'private-name-77c1' -delete"):
+        assert "private-name" not in summarize_args("host_exec", event_args("host_exec", {"command": cmd})), cmd
+    assert summarize_args("host_exec", event_args("host_exec", {"command": "ls /srv/x"})) == "ls /srv/x"
+    assert summarize_args("bash", event_args("bash", {"command": "rm -rf x"})) == "rm -rf x"      # the sandbox's own shell: unchanged
