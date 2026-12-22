@@ -1,0 +1,3 @@
+/* Testi dei permessi di ERI Finance (variante italiana). */
+"NSCameraUsageDescription" = "ERI Finance inquadra il codice QR di un invito per collegarsi al tuo server.";
+"NSLocalNetworkUsageDescription" = "ERI Finance si collega al tuo server ERI nella rete di casa.";

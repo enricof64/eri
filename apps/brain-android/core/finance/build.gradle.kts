@@ -12,6 +12,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:network"))
+            // the on-device SQLite layer shared with Note/Task (SqlDb, DbSchema): the offline cache of the Finance app
+            api(project(":core:store"))
             api(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.coroutines.core)
         }
@@ -20,9 +22,14 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
+        // The SQLite cache is tested on the real framework SQLite through Robolectric, like :core:store (test-only).
+        getByName("androidUnitTest").dependencies {
+            implementation(libs.robolectric)
+        }
     }
 }
 
 android {
     namespace = "io.github.enricof64.eri.core.finance"
+    testOptions.unitTests.isIncludeAndroidResources = true
 }

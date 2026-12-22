@@ -25,7 +25,9 @@
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
       ":(exclude)apps/brain-android/core/messaggi",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -74,7 +76,9 @@
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
       ":(exclude)apps/brain-android/core/messaggi",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -111,7 +115,9 @@
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/tasks",
       ":(exclude)apps/brain-android/core/messaggi",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -160,7 +166,9 @@
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/messaggi",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -203,7 +211,9 @@
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
       ":(exclude)apps/brain-android/core/messaggi",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -235,7 +245,9 @@
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -276,7 +288,9 @@
       ":(exclude)apps/brain-android/core/messaggi",
       ":(exclude)apps/brain-android/core/wiki",
       ":(exclude)apps/brain-android/core/today",
-      ":(exclude)apps/brain-android/core/kanban"
+      ":(exclude)apps/brain-android/core/kanban",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "lint": [
       ":app-auto:lintDebug",
@@ -313,7 +327,9 @@
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
       ":(exclude)apps/brain-android/core/messaggi",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-finance",
+      ":(exclude)apps/brain-android/core/financeui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -330,5 +346,55 @@
       ":core:network:lintDebug"
     ],
     "release": true
+  },
+  {
+    "app": "eri-finance",
+    "name": "ERI Finance",
+    "module": "app-finance",
+    "artifact": "eri-finance-debug",
+    "workflow": "android-apk.yml",
+    "inputs": {
+      ":core:finance": [
+        "integrations/wealthfolio/contract/finance-read-v1"
+      ]
+    },
+    "release": false,
+    "github_release": false,
+    "paths": [
+      "apps/brain-android",
+      "integrations/wealthfolio/contract/finance-read-v1",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-notes",
+      ":(exclude)apps/brain-android/app-tasks",
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes",
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/core/wiki",
+      ":(exclude)apps/brain-android/core/today",
+      ":(exclude)apps/brain-android/core/kanban",
+      ":(exclude)apps/brain-android/app-auto"
+    ],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:store:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":core:finance:testDebugUnitTest",
+      ":core:financeui:testDebugUnitTest",
+      ":app-finance:testDebugUnitTest"
+    ],
+    "lint": [
+      ":app-finance:lintDebug",
+      ":core:finance:lintDebug",
+      ":core:financeui:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug",
+      ":core:store:lintDebug"
+    ]
   }
 ]
