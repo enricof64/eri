@@ -86,3 +86,12 @@ apart from them: **without this exact file the stored payloads cannot be read** 
   Rollback of the whole feature: delete the rows (or drop the table); people fall back to the bootstrap rule.
 - **Tool budget.** The Finance agent's tool list is capped at 200 names, and `MCP_MAX_TOOLS` counts every MCP tool of the turn: with the three native reads of SPEC §936
   it must be **101** (`MCP_MAX_TOOLS=101` in the brain-assist environment) before they ship (**106** while the plan of `finance-plan.md` is on).
+
+## Logs: no query string, no body
+
+The finance service never writes a request's query string or body to its logs. Amounts, search terms and account ids travel in the query (`?q=...&amount=...`), and
+uvicorn's own access line would print them. On start `finance_agent.accesslog` drops uvicorn's access records and writes **one line per request**
+instead: `METHOD /path STATUS 12.3ms`: path, status and duration, nothing else. It is applied from the application code, so it holds whatever the uvicorn
+command line says, and it needs no deployment change. A test starts a real uvicorn server and checks that a request with `?q=SECRET&amount=123` leaves neither in the output.
+
+Paths can still contain an opaque id (for example an account id in `/accounts/<id>/bank`); the routes themselves print counts and opaque ids only.

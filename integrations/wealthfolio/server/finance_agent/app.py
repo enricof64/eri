@@ -40,7 +40,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
-from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
+from . import accesslog, cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
 from .cashflow import Tx
 from .identity import Caller
 from .native import wfexport
@@ -62,6 +62,8 @@ async def _bind_scopes(request: Request) -> None:
 app = FastAPI(title="ERI Finance", version="1.0.0", dependencies=[Depends(_bind_scopes)],
               description="ERI's financial analyst: net worth and investments (Wealthfolio), cash flows from bank accounts, simulations.",
               docs_url=None, redoc_url=None)
+accesslog.install()                                                 # no query string, no body in any access log line (docs/operate/finance-native.md)
+app.add_middleware(accesslog.AccessLogMiddleware)
 
 
 def _tz() -> ZoneInfo:
