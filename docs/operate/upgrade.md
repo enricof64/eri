@@ -273,7 +273,7 @@ What keeps working without any variable:
 The code defaults for `EMBED_MODEL` and `RERANK_MODEL` are now `local-embed` and
 `local-rerank` (names starting with `eri-` are reserved for the ERI Brain model;
 the rest is `local-*`). Both are only defaults: any value set in `.env`, the
-compose file or the settings wins, and the old names (`jarvis-embed`, `eri-embed`,
+compose file or the settings wins, and the old names (`eri-embed`,
 `reranker`) keep working wherever the endpoint still serves them. They are the same
 vector space, so nothing is re-embedded.
 
