@@ -6,14 +6,14 @@ the agent that uses it).
 ```
 integrations/
 ├── mealie/            ERI Chef: Mealie recipes, meal plan, shopping list
-├── wealthfolio/       ERI Finance: Wealthfolio portfolio + the bank feed (n8n -> Postgres, read-only)
+├── portfolio-tracker/ ERI Finance: Wealthfolio portfolio + the bank feed (n8n -> Postgres, read-only)
 ├── open-wearables/    ERI Health: Open Wearables (and noop-bridge data), labs, medicines
 ├── hermes/            optional add-on: ERI as the memory of Hermes Agent
 ├── eri-capture/       records the sessions of any coding CLI into the Second Brain (client-side hooks)
 └── broker-example/    minimal tool server (broker contract, SPEC §32)
 ```
 
-## Tool-server integrations (`mealie/`, `wealthfolio/`, `open-wearables/`)
+## Tool-server integrations (`mealie/`, `portfolio-tracker/`, `open-wearables/`)
 
 These ARE run by ERI: each one is a compose service (own profile) built from
 `server/Dockerfile`. Layout of one:

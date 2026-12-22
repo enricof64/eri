@@ -3,7 +3,7 @@
 
 The examples are the fixtures every client parses (Kotlin `:core:finance`, the web demo): they are built here with
 the contract's own models, so they validate by construction, with fixed dates so the files never go stale. They
-are committed under `integrations/wealthfolio/contract/finance-read-v1/examples/`; a test fails when the committed
+are committed under `integrations/portfolio-tracker/contract/finance-read-v1/examples/`; a test fails when the committed
 files differ from what this module produces.
 
     python3 -m finance_agent.view.examples --write ../contract/finance-read-v1/examples

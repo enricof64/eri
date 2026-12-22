@@ -7,7 +7,7 @@ no Kotlin, no screen, nothing written to Wealthfolio, nothing deployed. Off by d
 
 ### 900.1 Contract
 
-- **Versioned schema**: `integrations/wealthfolio/contract/finance-read-v1/schema.json` is generated from the pydantic models
+- **Versioned schema**: `integrations/portfolio-tracker/contract/finance-read-v1/schema.json` is generated from the pydantic models
   (`finance_agent/view/contract.py`; `python3 -m finance_agent.view.contract > …/schema.json`) and a test fails when it is stale. Breaking
   changes make a `v2` folder; additions inside v1 are optional fields only.
 - **Every response** has `meta`: `contract_version`, `provider`, `as_of`, `currency`, `sources`, `warnings`, `assumptions` and
@@ -35,7 +35,7 @@ no Kotlin, no screen, nothing written to Wealthfolio, nothing deployed. Off by d
   `finance.not_found` 404, `finance.invalid` 422, `finance.provider_error` 502, `finance.timeout` 504.
 - **Switches** (both off): `FINANCE_VIEW_ENABLED` on finance-agent and on brain-assist; `FINANCE_VIEW_BASE` on brain-assist (for example
   `http://finance-agent:8000`).
-- **Shared test vectors**: `integrations/wealthfolio/contract/finance-read-v1/golden_vectors.json` (invented numbers: time-weighted and
+- **Shared test vectors**: `integrations/portfolio-tracker/contract/finance-read-v1/golden_vectors.json` (invented numbers: time-weighted and
   money-weighted return, modified Dietz, allocation, period starts, goal on-track test, monthly flows, Sankey) feeds the Python tests today and
   the Kotlin `commonTest` and the web tests next, so the three implementations cannot drift.
 

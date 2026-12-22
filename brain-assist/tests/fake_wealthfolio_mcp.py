@@ -6,7 +6,7 @@ SSE replies and an `Mcp-Session-Id`, a Bearer personal access token whose SCOPES
 shows, a refusal «Scope denied: tool 'x' requires <scope>» (`isError: true`) when a hidden tool is called anyway,
 a `Host` allowlist (403 «Host header is not allowed»), `prepare_*`/`record_*` previews that declare
 `readOnlyHint: true` and change nothing, `commit_*` tools that do. The tool list is the verified catalogue
-(`integrations/wealthfolio/mcp/catalog.json`: names, scopes, annotations); the data is invented.
+(`integrations/portfolio-tracker/mcp/catalog.json`: names, scopes, annotations); the data is invented.
 
 Tokens: `wf-read-token` (the eight read scopes), `wf-advisor-token` (read + drafts and suggestions) and
 `wf-full-token` (every scope). `STATE.committed` lists what a commit would have written.
@@ -27,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-CATALOG = json.loads((Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio" / "mcp"
+CATALOG = json.loads((Path(__file__).resolve().parents[2] / "integrations" / "portfolio-tracker" / "mcp"
                       / "catalog.json").read_text(encoding="utf-8"))
 READ_SCOPES = ["accounts:read", "holdings:read", "performance:read", "activities:read",
                "financial-planning:read", "health:read", "classification:read", "spending:read"]

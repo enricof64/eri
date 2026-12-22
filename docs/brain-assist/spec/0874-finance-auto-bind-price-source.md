@@ -26,6 +26,6 @@ of the ladder, so `auto_mic` and `manual` were both false and §873's binding ne
 
 ### 874.2 Verified
 
-Mocked only (`httpx.MockTransport`, tests in `integrations/wealthfolio/server/tests/test_price_source.py`): the incident (first rung passes,
+Mocked only (`httpx.MockTransport`, tests in `integrations/portfolio-tracker/server/tests/test_price_source.py`): the incident (first rung passes,
 no quote) binds alone and reports value; a quote already there or arriving with the sync is left alone; provider missing; `nessuna`;
 manual; preview. The real Wealthfolio, portfolio and providers were not touched.

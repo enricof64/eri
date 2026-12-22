@@ -12,7 +12,7 @@ block after a 429, and a one-fetch-per-day mode (booked transactions only; ERI m
 
 ## Phase 0: prerequisites (operator only)
 
-1. Database role from `integrations/wealthfolio/sql/finance-native-role.sql`, DSN in a 0600 host file (`FINANCE_NATIVE_PG_DSN_FILE`); a read-only role and DSN file for the legacy table.
+1. Database role from `integrations/portfolio-tracker/sql/finance-native-role.sql`, DSN in a 0600 host file (`FINANCE_NATIVE_PG_DSN_FILE`); a read-only role and DSN file for the legacy table.
 2. Enable Banking: the **same application id and RSA key as the workflow** (so its sessions can be adopted; do not create a second application), mounted read-only
    (`FINANCE_EB_APP_ID_FILE`, `FINANCE_EB_KEY_FILE`); register the redirect URL; check the tier terms. Powens, if used: own application, files, token vault in the backup set.
 3. Raw key (SPEC §925): create once, 0600, a copy kept apart and in the backup set.

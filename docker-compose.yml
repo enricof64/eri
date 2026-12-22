@@ -1203,19 +1203,19 @@ services:
   # ───────────────────────────────────────────────────────────────────────────
   #  finance-agent — ERI Finance: net worth (Wealthfolio), cash flows, scenarios
   # ───────────────────────────────────────────────────────────────────────────
-  # OpenAPI tool server of the «ERI Finance» agent (integrations/wealthfolio/scripts/register.py).
+  # OpenAPI tool server of the «ERI Finance» agent (integrations/portfolio-tracker/scripts/register.py).
   # No published port: brain-assist calls it by name (http://finance-agent:8000).
   #  - Wealthfolio: per person, from the Wealthfolio connector of whoever is speaking. brain-assist
   #    must trust the server: MCP_BROKER_TRUSTED=...,http://finance-agent:8000
   #    (NOT MCP_USER_CONNECTORS: the connector has a password, not a token).
   #    WEALTHFOLIO_PASSWORD(_FILE) counts as a fallback ONLY for FINANCE_PRIMARY_USER.
   #  - Wealthfolio's NATIVE MCP (SPEC §879, optional): FINANCE_WF_MCP_TOKEN_FILE names a 0600 file (in
-  #    the secrets folder) with a token made by integrations/wealthfolio/scripts/mcp_token.py; the writes of
+  #    the secrets folder) with a token made by integrations/portfolio-tracker/scripts/mcp_token.py; the writes of
   #    registra_operazione & co then go through Wealthfolio's own prepare/commit tools. The token belongs to
   #    ONE Wealthfolio (the address in FINANCE_WF_MCP_URL, default WEALTHFOLIO_URL, which must be the one the person's
   #    connector uses): any other caller stays on REST.
   #  - Bank transactions: Postgres raw_transactions with a READ-ONLY role
-  #    (integrations/wealthfolio/sql/readonly-role.sql); DSN in a secret file.
+  #    (integrations/portfolio-tracker/sql/readonly-role.sql); DSN in a secret file.
   #  - Who sees which accounts: scopes file (FINANCE_SCOPES_FILE), decided
   #    by the administrator. Without the file nobody sees transactions.
   #    docker compose --profile finance up -d finance-agent
@@ -1226,7 +1226,7 @@ services:
     pull_policy: missing
     build:
       context: .
-      dockerfile: integrations/wealthfolio/server/Dockerfile
+      dockerfile: integrations/portfolio-tracker/server/Dockerfile
     restart: ${SB_RESTART_POLICY:-unless-stopped}
     security_opt:
       - no-new-privileges:true

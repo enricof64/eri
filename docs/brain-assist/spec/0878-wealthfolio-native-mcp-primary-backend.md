@@ -4,7 +4,7 @@
 ad-hoc tools exist only where the native interface lacks something. For Wealthfolio the native interface is the MCP server
 of 3.13 (`<base>/mcp`, scoped personal access tokens). Phase 1 (this section) registers it as a first-class connector and
 prefers it for the generic READS; the writes stay on our tools until phase 2. Guide, verified catalogue and decision table:
-`integrations/wealthfolio/docs/NATIVE_MCP.md`, `integrations/wealthfolio/mcp/catalog.json` and `decisions.json`. The general
+`integrations/portfolio-tracker/docs/NATIVE_MCP.md`, `integrations/portfolio-tracker/mcp/catalog.json` and `decisions.json`. The general
 pattern: `docs/dev/integration-contract.md`.
 
 ### 878.1 What was verified (2026-12-11, Wealthfolio 3.13.1)
@@ -56,5 +56,5 @@ yet. No Ghostfolio adapter. The convert-to-transfer purchase flow (§877) stays 
 `brain-assist/tests/test_wealthfolio_native_mcp.py` against `tests/fake_wealthfolio_mcp.py` (tools, scopes and annotations
 from the catalogue, invented data): template, risk policy over all 83 tools for read/advisor/full tokens, preset allowlist
 (only catalogued reads, no write leaks in with a full token), approval with frozen arguments, pins, catalogue and decision-table
-consistency, conformance script (clean, token too strong, drift, unreachable). `integrations/wealthfolio/server/tests/`:
+consistency, conformance script (clean, token too strong, drift, unreachable). `integrations/portfolio-tracker/server/tests/`:
 `test_mcp_token.py` (fake session API), `test_register_native.py`.

@@ -820,7 +820,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 
 ## finance-agent: your own tax profile
 
-The packaged «ERI Finance» preset (`integrations/wealthfolio/agent/eri-finance.json`) is
+The packaged «ERI Finance» preset (`integrations/portfolio-tracker/agent/eri-finance.json`) is
 generic: it asks for, or looks up, the user's country of tax residence and the
 wrappers they use, and never assumes one country's rules. To ship your own
 profile without putting it in the repository, keep a local copy of the preset
@@ -829,7 +829,7 @@ outside it and point the services at it:
 | Where | Variable | What it does |
 |---|---|---|
 | brain-assist | `AGENT_PRESETS_DIR` | `:`-separated preset folders, first match wins: e.g. `/app/presets-local:/app/presets`, with your `eri-finance.json` mounted read-only in `/app/presets-local` |
-| `integrations/wealthfolio/scripts/register.py` | `FINANCE_AGENT_FILE` | Path of the preset the script registers (default: the generic one) |
+| `integrations/portfolio-tracker/scripts/register.py` | `FINANCE_AGENT_FILE` | Path of the preset the script registers (default: the generic one) |
 | finance-agent | `FINANCE_FIRE_NOTE` | Note appended to `simula_fire` (default: generic, about public pension and taxation where you live) |
 | finance-agent | `FINANCE_REBALANCE_NOTE` | Note appended to `simula_ribilanciamento` (default: generic, about taxes and wrappers) |
 
@@ -841,15 +841,15 @@ rules go in `FINANCE_CATEGORIES_FILE`.
 ## finance-agent: Wealthfolio's native MCP server (SPEC §878)
 
 Optional. Wealthfolio 3.13+ has its own MCP server; ERI Finance can use it for the generic reads. Full guide:
-[`integrations/wealthfolio/docs/NATIVE_MCP.md`](../../integrations/wealthfolio/docs/NATIVE_MCP.md). Nothing here is
+[`integrations/portfolio-tracker/docs/NATIVE_MCP.md`](../../integrations/portfolio-tracker/docs/NATIVE_MCP.md). Nothing here is
 on by default: without the connector the agent works exactly as before.
 
 | Where | Variable | What it does |
 |---|---|---|
 | Wealthfolio | `WF_MCP_ENABLED`, `WF_MCP_AUDIT_ENABLED`, `WF_MCP_ALLOWED_HOSTS` | turn the endpoint and its audit log on; list the `Host` names clients use (`wealthfolio:8088`). Needs `WF_AUTH_PASSWORD_HASH` unless it listens on loopback |
-| `integrations/wealthfolio/scripts/mcp_token.py` | `WF_URL`, `WF_PASSWORD_FILE` (or `WF_PASSWORD`) | Wealthfolio's address and password: the helper makes, narrows and revokes access tokens (`read`, `advisor`, `bookkeeper`) and writes the token to a 0600 file |
-| `integrations/wealthfolio/scripts/register.py` | `WF_MCP_URL`, `WF_MCP_TOKEN_FILE` (or `WF_MCP_TOKEN`) | base URL as brain-assist sees it and the token file: also registers the agent-only tool server `wealthfolio` (`<base>/mcp`) |
-| `integrations/wealthfolio/scripts/mcp_conformance.py` | `WF_MCP_URL` (the full `/mcp` URL), `WF_MCP_TOKEN_FILE`, `WF_MCP_HOST` | read-only check of the server's tool list against the verified catalogue (never calls a tool); `WF_MCP_HOST` overrides the `Host` header |
+| `integrations/portfolio-tracker/scripts/mcp_token.py` | `WF_URL`, `WF_PASSWORD_FILE` (or `WF_PASSWORD`) | Wealthfolio's address and password: the helper makes, narrows and revokes access tokens (`read`, `advisor`, `bookkeeper`) and writes the token to a 0600 file |
+| `integrations/portfolio-tracker/scripts/register.py` | `WF_MCP_URL`, `WF_MCP_TOKEN_FILE` (or `WF_MCP_TOKEN`) | base URL as brain-assist sees it and the token file: also registers the agent-only tool server `wealthfolio` (`<base>/mcp`) |
+| `integrations/portfolio-tracker/scripts/mcp_conformance.py` | `WF_MCP_URL` (the full `/mcp` URL), `WF_MCP_TOKEN_FILE`, `WF_MCP_HOST` | read-only check of the server's tool list against the verified catalogue (never calls a tool); `WF_MCP_HOST` overrides the `Host` header |
 | brain-assist | `MCP_ALLOWED_HOSTS` or `MCP_ALLOWED_NETWORKS`, `MCP_SECRET_KEY(_FILE)`, `OPS_APPROVER_TOKENS` | let it reach Wealthfolio, store the token encrypted, and offer the write tools (each one asks for approval on the phone) |
 
 ## finance-agent: market data

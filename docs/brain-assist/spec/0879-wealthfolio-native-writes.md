@@ -4,7 +4,7 @@
 existing phone-approval card, keeping our own tools only where they add value. Phase 2 of §878: (1) our write operations call the
 native `prepare_*` then `commit_*` inside; (2) the generic native writes are offered as the native tools, through the agent
 allowlist; (3) all 26 write tools and all 24 previews were observed on a throwaway; (4) the packaged preset prunes the reads the
-native ones replace. Guide, catalogue (Observed column) and decision table: `integrations/wealthfolio/docs/NATIVE_MCP.md`,
+native ones replace. Guide, catalogue (Observed column) and decision table: `integrations/portfolio-tracker/docs/NATIVE_MCP.md`,
 `mcp/catalog.json`, `mcp/decisions.json`; pattern: `docs/dev/integration-contract.md`.
 
 ### 879.1 What was verified (2026-12-11, Wealthfolio 3.13.1)
@@ -70,7 +70,7 @@ native ones replace. Guide, catalogue (Observed column) and decision table: `int
 
 ### 879.4 Tests
 
-`integrations/wealthfolio/server/tests`: the `client` fixture is parametrized over `rest` and `native` (`fake_mcp.py` answers like
+`integrations/portfolio-tracker/server/tests`: the `client` fixture is parametrized over `rest` and `native` (`fake_mcp.py` answers like
 the observed server on the same state as the REST fake): every write test runs twice (364 passed, 2 skipped); `test_native_writes.py` covers the
 client (SSE, session expiry, typed errors without the token), the token binding, an unreadable file, a refused or read-only token, refusals
 without `isError`, a linked pair, the row sent. `brain-assist/tests/test_wealthfolio_native_mcp.py` against `fake_wealthfolio_mcp.py`, which now answers the preset's tools as OBSERVED

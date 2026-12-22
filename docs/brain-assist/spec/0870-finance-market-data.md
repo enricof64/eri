@@ -41,5 +41,5 @@ The tool list is unchanged: `oapi__finance__*` picks up the new operations. `reg
 
 ### 870.3 Files
 
-`integrations/wealthfolio/server/finance_agent/market/{core,yahoo,ecb,eurostat,fred,finnhub,edgar,justetf,openfigi,analytics,service,api,text}.py`,
+`integrations/portfolio-tracker/server/finance_agent/market/{core,yahoo,ecb,eurostat,fred,finnhub,edgar,justetf,openfigi,analytics,service,api,text}.py`,
 `.../market/data/tax_wrappers.json`, tests `tests/test_market_*.py` with recorded fixtures in `tests/fixtures/market/`.

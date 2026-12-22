@@ -10,13 +10,13 @@
         "shared/board-golden"
       ],
       ":core:finance": [
-        "integrations/wealthfolio/contract/finance-read-v1"
+        "integrations/portfolio-tracker/contract/finance-read-v1"
       ]
     },
     "paths": [
       "apps/brain-android",
       "shared/board-golden",
-      "integrations/wealthfolio/contract/finance-read-v1",
+      "integrations/portfolio-tracker/contract/finance-read-v1",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",

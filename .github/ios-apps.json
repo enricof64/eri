@@ -48,7 +48,7 @@
       "apps/brain-android/core/brainshell",
       "apps/brain-android/core/onboarding",
       "apps/brain-android/core/finance",
-      "integrations/wealthfolio/contract/finance-read-v1"
+      "integrations/portfolio-tracker/contract/finance-read-v1"
     ]
   },
   {

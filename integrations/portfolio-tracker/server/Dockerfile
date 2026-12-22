@@ -1,17 +1,17 @@
 # finance-agent (ERI Finance): OpenAPI tool server over Wealthfolio + the bank feed.
-# Build context = repository root: docker build -f integrations/wealthfolio/server/Dockerfile .
+# Build context = repository root: docker build -f integrations/portfolio-tracker/server/Dockerfile .
 # Base image pinned to version AND digest (docs/dev/pinning.md): a rebuild
 # reproduces the tested image. Bumping it is a deliberate PR.
 FROM python:3.14.8-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83
 WORKDIR /app
-COPY integrations/wealthfolio/server/requirements.lock /app/requirements.lock
+COPY integrations/portfolio-tracker/server/requirements.lock /app/requirements.lock
 # pip cache in a BuildKit cache mount (kept by the builder, not in the image):
 # when the lock changes only the changed wheels are downloaded again.
 RUN --mount=type=cache,target=/root/.cache/pip pip install --disable-pip-version-check --require-hashes -r /app/requirements.lock
 # Only the broker verifier of brain_core (stdlib + cryptography): FINANCE_BROKER_JWKS.
 COPY packages/brain_core/__init__.py /app/brain_core/__init__.py
 COPY packages/brain_core/broker.py /app/brain_core/broker.py
-COPY integrations/wealthfolio/server/finance_agent /app/finance_agent
+COPY integrations/portfolio-tracker/server/finance_agent /app/finance_agent
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 65534:65534
 EXPOSE 8000

@@ -2,7 +2,7 @@
 """ERI Finance: the arithmetic behind the read contract (SPEC §900).
 
 Pure functions, no I/O, no vendor. Every one has a shared test vector in
-`integrations/wealthfolio/contract/finance-read-v1/golden_vectors.json`
+`integrations/portfolio-tracker/contract/finance-read-v1/golden_vectors.json`
 (invented numbers): the same file feeds the Kotlin and the web tests, so the
 three implementations cannot drift.
 

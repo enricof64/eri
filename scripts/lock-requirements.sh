@@ -38,7 +38,7 @@ TARGETS=(
   "docs-index/requirements.lock       3.14.8  gnu  docs-index/requirements.txt"
   "noop-bridge/requirements.lock         3.14.8  gnu  noop-bridge/requirements.txt"
   "integrations/mealie/server/requirements.lock          3.14.8  gnu  integrations/mealie/server/requirements.txt"
-  "integrations/wealthfolio/server/requirements.lock       3.14.8  gnu  integrations/wealthfolio/server/requirements.txt"
+  "integrations/portfolio-tracker/server/requirements.lock       3.14.8  gnu  integrations/portfolio-tracker/server/requirements.txt"
   "integrations/open-wearables/server/requirements.lock        3.14.8  gnu  integrations/open-wearables/server/requirements.txt"
   "matrix-login-proxy/requirements.lock  3.14.8  gnu  matrix-login-proxy/requirements.txt"
   "code-runner/requirements.lock         3.14.8  gnu  code-runner/requirements.txt"

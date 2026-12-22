@@ -6,7 +6,7 @@ Read-only by construction: it sends `initialize`, `notifications/initialized` an
 Standard library only. Prints no secret.
 
   WF_MCP_URL=http://wealthfolio:8088/mcp WF_MCP_TOKEN_FILE=/run/secrets/wf_mcp_read \\
-  python3 integrations/wealthfolio/scripts/mcp_conformance.py [--expect read|advisor|any] [--json]
+  python3 integrations/portfolio-tracker/scripts/mcp_conformance.py [--expect read|advisor|any] [--json]
 
 Checks (exit 1 on the first group, 0 when clean, 2 when the server cannot be reached):
 - FAIL  a listed tool has a different `readOnlyHint` or `destructiveHint` than the catalogue: ERI's approval policy

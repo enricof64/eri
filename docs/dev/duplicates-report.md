@@ -27,7 +27,7 @@ legitimate unless the code can move into `packages/brain_core` AND each Dockerfi
 
 | A | B | similarity (names normalised) |
 |---|---|---|
-| `integrations/wealthfolio/server/finance_agent/identity.py` (155 lines) | `integrations/open-wearables/server/health_agent/identity.py` (161) | 73 % |
+| `integrations/portfolio-tracker/server/finance_agent/identity.py` (155 lines) | `integrations/open-wearables/server/health_agent/identity.py` (161) | 73 % |
 | `.../finance_agent/identity.py` | `integrations/mealie/server/chef_agent/identity.py` (168) | 56 % |
 | `.../chef_agent/identity.py` | `.../health_agent/identity.py` | 54 % |
 
@@ -80,7 +80,7 @@ changed, change both.
 - `_iso(v)` (16 copies, 3 in `eri-brain-api` alone: `spaces.py`, `project_docs.py`, `project_move.py`,
   `ticket_sync.py`, `ticketing/common.py` are the same one-liner `v.isoformat() if hasattr(...)`). Trivial;
   inside `eri-brain-api` they could import one, but the saving is five lines. Leave.
-- `integrations/mealie/scripts/register.py` vs `integrations/wealthfolio/scripts/register.py` (26 lines),
+- `integrations/mealie/scripts/register.py` vs `integrations/portfolio-tracker/scripts/register.py` (26 lines),
   and `scripts/memory-chain-flatten.py` vs `scripts/memory-factkey-restore.py` (34 lines): operator
   one-shot scripts, kept self-contained on purpose.
 
@@ -153,7 +153,7 @@ Python:
 - `eri-brain-api/brain_api/identity.py`: `_owns_integrations`
 - `eri-brain-api/brain_api/overview.py`: `_cached_async`
 - `eri-brain-api/spaces.py`: `hide_space_scopes`
-- `integrations/wealthfolio/.../app.py`: `_link_ref`; `assets/valuation.py`: `installed_for`;
+- `integrations/portfolio-tracker/.../app.py`: `_link_ref`; `assets/valuation.py`: `installed_for`;
   `plan/merchants.py`: `extend_person_words`; `plan/subscriptions.py`: `_clamped_gap`;
   `view/entities_routes.py`: `held_note`
 - `packages/brain_core/facts/lineage.py`: `same_lineage`; `retention.py`: `merge_reports` (and the
