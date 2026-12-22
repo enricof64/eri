@@ -11,7 +11,7 @@
 -- * Each is dropped ONLY IF IT IS STILL WHAT THE PLAN SAYS: mem0migrations only when empty, memory_shadow_log only when it
 --   has no row newer than 7 days. Otherwise a NOTICE is raised and the table is kept: a migration must not decide to
 --   destroy data somebody started to use again.
--- * IDEMPOTENT (IF EXISTS / catalog guards). REVERSIBLE: ../rollback/0033_drop_mem0_leftovers.sql recreates both empty.
+-- * IDEMPOTENT (IF EXISTS / catalog guards). REVERSIBLE: ../rollback/0033_drop_mem0_leftovers.sql recreates mem0migrations empty (memory_shadow_log was never in a migration: not recreated).
 -- * `mem0_memories` (the memories) is NOT touched. Renaming it is a separate decision (plan section 2).
 
 DO $$

@@ -37,8 +37,12 @@ class TestStatic(unittest.TestCase):
         for forbidden in ("TRUNCATE", "ALTER ", "DELETE FROM", "CASCADE"):
             self.assertNotIn(forbidden, self.code.upper(), forbidden)
 
-    def test_rollback_recreates_both_and_forgets_the_version(self):
-        self.assertEqual(sorted(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", self.down)), ["mem0migrations", "memory_shadow_log"])
+    def test_rollback_restores_the_baseline_table_with_its_indexes_and_forgets_the_version(self):
+        # memory_shadow_log was never created by a migration of this repo: recreating it would break up/down/up.
+        self.assertEqual(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", self.down), ["mem0migrations"])
+        self.assertEqual(sorted(re.findall(r"CREATE INDEX IF NOT EXISTS (\w+)", self.down)),
+                         ["mem0migrations_hnsw_idx", "mem0migrations_text_lemmatized_idx"])
+        self.assertIn("CONSTRAINT mem0migrations_pkey PRIMARY KEY (id)", self.down)
         self.assertIn("DELETE FROM schema_migrations WHERE version = '0033_drop_mem0_leftovers'", self.down)
 
 
