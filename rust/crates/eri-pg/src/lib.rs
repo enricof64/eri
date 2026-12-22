@@ -407,9 +407,91 @@ impl SessionStore {
     }
 }
 
+/// The audit detail of a row closed after an outage of the store (`closed_after_store_outage`).
+fn outage_end_detail(sid: &str, seconds: i64) -> String {
+    serde_json::json!({"session": sid, "reason": "exit", "seconds": seconds, "closed_after_store_outage": true})
+        .to_string()
+}
+
+impl SessionStore {
+    /// Close the row of a session an administrator ended while the store was down
+    /// (`_flush_pending_end` of eri-brain-api, one entry). Only the row's own administrator closes it,
+    /// and only an open row: anything else is "nothing left to close" and returns `Ok`, so the caller
+    /// forgets the entry. An error means the store is still not answering: keep the entry.
+    pub async fn end_after_outage(
+        &self,
+        c: &mut Client,
+        token_hash: &str,
+        admin: &str,
+        now: f64,
+    ) -> Result<(), PgError> {
+        let tx = c.transaction().await?;
+        if let Some(r) = tx.query_opt(SESSION_SQL, &[&token_hash]).await? {
+            let (sid, owner, target): (String, String, String) =
+                (r.try_get(0)?, r.try_get(1)?, r.try_get(2)?);
+            let started: f64 = r.try_get(6)?;
+            let ended: Option<f64> = r.try_get(5)?;
+            if ended.is_none()
+                && owner == admin
+                && tx
+                    .query_opt(SESSION_END_SQL, &[&now, &"exit", &sid])
+                    .await?
+                    .is_some()
+            {
+                let detail = outage_end_detail(&sid, (now - started) as i64);
+                tx.execute(
+                    AUDIT_SQL,
+                    &[
+                        &admin,
+                        &"impersonation",
+                        &target,
+                        &"impersonation.end",
+                        &detail,
+                    ],
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Try every pending end, oldest first; the first refusal stops the loop and leaves the rest
+    /// (what was closed is forgotten). The lock is never held across a store call.
+    pub async fn flush_pending(
+        &self,
+        pending: &Mutex<eri_authz::outage_end::PendingEnds>,
+        c: &mut Client,
+        now: f64,
+    ) {
+        let entries = match pending.lock() {
+            Ok(p) => p.snapshot(),
+            Err(_) => return,
+        };
+        for (h, admin) in entries {
+            if self.end_after_outage(c, &h, &admin, now).await.is_err() {
+                return;
+            }
+            if let Ok(mut p) = pending.lock() {
+                p.settled(&h);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_outage_audit_detail_is_the_python_one() {
+        let v: serde_json::Value = serde_json::from_str(&outage_end_detail("s1", 42)).unwrap();
+        assert_eq!(
+            v,
+            serde_json::json!({"session": "s1", "reason": "exit", "seconds": 42,
+                               "closed_after_store_outage": true})
+        );
+    }
 
     #[test]
     fn schema_check_matches_by_number() {

@@ -38,6 +38,7 @@ from .headers import (
     MCP_TOKEN_PREFIX,
     bearer,
     lower_headers,
+    well_formed,
 )
 
 # FastAPI's HTTPException è una sottoclasse di quella di Starlette e FastAPI
@@ -49,6 +50,9 @@ try:  # pragma: no cover - dipende solo da cosa è installato
     from fastapi import HTTPException
 except ImportError:  # pragma: no cover
     from starlette.exceptions import HTTPException  # type: ignore
+
+#: Name of the read-only service token (eri-brain-api registers it from BRAIN_REST_TOKEN_RO: tokens.py).
+READ_ONLY_TOKEN_NAME = "internal-services-ro"
 
 VIA_OIDC = "oidc"
 VIA_ADMIN_TOKEN = "admin-token"
@@ -109,6 +113,9 @@ class Actor:
     capabilities: Optional[frozenset] = None
     #: Credenziale fra container (token di servizio o token MCP di servizio).
     service: bool = False
+    #: The read-only service credential (token named READ_ONLY_TOKEN_NAME, scope 'all'). Not `service`: it never
+    #: selects a space. Only read by apply_origin, which narrows it on the LAN port like the full one.
+    read_only: bool = False
     #: «Configura come»: l'amministratore che agisce al posto di `user_id` e la
     #: sessione server che lo autorizza ('' = nessuna). Mai amministratore.
     impersonator: str = ""
@@ -465,9 +472,10 @@ class ActorResolver:
         if not self.config.lan_narrow or (origin or "").strip().lower() != "lan":
             return act
         # the injected credentials: admin token, service token (which is also an MCP
-        # token named like a service) and the anonymous fallback; never a person's own token
+        # token named like a service, or the read-only service token) and the anonymous fallback; never a
+        # person's own token
         if not (act.via in (VIA_ADMIN_TOKEN, VIA_SERVICE_TOKEN, "anonymous")
-                or (act.via == VIA_MCP_TOKEN and act.service)):
+                or (act.via == VIA_MCP_TOKEN and (act.service or act.read_only))):
             return act
         primary = self.registry.primary or _DEFAULT_USER
         return Actor(user_id=primary, is_admin=False, via=VIA_LAN, email="",
@@ -488,6 +496,11 @@ class ActorResolver:
             return act
         own = (path or "").split("?")[0].rstrip("/").endswith(
             ("/v1/impersonation/status", "/v1/impersonation/end", "/v1/impersonation/start"))
+        # The two routes that only look at, or end, a session: they must stay reachable when the session store
+        # is down, or the administrator cannot even clear her cookie. `start` is NOT one of them: with the
+        # administrator's own actor it would skip the nested-session rule.
+        exit_route = (path or "").split("?")[0].rstrip("/").endswith(
+            ("/v1/impersonation/status", "/v1/impersonation/end"))
         verdict = None
         if act.via == VIA_OIDC and act.is_admin and self.imp_verifier is not None:
             try:
@@ -495,6 +508,8 @@ class ActorResolver:
             except HTTPException:
                 raise
             except Exception:
+                if exit_route:
+                    return act          # store down: the real administrator can still look at / end the session
                 raise HTTPException(503, "impersonation verification failed")
         if not verdict:
             if own:
@@ -544,8 +559,13 @@ class ActorResolver:
     # -- 1. identità OIDC -----------------------------------------------------
     def _from_identity(self, h: Mapping[str, str]) -> Optional[Actor]:
         if not self.config.trust_identity_header:
-            # Header ignorato del tutto: non lo si legge nemmeno, così non può
-            # finire in un log o in una decisione per distrazione.
+            # Not trusted is not the same as absent. The header only ever arrives through the dashboard's
+            # authenticated port, which injects the service token next to it: ignoring the header would
+            # fall through to that token, i.e. 'all' for whoever signed in. A configuration error is refused
+            # (every service, not only eri-rag-api: one rule, one vector for the port).
+            if (h.get(H_FORWARDED_EMAIL) or "").strip():
+                raise HTTPException(403, "identity header present but not trusted "
+                                         "(set BRAIN_TRUST_IDENTITY_HEADER=1)")
             return None
         email = (h.get(H_FORWARDED_EMAIL) or "").strip().lower()
         if not email:
@@ -589,6 +609,9 @@ class ActorResolver:
     # -- 3. token MCP ---------------------------------------------------------
     def _from_mcp_token(self, h: Mapping[str, str]) -> Optional[Actor]:
         token = bearer(h)
+        if token and not well_formed(token):
+            # Not "no credential": with allow_anonymous that would fall through to the primary person.
+            raise HTTPException(403, "malformed bearer token (too long or not ASCII)")
         if not token or not token.startswith(MCP_TOKEN_PREFIX):
             return None
         if self.mcp_verifier is None:
@@ -655,10 +678,12 @@ class ActorResolver:
         caps = data.get("capabilities")
         caps = frozenset(str(c).strip().lower() for c in caps if str(c).strip()) \
             if isinstance(caps, (list, tuple)) else None
+        read_only = (SCOPE_ALL in allowed and not bound
+                     and str(data.get("name") or "").strip().lower() == READ_ONLY_TOKEN_NAME)
         return Actor(user_id=user_id, is_admin=False, via=VIA_MCP_TOKEN,
                      email="", scopes=allowed, write_scopes=write,
                      bound_space=bound, service=service, bound_project=project,
-                     capabilities=caps)
+                     capabilities=caps, read_only=read_only)
 
     # -- 4. token di servizio -------------------------------------------------
     def _from_service_token(self, h: Mapping[str, str]) -> Optional[Actor]:

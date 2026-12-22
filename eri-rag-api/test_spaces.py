@@ -327,3 +327,27 @@ def test_document_of_a_project_scoped_member_matches_their_search(client):
     full = {**ti.CALLERS["oidc-bob"], "X-Brain-Space": WS}
     assert client.get(f"/v1/document?doc_id=d1&user_id={SC}", headers=full).status_code == 404
     assert not any("payload->>'project'" in s for s, _p in ti.CONN.executed if "eri_rag" in s)
+
+
+def test_a_space_token_whose_issuer_left_the_space_passes_the_front_door_and_is_refused_by_the_resolver(client):
+    """DIVERGENCE (flagged, left to D1 with the front door's registry check): the front door admits the token (its grant
+    carries the raw work scope), the resolver, which re-derives the actor from the membership at every request,
+    refuses it. Anything that only asks rest_auth.allowed_user would still see the work scope until D1."""
+    from brain_core.auth import tokens as tk
+
+    def with_membership(members):
+        reg = copy.deepcopy(REG)
+        reg["space_members"][WS] = members
+
+        def verifier(_token):
+            return tk.verdict(("bob-work", f"{SC}+{SC}-agents", WS, "bob"), reg, spaces_enabled=True,
+                              default_primary="alice")
+        auth_deps.set_resolver(srv._RagActorResolver(
+            lambda: reg, AuthConfig(trust_identity_header=True, spaces_enabled=True), verifier))
+    b = {"Authorization": f"Bearer {T_BOUND}"}
+    with_membership({"bob": {"role": "owner", "project_scope": "all", "projects": {}}})
+    r, _ = _q(client, b, {"query": "x"})
+    assert r.status_code not in (401, 403, 500), r.text[:200]          # control: a member is served
+    with_membership({})
+    r, _ = _q(client, b, {"query": "x"})
+    assert r.status_code == 403, r.text[:200]                          # 403 (resolver), not 401 (front door)

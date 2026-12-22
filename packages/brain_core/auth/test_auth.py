@@ -84,21 +84,20 @@ def test_identity_ignored_when_not_trusted():
     assert e.value.status_code == 403
 
 
-def test_untrusted_identity_cannot_downgrade_admin_token():
-    """Email spoofata + token admin valido: l'email va ignorata e l'attore
-    resta l'amministratore, non 'bob'."""
+def test_untrusted_identity_is_refused_not_ignored_with_an_admin_token():
+    """Email not trusted + a valid admin token: refused (403). It used to be ignored, which let the
+    request fall through to the token the proxy injected next to it."""
     r = make_resolver(trust=False)
-    act = r.resolve_headers({"X-Forwarded-Email": "Bob@example.com",
-                             "X-Admin-Token": ADMIN_TOKEN})
-    assert (act.user_id, act.is_admin, act.via) == ("alice", True, VIA_ADMIN_TOKEN)
+    with pytest.raises(HTTPException) as e:
+        r.resolve_headers({"X-Forwarded-Email": "Bob@example.com", "X-Admin-Token": ADMIN_TOKEN})
+    assert e.value.status_code == 403
 
 
-def test_untrusted_identity_cannot_impersonate_over_service_token():
-    """Con il solo token di servizio, un'email iniettata non cambia l'attore."""
+def test_untrusted_identity_is_refused_not_ignored_with_the_service_token():
     r = make_resolver(trust=False)
-    act = r.resolve_headers({"X-Forwarded-Email": "Bob@example.com",
-                             "Authorization": f"Bearer {REST_TOKEN}"})
-    assert act.via == VIA_SERVICE_TOKEN and act.user_id == "alice"
+    with pytest.raises(HTTPException) as e:
+        r.resolve_headers({"X-Forwarded-Email": "Bob@example.com", "Authorization": f"Bearer {REST_TOKEN}"})
+    assert e.value.status_code == 403
 
 
 # ── 2. token di amministrazione ──────────────────────────────────────────────

@@ -50,6 +50,10 @@ H_ORIGIN = "x-brain-origin"
 #: Prefisso dei token MCP show-once emessi da /v1/mcp-tokens/.
 MCP_TOKEN_PREFIX = "sbmcp_"
 
+#: Longest bearer credential any layer will look at (a real token is ~54 characters). Same value as
+#: shared/rest_auth.MAX_TOKEN_LEN: the front door and the resolver agree.
+MAX_TOKEN_LEN = 512
+
 #: Prefisso di tutti gli header di inoltro che un proxy deve *sovrascrivere*.
 FORWARDED_PREFIX = "x-forwarded-"
 
@@ -112,3 +116,13 @@ def bearer(headers: Mapping[str, str]) -> str:
     if raw[:7].lower() == "bearer ":
         return raw[7:].strip()
     return ""
+
+
+def well_formed(token: str) -> bool:
+    """A credential either layer is willing to hash or compare: at most MAX_TOKEN_LEN characters and pure ASCII.
+
+    Every token this stack mints (`sbmcp_` + urlsafe base64, hex secrets) is ASCII. Starlette hands header bytes
+    over decoded as latin-1, so a non-ASCII token sent as UTF-8 reaches us as different text and can never match
+    the hash of the text it was minted from: refusing it outright is simpler and stricter than re-decoding it,
+    and it does not make a new class of strings verifiable."""
+    return len(token) <= MAX_TOKEN_LEN and token.isascii()

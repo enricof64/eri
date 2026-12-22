@@ -71,7 +71,12 @@ def _service_root(key: str) -> str:
 
 
 def service_kind(key: str) -> Optional[str]:
-    """'mail' / 'oauth' for the connectors reserved to their owner, else None."""
+    """'mail' / 'oauth' for the connectors reserved to their owner, else None.
+
+    The match is by PREFIX on purpose (`mailchimp`, `gmail2`, `outlook365`, `githubx` count as mail/oauth). The only
+    use is to REFUSE an impersonating administrator access to a person's connector, so an over-match costs one
+    refused edit, while an exact match would let a mail/OAuth-like connector under a new spelling be edited
+    inside a session. Fail closed: do not "fix" it to equality."""
     k = _service_root(key)
     if any(k == m or k.startswith(m) for m in ("email", "mail", "gmail", "imap", "smtp", "icloud", "outlook")):
         return "mail"

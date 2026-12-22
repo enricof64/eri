@@ -8,6 +8,7 @@ every page, every change is recorded, the person sees it in her activity log,
 and the hard limits of brain_core.auth.impersonation apply. SPEC 321.
 """
 
+import threading
 from typing import Optional
 
 from brain_core.auth import deps as auth_deps
@@ -38,14 +39,86 @@ def _ensure():
     _ready = True
 
 
+# Sessions the administrator ended while the session store was DOWN: `/end` could clear her cookie but not close the
+# row. token hash -> the administrator who ended it. In memory only (a restarted process falls back to the idle /
+# hard-cap TTL of the row). A token in here is never accepted again by this process, and the row is closed (with its
+# end audit row) as soon as the store answers: on the next `/end`, or the next time anybody presents any session.
+_pending_end: dict = {}
+_PENDING_MAX = 256
+_RETRY_S = 10.0                     # how often a pending revocation is retried while the store is still down
+_retry_lock = threading.Lock()
+_retry_running = False
+
+
+def _schedule_flush() -> None:
+    """Retry `_flush_pending_end` in the background until nothing is pending, so the row is closed shortly after the
+    store returns even if nobody presents a session to THIS process meanwhile (eri-rag-api verifies the same table)."""
+    global _retry_running
+    with _retry_lock:
+        if _retry_running or not _pending_end:
+            return
+        _retry_running = True
+    t = threading.Timer(_RETRY_S, _retry_tick)
+    t.daemon = True
+    t.start()
+
+
+def _retry_tick() -> None:
+    global _retry_running
+    _flush_pending_end()
+    with _retry_lock:
+        _retry_running = False
+    _schedule_flush()
+
+
+def _flush_pending_end() -> None:
+    """Close the rows of the sessions in `_pending_end`; whatever the store still refuses stays pending."""
+    if not _pending_end:
+        return
+    import time
+    conn = None
+    try:
+        conn = get_pg_conn()
+        for h, admin in list(_pending_end.items()):
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT id, admin, target, last_seen, hard_expires_at, ended_at, started_at "
+                            "FROM brain_impersonation WHERE token_hash=%s", (h,))
+                row = cur.fetchone()
+                if row and row[5] is None and (row[1] or "") == admin:
+                    sid, _adm, target, _ls, _hard, _ended, started = row
+                    now = time.time()
+                    cur.execute("UPDATE brain_impersonation SET ended_at=%s, end_reason='exit' "
+                                "WHERE id=%s AND ended_at IS NULL RETURNING started_at", (now, sid))
+                    if cur.fetchone():
+                        imp._audit_insert(cur, admin, target, "impersonation.end",
+                                          {"session": sid, "reason": "exit", "seconds": int(now - started),
+                                           "closed_after_store_outage": True})
+            conn.commit()
+            _pending_end.pop(h, None)        # closed, or no such live row: nothing left to revoke
+    except Exception:
+        pass                                  # the store is still down: try again at the next opportunity
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
 def verify(token: str, admin: str):
     """The resolver's verifier (also used by eri-rag-api through the same table)."""
+    if imp.hash_token(token) in _pending_end:
+        _flush_pending_end()
+        return None                           # ended during an outage: dead, whatever the row still says
     _ensure()
     conn = get_pg_conn()
     try:
-        return imp.verify_session(conn, token, admin)
+        out = imp.verify_session(conn, token, admin)
     finally:
         conn.close()
+    if _pending_end:
+        _flush_pending_end()
+    return out
 
 
 def _hook(act, method: str, path: str, code: Optional[str]) -> None:
@@ -146,6 +219,16 @@ def status(response: Response, request: Request, act=Depends(any_actor)):
 def end(response: Response, request: Request, act=Depends(any_actor)):
     response.delete_cookie(imp.COOKIE_NAME, path="/")
     if not act.impersonator:
+        # No live session was resolved. Either there never was one, or the session store was down and the resolver
+        # kept the real administrator so she could get here: then the row is still open and the token must not come
+        # back to life when the store does. Remember it, and close the row now if the store already answers.
+        tok = (request.headers.get("x-brain-impersonation") or "").strip()
+        if tok and act.via == "oidc" and act.is_admin:
+            while len(_pending_end) >= _PENDING_MAX:
+                _pending_end.pop(next(iter(_pending_end)), None)       # the oldest: never refuse to remember the newest
+            _pending_end[imp.hash_token(tok)] = act.user_id
+        _flush_pending_end()
+        _schedule_flush()
         return {"active": False}
     import time
     conn = get_pg_conn()

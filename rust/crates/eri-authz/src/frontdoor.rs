@@ -332,8 +332,11 @@ impl FrontDoor {
         let mut scope: Option<String> = None;
         let mut failed = false;
         let mut h = String::new();
-        if !token.is_empty() && code_points(&token) > MAX_TOKEN_LEN {
-            token.clear(); // absurd size: same answer as no token, no hashing, no lookup
+        if !token.is_empty() && !(code_points(&token) <= MAX_TOKEN_LEN && token.is_ascii()) {
+            // absurd size, or not ASCII (every minted token is; the bytes arrive decoded as Latin-1,
+            // so a UTF-8 sender could never match its own hash): same answer as no token, no
+            // hashing, no lookup. The resolver applies the same rule (`headers::well_formed`).
+            token.clear();
         }
         if !token.is_empty() {
             // Python re-encodes the (Latin-1 decoded) header as UTF-8 before hashing.

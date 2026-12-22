@@ -11,8 +11,8 @@ Two jobs, kept apart on purpose:
   wrong vector still fails here.
 
 SOLO parity: nothing in this file changes behaviour. Where two layers (or two services) give different
-verdicts for the same input, the test pins BOTH and says so in a `DIVERGENCE` comment: it is a fact to
-decide on, not a fix made here.
+verdicts for the same input, the test pins BOTH and says so in a `DIVERGENCE` comment (by design, or left to D1).
+The incoherences found by the first version of this matrix were fixed in the `fix/authz-coherence` PR.
 """
 from __future__ import annotations
 
@@ -101,13 +101,15 @@ def test_unsigned_identity_only_when_allowed_and_never_a_silent_fallthrough():
     assert _actor("credentials.jsonl", "proxy", "unsigned_refused_no_email")["via"] == "service-token"
 
 
-def test_identity_beats_every_token_and_trust_off_ignores_the_header():
+def test_identity_beats_every_token_and_an_untrusted_header_is_refused_not_ignored():
     assert _actor("credentials.jsonl", "proxy", "oidc_over_admin_token")["via"] == "oidc"
     assert _actor("credentials.jsonl", "proxy", "oidc_over_admin_token")["is_admin"] is False
     assert _actor("credentials.jsonl", "proxy", "oidc_admin_over_mcp")["is_admin"] is True
-    assert _actor("credentials.jsonl", "proxy", "trust_off_email_service")["via"] == "service-token"
-    assert _actor("credentials.jsonl", "proxy", "trust_off_admin_token_email")["via"] == "admin-token"
-    _deny("credentials.jsonl", "proxy", "trust_off_email_only", 403)
+    # An identity header the service does not trust is a configuration error, not "no identity": ignoring it would
+    # fall through to the service/admin token the proxy injected next to it (point 1 of the coherence fix).
+    for n in ("trust_off_email_service", "trust_off_admin_token_email", "trust_off_secret_set_email_service",
+              "trust_off_email_only"):
+        _deny("credentials.jsonl", "proxy", n, 403)
 
 
 def test_token_mechanisms_off_when_not_configured_and_wrong_admin_is_403():
@@ -161,12 +163,20 @@ def test_lan_port_narrows_the_injected_credentials_to_the_primary_person():
     assert _lan("service_token", "lan", False)["via"] == "service-token"
 
 
-def test_read_only_service_token_on_the_lan_port_is_not_narrowed():
-    # DIVERGENCE (flagged, not fixed): the full service token (and any `internal-services` token) is narrowed to
-    # the primary person on the LAN port, the read-only token (`internal-services-ro`, scope all, service=False
-    # because it is not in BRAIN_SERVICE_TOKEN_NAMES) is not: it keeps scope `all`. Reads only, but all users.
-    a = _lan("mcp_read_only", "lan")
-    assert (a["via"], a["scopes"], a["service"]) == ("mcp-token", ["all"], False)
+def test_read_only_service_token_on_the_lan_port_is_narrowed_like_the_full_one():
+    # Point 4 of the coherence fix. The read-only service token (`internal-services-ro`, scope `all`, service=False
+    # because it is not in BRAIN_SERVICE_TOKEN_NAMES) used to keep scope `all` on the LAN port while the full
+    # service token was narrowed to the primary person. Narrowed by exact NAME, so that a person's own `all`
+    # token (never narrowed, see above) is untouched.
+    for origin in ("lan", "LAN", " lan "):
+        a = _lan("mcp_read_only", origin)
+        assert (a["via"], a["user_id"], a["is_admin"], a["service"], a["scopes"]) == \
+            ("lan", "alice", False, False, ["alice", "family", "helper"]), origin
+    for origin in ("wan", "", None):
+        a = _lan("mcp_read_only", origin)
+        assert (a["via"], a["scopes"], a["service"]) == ("mcp-token", ["all"], False), origin
+    a = _lan("mcp_read_only", "lan", False)          # BRAIN_LAN_NARROW=0: the old break-glass, unchanged
+    assert (a["via"], a["scopes"]) == ("mcp-token", ["all"])
 
 
 def test_lan_with_no_primary_registry_falls_back_to_the_default_user():
@@ -178,11 +188,11 @@ def test_lan_with_no_primary_registry_falls_back_to_the_default_user():
 
 # ── limits of the credential ────────────────────────────────────────────────────
 
-def test_token_length_is_a_front_door_rule_not_a_resolver_rule():
-    # DIVERGENCE (flagged): the front door refuses a token over 512 characters before hashing; the resolver
-    # and the verifiers have no limit, so 513 characters resolve to a person when the front door is `off`/`log`.
+def test_token_length_limit_is_the_same_at_the_front_door_and_the_resolver():
+    # Point 2 of the coherence fix: the front door refused a token over 512 characters before hashing while the
+    # resolver had no limit, so 513 characters resolved to a person when the front door was `off`/`log`.
     assert _actor("credentials.jsonl", "limits", "len_512")["user_id"] == "bob"
-    assert _actor("credentials.jsonl", "limits", "len_513")["user_id"] == "bob"
+    _deny("credentials.jsonl", "limits", "len_513", 403)
     assert _run("frontdoor.jsonl", "token", "enforce|len_512")["out"]["status"] == 200
     assert _run("frontdoor.jsonl", "token", "enforce|len_513")["out"] == \
         {"status": 401, "code": None, "reached": False, "scope": None}
@@ -190,15 +200,27 @@ def test_token_length_is_a_front_door_rule_not_a_resolver_rule():
         {"status": 200, "code": None, "reached": True, "scope": ""}      # no token: let through, no scope
 
 
-def test_non_ascii_token_is_hashed_as_utf8_of_what_the_framework_decoded():
-    # Starlette decodes header bytes as latin-1. The token the middleware hashes is therefore
-    # `decoded.encode("utf-8")`: a client that sends UTF-8 bytes (the usual case) can never match the stored
-    # hash of its own text, one that sends latin-1 bytes does. A port must reproduce exactly this.
-    assert _run("frontdoor.jsonl", "token", "enforce|non_ascii_sent_as_utf8")["out"]["status"] == 401
-    assert _run("frontdoor.jsonl", "token", "enforce|non_ascii_sent_as_latin1")["out"] == \
-        {"status": 200, "code": None, "reached": True, "scope": "all"}
-    # at the resolver the header arrives already decoded, and hash_token(text) is what is looked up
-    assert _actor("credentials.jsonl", "limits", "non_ascii_as_text")["user_id"] == "bob"
+def test_an_oversized_bearer_is_refused_never_treated_as_no_credential():
+    # with allow_anonymous a bearer that "vanished" would become the primary person
+    res = H.make_resolver(WORLD, {"registry": "base", "config": {**H.BASE_CFG_FOR_TESTS, "allow_anonymous": True}})
+    with pytest.raises(H.HTTPException) as e:
+        res.resolve_headers({"Authorization": "Bearer sbmcp_" + "a" * 600})
+    assert e.value.status_code == 403
+    assert res.resolve_headers({}).via == "anonymous"
+
+
+def test_non_ascii_token_is_refused_by_both_layers():
+    # Point 6 of the coherence fix. Starlette decodes header bytes as latin-1, so a token sent as UTF-8 reached the
+    # hash as different text and could never match the hash of its own text, while one sent as latin-1 matched.
+    # Every minted token is ASCII: a non-ASCII bearer is refused outright (no re-decoding, no new class of
+    # verifiable strings). Front door: same answer as no token (401 in enforce, no scope in log).
+    for n in ("non_ascii_sent_as_utf8", "non_ascii_sent_as_latin1"):
+        assert _run("frontdoor.jsonl", "token", f"enforce|{n}")["out"] == \
+            {"status": 401, "code": None, "reached": False, "scope": None}, n
+        assert _run("frontdoor.jsonl", "token", f"log|{n}")["out"] == \
+            {"status": 200, "code": None, "reached": True, "scope": ""}, n
+    # resolver: 403 whatever the text, even one the verifier would know
+    _deny("credentials.jsonl", "limits", "non_ascii_as_text", 403)
     _deny("credentials.jsonl", "limits", "non_ascii_as_utf8_read_as_latin1", 403)
 
 
@@ -268,9 +290,13 @@ def test_capability_narrowing_is_fail_closed():
     assert _allows(["memory.read"], "GET", "/v1/users/bob") is False                # unmapped route
     assert _allows(["memory.read"], "GET", "/v1/me") is True and _allows(["memory.read"], "GET", "/healthz") is True
     assert _allows(["code.capture"], "POST", "/v1/capture/session") is True
-    assert _allows(["code.capture"], "GET", "/v1/capture") is True                  # `/v1/capture(/.*)?` here...
+    # point 5 of the coherence fix: `/v1/capture` alone is NOT a capture route, here as at the front door
+    # (segment boundary, "/v1/capture/"); it used to be allowed here and denied there
+    assert _allows(["code.capture"], "GET", "/v1/capture") is False
+    assert _allows(["code.capture"], "GET", "/v1/capture/") is True
+    assert _allows(["code.capture"], "POST", "/v1/capture/x/y") is True
+    assert _allows(["code.capture"], "GET", "/v1/captured") is False
     assert _allows(["code.capture"], "POST", "/v1/memories") is False
-    # ... while the FRONT DOOR is stricter on the same path (segment boundary, "/v1/capture/")
     assert _run("frontdoor.jsonl", "capture_only", "enforce|sbmcp_fd_capture|/v1/capture")["out"]["status"] == 403
 
 
@@ -327,9 +353,15 @@ def test_dead_session_keeps_the_real_admin_only_on_the_session_routes():
             {"error": {"status": 403, "code": "impersonation.expired"}}, p
     # a LIVE session on those routes is still the person's actor (the UI sees who she is)
     assert _run("impersonation.jsonl", own, "oidc_admin|imp_bob|/v1/impersonation/status")["out"]["via"] == "impersonation"
-    # a crashed session store is a 503 even on the session's own routes (only "invalid" keeps the admin)
-    assert _run("impersonation.jsonl", own, "oidc_admin|imp_raises|/v1/impersonation/status") == \
+    # point 8 of the coherence fix: a CRASHED session store keeps the real administrator on /status and /end too
+    # (she must be able to see and end the session, and clear her cookie), but not on /start (the nested-session
+    # rule needs a live store) nor on any data route: those stay 503, fail closed.
+    for p in ("/v1/impersonation/status", "/v1/impersonation/end", "/v1/impersonation/end/"):
+        a = _run("impersonation.jsonl", own, f"oidc_admin|imp_raises|{p}")["out"]
+        assert (a["user_id"], a["is_admin"], a["via"]) == ("alice", True, "oidc"), p
+    assert _run("impersonation.jsonl", own, "oidc_admin|imp_raises|/v1/impersonation/start") == \
         {"error": {"status": 503, "code": None}}
+    assert _imp("oidc_admin|imp_raises") == {"error": {"status": 503, "code": None}}
 
 
 def _chk(m, p):
@@ -378,7 +410,7 @@ def test_service_kind_and_sensitivity():
     sk = {c["name"]: c["out"] for (f, g, n), c in BY_NAME.items() if g == "service_kind" for c in [c]}
     assert sk["'gmail'"] == "mail" and sk["'Mail'"] == "mail" and sk["'icloud:work'"] == "mail"
     assert sk["'google'"] == "oauth" and sk["'Google:Drive'"] == "oauth" and sk["'webdav'"] is None and sk["''"] is None
-    assert sk["'xgmail'"] is None and sk["'mailchimp'"] == "mail"       # a prefix match: `mailchimp` starts with `mail`
+    assert sk["'xgmail'"] is None and sk["'mailchimp'"] == "mail"       # a prefix match, BY DESIGN (point 7: only used to refuse, so an over-match is the safe side)
     sens = lambda m, p: BY_NAME[("impersonation.jsonl", "sensitive", f"{m} {p}")]["out"]   # noqa: E731
     assert sens("GET", "/v1/memories/1") is False and sens("POST", "/v1/search") is False
     assert sens("POST", "/v1/memories") is True and sens("DELETE", "/v1/tasks/3") is True
@@ -565,3 +597,25 @@ def test_front_door_accepts_what_the_resolver_refuses():
     by = {(c["name"], c["registry"], c["spaces_enabled"]): c["out"] for c in verdicts if c["fn"] == "verdict"}
     assert by[("carol_deactivated", "registry", False)]["valid"] is False
     assert by[("capture_work_scope", "registry", False)]["valid"] is False
+
+
+def test_a_person_who_left_a_space_is_still_seen_alive_by_the_front_door_until_d1():
+    """DIVERGENCE (flagged, left to D1 with point 3): `verdict` kills a space token whose issuer is no longer a member;
+    the front door reads only the row's raw user_scope, so until the Rust front door asks the registry it still
+    admits that token (its work-scope data is then refused by the resolver on every route that asks who is calling)."""
+    import hashlib
+    verdicts = [json.loads(x) for x in (GOLDEN / "verdicts.jsonl").read_text(encoding="utf-8").splitlines()]
+    by = {(c["name"], c["registry"], c["spaces_enabled"]): c["out"] for c in verdicts if c["fn"] == "verdict"}
+    assert by[("space_not_member", "registry", True)]["valid"] is False
+    import rest_auth
+    scope = "w-7k2m9q4z+w-7k2m9q4z-agents"
+    h = hashlib.sha256(b"sbmcp_left").hexdigest()
+    assert rest_auth._verify_hash(lambda: H._Conn({h: (scope, None)}), h) == scope
+
+
+def test_read_only_token_name_matches_the_one_eri_brain_api_registers():
+    """Point 4 narrows the read-only token by name: if the two spellings drift the narrowing silently stops."""
+    import re
+    src = (Path(__file__).resolve().parents[3] / "eri-brain-api" / "brain_api" / "tokens.py").read_text(encoding="utf-8")
+    from brain_core.auth.actor import READ_ONLY_TOKEN_NAME
+    assert re.search(r'READONLY_SERVICE_TOKEN_NAME\s*=\s*"' + re.escape(READ_ONLY_TOKEN_NAME) + '"', src)

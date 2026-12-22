@@ -1,14 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """shared/authz-golden/ (data-plane plan §7.1) replayed through eri-rag-api's own resolver.
 
-eri-brain-api builds the plain `ActorResolver`; eri-rag-api builds `_RagActorResolver`, a subclass. The
-vectors of the plain resolver are therefore the vectors of eri-brain-api, and this file proves the rag
-service gives the SAME answer to every one of them except the one declared below. Parity only: the
-difference is pinned here, not fixed.
-
-DIVERGENCE (flagged, to decide on): an `X-Forwarded-Email` header on a service that does not trust identity
-headers (`trust_identity_header` off) is IGNORED by eri-brain-api (the request falls through to whatever
-token came with it) and REFUSED with 403 by eri-rag-api.
+eri-brain-api builds the plain `ActorResolver`; eri-rag-api builds `_RagActorResolver`, which is now the same
+class. The vectors of the plain resolver are therefore the vectors of eri-brain-api, and this file proves the
+rag service gives the SAME answer to every one of them (an untrusted `X-Forwarded-Email` is a 403 in both).
 """
 from __future__ import annotations
 
@@ -29,11 +24,6 @@ CASES = H.load_cases(GOLDEN)
 RESOLVER_FNS = ("resolve_headers", "actor_rules")
 
 
-def _diverges(case) -> bool:
-    h = {str(k).lower(): v for k, v in case["headers"].items()}
-    return (not case["config"]["trust_identity_header"]) and bool((h.get("x-forwarded-email") or "").strip())
-
-
 def _cases():
     for f in ("credentials.jsonl", "impersonation.jsonl", "members.jsonl"):
         for i, c in enumerate(CASES[f]):
@@ -44,21 +34,16 @@ def _cases():
 @pytest.mark.parametrize("case", list(_cases()))
 def test_rag_resolver_gives_the_golden_answer(case):
     got = H.run_case(WORLD, case, resolver_cls=srv._RagActorResolver)
-    if _diverges(case):
-        assert got == {"error": {"status": 403, "code": None}}
-    else:
-        assert got == {k: case[k] for k in ("out", "error") if k in case}
+    assert got == {k: case[k] for k in ("out", "error") if k in case}
 
 
-def test_the_divergence_is_real_and_limited():
-    diverging = [c for f in ("credentials.jsonl", "impersonation.jsonl", "members.jsonl") for c in CASES[f]
-                 if c["fn"] in RESOLVER_FNS and _diverges(c)]
-    assert diverging, "the cases that expose the difference must exist"
-    base = [c for c in diverging if "error" not in c]
-    # at least one case where eri-brain-api answers with an Actor and eri-rag-api with a 403
-    assert any(c["name"] == "trust_off_email_service" for c in base)
-    assert H.run_case(WORLD, next(c for c in base if c["name"] == "trust_off_email_service"),
-                      resolver_cls=srv._RagActorResolver) == {"error": {"status": 403, "code": None}}
+def test_an_untrusted_identity_header_is_refused_here_as_in_eri_brain_api():
+    """Used to be the one DIVERGENCE: eri-brain-api ignored the header and fell back to the token. Now one rule."""
+    from brain_core.auth.actor import ActorResolver
+    assert srv._RagActorResolver is ActorResolver
+    c = next(c for f in ("credentials.jsonl",) for c in CASES[f] if c["name"] == "trust_off_email_service")
+    assert c["error"] == {"status": 403, "code": None}
+    assert H.run_case(WORLD, c, resolver_cls=srv._RagActorResolver) == {"error": {"status": 403, "code": None}}
 
 
 def test_project_scoped_members_are_refused_by_every_route_that_does_not_filter():
