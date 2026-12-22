@@ -46,14 +46,17 @@ def is_party(b: Bundle, person: str) -> bool:
 # ── capacity: the sum of the shares never goes above 100 at any date ────────
 
 def _effective(b: Bundle, d: date, extra: Optional[Share] = None) -> List[Share]:
-    rows = [s for s in b.shares if s.state in COUNTING and live(s, d)]
-    sup = {s.supersedes for s in b.shares if s.state == "proposed" and s.supersedes and s.valid_from <= d}
-    if extra is not None and extra.supersedes:
-        sup.add(extra.supersedes)
-    rows = [s for s in rows if s.id not in sup and (extra is None or s.id != extra.id)]
+    """The rows that reserve room at `d`. A PENDING change and the row it replaces both reserve room only as the LARGER of the two (a reduction frees
+    nothing until it is accepted, so a decline can never leave the item above 100); an immediate change (the owner's own, an external holder) replaces it."""
+    cands = [s for s in b.shares if s.state in COUNTING and live(s, d) and (extra is None or s.id != extra.id)]
     if extra is not None and extra.state in COUNTING and live(extra, d):
-        rows.append(extra)
-    return rows
+        cands.append(extra)
+    drop = set()
+    for p in cands:
+        q = next((x for x in cands if x.id == p.supersedes), None) if p.supersedes else None
+        if q is not None:
+            drop.add((q.id if pct(b.item, p) >= pct(b.item, q) else p.id) if p.state == "proposed" else q.id)
+    return [s for s in cands if s.id not in drop]
 
 
 def check_capacity(b: Bundle, cand: Share) -> None:

@@ -219,3 +219,25 @@ def test_the_body_cannot_name_another_person_or_unknown_fields(env):
     assert op(c, "shared_value_set", {"item": iid, "amount": 1, "person": "dave"}, status=422)
     assert c.post(P + "/shared/write", json={"operation": "shared_value_set", "args": {}, "person": "dave"}, headers=CAROL).status_code == 422
     assert c.post(P + "/shared/write", json={"operation": "nope", "args": {}}, headers=CAROL).status_code == 422
+
+
+def test_nothing_is_added_to_the_existing_net_worth_or_household_bodies_yet(env):
+    """Folding the shared lines into /net-worth and the household snapshot is the next slice. Until then the existing reads are byte-identical, so nothing counts twice."""
+    c = env
+    consent(c, CAROL, True)
+    consent(c, DAVE, True)
+    paths = ("/net-worth", "/overview", "/household", "/accounts")
+    before = {p: c.get(P + p, headers=CAROL).json() for p in paths}
+    iid = mortgage(c)
+    op(c, "shared_share_set", {"item": iid, "person": "dave", "percent": 50})
+    sid = next(s["id"] for s in one(c, CAROL, iid)["item"]["shares"] if s.get("person") == "dave")
+    op(c, "shared_share_respond", {"item": iid, "share": sid, "accept": True}, DAVE)
+    after = {p: c.get(P + p, headers=CAROL).json() for p in paths}
+    assert after == before
+
+
+def test_an_item_created_without_a_prepared_id_is_a_new_item_every_time(env):
+    c = env
+    a, b = mortgage(c), None
+    op(c, "shared_item_create", {"label": "Family mortgage", "kind": "liability", "currency": "EUR", "percent": 50})
+    assert len(items(c, CAROL)["items"]) == 2 and a

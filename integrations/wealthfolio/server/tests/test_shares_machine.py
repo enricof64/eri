@@ -98,6 +98,27 @@ def test_the_capacity_is_checked_at_every_date_a_row_starts():
     assert code(machine.propose, b, "alice", T0, T0 + timedelta(days=61), label="w", percent=F(1)) == CAPACITY
 
 
+def test_a_pending_reduction_does_not_free_room_until_accepted():
+    b = mortgage()
+    pair(b, "bob", "50")
+    d = T0 + timedelta(days=30)
+    new = machine.propose(b, "alice", T0, d, person="bob", percent=F(10))                   # pending 50 -> 10
+    assert code(machine.propose, b, "alice", T0, d, label="x", percent=F(40)) == CAPACITY    # the 40 points are not free yet
+    machine.respond(b, "bob", new.id, False, T0)                                            # declined: bob is still at 50, nothing went over 100
+    assert sum(pct(b.item, s) for s in b.shares if s.state in ("accepted", "asserted") and live(s, d)) == 100
+    new2 = machine.propose(b, "alice", T0, d, person="bob", percent=F(10))
+    machine.respond(b, "bob", new2.id, True, T0)                                            # accepted: now the room is free
+    machine.propose(b, "alice", T0, d, label="x", percent=F(40))
+
+
+def test_a_pending_increase_reserves_the_bigger_share():
+    b = mortgage("alice", "40")
+    pair(b, "bob", "30")
+    machine.propose(b, "alice", T0, T0 + timedelta(days=5), person="bob", percent=F(50))    # pending 30 -> 50: 40 + 50 reserved
+    assert code(machine.propose, b, "alice", T0, T0 + timedelta(days=6), label="x", percent=F(11)) == CAPACITY
+    machine.propose(b, "alice", T0, T0 + timedelta(days=6), label="x", percent=F(10))
+
+
 def test_a_holder_leaves_at_any_time_the_owner_share_is_unchanged_and_nobody_is_rescaled():
     b = mortgage()
     pair(b, "bob", "50")

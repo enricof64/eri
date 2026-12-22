@@ -85,7 +85,8 @@ async def _p_item(ctx, person, a):
 async def _x_item(ctx, person, a):
     t = today(ctx)
     rev = str(a.get("rev") or "")
-    item_id = rev[4:] if rev.startswith("new:") and M.ID.match(rev[4:]) and rev[4:].startswith("si_") else _det("si", person, a["label"], a["kind"], a["currency"], a.get("percent"), a.get("units"))
+    # a frozen id from `prepare` makes a replay idempotent; without one every create is a NEW item (two genuine items may share a label)
+    item_id = rev[4:] if rev.startswith("new:") and M.ID.match(rev[4:]) and rev[4:].startswith("si_") else new_id("si")
     pct_, units = _share_args(a)
     b = machine.create_item(person, item_id, a["kind"], a["label"], M.currency(a["currency"]), t, pct_, units,
                             calc.units_of(a["units_total"]) if a.get("units_total") not in (None, "") else None)

@@ -1,6 +1,7 @@
 # ERI Finance: shared ownership (design addendum, 2026-12-22)
 
 Status: design plus the server side (flag `FINANCE_SHARES_ENABLED`, off by default). No app screens yet: section 13 is the contract the screens will use.
+Not in this change (next slice): folding the shared lines and adjustments into the native net worth and the household snapshot of SPEC 917, and the app/agent relay of the new routes (section 13).
 All names and figures are invented (`alice`, `bob`, a family mortgage of 200000). External services are described by role, never by name.
 Paths are given as `integrations/*/server/finance_agent/` (the folder carries a provider name; see the plan's open question on a neutral rename).
 Builds on SPEC 917 (household and consent), 922 (assets, owners), 926 (entities, register) and `docs/dev/eri-finance-plan.md`.
@@ -11,8 +12,8 @@ Every ERI user has their **own** finance instance: own ledger, own accounts, own
 membership of a household. What two or more people hold *together* (a mortgage, a house, a stake in a company) is modelled explicitly as a
 **shared item**: one record with a published total, plus one **share** per holder. Each holder records "I hold X% (or a quota Q/N) of this item";
 the other holder is either a **linked ERI person** (consent-based: their instance mirrors the share only after they accept) or an **external
-counterpart** (a free label, no account, no consent, asserted by the owner and flagged as such everywhere). Each person's net worth counts **only
-their own accepted share**. The family view shows **totals only** and a member who did not agree has **no figure** (not zero).
+counterpart** (a free label, no account, no consent, asserted by the owner and flagged as such everywhere). A person's shared lines count **only
+their own accepted share** (`GET /shared/summary`; wiring them into the native net worth is the next slice, section 10). The family view shows **totals only** and a member who did not agree has **no figure** (not zero).
 
 ## 2. Why a new model (what exists today, and the single-counting rule)
 
@@ -27,10 +28,10 @@ Three things already say "who holds what", and a fourth must not become a second
 Decision: **`shared_item` + `shared_share` is the only source of truth for the items it covers.** To keep one counting path:
 
 1. A shared item is a record of its own with its own published total series. It does not copy or modify a row of `asset`, `liability_terms` or a joint account.
-2. A holder may point their own share at the line of **their own books** that carries the whole item (`local_ref`: an asset or an account id). That line is then
-   **scaled to their share** in their net worth (an adjustment), never added a second time. Without a `local_ref` the share is a line of its own.
+2. A holder may point their own share at the line of **their own books** that carries the whole item (`local_ref`: an asset or an account id). The summary then reports that line as an **adjustment** (keep `percent` of it) instead of adding a second line, so a net worth that applies the adjustments never counts it twice.
+   Without a `local_ref` the share is a line of its own. **Today the existing net worth and household reads do not apply adjustments or lines** (a test pins that they are unchanged); that integration is the next slice.
 3. One line of one person's books can be the `local_ref` of at most one live share (store check).
-4. An item that is a scope-file joint account is **not** modelled here: the joint account keeps its SPEC 917 rule. A shared item is for things the operator's file does not list.
+4. An item that is a scope-file joint account is **not** meant to be modelled here: the joint account keeps its SPEC 917 rule. A shared item is for things the operator's file does not list. This is a rule of use: **documented, not enforced** (the store does not know the operator's file).
 5. The old `asset_owner` rows keep working exactly as today for assets created without this feature; this layer never writes them. New shared things go through this layer.
    (A later migration can turn a co-owned asset into a shared item; it is deliberately not part of this change.)
 
@@ -124,7 +125,7 @@ If the counterpart later joins the server, the owner proposes an ERI share and e
 
 ## 10. Net worth maths and the family view
 
-- **Person view**: `summary(person)` returns lines (their part of each item), adjustments (`keep_percent` of a line already in their books) and per-currency totals. Only their own accepted, live share counts.
+- **Person view** (`GET /shared/summary`; not yet part of `/net-worth` or `/overview`): `summary(person)` returns lines (their part of each item), adjustments (`keep_percent` of a line already in their books) and per-currency totals. Only their own accepted, live share counts.
   The other holders' shares are never added: with every holder known, the parts of an item add up to the item once; with an external or unlisted part, the rest simply belongs to nobody here.
 - **Whether the counterpart accepts does not change the owner's own number.** The owner's share is what the owner holds; a declined proposal leaves 50% unlisted, not 100% owned.
 - **Family view** (`GET /shared/household`, totals only): a consenting member contributes their own parts; a member who did not consent has **`totals: null`** (no figure, not zero) and is named under `excludes`;
@@ -142,7 +143,7 @@ If the counterpart later joins the server, the owner proposes an ERI share and e
 
 | Case | Behaviour |
 |---|---|
-| The other person leaves the server | `person_left`: their shares end today, lose their name (`former member`), their `local_ref` is cleared; the owner's share is unchanged; nothing is rescaled |
+| The other person leaves the server | `person_left`: their share rows end today, lose their name (`former member`), their `local_ref` is cleared; the owner's share is unchanged; nothing is rescaled. The owner's own history (stored flow parts keyed `p:<name>`, rules, the audit actor) still names the person: it is the owner's record of what happened, not the leaver's data |
 | The **owner** leaves | the item freezes (`departed`); holders keep their own rows and the last totals, flagged; only an operator action can reopen it |
 | A holder dies, or a dispute | any accepted party freezes (`deceased` / `dispute`): no value, flow, share or rule can be written; **leaving stays possible**; the freezer unfreezes, or the owner when the freezer is no longer a party |
 | Same holder proposed twice | `pending` until the first is answered |
@@ -169,10 +170,15 @@ Ops: `shared_item_create`, `shared_value_set`, `shared_share_set` (owner: ERI pe
 `shared_share_visibility`, `shared_share_link`, `shared_rule_set`, `shared_flow_add`, `shared_freeze`, `shared_unfreeze`. Card-allowed: only `shared_item_create`, `shared_value_set`, `shared_flow_add`.
 Removing a person from the server calls `ShareStore.person_left` (operator job, not a route).
 
+**Reaching the routes from the apps (follow-up, not in this change).** brain-assist relays only allowlisted GETs (`PATH_RX` in its finance view) and `PUT household/consent`; asset writes travel through the
+`/native/assets/prepare|write` alias. The new `/shared/*` reads and the `/shared/prepare|write` pair need the same: an allowlist entry and a `/native/shared/{prepare,write}` alias, plus the card relay for the three
+card-allowed ops. Until then the routes are reachable only by a client that talks to the finance service directly with the person's signed identity. A create without a frozen `rev` makes a **new** item every time:
+screens and cards call `prepare` first (its `rev` carries the new id), which makes a replay idempotent.
+
 ## 14. Tests that pin this
 
 Unit and property tests of the maths (seeded random: sums exact, order-independent, one-cent bound, quota round trip); the state machine (consent, capacity at every date, history, freeze, departure, flows);
-a golden matrix of who sees what (owner, accepted holder, pending, ended, declined, stranger) with planted-marker leak scans; route tests (flag off, consent end to end, screen-only, household block);
+a pinning test that the existing `/net-worth`, `/overview`, `/household` and `/accounts` bodies do not change when an item is shared; a golden matrix of who sees what (owner, accepted holder, pending, ended, declined, stranger) with planted-marker leak scans; route tests (flag off, consent end to end, screen-only, household block);
 and a real-Postgres test (skipped without `SHARES_TEST_PG_DSN`, run against a throw-away container): schema twice, round trip, concurrent proposals cannot both pass 100%, departure, rollback.
 
 ## 15. Open decisions for the owner
