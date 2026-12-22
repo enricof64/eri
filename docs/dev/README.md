@@ -41,6 +41,7 @@ pages assume you have read it.
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
+| [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
 | [gradle-dependency-verification.md](gradle-dependency-verification.md) | sha256 of every Gradle/Android/iOS dependency, how to regenerate it, what it does not cover |
 
 The sources of truth these guides point to:
