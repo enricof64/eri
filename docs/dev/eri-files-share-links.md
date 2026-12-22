@@ -32,7 +32,7 @@ The attacker is anyone on the Internet. The asset is every file that is NOT in a
 | T5 | Path traversal, symlinks, SSRF | The URL never carries a file name: files are addressed by a small integer index into the manifest. Blobs on disk are named by index, never by the original name. The gateway opens regular files only (no symlink follow, `O_NOFOLLOW`-style check), ids are validated against the exact alphabet and length before any path is built. The gateway makes no outbound request at all, so there is no SSRF. |
 | T6 | Zip bombs and amplification | The gateway never extracts anything. It builds ZIP archives of files that the owner chose, in "stored" mode (no compression, so no ratio), with caps on bytes, entries and concurrent archives. The owner may upload an archive that is a bomb for the recipient: the snapshot is scanned (section 4.5) and the gateway always serves such a file as a download, never opens it. |
 | T7 | Malware distribution | The snapshot is scanned at creation through the same gate used for mail attachments (ClamAV), when configured; a "found" verdict refuses the share. Every download carries `Content-Disposition: attachment` except the narrow image preview. Abuse page with a contact. |
-| T8 | Free file hosting | Creating a share needs a signed-in person who may write the items; there is no public upload. Quotas per person (active shares, bytes), a per-share size cap, 30 days at creation, extensions in windows of 30 days under a hard total cap (180 days), audited and told to the creator. |
+| T8 | Free file hosting | Creating a share needs a signed-in holder of `manage` on the space; there is no public upload. Quotas per person (active shares, bytes), a per-share size cap, 30 days at creation, extensions in windows of 30 days under a hard total cap (180 days), audited and told to the creator. |
 | T9 | Data exfiltration through a link that outlives its purpose | Expiry is REQUIRED. The snapshot is deleted at expiry or revocation, and the gateway also checks expiry itself on every request, so a slow cleanup job never extends a link. Maximum downloads is optional. The owner sees every access. |
 | T10 | Link leakage: referrer, logs, history | `Referrer-Policy: no-referrer`; no external resources on any page (so no third party learns the URL); the id is in the path, never in a query string; access logs record a short hash of the id, never the id or the password; the password is never in a URL (a POST body). The password travels by another channel than the link. |
 | T11 | MIME sniffing and script execution from uploaded HTML/SVG/PDF | The content type is decided by the producer from the first bytes, not from the extension, and only a fixed list is ever served inline (PNG, JPEG, GIF, WebP). Everything else is `application/octet-stream` plus `attachment`. `X-Content-Type-Options: nosniff` everywhere. Two policies, both without scripts: the pages use `default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, and every file response uses `default-src 'none'; sandbox`. The pages use no JavaScript. Both are browser-tested in the gateway's tests as header checks and in the manual checklist. |
@@ -170,7 +170,7 @@ know what a producer is, and never has.
 
 | Producer | Creates | Who may | Quota key |
 |---|---|---|---|
-| `files` (MVP) | a snapshot of folders and files of a space | whoever may write the items (section 5.1) | per person |
+| `files` (MVP) | a snapshot of folders and files of a space | a holder of `manage` on the space (section 5.1) | per person |
 | `finance` (later) | a rendered report: PDF or a static HTML bundle of a net-worth situation | the owner of the portfolio | per producer + person |
 | `brain` (later) | a rendered export of notes or a dossier | the owner | per producer + person |
 
@@ -249,12 +249,12 @@ At creation, each file of the snapshot is sent to the attachment gate (`POST /v1
 
 ### 5.1 Who may create, extend and revoke (decided by the owner)
 
-**Create.** Whoever may WRITE the chosen items: the **effective role** on them counts, which is the MAXIMUM of the role in the
-space and every folder grant on the item or above it (the same rule as the folder-sharing plan). So the owner and an editor of the
-space can; a reader cannot (403: they see the item, so its existence is no secret); a person who holds one folder can publish what
-is inside it if their grant there is `write`, and learns nothing about the rest (404). A reader of the space with a `write` grant on
-a folder can publish that folder and not the rest. `ERI_FILES_SHARE_CREATE=manage` restricts creation to the owner of the space
-(the setting is per instance; per space is a later refinement). With the feature off every route is 404.
+**Create.** Only a holder of **`manage`** on the space (its owner, or the installation administrator). An external link is a bigger
+leak than an internal re-share, so an editor (`write`) and a reader cannot: 403, since they see the space and its existence is no
+secret. A person who holds one folder of the space, with `read` or `write`, gets 404 and learns nothing, not even that the route
+exists. The effective role on the items (the maximum over the space and every folder grant above them) still applies, and the owner
+reads everything. With the feature off every route is 404. Loosening this later is one function (`create_allowed`) and the golden
+table.
 
 **List, report, revoke, extend.** The creator (while they still have access to the space), **any current manager of the space the
 share came from**, and the installation administrator.
@@ -268,7 +268,7 @@ extends, **the creator is told** (`ERI_FILES_SHARE_NOTIFY_URL` receives a small 
 
 | Route | What |
 |---|---|
-| `POST /v1/share-links` | body `{"space","items":[uid...],"days":7,"password":null,"max_downloads":null,"note":"","mode":"download","title":""}` (`items`: 1 to 50 ids of the space, `days`: 1 to 30, `password`: omitted to have one generated, otherwise at least 12 characters, `mode`: `download` or `view`). **201** `{"id","url_path":"/files/<id>","title","expires","entries","bytes","scan","password"}` (`scan` is `clean` or `unscanned`): `password` only when it was generated, and only here. Errors (`{"error":{"code","message"}}`): 400 `bad_request`; 403 `forbidden` (the caller may read the item but not write it, or the instance restricts creation to the owner of the space); 404 `not_found` (no such space or item, an item outside the folder a person holds, or the feature is off); 409 `quota` (too many active links, or too many bytes) and 409 `changed` (a file changed while it was copied: retry); 413 `too_large` and 413 `too_many_files`; 422 `bad_name` (a name that cannot go in a bundle) and 422 `blocked` (the scan refused a file); 507 `no_space` |
+| `POST /v1/share-links` | body `{"space","items":[uid...],"days":7,"password":null,"max_downloads":null,"note":"","mode":"download","title":""}` (`items`: 1 to 50 ids of the space, `days`: 1 to 30, `password`: omitted to have one generated, otherwise at least 12 characters, `mode`: `download` or `view`). **201** `{"id","url_path":"/files/<id>","title","expires","entries","bytes","scan","password"}` (`scan` is `clean` or `unscanned`): `password` only when it was generated, and only here. Errors (`{"error":{"code","message"}}`): 400 `bad_request`; 403 `forbidden` (the caller sees the space but does not manage it); 404 `not_found` (no such space or item, a person who holds only a folder of the space, or the feature is off); 409 `quota` (too many active links, or too many bytes) and 409 `changed` (a file changed while it was copied: retry); 413 `too_large` and 413 `too_many_files`; 422 `bad_name` (a name that cannot go in a bundle) and 422 `blocked` (the scan refused a file); 507 `no_space` |
 | `GET /v1/share-links` | `{"shares":[{"id","producer","title","state","created","expires","bytes","entries","max_downloads","mode","scan","space","downloads","last_access","failed_attempts"}]}`: the caller's shares, and those of the spaces the caller manages (newest first, at most 100); an administrator may add `?all=1`. `state` is `active`, `expired` or `revoked` |
 | `GET /v1/share-links/{id}` | one row, as above; 404 when it is not visible to the caller |
 | `PATCH /v1/share-links/{id}` | any of `{"days","note","max_downloads"(a number or null),"password","regenerate_password":true}`. `days` (1 to 30) sets the expiry to now + n days, cut at the total-life cap from creation; 409 `lifetime_cap` when it is already there. Returns the row, plus `password` when it was regenerated. A new password ends every open session. 409 `not_active` for an ended share; 400 for nothing to change |
@@ -457,8 +457,7 @@ service until it is done. The same applies to anything else that holds the servi
 
 Decided by the owner:
 
-1. **Who may create**: whoever may write the items (the owner and editors; a reader cannot), by the effective role including folder
-   grants; an instance setting restricts it to the owner of the space (section 5.1).
+1. **Who may create**: only a holder of `manage` on the space; editors and readers cannot (section 5.1).
 2. **Lifetime**: 7 days by default, up to 30 at creation; a live link can be extended (each time at most 30 days ahead of now), with a
    hard total of 180 days, audited, and the creator told; an expired link is never revived (section 5.1).
 3. **Scan**: infected is refused; if the scanner does not answer the link may be created, labelled "unscanned" on the page and in
