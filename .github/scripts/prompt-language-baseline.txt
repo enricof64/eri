@@ -12,6 +12,6 @@ brain-assist/assist/server_texts.py::Rispondi «sì» quando l'hai fatto, «rima
 brain-assist/assist/text_transform.py::model:locale-1-low
 brain-assist/assist/text_transform.py::model:locale-1-tastiera
 brain-assist/assist/tools/weather.py::città (in Italian or local language), 'casa', op
-eri-rag-api/server.py::model:eri-embed
-eri-brain-api/brain_api/store.py::model:eri-embed
+eri-rag-api/server.py::model:local-embed
+eri-brain-api/brain_api/store.py::model:local-embed
 scripts/memory-doc-classify-dryrun.py::model:local-nothink

@@ -102,7 +102,7 @@ are pinned by digest, so overriding them is a reviewed change.
 | Variable | Default | What it does |
 |---|---|---|
 | `SB_RERANKER_IMAGE` | `michaelf34/infinity:0.0.77@sha256:...` (pinned) | Image of the `reranker` service (profile `rerank`), the third-party Infinity server. Override to bump or mirror it. |
-| `RERANK_HF_MODEL` | `BAAI/bge-reranker-v2-m3` | Hugging Face model the reranker downloads on first start (about 2 GB, several minutes during which it does not answer). The served name stays `reranker`, which is what `RERANK_MODEL` of the API expects. |
+| `RERANK_HF_MODEL` | `BAAI/bge-reranker-v2-m3` | Hugging Face model the reranker downloads on first start (about 2 GB, several minutes during which it does not answer). The served name is `local-rerank` (was `reranker` before 2026-12-21), which is what `RERANK_MODEL` of the API expects. |
 | `HF_HOME` | `/hf` in the reranker; `/home/ubuntu/.cache/huggingface` in `speaches` | Hugging Face cache folder inside those containers, fixed by compose and mapped to a named volume (`hf-cache`, `voice-cache`) so a recreate does not download the weights again. Do not set it in `.env`. |
 | `ERI_MODELS_IMAGE` | `ghcr.io/mostlygeek/llama-swap:v278-cpu-b12921@sha256:...`; `v278-cuda-b12921` with the GPU overlay | Image of the bundled `models` service (llama-swap with llama.cpp, profile `models`). `docker-compose.models-gpu.yml` switches the default to the CUDA build. |
 | `ERI_VOICE_IMAGE` | `ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu@sha256:...` | Image of the `speaches` speech-to-text service (profile `voice`). |

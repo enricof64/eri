@@ -470,14 +470,14 @@ services:
     image: ${SB_RERANKER_IMAGE:-michaelf34/infinity:0.0.77@sha256:11e8b3921b9f1a58965afaad4a844c435c9807cbc82c51e47cb147b7d977fc88}
     pull_policy: missing
     restart: ${SB_RESTART_POLICY:-unless-stopped}
-    # `--served-model-name reranker` is not cosmetic: it is the name that eri-brain-api and
+    # `--served-model-name local-rerank` is not cosmetic: it is the name that eri-brain-api and
     # eri-rag-api put in the `model` field of the request to /rerank
-    # (RERANK_MODEL, default "reranker"). If the two names diverge, Infinity
+    # (RERANK_MODEL, default "local-rerank"). If the two names diverge, Infinity
     # answers 404 and the rerank silently turns off.
     command: >
       v2
       --model-id ${RERANK_HF_MODEL:-BAAI/bge-reranker-v2-m3}
-      --served-model-name reranker
+      --served-model-name local-rerank
       --port 7997
     environment:
       # The downloaded model ends up in a named volume: without it, every

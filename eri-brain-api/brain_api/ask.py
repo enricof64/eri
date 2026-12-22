@@ -111,7 +111,7 @@ ASK_RAG_LIMIT = 6
 # service; an empty RERANK_URL switches it off.
 ASK_RERANK_URL = os.getenv("RERANK_URL", "http://reranker:7997").rstrip("/")
 ASK_RERANK_PATH = os.getenv("RERANK_PATH", "/rerank")
-ASK_RERANK_MODEL = os.getenv("RERANK_MODEL", "reranker")
+ASK_RERANK_MODEL = os.getenv("RERANK_MODEL", "local-rerank")  # model-name:allow (default value of the setting; the endpoint names the real one)
 # Safety switch: the feature is on by product choice, but
 # if the reranker degrades it is turned off with an env instead of a rollback.
 ASK_RERANK_MEMORIES = os.getenv("ASK_RERANK_MEMORIES", "1") not in ("0", "false", "no")

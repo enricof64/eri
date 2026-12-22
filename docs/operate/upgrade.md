@@ -230,7 +230,7 @@ value is the name the install already uses):
 |---|---|---|
 | eri-brain-api, eri-brain-mcp, eri-brain-ingest, brain-assist | `RAG_API_URL` | `http://jarvis-rag-api:8771` |
 | eri-brain-dashboard | `RAG_UPSTREAM` | `http://jarvis-rag-api:8771` |
-| eri-brain-api, eri-rag-api | `EMBED_MODEL` | the embedding alias in use (was `jarvis-embed`) |
+| eri-brain-api, eri-rag-api | `EMBED_MODEL` | the embedding alias in use (was `jarvis-embed`; the code default is now `local-embed`, see below) |
 | brain-assist | `OPS_RAG_CONTAINER` | `jarvis-rag-api` |
 | brain-assist | `BRAIN_AGENT_USER` | `jarvis` (the agent's id in the registry, hidden from the app's personal views) |
 | coding MCP (and its OAuth twin) | `MCP_SERVER_NAME`, `CODING_DISPLAY_NAME` | `jarvis-coding`, `Jarvis Coding` |
@@ -267,6 +267,33 @@ What keeps working without any variable:
   `apps/brain-android/androidApp/build.gradle.kts` still sets a build's own phrase);
   a stored value that is no longer offered becomes the default, on the phone and
   on the server, with no action needed.
+
+### Embedding and reranker names: `local-embed` / `local-rerank`
+
+The code defaults for `EMBED_MODEL` and `RERANK_MODEL` are now `local-embed` and
+`local-rerank` (names starting with `eri-` are reserved for the ERI Brain model;
+the rest is `local-*`). Both are only defaults: any value set in `.env`, the
+compose file or the settings wins, and the old names (`eri-embed`,
+`reranker`) keep working wherever the endpoint still serves them. They are the same
+vector space, so nothing is re-embedded.
+
+Safe order, because a default naming an alias that does not exist yet fails at
+the first embedding call:
+
+1. **First add the aliases to the router, then restart it.** LiteLLM: add
+   `local-embed` and `local-embed-cpu` (same parameters as `eri-embed` and
+   `eri-embed-cpu`, `mode: embedding`) and the fallback
+   `local-embed: ["local-embed-cpu"]`; restart LiteLLM and check
+   `GET /v1/models` lists them. Keep the old entries as compatibility aliases.
+2. **Reranker.** It is called directly on `RERANK_URL`, not through LiteLLM, so the
+   name must be served by whatever answers there: with the bundled Infinity
+   service `--served-model-name` is now `local-rerank` (recreate the `reranker`
+   container together with the API images, or set `RERANK_MODEL=reranker` until
+   you do); with llama-swap add `aliases: [local-rerank]` to the reranker model
+   (llama-swap reloads on config change, do it when the GPU is idle).
+3. **Only then deploy the code** that uses the new defaults.
+4. An install that sets `EMBED_MODEL` / `RERANK_MODEL` explicitly needs no
+   change and can move name by name, at its own pace.
 
 ## 8. Web search is off unless you configure it
 

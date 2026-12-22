@@ -205,7 +205,7 @@ def cmd_run(a):
     samples = {s["sid"]: s for s in map(json.loads, open(a.samples))}
     queries = [json.loads(l) for l in open(a.queries)]
     E_URL, E_KEY, E_MODEL = os.environ["EMBED_BASE_URL"], os.environ["EMBED_API_KEY"], os.environ["EMBED_MODEL"]
-    RR_URL, RR_MODEL = os.environ["RERANK_URL"].rstrip("/"), os.environ.get("RERANK_MODEL", "reranker")
+    RR_URL, RR_MODEL = os.environ["RERANK_URL"].rstrip("/"), os.environ.get("RERANK_MODEL", "local-rerank")
     RR_PATH, TOPN, LIMIT = os.environ.get("RERANK_PATH", "/rerank"), int(os.environ.get("RERANK_TOPN", "12")), a.limit
     scopes = USERS
     where = "payload->>'user_id' = ANY(%s)"

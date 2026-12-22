@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Client for an OpenAI-compatible embeddings endpoint (LiteLLM `eri-embed` -> llama-swap bge-m3)."""
+"""Client for an OpenAI-compatible embeddings endpoint (LiteLLM `local-embed` -> llama-swap bge-m3)."""
 from __future__ import annotations
 
 import time
@@ -23,7 +23,7 @@ class Embedder:
         self.model, self.batch, self.max_chars = model, batch, max_chars
         self.max_units_per_s, self.retries = max_units_per_s, retries
         # the identity of the VECTOR SPACE, not of the endpoint alias: a build straight on llama-swap (`bge-m3`)
-        # and a query through LiteLLM (`eri-embed`) produce the same vectors and must carry the same name
+        # and a query through LiteLLM (`local-embed`) produce the same vectors and must carry the same name
         self.name = embed_id
         self._c = httpx.Client(timeout=timeout, headers={"Authorization": f"Bearer {api_key}"})
         self._next_ok = 0.0

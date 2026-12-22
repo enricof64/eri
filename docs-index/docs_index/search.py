@@ -91,7 +91,7 @@ def attribution(u: dict) -> str:
 
 class DocsIndex:
     def __init__(self, directory: str | Path, *, embed: Optional[Callable[[str], np.ndarray]] = None,
-                 embed_name: Optional[str] = None, rerank_url: str = "", rerank_model: str = "reranker",
+                 embed_name: Optional[str] = None, rerank_url: str = "", rerank_model: str = "local-rerank",
                  rerank_topn: int = 20):
         self.dir = Path(directory)
         self.embed, self.embed_name = embed, embed_name
