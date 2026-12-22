@@ -274,7 +274,12 @@ def audit(msg: Dict[str, Any], res: Dict[str, Any], ms: int, out=None) -> None:
            "op": _clip(op, 10), "session": _clip(meta.get("session"), 64),
            "project": _clip(meta.get("project"), 80), "approval": _clip(meta.get("approval"), 64),
            "ms": ms}
-    if op == "exec":
+    if op == "exec" and msg.get("action") == "preview":
+        # a preview comes BEFORE the runner classified anything (a cleanup's operands may be personal or secret): what was run is in
+        # the `execute` line (category only for a snapshotted cleanup), what was only asked stays in the session's own record
+        rec["command"] = "(preview: command not logged)"
+        rec["cwd"] = _clip(req.get("cwd"), 200)
+    elif op == "exec":
         # a cleanup the runner approved after a snapshot: nobody saw its operands (file names may be personal or secret): category only
         rec["command"] = ("cleanup in the session worktree" if ":ownrw:" in str(meta.get("approval") or "")
                           else _clip(req.get("command")))

@@ -26,6 +26,18 @@ def test_unclassifiable_commands_are_host_unchecked(cmd):
     assert fullauto.host_exec_class(cmd, session="s1", cwd="/srv")[0] == asklist.HOST_UNCHECKED, cmd
 
 
+@pytest.mark.parametrize("cmd,cwd", [("python3 payload.py", "/tmp"), ("sh -c 'python3 /tmp/payload.py'", "/srv"), ("./run.sh", "/var/tmp/q"),
+                                      ("cd /tmp && python3 x.py", "/srv"), ("bash -c 'cd /tmp; ./x'", "/"), ("sudo -u root /tmp/x", "/srv")])
+def test_scripts_in_writable_folders_are_unchecked_through_relative_paths_and_nested_shells(cmd, cwd):
+    assert fullauto.host_exec_class(cmd, session="s1", cwd=cwd)[0] == asklist.HOST_UNCHECKED, (cmd, cwd)
+
+
+@pytest.mark.parametrize("cmd,cwd", [("python3 -m pytest", "/tmp/w"), ("ls", "/tmp"), ("cat x.py", "/tmp"), ("python3 payload.py", "/srv/projects/x"),
+                                      ("sudo rm /tmp/x", "/srv"), ("make test", "/tmp/x")])
+def test_plain_work_in_a_writable_folder_is_not_taken_for_a_script(cmd, cwd):
+    assert fullauto.host_exec_class(cmd, session="s1", cwd=cwd)[0] != asklist.HOST_UNCHECKED, (cmd, cwd)
+
+
 @pytest.mark.parametrize("mode", ["classic", "semi_auto", "full_auto", "plan"])
 def test_a_member_never_gets_an_unclassifiable_command_by_itself(mode):
     for pol in (approval_policy.NONE, approval_policy.Policy({}, False),
@@ -222,6 +234,9 @@ def test_the_broker_audit_names_the_category_of_a_cleanup_not_its_operands(monke
     a, b = json.loads("".join(out[:2]).strip().splitlines()[0]), json.loads("".join(out[2:]).strip().splitlines()[0])
     assert a["command"] == "cleanup in the session worktree" and "private-name" not in json.dumps(a)
     assert "private-name" in b["command"]
+    hostd.audit({**msg, "action": "preview", "meta": {"session": "s1"}}, {"reason": "x"}, 1, out=Sink())      # a preview is classified by nobody yet
+    c = json.loads("".join(out[4:]).strip().splitlines()[0])
+    assert "private-name" not in json.dumps(c)
 
 
 # ── 5. symlinks ───────────────────────────────────────────────────────────────────────────────
