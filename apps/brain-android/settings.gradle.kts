@@ -24,6 +24,7 @@
 //   :core:today        «Oggi» of ERI Brain on iOS: day from /v1/agenda/widget, controller, screen (KMP + Compose Multiplatform, SPEC §230)
 //   :core:kanban       ERI Board (SPEC §778): shared Kanban contract (rank, move, delta; golden-tested) + renderer     (KMP + Compose Multiplatform)
 //   :core:finance      ERI Finance (SPEC §905): contract models, read-only client, repository + cache, Today/Portfolio/Budget state, demo (KMP, no UI yet)
+//   :core:files        ERI Files app contract (S0, docs/dev/eri-files-app.md): server models, FilesBackend + Capabilities, name rules, repository, upload queue, FakeBackend (KMP, no UI yet)
 //
 // Module graph and rules: README.md, section "Architettura". Server contract:
 // docs/brain-assist/SPEC.md at the repository root.
@@ -70,6 +71,7 @@ include(":core:store")
 include(":core:today")
 include(":core:kanban")
 include(":core:finance")
+include(":core:files")
 include(":core:messaggi")
 include(":core:wiki")
 include(":core:brainshell")

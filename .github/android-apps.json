@@ -35,6 +35,7 @@
       ":core:push:testDebugUnitTest",
       ":core:kanban:testDebugUnitTest",
       ":core:finance:testDebugUnitTest",
+      ":core:files:testDebugUnitTest",
       ":core:today:testDebugUnitTest",
       ":core:wiki:testDebugUnitTest",
       ":core:brainshell:testDebugUnitTest",
@@ -52,7 +53,8 @@
       ":core:network:lintDebug",
       ":core:assist:lintDebug",
       ":core:kanban:lintDebug",
-      ":core:finance:lintDebug"
+      ":core:finance:lintDebug",
+      ":core:files:lintDebug"
     ],
     "release": true
   },
@@ -293,5 +295,35 @@
       ":app-auto:testDebugUnitTest"
     ],
     "github_release": false
+  },
+  {
+    "app": "eri-files",
+    "name": "ERI Files (contract)",
+    "module": "core:files",
+    "artifact": "eri-files-debug",
+    "workflow": "android-apk.yml",
+    "apk": false,
+    "release": false,
+    "github_release": false,
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-notes",
+      ":(exclude)apps/brain-android/app-tasks",
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes",
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/app-auto"
+    ],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:files:testDebugUnitTest"
+    ],
+    "lint": [
+      ":core:files:lintDebug"
+    ]
   }
 ]

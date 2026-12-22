@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+/**
+ * An in-memory [FilesBackend] with INVENTED data (Alice, Bob, Carla) that follows the server's rules where the app depends on
+ * them: unique names per folder by `lowercase(NFC(name))`, content and place revisions, `If-Match`-style bases, `expected_item`,
+ * trash, versions, resumable uploads with offsets, stored operation results and a failure injector. It is the default source of
+ * the demo screens and of every test of the layers above.
+ */
+class FakeBackend(
+    override val capabilities: Capabilities = Capabilities.NATIVE,
+    private val names: NameNormalizer = NoNormalizer,
+    private val clockSec: () -> Long = { 1_800_000_000L },
+) : FilesBackend {
+    private class Node(
+        val id: String, var name: String, val isDir: Boolean, var parent: Node?, var bytes: ByteArray = ByteArray(0),
+        var contentRev: Long = 1, var placeRev: Long = 1, var dirRev: Long = 0, var mtime: Long = 0,
+    ) {
+        val children = ArrayList<Node>()
+        var deleted = false
+    }
+
+    private class SpaceState(val info: Space, val root: Node) {
+        val trash = ArrayList<Triple<Long, String, Node>>()
+        val versions = HashMap<String, ArrayList<FileVersion>>()
+        val journal = ArrayList<Change>()
+        val members = LinkedHashMap<String, SpaceRole>()
+        val opResults = HashMap<String, OpRecord>()
+        val opFingerprints = HashMap<String, String>()
+        var epoch = 1L
+    }
+
+    private class Upload(val request: UploadRequest, var data: ByteArray = ByteArray(0))
+
+    private val spaces = LinkedHashMap<String, SpaceState>()
+    private val uploads = HashMap<String, Upload>()
+    private var seq = 0L
+    private var idCounter = 0L
+    private var trashCounter = 0L
+    private var uploadCounter = 0L
+
+    /** Failures to raise, in order, one per call of any method. */
+    val failures = ArrayDeque<FilesError>()
+    /** When true the NEXT commit is applied and then answered with [FilesError.Unreachable]: the lost answer of spec 994. */
+    var loseNextCommitAnswer = false
+    /** Where the stored operation results begin: results with a `ts` at or before it count as expired. */
+    var opFloorSec = 0L
+    var callLog = ArrayList<String>()
+
+    init { seed() }
+
+    private fun newId(): String { idCounter++; return "0190c0de-0000-7000-8000-" + idCounter.toString().padStart(12, '0') }
+
+    private fun spaceOf(name: String): SpaceState = spaces[name] ?: throw FilesError.NotFound("no such space")
+
+    private fun call(what: String) { callLog.add(what); failures.removeFirstOrNull()?.let { throw it } }
+
+    private fun addSpace(name: String, scope: String, role: SpaceRole, quota: Long?) {
+        val root = Node(newId(), "", true, null)
+        val info = Space(name, "personal", scope, role >= SpaceRole.WRITE, role == SpaceRole.OWNER, role.wire, quota, 0, 0, 1, 0, root.id)
+        spaces[name] = SpaceState(info, root)
+    }
+
+    private fun seed() {
+        addSpace("alice", "alice", SpaceRole.OWNER, 10_000_000)
+        addSpace("family", "family", SpaceRole.WRITE, null)
+        addSpace("bob-shared", "bob", SpaceRole.READ, null)
+        spaces["alice"]!!.members["bob"] = SpaceRole.READ
+        spaces["alice"]!!.members["carla"] = SpaceRole.WRITE
+        put("alice", "Taxes/2026/declaration.pdf", "pdf bytes alice".encodeToByteArray())
+        put("alice", "Taxes/2026/receipt-garage.png", "png bytes".encodeToByteArray())
+        put("alice", "Notes/shopping.md", "# Shopping\n- bread\n".encodeToByteArray())
+        put("alice", "Notes/Café menu.txt", "croissant".encodeToByteArray())
+        put("family", "Holidays/itinerary.md", "Day 1: arrive".encodeToByteArray())
+        put("family", "Insurance/policy-home.pdf", "policy bytes".encodeToByteArray())
+        put("bob-shared", "Garden/plan.md", "tomatoes".encodeToByteArray())
+    }
+
+    private fun find(root: Node, parts: List<String>): Node? {
+        var n: Node = root
+        for (p in parts) n = n.children.firstOrNull { !it.deleted && FilesNames.collide(it.name, p, names) } ?: return null
+        return n
+    }
+
+    private fun mkdirs(st: SpaceState, parts: List<String>): Node {
+        var n = st.root
+        for (p in parts) {
+            val c = n.children.firstOrNull { !it.deleted && FilesNames.collide(it.name, p, names) }
+            n = c ?: Node(newId(), p, true, n).also { n.children.add(it); touch(st, it, "create") }
+        }
+        return n
+    }
+
+    private fun put(space: String, path: String, bytes: ByteArray) {
+        val st = spaces[space]!!
+        val parts = FilePath.split(path)
+        val dir = mkdirs(st, parts.dropLast(1))
+        val node = Node(newId(), parts.last(), false, dir, bytes)
+        dir.children.add(node); touch(st, node, "create")
+    }
+
+    private fun touch(st: SpaceState, n: Node, op: String) {
+        seq++
+        n.mtime = clockSec()
+        var a: Node? = n.parent
+        while (a != null) { a.dirRev = seq; a = a.parent }
+        st.journal.add(Change(seq, op, n.id, n.isDir, n.parent?.id, n.name, n.contentRev, n.placeRev, n.bytes.size.toLong(), hashOf(n), clockSec(), "fake"))
+    }
+
+    private fun hashOf(n: Node): String? = if (n.isDir) null else "b3" + n.bytes.fold(7L) { h, b -> h * 31 + b }.toULong().toString(16).padStart(14, '0')
+    private fun etagOf(n: Node) = if (n.isDir) "d${n.dirRev}" else "${n.contentRev}-${hashOf(n)!!.take(16)}"
+
+    private fun json(n: Node, st: SpaceState, path: String? = null, detail: Boolean = false) = FileItem(
+        id = n.id, name = n.name, isDir = n.isDir, size = if (n.isDir) 0 else n.bytes.size.toLong(), mtime = n.mtime,
+        contentRev = n.contentRev, placeRev = n.placeRev, etag = etagOf(n), hash = hashOf(n), parent = n.parent?.id,
+        dirRev = if (n.isDir) n.dirRev else null, path = path, space = if (path != null) st.info.name else null,
+        versions = if (detail) st.versions[n.id]?.size ?: 0 else null,
+    )
+
+    private fun pathOf(n: Node): String { val p = ArrayList<String>(); var a: Node? = n; while (a?.parent != null) { p.add(0, a.name); a = a.parent }; return p.joinToString("/") }
+
+    private fun requireWrite(st: SpaceState) { if (!st.info.writable) throw FilesError.Forbidden("read-only space") }
+
+    // ---- browse ----
+    override suspend fun spaces(): List<Space> { call("spaces"); return spaces.values.map { s -> s.info.copy(usedBytes = used(s.root), head = seq, epoch = s.epoch) } }
+    private fun used(n: Node): Long = if (n.isDir) n.children.filter { !it.deleted }.sumOf { used(it) } else n.bytes.size.toLong()
+
+    override suspend fun listFolder(space: String, parent: String?, after: String?, limit: Int): FolderPage {
+        call("listFolder")
+        val st = spaceOf(space)
+        val dir = if (parent == null) st.root else findById(st.root, parent)?.takeIf { it.isDir } ?: throw FilesError.NotFound("no such folder")
+        val sorted = dir.children.filter { !it.deleted }.sortedBy { it.name.lowercase() }
+        val rest = if (after == null) sorted else sorted.dropWhile { it.name.lowercase() <= after.lowercase() }
+        val page = rest.take(limit)
+        val next = if (rest.size > limit) page.last().name else null
+        return FolderPage(dir.id, "d${dir.dirRev}", page.map { json(it, st).copy(parent = dir.id) }, next)
+    }
+
+    private fun findById(n: Node, id: String): Node? {
+        if (n.id == id && !n.deleted) return n
+        for (c in n.children) if (!c.deleted) findById(c, id)?.let { return it }
+        return null
+    }
+
+    override suspend fun item(space: String, id: String): FileItem {
+        call("item"); val st = spaceOf(space)
+        val n = findById(st.root, id) ?: throw FilesError.NotFound("no such item")
+        return json(n, st, pathOf(n), detail = true)
+    }
+
+    override suspend fun readContent(space: String, id: String, offset: Long, length: Long?): ByteArray {
+        call("readContent")
+        val n = findById(spaceOf(space).root, id)?.takeIf { !it.isDir } ?: throw FilesError.NotFound("no such file")
+        val end = if (length == null) n.bytes.size else minOf(n.bytes.size.toLong(), offset + length).toInt()
+        return n.bytes.copyOfRange(offset.toInt().coerceAtMost(n.bytes.size), end)
+    }
+
+    override suspend fun thumbnail(space: String, id: String, size: Int): ByteArray {
+        call("thumbnail")
+        val n = findById(spaceOf(space).root, id) ?: throw FilesError.NotFound()
+        if (!n.name.lowercase().let { it.endsWith(".png") || it.endsWith(".jpg") }) throw FilesError.Unsupported("no preview for this file")
+        return "thumb:$size".encodeToByteArray()
+    }
+
+    override suspend fun preview(space: String, id: String): Preview {
+        call("preview")
+        val n = findById(spaceOf(space).root, id)?.takeIf { !it.isDir } ?: throw FilesError.NotFound()
+        val l = n.name.lowercase()
+        return when {
+            l.endsWith(".pdf") -> throw FilesError.ClientRender()
+            l.endsWith(".md") || l.endsWith(".txt") -> Preview("text", false, n.bytes)
+            else -> throw FilesError.Unsupported("no preview for this file")
+        }
+    }
+
+    override suspend fun searchNames(query: String, space: String?, limit: Int): List<FileItem> {
+        call("searchNames")
+        val q = query.trim().lowercase()
+        val out = ArrayList<FileItem>()
+        for (st in spaces.values) {
+            if (space != null && st.info.name != space) continue
+            fun walk(n: Node) { for (c in n.children) if (!c.deleted) { if (c.name.lowercase().contains(q)) out.add(json(c, st, pathOf(c))); walk(c) } }
+            walk(st.root)
+        }
+        return out.sortedBy { !it.name.lowercase().startsWith(q) }.take(limit)
+    }
+
+    /** The demo answer: only names that match the words, with an invented passage. A real one is a Brain call (GAPS). */
+    override suspend fun ask(query: String, space: String?): SemanticAnswer {
+        call("ask")
+        val hits = searchNames(query.split(' ').maxByOrNull { it.length } ?: query, space, 5)
+        return if (hits.isEmpty()) SemanticAnswer("", emptyList())
+        else SemanticAnswer("Found ${hits.size} file(s) that match.", hits.map { AnswerSource(it.space.orEmpty(), it.id, it.path.orEmpty(), "invented passage") }, hits)
+    }
+
+    // ---- write ----
+    override suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome> {
+        call("apply"); val st = spaceOf(space); requireWrite(st)
+        return ops.map { op ->
+            val fp = op.withOpId("").toString()
+            val seen = st.opFingerprints[op.opId]
+            when {
+                seen != null && seen != fp -> OpOutcome.Failed(FilesError.OpIdReused())
+                else -> st.opResults[op.opId]?.let { r -> findById(st.root, r.item.orEmpty())?.let { OpOutcome.Done(json(it, st)) } } ?: runOp(st, op).also { if (it is OpOutcome.Done) st.opFingerprints[op.opId] = fp }
+            }
+        }
+    }
+
+    private fun runOp(st: SpaceState, op: FileOp): OpOutcome = try {
+        val item = when (op) {
+            is FileOp.Mkdir -> {
+                val parts = FilePath.split(op.path); checkPath(op.path)
+                val parent = find(st.root, parts.dropLast(1))?.takeIf { it.isDir } ?: throw FilesError.ParentMissing()
+                if (parent.children.any { !it.deleted && FilesNames.collide(it.name, parts.last(), names) }) throw FilesError.NameExists()
+                Node(newId(), parts.last(), true, parent).also { parent.children.add(it); touch(st, it, "create") }
+            }
+            is FileOp.Move -> {
+                checkPath(op.from); checkPath(op.to)
+                val n = find(st.root, FilePath.split(op.from)) ?: throw FilesError.NotFound()
+                checkBase(st, n, op.expectedItem, op.baseContentRev, op.basePlaceRev)
+                if (n.isDir && FilePath.isInside(op.to, op.from)) throw FilesError.Cycle()
+                val toParts = FilePath.split(op.to)
+                val parent = find(st.root, toParts.dropLast(1))?.takeIf { it.isDir } ?: throw FilesError.ParentMissing()
+                val clash = parent.children.firstOrNull { !it.deleted && it !== n && FilesNames.collide(it.name, toParts.last(), names) }
+                if (clash != null) { if (!op.replace || clash.isDir) throw FilesError.NameExists() else clash.deleted = true }
+                n.parent?.children?.remove(n); n.parent = parent; n.name = toParts.last(); parent.children.add(n); n.placeRev++
+                touch(st, n, "move"); n
+            }
+            is FileOp.Delete -> {
+                val n = find(st.root, FilePath.split(op.path)) ?: throw FilesError.NotFound()
+                checkBase(st, n, op.expectedItem, op.baseContentRev, op.basePlaceRev)
+                if (n.isDir && n.children.any { !it.deleted }) {
+                    if (op.baseDirRev == null) throw FilesError.DirRevRequired()
+                    if (op.baseDirRev != n.dirRev) throw FilesError.Stale(json(n, st))
+                }
+                n.deleted = true; trashCounter++; st.trash.add(Triple(trashCounter, pathOf(n).ifEmpty { op.path }, n)); touch(st, n, "delete"); n
+            }
+            is FileOp.RestoreTrash -> {
+                val t = st.trash.firstOrNull { it.first == op.trashId } ?: throw FilesError.NotFound()
+                val parts = FilePath.split(t.second)
+                val parent = find(st.root, parts.dropLast(1)) ?: throw FilesError.ParentMissing()
+                if (parent.children.any { !it.deleted && FilesNames.collide(it.name, parts.last(), names) }) throw FilesError.NameExists()
+                t.third.deleted = false; st.trash.remove(t); touch(st, t.third, "restore"); t.third
+            }
+        }
+        st.opResults[op.opId] = OpRecord(op.opId, op.kind(), item.id, item.contentRev, item.placeRev, hashOf(item), item.deleted, clockSec())
+        OpOutcome.Done(json(item, st))
+    } catch (e: FilesError) { OpOutcome.Failed(e) }
+
+    private fun FileOp.withOpId(opId: String): FileOp = when (this) {
+        is FileOp.Mkdir -> copy(opId = opId); is FileOp.Move -> copy(opId = opId); is FileOp.Delete -> copy(opId = opId); is FileOp.RestoreTrash -> copy(opId = opId)
+    }
+
+    private fun FileOp.kind() = when (this) { is FileOp.Mkdir -> "mkdir"; is FileOp.Move -> "move"; is FileOp.Delete -> "delete"; is FileOp.RestoreTrash -> "restore" }
+
+    private fun uploadFp(r: UploadRequest) = "upload|${r.path}|${r.size}|${r.hash.orEmpty()}"
+
+    private fun checkPath(p: String) { if (FilePath.problem(p) != null) throw FilesError.InvalidName() }
+
+    private fun checkBase(st: SpaceState, n: Node, expectedItem: String?, content: Long?, place: Long?) {
+        if (expectedItem != null && expectedItem != n.id) throw FilesError.ItemMismatch(json(n, st))
+        if ((content != null && content != n.contentRev) || (place != null && place != n.placeRev)) throw FilesError.Stale(json(n, st))
+    }
+
+    // ---- uploads ----
+    override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle {
+        call("openUpload"); val st = spaceOf(space); requireWrite(st)
+        checkPath(request.path)
+        val quota = st.info.quotaBytes
+        if (quota != null && used(st.root) + request.size > quota) throw FilesError.Quota(used(st.root), quota, request.size)
+        if (st.opFingerprints[request.opId].let { it != null && it != uploadFp(request) }) throw FilesError.OpIdReused()
+        uploadCounter++
+        val id = "up" + uploadCounter.toString().padStart(4, '0')
+        uploads["$space/$id"] = Upload(request)
+        return UploadHandle(id, 0)
+    }
+
+    override suspend fun uploadOffset(space: String, uploadId: String): Long {
+        call("uploadOffset"); return (uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")).data.size.toLong()
+    }
+
+    override suspend fun appendUpload(space: String, uploadId: String, offset: Long, bytes: ByteArray): Long {
+        call("appendUpload")
+        val u = uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")
+        if (offset != u.data.size.toLong()) throw FilesError.OffsetMismatch(u.data.size.toLong())
+        if (u.data.size + bytes.size > u.request.size) throw FilesError.SizeMismatch()
+        u.data += bytes
+        return u.data.size.toLong()
+    }
+
+    override suspend fun commitUpload(space: String, uploadId: String): FileItem {
+        call("commitUpload")
+        val st = spaceOf(space)
+        val u = uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")
+        val r = u.request
+        if (u.data.size.toLong() != r.size) throw FilesError.SizeMismatch()
+        if (st.opFingerprints[r.opId].let { it != null && it != uploadFp(r) }) throw FilesError.OpIdReused()
+        st.opResults[r.opId]?.let { rec -> uploads.remove("$space/$uploadId"); return json(findById(st.root, rec.item.orEmpty()) ?: throw FilesError.NotFound(), st) }
+        val parts = FilePath.split(r.path)
+        val parent = find(st.root, parts.dropLast(1))?.takeIf { it.isDir } ?: mkdirs(st, parts.dropLast(1))
+        val existing = parent.children.firstOrNull { !it.deleted && FilesNames.collide(it.name, parts.last(), names) }
+        val node: Node
+        if (existing != null) {
+            if (r.createOnly) throw FilesError.NameExists()
+            if (existing.isDir) throw FilesError.NameExists()
+            if ((r.baseContentRev != null && r.baseContentRev != existing.contentRev) || (r.basePlaceRev != null && r.basePlaceRev != existing.placeRev)) throw FilesError.Stale(json(existing, st))
+            val keepName = existing.name
+            if (existing.bytes.contentEquals(u.data)) { node = existing } else {
+                st.versions.getOrPut(existing.id) { ArrayList() }.add(FileVersion((st.versions[existing.id]?.size ?: 0) + 1L, existing.contentRev, existing.bytes.size.toLong(), clockSec()))
+                existing.bytes = u.data; existing.contentRev++; existing.name = keepName; touch(st, existing, "modify"); node = existing
+            }
+        } else {
+            node = Node(newId(), parts.last(), false, parent, u.data).also { parent.children.add(it); touch(st, it, "create") }
+        }
+        st.opFingerprints[r.opId] = uploadFp(r)
+        st.opResults[r.opId] = OpRecord(r.opId, "upload", node.id, node.contentRev, node.placeRev, hashOf(node), false, clockSec())
+        uploads.remove("$space/$uploadId")
+        if (loseNextCommitAnswer) { loseNextCommitAnswer = false; throw FilesError.Unreachable("response lost") }
+        return json(node, st)
+    }
+
+    override suspend fun abortUpload(space: String, uploadId: String) { call("abortUpload"); uploads.remove("$space/$uploadId") }
+
+    override suspend fun opStatus(space: String, opId: String, sentAtSec: Long?, epoch: Long?): OpStatus {
+        call("opStatus"); val st = spaceOf(space)
+        st.opResults[opId]?.let { return OpStatus.Applied(it) }
+        val expired = (sentAtSec != null && sentAtSec <= opFloorSec) || (epoch != null && epoch != st.epoch)
+        return if (expired) OpStatus.Expired(opFloorSec) else OpStatus.NotApplied(opFloorSec)
+    }
+
+    override suspend fun changes(space: String, cursor: String?, limit: Int): ChangesPage {
+        call("changes"); val st = spaceOf(space)
+        val from = cursor?.let { c ->
+            val (e, s) = c.split('.').let { it.getOrNull(0)?.toLongOrNull() to it.getOrNull(1)?.toLongOrNull() }
+            if (e != st.epoch || s == null) throw FilesError.Resync(st.epoch, seq, "${st.epoch}.$seq")
+            s
+        } ?: 0L
+        val rows = st.journal.filter { it.seq > from }.take(limit)
+        val last = rows.lastOrNull()?.seq ?: from
+        return ChangesPage(st.epoch, "${st.epoch}.$last", seq, last < seq, rows)
+    }
+
+    override suspend fun versions(space: String, id: String): List<FileVersion> { call("versions"); return spaceOf(space).versions[id].orEmpty() }
+    override suspend fun restoreVersion(space: String, versionId: Long): FileItem { call("restoreVersion"); throw FilesError.Unsupported("not in the fake") }
+    override suspend fun trash(space: String): List<TrashEntry> { call("trash"); return spaceOf(space).trash.map { TrashEntry(it.first, it.second, it.third.bytes.size.toLong(), it.third.isDir, clockSec()) } }
+
+    // ---- sharing ----
+    override suspend fun members(space: String): MembersResponse {
+        call("members"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner sees the members")
+        return MembersResponse(st.info.scope, st.members.map { Member(it.key, it.value.wire, st.info.scope, clockSec()) })
+    }
+
+    override suspend fun setMember(space: String, member: String, role: SpaceRole) {
+        call("setMember"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
+        if (role == SpaceRole.OWNER) throw FilesError.BadRequest("bad_request", "role is read or write")
+        st.members[member] = role
+    }
+
+    override suspend fun removeMember(space: String, member: String) {
+        call("removeMember"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
+        st.members.remove(member)
+    }
+}

@@ -1,0 +1,128 @@
+# ERI Files app (F5): the contract, step S0
+
+The ERI Files app is a mobile client of the ERI Files server (`docs/dev/eri-files.md`; SPEC 991-994). S0 is the
+**contract only**: models, the backend interface, what a backend can do, the rules the app must respect, a fake with
+invented data, and tests. There is no screen, no HTTP client, no Android app module and no DocumentsProvider yet.
+
+## Module map
+
+`apps/brain-android/core/files` (`:core:files`, Kotlin Multiplatform, package `io.github.enricof64.eri.files`; depends on
+`:core:model` only; `commonMain` has no `android.*` or `java.*`, a test enforces it).
+
+| File | What it holds |
+|---|---|
+| `FilesModels.kt` | Wire models, one per server JSON shape (space, item, folder page, change, version, trash entry, member, op record, error envelope) plus `SemanticAnswer` (client side). Decoded with the app's lenient JSON: unknown fields ignored |
+| `FilesError.kt` | One sealed error type. `FilesError.fromHttp(status, body)` is the only place the server's error codes are interpreted. Each error says what a caller may do (`Retry`) and has an i18n key `error.files.<code>` |
+| `FilesNames.kt` | The name rules of the server (`valid_name`, hidden names, `name_key`) and path helpers. Unicode normalisation is **injected** (`NameNormalizer`) because `commonMain` has no `java.text` |
+| `FilesCapabilities.kt` | `Capability`, `Capabilities` (+ `Capabilities.NATIVE`), `FilesAction` and `FilesGate`: an action is offered when the backend has the capabilities **and** the role in that space is high enough |
+| `FilesBackend.kt` | The `FilesBackend` interface, the `FileOp` / `UploadRequest` request types, and `GatedBackend` (refuses a call whose capability is missing, in one place) |
+| `FilesRepository.kt` | Repository over a backend: path carried down while browsing, last good answer per screen in a `FilesCache` (interface), offline age, pins as pure bookkeeping |
+| `UploadQueue.kt` | The upload queue as pure logic: `UploadJob`, `UploadMachine` (transition function), `UploadQueue` (scheduling and collision rules), `UploadStore` (interface) |
+| `FakeBackend.kt` | An in-memory backend that follows the server's rules, with invented people (Alice, Bob, Carla) and a failure injector |
+
+## The `FilesBackend` contract
+
+Everything suspends and fails with a `FilesError`. Paths are slash-separated, relative to the space, without a leading
+slash. **Ops are addressed by path, items by id**, and a folder page carries no paths: the repository carries the folder
+path down. A rename is a `Move` inside one folder.
+
+| Group | Calls | Needs |
+|---|---|---|
+| browse | `spaces`, `listFolder(space, parent, after, limit)`, `item` | BROWSE |
+| read | `readContent(offset, length)`, `thumbnail(size)`, `preview` | READ, THUMBNAILS, PREVIEW |
+| search | `searchNames`, `ask` | NAME_SEARCH, SEMANTIC_SEARCH |
+| write | `apply(space, ops)` with `Mkdir`, `Move`, `Delete`, `RestoreTrash` | WRITE |
+| uploads | `openUpload`, `uploadOffset`, `appendUpload`, `commitUpload`, `abortUpload` | WRITE + RESUMABLE_UPLOAD |
+| unknown outcomes | `opStatus(opId)` | OP_LOOKUP |
+| journal | `changes(cursor)` | TWO_WAY_SYNC |
+| versions, trash | `versions`, `restoreVersion`, `trash` | VERSIONS, TRASH |
+| sharing | `members`, `setMember`, `removeMember` | SHARE_WITH_PEOPLE (owner) |
+
+### Capabilities
+
+`Capability`: BROWSE, READ, THUMBNAILS, PREVIEW, WRITE, RESUMABLE_UPLOAD, OP_LOOKUP, NAME_SEARCH, SEMANTIC_SEARCH,
+SHARE_WITH_PEOPLE, EXTERNAL_LINKS, TWO_WAY_SYNC, VERSIONS, TRASH, LOCKS, DOCUMENT_METADATA.
+
+| Backend | Has | Does not have |
+|---|---|---|
+| `Capabilities.NATIVE` (ERI Files server; constant, there is no negotiation route) | everything in the table above except the two on the right | SEMANTIC_SEARCH, EXTERNAL_LINKS |
+| generic file server over a standard (WebDAV), **S6, not built** | browse, read, write, name search at best, offline, queue | resumable upload, op lookup, two-way sync, versions, trash, sharing, locks, documents |
+
+Two layers decide what the UI shows: the backend's capabilities, and the caller's role in the space
+(`GET /v1/files/spaces`: `owner`, `write`, `read`). `FilesGate.allowed(action, caps, role)` is the one function; tests
+pin that a reader sees no write or share action, that only the owner sees members, and that a backend without WRITE
+hides write for everyone.
+
+### Name rules (copied from the server, golden-tested)
+
+- Valid: not empty, not `.` or `..`, no `/`, no NUL, at most **255 UTF-8 bytes** (not characters).
+- Never listed: `.eri-root` and any name ending `.eri-part`. They are refused.
+- Unique per folder by `lowercase(NFC(name))` (`name_key`): `A.txt` and `a.txt` collide, `Café` composed and decomposed
+  collide. It is **not** a full case fold: `Straße` and `STRASSE` do not collide in `name_key` (they do in the search
+  key, which only looks names up). A name is never rewritten by the client.
+- Without a platform normaliser the client sees case collisions only; the server's 409 `name_exists` stays the
+  authority. The Android implementation (`java.text.Normalizer`) is tested in `androidUnitTest`; the iOS one arrives with S1.
+
+### The upload queue (restart-safe by design)
+
+The queue is a transition function, not a thread. A platform driver loads the jobs, asks `UploadMachine.effectFor`,
+**saves the new state before** running the effect, runs it, feeds the answer back as an event, saves again.
+
+1. Every request field (operation id, path, size, hash, bases) is fixed at enqueue time and never edited: the same
+   operation id with another request is 409 `op_id_reused`.
+2. The server registers the operation at **commit**. Everything before is safe to repeat.
+3. A commit whose answer was lost, a restart while committing, or a session that answers 404 goes to `CHECKING`: the
+   queue calls `GET /ops/{op_id}` first. `Applied` is done; `NotApplied` resumes (offset check, or a fresh session with
+   the same id); `Expired` blocks for a person. It never assumes "failed".
+4. 409 `offset` resumes from the offset the server reports. Lost connections do not count as attempts; other transient
+   errors back off (2 s doubling to 15 min) and give up after 8 attempts into `BLOCKED(GAVE_UP)` until a person retries.
+5. Errors a person must settle block with a reason: conflict (stale revision, other item at the path, changed outside),
+   name collision, invalid name, quota, too large, sign-in, forbidden. For conflict, name collision, invalid name and too
+   large a plain retry would fail the same way, so `Retry` does nothing: `UploadMachine.resolve` cancels the job and
+   enqueues a **different request under a fresh operation id** (keep both = another path, replace = another base). Quota,
+   sign-in and forbidden may retry the same request: the server records an operation only when it succeeds.
+6. Scheduling: FIFO, one active job per path (a later edit waits behind it; a job that never reached a commit is
+   superseded), no two active uploads whose names collide in one folder, nothing runs offline or on a metered
+   connection that the person excluded.
+
+The test sweep kills a fake driver at every upload call and every save (before the request and after it, with the answer
+lost, with and without a lost commit answer) and asserts that the file lands exactly once.
+
+## GAPS (what the app needs and the server does not offer)
+
+Nothing below is faked in the native client.
+
+1. **Sharing is per space, not per folder.** Members hang off `/v1/files/{space}/members`. "Sharing is per folder" needs
+   either a server change or a product decision to share spaces; the owner decides before S5.
+2. **Members are scopes, not people.** There is no directory to pick a person from, and a member cannot see the other members.
+3. **No "shared with me / shared by me" aggregate.** `spaces` lists what the caller can read (with `role`); "shared by me"
+   is one `/members` call per owned space.
+4. **No semantic search or answer card.** The server has name search only (stage 6, the document index, is off). The
+   answer card is a call to the Second Brain that a composed backend adds; `ask` is in the interface and the fake only.
+5. **No external links** (needs its own SPEC and the exposure decision).
+6. **No capabilities route.** `Capabilities.NATIVE` is constant; an older or newer server is not detected.
+7. **Tree items have no path.** Only `item_get`, search and `docs` return one.
+8. **`conflict_of` is not in the item JSON**, so conflict copies are recognised only by their name; the conflicts
+   screen of the mockup cannot list them from the server.
+9. **Replacing through an upload cannot pin identity.** `expected_item` exists on `ops` only, not on an upload commit.
+10. **No copy operation** (only mkdir, move, delete, restore).
+11. **Folder pages sort by name only**; no sort by date or size.
+12. **Thumbnail sizes are fixed** (128, 256, 512), images only.
+13. **Hashes are BLAKE3** and there is no Kotlin hasher in common code: `UploadRequest.hash` is optional.
+14. **A PDF preview is drawn by the client** from `/content` (415 `client_render`): the app needs a PDF renderer in S1.
+15. **No push or watch for changes**; the app polls the journal.
+16. **Streaming**: the contract reads and writes `ByteArray` chunks. Real streaming types arrive with the HTTP client.
+
+## Not in S0
+
+No `NativeBackend` (the HTTP client), no screens (`:core:filesui`), no Android app (`:app-files`), no WorkManager driver,
+no DocumentsProvider, no scanning, no WebDAV adapter, no external links.
+
+## What S1 does
+
+S1 is the read path: the REST `NativeBackend` over `:core:network` (profile and token), the platform name normalisers,
+the SQLite `FilesCache` and `PinStore`, browse, preview (image, text and Markdown, PDF), offline pin, filename search.
+
+S1 needs from the owner: the **application id and the module name of the app** (`:app-files`), the decision on GAP 1
+(sharing per folder), the decision on how Kotlin consumes `i18n/src` (today only the web catalogs are generated; Compose
+reads `composeResources`), and which PDF renderer to use.
