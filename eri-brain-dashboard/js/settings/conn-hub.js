@@ -12,11 +12,9 @@
  */
 import { t } from '../i18n.js';
 import { matches } from './conn-model.js';
-import { stateHtml } from './conn-ui.js';
+import { closeDlg as close, openDlg as open, stateHtml } from './conn-ui.js';
 import { reloadCurrentForms } from './connector-forms.js';
 
-const open = dlg => { if (dlg && !dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); } };
-const close = dlg => { if (dlg && dlg.open) { if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); } };
 
 /** Hide what does not match the search box; groups with nothing visible go too. */
 export function applyFilter(hub) {
@@ -48,15 +46,11 @@ function filterPicks(dlg) {
 export function wireHub(hub, { pick }) {
   hub.onclick = e => {
     const el = e.target;
-    // click on the dialog's own backdrop closes it
-    if (el.tagName === 'DIALOG' && el.classList.contains('conn-dialog')) { close(el); return; }
     hub.querySelectorAll('[data-conn-more][open]').forEach(d => { if (!d.contains(el)) d.removeAttribute('open'); });
     const b = el.closest('button, summary');
     if (!b) return;
     if (b.matches('.conn-mi')) b.closest('[data-conn-more]')?.removeAttribute('open');
-    if (b.dataset.connOpen !== undefined) open(b.closest('.conn-card')?.querySelector('dialog.conn-dialog'));
-    else if (b.dataset.connClose !== undefined) close(b.closest('dialog'));
-    else if (b.dataset.connAdd !== undefined) open(hub.querySelector('[data-conn-add-dialog]'));
+    if (b.dataset.connAdd !== undefined) open(hub.querySelector('[data-conn-add-dialog]'));
     else if (b.dataset.connPick !== undefined) {
       close(b.closest('dialog'));
       pick(b.dataset.connPick);

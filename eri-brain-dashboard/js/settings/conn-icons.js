@@ -20,10 +20,6 @@ export const CONN_ICONS = {
   github_connect: { mark: 'github', color: '#181717' },
   github_app: { mark: 'github', color: '#181717' },
   google: { mark: 'google', color: '#4285F4' },
-  gmail: { mark: 'gmail', color: '#EA4335' },
-  google_calendar: { mark: 'googlecalendar', color: '#4285F4' },
-  gdrive: { mark: 'googledrive', color: '#4285F4' },
-  icloud: { mark: 'icloud', color: '#3693F3' },
   nextcloud: { mark: 'nextcloud', color: '#0082C9' },
   paperless: { mark: 'paperlessngx', color: '#17541F' },
   immich: { mark: 'immich', color: '#4250AF' },
@@ -38,11 +34,6 @@ export const CONN_ICONS = {
   siyuan: { mark: 'siyuan', color: '#D23F31' },
   affine: { mark: 'affine', color: '#1E96EB' },
   monica: { mark: 'monica', color: '#2C2B29' },
-  map_basemap: { mark: 'openstreetmap', color: '#7EBC6F' },
-  anthropic: { mark: 'anthropic', color: '#191919' },
-  mistral: { mark: 'mistralai', color: '#FA520F' },
-  gemini: { mark: 'googlegemini', color: '#8E75B2' },
-  openrouter: { mark: 'openrouter', color: '#94A3B8' },
 };
 
 const ICON_DIR = new URL('../../vendor/brand-icons/', import.meta.url);
@@ -55,7 +46,7 @@ export function iconFor(kind) {
 
 /** Up to two letters for the fallback tile ("Radarr" → "Ra"; "Home Assistant" → "HA"). */
 export function monogram(label) {
-  const words = String(label || '?').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = String(label || '?').replace(/\([^)]*\)/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (!words.length) return '?';
   return words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase()
     : words[0].charAt(0).toUpperCase() + words[0].slice(1, 2).toLowerCase();

@@ -2945,18 +2945,9 @@
         "clear_search": "Cancella la ricerca",
         "error": "Non sono riuscito a caricare i collegamenti: {message}",
         "retry": "Riprova",
-        "count": "{count} collegati",
         "group_other": "Altro",
         "special": "Account e accessi",
-        "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio.",
-        "jump": "Apri {name}",
-        "kind": {
-          "github": "GitHub",
-          "google": "Google",
-          "mail": "Posta",
-          "forges": "Hosting del codice (token)",
-          "map": "Sfondo della mappa"
-        }
+        "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio."
       }
     },
     "journal": {

@@ -30,6 +30,8 @@ export function chipHtml(status) {
  * manage dialog; the card keeps the `.svc[data-svc]` hooks the save/test handlers
  * look for. `actions` = which overflow actions exist.
  */
+wireDialogs();
+
 export function connCardHtml({ key, label, summary, status, identity, inner: innerHtml, multi = false, testable = false,
   canDisconnect = false, category = '', extraHtml = '' }) {
   const nameHtml = escHtml(label);
@@ -139,4 +141,23 @@ export function addDialogHtml(entries) {
       <p class="conn-note">${escHtml(t('tab.sistema.hub.trademark'))}</p>
     </div>
   </dialog>`;
+}
+
+// Opening and closing a connection's dialog works wherever a card is drawn (Collegamenti, Servizi,
+// Modelli, Gestisci): one delegated listener on the document, registered once.
+let dialogsWired = false;
+const openDlg = d => { if (d && !d.open) { if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); } };
+const closeDlg = d => { if (d && d.open) { if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); } };
+export { openDlg, closeDlg };
+export function wireDialogs() {
+  if (dialogsWired || typeof document === 'undefined') return;
+  dialogsWired = true;
+  document.addEventListener('click', e => {
+    const el = e.target;
+    if (el.tagName === 'DIALOG' && el.classList.contains('conn-dialog')) { closeDlg(el); return; }   // backdrop
+    const b = el.closest && el.closest('[data-conn-open], [data-conn-close]');
+    if (!b) return;
+    if (b.dataset.connOpen !== undefined) openDlg(b.closest('.conn-card')?.querySelector('dialog.conn-dialog'));
+    else closeDlg(b.closest('dialog'));
+  });
 }

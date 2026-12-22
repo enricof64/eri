@@ -100,14 +100,14 @@ export async function renderCollegamenti(body) {
 const SPECIAL = [
   { sel: '#github-connect', kind: 'github' },
   { sel: '#google-connect', kind: 'google' },
-  { sel: '#mail-connect', kind: 'icloud' },
+  { sel: '#mail-connect', kind: 'mail' },
 ];
 function decorateSpecial(body) {
   for (const { sel, kind } of SPECIAL) {
     const el = body.querySelector(sel);
     const title = el?.querySelector('.settings-title');
     if (!title || title.querySelector('.conn-tile')) continue;
-    title.insertAdjacentHTML('afterbegin', tileHtml(sel === '#mail-connect' ? 'mail' : kind, title.textContent) );
+    title.insertAdjacentHTML('afterbegin', tileHtml(kind, title.textContent) );
     title.classList.add('conn-title-tile');
     el.dataset.conn = kind;
     el.dataset.search = el.textContent;

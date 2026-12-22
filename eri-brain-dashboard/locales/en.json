@@ -2930,18 +2930,9 @@
         "clear_search": "Clear search",
         "error": "The connections could not be loaded: {message}",
         "retry": "Try again",
-        "count": "{count} connected",
         "group_other": "Other",
         "special": "Accounts and sign-ins",
-        "trademark": "Logos are trademarks of their owners, used only to identify the service.",
-        "jump": "Open {name}",
-        "kind": {
-          "github": "GitHub",
-          "google": "Google",
-          "mail": "Email",
-          "forges": "Code hosting (token)",
-          "map": "Map background"
-        }
+        "trademark": "Logos are trademarks of their owners, used only to identify the service."
       }
     },
     "journal": {
