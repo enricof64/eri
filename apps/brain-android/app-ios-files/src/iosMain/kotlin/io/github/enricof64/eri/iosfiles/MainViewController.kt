@@ -64,7 +64,7 @@ fun MainViewController(): UIViewController {
     fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, host: IosLocalFileHost): FilesEnv =
         FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = ::nowMs),
-            SqlPinStore(db, owner), host, ::nowMs, demo, uploads, null, IosNameNormalizer,
+            SqlPinStore(db, owner), host, ::nowMs, demo, uploads, null, names = IosNameNormalizer,
         )
 
     fun hostFor(owner: String) = IosLocalFileHost(LocalFileIndex(db, owner, SqlPinStore(db, owner)), ::nowMs)
