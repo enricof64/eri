@@ -38,13 +38,15 @@ def dev(fake, monkeypatch, tmp_path):
                  "CODE_GITHUB_API": f"https://{API}", "CODE_GITHUB_WEB": f"https://{WEB}",
                  "CODE_STORE": str(tmp_path / "code.sqlite"), "CODE_RUNNER_URL": "http://runner",
                  "CODE_RUNNER_TOKEN": "rt-secret", "CODE_OWNERS": "alice,bob", "CODE_WATCH": "0",
-                 "ASSIST_PROXY_SECRET": SECRET}.items():
+                 "ASSIST_PROXY_SECRET": SECRET, "SPACES_ENABLED": "1"}.items():
         monkeypatch.setenv(k, v)
     for k in ("GITHUB_APP_ID", "GITHUB_APP_ENABLED", "MCP_SECRET_KEY_FILE", "GITHUB_APP_PRIVATE_KEY",
               "GITHUB_APP_PRIVATE_KEY_FILE", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_CLIENT_SECRET_FILE",
               "GITHUB_APP_CALLBACK_URL"):
         monkeypatch.delenv(k, raising=False)
     ga.reset()
+    from assist import spaces
+    spaces._cache.clear()
     gu._MIGRATED.clear()
     gu._DEV_LOCKS.clear()
     fake.users = [{"user_id": u, "display_name": u.capitalize(), "kind": "human", "is_admin": u == "alice"}
@@ -59,7 +61,7 @@ def dev(fake, monkeypatch, tmp_path):
     for e in EMAILS:
         fake.routes[f"GET mem0/v1/users/by-email/{e}"] = by_email
 
-    box = {"start": [], "poll": [], "script": [], "refresh": [], "revoked": 0, "start_answer": None,
+    box = {"_fake": fake, "start": [], "poll": [], "script": [], "refresh": [], "revoked": 0, "start_answer": None,
            "installs": [{"id": 77, "account": {"login": "acme-care", "type": "Organization"},
                          "repository_selection": "selected",
                          "html_url": "https://github.test/organizations/acme-care/settings/installations/77"}]}
@@ -385,3 +387,51 @@ def test_integrations_and_chat_tools_follow_the_device_flow(client, dev):
     _connected(client, dev)
     p = Principal(user_id="alice", scopes=("alice",), token_name="web:alice", declared_scope="alice")
     assert tg.offer(p, None)
+
+
+def test_space_links_are_refused_on_a_device_only_install(client, dev):
+    # no private key here: an installation token can never be minted, so the link would be a trap
+    ws = "ws_01JABCDEFGHJKMNPQRSTVWXYZ0"
+    assert gu.installation_links() is False
+    _connected(client, dev)
+    from test_github_connect import _ctx
+    fake = dev["_fake"]
+    fake.routes[f"GET mem0/v1/internal/spaces/{ws}/context"] = lambda r: _ctx(r.url.params.get("as_user"))
+    st = client.get(f"/v1/github/spaces/{ws}", headers=ALICE).json()
+    assert st["available"] == [] and st["can_manage"] is False
+    r = client.post(f"/v1/github/spaces/{ws}/installations", headers=ALICE, json={"installation_id": 77})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "github.no_app_key"
+
+
+def test_a_web_reconnect_replaces_the_device_flow_marker(client, dev, monkeypatch, tmp_path):
+    """A person first connected by device, later through the web sign-in: the row must say `web`, or the
+    refresh would go without the secret GitHub demands for web-flow tokens."""
+    import asyncio
+    _connected(client, dev)
+    assert gu.user_row("alice")["flow"] == "device"
+    pem = tmp_path / "app.pem"
+    from test_github_connect import _pem
+    pem.write_text(_pem())
+    for k, v in {"GITHUB_APP_ID": "4242", "GITHUB_APP_CLIENT_SECRET": "csec-env",
+                 "GITHUB_APP_PRIVATE_KEY_FILE": str(pem),
+                 "GITHUB_APP_CALLBACK_URL": "https://brain.example.org/"}.items():
+        monkeypatch.setenv(k, v)
+    ga.reset()
+    assert gu.oauth() is not None
+    sent = []
+
+    def token(req):
+        f = {k: v[0] for k, v in parse_qs(req.content.decode()).items()}
+        sent.append(f)
+        if f.get("grant_type") == "refresh_token":
+            return httpx.Response(200, json={"access_token": "ghu_w2", "expires_in": 28800,
+                                             "refresh_token": "ghr_w2", "refresh_token_expires_in": 15897600})
+        return httpx.Response(200, json=OK)
+    dev["_fake"].routes[f"POST {WEB}/login/oauth/access_token"] = token
+    d = client.post("/v1/github/connect", headers=ALICE).json()
+    r = client.post("/v1/github/callback", headers=ALICE, json={"state": d["state"], "code": "good-code"})
+    assert r.status_code == 200
+    assert gu.user_row("alice")["flow"] == "web" and sent[0]["client_secret"] == "csec-env"
+    _age(60)
+    assert asyncio.run(gu.user_token("alice")) is not None
+    assert sent[-1]["grant_type"] == "refresh_token" and sent[-1]["client_secret"] == "csec-env"

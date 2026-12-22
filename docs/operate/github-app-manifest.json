@@ -9,7 +9,7 @@
     "contents": "write",
     "pull_requests": "write",
     "actions": "read",
-    "issues": "read"
+    "issues": "write"
   },
   "default_events": [],
   "request_oauth_on_install": false,

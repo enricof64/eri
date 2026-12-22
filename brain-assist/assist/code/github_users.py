@@ -139,6 +139,12 @@ def device_cfg() -> Optional[Dict[str, str]]:
     return {"client_id": cid, "slug": os.getenv("GITHUB_APP_SLUG", "").strip() or DEFAULT_SLUG}
 
 
+def installation_links() -> bool:
+    """A work space can use an installation only when this install holds the App's private key (it mints
+    the installation tokens): never on a device-only install."""
+    return bool(ga.enabled() and ga.app_row())
+
+
 def available() -> bool:
     """This install offers «Connetti GitHub»: the web sign-in or the device flow."""
     return oauth() is not None or device_cfg() is not None
@@ -716,6 +722,9 @@ async def callback(body: Dict[str, Any] = Body(default={}), p: Principal = Depen
        "ON CONFLICT(user_id) DO UPDATE SET gh_id=excluded.gh_id, login=excluded.login, updated=excluded.updated",
        (who, gh_id, login, now, now))
     _save_tokens(who, d, now)
+    # a web sign-in replaces a device one: its tokens refresh WITH the secret (GitHub), so the row says so
+    _q("UPDATE gh_users SET flow='web', name=?, avatar=? WHERE user_id=?",
+       (str((me or {}).get("name") or "")[:100], "", who))
     _ensure_conn(who, login)
     log.info("github: %s connected GitHub as %s", who, login)
     out = await _status(who, p)
@@ -773,12 +782,12 @@ async def space_status(space_id: str, p: Principal = Depends(require_principal))
     """A work space's GitHub: the installations linked to it, and — for its
     owners/admins — the person's own installations they could link."""
     who, ctx = await _space_manager(p, space_id)
-    manage = ctx.get("role") in ("owner", "admin")
+    manage = ctx.get("role") in ("owner", "admin") and installation_links()
     linked = space_rows(space_id)
     have = {int(r["app_installation"]) for r in linked}
     mine = [i for i in _public_installs(installations_of(who)) if i["id"] not in have] if manage else []
     return {"space_id": space_id, "installations": [_space_public(r) for r in linked], "available": mine,
-            "can_manage": manage and _is_web(p)}
+            "can_manage": bool(manage) and _is_web(p)}
 
 
 @router.post("/spaces/{space_id}/installations", status_code=201)
@@ -792,6 +801,9 @@ async def space_link(space_id: str, body: Dict[str, Any] = Body(default={}),
         raise ApiError(403, "github.web_only", "link GitHub to a space from the dashboard")
     if ctx.get("role") not in ("owner", "admin"):
         raise ApiError(403, "github.space_role", "only a space owner or admin links GitHub")
+    if not installation_links():
+        raise ApiError(409, "github.no_app_key", "linking an installation needs the App's private key, which this "
+                       "install does not have (it only uses the device flow)")
     try:
         iid = int(body.get("installation_id") or 0)
     except (TypeError, ValueError):

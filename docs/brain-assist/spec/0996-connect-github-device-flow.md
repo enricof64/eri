@@ -27,6 +27,11 @@ used for the button; the device flow is used when only `methods.device` is true.
 | `POST /device/{flow_id}/poll` | The client may call as often as it likes; the **server** contacts GitHub (`POST /login/oauth/access_token`, `grant_type=urn:ietf:params:oauth:grant-type:device_code`) at most once per `interval`, else answers `pending` with `retry_in`. `authorization_pending` → keep; `slow_down` → interval +5 s (or GitHub's new value if larger); `expired_token` or our own `expires_in` clock → `expired`; `access_denied` → `denied`; `device_flow_disabled`/others → `error` + code. Four consecutive network failures → `error: github.unreachable`. Terminal states are not asked again. On success: tokens saved encrypted (`gh_users.flow = "device"`), `/user` read (login, id, name, avatar as a small `data:` image: the dashboard's CSP allows no third-party image host), the ERI Code connection created, the installations read: `{state: "done", status: <GET /v1/github>}`. |
 | `DELETE /device/{flow_id}` | Cancel a pending flow. |
 
+A web sign-in (§89) made later by the same person replaces the marker (`flow = "web"`): its tokens refresh with the
+secret. **Work spaces:** linking an *installation* needs the App's private key (it mints installation tokens), so on
+a device-only install `POST /v1/github/spaces/{id}/installations` answers `409 github.no_app_key` and `available`
+is empty; a person's own connection can still be linked to a space through ERI Code's connections (§54.7).
+
 A flow belongs to the person who started it (`404 github.no_flow` for anyone else, even with a valid id). Everything
 after success is §89 unchanged: ERI Code (clone, push, draft PR, the runner's `/v1/code/github-app/token`), the
 repository inventory, ERI Chat's `github_*` tools and the work-space links read the person's user token; the App's
@@ -51,17 +56,19 @@ permissions bound what it can do.
 ### 996.4 Permissions the App asks (from what the code calls with the person's token)
 
 Metadata **read** (always); Contents **read/write** (clone, branch push); Pull requests **read/write** (draft PR,
-`pr_state`); Actions **read** (`forge_view` lists workflow runs); Issues **read** (ERI Chat's `github_issues`
-tools). Not requested: Checks (nothing calls check-runs), Issues write (only the tracker sync writes issues, and it
-uses installation tokens, which need a private key a shared device-only App does not give), Administration (no
-repository creation: `create_repo` stays false for App connections, §89.4), webhooks (none). Fine-grained access is
+`pr_state`); Actions **read** (`forge_view` lists workflow runs); Issues **read/write** (ERI Chat's `github_issues`
+tools read; the tracker sync of a work space writes comments and labels, and a person's connection linked to a space
+(§54.7) is a credential it may use). Not requested: Checks (nothing calls check-runs), Administration (no
+repository creation: `create_repo` stays false for App connections, §89.4), webhooks and events (none). Fine-grained access is
 the installation: the person chooses the repositories on GitHub; the card lists them and links to the page.
 
 ### 996.5 Egress
 
 Only `github.com` (device code, token) and `api.github.com` (`/user`, `/user/installations`, REST calls), the same
-hosts §89 and the forge code already use (`CODE_GITHUB_WEB`, `CODE_GITHUB_API`), plus the avatar host
-`*.githubusercontent.com` once at connect. code-runner gets no new host: it still receives the token from
+hosts §89 and the forge code already use (`CODE_GITHUB_WEB`, `CODE_GITHUB_API`), plus **one deliberate
+addition**: the avatar host `*.githubusercontent.com`, fetched once at connect and kept as a `data:` image (the only
+CSP-safe way to show it; if brain-assist sits behind an egress allowlist the avatar simply never appears, nothing else
+breaks). code-runner gets no new host: it still receives the token from
 brain-assist for one approved push.
 
 ### 996.6 Web
@@ -70,7 +77,11 @@ brain-assist for one approved push.
 (opens `verification_uri` in a new tab, also at start), a waiting state, success (avatar, name, @login, «Choose
 repos» link), denied / expired / disabled / rate-limited / error with «Try again». i18n keys
 `tab.sistema.github.dialog.*`. nginx proxies `github/device/start` and `github/device/gd1.<24>(/poll)?` only.
-Android keeps the §89 browser sign-in; a native device-flow screen is not part of this section (the routes are
+`GET /v1/github` also answers `methods: {web, device}`, `name`, `avatar_url`, `flow`, `revoke_url` (the Android
+status model ignores unknown keys). `available` is now true with the client id alone, while
+`POST /v1/github/connect` (the browser sign-in) still answers `409 github.unavailable` without the §89 half: a client
+that offers the browser sign-in must gate it on `methods.web`. No shipped client calls `connect` from this tree
+beyond the typed `GithubApi`; Android keeps the §89 browser sign-in; a native device-flow screen is not part of this section (the routes are
 dashboard-session only on purpose, like `/callback`).
 
 ### 996.7 Tests
