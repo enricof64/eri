@@ -167,26 +167,74 @@ def test_the_summary_counts_only_my_share_and_the_split_read_hides_the_others_pa
     assert c.get(f"{P}/shared/{iid}/split?amount=abc", headers=CAROL).status_code == 422
 
 
-def test_the_household_block_has_no_figure_for_a_member_who_did_not_agree(env):
+def test_the_consolidated_family_view_has_no_figure_for_a_member_who_did_not_opt_in(env):
     c = env
     iid = mortgage(c)
     op(c, "shared_share_set", {"item": iid, "person": "dave", "percent": 50})
     sid = next(s["id"] for s in one(c, CAROL, iid)["item"]["shares"] if s.get("person") == "dave")
     op(c, "shared_share_respond", {"item": iid, "share": sid, "accept": True}, DAVE)
     r = c.get(P + "/shared/household", headers=CAROL).json()
-    assert [m["shared"] for m in r["members"]] == [False, False] and [m["totals"] for m in r["members"]] == [None, None]    # nobody agreed: None, not zero
-    assert r["totals"] == [] and r["excludes"] == ["carol", "dave"]
-    consent(c, CAROL, True)
+    assert [m["shared"] for m in r["members"]] == [False, False] and [m["personal"] for m in r["members"]] == [None, None]
+    assert [m["shared_items"] for m in r["members"]] == [None, None]                                  # nobody opted in: None, not zero
+    assert r["consolidated"]["totals"] == [] and r["excludes"] == ["carol", "dave"]
+    consent(c, CAROL, True)                                                                              # the SPEC 917 flag: one switch, default off
     r = c.get(P + "/shared/household", headers=CAROL).json()
-    assert r["members"][0]["totals"][0]["liabilities"] == 100000.0 and r["members"][1]["totals"] is None
-    assert r["totals"][0]["liabilities"] == 100000.0                            # dave's half is NOT in it, and carol's half is not doubled
+    assert r["members"][0]["shared_items"][0]["liabilities"] == 100000.0 and r["members"][1]["personal"] is None
+    assert r["consolidated"]["totals"][0]["liabilities"] == 190000.0                                    # carol's own 90000 loan + her half; dave's half is NOT in it
     consent(c, DAVE, True)
     r = c.get(P + "/shared/household", headers=DAVE).json()
-    assert r["totals"][0]["liabilities"] == 200000.0 and r["excludes"] == []    # the item once, as the sum of the two halves
+    t = r["consolidated"]["totals"][0]
+    assert t["liabilities"] == 90000.0 + 200000.0 and t["assets"] == 17500.0 + 5500.0        # the item once, as the sum of the two halves
+    assert r["consolidated"]["trend"] and r["consolidated"]["allocation"]["by_class"] and r["excludes"] == []
     raw = json.dumps(r)
-    assert "Family mortgage" not in raw and iid not in raw
+    assert "Family mortgage" not in raw and iid not in raw and "SECRET" not in raw.upper() and "dave-main" not in raw
     assert c.get(P + "/shared/household", headers=ERIN).status_code == 404       # not in that household
     assert c.get(P + "/shared/household", headers=FRANK).status_code == 404
+    consent(c, DAVE, False)                                                                              # individually reversible, effective at once
+    r = c.get(P + "/shared/household", headers=CAROL).json()
+    assert r["members"][1]["shared_items"] is None and r["consolidated"]["totals"][0]["liabilities"] == 190000.0
+
+
+def test_either_side_can_propose_the_total_and_a_share_and_the_other_answers(env):
+    c = env
+    iid = mortgage(c)
+    op(c, "shared_share_set", {"item": iid, "person": "dave", "percent": 50})
+    sid = next(s["id"] for s in one(c, CAROL, iid)["item"]["shares"] if s.get("person") == "dave")
+    op(c, "shared_share_respond", {"item": iid, "share": sid, "accept": True}, DAVE)
+    op(c, "shared_value_propose", {"item": iid, "amount": 150000, "on_date": "2026-10-05"}, DAVE)
+    assert one(c, DAVE, iid)["item"]["total"]["amount"] == 200000.0                                      # the accepted value stays
+    pend = one(c, CAROL, iid)["item"]["pending_total"]
+    assert pend[0]["amount"] == 150000.0
+    op(c, "shared_value_respond", {"item": iid, "proposal": pend[0]["id"], "accept": True}, DAVE, status=403)
+    op(c, "shared_value_respond", {"item": iid, "proposal": pend[0]["id"], "accept": True})
+    assert one(c, DAVE, iid)["item"]["total"]["amount"] == 150000.0
+    op(c, "shared_share_request", {"item": iid, "percent": 40, "valid_from": "2026-10-20"}, DAVE)
+    req = next(s for s in one(c, CAROL, iid)["item"]["shares"] if s["state"] == "proposed")
+    op(c, "shared_share_respond", {"item": iid, "share": req["id"], "accept": True}, DAVE, status=404)    # not the proposer
+    op(c, "shared_share_respond", {"item": iid, "share": req["id"], "accept": True})
+    assert one(c, DAVE, iid)["item"]["my_shares"][-1]["percent"] == 40.0
+    op(c, "shared_value_propose", {"item": iid, "amount": 1}, ERIN, status=404)
+
+
+def test_an_external_counterpart_is_never_contacted_notified_or_exposed(env, monkeypatch):
+    """The invariant: nothing outbound ever happens for a third-party label. Any network connection during the whole flow fails the test."""
+    import socket
+    def boom(*a, **k):
+        raise AssertionError("a network connection was attempted")
+    monkeypatch.setattr(socket.socket, "connect", boom)
+    c = env
+    iid = mortgage(c)
+    op(c, "shared_share_set", {"item": iid, "label": LABEL, "percent": 30})
+    op(c, "shared_flow_add", {"item": iid, "kind": "repayment", "amount": "10.01"})
+    op(c, "shared_freeze", {"item": iid, "reason": "dispute"})
+    op(c, "shared_unfreeze", {"item": iid})
+    assert LABEL in json.dumps(one(c, CAROL, iid))
+    for who in (DAVE, ERIN, FRANK):
+        for path in ("/shared", "/shared/summary", "/shared/household"):
+            r = c.get(P + path, headers=who)
+            assert LABEL not in r.text
+    consent(c, CAROL, True)
+    assert LABEL not in c.get(P + "/shared/household", headers=CAROL).text                              # nothing meant for sharing carries the label
 
 
 def test_freeze_blocks_writes_but_not_leaving(env):

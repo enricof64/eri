@@ -12,7 +12,7 @@ from finance_agent.shares import machine, project as P
 
 # person -> (access level, has a total, number of own rows shown, others_percent, flows shown, names that must NOT appear in their body)
 MATRIX = {
-    "alice": ("owner", True, None, None, 1, []),
+    "alice": ("author", True, None, None, 1, []),
     "bob": ("own", True, 1, 60.0, 1, ["carol", "frank", "erin", LABEL, "audit", "unlisted"]),
     "carol": ("invitation", False, 1, None, 0, ["bob", "frank", "erin", LABEL, "200000", "audit", "others_percent"]),
     "erin": ("ended", False, 1, None, 0, ["bob", "carol", "frank", LABEL, "200000", "audit"]),
@@ -125,15 +125,56 @@ def test_the_parts_of_an_item_across_all_holders_add_up_to_the_item_once():
     assert held + 20000.0 + 20000.0 == 200000.0
 
 
-def test_family_totals_have_no_figure_for_a_member_who_did_not_agree_and_never_a_zero():
+def _personal(cur="EUR", a=1000.0, l=0.0, f=400.0):
+    return {"currency": cur, "assets": a, "liabilities": l, "financial": f, "as_of": "2026-12-20"}
+
+
+def test_the_consolidated_family_view_has_no_figure_for_a_member_who_did_not_opt_in_and_never_a_zero():
     b = world()
     per = {"alice": P.summary("alice", [b], T1), "bob": P.summary("bob", [b], T1)}
-    fam = P.family(["alice", "bob", "carol"], ["alice"], {"alice": per["alice"]})
-    assert fam["members"][1] == {"person": "bob", "shared": False, "totals": None}                   # None, not 0
-    assert fam["members"][2]["totals"] is None
-    assert fam["totals"] == [{"currency": "EUR", "assets": 0.0, "liabilities": 100000.0, "net": -100000.0}]
-    assert fam["excludes"] == ["bob", "carol"]
-    both = P.family(["alice", "bob"], ["alice", "bob"], per)
-    assert both["totals"][0]["liabilities"] == 160000.0 and both["excludes"] == []
+    fam = P.family(["alice", "bob", "carol"], ["alice"], {"alice": per["alice"]}, {"alice": _personal()})
+    assert fam["members"][1] == {"person": "bob", "shared": False, "personal": None, "shared_items": None}          # None, not 0
+    assert fam["members"][2]["personal"] is None and fam["excludes"] == ["bob", "carol"]
+    c = fam["consolidated"]
+    assert c["totals"] == [{"currency": "EUR", "assets": 1000.0, "liabilities": 100000.0, "net": -99000.0, "financial": 400.0}]
+    assert {(x["class"], x["amount"]) for x in c["allocation"]["by_class"]} == {("financial", 400.0), ("other_assets", 600.0), ("shared_liabilities", 100000.0)}
+    both = P.family(["alice", "bob"], ["alice", "bob"], per, {"alice": _personal(), "bob": _personal(a=500.0, f=0.0)})
+    assert both["consolidated"]["totals"][0]["liabilities"] == 160000.0 and both["consolidated"]["totals"][0]["assets"] == 1500.0 and both["excludes"] == []
     raw = json.dumps(both)
-    assert "Family mortgage" not in raw and "si_mortgage" not in raw and LABEL not in raw             # totals only
+    assert "Family mortgage" not in raw and "si_mortgage" not in raw and LABEL not in raw             # consolidated figures only
+
+
+def test_the_family_trend_adds_each_members_own_part_so_an_item_counts_once():
+    b = world()
+    machine.add_value(b, "alice", T0 + timedelta(days=10), 10000000, T0 + timedelta(days=10))
+    tr = P.trend(["alice", "bob"], {"alice": [b], "bob": [b]}, T1)
+    assert [(r["on_date"], r["liabilities"]) for r in tr] == [(T0.isoformat(), 160000.0), ((T0 + timedelta(days=10)).isoformat(), 80000.0), (T1.isoformat(), 80000.0)]
+    assert P.trend(["alice"], {"alice": [b]}, T1)[0]["liabilities"] == 100000.0                      # a member who did not opt in is simply not passed: nothing of theirs
+
+
+def test_a_holder_proposes_a_total_the_accepted_one_stays_until_the_author_accepts():
+    b = world()
+    p = machine.propose_value(b, "bob", T0 + timedelta(days=5), 18000000, T1, "vp_1")
+    assert machine.propose_value(b, "bob", T0 + timedelta(days=5), 18000000, T1, "vp_1") is p            # idempotent
+    assert P.project(b, "bob", T1)["total"]["amount"] == 200000.0                                       # unchanged
+    assert [x["amount"] for x in P.project(b, "alice", T1)["pending_total"]] == [180000.0]              # the author sees the disagreement
+    assert [x["amount"] for x in P.project(b, "bob", T1)["pending_total"]] == [180000.0]                # and so does the proposer, nobody else
+    with pytest.raises(machine.ShareError):
+        machine.respond_value(b, "bob", "vp_1", True, T1)                                               # the proposer cannot accept their own
+    machine.respond_value(b, "alice", "vp_1", True, T1)
+    assert P.project(b, "bob", T1)["total"]["amount"] == 180000.0 and P.project(b, "bob", T1)["pending_total"] == []
+    q = machine.propose_value(b, "bob", T0 + timedelta(days=6), 1, T1)
+    machine.respond_value(b, "alice", q.id, False, T1)
+    assert P.project(b, "alice", T1)["total"]["amount"] == 180000.0 and q.state == "rejected"
+
+
+def test_a_holder_proposes_a_change_of_their_own_share_and_the_author_answers():
+    b = world()
+    new = machine.request_change(b, "bob", T1, T1 + timedelta(days=1), percent=F(20), share_id="sh_req")
+    assert machine.weights_at(b, T1 + timedelta(days=2)) == [("p:alice", F(50)), ("p:bob", F(30)), ("x:sh_ext", F(10))]      # not accepted: the old share holds
+    with pytest.raises(machine.ShareError):
+        machine.respond(b, "bob", new.id, True, T1)                                                     # not by the proposer
+    machine.respond(b, "alice", new.id, True, T1)
+    assert dict(machine.weights_at(b, T1 + timedelta(days=2)))["p:bob"] == F(20)
+    with pytest.raises(machine.ShareError):
+        machine.request_change(b, "alice", T1, T1 + timedelta(days=5), percent=F(5))                    # the author changes their own share directly

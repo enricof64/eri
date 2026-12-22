@@ -121,6 +121,74 @@ async def _x_value(ctx, person, a):
     return "Total recorded."
 
 
+def _v_vprop(a):
+    a = _only(a, {"item", "amount", "on_date"}, {"item", "amount"})
+    _id(a["item"], "item")
+    calc.cents_of(a["amount"])
+    M.day(a.get("on_date"), "on_date")
+    return a
+
+
+@_w
+async def _p_vprop(ctx, person, a):
+    return await _prep(ctx, person, a["item"], "Propose a new total of a shared item: it changes nothing until the author accepts it.")
+
+
+@_w
+async def _x_vprop(ctx, person, a):
+    await _fresh(ctx, person, a["item"], a)
+    t = today(ctx)
+    d, c = M.day(a.get("on_date"), "on_date") or t, calc.cents_of(a["amount"])
+    pid = _det("vp", a["item"], person, d, c)
+    await (await _s(ctx)).mutate(person, a["item"], lambda b: machine.propose_value(b, person, d, c, t, pid))
+    return "Proposal sent."
+
+
+def _v_vresp(a):
+    a = _only(a, {"item", "proposal", "accept"}, {"item", "proposal"})
+    _id(a["item"], "item")
+    _id(a["proposal"], "proposal")
+    if not isinstance(a.get("accept"), bool):
+        raise ValueError("accept is true or false")
+    return a
+
+
+@_w
+async def _p_vresp(ctx, person, a):
+    return await _prep(ctx, person, a["item"], "Accept or reject a proposed total of a shared item.")
+
+
+@_w
+async def _x_vresp(ctx, person, a):
+    await _fresh(ctx, person, a["item"], a)
+    t = today(ctx)
+    await (await _s(ctx)).mutate(person, a["item"], lambda b: machine.respond_value(b, person, a["proposal"], a["accept"], t))
+    return "Total accepted." if a["accept"] else "Proposal rejected."
+
+
+def _v_request(a):
+    a = _only(a, {"item", "percent", "units", "valid_from"}, {"item", "valid_from"})
+    _id(a["item"], "item")
+    _share_args(a)
+    M.day(a["valid_from"], "valid_from", allow_none=False)
+    return a
+
+
+@_w
+async def _p_request(ctx, person, a):
+    return await _prep(ctx, person, a["item"], "Propose a change of your own share: it holds only when the author accepts it.")
+
+
+@_w
+async def _x_request(ctx, person, a):
+    await _fresh(ctx, person, a["item"], a)
+    t = today(ctx)
+    pct_, units = _share_args(a)
+    sid = _det("sh", a["item"], person, a.get("percent"), a.get("units"), a["valid_from"], "req")
+    await (await _s(ctx)).mutate(person, a["item"], lambda b: machine.request_change(b, person, t, M.day(a["valid_from"], "valid_from", False), percent=pct_, units=units, share_id=sid))
+    return "Proposal sent."
+
+
 # ── shares and consent ──────────────────────────────────────────────────────
 
 def _v_share(a):
@@ -349,7 +417,8 @@ _ALL = [Op("shared_item_create", _val(_v_item), _p_item, _x_item), Op("shared_va
         Op("shared_share_revoke", _val(_v_revoke), _p_revoke, _x_revoke), Op("shared_share_visibility", _val(_v_vis), _p_vis, _x_vis),
         Op("shared_share_link", _val(_v_link), _p_link, _x_link), Op("shared_rule_set", _val(_v_rule), _p_rule, _x_rule),
         Op("shared_flow_add", _val(_v_flow), _p_flow, _x_flow), Op("shared_freeze", _val(_v_freeze), _p_freeze, _x_freeze),
-        Op("shared_unfreeze", _val(_v_unfreeze), _p_unfreeze, _x_unfreeze)]
+        Op("shared_unfreeze", _val(_v_unfreeze), _p_unfreeze, _x_unfreeze), Op("shared_value_propose", _val(_v_vprop), _p_vprop, _x_vprop),
+        Op("shared_value_respond", _val(_v_vresp), _p_vresp, _x_vresp), Op("shared_share_request", _val(_v_request), _p_request, _x_request)]
 SHARE_OPS: Dict[str, Op] = {o.name: o for o in _ALL}
 # what the AGENT may propose as a card. Consent (respond, revoke), visibility, freezing and shares are the person's own screens.
 AGENT_OPS = ("shared_item_create", "shared_value_set", "shared_flow_add")
@@ -358,6 +427,7 @@ CARD_TEXT = {
     "shared_share_set": "Change a share of a shared item.", "shared_share_respond": "Answer a proposed share.", "shared_share_revoke": "End a share.",
     "shared_share_visibility": "Change who sees the holders of a shared item.", "shared_share_link": "Link a shared item to a line of your books.",
     "shared_rule_set": "Change how a shared item's movements are split.", "shared_flow_add": "Add a movement of a shared item.",
-    "shared_freeze": "Freeze a shared item.", "shared_unfreeze": "Unfreeze a shared item.",
+    "shared_value_propose": "Propose a new total for a shared item.", "shared_value_respond": "Answer a proposed total.",
+    "shared_share_request": "Propose a change of your own share.", "shared_freeze": "Freeze a shared item.", "shared_unfreeze": "Unfreeze a shared item.",
 }
 assert set(CARD_TEXT) == set(SHARE_OPS)

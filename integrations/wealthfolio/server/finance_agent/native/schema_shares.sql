@@ -30,6 +30,18 @@ CREATE TABLE IF NOT EXISTS finance.shared_item_value (
   UNIQUE (item_id, on_date)
 );
 
+-- a holder's proposed total: it changes nothing until the author accepts it
+CREATE TABLE IF NOT EXISTS finance.shared_value_proposal (
+  id          text PRIMARY KEY,
+  item_id     text NOT NULL REFERENCES finance.shared_item (id) ON DELETE CASCADE,
+  on_date     date NOT NULL,
+  amount      numeric(16, 2) NOT NULL CHECK (amount >= 0),
+  proposed_by text NOT NULL,
+  state       text NOT NULL DEFAULT 'proposed' CHECK (state IN ('proposed', 'accepted', 'rejected')),
+  decided_on  date
+);
+CREATE INDEX IF NOT EXISTS shared_value_proposal_item_idx ON finance.shared_value_proposal (item_id);
+
 CREATE TABLE IF NOT EXISTS finance.shared_share (
   id           text PRIMARY KEY,
   item_id      text NOT NULL REFERENCES finance.shared_item (id) ON DELETE CASCADE,

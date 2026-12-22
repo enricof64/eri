@@ -18,7 +18,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from ..native.store import StoreError
 from ..plan.pg import PgBase, stmt
 from . import calc, machine
-from .model import NOT_FOUND, Audit, Bundle, Flow, Item, Rule, Share, ShareError, Value
+from .model import NOT_FOUND, Audit, Bundle, Flow, Item, Rule, Share, ShareError, Value, ValueProposal
 
 SCHEMA_FILE = "schema_shares.sql"
 ROLLBACK_FILE = "schema_shares_rollback.sql"
@@ -54,7 +54,7 @@ class ShareStore(abc.ABC):
         if b is None:
             return "none"
         body = [b.item.status, [[s.id, s.state, str(s.percent), str(s.units), str(s.valid_from), str(s.valid_to), s.visibility, s.local_ref_id] for s in b.shares],
-                [[str(v.on_date), v.cents] for v in b.values], [r.id for r in b.rules], [f.id for f in b.flows]]
+                [[str(v.on_date), v.cents] for v in b.values], [[p.id, p.state] for p in b.proposals], [r.id for r in b.rules], [f.id for f in b.flows]]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -113,6 +113,9 @@ SQL_ITEM_LOCK = stmt("SELECT " + _IT + " FROM finance.shared_item WHERE id = %(i
 SQL_SHARES = stmt("SELECT id, item_id, holder_kind, person, label, percent::text AS percent, units::text AS units, valid_from, valid_to, state, visibility, supersedes, "
                   "proposed_by, decided_on, local_ref_kind, local_ref_id FROM finance.shared_share WHERE item_id = ANY(%(ids)s) ORDER BY valid_from, id")
 SQL_VALUES = stmt("SELECT item_id, on_date, (amount * 100)::bigint AS cents, created_by FROM finance.shared_item_value WHERE item_id = ANY(%(ids)s) ORDER BY on_date")
+SQL_PROPS = stmt("SELECT id, item_id, on_date, (amount * 100)::bigint AS cents, proposed_by, state, decided_on FROM finance.shared_value_proposal WHERE item_id = ANY(%(ids)s) ORDER BY on_date, id")
+SQL_PROP_UPS = stmt("INSERT INTO finance.shared_value_proposal (id, item_id, on_date, amount, proposed_by, state, decided_on) VALUES (%(id)s, %(item_id)s, %(on_date)s, %(amount)s, "
+                    "%(proposed_by)s, %(state)s, %(decided_on)s) ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, decided_on = EXCLUDED.decided_on")
 SQL_RULES = stmt("SELECT id, item_id, valid_from, parts::text AS parts, created_by FROM finance.shared_rule WHERE item_id = ANY(%(ids)s) ORDER BY valid_from")
 SQL_FLOWS = stmt("SELECT id, item_id, on_date, kind, cents, parts::text AS parts, created_by FROM finance.shared_flow WHERE item_id = ANY(%(ids)s) ORDER BY on_date, id")
 SQL_AUDIT = stmt("SELECT item_id, share_id, actor, action, at::date AS on FROM finance.shared_audit WHERE item_id = ANY(%(ids)s) ORDER BY id")
@@ -140,7 +143,7 @@ def _frac(t: Optional[str]) -> Optional[Fraction]:
     return None if t is None else Fraction(t)
 
 
-def _bundles(items, shares, values, rules, flows, audit) -> List[Bundle]:
+def _bundles(items, shares, values, rules, flows, audit, props=()) -> List[Bundle]:
     out: Dict[str, Bundle] = {}
     for r in items:
         out[r["id"]] = Bundle(Item(r["id"], r["owner"], r["kind"], r["label"], r["currency"], r["created_at"], _frac(r["units_total"]), r["status"],
@@ -151,6 +154,8 @@ def _bundles(items, shares, values, rules, flows, audit) -> List[Bundle]:
                                               r["local_ref_kind"], r["local_ref_id"]))
     for r in values:
         out[r["item_id"]].values.append(Value(r["item_id"], r["on_date"], int(r["cents"]), r["created_by"]))
+    for r in props:
+        out[r["item_id"]].proposals.append(ValueProposal(r["id"], r["item_id"], r["on_date"], int(r["cents"]), r["proposed_by"], r["state"], r["decided_on"]))
     for r in rules:
         out[r["item_id"]].rules.append(Rule(r["id"], r["item_id"], r["valid_from"], {k: Fraction(v) for k, v in json.loads(r["parts"]).items()}, r["created_by"]))
     for r in flows:
@@ -175,7 +180,7 @@ class PgShares(PgBase, ShareStore):
             return []
         p = {"ids": ids}
         return _bundles(await self._fetch(cur, SQL_ITEMS, p), await self._fetch(cur, SQL_SHARES, p), await self._fetch(cur, SQL_VALUES, p),
-                        await self._fetch(cur, SQL_RULES, p), await self._fetch(cur, SQL_FLOWS, p), await self._fetch(cur, SQL_AUDIT, p))
+                        await self._fetch(cur, SQL_RULES, p), await self._fetch(cur, SQL_FLOWS, p), await self._fetch(cur, SQL_AUDIT, p), await self._fetch(cur, SQL_PROPS, p))
 
     async def _write(self, cur, b: Bundle, audit_from: int) -> None:
         it = b.item
@@ -191,6 +196,9 @@ class PgShares(PgBase, ShareStore):
                                               "local_ref_id": s.local_ref_id})
         for v in b.values:
             await cur.execute(SQL_VALUE_INS, {"item_id": v.item_id, "on_date": v.on_date, "amount": "%d.%02d" % divmod(v.cents, 100), "created_by": v.created_by})
+        for pr in b.proposals:
+            await cur.execute(SQL_PROP_UPS, {"id": pr.id, "item_id": pr.item_id, "on_date": pr.on_date, "amount": "%d.%02d" % divmod(pr.cents, 100),
+                                             "proposed_by": pr.proposed_by, "state": pr.state, "decided_on": pr.decided_on})
         for r in b.rules:
             await cur.execute(SQL_RULE_INS, {"id": r.id, "item_id": r.item_id, "valid_from": r.valid_from, "created_by": r.created_by,
                                              "parts": json.dumps({k: calc.fraction_text(v) for k, v in r.parts.items()})})

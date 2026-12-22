@@ -88,7 +88,7 @@ async def shared_list(request: Request, who: Caller = Depends(R._caller)) -> Dic
     except (StoreError, ShareError) as e:
         raise _err(e) from None
     items = [x for x in (P.project(b, who.user, t) for b in bundles) if x is not None]
-    return {"meta": _meta(t), "items": items, "summary": P.summary(who.user, [b for b in bundles if P.access(b, who.user, t) in ("owner", "own", "full")], t)}
+    return {"meta": _meta(t), "items": items, "summary": P.summary(who.user, [b for b in bundles if P.access(b, who.user, t) in ("author", "own", "full")], t)}
 
 
 @router.get("/shared/summary", dependencies=[Depends(R._on), Depends(_on)])
@@ -103,18 +103,22 @@ async def shared_summary(request: Request, who: Caller = Depends(R._caller)) -> 
 
 @router.get("/shared/household", dependencies=[Depends(R._on), Depends(_on)])
 async def shared_household(request: Request, who: Caller = Depends(R._caller)) -> Dict[str, Any]:
-    """The household block for shared items: totals per consenting member only. A member who did not agree has no figure at all (`totals` is null, never zero)."""
+    """The consolidated family view: net worth, allocation and trend of the members who opted in (the SPEC 917 consent), from their own published totals plus their own
+    part of the shared items they accepted. A member who did not opt in has no figure at all (`null`, never zero) and is listed as not shared."""
     st, _sc, (hid, members) = R._household_ctx(request, who)
     t = _today()
-    agreed = [s.person for s in await st.household_shares(list(members)) if s.include]
     if who.user.lower() not in members:
         raise HTTPException(404, "no household is set up for this person")
+    shares = {s.person: s for s in await st.household_shares(list(members)) if s.include}
     store = await store_of(request)
     try:
-        per = {m: P.summary(m, await store.bundles(m), t) for m in agreed}
+        bundles = {m: await store.bundles(m) for m in shares}
     except (StoreError, ShareError) as e:
         raise _err(e) from None
-    return {"meta": _meta(t), "household_id": hid, **P.family(list(members), agreed, per)}
+    per = {m: P.summary(m, bundles[m], t) for m in shares}
+    personal = {m: {"currency": s.currency, "assets": s.assets, "liabilities": s.liabilities, "financial": s.financial, "as_of": s.as_of.isoformat() if s.as_of else None}
+                for m, s in shares.items() if s.as_of is not None}
+    return {"meta": _meta(t), "household_id": hid, **P.family(list(members), list(shares), per, personal, P.trend(list(shares), bundles, t))}
 
 
 @router.get("/shared/{item_id}", dependencies=[Depends(R._on), Depends(_on)])
@@ -143,7 +147,7 @@ async def shared_split(request: Request, item_id: str, amount: str = Query(max_l
     except (StoreError, ShareError) as e:
         raise _err(e) from None
     lvl = P.access(b, who.user, t) if b is not None else None
-    if lvl not in ("owner", "own", "full"):
+    if lvl not in ("author", "own", "full"):
         raise HTTPException(404, NOT_FOUND)
     w = machine.weights_at(b, d)
     if not w:
@@ -151,7 +155,7 @@ async def shared_split(request: Request, item_id: str, amount: str = Query(max_l
     parts = calc.allocate(cents, w)
     mine = "p:" + who.user
     return {"meta": _meta(t), "on_date": d.isoformat(), "amount": calc.money(cents),
-            "parts": {k: calc.money(v) for k, v in sorted(parts.items())} if lvl == "owner" else {"mine": calc.money(parts.get(mine, 0))}}
+            "parts": {k: calc.money(v) for k, v in sorted(parts.items())} if lvl == "author" else {"mine": calc.money(parts.get(mine, 0))}}
 
 
 class OpIn(BaseModel):

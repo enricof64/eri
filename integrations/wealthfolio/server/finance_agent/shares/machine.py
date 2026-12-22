@@ -15,7 +15,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from . import calc
 from .model import (CAPACITY, CONFLICT, COUNTING, FORBIDDEN, FREEZE_REASONS, FROZEN, HOLDING, INVALID, KINDS, FLOW_KINDS, NOT_FOUND, PENDING, REFS,
-                    Audit, Bundle, Flow, Item, Rule, Share, ShareError, Value, key_of, live, new_id, pct)
+                    Audit, Bundle, Flow, Item, Rule, Share, ShareError, Value, ValueProposal, key_of, live, new_id, pct)
 
 
 def _log(b: Bundle, actor: str, action: str, today: date, share_id: str = "") -> None:
@@ -152,8 +152,8 @@ def propose(b: Bundle, actor: str, today: date, valid_from: date, *, person: Opt
 
 
 def respond(b: Bundle, actor: str, share_id: str, accept: bool, today: date) -> Share:
-    s = next((x for x in b.shares if x.id == share_id and x.person == actor), None)
-    if s is None:
+    s = next((x for x in b.shares if x.id == share_id), None)
+    if s is None or actor != (b.item.owner if s.proposed_by == s.person else s.person):     # the OTHER side answers: never the proposer
         raise ShareError(NOT_FOUND)
     if s.state in ("accepted", "declined") and s.state == ("accepted" if accept else "declined"):
         return s                                          # idempotent
@@ -171,6 +171,64 @@ def respond(b: Bundle, actor: str, share_id: str, accept: bool, today: date) -> 
         s.state, s.decided_on = "declined", today
         _log(b, actor, "share_declined", today, s.id)
     return s
+
+
+def request_change(b: Bundle, actor: str, today: date, valid_from: date, *, percent: Optional[Fraction] = None, units: Optional[Fraction] = None,
+                   share_id: Optional[str] = None) -> Share:
+    """A holder proposes a change of THEIR OWN share; the author accepts or declines it (the same machine, the other direction). The accepted share holds until then."""
+    if share_id and any(s.id == share_id for s in b.shares):
+        return next(s for s in b.shares if s.id == share_id)
+    _writable(b)
+    cur = next((s for s in b.shares if s.person == actor and s.state == "accepted" and live(s, today)), None)
+    if cur is None or actor == b.item.owner:
+        raise ShareError(NOT_FOUND if cur is None else FORBIDDEN)
+    if (percent is None) == (units is None) or valid_from <= cur.valid_from or (units is not None and (b.item.units_total is None or units > b.item.units_total)):
+        raise ShareError(INVALID)
+    if any(s.state == "proposed" and s.person == actor for s in b.shares):
+        raise ShareError(PENDING)
+    new = Share(share_id or new_id("sh"), b.item.id, "brain_person", "proposed", valid_from, actor, person=actor, percent=percent, units=units, supersedes=cur.id)
+    check_capacity(b, new)
+    b.shares.append(new)
+    _log(b, actor, "share_requested", today, new.id)
+    return new
+
+
+def propose_value(b: Bundle, actor: str, on_date: date, cents: int, today: date, proposal_id: Optional[str] = None) -> ValueProposal:
+    """A holder proposes a new total; the author accepts or rejects it. Until then the accepted total is the one everybody reads."""
+    if proposal_id and any(p.id == proposal_id for p in b.proposals):
+        return next(p for p in b.proposals if p.id == proposal_id)
+    _writable(b)
+    if not any(s.person == actor and s.state == "accepted" and live(s, today) for s in b.shares) or actor == b.item.owner:
+        raise ShareError(NOT_FOUND if actor != b.item.owner else FORBIDDEN)
+    if on_date > today:
+        raise ShareError(INVALID)
+    if any(v.on_date == on_date for v in b.values):
+        raise ShareError(CONFLICT)
+    if any(p.state == "proposed" for p in b.proposals):
+        raise ShareError(PENDING)
+    p = ValueProposal(proposal_id or new_id("vp"), b.item.id, on_date, cents, actor)
+    b.proposals.append(p)
+    _log(b, actor, "value_proposed", today)
+    return p
+
+
+def respond_value(b: Bundle, actor: str, proposal_id: str, accept: bool, today: date) -> ValueProposal:
+    _owner_only(b, actor)
+    p = next((x for x in b.proposals if x.id == proposal_id), None)
+    if p is None:
+        raise ShareError(NOT_FOUND)
+    if p.state != "proposed":
+        if p.state == ("accepted" if accept else "rejected"):
+            return p
+        raise ShareError(CONFLICT)
+    if accept:
+        _writable(b)
+        if any(v.on_date == p.on_date for v in b.values):
+            raise ShareError(CONFLICT)
+        b.values.append(Value(b.item.id, p.on_date, p.cents, p.proposed_by))
+    p.state, p.decided_on = ("accepted" if accept else "rejected"), today
+    _log(b, actor, "value_accepted" if accept else "value_rejected", today)
+    return p
 
 
 def revoke(b: Bundle, actor: str, share_id: str, today: date) -> Share:
@@ -262,6 +320,9 @@ def person_left(b: Bundle, person: str, today: date) -> bool:
     if b.item.owner == person and b.item.status != "frozen":
         b.item.status, b.item.freeze_reason, b.item.frozen_by = "frozen", "departed", ""
         changed = True
+    for p in b.proposals:
+        if p.proposed_by == person and p.state == "proposed":
+            p.state, p.decided_on, changed = "rejected", today, True
     if changed:
         _log(b, "system", "person_left", today)
     return changed

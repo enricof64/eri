@@ -79,6 +79,18 @@ class Value:
 
 
 @dataclass
+class ValueProposal:
+    """A holder's proposed total. The accepted total stays what everybody reads until the author accepts it."""
+    id: str
+    item_id: str
+    on_date: date
+    cents: int
+    proposed_by: str
+    state: str = "proposed"           # proposed | accepted | rejected
+    decided_on: Optional[date] = None
+
+
+@dataclass
 class Rule:
     id: str
     item_id: str
@@ -112,6 +124,7 @@ class Bundle:
     item: Item
     shares: List[Share] = field(default_factory=list)
     values: List[Value] = field(default_factory=list)
+    proposals: List[ValueProposal] = field(default_factory=list)
     rules: List[Rule] = field(default_factory=list)
     flows: List[Flow] = field(default_factory=list)
     audit: List[Audit] = field(default_factory=list)
