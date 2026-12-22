@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.webkit.MimeTypeMap
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
+import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.LocalFile
+import io.github.enricof64.eri.files.LocalFileIndex
+import io.github.enricof64.eri.files.PreviewKind
+import io.github.enricof64.eri.filesui.resources.Res
+import io.github.enricof64.eri.filesui.resources.archive_entries
+import io.github.enricof64.eri.filesui.resources.preview_cannot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipFile
+
+/** The platform renderer of S1: Android's own `PdfRenderer` (no dependency). One page open at a time, as the class requires. */
+object PlatformPdfEngine : PdfEngine {
+    override fun open(path: String): PdfDocument? = runCatching {
+        val pfd = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+        val r = PdfRenderer(pfd)
+        object : PdfDocument {
+            private val lock = Mutex()
+            override val pageCount get() = r.pageCount
+            override suspend fun render(index: Int, widthPx: Int): ImageBitmap = lock.withLock {
+                withContext(Dispatchers.Default) {
+                    r.openPage(index).use { p ->
+                        val h = (widthPx.toFloat() * p.height / p.width).toInt().coerceAtLeast(1)
+                        val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
+                        p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bmp.asImageBitmap()
+                    }
+                }
+            }
+            override fun close() { runCatching { r.close() }; runCatching { pfd.close() } }
+        }
+    }.getOrNull()
+}
+
+/**
+ * Local copies on Android: downloads into `cache/eri-files/` in chunks (a partial file is continued with a range request), keeps the
+ * [LocalFileIndex] (one copy per item and revision; pinned ones survive the LRU), and draws PDF, picture originals (HEIC, GIF),
+ * audio and video (the platform's own player) and a ZIP listing. "Open with" and Share go through a read-only content URI.
+ */
+class AndroidLocalFileHost(
+    private val context: Context,
+    private val index: LocalFileIndex,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val pdf: PdfEngine = PlatformPdfEngine,
+) : LocalFileHost {
+    private val dir get() = File(context.cacheDir, "eri-files").also { it.mkdirs() }
+
+    override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
+        withContext(Dispatchers.IO) {
+            index.find(space, item.id, item.etag, nowMs())?.let { f ->
+                File(dir, f.file).takeIf { it.isFile && it.length() == f.size }?.let { return@withContext it.absolutePath }
+            }
+            val name = safeName(space, item)
+            val part = File(dir, "$name.part")
+            val out = File(dir, name)
+            var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
+            if (offset == 0L) part.delete()
+            val chunk = 1L shl 20
+            FileOutputStream(part, offset > 0).buffered().use { o ->
+                while (offset < item.size) {
+                    val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                    if (b.isEmpty()) break
+                    o.write(b); offset += b.size
+                    onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+                }
+            }
+            out.delete()
+            check(part.renameTo(out)) { "cannot finish the local copy" }
+            index.record(LocalFile(space, item.id, item.etag, name, out.length(), nowMs())).forEach { File(dir, it).delete() }
+            out.absolutePath
+        }
+
+    override fun forget(space: String, itemId: String) {
+        index.forget(space, itemId).forEach { File(dir, it).delete() }
+    }
+
+    private fun safeName(space: String, item: FileItem): String {
+        val ext = item.name.substringAfterLast('.', "").filter { it.isLetterOrDigit() }.take(8)
+        val base = "${space}_${item.id}_${item.etag}".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+        return if (ext.isEmpty()) base else "$base.$ext"
+    }
+
+    override fun canShow(kind: PreviewKind) =
+        kind == PreviewKind.PDF || kind == PreviewKind.IMAGE || kind == PreviewKind.AUDIO || kind == PreviewKind.VIDEO || kind == PreviewKind.ARCHIVE
+
+    @Composable
+    override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) {
+        when (kind) {
+            PreviewKind.PDF -> PdfPagesView(pdf, handle, modifier)
+            PreviewKind.IMAGE -> {
+                val bmp by produceState<Bitmap?>(null, handle) { value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(handle) } }
+                bmp?.let { Image(it.asImageBitmap(), name, modifier, contentScale = ContentScale.Fit) }
+                    ?: Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+            }
+            PreviewKind.AUDIO, PreviewKind.VIDEO -> AndroidView(
+                factory = { c ->
+                    VideoView(c).also { v ->
+                        v.setMediaController(MediaController(c).also { it.setAnchorView(v) })
+                        v.setVideoPath(handle)
+                        v.setOnPreparedListener { it.start() }
+                    }
+                },
+                modifier = modifier,
+            )
+            PreviewKind.ARCHIVE -> {
+                val names by produceState<List<String>?>(null, handle) { value = withContext(Dispatchers.IO) { zipNames(handle) } }
+                val l = names
+                if (l == null) Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+                else LazyColumn(modifier.fillMaxSize()) {
+                    item { Text(stringResource(Res.string.archive_entries, l.size), Modifier.padding(16.dp)) }
+                    items(l) { ListItem(headlineContent = { Text(it) }) }
+                }
+            }
+            else -> Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+        }
+    }
+
+    private fun zipNames(path: String): List<String>? =
+        runCatching { ZipFile(path).use { z -> z.entries().asSequence().map { it.name }.take(2000).toList() } }.getOrNull()
+
+    override fun openWith(handle: String, name: String) = send(handle, name, Intent.ACTION_VIEW)
+    override fun share(handle: String, name: String) = send(handle, name, Intent.ACTION_SEND)
+
+    private fun send(handle: String, name: String, action: String) {
+        val uri: Uri = FileProvider.getUriForFile(context, context.packageName + ".erifiles", File(handle))
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+        val i = Intent(action).apply {
+            if (action == Intent.ACTION_SEND) { type = mime; putExtra(Intent.EXTRA_STREAM, uri) } else setDataAndType(uri, mime)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(if (action == Intent.ACTION_SEND) Intent.createChooser(i, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i)
+    }
+}

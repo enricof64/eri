@@ -38,6 +38,8 @@ data class Profile(
     @SerialName("display_name") val displayName: String? = null,
     /** Utenti dello scope, il primo è il principale. */
     val scope: List<String> = emptyList(),
+    /** Indirizzo del server ERI Files, se diverso da quello di brain-assist (vuoto = lo si ricava da [serverUrl], vedi ERI Files). */
+    @SerialName("files_url") val filesUrl: String? = null,
 ) {
     val initials: String
         get() = (displayName ?: name).trim().split(' ', '-', '_')

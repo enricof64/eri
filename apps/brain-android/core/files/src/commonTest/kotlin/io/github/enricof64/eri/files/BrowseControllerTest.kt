@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class BrowseControllerTest {
+    private val fake = FakeBackend()
+    private val pins = MemoryPinStore()
+    private var now = 1_800_000_000_000L
+    private val repo = FilesRepository(fake, "alice", MemoryFilesCache(), now = { now })
+    private val ctl = BrowseController(repo, pins) { now }
+
+    @Test fun opensASpaceThenAFolderAndBack() = runTest {
+        val space = fake.spaces().first { it.name == "alice" }
+        ctl.openSpace(space)
+        val root = ctl.state.value
+        assertEquals(1, root.crumbs.size); assertTrue(root.entries.first().item.isDir, "folders first")
+        val taxes = root.entries.first { it.item.name == "Taxes" }
+        ctl.open(taxes)
+        assertEquals("Taxes", ctl.current?.title); assertEquals(listOf("Taxes/2026"), ctl.state.value.entries.map { it.path })
+        assertTrue(ctl.back()); assertEquals(1, ctl.state.value.crumbs.size)
+        assertFalse(ctl.back(), "at the top there is nowhere to go back to")
+    }
+
+    @Test fun offlineShowsTheCacheWithItsAge() = runTest {
+        val space = fake.spaces().first { it.name == "alice" }
+        ctl.openSpace(space)
+        now += 3_600_000
+        fake.failures.add(FilesError.Unreachable())
+        ctl.refresh()
+        assertNotNull(ctl.state.value.offline); assertEquals(3_600_000L, ctl.state.value.offline?.ageMs)
+        assertTrue(ctl.state.value.entries.isNotEmpty())
+    }
+
+    @Test fun aSignInFailureIsNotMaskedByOldData() = runTest {
+        val space = fake.spaces().first { it.name == "alice" }
+        ctl.openSpace(space)
+        fake.failures.add(FilesError.Unauthorized())
+        ctl.refresh()
+        assertIs<FilesError.Unauthorized>(ctl.state.value.error)
+        assertTrue(ctl.state.value.entries.isEmpty())
+    }
+
+    @Test fun pinToggleIsBookkeepingForFilesOnly() = runTest {
+        val space = fake.spaces().first { it.name == "alice" }
+        ctl.openSpace(space)
+        val taxes = ctl.state.value.entries.first { it.item.name == "Taxes" }
+        ctl.togglePin(taxes, "alice"); assertTrue(pins.all().isEmpty(), "a folder is not pinned")
+        ctl.open(taxes); ctl.open(ctl.state.value.entries.first())
+        val file = ctl.state.value.entries.firstOrNull { !it.item.isDir } ?: return@runTest
+        ctl.togglePin(file, "alice"); assertEquals(1, pins.all().size); assertTrue(file.item.id in ctl.state.value.pinned)
+        ctl.togglePin(file, "alice"); assertTrue(pins.all().isEmpty())
+    }
+
+    @Test fun sweepFindsWhatChanged() {
+        val p = Pin("alice", "i1", "a.pdf", "1-aa", 10, 0)
+        val same = Entry(FileItem(id = "i1", name = "a.pdf", etag = "1-aa"), "a.pdf")
+        val newer = Entry(FileItem(id = "i1", name = "a.pdf", etag = "2-bb"), "a.pdf")
+        assertTrue(PinSweep.stale(listOf(p), mapOf("alice/i1" to same)).isEmpty())
+        assertEquals(listOf(p), PinSweep.stale(listOf(p), mapOf("alice/i1" to newer)))
+        assertEquals(listOf(p), PinSweep.stale(listOf(p), mapOf("alice/i1" to null)))
+    }
+}

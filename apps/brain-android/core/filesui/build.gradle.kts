@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MPL-2.0
+// :core:filesui — the screens of ERI Files (boards 1, 3 and 4 of the F5 plan: browse, search, preview), shared by Android and iOS.
+// Compose Multiplatform over :core:files (the contract, the HTTP backend, the offline stores) and :core:designsystem (the ERI theme).
+// Strings are Compose Resources (en + it), as in :core:phone; the error texts are generated from i18n/src/*/errors.json and a test
+// keeps them in step. What needs the platform (local files for the viewers, the PDF pages, "open with") sits behind `LocalFileHost`.
+// No iOS host yet: the iOS targets come from the convention plugin and are not compiled on Linux.
+plugins {
+    alias(libs.plugins.brain.kmp.library)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+}
+
+kotlin {
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:files"))
+            api(project(":core:designsystem"))
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.ui)
+            implementation(compose.components.resources)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        androidMain.dependencies {
+            implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.activity.compose)
+        }
+        getByName("androidUnitTest").dependencies {
+            implementation(libs.robolectric)
+            // The compose test library has no version of its own: the BOM of the other apps gives it (and espresso, the test runner).
+            implementation(project.dependencies.platform(libs.compose.bom))
+            implementation(libs.compose.ui.test.junit4)
+            // registers the empty activity the compose rule starts
+            implementation("androidx.compose.ui:ui-test-manifest")
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "io.github.enricof64.eri.filesui.resources"
+    publicResClass = true
+    generateResClass = always
+}
+
+android {
+    namespace = "io.github.enricof64.eri.core.filesui"
+    testOptions.unitTests.isIncludeAndroidResources = true
+}

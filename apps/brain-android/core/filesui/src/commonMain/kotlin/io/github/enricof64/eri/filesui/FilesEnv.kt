@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.FilesRepository
+import io.github.enricof64.eri.files.PinStore
+import io.github.enricof64.eri.files.PreviewKind
+
+/**
+ * What the platform gives the viewers: a LOCAL copy of a file (PDF, audio, video and archives need one), the drawing of the
+ * kinds only the platform can show, and the secondary actions. A host that cannot draw a kind returns false from [canShow]:
+ * the screen then shows the details card (never a jump to another app); "open with" stays a secondary button.
+ */
+interface LocalFileHost {
+    /** Finds or downloads [item] and returns a handle for [View]. [onProgress] is 0..1. Failures are `FilesError`. */
+    suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String
+
+    fun canShow(kind: PreviewKind): Boolean
+
+    @Composable
+    fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier)
+
+    fun openWith(handle: String, name: String)
+    fun share(handle: String, name: String)
+
+    /** Drops what was downloaded for an item no longer pinned (the file the index named). */
+    fun forget(space: String, itemId: String) {}
+}
+
+/** A host that holds no local files: only the kinds the server renders are shown, the rest gets the details card. */
+object NoLocalFiles : LocalFileHost {
+    override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
+        throw io.github.enricof64.eri.files.FilesError.Unsupported("no local files on this platform yet")
+    override fun canShow(kind: PreviewKind) = false
+    @Composable override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) = Unit
+    override fun openWith(handle: String, name: String) = Unit
+    override fun share(handle: String, name: String) = Unit
+}
+
+/** Everything the screens need; built once per profile by the app. [demo] marks invented data (a banner says so). */
+class FilesEnv(
+    val backend: FilesBackend,
+    val repo: FilesRepository,
+    val pins: PinStore,
+    val local: LocalFileHost,
+    val nowMs: () -> Long,
+    val demo: Boolean = false,
+)

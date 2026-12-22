@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_title">ERI Files</string>
+    <string name="shell_body">I tuoi file, anche offline. Collega un profilo per iniziare.</string>
+    <string name="use_demo">Prova con i dati di prova</string>
+    <string name="not_configured">Il server dei file non è configurato per questo profilo.</string>
+</resources>

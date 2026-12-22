@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.files.appName). -->
+    <string name="shell_title">ERI Files</string>
+    <string name="shell_body">Your files, also offline. Connect a profile to start.</string>
+    <string name="use_demo">Try with demo data</string>
+    <string name="not_configured">The files server is not configured for this profile.</string>
+</resources>

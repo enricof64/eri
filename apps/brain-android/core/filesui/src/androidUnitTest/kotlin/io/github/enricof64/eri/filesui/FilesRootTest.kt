@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import io.github.enricof64.eri.files.FakeBackend
+import io.github.enricof64.eri.files.FilesRepository
+import io.github.enricof64.eri.files.MemoryFilesCache
+import io.github.enricof64.eri.files.MemoryPinStore
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The screens against the FakeBackend (invented data), on the JVM through Robolectric: browse, open a file, pin, search. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class FilesRootTest {
+    @get:Rule val rule = createComposeRule()
+
+    private fun env(pins: MemoryPinStore = MemoryPinStore()): FilesEnv {
+        val fake = FakeBackend()
+        return FilesEnv(fake, FilesRepository(fake, "alice", MemoryFilesCache(), now = { 1_800_000_000_000L }), pins, NoLocalFiles, { 1_800_000_000_000L }, demo = true)
+    }
+
+    private fun show(e: FilesEnv) = rule.setContent { BrainTheme { FilesRoot(e) } }
+
+    @Test fun spacesThenFolderAndTheDemoBanner() {
+        show(env())
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("alice").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Demo data: invented files, nothing is stored or sent").assertIsDisplayed()
+        rule.onNodeWithText("alice").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Taxes").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Notes").assertIsDisplayed()
+        rule.onNodeWithText("Taxes").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("2026").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun openingATextFileShowsItsContentAndPinsItself() {
+        val pins = MemoryPinStore()
+        show(env(pins))
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("alice").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("alice").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Notes").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Notes").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Keep on this phone").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithContentDescription("Keep on this phone")[0].performClick()
+        rule.waitForIdle()
+        assertEquals(1, pins.all().size)
+    }
+
+    @Test fun searchFindsByName() {
+        show(env())
+        rule.onNodeWithText("Search").performClick()
+        rule.onNodeWithText("Search by file name").performTextInput("tax")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Taxes", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(rule.onAllNodes(hasText("Taxes", substring = true)).fetchSemanticsNodes().isNotEmpty())
+    }
+}

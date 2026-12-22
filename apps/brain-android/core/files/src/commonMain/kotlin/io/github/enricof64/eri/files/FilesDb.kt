@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.files
+
+import io.github.enricof64.eri.store.DbSchema
+import io.github.enricof64.eri.store.SqlDb
+
+/**
+ * The ERI Files database: its OWN file (never the Notes or Tasks one). Three tables:
+ * `cache` (last good answer of a read, as JSON), `pin` (files kept on the phone) and `local_file`
+ * (the downloaded copies a viewer needs: pinned ones and the LRU cache of the others).
+ * A change of shape is a NEW version with an [upgrade] step.
+ */
+object FilesSchema : DbSchema {
+    override val version = 1
+    override val wal = true
+
+    override fun create(db: SqlDb) {
+        db.execute("CREATE TABLE cache (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, saved_at INTEGER NOT NULL)")
+        db.execute(
+            """CREATE TABLE pin (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, item_id TEXT NOT NULL,
+                    path TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, pinned_at INTEGER NOT NULL,
+                    PRIMARY KEY (owner, space, item_id))""",
+        )
+        db.execute(
+            """CREATE TABLE local_file (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, item_id TEXT NOT NULL, etag TEXT NOT NULL,
+                    file TEXT NOT NULL, size INTEGER NOT NULL, last_used INTEGER NOT NULL,
+                    PRIMARY KEY (owner, space, item_id, etag))""",
+        )
+        db.execute("CREATE INDEX local_file_lru ON local_file(last_used)")
+    }
+
+    override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) = Unit
+}
+
+/** [FilesCache] over SQLite. Keys already carry the owner and the backend (see [FilesRepository]), so entries never mix. */
+class SqlFilesCache(private val db: SqlDb) : FilesCache {
+    override fun get(key: String): CachedEntry? =
+        db.query("SELECT json, saved_at FROM cache WHERE key = ?", listOf(key)) { CachedEntry(it.string("json"), it.long("saved_at")) }.firstOrNull()
+
+    override fun put(key: String, entry: CachedEntry) =
+        db.execute("INSERT OR REPLACE INTO cache(key, json, saved_at) VALUES (?, ?, ?)", key, entry.json, entry.savedAtMs)
+
+    override fun remove(key: String) = db.execute("DELETE FROM cache WHERE key = ?", key)
+
+    override fun clear() = db.execute("DELETE FROM cache")
+}
+
+/** [PinStore] over SQLite, for ONE owner (the profile): another person's pins are never listed. */
+class SqlPinStore(private val db: SqlDb, private val owner: String) : PinStore {
+    override fun all(): List<Pin> =
+        db.query("SELECT * FROM pin WHERE owner = ? ORDER BY pinned_at", listOf(owner)) {
+            Pin(it.string("space"), it.string("item_id"), it.string("path"), it.string("etag"), it.long("size"), it.long("pinned_at"))
+        }
+
+    override fun put(pin: Pin) = db.execute(
+        "INSERT OR REPLACE INTO pin(owner, space, item_id, path, etag, size, pinned_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        owner, pin.space, pin.itemId, pin.path, pin.etag, pin.size, pin.pinnedAtMs,
+    )
+
+    override fun remove(space: String, itemId: String) =
+        db.execute("DELETE FROM pin WHERE owner = ? AND space = ? AND item_id = ?", owner, space, itemId)
+}
+
+/** A downloaded copy of one item at one revision. [file] is a name the platform resolves inside its cache folder. */
+data class LocalFile(val space: String, val itemId: String, val etag: String, val file: String, val size: Long, val lastUsedMs: Long)
+
+/**
+ * The index of the files on disk that a viewer opens (Quick Look and PDF viewers need a LOCAL file). One copy per
+ * (item, etag): a new revision is a new copy, the old one is evicted. Pinned items are never evicted; the rest goes
+ * oldest-use-first while the total is above [capBytes]. Pure bookkeeping: the caller deletes the files [evict] names.
+ */
+class LocalFileIndex(private val db: SqlDb, private val owner: String, private val pins: PinStore, val capBytes: Long = DEFAULT_CAP) {
+    fun find(space: String, itemId: String, etag: String, now: Long): LocalFile? {
+        val f = db.query(
+            "SELECT * FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?",
+            listOf(owner, space, itemId, etag),
+        ) { LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used")) }
+            .firstOrNull() ?: return null
+        db.execute("UPDATE local_file SET last_used = ? WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?", now, owner, space, itemId, etag)
+        return f.copy(lastUsedMs = now)
+    }
+
+    /** Records a finished download and returns the files to delete: older revisions of the same item, then LRU over the cap. */
+    fun record(f: LocalFile): List<String> {
+        db.execute(
+            "INSERT OR REPLACE INTO local_file(owner, space, item_id, etag, file, size, last_used) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            owner, f.space, f.itemId, f.etag, f.file, f.size, f.lastUsedMs,
+        )
+        val drop = ArrayList<String>()
+        db.query("SELECT file FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag <> ?", listOf(owner, f.space, f.itemId, f.etag)) { it.string("file") }
+            .also { drop += it }
+        db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag <> ?", owner, f.space, f.itemId, f.etag)
+        drop += evict()
+        return drop
+    }
+
+    /** Removes the rows (not the files) that bring the unpinned total under the cap; returns the file names. */
+    fun evict(): List<String> {
+        val pinned = pins.all().map { it.space + "/" + it.itemId }.toSet()
+        val rows = db.query("SELECT * FROM local_file WHERE owner = ? ORDER BY last_used", listOf(owner)) {
+            LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used"))
+        }
+        var total = rows.filter { (it.space + "/" + it.itemId) !in pinned }.sumOf { it.size }
+        val gone = ArrayList<String>()
+        for (r in rows) {
+            if (total <= capBytes) break
+            if ((r.space + "/" + r.itemId) in pinned) continue
+            db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?", owner, r.space, r.itemId, r.etag)
+            gone += r.file
+            total -= r.size
+        }
+        return gone
+    }
+
+    /** Forgets every copy of an item (it was unpinned and deleted, or is gone from the server); returns the file names. */
+    fun forget(space: String, itemId: String): List<String> {
+        val files = db.query("SELECT file FROM local_file WHERE owner = ? AND space = ? AND item_id = ?", listOf(owner, space, itemId)) { it.string("file") }
+        db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ?", owner, space, itemId)
+        return files
+    }
+
+    companion object { const val DEFAULT_CAP = 512L * 1024 * 1024 }
+}
