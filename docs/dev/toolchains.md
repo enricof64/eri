@@ -37,8 +37,9 @@ Swift is pinned (it must match the Xcode of the Mac the SDK comes from; the map 
 `swift.org/api/v1/install/releases.json`); swift.org gives a GPG signature, not a hash, so a bump means
 verifying the `.sig` once and pinning the SHA-256 in the manifest. xtool comes from the GitHub release (its
 asset digest is the checksum), unpacked because containers have no FUSE. The Swift toolchain needs system
-libraries (libncurses6, libxml2, libcurl4, libedit2, libsqlite3, libstdc++ dev files): the sandbox image must
-have them for `swift` to run inside a sandbox.
+libraries: on the code-sandbox image of 2026-12-22 `libncurses6`, `libxml2`, `libedit2` and `zlib1g-dev` are
+missing, so `swift` does not start inside a sandbox until the image installs them (a Dockerfile change, its own
+PR); the filler's smoke test reports it as a warning, not a failure.
 
 The iOS SDK is Apple's: it is **never** in the manifest, the repository or a published artifact. The operator runs
 `scripts/toolchains_ios_sdk_from_mac.sh` (host, key and Xcode path from environment variables, no defaults): it reads

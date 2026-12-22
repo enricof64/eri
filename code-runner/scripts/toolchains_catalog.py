@@ -288,8 +288,9 @@ def render_md(lock: Dict[str, Any], v: Dict[str, Any], root: str) -> str:
     if v["swift"] and not v["ios_sdk"]:
         w("The iOS SDK is **not installed**: it is Apple's and is installed by the operator from a Mac "
           "(`scripts/toolchains_ios_sdk_from_mac.sh`). Without it `xtool dev build` cannot target iOS.")
-    w("The Swift toolchain needs some system libraries (libncurses6, libxml2, libcurl4, libedit2, libsqlite3, "
-      "libstdc++ dev files); if `swift --version` says a `.so` is missing, the sandbox image lacks them: tell the operator.")
+    w("The Swift toolchain needs system libraries the code-sandbox image may not ship yet (libncurses6, libxml2, "
+      "libedit2, zlib1g-dev; libcurl4, libsqlite3-0, libstdc++-12-dev and binutils are there). If `swift --version` "
+      "says a `.so` is missing, tell the operator: the image needs them (a Dockerfile change, not a cache change).")
     w("")
     w("## Planned / not installed")
     w("")
