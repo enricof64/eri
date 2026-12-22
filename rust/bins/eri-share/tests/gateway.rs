@@ -617,12 +617,7 @@ fn the_url_cannot_name_anything_but_an_entry() {
     }
     // there is no listing of bundles, of ids or of directories
     for p in [
-        "/files",
-        "/files/",
-        "/bundles",
-        "/state",
-        "/events",
-        "/.git",
+        "/files", "/files/", "/bundles", "/state", "/events", "/.git",
     ] {
         let r = get(&g, p, None, &[]);
         assert!(r.status == 404 || r.status == 405, "{p}: {}", r.status);
