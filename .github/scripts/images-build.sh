@@ -108,7 +108,7 @@ if [ "$PUBBLICA" = true ]; then
   for s in "$@"; do
     [ "${RC[$s]}" = ok ] || continue
     [ -f "$LOGS/$s.push_s" ] && continue
-    echo "::warning title=$s::first push refused, retrying alone: $(grep -h 'push failed' "$LOGS/$s.push" | tail -1)"
+    echo "::warning title=$s::first push attempt refused by the registry, retrying alone"
     : > "$LOGS/$s.push"
     PUSH_RETRIED_BASE=1 PUSH_ATTEMPTS="${PUSH_ATTEMPTS:-3}" push "$s"
   done
@@ -120,6 +120,13 @@ if [ "$PUBBLICA" = true ]; then
     echo "::error title=$s::${PUSH_WHY[$s]}"; cat "$LOGS/$s.push"
   done
 fi
+
+# Only when the registry's refusal is the SOLE failure (nothing broke in a build
+# or smoke test) tell "Fail-fast" it is infrastructure: the run is not cancelled.
+only_push=0
+for s in "$@"; do [ "${RC[$s]}" = push ] && only_push=1; done
+for s in "$@"; do case "${RC[$s]}" in build|smoke) only_push=0; break ;; esac; done
+[ $only_push = 1 ] && echo "INFRA-PUSH-REFUSED: GHCR refused the push of an image that built and started fine"
 
 # ── digests to attest (images.yml `attest` job: one matrix entry per image) ───
 if [ "$PUBBLICA" = true ] && [ -n "${GITHUB_OUTPUT:-}" ]; then

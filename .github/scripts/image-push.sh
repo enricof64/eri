@@ -23,8 +23,10 @@ FATAL='denied|unauthorized|name invalid|requested access to the resource is deni
 OUT="$(mktemp)"; trap 'rm -f "$OUT"' EXIT
 
 reason_of() {
-  grep -oiE 'unknown blob|blob upload unknown|toomanyrequests|too many requests|denied|unauthorized|name invalid|(^|[^0-9])50[0-9]([^0-9]|$)|Bad Gateway|Service Unavailable|EOF|connection reset|i/o timeout|timeout' "$OUT" | head -1 | tr -d '\n'
+  grep -oiE 'unknown blob|blob upload unknown|toomanyrequests|too many requests|denied|unauthorized|name invalid|(^|[^0-9])50[0-9]([^0-9]|$)|Bad Gateway|Service Unavailable|EOF|connection reset|i/o timeout|timeout' "$OUT" | head -1 | tr -d '\n' | sed 's/^[^0-9A-Za-z]*//; s/[^0-9A-Za-z]*$//'
 }
+
+why() { local r; r="$(reason_of)"; [ -n "$r" ] || r="$(grep -v '^$' "$OUT" | tail -1 | cut -c1-80)"; echo "${r:-error}"; }
 
 push_all() {
   local t
@@ -42,11 +44,11 @@ for ((try = 1; try <= ATTEMPTS; try++)); do
   fi
   retried=$((try - 1 + ${PUSH_RETRIED_BASE:-0}))
   if grep -qiE "$FATAL" "$OUT" && ! grep -qiE 'unknown blob' "$OUT"; then
-    echo "push failed: $(reason_of || echo error) (not retried)" >&2; exit 1
+    echo "push failed: $(why) (not retried)" >&2; exit 1
   fi
   if [ "$try" -lt "$ATTEMPTS" ] && grep -qiE "$TRANSIENT|no digest" "$OUT"; then
-    echo "::warning::push of $1 refused ($(reason_of)), retry $try of $((ATTEMPTS - 1)) in ${PAUSE}s" >&2
+    echo "::warning::push of $1 refused ($(why)), retry $try of $((ATTEMPTS - 1)) in ${PAUSE}s" >&2
     sleep "$PAUSE"; PAUSE=$((PAUSE * 2)); continue
   fi
-  echo "push failed: $(reason_of || echo error) (retried $retried times)" >&2; exit 1
+  echo "push failed: $(why) (retried $retried times)" >&2; exit 1
 done
