@@ -195,9 +195,14 @@ jobs:
               # The source must carry provenance + SBOM attestations (digest
               # based, see image-attested.sh); an image published before they
               # existed, or whose `attest` job failed, is rebuilt instead.
+              # --prefer-index=false: the PR image is a single manifest (built
+              # --provenance=false); by default `create` with ONE non-index source
+              # wraps it in a manifest list, a different digest than the attested
+              # one -> the check below fails, the image is rebuilt and its push
+              # hits `unknown blob` on the tags the wrapper already moved.
               dig=$(docker buildx imagetools inspect "$sorgente" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty')
               if [ -n "$dig" ] && RETRIES=3 .github/scripts/image-attested.sh "$dig" >/dev/null 2>&1 &&
-                 docker buildx imagetools create -t "${img}:sha-${MAIN_BREVE}" -t "${img}:dev" "$sorgente" &&
+                 docker buildx imagetools create --prefer-index=false -t "${img}:sha-${MAIN_BREVE}" -t "${img}:dev" "$sorgente" &&
                  [ "$(docker buildx imagetools inspect "${img}:sha-${MAIN_BREVE}" --format '{{json .Manifest}}' | jq -r '.digest')" = "$dig" ]; then
                 echo "- **$nome**: ♻️ promoted \`sha-${testa:0:7}\` → \`sha-${MAIN_BREVE}\`, \`dev\` (no build, attested digest \`${dig:0:19}\`)" >> "$GITHUB_STEP_SUMMARY"
                 continue

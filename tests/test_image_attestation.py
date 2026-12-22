@@ -78,6 +78,9 @@ def test_images_workflow_attests_and_gates_promotion():
     assert "image-attested.sh" in c
     promo = c[c.index("imagetools create"):][:200]
     assert "sha-${MAIN_BREVE}" in promo
+    # carbon copy: without this a single-manifest source is wrapped in a manifest
+    # list, the digest changes and the attestation no longer matches
+    assert "--prefer-index=false" in promo
 
 
 def test_arm64_workflow_attests():
