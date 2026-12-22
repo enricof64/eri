@@ -18,6 +18,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-text.md](mail-text.md) | Readable mail text: links unwrapped, trackers and pixels removed, `MAIL_TEXT_CLEAN` switch and `raw` read. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
 | [share-links.md](share-links.md) | Public download links on your own Pingvin Share X: service account, environment, security notes, check. |
+| [share-gateway.md](share-gateway.md) | ERI Share: the public gateway for links to files, with a password and an expiry: compose, edge block, isolation, first test. |
 | [booking.md](booking.md) | The public booking link: what a person sets up, reaching the page behind Caddy or a Cloudflare tunnel (base URL, trusted client-address header, dedicated host), anti-bot, visitor mail and its caps, retention, rollback. |
 | [mail-client.md](mail-client.md) | ERI Mail, the mail client in ERI Brain (design stub, SPEC §941): per-mailbox `live`/`index`/`full` storage, where the store lives, the key file, what is never allowed. |
 | [google-gmail.md](google-gmail.md) | Letting ERI read a person's Gmail (read only) through «Connect Google»: the Google Cloud steps, the 7-day Testing trap, restricted scope and the 100-user limit, rollback. |

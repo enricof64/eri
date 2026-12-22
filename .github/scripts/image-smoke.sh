@@ -247,6 +247,12 @@ case "$SVC" in
     start --cap-drop ALL --tmpfs /data:uid=10001,gid=10001,mode=0755 --tmpfs /tmp:uid=10001,gid=10001,mode=1777 \
       -e ERI_FILES_VOLUMES=smoke=/data -e ERI_FILES_RESERVE_MB=1
     ;;
+  eri-share)
+    # The public gateway (scratch image: no shell). Read-only root, no capability, its two directories on tmpfs; the writable-area
+    # refusal is switched off only here, because a tmpfs is writable. It must start and pass its own HEALTHCHECK.
+    start --read-only --cap-drop ALL --tmpfs /bundles:uid=10002,gid=10003,mode=0750 --tmpfs /state:uid=10002,gid=10003,mode=0750 \
+      -e ERI_SHARE_ALLOW_WRITABLE_BUNDLES=1
+    ;;
   matrix-login-proxy)
     # No env needed to start: MATRIX_LOGIN_PROXY_PG_DSN_FILE/_TOKEN/OWNER_MXID
     # are only read per-request (app.py's own `_check_auth`/`_source`), same

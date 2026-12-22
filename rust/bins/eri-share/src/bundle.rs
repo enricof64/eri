@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Reading a bundle from the read-only area. The manifest is read on EVERY request (a small file in the page cache), so a revoked
+//! or expired bundle is gone at once. Nothing is followed through a link, and only regular files are opened.
+
+use eri_share_core::ids;
+use eri_share_core::manifest::{Entry, MAX_JSON, Manifest};
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+
+pub struct Bundle {
+    pub m: Manifest,
+    dir: PathBuf,
+}
+
+fn plain_dir(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())
+}
+
+/// `None` for an id that is malformed, unknown, expired, or whose bundle is not exactly what the contract says.
+pub fn load(root: &Path, id: &str, now: i64) -> Option<Bundle> {
+    if !ids::valid_id(id) {
+        return None;
+    }
+    let dir = root.join(id);
+    if !plain_dir(&dir) {
+        return None;
+    }
+    let mp = dir.join("manifest.json");
+    let md = std::fs::symlink_metadata(&mp).ok()?;
+    if !md.is_file() || md.len() > MAX_JSON as u64 {
+        return None;
+    }
+    let mut buf = Vec::new();
+    open_nofollow(&mp)
+        .ok()?
+        .take(MAX_JSON as u64 + 1)
+        .read_to_end(&mut buf)
+        .ok()?;
+    let m = Manifest::parse(&buf).ok()?;
+    if m.id != id || m.expired(now) {
+        return None;
+    }
+    Some(Bundle { m, dir })
+}
+
+fn open_nofollow(p: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+        .open(p)
+}
+
+impl Bundle {
+    pub fn entry(&self, n: u32) -> Option<&Entry> {
+        self.m.entries.get(n as usize)
+    }
+
+    /// The blob of entry `n`: a regular file of exactly the size the manifest says.
+    pub fn open_blob(&self, e: &Entry) -> std::io::Result<std::fs::File> {
+        let p = self.dir.join("f").join(e.n.to_string());
+        let f = open_nofollow(&p)?;
+        let md = f.metadata()?;
+        if !md.is_file() || md.len() != e.size {
+            return Err(std::io::Error::other("blob does not match the manifest"));
+        }
+        Ok(f)
+    }
+}
+
+/// Ids of the bundles present (for the housekeeping of the events directory).
+pub fn present(root: &Path) -> Vec<String> {
+    std::fs::read_dir(root)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| ids::valid_id(n))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The area must be read-only for this process: a gateway that could write into it would be able to publish.
+pub fn writable(root: &Path) -> bool {
+    let p = root.join(".rwtest");
+    let ok = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&p)
+        .is_ok();
+    if ok {
+        let _ = std::fs::remove_file(&p);
+    }
+    ok
+}

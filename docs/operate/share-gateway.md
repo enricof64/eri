@@ -1,0 +1,146 @@
+[Index](README.md)
+
+# ERI Share gateway: publishing links for people outside
+
+The gateway (`eri-share`) serves **published bundles** (a snapshot of some files, with a password and an expiry) on a public hostname. It is
+a separate, tiny service: it has no credential of any other ERI service, no route to them, and sees only a read-only copy of the bundles.
+Design, threat model and the API contract: [`../dev/eri-files-share-links.md`](../dev/eri-files-share-links.md). This page is the
+setup. Hosts below are invented (`share.example`, `files.example`).
+
+Nothing here is on by default. `ERI_FILES_PUBLIC_LINKS` is off, so the Files server's `/v1/share-links` routes answer 404 until you turn
+it on, and without this gateway a created link opens nowhere.
+
+## 1. What runs where
+
+| Piece | Where | Reachable from |
+|---|---|---|
+| ERI Files server (`eri-files`) | private network only | your devices (VPN) |
+| Bundle area `<volume>/.eri/shares` | on the Files volume | written by the Files server, mounted **read-only** in the gateway |
+| Staging area `<volume>/.eri/shares-work` | same volume | the Files server only. **Never mount it in the gateway** |
+| `eri-share` | its own container and network | the public edge, on one host port |
+| Gateway state `/state` | a small volume of its own | the gateway (read-write), the Files server (read-only, for the report) |
+
+## 2. Files server settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ERI_FILES_PUBLIC_LINKS` | off | `1` turns the owner routes on |
+| `ERI_FILES_SHARE_VOLUME` | the first volume | the volume that holds `.eri/shares` (reflinks need the same filesystem as the files) |
+| `ERI_FILES_SHARE_EVENTS_DIR` | unset | the gateway's `/state/events`, mounted read-only here: the source of the owner's access report |
+| `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate; every file of a snapshot is scanned when set |
+| `ERI_FILES_SHARE_MAX_MB` | 2048 | largest snapshot |
+| `ERI_FILES_SHARE_MAX_ACTIVE` | 20 | active links per person |
+| `ERI_FILES_SHARE_QUOTA_MB` | 20480 | bytes of active snapshots per person |
+
+Make the area group-readable for the gateway: give `<volume>/.eri/shares` the gateway's group and the setgid bit
+(`chgrp 10003 shares && chmod 2750 shares`), so every bundle the Files server creates is readable by the gateway's uid and by nobody else.
+
+## 3. Compose
+
+```yaml
+services:
+  eri-share:
+    image: ghcr.io/example/eri/eri-share:sha-0000000        # pin by digest in production
+    user: "10002:10003"                                        # its own uid; group = the area's group
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 256m
+    restart: unless-stopped
+    tmpfs: ["/tmp:size=16m"]
+    environment:
+      ERI_SHARE_LISTEN: "0.0.0.0:8800"
+      ERI_SHARE_BUNDLES: /bundles
+      ERI_SHARE_STATE: /state
+      ERI_SHARE_TRUSTED_PROXY: "192.0.2.10"                    # the edge as the gateway sees it
+      ERI_SHARE_CLIENT_IP_HEADER: "X-Real-Client-Ip"
+      ERI_SHARE_CONTACT: "abuse@share.example"
+    volumes:
+      - /srv/eri-files/.eri/shares:/bundles:ro                 # ONLY this directory, read-only
+      - eri-share-state:/state                                 # a volume of fixed size
+    ports: ["192.0.2.10:8800:8800"]                            # the edge's address only, never 0.0.0.0
+    networks: [eri-share-net]
+networks:
+  eri-share-net:
+    driver: bridge
+    ipam: { config: [{ subnet: 172.29.40.0/29 }] }
+volumes:
+  eri-share-state: {}
+```
+
+The gateway refuses to start if it can write into `/bundles`.
+
+## 4. The public edge (Caddy)
+
+A separate site block on the **public** instance, in the style of the other public routes: the CrowdSec check first, an upstream by host
+address (the public instance shares no Docker network with the private stack), and **no** route to the Files server.
+
+```caddyfile
+share.example {
+	import crowdsec
+	# overwrite, never append: the gateway reads exactly one address from this header
+	reverse_proxy 192.0.2.10:8800 {
+		header_up X-Real-Client-Ip {remote_host}
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Host
+		transport http {
+			read_timeout 10m          # a large download
+			response_header_timeout 15s
+		}
+	}
+	request_body {
+		max_size 8KB
+	}
+	log {
+		output file /var/log/caddy/public-share.log { roll_size 20mb roll_keep 5 }
+	}
+}
+```
+
+* Do **not** import a shared security-header snippet that sets `Referrer-Policy`, `X-Frame-Options` or a CSP: the gateway sends its own
+  (`no-referrer`, `DENY`, a CSP without scripts), and a snippet that overwrites them weakens the page. Check with
+  `curl -sI https://share.example/` that you see `referrer-policy: no-referrer` and `content-security-policy: default-src 'none'; ...`.
+* There is no rate-limit module in the edge image, on purpose: the gateway enforces its own limits, and CrowdSec bans by behaviour.
+* The private Files hostname stays on the private instance only.
+
+## 5. Isolation of the container (mandatory)
+
+A published port needs a normal bridge network, so "no way out" is a **host firewall rule**, not a property of Docker. Drop everything
+that leaves the gateway's subnet except the replies to the edge:
+
+```sh
+# DOCKER-USER runs before Docker's own rules; adapt the subnet and the edge address
+iptables  -I DOCKER-USER -s 172.29.40.0/29 -d 192.0.2.10 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+iptables  -I DOCKER-USER 2 -s 172.29.40.0/29 -j DROP
+ip6tables -I DOCKER-USER -s fd00:40::/64 -j DROP        # if the network has IPv6 at all
+```
+
+Verify it from inside the container (no shell in the image: run a throwaway container on the same network):
+
+```sh
+docker run --rm --network eri-share-net alpine sh -c '
+  for t in "$HOST_ADDR" "$PRIVATE_ADDR" 1.1.1.1; do wget -T3 -qO- http://$t >/dev/null && echo "REACHABLE $t" || echo "blocked $t"; done'
+```
+
+(`HOST_ADDR` is the address of the host, `PRIVATE_ADDR` an address of a private network of yours.) Every line must say `blocked` (the host, a private network, the Internet). A container shares the host kernel: if you need the gateway to stay
+out of reach even after a kernel-level escape, run it on a separate machine; nothing in the design changes, it only needs a read-only
+copy of the bundles.
+
+## 6. First test
+
+1. Set `ERI_FILES_PUBLIC_LINKS=1` and restart the Files server.
+2. Create a link: `POST /v1/share-links` with a space and an item (the app does this from "Share with link"). Keep the returned password.
+3. Open `https://share.example/s/<id>` from a phone outside your network: the password form appears; the files after the password.
+4. Wrong password five times: the form answers more slowly each time. A second device is not slowed.
+5. `DELETE /v1/share-links/<id>`: reload the page, it is the plain password form again.
+6. The owner's report (`GET /v1/share-links/<id>/report`) lists the visit.
+
+## 7. Runbook
+
+* **Suspected compromise of the gateway:** stop the container, delete `/state`, revoke the live links and re-issue them with new passwords.
+  Nothing else needs rotating: the gateway held no secret.
+* **Disk:** snapshots are reflinks on a copy-on-write filesystem (almost free) or full copies elsewhere. The Files server refuses a new
+  link under 10% free space, and the limits above bound each person.
+* **Backups:** snapshots are not backed up (short-lived, reproducible). The index (`share_link`, `share_audit`) is part of the Files index.
+* **Logs:** JSON lines on stdout, with a short hash of the link, never the link or the password. Keep the container log rotation on.
