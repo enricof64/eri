@@ -401,56 +401,107 @@ async fn stats(State(app): A, axum::Extension(pr): Pr) -> R {
     Ok(Json(v).into_response())
 }
 
+/// The scope string of a new credential (`alice` or `alice+family`), checked against who asks. The owner of the credential is its FIRST
+/// scope, and a person who is not the installation's owner can only mint for themselves: every scope must be one they can write, the
+/// first must be their own, `all` is the owner's alone, and a read-only credential never carries `all`. Returns (scope, owner).
+fn credential_scope(pr: &Principal, raw: &str, readonly: bool) -> Result<(String, String), ApiErr> {
+    let bad = |m: &'static str| err(StatusCode::BAD_REQUEST, "bad_request", m);
+    let mut scopes: Vec<String> = Vec::new();
+    for x in raw.split('+') {
+        let x = x.trim().to_lowercase();
+        let ok = !x.is_empty()
+            && x.len() <= 64
+            && x.bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_.".contains(&c));
+        if !ok {
+            return Err(bad("a scope is lower-case letters, digits, - _ ."));
+        }
+        if !scopes.contains(&x) {
+            scopes.push(x);
+        }
+    }
+    if scopes.is_empty() || scopes.len() > 8 {
+        return Err(bad("one to eight scopes"));
+    }
+    let forbidden = |m: &'static str| err(StatusCode::FORBIDDEN, "forbidden", m);
+    if scopes.iter().any(|x| x == "all") && (!pr.admin || readonly) {
+        return Err(forbidden(
+            "the owner scope is for the owner, and never read-only",
+        ));
+    }
+    if !scopes.iter().all(|x| pr.can_write(x)) {
+        return Err(forbidden("only scopes you can write"));
+    }
+    if !pr.admin && scopes[0] != pr.subject {
+        return Err(forbidden("a device or an invitation is for yourself"));
+    }
+    Ok((scopes.join("+"), scopes[0].clone()))
+}
+
+fn clean_name(v: &Value) -> Option<String> {
+    let n = v.as_str().unwrap_or("").trim();
+    (n.chars().count() <= 80 && !n.chars().any(char::is_control)).then(|| n.to_owned())
+}
+
+fn no_store(mut r: Response) -> Response {
+    r.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    r
+}
+
+/// Devices of the caller; the installation's owner sees them all. A person never sees another person's devices, even when both can
+/// read a shared scope.
 async fn devices_list(State(app): A, axum::Extension(pr): Pr) -> R {
-    let v = blocking!(app, |s| s.devices().unwrap_or_default());
+    let v = blocking!(app, |s| s.device_list().unwrap_or_default());
     let out: Vec<Value> = v
         .into_iter()
-        .filter(|(_, _, scope, _, _, _)| pr.admin || scope.split('+').all(|x| pr.can_read(x)))
-        .map(|(id, name, scope, created, last, revoked)| json!({"id": id, "name": name, "scope": scope, "created": created, "last_used": last, "revoked": revoked}))
+        .filter(|d| pr.admin || d.owner == pr.subject)
+        .map(|d| json!({"id": d.id, "name": d.name, "scope": d.scope, "owner": d.owner, "readonly": d.readonly, "created": d.created, "last_used": d.last_used, "revoked": d.revoked}))
         .collect();
     Ok(Json(json!({ "devices": out })).into_response())
 }
 
-/// A device token is shown once. A person may only issue one for scopes they can write.
+/// A device token is shown once.
 async fn devices_new(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
-    let name = b["name"].as_str().unwrap_or("").trim().to_owned();
-    let scope = b["scope"].as_str().unwrap_or("").trim().to_lowercase();
-    if name.is_empty()
-        || name.len() > 80
-        || scope.is_empty()
-        || !scope.split('+').all(|s| pr.can_write(s))
-    {
+    let Some(name) = clean_name(&b["name"]).filter(|n| !n.is_empty()) else {
         return Err(err(
             StatusCode::BAD_REQUEST,
             "bad_request",
-            "name and a scope you can write are required",
+            "a name is required",
         ));
-    }
+    };
+    let readonly = b["readonly"].as_bool().unwrap_or(false);
+    let (scope, owner) = credential_scope(&pr, b["scope"].as_str().unwrap_or(""), readonly)?;
     let tok = crate::auth::new_token()
         .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "no entropy"))?;
-    let t2 = tok.clone();
+    let (t2, ow2) = (tok.clone(), owner.clone());
     let id = blocking!(app, |s| s
-        .add_device(&name, &scope, &t2)
+        .add_device_for(&name, &scope, &t2, &ow2, readonly)
         .map_err(|e| from_core(e, &s)))?;
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({"id": id, "token": tok, "note": "shown once"})),
-    )
-        .into_response())
+    eri_obs::tracing::info!(event = "device_added", id, owner = %owner, by = %pr.subject);
+    Ok(no_store(
+        (
+            StatusCode::CREATED,
+            Json(json!({"id": id, "token": tok, "note": "shown once"})),
+        )
+            .into_response(),
+    ))
 }
 
 async fn devices_revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>) -> R {
+    let who = pr.clone();
     let ok = blocking!(app, |s| {
-        let allowed = s
-            .devices()
+        let mine = s
+            .device_list()
             .unwrap_or_default()
             .into_iter()
-            .any(|(i, _, scope, ..)| {
-                i == id && (pr.admin || scope.split('+').all(|x| pr.can_write(x)))
-            });
-        allowed && s.revoke_device(id).unwrap_or(false)
+            .any(|d| d.id == id && (who.admin || d.owner == who.subject));
+        mine && s.revoke_device(id).unwrap_or(false)
     });
     if ok {
+        eri_obs::tracing::info!(event = "device_revoked", id, by = %pr.subject);
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Err(err(StatusCode::NOT_FOUND, "not_found", "no such device"))

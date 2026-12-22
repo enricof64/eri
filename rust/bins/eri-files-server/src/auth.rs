@@ -317,26 +317,34 @@ impl Auth {
             .read(|c| {
                 use rusqlite::OptionalExtension;
                 Ok(c.query_row(
-                    "SELECT name,scope FROM device WHERE token_hash=?1 AND revoked=0",
+                    "SELECT name,scope,readonly FROM device WHERE token_hash=?1 AND revoked=0",
                     [h.as_bytes().as_slice()],
-                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, i64>(2)? != 0,
+                        ))
+                    },
                 )
                 .optional()?)
             })
             .ok()
             .flatten()
-            .map(|(name, scope)| {
+            .map(|(name, scope, readonly)| {
                 let scopes: Vec<String> = scope
                     .split('+')
                     .map(|s| s.trim().to_owned())
                     .filter(|s| !s.is_empty())
                     .collect();
-                let admin = scopes.iter().any(|s| s == "all");
+                // a read-only device (an invitation of that kind) has no writable scope and is never the owner credential:
+                // every write path asks `can_write` / `access`, so this one line is the whole enforcement
+                let admin = !readonly && scopes.iter().any(|s| s == "all");
                 Principal {
                     subject: scopes.first().cloned().unwrap_or_else(|| name.clone()),
                     name,
                     readable: scopes.clone(),
-                    writable: scopes,
+                    writable: if readonly { Vec::new() } else { scopes },
                     admin,
                 }
             })

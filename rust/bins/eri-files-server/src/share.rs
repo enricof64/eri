@@ -42,6 +42,14 @@ pub fn routes() -> axum::Router<Arc<App>> {
             put(folder_member_set).delete(folder_member_remove),
         )
         .route("/v1/files/shared", get(shared))
+        .route("/v1/files/{space}/invitations", post(offer_create))
+        .route("/v1/files/invitations", get(offers_list))
+        .route(
+            "/v1/files/invitations/{id}",
+            axum::routing::delete(offer_withdraw),
+        )
+        .route("/v1/files/invitations/{id}/accept", post(offer_accept))
+        .route("/v1/files/invitations/{id}/decline", post(offer_decline))
         .route("/v1/files/{space}/locks", get(locks_list).post(lock_take))
         .route(
             "/v1/files/{space}/locks/{token}",
@@ -411,6 +419,252 @@ async fn shared(State(app): A, axum::Extension(pr): Pr) -> R {
     })
     .await?;
     Ok(Json(out).into_response())
+}
+
+// ---- offers: sharing with an answer (docs/dev/eri-files-identity-and-invites.md) --------------------------------------
+
+/// Tell somebody, without ever holding up the answer.
+fn announce(app: &App, person: String, message: String, deep_link: String) {
+    let n = app.cfg.notify.clone();
+    if n.base.is_none() {
+        return;
+    }
+    tokio::task::spawn_blocking(move || {
+        n.send(&person, "ERI Files", &message, &deep_link);
+    });
+}
+
+fn offer_name(
+    st: &eri_files_core::Store,
+    o: &eri_files_core::offers::Offer,
+) -> Option<(String, String)> {
+    let sp = st.space_by_id(o.space)?;
+    match o.item_uid {
+        None => Some((sp.name.clone(), sp.name)),
+        Some(u) => {
+            let m = st.get_uid(&u).ok().flatten().filter(|m| m.space == sp.id)?;
+            Some((sp.name, m.name))
+        }
+    }
+}
+
+/// Offer a space (no `item`) or a folder (`item`: its public id) to a person. The checks are exactly those of the direct grant routes
+/// (`PUT .../members/{member}`): who may change access, a read-only person cannot hand out write, a folder admin cannot change their own
+/// access. What differs: nothing is granted until the person says yes.
+async fn offer_create(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(space): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    let bad = |m: &'static str| err(StatusCode::BAD_REQUEST, "bad_request", m);
+    let member = b["member"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if !valid_member(&member) || member == pr.subject {
+        return Err(bad("that is not a person that can be offered a share"));
+    }
+    let item = b["item"].as_str().map(str::to_owned);
+    let role_s = b["role"].as_str().unwrap_or("");
+    let (st, by) = (app.store.clone(), pr.subject.clone());
+    let m2 = member.clone();
+    let (sp, role, uid) = if let Some(uid) = item {
+        sharing_on(&app)?;
+        let role = Role::parse_folder(role_s).ok_or_else(|| bad("role is read, write or admin"))?;
+        let sc = scope_for(&app, &pr, &space)?;
+        let sp = sc.sp.clone();
+        if member == sp.scope {
+            return Err(bad("that is not a person that can be offered a share"));
+        }
+        let own = pr.readable.contains(&member) || pr.writable.contains(&member);
+        let (owner_may_write, can_write) =
+            (pr.admin || pr.can_write(&sp.scope), pr.can_write(&sp.scope));
+        let (st2, uid2) = (st.clone(), uid.clone());
+        let u = blk(move || {
+            let m = folder_gate(&sc, &st2, &uid2)?;
+            if !sc.manage && own {
+                return Err(err(
+                    StatusCode::FORBIDDEN,
+                    "forbidden",
+                    "you cannot change your own access",
+                ));
+            }
+            if role != Role::Read {
+                let may = if sc.manage {
+                    owner_may_write
+                } else {
+                    can_write || sc.rights(&st2, m.id)?.1
+                };
+                if !may {
+                    return Err(err(
+                        StatusCode::FORBIDDEN,
+                        "forbidden",
+                        "you cannot grant write here",
+                    ));
+                }
+            }
+            Ok(m.uid)
+        })
+        .await?;
+        (sp, role, Some(u))
+    } else {
+        let sp = space_owned(&app, &pr, &space)?;
+        let role = Role::parse(role_s).ok_or_else(|| bad("role is read or write"))?;
+        if role == Role::Write && !pr.admin && !pr.can_write(&sp.scope) {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "you cannot grant write here",
+            ));
+        }
+        if member == sp.scope {
+            return Err(bad("that is not a person that can be offered a share"));
+        }
+        (sp, role, None)
+    };
+    let sid = sp.id;
+    let id = blk(move || {
+        st.offer_share(sid, uid.as_ref(), &m2, role, &by)
+            .map_err(|e| from_core(e, &st))
+    })
+    .await?;
+    let Some(id) = id else {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "already_offered",
+            "this is already offered to that person and waiting for an answer",
+        ));
+    };
+    eri_obs::tracing::info!(event = "offer_created", id, by = %pr.subject, role = role.as_str());
+    let shown = match b["item"].as_str() {
+        Some(_) => "a folder".to_owned(),
+        None => sp.name.clone(),
+    };
+    announce(
+        &app,
+        member.clone(),
+        format!(
+            "{} offered you {shown} in ERI Files. Open to accept or decline.",
+            pr.subject
+        ),
+        format!("brain://files/invitations?id={id}"),
+    );
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({"id": id, "member": member, "role": role.as_str(), "status": "pending", "expires": eri_files_core::time::now_secs() + eri_files_core::offers::OFFER_TTL_SECS})),
+    )
+        .into_response())
+}
+
+/// Your inbox (`received`: what is waiting for YOUR answer) and what you offered (`sent`, with how it went). The owner of the
+/// installation sees every offer in `sent`.
+async fn offers_list(State(app): A, axum::Extension(pr): Pr) -> R {
+    let st = app.store.clone();
+    let out = blk(move || {
+        let now = eri_files_core::time::now_secs();
+        let (mut received, mut sent) = (Vec::new(), Vec::new());
+        for o in st.offers().map_err(|e| from_core(e, &st))? {
+            let Some((space, name)) = offer_name(&st, &o) else { continue };
+            let state = o.state(now).to_owned();
+            let kind = if o.item_uid.is_some() { "folder" } else { "space" };
+            let item = o.item_uid.map(|u| crate::api::uuid_str(&u));
+            let base = json!({"id": o.id, "kind": kind, "space": space, "item": item, "name": name, "role": o.role.as_str(),
+                "status": state, "created": o.created, "expires": o.expires});
+            if o.member == pr.subject && state == "pending" {
+                let mut v = base.clone();
+                v["from"] = json!(o.invited_by);
+                received.push(v);
+            }
+            if pr.admin || o.invited_by == pr.subject {
+                let mut v = base;
+                v["member"] = json!(o.member);
+                sent.push(v);
+            }
+        }
+        Ok(json!({"received": received, "sent": sent}))
+    })
+    .await?;
+    Ok(Json(out).into_response())
+}
+
+/// Withdraw an offer nobody has answered yet: the person who made it, somebody who manages the space, or the owner.
+async fn offer_withdraw(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>) -> R {
+    let st = app.store.clone();
+    let ok = blk(move || {
+        let Some(o) = st.offer(id).map_err(|e| from_core(e, &st))? else {
+            return Ok(false);
+        };
+        let may = pr.admin
+            || o.invited_by == pr.subject
+            || st
+                .space_by_id(o.space)
+                .is_some_and(|sp| pr.access(&st, &sp).manage);
+        Ok(may && st.withdraw_offer(id).map_err(|e| from_core(e, &st))?)
+    })
+    .await?;
+    if ok {
+        eri_obs::tracing::info!(event = "offer_withdrawn", id);
+        Ok(StatusCode::NO_CONTENT.into_response())
+    } else {
+        Err(err(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such invitation",
+        ))
+    }
+}
+
+/// Only the person the offer is for answers it, as themselves (`Principal::subject`): the owner credential and a shared scope cannot.
+async fn offer_answer(app: Arc<App>, pr: Arc<Principal>, id: i64, accept: bool) -> R {
+    let st = app.store.clone();
+    let who = pr.subject.clone();
+    let not_found = || err(StatusCode::NOT_FOUND, "not_found", "no such invitation");
+    let o = blk(move || {
+        let Some(o) = st.offer(id).map_err(|e| from_core(e, &st))? else {
+            return Ok(None);
+        };
+        if o.member != who || who.is_empty() {
+            return Ok(None);
+        }
+        if accept {
+            if o.item_uid.is_some() && !st.folder_sharing() {
+                return Ok(None);
+            }
+            st.accept_offer(id, &who).map_err(|e| from_core(e, &st))
+        } else {
+            Ok(st
+                .decline_offer(id, &who)
+                .map_err(|e| from_core(e, &st))?
+                .then_some(o))
+        }
+    })
+    .await?
+    .ok_or_else(not_found)?;
+    eri_obs::tracing::info!(event = if accept { "offer_accepted" } else { "offer_declined" }, id, by = %pr.subject);
+    announce(
+        &app,
+        o.invited_by.clone(),
+        format!(
+            "{} {} your share in ERI Files.",
+            pr.subject,
+            if accept { "accepted" } else { "declined" }
+        ),
+        "brain://files/invitations".to_owned(),
+    );
+    let names = offer_name(&app.store, &o);
+    Ok(Json(json!({"id": id, "status": if accept { "accepted" } else { "declined" },
+        "space": names.as_ref().map(|n| n.0.clone()), "item": o.item_uid.map(|u| crate::api::uuid_str(&u)), "role": o.role.as_str()}))
+    .into_response())
+}
+
+async fn offer_accept(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>) -> R {
+    offer_answer(app, pr, id, true).await
+}
+
+async fn offer_decline(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>) -> R {
+    offer_answer(app, pr, id, false).await
 }
 
 // ---- locks -------------------------------------------------------------------------------------------

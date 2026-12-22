@@ -62,6 +62,8 @@ pub struct Config {
     /// Where the creator is told that somebody else extended a link (best effort): `POST` of a small JSON, optional bearer.
     pub share_notify_url: Option<String>,
     pub share_notify_token: Option<String>,
+    /// `ERI_FILES_NOTIFY_URL` + `ERI_FILES_NOTIFY_SECRETS_FILE`: where an offer of a space or a folder is announced (see `notify.rs`).
+    pub notify: crate::notify::Notifier,
     /// Image decodes that may run at once (thumbnails and previews): each can hold ~100 MB.
     pub thumb_workers: usize,
     /// Size cap of the thumbnail cache (oldest files go first).
@@ -129,6 +131,10 @@ impl Config {
             share_notify_url: get(src, "ERI_FILES_SHARE_NOTIFY_URL"),
             share_notify_token: sec("ERI_FILES_SHARE_NOTIFY_TOKEN")?,
             share_quota_bytes: num("ERI_FILES_SHARE_QUOTA_MB", 20 * 1024)? * 1024 * 1024,
+            notify: crate::notify::Notifier {
+                base: get(src, "ERI_FILES_NOTIFY_URL"),
+                secrets: get(src, "ERI_FILES_NOTIFY_SECRETS_FILE").map(PathBuf::from),
+            },
             workers: usize::try_from(num("ERI_FILES_WORKERS", 1)?)
                 .unwrap_or(1)
                 .clamp(1, 8),
