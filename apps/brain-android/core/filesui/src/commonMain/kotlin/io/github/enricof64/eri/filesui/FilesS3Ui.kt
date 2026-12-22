@@ -1,0 +1,341 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.filesui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.enricof64.eri.files.Destination
+import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesAction
+import io.github.enricof64.eri.files.FilesError
+import io.github.enricof64.eri.files.FilesGate
+import io.github.enricof64.eri.files.FilesLoad
+import io.github.enricof64.eri.files.FolderMembers
+import io.github.enricof64.eri.files.FolderPicker
+import io.github.enricof64.eri.files.FolderSharingController
+import io.github.enricof64.eri.files.IncomingFile
+import io.github.enricof64.eri.files.OpIds
+import io.github.enricof64.eri.files.Space
+import io.github.enricof64.eri.files.SpaceRole
+import io.github.enricof64.eri.files.TrashController
+import io.github.enricof64.eri.files.TrashEntry
+import io.github.enricof64.eri.files.WriteController
+import io.github.enricof64.eri.files.WriteResult
+import io.github.enricof64.eri.filesui.resources.*
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+private val FullScreen = DialogProperties(usePlatformDefaultWidth = false)
+
+// ---------------------------------------------------------------------------------------------- folder picker
+
+/**
+ * Choose a place: spaces first (only where the person can write), then folders. One composable for "move to..." and for the
+ * destination of a file sent from another app (reusable by the other apps: it needs a [FolderPicker] and nothing else).
+ */
+@Composable
+internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: () -> Unit, onChoose: (Destination, List<String>) -> Unit, note: String? = null) {
+    val scope = rememberCoroutineScope()
+    val state by picker.state.collectAsState()
+    LaunchedEffect(picker) { picker.start() }
+    val dest = picker.destination
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ scope.launch { if (!picker.up()) onBack() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
+            Text(
+                dest?.let { if (it.path.isEmpty()) it.title else it.path } ?: stringResource(Res.string.picker_choose_space),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+        }
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.error?.let { ErrorBox(it) { scope.launch { picker.refresh() } } }
+        Column(Modifier.weight(1f)) {
+            if (dest == null) {
+                if (picker.writable.isEmpty()) Text(stringResource(Res.string.picker_no_writable), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn {
+                    items(picker.writable, key = { it.name }) { s: Space ->
+                        ListItem(headlineContent = { Text(s.name) }, leadingContent = { Icon(Icons.Default.Folder, null) }, modifier = Modifier.clickable { scope.launch { picker.openSpace(s) } })
+                    }
+                }
+            } else {
+                val folders = picker.folders
+                if (!state.loading && state.error == null && folders.isEmpty()) Text(stringResource(Res.string.picker_no_folders), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyColumn {
+                    items(folders, key = { it.item.id }) { e ->
+                        val off = picker.isDisabled(e)
+                        ListItem(
+                            headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (off) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) },
+                            supportingContent = if (off) ({ Text(stringResource(Res.string.picker_disabled_hint)) }) else null,
+                            leadingContent = { Icon(Icons.Default.Folder, null) },
+                            modifier = Modifier.clickable(enabled = !off) { scope.launch { picker.open(e) } },
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Button({ dest?.let { onChoose(it, picker.names) } }, enabled = dest != null && picker.canChooseHere && !state.loading && state.error == null, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text(confirm) }
+    }
+}
+
+/** "Move to...": a full-screen picker locked to the space of [item]; the moved folder and everything below it cannot be chosen. */
+@Composable
+internal fun MoveDialog(env: FilesEnv, space: String, item: FileItem, fromPath: String, spaces: List<Space>, onDismiss: () -> Unit, onChosen: (Destination, List<String>) -> Unit) {
+    val picker = remember(item.id) {
+        FolderPicker(env.repo, spaces, lockedSpace = space, disabled = { _, p -> item.isDir && io.github.enricof64.eri.files.FilePath.isInside(p, fromPath) }, now = env.nowMs)
+    }
+    Dialog(onDismiss, FullScreen) {
+        Surface(Modifier.fillMaxSize()) {
+            Column {
+                Text(stringResource(Res.string.move_title, item.name), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+                FolderPickerContent(picker, stringResource(Res.string.move_here), onDismiss, onChosen)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- trash screen
+
+@Composable
+internal fun TrashScreen(env: FilesEnv, space: String, role: SpaceRole, onClose: () -> Unit, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val caps = env.backend.capabilities
+    val writer = remember(env, space) { WriteController(env.backend, space, { OpIds.newId() }, { env.nowMs() / 1000 }) }
+    val ctl = remember(env, space) { TrashController(env.backend, space, writer) }
+    var listing by remember { mutableStateOf<TrashController.Listing?>(null) }
+    var notice by remember { mutableStateOf<WriteNotice?>(null) }
+    var confirm by remember { mutableStateOf<TrashConfirm?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(ctl, reload) { listing = ctl.list() }
+    fun run(call: suspend () -> WriteResult) {
+        scope.launch {
+            when (val r = call()) {
+                is WriteResult.Done -> { notice = null; onChanged() }
+                is WriteResult.Failed -> notice = WriteNotice.Failed(r.error)
+                is WriteResult.Unknown -> { notice = WriteNotice.Unknown(r.op); onChanged() }
+            }
+            reload++
+        }
+    }
+    val canRestore = FilesGate.allowed(FilesAction.RESTORE_TRASH, caps, role)
+    val canPurge = FilesGate.allowed(FilesAction.PURGE_TRASH_ITEM, caps, role)
+    val canEmpty = FilesGate.allowed(FilesAction.EMPTY_TRASH, caps, role)
+    Dialog(onClose, FullScreen) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
+                    Text(stringResource(Res.string.trash_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    val has = (listing as? TrashController.Listing.Ready)?.entries?.isNotEmpty() == true
+                    if (canEmpty && has) TextButton({ confirm = TrashConfirm.Empty }) { Text(stringResource(Res.string.trash_empty_action)) }
+                }
+                notice?.let { n -> WriteNoticeBox(n, { op -> run { writer.settle(op) } }) { notice = null } }
+                when (val l = listing) {
+                    null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    is TrashController.Listing.Failed -> ErrorBox(l.error) { reload++ }
+                    is TrashController.Listing.Ready -> {
+                        if (l.entries.isEmpty()) Text(stringResource(Res.string.trash_empty_state), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(l.entries, key = { it.id }) { e -> TrashRow(e, canRestore, canPurge, { run { ctl.restore(e) } }, { confirm = TrashConfirm.One(e) }) }
+                        }
+                        if (l.entries.isNotEmpty() && !canPurge) Text(stringResource(Res.string.trash_kept_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                    }
+                }
+            }
+        }
+    }
+    when (val c = confirm) {
+        null -> Unit
+        TrashConfirm.Empty -> ConfirmDialog(stringResource(Res.string.trash_empty_confirm), stringResource(Res.string.trash_empty_action), { confirm = null }) { confirm = null; run { ctl.empty() } }
+        is TrashConfirm.One -> ConfirmDialog(stringResource(Res.string.trash_delete_confirm, TrashController.title(c.entry)), stringResource(Res.string.trash_delete_forever), { confirm = null }) { confirm = null; run { ctl.purge(c.entry) } }
+    }
+}
+
+private sealed interface TrashConfirm {
+    data object Empty : TrashConfirm
+    data class One(val entry: TrashEntry) : TrashConfirm
+}
+
+@Composable
+private fun TrashRow(e: TrashEntry, canRestore: Boolean, canPurge: Boolean, onRestore: () -> Unit, onPurge: () -> Unit) {
+    val place = TrashController.place(e)
+    ListItem(
+        headlineContent = { Text(TrashController.title(e), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(if (place.isEmpty()) stringResource(Res.string.trash_from_top) else stringResource(Res.string.trash_from, place), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { Icon(if (e.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
+        trailingContent = if (canRestore || canPurge) ({
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canRestore) TextButton(onRestore) { Text(stringResource(Res.string.trash_restore)) }
+                if (canPurge) TextButton(onPurge) { Text(stringResource(Res.string.trash_delete_forever)) }
+            }
+        }) else null,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------- share one folder
+
+@Composable
+internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctl = remember(env, space, folder.id) { FolderSharingController(env.backend, space, folder.id) }
+    var sheet by remember { mutableStateOf<FolderSharingController.Sheet?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var who by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf(SpaceRole.READ) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var failure by remember { mutableStateOf<FilesError?>(null) }
+    LaunchedEffect(ctl, reload) { sheet = ctl.load() }
+    val noEffect = stringResource(Res.string.share_folder_no_effect, who.trim().lowercase())
+    val invalid = stringResource(Res.string.share_folder_invalid)
+    Dialog(onClose, FullScreen) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
+                    Text(stringResource(Res.string.share_folder_title, folder.name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(stringResource(Res.string.share_folder_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                when (val s = sheet) {
+                    null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    is FolderSharingController.Sheet.Failed -> ErrorBox(s.error) { reload++ }
+                    is FolderSharingController.Sheet.Ready -> SheetBody(s.members, onRevoke = { m ->
+                        scope.launch {
+                            when (val o = ctl.revoke(m)) {
+                                FolderSharingController.Outcome.Done -> { failure = null; message = null }
+                                is FolderSharingController.Outcome.Failed -> failure = o.error
+                                else -> Unit
+                            }
+                            reload++
+                        }
+                    })
+                }
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+                failure?.let { Text(stringResource(errorTextResource(it)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+                val ready = (sheet as? FolderSharingController.Sheet.Ready)?.members
+                if (ready != null) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(who, { who = it }, singleLine = true, label = { Text(stringResource(Res.string.share_folder_person)) }, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(role == SpaceRole.READ, { role = SpaceRole.READ }, { Text(stringResource(Res.string.role_read)) })
+                        FilterChip(role == SpaceRole.WRITE, { role = SpaceRole.WRITE }, { Text(stringResource(Res.string.role_write)) })
+                    }
+                    Button({
+                        scope.launch {
+                            message = null; failure = null
+                            when (val o = ctl.grant(ready, who, role)) {
+                                FolderSharingController.Outcome.Done -> { who = ""; reload++ }
+                                is FolderSharingController.Outcome.NoEffect -> message = noEffect
+                                is FolderSharingController.Outcome.Invalid -> message = invalid
+                                is FolderSharingController.Outcome.Failed -> failure = o.error
+                            }
+                        }
+                    }, enabled = who.isNotBlank()) { Text(stringResource(Res.string.share_folder_grant)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetBody(m: FolderMembers, onRevoke: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxWidth()) {
+        item { Text(stringResource(Res.string.share_folder_direct), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp)) }
+        if (m.members.isEmpty()) item { Text(stringResource(Res.string.share_folder_nobody), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(m.members, key = { "d-" + it.member }) { g ->
+            ListItem(
+                headlineContent = { Text(g.member) },
+                supportingContent = { Text(roleLabel(g.spaceRole)) },
+                trailingContent = { TextButton({ onRevoke(g.member) }) { Text(stringResource(Res.string.share_folder_remove)) } },
+            )
+        }
+        if (m.inherited.isNotEmpty()) item { Text(stringResource(Res.string.share_folder_inherited), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp)) }
+        items(m.inherited, key = { "i-" + it.member + "-" + it.role + "-" + (it.viaFolderName ?: "space") }) { g ->
+            val via = if (g.viaSpace) stringResource(Res.string.share_folder_via_space) else stringResource(Res.string.share_folder_via_folder, g.viaFolderName.orEmpty())
+            ListItem(headlineContent = { Text(g.member) }, supportingContent = { Text(roleLabel(g.spaceRole) + " · " + via) })
+        }
+    }
+}
+
+@Composable
+private fun roleLabel(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -> Res.string.role_owner; SpaceRole.WRITE -> Res.string.role_write; SpaceRole.READ -> Res.string.role_read })
+
+// ---------------------------------------------------------------------------------------------- share sheet: "Send to ERI Files"
+
+/**
+ * The screen a file sent from another app lands on: choose the space and folder, then the files are queued (the platform already
+ * copied them to private storage: [files] are readable on their own) and the worker takes over. Nothing is sent until the person chooses.
+ */
+@Composable
+fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () -> Unit) {
+    var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(env, reload) { spaces = env.repo.spaces() }
+    val demoText = stringResource(Res.string.share_in_demo)
+    val startedText = stringResource(Res.string.share_in_started)
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Text(stringResource(Res.string.share_in_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+            Text(stringResource(Res.string.share_in_count, files.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            if (files.isEmpty()) { Text(stringResource(Res.string.share_in_none), Modifier.padding(24.dp)); TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }; return@Column }
+            val done = message
+            if (done != null) {
+                Text(done, Modifier.padding(24.dp))
+                TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }
+                return@Column
+            }
+            when (val l = spaces) {
+                null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                is FilesLoad.Failed -> ErrorBox(l.error) { reload++ }
+                is FilesLoad.Ready -> {
+                    val picker = remember(l.data) { FolderPicker(env.repo, l.data, now = env.nowMs) }
+                    FolderPickerContent(picker, stringResource(Res.string.share_in_here), onFinished, { d, names ->
+                        val up = env.uploads
+                        if (up == null) message = demoText
+                        else {
+                            up.enqueueIncoming(d.space, d.path, files, names)
+                            env.kickUploads?.invoke()
+                            message = startedText
+                        }
+                    })
+                }
+            }
+        }
+    }
+}

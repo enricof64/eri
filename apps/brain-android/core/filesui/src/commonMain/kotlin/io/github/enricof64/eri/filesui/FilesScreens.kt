@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
@@ -149,7 +150,7 @@ private fun offlineText(o: FilesOffline): String {
 }
 
 @Composable
-private fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
+internal fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(errorTextResource(e)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         if (onRetry != null && e.retry != io.github.enricof64.eri.files.Retry.NEVER) OutlinedButton(onRetry) { Text(stringResource(Res.string.retry)) }
@@ -165,6 +166,9 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
     var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
     var reload by remember { mutableStateOf(0) }
     LaunchedEffect(env, reload) { spaces = env.repo.spaces() }
+    // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
+    var capsRev by remember { mutableStateOf(0) }
+    LaunchedEffect(env) { env.backend.refreshCapabilities(); capsRev++ }
     val pending = ctl.pendingSpace
     LaunchedEffect(pending, spaces) {
         val s = (spaces as? FilesLoad.Ready)?.data?.firstOrNull { it.name == pending } ?: return@LaunchedEffect
@@ -179,13 +183,14 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
     }
     val crumb = state.crumbs.last()
     // what this person may do HERE: the backend's capabilities and the role in this space (one gate, nothing is shown that would fail)
-    val caps = env.backend.capabilities
+    val caps = remember(env, capsRev) { env.backend.capabilities }
     val role = (spaces as? FilesLoad.Ready)?.data?.firstOrNull { it.name == crumb.space }?.let { FilesGate.roleOf(it) } ?: SpaceRole.READ
     fun may(a: FilesAction) = FilesGate.allowed(a, caps, role)
     val writer = remember(env, crumb.space) { WriteController(env.backend, crumb.space, { OpIds.newId() }, { env.nowMs() / 1000 }) }
     var dialog by remember { mutableStateOf<WriteDialog?>(null) }
     var notice by remember { mutableStateOf<WriteNotice?>(null) }
     var addMenu by remember { mutableStateOf(false) }
+    var trashOpen by remember { mutableStateOf(false) }
     val siblings = state.entries.map { it.item.name }
     fun write(call: suspend () -> WriteResult) {
         scope.launch {
@@ -202,6 +207,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
             val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
             if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
         }
+        env.kickUploads?.invoke()
     } else null
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,13 +223,15 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
                     if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() })
                 }
             }
+            // the trash is for those who can restore from it: the entry point of a reader stays hidden
+            if (may(FilesAction.RESTORE_TRASH)) IconButton({ trashOpen = true }) { Icon(Icons.Default.Delete, stringResource(Res.string.action_open_trash)) }
         }
         notice?.let { n -> WriteNoticeBox(n, { op -> write { writer.settle(op) } }) { notice = null } }
         if (uploads != null) {
             val jobs by uploads.jobs.collectAsState()
             UploadList(
                 jobs.filter { it.space == crumb.space && FilePath.parent(it.request.path) == crumb.path && it.state != UploadState.CANCELLED && it.state != UploadState.DONE },
-                { id -> scope.launch { uploads.cancel(id) } }, { id -> uploads.retry(id) }, { id -> uploads.dismiss(id) },
+                { id -> scope.launch { uploads.cancel(id) } }, { id -> uploads.retry(id); env.kickUploads?.invoke() }, { id -> uploads.dismiss(id) },
             )
         }
         state.offline?.let { Banner(offlineText(it)) }
@@ -234,8 +242,10 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(state.entries, key = { it.item.id }) { e ->
-                EntryRow(e, pinned = e.item.id in state.pinned, canWrite = may(FilesAction.RENAME) || may(FilesAction.TRASH_ITEM),
+                EntryRow(e, pinned = e.item.id in state.pinned, canWrite = may(FilesAction.RENAME) || may(FilesAction.TRASH_ITEM) || may(FilesAction.MOVE) || (e.item.isDir && may(FilesAction.SHARE_FOLDER)),
                     onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
+                    onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
+                    onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
                     onTrash = if (may(FilesAction.TRASH_ITEM)) ({ dialog = WriteDialog.Trash(e.item, e.path) }) else null,
                     onClick = {
                     if (e.item.isDir) scope.launch { ctl.open(e) }
@@ -256,14 +266,25 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
         null -> Unit
         WriteDialog.NewFolder -> NameDialog(stringResource(Res.string.action_new_folder), "", { dialog = null }) { name -> dialog = null; write { writer.mkdir(crumb.path, name, siblings) } }
         is WriteDialog.Rename -> NameDialog(stringResource(Res.string.action_rename), d.item.name, { dialog = null }) { name -> dialog = null; write { writer.rename(d.item, crumb.path, name, siblings) } }
+        is WriteDialog.Move -> MoveDialog(env, crumb.space, d.item, d.path, (spaces as? FilesLoad.Ready)?.data.orEmpty(), { dialog = null }) { dest, names ->
+            dialog = null
+            write { writer.move(d.item, d.path, dest.path, names) }
+        }
+        is WriteDialog.Share -> FolderShareDialog(env, crumb.space, d.item) { dialog = null }
         is WriteDialog.Trash -> ConfirmDialog(stringResource(Res.string.trash_confirm, d.item.name), stringResource(Res.string.action_trash), { dialog = null }) { dialog = null; write { writer.delete(d.item, d.path) } }
     }
-    // the upload runner: while this screen is shown the queue is driven; a restart puts what was in flight in the "ask the server first" state
+    if (trashOpen) TrashScreen(env, crumb.space, role, { trashOpen = false }) { scope.launch { ctl.refresh() } }
     if (uploads != null) {
         val done by uploads.finished.collectAsState()
         LaunchedEffect(done) { if (done > 0) ctl.refresh() }
+        // a job that is over leaves the queue (the worker does it too when it ends): rows never pile up
+        val queue by uploads.jobs.collectAsState()
+        LaunchedEffect(queue) { if (queue.any { it.terminal }) uploads.dismissFinished() }
+        // with a platform worker (kickUploads) the queue runs in the background and this screen only shows it; without one it drives it
+        // while it is shown. A restart puts what was in flight in the "ask the server first" state (once: start() is idempotent).
         LaunchedEffect(uploads) {
             uploads.start()
+            if (env.kickUploads != null) { env.kickUploads.invoke(); return@LaunchedEffect }
             while (isActive) {
                 val wake = uploads.drain()
                 uploads.jobs.value.filter { it.state == UploadState.DONE || it.state == UploadState.CANCELLED }.forEach { uploads.dismiss(it.localId) }
@@ -299,7 +320,7 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, open: (
 private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -> Res.string.role_owner; SpaceRole.WRITE -> Res.string.role_write; SpaceRole.READ -> Res.string.role_read })
 
 @Composable
-private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (() -> Unit)?, onTrash: (() -> Unit)?, onClick: () -> Unit, onPin: () -> Unit) {
+private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onTrash: (() -> Unit)?, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " · $it" })
     ListItem(
@@ -315,6 +336,8 @@ private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (()
                     IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
                     DropdownMenu(menu, { menu = false }) {
                         if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
+                        if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })
+                        if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
                         if (onTrash != null) DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { menu = false; onTrash() })
                     }
                 }

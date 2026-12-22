@@ -62,4 +62,9 @@ class FilesEnv(
     val demo: Boolean = false,
     /** The upload queue; null when uploads are not offered (the demo, a platform without a picker). */
     val uploads: UploadManager? = null,
+    /**
+     * Asks the platform to run the upload queue in the background (WorkManager on Android). Null = the platform has no worker: the
+     * Files screen then drives the queue itself while it is shown. The queue is the same [uploads] either way.
+     */
+    val kickUploads: (() -> Unit)? = null,
 )

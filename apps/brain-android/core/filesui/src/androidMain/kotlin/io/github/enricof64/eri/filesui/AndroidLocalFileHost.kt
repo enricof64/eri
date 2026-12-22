@@ -133,6 +133,8 @@ class AndroidLocalFileHost(
 
     override fun uploadSource(): UploadSource = object : UploadSource {
         override suspend fun read(source: String, offset: Long, max: Int): ByteArray = withContext(Dispatchers.IO) {
+            // a file sent from another app was copied to private storage (its own grant ends with the receiving screen): read that copy
+            if (source.startsWith(AndroidIncomingFiles.FILE_PREFIX)) return@withContext AndroidIncomingFiles(context).read(source, offset, max)
             val uri = Uri.parse(source)
             val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return@withContext ByteArray(0)
             pfd.use {
