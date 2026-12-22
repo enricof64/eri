@@ -6,12 +6,13 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import posixpath
 import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import approval_policy, asklist, autorules, classic_params
+from . import allowlist, approval_policy, asklist, autorules, classic_params
 from . import engine as engines
 from . import fullauto, hostd, hostops, modes, readonly, workspace
 from . import approvalguard
@@ -352,6 +353,15 @@ class HostMixin:
                 pass
         return tuple(dict.fromkeys(out))
 
+    def _own_root(self, sess: Session, path: str) -> str:
+        """The own worktree path (runner or Docker-host view) that contains `path`, '' when none does."""
+        n = posixpath.normpath(str(path or "/"))
+        for o in self._own_paths(sess):
+            o = posixpath.normpath(o)
+            if len(o) > 1 and (n == o or n.startswith(o.rstrip("/") + "/")):
+                return o
+        return ""
+
     @staticmethod
     def _repo_slug(sess: Session) -> str:
         """`owner/repo` of the session's origin, "" when unknown."""
@@ -424,11 +434,17 @@ class HostMixin:
                             "find another way or stop and explain.")}
             return await self._host_call("execute", req, {**meta, "approval": rid}, signed=True)
         if op == "exec":
+            admin = bool(approval_policy.current().admin)
+            # a member gets the STRICT classifier (form (a), SPEC §998.4): no `$(…)`, `$?`, here-document, inline interpreter or
+            # curl; an administrator keeps the wider one, under a signed id the broker checks with the wider one
             v = readonly.classify(str(req.get("command") or ""), host=True, cwd=str(req.get("cwd") or "/"),
-                                  untrusted=self.untrusted_roots())
+                                  untrusted=self.untrusted_roots(), strict=not admin)
             if v.readonly:
                 summary = summarize_args("host_exec", req)
                 await self._auto_approved(sess, "host_exec", summary, "read-only", read_only=True, note=v.note)
+                if admin:
+                    return await self._host_call("execute", {**req, "command": v.command},
+                                                 {**meta, "approval": f"adminread:{uuid.uuid4().hex[:12]}"}, signed=True)
                 return await self._host_call("execute", {**req, "command": v.command},
                                              {**meta, "approval": f"auto:readonly:{uuid.uuid4().hex[:12]}"})
         if op in ("write", "exec") and perm == "plan":
@@ -459,7 +475,18 @@ class HostMixin:
         if op == "exec":
             cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers,
                                                 session=meta["session"], cwd=str(req.get("cwd") or ""))
-            if cat == asklist.HOST_EXEC and (autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
+            if not approval_policy.current().admin:
+                # a member: nothing runs by itself unless a form of the positive allowlist recognises the whole command
+                # (SPEC §998.4); the broker calls the same function with the same root. What no form matched asks.
+                root = self._own_root(sess, str(req.get("cwd") or ""))
+                cat0 = cat
+                cat, form = allowlist.member_exec_category(cat, str(req.get("command") or ""), str(req.get("cwd") or ""),
+                                                           (root,) if root else ())
+                if cat in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE):
+                    req["_own_root"] = root
+                elif cat == asklist.HOST_UNCHECKED and cat0 != asklist.HOST_UNCHECKED:
+                    why = "a command that is not one of the forms ERI Code runs by itself for a member"
+            elif cat == asklist.HOST_EXEC and (autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
                                                                      self._own_paths(sess))
                                              or fullauto.plain_read(str(req.get("command") or ""))):
                 cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855), a plain read
@@ -474,9 +501,10 @@ class HostMixin:
             why = (fullauto.host_write_risk(str(req.get("path") or ""))
                    or fullauto.host_write_risk(str(prev.get("target") or "")))
             cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
-            if cat == asklist.HOST_WRITE and autorules.host_own_write(
-                    hostops._server_path(str(prev.get("target") or req.get("path") or "")), self._own_paths(sess)):
+            target = hostops._server_path(str(prev.get("target") or req.get("path") or ""))
+            if cat == asklist.HOST_WRITE and autorules.host_own_write(target, self._own_paths(sess)):
                 cat = asklist.HOST_OWN          # a file of the session's own worktree (SPEC §855)
+                req["_own_root"] = self._own_root(sess, target)      # signed: the broker re-judges a member's write against it
         what = prev.get("args") or summarize_args(f"host_{op}", req)
         v = asklist.verdict(mode, cat)
         if v == "block":

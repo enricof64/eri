@@ -25,6 +25,7 @@ import contextvars
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from . import allowlist
 from . import asklist as A
 
 LEVELS = ("allow", "ask", "deny")
@@ -43,7 +44,13 @@ FLOOR: Dict[str, str] = {
 # a floor for everyone who is NOT an administrator, on top of FLOOR: a command whose effect cannot be classified (an inline
 # interpreter, a script planted in /tmp) can do anything a floor category does, so it is never run without a tap for a member,
 # in any mode. An administrator in explicit Full-auto keeps running it (the host_* exemption below).
-FLOOR_NON_ADMIN: Dict[str, str] = {A.HOST_UNCHECKED: "ask", A.HOST_EXEC: "ask"}   # HOST_EXEC: a command nobody classified never runs for a member (also in Full-auto) until the positive allowlist (#198) lands
+FLOOR_NON_ADMIN: Dict[str, str] = {A.HOST_UNCHECKED: "ask"}
+# the POSITIVE ALLOWLIST for everyone who is not an administrator (SPEC §998.4, `allowlist.py`): in Semi-auto and Full-auto a
+# category runs without a tap only when it is listed there (a form that a positive predicate recognised, or an action that is
+# not the outcome of classifying a shell string); every other category, and every category added later, asks. An administrator
+# is not floored by this: nothing changes for them from SPEC §998.2.
+NON_ADMIN_AUTO_MODES = ("semi_auto", "full_auto")
+NON_ADMIN_MAY_AUTO = allowlist.NON_ADMIN_AUTO | allowlist.OUT_OF_SCOPE
 # per mode, on top of FLOOR: Full-auto never stops ERI Code's own services, whatever is stored
 FLOOR_MODE: Dict[Tuple[str, str], str] = {("full_auto", A.DEPENDENCY): "deny"}
 # categories that are reads / the session's own work: never raised to `ask` in the auto modes (the rule: a read never asks)
@@ -80,6 +87,8 @@ def floor_of(mode: str, category: str, admin: bool = False) -> str:
         g = FLOOR_NON_ADMIN.get(category)
         if g and RANK[g] > RANK[f]:
             f = g
+        if mode in NON_ADMIN_AUTO_MODES and category not in NON_ADMIN_MAY_AUTO and RANK["ask"] > RANK[f]:
+            f = "ask"                                   # fail closed: not on the allowlist = a tap
     return f
 
 
@@ -143,7 +152,9 @@ def table(overrides: Optional[Mapping[str, Mapping[str, str]]] = None, admin: bo
 def shipped() -> Dict[str, Any]:
     """What the clients show (and a test keeps equal to brain-assist's copy): defaults, floor, admin-only, steps."""
     return {"modes": list(MODES), "levels": list(LEVELS), "categories": list(A.CATEGORIES), "defaults": defaults(),
-            "floor": {c: floor_of("classic", c) for c in FLOOR}, "floor_non_admin": dict(FLOOR_NON_ADMIN), "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
+            "floor": {c: floor_of("classic", c) for c in FLOOR}, "floor_non_admin": dict(FLOOR_NON_ADMIN),
+            "non_admin_may_auto": sorted(NON_ADMIN_MAY_AUTO), "non_admin_auto_modes": list(NON_ADMIN_AUTO_MODES),
+            "allowlist_version": allowlist.VERSION, "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
             "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
             "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FLOOR_CATEGORIES)}}
 
@@ -177,11 +188,11 @@ def from_meta(meta: Optional[Mapping[str, Any]]) -> Policy:
         return INVALID
 
 
-_CURRENT: "contextvars.ContextVar[Policy]" = contextvars.ContextVar("approval_policy", default=NONE)
+_CURRENT: "contextvars.ContextVar[Optional[Policy]]" = contextvars.ContextVar("approval_policy", default=None)
 
 
 def current() -> Policy:
-    return _CURRENT.get()
+    return _CURRENT.get() or NONE        # NONE is looked up now (a test may stand in for the policy of a session)
 
 
 def use(p: Policy):

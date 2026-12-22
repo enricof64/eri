@@ -36,7 +36,7 @@ class FinishMixin:
             # server's own categories and on what cannot be classified)
             pre = "policy-admin" if adm else "policy"
         else:
-            pre = "semiauto" if mode != "full_auto" else ("fullauto-admin" if adm else "fullauto")
+            pre = ("semiauto-admin" if adm else "semiauto") if mode != "full_auto" else ("fullauto-admin" if adm else "fullauto")
         return f"{pre}:{uuid.uuid4().hex[:16]}"
 
     # ── `!<command>`: the owner's own keystroke skips the phone wait (SPEC §27.10) ──

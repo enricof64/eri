@@ -139,6 +139,7 @@ def test_texts():
 # ── the exfiltration guard (SPEC §83.2, §138) ─────────────────────────────────
 
 @requires_git
+@pytest.mark.admin_default
 def test_reading_an_artifact_is_a_private_read_that_keeps_downloads_working(fa):  # noqa: F811
     m = manager_with([ScriptPipe([])])
     calls = []

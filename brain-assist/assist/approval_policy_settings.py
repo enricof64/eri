@@ -41,6 +41,8 @@ CATEGORIES = tuple(SHIPPED["categories"])
 RANK = {"allow": 0, "ask": 1, "deny": 2}
 FLOOR: Dict[str, str] = dict(SHIPPED["floor"])
 FLOOR_MODE: Dict[str, str] = dict(SHIPPED["floor_mode"])           # "mode:category" -> level
+NON_ADMIN_MAY_AUTO = frozenset(SHIPPED["non_admin_may_auto"])      # the positive allowlist of a member (SPEC §998.4)
+NON_ADMIN_AUTO_MODES = tuple(SHIPPED["non_admin_auto_modes"])
 FLOOR_NON_ADMIN: Dict[str, str] = dict(SHIPPED["floor_non_admin"])  # on top of FLOOR for everyone who is not an administrator
 ADMIN_ONLY = frozenset(SHIPPED["admin_only"])
 NEVER_ASK_IN_AUTO = frozenset(SHIPPED["never_ask_in_auto"])
@@ -58,7 +60,10 @@ def default_level(mode: str, category: str) -> str:
 def floor_of(mode: str, category: str, admin: bool = False) -> str:
     f = FLOOR_MODE.get(f"{mode}:{category}") or FLOOR.get(category) or "allow"
     g = None if admin else FLOOR_NON_ADMIN.get(category)
-    return g if g and RANK[g] > RANK[f] else f
+    f = g if g and RANK[g] > RANK[f] else f
+    if not admin and mode in NON_ADMIN_AUTO_MODES and category not in NON_ADMIN_MAY_AUTO and RANK["ask"] > RANK[f]:
+        f = "ask"                                    # not on the member's positive allowlist: a tap
+    return f
 
 
 def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:

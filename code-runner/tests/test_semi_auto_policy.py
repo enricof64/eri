@@ -172,7 +172,7 @@ def test_semi_auto_cleans_its_own_worktree_after_a_snapshot(env, host, monkeypat
     asyncio.run(go())
     assert asked == [] and len(snaps) == 3
     assert [r[0] for r in ran] == ["rm -rf build", "rm -rf dist/*", "find . -name '*.pyc' -delete"]
-    assert all(r[1].startswith("semiauto:ownrw:") for r in ran)
+    assert all(r[1].startswith("semiauto-admin:ownrw:") for r in ran)      # an administrator: the signed `-admin` id
     risky = [r for r in sess.meta.get("risky_run", []) if r["category"] == "host_own_rewrite"]
     assert len(risky) == 3 and risky[0]["safety"]["ref"].startswith("refs/eri/snapshots/")     # in the end-of-run summary
 
@@ -236,7 +236,7 @@ def test_semi_auto_never_asks_for_a_read(env, host, monkeypatch, cmd):  # noqa: 
     m, sess, asked, ran, snaps = _rig(env, host, monkeypatch, "semi_auto")
     out = asyncio.run(m._host(sess, {"req": {"op": "exec", "command": cmd, "cwd": "/"}}))
     assert asked == [] and out.get("ok"), (cmd, asked, out)
-    assert ran and ran[0][1].startswith("auto:readonly:")
+    assert ran and ran[0][1].startswith("adminread:")      # an administrator: the wider classifier, under a signed id
 
 
 def test_semi_auto_never_asks_for_host_ls_and_read_of_a_plain_path(env, host, monkeypatch):  # noqa: F811
@@ -267,7 +267,7 @@ def test_hostd_accepts_a_cleanup_id_only_for_a_cleanup_in_the_cwd(monkeypatch, t
     seen = []
     monkeypatch.setattr(hostops, "execute", lambda req, approved=False: seen.append(req["command"]) or {"ok": True, "output": "ok"})
 
-    def call(cmd, cwd, approval="semiauto:ownrw:abc"):
+    def call(cmd, cwd, approval="semiauto-admin:ownrw:abc"):
         req = {"op": "exec", "command": cmd, "cwd": cwd}
         return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": approval})})
 
@@ -277,7 +277,7 @@ def test_hostd_accepts_a_cleanup_id_only_for_a_cleanup_in_the_cwd(monkeypatch, t
         r = call(bad, WT)
         assert r["ok"] is False and "refused by code-hostd" in r["error"], bad
     # the same command with an ordinary mode id (no snapshot was announced) is still refused
-    r = call("rm -rf build", WT, approval="semiauto:abc")
+    r = call("rm -rf build", WT, approval="semiauto-admin:abc")
     assert r["ok"] is False and "refused by code-hostd" in r["error"]
     assert seen == ["rm -rf build", "find . -name '*.pyc' -delete"]
 
@@ -289,6 +289,7 @@ SEMI_AUTO_ASKS = {"push_default", "force_push", "merge_default", "host_destructi
                   "host_net_write", "host_file_write", "mcp_write"}
 
 
+@pytest.mark.admin_default
 def test_the_ask_list_of_semi_auto():
     assert set(asklist.asks("semi_auto")) == SEMI_AUTO_ASKS
     for never in (asklist.LOCAL, asklist.HOST_OWN, asklist.HOST_OWN_REWRITE, asklist.NET_READ, asklist.FORGE_READ,
@@ -468,8 +469,9 @@ def test_hostd_floors_every_automatic_id(monkeypatch):
         assert call(cmd, "fullauto-admin:abc")["ok"] is True, cmd      # the administrator's signed Full-auto id
     r = call("docker restart brain-assist", "fullauto-admin:abc")      # ERI Code's own services: never
     assert r["ok"] is False and "refused by code-hostd" in r["error"]
-    assert call("echo ok", "fullauto:abc")["ok"] is False             # an unclassified command: a member asks even in Full-auto
-    assert call("echo ok", "fullauto-admin:abc")["ok"] is True
+    # a member's Full-auto id runs what the positive allowlist knows (one structured curl GET) and nothing else (SPEC §998.4)
+    assert call("curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health", "fullauto:abc")["ok"] is True
+    assert call("echo ok", "fullauto:abc")["ok"] is False and call("echo ok", "fullauto-admin:abc")["ok"] is True
     assert seen.count("docker restart app") == 1
 
 
@@ -479,9 +481,10 @@ def test_the_runner_signs_the_administrators_full_auto_apart():
     tok = approval_policy.use(approval_policy.Policy({}, True))
     try:
         assert Manager._mode_approval("full_auto").startswith("fullauto-admin:")
-        assert Manager._mode_approval("semi_auto").startswith("semiauto:")
+        assert Manager._mode_approval("semi_auto").startswith("semiauto-admin:")
     finally:
         approval_policy.restore(tok)
+    assert Manager._mode_approval("semi_auto").startswith("semiauto:")
 
 
 def test_a_wildcard_in_a_folder_component_is_refused(tmp_path):
@@ -560,7 +563,7 @@ def test_option_a_own_marker_lets_only_the_own_toolchain_and_plain_reads_through
         req = {"op": "exec", "command": cmd, "cwd": "/"}
         return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": approval})})
 
-    assert call("sqlite3 -readonly db 'select 1'", "semiauto:own:abc")["ok"] is True
-    assert call("sqlite3 -readonly db 'select 1'", "semiauto:abc")["ok"] is False           # no mark: the broker sees an unclassified command
-    assert call("tar xf a.tar -C /etc", "semiauto:own:abc")["ok"] is False                  # a mark does not make anything own
-    assert call("mkdir /srv/x", "semiauto:own:abc")["ok"] is False
+    assert call("sqlite3 -readonly db 'select 1'", "semiauto-admin:own:abc")["ok"] is True
+    assert call("sqlite3 -readonly db 'select 1'", "semiauto-admin:abc")["ok"] is False           # no mark: the broker sees an unclassified command
+    assert call("tar xf a.tar -C /etc", "semiauto-admin:own:abc")["ok"] is False                  # a mark does not make anything own
+    assert call("mkdir /srv/x", "semiauto-admin:own:abc")["ok"] is False

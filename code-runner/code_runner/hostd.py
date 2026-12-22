@@ -93,7 +93,7 @@ def load_key() -> Optional[bytes]:
 
 def _digest(req: Dict[str, Any]) -> str:
     h = hashlib.sha256()
-    for k in ("op", "path", "command", "cwd", "content", "_approved_target"):
+    for k in ("op", "path", "command", "cwd", "content", "_approved_target", "_own_root"):
         v = str(req.get(k) if req.get(k) is not None else "")
         h.update(k.encode() + b"\0" + str(len(v)).encode() + b"\0" + v.encode("utf-8", "replace") + b"\0")
     return h.hexdigest()
@@ -205,17 +205,25 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
         if approval.startswith("auto:"):
             # the runner ran its read-only classifier (SPEC §27.8): check it again
             # here, so a runner bug cannot turn into an unapproved write
+            # unsigned, so the broker cannot know who sent it: it takes the STRICT classifier (a member's form (a), SPEC §998.4);
+            # an administrator's wider reads come under the signed `adminread:` id below
+            if op != "exec" or not readonly.classify(str(req.get("command") or ""), host=True,
+                                                     cwd=str(req.get("cwd") or "/"), strict=True).readonly:
+                return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
+                                              "(it needs the owner's phone approval)"}
+            approval = ""                 # never lifts the read denylist
+        elif approval.startswith("adminread:"):
             if op != "exec" or not readonly.classify(str(req.get("command") or ""), host=True,
                                                      cwd=str(req.get("cwd") or "/")).readonly:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
                                               "(it needs the owner's phone approval)"}
-            approval = ""                 # never lifts the read denylist
-        elif approval.startswith(("semiauto:", "fullauto:", "fullauto-admin:", "policy:", "policy-admin:")):
+            approval = ""
+        elif approval.startswith(("semiauto:", "semiauto-admin:", "fullauto:", "fullauto-admin:", "policy:", "policy-admin:")):
             # SPEC §25.22: an action the session's mode approved without the phone;
             # the mode's ask list is checked again here (defence in depth)
-            from . import asklist
+            from . import allowlist, asklist
             mode = "full_auto" if approval.startswith(("fullauto:", "fullauto-admin:")) else "semi_auto"
-            adm = approval.startswith("fullauto-admin:")
+            adm = approval.startswith(("fullauto-admin:", "semiauto-admin:"))
             is_policy = approval.startswith(("policy:", "policy-admin:"))
             policy_adm = approval.startswith("policy-admin:")       # the runner says the person is an administrator (signed)
             protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
@@ -228,7 +236,15 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                     str(req.get("command") or ""), protected, resolve=hostops.container_identity,
                     session=str(meta.get("session") or ""), real=lambda p: hostops._resolve(p, strict=False),
                     cwd=str(req.get("cwd") or ""))
-                if cat == asklist.HOST_EXEC and ":own:" in approval:
+                member = not (adm or approval.startswith("policy-admin:"))
+                if member:
+                    # everyone who is not an administrator: the positive allowlist (SPEC §998.4), the same function the runner
+                    # called, with the worktree root the runner signed. No form = `host_unchecked` = refused here.
+                    root = str(req.get("_own_root") or "")
+                    cat, _form = allowlist.member_exec_category(
+                        cat, str(req.get("command") or ""), str(req.get("cwd") or ""), (root,) if root else (),
+                        real=lambda p: hostops._resolve(p, strict=False), cleanup_snapshotted=":ownrw:" in approval)
+                elif cat == asklist.HOST_EXEC and ":own:" in approval:
                     # the runner judged it the session's own toolchain call (or a plain read) in its worktree; the broker re-judges with the
                     # (signed) working directory as the only place it may touch. Anything else is an unclassified command: it asks.
                     from . import autorules
@@ -236,7 +252,7 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                     if (cwd and autorules.host_own_exec(str(req.get("command") or ""), cwd, (cwd,))) \
                             or fullauto.plain_read(str(req.get("command") or "")):
                         cat = asklist.HOST_OWN
-                if cat == asklist.HOST_DESTRUCTIVE and ":ownrw:" in approval:
+                elif cat == asklist.HOST_DESTRUCTIVE and ":ownrw:" in approval:
                     # the runner took a snapshot of the session's worktree and judged this a cleanup inside it; the
                     # broker re-judges with the (signed) working directory as the only place it may touch
                     from . import autorules
@@ -248,6 +264,11 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
                 cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+                if not (adm or approval.startswith("policy-admin:")):
+                    root = str(req.get("_own_root") or "")
+                    cat = allowlist.member_write_category(
+                        cat, hostops._server_path(str(req.get("_approved_target") or req.get("path") or "")),
+                        (root,) if root else (), real=lambda p: hostops._resolve(p, strict=False))
             else:
                 cat, why = asklist.HOST_PROTECTED_READ, "a protected path"
             from . import approval_policy
@@ -259,7 +280,8 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 # the person's own policy let it through where the mode's list would ask: allowed only above the floor, and
                 # only an administrator's policy (`policy-admin:`) may run the server's own categories or what cannot be classified
                 refused = (cat in approval_policy.FLOOR or cat == asklist.DEPENDENCY
-                           or (not policy_adm and (cat in approval_policy.ADMIN_ONLY or cat in approval_policy.FLOOR_NON_ADMIN)))
+                           or (not policy_adm and (cat in approval_policy.ADMIN_ONLY or cat in approval_policy.FLOOR_NON_ADMIN
+                                                   or cat not in approval_policy.NON_ADMIN_MAY_AUTO)))
             else:
                 refused = lvl != "allow"
             if refused:

@@ -152,6 +152,7 @@ def fa(full_env, monkeypatch):  # noqa: F811
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_allowlisted_download_keeps_its_normal_decision(fa):
     """A public download keeps its normal decision after a private read (no guard): in Classic that is now «free» (SPEC §855, a plain GET
     to a host the owner knows); an unknown host, a POST or an upload get the guard. Semi-auto: the download runs."""

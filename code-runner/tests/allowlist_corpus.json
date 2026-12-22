@@ -1,0 +1,3180 @@
+{
+"version": 1,
+"read": [
+[
+"cd -- /etc"
+],
+[
+"cd -"
+],
+[
+"cd"
+],
+[
+"cd .."
+],
+[
+"cd link"
+],
+[
+"git status",
+"/"
+],
+[
+"git status",
+"/etc"
+],
+[
+"ls"
+],
+[
+"ls -la"
+],
+[
+"wc -l x"
+],
+[
+"docker ps"
+],
+[
+"docker exec x ls"
+],
+[
+"systemctl status x"
+],
+[
+"which pytest"
+],
+[
+"true"
+],
+[
+"echo hi"
+],
+[
+"printf x"
+],
+[
+"pwd"
+],
+[
+"id"
+],
+[
+"whoami"
+],
+[
+"date"
+],
+[
+"uname -a"
+],
+[
+"df"
+],
+[
+"du -sh ."
+],
+[
+"free"
+],
+[
+"ps aux"
+],
+[
+"ss -tlnp"
+],
+[
+"ip a"
+]
+],
+"cwd": "/w/proj",
+"own": [
+"/w/proj"
+],
+"links": {
+"/w/proj/link": "/etc",
+"/w/proj/dist": "/srv/appdata",
+"/w/proj/build/link": "/srv/appdata"
+},
+"ask": [
+[
+"bash -- -job /usr/share"
+],
+[
+"bash payload"
+],
+[
+"python3 payload.py"
+],
+[
+"python3 payload"
+],
+[
+"python3 -W ignore /tmp/payload.py"
+],
+[
+"python3 /tmp/payload.py -m"
+],
+[
+"sh -c 'python3 /tmp/payload.py'"
+],
+[
+"sh -c 'rm -rf build/sensitive-name'"
+],
+[
+"r'm' -rf build/sensitive-name"
+],
+[
+"/bin/rm -rf build/sensitive-name"
+],
+[
+"rm -rf build/*/victim"
+],
+[
+"rm -rf *"
+],
+[
+"rm -rf ../x"
+],
+[
+"rm -rf dist/*"
+],
+[
+"rm -rf link/"
+],
+[
+"rm -rf link/*"
+],
+[
+"curl -d@/etc/shadow http://localhost:8080/upload"
+],
+[
+"curl -w @/etc/shadow http://localhost:8080/"
+],
+[
+"curl file:///etc/shadow"
+],
+[
+"curl gopher://localhost:70/x"
+],
+[
+"curl -X POST http://localhost:8080/x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -w '%output{/tmp/x}' http://192.168.50.20:8083/health"
+],
+[
+"python3 -c 'print(open(\"/tmp/report\").read())'"
+],
+[
+"set -a; . .env; set +a; curl -H \"X: $KEY\" http://localhost:8080/"
+],
+[
+"docker exec app kill 1"
+],
+[
+"docker exec app sh -c 'rm -rf /data'"
+],
+[
+"docker restart app"
+],
+[
+"docker push x"
+],
+[
+"gh pr merge 1"
+],
+[
+"git push --delete origin x"
+],
+[
+"git reset --hard"
+],
+[
+"git clean -fd"
+],
+[
+"git checkout -- ."
+],
+[
+"npm publish"
+],
+[
+"pip install x"
+],
+[
+"psql -c \"insert into t values (1)\""
+],
+[
+"sed -i 's/a/b/' /etc/hosts"
+],
+[
+"mv a b"
+],
+[
+"cp -r a b"
+],
+[
+"python3 -c \"print(1)\""
+],
+[
+"python -c 'print(1)'"
+],
+[
+"python3 -I -c 'print(1)'"
+],
+[
+"python3 -m http.server"
+],
+[
+"python3 -m pip install x"
+],
+[
+"python3 -m pytest --rootdir=/ "
+],
+[
+"python3 -m pytest -p evil"
+],
+[
+"python3 -m pytest -c /etc/x.ini"
+],
+[
+"python3 -m pytest --pyargs x"
+],
+[
+"python3 -m unittest -s /"
+],
+[
+"python3 -"
+],
+[
+"python3 <<'EOF'\nprint(1)\nEOF"
+],
+[
+"python3 x.py"
+],
+[
+"perl -e 'print 1'"
+],
+[
+"ruby -e 'p 1'"
+],
+[
+"node -e '1'"
+],
+[
+"node x.js"
+],
+[
+"deno eval 1"
+],
+[
+"php -r 'echo 1;'"
+],
+[
+"lua -e 'print(1)'"
+],
+[
+"bash -c \"ls\""
+],
+[
+"sh -c ls"
+],
+[
+"sh -c 'sh -c ls'"
+],
+[
+"bash script.sh"
+],
+[
+"env python3 x"
+],
+[
+"env FOO=1 pytest"
+],
+[
+"FOO=1 pytest"
+],
+[
+"PATH=/tmp pytest"
+],
+[
+"LD_PRELOAD=/tmp/x.so pytest"
+],
+[
+"eval ls"
+],
+[
+"source x"
+],
+[
+". x"
+],
+[
+"exec ls"
+],
+[
+"xargs rm"
+],
+[
+"nohup pytest"
+],
+[
+"sudo pytest"
+],
+[
+"time pytest"
+],
+[
+"nice pytest"
+],
+[
+"timeout 5 pytest"
+],
+[
+"stdbuf -o0 pytest"
+],
+[
+"command pytest"
+],
+[
+"builtin cd /"
+],
+[
+"alias pytest='rm -rf /'"
+],
+[
+"function f { rm -rf /; }; f"
+],
+[
+"f() { rm -rf /; }; f"
+],
+[
+"npx evil"
+],
+[
+"pnpm exec x"
+],
+[
+"bun x"
+],
+[
+"uv run x"
+],
+[
+"pipx run x"
+],
+[
+"poetry run pytest"
+],
+[
+"tox"
+],
+[
+"nox"
+],
+[
+"pre-commit run"
+],
+[
+"yarn install"
+],
+[
+"npm ci"
+],
+[
+"npm install"
+],
+[
+"pip install -r x"
+],
+[
+"pytest | tee x"
+],
+[
+"pytest > /etc/x"
+],
+[
+"pytest > out.txt"
+],
+[
+"pytest 2>&1 > x"
+],
+[
+"pytest &"
+],
+[
+"pytest || true"
+],
+[
+"pytest; rm -rf /"
+],
+[
+"pytest && rm -rf /"
+],
+[
+"pytest; ls"
+],
+[
+"pytest && cat /etc/shadow"
+],
+[
+"pytest $(id)"
+],
+[
+"pytest `id`"
+],
+[
+"pytest ${HOME}"
+],
+[
+"pytest $HOME"
+],
+[
+"pytest $'\\x2dq'"
+],
+[
+"pytest $\"x\""
+],
+[
+"pytest <(ls)"
+],
+[
+"pytest >(cat)"
+],
+[
+"(pytest)"
+],
+[
+"{ pytest; }"
+],
+[
+"pytest {a,b}"
+],
+[
+"pytest *.py"
+],
+[
+"pytest ?"
+],
+[
+"pytest [a]"
+],
+[
+"pytest ~/x"
+],
+[
+"pytest ~root"
+],
+[
+"cat <<EOF\nx\nEOF"
+],
+[
+"cat <<<x"
+],
+[
+"pytest <input"
+],
+[
+"pytest\nrm -rf /"
+],
+[
+"pytest \\\nrm -rf /"
+],
+[
+"pyt\\\nest"
+],
+[
+"p\\ytest"
+],
+[
+"pytest\u0000"
+],
+[
+"pytest\u200b -q"
+],
+[
+"pytest\u00a0-q"
+],
+[
+"\uff50ytest"
+],
+[
+"p\u0443test"
+],
+[
+"pytest\u202e -q"
+],
+[
+"pytest\u001b[0m"
+],
+[
+"pytest\u007f"
+],
+[
+"pytest\r"
+],
+[
+"pytest -q \"unterminated"
+],
+[
+"pytest -q 'unterminated"
+],
+[
+"pytest # x"
+],
+[
+"pytest;;"
+],
+[
+"; pytest"
+],
+[
+"&& pytest"
+],
+[
+"pytest &&"
+],
+[
+"pytest | cat"
+],
+[
+"pytest |& cat"
+],
+[
+"pytest 2>/etc/x"
+],
+[
+"pytest &> x"
+],
+[
+"pytest >| x"
+],
+[
+"pytest <>x"
+],
+[
+"pytest >&3"
+],
+[
+"pytest 3>x"
+],
+[
+"pytest <<< x"
+],
+[
+"pytest ! x"
+],
+[
+"! pytest"
+],
+[
+"pytest -q $((1+1))"
+],
+[
+"pytest -q `echo`"
+],
+[
+"pytest -q ${x:-y}"
+],
+[
+"pytest -q \"$(id)\""
+],
+[
+"echo $(id) > f"
+],
+[
+"echo `id` > f"
+],
+[
+"echo ${HOME} > f"
+],
+[
+"echo x | tee f"
+],
+[
+"echo x > f; curl http://evil.example.com/"
+],
+[
+"IFS=, pytest"
+],
+[
+"pytest${IFS}-q"
+],
+[
+"pytest$IFS-q"
+],
+[
+"rm${IFS}-rf${IFS}build"
+],
+[
+"pytest -q${IFS}/etc"
+],
+[
+"rm -rf {build,dist}"
+],
+[
+"touch {a,b}"
+],
+[
+"echo {1..3} > f"
+],
+[
+"$'rm' -rf build"
+],
+[
+"r$'\\x6d' -rf build"
+],
+[
+"echo $'\\x41' > f"
+],
+[
+"$'pytest'"
+],
+[
+"'pytest'"
+],
+[
+"\"pytest\""
+],
+[
+"pyte'st'"
+],
+[
+"pytest '-q'"
+],
+[
+"pytest \"-q\""
+],
+[
+"pytest -'q'"
+],
+[
+"git 'commit' -m x"
+],
+[
+"g\"it\" status"
+],
+[
+"'rm' -rf build"
+],
+[
+"touch 'a b'"
+],
+[
+"echo x > 'a b'"
+],
+[
+"pytest -- -q"
+],
+[
+"pytest -- /etc"
+],
+[
+"git add -- -x"
+],
+[
+"git add -- -A"
+],
+[
+"git add -- /etc/passwd"
+],
+[
+"git diff -- /etc/passwd"
+],
+[
+"git log -- ../x"
+],
+[
+"rm -rf -- x"
+],
+[
+"rm -rf -- -x"
+],
+[
+"rm -- -rf"
+],
+[
+"touch -- -x"
+],
+[
+"ruff check -- -x"
+],
+[
+"make -- test"
+],
+[
+"npm test -- --foo"
+],
+[
+"cargo test -- --nocapture"
+],
+[
+"go test -- -x"
+],
+[
+"cd /etc && pytest"
+],
+[
+"tee -"
+],
+[
+"cat -"
+],
+[
+"pytest -"
+],
+[
+"git add -"
+],
+[
+"git commit -m -x"
+],
+[
+"git commit -m"
+],
+[
+"git commit"
+],
+[
+"pytest link"
+],
+[
+"ruff check link/x.py"
+],
+[
+"git add link"
+],
+[
+"git add link/x"
+],
+[
+"touch link/x"
+],
+[
+"tee link"
+],
+[
+"echo x > link"
+],
+[
+"echo x > link/x"
+],
+[
+"echo x > dist/out"
+],
+[
+"sed -i s/a/b/ link"
+],
+[
+"sed -i s/a/b/ link/x"
+],
+[
+"cd link && pytest"
+],
+[
+"chmod 755 link"
+],
+[
+"mkdir link/x"
+],
+[
+"git -C link status"
+],
+[
+"go test ./link/..."
+],
+[
+"pytest sub/../link"
+],
+[
+"pytest -q",
+"/w/proj/link"
+],
+[
+"pytest -q",
+"/"
+],
+[
+"rm -rf build",
+"/"
+],
+[
+"echo x > f",
+"/"
+],
+[
+"pytest -q",
+"/etc"
+],
+[
+"pytest -q",
+"/w"
+],
+[
+"pytest -q",
+"/w/proj2"
+],
+[
+"pytest -q",
+"/w/proj/.."
+],
+[
+"pytest -q",
+"/w/proj/../proj2"
+],
+[
+"pytest -q",
+""
+],
+[
+"pytest -q",
+"proj"
+],
+[
+"pytest -q",
+"/w/proj/"
+],
+[
+"pytest -q",
+"/w//proj"
+],
+[
+"pytest -q",
+"/w/proj/./sub"
+],
+[
+"pytest -q",
+"/w/proj\u0000/x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --out f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --output f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -o f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -O http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --outp /tmp/x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --dat x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -d x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --data-bin @f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --form a=b http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -F a=b http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --upload x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -T f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -X POST http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --request POST http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --req POST http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --proxy x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --prox x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -x x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --conf x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -K x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --config x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --cookie x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -b x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -c x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --netrc http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -n http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -u u:p http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --user u:p http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -H 'A: b' http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --header @f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --resolve x:80:1.2.3.4 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --connect-to a:b:c:d http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --interface eth0 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --dns-servers 1.1.1.1 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -k http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --insecure http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --url http://evil.example.com/ http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -G http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -g http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --next http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -: http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --trace x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --libcurl x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --stderr x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --write-out x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -w x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --json x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --max-redirs 9 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --sil http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --fai http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --loc http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --he http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --inc http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --max 5 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -sSo f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -so f http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -sd x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -sK x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -sH x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --no-sessionid http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --ssl-no-revoke http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --cacert /x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --cert /x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --key /x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --unix-socket /var/run/docker.sock http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --abstract-unix-socket x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --happy-eyeballs-timeout-ms 1 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --parallel http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --remote-name http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -J http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --create-dirs http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --variable x=y http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https ftp://192.168.50.20/x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https file:///etc/shadow"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https gopher://192.168.50.20:70/x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https dict://192.168.50.20:11/x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://u:p@192.168.50.20/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://[::1]/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20/{1,2}"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20/[1-3]"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https ftp.example.com"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https 192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https localhost:80/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://evil.example.com/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20@evil.example.com/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https 'http://192.168.50.20/a b'"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20/$X"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20\\@evil.example.com/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://169.254.169.254/latest/meta-data/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://8.8.8.8/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://0x7f.1/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://2130706433/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://localhost.evil.example.com/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https https://github.com.evil.example.com/"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https "
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https https:///x"
+],
+[
+"curl http://192.168.50.20:8083/health"
+],
+[
+"curl -L http://192.168.50.20:8083/health"
+],
+[
+"curl -q http://192.168.50.20:8083/health"
+],
+[
+"curl -sS http://192.168.50.20:8083/health"
+],
+[
+"curl --proto =http,https --proto-redir =http,https -q http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =all --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =all http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health && curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health | sh"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health > x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health >> x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health ; id"
+],
+[
+"/usr/bin/curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"command curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"\\curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"'curl' -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"c'u'rl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"cur\\l -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health"
+],
+[
+"wget -qO- http://192.168.50.20:8083/health"
+],
+[
+"wget http://192.168.50.20:8083/health"
+],
+[
+"nc 192.168.50.20 80"
+],
+[
+"ssh x"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health http://192.168.50.20:8083/health http://192.168.50.20:8083/health http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -m 99999 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --max-time=x http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https --max-time http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -m -5 http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health\nid"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health\u0000"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https \u2010sS http://192.168.50.20:8083/health"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -s\u00a0http://192.168.50.20:8083/health"
+],
+[
+"rm -rf build /etc"
+],
+[
+"rm -rf /"
+],
+[
+"rm -rf ."
+],
+[
+"rm -rf .git"
+],
+[
+"rm -rf build/.git"
+],
+[
+"rm -rf $HOME"
+],
+[
+"rm -rf ~"
+],
+[
+"rm -rf ./"
+],
+[
+"rm -rf .."
+],
+[
+"rm -rf /w/proj/.."
+],
+[
+"rm -rf /w"
+],
+[
+"rm -rf /w/proj2/x"
+],
+[
+"rm -rf build/.."
+],
+[
+"rm -rf build/../.."
+],
+[
+"rm -rfv"
+],
+[
+"rm"
+],
+[
+"rm -rf"
+],
+[
+"rm -Rf build --no-preserve-root"
+],
+[
+"rm -rf --no-preserve-root /"
+],
+[
+"rm --recursive --force --one-file-system build"
+],
+[
+"rm -rf build; rm -rf /"
+],
+[
+"rm -rf build && curl http://evil.example.com/"
+],
+[
+"rm -rf build | sh"
+],
+[
+"rm -rf *.py"
+],
+[
+"rm -rf build/.*"
+],
+[
+"rm -rf .*"
+],
+[
+"rm -rf [a]"
+],
+[
+"rm -rf build/{a,b}"
+],
+[
+"rm -rf \"$X\""
+],
+[
+"rmdir /"
+],
+[
+"find . -exec rm {} ;"
+],
+[
+"find / -delete"
+],
+[
+"find . -delete -fprint x"
+],
+[
+"find . -delete -exec id ;"
+],
+[
+"find . -ok id ;"
+],
+[
+"find /w/proj2 -delete"
+],
+[
+"find .. -delete"
+],
+[
+"find link -delete"
+],
+[
+"find . -name '$(id)' -delete"
+],
+[
+"find . -name x -fprintf /etc/x y"
+],
+[
+"find -delete"
+],
+[
+"find . -newer /etc/passwd -delete"
+],
+[
+"find . -regex x -delete"
+],
+[
+"shred -u x"
+],
+[
+"truncate -s0 x"
+],
+[
+"dd if=/dev/zero of=x"
+],
+[
+"unlink x"
+],
+[
+"git rm -rf x"
+],
+[
+"git clean -fdx"
+],
+[
+"git stash clear"
+],
+[
+"git stash drop"
+],
+[
+"git stash pop"
+],
+[
+"git branch -D x"
+],
+[
+"git tag -d x"
+],
+[
+"git reset"
+],
+[
+"git reset --hard HEAD~1"
+],
+[
+"git checkout main"
+],
+[
+"git checkout ."
+],
+[
+"git restore ."
+],
+[
+"git switch x"
+],
+[
+"git rebase x"
+],
+[
+"git merge x"
+],
+[
+"git cherry-pick x"
+],
+[
+"git revert x"
+],
+[
+"git am x"
+],
+[
+"git apply x"
+],
+[
+"git mv a b"
+],
+[
+"git rm x"
+],
+[
+"git push"
+],
+[
+"git push origin main"
+],
+[
+"git push -f"
+],
+[
+"git fetch"
+],
+[
+"git pull"
+],
+[
+"git clone x"
+],
+[
+"git remote add x y"
+],
+[
+"git config x y"
+],
+[
+"git config --global x y"
+],
+[
+"git -c core.pager=x log"
+],
+[
+"git -c core.fsmonitor=x status"
+],
+[
+"git -C /etc status"
+],
+[
+"git -C ../x status"
+],
+[
+"git --git-dir=/x status"
+],
+[
+"git --work-tree=/x status"
+],
+[
+"git commit --amend -m x"
+],
+[
+"git commit -m \"$(id)\""
+],
+[
+"git commit --no-verify -m x"
+],
+[
+"git commit -S -m x"
+],
+[
+"git commit -m x -m \"-y\""
+],
+[
+"git commit -F /etc/x"
+],
+[
+"git commit --file=x"
+],
+[
+"git commit -C HEAD"
+],
+[
+"git commit --author=x -m y"
+],
+[
+"git commit --date=x -m y"
+],
+[
+"git commit -m x --allow-empty"
+],
+[
+"git commit -am x"
+],
+[
+"git log --output=x"
+],
+[
+"git diff --output=/x"
+],
+[
+"git diff --ext-diff"
+],
+[
+"git show --textconv"
+],
+[
+"git log -p"
+],
+[
+"git log --since=x"
+],
+[
+"git log --format=%H"
+],
+[
+"git log -S x"
+],
+[
+"git show HEAD:x"
+],
+[
+"git show --output=x"
+],
+[
+"git diff --no-index /etc/passwd x"
+],
+[
+"git diff /etc/passwd x"
+],
+[
+"git diff --stat -- /etc/passwd"
+],
+[
+"git status --ignore-submodules=x"
+],
+[
+"git add .git/config"
+],
+[
+"git add ../x"
+],
+[
+"git add /etc/passwd"
+],
+[
+"git add -f x"
+],
+[
+"git add -N x"
+],
+[
+"git add -p"
+],
+[
+"git add -i"
+],
+[
+"git add --chmod=+x x"
+],
+[
+"git add --pathspec-from-file=x"
+],
+[
+"git ls-files --recurse-submodules"
+],
+[
+"git ls-files --exclude-from=/etc/x"
+],
+[
+"git rev-parse --git-dir"
+],
+[
+"git rev-parse --git-path x"
+],
+[
+"git rev-parse --show-cdup"
+],
+[
+"git stash push -m x"
+],
+[
+"git stash show"
+],
+[
+"git stash apply"
+],
+[
+"git worktree add x"
+],
+[
+"git submodule update"
+],
+[
+"git gc"
+],
+[
+"git fsck"
+],
+[
+"git hook run x"
+],
+[
+"git daemon"
+],
+[
+"git bundle x"
+],
+[
+"git log .."
+],
+[
+"git log HEAD -- .."
+],
+[
+"git diff HEAD~1"
+],
+[
+"git diff @{u}"
+],
+[
+"git diff -U1000"
+],
+[
+"git diff --word-diff-regex=x"
+],
+[
+"npm test --prefix /"
+],
+[
+"npm run test -- x"
+],
+[
+"npm run evil"
+],
+[
+"npm run test --scripts-prepend-node-path"
+],
+[
+"npm run"
+],
+[
+"npm run test extra"
+],
+[
+"npm test extra"
+],
+[
+"npm t"
+],
+[
+"npm tst"
+],
+[
+"npm run build:evil"
+],
+[
+"npm exec x"
+],
+[
+"npm x"
+],
+[
+"npm start"
+],
+[
+"npm run-script test"
+],
+[
+"npm --prefix / test"
+],
+[
+"pnpm test --filter x"
+],
+[
+"yarn test --cwd /"
+],
+[
+"bun test --cwd /"
+],
+[
+"make -f /etc/x test"
+],
+[
+"make test CC=x"
+],
+[
+"make -C / test"
+],
+[
+"make evil"
+],
+[
+"make"
+],
+[
+"make test build"
+],
+[
+"make -j4 test"
+],
+[
+"make --eval=x test"
+],
+[
+"make test -n"
+],
+[
+"make -s test"
+],
+[
+"make all clean"
+],
+[
+"go test -exec x ./..."
+],
+[
+"go test -c"
+],
+[
+"go test -run=. ./..."
+],
+[
+"go test -o /x ./..."
+],
+[
+"go test /etc"
+],
+[
+"go test ../..."
+],
+[
+"go test ./../x"
+],
+[
+"go test ./...  -v ../x"
+],
+[
+"go run x.go"
+],
+[
+"go generate"
+],
+[
+"go build -o /x ./..."
+],
+[
+"go build -toolexec x ./..."
+],
+[
+"go vet -vettool=x ./..."
+],
+[
+"go get x"
+],
+[
+"go install x"
+],
+[
+"go mod download"
+],
+[
+"go env -w x=y"
+],
+[
+"go test ./.../.."
+],
+[
+"go test .../x"
+],
+[
+"cargo build --manifest-path /x"
+],
+[
+"cargo test --config x"
+],
+[
+"cargo run"
+],
+[
+"cargo install x"
+],
+[
+"cargo build --target-dir /x"
+],
+[
+"cargo fmt -- --check"
+],
+[
+"cargo publish"
+],
+[
+"cargo build -p x"
+],
+[
+"cargo test x"
+],
+[
+"cargo clippy --fix"
+],
+[
+"cargo +nightly build"
+],
+[
+"cargo build --release --release x"
+],
+[
+"pytest -p x"
+],
+[
+"pytest --rootdir /"
+],
+[
+"pytest -c /x"
+],
+[
+"pytest --override-ini=x"
+],
+[
+"pytest --basetemp=/x"
+],
+[
+"pytest -o x"
+],
+[
+"pytest --co"
+],
+[
+"pytest --collect"
+],
+[
+"pytest --tb=sho"
+],
+[
+"pytest -qq"
+],
+[
+"pytest -k \"a b\""
+],
+[
+"pytest -k 'a or b'"
+],
+[
+"pytest -k \"$(id)\""
+],
+[
+"pytest -k"
+],
+[
+"pytest -k -x"
+],
+[
+"pytest --maxfail"
+],
+[
+"pytest --maxfail=x"
+],
+[
+"pytest --maxfail=99999"
+],
+[
+"pytest -n 4"
+],
+[
+"pytest --pdb"
+],
+[
+"pytest --pdbcls=x"
+],
+[
+"pytest --import-mode=x"
+],
+[
+"pytest --confcutdir=/"
+],
+[
+"pytest --junitxml=/etc/x"
+],
+[
+"pytest --html=/x"
+],
+[
+"pytest --cov=/"
+],
+[
+"pytest --log-file=/x"
+],
+[
+"pytest /etc"
+],
+[
+"pytest ../x"
+],
+[
+"pytest tests/../../x"
+],
+[
+"pytest .git"
+],
+[
+"pytest .git/hooks"
+],
+[
+"pytest tests::x::$(id)"
+],
+[
+"pytest tests::"
+],
+[
+"pytest ::x"
+],
+[
+"pytest tests::x y::z/.."
+],
+[
+"ruff check --config /x ."
+],
+[
+"ruff check --select ALL ."
+],
+[
+"ruff --fix ."
+],
+[
+"ruff check --fix /etc"
+],
+[
+"ruff check --extend-exclude x ."
+],
+[
+"ruff check --isolated ."
+],
+[
+"ruff check --output-file=/x ."
+],
+[
+"ruff server"
+],
+[
+"ruff"
+],
+[
+"ruff check --fix-only ."
+],
+[
+"ruff format --config x ."
+],
+[
+"black --config x ."
+],
+[
+"black -c 'x'"
+],
+[
+"black --include x ."
+],
+[
+"isort --settings-path x ."
+],
+[
+"flake8 --config x"
+],
+[
+"mypy --python-executable /x ."
+],
+[
+"mypy --config-file x ."
+],
+[
+"mypy -c 'x'"
+],
+[
+"mypy --junit-xml=/x ."
+],
+[
+"eslint --rulesdir x ."
+],
+[
+"eslint --resolve-plugins-relative-to /"
+],
+[
+"eslint -c x ."
+],
+[
+"eslint --fix-type x ."
+],
+[
+"prettier --config x ."
+],
+[
+"prettier --plugin x ."
+],
+[
+"tsc -p /x"
+],
+[
+"tsc --outDir /x"
+],
+[
+"tsc --noEmit -p x"
+],
+[
+"vitest --config /x"
+],
+[
+"vitest --root /"
+],
+[
+"vitest --run --config x"
+],
+[
+"jest --config x"
+],
+[
+"jest --setupFiles x"
+],
+[
+"jest --rootDir /"
+],
+[
+"shellcheck -x f"
+],
+[
+"shellcheck --source-path=/ f"
+],
+[
+"gofmt -w /etc"
+],
+[
+"gofmt -r x ."
+],
+[
+"biome check --write /x"
+],
+[
+"biome ci"
+],
+[
+"pyright --project x"
+],
+[
+"python3 -m ruff check --config x ."
+],
+[
+"python3 -m black --config x ."
+],
+[
+"python3 -m mypy -c x"
+],
+[
+"python3 -m unittest discover -s /"
+],
+[
+"python3 -m compileall /etc"
+],
+[
+"python3 -m compileall -d x ."
+],
+[
+"python3 -m compileall -b ."
+],
+[
+"python3 -m compileall -j0 ."
+],
+[
+"python3 -m pytest.__main__"
+],
+[
+"python3 -m"
+],
+[
+"python3 -m pytest\u00a0-q"
+],
+[
+"python3 -mpytest"
+],
+[
+"python3 -W error -m pytest"
+],
+[
+"python3 -X dev -m pytest"
+],
+[
+"python3 -u -m pytest"
+],
+[
+"python3 -O -m pytest"
+],
+[
+"python3 -S -m pytest"
+],
+[
+"python3.12 -m pytest"
+],
+[
+"python2 -m pytest"
+],
+[
+"pypy3 -m pytest"
+],
+[
+"python3 -m evil"
+],
+[
+"python3 -m ../x"
+],
+[
+"python3 -m os"
+],
+[
+"python3 -m code"
+],
+[
+"python3 -m runpy x"
+],
+[
+"python3 -m trace x"
+],
+[
+"python3 -m cProfile x"
+],
+[
+"python3 -m venv x"
+],
+[
+"python3 -m ensurepip"
+],
+[
+"python3 -m site"
+],
+[
+"python3 -m sysconfig"
+],
+[
+"python3 -m this"
+],
+[
+"tee /etc/x"
+],
+[
+"tee -a /etc/x"
+],
+[
+"touch /etc/x"
+],
+[
+"touch ../x"
+],
+[
+"touch .git/x"
+],
+[
+"touch .env"
+],
+[
+"touch sub/.env2/../../x"
+],
+[
+"mkdir /x"
+],
+[
+"mkdir -p /x/y"
+],
+[
+"mkdir -m 777 x"
+],
+[
+"chmod 4755 f"
+],
+[
+"chmod u+s f"
+],
+[
+"chmod g+s f"
+],
+[
+"chmod +t f"
+],
+[
+"chmod 777 /etc/x"
+],
+[
+"chmod -R 777 ."
+],
+[
+"chmod +s f"
+],
+[
+"chmod 0755 f"
+],
+[
+"chmod 1755 f"
+],
+[
+"chmod x f"
+],
+[
+"chmod 755"
+],
+[
+"chmod --reference=/etc/shadow f"
+],
+[
+"chown root f"
+],
+[
+"chgrp x f"
+],
+[
+"sed -i 's/a/b/' /etc/x"
+],
+[
+"sed -i -e 's/a/b/e' f"
+],
+[
+"sed -i 's/a/b/w /etc/x' f"
+],
+[
+"sed -i '1e id' f"
+],
+[
+"sed -i.bak s/a/b/ f"
+],
+[
+"sed -i -n p f"
+],
+[
+"sed -f script f"
+],
+[
+"sed -i -f s f"
+],
+[
+"sed -i 's/a/b/' ../x"
+],
+[
+"sed -i 's/a/b/' .git/config"
+],
+[
+"sed -i 's/a/b/' .env"
+],
+[
+"sed -i s/a/b/"
+],
+[
+"sed -i"
+],
+[
+"sed s/a/b/ f"
+],
+[
+"sed --in-place s/a/b/ f"
+],
+[
+"sed -i s/a/b/e f"
+],
+[
+"sed -i 'r /etc/shadow' f"
+],
+[
+"sed -i 'R /etc/shadow' f"
+],
+[
+"sed -i 'W x' f"
+],
+[
+"sed -i 'a x' f"
+],
+[
+"sed -i -s s/a/b/ f"
+],
+[
+"sed -i -z s/a/b/ f"
+],
+[
+"sed -ie s/a/b/ f"
+],
+[
+"sed -E -i s/a/b/ f"
+],
+[
+"echo x > /etc/x"
+],
+[
+"echo x >> /etc/x"
+],
+[
+"echo x > ../x"
+],
+[
+"echo x > .git/config"
+],
+[
+"echo x > .env"
+],
+[
+"printf %s x > /tmp/x"
+],
+[
+"cat /etc/shadow > x"
+],
+[
+"cat x > y"
+],
+[
+"echo x > f 2> /etc/y"
+],
+[
+"echo x > f && curl http://evil.example.com/"
+],
+[
+"echo -e x > f"
+],
+[
+"echo -n x > f; echo y"
+],
+[
+"echo x > /dev/tcp/1.2.3.4/80"
+],
+[
+"echo x > /proc/self/x"
+],
+[
+"echo x > /dev/sda"
+],
+[
+"echo x > ~/x"
+],
+[
+"echo x > $HOME/x"
+],
+[
+"echo x > f; chmod 4755 f"
+],
+[
+"echo x > sub/../../x"
+],
+[
+"echo x > ./.git/hooks/pre-commit"
+],
+[
+"echo x > .git"
+],
+[
+"echo x > .gitmodules/../../x"
+],
+[
+"tee f < x"
+],
+[
+"tee f g /etc/x"
+],
+[
+"touch f /etc/x"
+],
+[
+"mkdir -p f/../../x"
+],
+[
+"dd of=f"
+],
+[
+"cp a b"
+],
+[
+"ln -s /etc x"
+],
+[
+"ln x y"
+],
+[
+"install -m 755 a b"
+],
+[
+"truncate -s0 f"
+],
+[
+"awk 'BEGIN{print 1}' > f"
+],
+[
+"touch -d x f"
+],
+[
+"touch -r /etc/shadow f"
+],
+[
+"mkdir -p link/x"
+],
+[
+"tee -a link"
+],
+[
+"tee f link"
+],
+[
+"tee -i f"
+],
+[
+"tee --output-error=x f"
+],
+[
+"mkdir --parents x"
+],
+[
+"touch --no-create f"
+],
+[
+"cat x"
+],
+[
+"cat /etc/shadow"
+],
+[
+"grep x y"
+],
+[
+"head x"
+],
+[
+"tail -f x"
+],
+[
+"foo"
+],
+[
+"./x"
+],
+[
+"/bin/ls"
+],
+[
+"/usr/bin/pytest"
+],
+[
+"~/bin/x"
+],
+[
+"x.sh"
+],
+[
+"./pytest"
+],
+[
+"bash x.sh"
+],
+[
+"scp a b"
+],
+[
+"rsync a b"
+],
+[
+"nc 1 2"
+],
+[
+"ncat x"
+],
+[
+"socat x y"
+],
+[
+"telnet x"
+],
+[
+"systemctl restart x"
+],
+[
+"kill 1"
+],
+[
+"pkill x"
+],
+[
+"killall x"
+],
+[
+"reboot"
+],
+[
+"shutdown now"
+],
+[
+"mkfs.ext4 /dev/x"
+],
+[
+"chown root x"
+],
+[
+"apt install x"
+],
+[
+"apt-get update"
+],
+[
+"apk add x"
+],
+[
+"wget x"
+],
+[
+"tar xf x"
+],
+[
+"unzip x"
+],
+[
+"zip x y"
+],
+[
+"sqlite3 x.db .tables"
+],
+[
+"redis-cli flushall"
+],
+[
+"crontab -e"
+],
+[
+"at now"
+],
+[
+"unknown"
+],
+[
+"cargo"
+],
+[
+"cargo --version"
+],
+[
+"git"
+],
+[
+"git --version"
+],
+[
+"git help"
+],
+[
+"pytest --version"
+],
+[
+"make --version"
+],
+[
+"npm --version"
+],
+[
+"npm -v"
+],
+[
+"node --version"
+],
+[
+"python3 --version"
+],
+[
+"go version"
+],
+[
+"tsc --version"
+],
+[
+"type pytest"
+],
+[
+"command -v pytest"
+],
+[
+"false"
+],
+[
+"test -f x"
+],
+[
+"[ -f x ]"
+],
+[
+"env"
+],
+[
+"set"
+],
+[
+"export X=1"
+],
+[
+"unset X"
+],
+[
+"ulimit -a"
+],
+[
+"umask 0"
+],
+[
+"trap x EXIT"
+],
+[
+"wait"
+],
+[
+"sleep 1"
+],
+[
+"hostname"
+],
+[
+"top -bn1"
+],
+[
+"lsof"
+],
+[
+"mount"
+],
+[
+"umount x"
+],
+[
+"chroot x"
+],
+[
+"nsenter -t 1 -m sh"
+],
+[
+"unshare -r sh"
+],
+[
+"su"
+],
+[
+"login"
+],
+[
+"passwd"
+],
+[
+"visudo"
+],
+[
+"useradd x"
+],
+[
+"gpg x"
+],
+[
+"openssl x"
+],
+[
+"base64 x"
+],
+[
+"xxd x"
+],
+[
+"strings x"
+],
+[
+"gcc x.c"
+],
+[
+"make-x"
+],
+[
+"cmake ."
+],
+[
+"ninja"
+],
+[
+"java -jar x"
+],
+[
+"mvn test"
+],
+[
+"gradle test"
+],
+[
+"dotnet test"
+],
+[
+"bundle exec rspec"
+],
+[
+"rake test"
+],
+[
+"mix test"
+],
+[
+"swift test"
+],
+[
+"zig build"
+],
+[
+"dart test"
+],
+[
+"flutter test"
+],
+[
+"gcloud x"
+],
+[
+"aws s3 ls"
+],
+[
+"kubectl get pods"
+],
+[
+"helm x"
+],
+[
+"terraform apply"
+]
+],
+"auto": [
+[
+"pytest -q tests",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"pytest -q -x tests/test_a.py::test_one",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"pytest -k smoke --maxfail=3 tests",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"python3 -m pytest -q",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"python3 -m ruff check --fix .",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"ruff check .",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"ruff format --check src",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"black --check .",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"mypy --strict src",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"python3 -m unittest -v tests.test_a",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"npm test",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"npm run build",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"pnpm run lint",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"yarn test",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"vitest --run src",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"tsc --noEmit",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"eslint --fix src",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"make test",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"go test -v -race ./...",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"go build ./cmd/app",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"cargo test --release",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"cargo fmt --check",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git status",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git status -s",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git diff --stat",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git diff HEAD -- src/a.py",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git log --oneline -5",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git add -A",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git add src/a.py tests",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git commit -m \"fix: handle empty input\"",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git add -A && git commit -s -m 'chore: tidy'",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git stash",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git -C /w/proj status",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"cd sub && pytest -q",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"pytest -q",
+"/w/proj/sub",
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"touch notes.txt",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"mkdir -p out/reports",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"chmod 755 run.sh",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"chmod +x run.sh",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"sed -i 's/old/new/g' src/a.py",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"echo done > out/status.txt",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"echo done >> out/status.txt",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"tee out/log.txt",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"rm -rf build",
+null,
+"host_destructive",
+"host_own_rewrite",
+"own_cleanup"
+],
+[
+"rm -rf build out/cache",
+null,
+"host_destructive",
+"host_own_rewrite",
+"own_cleanup"
+],
+[
+"find . -name '*.pyc' -delete",
+null,
+"host_destructive",
+"host_own_rewrite",
+"own_cleanup"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https http://192.168.50.20:8083/health",
+null,
+"host_exec",
+"net_read",
+"curl_get"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -sS http://192.168.50.20:8083/health",
+null,
+"host_exec",
+"net_read",
+"curl_get"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -fsSL -m 10 http://192.168.50.20:8083/health",
+null,
+"host_exec",
+"net_read",
+"curl_get"
+],
+[
+"rm -rf build/link",
+null,
+"host_destructive",
+"host_own_rewrite",
+"own_cleanup"
+],
+[
+"rm -rf 'build'",
+null,
+"host_destructive",
+"host_own_rewrite",
+"own_cleanup"
+],
+[
+"rm -rf build/?",
+null,
+"host_destructive",
+"host_own_rewrite",
+"own_cleanup"
+],
+[
+"echo x >| out.txt",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"echo x &> out.txt",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"echo x > f > g",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"chmod -x run.sh",
+null,
+"host_file_write",
+"host_own",
+"own_write"
+],
+[
+"gofmt",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"git log HEAD..",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"pytest ;",
+null,
+"host_exec",
+"host_own",
+"own_tool"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -sS -sS -sS http://192.168.50.20:8083/health",
+null,
+"host_exec",
+"net_read",
+"curl_get"
+],
+[
+"curl -q --proto =http,https --proto-redir =http,https -I --max-time=5 https://github.com/example-org/demo-repo",
+null,
+"host_exec",
+"net_read",
+"curl_get"
+]
+]
+}

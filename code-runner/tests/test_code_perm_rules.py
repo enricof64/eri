@@ -315,12 +315,16 @@ def test_python_db_in_a_writable_tree_asks():
     assert not hc(heredoc(code)).readonly
 
 
+@pytest.mark.admin_default
 def test_hostd_checks_python_again(host_root):  # noqa: F811
     cmd = heredoc(HEAD + "print(1)")
-    r = _h({"action": "execute", "req": {"op": "exec", "command": cmd}, "meta": {"approval": "auto:readonly:x"}})
+    # an administrator's wider reads come under the signed `adminread:` id (SPEC §998.4); the unsigned `auto:readonly:` is strict
+    r = _h({"action": "execute", "req": {"op": "exec", "command": cmd}, "meta": {"approval": "adminread:x"}})
     assert "not a read-only command" not in str(r.get("error"))
+    r = _h({"action": "execute", "req": {"op": "exec", "command": cmd}, "meta": {"approval": "auto:readonly:x"}})
+    assert r["ok"] is False and "not a read-only command" in r["error"]
     bad = heredoc(HEAD + "c.execute('delete from t')")
-    r = _h({"action": "execute", "req": {"op": "exec", "command": bad}, "meta": {"approval": "auto:readonly:x"}})
+    r = _h({"action": "execute", "req": {"op": "exec", "command": bad}, "meta": {"approval": "adminread:x"}})
     assert r["ok"] is False and "not a read-only command" in r["error"]
 
 
@@ -585,10 +589,11 @@ def test_hostd_makes_the_scratch_0700(host_root):  # noqa: F811
     assert not os.path.exists(hostops._on_host("/tmp/x"))
 
 
+@pytest.mark.admin_default
 def test_hostd_rechecks_the_new_categories(host_root):  # noqa: F811
     for cmd in ("docker stop jellyfin", "sqlite3 db 'update t set a = 1'", "mv /srv/appdata/x/a /tmp/a"):
         r = _h({"action": "execute", "req": {"op": "exec", "command": cmd},
-                          "meta": {"approval": "semiauto:a", "session": "s1"}})
+                          "meta": {"approval": "semiauto-admin:a", "session": "s1"}})
         assert r["ok"] is False and "refused by code-hostd" in r["error"], cmd
     # the same session's scratch: the broker lets the runner's «auto» through
     r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
@@ -596,7 +601,7 @@ def test_hostd_rechecks_the_new_categories(host_root):  # noqa: F811
     assert "refused by code-hostd" in str(r.get("error"))      # option A: an unclassified command (the own scratch cleanup too) asks
     # and another session's is not
     r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
-                      "meta": {"approval": "semiauto:a", "session": "s2"}})
+                      "meta": {"approval": "semiauto-admin:a", "session": "s2"}})
     assert r["ok"] is False and "refused by code-hostd" in r["error"]
 
 
@@ -663,6 +668,7 @@ def test_session_approval_is_never_offered_for_the_dangerous(env, host_root):  #
     assert keys == [None, None, None, None]
 
 
+@pytest.mark.admin_default
 def test_plain_reads_do_not_pad_the_risky_summary(env, host_root):  # noqa: F811
     m = Manager()
     ran = []
@@ -672,7 +678,7 @@ def test_plain_reads_do_not_pad_the_risky_summary(env, host_root):  # noqa: F811
         await m._host(sess, {"req": {"op": "exec", "command": "sqlite3 -readonly db 'select 1'"}})
         await m._host(sess, {"req": {"op": "exec", "command": "psql -c 'select 1'; echo $?"}})
     asyncio.run(go())
-    assert [r[1] for r in ran] == ["semiauto", "semiauto"]
+    assert [r[1] for r in ran] == ["semiauto-admin", "semiauto-admin"]
     assert not (sess.meta.get("risky_run") or [])
 
 
