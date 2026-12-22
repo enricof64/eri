@@ -62,14 +62,24 @@ assert asklist.verdict("semi_auto", asklist.HOST_WRITE) in ("ask", "auto", "bloc
 asklist.relaxed()                                                           # imports classic_params
 # the approval policy of the person (`approval_policy`, imported by asklist.verdict) and the ids it adds
 sc = os.path.join(ROOT, "tmp-sc")
-c = {"op": "exec", "command": "echo cleanup-ok", "cwd": "/"}
+c = {"op": "exec", "command": "rm -rf /srv/other", "cwd": "/"}
 r = call("execute", c, hostd.sign(c, {**meta, "approval": "semiauto:ownrw:abc"}))     # not a cleanup: refused by the broker
 assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
 d = {"op": "exec", "command": "rm -rf /etc", "cwd": "/"}
 r = call("execute", d, hostd.sign(d, {**meta, "approval": "policy:abc"}))           # the person's policy cannot lift a floor category
 assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
-r = call("execute", e, hostd.sign(e, {**meta, "approval": "policy:abc"}))           # a plain command with a policy id: allowed above the floor
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "policy:abc"}))           # a member's policy id never runs the server's own categories
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "policy-admin:abc"}))     # an administrator's policy id: allowed above the floor
 assert r.get("ok") and "broker-ok" in r.get("output", ""), r
+u = {"op": "exec", "command": "python3 -c 'print(1)'", "cwd": "/"}                 # cannot be classified: a member's ids refuse, the admin's takes it
+r = call("execute", u, hostd.sign(u, {**meta, "approval": "fullauto:abc"}))
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", u, hostd.sign(u, {**meta, "approval": "fullauto-admin:abc"}))
+assert r.get("ok") or "refused by code-hostd" not in r.get("error", ""), r
+k = {"op": "exec", "command": "curl http://localhost:1/x", "cwd": "/"}              # an automatic id needs the runner's hardened curl
+r = call("execute", k, hostd.sign(k, {**meta, "approval": "fullauto:abc"}))
+assert not r.get("ok") and "not hardened" in r.get("error", ""), r
 
 loaded = sorted(m for m in sys.modules if m.startswith("code_runner"))
 print("hostd selftest ok:", " ".join(loaded))

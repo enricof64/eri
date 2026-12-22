@@ -109,6 +109,12 @@ def verdict(mode: str, category: str) -> str:
     from . import approval_policy
     pol = approval_policy.current()
     m = "classic" if mode == "plan" else mode          # Plan, once approved, asks like Classic
+    if pol.invalid:
+        # a policy that is in the session but not valid: no override, no admin; everything but a read asks (or stays blocked)
+        base = verdict_default(mode, category)
+        if base == "auto" and category not in approval_policy.NEVER_ASK_IN_AUTO and category not in CLASSIC_FREE:
+            return "ask"
+        return base
     if m in approval_policy.MODES:
         return {"allow": "auto", "ask": "ask", "deny": "block"}[
             approval_policy.effective_level(m, category, pol.overrides, pol.admin)]

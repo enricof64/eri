@@ -1020,6 +1020,10 @@ def _python(words: List[Word], c: Ctx) -> None:
             raise Unsafe(f"python: {p} cannot be resolved") from None
         if hostops.read_deny_reason(rp):
             raise Unsafe(f"python: {p} resolves to a path that matches the secrets denylist")
+        if posixpath.normpath(hostops._server_path(p)) != rp:
+            # the spelling goes through a symlink (or `..`): what it names can change between this check and the open, and an
+            # inline python cannot be made to open through a guarded descriptor, so it asks instead of running by itself
+            raise Unsafe(f"python: {p} goes through a symlink (the file it opens could change after the check)")
         if any(_under(p, r) or _under(rp, r) for r in c.untrusted):
             raise Unsafe(f"python: {p} is inside a folder the sandbox can write (symlinks)")
 

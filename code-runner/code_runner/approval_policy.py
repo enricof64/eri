@@ -40,6 +40,10 @@ FLOOR: Dict[str, str] = {
     A.EXFIL_UNKNOWN: "ask", A.HOST_NET_WRITE: "ask",                              # data leaving, publishing
     A.HOST_PROTECTED_READ: "ask",                                                 # the secrets denylist
 }
+# a floor for everyone who is NOT an administrator, on top of FLOOR: a command whose effect cannot be classified (an inline
+# interpreter, a script planted in /tmp) can do anything a floor category does, so it is never run without a tap for a member,
+# in any mode. An administrator in explicit Full-auto keeps running it (the host_* exemption below).
+FLOOR_NON_ADMIN: Dict[str, str] = {A.HOST_UNCHECKED: "ask"}
 # per mode, on top of FLOOR: Full-auto never stops ERI Code's own services, whatever is stored
 FLOOR_MODE: Dict[Tuple[str, str], str] = {("full_auto", A.DEPENDENCY): "deny"}
 # categories that are reads / the session's own work: never raised to `ask` in the auto modes (the rule: a read never asks)
@@ -70,8 +74,12 @@ def defaults() -> Dict[str, Dict[str, str]]:
     return {m: {c: default_level(m, c) for c in A.CATEGORIES} for m in MODES}
 
 
-def floor_of(mode: str, category: str) -> str:
+def floor_of(mode: str, category: str, admin: bool = False) -> str:
     f = FLOOR_MODE.get((mode, category)) or FLOOR.get(category) or "allow"
+    if not admin:
+        g = FLOOR_NON_ADMIN.get(category)
+        if g and RANK[g] > RANK[f]:
+            f = g
     return f
 
 
@@ -106,7 +114,7 @@ def _exempt_from_floor(mode: str, category: str, admin: bool) -> bool:
 def _floored(mode: str, category: str, lvl: str, admin: bool) -> str:
     if _exempt_from_floor(mode, category, admin):
         return lvl
-    f = floor_of(mode, category)
+    f = floor_of(mode, category, admin)
     return f if RANK[f] > RANK[lvl] else lvl
 
 
@@ -135,7 +143,7 @@ def table(overrides: Optional[Mapping[str, Mapping[str, str]]] = None, admin: bo
 def shipped() -> Dict[str, Any]:
     """What the clients show (and a test keeps equal to brain-assist's copy): defaults, floor, admin-only, steps."""
     return {"modes": list(MODES), "levels": list(LEVELS), "categories": list(A.CATEGORIES), "defaults": defaults(),
-            "floor": {c: floor_of("classic", c) for c in FLOOR}, "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
+            "floor": {c: floor_of("classic", c) for c in FLOOR}, "floor_non_admin": dict(FLOOR_NON_ADMIN), "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
             "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
             "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FLOOR_CATEGORIES)}}
 
@@ -144,20 +152,29 @@ def shipped() -> Dict[str, Any]:
 class Policy:
     overrides: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     admin: bool = False
+    invalid: bool = False        # present in the session but not a valid policy: fail closed (`asklist.verdict` asks), never the defaults
 
 
-NONE = Policy()
+NONE = Policy()                  # NO policy in the session (absent): the system defaults under the floor
+INVALID = Policy(invalid=True)
 
 
 def from_meta(meta: Optional[Mapping[str, Any]]) -> Policy:
-    """The policy of a session (`meta.approval_policy`, set by brain-assist); invalid or missing = the system defaults."""
-    raw = (meta or {}).get("approval_policy")
-    if not isinstance(raw, Mapping):
+    """The policy of a session (`meta.approval_policy`, set by brain-assist). ABSENT = the system defaults (and the floor).
+    PRESENT but not valid in every part (not an object, an unknown key, a non-boolean `admin`, a bad override) = `INVALID`:
+    the verdict asks for everything that is not a read, so a corrupt record never turns into a more permissive default."""
+    if not isinstance(meta, Mapping) or "approval_policy" not in meta:
         return NONE
+    raw = meta.get("approval_policy")
+    if not isinstance(raw, Mapping) or set(raw) - {"overrides", "admin"}:
+        return INVALID
+    adm = raw.get("admin", False)
+    if not isinstance(adm, bool):
+        return INVALID
     try:
-        return Policy(validate(raw.get("overrides")), bool(raw.get("admin") is True))
+        return Policy(validate(raw.get("overrides")), adm)
     except ValueError:
-        return NONE
+        return INVALID
 
 
 _CURRENT: "contextvars.ContextVar[Policy]" = contextvars.ContextVar("approval_policy", default=NONE)

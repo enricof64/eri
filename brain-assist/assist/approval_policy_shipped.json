@@ -165,6 +165,9 @@
  "floor_mode": {
   "full_auto:dependency": "deny"
  },
+ "floor_non_admin": {
+  "host_unchecked": "ask"
+ },
  "levels": [
   "allow",
   "ask",

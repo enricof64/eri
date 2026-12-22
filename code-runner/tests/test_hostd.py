@@ -49,6 +49,7 @@ def broker(host, tmp_path):
 
 def sess_in(project, sid="s1"):
     return types.SimpleNamespace(pending={}, pending_info={}, status="running", id=sid,
+                                 meta={"approval_policy": {"overrides": {}, "admin": True}}, owner="alice",
                                  ws=types.SimpleNamespace(path=f"/projects/{project}", repo=None))
 
 
