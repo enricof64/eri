@@ -43,7 +43,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .. import brain, http
+from .. import brain
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import forges
@@ -244,8 +244,7 @@ def _fj_headers(token: str) -> Dict[str, str]:
 
 
 async def _get(url: str, headers: Dict[str, str], params: Optional[Dict[str, Any]] = None) -> Any:
-    r = await http.client().get(url, headers=headers, params=params, timeout=20,
-                                follow_redirects=False)
+    r = await forges.forge_get(url, headers=headers, params=params, timeout=20)
     if r.status_code != 200:
         raise ApiError(502, "code.inventory_forge", f"forge answered HTTP {r.status_code}")
     return r.json()

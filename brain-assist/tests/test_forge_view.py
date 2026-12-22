@@ -29,6 +29,7 @@ FPRIMARY = {"url": "https://forge.example/acme/care", "provider": "forgejo", "ow
 
 @pytest.fixture
 def forge(fake, monkeypatch):
+    monkeypatch.setenv("CODE_FORGE_HOSTS", "forge.example")   # these mocks route by host name: no DNS pinning here (see test_code_forges)
     fv.reset_cache()
     box = {"conns": [GH, FJ], "calls": [], "remaining": "4999", "status": {}, "etag": True}
     monkeypatch.setattr(forges, "space_rows", lambda sid: list(box["conns"]) if sid == WS else [])

@@ -435,3 +435,51 @@ def test_forge_for_omits_author_when_unknown(client, env):
     row = forges.get("alice", gh["id"])
     out = forges.forge_for(row, "alice", "app")
     assert "author" not in out
+
+
+# ── DNS rebinding: the vetted address is the one connected to ───────────────
+
+def test_forge_get_pins_the_vetted_ip_when_dns_changes(monkeypatch):
+    """Public on the check, loopback on any later lookup: the request must go to the vetted IP, with the
+    original Host and SNI, and never trigger a second resolution."""
+    import asyncio
+    import socket
+    from assist import http as ahttp
+    calls = {"n": 0}
+
+    def getaddrinfo(host, *a, **k):
+        calls["n"] += 1
+        ip = "93.184.216.34" if calls["n"] == 1 else "127.0.0.1"          # rebinds after the first answer
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))]
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    seen = {}
+
+    def handler(req):
+        seen.update(host=req.url.host, port=req.url.port, header=req.headers["host"],
+                    sni=req.extensions.get("sni_hostname"), auth=req.headers.get("authorization"))
+        return httpx.Response(200, json={"login": "x"})
+    ahttp.reset(httpx.MockTransport(handler))
+    try:
+        r = asyncio.run(forges.forge_get("https://git.example.org:8443/api/v1/user",
+                                         headers={"Authorization": "token t"}))
+    finally:
+        ahttp.reset()
+    assert r.status_code == 200
+    assert seen == {"host": "93.184.216.34", "port": 8443, "header": "git.example.org:8443",
+                    "sni": "git.example.org", "auth": "token t"}
+    assert calls["n"] == 1                                                # one lookup, no re-resolve at connect
+
+
+def test_forge_get_refuses_when_the_host_is_private_at_connect_time(monkeypatch):
+    import asyncio
+    import socket
+    from assist import http as ahttp
+    from assist.errors import ApiError
+    monkeypatch.setattr(socket, "getaddrinfo",
+                        lambda host, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 0))])
+    ahttp.reset(httpx.MockTransport(lambda req: pytest.fail("must not connect")))
+    try:
+        with pytest.raises(ApiError):
+            asyncio.run(forges.forge_get("https://git.example.org/api/v1/user", headers={}))
+    finally:
+        ahttp.reset()

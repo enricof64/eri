@@ -34,7 +34,6 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlsplit
 
-from .. import http
 from ..errors import ApiError
 from . import forges
 
@@ -127,8 +126,7 @@ async def _get(conn: Dict[str, Any], token: str, path: str, params: Dict[str, An
     if cached:
         headers["If-None-Match"] = cached[0]
     try:
-        r = await http.client().get(url, params=params, headers=headers, timeout=TIMEOUT_S,
-                                    follow_redirects=False)
+        r = await forges.forge_get(url, params=params, headers=headers, timeout=TIMEOUT_S)
     except Exception as e:  # noqa: BLE001
         raise ApiError(502, "code.forge_unreachable", type(e).__name__)
     _note_limits(conn["id"], r)
