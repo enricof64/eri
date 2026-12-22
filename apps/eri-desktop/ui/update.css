@@ -19,3 +19,4 @@
 .notes summary::-webkit-details-marker { display: none; }
 .notes summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
 .notes[open] summary::before { transform: rotate(45deg); }
+.actions .secondary { white-space: nowrap; }

@@ -132,7 +132,9 @@ the real nginx.conf in a throwaway nginx container (`/chat` → `/chat.html` wit
 modules) and `chat.html` in headless Chromium against stubbed 502 backends (the chat renders, no script errors);
 `cargo check` and `cargo test` on macOS arm64 (see the commit message for the exact result).
 
-**Not tested** (no GUI session was available): launching the app, the first-run page, the tray, the global shortcut,
+**Run on macOS 26.5 (2026-12-22, debug build with a throwaway identifier):** the first-run page (Chat and Brain flavours, light/dark, the Advanced section, English and Italian) and the update window in every state (offer with notes, downloading, error, up to date). **Not tested:** the real download from a signed feed, the Windows `.ico`, the macOS Tinted/Clear icon styles.
+
+**Not tested earlier** (no GUI session was available): launching the app, the first-run page, the tray, the global shortcut,
 the quick window's behaviour, microphone prompts on either OS, the Windows build and the CI workflow.
 
 - **Sign in through the system browser (SPEC §208): the pure parts, the loopback sockets and the claim call are unit-tested on macOS arm64
