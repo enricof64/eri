@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Viewer and search of ERI Files (S4). Kept apart from files_strings.xml; FilesViewerTextsTest checks en and it have the same keys. -->
+    <string name="pdf_jump_title">Go to page</string>
+    <string name="pdf_jump_hint">Page number (1 to %1$d)</string>
+    <string name="pdf_jump_go">Go</string>
+    <string name="pdf_page_failed">This page could not be drawn</string>
+    <string name="search_mode_names">Names</string>
+    <string name="search_mode_ask">Ask</string>
+    <string name="ask_hint">Ask about your files</string>
+    <string name="ask_start">Write a question, then tap Ask</string>
+    <string name="ask_nothing">No answer found in your files</string>
+    <string name="ask_offline">Asking needs a connection</string>
+    <string name="ask_sources">Sources</string>
+    <string name="search_known">%1$d items can be searched without a connection</string>
+    <string name="search_phone_only">No connection: showing what this phone remembers</string>
+    <string name="search_empty_offline">Nothing found in the copy on this phone. Connect to search everything.</string>
+</resources>

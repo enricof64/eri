@@ -91,7 +91,9 @@ import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
 import io.github.enricof64.eri.ui.components.MarkdownText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -526,6 +528,7 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry) {
 private suspend fun localOrDetails(env: FilesEnv, space: String, item: FileItem, kind: PreviewKind, progress: (Float) -> Unit): PageState {
     if (!env.local.canShow(kind)) return PageState.Details(kind, null)
     val handle = try { env.local.fetch(env.backend, space, item, progress) } catch (e: FilesError.Unsupported) { return PageState.Details(kind, null) }
+    if (!withContext(Dispatchers.Default) { env.local.canRender(kind, handle) }) return PageState.Details(kind, handle)
     return PageState.Local(kind, handle)
 }
 

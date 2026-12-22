@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Visualizzatore e ricerca di ERI Files (S4). -->
+    <string name="pdf_jump_title">Vai alla pagina</string>
+    <string name="pdf_jump_hint">Numero di pagina (da 1 a %1$d)</string>
+    <string name="pdf_jump_go">Vai</string>
+    <string name="pdf_page_failed">Impossibile disegnare questa pagina</string>
+    <string name="search_mode_names">Nomi</string>
+    <string name="search_mode_ask">Chiedi</string>
+    <string name="ask_hint">Fai una domanda sui tuoi file</string>
+    <string name="ask_start">Scrivi una domanda, poi tocca Chiedi</string>
+    <string name="ask_nothing">Nessuna risposta nei tuoi file</string>
+    <string name="ask_offline">Per chiedere serve la connessione</string>
+    <string name="ask_sources">Fonti</string>
+    <string name="search_known">%1$d elementi si possono cercare senza connessione</string>
+    <string name="search_phone_only">Nessuna connessione: mostro ciò che il telefono ricorda</string>
+    <string name="search_empty_offline">Niente nella copia su questo telefono. Collegati per cercare ovunque.</string>
+</resources>
