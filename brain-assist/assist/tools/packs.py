@@ -95,6 +95,11 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    # English
                    r"booking (?:link|page|type|request)s?", r"schedul(?:e|ing) link", r"appointment link", r"invite link",
                    r"open (?:an |a )?(?:hour|slot) (?:for|on)")),
+    # SPEC §996: Code Mode pilot. Offered only with CODE_MODE=on (`code_mode.offer`): flag off = no `run_code` in the
+    # names, so `available()` drops the pack. No `rules`/`words`: the router never preloads it, the model asks for it.
+    Pack("code_mode", ("run_code",),
+         "code_mode — run ONE Python program that chains many read-only tool calls (loops, sums, top-N); load it "
+         "only when you expect about 5 or more calls, for 1-2 calls use the tools directly"),
     Pack("documents", ("elenca_documenti", "conta_documenti", "estrai_da_documenti", "leggi_documento"),
          "documents — exact lists and counts of Brain documents, extraction over many documents, "
          "reading inside one document",
@@ -718,6 +723,9 @@ def text(ids: Sequence[str], avail: Dict[str, List[str]]) -> str:
             if h and h not in hints:
                 hints.append(h)
     lines += hints
+    if "code_mode" in ids:
+        from . import code_mode          # SPEC §996: the stub module of THIS turn's read-only tools
+        lines.append(code_mode.stubs_text(avail))
     return "\n".join(lines) + "]"
 
 

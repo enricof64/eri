@@ -186,7 +186,7 @@ NO_EFFECT = (
     "elenca_documenti", "estrai_da_documenti", "github_issue", "github_issues", "github_repo",
     "github_repos", "home_state", "isocrona", "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "search_history", "expand_history",
     "agent_notes_rewrite", "agent_blueprint", "agent_draft", "agent_test", "location", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_read_attachment", "mail_show", "mail_search", "mail_triage", "nextcloud_list", "nextcloud_read", "share_stage", "share_list", "send_file", "drive_search", "drive_read", "attachment_view", "mostra_ui", "nearby_places",
-    "hub_search", "hub_describe", "hub_propose_install", "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "server_files", "python", "read_url",
+    "hub_search", "hub_describe", "hub_propose_install", "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "server_files", "python", "run_code", "read_url",
     "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
     "web_search", "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change",
     # SPEC §936: each only shows a `finance_write` card; the effect is the approved card's, recorded when it runs

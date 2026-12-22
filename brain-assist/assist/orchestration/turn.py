@@ -19,6 +19,7 @@ from ..tickets import tools as ticket_tools
 from ..tools import code_task as code_task_tool
 from ..tools import code_arch, code_diagram
 from ..tools import packs as packs_mod
+from ..tools import code_mode as code_mode_tools
 from ..tools import agent_notes as agent_notes_tool
 from ..tools import history_tools
 from ..agents import notes as agent_notes
@@ -452,7 +453,10 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
             avail = packs_mod.split(packs_mod.server_only(packs_mod.available([], mcp, prof),
                                                          packs_mod.agent_packs_min()), True)
         else:
-            avail = packs_mod.split(packs_mod.available(r.server_tools + ticket_names, mcp, prof))
+            # SPEC §996: `run_code` exists only with CODE_MODE on for this person (chat profile, plain ERI), and
+            # only as a pack tool: it is never declared, so with the flag off the block is byte for byte as before
+            cm_names = code_mode_tools.offer(p) if prof == "chat" else []
+            avail = packs_mod.split(packs_mod.available(r.server_tools + ticket_names + cm_names, mcp, prof))
         if avail:
             r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
             packed = {t for ts in avail.values() for t in ts}

@@ -55,6 +55,9 @@
     POST /forks/commit                {project, sha} one commit: message, author, date, files
     POST /python/run                  {code, scope?, inputs?: [{name, data}], timeout_s?} ERI Chat's
                                       `python` tool: one network-less run (SPEC §158)
+    POST /python/bridge/start         {code, prelude, tools, timeout_s?, max_calls?} Code Mode (brain-assist SPEC §996):
+    POST /python/bridge/<id>/reply    {ok, text}   a program that asks brain-assist for read-only tool calls,
+    POST /python/bridge/<id>/abort                 step by step; every connection is brain-assist's
     GET  /python/status               package environment, warm pool, limits, counters
 """
 from __future__ import annotations
@@ -74,7 +77,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, browse, forkgraph, forks, maps, maps_auto, paths, pyexec, sandbox, tokens, workspace
+from . import __version__, browse, forkgraph, forks, maps, maps_auto, paths, pybridge, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
 from .board import BoardError
 from .forges import ForgeError
@@ -135,6 +138,7 @@ async def _lifespan(_app):
         loop_task.cancel()
     maps_auto.reset()
     await pyexec.pool().shutdown()
+    await pybridge.shutdown()
 
 
 # SPEC §788: no interactive docs unless ERI_API_DOCS=1 (the runner is only reachable inside the compose network).
@@ -1000,6 +1004,42 @@ async def python_run(req: PythonRunIn):
         return await pyexec.pool().run(job, scope=req.scope)
     except pyexec.PyError as e:
         return _err(e.status, e.code, str(e))
+
+
+class BridgeStartIn(BaseModel):
+    code: str = Field(min_length=1, max_length=pyexec.MAX_CODE_CHARS)
+    prelude: str = Field("", max_length=pybridge.MAX_PRELUDE)
+    tools: List[str] = Field(default_factory=list, max_length=pybridge.MAX_TOOLS)
+    timeout_s: Optional[float] = None
+    max_calls: Optional[int] = None
+
+
+class BridgeReplyIn(BaseModel):
+    ok: bool = True
+    text: str = Field("", max_length=200_000)
+
+
+@app.post("/python/bridge/start", dependencies=[Depends(_auth)])
+async def python_bridge_start(req: BridgeStartIn):
+    """Code Mode (brain-assist SPEC §996): a program that asks brain-assist for read-only tool calls, step by step.
+    Every connection is brain-assist's; `/python/run` is unchanged."""
+    try:
+        return await pybridge.start(req.model_dump())
+    except pyexec.PyError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.post("/python/bridge/{rid}/reply", dependencies=[Depends(_auth)])
+async def python_bridge_reply(rid: str, req: BridgeReplyIn):
+    try:
+        return await pybridge.reply(rid, req.ok, req.text)
+    except pyexec.PyError as e:
+        return _err(e.status, e.code, str(e))
+
+
+@app.post("/python/bridge/{rid}/abort", dependencies=[Depends(_auth)])
+async def python_bridge_abort(rid: str):
+    return await pybridge.abort(rid)
 
 
 @app.get("/python/status", dependencies=[Depends(_auth)])

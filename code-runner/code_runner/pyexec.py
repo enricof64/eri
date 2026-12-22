@@ -51,7 +51,7 @@ NAME_PREFIX = "eri-py-"
 MOUNT = "/opt/eri-py"
 WORK = "/work"
 FILES_DIR = os.path.join(os.path.dirname(__file__), "pyfiles")
-LIB_FILES = ("eri_pyworker.py", "ericalc.py")
+LIB_FILES = ("eri_pyworker.py", "ericalc.py", "eri_bridge.py")   # eri_bridge: Code Mode (pybridge.py)
 ENV_KEEP = 2                    # env directories kept (the current one + one before)
 
 MAX_CODE_CHARS = 100_000
@@ -224,8 +224,9 @@ class PyPool:
         return self._s or settings()
 
     def owns(self, name: str) -> bool:
+        from . import pybridge          # Code Mode programs (their own containers) are live runs too
         return name in self.running or any(w.name == name for w in self.spare) \
-            or name.startswith(NAME_PREFIX + "build-")
+            or name.startswith(NAME_PREFIX + "build-") or any(r.name == name for r in pybridge.RUNS.values())
 
     # environment
     async def ensure_env(self) -> Env:
