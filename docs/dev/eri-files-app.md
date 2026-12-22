@@ -164,3 +164,30 @@ a folder, pin a file, search by name); pure tests for sizes, dates, the cache ag
 
 The next steps after S1 and what each needs from the owner are in the plan; the per-folder sharing server work that must precede
 S5 is in [eri-files-folder-sharing.md](eri-files-folder-sharing.md).
+
+## S2: the write path (logic in `:core:files`; screens are the next step)
+
+Built, all with JVM unit tests (a scripted server, the `FakeBackend`, Robolectric for SQLite):
+
+- **`NativeBackend` writes**: `apply` (`POST /ops`, one outcome per operation, paired in order), the resumable upload (`POST /uploads`,
+  `HEAD`/`PATCH` with `Upload-Offset`, `commit`, `DELETE`), `opStatus` and `restoreVersion`. `NativeBackend.WRITE_PATH` adds `WRITE`,
+  `RESUMABLE_UPLOAD` and `OP_LOOKUP` to the read path; `TWO_WAY_SYNC` and `SHARE_WITH_PEOPLE` stay out, `changes` and the members
+  calls still answer `Unsupported`. The gate therefore offers upload, new folder, rename, move, trash, restore to a person with
+  write on the space, and nothing else.
+- **The lookup has three outcomes and only an explicit one is a "no".** 200 is applied; 404 `unknown_op` is "never applied"; 404
+  `op_expired` is "unknown, older than the stored results". A bare 404, another code or no floor is an error, never "not applied":
+  that guess would send a second copy of a file.
+- **One interpretation of the server's codes.** `FilesError.from(status, error)` serves both a failed response and the
+  `{ok:false, status, error}` entry of a batch.
+- **One field-set policy for retries** (`OpsWire`). The server fingerprints an entry as its JSON minus `op_id`, so a retry must be
+  identical: `replace` and `create_only` are always sent, optional fields never as `null`. Tested by encoding twice.
+- **`UploadDriver`** (commonMain): the loop a WorkManager worker wraps. State is saved before every effect; a commit whose answer
+  was lost is looked up, not repeated; a restart asks the server for the offset. `SqlUploadStore` keeps the jobs (schema v2 of
+  the files database, one-way upgrade creates the table).
+- **`WriteController`**: builds each operation from what the person saw (`expected_item`, base revisions, the folder's `dirRev` for
+  a delete), refuses bad names, name collisions and a folder moved into itself before any request, and settles a lost answer by
+  asking first. A trash restore has no stored result on the server, so a lost answer there is "unknown" and the screen refreshes.
+
+Not done (S2 screens and the rest): the actions in `:core:filesui` (the Add button, rename/move/delete menus, the upload progress
+list), the WorkManager worker and the share-sheet entry, BLAKE3 for uploads (no hash is sent; the server then trusts the size),
+the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.

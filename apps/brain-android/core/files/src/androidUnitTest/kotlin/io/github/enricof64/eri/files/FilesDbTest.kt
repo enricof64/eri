@@ -61,6 +61,17 @@ class FilesDbTest {
         assertEquals(listOf("fk"), idx.forget("alice", "keep"))
     }
 
+    @Test fun uploadJobsSurviveAReopenedStoreAndBelongToOneOwner() {
+        val a = SqlUploadStore(db, "alice"); val b = SqlUploadStore(db, "bob")
+        val job = UploadJob("j1", "alice", UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "Taxes/a.pdf", 10, createOnly = true), "file:///a", 5,
+            state = UploadState.UPLOADING, uploadId = "u1", offset = 4, offsetVerified = true, commitSentAtSec = 9, blocked = BlockReason.QUOTA)
+        a.save(job)
+        assertEquals(listOf(job), SqlUploadStore(db, "alice").load())
+        assertTrue(b.load().isEmpty())
+        a.save(job.copy(offset = 8)); assertEquals(8, a.load().single().offset)
+        a.remove("j1"); assertTrue(a.load().isEmpty())
+    }
+
     @Test fun androidNormaliserMatchesTheServerRule() {
         assertTrue(FilesNames.collide("café.md", "café.md", AndroidNameNormalizer))
         assertTrue(!FilesNames.collide("Straße", "STRASSE", AndroidNameNormalizer))

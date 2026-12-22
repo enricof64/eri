@@ -42,7 +42,7 @@ class FilesContainer(private val context: Context) {
     }
 
     /** Invented files for a first look: nothing is stored or sent. */
-    fun demoEnv(): FilesEnv = build(GatedBackend(FakeBackend(capabilities = NativeBackend.READ_PATH)), "demo", demo = true)
+    fun demoEnv(): FilesEnv = build(GatedBackend(FakeBackend(capabilities = NativeBackend.WRITE_PATH)), "demo", demo = true)
 
     private fun build(backend: FilesBackend, owner: String, demo: Boolean): FilesEnv {
         val pins = SqlPinStore(db, owner)
