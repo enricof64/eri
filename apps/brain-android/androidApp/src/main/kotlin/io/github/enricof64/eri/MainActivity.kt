@@ -240,6 +240,17 @@ class MainActivity : ComponentActivity() {
                                     toast(getString(R.string.chat_needs_chat_app, getString(R.string.chat_app_name)))
                                 }
                             }
+                            // an offer of a share in ERI Files is answered there (its inbox), not here
+                            is BrainRoute.FilesInvitations -> if (!io.github.enricof64.eri.files.FilesHandoff.open(this@MainActivity, r.id)) {
+                                sheet = false
+                                if (n.notificationId != null) {
+                                    io.github.enricof64.eri.brainshell.nav.SectionNav.open(
+                                        io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE, notificationId = n.notificationId),
+                                    )
+                                } else {
+                                    tabRequest = TabRequest(0, n.nonce)
+                                }
+                            }
                             // Check-in: le azioni sono sulla notifica, il tocco apre la giornata.
                             is BrainRoute.Checkin -> { sheet = false; tabRequest = TabRequest(0, n.nonce) }
                             else -> {

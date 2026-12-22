@@ -45,6 +45,8 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 class MainActivity : ComponentActivity() {
     /** The share intent being handled (set again by a new one while the activity is open). */
     private var share by mutableStateOf<Intent?>(null)
+    /** A tapped invitation (`brain://files/invitations`): the Shared tab opens on the inbox. */
+    private var invitations by mutableStateOf(false)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* the upload still runs without the notification */ }
 
@@ -52,13 +54,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         share = intent.takeIf { it?.action == Intent.ACTION_SEND || it?.action == Intent.ACTION_SEND_MULTIPLE }
+        invitations = isInvitationLink(intent)
         // Android 13+: without it the upload progress is not shown (the upload itself does not need it). Asked once the app is opened.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
             BrainAppTheme {
-                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { FilesApp(filesContainer, share) { share = null; finish() } }
+                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { FilesApp(filesContainer, share, invitations) { share = null; finish() } }
             }
         }
     }
@@ -67,11 +70,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) share = intent
+        if (isInvitationLink(intent)) invitations = true
     }
 }
 
+private fun isInvitationLink(intent: Intent?): Boolean =
+    intent?.action == Intent.ACTION_VIEW && io.github.enricof64.eri.shared.nav.BrainRoute.parse(intent.dataString) is io.github.enricof64.eri.shared.nav.BrainRoute.FilesInvitations
+
 @Composable
-private fun FilesApp(app: FilesContainer, share: Intent?, onShareDone: () -> Unit) {
+private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, onShareDone: () -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     var demo by remember { mutableStateOf(false) }
     val active = profiles.active
@@ -81,7 +88,7 @@ private fun FilesApp(app: FilesContainer, share: Intent?, onShareDone: () -> Uni
         demo -> FilesRoot(remember { app.demoEnv() })
         active == null -> Onboarding(app) { demo = true }
         FilesEndpoint.resolve(active) == null -> Message(stringResource(R.string.not_configured)) { demo = true }
-        else -> FilesRoot(remember(active.id, active.serverUrl, active.filesUrl) { app.envFor(active)!! })
+        else -> FilesRoot(remember(active.id, active.serverUrl, active.filesUrl) { app.envFor(active)!! }, openInvitations = invitations)
     }
 }
 

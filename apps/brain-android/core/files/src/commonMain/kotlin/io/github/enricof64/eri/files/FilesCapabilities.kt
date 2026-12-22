@@ -23,6 +23,8 @@ enum class Capability {
     TRASH_PURGE,
     /** Share ONE folder with people (`/items/{uid}/members`). Not constant: the server has it only when its switch is on, so a backend learns it with a probe. */
     SHARE_FOLDER,
+    /** Offers of a space or folder with an accept/decline answer, and the person's own devices (`/v1/files/invitations`, `/devices`). Learned with a probe: a server older than schema v8 has neither. */
+    INVITATIONS,
     /** Advisory locks (`locked_by`). */
     LOCKS,
     /** Document metadata of the pipeline: type, correspondent, deadlines. */
@@ -82,6 +84,8 @@ enum class FilesAction(val needs: Set<Capability>, val role: SpaceRole) {
     EMPTY_TRASH(setOf(Capability.TRASH, Capability.TRASH_PURGE), SpaceRole.OWNER),
     /** The folders other people shared with me (`GET /v1/files/shared`): any role, as long as the server has the route. */
     VIEW_SHARED_FOLDERS(setOf(Capability.SHARE_FOLDER), SpaceRole.READ),
+    /** The inbox of offers and the person's devices: any role, as long as the server has the routes. */
+    VIEW_INVITATIONS(setOf(Capability.INVITATIONS), SpaceRole.READ),
     /** Who can see ONE folder: the server lets the owner of the space manage it, nobody else. */
     SHARE_FOLDER(setOf(Capability.SHARE_FOLDER), SpaceRole.OWNER),
     VIEW_VERSIONS(setOf(Capability.VERSIONS), SpaceRole.READ),

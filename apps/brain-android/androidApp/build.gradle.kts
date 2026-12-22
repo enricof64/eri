@@ -68,6 +68,8 @@ fun setting(property: String, env: String): String? =
 
 val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
 // SPEC §189.31: the `call` tool hands calls to ERI Telefono of the same build type
+// an invitation to ERI Files (a share offered to the person) is answered in ERI Files, which owns the inbox
+val filesApplicationId = setting("brain.files.applicationId", "BRAIN_FILES_APPLICATION_ID") ?: "io.github.enricof64.eri.files"
 val phoneApplicationId = setting("brain.phone.applicationId", "BRAIN_PHONE_APPLICATION_ID") ?: "io.github.enricof64.eri.phone"
 val chatAppName = setting("brain.chat.appName", "BRAIN_CHAT_APP_NAME") ?: "ERI Chat"
 /** Server pre-filled in onboarding and used by invites without one; empty = the user types it or scans a QR. */
@@ -106,12 +108,16 @@ android {
             manifestPlaceholders["chatPackage"] = "$chatApplicationId.debug"
             buildConfigField("String", "PHONE_PACKAGE", quoted("$phoneApplicationId.debug"))
             manifestPlaceholders["phonePackage"] = "$phoneApplicationId.debug"
+            buildConfigField("String", "FILES_PACKAGE", quoted("$filesApplicationId.debug"))
+            manifestPlaceholders["filesPackage"] = "$filesApplicationId.debug"
         }
         getByName("release") {
             buildConfigField("String", "CHAT_PACKAGE", quoted(chatApplicationId))
             manifestPlaceholders["chatPackage"] = chatApplicationId
             buildConfigField("String", "PHONE_PACKAGE", quoted(phoneApplicationId))
             manifestPlaceholders["phonePackage"] = phoneApplicationId
+            buildConfigField("String", "FILES_PACKAGE", quoted(filesApplicationId))
+            manifestPlaceholders["filesPackage"] = filesApplicationId
         }
     }
 

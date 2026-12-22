@@ -463,4 +463,60 @@ class FakeBackend(
         if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
         if (st.folderMembers[folderOf(st, folderId).id]?.remove(member) == null) throw FilesError.NotFound("no such member")
     }
+
+    // ---- sharing with an answer, and devices (INVITATIONS) ----
+    private val received = ArrayList<Invitation>()
+    private val sent = ArrayList<Invitation>()
+    private val deviceRows = ArrayList<DeviceInfo>(listOf(
+        DeviceInfo(1, "Pixel phone", "alice", "alice", false, 1_799_000_000L, 1_800_000_000L),
+        DeviceInfo(2, "Old tablet", "alice", "alice", true, 1_790_000_000L, null),
+    ))
+    private var offerCounter = 100L
+
+    /** Test and demo setup: [from] offered something to the caller. */
+    fun receiveOffer(from: String, space: String, name: String, role: SpaceRole, folderId: String? = null): Invitation {
+        offerCounter++
+        val inv = Invitation(offerCounter, if (folderId != null) "folder" else "space", space, folderId, name, role.wire, "pending", clockSec(), clockSec() + 30L * 86_400, from = from)
+        received.add(inv)
+        return inv
+    }
+
+    override suspend fun invitations(): InvitationsResponse {
+        call("invitations")
+        return InvitationsResponse(received.filter { it.status == "pending" }, sent.toList())
+    }
+
+    override suspend fun offerShare(space: String, member: String, role: SpaceRole, folderId: String?) {
+        call("offerShare"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
+        if (role != SpaceRole.READ && role != SpaceRole.WRITE) throw FilesError.BadRequest("bad_request", "role is read or write")
+        if (member == st.info.scope) throw FilesError.BadRequest("bad_request", "that is not a person that can be offered a share")
+        if (sent.any { it.status == "pending" && it.space == space && it.item == folderId && it.member == member }) throw FilesError.BadRequest("already_offered", "already offered")
+        val name = if (folderId != null) folderOf(st, folderId).name else space
+        offerCounter++
+        sent.add(Invitation(offerCounter, if (folderId != null) "folder" else "space", space, folderId, name, role.wire, "pending", clockSec(), clockSec() + 30L * 86_400, member = member))
+    }
+
+    override suspend fun answerInvitation(id: Long, accept: Boolean) {
+        call("answerInvitation")
+        val i = received.indexOfFirst { it.id == id && it.status == "pending" }
+        if (i < 0) throw FilesError.NotFound("no such invitation")
+        received[i] = received[i].copy(status = if (accept) "accepted" else "declined")
+    }
+
+    override suspend fun withdrawInvitation(id: Long) {
+        call("withdrawInvitation")
+        val i = sent.indexOfFirst { it.id == id && it.status == "pending" }
+        if (i < 0) throw FilesError.NotFound("no such invitation")
+        sent[i] = sent[i].copy(status = "revoked")
+    }
+
+    override suspend fun devices(): List<DeviceInfo> { call("devices"); return deviceRows.toList() }
+
+    override suspend fun revokeDevice(id: Long) {
+        call("revokeDevice")
+        val i = deviceRows.indexOfFirst { it.id == id && !it.revoked }
+        if (i < 0) throw FilesError.NotFound("no such device")
+        deviceRows[i] = deviceRows[i].copy(revoked = true)
+    }
 }

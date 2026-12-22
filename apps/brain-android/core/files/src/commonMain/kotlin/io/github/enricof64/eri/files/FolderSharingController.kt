@@ -20,6 +20,8 @@ class FolderSharingController(
 
     sealed interface Outcome {
         data object Done : Outcome
+        /** The server has offers: the person was INVITED and gets access when they accept. */
+        data object Offered : Outcome
         /** Nothing sent: the member already has this much from above. */
         data class NoEffect(val already: SpaceRole) : Outcome
         data class Invalid(val why: Why) : Outcome
@@ -39,12 +41,14 @@ class FolderSharingController(
         val above = current.inheritedRole(m)
         // a new grant that does not raise what the member has from above is a no-op on the server's rule (the maximum wins)
         if (direct == null && above != null && above >= role) return Outcome.NoEffect(above)
+        // a server with offers never grants straight away: the other person answers first
+        if (Capability.INVITATIONS in backend.capabilities) return call(Outcome.Offered) { backend.offerShare(space, m, role, folderId) }
         return call { backend.setFolderMember(space, folderId, m, role) }
     }
 
     suspend fun revoke(member: String): Outcome = call { backend.removeFolderMember(space, folderId, member) }
 
-    private suspend fun call(f: suspend () -> Unit): Outcome = try { f(); Outcome.Done } catch (e: CancellationException) { throw e } catch (e: FilesError) { Outcome.Failed(e) }
+    private suspend fun call(ok: Outcome = Outcome.Done, f: suspend () -> Unit): Outcome = try { f(); ok } catch (e: CancellationException) { throw e } catch (e: FilesError) { Outcome.Failed(e) }
 
     companion object {
         fun problem(member: String): Why? = when {
