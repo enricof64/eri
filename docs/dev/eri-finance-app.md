@@ -33,8 +33,32 @@ ERI Finance app ──HTTPS, Bearer token of the profile──▶ brain-assist  
 ```
 
 - The profile (server address + token) is the same machinery as the other ERI apps: `:core:onboarding` (`OnboardingScreen`,
-  `OnboardingViewModel`, QR invitation, token) over `BrainRepository` / `PersistentProfileStore`. On Android the token is encrypted
-  with the app's own Keystore key; on iOS it is in the Keychain. The app does **not** join the shared login of the other apps.
+  `OnboardingViewModel`, QR invitation, token, **«Accedi con <provider>»**) over `BrainRepository` / `PersistentProfileStore`. On
+  Android the token is encrypted with the app's own Keystore key; on iOS it is in the Keychain. The app does **not** join the shared
+  login of the other apps.
+
+### Signing in (SPEC §94.6, runbook `docs/operate/finance-app-login.md`)
+
+Nothing new was invented: ERI Finance is a fifth app of the existing browser sign-in (authorization code + PKCE S256, then
+`POST /v1/auth/exchange` for the person's own device token). What registering an app means, in full:
+
+| Where | What | Finance |
+|---|---|---|
+| `Oidc.APPS` (`:core:network`) | the app ids the client may build a redirect for | `finance` |
+| `auth_exchange.APPS` (brain-assist) | the app ids the server accepts in `device.app` (400 `auth.bad_request` otherwise) | `finance` |
+| the identity provider's public client | the allowed redirect addresses (a manual, production step) | `eri://oauth/callback/finance` |
+| Android manifest | a VIEW/BROWSABLE intent filter for that exact path; `MainActivity` hands the intent to `OidcRedirects.offer` (`onCreate`, `onNewIntent`) | done |
+| iOS | **nothing**: `ASWebAuthenticationSession(callbackURLScheme: "eri")` receives the redirect itself. The Info.plist deliberately has no `CFBundleURLTypes` entry for `eri`: no app registers it, and two apps sharing a scheme would make iOS routing ambiguous | done (no change) |
+| gate (`Pairing`) | `oidcApp = "finance"` (the provider button appears when the server lists a `pkce` provider); QR and token stay | done |
+
+**Sign-out revokes.** `FinanceSignOut`: the cached figures are deleted, then `POST /v1/auth/logout` (the device's own bearer,
+`AuthApi.logout`, bounded to 4 s, an unreachable or refusing server never holds it back), then the profile and token leave the secure
+store. A token the server has already forgotten (401/404) counts as revoked. Errors of the sign-in itself use the shared messages
+(`auth.identity_unknown`, `auth.rate_limited`, `oidc.*`) and a new one for `auth.bad_request`, which is what a server that predates
+the `finance` registration answers.
+
+Tests: `FinanceLoginTest` runs the whole login against a stub of the server and the provider (JVM, MockEngine): redirect, code
+exchange, `device.app = finance`, the view's `status` read with the minted token, and the sign-out order and failure cases.
 - Reads go through `FinanceApi` (GET only, only the paths of the contract, an unknown path is refused before it leaves the phone).
   The only write is the person's own household sharing switch (`PUT household/consent`), never optimistic.
 - The server decides what a person sees: finance routes are person-token only; another person's data answers 404, and the household
@@ -154,7 +178,7 @@ ruby generate-xcodeproj.rb ERIFinance                            # then build ER
 xcrun simctl launch <udid> io.github.enricof64.eri.finance.ios -eriDevDemo YES     # the demo, for screenshots
 ```
 
-Check: the connect screen shows **Try the demo**; the demo opens Home, an account detail and Family; Italian strings; the cache
+Check: on a device, **Accedi con <provider>** opens the system sheet and, after the provider, lands in the app (`eri://oauth/callback/finance`; needs the server and provider steps of `docs/operate/finance-app-login.md`), and **Sign out** removes the device on the server; the connect screen shows **Try the demo**; the demo opens Home, an account detail and Family; Italian strings; the cache
 folder `Application Support/ERIFinance` exists after a real login and is gone after sign out; the app icon is missing until
 `design/icons/options/png/B-orb-finance-dark.png` exists (the generator skips it). A SQLite iOS test of `SqlFinanceCache` is not
 written yet (`:core:store` has the iOS harness `TestSupport.kt`); add it with the first real iOS run.
@@ -175,7 +199,7 @@ the same algorithms (`EtmCipherRealCryptoTest`), the CommonCrypto calls only her
 ## Not in the scaffold
 
 Budget, cash flow, categories, movers, goals (the contract and controllers exist; the screens are in ERI Brain's section),
-assets and participations, writes, push, widgets, search and filters of transactions (the controller supports them), OIDC sign-in for this app (the server registers a redirect per app), the launcher icon (a copy of ERI Task's stands in), store
+assets and participations, writes, push, widgets, search and filters of transactions (the controller supports them), the launcher icon (a copy of ERI Task's stands in), store
 listing and release.
 
 ## Roadmap: slices of the app, tied to the server slices
@@ -205,4 +229,4 @@ PR #140 (ERI Files S0) and the Files iOS branch touch the same lines: `.github/a
    Moving the shared parts (state card, basis line, number formatting) into `:core:financeui` and having ERI Brain depend on it
    would remove the duplication; it touches ERI Brain and is a PR of its own.
 2. The route list of `FinanceApi.PATH_RX` covers the read contract only; assets, liabilities and entities routes are added with R-app 6.
-3. OIDC sign-in needs the server to register the `finance` redirect.
+3. iOS: verify «Accedi con <provider>» on a real device (the Mac worker): the ASWebAuthenticationSession sheet returns `eri://oauth/callback/finance`.

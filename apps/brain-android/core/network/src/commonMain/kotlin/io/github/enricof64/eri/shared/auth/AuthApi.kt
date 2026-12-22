@@ -8,11 +8,13 @@ import io.github.enricof64.eri.shared.net.normalizeServerUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
@@ -94,6 +96,19 @@ class AuthApi(private val http: HttpClient) {
             }
         }
         return decode(checked(resp), AuthExchanged.serializer())
+    }
+
+    /**
+     * `POST {server}/v1/auth/logout`: revokes THIS device's token (SPEC §94.3). True = the server revoked it or no longer knows it
+     * (401/404: already gone, nothing left to revoke); false = it could not be reached or refused (the caller signs out locally anyway).
+     */
+    suspend fun logout(server: String, token: String): Boolean = try {
+        val resp = http.post("${normalizeServerUrl(server)}/v1/auth/logout") { header(HttpHeaders.Authorization, "Bearer $token") }
+        resp.status.isSuccess() || resp.status.value == 401 || resp.status.value == 404
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
     }
 
     private suspend fun call(block: suspend () -> HttpResponse): HttpResponse = try {

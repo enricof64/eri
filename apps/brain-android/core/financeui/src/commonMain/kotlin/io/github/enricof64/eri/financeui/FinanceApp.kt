@@ -151,8 +151,8 @@ private fun Pairing(env: FinanceAppEnv, onDemo: () -> Unit) {
         OnboardingScreen(
             vm = vm, isFirstProfile = true, onDone = {}, onBack = null, onScanQr = scan, invite = invite,
             firstProfileTitle = stringResource(Res.string.app_title), firstProfileSubtitle = stringResource(Res.string.first_run_subtitle),
-            // no «Accedi con <provider>» yet: the server registers the redirect per app (docs/dev/eri-finance-app.md, open items)
-            defaultServerUrl = "", oidcApp = null,
+            // «Accedi con <provider>» (SPEC §94.6): the redirect of this app is eri://oauth/callback/finance (docs/operate/finance-app-login.md)
+            defaultServerUrl = "", oidcApp = FINANCE_OIDC_APP,
             // visible, below the QR button: a reviewer or a curious person gets into the app without any server
             extraAction = {
                 Column(Modifier.fillMaxWidth().padding(top = Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -182,9 +182,9 @@ private fun SessionHost(env: FinanceAppEnv, profileId: String, demo: Boolean, on
         if (!demo) {
             session?.stop()
             work.cancel()
-            // the cached figures go first and synchronously: removing the profile leaves the composition, which cancels [scope]
-            env.onSignedOut(profileId)
-            scope.launch { env.repository.profiles.remove(profileId) }
+            // cached figures first, then the server revokes this device's token (bounded), then the profile and token are removed:
+            // removing the profile leaves the composition, which cancels [scope], so it goes last
+            scope.launch { FinanceSignOut(env.repository, env.onSignedOut).run(profileId) }
         }
         onLeave()
     }

@@ -33,6 +33,7 @@ internal fun BrainApiException.humanMessageRes(): Pair<StringResource, List<Any>
     code == "no_profile" -> Res.string.onboarding_err_no_profile to emptyList()
     // «Accedi con <provider>» (SPEC §94): before isAuth/isNetwork, their status says little.
     code == "auth.identity_unknown" -> Res.string.onboarding_err_identity_unknown to emptyList()
+    code == "auth.bad_request" -> Res.string.onboarding_err_auth_bad_request to emptyList()
     code == "auth.group_denied" -> Res.string.onboarding_err_group_denied to emptyList()
     code == "auth.idp_token_invalid" -> Res.string.onboarding_err_idp_invalid to emptyList()
     code == "auth.provider_unknown" -> Res.string.onboarding_err_provider_unknown to emptyList()
