@@ -81,6 +81,19 @@ pub struct GrantRow {
     pub mode: String,
 }
 
+impl GrantRow {
+    /// A grant from raw columns, normalised like a snapshot row; `None` when any part is empty
+    /// (such a row is ignored, as in `ownership._grant_rows`).
+    pub fn new(subject: &str, object: &str, mode: &str) -> Option<GrantRow> {
+        let (subject, object, mode) = (norm(subject), norm(object), norm(mode));
+        (!subject.is_empty() && !object.is_empty() && !mode.is_empty()).then_some(GrantRow {
+            subject,
+            object,
+            mode,
+        })
+    }
+}
+
 fn grants<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<GrantRow>>, D::Error> {
     let Some(rows) = Option::<Vec<Value>>::deserialize(d)? else {
         return Ok(None);

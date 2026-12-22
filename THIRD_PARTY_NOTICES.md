@@ -334,6 +334,8 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `image` features `gif`, `tiff`, `bmp` (with `gif`, `tiff`, `weezl`, `fax`, `half`, `color_quant`) | MIT OR Apache-2.0 (`weezl`, `half`: MIT OR Apache-2.0; `fax`: MIT) | `eri-files-server`: thumbnails of GIF (first frame), TIFF (first page) and BMP, pure Rust (F2b) |
 | `indexmap` 2.15.0 (`std`, `serde`; with `hashbrown`, `equivalent`) | MIT OR Apache-2.0 | `eri-authz`: scope tables that keep the order of declaration (D1) |
 | `subtle` 2.6.1 (`std`) | BSD-3-Clause | `eri-authz`: constant-time comparison of tokens (D1) |
+| `tokio-postgres` 0.7.19 (with `postgres-protocol`, `postgres-types`, `fallible-iterator`) | MIT OR Apache-2.0 | `eri-pg`: the Postgres client of the authz store (D1) |
+| `deadpool-postgres` 0.15.0 (with `deadpool`, `deadpool-runtime`) | MIT OR Apache-2.0 | `eri-pg`: the connection pool of the authz store (D1) |
 
 ### 2.4 Android (the four APKs)
 

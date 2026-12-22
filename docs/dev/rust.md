@@ -23,6 +23,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-config             environment variables, NAME_FILE secrets, switches, lists
     eri-obs                JSON log lines on stdout (the tracing subscriber)
     eri-authz              the Actor, the token verdict, spaces and the REST front door: a pure port of brain_core.auth/scopes held to shared/authz-golden (D1)
+    eri-pg                 Postgres side of eri-authz (D1): pool, registry snapshot, token rows, impersonation sessions; SQL copied 1:1, never DDL, refuses an old schema
     eri-files-core         ERI Files: spaces, items, the commit path, scanner, jobs, pipeline (see eri-files.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
   bins/                    one binary per trust level (never one "infra" binary)
