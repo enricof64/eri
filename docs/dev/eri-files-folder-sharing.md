@@ -87,6 +87,24 @@ exists; until then the app reads it from the presence of `GET /v1/files/shared`)
 People are still **scopes** (GAP 2): the sheet picks from the scopes the owner can name. A directory of people is a separate
 decision and is not part of this plan.
 
+## The route list, as built
+
+Everything below sits behind `ERI_FILES_FOLDER_SHARING` except the space routes and locks. With the switch off the folder routes and `GET /v1/files/shared` answer 404. "Owner" is the owner of the space (or a platform admin); a folder **admin** (PR "folder admin") is also allowed where the table says so. Statuses: 404 for what the person does not see, 403 for what they see and may not do.
+
+| Route | Who | Notes |
+|---|---|---|
+| `GET /v1/files/shared` | anyone signed in | `{"with_me":[{kind,space,item,name,role,owner}],"by_me":[...]}`; `kind` is `space` or `folder` (`item` is null for a space); only the topmost grant of a nested set is listed, its `role` is the person's effective role there; a folder in the trash is in neither list; empty lists, never 404, when nothing is shared |
+| `GET /v1/files/spaces` | anyone | a folder-only person's entry has `shared_roots` and no `root`, `used_bytes` or `head` |
+| `GET /v1/files/{space}/members` | owner | space-level members |
+| `PUT`, `DELETE /v1/files/{space}/members/{member}` | owner | `read` or `write` only |
+| `GET /v1/files/{space}/items/{uid}/members` | owner, folder admin | direct grants and `inherited` ones (`from`: `"space"` or `{id,name}`) |
+| `PUT /v1/files/{space}/items/{uid}/members/{member}` | owner, folder admin | `{"role":"read"\|"write"\|"admin"}` (`admin` needs the admin PR); the item must be a folder, not the space root; idempotent |
+| `DELETE /v1/files/{space}/items/{uid}/members/{member}` | owner, folder admin | 204, or 404 when there was no such grant |
+| `GET`, `POST /v1/files/{space}/locks`, `PUT`, `DELETE /v1/files/{space}/locks/{token}` | write where the file is | advisory; a lock outside a person's folders does not exist for them |
+| `DELETE /v1/files/{space}/trash/{id}`, `DELETE /v1/files/{space}/trash` | write (see "Trash: delete for good") | one entry, or the whole trash; `?op_id=` makes a retry safe |
+
+The routes converted to a `Scope` (see "What the server does") are the ones a folder-only person may use; every other route answers them 404.
+
 ## Tests to write with the server change
 
 - A golden authz matrix (principal x route x item position: inside, at, above, beside the granted folder; read, write, none),
