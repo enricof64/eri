@@ -18,6 +18,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-text.md](mail-text.md) | Readable mail text: links unwrapped, trackers and pixels removed, `MAIL_TEXT_CLEAN` switch and `raw` read. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
+| [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
 | [share-links.md](share-links.md) | Public download links on your own Pingvin Share X: service account, environment, security notes, check. |
 | [share-gateway.md](share-gateway.md) | ERI Share: the public gateway for links to files, with a password and an expiry: compose, edge block, isolation, first test. |
 | [booking.md](booking.md) | The public booking link: what a person sets up, reaching the page behind Caddy or a Cloudflare tunnel (base URL, trusted client-address header, dedicated host), anti-bot, visitor mail and its caps, retention, rollback. |

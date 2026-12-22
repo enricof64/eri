@@ -1232,6 +1232,16 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    user: "65534:65534"
+    # Read-only root: the service writes nowhere on its own filesystem. The only scratch file is the market
+    # cache (FINANCE_MARKET_CACHE, default /tmp/finance-market-cache.sqlite), a cache that may vanish on restart.
+    # Files the host jobs write through a mounted folder (FINANCE_PORTFOLIO_PARITY_STATE_FILE, boundary files)
+    # need that folder mounted read-write on purpose; nothing else does. docs/operate/finance-container-hardening.md
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    mem_limit: ${SB_FINANCE_MEM_LIMIT:-384m}   # idle use is far below it; raise it for a very large history
+    pids_limit: 128
     env_file:
       - path: ${FINANCE_AGENT_ENV:-./finance-agent.env}
         required: false
