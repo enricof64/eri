@@ -169,8 +169,8 @@ def from_meta(meta: Optional[Mapping[str, Any]]) -> Policy:
     if not isinstance(raw, Mapping) or set(raw) - {"overrides", "admin"}:
         return INVALID
     adm = raw.get("admin", False)
-    if not isinstance(adm, bool):
-        return INVALID
+    if not isinstance(adm, bool) or ("overrides" in raw and not isinstance(raw["overrides"], Mapping)):
+        return INVALID                    # an explicit null / list / string is not «no overrides»
     try:
         return Policy(validate(raw.get("overrides")), adm)
     except ValueError:

@@ -911,8 +911,10 @@ def _scratch_script_risk(cmd: str, env: "_Env", cwd: str = "/", depth: int = 0) 
                 if why:
                     return why
             cands = [argv[0]] if "/" in argv[0] else []              # a path invoked as a command (`./x`, `/tmp/x`); a bare name is PATH's
-            if _SCRIPT_RUNNERS.match(prog) and "-m" not in argv[1:]:        # `python3 -m pytest`: a module, not a file
-                cands += [a for a in argv[1:] if not a.startswith("-")][:1]
+            if _SCRIPT_RUNNERS.match(prog):
+                # EVERY operand that is a path or looks like a file (`python3 -W ignore /tmp/x.py`, `python3 -m pytest /tmp/x.py`,
+                # `python3 /tmp/x.py -m`): the interpreter's options and where its script starts are not modelled
+                cands += [a for a in argv[1:] if not a.startswith("-") and ("/" in a or re.search(r"\.\w{1,4}$", a))]
             if any(risky(c) for c in cands):
                 return "runs a file from a folder the agent writes (cannot be checked)"
     return ""
