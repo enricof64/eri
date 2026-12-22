@@ -116,3 +116,4 @@ html[data-theme="light"] .fa-body {
 .fa-body .fx-up { color: var(--fa-up); }
 .fa-body .fx-dn { color: var(--fa-dn); }
 .fa-body .fx-stale { color: var(--fa-gold-text); }
+.fa-body .fx-chip-ok { color: var(--fa-up); }
