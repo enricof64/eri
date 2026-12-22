@@ -100,6 +100,18 @@ interface FilesBackend {
     suspend fun members(space: String): MembersResponse
     suspend fun setMember(space: String, member: String, role: SpaceRole)
     suspend fun removeMember(space: String, member: String)
+
+    // ---- more than the contract of S1/S2 (defaults: not supported, the capability is absent) ----
+    /** Asks the server what it can do right now, for the capabilities that are not constant (SHARE_FOLDER). Never throws; an unknown answer changes nothing. */
+    suspend fun refreshCapabilities() {}
+
+    /** TRASH_PURGE: [id] null empties the trash of [space]. */
+    suspend fun purgeTrash(space: String, id: Long? = null): Unit = throw FilesError.Unsupported("deleting from the trash for good")
+
+    // ---- sharing ONE folder (SHARE_FOLDER; the owner of the space only) ----
+    suspend fun folderMembers(space: String, folderId: String): FolderMembers = throw FilesError.Unsupported("folder sharing")
+    suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole): Unit = throw FilesError.Unsupported("folder sharing")
+    suspend fun removeFolderMember(space: String, folderId: String, member: String): Unit = throw FilesError.Unsupported("folder sharing")
 }
 
 /**
@@ -142,4 +154,9 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun members(space: String): MembersResponse { need(Capability.SHARE_WITH_PEOPLE); return inner.members(space) }
     override suspend fun setMember(space: String, member: String, role: SpaceRole) { need(Capability.SHARE_WITH_PEOPLE); inner.setMember(space, member, role) }
     override suspend fun removeMember(space: String, member: String) { need(Capability.SHARE_WITH_PEOPLE); inner.removeMember(space, member) }
+    override suspend fun refreshCapabilities() = inner.refreshCapabilities()
+    override suspend fun purgeTrash(space: String, id: Long?) { need(Capability.TRASH, Capability.TRASH_PURGE); inner.purgeTrash(space, id) }
+    override suspend fun folderMembers(space: String, folderId: String): FolderMembers { need(Capability.SHARE_FOLDER); return inner.folderMembers(space, folderId) }
+    override suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole) { need(Capability.SHARE_FOLDER); inner.setFolderMember(space, folderId, member, role) }
+    override suspend fun removeFolderMember(space: String, folderId: String, member: String) { need(Capability.SHARE_FOLDER); inner.removeFolderMember(space, folderId, member) }
 }

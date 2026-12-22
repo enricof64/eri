@@ -25,6 +25,8 @@ class FakeBackend(
         val versions = HashMap<String, ArrayList<FileVersion>>()
         val journal = ArrayList<Change>()
         val members = LinkedHashMap<String, SpaceRole>()
+        /** folder id -> member -> role (the grants of ONE folder) */
+        val folderMembers = HashMap<String, LinkedHashMap<String, SpaceRole>>()
         val opResults = HashMap<String, OpRecord>()
         val opFingerprints = HashMap<String, String>()
         var epoch = 1L
@@ -43,6 +45,8 @@ class FakeBackend(
     val failures = ArrayDeque<FilesError>()
     /** When true the NEXT commit is applied and then answered with [FilesError.Unreachable]: the lost answer of spec 994. */
     var loseNextCommitAnswer = false
+    /** When true a commit never answers (a request cut by the system): lets a test cancel a drain in the middle of one. */
+    var hangOnCommit = false
     /** Where the stored operation results begin: results with a `ts` at or before it count as expired. */
     var opFloorSec = 0L
     var callLog = ArrayList<String>()
@@ -290,6 +294,7 @@ class FakeBackend(
 
     override suspend fun commitUpload(space: String, uploadId: String): FileItem {
         call("commitUpload")
+        if (hangOnCommit) kotlinx.coroutines.awaitCancellation()
         val st = spaceOf(space)
         val u = uploads["$space/$uploadId"] ?: throw FilesError.NotFound("no such upload")
         val r = u.request
@@ -362,5 +367,46 @@ class FakeBackend(
         call("removeMember"); val st = spaceOf(space)
         if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
         st.members.remove(member)
+    }
+
+    override suspend fun purgeTrash(space: String, id: Long?) {
+        call("purgeTrash"); val st = spaceOf(space)
+        if (!st.info.writable) throw FilesError.Forbidden("read only")
+        if (id == null) st.trash.clear() else if (!st.trash.removeAll { it.first == id }) throw FilesError.NotFound("no such trash entry")
+    }
+
+    // ---- sharing one folder ----
+    private fun folderOf(st: SpaceState, id: String): Node {
+        fun walk(n: Node): Node? = if (n.id == id) n else n.children.filter { !it.deleted }.firstNotNullOfOrNull { walk(it) }
+        return walk(st.root)?.takeIf { it.isDir && it.parent != null } ?: throw FilesError.NotFound("no such folder")
+    }
+
+    override suspend fun folderMembers(space: String, folderId: String): FolderMembers {
+        call("folderMembers"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner sees who has a folder")
+        val f = folderOf(st, folderId)
+        val above = ArrayList<InheritedGrant>()
+        var a = f.parent
+        while (a != null && a.parent != null) {
+            val up: Node = a
+            st.folderMembers[up.id]?.forEach { (m, r) -> above.add(InheritedGrant(m, r.wire, kotlinx.serialization.json.buildJsonObject { put("id", kotlinx.serialization.json.JsonPrimitive(up.id)); put("name", kotlinx.serialization.json.JsonPrimitive(up.name)) })) }
+            a = up.parent
+        }
+        st.members.forEach { (m, r) -> above.add(InheritedGrant(m, r.wire, kotlinx.serialization.json.JsonPrimitive("space"))) }
+        return FolderMembers(st.info.scope, f.id, st.folderMembers[f.id].orEmpty().map { FolderGrant(it.key, it.value.wire, st.info.scope, clockSec()) }, above)
+    }
+
+    override suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole) {
+        call("setFolderMember"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
+        if (role != SpaceRole.READ && role != SpaceRole.WRITE) throw FilesError.BadRequest("bad_request", "role is read or write")
+        if (member == st.info.scope) throw FilesError.BadRequest("bad_request", "that is not a scope that can be a member")
+        st.folderMembers.getOrPut(folderOf(st, folderId).id) { LinkedHashMap() }[member] = role
+    }
+
+    override suspend fun removeFolderMember(space: String, folderId: String, member: String) {
+        call("removeFolderMember"); val st = spaceOf(space)
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner shares")
+        if (st.folderMembers[folderOf(st, folderId).id]?.remove(member) == null) throw FilesError.NotFound("no such member")
     }
 }

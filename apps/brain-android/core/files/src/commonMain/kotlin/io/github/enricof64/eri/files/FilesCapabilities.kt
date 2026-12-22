@@ -19,6 +19,10 @@ enum class Capability {
     /** A journal and op lookup good enough for a two-way synced folder (spec 994). */
     TWO_WAY_SYNC,
     VERSIONS, TRASH,
+    /** Delete a trash entry for good, or empty the trash. The server has no such route yet (the nightly purge only): never in [Capabilities.NATIVE]. */
+    TRASH_PURGE,
+    /** Share ONE folder with people (`/items/{uid}/members`). Not constant: the server has it only when its switch is on, so a backend learns it with a probe. */
+    SHARE_FOLDER,
     /** Advisory locks (`locked_by`). */
     LOCKS,
     /** Document metadata of the pipeline: type, correspondent, deadlines. */
@@ -72,6 +76,12 @@ enum class FilesAction(val needs: Set<Capability>, val role: SpaceRole) {
     TRASH_ITEM(setOf(Capability.WRITE, Capability.TRASH), SpaceRole.WRITE),
     VIEW_TRASH(setOf(Capability.TRASH), SpaceRole.READ),
     RESTORE_TRASH(setOf(Capability.TRASH, Capability.WRITE), SpaceRole.WRITE),
+    /** Delete one trash entry for good. */
+    PURGE_TRASH_ITEM(setOf(Capability.TRASH, Capability.TRASH_PURGE), SpaceRole.WRITE),
+    /** Delete everything in the trash: the owner only. */
+    EMPTY_TRASH(setOf(Capability.TRASH, Capability.TRASH_PURGE), SpaceRole.OWNER),
+    /** Who can see ONE folder: the server lets the owner of the space manage it, nobody else. */
+    SHARE_FOLDER(setOf(Capability.SHARE_FOLDER), SpaceRole.OWNER),
     VIEW_VERSIONS(setOf(Capability.VERSIONS), SpaceRole.READ),
     RESTORE_VERSION(setOf(Capability.VERSIONS, Capability.WRITE), SpaceRole.WRITE),
     /** Who has access: the server shows it to the owner only. */

@@ -8,6 +8,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.head
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -40,7 +41,11 @@ class NativeBackend(
 ) : FilesBackend {
     private val base = baseUrl.trimEnd('/') + "/v1/files"
 
-    override val capabilities: Capabilities = WRITE_PATH
+    /** SHARE_FOLDER is learned, not assumed: the server has the folder routes only when its switch is on ([refreshCapabilities]). */
+    @kotlin.concurrent.Volatile private var folderSharing = false
+
+    override val capabilities: Capabilities
+        get() = if (folderSharing) Capabilities(WRITE_PATH.supported + Capability.SHARE_FOLDER, WRITE_PATH.limits) else WRITE_PATH
 
     // ---- browse ----
     override suspend fun spaces(): List<Space> =
@@ -172,6 +177,38 @@ class NativeBackend(
     override suspend fun members(space: String): MembersResponse = later("members", "S5")
     override suspend fun setMember(space: String, member: String, role: SpaceRole) = later("members", "S5")
     override suspend fun removeMember(space: String, member: String) = later("members", "S5")
+
+    // ---- sharing one folder (S3; routes of the folder-sharing plan, docs/dev/eri-files-folder-sharing.md) ----
+    /**
+     * `GET /v1/files/shared`: 200 = the server shares folders; 404 = its switch is off (the routes do not exist); anything else
+     * (no network, 5xx, 401) says nothing and leaves the last answer as it was, so a bad moment never hides or invents the feature.
+     */
+    override suspend fun refreshCapabilities() {
+        val code = try { get("$base/shared").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
+        when (code) { 200 -> folderSharing = true; 404 -> folderSharing = false }
+    }
+
+    override suspend fun folderMembers(space: String, folderId: String): FolderMembers =
+        decode(get("$base/${seg(space)}/items/${seg(folderId)}/members"), FolderMembers.serializer())
+
+    override suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole) {
+        require(role == SpaceRole.READ || role == SpaceRole.WRITE) { "a folder is shared as read or write" }
+        val t = token()
+        val r = call {
+            http.put("$base/${seg(space)}/items/${seg(folderId)}/members/${seg(member)}") {
+                bearerAuth(t)
+                contentType(ContentType.Application.Json)
+                setBody(FilesJson.encodeToString(JsonObject.serializer(), kotlinx.serialization.json.buildJsonObject { put("role", kotlinx.serialization.json.JsonPrimitive(role.wire)) }))
+            }
+        }
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    override suspend fun removeFolderMember(space: String, folderId: String, member: String) {
+        val t = token()
+        val r = call { http.delete("$base/${seg(space)}/items/${seg(folderId)}/members/${seg(member)}") { bearerAuth(t) } }
+        if (!r.status.isSuccess()) throw fail(r)
+    }
 
     private fun later(what: String, step: String): Nothing = throw FilesError.Unsupported("$what arrive with $step")
 
