@@ -508,7 +508,7 @@ def test_curl_that_sends_or_cannot_be_read_is_a_floor_category(cmd):
 
 
 @pytest.mark.parametrize("cmd", ["curl -s http://localhost:8080/x", "curl -fsSL -m 5 -H 'A: b' http://localhost:8080/x", "curl -I http://localhost:8080/",
-                                 "curl -X GET --max-time 3 http://localhost:8080/", "curl -o /tmp/x http://localhost:8080/x", "curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/"])
+                                 "curl -X GET --max-time 3 http://localhost:8080/", "curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/"])
 def test_a_plain_fetch_stays_free(cmd):
     assert fullauto.host_exec_class(cmd)[0] == asklist.HOST_EXEC, cmd
 

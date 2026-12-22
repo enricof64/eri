@@ -127,7 +127,9 @@ CURL_BAD = ["curl file:///etc/shadow", "curl gopher://localhost:25/_x", "curl ft
             "curl --url file:///etc/shadow", "curl -n http://localhost:8080/", "curl --proto =file http://localhost:8080/",
             "curl --proto-redir =all http://localhost:8080/", "curl http://user:pw@localhost:8080/", "curl http://localhost:8080/ file:///etc/shadow",
             "env curl http://localhost:8080/", "timeout 5 curl http://localhost:8080/", "sh -c 'curl http://localhost:8080/'", "/usr/bin/curl http://localhost:8080/",
-            "curl -o /tmp/../etc/x http://localhost:8080/"]
+            "curl -o /tmp/../etc/x http://localhost:8080/", "curl -o /tmp/x http://localhost:8080/",
+            "curl http://localhost:8080/ -o /dev/null -w '%output{/var/tmp/t}x'", "curl --write-out '%OUTPUT{/var/tmp/t}x' http://localhost:8080/",
+            "docker exec app curl http://localhost:8080/", "docker exec app sh -c 'curl http://localhost:8080/'"]
 
 
 @pytest.mark.parametrize("cmd", CURL_BAD)
