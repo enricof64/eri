@@ -3,8 +3,9 @@
 //! report. The PUBLIC gateway (`eri-share`) only reads what this module writes under `<volume>/.eri/shares`.
 //!
 //! * Off unless `ERI_FILES_PUBLIC_LINKS=1`: every route answers 404.
-//! * Creating needs the right to WRITE the chosen items (the effective role: the maximum over the space and every folder grant
-//!   above them), so an editor can, a reader cannot; `ERI_FILES_SHARE_CREATE=manage` restricts it to the owner of the space.
+//! * Creating needs `manage` on the space (its owner): an external link is a bigger leak than an internal re-share, so neither an
+//!   editor nor a reader can, and a person who holds one folder never learns the route exists. The effective role on the items
+//!   (the maximum over the space and every folder grant above them) still applies: the owner reads everything.
 //! * A share is a COPY (reflink, or a full copy where the filesystem cannot): never a hard link, so an in-place edit of the
 //!   original cannot change what the recipient downloads.
 //! * Nothing here talks to the gateway. The gateway's events are read from a directory mounted read-only, as hostile input.
@@ -118,9 +119,9 @@ fn mk_dir(p: &FsPath) -> std::io::Result<()> {
         .create(p)
 }
 
-/// The instance setting: with `manage` only the owner of the space may create; with `write` (default) the items' own rights decide.
-pub fn create_allowed(manage: bool, setting: &str) -> bool {
-    manage || setting == "write"
+/// Only the owner of the space creates external links (decision of the owner of the installation).
+pub fn create_allowed(manage: bool) -> bool {
+    manage
 }
 
 // ---- create -----------------------------------------------------------------------------------------------------------
@@ -537,7 +538,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
     on(&app)?;
     let req = parse_req(&b)?;
     let sc = scope_for(&app, &pr, &req.space)?;
-    if !create_allowed(sc.manage, &app.cfg.share_create_role) {
+    if !create_allowed(sc.manage) {
         if sc.folder_only() {
             // somebody who sees one folder of the space learns nothing about it, not even that this route is for owners
             return Err(err(StatusCode::NOT_FOUND, "not_found", "no such space"));
@@ -565,8 +566,8 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
                     .map_err(|e| from_core(e, store))?
                     .filter(|m| m.space == sp.id)
                     .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
-                // the effective role on the item decides: write (an editor, or a folder grant) to publish it; a reader gets 403
-                sc.item_ok(store, &m, !sc.manage)?;
+                // the owner reads everything in the space; the effective role is still checked
+                sc.item_ok(store, &m, false)?;
                 metas.push(m);
             }
             let made = build(store, &cfg, (&shares, &work), &sp, &owner, &req, metas)?;

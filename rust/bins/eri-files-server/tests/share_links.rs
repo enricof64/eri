@@ -353,7 +353,7 @@ fn a_chosen_password_must_be_strong_and_limits_are_enforced() {
 }
 
 #[test]
-fn who_may_publish_follows_the_effective_role_on_the_items() {
+fn only_the_owner_of_the_space_may_publish() {
     let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
     let (docs, solo) = world(&s);
     let sp = s.store.space(A).unwrap();
@@ -363,24 +363,10 @@ fn who_may_publish_follows_the_effective_role_on_the_items() {
     s.store
         .set_member(sp.id, "alice", "carol", Role::Read, "alice")
         .unwrap();
-    // an editor may, and sees his own link afterwards; a reader may not: 403, since the space is visible to him
-    let (st, j) = create(&s, &s.bob, &[docs], json!({}));
-    assert_eq!(st, 201, "{j}");
-    let id = j["id"].as_str().unwrap().to_owned();
-    assert_eq!(
-        call(
-            &s,
-            &s.bob,
-            "GET",
-            &format!("/v1/share-links/{id}"),
-            &Value::Null
-        )
-        .0,
-        200
-    );
+    // an editor and a reader of the space: 403 (they see the space, so its existence is no secret)
+    assert_eq!(create(&s, &s.bob, &[docs], json!({})).0, 403);
     assert_eq!(create(&s, &s.carol, &[docs], json!({})).0, 403);
-    // a person with ONE folder: write on it means they may publish what is inside; read does not
-    let sp_id = sp.id;
+    // a person with ONE folder, read or write, learns nothing: 404 as for every route made for somebody else
     let (reader, writer) = (
         eri_files_server::auth::new_token().unwrap(),
         eri_files_server::auth::new_token().unwrap(),
@@ -388,21 +374,13 @@ fn who_may_publish_follows_the_effective_role_on_the_items() {
     s.store.add_device("dave", "dave", &reader).unwrap();
     s.store.add_device("frank", "frank", &writer).unwrap();
     s.store
-        .set_folder_member(sp_id, "alice", &docs, "dave", Role::Read, "alice")
+        .set_folder_member(sp.id, "alice", &docs, "dave", Role::Read, "alice")
         .unwrap();
     s.store
-        .set_folder_member(sp_id, "alice", &docs, "frank", Role::Write, "alice")
+        .set_folder_member(sp.id, "alice", &docs, "frank", Role::Write, "alice")
         .unwrap();
-    assert_eq!(create(&s, &reader, &[docs], json!({})).0, 403);
-    assert_eq!(create(&s, &writer, &[docs], json!({})).0, 201);
-    // ...and not what is outside the folder: that does not exist for them
-    assert_eq!(create(&s, &writer, &[solo], json!({})).0, 404);
-    // the effective role is the MAXIMUM: a reader of the space with a write grant on the folder may publish it, not the rest
-    s.store
-        .set_folder_member(sp_id, "alice", &docs, "carol", Role::Write, "alice")
-        .unwrap();
-    assert_eq!(create(&s, &s.carol, &[docs], json!({})).0, 201);
-    assert_eq!(create(&s, &s.carol, &[solo], json!({})).0, 403);
+    assert_eq!(create(&s, &reader, &[docs], json!({})).0, 404);
+    assert_eq!(create(&s, &writer, &[docs], json!({})).0, 404);
     // a stranger, another space's item, a missing item and the root of a space
     let stranger = eri_files_server::auth::new_token().unwrap();
     s.store.add_device("eve", "eve", &stranger).unwrap();
@@ -412,27 +390,15 @@ fn who_may_publish_follows_the_effective_role_on_the_items() {
     assert_eq!(create(&s, &s.alice, &[[9; 16]], json!({})).0, 404);
     let root = s.store.get(sp.root_item).unwrap().unwrap().uid;
     assert_eq!(create(&s, &s.alice, &[root], json!({})).0, 400);
-    // the instance can restrict creation to the owner of the space
-    let m = start(&[
-        ("ERI_FILES_PUBLIC_LINKS", "1"),
-        ("ERI_FILES_SHARE_CREATE", "manage"),
-    ]);
-    let (docs, _) = world(&m);
-    let sp = m.store.space(A).unwrap();
-    m.store
-        .set_member(sp.id, "alice", "bob", Role::Write, "alice")
-        .unwrap();
-    assert_eq!(create(&m, &m.bob, &[docs], json!({})).0, 403);
-    assert_eq!(create(&m, &m.alice, &[docs], json!({})).0, 201);
     assert!(
-        Config::from_source(
-            &[
-                ("ERI_FILES_VOLUMES", "main=/x"),
-                ("ERI_FILES_SHARE_CREATE", "everybody")
-            ][..]
-        )
-        .is_err()
+        std::fs::read_dir(shares_dir(&s))
+            .map(|d| d.count())
+            .unwrap_or(0)
+            == 0,
+        "no refusal leaves a bundle"
     );
+    // the owner may, and so may the administrator
+    assert_eq!(create(&s, &s.alice, &[docs, solo], json!({})).0, 201);
 }
 
 #[test]
@@ -806,16 +772,9 @@ fn the_report_reads_hostile_events_safely() {
 #[test]
 fn the_route_matrix_matches_the_golden_file() {
     let mut lines = Vec::new();
-    let configs: [(&str, Vec<(&str, &str)>); 3] = [
+    let configs: [(&str, Vec<(&str, &str)>); 2] = [
         ("off", vec![]),
         ("on", vec![("ERI_FILES_PUBLIC_LINKS", "1")]),
-        (
-            "manage-only",
-            vec![
-                ("ERI_FILES_PUBLIC_LINKS", "1"),
-                ("ERI_FILES_SHARE_CREATE", "manage"),
-            ],
-        ),
     ];
     for (feature, env) in configs {
         let on = feature != "off";
@@ -900,8 +859,8 @@ fn the_route_matrix_matches_the_golden_file() {
         want, text,
         "stale: ERI_FILES_GOLDEN_WRITE=1 cargo test -p eri-files-server --test share_links"
     );
-    // properties of the table itself: with the feature off nothing is anything but 404; who creates is decided by the effective role on
-    // the items (write: the owner, an editor, a folder grant with write; never a reader), or by `manage` alone under the setting
+    // properties of the table itself: with the feature off nothing is anything but 404; only the owner of the space (and the
+    // administrator) creates: an editor and a reader get 403, a person with one folder gets 404
     for l in text
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).unwrap())
@@ -910,22 +869,16 @@ fn the_route_matrix_matches_the_golden_file() {
         if l["feature"] == "off" {
             assert_eq!(l["status"], 404, "{l}");
         }
-        if l["feature"] != "off" && l["method"] == "POST" {
+        if l["feature"] == "on" && l["method"] == "POST" {
             let made = l["status"] == 201 || l["status"] == 409;
-            let may = if l["feature"] == "manage-only" {
-                matches!(who, "owner" | "admin")
-            } else {
-                matches!(who, "owner" | "admin" | "space-writer" | "folder-write")
-            };
-            assert_eq!(made, may, "{l}");
-            if !may && matches!(who, "space-reader" | "folder-read") && l["feature"] == "on" {
-                assert_eq!(
-                    l["status"], 403,
-                    "a reader sees the item, so it is a 403: {l}"
-                );
+            assert_eq!(made, matches!(who, "owner" | "admin"), "{l}");
+            match who {
+                "space-writer" | "space-reader" => assert_eq!(l["status"], 403, "{l}"),
+                "folder-read" | "folder-write" | "stranger" => assert_eq!(l["status"], 404, "{l}"),
+                _ => {}
             }
         }
-        if l["feature"] != "off" && who == "stranger" && l["route"] != "/v1/share-links" {
+        if l["feature"] == "on" && who == "stranger" && l["route"] != "/v1/share-links" {
             assert_eq!(l["status"], 404, "{l}");
         }
     }
