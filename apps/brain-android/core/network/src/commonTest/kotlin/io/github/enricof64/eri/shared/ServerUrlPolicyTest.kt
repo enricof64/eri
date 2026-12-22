@@ -58,4 +58,24 @@ class ServerUrlPolicyTest {
         assertNull(ServerUrlPolicy.problem("http://nas-2"))
         assertNull(ServerUrlPolicy.problem("http://0xnas"))
     }
+
+    @Test fun parserDifferentialBypassesAreRefused() {
+        listOf(
+            "http://8.8.8.8\\@localhost",            // `\` ends the authority for WHATWG/OkHttp/Ktor: really 8.8.8.8
+            "http://localhost\\@8.8.8.8", "http://8.8.8.8\\localhost", "http://a@b\\@10.0.0.2",
+            "http://\uFF10\uFF58\uFF10\uFF18\uFF10\uFF18\uFF10\uFF18\uFF10\uFF18", // fullwidth 0x08080808
+            "http://\uFF18.\uFF18.\uFF18.\uFF18",                // fullwidth 8.8.8.8
+            "http://8\u30028\u30028\u30028",                  // ideographic full stop = dot
+            "http://eri\u00e9", "http://[fe80::1%25eth0]", "http://[::1]x", "http://10.0.0.2:80x", "http://10.0.0.2:\uFF18\uFF10",
+        ).forEach { assertNotNull(ServerUrlPolicy.problem(it), it) }
+    }
+
+    @Test fun legitimateFormsStillAccepted() {
+        listOf(
+            "http://user@10.0.0.2", "http://user:pw@192.168.1.5:8790/x?y=1#z", "http://HOST.Local:8790", "http://my-nas:80",
+            "http://eri.home.arpa./", "http://[FD7A:115C:A1E0::1]:8790/path",
+        ).forEach { assertNull(ServerUrlPolicy.problem(it), it) }
+        assertEquals("localhost", ServerUrlPolicy.hostOf("localhost:8000/x"))
+        assertEquals("::1", ServerUrlPolicy.hostOf("[::1]:8000"))
+    }
 }
