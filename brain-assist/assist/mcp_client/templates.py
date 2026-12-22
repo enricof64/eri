@@ -67,7 +67,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "auth": {"header": "Authorization", "value": "Bearer {token}"},
      "agent": {"preset": "eri-finance"}},
     # Wealthfolio's own MCP server (SPEC §878, 3.13+): the NATIVE interface of the product, with scoped personal
-    # access tokens (read-only / advisor / bookkeeper, see integrations/wealthfolio/docs/NATIVE_MCP.md). Not
+    # access tokens (read-only / advisor / bookkeeper, see integrations/portfolio-tracker/docs/NATIVE_MCP.md). Not
     # `per_person`: it is ONE Wealthfolio user's portfolio behind ONE token, so each person adds their own
     # server (owner = that person) and it is never shared by accident. Previews (`prepare_*`, `record_*`) declare
     # `readOnlyHint` and run at once; every `commit_*` is a write and goes through the phone approval, frozen.
@@ -100,7 +100,7 @@ TEMPLATES: List[Dict[str, Any]] = [
                                "read at every call."})],
      "auth": {"header": "Authorization", "value": "Bearer {token}"}, "auth_file_field": "token_file",
      "auth_one_of": ["token", "token_file"],
-     "agent": {"preset": "eri-finance"}, "docs": "integrations/wealthfolio/docs/NATIVE_MCP.md"},
+     "agent": {"preset": "eri-finance"}, "docs": "integrations/portfolio-tracker/docs/NATIVE_MCP.md"},
     {"id": "eri-health", "group": "eri", "per_person": True, "emoji": "🩺", "name": "ERI Health", "slug": "health",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
      "description": {"it": "Esami, farmaci, dispositivi indossabili (servizio health-agent).",

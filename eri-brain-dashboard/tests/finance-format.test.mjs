@@ -32,7 +32,7 @@ test('percent: ratios, not percentages', () => {
 });
 
 test('golden vectors: the time-weighted answers format as the fractions they are', async () => {
-  const g = JSON.parse((await import('node:fs')).readFileSync(new URL('../../integrations/wealthfolio/contract/finance-read-v1/golden_vectors.json', import.meta.url), 'utf8'));
+  const g = JSON.parse((await import('node:fs')).readFileSync(new URL('../../integrations/portfolio-tracker/contract/finance-read-v1/golden_vectors.json', import.meta.url), 'utf8'));
   for (const v of g.vectors.twr.filter(x => x.expected !== null)) {
     assert.equal(fmtPct(v.expected, { digits: 2, signed: false }, 'en'), (Math.round(v.expected * 10000) / 100).toFixed(2) + '%', v.name);
   }

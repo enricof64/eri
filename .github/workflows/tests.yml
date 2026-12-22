@@ -205,15 +205,15 @@ jobs:
         working-directory: integrations/mealie/server
         run: python -m pytest tests -q -ra --tb=short
 
-      # integrations/wealthfolio (ERI Finance): Wealthfolio + bank feed + scenarios.
+      # integrations/portfolio-tracker (ERI Finance): Wealthfolio + bank feed + scenarios.
       # Wealthfolio is a fake behind httpx.MockTransport, the bank feed an
       # in-memory source, psycopg a fake module: no network, no database.
       - name: Test finance-agent
-        working-directory: integrations/wealthfolio/server
+        working-directory: integrations/portfolio-tracker/server
         run: python -m pytest tests -q -ra --tb=short
 
       # matrix-login-proxy: read-only preferred-login lookup over mautrix-
-      # whatsapp's own Postgres (#268 follow-up). Same shape as integrations/wealthfolio
+      # whatsapp's own Postgres (#268 follow-up). Same shape as integrations/portfolio-tracker
       # above: psycopg a fake module, no network, no database — the real
       # readonly-role.sql was verified once by hand against a throwaway
       # Postgres loaded with the bridge's schema (sql/readonly-role.sql's own
@@ -291,7 +291,7 @@ jobs:
             echo "| Test code-docker-proxy | \`cd code-docker-proxy && python -m pytest tests -q\` |"
             echo "| Test browser-agent | \`cd browser-agent && python -m pytest tests -q\` |"
             echo "| Test chef-agent | \`cd integrations/mealie/server && python -m pytest tests -q\` |"
-            echo "| Test finance-agent | \`cd integrations/wealthfolio/server && python -m pytest tests -q\` |"
+            echo "| Test finance-agent | \`cd integrations/portfolio-tracker/server && python -m pytest tests -q\` |"
             echo "| Test matrix-login-proxy | \`cd matrix-login-proxy && python -m pytest tests -q\` |"
             echo "| Test health-agent | \`cd integrations/open-wearables/server && python -m pytest tests -q\` |"
             echo "| Test noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"

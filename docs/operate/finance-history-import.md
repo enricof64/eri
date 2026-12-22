@@ -26,7 +26,7 @@ Check anything about your table with `python -m finance_agent.native.history che
 
 ## The read-only role
 
-Create it once as the owner of the database that holds the table: `integrations/wealthfolio/sql/readonly-role.sql` (it grants `SELECT` on that one table). A
+Create it once as the owner of the database that holds the table: `integrations/portfolio-tracker/sql/readonly-role.sql` (it grants `SELECT` on that one table). A
 stricter variant, enough for this connector, is a column-level grant: `GRANT SELECT (provider, enable_banking_acct_id, wealthfolio_account_id, transaction_id,
 date, amount, currency, description, raw_json) ON public.raw_transactions TO <role>` instead of the table grant. Put the DSN in a host file and point
 `FINANCE_PG_DSN_FILE` at it (the same variable the wrapper's bank views use). The command refuses to run if the role is a superuser or can insert, update, delete

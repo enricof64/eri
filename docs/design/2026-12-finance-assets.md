@@ -46,7 +46,7 @@ art, watches, domains, precious metals and loans ([Kubera](https://www.kubera.co
 its help centre says that a home, vehicles, art and jewellery are *not investable assets*, which is a reporting split (investable versus not), not a support limit
 ([Kubera help](https://help.kubera.com/article/47-investable-assets)). Wealthfolio's native MCP creates alternative assets with an upper-case `kind` enum
 (`PROPERTY`, `VEHICLE`, `LIABILITY`, …) and an initial value and value date; later values arrive through its quote-import pair
-(`integrations/wealthfolio/docs/NATIVE_MCP.md`, tools `prepare_alternative_asset` / `commit_alternative_asset`).
+(`integrations/portfolio-tracker/docs/NATIVE_MCP.md`, tools `prepare_alternative_asset` / `commit_alternative_asset`).
 
 ### 2.2 How Finary ties a property to its loan
 

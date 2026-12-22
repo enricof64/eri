@@ -1520,12 +1520,12 @@ async def aggiorna_prezzo_manuale(body: PrezzoManualeIn, w: Wealthfolio = Depend
 
 
 # ── automatic price source for an instrument (Wealthfolio custom providers, SPEC §873) ──
-# Built-in BOERSE_FRANKFURT cannot price bonds and Yahoo skips them, so `integrations/wealthfolio/providers/` defines two
+# Built-in BOERSE_FRANKFURT cannot price bonds and Yahoo skips them, so `integrations/portfolio-tracker/providers/` defines two
 # CUSTOM_SCRAPER providers on the Frankfurt price_information JSON: bf-isin (price as quoted) and bf-isin-frac (x 0.01).
 # Valuation is quantity x latest quote with no /100: our bond convention is quantity = nominal, unitPrice = pct/100, so bonds
 # MUST use bf-isin-frac (a % quote on a nominal quantity values the bond 100 times too high).
 FONTI = ("bf-isin", "bf-isin-frac")
-_HOW_TO_CREATE = ("creali con integrations/wealthfolio/providers/install_providers.py (--apply), o in Wealthfolio: "
+_HOW_TO_CREATE = ("creali con integrations/portfolio-tracker/providers/install_providers.py (--apply), o in Wealthfolio: "
                   "Impostazioni → Market data → Custom providers")
 
 

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { demoGet, TOTALS, ledger } from '../js/finance/demo.js';
 import { PERIODS, ALLOC_DIMS } from '../js/finance/contract.js';
 
-const schema = JSON.parse(readFileSync(new URL('../../integrations/wealthfolio/contract/finance-read-v1/schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL('../../integrations/portfolio-tracker/contract/finance-read-v1/schema.json', import.meta.url), 'utf8'));
 
 /** A small JSON-Schema validator for what pydantic emits: $ref, anyOf, type, properties/required/additionalProperties, items, enum, format date. */
 function validate(value, sch, path = '$', errors = []) {

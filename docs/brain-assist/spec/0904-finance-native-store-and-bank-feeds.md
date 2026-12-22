@@ -22,7 +22,7 @@ table). Server only: no Kotlin, no screen, nothing deployed, nothing written to 
 - **Schema `finance`** (`native/schema.sql`, idempotent, applied by `PgStore.ensure_schema()`): `connection`, `account` (kind, `tipo`
   personale|cointestato, `titolari`, mask, balance and whether it is `manual`), `transaction` (unique per account and fingerprint), `category_rule`,
   and, as MODEL ONLY for the later screens, `envelope`, `envelope_period`, `goal`, `goal_account`, `recurring_item`, `split_rule`, `settlement`,
-  `data_health`, `audit`. Its own login role owns the schema (`integrations/wealthfolio/sql/finance-native-role.sql`); `PgStore` refuses a
+  `data_health`, `audit`. Its own login role owns the schema (`integrations/portfolio-tracker/sql/finance-native-role.sql`); `PgStore` refuses a
   superuser, runs only the vetted statements (bound parameters, no string building) and never touches `raw_transactions`.
 - **Native adapter** (`native/adapter.py`): net worth in three views with a `basis` (the history is rebuilt backwards from the current balance and the
   booked movements), accounts, allocation (asset, type/class, currency), the investment/savings account with movements and a computed money-weighted

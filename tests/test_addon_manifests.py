@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages"))
 from brain_core import addons  # noqa: E402
 
-AGENTS = [("integrations/wealthfolio/server", "finance_agent", "finance", ["finance"], [{"id": "finanza", "module": "finance"}]),
+AGENTS = [("integrations/portfolio-tracker/server", "finance_agent", "finance", ["finance"], [{"id": "finanza", "module": "finance"}]),
           ("integrations/open-wearables/server", "health_agent", "health", ["health"], [{"id": "salute", "module": "health"}]),
           ("integrations/mealie/server", "chef_agent", "chef", ["chef"], [])]
 

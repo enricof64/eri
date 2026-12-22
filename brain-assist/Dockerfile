@@ -65,7 +65,7 @@ COPY packages/brain_core/instance.py packages/brain_core/netguard.py packages/br
 # format with the agents people export. /app/presets is the default
 # AGENT_PRESETS_DIR (assist/agents/studio.py).
 COPY brain-assist/presets /app/presets
-COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
+COPY integrations/mealie/agent/eri-chef.json integrations/portfolio-tracker/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
 # The model-role resolver (SPEC 826.6): its own line, so the COPY line above stays free for the other brain_core files.
 COPY packages/brain_core/model_roles.py /app/brain_core/
 # Old env names still read for one release (SPEC 947.2.1): stdlib only.

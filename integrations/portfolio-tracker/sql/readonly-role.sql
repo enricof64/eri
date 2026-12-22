@@ -1,7 +1,7 @@
 -- ERI Finance: a login role that can only READ the bank feed.
 -- Apply ONCE as the owner of the database that holds the bank feed, e.g.:
 --   docker exec -i <bankfeed-postgres> psql -U <owner> -d <bankfeed_db> \
---     -v pw="'<generated password>'" < integrations/wealthfolio/sql/readonly-role.sql
+--     -v pw="'<generated password>'" < integrations/portfolio-tracker/sql/readonly-role.sql
 -- then give finance-agent the DSN (secret file, never in compose):
 --   postgresql://eri_finance_ro:<password>@<bankfeed-postgres>:5432/<bankfeed_db>
 -- finance-agent refuses to run if its role is superuser or may write the table.

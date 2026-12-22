@@ -20,11 +20,11 @@ import kotlin.test.assertTrue
 
 /**
  * The Kotlin side of the contract files (SPEC §900, §905): the examples, the schema and `golden_vectors.json` of
- * `integrations/wealthfolio/contract/finance-read-v1` are read straight from the repository (like the board golden of `:core:kanban`),
+ * `integrations/portfolio-tracker/contract/finance-read-v1` are read straight from the repository (like the board golden of `:core:kanban`),
  * so the Kotlin models cannot drift from what Python and the web are tested against.
  */
 class FinanceContractFilesTest {
-    private val dir = File("../../../../integrations/wealthfolio/contract/finance-read-v1")
+    private val dir = File("../../../../integrations/portfolio-tracker/contract/finance-read-v1")
 
     /** No unknown field allowed: a field the contract has and the Kotlin models lack fails here. */
     private val strict = Json { ignoreUnknownKeys = false; explicitNulls = false; isLenient = false }

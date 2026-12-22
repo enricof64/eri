@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-// The ERI Finance read contract, version 1 (SPEC §900; integrations/wealthfolio/contract/finance-read-v1/schema.json), as Kotlin.
+// The ERI Finance read contract, version 1 (SPEC §900; integrations/portfolio-tracker/contract/finance-read-v1/schema.json), as Kotlin.
 // Rules of the contract that the models keep:
 //  - amounts are in `meta.currency`; fractions are ratios (0.052 = 5.2 %), never percentages; dates are ISO days (`YYYY-MM-DD`);
 //  - every response has `meta`, every total has a `basis` (what it includes, what it leaves out, where from, as of when);

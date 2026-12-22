@@ -3,7 +3,7 @@
 ERI Finance (`finance-agent`) reads your own money from Wealthfolio and your bank
 feed. The market layer adds what those cannot know: prices, ETF costs and
 holdings, rates, inflation, and analytics that put your real positions against
-history. Code: `integrations/wealthfolio/server/finance_agent/market/`. Contract:
+history. Code: `integrations/portfolio-tracker/server/finance_agent/market/`. Contract:
 SPEC §870.
 
 ## Tools (all read-only)
@@ -90,7 +90,7 @@ latest quote a day**.
 can change or block at any time. **No URL is in the code or in any default**: the installer who adds the line below
 accepts the terms (this page is the only place the endpoint is written out; the Wealthfolio custom providers already name the same host). Nothing was called while this was
 built; every test uses an invented fixture over a mocked transport. The shape above is what Wealthfolio's custom
-providers `bf-isin` and `bf-isin-frac` (`integrations/wealthfolio/providers/`) read on the owner's server, and that is the
+providers `bf-isin` and `bf-isin-frac` (`integrations/portfolio-tracker/providers/`) read on the owner's server, and that is the
 only verification there is.
 
 **Switch it on** (host change, not applied by any PR). In the `finance-agent` environment, next to the other

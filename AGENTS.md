@@ -33,7 +33,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `eri-core/` | The core image: `eri_core/` is the supervisor that runs the roles `ERI_ROLES` names (api, rag, dashboard, mcp, auth) from one image (`eri-core/Dockerfile`, `docker-compose.core.yml`); the services' own images and compose names stay for the per-service topology |
 | `eri-brain-dashboard/` | Web UI: static ES modules served by nginx, **no build step**. It is also the reverse proxy (8769 LAN/admin, 8770 behind OIDC). |
 | `brain-assist/` | The assistant server: chat/voice turns, built-in tools, custom agents, MCP/OpenAPI tool servers, approvals, history, tasks, ERI Code API. Its contract is [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md). |
-| `integrations/mealie/`, `integrations/wealthfolio/`, `integrations/open-wearables/` | One directory per external service: the OpenAPI **tool server** (`server/`, images `chef-agent`, `finance-agent`, `health-agent`), the agent preset (`agent/`) and scripts/SQL, for the specialised agents (ERI Chef, Finance, Health) |
+| `integrations/mealie/`, `integrations/portfolio-tracker/`, `integrations/open-wearables/` | One directory per external service: the OpenAPI **tool server** (`server/`, images `chef-agent`, `finance-agent`, `health-agent`), the agent preset (`agent/`) and scripts/SQL, for the specialised agents (ERI Chef, Finance, Health) |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: runner, per-prompt sandbox image, Docker API allowlist proxy |
 | `attachment-gate/`, `attachment-sandbox/` | Inbound e-mail attachments (SPEC §844, profile `attachments`): the gate (quarantine, clamd, audit, launches the sandbox) and the throw-away worker image; the pure logic is `packages/brain_core/attachments/`. The agent never opens an attachment |
 | `browser-agent/` | ERI's browser (SPEC §157): headless Chromium (Playwright) that the `browser_*` tools drive, and its egress proxy (`browser-egress`) |
@@ -42,7 +42,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `integrations/eri-capture/` | Records coding sessions of any CLI into the Second Brain (SPEC §810) |
 | `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars: wearables bridge, CardDAV sync, code-graph MCP |
 | `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, `app-phone`, `app-messaggi`, `app-auto`, the iOS framework modules `app-ios-*`, plus `core:*` libraries. The iOS shells (Swift) are in `apps/brain-ios/`, the desktop shells in `apps/eri-desktop/` |
-| `integrations/` | Per external service ERI Brain relies on (`mealie/`, `wealthfolio/`, `open-wearables/`: tool server + agent preset + scripts), plus code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
+| `integrations/` | Per external service ERI Brain relies on (`mealie/`, `portfolio-tracker/`, `open-wearables/`: tool server + agent preset + scripts), plus code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
 | `scripts/` | Cron jobs (consolidation, digests), backfills, backup/restore, and the dashboard linters `i18n-lint.mjs` / `ui-lint.mjs` |
 | `tests/` | Repo-level regression tests for `shared/` and cross-service rules |
 | `docs/` | `brain-assist/SPEC.md` (contract, numbered §), `adr/`, `design/` (design docs before big changes), `deploy/`, `identity/`, `i18n.md`, `dev/` (these guides) |
@@ -89,7 +89,7 @@ node --test eri-brain-dashboard/tests/*.test.mjs
 (cd eri-brain-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
 for d in eri-brain-api brain-assist code-runner code-docker-proxy \
-         integrations/mealie/server integrations/wealthfolio/server \
+         integrations/mealie/server integrations/portfolio-tracker/server \
          integrations/open-wearables/server noop-bridge browser-agent \
          eri-brain-mcp eri-coding-mcp eri-mcp eri-core attachment-gate; do
   (cd $d && python -m pytest tests -q) || break
