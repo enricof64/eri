@@ -894,9 +894,10 @@ async fn revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) 
     on(&app)?;
     let (shares, work) = dirs(&app)?;
     let v = blk(move || {
-        let _w = writer();
         let r = load(&app, &pr, &id)?;
+        // out of the gateway's view FIRST and without the writer lock: a revoke never waits behind a long create (a copy and a scan)
         remove_bundle(&shares, &work, &r.id).map_err(io_err)?;
+        let _w = writer();
         app.store
             .share_end(&r.id, "revoked", &pr.subject)
             .map_err(|e| from_core(e, &app.store))?;
