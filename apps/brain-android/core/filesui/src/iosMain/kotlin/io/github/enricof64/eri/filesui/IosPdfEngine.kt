@@ -16,15 +16,16 @@ import platform.PDFKit.kPDFDisplayBoxMediaBox
 /**
  * The platform renderer of the iOS app behind [PdfEngine]: PDFKit (no dependency, nothing added to the app). The same level as
  * Android's `PdfRenderer`: pages as pictures, no selection, no search (docs/dev/eri-files-pdf-engines.md). A damaged file or an
- * encrypted one that is still locked opens as null, so the screen shows the details card.
+ * encrypted one that is still locked opens as PdfOpenResult.Failed, so the screen shows the details card.
  */
 @OptIn(ExperimentalForeignApi::class)
 object IosPdfEngine : PdfEngine {
-    override fun open(path: String): PdfDocument? {
+    override fun open(path: String): PdfOpenResult {
         // `initWithURL:` answers nil for a missing or unreadable file, which Kotlin/Native turns into a NullPointerException
-        val doc = runCatching { PDFDocument(uRL = NSURL.fileURLWithPath(path)) }.getOrNull() ?: return null
-        if (doc.isLocked() || doc.pageCount.toInt() <= 0) return null
-        return object : PdfDocument {
+        val doc = runCatching { PDFDocument(uRL = NSURL.fileURLWithPath(path)) }.getOrNull() ?: return PdfOpenResult.Failed(PdfFailure.DAMAGED)
+        if (doc.isLocked()) return PdfOpenResult.Failed(PdfFailure.PASSWORD)
+        if (doc.pageCount.toInt() <= 0) return PdfOpenResult.Failed(PdfFailure.NO_PAGES)
+        return PdfOpenResult.Opened(object : PdfDocument {
             private val lock = Mutex()
             override val pageCount get() = doc.pageCount.toInt()
             override suspend fun render(index: Int, widthPx: Int): ImageBitmap = lock.withLock {
@@ -40,6 +41,6 @@ object IosPdfEngine : PdfEngine {
                 }
             }
             override fun close() = Unit
-        }
+        })
     }
 }
