@@ -1,5 +1,5 @@
 # The core's SQL on a REAL Postgres (tests-realdb/): migrations from an empty database, who
-# can read whose documents, token revocation, the ingest queue. The unit suites answer
+# can read whose documents, token revocation, the ingest queue, and ERI Finance's stores (marker finance_realdb). The unit suites answer
 # every `cursor.execute` with a double, so this is the only place that runs that SQL.
 #
 # The database is `pgserver` (a Postgres + pgvector inside a pip wheel): no Docker, no
@@ -27,6 +27,7 @@ on:
       - eri-brain-api/brain_api/memory_sql.py
       - eri-brain-api/brain_api/store.py
       - shared/rest_auth.py
+      - integrations/wealthfolio/server/finance_agent/**
       - .github/workflows/realdb.yml
   workflow_dispatch:
   workflow_call:

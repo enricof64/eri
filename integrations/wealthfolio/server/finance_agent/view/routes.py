@@ -475,6 +475,11 @@ def install(app: Any) -> None:
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)
 
+    from . import audit_routes                  # G5: the person's own read audit (hidden); the records come from readaudit's middleware
+    app.include_router(audit_routes.router)
+    from .. import readaudit
+    readaudit.install(app)
+
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):
         from fastapi.responses import JSONResponse
