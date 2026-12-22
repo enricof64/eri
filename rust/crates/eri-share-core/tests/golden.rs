@@ -25,7 +25,10 @@ fn every_invalid_manifest_is_refused() {
     for line in text.lines() {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         let why = v["why"].as_str().unwrap();
-        assert!(Manifest::parse(v["manifest"].to_string().as_bytes()).is_err(), "must be refused: {why}");
+        assert!(
+            Manifest::parse(v["manifest"].to_string().as_bytes()).is_err(),
+            "must be refused: {why}"
+        );
         n += 1;
     }
     assert!(n >= 20, "the table is not being shortened: {n}");

@@ -37,6 +37,17 @@ type Pr = axum::Extension<Arc<Principal>>;
 type R = Result<Response, ApiErr>;
 
 const PRODUCER: &str = "files";
+
+/// One writer at a time for everything that changes a share (create with its quota check, change, revoke, sweep): a password change
+/// cannot be undone by a concurrent note update, and two creations cannot both pass the same quota. Creation is rare and a copy is
+/// quick on a copy-on-write filesystem; one Files server owns the index, so a process lock is the right size.
+static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn writer() -> std::sync::MutexGuard<'static, ()> {
+    WRITER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 /// Files scanned by the gate are read into memory: bigger ones are not scanned (and the share says so).
 const SCAN_MAX: u64 = 64 * 1024 * 1024;
 const REPORT_TAIL: u64 = 1024 * 1024;
@@ -542,6 +553,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
     let made = blk({
         let app = app.clone();
         move || {
+            let _w = writer();
             let store = &app.store;
             // every item must exist in this space and be readable by the caller (the owner reads everything)
             let mut metas = Vec::new();
@@ -767,6 +779,7 @@ async fn update(
     on(&app)?;
     let (shares, _) = dirs(&app)?;
     let v = blk(move || {
+        let _w = writer();
         let r = load(&app, &pr, &id)?;
         let now = now_secs();
         if r.state != "active" || r.expires <= now {
@@ -881,6 +894,7 @@ async fn revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) 
     on(&app)?;
     let (shares, work) = dirs(&app)?;
     let v = blk(move || {
+        let _w = writer();
         let r = load(&app, &pr, &id)?;
         remove_bundle(&shares, &work, &r.id).map_err(io_err)?;
         app.store
@@ -905,6 +919,7 @@ pub fn sweep(app: &App, now: i64) {
         return;
     };
     let (dir, work) = (meta.join("shares"), meta.join("shares-work"));
+    let _w = writer();
     for id in app.store.share_due(now).unwrap_or_default() {
         if remove_bundle(&dir, &work, &id).is_ok() {
             let _ = app.store.share_end(&id, "expired", "sweep");
