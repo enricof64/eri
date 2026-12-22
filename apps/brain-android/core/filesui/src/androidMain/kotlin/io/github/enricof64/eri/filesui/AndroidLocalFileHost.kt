@@ -136,7 +136,10 @@ class AndroidLocalFileHost(
             // a file sent from another app was copied to private storage (its own grant ends with the receiving screen): read that copy
             if (source.startsWith(AndroidIncomingFiles.FILE_PREFIX)) return@withContext AndroidIncomingFiles(context).read(source, offset, max)
             val uri = Uri.parse(source)
-            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return@withContext ByteArray(0)
+            // a deleted file, a cloud file that is offline, a grant lost in a fresh process: empty = "the file is gone", which the driver
+            // turns into a stopped job for the person, never an exception that would stall the queue
+            val pfd = try { context.contentResolver.openFileDescriptor(uri, "r") } catch (e: java.io.FileNotFoundException) { null } catch (e: SecurityException) { null }
+                ?: return@withContext ByteArray(0)
             pfd.use {
                 FileInputStream(it.fileDescriptor).use { s ->
                     s.channel.position(offset)

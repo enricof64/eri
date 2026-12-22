@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -306,6 +307,8 @@ fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () 
     var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
     var reload by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+    // once queued, never again: a double tap or a rotation (the activity still holds the same intent) must not queue a second copy
+    var sent by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(env, reload) { spaces = env.repo.spaces() }
     val demoText = stringResource(Res.string.share_in_demo)
     val startedText = stringResource(Res.string.share_in_started)
@@ -314,7 +317,7 @@ fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () 
             Text(stringResource(Res.string.share_in_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
             Text(stringResource(Res.string.share_in_count, files.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             if (files.isEmpty()) { Text(stringResource(Res.string.share_in_none), Modifier.padding(24.dp)); TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }; return@Column }
-            val done = message
+            val done = if (sent) (message ?: startedText) else message
             if (done != null) {
                 Text(done, Modifier.padding(24.dp))
                 TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }
@@ -328,7 +331,8 @@ fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () 
                     FolderPickerContent(picker, stringResource(Res.string.share_in_here), onFinished, { d, names ->
                         val up = env.uploads
                         if (up == null) message = demoText
-                        else {
+                        else if (!sent) {
+                            sent = true
                             up.enqueueIncoming(d.space, d.path, files, names)
                             env.kickUploads?.invoke()
                             message = startedText

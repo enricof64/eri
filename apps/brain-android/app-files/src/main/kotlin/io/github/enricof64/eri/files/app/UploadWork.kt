@@ -67,6 +67,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val container = applicationContext.filesContainer
         val mgr = container.uploadsFor(owner) ?: return Result.success()   // the profile is gone: nothing to upload for it
         mgr.start()
+        if (!mgr.hasPending()) {            // nothing to do: no notification, only the housekeeping
+            mgr.dismissFinished(); container.sweepIncoming()
+            return Result.success()
+        }
         // a visible notification keeps a long upload alive; when the system refuses (restricted background start) the run goes on as plain work
         foreground(mgr.jobs.value.count { it.active })
         try {
@@ -88,7 +92,10 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             // (the manager already put the job that was cut in the state that asks the server first)
             throw e
         } catch (e: Exception) {
-            return Result.retry()
+            // not a server answer and not a job's own problem (the queue already stops a job whose file is gone): come back later, on
+            // its own work name, so new uploads are not held behind a retry of this chain
+            UploadWork.later(applicationContext, owner, 60_000)
+            return Result.success()
         }
         mgr.dismissFinished()
         container.sweepIncoming()

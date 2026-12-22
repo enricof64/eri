@@ -74,6 +74,23 @@ class UploadS3Test {
         assertEquals(other, jobs.getValue("Notes/three.bin"))                        // untouched
     }
 
+    @Test fun aFileThatCannotBeReadStopsOnlyItsJob() = runTest {
+        val broken = object : UploadSource {
+            override suspend fun read(source: String, offset: Long, max: Int): ByteArray =
+                if (source == "bad") throw RuntimeException("gone") else bytes.copyOfRange(offset.toInt(), minOf(bytes.size, offset.toInt() + max))
+        }
+        val m = UploadManager(fake, store, broken, { now }, chunkBytes = 128)
+        m.enqueue("alice", "Notes", "a-bad.bin", 300, "bad")
+        now += 1_000
+        m.enqueue("alice", "Notes", "b-good.bin", 300, "good")
+        assertEquals(null, m.drain())                      // nothing is waiting for a time: the bad job is not retried in a loop
+        val jobs = store.load().associateBy { it.request.path }
+        assertEquals(UploadState.BLOCKED, jobs.getValue("Notes/a-bad.bin").state)
+        assertEquals(BlockReason.GAVE_UP, jobs.getValue("Notes/a-bad.bin").blocked)
+        assertEquals(UploadState.DONE, jobs.getValue("Notes/b-good.bin").state)
+        assertFalse(m.hasPending())
+    }
+
     @Test fun finishedJobsAreForgottenOnRequest() = runTest {
         mgr.enqueue("alice", "Notes", "a.bin", 300, "r")
         mgr.drain()

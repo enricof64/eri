@@ -284,7 +284,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
         // while it is shown. A restart puts what was in flight in the "ask the server first" state (once: start() is idempotent).
         LaunchedEffect(uploads) {
             uploads.start()
-            if (env.kickUploads != null) { env.kickUploads.invoke(); return@LaunchedEffect }
+            if (env.kickUploads != null) { if (uploads.hasPending()) env.kickUploads.invoke(); return@LaunchedEffect }
             while (isActive) {
                 val wake = uploads.drain()
                 uploads.jobs.value.filter { it.state == UploadState.DONE || it.state == UploadState.CANCELLED }.forEach { uploads.dismiss(it.localId) }

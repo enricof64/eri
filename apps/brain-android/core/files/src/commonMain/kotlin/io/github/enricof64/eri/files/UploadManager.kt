@@ -99,6 +99,14 @@ class UploadManager(
                 store.load().firstOrNull { it.localId == j.localId }?.let { cur -> UploadMachine.reduce(cur, UploadEvent.Restarted).let { if (it != cur) store.save(it) } }
                 refresh()
                 throw e
+            } catch (e: Exception) {
+                // something that is not a server answer (a local file that is gone, a lost grant): that job stops for a person, the others go on.
+                // A job in the middle of a commit is looked up instead (retryable error), never failed.
+                store.load().firstOrNull { it.localId == j.localId }?.let { cur ->
+                    val err = if (cur.state == UploadState.COMMITTING || cur.state == UploadState.CHECKING) FilesError.Unreachable(e.message.orEmpty(), e)
+                    else FilesError.BadRequest("source_gone", e.message.orEmpty())
+                    store.save(UploadMachine.reduce(cur, UploadEvent.Failed(err, nowMs())))
+                }
             }
             if (before != UploadState.DONE && store.load().firstOrNull { it.localId == j.localId }?.state == UploadState.DONE) _finished.value = _finished.value + 1
             refresh()
