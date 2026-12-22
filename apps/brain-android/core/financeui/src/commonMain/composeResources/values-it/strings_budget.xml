@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_overview">Panoramica</string>
+    <string name="tab_cashflow">Flussi</string>
+    <string name="tab_spending">Spese</string>
+    <string name="tab_beni">Beni</string>
+    <string name="tab_totals">Totali</string>
+    <string name="tab_split">Divisione</string>
+
+    <string-array name="months_short">
+        <item>gen</item><item>feb</item><item>mar</item><item>apr</item><item>mag</item><item>giu</item>
+        <item>lug</item><item>ago</item><item>set</item><item>ott</item><item>nov</item><item>dic</item>
+    </string-array>
+    <string name="month_prev">Mese precedente</string>
+    <string name="month_next">Mese successivo</string>
+    <string name="month_demo_note">La demo mostra le stesse cifre per ogni mese.</string>
+    <string name="not_available">Non disponibile</string>
+
+    <string name="nwh_title">Patrimonio nel tempo</string>
+    <string name="nwh_desc">Patrimonio da %1$s il %2$s a %3$s il %4$s</string>
+    <string name="nwh_change">Variazione nel periodo: %1$s</string>
+    <string name="nwh_too_short">Non c\'è ancora abbastanza storico per un grafico.</string>
+
+    <string name="cf_title">Entrate e uscite</string>
+    <string name="cf_income">Entrate</string>
+    <string name="cf_expenses">Uscite</string>
+    <string name="cf_invested">Investito</string>
+    <string name="cf_net">Avanzo</string>
+    <string name="cf_savings_rate">Tasso di risparmio</string>
+    <string name="cf_average">Media mensile: entrate %1$s, uscite %2$s</string>
+    <string name="cf_month_desc">%1$s: entrate %2$s, uscite %3$s</string>
+    <string name="cf_empty_title">Ancora nessun movimento</string>
+    <string name="cf_empty_body">Quando colleghi un conto bancario, qui compaiono entrate e uscite per mese.</string>
+    <string name="budget_title">Questo mese</string>
+    <string name="budget_in">Entrate</string>
+    <string name="budget_out">Uscite</string>
+    <string name="budget_recurring">Ricorrenti</string>
+    <string name="budget_savings">Risparmiato</string>
+
+    <string name="env_title">Buste</string>
+    <string name="env_spent_of">%1$s su %2$s</string>
+    <string name="env_available">%1$s rimasti</string>
+    <string name="env_over">%1$s oltre</string>
+    <string name="env_ahead">Spendi più in fretta del mese</string>
+    <string name="env_behind">Spendi più piano del mese</string>
+    <string name="env_desc">%1$s: speso %2$s su %3$s</string>
+
+    <string name="sp_title">Spese per categoria</string>
+    <string name="sp_total">Totale speso</string>
+    <string name="sp_vs_prev">Periodo precedente: %1$s</string>
+    <string name="sp_up">%1$s in più di prima</string>
+    <string name="sp_down">%1$s in meno di prima</string>
+    <string name="sp_same">Come prima</string>
+    <string name="sp_trend">Ultimi mesi</string>
+    <string name="sp_cat_desc">%1$s: %2$s, %3$s del totale</string>
+    <string name="sp_empty_title">Nessuna spesa in questo periodo</string>
+    <string name="sp_empty_body">Le spese per categoria compaiono qui quando i movimenti sono classificati.</string>
+    <string name="sp_share_hint">Qui compaiono solo i tuoi conti e le tue categorie.</string>
+
+    <string name="split_title">Spese condivise</string>
+    <string name="split_rule_equal">Divisione in parti uguali</string>
+    <string name="split_rule_income">Divisione in proporzione al reddito</string>
+    <string name="split_rule_category">Divisione per categoria</string>
+    <string name="split_rule_waiting">In attesa che %1$s accetti questa regola.</string>
+    <string name="split_rule_default">Regola predefinita</string>
+    <string name="split_balance_title">Chi deve a chi</string>
+    <string name="split_pays">%1$s paga %2$s a %3$s</string>
+    <string name="split_all_even">Nessuno deve nulla.</string>
+    <string name="split_not_computed">Il saldo non si può ancora calcolare: manca un reddito.</string>
+    <string name="split_due">Il periodo è finito: è ora di fare i conti.</string>
+    <string name="split_period">Periodo dal %1$s al %2$s</string>
+    <string name="split_paid">Pagato</string>
+    <string name="split_owed">Quota</string>
+    <string name="split_net">Saldo</string>
+    <string name="split_weights">Quote: %1$s</string>
+    <string name="split_by_bucket">Spese aperte per gruppo</string>
+    <string name="split_open_title">Spese aperte</string>
+    <string name="split_empty_title">Ancora nessuna spesa condivisa</string>
+    <string name="split_empty_body">Le spese che chi paga sceglie di condividere compaiono qui. Nessuno vede i conti o le categorie di un altro.</string>
+    <string name="split_history">Già pareggiato</string>
+    <string name="split_settled_line">%1$s: %2$s</string>
+    <string name="split_note_privacy">ERI registra solo chi deve a chi; non sposta mai denaro.</string>
+    <string name="split_you">%1$s (tu)</string>
+
+    <string name="beni_title">Beni</string>
+    <string name="beni_total">La mia quota dei beni</string>
+    <string name="beni_liabilities">Debiti</string>
+    <string name="beni_empty_title">Ancora nessun bene</string>
+    <string name="beni_empty_body">Immobili, veicoli e altro che possiedi compaiono qui quando li aggiungi sul tuo server.</string>
+    <string name="beni_declared">Valore dichiarato</string>
+    <string name="beni_estimate">Stima</string>
+    <string name="beni_no_value">Ancora nessuna valutazione</string>
+    <string name="beni_stale">Non aggiornato da %1$s giorni</string>
+    <string name="beni_share">%1$s del bene</string>
+    <string name="beni_debt_equity">Debito %1$s, valore netto %2$s</string>
+    <string name="beni_next_due">Prossimo pagamento %1$s</string>
+    <string name="beni_cat_real_estate">Immobile</string>
+    <string name="beni_cat_vehicle">Veicolo</string>
+    <string name="beni_cat_watch">Orologio</string>
+    <string name="beni_cat_precious_metal">Metallo prezioso</string>
+    <string name="beni_cat_art">Arte</string>
+    <string name="beni_cat_collection">Collezione</string>
+    <string name="beni_cat_jewellery">Gioielli</string>
+    <string name="beni_cat_business">Attività</string>
+    <string name="beni_cat_equity_stake">Quota societaria</string>
+    <string name="beni_cat_other">Altro</string>
+</resources>

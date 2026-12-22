@@ -111,7 +111,9 @@ class FinanceContractFilesTest {
     @Test fun theAppAllowsTheHouseholdReadAndNothingElseOfIt() {
         assertTrue(FinanceApi.allowed("household"))
         assertTrue(!FinanceApi.allowed("household/consent"))
-        assertTrue(!FinanceApi.allowed("household/split"))   // the shared-expenses reads are not in the apps (SPEC §920, D5)
+        assertTrue(FinanceApi.allowed("household/split"))    // the split is read-only in the app (docs/dev/eri-finance-app-budget.md); its writes are not
+        assertTrue(!FinanceApi.allowed("household/split/settings"))
+        assertTrue(!FinanceApi.allowed("household/common"))
     }
 
     // ── golden_vectors.json: the calculations a client does itself ───────────

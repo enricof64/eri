@@ -51,6 +51,11 @@ exist in the family scope).
 - Duplication note: the older Finance section of ERI Brain has its own Canvas charts (`SankeyChart.kt`, `BudgetScreen.kt`). They are
   copied in spirit, not depended upon, and join follow-up 1 of `eri-finance-app.md` (share them from `:core:financeui`).
 
+- Build notes: `gradle/verification-metadata.xml` gains the checksums of three `.aar` files the Android debug classpath of
+  `:core:financeui` and the `:core:finance` unit tests resolve (androidx core 1.2.0, lifecycle-runtime 2.10.0, versionedparcelable 1.1.0),
+  checked against dl.google.com; verification stays strict. `FinanceContractFilesTest` now allows the read of `household/split` (and still
+  refuses its writes).
+
 ## 4. Server slices to build next (ranked)
 
 Hours are for one worker, tests included, flag off by default, contract regenerated.
@@ -98,6 +103,59 @@ history is dropped from the answer, not zeroed). Joint accounts count once and o
 
 **S4 `GET /app/view/v1/assets/history?period`**: `{meta, series[{currency, points[{date, value, estimate_share}]}]}`, my share of co-owned assets only
 (§922.3), declared values only unless the person accepted the estimate; one series per currency, never summed.
+
+### 4.2 Contract proposals for the redesign (forecast, insights, finance chat)
+
+The owner wants a premium redesign (overview with net-worth chart and allocation, cash flow and budget, goals and forecasts, insights,
+a chat with the person's own finances, a family view). The data layer is what it needs; the screens in this PR are small and independent
+(`FinanceTabsHost.kt` lists them, each takes only the `FinanceSession`) so a redesign restyles them one by one. Same common rules as 4.1.
+
+**F1 `GET /app/view/v1/forecast?horizon=3M|6M|12M|5Y`** (new, proxy path `forecast`)
+
+```json
+{ "meta": {"currency": "EUR", "capabilities": {"forecast": true}},
+  "horizon": "12M", "as_of": "2026-12-22",
+  "inputs": {"months_of_history": 11, "avg_income": 2500.0, "avg_expenses": 1700.0, "recurring_yearly": 4200.0,
+             "assumed_return": 0.03, "assumed_return_source": "default|person", "inflation": null,
+             "goals_included": ["g1"], "excludes": ["bonuses not yet received"]},
+  "series": [ {"date": "2027-01-31", "net_p10": 228000.0, "net_p50": 231000.0, "net_p90": 235000.0} ],
+  "goals": [ {"goal_id": "g1", "target": 20000.0, "projected_date_p50": "2028-03-31", "on_track": true, "gap_per_month": 0.0} ],
+  "warnings": ["Less than 12 months of history: the range is wide."], "basis": {"includes": [], "excludes": [], "source": "computed", "as_of": "2026-12-22"} }
+```
+Rules: computed on the server from the person's own cash flow and net worth only (never from another adult); with fewer than 3 months
+of history the answer is `series: []` with a warning (never a flat line); the assumptions are echoed in `inputs` so the screen can show
+and let the person change them (an `assumed_return` override travels as a query parameter, never stored without an approval card);
+every figure is an estimate and labelled so; the family scope has no forecast of one person's spending (a household forecast, if wanted,
+uses the shared totals only). Dependency: R5/C8-a for depth of history. About 14 hours.
+
+**I1 `GET /app/view/v1/insights?limit=`** (new, proxy path `insights`): a short ranked list of facts the server computed, each with the
+figures behind it, so an AI can phrase them but never invent them.
+
+```json
+{ "meta": {"capabilities": {"insights": true}}, "insights": [
+  {"id": "ins-2026-12-groceries-up", "kind": "category_up|savings_rate_down|subscription_new|envelope_over|goal_slip|stale_asset|duplicate_charge",
+   "severity": "info|warn|alert", "period": "2026-12", "title_key": "category_up", "params": {"category": "Groceries", "change_ratio": 0.24, "amount": 612.0},
+   "refs": [{"route": "categories", "query": {"dal": "2026-12-01", "al": "2026-12-31"}}], "dismissible": true} ] }
+```
+Rules: `title_key` plus `params` (the app localises it; no free text from a model in the contract); `refs` point to existing routes so the
+app can open the source; computed per person from their own data; a dismissal is a person-scoped write (card-free, like the sharing
+switch). About 12 hours. The AI phrasing, if any, happens in the assistant, with these structured facts as the only input.
+
+**H1 finance chat tools** (read only, for the assistant; the app's chat screen is the ordinary ERI Chat bound to the Finance agent preset).
+Tools return counts, ranges and the same JSON as the routes above, never raw ledger payloads (§925.1, §936):
+`finance_cashflow(months)`, `finance_spending(month, top)`, `finance_networth(period)`, `finance_split_balance()`, `finance_forecast(horizon)`,
+`finance_insights(limit)`, `finance_what_if(category, monthly_change)` (calls F1 with the change applied, writes nothing). Rules: the tools run
+with the caller's identity; a family question may use only `finance_split_balance` and the household totals; every answer ends with
+the `basis` line; a write is still a phone approval card. The prompt size cap of the Finance agent preset applies: seven short tool
+descriptions, text kept out of the prompt. About 10 hours.
+
+**G1 goals**: `GET goals` exists (`name, target, current, progress, target_date, achieved, on_track`). Missing for the redesign:
+create and edit (approval card, §919) and a per-goal contribution plan, which F1 supplies through `goals[].gap_per_month`. About 6 hours.
+
+**A1 allocation over time**: `GET allocation` is a snapshot. For the overview donut with a trend add `allocation?dimension=&as_of=`
+(a past day) so the app can show "then and now". About 4 hours.
+
+Total of the extra slices: F1 14, I1 12, H1 10, G1 6, A1 4 = 46 hours, on top of S1-S4 (25) and C8-a, S2, R5 of 4.
 
 ## 5. Navigation and capability gating
 
