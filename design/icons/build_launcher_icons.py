@@ -285,13 +285,15 @@ def monochrome(items):
     what is already there (the glyph on the orb) or a shape painted with the tile colour
     is cut out, so the glyph reads as a hole in the themed icon."""
     mono = Polygon()
+    holes = Polygon()  # what earlier glyph elements already cut out: a later solid shape that overlaps them is still "on top"
     for it in items:
         if it["layer"] != "fg" or it["filtered"]:  # drop shadows are not part of the silhouette
             continue
         g = shape(it)
         paint = it["fill"] if it["fill"] != "none" else it["stroke"]
-        if paint == "url(#bg)" or (not paint.startswith("url(") and not mono.is_empty and g.within(mono)):
+        if paint == "url(#bg)" or (not paint.startswith("url(") and not mono.is_empty and g.within(mono.union(holes))):
             mono = mono.difference(g)
+            holes = holes.union(g)
         else:
             mono = mono.union(g)
     mono = mono.simplify(0.25)
@@ -430,12 +432,13 @@ ADAPTIVE = ('<?xml version="1.0" encoding="utf-8"?>\n' + HEADER +
             '</adaptive-icon>\n')
 
 
-def build_app(repo, option, variant, glyph, fmt_mode):
+def build_app(repo, option, variant, glyph, fmt_mode, res=None):
+    """`res` overrides the module's src/main/res (used by build_files_finance_icons.py to stage layers under design/icons)."""
     kit, module = APPS[glyph]
     name = f"{option}-{glyph}-{variant}.svg"
     src = f"{repo}/design/icons/options/svg/{name}"
     root, grads, items = load(src)
-    res = f"{repo}/apps/brain-android/{module}/src/main/res"
+    res = res or f"{repo}/apps/brain-android/{module}/src/main/res"
     bg_items = [it for it in items if it["layer"] == "bg"]
     fg_items = [it for it in items if it["layer"] == "fg"]
     bg_xml = vector(name, "".join(vd_path(it, grads, full_canvas=(it["tag"] == "rect")) for it in bg_items))

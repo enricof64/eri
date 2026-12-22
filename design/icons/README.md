@@ -8,6 +8,24 @@
 | ERI Chat | `app-chat` | orb with a speech-bubble tail |
 | ERI Note | `app-notes` | orb with three text lines |
 | ERI Task | `app-tasks` | orb with a check mark |
+| ERI Files | (module not created yet) | orb with a page with a folded corner |
+| ERI Finance | (module not created yet) | orb with a rising line and end dot, inside the Brain ring |
+
+ERI Files and ERI Finance (kits in `eri-files/`, `eri-finance/`) use exactly the ERI orb v2 of the other four (same tile, glow, lavender `#B3A6FF` orb, amber/teal highlights, ring
+gradient) and only change the glyph (and the ring, as Brain does). They are **not wired into any app module**: the adaptive-icon layers are staged
+in `eri-<app>/android/res/` (copy into the module's `src/main/res` when it exists), the iOS marketing icon is
+`ios-marketing-1024.png` (opaque, square: Apple rounds it) and `options/png/B-orb-<app>-dark.png` is what the iOS generator
+reads. Each kit also has the Play icon (`playstore-512.png`), a 1024x500 Play feature graphic, PNG layers and macOS
+squircle/`.icns`/`.ico` files for a future desktop app. Regenerate everything (same docker dependencies as below; Geist is
+read from the design system, previews go to `build/icon-previews/preview-sheet.png`):
+
+```sh
+docker run --rm -v "$PWD":/repo -w /tmp python:3.12 sh -c \
+  "pip -q install pillow==12.3.0 numpy==2.5.4 shapely==2.2.0 svgelements==1.9.6 resvg-py==0.5.0 && \
+   python /repo/design/icons/build_files_finance_icons.py --repo /repo --previews /repo/build/icon-previews"
+```
+
+The SVG masters (`options/svg/B-orb-{files,finance}-dark.svg`) are the source; edit them, then rerun.
 
 The resources live in `src/main/res`, so debug builds (`io.github.enricof64.eri.debug`,
 `….chat.debug`, …, the ones Obtainium installs) get the same icon as release.
