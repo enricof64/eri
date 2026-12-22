@@ -143,7 +143,7 @@ def _has_bank(who: Caller) -> bool:
 
 @router.get("/status", dependencies=[Depends(_on)])
 async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    from . import assets_routes, writes          # SPEC §919, 922: imported here, they import this module
+    from . import assets_routes, shares_routes, writes   # SPEC §919, 922: imported here, they import this module
     from ..plan import runtime as plan_runtime   # SPEC 943: capability flags, empty while the plan is off
     A = _A()
     linked = who.wealthfolio() is not None
@@ -153,7 +153,7 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
         await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
         out = {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
-                                **writes.capabilities(request), **assets_routes.capabilities(),
+                                **writes.capabilities(request), **assets_routes.capabilities(), **shares_routes.capabilities(),
                                 **await plan_runtime.capabilities(request, who.user)},
                "periods": list(PERIODS),
                "reason": None if await st.accounts(who.user) else "nothing_linked"}
@@ -164,7 +164,7 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
     caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request),
-            **(assets_routes.capabilities() if linked else {}), **await plan_runtime.capabilities(request, who.user)}
+            **(assets_routes.capabilities() if linked else {}), **shares_routes.capabilities(), **await plan_runtime.capabilities(request, who.user)}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
@@ -462,6 +462,8 @@ def install(app: Any) -> None:
     app.include_router(syncjob_routes.router)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
     assets_routes.install(app)                  # SPEC 922 slice 1: per-asset read (flag FINANCE_ASSETS_ENABLED), tool `beni`
+    from . import shares_routes                 # shared ownership (flag FINANCE_SHARES_ENABLED): reads and the approved writes of shared items
+    shares_routes.install(app)
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
     from . import portfolio_routes             # SPEC 942 slice P6: status, switch, approved writes and export of the native portfolio
     app.include_router(portfolio_routes.router)
