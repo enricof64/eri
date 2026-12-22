@@ -32,9 +32,10 @@ they chose to share, never another adult's rows).
 - `curl https://<assist>/v1/auth/providers`: your provider is listed with `"pkce"` among its flows.
 - On a phone: open ERI Finance, enter the server address, tap the sign-in button, authenticate. The app lands on Home.
 - The device list of the web dashboard shows a new device `app-<person>-<phone name>`.
-- In the app, **Sign out**. The device disappears from that list: the app asks the server to revoke its token before it forgets it
-  (`POST /v1/auth/logout`). If the phone is offline the app still signs out locally and says nothing is left on the phone; revoke the
-  device from the web list in that case. A token pasted by hand or paired by QR is revoked the same way.
+- In the app, **Sign out**. The app asks the server to revoke its device token (`POST /v1/auth/logout`) before it forgets it, so the
+  device disappears from that list. It always signs out locally and deletes the cached figures, even when the server cannot be
+  reached: in that case the device stays in the web list until you revoke it there (the app does not say so yet). Any stored device
+  token is revoked the same way, whether it came from the provider or from a pairing QR.
 
 ## When it fails
 
