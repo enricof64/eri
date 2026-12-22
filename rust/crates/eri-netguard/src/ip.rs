@@ -100,6 +100,15 @@ pub const NAT64: [Net; 2] = [
     v6(0x0064_ff9b_0000_0000_0000_0000_0000_0000, 96),
     v6(0x0064_ff9b_0001_0000_0000_0000_0000_0000, 48),
 ];
+/// `::/96` (IPv4-compatible) and `::ffff:0:0:0/96` (IPv4-translated, SIIT)
+const V4_IN_V6: [Net; 2] = [v6(0, 96), v6(0xffff_0000_0000_0000, 96)];
+
+/// An IPv6 address that carries an IPv4 one in a deprecated or transitional form, `::1` aside:
+/// `ipaddress.is_global` says yes, no normal host routes it, never reachable.
+pub fn v4_in_v6(ip: Ip) -> bool {
+    !matches!(ip, Ip::V6(1)) && in_any(ip, &V4_IN_V6)
+}
+
 /// 169.254.169.254, fd00:ec2::254, 100.100.100.200: instance-metadata endpoints, never.
 pub const ALWAYS_BLOCKED: [Ip; 3] = [
     Ip::V4(0xa9fe_a9fe),
@@ -204,6 +213,11 @@ pub fn link_local(ip: Ip) -> bool {
         Ip::V4(_) => in_net(ip, v4(169, 254, 0, 0, 16)),
         Ip::V6(_) => in_net(ip, v6(0xfe80_0000_0000_0000_0000_0000_0000_0000, 10)),
     }
+}
+
+/// `fec0::/10`, deprecated site-local (IPv6 only).
+pub fn site_local(ip: Ip) -> bool {
+    matches!(ip, Ip::V6(_)) && in_net(ip, v6(0xfec0_0000_0000_0000_0000_0000_0000_0000, 10))
 }
 
 pub fn reserved(ip: Ip) -> bool {

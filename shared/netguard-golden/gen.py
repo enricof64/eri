@@ -221,13 +221,13 @@ ip("allow-off", "198.51.100.5", env={"hosts": ["nas.home.test"]}, host="nas.home
 # the allowlist never opens these
 for a in ["169.254.169.254", "100.100.100.200", "fd00:ec2::254", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe"]:
     ip("allow-never-metadata", a, env={"networks": ["0.0.0.0/0", "::/0"]}, host="x.example.com",
-       only=("outbound", "browser"))
+       only=("outbound", "browser", "mail"))
 for a in ["0.0.0.0", "224.0.0.1", "::", "ff02::1"]:
     ip("allow-never-special", a, env={"networks": ["0.0.0.0/0", "::/0"]}, only=("outbound", "browser", "mail"))
 ip("allow-metadata-mail", "169.254.169.254", env={"networks": ["169.254.0.0/16"]}, only=("outbound", "browser", "mail"),
    note="mail refuses link-local before looking at the allowlist")
 ip("allow-metadata-mail", "100.100.100.200", env={"networks": ["100.64.0.0/10"]}, only=("outbound", "browser", "mail"),
-   note="mail has NO cloud-metadata list: an operator who allows CGNAT allows 100.100.100.200 too")
+   note="an operator who allows CGNAT does not allow 100.100.100.200: the metadata list applies to mail too")
 ip("allow-metadata-mail", "fd00:ec2::254", env={"networks": ["fd00::/8"]}, only=("outbound", "browser", "mail"),
    note="same for the IPv6 metadata address")
 ip("allow-loopback-mail", "127.0.0.1", env={"networks": ["127.0.0.0/8"]}, only=("mail", "outbound"),
@@ -368,6 +368,22 @@ for u in ["https://dl.example.com/a/b/archive/main.zip", "https://raw.dl.example
           "https://dl.example.com/" + "a" * 400, "https://" + PUB4 + "/x", "https://127.0.0.1/x", "ftp://dl.example.com/x",
           "https://dl.example.com/x y", "https://dl.example.com/x\\y", "", "https://pkg.example.org/simple/x/"]:
     download("download-url", u, HOSTS)
+
+
+# ── hardening cases (appended: ids of the older cases do not move) ───────────
+# IPv4-compatible and SIIT forms are never reachable, not even through an allowlist that contains them
+for a in ["::127.0.0.1", "::10.0.0.1", "::" + PUB4, "::ffff:0:127.0.0.1", "::ffff:0:" + PUB4]:
+    ip("allow-never-v4-in-v6", a, env={"networks": ["0.0.0.0/0", "::/0"]}, host="x.example.com",
+       only=("outbound", "browser", "mail"))
+for a in ["fec0::1", "feff::1"]:
+    ip("allow-never-site-local", a, env={"networks": ["fec0::/10", "::/0"]}, host="x.example.com",
+       only=("outbound", "browser", "mail"))
+ip("v6-nat64-local-use", "64:ff9b:1::5db8:d70e",
+   note="local-use NAT64 /48 (RFC 8215) around a public IPv4: refused by every profile")
+ip("allow-never-local-nat64", "64:ff9b:1::5db8:d70e", env={"networks": ["64:ff9b:1::/48", "::/0"]}, host="x.example.com",
+   only=("outbound", "browser", "mail"))
+ip("allow-v6-loopback", "::1", env={"networks": ["::1/128"]}, only=("outbound", "browser"),
+   note="::1 is not in the IPv4-compatible block: an operator who allowed it keeps it")
 
 
 # ── evaluation: run the real copies ──────────────────────────────────────────

@@ -6,6 +6,7 @@ Fictional people only: alice (the Code owner), bob. Fake GitHub and Forgejo
 APIs are httpx MockTransport routes; code-runner is the FakeRunner of
 test_code.py. The tokens are made up; every test checks they never come back.
 """
+import asyncio
 import json
 import sqlite3
 import time
@@ -170,6 +171,12 @@ def test_needs_an_encryption_key(client, env, monkeypatch):
     ("https://10.0.0.5", "code.connection_private"),           # private address
     ("https://169.254.169.254", "code.connection_private"),    # metadata service
     ("https://127.0.0.1:3000", "code.connection_private"),
+    ("https://[64:ff9b::a9fe:a9fe]", "code.connection_private"),   # metadata service spelled as NAT64
+    ("https://[64:ff9b::7f00:1]", "code.connection_private"),      # loopback spelled as NAT64
+    ("https://[::127.0.0.1]", "code.connection_private"),          # IPv4-compatible
+    ("https://[::ffff:0:127.0.0.1]", "code.connection_private"),   # SIIT
+    ("https://[fec0::1]", "code.connection_private"),              # deprecated site-local
+    ("https://[64:ff9b:1::5db8:d70e]", "code.connection_private"),  # local-use NAT64: refused before the change too
     ("https://user:pw@forge.internal", "code.connection_url"),
     ("https://forge.internal/?x=1", "code.connection_url"),
     ("ftp://forge.internal", "code.connection_url"),
@@ -185,6 +192,19 @@ def test_public_hostname_resolving_to_private_refused(client, env, monkeypatch):
     monkeypatch.setattr(forges, "_resolve", lambda host: ["192.168.0.20"])
     r = add(client, base_url="https://git.example.org")
     assert r.status_code == 422 and r.json()["error"]["code"] == "code.connection_private"
+
+
+@pytest.mark.parametrize("answer", ["64:ff9b::a9fe:a9fe", "64:ff9b::7f00:1", "::127.0.0.1", "fec0::1", "64:ff9b:1::5db8:d70e"])
+def test_public_hostname_resolving_to_a_disguised_private_address_refused(client, env, monkeypatch, answer):
+    monkeypatch.setattr(forges, "_resolve", lambda host: [answer])
+    r = add(client, base_url="https://git.example.org")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "code.connection_private"
+    assert not env["seen"]
+
+
+def test_public_address_still_accepted(client, env, monkeypatch):
+    monkeypatch.setattr(forges, "_resolve", lambda host: ["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"])
+    assert asyncio.run(forges.validate_base_url("https://git.example.org")) == "https://git.example.org"
 
 
 def test_redirect_is_not_followed(client, env):

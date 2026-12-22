@@ -17,7 +17,7 @@ Security properties (each one has a test in test_mail_check.py):
   library, and therefore DNS rebinding, cannot happen. Private networks (the
   install's own services live there) are refused unless the OPERATOR lists them
   in `MAIL_ALLOW_PRIVATE_CIDRS`; loopback, link-local (cloud metadata),
-  unspecified and multicast addresses are refused even then. Nothing a person
+  unspecified, multicast, cloud-metadata and site-local addresses are refused even then. Nothing a person
   sends can relax this. No redirects exist in these protocols.
 - Hard timeouts on every socket operation; the caller adds an overall deadline.
 - Only short codes come back, never server text, never the credential.
@@ -40,7 +40,7 @@ import ssl
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
-from . import mail_auth, mail_providers
+from . import mail_auth, mail_providers, netguard
 
 TIMEOUT_S = 10.0
 DEADLINE_S = 25.0          # hard cap for the whole test, whatever the server does
@@ -69,8 +69,10 @@ def _operator_private_nets() -> List[Any]:
 
 def default_policy(ip) -> bool:
     ip = _unwrap(ip)
+    if str(ip) in netguard.ALWAYS_BLOCKED:         # cloud metadata: no operator CIDR (CGNAT, ULA) opens it
+        return False
     if (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast
-            or ip.is_reserved):
+            or ip.is_reserved or getattr(ip, "is_site_local", False)):
         return False
     if ip.is_global:
         return True
