@@ -159,8 +159,8 @@ def test_flag_on_only_the_index_line_is_new_the_declared_block_is_unchanged(fake
     assert out[0][0] == out[1][0]                                   # the declared tool block: identical, run_code not in it
     assert "run_code" not in out[1][0]
     added = [ln for ln in out[1][1].splitlines() if ln not in out[0][1].splitlines()]
-    assert len(added) == 1 and added[0].startswith("- code_mode — run ONE Python program")
-    assert "for 1-2 calls use the tools directly" in added[0]       # the index teaches when NOT to use it
+    assert len(added) == 1 and added[0].startswith("- code_mode — run ONE Python program over read-only tools")
+    assert "chain about 8 or more tool calls" in added[0] and "do NOT use it for 1-3 calls" in added[0]
 
 
 # ── the bridge: what may be called ───────────────────────────────────────────
@@ -657,3 +657,79 @@ def test_an_agent_program_reaches_only_its_connector_and_only_to_read(agent_worl
     assert seen[0] == ["oapi__fin__total"]
     assert [ok for ok, _ in seen[1]] == [True, False, False]
     assert world.reads == [{"month": "2026-01"}] and world.writes == []
+
+
+# ── the nudge and the meta-tool loop ─────────────────────────────────────────
+
+def _nctx(world, turn="n1"):
+    ctx = _ctx(world, turn=turn)
+    ctx.packs.avail["code_mode"] = ["run_code"]
+    return ctx
+
+
+def _call(ctx, name="oapi__fin__total", args='{"month": "2026-01"}'):
+    from assist import orchestrator
+    return asyncio.run(orchestrator._exec_tool(ctx, {"id": "c", "function": {"name": name, "arguments": args}}))
+
+
+@pytest.fixture
+def nudge_on(cm, monkeypatch):
+    monkeypatch.delenv("CODE_MODE_NUDGE_AFTER", raising=False)
+    code_mode._SEEN.clear()
+
+
+def _run_n(ctx, n):
+    return [_call(ctx) for _ in range(n)]
+
+
+def test_nudge_fires_exactly_once_at_the_sixth_call(nudge_on, world, caplog):
+    caplog.set_level(logging.INFO)
+    ctx = _nctx(world)
+    res = _run_n(ctx, 8)
+    hits = [i + 1 for i, r in enumerate(res) if code_mode.NUDGE_TEXT in r[2]]
+    assert hits == [6]
+    assert res[5][5].get("code_mode_nudge") is True and not any(r[5].get("code_mode_nudge") for r in res[:5] + res[6:])
+    assert sum("code_mode_nudge" in r.getMessage() for r in caplog.records) == 1
+    assert res[5][2].startswith("2026-01: 120.5 EUR\n\n")           # the hint is the tail of the result only
+
+
+def test_no_nudge_at_five_flag_off_loaded_or_disabled(nudge_on, world, monkeypatch):
+    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(_nctx(world, "a"), 5))
+    ctx = _nctx(world, "b")
+    ctx.packs.loaded["code_mode"] = "model"
+    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(ctx, 9))
+    monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", "0")
+    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(_nctx(world, "c"), 9))
+    monkeypatch.delenv("CODE_MODE_NUDGE_AFTER")
+    monkeypatch.setenv("CODE_MODE", "off")
+    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(_nctx(world, "d"), 9))
+    monkeypatch.setenv("CODE_MODE", "on")
+    ctx = _ctx(world, turn="e")
+    ctx.packs.avail.pop("code_mode", None)
+    assert not any(code_mode.NUDGE_TEXT in r[2] for r in _run_n(ctx, 9))     # pack not offered
+
+
+def test_nudge_configurable_and_never_on_a_write(nudge_on, world, monkeypatch):
+    monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", "2")
+    ctx = _nctx(world, "w")
+    _call(ctx)
+    r = _call(ctx, "oapi__fin__pay", '{"month": "2026-01"}')          # the 2nd call is a write: no hint on it
+    assert code_mode.NUDGE_TEXT not in r[2]
+    assert code_mode.NUDGE_TEXT in _call(ctx)[2]                      # the next read carries it, once
+    assert code_mode.NUDGE_TEXT not in _call(ctx)[2]
+
+
+def test_nudge_leaves_the_prefix_alone(fake, client, monkeypatch):
+    _people(fake)
+    for k, v in (("TOOL_PACKS", "on"), ("TOOL_PACKS_USERS", "alice"), ("CODE_MODE", "on"),
+                 ("CODE_RUNNER_URL", "http://runner.test"), ("CODE_RUNNER_TOKEN", "t")):
+        monkeypatch.setenv(k, v)
+    config.reset()
+    code_mode._SEEN.clear()
+    fake.llm_reply("ok")
+    client.post("/v1/assist", json={"text": "Ciao", "client": "chat"}, headers=A)
+    base = _first(fake)
+    monkeypatch.setenv("CODE_MODE_NUDGE_AFTER", "1")
+    fake.llm_reply("ok")
+    client.post("/v1/assist", json={"text": "Ciao", "client": "chat"}, headers=A)
+    assert _first(fake) == base                      # tools and system prompt: byte for byte, whatever the nudge setting

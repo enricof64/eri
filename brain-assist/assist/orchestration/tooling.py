@@ -393,7 +393,14 @@ async def _run_handler(tool: Any, run_ctx: ToolContext, args: Dict[str, Any], ti
 
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     """One tool call. Wraps `_exec_tool_inner` with a trace span and the observer hooks (hooks.py); both
-    are no-ops for the call itself."""
+    are no-ops for the call itself. SPEC §996: after the Nth call of a turn the result may carry one hint."""
+    res = await _exec_tool_traced(ctx, call)
+    from ..tools import code_mode
+    out = code_mode.nudge(ctx, res[1], res[2], res[3], res[5])
+    return res if out is res[2] else (res[0], res[1], out, *res[3:])
+
+
+async def _exec_tool_traced(ctx: ToolContext, call: dict) -> tuple:
     tok = trace.begin(inherit=True) if trace.current() is not None else None
     try:
         if not hooks.active():

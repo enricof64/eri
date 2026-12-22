@@ -98,8 +98,8 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
     # SPEC §996: Code Mode pilot. Offered only with CODE_MODE=on (`code_mode.offer`): flag off = no `run_code` in the
     # names, so `available()` drops the pack. No `rules`/`words`: the router never preloads it, the model asks for it.
     Pack("code_mode", ("run_code",),
-         "code_mode — run ONE Python program that chains many read-only tool calls (loops, sums, top-N); load it "
-         "only when you expect about 5 or more calls, for 1-2 calls use the tools directly"),
+         "code_mode — run ONE Python program over read-only tools: use it when you need to chain about 8 or more "
+         "tool calls, loop over results, or aggregate across many items; do NOT use it for 1-3 calls"),
     Pack("documents", ("elenca_documenti", "conta_documenti", "estrai_da_documenti", "leggi_documento"),
          "documents — exact lists and counts of Brain documents, extraction over many documents, "
          "reading inside one document",

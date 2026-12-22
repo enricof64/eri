@@ -430,7 +430,7 @@ register(ServerTool(
     NAME,
     "Run ONE short Python 3 program that calls many read-only tools in loops and filters, and get only what it "
     "prints. Use it when you expect about 5 or more calls (a scan per month, per account or per item, sums, "
-    "top-N, counting); for 1-2 calls use the tools directly. The functions it can call are listed when the "
+    "top-N, counting); for 1-3 calls use the tools directly. The functions it can call are listed when the "
     "code_mode pack is loaded. No network, 30 s, at most 50 tool calls, read-only.",
     {"type": "object", "properties": {
         "code": {"type": "string", "description": "the Python program; call the listed functions with keyword "
@@ -438,5 +438,51 @@ register(ServerTool(
      "required": ["code"]},
     _run_code, source="code_mode", timeout_s=WALL_S + 60, feature="code_mode",
     hint="run_code: write the whole aggregation as one program (loops, sums, top-N) and print only the answer "
-         "figures; never repeat it with the same code; do not use it for 1-2 calls.",
+         "figures; never repeat it with the same code; do not use it for 1-3 calls.",
     idempotency="natural"))
+
+
+# ── the nudge ────────────────────────────────────────────────────────────────
+
+NUDGE_TEXT = "Consider load_tools(code_mode) to batch the remaining calls into one program."
+_SEEN: "OrderedDict[str, int]" = OrderedDict()      # turn id -> model tool calls so far (-1 = nudged already)
+
+
+def nudge_after() -> int:
+    """`CODE_MODE_NUDGE_AFTER` (default 6, 0 = off): the model's tool call after which the hint is given."""
+    try:
+        return max(0, int(os.environ.get("CODE_MODE_NUDGE_AFTER", "") or 6))
+    except ValueError:
+        return 6
+
+
+def nudge(ctx: ToolContext, name: str, out: Any, ok: bool, entry: Dict[str, Any]) -> Any:
+    """After the Nth tool call of a turn, once: a short hint at the end of THAT result (the volatile tail; the
+    stable prefix is untouched). Never with the flag off, the pack unavailable or already loaded, nor on the result
+    of a call that is not a read-only tool of the bridge's kind (a write)."""
+    n = nudge_after()
+    pk = getattr(ctx, "packs", None)
+    if n <= 0 or pk is None or name in ("load_tools", "use_tool") or not isinstance(out, str) or toollog.VIA.get():
+        return out
+    if PACK not in pk.avail or PACK in pk.loaded or not available(ctx.principal):
+        return out
+    tid = ctx.turn_id
+    c = _SEEN.get(tid, 0)
+    if c < 0:
+        return out
+    c += 1
+    _SEEN[tid] = c
+    _SEEN.move_to_end(tid)
+    while len(_SEEN) > 512:
+        _SEEN.popitem(last=False)
+    if c < n:
+        return out
+    from ..eval import policy
+    from ..tool_core import REGISTRY
+    t = ctx.extra_tools.get(name) or REGISTRY.get(name)
+    if not ok or t is None or not (name in policy.READ_ONLY or getattr(t, "read_only", False) is True):
+        return out                              # keeps counting: the next read-only call may carry it
+    _SEEN[tid] = -1
+    entry["code_mode_nudge"] = True
+    log.info("code_mode_nudge turn=%s user=%s calls=%d", tid, ctx.principal.user_id, c)
+    return out + "\n\n" + NUDGE_TEXT
