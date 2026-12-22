@@ -9024,7 +9024,7 @@
   "finance.app.palette.open": "Search",
   "finance.app.palette.title": "Command palette",
   "finance.app.palette.placeholder": "Go to a page or run a command",
-  "finance.app.palette.hint": "Up and down to choose, Enter to run, Esc to close. Outside a field: g then o, a, t, f, p, n or l to go; h hides amounts.",
+  "finance.app.palette.hint": "Up and down to choose, Enter to run, Esc to close. Ctrl or Cmd plus K opens and closes this box.",
   "finance.app.palette.none": "Nothing matches",
   "finance.app.palette.go": "Go to",
   "finance.app.palette.switch": "Switch",

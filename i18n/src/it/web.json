@@ -9140,7 +9140,7 @@
   "finance.app.palette.open": "Cerca",
   "finance.app.palette.title": "Tavolozza dei comandi",
   "finance.app.palette.placeholder": "Vai a una pagina o esegui un comando",
-  "finance.app.palette.hint": "Su e giù per scegliere, Invio per eseguire, Esc per chiudere. Fuori da un campo: g poi o, a, t, f, p, n o l per andare; h nasconde gli importi.",
+  "finance.app.palette.hint": "Su e giù per scegliere, Invio per eseguire, Esc per chiudere. Ctrl o Cmd più K apre e chiude questa finestra.",
   "finance.app.palette.none": "Nessun risultato",
   "finance.app.palette.go": "Vai a",
   "finance.app.palette.switch": "Cambia",

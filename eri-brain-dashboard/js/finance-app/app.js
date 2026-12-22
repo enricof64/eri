@@ -61,7 +61,10 @@ export async function boot(doc = document, win = window) {
     // only the pressed states and the theme icon change: the toolbar is rebuilt from the same builder as the shell
     const tmp = doc.createElement('div');
     tmp.innerHTML = shellHtml({ t, href: routeHref }, route, prefs, { themeChoice });
+    const a = doc.activeElement;
+    const key = a && tools.contains(a) ? (a.dataset.act ? `[data-act="${a.dataset.act}"]` : a.dataset.person ? `[data-person="${a.dataset.person}"]` : '') : '';
     tools.innerHTML = tmp.querySelector('#fa-tools').innerHTML;
+    if (key) { const again = tools.querySelector(key); if (again) again.focus(); }   // the rebuilt button keeps the keyboard focus
   }
 
   function renderCurrent() {
@@ -146,19 +149,10 @@ export async function boot(doc = document, win = window) {
     else if (b.dataset.act === 'range') setPref('range', b.dataset.value);
   });
 
-  let chord = 0;
+  // One shortcut only: Ctrl/Cmd+K. Single-key shortcuts are left out on purpose: a stray keypress must not reveal hidden
+  // amounts on a shared screen, and they would need an off switch (WCAG 2.1.4). The palette reaches everything else.
   doc.addEventListener('keydown', e => {
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); return; }
-    if (typing || palette.isOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '/') { e.preventDefault(); palette.open(); return; }
-    if (e.key === 'h') { command('act:hide'); return; }
-    if (e.key === 'g') { chord = Date.now(); return; }
-    if (chord && Date.now() - chord < 1200) {
-      const go = { o: 'overview', a: 'accounts', t: 'holdings', f: 'flows', p: 'goals', n: 'analysis', l: 'legacy' }[e.key];
-      chord = 0;
-      if (go) win.location.hash = routeHref(go);
-    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); }
   });
 
   win.addEventListener('hashchange', () => { route = parseRoute(win.location.hash); show(); });

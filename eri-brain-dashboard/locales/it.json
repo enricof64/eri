@@ -11014,7 +11014,7 @@
         "open": "Cerca",
         "title": "Tavolozza dei comandi",
         "placeholder": "Vai a una pagina o esegui un comando",
-        "hint": "Su e giù per scegliere, Invio per eseguire, Esc per chiudere. Fuori da un campo: g poi o, a, t, f, p, n o l per andare; h nasconde gli importi.",
+        "hint": "Su e giù per scegliere, Invio per eseguire, Esc per chiudere. Ctrl o Cmd più K apre e chiude questa finestra.",
         "none": "Nessun risultato",
         "go": "Vai a",
         "switch": "Cambia"

@@ -111,6 +111,20 @@ def main():
                         page.click('[data-act="hide"]')
                     page.close()
                 ctx.close()
+        # keyboard: the hide toggle keeps focus after it repaints the toolbar, and a stray letter never reveals or hides anything
+        page = browser.new_context(viewport={'width': 1440, 'height': 900}, locale=args.lang).new_page()
+        page.goto(base + '#/overview')
+        page.wait_for_selector('html[data-fa-ready="1"]')
+        page.focus('[data-act="hide"]')
+        page.keyboard.press('Enter')
+        if page.evaluate('document.activeElement && document.activeElement.dataset.act') != 'hide':
+            failures.append('toolbar: the hide toggle lost keyboard focus after repainting')
+        if page.get_attribute('[data-act="hide"]', 'aria-pressed') != 'true':
+            failures.append('toolbar: Enter on the hide toggle did not hide amounts')
+        page.focus('body')
+        page.keyboard.press('h')
+        if page.get_attribute('[data-act="hide"]', 'aria-pressed') != 'true':
+            failures.append('shortcuts: a stray "h" changed the hide-amounts state')
         # keyboard: Ctrl+K opens the palette, typing filters, Enter navigates, Escape closes
         ctx = browser.new_context(viewport={'width': 1440, 'height': 900}, locale=args.lang)
         page = ctx.new_page()

@@ -10898,7 +10898,7 @@
         "open": "Search",
         "title": "Command palette",
         "placeholder": "Go to a page or run a command",
-        "hint": "Up and down to choose, Enter to run, Esc to close. Outside a field: g then o, a, t, f, p, n or l to go; h hides amounts.",
+        "hint": "Up and down to choose, Enter to run, Esc to close. Ctrl or Cmd plus K opens and closes this box.",
         "none": "Nothing matches",
         "go": "Go to",
         "switch": "Switch"
