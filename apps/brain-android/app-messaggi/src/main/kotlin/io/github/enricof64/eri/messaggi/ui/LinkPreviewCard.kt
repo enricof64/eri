@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
-import android.content.Intent
 import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,11 +32,11 @@ import io.github.enricof64.eri.ui.theme.BrainType
  * The card under a message with a link: image, site, title, description. Everything comes from the
  * homeserver ([LinkPreviewLoader]); this phone never contacts the linked site. Nothing is drawn while
  * the preview loads, when the server has none, or when it has previews switched off. A tap opens the link
- * in the browser (that is the person's own action).
+ * through [openLink] (a native app for the domain first, else the browser).
  */
 @Composable
 internal fun LinkPreviewCard(url: String, loader: LinkPreviewLoader, thumbnails: ImageThumbnailLoader, fg: Color, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+    val openLinkTap = rememberLinkOpener()
     val preview by produceState<LinkPreview?>(null, url) { value = loader.get(url) }
     val p = preview ?: return
     val image by produceState<ImageBitmap?>(null, p.imageMxc) {
@@ -49,7 +46,7 @@ internal fun LinkPreviewCard(url: String, loader: LinkPreviewLoader, thumbnails:
     }
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fg.copy(alpha = 0.08f))
-            .clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+            .clickable { openLinkTap(url) },
     ) {
         image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(140.dp)) }
         Column(Modifier.padding(10.dp)) {

@@ -28,6 +28,15 @@ fun firstPreviewUrl(text: String): String? {
     return url
 }
 
+/** Every `http(s)://` link of [text] as (range in [text], cleaned url), same cleaning rules as [firstPreviewUrl]. */
+fun previewUrlRanges(text: String): List<Pair<IntRange, String>> =
+    URL_REGEX.findAll(text).mapNotNull { m ->
+        val url = m.value.trimEnd { it in TRAILING_PUNCTUATION }
+        val host = url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+        if (host.isBlank() || '.' !in host || url.length > MAX_URL_LENGTH) null
+        else m.range.first until (m.range.first + url.length) to url
+    }.toList()
+
 private fun JsonObject.text(key: String): String? =
     (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
 

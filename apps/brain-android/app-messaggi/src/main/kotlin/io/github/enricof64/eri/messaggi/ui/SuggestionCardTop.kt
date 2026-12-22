@@ -175,6 +175,7 @@ fun SuggestionCardTop(
     if (!shown || card == null) return
     val c = BrainTheme.colors
     val context = LocalContext.current
+    val linkOpener = rememberLinkOpener()
     EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         when (state.phase) {
             SchedulePhase.Created -> {
@@ -194,7 +195,7 @@ fun SuggestionCardTop(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (card.kind == "place") {
                         // the primary action is read-only: open the place in the maps app; saving it is the second button
-                        EriCardPrimaryButton(stringResource(Res.string.sug_open_maps)) { openInMaps(context, card.fields["place"].orEmpty()) }
+                        EriCardPrimaryButton(stringResource(Res.string.sug_open_maps)) { openInMaps(linkOpener, card.fields["place"].orEmpty()) }
                         TextButton(enabled = state.phase != SchedulePhase.Creating, onClick = { state = state.onAddTapped() }) { Text(suggestionActionLabel(card)) }
                     } else {
                         EriCardPrimaryButton(suggestionActionLabel(card), enabled = state.phase != SchedulePhase.Creating) { state = state.onAddTapped() }
@@ -268,12 +269,10 @@ internal fun suggestionLine(card: SuggestionDto): String {
     }
 }
 
-/** A geo: query opens whatever maps app the person has; no server, no write. */
-internal fun openInMaps(context: android.content.Context, place: String) {
+/** A geo: query opens the person's chosen maps app (or the in-app chooser); OpenStreetMap on the web when nothing resolves `geo:`. */
+internal fun openInMaps(opener: LinkOpener, place: String) {
     val q = android.net.Uri.encode(place)
-    val geo = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.openstreetmap.org/search?query=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    try { context.startActivity(geo) } catch (e: Exception) { try { context.startActivity(web) } catch (_: Exception) { /* nothing can open it */ } }
+    opener("geo:0,0?q=$q", "https://www.openstreetmap.org/search?query=$q")
 }
 
 @Composable
@@ -434,6 +433,7 @@ private fun PlaceDialog(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val linkOpener = rememberLinkOpener()
     var place by remember(card.id) { mutableStateOf(card.fields["place"].orEmpty()) }
     var notes by remember(card.id) { mutableStateOf(card.fields["notes"].orEmpty()) }
     var looking by remember(card.id) { mutableStateOf(false) }
@@ -445,7 +445,7 @@ private fun PlaceDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = place, onValueChange = { place = it.take(200) }, label = { Text(stringResource(Res.string.sched_field_place)) }, minLines = 1, maxLines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { openInMaps(context, place) }, enabled = place.isNotBlank()) { Text(stringResource(Res.string.sug_open_maps)) }
+                    OutlinedButton(onClick = { openInMaps(linkOpener, place) }, enabled = place.isNotBlank()) { Text(stringResource(Res.string.sug_open_maps)) }
                     OutlinedButton(
                         enabled = !busy && !looking && place.isNotBlank(),
                         onClick = {

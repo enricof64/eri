@@ -168,6 +168,13 @@
     <string name="media_gallery_empty_documents">Nessun documento PDF condiviso.</string>
     <string name="media_gallery_empty_links">Nessun link condiviso.</string>
     <string name="media_gallery_empty_media">Nessun media condiviso.</string>
+    <string name="maps_chooser_title">Apri il link della mappa con</string>
+    <string name="maps_chooser_remember">Ricorda la scelta</string>
+    <string name="maps_app_title">App per i link di mappe</string>
+    <string name="maps_app_hint">Quale app apre i link di mappe (link di Google Maps, geo: e simili). Scegli «Chiedi ogni volta» per essere interpellato ogni volta; se l'app scelta viene disinstallata te lo richiede.</string>
+    <string name="maps_app_ask">Chiedi ogni volta</string>
+    <string name="maps_app_none_found">Nessuna app per i link di mappe su questo telefono.</string>
+    <string name="open_link_failed">Impossibile aprire questo link: nessuna app del telefono può gestirlo.</string>
     <string name="media_gallery_open_link_failed">Impossibile aprire questo link.</string>
     <string name="media_gallery_tab_documents">Documenti</string>
     <string name="media_gallery_tab_links">Link</string>
