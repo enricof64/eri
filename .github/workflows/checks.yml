@@ -367,6 +367,11 @@ jobs:
       - name: prompt-language-check
         run: python3 .github/scripts/prompt-language-check.py
 
+      # The same rule for the literal model names in Kotlin, Rust, TypeScript and JSON (own baseline:
+      # .github/scripts/model-name-baseline.txt; it only shrinks).
+      - name: model-name-check
+        run: python3 .github/scripts/model-name-check.py
+
       # English-only docs and catalogues: no .it.md twins, no Italian .md outside the
       # allow-list, no Italian string in an English catalogue; the baseline only shrinks.
       - name: docs-language-check
