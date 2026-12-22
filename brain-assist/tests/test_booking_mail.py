@@ -100,8 +100,12 @@ def test_auto_confirmation_goes_to_the_visitor_from_the_chosen_mailbox_with_fixe
     assert msg["Subject"] == "Prenotazione confermata: Intro call"                        # the visitor's language, the owner's title
     body = msg.get_body(preferencelist=("plain",)).get_content()
     assert f"https://book.example.org/b/m/{r['manage_token']}" in body and "Room 4" in body and "Erin Example" in body
-    for text in ("friend", "WIN", "spam.example", "BUY NOW", "Visitor One"):              # nothing the visitor typed is in the mail
-        assert text not in raw.decode("utf-8", "replace")
+    # nothing the visitor typed is in the mail: check the decoded text parts, never the raw MIME
+    # (base64/boundary bytes can contain any short word by chance)
+    texts = [p.get_content() for p in msg.walk() if p.get_content_type() in ("text/plain", "text/html")]
+    assert texts and body in texts
+    for text in ("friend", "WIN", "spam.example", "BUY NOW", "Visitor One"):
+        assert all(text not in t for t in texts) and text not in (msg["Subject"] or "")
     ics_part = [p for p in msg.iter_attachments()][0]
     assert ics_part.get_filename() == "booking.ics" and b"BEGIN:VEVENT" in ics_part.get_payload(decode=True)
     assert b"visitor@example.org" not in ics_part.get_payload(decode=True)
