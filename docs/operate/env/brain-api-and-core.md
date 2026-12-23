@@ -70,6 +70,28 @@ know must be checked in the database; these limits stop a flood of invalid token
 These are security limits. Lowering them can lock out a legitimate client behind a shared address; raising them weakens
 the flood protection described in [`hardening.md`](../hardening.md).
 
+## Token lifetime (MCP tokens, `sbmcp_`)
+
+How long a token lives, when it dies unused, who is told when it first connects, and when a wide token asks for a fresh
+authentication. Design: [`docs/dev/mcp-token-model.md`](../../dev/mcp-token-model.md). All of them are read by `eri-brain-api`;
+the two idle switches are also read by every service that looks a token up (`eri-rag-api`, the REST front door).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_TOKEN_DEFAULT_DAYS` | `90` | Lifetime of a token whose creation request names no `expires_days`. `0` = never. A request may still ask for another value (`0` = never, at most 36500). |
+| `ERI_TOKEN_IDLE_DAYS` | `90` | Idle timeout given to a NEW token: it stops working when it has not been used for that many days (a token never used counts from its creation). `0` = new tokens get none. A request may set its own `idle_days`. Tokens that existed before migration 0037, and the stack's own `internal-services*` tokens, have none and never idle. |
+| `ERI_TOKEN_IDLE_CHECK` | `1` | **Break-glass.** `0` makes every service ignore idle timeouts at lookup, so a token that idled out works again (the rows are untouched; set it back to `1` once you have re-issued or reset them). Does not affect `expires_at`. |
+| `ERI_TOKEN_FIRST_USE_NOTIFY` | `all` | One push to the token's owner the first time it is used ("token X connected", never its content). `agents` skips the phone apps' own `app-*` tokens; `off` sends nothing. Never sent for `internal-*` or system-created tokens. |
+| `ERI_TOKEN_REAUTH` | `log` | Minting a token wider than a person's default (today: scope `all`) needs a fresh, person-only authentication. `log` only writes a warning when it is missing, `enforce` answers 403 `token.reauth_required`, `off` does not check. Move to `enforce` once your identity proxy forwards the authentication time (below). |
+| `ERI_TOKEN_REAUTH_WINDOW_S` | `300` | How recent the authentication must be (30 to 86400 seconds). It is read from the header `X-Forwarded-Auth-Time` (epoch seconds), which the identity proxy must set on an OIDC session; a missing, stale or future value counts as not fresh. The admin secret (`X-Admin-Token`) always counts as fresh: it is the break-glass way to mint a wide token. |
+
+**Rollout without locking anyone out.** The migration adds two nullable columns and gives no existing token an idle timeout;
+`first_used_at` is backfilled so nothing announces itself on the day of the upgrade; re-authentication starts in `log`. If a
+token you need is refused after the upgrade: set `ERI_TOKEN_IDLE_CHECK=0` and restart the services (the owner's own access
+never depends on a token: the admin secret and the OIDC login keep working), then
+`UPDATE mcp_tokens SET idle_days = NULL WHERE name = '<name>';` and set the switch back. Rolling the schema back is
+`packages/brain_core/db/rollback/0037_token_idle.sql`.
+
 ## Connector secrets, Google client and wiki
 
 | Variable | Default | What it does |

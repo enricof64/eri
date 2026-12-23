@@ -13,7 +13,7 @@ from brain_core.auth import tokens as _tokens
 from brain_core.auth.deps import require_actor as any_actor
 from brain_core.scopes import ownership as _own
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
 from .store import get_pg_conn
 from .identity import (
@@ -167,13 +167,115 @@ def register_service_token(rest_token: str = None, mode: str = None) -> str:
 TOKEN_MAX_DAYS = 36500     # 100 years: beyond this the SQL interval overflows
 
 
+# ── The token lifetime model (docs/dev/mcp-token-model.md, docs/operate/env/brain-api-and-core.md "Token lifetime") ──
+def _env_int(name: str, default: int, lo: int = 0, hi: int = TOKEN_MAX_DAYS) -> int:
+    try:
+        v = int((os.getenv(name) or "").strip() or default)
+    except ValueError:
+        v = default
+    return min(max(v, lo), hi)
+
+
+def default_expiry_days() -> int:
+    """ERI_TOKEN_DEFAULT_DAYS (default 90): the lifetime of a token whose request names none. `0` = never."""
+    return _env_int("ERI_TOKEN_DEFAULT_DAYS", 90)
+
+
+def default_idle_days() -> int:
+    """ERI_TOKEN_IDLE_DAYS (default 90): a new token stops working after this many days unused. `0` = no idle timeout."""
+    return _env_int("ERI_TOKEN_IDLE_DAYS", 90)
+
+
+def first_use_mode() -> str:
+    """ERI_TOKEN_FIRST_USE_NOTIFY: `all` (default), `agents` (not the phone apps' own `app-*` tokens) or `off`."""
+    v = (os.getenv("ERI_TOKEN_FIRST_USE_NOTIFY") or "all").strip().lower()
+    return v if v in ("all", "agents", "off") else "all"
+
+
+def reauth_mode() -> str:
+    """ERI_TOKEN_REAUTH: `log` (default: a widening without fresh authentication is logged, not refused), `enforce`, `off`."""
+    v = (os.getenv("ERI_TOKEN_REAUTH") or "log").strip().lower()
+    return v if v in ("off", "log", "enforce") else "log"
+
+
+def reauth_window_s() -> int:
+    return _env_int("ERI_TOKEN_REAUTH_WINDOW_S", 300, 30, 86400)
+
+
+#: how the person's last authentication reaches us: the identity proxy sets it (epoch seconds), and it is believed only on a
+#: request the resolver already took as the proxy's (`via == "oidc"`).
+H_AUTH_TIME = "x-forwarded-auth-time"
+
+
+def widening_reauth_problem(act, headers, scope: str, now: float = None):
+    """None when this token creation may go ahead, else why it needs a fresh, person-only authentication.
+
+    Tokens are immutable: "widening" is minting one wider than a person's default, which today means scope `all` (an assistant
+    that sees every user). It needs a PERSON (an OIDC session or the admin secret, never a token, the LAN or an impersonation)
+    who authenticated within ERI_TOKEN_REAUTH_WINDOW_S. The admin secret is the break-glass path: holding it is the proof."""
+    if scope != "all":
+        return None
+    via = getattr(act, "via", "")
+    if via == "admin-token":
+        return None
+    if via != "oidc":
+        return "person_only"
+    raw = str((headers or {}).get(H_AUTH_TIME) or "").strip()
+    try:
+        at = float(raw)
+    except ValueError:
+        return "no_auth_time"
+    now = time.time() if now is None else now
+    if at > now + 60 or now - at > reauth_window_s():
+        return "stale"
+    return None
+
+
+def _stamp_idle_days(cur, token_id, days: int) -> None:
+    """Give a new token its idle timeout. A schema without 0037 has no column: the token then simply has none."""
+    cur.execute("SAVEPOINT token_idle")
+    try:
+        cur.execute("UPDATE mcp_tokens SET idle_days=%s WHERE id=%s", (days, token_id))
+        cur.execute("RELEASE SAVEPOINT token_idle")
+    except Exception:
+        cur.execute("ROLLBACK TO SAVEPOINT token_idle")
+
+
+def _notify_first_use(name: str, owner: str) -> None:
+    """One push to the token's owner the first time it is used: its name, never its content. Best effort, off the request path."""
+    mode = first_use_mode()
+    owner = (owner or "").strip().lower()
+    if mode == "off" or owner in ("", "system") or name.startswith("internal-") or (mode == "agents" and name.startswith("app-")):
+        return
+
+    def run():
+        import logging
+        import httpx
+        from .tasks import ASSIST_URL, _assist_internal_token
+        tok = _assist_internal_token()
+        if not tok:
+            return
+        try:
+            httpx.post(f"{ASSIST_URL}/v1/internal/notify", headers={"Authorization": f"Bearer {tok}"}, timeout=10,
+                       json={"user_id": owner, "title": "A token was used for the first time",
+                             "body": f"The token \"{name}\" connected for the first time. If this was not you, revoke it.",
+                             "deep_link": "/?settings=token"})
+        except Exception as e:  # noqa: BLE001 - a notification must never fail a request
+            logging.getLogger("eri-brain-api.tokens").warning("first-use notification not sent: %s", type(e).__name__)
+
+    import threading
+    threading.Thread(target=run, name="token-first-use", daemon=True).start()
+
+
 class TokenCreateRequest(BaseModel):
     name: str
     # "@me" = the issuer + their shared groups. 'all' must be asked for
     # explicitly (and only an administrator may): it was the default until
     # 2026-10-11, and nine personal clients ended up seeing every user.
     user_scope: str = "@me"
-    expires_days: Optional[int] = 90
+    expires_days: Optional[int] = Field(default_factory=default_expiry_days)
+    # Idle timeout: the token stops working after this many days unused. None = ERI_TOKEN_IDLE_DAYS (90), 0 = none.
+    idle_days: Optional[int] = None
     # «Collega un agente»: with `agent` (the client: claude-code, pi, hermes,
     # agentmemory…) the token is bound to ONE agent scope of its owner —
     # `agent_scope`, default `<owner>-agents`, created on first use — and
@@ -195,7 +297,7 @@ class TokenVerifyRequest(BaseModel):
     token_hash: str
 
 @router.post("/v1/mcp-tokens/")
-def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
+def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor), request: Request = None):
     """An MCP client cannot receive more than its issuer has.
 
     Only an administrator can issue a token with scope 'all', i.e. an
@@ -283,6 +385,19 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
         # `(N || ' days')::interval` overflows for a huge N: that was a 500 from the database
         raise HTTPException(422, f"expires_days must be at most {TOKEN_MAX_DAYS} (or 0 for a token that never expires)",
                             headers={"X-Error-Code": "token.expiry_too_long"})
+    if req.idle_days is not None and not 0 <= req.idle_days <= TOKEN_MAX_DAYS:
+        raise HTTPException(422, f"idle_days must be between 0 (no idle timeout) and {TOKEN_MAX_DAYS}",
+                            headers={"X-Error-Code": "token.idle_invalid"})
+    problem = widening_reauth_problem(act, {k.lower(): v for k, v in (request.headers.items() if request else [])}, scope) \
+        if reauth_mode() != "off" else None
+    if problem:
+        if reauth_mode() == "enforce":
+            raise HTTPException(403, "this token is wider than a person's default: authenticate again and retry "
+                                     f"({problem})", headers={"X-Error-Code": "token.reauth_required"})
+        import logging
+        logging.getLogger("eri-brain-api.tokens").warning(
+            "token %s with scope all minted without a fresh authentication (%s); ERI_TOKEN_REAUTH=enforce would refuse it",
+            name, problem)
     token = "sbmcp_" + secrets.token_hex(24)
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     prefix = token[:14]
@@ -295,6 +410,9 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             try:
                 tid, created, expires_at = _insert_token(
                     cur, req, name, token_hash, prefix, scope, issuer, capture_only, caps, space_id, project_id)
+                idle = default_idle_days() if req.idle_days is None else req.idle_days
+                if idle > 0:
+                    _stamp_idle_days(cur, tid, idle)
             except HTTPException:
                 raise
             except Exception as e:
@@ -311,6 +429,7 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
     return {"id": tid, "name": name, "token": token, "token_prefix": prefix, **extra,
             "user_scope": scope, "created_at": created.isoformat(),
             "expires_at": expires_at.isoformat() if expires_at else None,
+            "idle_days": idle if idle > 0 else None,
             "note": "store this token now — it will never be shown again"}
 
 
@@ -392,16 +511,17 @@ def list_mcp_tokens(act = Depends(any_actor)):
             cols = ("id, name, token_prefix, created_at, last_used_at, user_scope, "
                     "expires_at, created_by")
             where, args = ("", ()) if act.is_admin else ("WHERE created_by=%s ", (act.user_id,))
-            try:
-                cur.execute(f"SELECT {cols}, space_id, project_id, capabilities FROM mcp_tokens "
-                            f"{where}ORDER BY created_at", args)
-            except Exception:
-                conn.rollback()     # schema without 0009
+            # newest schema first: 0037 (idle_days, first_used_at), 0009, 0006, the original columns
+            extras = (", space_id, project_id, capabilities, idle_days, first_used_at",
+                      ", space_id, project_id, capabilities", ", space_id", "")
+            for i, extra in enumerate(extras):
                 try:
-                    cur.execute(f"SELECT {cols}, space_id FROM mcp_tokens {where}ORDER BY created_at", args)
+                    cur.execute(f"SELECT {cols}{extra} FROM mcp_tokens {where}ORDER BY created_at", args)
+                    break
                 except Exception:
-                    conn.rollback()     # schema without 0006: no space column
-                    cur.execute(f"SELECT {cols} FROM mcp_tokens {where}ORDER BY created_at", args)
+                    if i == len(extras) - 1:
+                        raise
+                    conn.rollback()
             rows = cur.fetchall()
     finally:
         conn.close()
@@ -416,7 +536,10 @@ def list_mcp_tokens(act = Depends(any_actor)):
          **({"space_id": r[8]} if len(r) > 8 and r[8] else {}),
          # SPEC §65, additive: only on narrowed space tokens
          **({"project_id": r[9]} if len(r) > 9 and r[9] else {}),
-         **({"capabilities": sorted(r[10])} if len(r) > 10 and r[10] is not None else {})}
+         **({"capabilities": sorted(r[10])} if len(r) > 10 and r[10] is not None else {}),
+         # migration 0037, additive: only when the token has an idle timeout / was used
+         **({"idle_days": r[11]} if len(r) > 11 and r[11] else {}),
+         **({"first_used_at": r[12].isoformat()} if len(r) > 12 and r[12] else {})}
         for r in rows], "actor": _actor_dict(act)}
 
 @router.get("/v1/mcp-tokens/owned/{user_id}")
@@ -522,5 +645,9 @@ def _verify_query(req: TokenVerifyRequest):
             row = _tokens.fetch_row(conn, req.token_hash, touch=True)
     finally:
         conn.close()
-    return _tokens.verdict(row, registry(), spaces_enabled=_spaces_api.sp.spaces_enabled(os.environ),
-                           default_primary=default_user())
+    out = _tokens.verdict(row, registry(), spaces_enabled=_spaces_api.sp.spaces_enabled(os.environ),
+                          default_primary=default_user())
+    # the 0037 touch rung answers a 7th column: True on the token's first use (a lookup that is not a touch never has it)
+    if out.get("valid") and row is not None and len(row) > 6 and row[6] is True:
+        _notify_first_use(str(row[0] or ""), str(row[3] or ""))
+    return out

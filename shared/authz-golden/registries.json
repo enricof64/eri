@@ -1151,6 +1151,24 @@
    null,
    null
   ],
+  "sbmcp_bob_first_use": [
+   "app-bob",
+   "bob",
+   null,
+   "bob",
+   null,
+   null,
+   true
+  ],
+  "sbmcp_bob_later_use": [
+   "app-bob",
+   "bob",
+   null,
+   "bob",
+   null,
+   null,
+   false
+  ],
   "sbmcp_bob_with_caps": [
    "plain",
    "bob",
@@ -1160,6 +1178,17 @@
    [
     "memory.read"
    ]
+  ],
+  "sbmcp_bob_with_idle_columns": [
+   "app-bob",
+   "bob",
+   null,
+   "bob",
+   null,
+   null,
+   false,
+   90,
+   "2026-12-01T00:00:00+00:00"
   ],
   "sbmcp_bound_bob_pa": [
    "bound_bob_pa",
@@ -1537,6 +1566,15 @@
    "carol",
    null,
    null
+  ],
+  "sbmcp_space_owner_first_use": [
+   "bob-work",
+   "w-7k2m9q4z+w-7k2m9q4z-agents",
+   "ws_01JABCDEFGHJKMNPQRSTVWXYZ0",
+   "bob",
+   null,
+   null,
+   true
   ],
   "sbmcp_space_project": [
    "bob-proj",
