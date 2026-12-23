@@ -434,3 +434,11 @@ def test_no_agent_or_service_token_can_read_switch_or_run_it(client, ab):
             assert r.status_code == 403 and r.json()["error"]["code"] == "mail.person_only", (tok, method, path)
     assert get(client, f"/mailboxes/{IM.name}/attachment-text", "sbmcp_frank").status_code == 404          # another person's mailbox
     assert not ab.gate.calls
+
+
+def test_brain_assist_never_imports_the_sandbox_package():
+    """The service's image carries no `brain_core.attachments` (no hostile-file parser in this process): an import would only fail in the image."""
+    root = pathlib.Path(__file__).resolve().parents[1] / "assist"
+    bad = [str(p.relative_to(root)) for p in root.rglob("*.py")
+           if re.search(r"^\s*(from|import)\s+brain_core\.attachments", p.read_text(encoding="utf-8"), re.M)]
+    assert bad == []

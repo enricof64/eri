@@ -17,9 +17,8 @@ import asyncio
 import hashlib
 import logging
 import os
+import unicodedata
 from typing import Any, Callable, Dict, Optional, Set, Tuple
-
-from brain_core.attachments.textclean import clean_text
 
 from .. import attach_ocr, attachment_gate
 from . import atext as AT
@@ -33,6 +32,12 @@ IMAGE_EXT = frozenset({"png", "jpg", "jpeg", "webp"})
 OCR_BELOW_CHARS = 40
 _RUNNING: Set[Tuple[str, str]] = set()
 _TASKS: Dict[Tuple[str, str], "asyncio.Task[Any]"] = {}
+
+
+def clean_text(text: str) -> str:
+    """OCR output made safe to store and show: no control, format (bidi, zero width), surrogate or private characters. (The sandbox's own
+    cleaner lives in `brain_core.attachments`, which this service's image deliberately does not carry.)"""
+    return "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co", "Cn"))
 
 
 def max_bytes() -> int:
@@ -144,7 +149,7 @@ async def _one(box: V.Box, st: Any, row: int, aid: str, scan: Callable[..., Any]
         if not attach_ocr.enabled() and do_ocr is attach_ocr.run:
             return await skip("ocr_off")
         got = await asyncio.to_thread(lambda: do_ocr(data, f"scan.{ext}"))
-        text = clean_text(str(getattr(got, "text", "") or ""))[0].strip()
+        text = clean_text(str(getattr(got, "text", "") or "")).strip()
     if not text:
         return await skip("no_text")
     if len(text) >= 100_000:
