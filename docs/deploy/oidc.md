@@ -591,7 +591,8 @@ ADR 0007.
 1. At the provider, create a **public** client (no secret): authorization code
    with PKCE S256 and the device code grant; redirect URIs
    `eri://oauth/callback/brain`, `eri://oauth/callback/chat`,
-   `eri://oauth/callback/notes`, `eri://oauth/callback/tasks`; scopes
+   `eri://oauth/callback/notes`, `eri://oauth/callback/tasks`,
+   `eri://oauth/callback/finance`; scopes
    `openid profile email`.
 2. brain-assist: `ERI_APP_OIDC_CLIENT_ID=<that client>`. The issuer is
    `OIDC_ISSUER_URL`, people are mapped by `sub` with the same `OIDC_SUB_MAP`
