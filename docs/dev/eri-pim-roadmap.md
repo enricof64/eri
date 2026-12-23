@@ -142,6 +142,7 @@ service that ignored the filter could never hand us anybody's photos.
 | `POST /v1/people/{id}/photos/sync` (brain-api) | counts the photos a day with the contact and hands the counts to eri-pim; more than 50 000 photos of one person is `413 people.photos_too_many`, never a silent cut |
 | `PUT /v1/pim/people/{id}/photo-days` | `{days: [{day, n}]}` replaces the person's `photo` days (at most 4000 days; `409 pim.no_photo_link` without a link). Counts only |
 
+- **Through the pass-through.** `/v1/pim/people/{id}/photo-links` (list, link, with the same person-only rule) is reachable through the Brain's `/v1/pim` pass-through like the other phases; `photo-days` (a `PUT`) and `/v1/pim/photo-links` are not: the counts are written only by the sync above.
 - **Only the link is stored.** `photo_link` holds the service's person id inside the account of the person whose library it is (two family
   members have two id spaces), who linked it, and when. The heatmap holds a count per day. **No asset id, photo, thumbnail, face data or
   caption is ever written**; a test reads the table's columns. The link travels in the plain-file mirror (`rebuild(export(t)) == t`
