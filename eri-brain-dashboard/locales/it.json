@@ -11325,6 +11325,7 @@
         "clean": "Testo pulito",
         "original": "Originale (sandbox)",
         "from_to": "{from} a {to}",
+        "received": "Ricevuto {when}",
         "verified": "Mittente verificato",
         "unverified": "Mittente non verificato",
         "attachments": "Allegati",

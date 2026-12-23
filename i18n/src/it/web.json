@@ -9421,6 +9421,7 @@
   "mail.app.read.clean": "Testo pulito",
   "mail.app.read.original": "Originale (sandbox)",
   "mail.app.read.from_to": "{from} a {to}",
+  "mail.app.read.received": "Ricevuto {when}",
   "mail.app.read.verified": "Mittente verificato",
   "mail.app.read.unverified": "Mittente non verificato",
   "mail.app.read.attachments": "Allegati",
