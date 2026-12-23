@@ -172,4 +172,5 @@
     <string name="devices_none">No device.</string>
     <string name="devices_readonly">Read only</string>
     <string name="devices_revoke">Revoke</string>
+    <string name="devices_eri_note">Phones and computers signed in with your ERI account are not listed here: to cut one off, revoke its access in ERI. It stops within minutes.</string>
 </resources>

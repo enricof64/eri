@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- "Use the ERI Brain profile": the same-key share the other apps use to get the ERI sign-in without pasting it again -->
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+    </queries>
+
     <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
          migrate with a backup (same choice as the other apps). -->
     <application
