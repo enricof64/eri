@@ -402,6 +402,34 @@ fn only_the_owner_of_the_space_may_publish() {
 }
 
 #[test]
+fn answers_carry_the_public_url_and_whose_link_it_is() {
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_PUBLIC_URL", "https://share.example/"),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(st, 201, "{j}");
+    let id = j["id"].as_str().unwrap().to_owned();
+    assert_eq!(j["share_base"], "https://share.example");
+    assert_eq!(j["url"], format!("https://share.example/files/{id}"));
+    let (_, l) = call(&s, &s.alice, "GET", "/v1/share-links", &Value::Null);
+    let row = &l["shares"][0];
+    assert_eq!(row["url"], format!("https://share.example/files/{id}"));
+    assert_eq!(row["url_path"], format!("/files/{id}"));
+    assert_eq!(row["mine"], true);
+    assert!(row["owner"].is_string());
+}
+
+#[test]
+fn without_a_public_url_the_base_is_null() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let (_, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert!(j["share_base"].is_null() && j["url"].is_null());
+}
+
+#[test]
 fn listing_is_per_person_and_a_manager_can_revoke() {
     let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
     let (docs, solo) = world(&s);

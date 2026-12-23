@@ -59,7 +59,7 @@ export function openCreate(space, items, onDone = () => {}) {
   const dlg = document.createElement('dialog');
   dlg.className = 'ef-dlg';
   dlg.setAttribute('aria-labelledby', 'ef-lk-title');
-  const title = items.length === 1 ? t('tab.files.link_create_title', { name: items[0].name }) : t('tab.files.link_create_title_many', { count: items.length });
+  const title = items.length === 1 ? t('tab.files.link_create_for_name', { name: items[0].name }) : t('tab.files.link_create_for_items', { count: items.length });
   dlg.innerHTML = `<form method="dialog" class="ef-lk" id="ef-lk-form">
     <h2 id="ef-lk-title">${escHtml(title)}</h2>
     <p class="ef-note">${escHtml(t('tab.files.link_create_note'))}</p>
@@ -182,7 +182,7 @@ export function mountLinks(host) {
     const base = shareBase();
     const n = now();
     if (!S.links.length) { $('ef-ln-list').innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.links_empty'))}</div>`; return; }
-    const askBase = !base && S.links.some(l => L.stateOf(l, n) === 'active');
+    const askBase = !base && S.links.some(l => L.stateOf(l, n) === 'active' && !L.cleanBase(l.share_base));
     $('ef-ln-list').innerHTML = `${askBase ? baseForm() : ''}<ul class="ef-list">${S.links.map(l => {
       const st = L.stateOf(l, n);
       const s = L.statsOf(l);
@@ -247,7 +247,7 @@ export function mountLinks(host) {
       const min = L.minExtendDays(l, now());
       ask(`<h2 id="ef-ln-dt">${escHtml(t('tab.files.link_extend_title', { title: l.title || l.id }))}</h2>
         <label for="ef-ex-d">${escHtml(t('tab.files.link_expiry_slider'))}: <output id="ef-ex-v"></output></label>
-        <input type="range" id="ef-ex-d" min="${min}" max="${L.MAX_DAYS}" step="1" value="${min}"><p class="ef-note">${escHtml(t('tab.files.link_extend_note'))}</p>`,
+        <input type="range" id="ef-ex-d" min="${min}" max="${L.MAX_DAYS}" step="1" value="${min}"><p class="ef-note">${escHtml(t(L.extendNoteKey(l)))}</p>`,
       dlg => { patch(l, { days: Number(dlg.querySelector('#ef-ex-d').value) }); });
       const r = $('ef-ln-dlg').querySelector('#ef-ex-d'), o = $('ef-ln-dlg').querySelector('#ef-ex-v');
       const upd = () => { const d = Number(r.value); o.textContent = `${days(d)} (${L.dateOf(now() + d * L.DAY)})`; r.setAttribute('aria-valuetext', o.textContent); };

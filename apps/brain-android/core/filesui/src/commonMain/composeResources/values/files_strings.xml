@@ -223,6 +223,8 @@
     <string name="link_extend_title">Extend “%1$s”</string>
     <string name="link_extend_to">New expiry: %1$s from today (%2$s)</string>
     <string name="link_extend_note">Counted from today, up to 30 days, never past the total life limit of a link. If someone else made this link, they are told.</string>
+    <string name="link_extend_note_mine">Counted from today, up to 30 days, never past the total life limit of a link.</string>
+    <string name="link_extend_note_other">Counted from today, up to 30 days, never past the total life limit of a link. The person who made this link is told.</string>
     <string name="link_extend_none">This link cannot be extended further. Create a new one.</string>
     <string name="link_regenerate">New password</string>
     <string name="link_regenerate_confirm">Make a new password? The old one stops working at once and everyone who is on the page is signed out.</string>

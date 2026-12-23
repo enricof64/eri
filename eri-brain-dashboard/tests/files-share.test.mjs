@@ -37,7 +37,7 @@ test('what a person typed is checked before anything is sent', () => {
   const ok = { items: ['u1'], days: 7, password: null, note: '' };
   assert.equal(L.problem(ok), null);
   assert.equal(L.problem({ ...ok, items: [] }), 'items');
-  assert.equal(L.problem({ ...ok, items: Array(51).fill('u') }), 'many');
+  assert.equal(L.problem({ ...ok, items: Array(51).fill('u') }), 'toomany');
   assert.equal(L.problem({ ...ok, days: 0 }), 'days');
   assert.equal(L.problem({ ...ok, days: 31 }), 'days');
   assert.equal(L.problem({ ...ok, days: 7.5 }), 'days');
@@ -68,6 +68,12 @@ test('the link is the base plus the producer path, and nothing in it can break o
   assert.equal(L.linkUrl('https://share.example', link({ id: 'a/../b' })), 'https://share.example/files/a%2F..%2Fb');
   assert.equal(L.createdUrl('https://share.example/', { url_path: '/files/abc_DEF-123' }), 'https://share.example/files/abc_DEF-123');
   assert.equal(L.createdUrl('https://share.example', { url_path: '//evil.example/x' }), null);
+  // the server's own base wins over the stored one
+  assert.equal(L.linkUrl('https://old.example', link({ share_base: 'https://share.example' })), 'https://share.example/files/abc_DEF-123');
+  assert.equal(L.createdUrl(null, { url_path: '/files/abc', share_base: 'https://share.example' }), 'https://share.example/files/abc');
+  assert.equal(L.extendNoteKey({ mine: true }), 'tab.files.link_extend_note_mine');
+  assert.equal(L.extendNoteKey({ mine: false }), 'tab.files.link_extend_note_other');
+  assert.equal(L.extendNoteKey({}), 'tab.files.link_extend_note');
   assert.equal(L.createdUrl('https://share.example', { url_path: '/files/a?b' }), null);
 });
 
@@ -108,7 +114,7 @@ test('every text the module asks for exists in both languages', async () => {
       assert.ok(has, `${lang}: tab.files.${k}`);
     }
     for (const s of ['active', 'expired', 'revoked']) assert.ok(`tab.files.link_state_${s}` in c, `${lang}: state ${s}`);
-    for (const p of ['items', 'many', 'days', 'password', 'note']) assert.ok(`tab.files.link_bad_${p}` in c, `${lang}: bad ${p}`);
+    for (const p of ['items', 'toomany', 'days', 'password', 'note']) assert.ok(`tab.files.link_bad_${p}` in c, `${lang}: bad ${p}`);
     assert.ok('tab.files.link_days_one' in c && 'tab.files.link_days_other' in c, `${lang}: plural days`);
   }
 });

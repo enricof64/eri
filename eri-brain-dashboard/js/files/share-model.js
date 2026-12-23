@@ -43,7 +43,7 @@ export function canExtend(link, now) {
 /** The first problem with what a person typed, as a code (`tab.files.link_bad_<code>`), or null. */
 export function problem({ items, days, password, note }) {
   if (!Array.isArray(items) || items.length === 0) return 'items';
-  if (items.length > MAX_ITEMS) return 'many';
+  if (items.length > MAX_ITEMS) return 'toomany';
   if (!Number.isInteger(days) || days < MIN_DAYS || days > MAX_DAYS) return 'days';
   if (password != null && String(password).length < MIN_PASSWORD) return 'password';
   if (String(note || '').length > MAX_NOTE) return 'note';
@@ -75,14 +75,21 @@ export function deriveBase(loc) {
 
 /** The address people outside open: base + `/<producer>/<id>`. Null without a valid base. */
 export function linkUrl(base, link) {
-  const b = cleanBase(base);
+  const b = cleanBase(link?.share_base) || cleanBase(base);
   if (!b || !link?.id) return null;
   return `${b}/${encodeURIComponent(link.producer || 'files')}/${encodeURIComponent(link.id)}`;
 }
 
+/** Which note the extend dialog shows: the server says whether the caller made the link (`mine`); an older server does not. */
+export function extendNoteKey(link) {
+  if (link?.mine === true) return 'tab.files.link_extend_note_mine';
+  if (link?.mine === false) return 'tab.files.link_extend_note_other';
+  return 'tab.files.link_extend_note';
+}
+
 /** The address of a just-created link (the server returns `url_path`). */
 export function createdUrl(base, created) {
-  const b = cleanBase(base);
+  const b = cleanBase(created?.share_base) || cleanBase(base);
   const p = String(created?.url_path || '');
   return b && /^\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(p) ? b + p : null;
 }

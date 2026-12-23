@@ -596,9 +596,12 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
     })
     .await?;
     eri_obs::tracing::info!(share = %ids::short(&made.id), entries = made.entries, bytes = made.bytes, "share created");
+    let path = format!("/{PRODUCER}/{}", made.id);
     let mut j = json!({
-        "id": made.id, "url_path": format!("/{PRODUCER}/{}", made.id), "title": made.title, "expires": made.expires,
+        "id": made.id, "url_path": path, "title": made.title, "expires": made.expires,
         "entries": made.entries, "bytes": made.bytes, "scan": made.scan,
+        "share_base": app.cfg.share_public_url,
+        "url": app.cfg.share_public_url.as_ref().map(|b| format!("{b}{path}")),
     });
     if let Some(p) = made.password {
         j["password"] = json!(p);
@@ -608,7 +611,7 @@ async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
 
 // ---- read ------------------------------------------------------------------------------------------------------------
 
-fn row_json(app: &App, r: &ShareRow, with_events: bool) -> Value {
+fn row_json(app: &App, pr: &Principal, r: &ShareRow, with_events: bool) -> Value {
     let now = now_secs();
     let state = if r.state == "active" && r.expires <= now {
         "expired"
@@ -618,6 +621,10 @@ fn row_json(app: &App, r: &ShareRow, with_events: bool) -> Value {
     let mut j = json!({
         "id": r.id, "producer": r.producer, "title": r.title, "state": state, "created": r.created, "expires": r.expires,
         "bytes": r.bytes, "entries": r.entries, "max_downloads": r.max_downloads, "mode": r.mode, "scan": r.scan,
+        "url_path": format!("/{}/{}", r.producer, r.id),
+        "share_base": app.cfg.share_public_url,
+        "url": app.cfg.share_public_url.as_ref().map(|b| format!("{b}/{}/{}", r.producer, r.id)),
+        "owner": r.owner, "mine": r.owner == pr.subject,
         "space": r.space.and_then(|s| app.store.space_by_id(s)).map(|s| s.name),
     });
     if with_events {
@@ -660,7 +667,7 @@ async fn list(
                 .iter()
                 .filter(|r| if all { pr.admin } else { visible(&app, &pr, r) })
                 .take(100)
-                .map(|r| row_json(&app, r, true))
+                .map(|r| row_json(&app, &pr, r, true))
                 .collect::<Vec<_>>())
         }
     })
@@ -683,7 +690,7 @@ async fn one(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) -> 
     on(&app)?;
     let v = blk(move || {
         let r = load(&app, &pr, &id)?;
-        Ok(row_json(&app, &r, true))
+        Ok(row_json(&app, &pr, &r, true))
     })
     .await?;
     Ok(Json(v).into_response())
@@ -884,7 +891,7 @@ async fn update(
         if what.iter().any(|w| w.starts_with("expiry")) && pr.subject != r.owner {
             notify_creator(&app, &r, &pr.subject);
         }
-        let mut j = row_json(&app, &r, false);
+        let mut j = row_json(&app, &pr, &r, false);
         if let Some(p) = new_password {
             j["password"] = json!(p);
         }
@@ -951,7 +958,7 @@ async fn revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) 
             .share_end(&r.id, "revoked", &pr.subject)
             .map_err(|e| from_core(e, &app.store))?;
         let r = app.store.share_get(&r.id).ok().flatten().unwrap_or(r);
-        Ok(row_json(&app, &r, false))
+        Ok(row_json(&app, &pr, &r, false))
     })
     .await?;
     Ok(Json(v).into_response())
