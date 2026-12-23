@@ -95,7 +95,7 @@
     <string name="move_here">Sposta qui</string>
     <string name="picker_choose_space">Scegli uno spazio</string>
     <string name="picker_no_folders">Nessuna cartella qui</string>
-    <string name="picker_no_writable">Non c\'è nessuno spazio in cui puoi aggiungere file</string>
+    <string name="picker_no_writable">Non c'è nessuno spazio in cui puoi aggiungere file</string>
     <string name="picker_disabled_hint">Una cartella non può andare dentro se stessa</string>
     <string name="action_open_trash">Cestino</string>
     <string name="trash_title">Cestino</string>
@@ -111,20 +111,20 @@
     <string name="share_in_title">Invia a ERI Files</string>
     <string name="share_in_count">%1$d file da inviare</string>
     <string name="share_in_here">Carica qui</string>
-    <string name="share_in_started">Caricamento avviato. Continua in background, anche se chiudi l\'app.</string>
+    <string name="share_in_started">Caricamento avviato. Continua in background, anche se chiudi l'app.</string>
     <string name="share_in_demo">Nella demo i caricamenti non sono disponibili</string>
     <string name="share_in_none">Niente da inviare</string>
     <string name="action_share_folder">Condividi cartella</string>
     <string name="share_folder_title">Chi vede %1$s</string>
     <string name="share_folder_direct">Ha accesso a questa cartella</string>
-    <string name="share_folder_inherited">Ha già accesso dall\'alto</string>
+    <string name="share_folder_inherited">Ha già accesso dall'alto</string>
     <string name="share_folder_via_space">tutto lo spazio</string>
     <string name="share_folder_via_folder">la cartella %1$s</string>
     <string name="share_folder_nobody">Non è ancora condivisa con nessuno</string>
     <string name="share_folder_person">Persona</string>
     <string name="share_folder_grant">Condividi</string>
-    <string name="share_folder_remove">Togli l\'accesso</string>
-    <string name="share_folder_no_effect">%1$s ha già questo accesso dall\'alto: non cambia nulla.</string>
+    <string name="share_folder_remove">Togli l'accesso</string>
+    <string name="share_folder_no_effect">%1$s ha già questo accesso dall'alto: non cambia nulla.</string>
     <string name="share_folder_invalid">Non è un nome con cui si può condividere</string>
     <string name="share_folder_note">Una persona vede solo questa cartella e ciò che contiene. Puoi dare accesso in lettura o in scrittura.</string>
 </resources>
