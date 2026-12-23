@@ -48,6 +48,25 @@ the commit, idempotent statements; a failure rolls back the added columns and th
   `conv`, `conv_ctr` and `ckey` contents, and the Python `MailStore` opens the Rust-migrated copy at v2 without migrating again
   (`tests/migrate.rs`, `--ignored`, by hand).
 
+## Sending (`crates/eri-mail-send`, M5)
+
+Contract: `docs/dev/eri-mail-send-contract.md`. The crate lives inside `eri-mail` (port 8799, no new port): `send_wiring.rs` mounts
+`/v1/mail/outbox/mailboxes/{m}/cards`, `/v1/mail/outbox/cards/{id}` (`/send`, `/undo`, `/cancel`, each with the card's nonce) and `/v1/mail/outbox/status` (the prefix keeps clear of the Python `/v1/mail/cards/*` routes of SPEC 263 until cut-over) only when
+`ERI_MAIL_SEND_DIR` is set, and starts the scheduler loop (one pass every 5 s).
+
+| Piece | State |
+|---|---|
+| `Sender` trait, outcome table (`not_sent` vs `unknown`), person proof | done |
+| SMTP sender (EHLO, STARTTLS and implicit TLS through rustls with the `ring` provider and the web PKI roots, AUTH PLAIN and XOAUTH2 with a caller-supplied token, dot-stuffing, SIZE) | done; tested against a scripted server on loopback, plain and TLS (private CA, untrusted CA, wrong name). `aws-lc` was not chosen: its build brings OpenSSL-licensed code that `deny.toml` does not allow; `ring` is `Apache-2.0 AND ISC` and passes. The price: no post-quantum key exchange yet (upstream marks `ring::default_provider` deprecated for that reason) |
+| Gmail API sender | trait impl and tests against a fake HTTP and fake tokens; no real HTTP client yet (after the per-message 403 work) |
+| Outbox (own `outbox.db`, sealed payloads, idempotency claims, limits, audit with opaque refs) | done; new file, no DDL on any mailbox store |
+| Undo window 5-30 s per mailbox, send later (IANA zone, DST), retry with backoff 1/5/15/60/60 min, `unknown` resolution through `find_sent`, restart recovery | done |
+| Kill switch (`ERI_MAIL_SEND=off`), dry run, per-person/recipient/provider limits | done |
+| `Engine::send_prepared` for other services (calendar invitations): one message, one idempotency key, the caller's allow-list must cover the envelope and every recipient header | done |
+| Drafts sync, snooze, compose/reply prefill, attachment scan gate, IMAP Sent copy, the real connector registry behind `ERI_MAIL_SEND_MAILBOXES_FILE` | not yet |
+
+The 11 golden cases of the contract are tests in `crates/eri-mail-send/src/tests/`. Not verified against a real SMTP server or Gmail.
+
 ## Port
 
 `eri-mail` listens on **8799** (`ERI_MAIL_LISTEN`, default `127.0.0.1:8799`). 8798 is taken by `eri-finance-engine` and

@@ -7,6 +7,8 @@
 //! reachable except from the trusted network until that is wired (docs/dev/eri-mail.md). Errors carry stable codes only; no
 //! request value is ever logged.
 
+pub mod send_wiring;
+
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
