@@ -35,7 +35,7 @@ export function toolsHtml(h, prefs, themeChoice) {
     `<button type="button" class="ma-icon-btn" data-act="hide" aria-pressed="${String(!!prefs.hidden)}" aria-label="${escHtml(h.t('mail.app.hide'))}" title="${escHtml(h.t('mail.app.hide'))}">${icon(prefs.hidden ? 'visibility_off' : 'visibility')}</button>` +
     `<button type="button" class="ma-icon-btn" data-act="theme" aria-label="${themeLabelHtml}" title="${themeLabelHtml}">${icon(themeChoice === 'dark' ? 'dark_mode' : 'light_mode')}</button>` +
     `<button type="button" class="ma-icon-btn" data-act="help" aria-haspopup="dialog" aria-label="${escHtml(h.t('mail.app.keys.title'))}" title="${escHtml(h.t('mail.app.keys.title'))}">${icon('keyboard_return')}</button>` +
-    `<button type="button" class="ma-btn ma-pal-open" data-act="palette" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span>${escHtml(h.t('mail.app.palette.open'))}</span><kbd>Ctrl K</kbd></button>`;
+    `<button type="button" class="ma-btn ma-pal-open" data-act="palette" aria-haspopup="dialog" aria-label="${escHtml(h.t('mail.app.palette.title'))}" aria-keyshortcuts="Control+K Meta+K">${icon('search')}<span>${escHtml(h.t('mail.app.palette.open'))}</span><kbd>Ctrl K</kbd></button>`;
 }
 
 export function helpHtml(h, prefs) {

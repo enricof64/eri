@@ -21,6 +21,7 @@ html[data-theme="light"] .ma-body, html[data-theme="light"] .ma-embed-host {
 .ma-skip { position: absolute; left: 8px; top: -48px; z-index: 60; background: var(--s2); color: var(--t1); padding: 8px 12px; border-radius: var(--r-btn); }
 .ma-skip:focus { top: 8px; }
 .ma-muted { color: var(--t2); }
+.ma-app p a, .ma-page p a, .ma-modal p a { color: var(--ma-lav-text); text-decoration: underline; text-underline-offset: 2px; }
 
 /* ── shell ─────────────────────────────────────────────────────────────────────────────────────── */
 .ma-app { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100vh; height: 100dvh; }
