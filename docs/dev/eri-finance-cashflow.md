@@ -736,6 +736,22 @@ A dedicated tax zone inside Finance whose results flow into the rest of the acco
 - **Custom country**: for a country without a pack, a **customisable mode**: user-defined brackets, rates, allowances, deductions, credits, or a **flat-tax mode**, entered in an editor and stored as a person-owned parameter set (same schema), labelled «custom, unverified».
 - **Privacy**: the same rules as 25.8 (local, encrypted, per person, never to cloud models without the explicit BYOK opt-in, never in logs); the household sees nothing unless shared.
 
+### 27.2a Checked against the first research drafts
+
+The first two research drafts (a French and an Italian parameter set, kept outside the repository, status-tagged per value: verified, secondary source, unverified, unknown) were read against the primitive list of 27.2. Most rules fit; these **need primitives or metadata the list did not have** and are added to it (country names stay out of this document, only the shapes):
+
+1. **Date-dependent parameters**: a ceiling or rate that changes on a date inside a year (by the date the expense was paid).
+2. **Carry-forward** of unused relief or of a deficit for a number of years.
+3. **Aggregate ceiling over a named group of reliefs**, with some reliefs inside the group and others outside it.
+4. **Overflow**: the part above a ceiling is redirected to another relief with its own rate.
+5. **Regime selection by a threshold** (a simplified regime with a flat abatement below a threshold, an actual-costs regime above), with an option the person exercises by a deadline.
+6. **Income-dependent amounts**: a relief whose amount depends on the income band with a minimum floor, and a **phase-out** of a relief above an income level.
+7. **Local surcharges from a lookup table** (a municipality or region code resolved to a rate).
+8. **Calendars parameterised by residence** (deadlines that depend on a zone) and **estimated calendars** for a year whose official calendar is not yet published, flagged as estimated.
+9. **Pack metadata**: per-value **confidence** (verified / secondary / unverified / unknown), `pending_law` for a rule adopted but not yet in force or challenged, so the estimate can say «at risk».
+
+A rule that still cannot be expressed blocks that pack (27.2); nothing is hard-coded.
+
 ### 27.3 Data model (additive, person-scoped, flag `FINANCE_PLAN_CASHFLOW_TAX`, off)
 
 `finance.tax_profile {person, country, region NULL, situation jsonb, regime jsonb, pack_version}`; `finance.tax_param_set {id, country, tax_year, version, as_of, sources jsonb, body jsonb, origin (pack|custom), person NULL}` (a pack row has no person; a custom row belongs to one); `finance.tax_payment`; `finance.tax_declared_item`; `finance.tax_event`; `finance.tax_estimate_cache {person, year, input_hash, computed_at, result jsonb}` (derived, droppable).
