@@ -9613,5 +9613,6 @@
   "mail.app.rule.action.archive": "archivia",
   "mail.app.rule.action.mark_read": "segna come letta",
   "mail.app.rule.action.star": "metti la stella",
-  "mail.app.rule.action.move": "sposta in"
+  "mail.app.rule.action.move": "sposta in",
+  "mail.app.scan.on_request": "Controllato quando lo apri"
 }

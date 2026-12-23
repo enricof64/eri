@@ -52,19 +52,20 @@ export function bodyTextHtml(h, m, ctx) {
 }
 
 export function scanBadgeHtml(h, scan, name) {
-  const s = ['clean', 'scanning', 'blocked'].includes(scan) ? scan : 'scanning';
-  const ic = s === 'clean' ? 'verified_user' : s === 'blocked' ? 'block' : 'progress_activity';
+  const s = ['clean', 'scanning', 'blocked', 'on_request'].includes(scan) ? scan : 'on_request';     // the server does not always say: the gate scans when the file is asked for
+  const ic = s === 'clean' ? 'verified_user' : s === 'blocked' ? 'block' : s === 'on_request' ? 'shield' : 'progress_activity';
   return `<span class="ma-scan ma-scan-${escHtml(s)}" role="status">${icon(ic)}<span>${escHtml(h.t(`mail.app.scan.${s}`))}</span><span class="ma-sr">${escHtml(name || '')}</span></span>`;
 }
 
 export function attachmentHtml(h, m, a, ctx) {
   const risky = isRisky(a.name);
-  const blocked = a.scan === 'blocked';
+  const scan = a.scan || 'on_request';
+  const blocked = scan === 'blocked';
   const name = ctx.hidden ? MASK : a.name;
   const dlHtml = blocked ? '' : `<a class="ma-btn" href="${escHtml(attachmentUrl(m.mailbox || ctx.mailbox, m.id, a.id, 'download'))}" download rel="noopener noreferrer"${risky ? ` data-risky="${escHtml(a.name)}" data-risky-m="${escHtml(m.id)}" data-risky-a="${escHtml(a.id)}"` : ''}>${icon('download')}<span>${escHtml(h.t('mail.app.read.download'))}</span></a>`;
-  const pvHtml = !blocked && a.scan === 'clean' && previewable(a) ? `<a class="ma-btn" href="${escHtml(attachmentUrl(m.mailbox || ctx.mailbox, m.id, a.id, 'preview'))}" target="_blank" rel="noopener noreferrer">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.read.preview'))}</span></a>` : '';
+  const pvHtml = !blocked && scan !== 'scanning' && previewable(a) ? `<a class="ma-btn" href="${escHtml(attachmentUrl(m.mailbox || ctx.mailbox, m.id, a.id, 'preview'))}" target="_blank" rel="noopener noreferrer">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.read.preview'))}</span></a>` : '';
   const whyHtml = blocked ? `<p class="ma-att-why">${escHtml(h.t('mail.app.scan.blocked_why'))}</p>` : (risky ? `<p class="ma-att-why">${escHtml(h.t('mail.app.read.risky'))}</p>` : '');
-  const badgeHtml = scanBadgeHtml(h, a.scan, '');
+  const badgeHtml = scanBadgeHtml(h, scan, '');
   return `<li class="ma-att${blocked ? ' ma-att-blocked' : ''}">${icon('attach_file')}<div class="ma-att-main"><span class="ma-att-name">${escHtml(name)}</span><span class="ma-att-size">${escHtml(sizeLabel(a.size))}</span>${whyHtml}</div>${badgeHtml}<span class="ma-att-btns">${pvHtml}${dlHtml}</span></li>`;
 }
 

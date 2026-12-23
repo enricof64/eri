@@ -11581,7 +11581,8 @@
         "clean": "Analizzato, pulito",
         "scanning": "Analisi in corso…",
         "blocked": "Bloccato",
-        "blocked_why": "Bloccato dalla scansione degli allegati (macro o contenuto non sicuro). Il file non viene mai offerto."
+        "blocked_why": "Bloccato dalla scansione degli allegati (macro o contenuto non sicuro). Il file non viene mai offerto.",
+        "on_request": "Controllato quando lo apri"
       },
       "remote": {
         "blocked": "{n} immagini remote bloccate: possono dire al mittente che hai aperto il messaggio.",
