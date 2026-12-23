@@ -17,6 +17,7 @@ import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
 import { linkInfo, siteOf, addrHost } from './links.js';
 import { parse, setOp, removeOp, serialize } from './query.js';
 import { searchPageHtml } from './search.js';
+import { createSettings } from './settings-ui.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
 import { FOLDERS } from './router.js';
 import { escHtml } from '../finance/esc.js';
@@ -46,6 +47,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(win.location.hash), account: '', view: 'all', unread: false,
     sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
+  let settingsCtl = null;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
   root.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed });
@@ -242,9 +244,11 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (abort) abort.abort();
     abort = new AbortController();
     if (legacy) { legacy.destroy(); legacy = null; }
+    if (settingsCtl) { settingsCtl.destroy(); settingsCtl = null; }
     S.route = parseRoute(win.location.hash);
     paintNav();
-    if (!isListRoute()) { await showPage(mine); return; }
+    main.dataset.page = isListRoute() ? '' : '1';
+    if (!isListRoute()) { main.dataset.reading = ''; await showPage(mine); return; }
     S.thread = null; S.open = new Set();
     if (!S.accounts.length && !S.error) {
       main.innerHTML = skeletonHtml(h, 8);
@@ -272,7 +276,14 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       if (source.saved) { try { S.search.saved = await source.saved.list(); } catch { S.search.saved = []; } }
       if (S.query) { S.search.text = S.query; S.query = ''; await runSearch(); }
       else paintSearch();
-    } else if (r === 'settings' || r === 'agents' || r === 'new-senders') {
+    } else if (r === 'settings') {
+      main.innerHTML = '<div class="ma-page ma-page-wide" id="ma-settingshost"></div>';
+      settingsCtl = createSettings($('ma-settingshost'), { source, h, win, accounts: () => S.accounts, prefs, hidden, getTheme: () => themeChoice,
+        setTheme: v => { themeChoice = v; applyTheme(); paintTools(); }, setPref, toast,
+        reloadAccounts: async () => { S.accounts = await source.accounts(); paintNav(); } });
+      if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own error */ } }
+      await settingsCtl.show(S.route.id || 'accounts');
+    } else if (r === 'agents' || r === 'new-senders') {
       const key = r === 'new-senders' ? 'senders' : r;
       const soonBlockHtml = soonHtml(h, key);
       main.innerHTML = `<div class="ma-page">${soonBlockHtml}</div>`;
@@ -476,5 +487,5 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   applyTheme();
   win.__maReady = show();
-  return { show, palette, destroy() { listeners.forEach(f => f()); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
+  return { show, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
 }
