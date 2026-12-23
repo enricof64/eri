@@ -5,7 +5,7 @@
 **Status:**
 - Step 0, the reads, is done in data-plane item 0.4.
 - Step A, the writes that need no model, is in this PR, behind a flag.
-- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 45 synthetic cases in English, Italian and French) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
+- Step B, our own extraction, is in the code behind `MEMORY_EXTRACT=ours` (default `mem0`): the extractor, its versioned prompt (`brain_api/enrich/prompts.py`, `x1`) and the routing are done and unit-tested with a stubbed model. The quote check (`brain_api/memory_verify.py`) and the evaluation harness (`eri-brain-api/eval/memory_eval.py`, 55 synthetic cases in English, Italian and French, 10 of them deliberately messy: typos, run-ons, mixed languages) are in. **Not done:** the live run of the gate with a real model (it needs a burst of calls: section 4), and the deploy-time pieces below.
 - Steps C and D are below and have time gates (7 days in production, then one release): no default flipped, no `mem0ai` removed, no table dropped.
 
 ## 1. What mem0 does for ERI today

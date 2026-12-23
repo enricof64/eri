@@ -1341,5 +1341,333 @@
   "gold_untouched": [
    "2026-12-01 alice wrote in her journal that she lives in Paris and likes tea"
   ]
+ },
+ {
+  "id": "en-messy1",
+  "cat": "extraction",
+  "lang": "en",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "ok so basically i moved to  Leeds last month,, my sister Maria lives there too and i started working at a bakery called Crumbs"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice moved to Leeds",
+    "evidence": "i moved to Leeds last month"
+   },
+   {
+    "op": "ADD",
+    "text": "alice's sister Maria lives in Leeds",
+    "evidence": "my sister Maria lives there too"
+   },
+   {
+    "op": "ADD",
+    "text": "alice works at a bakery called Crumbs",
+    "evidence": "i started working at a bakery called Crumbs"
+   }
+  ],
+  "gold_live": [
+   "alice moved to Leeds",
+   "alice's sister Maria lives in Leeds",
+   "alice works at a bakery called Crumbs"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "en-messy2",
+  "cat": "extraction",
+  "lang": "en",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "hey thx for the recipe btw im alergic to peanuts so cant use that one, and my brother Tom hates coriander too lol"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice is allergic to peanuts",
+    "evidence": "im allergic to peanuts so cant use that one"
+   },
+   {
+    "op": "ADD",
+    "text": "alice's brother Tom dislikes coriander",
+    "evidence": "my brother Tom hates coriander too"
+   }
+  ],
+  "gold_live": [
+   "alice is allergic to peanuts",
+   "alice's brother Tom dislikes coriander"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "en-messy3",
+  "cat": "extraction",
+  "lang": "en",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "My flat’s rent is 640 a month  and the landlord, Mr Brooks, wants to  raise it in march but i havent signed anything yet"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice pays 640 a month in rent",
+    "evidence": "My flats rent is 640 a month"
+   },
+   {
+    "op": "ADD",
+    "text": "alice's landlord is Mr Brooks",
+    "evidence": "the landlord Mr Brooks wants to raise it in march"
+   }
+  ],
+  "gold_live": [
+   "alice pays 640 a month in rent",
+   "alice's landlord is Mr Brooks"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "it-messy1",
+  "cat": "extraction",
+  "lang": "it",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "allora ho cambiato dentista, adesso vado dalla dottoressa Rossi in via Verdi,e mi trovo molto meglio anche se costa un po di piu"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice va dalla dentista dottoressa Rossi in via Verdi",
+    "evidence": "adesso vado dalla dottoressa Rossi in via Verdi"
+   }
+  ],
+  "gold_live": [
+   "alice va dalla dentista dottoressa Rossi in via Verdi"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "it-messy2",
+  "cat": "extraction",
+  "lang": "it",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "senti volevo dirti che mia mamma Lucia compie gli anni a ottobre e vorrei regalarle un libro di cucina perche ama cucinare"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "la mamma di alice Lucia compie gli anni a ottobre",
+    "evidence": "mia mamma Lucia compie gli anni a ottobre"
+   },
+   {
+    "op": "ADD",
+    "text": "la mamma di alice ama cucinare",
+    "evidence": "vorrei regalarle un libro di cucina perche ama cucinare"
+   }
+  ],
+  "gold_live": [
+   "la mamma di alice Lucia compie gli anni a ottobre",
+   "la mamma di alice ama cucinare"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "it-messy3",
+  "cat": "extraction",
+  "lang": "it",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "ho prenotato il meeting con il cliente Bianchi per lunedi alle 15 ma poi ho scoperto che il proiettore era rotto quindi bho vediamo"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice ha prenotato un meeting con il cliente Bianchi lunedi alle 15",
+    "evidence": "ho prenotato il meeting con il cliente Bianchi per lunedi alle 15"
+   }
+  ],
+  "gold_live": [
+   "alice ha prenotato un meeting con il cliente Bianchi lunedi alle 15"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "fr-messy1",
+  "cat": "extraction",
+  "lang": "fr",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "salut, alors j habite a Nantes depuis 2 ans maintenant et mon chat Biscotte est vraiment heureux dans le nouvel appartement"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice habite a Nantes depuis 2 ans",
+    "evidence": "j habite a Nantes depuis 2 ans"
+   },
+   {
+    "op": "ADD",
+    "text": "alice a un chat nomme Biscotte",
+    "evidence": "mon chat Biscotte est heureux dans le nouvel appartement"
+   }
+  ],
+  "gold_live": [
+   "alice habite a Nantes depuis 2 ans",
+   "alice a un chat nomme Biscotte"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "fr-messy2",
+  "cat": "extraction",
+  "lang": "fr",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "j ai rendez vous chez le medecin jeudi a 10h mais en meme temps ma soeur Claire arrive de Lille donc je sais pas comment faire"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice a rendez-vous chez le medecin jeudi a 10h",
+    "evidence": "j ai rendez vous chez le medecin jeudi a 10h"
+   },
+   {
+    "op": "ADD",
+    "text": "la soeur d alice Claire arrive de Lille",
+    "evidence": "ma soeur Claire arrive de Lille"
+   }
+  ],
+  "gold_live": [
+   "alice a rendez-vous chez le medecin jeudi a 10h",
+   "la soeur d alice Claire arrive de Lille"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "it-messy4",
+  "cat": "extraction",
+  "lang": "it",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "yesterday ho parlato con Marco about the new job, lui lavora in a startup a Milano e mi ha detto che cercano developers"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "Marco lavora in una startup a Milano",
+    "evidence": "lui lavora in a startup a Milano"
+   }
+  ],
+  "gold_live": [
+   "Marco lavora in una startup a Milano"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
+ },
+ {
+  "id": "en-messy4",
+  "cat": "extraction",
+  "lang": "en",
+  "messy": true,
+  "user": "alice",
+  "prior": [],
+  "other_prior": [],
+  "messages": [
+   {
+    "role": "user",
+    "content": "so my car is a 2014 Fiat Panda  and the mechanic says the brakes need replacing before winter, which will cost around 300"
+   }
+  ],
+  "model_ops": [
+   {
+    "op": "ADD",
+    "text": "alice has a 2014 Fiat Panda",
+    "evidence": "my car is a 2014 Fiat Panda"
+   },
+   {
+    "op": "ADD",
+    "text": "alice's car needs new brakes before winter",
+    "evidence": "the mechanic says the brakes need replacing before winter"
+   }
+  ],
+  "gold_live": [
+   "alice has a 2014 Fiat Panda",
+   "alice's car needs new brakes before winter"
+  ],
+  "gold_absent": [],
+  "gold_stale": [],
+  "gold_untouched": []
  }
 ]
