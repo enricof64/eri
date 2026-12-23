@@ -485,6 +485,8 @@ def install(app: Any) -> None:
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)
+    from . import books_routes                   # docs/dev/eri-finance-settings.md: the person's own settings and workflows (flag FINANCE_BOOKS_ENABLED)
+    app.include_router(books_routes.router)
 
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):

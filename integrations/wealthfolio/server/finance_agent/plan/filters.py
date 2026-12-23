@@ -39,3 +39,26 @@ def exclude_transfers(txs: Sequence[Tx], links: Iterable[Link], ids: Sequence[st
             extra.append(replace(o, amount=-l.fee_cents / 100.0, desc="Bank fee (transfer)", merchant="Bank fee",
                                  categoria=FEE_CATEGORY, tipo="uscita", source="plan:fee"))
     return out + extra
+
+
+def exclude_invested(txs: Sequence[Tx], allocated: Dict[str, int], ids: Sequence[str] = ()) -> List[Tx]:
+    """Books allocations (docs/dev/eri-finance-settings.md 3.2): `allocated[tx id]` cents of an outflow were given to securities purchases. The
+    movement keeps its id and is retagged «invested»; when only PART of it was allocated, two derived rows put the rest back into spending
+    (+rest as invested, -rest in the movement's own category), so the invested line is exactly the allocated amount, the spending is exactly the
+    remainder and the movement's total is unchanged: nothing is double counted. With no allocations the output equals the input."""
+    if not allocated:
+        return list(txs)
+    ids = list(ids) or tx_ids(txs)
+    out = list(txs)
+    extra: List[Tx] = []
+    for k, i in enumerate(ids[:len(txs)]):
+        a = allocated.get(i)
+        t = out[k]
+        if not a or t.amount >= 0:
+            continue
+        rest = max(0, int(round(-t.amount * 100)) - a)
+        out[k] = replace(t, categoria=INVEST_CAT, tipo="investimento")
+        if rest:
+            extra.append(replace(t, amount=rest / 100.0, desc="Invested part not allocated (offset)", categoria=INVEST_CAT, tipo="investimento", source="books:offset"))
+            extra.append(replace(t, amount=-rest / 100.0, source="books:remainder"))
+    return out + extra
