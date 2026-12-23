@@ -352,7 +352,13 @@ class FakeGmailImap:
 
     def factory(self):
         from assist.mailclient.adapters import gmail_imap as G
-        return G._BoundedPlain("127.0.0.1", self.port, timeout=10)
+        class Strict(G._BoundedPlain):
+            def uid(self, command, *args):
+                # Python 3.14.10's imaplib takes exactly (set, parts) for UID FETCH: a third argument raises ValueError there
+                if command.upper() == "FETCH" and len(args) != 2:
+                    raise ValueError("not enough/too many values to unpack (3.14.10 imaplib)")
+                return super().uid(command, *args)
+        return Strict("127.0.0.1", self.port, timeout=10)
 
 
 def seeded() -> FakeGmailImap:

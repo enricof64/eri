@@ -173,14 +173,14 @@ def test_the_guard_lets_through_only_what_a_reader_needs():
     c = C()
     g = G.GmailReadGuard(c)
     g.uid("FETCH", "1", "(UID X-GM-MSGID X-GM-THRID X-GM-LABELS FLAGS BODY.PEEK[HEADER.FIELDS (FROM)])")
-    g.uid("FETCH", "1:3", "(UID X-GM-MSGID)", "(CHANGEDSINCE 12)")
+    g.uid("FETCH", "1:3", "(UID X-GM-MSGID) (CHANGEDSINCE 12)")
     g.uid("SEARCH", "X-GM-MSGID", "5")
     g.status('"X"', "(MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)")
     g.enable("condstore")
     n = len(c.sent)
     for bad in (("FETCH", "1", "(BODY[])"), ("FETCH", "1", "(RFC822)"), ("FETCH", "1", "(UID X-GM-FOO)"),
-                ("FETCH", "1", "(UID)", "(CHANGEDSINCE 1) extra"), ("FETCH", "1", "(UID)", "(UNCHANGEDSINCE 1)"),
-                ("FETCH", "1", "(UID)", "(CHANGEDSINCE 1)", "x"), ("STORE", "1", "+FLAGS", "(\\Deleted)"), ("COPY", "1", "X"),
+                ("FETCH", "1", "(UID) (CHANGEDSINCE 1) extra"), ("FETCH", "1", "(UID) (UNCHANGEDSINCE 1)"),
+                ("FETCH", "1", "(UID)", "(CHANGEDSINCE 1)"), ("FETCH", "1", "(UID)", "(CHANGEDSINCE 1)", "x"), ("STORE", "1", "+FLAGS", "(\\Deleted)"), ("COPY", "1", "X"),
                 ("EXPUNGE",), ("MOVE", "1", "Trash")):
         with pytest.raises(mail_triage.ReadOnlyViolation):
             g.uid(*bad)

@@ -75,10 +75,11 @@ _ROLE_OF = {"INBOX": "inbox", "SENT": "sent", "DRAFT": "drafts", "TRASH": "trash
 
 _ITEM = (r"(?:UID|FLAGS|INTERNALDATE|RFC822\.SIZE|X-GM-MSGID|X-GM-THRID|X-GM-LABELS|MODSEQ|"
          r"BODY\.PEEK\[[A-Z0-9. ()-]*\](?:<\d+\.\d+>)?)")
-_FETCH_OK = re.compile(rf"^\(?\s*{_ITEM}(?:\s+{_ITEM})*\s*\)?$", re.I)
+# the CONDSTORE modifier rides INSIDE the one fetch-spec string: Python 3.14.10's `imaplib.uid("FETCH", set, parts)` takes exactly two
+# arguments (a third raises ValueError), and an argument that starts with "(" and ends with ")" is sent as it is
+_FETCH_OK = re.compile(rf"^\(?\s*{_ITEM}(?:\s+{_ITEM})*\s*\)?(?: \(CHANGEDSINCE \d{{1,20}}\))?$", re.I)
 _STATUS_OK = re.compile(r"^\(\s*(?:MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN|HIGHESTMODSEQ)"
                         r"(?:\s+(?:MESSAGES|UIDNEXT|UIDVALIDITY|UNSEEN|HIGHESTMODSEQ))*\s*\)$", re.I)
-_CHANGEDSINCE = re.compile(r"^\(CHANGEDSINCE \d{1,20}\)$")
 
 
 class GmailReadGuard(ReadGuard):
@@ -92,8 +93,8 @@ class GmailReadGuard(ReadGuard):
             spec = str(args[1]) if len(args) > 1 else ""
             if not _FETCH_OK.match(spec):
                 raise mail_triage.ReadOnlyViolation("fetch without BODY.PEEK or with an unknown item")
-            if len(args) > 3 or (len(args) == 3 and not _CHANGEDSINCE.match(str(args[2]))):
-                raise mail_triage.ReadOnlyViolation("fetch with an unknown modifier")
+            if len(args) != 2:
+                raise mail_triage.ReadOnlyViolation("fetch with extra arguments")
             return self._c.uid("FETCH", *args)
         raise mail_triage.ReadOnlyViolation(f"IMAP command {cmd} refused")
 
@@ -783,7 +784,7 @@ class GmailImapAdapter(ImapAdapter):
             updated: List[str] = []
             if ms and old_ms and ms > old_ms and lo > 1:
                 g.select(_q(folder), readonly=True)
-                typ, data = g.uid("FETCH", f"1:{lo - 1}", "(UID X-GM-MSGID)", f"(CHANGEDSINCE {old_ms})")
+                typ, data = g.uid("FETCH", f"1:{lo - 1}", f"(UID X-GM-MSGID) (CHANGEDSINCE {old_ms})")
                 rows = parse_gm_fetch(data) if typ == "OK" else []
                 if len(rows) > MAX_CHANGED:
                     return B.Changes(cursor=cur, added=added, reset=True)
