@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """/v1/pim/{...}: the direct pass-through to eri-pim (flag PIM_API, signed actor, auth like /v1/crm). Invented data only."""
 import json
 import time
