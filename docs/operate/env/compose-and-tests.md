@@ -111,6 +111,7 @@ are pinned by digest, so overriding them is a reviewed change.
 | `SB_RESTART_POLICY` | `unless-stopped` | Restart policy of every service in `docker-compose.yml` and the core overlays: `no`, `on-failure`, `always` or `unless-stopped`. `install.sh` refuses any other value. |
 | `SB_POSTGRES_MEM_LIMIT` | `1g` | Memory limit of the `postgres` container, in Docker notation. Measured idle use about 150 MiB. |
 | `SB_ASSIST_MEM_LIMIT` | `1g` | Memory limit of the `brain-assist` container. Measured idle use about 165 MiB. |
+| `SB_FINANCE_MEM_LIMIT` | `384m` | Memory limit of the `finance-agent` container (profile `finance`), in Docker notation. |
 | `SB_INGEST_MEM_LIMIT` | `2g` | Memory limit of the `eri-brain-ingest` container. Measured idle use about 40 MiB, parsing a large file peaks near 1 GiB. |
 
 `./install.sh --with-models` and `--with-rerank` write the compose-file and profile selection for you.
