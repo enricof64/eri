@@ -1155,6 +1155,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-pim-sync"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+]
+
+[[package]]
 name = "eri-share"
 version = "0.1.0"
 dependencies = [
