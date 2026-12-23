@@ -698,7 +698,8 @@ def _parse_blob(raw: bytes, mid: str, row: Optional[Dict[str, Any]]) -> B.Messag
     fname, faddr = M.from_parts(hdrs.get("from", ""))
     row = row or {}
     env = B.Envelope(id=mid, thread_id=str(row.get("thread_id") or ""), from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")),
-                     cc=M.addrs(hdrs.get("cc", "")), subject=hdrs.get("subject", ""), date=M.iso_date(hdrs.get("date", "")),
+                     cc=M.addrs(hdrs.get("cc", "")), subject=hdrs.get("subject", ""),
+                     date=str(row.get("date") or "") or M.iso_date(hdrs.get("date", "")),      # the arrival, like the list; `sent_at` has the header
                      seen="seen" in (row.get("flags") or []), flagged="flagged" in (row.get("flags") or []), attachments=atts,
                      has_attachment=bool(atts), containers=list(row.get("containers") or []), size=len(raw),
                      message_id=hdrs.get("message-id", ""), in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""))

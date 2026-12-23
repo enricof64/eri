@@ -177,6 +177,7 @@ class FakeImap:
         # name -> {"uv": int, "flags": [...], "msgs": {uid: (raw, [flags])}}
         self.folders = folders or {"INBOX": {"uv": 7, "flags": [], "msgs": {}}}
         self.log = []
+        self.arrival = {}               # uid -> an INTERNALDATE ("01-Dec-2026 10:00:00 +0000") different from the Date header
         self.literal = None
         self.selected = None
         self.readonly = None
@@ -293,7 +294,8 @@ class FakeImap:
                     head, _, body = raw.partition(b"\n\n")
                 from email import message_from_bytes, policy as _p
                 dt = email_utils.parsedate_to_datetime(str(message_from_bytes(raw, policy=_p.default)["Date"])).astimezone(timezone.utc)
-                attrs = f"UID {u} FLAGS ({' '.join(fl)}) RFC822.SIZE {len(raw)} INTERNALDATE \"{dt.strftime('%d-%b-%Y %H:%M:%S')} +0000\""
+                idate = self.arrival.get(u) or f"{dt.strftime('%d-%b-%Y %H:%M:%S')} +0000"
+                attrs = f"UID {u} FLAGS ({' '.join(fl)}) RFC822.SIZE {len(raw)} INTERNALDATE \"{idate}\""
                 if "HEADER.FIELDS" in spec:
                     out.append((f"{n} ({attrs} BODY[HEADER.FIELDS (FROM)] {{{len(head)}}}".encode(), head + b"\r\n\r\n"))
                     m = re.search(r"BODY\.PEEK\[TEXT\]<0\.(\d+)>", spec)

@@ -483,18 +483,18 @@ class ImapAdapter:
             raise B.MailError("mail.not_found", "unknown message")
         return m.group(1), int(m.group(2)), m.group(3)
 
-    def _fetch_raw(self, g: ReadGuard, mid: str) -> Tuple[str, int, bytes]:
+    def _fetch_raw(self, g: ReadGuard, mid: str) -> Tuple[str, int, bytes, str]:
         fh, uv, uid = self._split(mid)
         name = self._by_hash(g, fh)
         now = self._status(g, name).get("uidvalidity", 0)
         if now != uv:
             raise B.MailError("mail.not_found", "the folder was renumbered: refresh the list")
         g.select(_q(name), readonly=True)
-        typ, data = g.uid("FETCH", uid, f"(UID BODY.PEEK[]<0.{MAX_RAW}>)")
+        typ, data = g.uid("FETCH", uid, f"(UID INTERNALDATE BODY.PEEK[]<0.{MAX_RAW}>)")
         got = parse_fetch(data) if typ == "OK" else []
         if not got:
             raise B.MailError("mail.not_found", "unknown message")
-        return name, uv, got[0]["lit"].get("full", b"")
+        return name, uv, got[0]["lit"].get("full", b""), _internal_iso(got[0].get("date", ""))
 
     async def raw(self, mid: str) -> bytes:
         return (await self._run(lambda g: self._fetch_raw(g, mid)))[2]
@@ -513,13 +513,13 @@ class ImapAdapter:
                     raise B.MailError("mail.not_found", "unknown message")
                 return got[0]
             return B.Message(await self._run(meta))
-        name, uv, raw = await self._run(lambda g: self._fetch_raw(g, mid))
+        name, uv, raw, arrived = await self._run(lambda g: self._fetch_raw(g, mid))
         text, html, atts, inline, hdrs, _parts = M.body_parts(raw)
         fh, _uv, uid = self._split(mid)
         fname, faddr = M.from_parts(hdrs.get("from", ""))
         env = B.Envelope(id=mid, thread_id=thread_id_of(hdrs),
                          from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")), cc=M.addrs(hdrs.get("cc", "")),
-                         subject=hdrs.get("subject", ""), date=M.iso_date(hdrs.get("date", "")), attachments=atts,
+                         subject=hdrs.get("subject", ""), date=arrived or M.iso_date(hdrs.get("date", "")), attachments=atts,
                          has_attachment=bool(atts), containers=[name], size=len(raw), message_id=hdrs.get("message-id", ""),
                          in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""),
                          references=T.message_ids(hdrs.get("references", "")))
