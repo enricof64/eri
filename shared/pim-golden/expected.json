@@ -29,14 +29,14 @@
       },
       {
        "company": null,
-       "complete_name": "Chiara Verdi",
+       "complete_name": "Clara Verdi",
        "description": null,
-       "first_name": "Chiara",
+       "first_name": "Clara",
        "id": 3,
        "job": null,
        "last_name": "Verdi",
        "last_updated": "2026-11-03T09:00:00Z",
-       "name": "Chiara Verdi"
+       "name": "Clara Verdi"
       },
       {
        "company": "Example Clinic",
@@ -640,9 +640,9 @@
      "activities": [],
      "addresses": [],
      "contact": {
-      "complete_name": "Chiara Verdi",
+      "complete_name": "Clara Verdi",
       "description": null,
-      "first_name": "Chiara",
+      "first_name": "Clara",
       "id": 3,
       "information": {
        "career": {
@@ -958,7 +958,7 @@
        "contact_id": 3,
        "description": null,
        "job": null,
-       "name": "Chiara Verdi",
+       "name": "Clara Verdi",
        "phone": "+39 345 000 0003",
        "tags": []
       },
@@ -1154,7 +1154,7 @@
       },
       {
        "contact_id": 3,
-       "contact_name": "Chiara Verdi",
+       "contact_name": "Clara Verdi",
        "frequency_type": "one_time",
        "id": 101,
        "next_expected_date": "2026-12-28",
@@ -1301,9 +1301,9 @@
    "name": "crm_update_contact_birthdate",
    "response": {
     "body": {
-     "complete_name": "Chiara Verdi",
+     "complete_name": "Clara Verdi",
      "description": null,
-     "first_name": "Chiara",
+     "first_name": "Clara",
      "id": 3,
      "information": {
       "career": {

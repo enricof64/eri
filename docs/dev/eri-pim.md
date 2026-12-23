@@ -132,7 +132,7 @@ export/                                (a configurable path: ERI_PIM_EXPORT_DIR,
 - **Opens anywhere.** Cards and objects are the client's own bytes; `_all.vcf` and `_all.ics` import in one step on iOS,
   macOS, Android and desktop apps. *vCard version*: the files keep the version the client wrote (3.0 from Apple devices);
   rewriting to 4.0 would change the bytes, and with them the etag and the byte-identical rebuild. A 4.0 view is an export-time
-  option (`--vcard-version 4`), decided in P1a. **Open decision for Enrico.**
+  option (`--vcard-version 4`), decided in P1a. **Open decision for the owner.**
 - **Freshness is observable.** `GET /health` of the service reports `export.lag_seconds` (now minus the oldest
   `export_state.exported_at`), `export.pending_changes` and the last error; the check goes red when the lag exceeds
   `ERI_PIM_EXPORT_MAX_LAG` (default 300 s). The path is covered by the existing backups; `brain-data/` holds personal notes and
