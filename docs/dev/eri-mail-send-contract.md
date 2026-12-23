@@ -1,7 +1,6 @@
 # ERI Mail send contract (M5), language independent
 
-Status: contract for the Rust mail core. The Python reference is the local commit `8df5ea4cc` (`brain-assist/assist/mailclient/send/`,
-untested). All addresses below are invented (`alice@example.com`, `bob@example.com`).
+Status: contract for the Rust mail core (the Python reference was never merged). All addresses below are invented (`alice@example.com`, `bob@example.com`).
 
 ## 1. Switches (all must hold, otherwise nothing leaves)
 
