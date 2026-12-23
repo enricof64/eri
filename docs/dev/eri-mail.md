@@ -41,6 +41,7 @@ the commit, idempotent statements; a failure rolls back the added columns and th
 - `migrate_store` is a library function only (no CLI, no serve path) and **refuses any store without an `INVENTED-COPY` marker file**,
   which only fixtures and tests create. A real store never has it, so real stores cannot be migrated by this code until that guard is
   removed in a reviewed change, after Enrico's go.
+- `Writer::create` does not bypass it: an existing store below the latest schema (or without a data key for the mailbox) is refused, only a brand-new database is created at v2. The fixture builder is behind the `fixtures` feature, enabled only from the server's dev-dependencies.
 - It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
   `keys.json`; no backup, no migration.
 - Checked against the oracle on a copy of an invented 20,000-message v1 store: the Rust migration and the Python one give identical
@@ -78,3 +79,8 @@ rule of `rust.md`.
 - The person -> mailbox chips come from `mailboxes.json` (`ERI_MAIL_MAILBOXES_FILE`), until the Brain API provides them.
 - Mailbox `mode` (`live` / `index`) is not read yet: every listed mailbox is treated as `index`; `live` -> `included:false` is next.
 - Logs carry no mail text, address or query; errors carry stable `mail.*` codes.
+
+## Known gaps
+
+- A search index (`fts.db`) from before M2a has no `rcpt` column. The oracle drops and rebuilds it on open; the Rust writer refuses it (`Writer::create` errors) and nothing migrates `fts.db` yet. The reader reports `recipients_not_indexed` for it.
+- `threads.py`'s module docstring says the conversation with the older first message keeps its key on a merge; the code (and contract §3) keep the smallest key. The Rust port follows the code.

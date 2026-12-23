@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static N: AtomicUsize = AtomicUsize::new(0);
-pub const T0: i64 = 1_796_112_000 + 8 * 3600; // 2026-12-01T08:00:00Z
+pub const T0: i64 = 1_796_112_000; // 2026-12-01T08:00:00Z
 
 pub fn tmp() -> PathBuf {
     let p = std::env::temp_dir().join(format!(

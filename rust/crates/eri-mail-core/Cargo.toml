@@ -9,6 +9,10 @@ license = "MPL-2.0"
 publish.workspace = true
 repository.workspace = true
 
+[features]
+# test support (the golden fixture builder writes `INVENTED-COPY` markers): never enabled in a binary
+fixtures = []
+
 [dependencies]
 rusqlite.workspace = true
 serde_json.workspace = true

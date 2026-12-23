@@ -5,6 +5,7 @@
 //! Nothing here logs mail text; errors carry stable codes only.
 
 pub mod crypto;
+#[cfg(any(test, feature = "fixtures"))]
 pub mod fixture;
 pub mod query;
 pub mod schema;

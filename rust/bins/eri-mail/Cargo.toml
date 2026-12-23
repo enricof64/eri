@@ -22,5 +22,9 @@ tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 serde_json.workspace = true
 percent-encoding.workspace = true
 
+[dev-dependencies]
+# TEST ONLY: the golden test builds its stores with the Rust writer
+eri-mail-core = { workspace = true, features = ["fixtures"] }
+
 [lints]
 workspace = true

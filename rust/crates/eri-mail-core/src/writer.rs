@@ -91,6 +91,29 @@ impl Writer {
         mailbox: &str,
         own: &[String],
     ) -> Result<Writer, String> {
+        // An EXISTING store is never created or migrated here: below the latest schema it goes through
+        // `schema::migrate_store` (marker + backup), and a mailbox without a data key is not given one behind its back.
+        if let Some(dir) =
+            crate::store::mailbox_dir(base, person, mailbox).filter(|d| d.join("meta.db").is_file())
+        {
+            let c = Connection::open_with_flags(
+                dir.join("meta.db"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .map_err(err)?;
+            if schema::version(&c).map_err(err)? < schema::LATEST {
+                return Err("the store is below the latest schema: migrate it with schema::migrate_store (invented copies only)".into());
+            }
+            let has_key = dir
+                .parent()
+                .map(|p| p.join("keys.json"))
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .is_some_and(|d| d["mailboxes"][mailbox].is_string());
+            if !has_key {
+                return Err("the store has no data key for this mailbox".into());
+            }
+        }
         private_dir(base).map_err(err)?;
         let salt_path = base.join("store.salt");
         let salt = match std::fs::read(&salt_path) {
@@ -146,6 +169,13 @@ impl Writer {
         let _: String = fts
             .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
             .map_err(err)?;
+        let old_cols: Vec<String> = fts
+            .prepare("PRAGMA table_info(fts)")
+            .and_then(|mut s| s.query_map([], |r| r.get::<_, String>(1))?.collect())
+            .map_err(err)?;
+        if !old_cols.is_empty() && !old_cols.iter().any(|c| c == "rcpt") {
+            return Err("the search index predates the recipients column: rebuild it first (known gap, not done by the Rust writer yet)".into());
+        }
         let fresh = fts
             .prepare("PRAGMA table_info(fts)")
             .and_then(|mut s| {

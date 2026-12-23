@@ -120,15 +120,57 @@ fn a_v0_store_that_already_has_tables_is_adopted() {
     assert_eq!(schema::version(&c).unwrap(), 2);
 }
 
-/// Local cross-check against the Python oracle, run by hand on COPIES of an invented v1 store (docs/dev/eri-mail.md):
+/// Local cross-check against the Python oracle, run by hand on COPIES of an invented v1 store (docs/dev/eri-mail.md); you place the marker file on the copy:
 /// `ERI_MAIL_V1_COPY=<mailbox dir of the copy> cargo test -p eri-mail-core --test migrate -- --ignored`.
 #[test]
 #[ignore = "manual: needs a copy of an invented v1 store"]
 fn migrates_a_copy_of_a_python_v1_store() {
     let dir = PathBuf::from(std::env::var("ERI_MAIL_V1_COPY").expect("ERI_MAIL_V1_COPY"));
-    std::fs::write(dir.join(INVENTED_MARKER), b"manual copy").unwrap();
+    assert!(
+        dir.join(INVENTED_MARKER).is_file(),
+        "place the INVENTED-COPY marker on the copy yourself"
+    );
     let bak = schema::migrate_store(&dir, 1_796_169_600)
         .unwrap()
         .expect("a v1 store");
     assert!(bak.join("meta.db").is_file() && bak.join("keys.json").is_file());
+}
+
+#[test]
+fn the_writer_does_not_create_or_migrate_an_existing_old_store() {
+    use eri_mail_core::writer::Writer;
+    // a v1 store laid out exactly where the writer would look for it
+    let base = tmp();
+    let m = common::master();
+    let w = Writer::create(&base, &m, "erin", "box", &[]).unwrap();
+    let dir = w.dir.clone();
+    drop(w);
+    let c = Connection::open(dir.join("meta.db")).unwrap();
+    c.execute_batch("PRAGMA user_version = 1").unwrap(); // pretend it is old
+    drop(c);
+    let before = std::fs::read_dir(&dir).unwrap().count();
+    assert!(Writer::create(&base, &m, "erin", "box", &[]).is_err());
+    assert_eq!(
+        schema::version(&Connection::open(dir.join("meta.db")).unwrap()).unwrap(),
+        1
+    );
+    assert_eq!(
+        std::fs::read_dir(&dir).unwrap().count(),
+        before,
+        "no backup, no new file"
+    );
+}
+
+#[test]
+fn the_writer_refuses_a_search_index_from_before_the_recipients_column() {
+    use eri_mail_core::writer::Writer;
+    let base = tmp();
+    let m = common::master();
+    let w = Writer::create(&base, &m, "erin", "box", &[]).unwrap();
+    let dir = w.dir.clone();
+    drop(w);
+    let f = Connection::open(dir.join("fts.db")).unwrap();
+    f.execute_batch("DROP TABLE fts; CREATE VIRTUAL TABLE fts USING fts5(subject, sender, snippet, atts, content='', contentless_delete=1)").unwrap();
+    drop(f);
+    assert!(Writer::create(&base, &m, "erin", "box", &[]).is_err());
 }

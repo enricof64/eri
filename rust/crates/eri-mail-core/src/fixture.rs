@@ -11,8 +11,6 @@ use crate::writer::{Envelope, Verdict, Writer};
 use serde_json::{Value, json};
 use std::path::Path;
 
-const T0: i64 = 1_796_112_000;
-
 fn strs(v: &Value) -> Vec<String> {
     v.as_array()
         .map(|a| {
@@ -25,7 +23,7 @@ fn strs(v: &Value) -> Vec<String> {
 
 /// The envelope of one dataset message, with the defaults of `_mailworld.env_`.
 pub fn envelope_of(m: &Value) -> Envelope {
-    let t0 = day_start("2026-12-01").unwrap_or(T0) + 8 * 3600;
+    let t0 = day_start("2026-12-01").expect("a valid date") + 8 * 3600;
     let id = m["id"].as_str().unwrap_or("").to_string();
     let frm = m["from"].as_str().unwrap_or("");
     let (name, addr) = match frm.split_once(" <") {
