@@ -144,7 +144,9 @@ impl Config {
             share_events_dir: get(src, "ERI_FILES_SHARE_EVENTS_DIR").map(PathBuf::from),
             share_scan_url: get(src, "ERI_FILES_SHARE_SCAN_URL"),
             share_scan_token: sec("ERI_FILES_SHARE_SCAN_TOKEN")?,
-            share_public_url: get(src, "ERI_FILES_SHARE_PUBLIC_URL").map(|u| u.trim_end_matches('/').to_owned()).filter(|u| u.starts_with("https://") || u.starts_with("http://")),
+            share_public_url: get(src, "ERI_FILES_SHARE_PUBLIC_URL")
+                .map(|u| u.trim_end_matches('/').to_owned())
+                .filter(|u| u.starts_with("https://") || u.starts_with("http://")),
             share_max_bytes: num("ERI_FILES_SHARE_MAX_MB", 2048)? * 1024 * 1024,
             share_max_active: num("ERI_FILES_SHARE_MAX_ACTIVE", 20)?,
             share_max_life_secs: i64::try_from(num("ERI_FILES_SHARE_MAX_LIFE_DAYS", 180)?)
