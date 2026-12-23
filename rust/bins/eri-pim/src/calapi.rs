@@ -309,12 +309,14 @@ fn master_json(cal: &Calendar, c: &CalInfo, local: chrono_tz::Tz) -> Value {
         .find(|x| x.prop("RECURRENCE-ID").is_none())
         .or_else(|| items.first().copied());
     let Some(m) = m else { return json!({}) };
+    let zs = eri_pim_core::vtz::Zones::of(cal);
     let when = |k: &str| {
         m.prop(k).and_then(|l| {
-            When::parse(
+            When::parse_with(
                 &l.value,
                 l.param("TZID").as_deref(),
                 l.has_param_value("VALUE", "DATE"),
+                &zs,
             )
         })
     };
@@ -620,6 +622,7 @@ async fn update_inner(app: App, h: HeaderMap, uid: String, body: Bytes, retry: b
     let Some(idx) = idx else {
         return detail(422, "this object has no event");
     };
+    let zs = eri_pim_core::vtz::Zones::of(&f.parsed);
     let comp = &mut f.parsed.root.children[idx];
     let cur_all_day = comp.prop("DTSTART").is_some_and(|l| {
         l.has_param_value("VALUE", "DATE") || (l.value.len() == 8 && !l.value.contains('T'))
@@ -644,10 +647,11 @@ async fn update_inner(app: App, h: HeaderMap, uid: String, body: Bytes, retry: b
     let cur_iso = |c: &Component, k: &str| {
         c.prop(k)
             .and_then(|l| {
-                When::parse(
+                When::parse_with(
                     &l.value,
                     l.param("TZID").as_deref(),
                     l.has_param_value("VALUE", "DATE"),
+                    &zs,
                 )
             })
             .map(|w| w.iso(local))
