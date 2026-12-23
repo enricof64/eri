@@ -291,6 +291,10 @@ case "$SVC" in
     # run a tiny program for real; a bare `cc --version` would pass even with
     # a compiler that cannot actually link.
     cmd sh -c 'echo "int main(void){return 0;}" > /tmp/t.c && cc /tmp/t.c -o /tmp/t && /tmp/t && echo "cc link ok"'
+    # Swift runtime libraries: the toolchain itself is mounted from the shared cache and is
+    # not in CI, so check it only when present (ERI_TOOLCHAINS or /opt/eri-toolchains, swift/root/usr/bin): no
+    # "not found" in ldd of its binaries. Without a mounted toolchain this passes trivially.
+    cmd sh -c 'tc="${ERI_TOOLCHAINS:-/opt/eri-toolchains/current}"; b="$tc/swift/root/usr/bin"; if [ -x "$b/swift-frontend" ]; then for f in "$b/swift-frontend" "$b/swift-driver"; do ! ldd "$f" | grep "not found" || exit 1; done; echo "swift ldd clean"; else echo "swift not mounted, ldd check skipped"; fi'
     ;;
   *)
     echo "::error::no smoke test for image '$SVC': add a case to .github/scripts/image-smoke.sh" >&2

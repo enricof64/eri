@@ -10,6 +10,9 @@
 # OpenSpec CLI pinned (session modes Plan/Task, SPEC §25.16): the agent reads
 # templates/instructions with it, the runner runs init/new/validate/archive in
 # a network-less copy of this image. Telemetry off (no network anyway).
+# libncurses6/libxml2/libedit2/zlib1g-dev (~40 MB, mostly libicu72 via libxml2) are the runtime
+# libraries of the Swift toolchain mounted from the shared cache (libcurl4, libsqlite3, libstdc++,
+# libgcc-dev, binutils, tzdata are already here); no lldb, so no libpython.
 # Network is NOT a property of the image: the runner attaches it to an
 # internal network whose only peer is the LLM egress proxy.
 # Everything pinned (docs/dev/pinning.md): both base images by version AND
@@ -28,6 +31,7 @@ RUN --mount=type=cache,target=/root/.npm ln -s ../lib/node_modules/npm/bin/npm-c
  && apt-get update \
  && apt-get install -y --no-install-recommends git ripgrep fd-find procps ca-certificates curl \
     gcc g++ make libc6-dev pkg-config libssl-dev \
+    libncurses6 libxml2 libedit2 zlib1g-dev \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd \
  && rm -rf /var/lib/apt/lists/* \
  && cd /opt/eri/tools && npm ci --omit=dev --no-audit --no-fund \
