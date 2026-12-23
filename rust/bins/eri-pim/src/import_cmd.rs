@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! eri-pim import run      --mapping M.json --bundle B.json [--bundle B2.json] [--apply] [--mode shadow|final] [--prune] [--report OUT.json]
+//!                         [--window-days N|none] [--archive-dir DIR]
 //! eri-pim import verify   --mapping M.json --bundle B.json [--bundle B2.json]
 //! eri-pim import rollback --source ID --run N
 //! eri-pim import cutover  --source ID --area contacts|calendar [--reopen]
@@ -159,12 +160,16 @@ pub async fn run(dsn: &str, args: &[String]) -> Result<Output, String> {
                 Some("final") => Mode::Final,
                 _ => return Err("--mode is shadow or final".into()),
             };
+            let window_days = window_of(rest)?;
             let opt = Options {
                 prune: flag(rest, "--prune"),
                 salt: salt(),
                 default_cc,
                 dry_run: !apply,
+                window_days,
+                now: now_rfc3339(),
             };
+            let archive_dir = args_of(rest, "--archive-dir").pop();
             if !apply {
                 let (p, _) = plan_now(&store, &bundles, &map, &opt).await?;
                 out.lines
@@ -178,6 +183,12 @@ pub async fn run(dsn: &str, args: &[String]) -> Result<Output, String> {
             // writing: the single-writer lock first (a running service holds it), then the plan again under the lock
             let _lock = admin::take_writer_lock(dsn).await?;
             let (p, _) = plan_now(&store, &bundles, &map, &opt).await?;
+            if !p.archive.is_empty() {
+                let dir = archive_dir.as_deref().ok_or("events outside the window need --archive-dir DIR (they are exported there as read-only files, never into the live calendar)")?;
+                let n = write_archive(dir, &map.source_id, &p)?;
+                out.lines
+                    .push(format!("archive: {n} files written, read-only"));
+            }
             let counts = serde_json::to_string(&p.report.counts)
                 .map_err(|_| "cannot encode the counts".to_string())?;
             let st = store
@@ -234,6 +245,8 @@ pub async fn run(dsn: &str, args: &[String]) -> Result<Output, String> {
                     default_cc,
                     dry_run: true,
                     prune: false,
+                    window_days: window_of(rest)?,
+                    now: now_rfc3339(),
                 },
             )
             .await?;
@@ -325,4 +338,58 @@ fn write_report(path: &str, p: &Plan) -> Result<(), String> {
         .map_err(|_| "cannot create the report file (it must not exist)".to_string())?;
     f.write_all(p.report.to_json().as_bytes())
         .map_err(|_| "cannot write the report".to_string())
+}
+
+fn window_of(rest: &[String]) -> Result<Option<i64>, String> {
+    match args_of(rest, "--window-days").pop().as_deref() {
+        None => Ok(Some(30)),
+        Some("none") => Ok(None),
+        Some(n) => Ok(Some(
+            n.parse::<i64>()
+                .map_err(|_| "--window-days is a number of days or `none`".to_string())?
+                .max(0),
+        )),
+    }
+}
+
+fn now_rfc3339() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    chrono::DateTime::from_timestamp(secs, 0)
+        .map_or_else(String::new, |d| d.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+/// Old events as plain `.ics` files (names are a hash of the UID, mode 0400), outside the database and the live calendar.
+pub fn write_archive(dir: &str, source: &str, p: &Plan) -> Result<usize, String> {
+    use std::io::Write;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let d = std::path::Path::new(dir).join(
+        source
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect::<String>(),
+    );
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&d)
+        .map_err(|_| "cannot create the archive folder".to_string())?;
+    let mut n = 0;
+    for (name, raw) in &p.archive {
+        let path = d.join(name);
+        if path.exists() {
+            continue; // already archived by an earlier run: files are never rewritten
+        }
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o400)
+            .open(&path)
+            .map_err(|_| "cannot write an archive file".to_string())?;
+        f.write_all(raw.as_bytes())
+            .map_err(|_| "cannot write an archive file".to_string())?;
+        n += 1;
+    }
+    Ok(n)
 }

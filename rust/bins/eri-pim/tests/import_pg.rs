@@ -580,3 +580,144 @@ async fn ids_taken_by_native_rows_never_collide_with_the_crm_ids_in_one_run() {
     let _ = std::fs::remove_dir_all(&f.dir);
     db.drop().await;
 }
+
+#[tokio::test]
+async fn imported_events_are_flagged_no_scheduling_and_rerun_rollback_and_rebuild_keep_them_that_way()
+ {
+    if !ready() {
+        return;
+    }
+    let db = Db::new(true).await;
+    with_import_schema(&db).await;
+    let f = files("g");
+    let dsn = db.dsn.clone();
+    let (_, _, dav, crm) = support::pull_all();
+    let (d0, c0) = (dav.log.borrow().len(), crm.log.borrow().len());
+    // old events go to files, not to the calendar
+    let (mut b1, _b2, _, _) = support::pull_all();
+    for c in b1.collections.iter_mut().filter(|c| c.name == "Personal") {
+        c.items.push(eri_pim_import::bundle::SrcItem {
+            id: "old.ics".into(),
+            etag: None,
+            raw: support::event("ev-old", "Long ago", "").replace("20261224", "20240101"),
+        });
+    }
+    std::fs::write(f.dir.join("dav.json"), serde_json::to_vec(&b1).unwrap()).unwrap();
+    let no_dir = import_cmd::run(&dsn, &cmd("run", &f, &["--apply"]))
+        .await
+        .err()
+        .unwrap();
+    assert!(no_dir.contains("--archive-dir"), "{no_dir}");
+    let arch = f.dir.join("archive").display().to_string();
+    let out = import_cmd::run(&dsn, &cmd("run", &f, &["--apply", "--archive-dir", &arch]))
+        .await
+        .unwrap();
+    assert_eq!(out.code, 0, "{:?}", out.lines);
+    let n: i64 = db
+        .admin
+        .query_one(
+            "SELECT count(*) FROM pim.cal_object WHERE uid = 'ev-old'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(n, 0, "never in the live calendar");
+    let files_written: Vec<_> = std::fs::read_dir(f.dir.join("archive/src-a"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(files_written.len(), 1);
+    assert!(
+        files_written[0]
+            .metadata()
+            .unwrap()
+            .permissions()
+            .readonly()
+    );
+    // every imported object is in the no-scheduling view, and the ones with attendees keep their bytes
+    let imported: i64 = db
+        .admin
+        .query_one("SELECT count(*) FROM pim.cal_object", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let flagged: i64 = db
+        .admin
+        .query_one("SELECT count(*) FROM pim.import_no_scheduling", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(imported, flagged);
+    let att_before: Vec<String> = db
+        .admin
+        .query(
+            "SELECT convert_from(raw, 'UTF8') FROM pim.cal_object WHERE has_attendees ORDER BY uid",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(att_before.len(), 4);
+    // re-run, rollback and rebuild: the same bytes, no METHOD, the same flag, and no request to any source
+    import_cmd::run(&dsn, &cmd("run", &f, &["--apply", "--archive-dir", &arch]))
+        .await
+        .unwrap();
+    let last: i64 = db
+        .admin
+        .query_one("SELECT max(id) FROM pim.import_run", &[])
+        .await
+        .unwrap()
+        .get(0);
+    import_cmd::run(
+        &dsn,
+        &[
+            "rollback".into(),
+            "--source".into(),
+            "src-a".into(),
+            "--run".into(),
+            last.to_string(),
+        ],
+    )
+    .await
+    .unwrap();
+    let store = db.store();
+    let zip = admin::export_bytes(&store).await.unwrap();
+    let att_after: Vec<String> = db
+        .admin
+        .query(
+            "SELECT convert_from(raw, 'UTF8') FROM pim.cal_object WHERE has_attendees ORDER BY uid",
+            &[],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(att_before, att_after);
+    assert!(
+        att_after
+            .iter()
+            .all(|t| !t.contains("METHOD") && t.contains("ATTENDEE;"))
+    );
+    // the mirror (what a rebuild reads) holds them untouched too
+    let tree = store.load_tree("2026-12-23T00:00:00Z").await.unwrap();
+    let items = tree
+        .collections
+        .iter()
+        .filter(|c| c.kind == eri_pim_core::mirror::CollKind::Calendar)
+        .flat_map(|c| c.items.iter())
+        .filter(|i| String::from_utf8_lossy(&i.raw).contains("ATTENDEE;"))
+        .count();
+    assert_eq!(items, 4);
+    assert!(!zip.is_empty());
+    assert_eq!(
+        (dav.log.borrow().len(), crm.log.borrow().len()),
+        (d0, c0),
+        "no request left during re-run, rollback or export"
+    );
+    let _ = std::fs::remove_dir_all(&f.dir);
+    db.drop().await;
+}

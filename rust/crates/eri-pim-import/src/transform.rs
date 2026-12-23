@@ -49,6 +49,9 @@ pub struct Object {
     pub alarms: usize,
     pub tzid: bool,
     pub all_day: bool,
+    /// first start and last end (UTC); `latest` is `None` when the series has no known end (unbounded, COUNT, RDATE)
+    pub started: Option<chrono::DateTime<chrono::Utc>>,
+    pub latest: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// Physical lines grouped into properties (a folded property is one group).
@@ -304,5 +307,11 @@ pub fn object(src: &str) -> Result<Object, &'static str> {
         alarms: ix.alarms,
         tzid: ix.tzid.is_some(),
         all_day: ix.all_day,
+        started: ix.dtstart_utc,
+        latest: if ix.unbounded || ix.needs_expansion {
+            None
+        } else {
+            ix.last_occurrence_utc.or(ix.dtend_utc).or(ix.dtstart_utc)
+        },
     })
 }

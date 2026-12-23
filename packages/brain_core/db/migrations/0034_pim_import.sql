@@ -84,3 +84,13 @@ CREATE TABLE IF NOT EXISTS pim.import_area (
     writer     text        NOT NULL CHECK (writer IN ('external', 'pim')),
     changed_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Everything the importer made is flagged "imported / no scheduling": when scheduling (iTIP/iMIP) exists, it must refuse every
+-- object in this view, whatever its ATTENDEE lines say, so an imported event can never produce an invitation. (There is no
+-- scheduling code today; this is the contract the future one has to honour.)
+CREATE OR REPLACE VIEW pim.import_no_scheduling AS
+SELECT o.calendar_id, o.href, o.uid
+  FROM pim.import_record r
+  JOIN pim.calendar k ON k.owner_scope = r.coll_scope AND k.slug = r.coll_slug AND r.coll_kind = 'calendar'
+  JOIN pim.cal_object o ON o.calendar_id = k.id AND o.href = r.target_ref
+ WHERE r.kind = 'object';

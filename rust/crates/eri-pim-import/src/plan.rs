@@ -36,6 +36,10 @@ pub struct Options {
     pub default_cc: String,
     /// a dry run: only the `dry_run` field of the report
     pub dry_run: bool,
+    /// events that ended more than this many days before `now` are archived as files, not imported (None = no window)
+    pub window_days: Option<i64>,
+    /// RFC 3339 instant the window is measured from (the caller's clock; this crate reads none)
+    pub now: String,
 }
 
 #[derive(Debug, Clone)]
@@ -48,6 +52,8 @@ pub struct Plan {
     pub targets: Vec<CollRef>,
     /// what will be stored, per collection: (uid, etag). Kept in memory for the verification, never written anywhere
     pub expected: BTreeMap<CollRef, Vec<(String, String)>>,
+    /// events outside the window: (file name from a hash of the UID, bytes). Written as read-only files, never into the live calendar
+    pub archive: Vec<(String, String)>,
 }
 
 struct DItem {
@@ -183,6 +189,12 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
     let source = map.source_id.clone();
     let mut colls: BTreeMap<CollRef, (String, Vec<String>)> = BTreeMap::new(); // target -> (display name, components)
     let mut items: Vec<DItem> = vec![];
+    let mut archive: Vec<(String, String)> = vec![];
+    let cutoff = opt.window_days.and_then(|d| {
+        chrono::DateTime::parse_from_rfc3339(&opt.now)
+            .ok()
+            .map(|n| n.with_timezone(&chrono::Utc) - chrono::Duration::days(d))
+    });
     let mut seen_uid: BTreeMap<(CollRef, String), (i32, String)> = BTreeMap::new();
     // per target collection: how many source items were seen / kept, for the report
     let mut coll_in: BTreeMap<CollRef, u64> = BTreeMap::new();
@@ -345,6 +357,23 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
                                 &format!("{}/{}", events.slug, o.uid),
                             );
                         }
+                        // the window: an event that is over, and was over before the cutoff, goes to the archive, not the calendar.
+                        // A series with no known end, or whose last occurrence is inside the window, is KEPT whole (and marked) even if
+                        // it began long ago: cutting it would break a series the phones still show.
+                        if let (Some(cut), false) = (cutoff, o.task) {
+                            if o.latest.is_some_and(|l| l < cut) {
+                                cx.report.inc("objects.archived");
+                                archive.push((
+                                    format!("{}.ics", &hash_bytes(o.uid.as_bytes())[..16]),
+                                    o.raw.clone(),
+                                ));
+                                continue;
+                            }
+                            if o.rrule && o.started.is_some_and(|s| s < cut) {
+                                cx.report.inc("objects.series_kept_started_before_window");
+                            }
+                        }
+                        cx.report.inc("objects.no_scheduling");
                         let dest = if o.task {
                             tasks.clone()
                         } else {
@@ -1019,6 +1048,7 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
         plan_hash,
         targets,
         expected,
+        archive,
     }
 }
 

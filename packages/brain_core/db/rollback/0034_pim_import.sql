@@ -6,6 +6,7 @@
 -- What is lost: the import journal (provenance, undo log, review list, cut-over switch). The imported contacts and events
 -- themselves stay: they are ordinary rows of the tables 0033 made. Stop `eri-pim` first.
 
+DROP VIEW IF EXISTS pim.import_no_scheduling;
 DROP TABLE IF EXISTS pim.import_review;
 DROP TABLE IF EXISTS pim.import_undo;
 DROP TABLE IF EXISTS pim.import_record;

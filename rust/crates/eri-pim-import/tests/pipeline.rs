@@ -18,6 +18,7 @@ fn plan_of(snap: &Snapshot) -> eri_pim_import::Plan {
             default_cc: "39".into(),
             dry_run: true,
             prune: false,
+            ..Default::default()
         },
     )
 }
@@ -210,6 +211,7 @@ fn a_changed_source_updates_only_what_changed_and_prune_removes_what_is_gone() {
         salt: "s".into(),
         default_cc: "39".into(),
         dry_run: true,
+        ..Default::default()
     };
     let p = build_plan(&[b1.clone(), b2.clone()], &mapping(), &snap, &opt);
     assert_eq!(count(&p, "objects.updated"), 1);
@@ -339,4 +341,104 @@ fn nothing_is_planned_for_an_area_that_was_cut_over() {
     let p = build_plan(&[b1, b2], &mapping(), &snap, &Options::default());
     assert!(p.ops.is_empty());
     assert!(count(&p, "area.cut_over.calendar") > 0);
+}
+
+fn dated(uid: &str, day: &str, rrule: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//invented//EN\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20261201T000000Z\r\nDTSTART:{day}T100000Z\r\nDTEND:{day}T110000Z\r\n{rrule}SUMMARY:Invented {uid}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+}
+
+#[test]
+fn old_events_go_to_the_archive_and_series_that_continue_are_kept_and_marked() {
+    use eri_pim_import::bundle::{Bundle, SourceKind, SrcCollection, SrcItem};
+    // now = 2026-12-23: 29 days ago = 2026-11-24, 31 days = 2026-11-22, 400 days = 2025-11-18
+    let items = [
+        ("d29", dated("d29", "20261124", "")),
+        ("d31", dated("d31", "20261122", "")),
+        ("d400", dated("d400", "20251118", "")),
+        (
+            "weekly-on",
+            dated("weekly-on", "20251118", "RRULE:FREQ=WEEKLY\r\n"),
+        ),
+        (
+            "weekly-done",
+            dated(
+                "weekly-done",
+                "20251118",
+                "RRULE:FREQ=WEEKLY;UNTIL=20251201T000000Z\r\n",
+            ),
+        ),
+        ("future", dated("future", "20270105", "")),
+    ];
+    let mut b = Bundle::new("src-a", SourceKind::Dav, "2026-12-23T00:00:00Z");
+    b.collections.push(SrcCollection {
+        key: "/dav/calendars/alice/work/".into(),
+        owner: "alice".into(),
+        name: "Work".into(),
+        book: false,
+        components: vec!["VEVENT".into()],
+        items: items
+            .iter()
+            .map(|(id, raw)| SrcItem {
+                id: id.to_string(),
+                etag: None,
+                raw: raw.clone(),
+            })
+            .collect(),
+    });
+    let opt = Options {
+        window_days: Some(30),
+        now: "2026-12-23T00:00:00Z".into(),
+        ..Default::default()
+    };
+    let p = build_plan(&[b.clone()], &mapping(), &Snapshot::default(), &opt);
+    let kept: Vec<String> = p
+        .ops
+        .iter()
+        .filter_map(|o| {
+            if let Op::PutItem { uid, .. } = o {
+                Some(uid.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(kept.len(), 3, "{kept:?}");
+    for u in ["d29", "weekly-on", "future"] {
+        assert!(kept.iter().any(|k| k == u), "{u} must be imported");
+    }
+    assert_eq!(
+        count(&p, "objects.archived"),
+        3,
+        "31 days, 400 days, a series that ended long ago"
+    );
+    assert_eq!(
+        count(&p, "objects.series_kept_started_before_window"),
+        1,
+        "the open series that began 400 days ago is kept and marked"
+    );
+    assert_eq!(count(&p, "objects.no_scheduling"), 3);
+    // the archive holds the bytes as served, under names that are hashes
+    assert_eq!(p.archive.len(), 3);
+    assert!(
+        p.archive
+            .iter()
+            .all(|(n, _)| n.len() == 20 && n.ends_with(".ics") && !n.contains("d4"))
+    );
+    assert!(
+        p.archive.iter().any(|(_, raw)| raw.contains("UID:d31\r\n"))
+            && p.archive.iter().all(|(_, raw)| !raw.contains("UID:d29"))
+    );
+    // no window = everything is imported
+    let all = build_plan(
+        &[b],
+        &mapping(),
+        &Snapshot::default(),
+        &Options {
+            window_days: None,
+            ..Default::default()
+        },
+    );
+    assert!(all.archive.is_empty() && count(&all, "objects.archived") == 0);
 }
