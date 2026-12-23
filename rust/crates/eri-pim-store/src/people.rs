@@ -11,6 +11,8 @@ pub struct PersonView {
     pub updated_at: String,
     pub card_raw: Option<Vec<u8>>,
     pub tags: Vec<String>,
+    /// the ETag of the card as read: an edit passes it back so that a device write in between is never overwritten
+    pub card_etag: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -50,7 +52,7 @@ pub struct RelationRow {
 }
 
 const PERSON_SELECT: &str = "SELECT p.id, p.description, to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), c.raw,
-        coalesce((SELECT array_agg(t.tag ORDER BY t.added_at, t.tag) FROM pim.person_tag t WHERE t.person_id = p.id), '{}')
+        coalesce((SELECT array_agg(t.tag ORDER BY t.added_at, t.tag) FROM pim.person_tag t WHERE t.person_id = p.id), '{}'), c.etag
    FROM pim.person p LEFT JOIN pim.card c ON c.person_id = p.id
         AND c.book_id = (SELECT b.id FROM pim.addressbook b WHERE b.owner_scope = p.owner_scope AND b.slug = 'contacts')
   WHERE p.owner_scope = $1 AND p.deleted_at IS NULL";
@@ -62,6 +64,7 @@ fn person_of(r: &tokio_postgres::Row) -> PersonView {
         updated_at: r.get(2),
         card_raw: r.get(3),
         tags: r.get(4),
+        card_etag: r.get(5),
     }
 }
 
@@ -356,6 +359,7 @@ impl Store {
         id: i64,
         description: Option<&str>,
         card: Option<(&str, &[u8])>,
+        expect_etag: Option<&str>,
     ) -> Result<()> {
         let book = self
             .default_book(scope)
@@ -366,6 +370,26 @@ impl Store {
         }
         let mut c = self.conn().await?;
         let tx = c.transaction().await?;
+        // order against the devices: lock the book, then the card must still be the one the edit was made from
+        tx.query_one(
+            "SELECT sync_seq FROM pim.addressbook WHERE id = $1 FOR UPDATE",
+            &[&book],
+        )
+        .await?;
+        if card.is_some()
+            && let Some(e) = expect_etag
+        {
+            let cur: Option<String> = tx
+                .query_opt(
+                    "SELECT etag FROM pim.card WHERE book_id = $1 AND person_id = $2",
+                    &[&book, &id],
+                )
+                .await?
+                .map(|r| r.get(0));
+            if cur.as_deref() != Some(e) {
+                return Err(StoreError::Conflict);
+            }
+        }
         if let Some(d) = description {
             tx.execute(
                 "UPDATE pim.person SET description = $2, updated_at = now() WHERE id = $1",

@@ -342,36 +342,46 @@ async fn update_contact(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let person = match app.store.person(&scope, id).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return detail(404, "contact not found"),
-        Err(e) => return db(e),
-    };
-    let mut edit = edit_of(&m);
-    (edit.email, edit.phone) = (None, None); // PATCH changes names, birthday and description only (as the route it replaces)
-    let card = match person.card_raw.as_deref().map(eri_pim_core::vcard::parse) {
-        Some(Ok(mut card)) => {
-            contact::edit_card(&mut card, &edit);
-            let uid = card.index("").uid.unwrap_or_default();
-            Some((uid, card.to_string_canonical().into_bytes()))
-        }
-        _ => None,
-    };
     let desc = s(&m, "description");
-    let r = app
-        .store
-        .update_person(
-            &scope,
-            id,
-            desc.as_deref(),
-            card.as_ref().map(|(u, b)| (u.as_str(), b.as_slice())),
-        )
-        .await;
-    if let Err(e) = r {
-        return db(e);
+    // an edit is made FROM the card as read: if a device wrote the card meanwhile the store says so and the edit is made again
+    // from the new card, once; a second clash is the caller's to see (409), never a silent overwrite
+    for attempt in 0..2 {
+        let person = match app.store.person(&scope, id).await {
+            Ok(Some(p)) => p,
+            Ok(None) => return detail(404, "contact not found"),
+            Err(e) => return db(e),
+        };
+        let mut edit = edit_of(&m);
+        (edit.email, edit.phone) = (None, None); // PATCH changes names, birthday and description only (as the route it replaces)
+        let card = match person.card_raw.as_deref().map(eri_pim_core::vcard::parse) {
+            Some(Ok(mut card)) => {
+                contact::edit_card(&mut card, &edit);
+                let uid = card.index("").uid.unwrap_or_default();
+                Some((uid, card.to_string_canonical().into_bytes()))
+            }
+            _ => None,
+        };
+        let r = app
+            .store
+            .update_person(
+                &scope,
+                id,
+                desc.as_deref(),
+                card.as_ref().map(|(u, b)| (u.as_str(), b.as_slice())),
+                person.card_etag.as_deref(),
+            )
+            .await;
+        match r {
+            Ok(()) => {
+                app.mirror.touch();
+                return one_contact(&app, &scope, id).await;
+            }
+            Err(StoreError::Conflict) if attempt == 0 => continue,
+            Err(StoreError::Conflict) => return detail(409, "crm.conflict"),
+            Err(e) => return db(e),
+        }
     }
-    app.mirror.touch();
-    one_contact(&app, &scope, id).await
+    detail(409, "crm.conflict")
 }
 
 async fn one_contact(app: &App, scope: &str, id: i64) -> Response {
@@ -672,11 +682,18 @@ async fn list_reminders(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQu
         if nxt > horizon {
             continue;
         }
-        let name = all
-            .iter()
-            .find(|(p, _)| p.id == r.person_id)
-            .map(|(_, c)| c.complete_name())
-            .unwrap_or_default();
+        let who = all.iter().find(|(p, _)| p.id == r.person_id);
+        // a yearly reminder on the day of a card's birthday is the OLD birthday record: the birthday list has it once, from the
+        // card, so it is not listed a second time here
+        if r.frequency_type == "year"
+            && who.is_some_and(|(_, c)| {
+                c.birthday
+                    .is_some_and(|(_, m, d)| m == init.month() && d == init.day())
+            })
+        {
+            continue;
+        }
+        let name = who.map(|(_, c)| c.complete_name()).unwrap_or_default();
         out.push((nxt, json!({"id": r.id, "title": r.title, "next_expected_date": nxt.format("%Y-%m-%d").to_string(), "frequency_type": r.frequency_type, "contact_id": r.person_id, "contact_name": name})));
     }
     out.sort_by_key(|(d, _)| *d);

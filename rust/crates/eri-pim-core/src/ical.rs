@@ -15,7 +15,7 @@ pub struct Component {
 }
 
 impl Component {
-    fn prop(&self, name: &str) -> Option<&Line> {
+    pub fn prop(&self, name: &str) -> Option<&Line> {
         self.props.iter().find(|l| l.name == name)
     }
 }
@@ -150,7 +150,7 @@ impl Calendar {
     }
 
     /// The `VEVENT`/`VTODO` components (everything but `VTIMEZONE`).
-    fn items(&self) -> Vec<&Component> {
+    pub fn items(&self) -> Vec<&Component> {
         self.root
             .children
             .iter()
@@ -252,6 +252,26 @@ impl Calendar {
                 }
             }
         }
+        // COUNT and RDATE: the engine says where the series ends (an unbounded rule stays unbounded)
+        if needs_expansion
+            && !unbounded
+            && let Some(s) = start
+        {
+            let found = crate::recur::instances(
+                self,
+                s - Duration::days(2),
+                s + Duration::days(366 * 150),
+                chrono_tz::UTC,
+                5000,
+            );
+            if let Ok(v) = found
+                && v.len() < 5000
+                && let Some(m) = v.iter().map(|i| i.end_utc).max()
+            {
+                last = Some(m);
+                needs_expansion = false;
+            }
+        }
         let exdates = master
             .props
             .iter()
@@ -320,7 +340,7 @@ fn parse_value_time(v: &str, date_only: bool, tzid: Option<&str>) -> (Option<Dat
         return (Some(Utc.from_utc_datetime(&naive)), false);
     }
     match tzid {
-        Some(name) => match name.trim_matches('"').parse::<chrono_tz::Tz>() {
+        Some(name) => match crate::recur::zone_for(name).ok_or(()) {
             // a wall time that does not exist (spring forward) or exists twice (fall back): the earlier instant
             Ok(tz) => {
                 let at = tz
@@ -343,7 +363,7 @@ fn parse_value_time(v: &str, date_only: bool, tzid: Option<&str>) -> (Option<Dat
 }
 
 /// `P1W`, `P1DT2H30M`, `-PT15M`.
-fn parse_duration(v: &str) -> Option<Duration> {
+pub(crate) fn parse_duration(v: &str) -> Option<Duration> {
     let v = v.trim();
     let (neg, v) = match v.strip_prefix('-') {
         Some(r) => (true, r),

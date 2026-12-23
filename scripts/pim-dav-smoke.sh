@@ -45,4 +45,12 @@ grep -q 'smoke-test-0001.vcf' "$TMP/b" || fail "the new card is not in the chang
 s=$(req REPORT "$BOOK/" --data "<C:addressbook-query $NS><D:prop><D:getetag/></D:prop><C:filter><C:prop-filter name=\"FN\"><C:text-match match-type=\"contains\">smoke</C:text-match></C:prop-filter></C:filter></C:addressbook-query>"); expect "$s" 207 "search by name"
 s=$(req DELETE "$BOOK/smoke-test-0001.vcf" -H "If-Match: $ETAG"); expect "$s" 204 "delete it"
 s=$(req GET "$BOOK/smoke-test-0001.vcf"); expect "$s" 404 "it is gone"
+# calendar: one invented event, found by a time window, then removed
+CAL="$BASE/dav/calendars/$PIM_USER/calendar"
+EV='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:smoke-event-0001\r\nDTSTAMP:20261201T100000Z\r\nDTSTART:20261230T090000Z\r\nDTEND:20261230T100000Z\r\nSUMMARY:Smoke Test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+s=$(req PROPFIND "$BASE/dav/calendars/$PIM_USER/" -H 'Depth: 1' --data "<D:propfind $NS xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\"><D:prop><D:resourcetype/><D:displayname/></D:prop></D:propfind>"); expect "$s" 207 "the account lists its calendars"
+s=$(req PUT "$CAL/smoke-event-0001.ics" -H 'If-None-Match: *' -H 'Content-Type: text/calendar; charset=utf-8' --data-binary "$(printf "$EV")"); expect "$s" 201 "create an event"
+s=$(req REPORT "$CAL/" --data "<CAL:calendar-query xmlns:D=\"DAV:\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\"><D:prop><D:getetag/></D:prop><CAL:filter><CAL:comp-filter name=\"VCALENDAR\"><CAL:comp-filter name=\"VEVENT\"><CAL:time-range start=\"20261230T000000Z\" end=\"20261231T000000Z\"/></CAL:comp-filter></CAL:comp-filter></CAL:filter></CAL:calendar-query>"); expect "$s" 207 "events of a day"
+grep -q 'smoke-event-0001.ics' "$TMP/b" || fail "the event is not in its day"
+s=$(req DELETE "$CAL/smoke-event-0001.ics"); expect "$s" 204 "delete the event"
 echo "all steps passed"

@@ -45,12 +45,16 @@ async fn serve() -> Result<(), String> {
     store.check_schema().await.map_err(|e| e.to_string())?;
     let enabled = eri_config::flag(&Env, "ERI_PIM_ENABLED")
         && store.flag_enabled().await.map_err(|e| e.to_string())?;
+    let local_tz: chrono_tz::Tz = eri_config::get_or(&Env, "ERI_PIM_TZ", "UTC")
+        .parse()
+        .map_err(|_| "ERI_PIM_TZ is not a time zone name".to_string())?;
     let dav_state = Dav {
         store: store.clone(),
         enabled,
         cfg: std::sync::Arc::new(DavConfig {
             allow: auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_DAV_ALLOW"))?,
             trusted_proxies: auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_TRUSTED_PROXIES"))?,
+            local_tz,
             ..DavConfig::default()
         }),
         limits: std::sync::Arc::new(auth::Limits::new(
@@ -65,6 +69,7 @@ async fn serve() -> Result<(), String> {
         clock: system_clock(),
         mirror: dav_state.mirror.clone(),
         export_dir: eri_config::get(&Env, "ERI_PIM_EXPORT_DIR").map(Into::into),
+        local_tz,
         export_max_lag_secs: eri_config::parse_or(&Env, "ERI_PIM_EXPORT_MAX_LAG", 300.0f64)
             .map_err(|e| e.to_string())?,
     };

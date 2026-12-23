@@ -54,6 +54,8 @@ quick-xml = "=0.42.0"
 # time zones for the PIM indexes (MIT OR Apache-2.0): no `clock` feature, nothing here reads the system clock or zone
 chrono = { version = "=0.4.46", default-features = false, features = ["std"] }
 chrono-tz = { version = "=0.10.4", default-features = false }
+# recurrence expansion (MIT OR Apache-2.0): chrono, chrono-tz, regex, log, thiserror; chosen after a spike (docs/dev/eri-pim.md, "Recurrence")
+rrule = { version = "=0.14.0", default-features = false }
 tokio = { version = "=1.54.2", default-features = false, features = ["rt", "net", "io-util", "time", "macros", "signal", "sync"] }
 
 subtle = { version = "=2.6.1", default-features = false, features = ["std"] }
