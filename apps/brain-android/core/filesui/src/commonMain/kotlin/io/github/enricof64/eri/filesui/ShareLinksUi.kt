@@ -190,7 +190,7 @@ internal fun ShareLinkDialog(env: FilesEnv, space: String, items: List<FileItem>
 private fun ShareReady(env: FilesEnv, share: CreatedShare, onClose: () -> Unit) {
     val base by env.shareBase.collectAsState()
     var copied by remember { mutableStateOf("") }
-    val url = ShareUrl.build(base, share.urlPath)
+    val url = ShareUrl.pick(share.url, share.shareBase, base, share.urlPath)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (url != null) {
             SelectionContainer { Text(url, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace) }
@@ -295,10 +295,10 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
                     is ShareLinksController.Listing.Ready -> {
                         if (l.links.isEmpty()) Text(stringResource(Res.string.links_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         // with no public address nothing can be copied: ask for it here too, not only after a creation
-                        if (base == null && l.links.any { it.isActive }) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { ShareBaseForm(env) }
+                        if (base == null && l.links.any { it.isActive && ShareUrl.pick(it.url, it.shareBase, null, it.urlPath) == null }) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { ShareBaseForm(env) }
                         LazyColumn(Modifier.weight(1f)) {
                             items(l.links, key = { it.id }) { link ->
-                                LinkRow(link, nowSec, ShareUrl.build(base, link.urlPath), onCopied = { copied = it },
+                                LinkRow(link, nowSec, ShareUrl.pick(link.url, link.shareBase, base, link.urlPath), onCopied = { copied = it },
                                     onExtend = { extend = link }, onNewPassword = { confirm = LinkConfirm.NewPassword(link) }, onRevoke = { confirm = LinkConfirm.Revoke(link) })
                                 HorizontalDivider()
                             }
@@ -381,7 +381,7 @@ private fun ExtendDialog(link: ShareLink, nowSec: Long, onDismiss: () -> Unit, o
                 Text(stringResource(Res.string.link_extend_to, daysText, FilesFormat.date(nowSec + d * ShareRules.DAY_SEC)), style = MaterialTheme.typography.titleSmall)
                 if (min < ShareRules.MAX_DAYS) Slider(value, { value = it }, valueRange = min.toFloat()..ShareRules.MAX_DAYS.toFloat(), steps = (ShareRules.MAX_DAYS - min - 1).coerceAtLeast(0),
                     modifier = Modifier.semantics { contentDescription = label; stateDescription = daysText })
-                Text(stringResource(Res.string.link_extend_note), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(when (link.mine) { true -> Res.string.link_extend_note_untold; false -> Res.string.link_extend_note_told; null -> Res.string.link_extend_note }), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton({ onOk(d) }) { Text(stringResource(Res.string.link_extend)) } },

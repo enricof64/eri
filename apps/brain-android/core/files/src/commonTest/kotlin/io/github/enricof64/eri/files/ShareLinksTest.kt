@@ -42,6 +42,10 @@ class ShareLinksTest {
     @Test fun theLinkIsTheBasePlusTheProducerPath() {
         assertEquals("https://share.example/files/abc", ShareUrl.build("https://share.example/", "/files/abc"))
         assertNull(ShareUrl.build(null, "/files/abc"))
+        assertEquals("https://s.example/files/abc", ShareUrl.pick("https://s.example/files/abc", null, "https://x.example", "/files/abc"))
+        assertEquals("https://s.example/files/abc", ShareUrl.pick(null, "https://s.example", "https://x.example", "/files/abc"))
+        assertEquals("https://x.example/files/abc", ShareUrl.pick(null, null, "https://x.example", "/files/abc"))
+        assertNull(ShareUrl.pick(null, null, null, "/files/abc"))
         assertNull(ShareUrl.build("share.example", "/files/abc"))          // no scheme
         assertNull(ShareUrl.build("https://share.example/path", "/files/abc"))
         assertNull(ShareUrl.build("https://user@share.example", "/files/abc"))

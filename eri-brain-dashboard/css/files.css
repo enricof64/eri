@@ -68,3 +68,19 @@
 .ef-srv-login input { min-width: 0; }
 .ef-link { background: none; border: 0; padding: 0; color: var(--t1); font-weight: 600; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 .ef-link:hover, .ef-link:focus-visible { text-decoration: underline; }
+
+/* ---- public links ("Share with link", the "Public links" section) ---- */
+.ef-dlg { max-width: min(560px, 94vw); width: 100%; padding: 16px; border: 1px solid var(--line2); border-radius: var(--r-card); background: var(--s1); color: var(--t1); }
+.ef-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+.ef-lk { display: grid; gap: 8px; }
+.ef-lk h2 { margin: 0; font-size: var(--f-md, 16px); overflow-wrap: anywhere; }
+.ef-lk input[type="range"] { width: 100%; }
+.ef-lk textarea, .ef-lk input[type="text"] { width: 100%; box-sizing: border-box; }
+.ef-chk { display: flex; align-items: center; gap: 8px; }
+.ef-dlg-act, .ef-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ef-err { color: var(--red, #c0392b); margin: 0; font-size: var(--f-sm, 13px); }
+.ef-warn { color: var(--amber); }
+.ef-code { display: block; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--s2); font-family: ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+.ef-chip[data-state="expired"], .ef-chip[data-state="revoked"] { color: var(--t3, inherit); }
+.ef-links { display: grid; gap: 8px; }
+@media (max-width: 600px) { .ef-dlg { max-width: 100vw; inset: 0; margin: 0; border-radius: 0; height: 100%; } }

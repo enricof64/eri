@@ -301,13 +301,14 @@ The addresses people outside open are on the gateway, one public host with the p
 * **My links** (from the spaces list and the folder header; the capability only, no role): state, expiry, downloads, wrong passwords,
   the scan label; **extend** (the slider starts at the days left plus one, because the server sets the expiry to now plus n days and an
   earlier choice would shorten the link; 409 `lifetime_cap` is final: create a new one), **new password** (shown once), **revoke**, **copy link**.
-* **Public address.** The profile has an optional `share_url`; without it the app pairs `files.<domain>` with `share.<domain>`; otherwise
+* **Public address.** The server's `url` comes first. The profile has an optional `share_url`; without it the app pairs `files.<domain>` with `share.<domain>`; otherwise
   it asks once and stores it with the profile. Without an address the link cannot be copied (the password still can).
 * **Errors.** `forbidden`, `not_found` and `quota` have link wording (the storage text of `quota` would be wrong); `lifetime_cap`,
   `not_active`, `changed`, `blocked`, `too_many_files` and `bad_name` have their own texts in `i18n/src/*/errors.json`. "The gateway is
   unreachable" cannot happen in the app: the app talks to the Files server only, so the text is "the server cannot be reached".
-* **Gaps of the server contract.** No public base in any answer; no `owner`/`mine` field in a row (the extend dialog cannot say whether
-  the creator will be told); the page documents `scanned` and `/s/<id>` while the code returns `scan` and `/files/<id>`.
+* **Server contract (closed).** Every answer that names a link has `url_path` (`/files/<id>`) and `scan` (`clean` or `unscanned`); with
+  `ERI_FILES_SHARE_PUBLIC_URL` set it also has `share_base` and the full `url`, which the app prefers over its own base. A row has `owner`
+  and `mine`, so the extend dialog says whether the creator is told (`mine` true: no; false: yes; absent on an older server: the generic text).
 
 Reference screenshots of the three screens (invented data, light theme, en and it) are in `docs/design/assets/files-share-links/`; they come from
 `./gradlew :app-files:recordParityShots -Pparity.out=/abs/dir` (same harness as the other apps; `app-files/src/testDebug/.../parity`).

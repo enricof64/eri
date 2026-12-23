@@ -31,6 +31,7 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_PUBLIC_LINKS` | off | `1` turns the owner routes on |
 | `ERI_FILES_SHARE_VOLUME` | the first volume | the volume that holds `.eri/shares` (reflinks need the same filesystem as the files) |
 | `ERI_FILES_SHARE_EVENTS_DIR` | unset | the gateway's `/state/events`, mounted read-only here: the source of the owner's access report |
+| `ERI_FILES_SHARE_PUBLIC_URL` | unset | the gateway's public address (`https://share.example`): the Files server then returns the full `url` of every link, so clients need no setting of their own |
 | `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate; every file of a snapshot is scanned when set |
 | `ERI_FILES_SHARE_MAX_MB` | 2048 | largest snapshot |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 20 | active links per person |

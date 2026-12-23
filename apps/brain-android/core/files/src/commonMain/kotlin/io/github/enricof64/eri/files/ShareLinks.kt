@@ -53,6 +53,12 @@ data class ShareLink(
     @SerialName("last_access") val lastAccess: Long? = null,
     @SerialName("failed_attempts") val failedAttempts: Long = 0,
     val password: String? = null,
+    /** The public address, when the server knows its gateway (`ERI_FILES_SHARE_PUBLIC_URL`); otherwise the profile or the person says it. */
+    val url: String? = null,
+    @SerialName("share_base") val shareBase: String? = null,
+    /** The creator's subject, and whether that is the caller. Older servers send neither: [mine] is then null. */
+    val owner: String? = null,
+    val mine: Boolean? = null,
 ) {
     val isActive: Boolean get() = state == ShareRules.STATE_ACTIVE
     val unscanned: Boolean get() = scan == ShareRules.SCAN_UNSCANNED
@@ -78,6 +84,8 @@ data class CreatedShare(
     val bytes: Long = 0,
     val scan: String = "",
     val password: String? = null,
+    val url: String? = null,
+    @SerialName("share_base") val shareBase: String? = null,
 ) {
     val unscanned: Boolean get() = scan == ShareRules.SCAN_UNSCANNED
 }
@@ -93,6 +101,13 @@ data class ShareOptions(
 
 /** The address people outside open: the public base of the gateway plus the producer path. Pure. */
 object ShareUrl {
+    /** The address to show: what the server built (`url`), else its `share_base`, else the app's own [base]. Pure. */
+    fun pick(url: String?, shareBase: String?, base: String?, urlPath: String): String? {
+        val u = url?.trim().orEmpty()
+        if (u.startsWith("https://") || u.startsWith("http://")) return u
+        return build(clean(shareBase) ?: base, urlPath)
+    }
+
     /** `https://share.example` + `/files/<id>`; null when no valid public base is known (the screen then cannot copy a link). */
     fun build(base: String?, urlPath: String): String? {
         val b = clean(base) ?: return null

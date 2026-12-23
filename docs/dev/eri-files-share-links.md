@@ -244,24 +244,27 @@ installation administrator. A creator who has lost the space no longer sees the 
 
 | Route | What |
 |---|---|
-| `POST /v1/share-links` | body `{"space","items":[uid...],"days":7,"password":null,"max_downloads":null,"note":"","mode":"download","title":""}` (`items`: 1 to 50 ids of the space, `days`: 1 to 30, `password`: omitted to have one generated, otherwise at least 12 characters, `mode`: `download` or `view`). **201** `{"id","url_path":"/s/<id>","title","expires","entries","bytes","scanned","password"}`: `password` only when it was generated, and only here. Errors (`{"error":{"code","message"}}`): 400 `bad_request`; 403 `forbidden` (a member of the space who does not manage it); 404 `not_found` (no such space or item, or a person who sees only a folder of the space, or the feature is off); 409 `quota` (too many active links, or too many bytes) and 409 `changed` (a file changed while it was copied: retry); 413 `too_large` and 413 `too_many_files`; 422 `bad_name` (a name that cannot go in a bundle) and 422 `blocked` (the scan refused a file); 507 `no_space` |
+| `POST /v1/share-links` | body `{"space","items":[uid...],"days":7,"password":null,"max_downloads":null,"note":"","mode":"download","title":""}` (`items`: 1 to 50 ids of the space, `days`: 1 to 30, `password`: omitted to have one generated, otherwise at least 12 characters, `mode`: `download` or `view`). **201** `{"id","url_path":"/files/<id>","url","share_base","title","expires","entries","bytes","scan","password"}`: `password` only when it was generated, and only here. Errors (`{"error":{"code","message"}}`): 400 `bad_request`; 403 `forbidden` (a member of the space who does not manage it); 404 `not_found` (no such space or item, or a person who sees only a folder of the space, or the feature is off); 409 `quota` (too many active links, or too many bytes) and 409 `changed` (a file changed while it was copied: retry); 413 `too_large` and 413 `too_many_files`; 422 `bad_name` (a name that cannot go in a bundle) and 422 `blocked` (the scan refused a file); 507 `no_space` |
 | `GET /v1/share-links` | `{"shares":[{"id","producer","title","state","created","expires","bytes","entries","max_downloads","mode","space","downloads","last_access","failed_attempts"}]}`: the caller's shares, and those of the spaces the caller manages (newest first, at most 100); an administrator may add `?all=1`. `state` is `active`, `expired` or `revoked` |
 | `GET /v1/share-links/{id}` | one row, as above; 404 when it is not visible to the caller |
 | `PATCH /v1/share-links/{id}` | any of `{"days","note","max_downloads"(a number or null),"password","regenerate_password":true}`. `days` sets the expiry to now + n days, capped at `created + 30 days`. Returns the row, plus `password` when it was regenerated. A new password ends every open session. 409 `not_active` for an ended share; 400 for nothing to change |
 | `DELETE /v1/share-links/{id}` | revoke at once (the bundle leaves the gateway's view before anything else, and a revoke never waits behind a running create); idempotent; returns the row |
 | `GET /v1/share-links/{id}/report` | `{"id","available","first_access","last_access","downloads","zip_downloads","failed_attempts","events":[{"ts","kind","entry","client"}],"audit":[{"ts","actor","op","detail"}]}` (`available` is false when no event directory is configured; at most 200 recent events; `client` is a network prefix, section 5.7; best effort) |
 
-The public URL is the **gateway's** address: the Files server returns only the path; the app prepends the configured public
-base (`share_base_url` in the app settings, e.g. `https://share.example`). A response for a share of someone else is always 404.
+The public URL is the **gateway's** address. Every answer that names a link carries `url_path` (`/files/<id>`) and, when
+`ERI_FILES_SHARE_PUBLIC_URL` is set (e.g. `https://share.example`, no trailing slash), `share_base` and the full `url`; both are
+`null` otherwise and the client then falls back to the `share_url` of its profile or asks once. A row (list, one, patch, revoke)
+also has `scan` (`clean` or `unscanned`), `owner` (the creator's subject) and `mine` (true when the caller is the creator, so a
+dialog can say whether the creator will be told about an extension). A response for a share of someone else is always 404.
 
 ### 5.3 Gateway routes
 
 | Route | What |
 |---|---|
-| `GET /s/{id}` | the password form (also for unknown ids). With a valid session cookie: the list of files, the expiry notice, the note |
-| `POST /s/{id}/unlock` | form `password`; on success `303` to `/s/{id}` with the session cookie; on failure the same form, generic message |
-| `GET /s/{id}/f/{n}` | download of entry `n` (needs the session). `?inline=1` serves an inline image for `inline` entries only |
-| `GET /s/{id}/zip` | the whole bundle as a streamed ZIP (needs the session; not in `view` mode) |
+| `GET /{producer}/{id}` | the password form (also for unknown ids). With a valid session cookie: the list of files, the expiry notice, the note |
+| `POST /{producer}/{id}/unlock` | form `password`; on success `303` to `/{producer}/{id}` with the session cookie; on failure the same form, generic message |
+| `GET /{producer}/{id}/f/{n}` | download of entry `n` (needs the session). `?inline=1` serves an inline image for `inline` entries only |
+| `GET /{producer}/{id}/zip` | the whole bundle as a streamed ZIP (needs the session; not in `view` mode) |
 | `GET /legal` | abuse and contact page (text from the configuration) |
 | `GET /assets/*`, `/robots.txt`, `/healthz` | fixed assets compiled into the binary; `robots.txt` disallows everything |
 
