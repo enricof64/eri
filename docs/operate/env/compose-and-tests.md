@@ -144,6 +144,8 @@ file next to the compose file. These variables only choose that file or fill a U
 | `FINANCE_WEALTHFOLIO_ALLOWED_URLS` | empty | Other Wealthfolio addresses a person's connector may use; passed as `WEALTHFOLIO_ALLOWED_URLS`. |
 | `FINANCE_API_KEY_FILE` | `/run/secrets/finance/api_key` (set by compose) | File holding the service key; the agent reads it through the `<NAME>_FILE` convention, which wins over `FINANCE_API_KEY`. Mount your secret at that path, never commit it. |
 | `FINANCE_POWENS_CLIENT_SECRET_FILE` | unset | File holding the Powens (bank aggregator) client secret, read by the finance agent's native bank link next to `FINANCE_POWENS_CLIENT_ID(_FILE)`, `FINANCE_POWENS_DOMAIN` and `FINANCE_POWENS_TOKEN_FILE`. Without it the Powens link reports it is not configured. Secret: keep the file at mode 0600 outside the repository. |
+| `FINANCE_SHARES_ENABLED` | off | Turns on shared ownership of finance accounts (consent between two ERI people, or an owner-asserted label for an external one). Needs a native finance database. Off: the routes answer 404 `finance.shares_disabled` and the status body does not change. Design: `docs/dev/eri-finance-shared-ownership.md`. |
+| `SHARES_TEST_PG_DSN` | unset | Test only: DSN of a throw-away Postgres for the shared-ownership real-database test; the test is skipped when it is not set. |
 | `HEALTH_AGENT_ENV` | `./health-agent.env` | Path of the optional env file of `health-agent`. |
 
 See [integrations.md](integrations.md) for the other variables of these agents.
