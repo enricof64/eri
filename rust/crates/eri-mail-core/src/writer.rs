@@ -179,8 +179,11 @@ impl Writer {
             .prepare("PRAGMA table_info(fts)")
             .and_then(|mut s| s.query_map([], |r| r.get::<_, String>(1))?.collect())
             .map_err(err)?;
-        if !old_cols.is_empty() && !old_cols.iter().any(|c| c == "rcpt") {
-            return Err("the search index predates the recipients column: rebuild it first (known gap, not done by the Rust writer yet)".into());
+        // An index from before the recipients column is derived data: drop it, like the Python oracle does, and say so in the
+        // state (`fts_rcpt` = 0: `to:` is answered by the provider, the status shows `rebuilding`) until `reindex` fills it.
+        let predates_rcpt = !old_cols.is_empty() && !old_cols.iter().any(|c| c == "rcpt");
+        if predates_rcpt {
+            fts.execute_batch("DROP TABLE fts").map_err(err)?;
         }
         let fresh = fts
             .prepare("PRAGMA table_info(fts)")
@@ -203,7 +206,9 @@ impl Writer {
             mailbox: mailbox.to_string(),
             dir,
         };
-        if fresh && w.state("fts_rcpt").is_empty() {
+        if predates_rcpt {
+            w.set_state("fts_rcpt", "0").map_err(err)?;
+        } else if fresh && w.state("fts_rcpt").is_empty() {
             let n: i64 = w
                 .meta
                 .query_row("SELECT COUNT(*) FROM message", [], |r| r.get(0))

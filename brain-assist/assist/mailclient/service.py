@@ -511,7 +511,7 @@ def status_of(st: S.MailStore) -> Dict[str, Any]:
             "error": st.get_state("error") or None, "window_filled": st.get_state("window_filled") == "1",
             "version": int(st.get_state("version", "0") or 0), "partial": st.get_state("partial") == "1",
             "gaps": int(st.get_state("sync_gaps", "0") or 0), "gap_reasons": _json(st.get_state("gap_reasons"), {}),
-            "last_errors": _json(st.get_state("last_errors"), [])}
+            "last_errors": _json(st.get_state("last_errors"), []), "index": st.index_state()}
 
 
 def _json(raw: str, default: Any) -> Any:

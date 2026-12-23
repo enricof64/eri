@@ -156,6 +156,7 @@ def _rebuild_conv(conn: sqlite3.Connection) -> None:
 
 _MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_SCHEMA), _sqlite_migrate.Migration(2, "action_audit", sql=_ACTION_AUDIT),
                _sqlite_migrate.Migration(3, "conversations", fn=_migrate_3)]
+FTS_SCHEMA = 2        # 1: subject, sender, snippet, atts; 2: + rcpt. An index below it is rebuilt (`reindex`), visibly: see `index_state`.
 _EXPECT = {"message": ("row", "date", "thread", "match_key"), "membership": ("row", "container"),
            "state": ("k", "v"), "audit": ("ts", "event", "n"), "blob": ("mid", "name", "size", "stub", "job"),
            "job": ("id", "kind", "state", "want_pause"), "job_error": ("job", "mid", "code", "ts"),
@@ -401,7 +402,7 @@ class MailStore:
                     self.set_state(fts_rcpt="0")
                 elif self._fts_fresh and not self.get_state("fts_rcpt"):
                     n = self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0]
-                    self.set_state(fts_rcpt="1" if n == 0 else "0")
+                    self.set_state(fts_rcpt="1" if n == 0 else "0", **({"fts_schema": str(FTS_SCHEMA)} if n == 0 else {}))
             if fts is not None:
                 # The index file is also attached to the metadata connection as `f`, so ONE statement can answer
                 # «newest first among the messages matching these words» over the whole archive (see `search_page`).
@@ -982,11 +983,26 @@ class MailStore:
                                  (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
                                   " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
                 done += 1
-        self.set_state(fts_rcpt="1")
+        self.set_state(fts_rcpt="1", fts_schema=str(FTS_SCHEMA))
         return done
 
 
     # ── conversations (ERI Mail M2a): one row per conversation, newest first ──────────────────────────
+    def index_state(self) -> Dict[str, Any]:
+        """What the search index is doing, for the status view (never silent). `state`: `off` (no index file or no FTS5),
+        `rebuilding` (the index predates the current schema: `to:` is answered by the provider until `reindex` ran),
+        `behind` (some messages have no search row yet), `ready`. `schema` is the version this code writes."""
+        if self.fts is None:
+            return {"state": "off", "schema": FTS_SCHEMA, "missing": None}
+        try:
+            missing = max(0, int(self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])
+                          - int(self.fts.execute("SELECT COUNT(*) FROM fts_docsize").fetchone()[0]))
+        except sqlite3.Error:
+            missing = None
+        if self.get_state("fts_rcpt") != "1":                  # `fts_rcpt` = 1 is «built at schema 2 or later»; `fts_schema` records it from now on
+            return {"state": "rebuilding", "schema": FTS_SCHEMA, "missing": missing}
+        return {"state": "behind" if missing else "ready", "schema": FTS_SCHEMA, "missing": missing}
+
     def to_indexed(self) -> bool:
         """`to:` can be answered by the index (an index from before M2a has no recipients column until `reindex`)."""
         return self.fts is not None and self.get_state("fts_rcpt") == "1"

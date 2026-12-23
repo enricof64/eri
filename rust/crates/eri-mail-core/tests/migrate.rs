@@ -162,7 +162,7 @@ fn the_writer_does_not_create_or_migrate_an_existing_old_store() {
 }
 
 #[test]
-fn the_writer_refuses_a_search_index_from_before_the_recipients_column() {
+fn the_writer_rebuilds_visibly_a_search_index_from_before_the_recipients_column() {
     use eri_mail_core::writer::Writer;
     let base = tmp();
     let m = common::master();
@@ -172,5 +172,16 @@ fn the_writer_refuses_a_search_index_from_before_the_recipients_column() {
     let f = Connection::open(dir.join("fts.db")).unwrap();
     f.execute_batch("DROP TABLE fts; CREATE VIRTUAL TABLE fts USING fts5(subject, sender, snippet, atts, content='', contentless_delete=1)").unwrap();
     drop(f);
-    assert!(Writer::create(&base, &m, "erin", "box", &[]).is_err());
+    // derived data: dropped and recreated with the column, and the state says the index is not rebuilt yet (`to:` falls back)
+    let w = Writer::create(&base, &m, "erin", "box", &[]).unwrap();
+    assert_eq!(w.state("fts_rcpt"), "0");
+    let f = Connection::open(dir.join("fts.db")).unwrap();
+    let cols: Vec<String> = f
+        .prepare("PRAGMA table_info(fts)")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(1))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert!(cols.iter().any(|c| c == "rcpt"));
 }
