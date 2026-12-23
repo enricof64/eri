@@ -256,7 +256,7 @@ async fn get_contact(
         .into_iter()
         .filter_map(|n| {
             let fact = facts::parse_note(&n.body);
-            if !include && fact.as_ref().is_some_and(|f| f.tags.iter().any(|t| t == facts::SENSITIVE_TAG)) {
+            if !include && note_is_sensitive(&n.sensitivity, &n.body) {
                 return None;
             }
             let mut row = json!({"id": n.id, "body": n.body, "created_at": n.created_at, "updated_at": n.updated_at});
@@ -412,6 +412,20 @@ async fn birthday_notify(
 
 // ── notes ────────────────────────────────────────────────────────────────────────
 
+/// A note is withheld when the fact header says so OR the stored sensitivity does (`to_review` is sensitive until reviewed).
+fn note_is_sensitive(stored: &str, body: &str) -> bool {
+    stored != "ordinary" || facts::is_sensitive(body)
+}
+
+/// The sensitivity after an edit: a note still to review stays so; otherwise the header decides.
+fn sensitivity_after(stored: &str, new_body: &str) -> &'static str {
+    if stored == "to_review" && !facts::is_sensitive(new_body) {
+        "to_review"
+    } else {
+        sensitivity_of(new_body)
+    }
+}
+
 fn sensitivity_of(body: &str) -> &'static str {
     if facts::is_sensitive(body) {
         "sensitive"
@@ -479,13 +493,18 @@ async fn patch_note(
         Ok(None) => return detail(404, "note not found"),
         Err(e) => return db(e),
     };
-    if facts::is_sensitive(&cur.body) && !sensitive_ok(&act, &scope, true) {
+    if note_is_sensitive(&cur.sensitivity, &cur.body) && !sensitive_ok(&act, &scope, true) {
         return detail(403, "sensitive note: owner in a personal context only");
     }
     let new_body = facts::edit_note(&cur.body, text.as_deref(), tags.as_deref());
     match app
         .store
-        .set_note_body(&scope, id, &new_body, sensitivity_of(&new_body))
+        .set_note_body(
+            &scope,
+            id,
+            &new_body,
+            sensitivity_after(&cur.sensitivity, &new_body),
+        )
         .await
     {
         Ok(true) => {

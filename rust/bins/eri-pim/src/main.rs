@@ -89,9 +89,18 @@ async fn serve() -> Result<(), String> {
 
 async fn command(args: &[String]) -> Result<u8, String> {
     let dsn = dsn()?;
-    let _lock = admin::take_writer_lock(&dsn).await?; // never alongside a running service
     let store = store(&dsn)?;
     store.check_schema().await.map_err(|e| e.to_string())?;
+    // `export` only reads (one consistent snapshot) and may run beside the service, so a backup job can use it; `provision` and
+    // `rebuild` write and take the writer lock, which a running service holds
+    let _lock = if matches!(
+        args.first().map(String::as_str),
+        Some("provision" | "rebuild")
+    ) {
+        Some(admin::take_writer_lock(&dsn).await?)
+    } else {
+        None
+    };
     match args.first().map(String::as_str) {
         Some("provision") => {
             let scope = args.get(1).ok_or("usage: eri-pim provision <scope>")?.to_lowercase();

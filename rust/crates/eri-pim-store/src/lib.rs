@@ -114,16 +114,8 @@ impl Store {
     /// `pim.enabled` of `brain_settings` (the flag the migration writes as false). Missing row = off.
     pub async fn flag_enabled(&self) -> Result<bool> {
         let c = self.conn().await?;
-        let r = c
-            .query_opt(
-                "SELECT value::text FROM brain_settings WHERE key = 'pim.enabled'",
-                &[],
-            )
-            .await?;
-        Ok(r.is_some_and(|r| {
-            r.get::<_, String>(0).contains("\"value\": true")
-                || r.get::<_, String>(0).contains("\"value\":true")
-        }))
+        let r = c.query_opt("SELECT coalesce((value->>'value')::boolean, false) FROM brain_settings WHERE key = 'pim.enabled'", &[]).await?;
+        Ok(r.is_some_and(|r| r.get::<_, bool>(0)))
     }
 
     /// Give a scope its default address book (idempotent). Returns the book id.

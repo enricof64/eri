@@ -364,5 +364,120 @@ async fn the_service_refuses_a_database_without_the_migration() {
     db.drop().await;
 }
 
-#[allow(dead_code)]
-fn _silence(_: Value) {}
+#[tokio::test(flavor = "multi_thread")]
+async fn a_note_to_review_is_withheld_like_a_sensitive_one() {
+    need_pg!();
+    let db = Db::new(true).await;
+    let store = db.store();
+    seed_golden(&db, &store).await;
+    let run = start(store, true, None).await;
+    db.admin.execute("INSERT INTO pim.person_note (person_id, body, sensitivity) VALUES (3, 'Imported, no marker', 'to_review')", &[]).await.unwrap();
+    let alice = [("x-eri-person", "alice")];
+    let notes = |v: &Value| {
+        v["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["body"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    // not by default, not for a work space, yes for the person who asks in the personal space
+    let (_, d) = json_http(run.addr, "GET", "/v1/crm/contacts/3", &alice, None).await;
+    assert!(notes(&d).is_empty());
+    let (_, d) = json_http(
+        run.addr,
+        "GET",
+        "/v1/crm/contacts/3?include_sensitive=true",
+        &[("x-eri-person", "alice"), ("x-eri-space", "work")],
+        None,
+    )
+    .await;
+    assert!(notes(&d).is_empty());
+    let (_, d) = json_http(
+        run.addr,
+        "GET",
+        "/v1/crm/contacts/3?include_sensitive=true",
+        &alice,
+        None,
+    )
+    .await;
+    assert_eq!(notes(&d), vec!["Imported, no marker".to_string()]);
+    let id = d["notes"][0]["id"].as_i64().unwrap();
+    // editing needs the same right, and an edit does not review it
+    let edit = json!({"text": "Reviewed text", "user_id": "alice"});
+    let (s, _) = json_http(
+        run.addr,
+        "PATCH",
+        &format!("/v1/crm/notes/{id}"),
+        &[("x-eri-person", "alice"), ("x-eri-space", "work")],
+        Some(&edit),
+    )
+    .await;
+    assert_eq!(s, 403);
+    let (s, _) = json_http(
+        run.addr,
+        "PATCH",
+        &format!("/v1/crm/notes/{id}"),
+        &alice,
+        Some(&edit),
+    )
+    .await;
+    assert_eq!(s, 200);
+    let r = db
+        .admin
+        .query_one(
+            "SELECT sensitivity FROM pim.person_note WHERE id = $1",
+            &[&id],
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.get::<_, String>(0), "to_review");
+    db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_beside_a_running_service_is_one_consistent_snapshot() {
+    need_pg!();
+    let db = Db::new(true).await;
+    let store = db.store();
+    seed_golden(&db, &store).await;
+    // a lock held by "the service" does not stop the read-only export, and writes during it never tear the tree
+    let _held = admin::take_writer_lock(&db.dsn).await.unwrap();
+    let run = start(store.clone(), true, None).await;
+    let alice = [("x-eri-person", "alice")];
+    let writer = {
+        let addr = run.addr;
+        tokio::spawn(async move {
+            for i in 0..15 {
+                let b = json!({"first_name": format!("Temp{i}"), "user_id": "alice"});
+                json_http(
+                    addr,
+                    "POST",
+                    "/v1/crm/contacts",
+                    &[("x-eri-person", "alice")],
+                    Some(&b),
+                )
+                .await;
+            }
+        })
+    };
+    for _ in 0..15 {
+        let t = store.load_tree("t").await.unwrap();
+        let ids: std::collections::BTreeSet<i64> = t
+            .brain_data
+            .iter()
+            .flat_map(|b| b.persons.iter().map(|p| p.id))
+            .collect();
+        for c in &t.collections {
+            for it in &c.items {
+                assert!(
+                    it.person_id.is_none_or(|p| ids.contains(&p)),
+                    "a card points at a person that is not in the same snapshot"
+                );
+            }
+        }
+    }
+    writer.await.unwrap();
+    let _ = alice;
+    db.drop().await;
+}

@@ -176,8 +176,8 @@ Two listeners, so the DAV edge can be public while the API never is:
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `ERI_PIM_API_LISTEN` | internal JSON API (`/v1/pim/*`, `/health`, export): never published, never behind the public proxy | `0.0.0.0:8800` inside the container, reachable only on the internal Docker network |
-| `ERI_PIM_DAV_LISTEN` | the DAV listener: **only** `/dav/*` and `/.well-known/{carddav,caldav}` | `0.0.0.0:8801` |
+| `ERI_PIM_API_LISTEN` | internal JSON API (`/v1/crm/*`, `/health`, export): never published, never behind the public proxy | `127.0.0.1:8800` (a container sets `0.0.0.0:8800` and keeps it on the internal Docker network) |
+| `ERI_PIM_DAV_LISTEN` | the DAV listener: **only** `/dav/*` and `/.well-known/{carddav,caldav}` | `127.0.0.1:8801` (a placeholder until P1a; the public variant sets `0.0.0.0:8801`) |
 | `ERI_PIM_DAV_ALLOW` | allow-list of source ranges (CIDR, comma separated), checked by the service on the connecting peer or, behind a trusted proxy, on the forwarded address | `0.0.0.0/0,::/0` (public) |
 | `ERI_PIM_TRUSTED_PROXIES` | peers whose forwarded-address header is believed. **The public variant behind a reverse proxy MUST set it**: with it empty every client looks like the proxy, and one device with a wrong password would lock out the whole household | empty (direct clients only) |
 | `ERI_PIM_DAV_RATE`, `ERI_PIM_DAV_LOCKOUT` | per-source rate and failure lock-out | on |
@@ -248,13 +248,16 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
 
-- **Single writer.** `serve`, `export`, `rebuild` and `provision` all take a session advisory lock on the database
-  (`pg_try_advisory_lock`). A second one exits with an error instead of writing; `rebuild` therefore never runs next to a
-  service. The service watches its lock connection and **exits** if it is lost. Test: `only_one_writer_at_a_time`.
+- **Single writer.** `serve`, `rebuild` and `provision` take a session advisory lock on the database (`pg_try_advisory_lock`).
+  A second one exits with an error instead of writing; `rebuild` therefore never runs next to a service. `export` only reads (one
+  `REPEATABLE READ` snapshot, so a write in the middle cannot tear it) and runs beside the service: a backup job can use it. The service watches its lock connection and **exits** if it is lost. Test: `only_one_writer_at_a_time`.
 - **`/v1/crm/*`** is the contract of [eri-pim-contract.md](eri-pim-contract.md) served from the store: contacts (a person row
   plus a vCard 4.0 card), notes with the fact header (`eri_pim_core::facts`, a port of `crm_facts.py`), interactions, reminders
   (next date computed on read), tags, birthdays, the caller index. Phase 2 turns the Python routes into thin proxies to these
   (the adapters). Accepted differences: `rust/bins/eri-pim/DEVIATIONS.md`, pinned by the test.
+- **Sensitive notes** are withheld when the fact header says `#sensibile` **or** the stored `sensitivity` is not `ordinary` (a
+  note imported without a marker is `to_review`: sensitive until a person reviews it); editing a `to_review` note does not review
+  it. Test: `a_note_to_review_is_withheld_like_a_sensitive_one`.
 - **The golden steps over HTTP.** `tests/golden_http.rs` loads the invented golden dataset through the restore path, starts the
   service on a loopback port, replays the 38 `/v1/crm` steps of `shared/pim-golden/cases.json` with a real HTTP client, and
   checks each answer contains what `expected.json` says (the file holds the fields the consumers read; the service may carry
@@ -275,7 +278,8 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 - **Run the database tests**: `ERI_PIM_TEST_DSN=postgres://postgres:pw@127.0.0.1:55432/postgres cargo test -p eri-pim-server`
   against any Postgres 16 (for example `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=pw postgres:16-alpine`);
   each test creates and drops its own database and applies migration 0033 itself. Without the variable they are skipped, so
-  the Rust CI job (no database) stays green; a database job for them is a follow-up.
+  the Rust CI job (no database) stays green. **Consequence: CI does not run the HTTP golden or the service tests yet; they are
+  verified locally** (results in the PR). A database job (a pinned Postgres service container) is a follow-up.
 
 ## Tests in this PR (phase 0)
 

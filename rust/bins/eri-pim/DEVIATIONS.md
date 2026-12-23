@@ -15,3 +15,5 @@ steps of `shared/pim-golden` over HTTP and pins each deviation below; a step tha
 | Error body | the framework's `{"detail": ...}` | the same shape; status and `detail` text are kept | |
 | Caller identity | the signed actor of `brain-api` | placeholder headers `X-ERI-Person`, `X-ERI-Actor-Kind`, `X-ERI-Space` | `eri-actorsig` is not wired yet: **do not expose this port** |
 | Calendar routes | `/v1/calendar/*` | not served yet | the calendar phase |
+| Shared scopes (`family`) | readable by the members | reachable only by a service caller | the placeholder identity has no group membership; the signed actor adds it |
+| A recurring series with `COUNT` | not applicable (the oracle expands nothing) | stored with `unbounded = true` in the index (its end needs the expansion engine) | recurrence expansion is the calendar phase |

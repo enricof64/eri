@@ -18,6 +18,8 @@ pub struct NoteRow {
     pub id: i64,
     pub person_id: i64,
     pub body: String,
+    /// `ordinary` | `sensitive` | `to_review` (an imported note without a fact marker is `to_review`)
+    pub sensitivity: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -50,6 +52,7 @@ pub struct RelationRow {
 const PERSON_SELECT: &str = "SELECT p.id, p.description, to_char(p.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), c.raw,
         coalesce((SELECT array_agg(t.tag ORDER BY t.added_at, t.tag) FROM pim.person_tag t WHERE t.person_id = p.id), '{}')
    FROM pim.person p LEFT JOIN pim.card c ON c.person_id = p.id
+        AND c.book_id = (SELECT b.id FROM pim.addressbook b WHERE b.owner_scope = p.owner_scope AND b.slug = 'contacts')
   WHERE p.owner_scope = $1 AND p.deleted_at IS NULL";
 
 fn person_of(r: &tokio_postgres::Row) -> PersonView {
@@ -85,7 +88,7 @@ impl Store {
         let c = self.conn().await?;
         let rows = c
             .query(
-                &format!("SELECT n.id, n.person_id, n.body, to_char(n.created_at AT TIME ZONE 'UTC', {TS}), to_char(n.updated_at AT TIME ZONE 'UTC', {TS})
+                &format!("SELECT n.id, n.person_id, n.body, n.sensitivity, to_char(n.created_at AT TIME ZONE 'UTC', {TS}), to_char(n.updated_at AT TIME ZONE 'UTC', {TS})
                    FROM pim.person_note n JOIN pim.person p ON p.id = n.person_id
                   WHERE p.owner_scope = $1 AND p.deleted_at IS NULL AND n.person_id = $2 ORDER BY n.created_at DESC, n.id ASC"),
                 &[&scope, &person],
@@ -97,8 +100,9 @@ impl Store {
                 id: r.get(0),
                 person_id: r.get(1),
                 body: r.get(2),
-                created_at: r.get(3),
-                updated_at: r.get(4),
+                sensitivity: r.get(3),
+                created_at: r.get(4),
+                updated_at: r.get(5),
             })
             .collect())
     }
@@ -107,7 +111,7 @@ impl Store {
         let c = self.conn().await?;
         let rows = c
             .query(
-                &format!("SELECT n.id, n.person_id, n.body, to_char(n.created_at AT TIME ZONE 'UTC', {TS}), to_char(n.updated_at AT TIME ZONE 'UTC', {TS})
+                &format!("SELECT n.id, n.person_id, n.body, n.sensitivity, to_char(n.created_at AT TIME ZONE 'UTC', {TS}), to_char(n.updated_at AT TIME ZONE 'UTC', {TS})
                    FROM pim.person_note n JOIN pim.person p ON p.id = n.person_id WHERE p.owner_scope = $1 AND n.id = $2"),
                 &[&scope, &id],
             )
@@ -116,8 +120,9 @@ impl Store {
             id: r.get(0),
             person_id: r.get(1),
             body: r.get(2),
-            created_at: r.get(3),
-            updated_at: r.get(4),
+            sensitivity: r.get(3),
+            created_at: r.get(4),
+            updated_at: r.get(5),
         }))
     }
 
@@ -143,6 +148,7 @@ impl Store {
             id: r.get(0),
             person_id: person,
             body: body.to_string(),
+            sensitivity: sensitivity.to_string(),
             created_at: r.get(1),
             updated_at: r.get(2),
         })

@@ -24,6 +24,10 @@ def test_expected_is_up_to_date():
     assert _gen().render() == (GOLDEN / "expected.json").read_text(encoding="utf-8")
 
 
+def test_the_fact_vectors_are_up_to_date():
+    assert _gen().render_facts() == (GOLDEN / "facts-vectors.json").read_text(encoding="utf-8")
+
+
 def test_the_oracle_leaves_the_modules_as_it_found_them():
     from brain_api import calendar, crm
     before = (calendar._caldav_sources, calendar.norm_user, crm._guard_scope, crm.httpx.AsyncClient)

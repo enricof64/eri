@@ -561,16 +561,51 @@ def render():
     return json.dumps(build(), indent=1, ensure_ascii=False, sort_keys=True) + "\n"
 
 
+def render_facts():
+    return json.dumps(facts_vectors(), indent=1, ensure_ascii=False, sort_keys=True) + "\n"
+
+
+def facts_vectors():
+    """Vectors of `packages/brain_core/crm_facts.py`: the Rust port (`eri_pim_core::facts`) must give the same answers."""
+    from brain_core import crm_facts as cf
+    sens = cf.format_note("aaaaaaaaaaaa", "Told me the appointment moved", ["salute"], "chat-1:1", "2026-11-04")
+    plain_fact = cf.format_note("bbbbbbbbbbbb", "Trip in May", [], "chat-1:1", "2026-11-03", manual=True)
+    bodies = [
+        "", "just a note", "  padded note  ", sens, plain_fact,
+        "<p>" + sens.replace("\n", "</p><p>") + "</p>", sens.replace("\n", "<br>"), "<b>[eri-fact:cccccccccccc] #aa fonte=x data=2026-01-01</b>\ntext",
+        "[eri-fact:zz] broken header\nbody", "[eri-fact:AAAAAAAAAAAA] upper hex\nbody", "[eri-fact:aaaaaaaaaaaaa] too long id\nbody",
+        "[eri-fact:dddddddddddd] #abcdefghijklmnopqrstuvwxyz0123 #a #ok_tag-1 fonte=one fonte=two data=2026-02-02\nlong tags",
+        "[eri-fact:eeeeeeeeeeee] #salute#legale #denaro fonte=x data=y manual\nmanual flag",
+        "[eri-fact:ffffffffffff]\nno attributes", "[eri-fact:ffffffffffff] fonte=a\tdata=b\u00a0manual\nunicode blanks",
+        "x" * 390 + " [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext", "y" * 410 + " [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\ntext",
+        "   [eri-fact:aaaaaaaaaaaa] #sensibile fonte=a data=b\n  indented text  ",
+    ]
+    out = []
+    for b in bodies:
+        out.append({"fn": "parse", "body": b, "out": cf.parse_note(b)})
+        out.append({"fn": "is_sensitive", "body": b, "out": cf.is_sensitive(b)})
+        out.append({"fn": "has_marker", "body": b, "out": cf.has_marker(b)})
+    for fid, text, tags, source, date, manual in [("aaaaaaaaaaaa", " text ", [], "s", "d", False), ("aaaaaaaaaaaa", "t", ["salute"], "s", "d", False),
+                                                  ("aaaaaaaaaaaa", "t", ["sensibile", "salute", "salute", ""], "s", "d", True), ("aaaaaaaaaaaa", "t", ["x1", "x1"], "a:b", "2026-01-01", True)]:
+        out.append({"fn": "format", "args": [fid, text, tags, source, date, manual], "out": cf.format_note(fid, text, tags, source, date, manual)})
+    for old in bodies:
+        for text, tags in [("new text", None), (None, ["famiglia"]), ("new text", ["#Salute ", "x"]), (None, []), ("  ", None)]:
+            out.append({"fn": "edit", "old": old, "text": text, "tags": tags, "out": cf.edit_note(old, text=text, tags=tags)})
+    return {"version": 1, "cases": out}
+
+
 def main():
-    out = render()
-    path = os.path.join(HERE, "expected.json")
+    outs = {"expected.json": render(), "facts-vectors.json": render_facts()}
     if "--check" in sys.argv:
-        if not os.path.exists(path) or open(path, encoding="utf-8").read() != out:
-            print("pim-golden: expected.json is stale: run `python3 shared/pim-golden/gen.py`")
-            return 1
+        for name, out in outs.items():
+            path = os.path.join(HERE, name)
+            if not os.path.exists(path) or open(path, encoding="utf-8").read() != out:
+                print(f"pim-golden: {name} is stale: run `python3 shared/pim-golden/gen.py`")
+                return 1
         print("pim-golden: up to date")
         return 0
-    open(path, "w", encoding="utf-8").write(out)
+    for name, out in outs.items():
+        open(os.path.join(HERE, name), "w", encoding="utf-8").write(out)
     print(f"pim-golden: wrote {len(CASES['steps'])} steps")
     return 0
 

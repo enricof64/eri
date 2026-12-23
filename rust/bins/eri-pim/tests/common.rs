@@ -18,7 +18,7 @@ use eri_pim_core::model::{
 use eri_pim_core::vcard::{VCard, Version};
 use eri_pim_server::{App, MirrorShared, admin, router};
 use eri_pim_store::Store;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -465,12 +465,4 @@ pub fn h(person: &str) -> Vec<(&'static str, String)> {
         ("x-eri-person", person.to_string()),
         ("x-eri-actor-kind", "person".to_string()),
     ]
-}
-
-pub fn json_of(v: Value) -> Value {
-    v
-}
-
-pub fn _unused() -> Value {
-    json!(null)
 }

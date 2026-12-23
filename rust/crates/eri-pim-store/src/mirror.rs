@@ -99,7 +99,14 @@ impl Store {
 
     /// The whole database as the mirror's tree. `generated_at` is injected (RFC 3339).
     pub async fn load_tree(&self, generated_at: &str) -> Result<Tree> {
-        let c = self.conn().await?;
+        // ONE snapshot: a write landing between two statements must not export a card whose person is missing
+        let mut conn = self.conn().await?;
+        let c = conn
+            .build_transaction()
+            .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+            .read_only(true)
+            .start()
+            .await?;
         let mut collections = Vec::new();
         for (kind, table, acl_table, acl_col, items_table, items_col) in [
             (
@@ -176,7 +183,11 @@ impl Store {
         })
     }
 
-    async fn brain_data_of(&self, c: &deadpool_postgres::Object, scope: &str) -> Result<BrainData> {
+    async fn brain_data_of(
+        &self,
+        c: &tokio_postgres::Transaction<'_>,
+        scope: &str,
+    ) -> Result<BrainData> {
         let mut b = BrainData {
             scope: scope.to_string(),
             ..BrainData::default()
@@ -241,9 +252,9 @@ impl Store {
             }
         }
         for col in &tree.collections {
-            let (table, acl_table, acl_col) = match col.kind {
-                CollKind::AddressBook => ("pim.addressbook", "pim.addressbook_acl", "book_id"),
-                CollKind::Calendar => ("pim.calendar", "pim.calendar_acl", "calendar_id"),
+            let (acl_table, acl_col) = match col.kind {
+                CollKind::AddressBook => ("pim.addressbook_acl", "book_id"),
+                CollKind::Calendar => ("pim.calendar_acl", "calendar_id"),
             };
             let seq = col.sync_seq as i64;
             let id: i64 = if col.kind == CollKind::AddressBook {
@@ -256,7 +267,6 @@ impl Store {
                 .await?
                 .get(0)
             };
-            let _ = table;
             for a in &col.acl {
                 tx.execute(
                     &format!(
