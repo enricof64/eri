@@ -458,6 +458,8 @@ def install(app: Any) -> None:
     app.include_router(raw_import_routes.router)
     app.include_router(split_routes.router)
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
+    from . import syncjob_routes                # G4: per-person status of the scheduled sync and its health check (hidden)
+    app.include_router(syncjob_routes.router)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
     assets_routes.install(app)                  # SPEC 922 slice 1: per-asset read (flag FINANCE_ASSETS_ENABLED), tool `beni`
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
