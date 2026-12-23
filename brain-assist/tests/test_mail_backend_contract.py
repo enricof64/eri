@@ -17,6 +17,7 @@ from assist.mailclient.adapters.jmap import JmapAdapter, JmapConfig
 from assist import mail_triage
 from _mailfakes import FakeGmail, FakeImap, WRITE_VERBS, install_gmail, make_eml
 from _jmapfake import FakeJmap, TOKEN as JMAP_TOKEN
+import _jmapreal
 
 PDF = b"%PDF-1.4 synthetic invoice bytes " * 20
 ROOT = "<root1@example.com>"
@@ -38,12 +39,15 @@ def run(c):
 class Kit:
     """An adapter plus how to inspect what reached the 'server'."""
 
-    def __init__(self, kind, adapter, fake):
-        self.kind, self.adapter, self.fake = kind, adapter, fake
+    def __init__(self, kind, adapter, fake, inbox="INBOX"):
+        self.kind, self.adapter, self.fake, self.inbox = kind, adapter, fake, inbox
 
     def read_only(self):
         if self.kind == "gmail":
             assert self.fake.writes == [] and {m for m, _p, _q in self.fake.log} == {"GET"}
+        elif self.kind == "jmap-real":
+            assert self.fake.calls and all(m.split("/")[1] in ("get", "query", "changes") for m in self.fake.calls), self.fake.calls
+            assert all(p.startswith("/jmap/") for m, p in self.fake.http if m == "POST"), self.fake.http
         elif self.kind == "jmap":
             assert self.fake.calls and all(m.split("/")[1] in ("get", "query", "changes") for m in self.fake.calls), self.fake.calls
             assert {m for m, p in self.fake.http if m == "POST"} <= {"POST"} and all(p == "/api" for m, p in self.fake.http if m == "POST")
@@ -67,6 +71,14 @@ def build(kind, monkeypatch):
             fake.add(f"e{n}", raw, keywords=("$seen",) if n == 2 else (), thread=None)
         fake.start()
         return Kit("jmap", JmapAdapter(JmapConfig(fake.url + "/.well-known/jmap", JMAP_TOKEN, own="owner@example.com", allow_http=True)), fake)
+    if kind == "jmap-real":
+        # a real Stalwart (jmap_real/stalwart.sh); seeded from the same four messages through Email/import, emptied after
+        real = _jmapreal.RealJmap()
+        real.wipe()
+        for n, raw in EMLS.items():
+            real.add(f"e{n}", raw, keywords=("$seen",) if n == 2 else ())
+        ad = _jmapreal.adapter_for(real)
+        return Kit("jmap-real", ad, real, real.inbox)
     fake = FakeImap()
     for n, raw in EMLS.items():
         fake.add("INBOX", n, raw, flags=("\\Seen",) if n == 2 else ())
@@ -76,28 +88,31 @@ def build(kind, monkeypatch):
     return Kit("imap", ad, fake)
 
 
-@pytest.fixture(params=["gmail", "imap", "jmap"])
+REAL = pytest.param("jmap-real", marks=pytest.mark.skipif(not _jmapreal.configured(), reason="no real JMAP server (jmap_real/stalwart.sh, ERI_JMAP_REAL_URL)"))
+
+
+@pytest.fixture(params=["gmail", "imap", "jmap", REAL])
 def kit(request, monkeypatch):
     k = build(request.param, monkeypatch)
     yield k
-    if k.kind == "jmap":
+    if k.kind in ("jmap", "jmap-real"):
         k.fake.stop()
 
 
 def first_page(kit, **kw):
-    return run(kit.adapter.list(B.Scope(container="INBOX", **kw), None, 10))
+    return run(kit.adapter.list(B.Scope(container=kit.inbox, **kw), None, 10))
 
 
 def test_folders_name_the_inbox_by_role(kit):
     f = run(kit.adapter.folders())
     inbox = [x for x in f if x.role == "inbox"]
-    assert len(inbox) == 1 and inbox[0].id == "INBOX"
+    assert len(inbox) == 1 and inbox[0].id == kit.inbox
     assert {x.kind for x in f} == ({"label"} if kit.kind == "gmail" else {"folder"})
     kit.read_only()
 
 
 def test_list_is_newest_first_and_pages_with_an_opaque_cursor(kit):
-    sc = B.Scope(container="INBOX")
+    sc = B.Scope(container=kit.inbox)
     p1 = run(kit.adapter.list(sc, None, 3))
     assert [e.subject for e in p1.items][0] == "Weekly newsletter" and len(p1.items) == 3 and p1.next_cursor
     p2 = run(kit.adapter.list(sc, p1.next_cursor, 3))
@@ -106,7 +121,7 @@ def test_list_is_newest_first_and_pages_with_an_opaque_cursor(kit):
     dates = [e.date for e in p1.items + p2.items]
     assert dates == sorted(dates, reverse=True)
     with pytest.raises(B.MailError) as ei:                # a cursor is only valid for the scope it was made for
-        run(kit.adapter.list(B.Scope(container="INBOX", unread_only=True), p1.next_cursor, 3))
+        run(kit.adapter.list(B.Scope(container=kit.inbox, unread_only=True), p1.next_cursor, 3))
     assert ei.value.code == "mail.bad_cursor"
     kit.read_only()
 
@@ -125,7 +140,7 @@ def test_envelope_fields(kit):
 
 
 def test_unread_scope_and_flags(kit):
-    unread = run(kit.adapter.list(B.Scope(container="INBOX", unread_only=True), None, 10)).items
+    unread = run(kit.adapter.list(B.Scope(container=kit.inbox, unread_only=True), None, 10)).items
     assert len(unread) == 3 and all(not e.seen for e in unread)
 
 
@@ -175,14 +190,14 @@ def test_changes_cursor_added_and_reset(kit):
     assert c0.cursor and not c0.added and not c0.reset
     if kit.kind == "gmail":
         kit.fake.history = {"history": [{"messagesAdded": [{"message": {"id": "m9"}}]}], "historyId": "600"}
-    elif kit.kind == "jmap":
+    elif kit.kind in ("jmap", "jmap-real"):
         kit.fake.add("e9", make_eml(subject="Later", msgid="<l9@example.com>"))
     else:
         kit.fake.add("INBOX", 9, make_eml(subject="Later", msgid="<l9@example.com>"), flags=())
     c1 = run(kit.adapter.changes(c0.cursor))
     assert len(c1.added) == 1 and not c1.reset and c1.cursor != c0.cursor
     # a stale cursor: Gmail's history is gone (404) / the folder's UIDVALIDITY changed
-    if kit.kind in ("gmail", "jmap"):
+    if kit.kind in ("gmail", "jmap", "jmap-real"):
         kit.fake.gone = True
     else:
         kit.fake.folders["INBOX"]["uv"] = 99
@@ -217,8 +232,8 @@ def test_the_guard_refuses_every_write_verb_before_the_server():
 
 def test_imap_never_selects_read_write_and_never_fetches_without_peek(monkeypatch):
     kit = build("imap", monkeypatch)
-    run(kit.adapter.list(B.Scope(container="INBOX"), None, 5))
-    run(kit.adapter.message(run(kit.adapter.list(B.Scope(container="INBOX"), None, 5)).items[0].id))
+    run(kit.adapter.list(B.Scope(container=kit.inbox), None, 5))
+    run(kit.adapter.message(run(kit.adapter.list(B.Scope(container=kit.inbox), None, 5)).items[0].id))
     assert "SELECT" not in kit.fake.log and "EXAMINE" in kit.fake.log
 
 
@@ -250,7 +265,7 @@ def test_utf7_folder_names_and_ids():
 
 def test_imap_message_ids_carry_the_uidvalidity(monkeypatch):
     kit = build("imap", monkeypatch)
-    e = run(kit.adapter.list(B.Scope(container="INBOX"), None, 5)).items[0]
+    e = run(kit.adapter.list(B.Scope(container=kit.inbox), None, 5)).items[0]
     assert e.id.startswith("i:") and e.id.split(".")[1] == "7"
     kit.fake.folders["INBOX"]["uv"] = 8                    # renumbered: an old id is void, not silently another message
     with pytest.raises(B.MailError):
