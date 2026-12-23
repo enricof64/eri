@@ -1,6 +1,6 @@
 # ERI Contacts: from an address book to the people side of a CRM (roadmap)
 
-Status: **direction and data model. Phases C0 (this document and migration 0036), C1 (relations) and C2 (interactions and commitments) are built**, each behind its own setting that is off by default. Names in the examples are invented.
+Status: **direction and data model. Phases C0 (this document and migration 0036), C1 (relations), C2 (interactions and commitments) and C3 (proposals about people) are built**, each behind its own setting that is off by default. Names in the examples are invented.
 
 ## What the contacts page becomes
 
@@ -77,9 +77,49 @@ any phone); the extra knowledge lives in the Brain's data beside the cards and i
 | C0 (done here) | The model above, the pure functions, the golden fixtures, the mirror format, this roadmap. Nothing is read or written by a route. |
 | **C1 Relationships and the family tree** (routes done here, behind `pim.relations`; the import of the external CRM's relations is NOT part of it) | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
 | **C2 Interactions timeline and commitments** (routes done here, behind `pim.interactions`; no ingest from the messaging bridge, mail or the photo service is part of it) | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
-| **C3 Proactive signals** (Python / AI side) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
+| **C3 Proactive signals** (Python / AI side; built, behind a per-person setting, off by default, see below) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
 | **C4 Photo link** | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
 | **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. |
+
+## C3: proposals about people (brain-assist, `people-proactive` job)
+
+Off for everybody until a person turns it on (`PUT /v1/people-proactive/prefs`, `enabled: true`), and a contact produces nothing until
+the person has opted **that contact** in. **ERI proposes, a person decides, nothing is ever sent**: there is no route, tool or code path
+in this feature that writes to a contact, to a messaging account or to a mailbox. A proposal is a notification (the existing `notify()`
+path, category `reminder`, source `people:proactive`) whose body is the reason and a **draft** the person may copy, edit and send
+themselves.
+
+| Kind | When | Draft |
+|---|---|---|
+| `silence` | the last contact the heatmap knows is at least the contact's `cadence_days` old (7 to 365, default 60); never heard from at all is not silence | a light check-in |
+| `birthday` | the birthday is 1 to `birthday_lead_days` days away (default 3, at most 14). **The day itself is the birthday job's** (`compleanni`), so the two never both speak on the day | wishes, using what the card says the person likes |
+| `commitment` | an **open** commitment owed by the person (`owed_by_me`, status `open`: a `proposed` one has not been accepted yet, so it is never nagged about) that is overdue, due within two days, or has no date | a message that updates the contact, without promising a date that is not in the data |
+
+- **Rules** (`assist.people_proactive.rules`, pure: no I/O, no clock, no model). Quiet hours **21:00 to 08:00** in the person's zone
+  (`NOTIFY_TZ`; own setting, not the digest's), at most **two a day for everything together** (counted on the local date; a setting can
+  lower it, nothing raises it), at most one proposal per person per run, fixed priority birthday, commitment, silence, then the earliest
+  due date, the most overdue silence. During quiet hours a run reads nothing and sends nothing: the signals are still there at 08:00,
+  so a proposal is held, not dropped. Held to `shared/people-proactive-golden/cases.json`.
+- **Cost.** The model is asked only for the proposals that survived the ceiling (two calls a day at most, no tools), on the existing
+  `birthdays` background-job model setting. The contact is read **without sensitive notes** and wrapped as untrusted data. If the model
+  is down the draft is a fixed sentence: a proposal is never lost because of it.
+- **It remembers a dismissal.** `proposals` and `suppress` in `PEOPLE_PROACTIVE_STORE` (sqlite, `/data/people-proactive.sqlite`) hold ids,
+  kinds, keys and dates, **never a name or a text**. A sent proposal quiets its key (silence: one cadence; commitment: 7 days; birthday:
+  the year). `POST /v1/people-proactive/proposals/{id}/dismiss` quiets it much longer (silence: two cadences; commitment: 30 days;
+  birthday: the year); `.../snooze {days}` for the days asked (1 to 90). Both are a person's: a service token, an agent token or a work
+  space gets `403`, and another person's proposal is `404`.
+- **Where the signals come from.** `POST /v1/people/signals` on eri-brain-api (read only: the heatmap summary, the open commitments owed
+  by the person, the card's birthday; for the named contacts only, at most 100) because brain-assist does not hold the signed identity
+  eri-pim wants. It answers `503 people.pim_required` unless `CRM_BACKEND=pim` (the job then reports `inert`, not an alarm), treats
+  `pim.interactions_disabled` as "no heatmap" and leaves out a contact that is not there. The contact is keyed on the pim person id, the
+  same id `/v1/crm/contacts/{id}` uses once the pim backend serves the CRM.
+- **Known limit.** The birthday comes from the card's birthdate; a birthday with no year is not exposed by the card route today, so
+  those cards give no birthday signal until it is.
+- **Wiring, not deployed.** `POST /v1/internal/jobs/people-proactive` (optional body `{users, dry_run}`) through `run-job.sh`; a cron
+  line such as `30 9,13,18 * * *` is enough (quiet hours and the ceiling make extra runs harmless). Status in the job outcome:
+  `ok`, `held` (quiet, ceiling), `inert`, `error`, `undelivered`.
+- **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
+  error path.
 
 ## C1 routes (`/v1/pim/...`, off until `pim.relations` is on)
 

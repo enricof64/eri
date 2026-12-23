@@ -610,8 +610,16 @@ async def job_notify_digest(params: Dict[str, Any]) -> Dict[str, Any]:
     return {"status": "ok", "delivered": sum(1 for v in res.values() if v.get("sent")), "detail": f"{len(res)} persone", "users": res}
 
 
+async def job_people_proactive(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Roadmap C3: proposals about people (a while since, a birthday coming, an open commitment), with a draft; nothing is sent.
+    Off for everybody until a person turns it on, and inert unless the pim backend serves the contacts."""
+    from .people_proactive import runner
+    return await runner.job(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
+    "people-proactive": job_people_proactive,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
     "mail-triage": job_mail_triage,

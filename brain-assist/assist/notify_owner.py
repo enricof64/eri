@@ -54,7 +54,7 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     "tickets": "brain", "work-budget": "brain", "paperless_upload": "brain",
     "ops_devices": "brain", "booking:*": "brain", "wa-bridge": "brain", "internal:notify": "brain",
     "server": "brain", "mcp:*": "brain", "agent:*": "brain", "mail-autoreply": "brain",
-    "proactive:*": "brain", "digest:*": "brain", "push:*": "brain", "job:*": "brain", "apns:test": "brain",
+    "proactive:*": "brain", "people:*": "brain", "digest:*": "brain", "push:*": "brain", "job:*": "brain", "apns:test": "brain",
 }
 
 APPS = ("brain", "chat", "notes", "tasks")
