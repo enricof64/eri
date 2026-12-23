@@ -23,6 +23,7 @@ eri-obs = { path = "crates/eri-obs" }
 eri-authz = { path = "crates/eri-authz" }
 eri-files-core = { path = "crates/eri-files-core" }
 eri-sync-core = { path = "crates/eri-sync-core" }
+eri-sync-watch = { path = "crates/eri-sync-watch" }
 eri-share-core = { path = "crates/eri-share-core" }
 eri-actorsig = { path = "crates/eri-actorsig" }
 eri-pim-core = { path = "crates/eri-pim-core" }

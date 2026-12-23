@@ -119,7 +119,11 @@ Default listen ports of the Rust services. A new service takes the next free one
 
 - `[workspace.lints]`: `unsafe_code = "forbid"`, `clippy::all = "deny"`.
   Every member has `[lints] workspace = true`. An exception (FFI) is declared
-  in that crate's manifest, with the reason.
+  in that crate's manifest, with the reason. A `forbid` cannot be lowered inside a
+  crate, so the exception crate does not inherit the table: it sets `unsafe_code =
+  "allow"` and repeats the clippy rule. The only one today is `eri-sync-watch`
+  (FSEvents on macOS: nine C declarations and one callback, every `unsafe` block
+  carries a `SAFETY` comment, the module exists on macOS only).
 - `cargo fmt --all --check` and
   `cargo clippy --locked --workspace --all-targets -- -D warnings`.
 

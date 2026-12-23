@@ -24,7 +24,7 @@ pub fn reflink_or_copy(src: &Path, dst: &Path) -> io::Result<CloneKind> {
         .write(true)
         .create_new(true)
         .open(dst)?;
-    match rustix::fs::ioctl_ficlone(&d, &s) {
+    match ficlone(&d, &s) {
         Ok(()) => {
             d.sync_all()?;
             Ok(CloneKind::Reflink)
@@ -45,6 +45,18 @@ pub fn reflink_or_copy(src: &Path, dst: &Path) -> io::Result<CloneKind> {
             Err(e.into())
         }
     }
+}
+
+/// FICLONE exists on Linux only. Elsewhere (the server is built on a Mac for the sync tests) a clone is "not supported"
+/// and every caller already has the full-copy fallback.
+#[cfg(target_os = "linux")]
+fn ficlone(d: &File, s: &File) -> Result<(), Errno> {
+    rustix::fs::ioctl_ficlone(d, s)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn ficlone(_d: &File, _s: &File) -> Result<(), Errno> {
+    Err(Errno::OPNOTSUPP)
 }
 
 fn is_unsupported(e: Errno) -> bool {
@@ -142,7 +154,7 @@ pub fn probe(dir: &Path) -> io::Result<VolumeCaps> {
                 .create_new(true)
                 .open(c.with_extension("clone"))?;
             let s = File::open(&src)?;
-            Ok(rustix::fs::ioctl_ficlone(&d, &s).is_ok())
+            Ok(ficlone(&d, &s).is_ok())
         })
         .unwrap_or(false);
     for p in [&a, &b, &c, &c.with_extension("clone")] {

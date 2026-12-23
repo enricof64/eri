@@ -518,3 +518,104 @@ fn a_space_that_is_not_visible_ends_the_sync_and_deletes_nothing() {
         "nothing was deleted on the server"
     );
 }
+
+fn status_json(f: &Folder) -> serde_json::Value {
+    let o = Command::new(SYNC)
+        .args(["status", "--json", "--dir", &f.dir.display().to_string()])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    serde_json::from_slice(&o.stdout).expect("status json")
+}
+
+#[test]
+fn the_status_file_tells_the_shell_what_is_going_on_and_offline_work_is_kept() {
+    let mut s = Server::start();
+    let f = Folder::new(&s, true);
+    assert_eq!(status_json(&f)["state"], "never");
+    f.write("notes/a.txt", "alpha");
+    f.until_synced();
+    let st = status_json(&f);
+    assert_eq!(st["state"], "idle");
+    assert_eq!(st["version"], 1);
+    assert!(st["last_in_step"].as_i64().unwrap_or(0) > 0);
+    assert_eq!(st["pending_ops"], 0);
+
+    // the server goes away; a file is saved meanwhile: the pass says "offline", nothing is lost or dropped
+    s.kill9();
+    f.write("notes/b.txt", "bravo (written offline)");
+    let (code, _) = f.once(&[]);
+    assert_eq!(code, 2);
+    let st = status_json(&f);
+    assert_eq!(st["state"], "offline");
+    assert!(
+        st["last_in_step"].as_i64().unwrap_or(0) > 0,
+        "the last good time survives an offline pass"
+    );
+    assert!(f.dir.join("notes/b.txt").exists());
+
+    // it comes back (same address): the same work finishes and both sides agree
+    s.up();
+    f.until_synced();
+    assert_eq!(status_json(&f)["state"], "idle");
+    assert_eq!(
+        s.tree().get("notes/b.txt"),
+        Some(&Some(b"bravo (written offline)".to_vec()))
+    );
+}
+
+#[test]
+fn a_big_file_is_sent_in_pieces_by_the_command_and_arrives_whole() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    // more than the resumable threshold (8 MiB), so the real command goes through /uploads
+    let big: Vec<u8> = (0..9_000_000u32).map(|i| (i % 253) as u8).collect();
+    let p = f.dir.join("big/data.bin");
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, &big).unwrap();
+    let _ = File_set_mtime(&p, std::time::SystemTime::now() - Duration::from_secs(60));
+    f.until_synced();
+    assert_eq!(s.tree().get("big/data.bin"), Some(&Some(big)));
+    let left = std::fs::read_dir(f.dir.join(".eri-sync").join("uploads"))
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(left, 0, "no upload session is left behind");
+}
+
+/// `watch` with the system's file events: an edit reaches the server long before the (deliberately huge) interval.
+#[cfg(target_os = "macos")]
+#[test]
+fn watch_wakes_on_a_file_event_long_before_the_interval() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    f.until_synced();
+    let mut child = Command::new(SYNC)
+        .args([
+            "watch",
+            "--interval",
+            "600",
+            "--dir",
+            &f.dir.display().to_string(),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(Duration::from_secs(4)); // the first pass, then it sleeps for 10 minutes unless woken
+    f.write("woken/x.txt", "an event, not a timer");
+    let t = Instant::now();
+    let mut ok = false;
+    while t.elapsed() < Duration::from_secs(40) {
+        if s.tree().get("woken/x.txt") == Some(&Some(b"an event, not a timer".to_vec())) {
+            ok = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        ok,
+        "the edit never reached the server: FSEvents did not wake the loop"
+    );
+}

@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 eri-sync-core.workspace = true
+eri-sync-watch.workspace = true
 blake3.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

@@ -1004,12 +1004,17 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "eri-sync-core",
+ "eri-sync-watch",
  "percent-encoding",
  "rusqlite",
  "serde",
  "serde_json",
  "uuid",
 ]
+
+[[package]]
+name = "eri-sync-watch"
+version = "0.1.0"
 
 [[package]]
 name = "errno"
