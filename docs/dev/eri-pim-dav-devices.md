@@ -109,3 +109,47 @@ in no argument list and no log; the host comes from the configured base URL, nev
 and person, so installing it again replaces the accounts; shared collections are inside the person's own home, so there is one
 account per service, not one per group. It is not signed (iOS says so); signing is a later decision. Code: `src/profile.rs`,
 tests: `tests/profile.rs`.
+
+## 7. Transcripts against a live instance (golden contract tests)
+
+`scripts/pim-dav-transcripts.py` drives a **running** `eri-pim` (the real binary, a real Postgres, real TCP) with scripted clients that
+reproduce the request patterns of macOS/iOS Calendar and Reminders, Apple Contacts, an Android DAV sync app and Thunderbird:
+`OPTIONS`, `/.well-known/caldav` and `/.well-known/carddav`, the 401 challenge, `PROPFIND` discovery (principal, home sets, collections
+with the Apple properties), a first `sync-collection`, `If-None-Match: *` creates, `If-Match` updates, a stale `ETag` (412), a plain
+`GET` and a 304, `calendar-query` with a time range, `calendar-multiget` and `addressbook-multiget` (also with the percent-encoded
+`@` of a UID), an incremental sync with tombstones, a token the server never gave (403 `valid-sync-token`), events with attendees,
+an all-day event, a zoned weekly series with `COUNT` and `EXDATE`, a reminder completed on the phone, a vCard 4.0 upload.
+
+The transcripts are in `shared/pim-golden/dav/live/*.transcript.json`: every request, and the answer with its status, the headers
+that matter and the body, **normalised** (ETags, sync tokens, ctags and dates become numbered placeholders, so "the second ETag"
+and not a value; the token is never recorded). They are the contract: a change of what the server answers to these clients shows up
+as a diff.
+
+```sh
+# a throwaway database with migrations 0033-0036 applied, a person and a device token (invented data only)
+eri-pim provision tester && eri-pim token-add tester --name transcripts      # the token goes in a file
+PIM_DAV_URL=http://127.0.0.1:8801 PIM_USER=tester PIM_TOKEN_FILE=token python3 scripts/pim-dav-transcripts.py --check shared/pim-golden/dav/live
+#                                                                                                         --record  rewrites them
+```
+
+`--check` exits 1 on the first difference per scenario and prints the recorded and the current answer. The scenarios clean up after
+themselves (`dev-transcript-*` objects), so they can run twice. They are **not in CI** (they need a live service and a database);
+the in-process counterpart that runs in CI is `tests/dav_interop.rs` (section 5).
+
+**What the transcripts do not prove** (these are reconstructed patterns, not captures from a device). This is the short list for a
+person with real devices; tick each and write down model, OS and app version:
+
+- [ ] A Mac and an iPhone accept the account (CalDAV and CardDAV, token as password, **HTTPS** through the proxy) and show "Calendar", "Tasks" and "Contacts" without a certificate or "cannot verify" error.
+- [ ] Apple Calendar shows the calendar **without a colour or a description** (the server answers 404 for `calendar-color` and `calendar-description`: Apple picks a default colour); recolouring on the device persists (`PROPPATCH`).
+- [ ] Apple Reminders: a list appears, a reminder with a due date and its completion reach the server; no "unsupported" banner about the missing `schedule-inbox`/`schedule-outbox` (the server answers 404 for them on purpose).
+- [ ] An event with an attendee created on the Apple device: the device may offer to send an invitation by **its own** mail account; nothing comes from the server (check the mailbox of the invented attendee).
+- [ ] A weekly event edited "this one only" and an occurrence deleted on the device: the right occurrences on both sides (the transcript only covers `EXDATE` created by a client).
+- [ ] Apple Contacts: with the account switched off and on again there are no duplicates; **does a 4.0 card written by the Android app break the Apple sync** (known limit, section 5)?
+- [ ] The Android DAV sync app finds calendars, task lists and address books from the base URL `/dav/` without asking for a path, and an edit made on the phone with the phone offline arrives after reconnecting.
+- [ ] Thunderbird: the calendar is added by URL, an event whose UID holds an `@` can be edited and deleted.
+- [ ] Clock change: an all-day event and a zoned event across the end of October / end of March keep the right day and hour on the device.
+- [ ] A read-only shared calendar cannot be changed from the device; the shared (family) address book is visible on iOS and macOS or needs a second account (record what you see).
+- [ ] Real clients' request spacing: the 600 requests per token per minute and the 10 failed logins per 5 minutes do not lock a normal sync out.
+
+*Run on 2026-12-23, server side only:* the Mac was not reachable (no route to the host), so no client of Apple's was involved; the
+five scenarios ran against the real binary and a throwaway Postgres on the server, on the loopback address.
