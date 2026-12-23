@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- A JVM app under the hardened runtime (required for notarisation). Why each one:
+       allow-jit / allow-unsigned-executable-memory: HotSpot generates and runs machine code at run time.
+       disable-library-validation: Skiko (the drawing library) and the bundled SQLite unpack their native library from a jar
+       into a temporary folder at start and load it; that copy is not part of the signed bundle, and library validation would
+       refuse it. Nothing else is requested: no camera, microphone, contacts, or sandbox exceptions. -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>
