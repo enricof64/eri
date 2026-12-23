@@ -295,3 +295,13 @@ html[data-theme="light"] .ma-body, html[data-theme="light"] .ma-embed-host {
 .ma-explain blockquote { margin: 4px 0 6px; padding: 2px 10px; border-left: 2px solid var(--line2); color: var(--t2); font-style: italic; overflow-wrap: anywhere; }
 .ma-ex-warn { list-style: none; margin: 8px 0 0; padding: 0; color: var(--t2); } .ma-ex-warn li { display: flex; gap: 6px; align-items: start; margin: 3px 0; }
 @media (max-width: 700px) { .ma-prop { grid-template-columns: minmax(0, 1fr); } .ma-prop-btns { justify-content: flex-start; } }
+
+/* ERI Files filing panel (SPEC §941.3.8) and the attachments settings */
+.ma-filing { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--ma-line, currentColor); border-radius: var(--r-card); }
+.ma-filing h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13.5px; }
+.ma-fcard { display: grid; gap: 8px; padding: 8px 0; } .ma-fcard + .ma-fcard { border-top: 1px solid var(--ma-line, currentColor); }
+.ma-fhead, .ma-fsug, .ma-fbtns, .ma-fpick, .ma-fok { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ma-fconf[data-level="low"] { font-style: italic; } .ma-fnote { margin: 8px 0 0; font-size: 12px; }
+.ma-hint-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 2fr) auto auto; gap: 8px; align-items: center; padding: 6px 0; }
+.ma-hint-row input[type="text"] { min-width: 0; }
+@media (max-width: 640px) { .ma-hint-row { grid-template-columns: 1fr; } }

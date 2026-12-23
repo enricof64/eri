@@ -157,10 +157,10 @@ test('live source: both screens are off unless the server says so; paths and bod
   const seen = [];
   const mk = answers => createSource({ demo: false, client: createClient({ transport: async (path, opts) => { seen.push([path, opts.method || 'GET', opts.body]); const a = answers[path]; if (a instanceof Error) throw a; return a || {}; } }) });
   const off = mk({ '/v1/mail/ai/features': Object.assign(new Error('x'), { status: 404 }) });
-  assert.deepEqual(await off.features(), { agentsPage: false, explain: false });
-  assert.deepEqual(await mk({ '/v1/mail/ai/features': { agents_page: false, explain: false } }).features(), { agentsPage: false, explain: false });
+  assert.deepEqual(await off.features(), { agentsPage: false, explain: false, filing: false });
+  assert.deepEqual(await mk({ '/v1/mail/ai/features': { agents_page: false, explain: false } }).features(), { agentsPage: false, explain: false, filing: false });
   const on = mk({ '/v1/mail/ai/features': { agents_page: true, explain: true } });
-  assert.deepEqual(await on.features(), { agentsPage: true, explain: true });
+  assert.deepEqual(await on.features(), { agentsPage: true, explain: true, filing: false });
   seen.length = 0;
   await on.ai.proposals('gmail-a1'); await on.ai.refresh('gmail-a1', ['m1']); await on.ai.decide('gmail-a1', { kind: 'screen', target: 's1', decision: 'dismissed' });
   await on.ai.audit('gmail-a1'); await on.ai.explain('gmail-a1', { kind: 'message', id: 'm1' }); await on.agents.decide('d1', 'approve');

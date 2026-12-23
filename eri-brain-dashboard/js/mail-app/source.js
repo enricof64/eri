@@ -112,7 +112,27 @@ function liveSource(client) {
     undo: (mailbox, undoId, opts) => client.undo(mailbox, undoId, opts),
     /** Which of the AI screens the server has switched on (both are off by default); any failure means «none». */
     async features(opts) {
-      try { const d = await client.aiFeatures(opts); return { agentsPage: d.agents_page === true, explain: d.explain === true }; } catch { return { agentsPage: false, explain: false }; }
+      let f = { agentsPage: false, explain: false };
+      try { const d = await client.aiFeatures(opts); f = { agentsPage: d.agents_page === true, explain: d.explain === true }; } catch { /* none */ }
+      try { f.filing = (await client.filingState(opts)).available === true; } catch { f.filing = false; }
+      return f;
+    },
+    /** Attachment text in the search index, per mailbox (off by default on the server and for the person). */
+    attText: {
+      get: (mailbox, opts) => client.attText(mailbox, opts),
+      set: (mailbox, enabled, existing, opts) => client.attTextSet(mailbox, { enabled, existing: !!existing }, opts),
+      run: (mailbox, opts) => client.attTextRun(mailbox, opts),
+      retry: (mailbox, opts) => client.attTextRetry(mailbox, opts),
+    },
+    /** Proposals to file an attachment into ERI Files: ERI proposes, the person's tap approves (SPEC §941.3.8). */
+    filing: {
+      get: (mailbox, mid, opts) => client.filingGet(mailbox, mid, opts),
+      propose: (mailbox, mid, opts) => client.filingPropose(mailbox, mid, opts),
+      act: (mailbox, pid, action, body, opts) => client.filingAct(mailbox, pid, action, body, opts),
+      tree: (refresh, opts) => client.filingTree(refresh, opts),
+      setHint: (folder, body, opts) => client.filingHint(folder, body, opts),
+      rules: opts => client.filingRules(opts),
+      deleteRule: (rid, opts) => client.filingRuleDelete(rid, opts),
     },
     ai: {
       proposals: (mailbox, opts) => client.aiProposals(mailbox, opts),
@@ -145,6 +165,13 @@ function demoSource() {
   let nRule = 2;
   const saved = [{ id: 's0', name: 'Invoices with attachments', text: 'has:attachment invoice' }];
   let nSaved = 0;
+  const dAttOn = {}, dAttPending = {};
+  const dAtt = mailbox => (dAttOn[mailbox] ? { enabled: true, operator: true, gate: true, state: (dAttPending[mailbox] ?? 3) > 0 ? 'waiting' : 'ready', indexed: dAttPending[mailbox] === 0 ? 5 : 2, pending: dAttPending[mailbox] ?? 3, skipped: 1, failed: 0, texts: 2, reasons: { unsupported_type: 1 } }
+    : { enabled: false, operator: true, gate: true, state: 'off' });
+  const dFile = { state: 'proposed' };
+  const dProposal = () => ({ id: 'pdemo1', state: dFile.state, nonce: 'n1', attachment: { id: 'p0', name: 'policy.pdf', size: 48211 }, sensitive: 'none', classifier: 'ok',
+    suggestions: [{ uid: 'f1', space: 'Home', path: ['Housing', 'Home insurance'], confidence: 0.9, reason: 'insurance policy' }, { uid: 'f2', space: 'Home', path: ['Housing'], confidence: 0.4, reason: 'name_match' }],
+    saved: dFile.state === 'saved' ? { space: 'Home', name: 'policy.pdf', folder: 'f1' } : null });
   const wait = ms => new Promise(r => setTimeout(r, ms));
   // invented proposals for the agents page (demo only): one suggestion, one sender worth screening, one reply an agent is waiting on
   const dTri = [{ id: 'demo-m1', label: 'needs_reply', confidence: 0.91, reason: 'asks to confirm a time', layer: 2, signals: [], from_name: 'Alice Example', domain: 'friends.example', ts: now / 1000 }];
@@ -158,7 +185,22 @@ function demoSource() {
     mode: 'demo',
     importer: demoImporter(wait),
     deleteArchive: async () => ({ deleted_messages: 0 }),
-    async features() { return { agentsPage: true, explain: true }; },
+    async features() { return { agentsPage: true, explain: true, filing: true }; },
+    attText: {
+      get: async mailbox => { await wait(20); return { ...dAtt(mailbox) }; },
+      set: async (mailbox, enabled) => { await wait(20); dAttOn[mailbox] = !!enabled; return { ...dAtt(mailbox) }; },
+      run: async mailbox => { await wait(30); dAttPending[mailbox] = 0; return { pass: { done: 2 }, state: { ...dAtt(mailbox) } }; },
+      retry: async mailbox => { await wait(20); return { requeued: 0, state: { ...dAtt(mailbox) } }; },
+    },
+    filing: {
+      get: async () => { await wait(20); return { items: [] }; },
+      propose: async () => { await wait(40); return { items: [dProposal()], skipped: [] }; },
+      act: async (_m, _pid, action) => { await wait(30); dFile.state = action === 'approve' ? 'saved' : action === 'undo' ? 'undone' : 'dismissed'; return dProposal(); },
+      tree: async () => { await wait(20); return { folders: [{ id: 'f1', space: 'Home', path: ['Housing', 'Home insurance'], own: true, hint: { text: '', off: false, sensitive_ok: false } }, { id: 'f2', space: 'Home', path: ['Housing'], own: true, hint: { text: '', off: false, sensitive_ok: false } }], truncated: false }; },
+      setHint: async (_f, body) => { await wait(20); return { hint: body }; },
+      rules: async () => { await wait(20); return { rules: [{ id: 'r1', domain: 'insurer.example', ext: 'pdf', count: 3, folder: 'f1', path: ['Housing', 'Home insurance'], stale: false }] }; },
+      deleteRule: async () => { await wait(20); return { deleted: true }; },
+    },
     ai: {
       proposals: async () => { await wait(30); return { triage: dTri.map(x => ({ ...x })), screens: dScr.map(x => ({ ...x })), kept: true, scanned: 5 }; },
       refresh: async () => { await wait(40); return { state: 'done', stopped: '', scanned: 5, kept: 5, fresh_calls: 0 }; },

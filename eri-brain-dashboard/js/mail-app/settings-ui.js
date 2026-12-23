@@ -8,9 +8,11 @@ import { blankRule, formToRule, ruleToForm } from '../mail/rules-model.js';
 import { errorKind } from './states.js';
 import { createImporter } from './import-ui.js';
 
+const cssEsc = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
+
 export function createSettings(host, d) {
   const { source, h, win } = d;
-  const st = { section: 'accounts', jobs: {}, loading: false, error: '',
+  const st = { section: 'accounts', jobs: {}, loading: false, error: '', att: { loading: false, boxes: {}, filing: { loading: false, supported: true, error: '', rules: [], tree: [] } },
     rules: { mailbox: '', rules: [], loading: false, error: '', supported: true, previews: {}, form: null, accounts: [], hidden: false } };
   let alive = true;
   const accounts = () => d.accounts();
@@ -43,12 +45,27 @@ export function createSettings(host, d) {
     r.loading = false; paint();
   }
 
+  async function loadAttachments() {
+    const a = st.att;
+    a.loading = true; paint();
+    const boxes = accounts().filter(x => x.owner_kind !== 'agent' && x.mode !== 'live');
+    await Promise.all(boxes.map(async b => { try { a.boxes[b.id] = await source.attText.get(b.id); } catch { a.boxes[b.id] = { state: 'off' }; } }));
+    a.loading = false;
+    const f = a.filing;
+    f.loading = true; f.error = ''; paint();
+    if (!source.filing) { f.supported = false; f.loading = false; paint(); return; }
+    try { const [rules, tree] = await Promise.all([source.filing.rules(), source.filing.tree(false)]); f.rules = rules.rules || []; f.tree = tree.folders || []; f.supported = true; }
+    catch (e) { const k = errorKind(e); if (k === 'not_found' || k === 'forbidden' || Number(e && e.status) === 409) f.supported = false; else f.error = k; }
+    f.loading = false; paint();
+  }
+
   async function show(section) {
     st.section = section; st.error = '';
     if (!probed && source.importer) { probed = true; imp.probe().then(() => paint()); }
     if (section === 'accounts') { st.loading = true; paint(); try { await d.reloadAccounts(); await loadJobs(); } catch (e) { st.error = errorKind(e); } st.loading = false; paint(); }
     else if (section === 'rules') await loadRules();
     else if (section === 'import') await imp.load();
+    else if (section === 'attachments') await loadAttachments();
     else paint();
   }
 
@@ -74,6 +91,9 @@ export function createSettings(host, d) {
     if (el.dataset.job) { guard(async () => { await source.jobAction(el.dataset.mailbox, el.dataset.jid, el.dataset.job); await loadJobs(); paint(); }); return; }
     if (el.dataset.pref) { d.setPref(el.dataset.pref, el.dataset.value); paint(); return; }
     if (el.dataset.themeSet) { d.setTheme(el.dataset.themeSet); paint(); return; }
+    if (el.dataset.att) { const m = el.dataset.mailbox; guard(async () => { const r = await source.attText[el.dataset.att](m); st.att.boxes[m] = r.state || r; paint(); }); return; }
+    if (el.dataset.filingRuleDel) { guard(async () => { await source.filing.deleteRule(el.dataset.filingRuleDel); st.att.filing.rules = st.att.filing.rules.filter(r => r.id !== el.dataset.filingRuleDel); paint(); }); return; }
+    if (el.matches('[data-filing-refresh]')) { guard(async () => { st.att.filing.tree = (await source.filing.tree(true)).folders || []; paint(); }); return; }
     const k = el.dataset.rule;
     if (!k) return;
     const r = st.rules;
@@ -98,6 +118,17 @@ export function createSettings(host, d) {
     const t = e.target;
     if (imp.change(t)) return;
     if (t.dataset.mode) { guard(async () => { await source.setMode(t.dataset.mode, t.value); d.toast(h.t('mail.app.set.mode_saved')); await d.reloadAccounts(); await loadJobs(); paint(); }).then(paint); return; }
+    if (t.dataset.attSwitch) {
+      const m = t.dataset.attSwitch, ex = host.querySelector(`[data-att-existing="${cssEsc(m)}"]`);
+      if (!t.checked && !win.confirm(h.t('mail.app.att.off_confirm'))) { t.checked = true; return; }
+      guard(async () => { st.att.boxes[m] = await source.attText.set(m, t.checked, !!(ex && ex.checked)); }).then(paint); return;
+    }
+    if (t.dataset.hint !== undefined || t.dataset.hintOff !== undefined || t.dataset.hintSens !== undefined) {
+      const id = t.dataset.hint ?? t.dataset.hintOff ?? t.dataset.hintSens;
+      const row = host.querySelector(`[data-hint-row="${cssEsc(id)}"]`);
+      const body = { text: row.querySelector('[data-hint]').value, off: row.querySelector('[data-hint-off]').checked, sensitive_ok: row.querySelector('[data-hint-sens]').checked };
+      guard(async () => { await source.filing.setHint(id, body); const f = st.att.filing.tree.find(x => x.id === id); if (f) f.hint = body; d.toast(h.t('mail.app.file.set.saved')); }); return;
+    }
     if (t.dataset.prefSwitch) { d.setPref(t.dataset.prefSwitch, t.checked); paint(); return; }
     if (t.matches('[data-rules-account]')) { st.rules.mailbox = t.value; st.rules.form = null; st.rules.previews = {}; loadRules(); }
   });

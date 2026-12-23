@@ -19,6 +19,7 @@ import { linkInfo, siteOf, addrHost } from './links.js';
 import { parse, setOp, removeOp, serialize } from './query.js';
 import { searchPageHtml } from './search.js';
 import { createSettings } from './settings-ui.js';
+import { createFiling } from './filing-ui.js';
 import { hashNav } from './nav.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
 import { FOLDERS } from './router.js';
@@ -50,7 +51,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
     sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
-  let settingsCtl = null, agentsCtl = null;
+  let settingsCtl = null, agentsCtl = null, filingCtl = null;
   S.explain = null;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
@@ -58,8 +59,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const main = $('ma-main');
   // the agents page and Explain are switched on per server (off by default): ask once, keep the «coming soon» state until the answer says yes
   const featuresP = (source.features ? source.features() : Promise.resolve({})).catch(() => ({})).then(f => {
-    S.caps = { ...S.caps, agentsPage: !!f.agentsPage, explain: !!f.explain };
-    if (f.explain) paintReading();
+    S.caps = { ...S.caps, agentsPage: !!f.agentsPage, explain: !!f.explain, filing: !!f.filing };
+    if (f.explain || f.filing) paintReading();
     return f;
   });
 
@@ -150,6 +151,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       const keep = read.scrollTop;
       read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, htmlUrl: (m, id) => source.htmlUrl(m, id) });
       read.scrollTop = keep;
+      if (S.caps.filing && source.filing) { if (!filingCtl) filingCtl = createFiling(read, { source, h, toast, hidden }); filingCtl.mount(); }
     }
   }
 

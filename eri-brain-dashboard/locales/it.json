@@ -11699,7 +11699,8 @@
           "signatures": "Firme",
           "vacation": "Risposta automatica",
           "appearance": "Aspetto",
-          "import": "Importa da file"
+          "import": "Importa da file",
+          "attachments": "Allegati"
         },
         "accounts_intro": "Ogni account è tenuto in diretta, indicizzato o copiato per intero. ERI fa solo ciò che consenti su ciascuno.",
         "add_account": "Aggiungi un account",
@@ -12059,6 +12060,100 @@
           "network": "La connessione è caduta. Scegli di nuovo lo stesso file per riprendere.",
           "wrong_file": "Non è il file che si stava inviando: ha un'altra dimensione.",
           "generic": "Non ha funzionato. Riprova."
+        }
+      },
+      "att": {
+        "title": "Cerca dentro gli allegati",
+        "intro": "Spento di default. Se lo accendi per una casella, ERI legge su questo server il testo dei nuovi allegati PDF, Office e OpenDocument (in un ambiente isolato, mai nel cloud), lo conserva cifrato con la casella e lo rende cercabile con attachment:parola. Lo cerchi solo tu: l'assistente e gli agenti no.",
+        "no_boxes": "Nessuna casella tiene una copia sul server. Passa prima una casella alla copia a indice o completa.",
+        "operator_off": "L'amministratore del server non l'ha attivato.",
+        "existing": "Leggi anche gli allegati della posta già salvata",
+        "counts": "Letti: {indexed} · in attesa: {pending} · saltati: {skipped} · falliti: {failed}",
+        "why": "{reason}: {n}",
+        "run": "Leggine alcuni adesso",
+        "retry": "Riprova i falliti",
+        "off_confirm": "Spegnendolo si cancella il testo degli allegati conservato per questa casella. Continuare?",
+        "state": {
+          "off": "Spento",
+          "unavailable": "Acceso, ma non disponibile",
+          "indexing": "Lettura degli allegati…",
+          "waiting": "In attesa di leggere gli allegati",
+          "ready": "Aggiornato"
+        },
+        "reason": {
+          "too_large": "troppo grande",
+          "unsupported_type": "non è un documento",
+          "ocr_off": "scansione, il riconoscimento del testo è spento",
+          "no_text": "nessun testo trovato",
+          "empty": "file vuoto",
+          "malware": "bloccato dall'antivirus",
+          "fetch_failed": "non si è riusciti a scaricarlo",
+          "gate_unavailable": "il filtro degli allegati non ha risposto",
+          "gate_not_configured": "il filtro degli allegati non è configurato",
+          "operator_off": "spento dall'amministratore",
+          "other": "altro motivo"
+        }
+      },
+      "file": {
+        "title": "Archivia in ERI Files",
+        "intro": "ERI può suggerire la cartella di ERI Files dove sta questo allegato. Non viene salvato niente finché non tocchi una cartella.",
+        "find": "Trova la cartella giusta",
+        "loading": "Guardo le tue cartelle…",
+        "nothing": "Nessun allegato qui sembra un documento da archiviare.",
+        "none": "Nessuna cartella sembra giusta. Puoi sceglierne una tu.",
+        "weak": "Il modello non è disponibile: sono ipotesi basate solo sui nomi delle cartelle.",
+        "save_to": "Salva in {path}",
+        "save": "Salva",
+        "other": "Un'altra cartella…",
+        "not_now": "Non ora",
+        "again": "Proponi di nuovo",
+        "undo": "Annulla",
+        "saved": "Salvato in {where}",
+        "toast_saved": "Salvato in ERI Files",
+        "sensitive": "Sembra un documento {kind}: si propongono solo cartelle del tuo spazio personale.",
+        "note": "Scelta su questo server con un modello locale; il file viene controllato prima di essere salvato.",
+        "kind": {
+          "health": "sanitario",
+          "legal": "legale",
+          "finance": "finanziario"
+        },
+        "conf": {
+          "high": "Sicuro",
+          "medium": "Abbastanza sicuro",
+          "low": "Un'ipotesi"
+        },
+        "reason": {
+          "rule": "come hai fatto prima",
+          "name_match": "corrisponde al nome della cartella",
+          "content": "dal contenuto"
+        },
+        "state": {
+          "dismissed": "Non archiviato.",
+          "undone": "Tolto dalla cartella."
+        },
+        "err": {
+          "generic": "ERI Files non ha risposto. Riprova tra un momento.",
+          "forbidden": "Non puoi scrivere in quella cartella.",
+          "offline": "Nessuna connessione."
+        },
+        "set": {
+          "title": "Archivia gli allegati in ERI Files",
+          "intro": "ERI propone una cartella per gli allegati utili che apri; approvi tu, uno per uno. Impara dalle tue scelte e non archivia mai da solo.",
+          "off": "Non disponibile: l'amministratore del server non l'ha attivato.",
+          "rules": "Cosa ERI ha imparato dalle tue scelte",
+          "no_rules": "Ancora niente.",
+          "rule": "{domain}, file .{ext} vanno in {path} (scelto {n} volte)",
+          "stale": "una cartella che non esiste più",
+          "forget": "Dimentica",
+          "folders": "Le tue cartelle",
+          "folders_note": "Scrivi qualche parola per dire a ERI cosa va in una cartella. Il suggerimento segue la cartella se la sposti.",
+          "no_folders": "Non ho trovato cartelle dove puoi scrivere.",
+          "hint": "Cosa va in {path}",
+          "hint_ph": "per esempio: assicurazione casa, polizza, sinistri",
+          "never": "Non proporre mai",
+          "sensitive_ok": "Va bene per documenti sensibili",
+          "refresh": "Ricarica le cartelle",
+          "saved": "Salvato"
         }
       }
     }

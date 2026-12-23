@@ -15,6 +15,7 @@ import { canOrganise, organiseWhy } from '../mail/organise-model.js';
 import { FIELDS, ACTIONS, TRIAGE, describe, previewFacts, canEnable, targetBadge } from '../mail/rules-model.js';
 import { DENSITIES, SPLITS } from './prefs.js';
 import { importPageHtml, blankState } from './import.js';
+import { attFacts, pathLabel } from '../mail/filing-model.js';
 
 const MASK = '••••••';
 const MODE_RANK = { live: 0, index: 1, full: 2 };
@@ -147,6 +148,46 @@ export function rulesPageHtml(h, st) {
   return `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.set.nav.rules'))}</h2></div><p class="ma-muted">${escHtml(h.t('mail.app.rule.intro'))}</p>${pickHtml}${bodyHtml}`;
 }
 
+
+// ── attachments: the text of attachments in the search index, and filing into ERI Files ───────────────────
+function attBoxHtml(h, a, s, hidden) {
+  const f = attFacts(s);
+  const name = hidden ? MASK : a.label;
+  const stateTxt = h.t(`mail.app.att.state.${f.state}`) + (f.reason ? ` (${h.t(`mail.app.att.reason.${f.reason}`)})` : '');
+  const countsHtml = f.enabled ? `<p class="ma-muted">${escHtml(h.t('mail.app.att.counts', { indexed: f.indexed, pending: f.pending, skipped: f.skipped, failed: f.failed }))}</p>` : '';
+  const whyHtml = f.reasons.length ? `<ul class="ma-muted">${f.reasons.map(r => `<li>${escHtml(h.t('mail.app.att.why', { reason: h.t(`mail.app.att.reason.${r.code}`), n: r.n }))}</li>`).join('')}</ul>` : '';
+  const swHtml = `<label class="ma-switch"><input type="checkbox" data-att-switch="${escHtml(a.id)}"${f.enabled ? ' checked' : ''}${f.canSwitch ? '' : ' disabled'}> <span>${escHtml(h.t('mail.app.set.on'))}</span></label>`;
+  const existingHtml = f.enabled || !f.canSwitch ? '' : `<label class="ma-switch"><input type="checkbox" data-att-existing="${escHtml(a.id)}"> <span>${escHtml(h.t('mail.app.att.existing'))}</span></label>`;
+  const runHtml = f.canRun ? `<button type="button" class="ma-btn" data-att="run" data-mailbox="${escHtml(a.id)}">${escHtml(h.t('mail.app.att.run'))}</button>` : '';
+  const retryHtml = f.canRetry ? `<button type="button" class="ma-btn" data-att="retry" data-mailbox="${escHtml(a.id)}">${escHtml(h.t('mail.app.att.retry'))}</button>` : '';
+  const offHtml = f.canSwitch ? '' : `<p class="ma-muted">${escHtml(h.t('mail.app.att.operator_off'))}</p>`;
+  return `<article class="ma-card" data-att-card="${escHtml(a.id)}"><h3>${escHtml(name)}</h3><p role="status"><b>${escHtml(stateTxt)}</b></p>${countsHtml}${whyHtml}${offHtml}<div class="ma-card-btns">${swHtml}${existingHtml}${runHtml}${retryHtml}</div></article>`;
+}
+
+function filingSettingsHtml(h, f) {
+  if (f.loading) return skeletonHtml(h, 3);
+  if (!f.supported) return `<p class="ma-muted">${escHtml(h.t('mail.app.file.set.off'))}</p>`;
+  if (f.error) return errorHtml(h, f.error);
+  const rules = (f.rules || []).map(r => `<li class="ma-rule-row"><span>${escHtml(h.t('mail.app.file.set.rule', { domain: r.domain, ext: r.ext, path: r.path ? r.path.join(' / ') : h.t('mail.app.file.set.stale'), n: Number(r.count) }))}</span>` +
+    `<button type="button" class="ma-btn ma-ghost" data-filing-rule-del="${escHtml(r.id)}">${escHtml(h.t('mail.app.file.set.forget'))}</button></li>`).join('');
+  const folders = (f.tree || []).map(t => `<li class="ma-hint-row" data-hint-row="${escHtml(t.id)}"><span class="ma-hint-path">${escHtml(pathLabel(t))}</span>` +
+    `<input type="text" maxlength="200" data-hint="${escHtml(t.id)}" value="${escHtml((t.hint && t.hint.text) || '')}" placeholder="${escHtml(h.t('mail.app.file.set.hint_ph'))}" aria-label="${escHtml(h.t('mail.app.file.set.hint', { path: pathLabel(t) }))}">` +
+    `<label class="ma-switch"><input type="checkbox" data-hint-off="${escHtml(t.id)}"${t.hint && t.hint.off ? ' checked' : ''}> <span>${escHtml(h.t('mail.app.file.set.never'))}</span></label>` +
+    `<label class="ma-switch"><input type="checkbox" data-hint-sens="${escHtml(t.id)}"${t.hint && t.hint.sensitive_ok ? ' checked' : ''}${t.own ? ' disabled' : ''}> <span>${escHtml(h.t('mail.app.file.set.sensitive_ok'))}</span></label></li>`).join('');
+  return `<h3>${escHtml(h.t('mail.app.file.set.rules'))}</h3>${rules ? `<ul class="ma-rules-list">${rules}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.file.set.no_rules'))}</p>`}` +
+    `<h3>${escHtml(h.t('mail.app.file.set.folders'))}</h3><p class="ma-muted">${escHtml(h.t('mail.app.file.set.folders_note'))}</p>${folders ? `<ul class="ma-rules-list">${folders}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.file.set.no_folders'))}</p>`}` +
+    `<button type="button" class="ma-btn" data-filing-refresh>${escHtml(h.t('mail.app.file.set.refresh'))}</button>`;
+}
+
+export function attachmentsPageHtml(h, att, st = {}) {
+  const boxes = (st.accounts || []).filter(a => a.owner_kind !== 'agent' && a.mode !== 'live');
+  const cards = boxes.map(a => attBoxHtml(h, a, (att.boxes || {})[a.id], !!st.hidden)).join('');
+  const textHtml = att.loading ? skeletonHtml(h, 3) : (cards || `<p class="ma-muted">${escHtml(h.t('mail.app.att.no_boxes'))}</p>`);
+  const filingHtml = filingSettingsHtml(h, att.filing || { loading: false, supported: false });
+  return `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.set.nav.attachments'))}</h2></div><h3>${escHtml(h.t('mail.app.att.title'))}</h3><p class="ma-muted">${escHtml(h.t('mail.app.att.intro'))}</p>${textHtml}` +
+    `<h2 class="ma-set-sub">${escHtml(h.t('mail.app.file.set.title'))}</h2><p class="ma-muted">${escHtml(h.t('mail.app.file.set.intro'))}</p>${filingHtml}`;
+}
+
 // ── appearance ───────────────────────────────────────────────────────────────────────────────────────────
 export function appearancePageHtml(h, prefs, themeChoice) {
   const seg = (name, vals, cur) => `<div class="ma-seg" role="group" aria-label="${escHtml(h.t(`mail.app.${name}.label`))}">${vals.map(v => `<button type="button" data-pref="${name}" data-value="${v}" aria-pressed="${String(cur === v)}">${escHtml(h.t(`mail.app.${name}.${v}`))}</button>`).join('')}</div>`;
@@ -166,6 +207,7 @@ export function settingsPageHtml(h, st) {
   let contentHtml;
   if (st.section === 'accounts') contentHtml = st.loading ? skeletonHtml(h, 4) : (st.error ? errorHtml(h, st.error) : accountsPageHtml(h, st.accounts, st));
   else if (st.section === 'rules') contentHtml = rulesPageHtml(h, st.rules);
+  else if (st.section === 'attachments') contentHtml = attachmentsPageHtml(h, st.att || {}, st);
   else if (st.section === 'appearance') contentHtml = appearancePageHtml(h, st.prefs, st.themeChoice);
   else if (st.section === 'import') contentHtml = importPageHtml(h, st.import || blankState());
   else contentHtml = `<div class="ma-set-head"><h2>${escHtml(h.t(`mail.app.set.nav.${st.section}`))}</h2></div>${soonHtml(h, st.section === 'labels' ? 'labels' : st.section)}`;

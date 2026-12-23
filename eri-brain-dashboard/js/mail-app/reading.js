@@ -10,6 +10,7 @@ import { dateLabel, senderLabel, sizeLabel, linkSegments, isRisky, previewable, 
 import { attachmentUrl } from '../mail/client.js';
 import { addrHost, siteOf } from './links.js';
 import { explainHtml } from './explain.js';
+import { filingSlotHtml } from './filing-ui.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -108,7 +109,8 @@ function messageHtml(h, m, open, ctx) {
   const frameHtml = orig ? `<iframe class="ma-frame" sandbox="" referrerpolicy="no-referrer" title="${escHtml(h.t('mail.app.read.original'))}" src="${escHtml(ctx.htmlUrl(m.mailbox || ctx.mailbox, m.id))}" loading="lazy"></iframe>` : '';
   const textPartHtml = orig ? frameHtml : (ctx.hidden ? `<pre class="ma-text">${escHtml(MASK)}</pre>` : bodyTextHtml(h, m, ctx));
   const attRowsHtml = (m.attachments || []).map(a => attachmentHtml(h, m, a, ctx)).join('');
-  const attsHtml = (m.attachments || []).length ? `<ul class="ma-atts" aria-label="${escHtml(h.t('mail.app.read.attachments'))}">${attRowsHtml}</ul>` : '';
+  const slotHtml = (m.attachments || []).length && ctx.caps && ctx.caps.filing && !ctx.hidden ? filingSlotHtml({ id: m.id, mailbox: m.mailbox || ctx.mailbox }) : '';
+  const attsHtml = (m.attachments || []).length ? `<ul class="ma-atts" aria-label="${escHtml(h.t('mail.app.read.attachments'))}">${attRowsHtml}</ul>${slotHtml}` : '';
   const to = ctx.hidden ? '' : (m.to || []).join(', ');
   const bannerHtml = remoteBannerHtml(h, m, ctx);
   const verifyHtml = verifiedHtml(h, m);
