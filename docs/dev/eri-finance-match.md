@@ -14,6 +14,7 @@ deterministic jobs (SPEC 943.5, 943.6, 943.8 and the household split of SPEC 920
 | Subscriptions | `subs` | finds recurring payments and their events |
 | Classify | `rules` | a rule engine with explanations, conflicts and dry runs |
 | Attribute | `attrib` | splits joint-account spending per person from editable parameters |
+| Pay period, roles | `period` | the pay period from the income account's credits and the account-role suggestions (cash-flow layer, CF1) |
 
 Layout: library `rust/crates/eri-finance-match` (pure: no I/O, no clock, no network), binary
 `rust/bins/eri-finance-match-server` (`eri-finance-match run | serve`). One crate and no shared types
@@ -35,7 +36,7 @@ and `Account {id, name?, kind="bank", mask?, currency, is_card?, holders?[], per
 last four characters at most).
 
 Ops: `describe` (contract, ops and limits), `reconcile`, `subscriptions`, `classify`, `explain`, `rule_test`,
-`validate_rule`, `normalise`, `attribute`, `family_view`.
+`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (the last two: cash-flow layer, slice CF1).
 
 ### `reconcile`
 
@@ -92,6 +93,34 @@ Out: `streams[]` (`sid` = sha1 prefix as in Python, `cadence`, `n`, dates, `last
 (`price_up|price_down`, `late`, `ended_candidate`, `renewal` 14 days ahead, `overlap`, `trial_to_paid`,
 `duplicate_charge`; each with a plain `basis` and numbers in `data`), `totals` (monthly and yearly cost of the
 active outflow streams, monthly income). ERI never says "cancel" and never assumes a payment was cancelled.
+
+### `pay_period`, `account_roles` (cash-flow layer, CF1)
+
+Facts about the past for `docs/dev/eri-finance-cashflow.md` (3.1, 3.9, 4). Python reference: `finance_agent/plan/cashflow_period.py`
+(the service falls back to it when `FINANCE_MATCH_URL` is empty or the crate does not answer); the cases are in the golden file, kinds
+`pay_period` and `account_roles`. Additive: `v` stays 1, the older ops are untouched.
+
+`pay_period` in: `today`, `txs[]`, `accounts[]`, `params{holidays[], mode = auto|manual_day|calendar_month, day (1-31, manual_day), primary
+(a stream id the person picked), income_accounts[]}`. Inflows of the income accounts (the person's own pick, else every account that is not a
+card, savings, investment or loan) are used; transfers, investments, pending movements and refunds (the same payee spent in the same account
+within 30 days) are left out. Credits are grouped by merchant key and account, several on one day count once, and the last 12 days are fitted
+(at least 3) to the first rule that explains at least 80% of them, in this order: `last_business_day`, `nth_weekday` (n <= 4),
+`every_n_weeks` (7, 14 or 28 days, +-1), `shifted` (a nominal day moved back over a weekend or a listed holiday, also over the month
+boundary; only when a shift really happened, else it is a plain day), `day_of_month` (month-end clamping, +-1 business day); none fits:
+`irregular` (window from the p10 and p90 of the gaps). Confidence in basis points: `5000 share + 2000 min(n,12)/12 + 3000 amount stability`
+(share of amounts within 8% of the median). Out: `streams[{id (sha1 prefix of key|account|in|pay), key, account, rule, anchor, jitter_days,
+confidence_bp, confidence, primary, n, last_date, next_date, median_cents}]` and `period{start, end, basis = schedule|manual|fallback,
+confidence_bp, days_total, days_elapsed, days_left (inclusive of today, at least 1), late_days, note}`. The primary is the person's pick or the
+largest median amount times confidence among the regular streams of confidence >= 0.60; only it moves the period. A late payday (today past
+the window end) extends the period day by day up to 14 days with `note = payday_not_seen`; after that, and with no regular primary, the period
+is the declared fallback (`note = no_regular_payday`, end = the following expected date or today + 31 days at most). Bad `mode` or `day` is
+`bad_request`.
+
+`account_roles` in: `today`, `txs[]`, `accounts[]`, `streams[]` (from `pay_period`: only `account`, `rule`, `confidence_bp` are read),
+`params{side_activity[] (the person's own flag), joint[]}`. Out: `suggestions[{account, role, confidence_bp, confidence, reasons[]}]` sorted by
+account, one role per account, **never applied** (the caller asks the person). Signals: a savings kind; the person's flag; regular credits on a
+schedule; a joint account or more than one holder; the bank or cash account with the most everyday debits (at most 200.00 each, at least five in
+90 days). Cards, investments and loans get none.
 
 ### `classify`, `explain`, `rule_test`, `validate_rule`, `normalise`
 

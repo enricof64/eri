@@ -18,6 +18,8 @@ is invented (card noise, weekends, fees, price steps, trials).
 | `transfers` | accounts, transactions, the resolved pairs, ties and tiers | ids, kind, fee; scores to a thousandth |
 | `subs` | transactions and `today`, the streams and events | key, cadence, dates, tier, `sid`; confidence to a thousandth; cents within one |
 | `rules` | rule trees and movements, category, source and rule id | exact |
+| `pay_period` | income credits (month-end clamp, weekend shift, holiday, 14-day cycle, irregular, two incomes, late payday, decoys), the streams and the period | exact (confidence in basis points) |
+| `account_roles` | accounts, movements and streams, the role suggestions with reasons | exact |
 
 Who runs it:
 

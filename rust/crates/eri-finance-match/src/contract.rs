@@ -4,13 +4,13 @@
 //! `{"v":1,"error":{"code","message"}}` out. Money is integer cents, dates are ISO days.
 
 use crate::rules::{Context, Engine, RuleIn, Select};
-use crate::{attrib, rules, subs, transfers};
+use crate::{attrib, period, rules, subs, transfers};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const VERSION: u64 = 1;
-pub const OPS: [&str; 10] = [
+pub const OPS: [&str; 12] = [
     "describe",
     "reconcile",
     "subscriptions",
@@ -21,6 +21,8 @@ pub const OPS: [&str; 10] = [
     "normalise",
     "attribute",
     "family_view",
+    "pay_period",
+    "account_roles",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -228,6 +230,16 @@ fn run(op: &str, body: &Value, lim: &Limits) -> Result<Value, Failure> {
             check(r.txs.len(), lim.max_txs, "transactions")?;
             check(r.people.len(), lim.max_people, "people")?;
             attrib::attribute(&r).map_err(bad)
+        }
+        "pay_period" => {
+            let r: period::PayRequest = parse(body)?;
+            check(r.txs.len(), lim.max_txs, "transactions")?;
+            period::pay_period(&r).map_err(bad)
+        }
+        "account_roles" => {
+            let r: period::RolesRequest = parse(body)?;
+            check(r.txs.len(), lim.max_txs, "transactions")?;
+            Ok(period::account_roles(&r))
         }
         "family_view" => {
             let mut r: FamilyReq = parse(body)?;
