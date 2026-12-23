@@ -72,9 +72,9 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 flate2 = "=1.1.11"
 zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2"] }
 quick-xml = "=0.42.0"
-# time zones for the PIM indexes (MIT OR Apache-2.0): no `clock` feature, nothing here reads the system clock or zone
-chrono = { version = "=0.4.46", default-features = false, features = ["std"] }
-chrono-tz = { version = "=0.10.4", default-features = false }
+# time zones for the PIM indexes (MIT OR Apache-2.0); `clock` is on for eri-mail-send (send-later and undo read the system clock), the PIM crates still take the time as a parameter
+chrono = { version = "=0.4.46", default-features = false, features = ["std", "clock"] }
+chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }
 # recurrence expansion (MIT OR Apache-2.0): chrono, chrono-tz, regex, log, thiserror; chosen after a spike (docs/dev/eri-pim.md, "Recurrence")
 rrule = { version = "=0.14.0", default-features = false }
 rayon = "=1.12.0"

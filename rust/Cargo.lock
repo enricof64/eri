@@ -1001,11 +1001,13 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "eri-mail-core",
+ "hkdf",
  "hmac 0.12.1",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "subtle",
  "tokio",
 ]
 

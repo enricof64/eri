@@ -2,7 +2,7 @@
 //! Wiring of `eri-mail-send` into the service. Off unless `ERI_MAIL_SEND_DIR` is set.
 //!
 //! Variables: `ERI_MAIL_SEND_DIR` (where `outbox.db` lives: its own directory, never a mailbox store), `ERI_MAIL_SEND_KEY_FILE`
-//! (32 random bytes as 64 hex characters, mode 0600), `ERI_MAIL_SEND` (`off` default, `dry_run`, `live`: the kill switch is
+//! (32 random bytes as 64 hex characters, mode 0600: one master secret, three subkeys by HKDF for sealing, opaque references and Message-IDs), `ERI_MAIL_SEND` (`off` default, `dry_run`, `live`: the kill switch is
 //! `off`), `ERI_MAIL_SEND_MAILBOXES_FILE` (per person and mailbox: address, aliases, `send_enabled`, `undo_s` and an `smtp` block
 //! whose password is read from the environment variable named by `pass_env`). This file is a stand-in for the connector registry
 //! of the Brain API, which will provide the same facts; until then nothing sends unless an operator wrote this file.

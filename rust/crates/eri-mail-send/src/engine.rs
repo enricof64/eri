@@ -65,7 +65,9 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn new(msgid_key: &[u8]) -> Self {
+    /// `master` is the same secret the outbox is opened with; the Message-ID key is derived from it.
+    pub fn new(master: &[u8]) -> Self {
+        let msgid_key = &crate::outbox::subkey(master, "msgid");
         Config {
             per_min: 5,
             per_day: 100,
@@ -74,7 +76,7 @@ impl Config {
             max_scheduled: 50,
             max_tries: 5,
             backoff_s: [60, 300, 900, 3600, 3600],
-            lease_s: 120,
+            lease_s: 600,
             settle_s: 60,
             msgid_key: msgid_key.to_vec(),
         }
@@ -235,6 +237,16 @@ impl Engine {
         }
     }
 
+    /// The card's nonce, constant-time: holding the card id alone never lets anything send, undo or cancel.
+    pub fn verify_nonce(&self, person: &str, id: &str, nonce: &str) -> Result<(), ApiError> {
+        use subtle::ConstantTimeEq;
+        let c = self.own(person, id)?;
+        if c.nonce.is_empty() || !bool::from(c.nonce.as_bytes().ct_eq(nonce.as_bytes())) {
+            return Err(ApiError::new(403, "mail.nonce"));
+        }
+        Ok(())
+    }
+
     pub fn get(&self, person: &str, id: &str) -> Result<Value, ApiError> {
         let c = self.own(person, id)?;
         let mut v = self.view(&c);
@@ -268,10 +280,17 @@ impl Engine {
         let payload = self.out.seal_draft(mailbox, &id, &draft).map_err(api)?;
         let now = self.now();
         let thread = if thread_id.len() <= 64 { thread_id } else { "" };
+        let nonce = random_bytes(16)
+            .map_err(|_| ApiError::new(500, "mail.internal"))?
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect::<String>();
         self.out.with(|c| c.execute(
-            "INSERT INTO cards(id, person, mailbox, state, payload, thread_id, created, updated) VALUES (?1,?2,?3,'draft',?4,?5,?6,?6)",
-            params![id, person, mailbox, payload, thread, now])).map_err(api)?;
-        self.get(person, &id)
+            "INSERT INTO cards(id, person, mailbox, state, payload, nonce, thread_id, created, updated) VALUES (?1,?2,?3,'draft',?4,?5,?6,?7,?7)",
+            params![id, person, mailbox, payload, nonce, thread, now])).map_err(api)?;
+        let mut v = self.get(person, &id)?;
+        v["nonce"] = json!(nonce); // the only place the nonce is ever shown
+        Ok(v)
     }
 
     fn limits(&self, person: &str, info: &MailboxInfo, d: &Draft) -> Result<(), ApiError> {
@@ -438,7 +457,7 @@ impl Engine {
     pub fn recover(&self) -> Result<usize, ApiError> {
         let now = self.now();
         self.out.with(|db| {
-            let mut n = db.execute("UPDATE cards SET state='unknown', send_at=?1, result='restart', updated=?1 WHERE state='dispatching'", params![now])?;
+            let mut n = db.execute("UPDATE cards SET state='unknown', send_at=?1+?2, result='restart', updated=?1 WHERE state='dispatching'", params![now, self.cfg.settle_s])?;
             n += db.execute("UPDATE cards SET state='scheduled', send_at=NULL, updated=?1 WHERE state='sending' AND tries=0 AND due_utc IS NOT NULL", params![now])?;
             n += db.execute("UPDATE cards SET state='draft', send_at=NULL, result='mail.interrupted', updated=?1 WHERE state='sending' AND tries=0", params![now])?;
             Ok(n)
@@ -463,7 +482,7 @@ impl Engine {
                  WHERE id=?2 AND state='scheduled' AND due_utc<=?1", params![now, c.id])).map_err(api)?;
         }
         self.out.with(|db| db.execute(
-            "UPDATE cards SET state='unknown', send_at=?1, result='lease_expired', updated=?1 WHERE state='dispatching' AND lease_until<?1", params![now])).map_err(api)?;
+            "UPDATE cards SET state='unknown', send_at=?1+?2, result='lease_expired', updated=?1 WHERE state='dispatching' AND lease_until<?1", params![now, self.cfg.settle_s])).map_err(api)?;
         let unknown = self
             .out
             .cards_where("state='unknown' AND send_at<=?1", &[&now])
@@ -707,7 +726,15 @@ impl Engine {
             Some(s) if s == "failed" => {
                 let _ = self.out.idem_set(&key, "running", now);
             }
-            Some(s) if s == "running" => return Err(SendError::retry("mail.in_progress", 5)),
+            Some(s) if s == "running" => {
+                // a claim a crash left behind (older than any live send) is `unknown`, never retried
+                let age = now - self.out.idem_updated(&key).ok().flatten().unwrap_or(now);
+                return Err(if age > self.cfg.lease_s {
+                    SendError::unknown("mail.unknown")
+                } else {
+                    SendError::retry("mail.in_progress", 5)
+                });
+            }
             Some(_) => return Err(SendError::unknown("mail.unknown")),
         }
         if !self

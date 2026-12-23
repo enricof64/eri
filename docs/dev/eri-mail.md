@@ -51,7 +51,7 @@ the commit, idempotent statements; a failure rolls back the added columns and th
 ## Sending (`crates/eri-mail-send`, M5)
 
 Contract: `docs/dev/eri-mail-send-contract.md`. The crate lives inside `eri-mail` (port 8799, no new port): `send_wiring.rs` mounts
-`/v1/mail/mailboxes/{m}/cards`, `/v1/mail/cards/{id}`, `/send`, `/undo`, `/cancel` and `/v1/mail/send/status` only when
+`/v1/mail/outbox/mailboxes/{m}/cards`, `/v1/mail/outbox/cards/{id}` (`/send`, `/undo`, `/cancel`, each with the card's nonce) and `/v1/mail/outbox/status` (the prefix keeps clear of the Python `/v1/mail/cards/*` routes of SPEC 263 until cut-over) only when
 `ERI_MAIL_SEND_DIR` is set, and starts the scheduler loop (one pass every 5 s).
 
 | Piece | State |

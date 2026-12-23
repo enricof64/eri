@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The HTTP endpoints of the send contract, under `/v1/mail`:
-//! `POST /mailboxes/{m}/cards`, `GET /cards/{id}`, `POST /cards/{id}/send|undo|cancel`, `GET /send/status`.
+//! The HTTP endpoints of the send contract,
+//! under `/v1/mail/outbox` (the prefix keeps clear of the Python card routes `/v1/mail/cards/*` of SPEC 263 until cut-over):
+//! `POST /mailboxes/{m}/cards`, `GET /cards/{id}`, `POST /cards/{id}/send|undo|cancel` (body `{"nonce": ...}`), `GET /status`.
 //!
 //! The person comes from `X-ERI-Person` and `X-ERI-Actor-Kind: person` (the same placeholder as the read side, until the signed
 //! actor of `eri-authz` is wired): any other actor, an agent included, is `403 mail.person_only`. Mutating calls take an
@@ -191,6 +192,7 @@ async fn send(
 ) -> Response {
     let scope = format!("send:{id}");
     run(&app, &h, scope, body, move |e, who, v| {
+        e.verify_nonce(who, &id, &text(&v, "nonce"))?;
         let draft = match v.get("fields") {
             Some(f) if f.is_object() => Some(draft_of(f)?),
             _ => None,
@@ -209,24 +211,42 @@ async fn send(
     .await
 }
 
-async fn undo(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Response {
-    run(&app, &h, String::new(), Bytes::new(), move |e, who, _| {
+async fn undo(
+    State(app): State<App>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let scope = format!("undo:{id}");
+    run(&app, &h, scope, body, move |e, who, v| {
+        e.verify_nonce(who, &id, &text(&v, "nonce"))?;
         e.undo(who, &id)
     })
     .await
 }
 
-async fn cancel(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Response {
-    run(&app, &h, String::new(), Bytes::new(), move |e, who, _| {
+async fn cancel(
+    State(app): State<App>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    let scope = format!("cancel:{id}");
+    run(&app, &h, scope, body, move |e, who, v| {
+        e.verify_nonce(who, &id, &text(&v, "nonce"))?;
         e.cancel(who, &id)
     })
     .await
 }
 
 async fn card(State(app): State<App>, h: HeaderMap, Path(id): Path<String>) -> Response {
-    run(&app, &h, String::new(), Bytes::new(), move |e, who, _| {
-        e.get(who, &id)
-    })
+    run(
+        &app,
+        &h,
+        format!("get:{id}"),
+        Bytes::new(),
+        move |e, who, _| e.get(who, &id),
+    )
     .await
 }
 
@@ -238,12 +258,12 @@ async fn status(State(app): State<App>, h: HeaderMap) -> Response {
 
 pub fn router(app: App) -> Router {
     Router::new()
-        .route("/v1/mail/mailboxes/{mailbox}/cards", post(create))
-        .route("/v1/mail/cards/{id}", get(card))
-        .route("/v1/mail/cards/{id}/send", post(send))
-        .route("/v1/mail/cards/{id}/undo", post(undo))
-        .route("/v1/mail/cards/{id}/cancel", post(cancel))
-        .route("/v1/mail/send/status", get(status))
+        .route("/v1/mail/outbox/mailboxes/{mailbox}/cards", post(create))
+        .route("/v1/mail/outbox/cards/{id}", get(card))
+        .route("/v1/mail/outbox/cards/{id}/send", post(send))
+        .route("/v1/mail/outbox/cards/{id}/undo", post(undo))
+        .route("/v1/mail/outbox/cards/{id}/cancel", post(cancel))
+        .route("/v1/mail/outbox/status", get(status))
         .with_state(app)
 }
 

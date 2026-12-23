@@ -17,7 +17,7 @@ const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS cards (
   id TEXT PRIMARY KEY, person TEXT NOT NULL, mailbox TEXT NOT NULL, state TEXT NOT NULL,
   attempt INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, send_at INTEGER, due_utc INTEGER, tz TEXT NOT NULL DEFAULT '',
-  lease_until INTEGER, resolved INTEGER NOT NULL DEFAULT 0, payload BLOB NOT NULL, thread_id TEXT NOT NULL DEFAULT '',
+  lease_until INTEGER, resolved INTEGER NOT NULL DEFAULT 0, payload BLOB NOT NULL, nonce TEXT NOT NULL DEFAULT '', thread_id TEXT NOT NULL DEFAULT '',
   result TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, updated INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_cards_state ON cards(state, send_at);
 CREATE INDEX IF NOT EXISTS ix_cards_due ON cards(state, due_utc);
@@ -32,7 +32,19 @@ PRAGMA user_version = 1;";
 
 pub struct Outbox {
     db: Mutex<Connection>,
-    key: Vec<u8>,
+    /// AES-256-GCM key of the sealed payloads.
+    seal_key: Vec<u8>,
+    /// HMAC key of the opaque references.
+    ref_key: Vec<u8>,
+}
+
+/// One master key, three purposes: sealing, opaque references, Message-IDs. A subkey never stands in for another.
+pub fn subkey(master: &[u8], label: &str) -> Vec<u8> {
+    let hk = hkdf::Hkdf::<sha2::Sha256>::new(Some(b"eri-mail-send-v1"), master);
+    let mut out = vec![0u8; 32];
+    hk.expand(label.as_bytes(), &mut out)
+        .expect("32 bytes is a valid HKDF length");
+    out
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +62,7 @@ pub struct Card {
     pub thread_id: String,
     pub result: String,
     pub payload: Vec<u8>,
+    pub nonce: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -130,6 +143,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
         thread_id: r.get("thread_id")?,
         result: r.get("result")?,
         payload: r.get("payload")?,
+        nonce: r.get("nonce")?,
     })
 }
 
@@ -146,7 +160,8 @@ impl Outbox {
         c.execute_batch(SCHEMA).map_err(|_| "outbox.schema")?;
         Ok(Outbox {
             db: Mutex::new(c),
-            key: key.to_vec(),
+            seal_key: subkey(key, "seal"),
+            ref_key: subkey(key, "ref"),
         })
     }
 
@@ -160,15 +175,15 @@ impl Outbox {
 
     /// An opaque, stable reference for audit lines (keyed hash, 12 hex).
     pub fn opaque(&self, v: &str) -> String {
-        mac(&self.key, v)[..12].to_string()
+        mac(&self.ref_key, v)[..12].to_string()
     }
 
     pub fn seal_draft(&self, mailbox: &str, id: &str, d: &Draft) -> Result<Vec<u8>, &'static str> {
-        seal(&self.key, mailbox, id, &pack(d)).map_err(|_| "outbox.seal")
+        seal(&self.seal_key, mailbox, id, &pack(d)).map_err(|_| "outbox.seal")
     }
 
     pub fn open_draft(&self, c: &Card) -> Option<Draft> {
-        unpack(&open_sealed(&self.key, &c.mailbox, &c.id, &c.payload).ok()?)
+        unpack(&open_sealed(&self.seal_key, &c.mailbox, &c.id, &c.payload).ok()?)
     }
 
     pub fn card(&self, id: &str) -> Result<Option<Card>, &'static str> {
@@ -268,6 +283,16 @@ impl Outbox {
                 r.get(0)
             })
             .map(Some)
+        })
+    }
+
+    /// When the claim last changed (to tell a live `running` from one a crash left behind).
+    pub fn idem_updated(&self, key: &str) -> Result<Option<i64>, &'static str> {
+        self.with(|c| {
+            c.query_row("SELECT updated FROM idem WHERE key=?1", params![key], |r| {
+                r.get(0)
+            })
+            .optional()
         })
     }
 

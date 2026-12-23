@@ -245,16 +245,50 @@ async fn golden_7_a_crash_between_the_claim_and_the_provider_is_resolved_not_res
     let e2 = engine_on(&dir, d2, &clock, Mode::Live);
     assert_eq!(e2.recover().unwrap(), 1);
     assert_eq!(state(&e2, &id), "unknown");
-    s2.push_found(None);
+    // right after the restart the provider's sent index may not show the message yet: nobody asks, nobody resends
+    s2.push_found(Some(false));
     e2.tick().await.unwrap();
     assert_eq!(
         (state(&e2, &id), s2.count(), s.count()),
         ("unknown".to_string(), 0, 0)
     );
+    // after the settle time, «cannot tell» keeps it unknown for the person
+    s2.found.lock().unwrap().clear();
+    s2.push_found(None);
+    clock.advance(61);
+    e2.tick().await.unwrap();
+    assert_eq!((state(&e2, &id), s2.count()), ("unknown".to_string(), 0));
     s2.push_found(Some(true));
     clock.advance(700);
     e2.tick().await.unwrap();
     assert_eq!((state(&e2, &id), s2.count()), ("sent".to_string(), 0));
+}
+
+#[tokio::test]
+async fn a_crash_then_not_found_is_retried_only_after_the_settle_time_with_the_same_message_id() {
+    let (dir, clock, _s, _d, e) = setup("crash2");
+    let id = card(&e);
+    now_send(&e, &id);
+    clock.advance(10);
+    e.out
+        .with(|db| {
+            db.execute(
+                "UPDATE cards SET state='dispatching', lease_until=?1 WHERE id=?2",
+                rusqlite::params![T0 + 700, id],
+            )
+        })
+        .unwrap();
+    drop(e);
+    let s2 = Arc::new(FakeSender::default());
+    let e2 = engine_on(&dir, TestDir::with(s2.clone()), &clock, Mode::Live);
+    e2.recover().unwrap();
+    s2.push_found(Some(false));
+    s2.push_found(Some(false));
+    e2.tick().await.unwrap();
+    assert_eq!((state(&e2, &id), s2.count()), ("unknown".to_string(), 0)); // too early to trust a «no»
+    clock.advance(61);
+    e2.tick().await.unwrap();
+    assert_eq!((state(&e2, &id), s2.count()), ("sent".to_string(), 1));
 }
 
 #[tokio::test]
