@@ -31,7 +31,9 @@ brain-assist, ingest ── read-only SQL views ──────┘           
 | `eri-pim-core` | content-line codec, vCard 3.0/4.0 (and the 3.0 -> 4.0 rendering) and iCalendar parsing and **derived indexes**, E.164 keys, etag, the domain types that mirror schema `pim` (`model`), the plain-file mirror (`export`, `rebuild`, `apply`, zip). No network, no database, no clock | **this PR** |
 | `eri-pim-store` | the Postgres access (reads and the one write path), change log and sync tokens, the mirror's reads and the restore. Never runs DDL: it refuses to start without `0033_pim_schema` in `schema_migrations`. ACL checks through `eri-authz` arrive with the signed actor | **P1** |
 | `eri-pim-dav` | the CardDAV/CalDAV subset (discovery, PROPFIND, multiget, query, `sync-collection`, PUT/DELETE with `If-Match`), written by hand, helpers shared with the vendored WebDAV engine only for XML | P1a (cards), P2 (calendar) |
-| `eri-pim-connect` | import and sync from the optional external connectors; always one-way per run, scheduling off | P1b |
+| `eri-pim-import` | the connector framework (DAV pull, CRM REST), transforms, reconciliation, report, verification. **No network, no mail**; reads through a `Transport` trait of three read verbs | **P4** |
+| `eri-connect-http` | the ONE socket: a plain-HTTP read-only transport (std only). Not a dependency of any crate that writes the database | **P4** |
+| `eri-import-fetch` | the fetch binary (`dav`, `crm`): writes a private bundle file | **P4** |
 | `eri-pim` (`rust/bins/eri-pim`, package `eri-pim-server`) | the service: two listeners (below), the `/v1/crm` routes, the mirror writer, `provision` / `export` / `rebuild` commands | **P1** |
 
 - **Port: 8800** for the internal API listener (checked free on the host and unused in every compose file and document of the
@@ -410,6 +412,20 @@ What is automated (and what is not):
   endpoints do not exist.
 - **Not proven by a test**: that no packet leaves the process. That follows from the lint (no client, no process spawning, no sending crate in the
   tree), not from observing the network; a network-level check would need an isolated test runner.
+
+## Phase 4: import connectors and migration tooling
+
+Runbook: [operate/pim-migration.md](../operate/pim-migration.md). Migration `0034_pim_import` (journal, undo log, review list, per-area writer switch).
+
+- **Split by capability.** `eri-import-fetch` (socket, read verbs) writes a bundle; `eri-pim import` (database, no network) plans and applies.
+  The no-send lint forbids sockets in every `eri-pim*` crate, so the transport lives in `eri-connect-http`; `tests/boundaries.rs` keeps
+  HTTP, TLS and mail crates unreachable from the crates that write, and the transport free of write verbs.
+- **Plan = dry run.** `build_plan` is pure and deterministic (bundles + mapping + snapshot -> writes + report). `apply` runs it in one
+  transaction under the single-writer lock, journaling every record and keeping an undo log; `verify` compares expected and stored `(UID, ETag)` per collection.
+- **Privacy.** Attendees are data; a `METHOD` line is stripped; the report has counts and hashes only (a test searches it for every
+  invented value); the privacy test imports 60 invited events with a recording transport double and checks read verbs, one origin, request count and untouched bytes.
+- **Limits, stated:** plain `http://` only (no TLS stack added); CRM special dates are not read (birthdays come from the card or the CRM birthdate);
+  shares/ACLs of the source are not imported; the DB tests need `ERI_PIM_TEST_DSN` and are not in CI of a stacked PR.
 
 ## Phase 5: adapters, the signed actor, `VTIMEZONE`
 

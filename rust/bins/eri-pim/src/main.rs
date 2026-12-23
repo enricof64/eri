@@ -8,6 +8,7 @@
 //! eri-pim rebuild <folder|zip> [--accept-edited] [--dry-run]   rebuild an EMPTY database from a mirror
 //! eri-pim token-add <person> --name N             a device token for a phone or a Mac (shown once)
 //! eri-pim token-list [person] | token-revoke <id>
+//! eri-pim import run|verify|rollback|cutover|status ...   migrate contacts and calendars from an external source (dry run by default)
 //! ```
 //!
 //! Variables: `ERI_PIM_DATABASE_URL` (or `_FILE`), `ERI_PIM_ENABLED` (flag, off), `ERI_PIM_API_LISTEN` (default
@@ -208,6 +209,14 @@ fn main() -> ExitCode {
     let r = rt.block_on(async {
         match args.first().map(String::as_str) {
             Some("serve") | None => serve().await.map(|()| 0),
+            // the migration tooling (docs/operate/pim-migration.md): reads bundles from files, never opens a connection to a source
+            Some("import") => {
+                let out = eri_pim_server::import_cmd::run(&dsn()?, &args[1..]).await?;
+                for l in &out.lines {
+                    println!("{l}");
+                }
+                Ok(out.code)
+            }
             _ => command(&args).await,
         }
     });

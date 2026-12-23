@@ -12,6 +12,7 @@
 
 pub mod cal;
 pub mod dav;
+pub mod import;
 pub mod mirror;
 pub mod people;
 
@@ -32,6 +33,8 @@ pub enum StoreError {
     NotFound,
     /// the thing changed since it was read (an edit made from a stale ETag)
     Conflict,
+    /// the area was cut over to the native service: the importer refuses it
+    CutOver,
     Core(eri_pim_core::Error),
 }
 
@@ -46,6 +49,9 @@ impl std::fmt::Display for StoreError {
             }
             StoreError::NotFound => f.write_str("not found"),
             StoreError::Conflict => f.write_str("it changed meanwhile"),
+            StoreError::CutOver => f.write_str(
+                "this area was cut over to the native service: the importer no longer writes it",
+            ),
             StoreError::Core(e) => write!(f, "{e}"),
         }
     }
