@@ -192,8 +192,8 @@ impl Store {
             scope: scope.to_string(),
             ..BrainData::default()
         };
-        for r in c.query("SELECT id, kind, display_name_idx, description, brain_user_id, legacy_ref FROM pim.person WHERE owner_scope = $1 AND deleted_at IS NULL ORDER BY id", &[&scope]).await? {
-            b.persons.push(Person { id: r.get(0), owner_scope: scope.to_string(), kind: en(&r.get::<_, String>(1))?, display_name_idx: r.get(2), description: r.get(3), brain_user_id: r.get(4), legacy_ref: r.get(5) });
+        for r in c.query(&format!("SELECT id, kind, display_name_idx, description, brain_user_id, legacy_ref, to_char(deleted_at AT TIME ZONE 'UTC', {TS}) FROM pim.person WHERE owner_scope = $1 ORDER BY id"), &[&scope]).await? {
+            b.persons.push(Person { id: r.get(0), owner_scope: scope.to_string(), kind: en(&r.get::<_, String>(1))?, display_name_idx: r.get(2), description: r.get(3), brain_user_id: r.get(4), legacy_ref: r.get(5), deleted_at: r.get(6) });
         }
         for r in c
             .query(
@@ -244,8 +244,8 @@ impl Store {
         for b in &tree.brain_data {
             for p in &b.persons {
                 tx.execute(
-                    "INSERT INTO pim.person (id, owner_scope, kind, display_name_idx, description, brain_user_id, legacy_ref) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-                    &[&p.id, &p.owner_scope, &text_of(&p.kind), &p.display_name_idx, &p.description, &p.brain_user_id, &p.legacy_ref],
+                    "INSERT INTO pim.person (id, owner_scope, kind, display_name_idx, description, brain_user_id, legacy_ref, deleted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text::timestamptz)",
+                    &[&p.id, &p.owner_scope, &text_of(&p.kind), &p.display_name_idx, &p.description, &p.brain_user_id, &p.legacy_ref, &p.deleted_at],
                 )
                 .await?;
                 st.people += 1;

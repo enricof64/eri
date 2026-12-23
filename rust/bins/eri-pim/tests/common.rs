@@ -201,6 +201,7 @@ pub fn golden_tree() -> Tree {
             description: c["description"].as_str().unwrap_or("").into(),
             brain_user_id: None,
             legacy_ref: None,
+            deleted_at: None,
         });
         for t in c["tags"].as_array().unwrap() {
             b.tags.push(PersonTag {

@@ -424,18 +424,6 @@ jobs:
     if: inputs.rust
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     timeout-minutes: 30
-    # A throwaway Postgres for the ERI PIM tests (rust/bins/eri-pim/tests: the golden steps over HTTP, the CardDAV suite, the
-    # mirror, rebuild). Without it they skip themselves. Random host port: parallel jobs on one runner do not collide. The
-    # tests create and drop their own databases and apply migration 0033 themselves.
-    services:
-      postgres:
-        image: postgres:16.15-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685
-        env:
-          POSTGRES_PASSWORD: pim-ci
-        ports:
-          - "5432"
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       CARGO_TERM_COLOR: never
       CARGO_INCREMENTAL: "0"
@@ -478,10 +466,32 @@ jobs:
         run: cargo fmt --all --check
       - name: cargo clippy (warnings are errors)
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # A throwaway, pinned Postgres for the ERI PIM tests (rust/bins/eri-pim/tests: the golden steps over HTTP, the CardDAV
+      # suite, the mirror, rebuild). They create and drop their own databases and apply migration 0033 themselves. Without
+      # Docker on the runner the tests skip themselves and this says so. Plain `docker run`, as migrations.yml does, so it works on
+      # the self-hosted runner too; the port is random so parallel jobs never collide.
+      - name: Postgres for the PIM tests
+        id: pimpg
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if ! command -v docker >/dev/null 2>&1; then
+            echo "::warning::no Docker on this runner: the ERI PIM database tests are skipped"
+            exit 0
+          fi
+          cid=$(docker run -d --rm -e POSTGRES_PASSWORD=pim-ci -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql/data --memory 1g \
+            postgres:16.15-alpine@sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685 -c fsync=off)
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+          for _ in $(seq 1 40); do docker exec "$cid" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          docker exec "$cid" pg_isready -U postgres
+          port=$(docker port "$cid" 5432/tcp | head -1 | sed 's/.*://')
+          echo "ERI_PIM_TEST_DSN=postgres://postgres:pim-ci@127.0.0.1:${port}/postgres" >> "$GITHUB_ENV"
       - name: cargo test
-        env:
-          ERI_PIM_TEST_DSN: postgres://postgres:pim-ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
         run: cargo test --locked --workspace
+      - name: Stop the PIM test Postgres
+        if: always() && steps.pimpg.outputs.cid != ''
+        working-directory: .
+        run: docker rm -f "${{ steps.pimpg.outputs.cid }}" >/dev/null
       - name: cargo deny (licences, bans, sources)
         run: cargo deny --locked check licenses bans sources
       - name: cargo deny (advisories, not blocking)

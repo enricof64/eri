@@ -100,6 +100,7 @@ fn tree() -> Tree {
                 description: "Neighbour".into(),
                 brain_user_id: None,
                 legacy_ref: Some("ext:3".into()),
+                deleted_at: None,
             }],
             notes: vec![PersonNote {
                 id: 7,

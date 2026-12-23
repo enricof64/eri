@@ -71,7 +71,7 @@
     "status": 207,
     "body_has": [
      "/dav/addressbooks/alice/contacts/",
-     "/dav/addressbooks/family/household/",
+     "/dav/addressbooks/alice/family~household/",
      "<D:write/>"
     ]
    }
@@ -80,7 +80,7 @@
    "name": "shared_book_shows_bob_read_only",
    "request": {
     "method": "PROPFIND",
-    "path": "/dav/addressbooks/family/household/",
+    "path": "/dav/addressbooks/bob/family~household/",
     "auth": "bob",
     "headers": {
      "Content-Type": "application/xml; charset=utf-8",
@@ -197,7 +197,7 @@
    "name": "read_only_share_refuses_a_write",
    "request": {
     "method": "PUT",
-    "path": "/dav/addressbooks/family/household/x.vcf",
+    "path": "/dav/addressbooks/bob/family~household/x.vcf",
     "auth": "bob",
     "headers": {
      "If-None-Match": "*"
@@ -215,7 +215,7 @@
    "name": "write_share_accepts_a_write",
    "request": {
     "method": "PUT",
-    "path": "/dav/addressbooks/family/household/x.vcf",
+    "path": "/dav/addressbooks/alice/family~household/x.vcf",
     "auth": "alice",
     "headers": {
      "If-None-Match": "*"
@@ -230,7 +230,7 @@
    "name": "bob_sees_it",
    "request": {
     "method": "GET",
-    "path": "/dav/addressbooks/family/household/x.vcf",
+    "path": "/dav/addressbooks/bob/family~household/x.vcf",
     "auth": "bob"
    },
    "expect": {

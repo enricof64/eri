@@ -256,13 +256,17 @@ async fn a_token_older_than_the_log_needs_a_full_sync() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn failed_logins_lock_out_and_the_rate_is_limited() {
+async fn failed_logins_lock_out_the_source_not_the_person_and_the_rate_is_limited() {
     need_pg!();
     let (db, store, _dav, tok) = setup(1000).await;
+    // behind a proxy at 127.0.0.1 that is trusted: the client address comes from X-Forwarded-For
     let app = Dav {
         store: store.clone(),
         enabled: true,
-        cfg: Arc::new(DavConfig::default()),
+        cfg: Arc::new(DavConfig {
+            trusted_proxies: auth::parse_cidrs(&["127.0.0.0/8".to_string()]).unwrap(),
+            ..DavConfig::default()
+        }),
         limits: Arc::new(auth::Limits::new(5, 8)),
         mirror: Arc::new(eri_pim_server::MirrorShared::default()),
     };
@@ -276,25 +280,17 @@ async fn failed_logins_lock_out_and_the_rate_is_limited() {
         )
         .await;
     });
-    // the per-token rate: 8 a minute, the 9th is told to wait
-    let good = auth_h("alice", &tok);
-    for i in 0..8 {
-        assert_eq!(
-            raw_http(addr, "PROPFIND", "/dav/", &good, b"").await.0,
-            207,
-            "request {i}"
-        );
-    }
-    let (s, h, _) = raw_http(addr, "PROPFIND", "/dav/", &good, b"").await;
-    assert_eq!(s, 429);
-    assert!(h.iter().any(|(k, _)| k == "retry-after"));
-    // five wrong passwords, then even the right one waits (and nothing says which part was wrong)
+    let from = |ip: &str, mut h: Vec<(String, String)>| {
+        h.push(("X-Forwarded-For".into(), ip.into()));
+        h
+    };
+    // an attacker at one address names the person and fails five times: that ADDRESS is locked out, even with the right token
     for _ in 0..5 {
         let (s, h, _) = raw_http(
             addr,
             "PROPFIND",
             "/dav/",
-            &auth_h("alice", "erip_wrong"),
+            &from("203.0.113.66", auth_h("alice", "erip_wrong")),
             b"",
         )
         .await;
@@ -302,6 +298,27 @@ async fn failed_logins_lock_out_and_the_rate_is_limited() {
         assert!(
             h.iter()
                 .any(|(k, v)| k == "www-authenticate" && v.starts_with("Basic"))
+        );
+    }
+    let (s, h, _) = raw_http(
+        addr,
+        "PROPFIND",
+        "/dav/",
+        &from("203.0.113.66", auth_h("alice", &tok)),
+        b"",
+    )
+    .await;
+    assert_eq!(s, 429);
+    assert!(h.iter().any(|(k, _)| k == "retry-after"));
+    // ... but the person's own phone, from its own address, is not touched
+    let good = from("198.51.100.20", auth_h("alice", &tok));
+    assert_eq!(raw_http(addr, "PROPFIND", "/dav/", &good, b"").await.0, 207);
+    // the per-token rate: 8 a minute in all, then the next is told to wait
+    for i in 0..7 {
+        assert_eq!(
+            raw_http(addr, "PROPFIND", "/dav/", &good, b"").await.0,
+            207,
+            "request {i}"
         );
     }
     assert_eq!(raw_http(addr, "PROPFIND", "/dav/", &good, b"").await.0, 429);

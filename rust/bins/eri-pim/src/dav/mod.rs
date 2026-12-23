@@ -88,8 +88,19 @@ fn principal_href(p: &str) -> String {
 fn home_href(p: &str) -> String {
     format!("/dav/addressbooks/{}/", enc(p))
 }
+/// Where a book lives for the person looking at it: their own books under their name, a book SHARED with them inside their
+/// home as `<owner>~<slug>` (a client expects the members of its home to be under it).
 fn book_href(b: &BookInfo) -> String {
-    format!("/dav/addressbooks/{}/{}/", enc(&b.owner), enc(&b.slug))
+    if b.owner == b.viewer {
+        format!("/dav/addressbooks/{}/{}/", enc(&b.owner), enc(&b.slug))
+    } else {
+        format!(
+            "/dav/addressbooks/{}/{}~{}/",
+            enc(&b.viewer),
+            enc(&b.owner),
+            enc(&b.slug)
+        )
+    }
 }
 fn card_href(b: &BookInfo, href: &str) -> String {
     format!("{}{}", book_href(b), enc(href))
@@ -147,47 +158,51 @@ struct Who {
     token: i64,
 }
 
-async fn authenticate(d: &Dav, headers: &HeaderMap, ip: &str) -> Result<Who, Response> {
+/// Check the credentials. The failure window is per SOURCE ADDRESS only: tokens are 256 random bits, so counting failures per user
+/// name would protect nothing and would let anyone lock a named person's devices out. The error carries a reason code for the
+/// audit line (never a name).
+async fn authenticate(
+    d: &Dav,
+    headers: &HeaderMap,
+    ip: &str,
+) -> Result<Who, (&'static str, Response)> {
     let ipk = format!("ip:{ip}");
-    let creds = basic(headers);
-    let userk = creds
-        .as_ref()
-        .map(|(u, _)| format!("u:{}", u.to_lowercase()));
-    if d.limits.failures.blocked(&ipk)
-        || userk.as_ref().is_some_and(|k| d.limits.failures.blocked(k))
-    {
-        return Err(too_many(d.limits.failures.span_secs()));
+    if d.limits.failures.blocked(&ipk) {
+        return Err(("locked_out", too_many(d.limits.failures.span_secs())));
     }
-    let fail = |d: &Dav| {
+    let fail = |reason: &'static str| {
         d.limits.failures.hit(&ipk);
-        if let Some(k) = &userk {
-            d.limits.failures.hit(k);
-        }
-        unauthorized()
+        (reason, unauthorized())
     };
-    let Some((user, pass)) = creds else {
-        return Err(unauthorized());
+    let Some((user, pass)) = basic(headers) else {
+        return Err(("no_credentials", unauthorized()));
     };
     if !pass.starts_with("erip_") {
-        return Err(fail(d));
+        return Err(fail("not_a_device_token"));
     }
     match d.store.token_lookup(&hash_token(&pass)).await {
         Ok(Some((id, person))) if person.eq_ignore_ascii_case(user.trim()) => {
             if !d.limits.requests.hit(&format!("t:{id}")) {
-                return Err(too_many(60));
+                return Err(("rate_limited", too_many(60)));
             }
             let _ = d.store.token_touch(id).await;
-            if let Some(k) = &userk {
-                d.limits.failures.clear(k);
-            }
             Ok(Who {
                 person: person.to_lowercase(),
                 token: id,
             })
         }
-        Ok(_) => Err(fail(d)),
-        Err(_) => Err(resp(503, &[("content-length", "0")], Body::empty())),
+        Ok(_) => Err(fail("bad_token")),
+        Err(_) => Err((
+            "database",
+            resp(503, &[("content-length", "0")], Body::empty()),
+        )),
     }
+}
+
+/// The audit line of a request that was refused before it reached a resource: a reason code and the status, nothing else.
+fn refused(reason: &'static str, r: Response) -> Response {
+    eri_obs::tracing::info!(reason = reason, status = r.status().as_u16(), "dav refused");
+    r
 }
 
 enum Route {
@@ -237,7 +252,10 @@ async fn handle(
     let (parts, body) = req.into_parts();
     let ip = client_ip(peer.ip(), &parts.headers, &d.cfg.trusted_proxies);
     if !d.cfg.allow.is_empty() && !d.cfg.allow.iter().any(|c| c.contains(ip)) {
-        return resp(403, &[("content-length", "0")], Body::empty());
+        return refused(
+            "not_allowed",
+            resp(403, &[("content-length", "0")], Body::empty()),
+        );
     }
     let path = parts.uri.path().to_string();
     let method = parts.method.as_str().to_string();
@@ -265,7 +283,7 @@ async fn handle(
     }
     let who = match authenticate(&d, &parts.headers, &ip.to_string()).await {
         Ok(w) => w,
-        Err(r) => return r,
+        Err((reason, r)) => return refused(reason, r),
     };
     let limit = d.cfg.max_card + (64 << 10);
     let bytes = match axum::body::to_bytes(body, limit).await {
@@ -664,15 +682,19 @@ async fn report(d: &Dav, who: &Who, owner: &str, slug: &str, body: &[u8]) -> Res
     match rq.root.as_str() {
         "sync-collection" => sync_collection(d, &b, &rq, me).await,
         "addressbook-multiget" => {
-            let prefix = book_href(&b);
+            let prefix = dec(&book_href(&b));
             let mut hrefs: Vec<String> = Vec::new();
             let mut missing = Vec::new();
             for h in &rq.hrefs {
-                match h.strip_prefix(&prefix).or_else(|| {
-                    h.strip_prefix(&prefix.replace("/dav", ""))
-                        .filter(|_| false)
-                }) {
-                    Some(rest) if !rest.is_empty() && !rest.contains('/') => hrefs.push(dec(rest)),
+                // RFC 4918: a client may send an absolute URL; only its path counts
+                let path = match h.split_once("://") {
+                    Some((_, rest)) => rest.find('/').map_or("", |i| &rest[i..]),
+                    None => h.as_str(),
+                };
+                match dec(path).strip_prefix(&prefix) {
+                    Some(rest) if !rest.is_empty() && !rest.contains('/') => {
+                        hrefs.push(rest.to_string())
+                    }
                     _ => missing.push(h.clone()),
                 }
             }

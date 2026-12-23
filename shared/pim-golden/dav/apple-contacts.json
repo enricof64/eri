@@ -108,7 +108,7 @@
     "body_has": [
      "<C:addressbook/>",
      "/dav/addressbooks/alice/contacts/",
-     "/dav/addressbooks/family/household/",
+     "/dav/addressbooks/alice/family~household/",
      "<C:addressbook-multiget/>",
      "<D:sync-collection/>",
      "<C:address-data-type content-type=\"text/vcard\" version=\"4.0\"/>",

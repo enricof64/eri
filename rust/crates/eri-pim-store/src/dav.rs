@@ -30,6 +30,8 @@ pub struct BookInfo {
     pub display_name: String,
     pub sync_seq: i64,
     pub access: Access,
+    /// the person looking at it (a book shared with them is listed under their home)
+    pub viewer: String,
 }
 
 #[derive(Debug, Clone)]
@@ -107,7 +109,7 @@ const BOOK_SELECT: &str = "SELECT b.id, b.owner_scope, b.slug, b.display_name, b
    FROM pim.addressbook b LEFT JOIN pim.addressbook_acl a ON a.book_id = b.id AND a.user_id = $1
   WHERE (b.owner_scope = $1 OR a.user_id = $1)";
 
-fn book_of(r: &tokio_postgres::Row) -> BookInfo {
+fn book_of(r: &tokio_postgres::Row, viewer: &str) -> BookInfo {
     BookInfo {
         id: r.get(0),
         owner: r.get(1),
@@ -115,6 +117,7 @@ fn book_of(r: &tokio_postgres::Row) -> BookInfo {
         display_name: r.get(3),
         sync_seq: r.get(4),
         access: access_of(&r.get::<_, String>(5)),
+        viewer: viewer.to_string(),
     }
 }
 
@@ -144,18 +147,24 @@ impl Store {
                 &[&person],
             )
             .await?;
-        Ok(rows.iter().map(book_of).collect())
+        Ok(rows.iter().map(|r| book_of(r, person)).collect())
     }
 
     pub async fn book_at(&self, person: &str, owner: &str, slug: &str) -> Result<Option<BookInfo>> {
         let c = self.conn().await?;
-        let rows = c
-            .query(
-                &format!("{BOOK_SELECT} AND b.owner_scope = $2 AND b.slug = $3"),
-                &[&person, &owner, &slug],
-            )
-            .await?;
-        Ok(rows.first().map(book_of))
+        let q = format!("{BOOK_SELECT} AND b.owner_scope = $2 AND b.slug = $3");
+        let rows = c.query(&q, &[&person, &owner, &slug]).await?;
+        if let Some(r) = rows.first() {
+            return Ok(Some(book_of(r, person)));
+        }
+        // a book shared with the person is addressed inside their home as `<owner>~<slug>`
+        if owner == person
+            && let Some((o, s)) = slug.split_once('~')
+        {
+            let rows = c.query(&q, &[&person, &o, &s]).await?;
+            return Ok(rows.first().map(|r| book_of(r, person)));
+        }
+        Ok(None)
     }
 
     pub async fn book_seq(&self, book: i64) -> Result<i64> {
@@ -242,18 +251,22 @@ impl Store {
     /// What changed after `since`, one entry per href (the last thing that happened to it), oldest change first.
     pub async fn changes_since(&self, book: i64, since: i64) -> Result<Vec<Change>> {
         let c = self.conn().await?;
-        let rows = c.query("SELECT href, op, seq FROM pim.change_log WHERE collection_kind = 'addressbook' AND collection_id = $1 AND seq > $2 ORDER BY seq", &[&book, &since]).await?;
-        let mut last: Vec<Change> = Vec::new();
-        for r in rows {
-            let ch = Change {
+        let rows = c
+            .query(
+                "SELECT href, op, seq FROM (SELECT DISTINCT ON (href) href, op, seq FROM pim.change_log
+                   WHERE collection_kind = 'addressbook' AND collection_id = $1 AND seq > $2 ORDER BY href, seq DESC) last
+                 ORDER BY seq",
+                &[&book, &since],
+            )
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| Change {
                 href: r.get(0),
                 deleted: r.get::<_, String>(1) == "delete",
                 seq: r.get(2),
-            };
-            last.retain(|x| x.href != ch.href);
-            last.push(ch);
-        }
-        Ok(last)
+            })
+            .collect())
     }
 
     /// Write a card at `href`, honouring `If-Match` / `If-None-Match: *`. The bytes are stored exactly as sent.

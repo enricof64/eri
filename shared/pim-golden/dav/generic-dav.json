@@ -82,6 +82,29 @@
    }
   },
   {
+   "name": "multiget_with_absolute_urls",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><C:addressbook-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\"><D:prop><D:getetag/></D:prop><D:href>https://dav.example.test/dav/addressbooks/alice/contacts/urn:uuid:00000000-0000-4000-8000-000000000001.vcf</D:href><D:href>/dav/addressbooks/alice/contacts/urn%3Auuid%3A00000000-0000-4000-8000-000000000002.vcf</D:href></C:addressbook-multiget>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "000000000001.vcf</D:href><D:propstat>",
+     "000000000002.vcf</D:href><D:propstat>"
+    ],
+    "body_lacks": [
+     "404 Not Found"
+    ]
+   },
+   "note": "a client may send absolute URLs or encode the colons"
+  },
+  {
    "name": "query_by_name",
    "request": {
     "method": "REPORT",

@@ -34,6 +34,7 @@ CardDAV, "Manual".)
 | Edit the same contact on the server and the phone | no duplicate; the later edit wins; no "conflict" card |
 | Turn the account off and on | the contacts come back without duplicates |
 | A read-only share (family book, read access) | the phone cannot add or edit in it |
+| **Is the shared (family) book visible at all on iOS and macOS?** | it is commonly reported that Apple Contacts uses a single address book per CardDAV account: if the shared book does not appear, sharing on Apple needs a second account for the shared home, a design decision for the next phase. **Record what you see** |
 
 ## 2. Android (a DAV sync app)
 
@@ -56,7 +57,7 @@ line per request: token id, method, route kind, status; there is no personal dat
 green during the whole session. A failure that is a request the suite does not cover becomes a new step in
 `shared/pim-golden/dav/` (the request as the client sent it, with invented data).
 
-## 4. Known limits of this phase
+## 4. Known limits and interoperability risks of this phase
 
 Contacts only (no calendar, no tasks); no push (devices poll); no Apple configuration profile yet (the account is added by
-hand); the inline photo limit is 256 KiB per card; address-book creation from a client (`MKCOL`) is refused.
+hand); a shared book is addressed inside the sharee's home as `<owner>~<slug>` (a client that dislikes the `~` or only lists one book per account is a risk to check); the inline photo limit is 256 KiB per card; address-book creation from a client (`MKCOL`) is refused.

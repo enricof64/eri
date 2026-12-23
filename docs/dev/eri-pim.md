@@ -289,7 +289,7 @@ and to the Android DAV sync apps. Calendars and tasks (CalDAV) are the next phas
 
 | Area | What it does |
 |---|---|
-| Discovery | `/.well-known/carddav` -> 301 `/dav/`; `current-user-principal`, `principal-URL`, `addressbook-home-set`; the home lists the person's own address books **and the ones shared with them** (family), each with its `current-user-privilege-set` (a read-only share shows no write privilege, so a phone makes it read-only) |
+| Discovery | `/.well-known/carddav` -> 301 `/dav/`; `current-user-principal`, `principal-URL`, `addressbook-home-set`; the home lists the person's own address books **and the ones shared with them** (family), each with its `current-user-privilege-set` (a read-only share shows no write privilege, so a phone makes it read-only). A shared book is listed **inside the sharee's home** as `/dav/addressbooks/<me>/<owner>~<slug>/`, so every member of a home is under it |
 | PROPFIND | Depth 0 and 1 (`infinity` is refused with `propfind-finite-depth`); `resourcetype`, `displayname`, `getetag`, `getcontenttype`, `getctag`, `sync-token`, `supported-report-set`, `supported-address-data` (3.0 and 4.0), `max-resource-size`, `owner`; no body = `allprop`; `propname`; an unknown property is a 404 `propstat`, never an error |
 | REPORT | `addressbook-multiget`, `addressbook-query` (`prop-filter`, `text-match` with `contains` / `equals` / `starts-with` / `ends-with`, `negate-condition`, `is-not-defined`, `anyof` / `allof`), `sync-collection` |
 | Sync tokens | `urn:eri-pim:<book>:<seq>` from the change log. A token below the oldest retained change (tombstones are kept at least 90 days; after a `rebuild` the log starts empty) gets `403` with `<D:valid-sync-token/>` and the client starts over. A first synchronisation or a long list is **paged**: at most `page` (1000) entries per answer, or the client's `nresults`; a truncated answer ends with a `507` response on the collection and a token that resumes (`urn:eri-pim:<book>:<seq>:<last href>` while paging the initial listing, then the plain token) |
@@ -303,9 +303,11 @@ and to the Android DAV sync apps. Calendars and tasks (CalDAV) are the next phas
 `token-list`, `token-revoke <id>`; revoking is immediate). A token opens only its own person (another person's name with it is
 a 401), the Brain's own tokens are refused, and the internal placeholder headers are **never read** on this listener. Limits:
 `ERI_PIM_DAV_RATE` requests per token per minute (600, then 429 with `Retry-After`); `ERI_PIM_DAV_LOCKOUT` failed logins per
-source address and per user name per 5 minutes (10, then 429, whatever the password). **Audit without personal data**: one
-structured log line per request with the token id, the method, the route kind and the status; no name, address book, card
-content or token. `ERI_PIM_DAV_ALLOW` and `ERI_PIM_TRUSTED_PROXIES` are the private-or-public switch described under
+**source address** per 5 minutes (10, then 429, whatever the password; deliberately not per user name: tokens are 256 random bits, so counting
+per name would protect nothing and would let anyone lock a person's own devices out). **Audit without personal data**: one
+structured log line per request with the token id, the method, the route kind and the status, and one per refused request with a
+reason code (`not_allowed`, `no_credentials`, `bad_token`, `not_a_device_token`, `locked_out`, `rate_limited`) and the status; no
+name, address book, card content or token. `ERI_PIM_DAV_ALLOW` and `ERI_PIM_TRUSTED_PROXIES` are the private-or-public switch described under
 "Exposure": a source outside the allow-list gets 403 before anything else, behind a proxy the real address is read from
 `X-Forwarded-For` only when the proxy is listed.
 
@@ -321,8 +323,13 @@ revoked while in use. **The patterns are reconstructed from the documented behav
 devices**: [eri-pim-dav-devices.md](eri-pim-dav-devices.md) is the manual procedure to check them on real phones and Macs, and
 `scripts/pim-dav-smoke.sh` is a curl script for a test installation.
 
-**CI.** The Rust job now starts a pinned `postgres:16.15-alpine` service container and sets `ERI_PIM_TEST_DSN`, so the database
-tests of phases 1 and 2 run instead of skipping. (The job could not be run locally: it runs on the first non-draft PR.)
+**CI.** The Rust job now starts a pinned, throwaway `postgres:16.15-alpine` with `docker run` (as `migrations.yml` does, so the
+self-hosted runner works too, on a random port) and sets `ERI_PIM_TEST_DSN`, so the database tests of phases 1 and 2 run instead of
+skipping; with no Docker on the runner the step warns and they skip. **This step has not run yet**: `pr.yml` only triggers for
+PRs whose base is `main`, so a stacked PR gets no CI until it is retargeted.
+
+**Not built in this phase**: pruning of old tombstones (the change log only grows; the floor logic is ready for it), push, the
+Apple configuration profile, the signed actor for the internal API, and `/v1/crm` for shared (family) scopes.
 
 ## Tests in this PR (phase 0)
 
