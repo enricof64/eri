@@ -13,7 +13,9 @@ from assist import gmail_api, gmail_errors, gmail_token
 from assist.mailclient import backend as B, settings as cfg, store as S
 from assist.mailclient.write import actions as W, propose as P
 from assist.mailclient.write.gmail import GmailWriter
-from test_mail_store import env, env_  # noqa: F401 - the store fixture (key file, directory)
+from test_mail_store import env, env_  # noqa: F401 - the store fixture (key file, directory), used through usefixtures
+
+pytestmark = pytest.mark.usefixtures("env")
 
 
 def run(c):
@@ -101,7 +103,7 @@ def apply(w, st, ops, **kw):
 
 # ── the switches ───────────────────────────────────────────────────────────────
 
-def test_off_by_default_and_the_kill_switch_stops_every_write(env, gm, monkeypatch):
+def test_off_by_default_and_the_kill_switch_stops_every_write(gm, monkeypatch):
     st = store_with("a1")
     for released, on, code in ((False, True, "mail.write_disabled"), (True, False, "mail.write_off")):
         w = open_(monkeypatch, on=on, released=released)
@@ -119,7 +121,7 @@ def test_off_by_default_and_the_kill_switch_stops_every_write(env, gm, monkeypat
 
 # ── what each operation does, provider and store in step ───────────────────────
 
-def test_star_labels_archive_read_unread_mirror_provider_and_store(env, gm, monkeypatch):
+def test_star_labels_archive_read_unread_mirror_provider_and_store(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1", "a2", "a3")
     r = apply(w, st, [op("star", "a1"), op("read", "a1"), op("archive", "a3"), op("label_add", "a3", target="Label_9"),
                       op("unstar", "a2"), op("unread", "a2")])
@@ -132,7 +134,7 @@ def test_star_labels_archive_read_unread_mirror_provider_and_store(env, gm, monk
     assert {v for _m, v, _b in gm.log} == {"modify"}
 
 
-def test_system_labels_only_change_through_their_named_operations(env, gm, monkeypatch):
+def test_system_labels_only_change_through_their_named_operations(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1")
     for t in ("INBOX", "TRASH", "SPAM", "STARRED", "UNREAD", "CATEGORY_SOCIAL"):
         r = apply(w, st, [op("label_add", "a1", target=t)])
@@ -145,7 +147,7 @@ def test_system_labels_only_change_through_their_named_operations(env, gm, monke
 
 # ── dry-run ─────────────────────────────────────────────────────────────────────
 
-def test_dry_run_plans_and_changes_nothing(env, gm, monkeypatch):
+def test_dry_run_plans_and_changes_nothing(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1")
     before = (st.get("g:a1"), st.get_state("version", "0"), st.meta.execute("SELECT COUNT(*) FROM undo").fetchone()[0],
               st.meta.execute("SELECT COUNT(*) FROM action_audit").fetchone()[0])
@@ -163,7 +165,7 @@ def test_dry_run_plans_and_changes_nothing(env, gm, monkeypatch):
 
 # ── audit: ids and codes only ──────────────────────────────────────────────────
 
-def test_the_audit_holds_ids_and_codes_never_content(env, gm, monkeypatch):
+def test_the_audit_holds_ids_and_codes_never_content(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1")
     apply(w, st, [op("star", "a1"), op("read", "zz")], actor="rule:r7")
     rows = st.audit_tail()
@@ -179,7 +181,7 @@ def rate(reason="rateLimitExceeded", status=403, headers=None):
     return (status, {"error": {"errors": [{"reason": reason}], "status": "RESOURCE_EXHAUSTED"}}, headers or {})
 
 
-def test_a_throttle_is_retried_with_retry_after_then_succeeds(env, gm, monkeypatch):
+def test_a_throttle_is_retried_with_retry_after_then_succeeds(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1")
     gm.script = [rate(headers={"Retry-After": "7"}), rate("userRateLimitExceeded"), (429, {}, {})]
     r = apply(w, st, [op("star", "a1")])
@@ -187,7 +189,7 @@ def test_a_throttle_is_retried_with_retry_after_then_succeeds(env, gm, monkeypat
     assert gm.delays[0] == 7 and gm.delays[1:] == [2.0, 4.0]
 
 
-def test_a_throttle_that_does_not_clear_keeps_what_was_accepted_and_stops(env, gm, monkeypatch):
+def test_a_throttle_that_does_not_clear_keeps_what_was_accepted_and_stops(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1", "a2", "a3")
     gm.script = [(200, {"id": "a1"}, {})] + [rate()] * gmail_api.MAX_ATTEMPTS
     r = apply(w, st, [op("read", "a1", "a2", "a3")])
@@ -197,7 +199,7 @@ def test_a_throttle_that_does_not_clear_keeps_what_was_accepted_and_stops(env, g
     assert st.audit_tail()[0]["outcome"] in ("applied", "mail.rate_limited")
 
 
-def test_scope_refused_after_some_success_is_partial_not_lost(env, gm, monkeypatch):
+def test_scope_refused_after_some_success_is_partial_not_lost(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1", "a2", "a3")
     gm.script = [(200, {"id": "a1"}, {}), (403, {"error": {"errors": [{"reason": "insufficientPermissions"}]}}, {})]
     r = apply(w, st, [op("star", "a1", "a2", "a3")])
@@ -205,7 +207,7 @@ def test_scope_refused_after_some_success_is_partial_not_lost(env, gm, monkeypat
     assert "flagged" in st.get("g:a1")["flags"] and r["undo_id"] and len(gm.log) == 2
 
 
-def test_refused_before_anything_changes_is_an_error_and_audited(env, gm, monkeypatch):
+def test_refused_before_anything_changes_is_an_error_and_audited(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1")
     gm.script = [(403, {"error": {"errors": [{"reason": "insufficientPermissions"}]}}, {})]
     with pytest.raises(W.WriteError) as e:
@@ -216,7 +218,7 @@ def test_refused_before_anything_changes_is_an_error_and_audited(env, gm, monkey
 
 # ── idempotency and undo ────────────────────────────────────────────────────────
 
-def test_repeating_an_operation_is_harmless_and_its_undo_leaves_the_persons_own_state(env, gm, monkeypatch):
+def test_repeating_an_operation_is_harmless_and_its_undo_leaves_the_persons_own_state(gm, monkeypatch):
     w, st = open_(monkeypatch), store_with("a1", "a2")
     r = apply(w, st, [op("star", "a2")])                                              # a2 was already starred by the person
     assert r["applied"] == ["g:a2"] and r["undo_id"] is None and gm.labels["a2"] == {"INBOX", "STARRED"}
@@ -242,7 +244,7 @@ class Approvals:
 
 
 @pytest.fixture
-def proposing(env, gm, monkeypatch):
+def proposing(gm, monkeypatch):
     from assist.mailclient import service as V
     w, st = open_(monkeypatch), store_with("a1", "a2")
     box = type("Box", (), {"user": "erin", "id": "gm"})()
