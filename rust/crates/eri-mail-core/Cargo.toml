@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-mail-core"
+description = "ERI Mail core: the per-mailbox encrypted store (format of brain-assist mailclient store v2), conversations, unified inbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# test support (the golden fixture builder writes `INVENTED-COPY` markers): never enabled in a binary
+fixtures = []
+
+[dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+aes-gcm.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+base64.workspace = true
+regex.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

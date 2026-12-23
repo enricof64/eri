@@ -1,0 +1,86 @@
+# ERI Mail core in Rust (`eri-mail`)
+
+The owner chose option B (2026-12-23): Rust owns the mail store and `/v1/mail`; Python stays for the AI only (triage, summaries, drafts,
+agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_plans/audit-20261219/eri-mail-rust-eval-20261223.md`,
+`eri-mail-rust-g1-20261223.md`. The HTTP contract and the golden fixtures are `docs/dev/eri-mail-core-contract.md` and
+`shared/mail-golden/` (written by the M2a work; this PR is stacked on #248, and `materialise.py` is only an optional cross-check).
+
+## State of this slice
+
+| Piece | State |
+|---|---|
+| `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors, **search** (query parser, FTS5 over the attached `fts.db`, BM25 x recency, keyset paging, highlights), sender pins |
+| `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/search`, `/conversations/{mailbox}/{cid}`, `GET|PUT /senders/categories`, `/health` |
+| writer | store creation, `upsert` with conversation grouping, `conv` maintenance, FTS index, schema migrations (invented copies only): in the library, not in `serve` |
+| not yet | sync adapters (IMAP/Gmail/JMAP), outbox, semantic search, `live` mailbox mode, rate limits, the writer behind HTTP |
+| golden | `bins/eri-mail/tests/golden.rs` replays all 54 steps of `shared/mail-golden/expected.json` over HTTP: 54 pass. It works on a copy of the fixture stores because the pin steps write. |
+
+The only write is the sender pin, behind `ERI_MAIL_PIN_WRITES` (off by default; off answers `403 mail.writes_disabled`). Python writes the same store, so turn it on only when Python no longer pins: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
+separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
+and `fts.db` is attached `mode=ro`.
+
+The golden stores are now built **by the Rust writer** inside the test (`eri_mail_core::fixture::build_golden_stores` from
+`shared/mail-golden/dataset.json`, into a temp dir); the missing-fixture case is a failure, not a skip. The Rust CI job
+(`tests.yml`, `cargo test --locked --workspace`) therefore runs the golden replay for real, and `shared/*-golden` is already in its
+path filter. The Python oracle stays as an optional local cross-check (`tests/materialise.sh <dir>`, then
+`ERI_MAIL_GOLDEN_STORE=<dir>`): both kinds of store give 54/54.
+
+The writer (`writer.rs`) is a statement-for-statement port of `MailStore.upsert` / `_refresh_conv` / `_index` and of `threads.py`
+(grouping by `ckey`: the code is the oracle, so on a merge the smallest key survives, as contract §3 says; the module docstring of
+`threads.py` says "older first message" and is stale). The oracle's grouping tests are ported (`tests/grouping.rs`: every arrival
+order, merge, Gmail trust, the subject fallback with its window and shared correspondent, the owner's reply in Sent) plus a
+`proptest` property: random forests group identically in any arrival order and equal the components of the parent forest.
+
+## Schema and migrations (the DDL exception, in code)
+
+`schema.rs` holds the DDL and the migrations (1 base, 2 conversations), ported from `store.py` and `brain_core/sqlite_migrate.py`:
+all missing migrations in one `BEGIN IMMEDIATE` transaction with the `PRAGMA user_version` bump, the expected-columns check before
+the commit, idempotent statements; a failure rolls back the added columns and the version. Guards:
+
+- `eri-mail serve` and `ReadStore` never migrate and refuse a store below v2.
+- `migrate_store` is a library function only (no CLI, no serve path) and **refuses any store without an `INVENTED-COPY` marker file**,
+  which only fixtures and tests create. A real store never has it, so real stores cannot be migrated by this code until that guard is
+  removed in a reviewed change, after Enrico's go.
+- `Writer::create` does not bypass it: an existing store below the latest schema (or without a data key for the mailbox) is refused, only a brand-new database is created at v2. The fixture builder is behind the `fixtures` feature, enabled only from the server's dev-dependencies.
+- It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
+  `keys.json`; no backup, no migration.
+- Checked against the oracle on a copy of an invented 20,000-message v1 store: the Rust migration and the Python one give identical
+  `conv`, `conv_ctr` and `ckey` contents, and the Python `MailStore` opens the Rust-migrated copy at v2 without migrating again
+  (`tests/migrate.rs`, `--ignored`, by hand).
+
+## Port
+
+`eri-mail` listens on **8799** (`ERI_MAIL_LISTEN`, default `127.0.0.1:8799`). 8798 is taken by `eri-finance-engine` and
+`eri-finance-match`; 8795 and 8797 are used elsewhere in this repository. 8799 was free in the repository, in the host's compose
+projects and in `ss -ltn` on 2026-12-23. Re-check before the first compose entry.
+
+## The exception to "Rust never runs DDL" (approved 2026-12-23)
+
+Scope: **only** the per-mailbox SQLite stores of ERI Mail (`meta.db`, `fts.db`). Everything else (Postgres, every other SQLite) keeps the
+rule of `rust.md`.
+
+1. The schema of those stores belongs to `eri-mail-core`: versioned migrations on `PRAGMA user_version`, **one-way** (no down
+   migrations), each one in a single transaction together with the version bump.
+2. Before the **first** migration of a **real** store, `eri-mail` copies the store (`meta.db`, `fts.db`, `keys.json`) next to it and keeps
+   the copy until the next successful start; no copy, no migration.
+3. A reader refuses a store whose version is **below** what it needs (`store_unavailable`) and never migrates it; migrating is an explicit
+   step of the writer process, never a side effect of a GET.
+4. The migration numbers continue the Python ones (1 base, 2 conversations) and the format stays readable by the Python oracle until the
+   Python store is removed.
+5. **No DDL against any real mailbox until the core is reviewed and the owner gives the go for the real stores.** Until then everything runs
+   on invented copies. This slice contains no DDL at all: the stores are opened with `SQLITE_OPEN_READ_ONLY`.
+
+## Trust and placeholders
+
+- The person and the actor kind come from `X-ERI-Person` / `X-ERI-Actor-Kind` headers. That is a **placeholder** for the signed actor of
+  `eri-authz` / `eri-actorsig`. **Risk:** anyone who can reach the port can read any person's mail by naming them in a header. Until the
+  signed actor is wired, port 8799 must not be published (no host port mapping, no reverse-proxy route, not on `caddy-network`); it may
+  be reached only from the container that calls it, over a private network, and the default bind is `127.0.0.1`.
+- The person -> mailbox chips come from `mailboxes.json` (`ERI_MAIL_MAILBOXES_FILE`), until the Brain API provides them.
+- Mailbox `mode` (`live` / `index`) is not read yet: every listed mailbox is treated as `index`; `live` -> `included:false` is next.
+- Logs carry no mail text, address or query; errors carry stable `mail.*` codes.
+
+## Known gaps
+
+- A search index (`fts.db`) from before M2a has no `rcpt` column. The oracle drops and rebuilds it on open; the Rust writer refuses it (`Writer::create` errors) and nothing migrates `fts.db` yet. The reader reports `recipients_not_indexed` for it.
+- `threads.py`'s module docstring says the conversation with the older first message keeps its key on a merge; the code (and contract §3) keep the smallest key. The Rust port follows the code.

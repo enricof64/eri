@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-mail-server"
+description = "ERI Mail: the /v1/mail service of the Rust core (first slice: read-only inbox, conversation, counts)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-mail"
+path = "src/main.rs"
+
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+eri-mail-core.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+serde_json.workspace = true
+percent-encoding.workspace = true
+
+[dev-dependencies]
+# TEST ONLY: the golden test builds its stores with the Rust writer
+eri-mail-core = { workspace = true, features = ["fixtures"] }
+
+[lints]
+workspace = true
