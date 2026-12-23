@@ -113,7 +113,7 @@ M2) which is the only place that allows `unsafe`, with a documented exception in
 
 Networking: **Swift supplies the `Transport` bytes (URLSession)** where the system needs it (background sessions,
 system proxy, certificates, App Transport Security, `NSURLSession` upload tasks that survive extension suspension) and
-Rust supplies the logic. Rust's own `HttpTransport` is plain `http://` over std TCP (the Mac checklist item "TLS"); for
+Rust supplies the logic. Rust's own `HttpTransport` speaks `http://` and, since 2026-12-23, `https://` (rustls); for
 a tool and for tests that is right, for the extension it is not. M2 defines the callback table the C ABI uses for HTTP.
 
 ## 5. Host app: SwiftUI menu-bar app, not the Tauri shell
@@ -306,3 +306,36 @@ the token in the environment.
 
 Run it like every Rust job (`rust.md`): in the pinned image, one heavy command at a time, own target directory:
 `cargo test -p eri-files-sync`.
+
+## 14. The Mac app as built (2026-12-23): folders first, Compose Desktop
+
+Decision recorded here because it differs from section 5: **the first Mac client is the folder engine plus a Compose Desktop shell**,
+not the File Provider extension. The folder engine was always meant to stay (decision 4: the mode that works with no Apple signing and
+the safety net while the provider matures); what the owner needed first was an app that shows spaces, folders, files, shares and
+invitations and keeps real folders in step. The File Provider path (M1 to M6) is untouched and still the way to files on demand.
+
+* **Shell.** `apps/eri-desktop-files` (its README says how to build): Compose Desktop on the JVM. The screens are the SAME as the phones':
+  `FilesRoot` of `:core:filesui` (Files, Search, Shared; the files address, invitations, devices), over `:core:files` (`NativeBackend`,
+  the offline cache, pins). The Mac adds a rail (Files, Folders, sign out), a connect page (server address, optional files address,
+  token, or the demo with invented files) and **Folders on this Mac**.
+* **How the code is shared.** The shared modules are Android + iOS only and each has `expect` declarations. Rather than add a desktop
+  target to six modules (which would touch the Android/iOS build and its dependency verification), the Mac build compiles their
+  `commonMain` sources by path and supplies the `actual`s (`Platform*.kt`: OkHttp, SHA-256, NFC, SQLite bundled in the app, inert
+  orb, vector glyphs). A drawback is accepted on purpose: this build is not in CI yet.
+* **Sync.** "Folders on this Mac" registers a folder and a space, starts one `eri-sync watch` child per folder (held by its process
+  handle, ended when the app quits or the folder is removed) and shows what the engine writes in `.eri-sync/status.json`: state
+  (in step, syncing, work left, offline with the changes kept, no longer shared, folder missing, a large deletion waiting, disk
+  full), the last time in step, files waiting for a decision (with "Upload it") and names that cannot exist here. Removing a folder from the
+  list never touches its files. The engines are started when the app opens with a usable account (not only on the Folders page), checked
+  every 15 seconds and started again if one died; a watcher left by a force quit still counts as running while it keeps writing its status,
+  and a second one on the same folder is refused by the engine's lock. The token reaches `eri-sync` through a private temporary file, never a command line.
+* **What does not work yet, said in the screen.** The engine needs the Files host's own device token (`erif_...`), not the ERI token:
+  the screen says so instead of failing in the child. `https://` works in the engine (a private authority: the "Certificate
+  authority file" of the connect page, passed as `--ca-file`); the shell's own HTTP client trusts what the app's Java runtime trusts, so
+  a private authority is not seen by the screens yet. Previews and downloads of files other than what the server renders, uploads
+  from the shell (the phones' queue is not wired) and the Geist font are follow-ups.
+* **Verified on an Apple M3 (macOS 26):** the build and 10 tests (the shell's logic, the screens drawn headless: connect page, demo, rail and
+  Folders page, and an engine test that adds a folder through the shell's `SyncEngine` to the real `eri-sync` and the real `eri-files`
+  server, sees the file arrive on the server and in a second folder, `status.json` go to `idle`, and the folder be removed and added again); `createDistributable` produces the `.app` with `eri-sync` inside
+  (`Contents/app/resources`). The window itself was not seen: an SSH session has no display (the app starts and stops on a missing
+  one), so the first look is the owner's.

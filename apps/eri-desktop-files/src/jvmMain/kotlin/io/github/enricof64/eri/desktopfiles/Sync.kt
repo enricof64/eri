@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.desktopfiles
+
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+
+/** A folder of this Mac kept in step with a space. The engine's own state lives inside it (`.eri-sync/`). */
+@Serializable
+data class SyncFolder(val dir: String, val space: String, val url: String)
+
+/** `.eri-sync/status.json` of the engine (docs/dev/eri-files-sync.md, "The Mac client contract"). Unknown fields are ignored. */
+@Serializable
+data class SyncStatus(
+    val version: Int = 0,
+    val state: String = "never",
+    val updated: Long = 0,
+    @SerialName("last_in_step") val lastInStep: Long? = null,
+    val space: String = "",
+    val device: String = "",
+    val rounds: Int = 0,
+    val quarantined: List<StatusPath> = emptyList(),
+    val blocked: List<StatusPath> = emptyList(),
+    @SerialName("pending_ops") val pendingOps: Int = 0,
+    val parked: Int = 0,
+    val message: String? = null,
+) {
+    /** Did the engine write this status recently? A watcher left by an earlier run of the app still counts as running. */
+    fun fresh(nowSecs: Long, withinSecs: Long = 90) = updated > 0 && nowSecs - updated <= withinSecs
+
+    /** Is a person's decision or attention needed (not just waiting)? */
+    val needsAttention get() = state in ATTENTION || quarantined.isNotEmpty() || blocked.isNotEmpty()
+
+    companion object {
+        val ATTENTION = setOf("revoked", "root_missing", "needs_confirmation", "disk_full")
+        fun parse(text: String): SyncStatus = runCatching { json.decodeFromString<SyncStatus>(text) }.getOrDefault(SyncStatus())
+    }
+}
+
+@Serializable
+data class StatusPath(val path: String = "", val why: String = "")
+
+/** The list of synced folders, kept in `folders.json` (the folders themselves hold the truth; this is only the list). */
+class SyncRegistry(private val file: File) {
+    fun load(): List<SyncFolder> = runCatching { json.decodeFromString<List<SyncFolder>>(file.readText()) }.getOrDefault(emptyList())
+
+    fun add(f: SyncFolder) = save(load().filterNot { it.dir == f.dir } + f)
+
+    fun remove(dir: String) = save(load().filterNot { it.dir == dir })
+
+    private fun save(l: List<SyncFolder>) {
+        file.absoluteFile.parentFile?.mkdirs()
+        file.writeText(json.encodeToString(l))
+    }
+}
+
+/** The command lines of `eri-sync` (pure: a test checks them without running anything). The token never appears in one. */
+object SyncCommands {
+    fun init(dir: String, url: String, space: String, tokenFile: String, device: String, adopt: Boolean, caFile: String? = null): List<String> =
+        buildList {
+            addAll(listOf("init", "--dir", dir, "--url", url, "--space", space, "--token-file", tokenFile, "--device", device))
+            if (adopt) add("--adopt")
+            if (!caFile.isNullOrBlank()) addAll(listOf("--ca-file", caFile))
+        }
+
+    fun watch(dir: String, intervalSecs: Int = 20): List<String> = listOf("watch", "--dir", dir, "--interval", intervalSecs.toString())
+
+    fun once(dir: String, confirmMassDelete: Boolean = false): List<String> =
+        buildList { addAll(listOf("once", "--dir", dir)); if (confirmMassDelete) add("--confirm-mass-delete") }
+
+    fun status(dir: String): List<String> = listOf("status", "--dir", dir, "--json")
+
+    fun release(dir: String, path: String): List<String> = listOf("release", "--dir", dir, path)
+}
+
+/**
+ * Starts and stops `eri-sync` for the registered folders. One `watch` child per folder, held by its own process handle (never
+ * found by name), ended when the app quits or the folder is removed. A child that died is started again by [ensureRunning].
+ */
+class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
+    private val running = HashMap<String, Process>()
+
+    val available: Boolean get() = binary()?.canExecute() == true
+
+    @Synchronized
+    fun isRunning(dir: String) = running[dir]?.isAlive == true
+
+    @Synchronized
+    fun start(dir: String): Boolean {
+        if (isRunning(dir)) return true
+        val bin = binary() ?: return false
+        running[dir] = ProcessBuilder(listOf(bin.path) + SyncCommands.watch(dir)).redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        return true
+    }
+
+    @Synchronized
+    fun stop(dir: String) {
+        running.remove(dir)?.let { p ->
+            p.destroy()
+            if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroyForcibly()
+        }
+    }
+
+    fun stopAll() = synchronized(this) { running.keys.toList() }.forEach(::stop)
+
+    /** Starts what should run: every registered folder. Call when the app opens and now and then. */
+    fun ensureRunning() = registry.load().forEach { start(it.dir) }
+
+    /** Sets a folder up (the token goes through a private temporary file, not the command line) and starts watching it. */
+    fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String? = null): Result<Unit> = runCatching {
+        val bin = binary() ?: error("eri-sync was not found")
+        // a folder that was kept in step before (and removed from the list) is already set up: take the new token and go on
+        if (!refreshConfig(File(f.dir), f.url, f.space, token)) {
+            val tokenFile = File.createTempFile("eri-sync-token", null)
+            try {
+                writePrivate(tokenFile, token)
+                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile.path, device, adopt, caFile))
+                    .redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                check(p.waitFor() == 0) { out.trim().ifEmpty { "eri-sync init failed" } }
+            } finally {
+                tokenFile.delete()
+            }
+        }
+        registry.add(f)
+        start(f.dir)
+    }
+
+    /** True when [dir] already holds the setup of this very space and address (its token is replaced); false = set it up. */
+    private fun refreshConfig(dir: File, url: String, space: String, token: String): Boolean {
+        val cfg = File(dir, ".eri-sync/config.json").takeIf { it.isFile } ?: return false
+        val o = runCatching { json.parseToJsonElement(cfg.readText()).jsonObject }.getOrNull() ?: return false
+        if (o["url"]?.jsonPrimitive?.contentOrNull != url || o["space"]?.jsonPrimitive?.contentOrNull != space) {
+            error("${dir.path} is already kept in step with another space or address: remove .eri-sync there first")
+        }
+        writePrivate(cfg, json.encodeToString(JsonObject.serializer(), JsonObject(o + ("token" to JsonPrimitive(token)))))
+        return true
+    }
+
+    fun remove(dir: String) {
+        stop(dir)
+        registry.remove(dir) // the folder and its files stay exactly as they are
+    }
+
+    /** Lets a quarantined file be uploaded (the next pass sends it). */
+    fun release(dir: String, path: String): Boolean {
+        val bin = binary() ?: return false
+        val p = ProcessBuilder(listOf(bin.path) + SyncCommands.release(dir, path)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        return p.waitFor() == 0
+    }
+
+    fun status(dir: String): SyncStatus =
+        File(dir, ".eri-sync/status.json").takeIf { it.isFile }?.let { SyncStatus.parse(it.readText()) } ?: SyncStatus()
+
+    companion object {
+        /** `ERI_SYNC_BIN`, then next to the app (`Contents/app/eri-sync`), then the usual places. */
+        fun find(): File? {
+            val candidates = buildList {
+                System.getenv("ERI_SYNC_BIN")?.let { add(File(it)) }
+                System.getProperty("compose.application.resources.dir")?.let { add(File(it, "eri-sync")) }
+                add(File(System.getProperty("user.home"), ".local/bin/eri-sync"))
+                add(File("/usr/local/bin/eri-sync"))
+            }
+            return candidates.firstOrNull { it.canExecute() }
+        }
+    }
+}

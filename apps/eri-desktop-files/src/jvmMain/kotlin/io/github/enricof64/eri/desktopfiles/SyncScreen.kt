@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.desktopfiles
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.FilesEndpoint
+import io.github.enricof64.eri.files.FilesLoad
+import io.github.enricof64.eri.filesui.FilesEnv
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.net.InetAddress
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What the sync engine can do today with this account, and the sentence for the person when it cannot. */
+fun syncBlocker(c: MacConfig?, texts: MacTexts, engine: SyncEngine): String? = when {
+    c == null -> texts.demoNoSync
+    !engine.available -> texts.engineMissing
+    FilesEndpoint.resolve(c.serverUrl, c.filesUrl) == null -> texts.notConfigured
+    !c.token.startsWith("erif_") -> texts.needsDeviceToken
+    else -> null
+}
+
+/** "Folders on this Mac": the registered folders with the state the engine publishes, and the way to add one. */
+@Composable
+fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts, engine: SyncEngine) {
+    val registry = remember(engine) { engine.registry }
+    var folders by remember { mutableStateOf(registry.load()) }
+    var statuses by remember { mutableStateOf(mapOf<String, SyncStatus>()) }
+    var alive by remember { mutableStateOf(setOf<String>()) }
+    var adding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val blocker = if (demo) texts.demoNoSync else syncBlocker(config, texts, engine)
+    LaunchedEffect(Unit) {
+        while (true) {
+            val list = registry.load()
+            val (st, up) = withContext(Dispatchers.IO) {
+                val st = list.associate { it.dir to engine.status(it.dir) }
+                val now = System.currentTimeMillis() / 1000
+                st to list.filter { engine.isRunning(it.dir) || st[it.dir]?.fresh(now) == true }.map { it.dir }.toSet()
+            }
+            folders = list; statuses = st; alive = up
+            delay(2_000)
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(24.dp)) {
+        Text(texts.foldersTitle, style = MaterialTheme.typography.headlineSmall)
+        Text(texts.foldersIntro, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+        if (blocker != null) Text(blocker, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
+        Button({ adding = true }, enabled = blocker == null) { Text(texts.addFolder) }
+        if (folders.isEmpty()) Text(texts.noFolders, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
+        LazyColumn(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(folders, key = { it.dir }) { f ->
+                FolderCard(f, statuses[f.dir] ?: SyncStatus(), texts, running = f.dir in alive,
+                    onRemove = { engine.remove(f.dir); folders = registry.load() },
+                    onRelease = { path -> scope.launch(Dispatchers.IO) { engine.release(f.dir, path) } })
+            }
+        }
+    }
+    if (adding && config != null) AddFolder(env, config, texts, engine, onDone = { adding = false; folders = registry.load() })
+}
+
+@Composable
+private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: Boolean, onRemove: () -> Unit, onRelease: (String) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(f.dir, style = MaterialTheme.typography.titleSmall)
+            Text("${texts.space}: ${f.space}", style = MaterialTheme.typography.bodySmall)
+            val label = texts.state[s.state] ?: s.state
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (s.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            val last = s.lastInStep?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it * 1000)) } ?: texts.never
+            Text("${texts.lastInStep}: $last", style = MaterialTheme.typography.bodySmall)
+            s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (s.quarantined.isNotEmpty()) {
+                Text(texts.waitingForYou, style = MaterialTheme.typography.labelMedium)
+                s.quarantined.forEach { q ->
+                    Row { Text("${q.path} (${q.why})", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); TextButton({ onRelease(q.path) }) { Text(texts.release) } }
+                }
+            }
+            if (s.blocked.isNotEmpty()) {
+                Text(texts.blockedFiles, style = MaterialTheme.typography.labelMedium)
+                s.blocked.forEach { Text("${it.path} (${it.why})", style = MaterialTheme.typography.bodySmall) }
+            }
+            if (!running) Text("(eri-sync is not running)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onRemove) { Text(texts.remove) }
+        }
+    }
+}
+
+@Composable
+private fun AddFolder(env: FilesEnv, config: MacConfig, texts: MacTexts, engine: SyncEngine, onDone: () -> Unit) {
+    var spaces by remember { mutableStateOf(listOf<String>()) }
+    var space by remember { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    var dir by remember { mutableStateOf("") }
+    var adopt by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        (env.repo.spaces() as? FilesLoad.Ready)?.data?.filter { !it.folderOnly }?.map { it.name }?.let { spaces = it; if (space.isEmpty()) space = it.firstOrNull().orEmpty() }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(texts.addFolder) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row {
+                    OutlinedButton({ menu = true }) { Text("${texts.space}: $space") }
+                    DropdownMenu(menu, { menu = false }) { spaces.forEach { n -> DropdownMenuItem({ Text(n) }, { space = n; menu = false }) } }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    OutlinedButton({ chooseFolder(texts.chooseFolder)?.let { dir = it } }) { Text(texts.chooseFolder) }
+                    Text(dir, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(adopt, { adopt = it }); Text(texts.adopt, style = MaterialTheme.typography.bodySmall)
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy && space.isNotEmpty() && dir.isNotEmpty(), onClick = {
+                busy = true; error = null
+                val url = FilesEndpoint.resolve(config.serverUrl, config.filesUrl).orEmpty()
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { engine.add(SyncFolder(dir, space, url), config.token, deviceName(), adopt, config.caFile) }
+                    busy = false
+                    r.onSuccess { onDone() }.onFailure { error = it.message }
+                }
+            }) { Text(texts.add) }
+        },
+        dismissButton = { TextButton(onDone) { Text(texts.cancel) } },
+    )
+}
+
+private fun deviceName(): String = runCatching { InetAddress.getLocalHost().hostName }.getOrNull()?.takeIf { it.isNotBlank() } ?: "mac"
+
+private fun chooseFolder(title: String): String? {
+    System.setProperty("apple.awt.fileDialogForDirectories", "true")
+    return try {
+        val d = FileDialog(null as Frame?, title, FileDialog.LOAD)
+        d.isVisible = true
+        d.directory?.let { dir -> File(dir, d.file ?: "").path.trimEnd('/') }
+    } finally {
+        System.setProperty("apple.awt.fileDialogForDirectories", "false")
+    }
+}

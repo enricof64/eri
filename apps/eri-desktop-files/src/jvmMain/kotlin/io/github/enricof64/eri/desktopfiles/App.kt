@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.desktopfiles
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.filesui.FilesEnv
+import io.github.enricof64.eri.filesui.FilesRoot
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+private enum class Section { FILES, FOLDERS }
+
+/** The Mac app: connect (or try the demo), then a rail with the shared Files screens and the folders kept in step on this Mac. */
+@Composable
+fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTexts.forLocale()) {
+    BrainTheme(ThemeMode.SYSTEM) {
+        var config by remember { mutableStateOf(container.config.load()) }
+        var demo by remember { mutableStateOf(false) }
+        // a saved files address rebuilds the environment (and so the screens), as on the phones
+        var revision by remember { mutableStateOf(0) }
+        val env = remember(config, demo, revision) {
+            when {
+                demo -> container.demoEnv()
+                else -> config?.let { c -> container.envFor(c) { config = container.config.load(); revision++ } }
+            }
+        }
+        // the folders are kept in step from the moment the app is open with a usable account, not only while the Folders page is shown;
+        // a watcher that died is started again
+        val blocked = demo || syncBlocker(config, texts, engine) != null
+        LaunchedEffect(config, demo, blocked) {
+            while (!blocked) {
+                withContext(Dispatchers.IO) { engine.ensureRunning() }
+                delay(15_000)
+            }
+        }
+        Box(Modifier.fillMaxSize().padding(0.dp)) {
+            when {
+                env == null && config == null -> Connect(texts, onConnect = { container.config.save(it); config = it }, onDemo = { demo = true })
+                env == null -> Message(texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
+                else -> Shell(env, config, demo, texts, engine, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Shell(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts, engine: SyncEngine, onSignOut: () -> Unit) {
+    var section by remember { mutableStateOf(Section.FILES) }
+    Row(Modifier.fillMaxSize()) {
+        NavigationRail {
+            NavigationRailItem(section == Section.FILES, { section = Section.FILES }, { Icon(Icons.Default.Folder, null) }, label = { Text(texts.files) })
+            NavigationRailItem(section == Section.FOLDERS, { section = Section.FOLDERS }, { Icon(Icons.Default.Sync, null) }, label = { Text(texts.folders) })
+            NavigationRailItem(false, onSignOut, { Icon(Icons.Default.Logout, null) }, label = { Text(if (demo) texts.leaveDemo else texts.signOut) })
+        }
+        Box(Modifier.weight(1f).fillMaxSize()) {
+            when (section) {
+                Section.FILES -> FilesRoot(env)
+                Section.FOLDERS -> SyncScreen(env, config, demo, texts, engine)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () -> Unit) {
+    var server by remember { mutableStateOf("") }
+    var files by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var ca by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(32.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.Center) {
+        Text(texts.title, style = MaterialTheme.typography.headlineMedium)
+        Text(texts.subtitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+        OutlinedTextField(server, { server = it }, label = { Text(texts.serverAddress) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(files, { files = it }, label = { Text(texts.filesAddress) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(
+            token, { token = it }, label = { Text(texts.token) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+        OutlinedTextField(ca, { ca = it }, label = { Text(texts.caFile) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = { onConnect(MacConfig(server.trim(), files.trim().ifEmpty { null }, token.trim(), ca.trim().ifEmpty { null })) },
+                enabled = server.isNotBlank() && token.isNotBlank(),
+            ) { Text(texts.connect) }
+            OutlinedButton(onDemo) { Text(texts.demo) }
+        }
+    }
+}
+
+@Composable
+private fun Message(text: String, action: String, onAction: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        Button(onAction, Modifier.padding(top = 16.dp)) { Text(action) }
+    }
+}
