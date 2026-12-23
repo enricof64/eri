@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-store"
+description = "ERI PIM store: the Postgres access to schema pim (the single writer's SQL), the mirror's reads and the restore. Never runs DDL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# Rust never runs DDL (docs/dev/rust.md): the schema is migration 0033 of the Brain's Python tooling.
+[dependencies]
+eri-pim-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio-postgres.workspace = true
+deadpool-postgres.workspace = true
+
+[lints]
+workspace = true

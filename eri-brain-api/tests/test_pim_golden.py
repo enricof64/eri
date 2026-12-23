@@ -24,6 +24,10 @@ def test_expected_is_up_to_date():
     assert _gen().render() == (GOLDEN / "expected.json").read_text(encoding="utf-8")
 
 
+def test_the_fact_vectors_are_up_to_date():
+    assert _gen().render_facts() == (GOLDEN / "facts-vectors.json").read_text(encoding="utf-8")
+
+
 def test_the_oracle_leaves_the_modules_as_it_found_them():
     from brain_api import calendar, crm
     before = (calendar._caldav_sources, calendar.norm_user, crm._guard_scope, crm.httpx.AsyncClient)
@@ -56,21 +60,21 @@ def test_the_plain_file_mirror_opens_with_an_independent_parser():
     import pytest
     icalendar = pytest.importorskip("icalendar")
     sample = GOLDEN / "mirror-sample"
-    combined = icalendar.Calendar.from_ical((sample / "calendars" / "home" / "_all.ics").read_bytes())
+    combined = icalendar.Calendar.from_ical((sample / "calendars" / "alice" / "home" / "_all.ics").read_bytes())
     events = [c for c in combined.walk("VEVENT")]
     zones = [c for c in combined.walk("VTIMEZONE")]
     assert len(zones) == 1 and len(events) == 11
     uids = {str(e["UID"]) for e in events}
     assert "ev-0004@example.test" in uids and any("RECURRENCE-ID" in e for e in events)
-    singles = [p for p in (sample / "calendars" / "home").glob("*.ics") if not p.name.startswith("_")]
+    singles = [p for p in (sample / "calendars" / "alice" / "home").glob("*.ics") if not p.name.startswith("_")]
     assert len(singles) >= 9
     for p in singles:
         cal = icalendar.Calendar.from_ical(p.read_bytes())
         assert str(cal["VERSION"]) == "2.0" and list(cal.walk("VEVENT")), p.name
-    todo = icalendar.Calendar.from_ical(next((sample / "calendars" / "tasks").glob("todo*.ics")).read_bytes())
+    todo = icalendar.Calendar.from_ical(next((sample / "calendars" / "alice" / "tasks").glob("todo*.ics")).read_bytes())
     assert list(todo.walk("VTODO"))
     # every contact file is a 4.0 card that closes what it opens; the combined file holds one per card
-    book = sample / "addressbooks" / "family"
+    book = sample / "addressbooks" / "alice" / "family"
     cards = [p for p in book.glob("*.vcf") if not p.name.startswith("_")]
     allv = (book / "_all.vcf").read_text(encoding="utf-8")
     assert allv.count("BEGIN:VCARD") == allv.count("END:VCARD") == allv.count("VERSION:4.0") == len(cards)

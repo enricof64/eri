@@ -90,9 +90,10 @@ three agendas), `cases.json` (59 ordered steps over one evolving dataset), `expe
   guard stubbed, the cache lives for the whole run.
 - `python3 shared/pim-golden/gen.py --check` fails when the oracle no longer produces the committed file; the same check runs
   in CI as `eri-brain-api/tests/test_pim_golden.py` (it also proves that the generator restores everything it patches).
+- The Rust port of the fact header (`eri_pim_core::facts`) is held to `facts-vectors.json`, generated from `crm_facts.py` (148 cases: parse, sensitivity, format, edit, broken headers, HTML, the 24-character tag cap, repeated `fonte=`).
 - The privacy rules are steps, not prose: sensitive note hidden by default, shown to the owner only, hidden to another scope and
   to a work space, refused for patching in a work space, and the failed-notes read (`notes_error`).
-- **How the native service is held to it** (P1b/P2): a harness starts `eri-pim` on the same dataset, replays `cases.json`
+- **How the native service is held to it** (done for `/v1/crm` in P1: `rust/bins/eri-pim/tests/golden_http.rs`, deviations in `rust/bins/eri-pim/DEVIATIONS.md`; the calendar steps and the adapters come later). The plan: a harness starts `eri-pim` on the same dataset, replays `cases.json`
   against the adapters of `brain-api` with `CRM_BACKEND=pim` / `CALENDAR_BACKEND=pim`, projects with the same spec and compares.
   Differences that are accepted go in a `DEVIATIONS.md` next to the service; anything else is a bug.
 
