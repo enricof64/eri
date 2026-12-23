@@ -119,7 +119,9 @@ impl P {
                     self.req.comp_names.push(n.to_ascii_uppercase());
                 }
             }
-            (CAL, "time-range") => {
+            // a time-range under a prop-filter (the COMPLETED of a task, say) is not the component's range: ignored, which answers
+            // with more, never with less
+            (CAL, "time-range") if parent.1 != "prop-filter" => {
                 self.req.time_range = Some((
                     attr("start").unwrap_or_default(),
                     attr("end").unwrap_or_default(),

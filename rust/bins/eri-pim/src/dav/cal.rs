@@ -380,7 +380,11 @@ fn query_matches(
         return false;
     }
     if let Some((from, to)) = range {
-        // an object without any date matches every range (a task with no due date)
+        // a task has its own rule (RFC 4791 9.9): DUE alone, COMPLETED and CREATED count, a task with no dates is always inside
+        if row.component == "VTODO" {
+            return eri_pim_core::tasks::in_range(&cal, from, to, local);
+        }
+        // an object without any date matches every range
         let dated = master(&cal).is_some_and(|m| {
             m.prop("DTSTART").is_some() || m.prop("DUE").is_some() || m.prop("DTEND").is_some()
         });
@@ -741,7 +745,7 @@ pub(crate) async fn put_object(
     if parsed.index().is_err() {
         return dav_error(403, "<CAL:valid-calendar-object-resource/>");
     }
-    if has_inline_attachment(&parsed) {
+    if has_inline_attachment(&parsed) || eri_pim_core::tasks::check(&parsed).is_err() {
         return dav_error(403, "<CAL:valid-calendar-object-resource/>");
     }
     let cond = Cond {

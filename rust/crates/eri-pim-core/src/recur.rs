@@ -131,7 +131,7 @@ impl When {
     }
 }
 
-fn when_of(c: &Component, name: &str, zs: &Zones) -> Option<When> {
+pub fn when_of(c: &Component, name: &str, zs: &Zones) -> Option<When> {
     let l = c.prop(name)?;
     When::parse_with(
         &l.value,
