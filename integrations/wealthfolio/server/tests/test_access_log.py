@@ -56,9 +56,9 @@ def test_view_routes_that_take_q_and_amount_log_neither(client, grab, monkeypatc
     monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
     for path in ("/app/view/v1/accounts/acc-alice/bank", "/app/view/v1/affordability", "/app/view/v1/budget"):
         client.get(path, params={"q": "SECRET", "amount": "123", "conto": "acc-private"})
-    assert any("/app/view/v1/accounts/acc-alice/bank" in ln for ln in grab.lines)
+    assert any("/app/view/v1/accounts/{account_id}/bank" in ln for ln in grab.lines)   # the route template, never the account id
     text = "\n".join(grab.lines)
-    assert "SECRET" not in text and "amount=123" not in text and "acc-private" not in text and "q=" not in text
+    assert "SECRET" not in text and "amount=123" not in text and "acc-private" not in text and "acc-alice" not in text and "q=" not in text
 
 
 def test_body_is_never_logged(client, grab):
@@ -70,9 +70,9 @@ def test_body_is_never_logged(client, grab):
 def test_a_failing_request_is_logged_with_its_status_and_no_query(client, grab):
     r = client.get("/no-such-route?q=SECRET&amount=123")
     assert r.status_code == 404
-    mine = [ln for ln in grab.lines if "/no-such-route" in ln]
+    mine = [ln for ln in grab.lines if "(no route)" in ln]          # no route matched: no template, and the typed path is not echoed
     assert len(mine) == 1 and " 404 " in mine[0]
-    assert "SECRET" not in "\n".join(grab.lines) and "amount=123" not in mine[0] and "?" not in mine[0]
+    assert "no-such-route" not in "\n".join(grab.lines) and "SECRET" not in "\n".join(grab.lines) and "?" not in mine[0]
 
 
 def test_real_uvicorn_prints_no_query_in_its_access_line(grab, capfd):

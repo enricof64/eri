@@ -93,7 +93,7 @@ apart from them: **without this exact file the stored payloads cannot be read** 
 
 The finance service never writes a request's query string or body to its logs. Amounts, search terms and account ids travel in the query (`?q=...&amount=...`), and
 uvicorn's own access line would print them. On start `finance_agent.accesslog` drops uvicorn's access records and writes **one line per request**
-instead: `METHOD /path STATUS 12.3ms`: path, status and duration, nothing else. It is applied from the application code, so it holds whatever the uvicorn
+instead: `METHOD /route/{template} STATUS 12.3ms`: the route template (never a path value such as an account id; `(no route)` for a 404), status and duration, nothing else. It is applied from the application code, so it holds whatever the uvicorn
 command line says, and it needs no deployment change. A test starts a real uvicorn server and checks that a request with `?q=SECRET&amount=123` leaves neither in the output.
 
 Paths can still contain an opaque id (for example an account id in `/accounts/<id>/bank`); the routes themselves print counts and opaque ids only.
