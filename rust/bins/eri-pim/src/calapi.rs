@@ -118,7 +118,7 @@ async fn has_special_dates_calendar(app: &App, scope: &str) -> bool {
     app.store
         .calendar_at(scope, scope, eri_pim_dates::SLUG)
         .await
-        .is_ok_and(|c| c.is_some())
+        .is_ok_and(|c| c.is_some_and(|c| c.source == "import"))
 }
 
 async fn has_birthdays(app: &App, scope: &str) -> bool {

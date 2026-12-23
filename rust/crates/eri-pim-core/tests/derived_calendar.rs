@@ -24,7 +24,7 @@ fn calendar(slug: &str, source: Source, items: Vec<Item>) -> Collection {
         kind: CollKind::Calendar,
         slug: slug.into(),
         display_name: "Birthdays and special dates".into(),
-        owner_scope: "enrico".into(),
+        owner_scope: "alice".into(),
         color: None,
         components: vec!["VEVENT".into()],
         shared: false,
@@ -54,10 +54,10 @@ fn the_derived_calendar_is_in_the_files_and_not_in_the_rebuilt_tree() {
     let files = mirror::export(&tree(vec![normal.clone(), derived])).unwrap();
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     for p in [
-        "calendars/enrico/special-dates/birthday-1.ics",
-        "calendars/enrico/special-dates/birthday-2.ics",
-        "calendars/enrico/special-dates/_all.ics",
-        "calendars/enrico/special-dates/manifest.json",
+        "calendars/alice/special-dates/birthday-1.ics",
+        "calendars/alice/special-dates/birthday-2.ics",
+        "calendars/alice/special-dates/_all.ics",
+        "calendars/alice/special-dates/manifest.json",
     ] {
         assert!(paths.contains(&p), "{p} is in the mirror");
     }
@@ -82,7 +82,7 @@ fn the_derived_calendar_is_in_the_files_and_not_in_the_rebuilt_tree() {
     assert_eq!(rep.restored, 1);
     assert_eq!(
         rep.derived_skipped,
-        vec!["calendars/enrico/special-dates".to_string()]
+        vec!["calendars/alice/special-dates".to_string()]
     );
     assert!(rep.orphans.is_empty() && rep.missing.is_empty() && rep.edited.is_empty());
     // exporting what was rebuilt gives the files without the derived part; the generator adds it again from the cards

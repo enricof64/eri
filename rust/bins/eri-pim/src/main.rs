@@ -40,10 +40,6 @@ fn store(dsn: &str) -> Result<Store, String> {
     ))
 }
 
-fn mirror_writer_wake(app: &App) {
-    app.mirror.wake.notify_one();
-}
-
 async fn serve() -> Result<(), String> {
     let dsn = dsn()?;
     let lock = admin::take_writer_lock(&dsn).await?;
@@ -116,10 +112,15 @@ async fn serve() -> Result<(), String> {
         .map_err(|e| format!("bind {dav}: {e}"))?;
     eri_obs::tracing::info!(enabled, "listening");
     if enabled {
-        tokio::spawn(mirror_writer::run(app.clone(), interval));
-        // birthdays and special dates as a read-only calendar: its own flag, off by default (docs/dev/eri-pim-special-dates.md)
+        // birthdays and special dates as a read-only calendar: its own flag, off by default (docs/dev/eri-pim-special-dates.md).
+        // Off, the derived calendar is removed BEFORE the mirror writer starts, so its first pass never writes it again.
         let pool = admin::pool(&dsn, 2)?;
-        if eri_config::flag(&Env, "ERI_PIM_SPECIAL_DATES") {
+        let special_dates = eri_config::flag(&Env, "ERI_PIM_SPECIAL_DATES");
+        if !special_dates {
+            eri_pim_dates::purge(&pool).await?;
+        }
+        tokio::spawn(mirror_writer::run(app.clone(), interval));
+        if special_dates {
             let every = Duration::from_secs(
                 eri_config::parse_or(&Env, "ERI_PIM_SPECIAL_DATES_INTERVAL", 60u64)
                     .map_err(|e| e.to_string())?
@@ -136,8 +137,6 @@ async fn serve() -> Result<(), String> {
                     tokio::time::sleep(every).await;
                 }
             });
-        } else if eri_pim_dates::purge(&pool).await.is_ok_and(|n| n > 0) {
-            mirror_writer_wake(&app);
         }
     }
     // the lock lives on its own connection: if that connection is lost another writer could start, so stop

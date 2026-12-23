@@ -29,8 +29,9 @@ pub async fn reconcile(pool: &Pool) -> Result<Stats, String> {
     let scopes: Vec<String> = {
         let c = pool.get().await.map_err(db)?;
         c.query(
-            "SELECT DISTINCT owner_scope FROM pim.person WHERE deleted_at IS NULL ORDER BY 1",
-            &[],
+            "SELECT owner_scope FROM pim.person WHERE deleted_at IS NULL
+             UNION SELECT owner_scope FROM pim.calendar WHERE slug = $1 AND source = 'import' ORDER BY 1",
+            &[&SLUG],
         )
         .await
         .map_err(db)?
@@ -52,8 +53,8 @@ pub async fn purge(pool: &Pool) -> Result<usize, String> {
     let c = pool.get().await.map_err(db)?;
     let n = c
         .execute(
-            "DELETE FROM pim.calendar WHERE slug = $1 AND source = 'import' AND display_name = $2",
-            &[&SLUG, &DISPLAY_NAME],
+            "DELETE FROM pim.calendar WHERE slug = $1 AND source = 'import'",
+            &[&SLUG],
         )
         .await
         .map_err(db)?;
