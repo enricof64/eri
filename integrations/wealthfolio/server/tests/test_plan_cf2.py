@@ -223,10 +223,10 @@ def test_the_queue_lists_candidates_marks_the_accepted_and_remembers_an_ignored_
     assert "Done" in run(apply(ctx, "alice", {"sid": g["sid"], "action": "ignore"}))[1]
     assert run(CR.queue(store, "alice", txs, today))["irregular"] == []        # ignored: not offered again
     item = next(i for i in run(store.items("alice")) if i.sid == g["sid"])
-    assert item.state == "dismissed" and item.flags["drift"] is True
-    moved = {"last_amount_cents": item.flags["amount_cents"] * 2, "season": {"month": 1}}
-    assert not CR.ignored_still(item, {**moved})                              # its amount doubled: it may come back
-    assert CR.ignored_still(item, {"annualised_cents": item.flags["amount_cents"] + 1})
+    assert item.state == "candidate" and item.flags["drift"] is True           # an ignore is a flag: the item's state is not touched
+    seen = item.flags["cf_ignored"]["amount_cents"]
+    assert not CR.ignored_still(item, {"last_amount_cents": seen * 2, "season": {"month": 1}})      # its amount doubled: it may come back
+    assert CR.ignored_still(item, {"annualised_cents": seen + 1})
 
 
 def test_edit_accepts_with_the_persons_values_and_writes_are_validated_and_stale_safe():
@@ -251,6 +251,23 @@ def test_edit_accepts_with_the_persons_values_and_writes_are_validated_and_stale
     assert "recurring_set:edit" in [x[2] for x in run(ctx.get("settings")).audits]
 
 
+def test_accepting_or_ignoring_moves_no_number_of_the_subscriptions_view_and_never_hides_a_listed_subscription():
+    from finance_agent.plan import read_subs
+    ctx, txs, today, store = make_ctx()
+    before = run(read_subs.subscriptions_view(store, "alice", txs, today))
+    for key, cad, action in (("INSURANC", "annual", "accept"), ("GARAGEDE", "irregular", "accept"), ("VEHICLET", "annual", "ignore"), ("TAXINSTD", "semiannual", "ignore"),
+                             ("STOREDEM", "annual", "edit")):
+        args = {"sid": sid(key, cad), "action": action}
+        if action == "edit":
+            args["amount_cents"] = 15000
+        run(apply(ctx, "alice", args))
+    after = run(read_subs.subscriptions_view(store, "alice", txs, today))
+    assert before == after and any(i["name"] for i in after["items"])             # the same B4 answer, field for field: strict subscriptions stay listed
+    assert [i.state for i in run(store.items("alice")) if i.sid in (sid("VEHICLET", "annual"), sid("TAXINSTD", "semiannual"))] == ["candidate", "candidate"]
+    q = run(CR.queue(store, "alice", txs, today))
+    assert {c["key"] for c in q["candidates"]} >= {"INSURANC", "STOREDEM"} and "VEHICLET" not in {c["key"] for c in q["candidates"]}   # ignored here, listed there
+
+
 # ── the route and its flags ─────────────────────────────────────────────────
 
 ALL = {"FINANCE_PLAN_ENABLED": "1", "FINANCE_NATIVE_ENABLED": "1", "FINANCE_VIEW_ENABLED": "1", "FINANCE_PLAN_CASHFLOW": "1", "FINANCE_PLAN_CASHFLOW_RESERVES": "1"}
@@ -271,6 +288,13 @@ def cf(client, monkeypatch):
     async def facts(request, who):
         return today, txs + (other if who.user == "bob" else [])
     monkeypatch.setattr(cashflow_routes, "_recurring_facts", facts)
+    from finance_agent import cashflow
+
+    async def loader(self, person, days=400):                                    # what `prepare` and `execute` read, with a fixed clock
+        return [cashflow.Tx(t.day, t.cents / 100, t.account, t.desc, "src", cashflow.merchant(t.desc), "", "uscita" if t.cents < 0 else "entrata") for t in txs] \
+            if person == "alice" else []
+    monkeypatch.setattr(Ctx, "txs", loader)
+    monkeypatch.setattr(ops_cashflow, "_today", lambda ctx: today)
     yield client, st
     for k in ("native_store", "plan_settings", "plan_subs", "plan_settings_ready", "plan_subs_ready"):
         setattr(st, k, None)
@@ -300,8 +324,13 @@ def test_the_route_end_to_end_one_person_never_sees_another_and_nothing_is_count
     assert "tx_ids" not in json.dumps(d) and "MARKERBO" not in json.dumps(d)
     assert "MARKERBO" in c.get(P + "/cashflow/recurring", headers=bob).text                    # they are bob's own
     assert not [k for k in d if k in ("reserve", "spendable", "reserves")]                      # a candidate moves no number
-    sid_ = d["candidates"][0]["sid"]
-    assert c.post(P + "/native/plan/prepare", json={"operation": "recurring_set", "args": {"sid": sid_, "action": "accept"}}).status_code in (200, 422)
+    sid_ = next(x["sid"] for x in d["candidates"] if x["key"] == "INSURANC")
+    p = c.post(P + "/native/plan/prepare", json={"operation": "recurring_set", "args": {"sid": sid_, "action": "accept"}})
+    assert p.status_code == 200 and "no reserve is created" in p.json()["preview"]
+    w = c.post(P + "/native/plan/write", json={"operation": "recurring_set", "args": {"sid": sid_, "action": "accept", "rev": p.json()["rev"]}})
+    assert w.status_code == 200
+    assert next(x for x in c.get(P + "/cashflow/recurring").json()["candidates"] if x["sid"] == sid_)["accepted"] is True
+    assert c.post(P + "/native/plan/write", json={"operation": "recurring_set", "args": {"sid": "ffffffffffff", "action": "accept"}}).status_code == 422
 
 
 def test_the_flag_is_in_the_operator_guide_and_the_routes_are_not_in_the_public_schema(client, monkeypatch):

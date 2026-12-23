@@ -35,8 +35,8 @@ def _month_gap(a: int, b: int) -> int:
 
 
 def ignored_still(item: Item, c: Mapping[str, Any]) -> bool:
-    """An ignored candidate stays hidden unless its amount or its month moved materially (5.6)."""
-    f = item.flags or {}
+    """An ignored candidate (the `cf_ignored` flag; the item's state is not touched) stays hidden unless its amount or its month moved materially (5.6)."""
+    f = (item.flags or {}).get("cf_ignored") or {}
     was, month = f.get("amount_cents"), f.get("month")
     if not isinstance(was, int) or not isinstance(month, int) or was <= 0:
         return True
@@ -64,7 +64,7 @@ async def queue(store: SubsStore, person: str, txs: Sequence[PlanTx], today: dat
 
     def hidden(c: Dict[str, Any]) -> bool:
         it = items.get(c["sid"])
-        return bool(it and it.state == "dismissed" and ignored_still(it, c))
+        return bool(it and (it.flags or {}).get("cf_ignored") and ignored_still(it, c))
 
     cands = [row(c) for c in res["streams"] if not hidden(c)]
     irr = [row(c) for c in res["irregular"] if not hidden(c)]

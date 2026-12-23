@@ -250,14 +250,16 @@ async def e_recurring_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     base = Item(c["sid"], person, c["key"], c["account"], c["cadence"], "out", "candidate", "", {}, "detected", int(c.get("merchant_id", 0)),
                 round(c.get("last_amount_cents", _cur(c)) / 100, 2), c["first_seen"], c["last_seen"], c.get("next_due") or "", c["confidence_bp"] / 10000)
     it = cur or base
-    flags = {**it.flags, "drift": True, "amount_cents": c.get("last_amount_cents", c.get("annualised_cents", 0)),
-             "month": (c.get("season") or {}).get("month", int(c["last_seen"][5:7])), "planned_cents": _cur(c)}
+    flags = {**it.flags, "drift": True, "planned_cents": _cur(c)}
+    seen = {"amount_cents": c.get("last_amount_cents", c.get("annualised_cents", 0)), "month": (c.get("season") or {}).get("month", int(c["last_seen"][5:7]))}
     if a["action"] == "ignore":
-        new = replace(it, state="dismissed", flags=flags)
+        # only a flag: the item's own state is left as it is, so a subscription the strict detector also lists (same id) stays listed in B4
+        new = replace(it, flags={**flags, "cf_ignored": seen})
     else:
+        flags.pop("cf_ignored", None)
         if a["action"] == "edit":
             flags["edit"] = {k: a[k] for k in ("amount_cents", "month", "day") if k in a}
-        new = replace(it, state="active", flags={**flags, "confirmed": True}, user_label=a.get("label", it.user_label))
+        new = replace(it, state="active", flags={**flags, **seen, "confirmed": True}, user_label=a.get("label", it.user_label))
     if cur is not None and (cur.state, cur.user_label, cur.flags) == (new.state, new.user_label, new.flags):
         return "It was already like that."
     await store.put_item(person, new)
