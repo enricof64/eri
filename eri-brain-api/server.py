@@ -10,6 +10,7 @@ route answers when two paths overlap, so more specific paths stay first.
 `uvicorn server:app` is still the entry point, and the names other code and
 the tests read from `server` are re-exported at the bottom.
 """
+import logging
 import os
 
 import brain_api  # noqa: F401  (first: puts /app/packages on sys.path)
@@ -19,6 +20,17 @@ from fastapi.middleware.cors import CORSMiddleware
 import rest_auth
 from brain_core.auth import deps as auth_deps
 from brain_api.config import BRAIN_DISPLAY_NAME
+
+# uvicorn configures only its own loggers: the root logger stays at WARNING with no handler, so the per-extraction INFO line of
+# `brain_api.extract` (counts only, never text) and the queue's never reached `docker logs`. Give these two a level and a handler.
+_LOG_HANDLER = logging.StreamHandler()
+_LOG_HANDLER.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+for _name in ("brain_api.extract", "brain_api.memqueue"):
+    _lg = logging.getLogger(_name)
+    _lg.setLevel(os.getenv("LOG_LEVEL_EXTRACT", "INFO").upper())
+    if not _lg.handlers:
+        _lg.addHandler(_LOG_HANDLER)
+    _lg.propagate = False
 
 # Name the installation presents itself with (OpenAPI title, /v1/about, eri-brain-mcp's
 # OAuth resource). It was hard-wired to the author's server name.
