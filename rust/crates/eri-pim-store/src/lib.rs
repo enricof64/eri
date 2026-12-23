@@ -30,6 +30,8 @@ pub enum StoreError {
     NotEmpty,
     /// The caller asked for something that does not exist or is not theirs.
     NotFound,
+    /// the thing changed since it was read (an edit made from a stale ETag)
+    Conflict,
     Core(eri_pim_core::Error),
 }
 
@@ -43,6 +45,7 @@ impl std::fmt::Display for StoreError {
                 f.write_str("the pim schema is not empty: a restore needs an empty one")
             }
             StoreError::NotFound => f.write_str("not found"),
+            StoreError::Conflict => f.write_str("it changed meanwhile"),
             StoreError::Core(e) => write!(f, "{e}"),
         }
     }

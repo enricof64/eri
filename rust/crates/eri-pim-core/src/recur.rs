@@ -31,6 +31,26 @@ pub struct When {
     pub naive: NaiveDateTime,
 }
 
+/// The zone a `TZID` names: an IANA name, an IANA name behind a path prefix (`/mozilla.org/20070129_1/Europe/Rome`,
+/// `/softwarestudio.org/Tzfile/Europe/Rome`), or a Windows zone name (`W. Europe Standard Time`, mapped by the CLDR table). A
+/// name that is none of these is not a zone this server can resolve: the caller reads it as UTC (the bytes keep the original, and
+/// the index says `tz_unresolved`). Rules inside a `VTIMEZONE` are not interpreted.
+pub fn zone_for(tzid: &str) -> Option<Named> {
+    let t = tzid.trim().trim_matches('"').trim();
+    if let Ok(z) = t.parse::<Named>() {
+        return Some(z);
+    }
+    if t.starts_with('/') {
+        let parts: Vec<&str> = t.split('/').filter(|p| !p.is_empty()).collect();
+        for i in 0..parts.len() {
+            if let Ok(z) = parts[i..].join("/").parse::<Named>() {
+                return Some(z);
+            }
+        }
+    }
+    crate::winzones::iana_of(t).and_then(|n| n.parse::<Named>().ok())
+}
+
 /// A wall time in `tz`; one inside a DST gap is read with the offset in force before the gap (RFC 5545 3.3.5).
 fn resolve(tz: Named, naive: NaiveDateTime) -> DateTime<Utc> {
     match tz.from_local_datetime(&naive).earliest() {
@@ -58,8 +78,8 @@ impl When {
         let zone = if zulu {
             Zone::Utc
         } else {
-            match tzid.map(|t| t.trim_matches('"')) {
-                Some(t) => t.parse::<Named>().map_or(Zone::Utc, Zone::Named), // an unknown TZID is read as UTC (the bytes keep it)
+            match tzid {
+                Some(t) => zone_for(t).map_or(Zone::Utc, Zone::Named), // an unresolvable TZID is read as UTC (the bytes keep it)
                 None => Zone::Floating,
             }
         };
@@ -164,6 +184,45 @@ fn anchor(w: &When, local: Named) -> Option<DateTime<RTz>> {
                 .map(|d| d - Duration::hours(1))
         }),
     }
+}
+
+/// A rule that would make the engine walk an enormous number of steps before it reaches the window (`FREQ=SECONDLY` from 1970,
+/// or any rule whose first occurrence is decades of fine steps away). Such a rule is not expanded: the object answers with its
+/// first occurrence only. Real calendars never write these; a hostile device could, to stall every query that touches the object.
+const MAX_STEPS_BEFORE_WINDOW: i64 = 50_000;
+
+fn too_far(rule: &str, start: DateTime<Utc>, from: DateTime<Utc>) -> bool {
+    let part = |k: &str| {
+        rule.split(';')
+            .find_map(|p| p.trim().strip_prefix(k).and_then(|v| v.strip_prefix('=')))
+    };
+    if part("COUNT")
+        .and_then(|c| c.parse::<i64>().ok())
+        .is_some_and(|c| c <= MAX_STEPS_BEFORE_WINDOW)
+    {
+        return false;
+    }
+    let unit: i64 = match part("FREQ").map(str::to_ascii_uppercase).as_deref() {
+        Some("SECONDLY") => 1,
+        Some("MINUTELY") => 60,
+        Some("HOURLY") => 3600,
+        Some("DAILY") => 86_400,
+        Some("WEEKLY") => 7 * 86_400,
+        Some("MONTHLY") => 28 * 86_400,
+        _ => 365 * 86_400,
+    };
+    let interval = part("INTERVAL")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 1_000_000);
+    let mut end = from;
+    if let Some(u) = part("UNTIL")
+        .and_then(|v| NaiveDate::parse_from_str(v.get(..8)?, "%Y%m%d").ok())
+        .and_then(|d| d.and_hms_opt(23, 59, 59))
+    {
+        end = end.min(Utc.from_utc_datetime(&u));
+    }
+    (end - start).num_seconds().max(0) / (unit * interval) > MAX_STEPS_BEFORE_WINDOW
 }
 
 fn normalise_rule(rule: &str) -> String {
@@ -281,6 +340,12 @@ pub fn instances(
         let rule = m.prop("RRULE");
         let rdates = dates_of(m, "RDATE");
         if rule.is_none() && rdates.is_empty() {
+            let i = instance(m, &uid, start, len, local, None);
+            if overlaps(i.start_utc, i.end_utc) && !replaced.contains(&i.start_utc) {
+                out.push(i);
+            }
+        } else if rule.is_some_and(|r| too_far(&r.value, start.instant(local), from)) {
+            // a rule that would stall the query: the first occurrence only
             let i = instance(m, &uid, start, len, local, None);
             if overlaps(i.start_utc, i.end_utc) && !replaced.contains(&i.start_utc) {
                 out.push(i);

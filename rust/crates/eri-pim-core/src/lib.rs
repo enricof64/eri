@@ -19,6 +19,7 @@ pub mod model;
 pub mod phone;
 pub mod recur;
 pub mod vcard;
+pub mod winzones;
 
 /// Hard bounds applied before any parsing work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

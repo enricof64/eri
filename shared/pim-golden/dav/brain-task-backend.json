@@ -1,0 +1,255 @@
+{
+ "client": "The task backend of the assistant (brain-assist/assist/tasks/caldav.py), talking CalDAV VTODO",
+ "reconstructed": true,
+ "note": "The request bodies are copied from brain-assist/assist/tasks/caldav.py (the PROPFIND of the lists at line 60, the VTODO query at 68, the sync at 74, the multiget at 78, If-Match writes at 395-460, the PROPPATCH at 320); the sequence and the headers it does not show are reconstructed. NOT supported by this server, on purpose: shared task lists through the sharing extension of the other server (`share`, `invite`, `owner-principal` in its own namespace; shown here as `oc:` / `nc:`) and who-changed-it through that server's activity API (sharing here is by ACL between ERI users, attribution is the change log's `changed_by`): the backend must run with its `sharing` and `attribution` capabilities off. Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "lists_with_the_properties_the_backend_asks_for",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/calendars/alice/",
+    "auth": "alice",
+    "headers": {
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:cs=\"http://calendarserver.org/ns/\" xmlns:ic=\"http://apple.com/ns/ical/\" xmlns:oc=\"urn:example:ns:sharing\" xmlns:nc=\"urn:example:ns:owner\"><d:prop><d:resourcetype/><d:displayname/><cs:getctag/><c:supported-calendar-component-set/><ic:calendar-color/><d:current-user-privilege-set/><oc:owner-principal/><nc:owner-displayname/><oc:invite/></d:prop></d:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<CS:getctag>",
+     "<CAL:comp name=\"VTODO\"/>",
+     "<D:current-user-privilege-set>",
+     "/dav/calendars/alice/tasks/",
+     "HTTP/1.1 404 Not Found"
+    ]
+   },
+   "note": "the sharing and attribution properties of the other server (`invite`, `owner-principal`) are unknown here: a 404 propstat, which is how the backend learns that this server has no such sharing (caldav.py:60, discover)"
+  },
+  {
+   "name": "one_list",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\"?><d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\" xmlns:cs=\"http://calendarserver.org/ns/\" xmlns:ic=\"http://apple.com/ns/ical/\" xmlns:oc=\"urn:example:ns:sharing\" xmlns:nc=\"urn:example:ns:owner\"><d:prop><d:resourcetype/><d:displayname/><cs:getctag/><c:supported-calendar-component-set/><ic:calendar-color/><d:current-user-privilege-set/><oc:owner-principal/><nc:owner-displayname/><oc:invite/></d:prop></d:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:displayname>Tasks</D:displayname>"
+    ]
+   }
+  },
+  {
+   "name": "all_todos_of_a_list",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VTODO\"/></c:comp-filter></c:filter></c:calendar-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "todo-0001.ics",
+     "BEGIN:VTODO",
+     "<D:getetag>"
+    ]
+   }
+  },
+  {
+   "name": "initial_sync_collection",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:sync-collection xmlns:d=\"DAV:\"><d:sync-token></d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "todo-0001.ics",
+     "<D:sync-token>urn:eri-pim:cal"
+    ]
+   },
+   "capture": {
+    "tok": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "create_a_task",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/tasks/new-task.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ERI//tasks//EN\r\nBEGIN:VTODO\r\nUID:new-task\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Buy bread\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 201
+   },
+   "capture": {
+    "e1": "header:etag"
+   }
+  },
+  {
+   "name": "update_with_if_match",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/tasks/new-task.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-Match": "{{etag:e1}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ERI//tasks//EN\r\nBEGIN:VTODO\r\nUID:new-task\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Buy bread\r\nSTATUS:COMPLETED\r\nCOMPLETED:20261230T100000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 204
+   },
+   "capture": {
+    "e2": "header:etag"
+   }
+  },
+  {
+   "name": "a_stale_update_is_a_412_the_backend_turns_into_a_conflict",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/alice/tasks/new-task.ics",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/calendar; charset=utf-8",
+     "If-Match": "{{etag:e1}}"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ERI//tasks//EN\r\nBEGIN:VTODO\r\nUID:new-task\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:Lost\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 412
+   }
+  },
+  {
+   "name": "changes_since_the_token",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:sync-collection xmlns:d=\"DAV:\"><d:sync-token>{{sync:tok}}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "new-task.ics",
+     "{{etag:e2}}"
+    ],
+    "body_lacks": [
+     "todo-0001.ics"
+    ]
+   }
+  },
+  {
+   "name": "multiget_by_name",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><c:calendar-multiget xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><d:getetag/><c:calendar-data/></d:prop><d:href>/dav/calendars/alice/tasks/new-task.ics</d:href><d:href>/dav/calendars/alice/tasks/gone.ics</d:href></c:calendar-multiget>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "STATUS:COMPLETED",
+     "HTTP/1.1 404 Not Found"
+    ]
+   }
+  },
+  {
+   "name": "a_token_the_server_forgot_is_refused",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><d:sync-collection xmlns:d=\"DAV:\"><d:sync-token>urn:eri-pim:cal1:9999</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<D:valid-sync-token/>"
+    ]
+   },
+   "note": "the backend reads 403, 409, 412 and 507 with a token as `SyncTokenInvalid` and starts over (caldav.py:475)"
+  },
+  {
+   "name": "rename_and_recolour_a_list",
+   "request": {
+    "method": "PROPPATCH",
+    "path": "/dav/calendars/alice/tasks/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><d:propertyupdate xmlns:d=\"DAV:\" xmlns:ic=\"http://apple.com/ns/ical/\"><d:set><d:prop><d:displayname>Chores</d:displayname><ic:calendar-color>#336699</ic:calendar-color></d:prop></d:set></d:propertyupdate>"
+   },
+   "expect": {
+    "status": 207
+   }
+  },
+  {
+   "name": "delete_with_if_match",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/calendars/alice/tasks/new-task.ics",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:e2}}"
+    }
+   },
+   "expect": {
+    "status": 204
+   }
+  },
+  {
+   "name": "a_read_only_share_refuses_a_task",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/calendars/bob/family~household/t.ics",
+    "auth": "bob",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//ERI//tasks//EN\r\nBEGIN:VTODO\r\nUID:t-1\r\nDTSTAMP:20261201T100000Z\r\nSUMMARY:No\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403
+   },
+   "note": "403 is what the backend maps to `tasks.read_only` (caldav.py:439)"
+  }
+ ]
+}

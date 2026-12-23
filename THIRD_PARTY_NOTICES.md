@@ -336,6 +336,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `chrono` 0.4.46 (`std` only: no `clock`, nothing reads the system clock or zone) | MIT OR Apache-2.0 | `eri-pim-core`: the instants behind the calendar indexes (start, end, last occurrence) |
 | `chrono-tz` 0.10.4 (`std`; with `phf`, `phf_shared`, `siphasher`) | MIT OR Apache-2.0 | `eri-pim-core`: IANA zone rules to turn a `TZID` wall time into an instant (DST gaps and overlaps handled) |
 | `rrule` 0.14.0 (default features off; with `log`, `thiserror`, `regex`) | MIT OR Apache-2.0 | `eri-pim-core`: expansion of `RRULE` / `RDATE` / `EXDATE` for the calendar (wall-time recurrence across DST, leap days, counts); see docs/dev/eri-pim.md, "Recurrence" for what was and was not compared |
+| Unicode CLDR `windowsZones.xml` (data, territory 001 mapping; commit c4bb2c199c5385088f52011c4d4c813f2c36db1e) | Unicode-3.0 | `eri-pim-core` (`winzones.rs`): the Windows to IANA time-zone names that Outlook and Exchange write in `TZID` |
 | `flate2` 1.1.11 (default pure-Rust backend) | MIT OR Apache-2.0 | `eri-pim-core`: the deflate backend of the plain-file export zip (`zip` does not choose one by itself) |
 | `indexmap` 2.15.0 (`std`, `serde`; with `hashbrown`, `equivalent`) | MIT OR Apache-2.0 | `eri-authz`: scope tables that keep the order of declaration (D1) |
 | `subtle` 2.6.1 (`std`) | BSD-3-Clause | `eri-authz`: constant-time comparison of tokens (D1) |

@@ -283,6 +283,25 @@ async fn birthdays_come_from_one_source_and_never_triple() {
     )
     .await;
     assert_eq!(today["count"], json!(2));
+    // the reminders list (merged with the birthdays on the app's screen) does not list the old yearly birthday record again,
+    // but still lists a reminder that is not a birthday
+    db.admin.execute("INSERT INTO pim.reminder (person_id, title, initial_date, frequency_type, frequency_number) VALUES (2, 'Return the book', '2027-01-15', 'one_time', 1)", &[]).await.unwrap();
+    let (_, rem) = json_http(
+        api.addr,
+        "GET",
+        "/v1/crm/reminders?days=400",
+        &[("x-eri-person", "alice")],
+        None,
+    )
+    .await;
+    let titles: Vec<&str> = rem["reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["title"].as_str().unwrap())
+        .collect();
+    assert!(!titles.iter().any(|t| t.contains("birthday")), "{titles:?}");
+    assert!(titles.contains(&"Return the book"), "{titles:?}");
     // the derived calendar is listed once, read-only
     let (_, cals) = json_http(
         api.addr,
@@ -433,5 +452,151 @@ async fn attendees_are_data_on_every_write_path() {
         assert!(st == 404 || st == 405 || st == 403, "{p}: {st}");
     }
     fresh.drop().await;
+    db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_made_from_a_stale_card_is_refused_not_written_over_a_device() {
+    need_pg!();
+    let db = Db::new(true).await;
+    let store = db.store();
+    seed_golden(&db, &store).await;
+    let before = store.person("alice", 1).await.unwrap().unwrap();
+    let etag = before.card_etag.clone().unwrap();
+    // a phone writes the card after the Brain read it
+    let book = store.default_book("alice").await.unwrap().unwrap();
+    let mut raw = String::from_utf8(before.card_raw.clone().unwrap()).unwrap();
+    raw = raw.replace("END:VCARD", "NOTE:written by the phone\r\nEND:VCARD");
+    let href = format!(
+        "{}.vcf",
+        eri_pim_core::vcard::parse(raw.as_bytes())
+            .unwrap()
+            .index("")
+            .uid
+            .unwrap()
+    );
+    store
+        .put_card_dav(
+            book,
+            "alice",
+            &href,
+            raw.as_bytes(),
+            &Cond::default(),
+            "device:1",
+        )
+        .await
+        .unwrap();
+    // the Brain's edit, made from the card it read, must not land
+    let stale = String::from_utf8(before.card_raw.clone().unwrap())
+        .unwrap()
+        .replace("FN:Anna Rossi", "FN:Anna R.");
+    let uid = eri_pim_core::vcard::parse(stale.as_bytes())
+        .unwrap()
+        .index("")
+        .uid
+        .unwrap();
+    let r = store
+        .update_person(
+            "alice",
+            1,
+            None,
+            Some((&uid, stale.as_bytes())),
+            Some(&etag),
+        )
+        .await;
+    assert!(
+        matches!(r, Err(eri_pim_store::StoreError::Conflict)),
+        "{r:?}"
+    );
+    let now = store.person("alice", 1).await.unwrap().unwrap();
+    assert!(
+        String::from_utf8(now.card_raw.unwrap())
+            .unwrap()
+            .contains("written by the phone"),
+        "the phone's edit is still there"
+    );
+    // read again, edit from the new card: accepted
+    let fresh = now.card_etag.unwrap();
+    let ok = String::from_utf8(
+        store
+            .person("alice", 1)
+            .await
+            .unwrap()
+            .unwrap()
+            .card_raw
+            .unwrap(),
+    )
+    .unwrap()
+    .replace("FN:Anna Rossi", "FN:Anna R.");
+    store
+        .update_person("alice", 1, None, Some((&uid, ok.as_bytes())), Some(&fresh))
+        .await
+        .unwrap();
+    db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn concurrent_edits_of_one_event_are_each_a_write_or_a_refusal_never_a_silent_overwrite() {
+    need_pg!();
+    let db = Db::new(true).await;
+    let store = db.store();
+    store.provision_scope("alice").await.unwrap();
+    let cal = store
+        .calendar_at("alice", "alice", "calendar")
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .put_object(cal.id, "one.ics", &event(1), &Cond::default(), "t")
+        .await
+        .unwrap();
+    let api = start(store.clone(), true, None).await;
+    let mut joins = Vec::new();
+    for i in 0..12 {
+        let addr = api.addr;
+        joins.push(tokio::spawn(async move {
+            json_http(
+                addr,
+                "PATCH",
+                "/v1/calendar/events/bulk-0001",
+                &[("x-eri-person", "alice")],
+                Some(&json!({"description": format!("edit-{i}"), "user_id": "alice"})),
+            )
+            .await
+        }));
+    }
+    let (mut ok_n, mut conflicts) = (0, 0);
+    for j in joins {
+        let (s, b) = j.await.unwrap();
+        match s {
+            200 => ok_n += 1,
+            409 => {
+                conflicts += 1;
+                assert_eq!(
+                    b["detail"]
+                        .as_str()
+                        .map(|d| d.contains("changed meanwhile")),
+                    Some(true),
+                    "{b}"
+                );
+            }
+            other => panic!("unexpected {other}: {b}"),
+        }
+    }
+    assert!(ok_n >= 1 && ok_n + conflicts == 12);
+    // every success is exactly one write: the object was created once, then written once per success, and nothing else wrote it
+    let r = db.admin.query_one("SELECT count(*) FROM pim.change_log WHERE collection_kind = 'calendar' AND href = 'one.ics'", &[]).await.unwrap();
+    assert_eq!(r.get::<_, i64>(0), 1 + ok_n);
+    let raw = store
+        .object_row(cal.id, "one.ics")
+        .await
+        .unwrap()
+        .unwrap()
+        .raw;
+    assert!(
+        String::from_utf8(raw)
+            .unwrap()
+            .contains("DESCRIPTION:edit-")
+    );
     db.drop().await;
 }

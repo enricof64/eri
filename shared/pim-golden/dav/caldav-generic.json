@@ -249,7 +249,7 @@
    }
   },
   {
-   "name": "no_scheduling_anywhere",
+   "name": "the_capability_line_says_calendar_access_and_nothing_about_scheduling",
    "request": {
     "method": "OPTIONS",
     "path": "/dav/calendars/alice/",
@@ -258,9 +258,10 @@
    "expect": {
     "status": 200,
     "headers": {
-     "dav": "addressbook"
+     "dav": "calendar-access"
     }
-   }
+   },
+   "note": "`calendar-access` (RFC 4791 5.1) is how a CalDAV client recognises the server; `calendar-auto-schedule` is never there (the suite checks every answer for it)"
   },
   {
    "name": "no_credentials",

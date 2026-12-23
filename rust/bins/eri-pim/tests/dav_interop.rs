@@ -158,3 +158,4 @@ fixture!(generic_dav_client, "generic-dav.json");
 fixture!(caldav_apple, "caldav-apple.json");
 fixture!(caldav_android, "caldav-android.json");
 fixture!(caldav_generic, "caldav-generic.json");
+fixture!(brain_task_backend, "brain-task-backend.json");

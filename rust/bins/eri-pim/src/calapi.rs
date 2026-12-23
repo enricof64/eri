@@ -333,6 +333,7 @@ fn master_json(cal: &Calendar, c: &CalInfo, local: chrono_tz::Tz) -> Value {
 struct Found {
     cal: CalInfo,
     href: String,
+    etag: String,
     parsed: Calendar,
 }
 
@@ -348,6 +349,7 @@ async fn find(app: &App, cals: &[CalInfo], uid: &str) -> R<Option<Found>> {
             return Ok(Some(Found {
                 cal: c.clone(),
                 href: r.href,
+                etag: r.etag,
                 parsed,
             }));
         }
@@ -576,6 +578,12 @@ async fn update_event(
     Path(uid): Path<String>,
     body: Bytes,
 ) -> Response {
+    update_inner(app, h, uid, body, true).await
+}
+
+/// The edit is made FROM the object as read and written back with its ETag as `If-Match`: if a device wrote the object
+/// meanwhile, the edit is made again from the new one, once; a second clash is a 409 for the caller, never a silent overwrite.
+async fn update_inner(app: App, h: HeaderMap, uid: String, body: Bytes, retry: bool) -> Response {
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
         return detail(422, "the body must be a JSON object");
     };
@@ -671,7 +679,10 @@ async fn update_event(
             f.cal.id,
             &f.href,
             &serialize(&f.parsed),
-            &Cond::default(),
+            &Cond {
+                if_match: Some(f.etag.clone()),
+                ..Cond::default()
+            },
             &format!("api:{scope}"),
         )
         .await
@@ -680,6 +691,21 @@ async fn update_event(
             app.mirror.touch();
             ok(master_json(&f.parsed, &f.cal, local))
         }
+        Ok(ObjPut::PreconditionFailed) if retry => {
+            Box::pin(update_inner(
+                app.clone(),
+                h.clone(),
+                uid.clone(),
+                body.clone(),
+                false,
+            ))
+            .await
+        }
+        Ok(ObjPut::PreconditionFailed) => coded(
+            409,
+            &format!("the event changed meanwhile in '{}'", f.cal.display_name),
+            "calendar.conflict",
+        ),
         _ => coded(
             502,
             &format!("calendar '{}' did not accept the event", f.cal.display_name),

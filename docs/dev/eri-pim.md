@@ -249,6 +249,7 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_EXPORT_DIR` | where the mirror is written; unset = no mirror | unset |
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
+| `ERI_PIM_TZ` | the zone in which floating times, all-day dates and bare local times of a request are read (an IANA name). **Set it to the household's zone**: the routes it replaces read the container's zone | `UTC` |
 
 - **Single writer.** `serve`, `rebuild` and `provision` take a session advisory lock on the database (`pg_try_advisory_lock`).
   A second one exits with an error instead of writing; `rebuild` therefore never runs next to a service. `export` only reads (one
@@ -345,7 +346,7 @@ shared with someone appears inside their home as `/dav/calendars/<me>/<owner>~<s
 | `/v1/calendar` | the same contract as before (`docs/dev/eri-pim-contract.md` 3.2) on the store: `GET /calendars`, `GET` / `POST` `/events`, `GET` / `PATCH` / `DELETE` `/events/{uid}`; a UTC or newly written event is shown in the service zone (`ERI_PIM_TZ`), a floating one without offset; recurrences are expanded in the answers; errors keep their `X-Error-Code`. The golden steps pass over HTTP (`tests/golden_calendar.rs`); differences in `rust/bins/eri-pim/DEVIATIONS.md` |
 | Alarms | `VALARM` is stored with the object and indexed (`alarms`); `POST /v1/calendar/events` with `alarm_minutes` writes a display alarm. Notifications are the job of the clients and of ERI's push, never of this server |
 | Attachments | references only: an `ATTACH` with a URI is kept as data; inline binary (`ENCODING=BASE64`, `VALUE=BINARY`) is refused with `valid-calendar-object-resource` |
-| Task lists | ordinary calendars with `VTODO`: `calendar-query` with a `VTODO` component filter, `STATUS` / `COMPLETED` / `PERCENT-COMPLETE` stored as the client wrote them. The Python task backend already speaks CalDAV `VTODO`; **it has not been tried against this server** |
+| Task lists | ordinary calendars with `VTODO`: `calendar-query` with a `VTODO` component filter, `STATUS` / `COMPLETED` / `PERCENT-COMPLETE` stored as the client wrote them. The Python task backend already speaks CalDAV `VTODO`: its real request bodies are replayed (`shared/pim-golden/dav/brain-task-backend.json`), **but it has not been run against this server**, and its shared lists and attribution do not exist here (DEVIATIONS.md) |
 | Mirror | one `.ics` per object (the bytes the client sent, recurrence exceptions included) plus `_all.ics` per calendar and per task list, under `calendars/<owner>/<slug>/`; `rebuild` restores them and the same occurrences come back (tested) |
 | Birthdays | **one source: the birthday on the card.** `/v1/calendar` shows a derived, read-only, never-stored calendar ("Birthdays (from contacts)", listed only when someone has a birthday) generated from the cards, and `/v1/crm/birthdays-today` reads the same rows. A `special_date`, a yearly reminder, or an imported birthday feed never becomes an event: a birthday is never listed twice (test: `birthdays_come_from_one_source_and_never_triple`). The derived calendar is **not yet a DAV collection** (only the Brain's API shows it) |
 
@@ -366,7 +367,16 @@ path, which is more tree than a rule engine needs; an engine of our own would be
 positions and DST, with nothing to gain over a maintained one whose tree we already carry. If a real calendar ever shows a rule `rrule`
 expands wrongly, the test is where the comparison with another engine starts.
 
-Limits on a runaway rule: at most 5000 occurrences per object per window (the answer is cut, never an error); a rule the engine refuses
+**Time zones.** A `TZID` is an IANA name (`Europe/Rome`), an IANA name behind a path prefix (`/mozilla.org/20070129_1/Europe/Rome`) or a
+Windows name from Outlook and Exchange (`W. Europe Standard Time`, mapped by the Unicode CLDR `windowsZones` table, commit and licence
+noted in `winzones.rs`); recurrences keep their wall time across a DST change. **A zone that is none of these is read as UTC** (flagged
+`tz_unresolved` in the index, the bytes untouched): the rules inside a `VTIMEZONE` are not interpreted yet, so such an event can be an
+hour or two off in `time-range` matching and in the Brain's lists. Deriving the offsets from the object's own `STANDARD` / `DAYLIGHT`
+rules is the follow-up.
+
+Limits on a runaway rule: at most 5000 occurrences per object per window (the answer is cut, never an error); a rule that would make the
+engine walk more than 50 000 steps before the window (`FREQ=SECONDLY` from 1970 and the like) is not expanded, the object answers with its
+first occurrence only (a device cannot stall a query this way: tested); a rule the engine refuses
 expands to nothing for that object (the object is stored and served untouched); `COUNT` and `RDATE` series now have a real
 `last_occurrence` in the index (an unbounded rule stays unbounded).
 
@@ -382,6 +392,7 @@ What is automated (and what is not):
   scheduling names (`schedule-`, `PARTSTAT`, `RSVP`) and any code that opens a connection of its own or starts a program
   (`TcpStream::connect`, `UdpSocket`, an HTTP client, `Command::new`): the only network a PIM crate speaks is its database;
 - the interoperability suite checks **every answer** of every fixture for a scheduling capability or property;
+- the capability line is `DAV: 1, 3, addressbook, calendar-access` (what a CalDAV client looks for); never `calendar-auto-schedule`;
 - `attendees_are_data_on_every_write_path`: a device `PUT`, an edit through `/v1/calendar`, and a `rebuild` of events with attendees leave
   the attendee and organizer lines intact and answer without any scheduling header; a `METHOD:REQUEST` object is refused; the scheduling
   endpoints do not exist.

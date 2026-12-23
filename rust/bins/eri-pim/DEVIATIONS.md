@@ -31,3 +31,17 @@ Replayed by `tests/golden_calendar.rs`; each row is pinned there.
 | An unknown or unwritable calendar name when creating | 404 / 409 | the same codes; the derived calendar is a 404 (it is not stored) | |
 | Detail text of the 503 | names the old server | `calendar not configured for profile '<scope>'` | |
 | `special_date` rows and yearly reminders | (reminders were the CRM's) | never events | a birthday is never listed twice |
+| A write that races a device | last writer wins silently (the oracle's upstream took a plain write) | the edit is made from the object as read and written with its ETag; a clash is made again once from the new object, a second clash is `409 calendar.conflict` (events) / `409 crm.conflict` (contacts) | a phone's edit must never be lost without a word |
+| A yearly reminder on the day of a card's birthday | listed by `/v1/crm/reminders` | not listed there (the birthday list has it, from the card) | one birthday source: the app merges both lists on one screen |
+| A time zone the server cannot resolve | the CalDAV server's own rules | an IANA name, an IANA name behind a path prefix and a Windows name (CLDR table) are resolved; anything else is read as UTC and flagged in the index; the rules inside a `VTIMEZONE` are NOT interpreted | an unknown zone with no mapping is an hour or two off in `time-range` matching and in the Brain's lists until the fallback from the object's own rules is written |
+| A rule that would stall a query (`FREQ=SECONDLY`, a fine rule decades before the window) | n/a | the object answers with its first occurrence only | a device could otherwise make every query that touches the object walk millions of steps |
+
+## The task backend (`brain-assist/assist/tasks/caldav.py`) against CalDAV `VTODO` here
+
+Replayed by `shared/pim-golden/dav/brain-task-backend.json` (request bodies copied from the backend; reconstructed sequence).
+
+| What | Other server | `eri-pim` |
+|---|---|---|
+| Shared lists through the other server's own sharing extension (`share`, `invite`, `owner-principal` properties in its namespace) | supported | **not supported**: unknown properties (404 propstat); sharing is an ACL between ERI users. Run the backend with its `sharing` capability off |
+| Who changed a to-do (the activity API) | supported | **not supported**: attribution is the change log's `changed_by` (not exposed over DAV). Run the backend with `attribution` off |
+| A truncated `sync-collection` (`507` with a token) | n/a (small lists) | the backend reads 403, 409, 412 and 507 with a token as "the token is invalid" and starts over: a list longer than the page (1000) would restart. Raise the page for task lists or teach the backend to follow a `507`: an item for the adapter phase |

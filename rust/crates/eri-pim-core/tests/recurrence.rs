@@ -323,3 +323,101 @@ fn an_all_day_event_overlaps_the_window_that_touches_its_first_local_midnight() 
     assert_eq!(got[0].start_utc, utc(2026, 12, 24, 23, 0));
     assert_eq!(got[0].end_utc, utc(2026, 12, 26, 23, 0));
 }
+
+#[test]
+fn zone_names_from_other_clients_are_resolved() {
+    use eri_pim_core::recur::zone_for;
+    // an Outlook / Exchange invitation names its zone the Windows way
+    let outlook = cal(
+        "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=\"W. Europe Standard Time\":20261224T090000\r\nDTEND;TZID=\"W. Europe Standard Time\":20261224T100000\r\nEND:VEVENT\r\n",
+    );
+    assert_eq!(
+        starts(
+            &outlook,
+            utc(2026, 12, 24, 0, 0),
+            utc(2026, 12, 25, 0, 0),
+            chrono_tz::UTC
+        ),
+        vec![utc(2026, 12, 24, 8, 0)]
+    );
+    assert_eq!(
+        outlook.index().unwrap().dtstart_utc,
+        Some(utc(2026, 12, 24, 8, 0)),
+        "the index agrees with the expansion"
+    );
+    // an older client writes the zone behind a path
+    let old = cal(
+        "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=/mozilla.org/20070129_1/Europe/Rome:20260701T090000\r\nDTEND;TZID=/mozilla.org/20070129_1/Europe/Rome:20260701T100000\r\nEND:VEVENT\r\n",
+    );
+    assert_eq!(
+        starts(
+            &old,
+            utc(2026, 7, 1, 0, 0),
+            utc(2026, 7, 2, 0, 0),
+            chrono_tz::UTC
+        ),
+        vec![utc(2026, 7, 1, 7, 0)],
+        "summer time in Rome is +02:00"
+    );
+    assert_eq!(
+        zone_for("/softwarestudio.org/Tzfile/America/New_York"),
+        Some(chrono_tz::America::New_York)
+    );
+    assert_eq!(
+        zone_for("Pacific Standard Time"),
+        Some(chrono_tz::America::Los_Angeles)
+    );
+    // a name that is none of these is not guessed
+    assert_eq!(zone_for("Office Time"), None);
+    assert!(ical::parse(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Office Time:20261224T090000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").unwrap().index().unwrap().tz_unresolved);
+}
+
+#[test]
+fn every_windows_zone_of_the_table_is_a_zone_the_engine_knows() {
+    for (w, i) in eri_pim_core::winzones::WINDOWS_ZONES {
+        assert!(i.parse::<Tz>().is_ok(), "{w} -> {i}");
+    }
+    assert!(eri_pim_core::winzones::WINDOWS_ZONES.len() > 100);
+}
+
+#[test]
+fn a_rule_that_would_stall_the_query_does_not() {
+    let started = std::time::Instant::now();
+    for rule in [
+        "FREQ=SECONDLY",
+        "FREQ=MINUTELY",
+        "FREQ=MINUTELY;INTERVAL=2",
+        "FREQ=HOURLY",
+        "FREQ=SECONDLY;UNTIL=19710101",
+    ] {
+        let c = cal(&format!(
+            "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:19700101T000000Z\r\nDTEND:19700101T000100Z\r\nRRULE:{rule}\r\nEND:VEVENT\r\n"
+        ));
+        let got = instances(
+            &c,
+            utc(2026, 12, 1, 0, 0),
+            utc(2026, 12, 2, 0, 0),
+            ROME,
+            5000,
+        )
+        .unwrap();
+        assert!(
+            got.len() <= 1,
+            "{rule}: the first occurrence at most, got {}",
+            got.len()
+        );
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "took {:?}",
+        started.elapsed()
+    );
+    // a sensible fine-grained rule still works
+    let c = cal(
+        "BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261201T000000Z\r\nDTEND:20261201T003000Z\r\nRRULE:FREQ=HOURLY;INTERVAL=6\r\nEND:VEVENT\r\n",
+    );
+    assert_eq!(
+        starts(&c, utc(2026, 12, 2, 0, 0), utc(2026, 12, 3, 0, 0), ROME).len(),
+        4
+    );
+}

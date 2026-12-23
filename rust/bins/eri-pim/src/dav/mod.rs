@@ -128,7 +128,7 @@ pub(crate) fn xml_resp(status: u16, body: String) -> Response {
         status,
         &[
             ("content-type", "application/xml; charset=utf-8"),
-            ("dav", "1, 3, addressbook"),
+            ("dav", "1, 3, addressbook, calendar-access"),
         ],
         body,
     )
@@ -286,7 +286,7 @@ async fn handle(
         return resp(
             200,
             &[
-                ("dav", "1, 3, addressbook"),
+                ("dav", "1, 3, addressbook, calendar-access"),
                 ("allow", "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, REPORT"),
                 ("content-length", "0"),
             ],

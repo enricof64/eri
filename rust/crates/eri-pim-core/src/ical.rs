@@ -340,7 +340,7 @@ fn parse_value_time(v: &str, date_only: bool, tzid: Option<&str>) -> (Option<Dat
         return (Some(Utc.from_utc_datetime(&naive)), false);
     }
     match tzid {
-        Some(name) => match name.trim_matches('"').parse::<chrono_tz::Tz>() {
+        Some(name) => match crate::recur::zone_for(name).ok_or(()) {
             // a wall time that does not exist (spring forward) or exists twice (fall back): the earlier instant
             Ok(tz) => {
                 let at = tz
