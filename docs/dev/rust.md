@@ -27,6 +27,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-files-core         ERI Files: spaces, items, the commit path, scanner, jobs, pipeline (see eri-files.md)
     eri-files-sync         ERI Files macOS client, provider-side core (M0, eri-files-mac.md): remote-tree index, change anchor, hashed fetch, `pull`
     eri-share-core         ERI Share contract: the bundle manifest, the access-event line, ids, argon2id passwords, names; the Files server writes it, the public gateway reads it (docs/dev/eri-files-share-links.md)
+    eri-pim-core           ERI PIM (native contacts and calendar): vCard/iCalendar codecs, derived indexes, the plain-file mirror; no network, no database, no send path (docs/dev/eri-pim.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
   bins/                    one binary per trust level (never one "infra" binary)
 third-party/dav-server     vendored WebDAV engine (Apache-2.0, patches in PATCHES.md): outside rust/ on purpose, NOT a member
