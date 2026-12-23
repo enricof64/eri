@@ -37,6 +37,7 @@ External services stay **supported as optional connectors**: an *external addres
                "/dav/addressbooks/alice/extra/": {"slug": "contacts", "priority": 1}},
      "calendars": {},
      "skip_collections": ["birthday"],
+     "google": "skip",
      "avatar_markers": ["/avatar"]
    }
    ```
@@ -84,6 +85,7 @@ External services stay **supported as optional connectors**: an *external addres
 | Calendars with invitees | Stored byte for byte. A `METHOD` line (a stored scheduling message) is stripped and counted; inline binary `ATTACH` is stripped, counted and reviewed. |
 | Event window | Only events from **30 days back** plus all future ones enter the live calendar (`--window-days N`, `none` = no window; measured from the run's clock). An older event is **never** imported: it is exported as a read-only `.ics` file (name = hash of the UID, mode 0400, never rewritten) into `--archive-dir DIR/<source id>/`, outside the database and the live calendar. `--apply` refuses to run when events fall outside the window and no archive folder is given. Tasks are not windowed. A **recurring series is kept whole** (and counted as `objects.series_kept_started_before_window`) when it has no known end (open `RRULE`, `COUNT` or `RDATE`: the end needs expansion) or its last occurrence is inside the window, even if it began long ago; a series that ended before the window is archived. |
 | No scheduling | Every imported object is flagged by the view `pim.import_no_scheduling` (and `objects.no_scheduling` in the report). When scheduling (iTIP/iMIP) exists, it must refuse every object in that view, whatever its `ATTENDEE` lines say. Re-running the import, a rollback and a rebuild write the same bytes and send nothing (tested). |
+| Google calendars | A calendar read from a Google-hosted source (the origin the bundle recorded ends in `google.com`, `googleusercontent.com` or `googleapis.com`) **stays on Google**: it keeps sending its own invitations there and the native store never duplicates them. By default it is not imported (`google.skipped` in the report, `google_stays_on_google` in the review list). `"google": "mirror"` in the mapping asks for a **read-only copy** (`google.mirrored`): same window, same no-scheduling mark, and **never cut it over** (cut-over would make the copy writable, and nothing is ever written back to Google). Books are not affected. |
 | Imported calendars | Created as read-only feeds (`source = import`) so phones added during the shadow phase cannot edit them; they become normal calendars at the cut-over. |
 
 ## Dual run with ONE writer
@@ -115,3 +117,7 @@ External services stay **supported as optional connectors**: an *external addres
 ## Reading the output
 
 Exit codes: 0 ok, 3 something was left alone, 4 verification failed. Output lines are counts and codes. Keep `dry.json`; delete the bundles.
+
+## Tests
+
+`eri-pim-import/tests/calendar_migration.rs` runs the rules on invented ICS fixtures: all-day events (the exclusive end day), zoned events around the cutoff, `COUNT`, `UNTIL`, `EXDATE` and `RDATE` series, attendees that are never invited, a second run that changes nothing, a report that holds counts only, per-calendar mapping and the Google rule. `cd rust && cargo test --locked -p eri-pim-import`.

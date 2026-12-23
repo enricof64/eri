@@ -98,6 +98,10 @@ pub struct Bundle {
     pub kind: SourceKind,
     /// RFC 3339, given by the caller (this crate reads no clock)
     pub fetched_at: String,
+    /// `http://host[:port]` the bundle was read from (empty in a bundle made before this field existed). Used only to recognise a
+    /// Google-hosted source; it is never written to the report
+    #[serde(default)]
+    pub origin: String,
     pub collections: Vec<SrcCollection>,
     pub people: Vec<SrcPerson>,
     /// things the connector could not carry, by reason code (`not_utf8`, `too_large`, `fetch_failed`): counts only
@@ -111,11 +115,40 @@ impl Bundle {
             source_id: source_id.to_string(),
             kind,
             fetched_at: fetched_at.to_string(),
+            origin: String::new(),
             collections: vec![],
             people: vec![],
             skipped: BTreeMap::new(),
         }
     }
+}
+
+/// What to do with the calendars of a Google-hosted source (`apidata.googleusercontent.com`, `www.google.com/calendar/dav`...).
+/// Google calendars keep sending their invitations through Google, so by default they STAY there and are not imported.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoogleMode {
+    /// not imported: counted (`google.skipped`) and listed for review (`google_stays_on_google`)
+    #[default]
+    Skip,
+    /// imported as a read-only copy (a mirror) because the operator asked for it; never cut over, never written back
+    Mirror,
+}
+
+/// `true` when a bundle read from `origin` (or a collection at `key`) is Google's.
+pub fn is_google(origin: &str, key: &str) -> bool {
+    let host = origin
+        .split("://")
+        .last()
+        .unwrap_or("")
+        .split(['/', ':'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let on = |d: &str| host == d || host.ends_with(&format!(".{d}"));
+    on("google.com") || on("googleusercontent.com") || on("googleapis.com")
+        // a bundle without an origin: Google's own path shapes
+        || (host.is_empty() && (key.starts_with("/caldav/v2/") || key.starts_with("/calendar/dav/")))
 }
 
 /// Where a source collection goes.
@@ -154,6 +187,8 @@ pub struct Mapping {
     pub messaging_markers: Vec<String>,
     /// CRM reminders and special dates that repeat a birthday are not imported when the person has one
     pub birthday_words: Vec<String>,
+    /// calendars read from a Google-hosted source: `skip` (default, they stay on Google) or `mirror` (a read-only copy, on request)
+    pub google: GoogleMode,
 }
 
 impl Default for Mapping {
@@ -180,6 +215,7 @@ impl Default for Mapping {
             .iter()
             .map(|s| (*s).to_string())
             .collect(),
+            google: GoogleMode::Skip,
         }
     }
 }
