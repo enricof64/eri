@@ -50,6 +50,7 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 - `db-migration-rehearsal.sh`: rehearse pending migrations and a rollback on a copy of the live schema.
 - `migrate-down.sh`: undo the newest database migrations of a compose project, with a backup as a pre-condition.
 - `sqlite-snapshot.py`: consistent snapshots of the SQLite stores.
+- `eri-export.py`: one export mechanism for every module (plain files plus a `MANIFEST.json`), with `verify` and a restore hook (`docs/dev/eri-export.md`).
 - `deploy-when-idle.sh`: recreate brain-assist only when it is not running a turn.
 - `container_updates.py`: container update snapshot for the dashboard.
 - `host/`: host-level helpers: restic backup, alert rules and policy, the memory guard of the gitops compose deploy, and the signed infra-webhook client.

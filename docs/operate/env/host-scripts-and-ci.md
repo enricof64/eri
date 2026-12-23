@@ -152,3 +152,14 @@ Measurement harness for the Rust migration gates (`scripts/bench/run_all.sh`, `c
 | `STUB_DIM` | `1024` | Dimension of the stub embeddings. |
 | `STUB_EMBED_MS` | `0` | Artificial delay of the stub embeddings, in milliseconds. |
 | `STUB_CHAT_MS` | `0` | Artificial delay of the stub chat answers, in milliseconds. |
+
+## ERI export (`scripts/eri-export.py`)
+
+Guide: [docs/dev/eri-export.md](../../dev/eri-export.md). Nothing here is a secret.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_EXPORT_CONFIG` | unset | Path of the export config file, used when `--config` is not given. |
+| `ERI_EXPORT_OUT` | set by the script | Folder a `command` exporter writes its files into. |
+| `ERI_EXPORT_MODULE_DIR` | set by the script | Folder of the module in the verified generation, given to a restore hook. |
+| `ERI_EXPORT_APPLY` | set by the script | `0` = the restore hook must only describe what it would do; `1` = it applies. |
