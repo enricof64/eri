@@ -146,6 +146,10 @@ Run: `eri-brain-api/eval/memory_eval.py --live "$LITELLM_URL" "$BATCH_MODEL" --r
 - Matching is mechanical (content stems, exact numbers): a few correct paraphrases count as misses, and the correct values of the negative cases count as "extra" by construction.
 
 
+### Re-run 23/12 (prompt `x4`; same 55 synthetic cases, 3 runs, read-only)
+
+Production showed the batch model (`local-nothink`) sometimes rambling inside the `text` string until `max_tokens`, so the reply never closed (`extraction_error: not parseable as JSON`, nothing stored); with the same code the live gate had drifted to 27/180 recall and 29 parse errors (the model also stopped sending the optional `evidence`, so the quote check dropped the rest). Fix: `x4` schema with bounded strings (`maxLength` 300), `maxItems` 10, `additionalProperties: false` and `evidence`/`text` required (the prompt text is unchanged: adding a "keep it short" rule made the model return fewer operations; a required `id` made it supersede with the old text; `anyOf` branches made it answer NONE), a tolerant `_parse` (first balanced object, complete operations of a truncated reply), one retry (temperature 0.4, cap 1200; metric `memory_extract_retries_total`) and, after that, the existing park in `memory_extract_queue`. A SUPERSEDE/UPDATE without an index is kept as an ADD. Live repro (same prompt as production, 8 invented memories): old schema 3 of 10 replies looped to the token cap; `x4` 0 of 42. Gate: parse errors 29 -> 0; recall 149/180 (baseline 160/180; 11 facts dropped by the quote check, Italian and French quotes not verbatim) - still below "equal or better".
+
 ### Comparison with mem0's own prompt, 21/12 (same model, same 45 synthetic cases, 3 runs each)
 
 mem0 2.2.1's system and user prompts were printed from a throwaway container of the production image (`--network none`, nothing executed in a live container) and replayed through the same model by `memory_eval.py --live ... --mem0-prompts FILE`. The prompt itself is not stored in this repository. mem0's behaviour is applied as it does: ADD every extracted text, skip an exact duplicate, nothing else.

@@ -123,6 +123,8 @@ def metrics():
               [({"reason": k}, n) for k, n in sorted(st_x["dropped"].items())] or [({"reason": "none"}, 0)]),
              ("memory_extract_failures_total", "counter", "extractions that failed, by stage (model, parse)",
               [({"stage": k}, n) for k, n in sorted(st_x["failures"].items())] or [({"stage": "model"}, 0)]),
+             ("memory_extract_retries_total", "counter", "second tries after an unparseable reply, by outcome (parse = tried, recovered = fixed)",
+              [({"outcome": k}, n) for k, n in sorted(st_x["retries"].items())] or [({"outcome": "parse"}, 0)]),
              ("memory_extract_model_seconds_total", "counter", "sum of model latency of the extractions", [(None, st_x["seconds"])])]
     ms = [(prefix + name, kind, help_, samples)
           for prefix in (_NEW_PREFIX, _OLD_PREFIX) for name, kind, help_, samples in base]
