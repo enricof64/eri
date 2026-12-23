@@ -265,3 +265,84 @@ fn rules_match_the_reference() {
         }
     }
 }
+
+#[test]
+fn pay_periods_match_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "pay_period")
+        .collect();
+    assert!(cs.len() >= 15);
+    let mut regular = 0;
+    for c in &cs {
+        let name = c["name"].as_str().unwrap();
+        let mut req = c["request"].clone();
+        req["v"] = json!(1);
+        req["op"] = json!("pay_period");
+        let r = call(req);
+        let (got, exp) = (&r["streams"], &c["expect"]["streams"]);
+        assert_eq!(
+            got.as_array().unwrap().len(),
+            exp.as_array().unwrap().len(),
+            "{name}: number of streams\n{r}"
+        );
+        for (g, e) in got.as_array().unwrap().iter().zip(exp.as_array().unwrap()) {
+            for f in [
+                "id",
+                "key",
+                "account",
+                "rule",
+                "anchor",
+                "jitter_days",
+                "confidence_bp",
+                "primary",
+                "n",
+                "last_date",
+                "next_date",
+                "median_cents",
+            ] {
+                assert_eq!(g[f], e[f], "{name}: stream {f}");
+            }
+            assert!(
+                close(&g["confidence"], &e["confidence"]),
+                "{name}: confidence"
+            );
+        }
+        let (g, e) = (&r["period"], &c["expect"]["period"]);
+        for f in [
+            "start",
+            "end",
+            "basis",
+            "confidence_bp",
+            "days_total",
+            "days_elapsed",
+            "days_left",
+            "late_days",
+            "note",
+        ] {
+            assert_eq!(g[f], e[f], "{name}: period {f}");
+        }
+        regular += usize::from(g["basis"] == "schedule");
+    }
+    assert!(regular >= 8, "the fixtures must exercise real schedules");
+}
+
+#[test]
+fn account_roles_match_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "account_roles")
+        .collect();
+    assert!(cs.len() >= 2);
+    for c in &cs {
+        let mut req = c["request"].clone();
+        req["v"] = json!(1);
+        req["op"] = json!("account_roles");
+        let r = call(req);
+        assert_eq!(
+            r["suggestions"], c["expect"]["suggestions"],
+            "{}",
+            c["name"]
+        );
+    }
+}

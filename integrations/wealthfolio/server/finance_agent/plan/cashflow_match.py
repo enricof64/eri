@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MPL-2.0
+"""One door to the cash-flow facts about the past (`pay_period`, `account_roles`): the Rust `eri-finance-match` over localhost when
+`FINANCE_MATCH_URL` is set and answers, else the Python reference (`cashflow_period`), saying which one answered. The two are held to the
+same cases by `shared/finance-match-golden`, so the answer is the same either way. Nothing leaves this host: a non-local URL is ignored."""
+from __future__ import annotations
+
+import logging
+import os
+from datetime import date
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+from urllib.parse import urlparse
+
+from . import cashflow_period as CP
+from .types import PlanAccount, PlanTx
+
+log = logging.getLogger("finance-agent.plan.cashflow")
+
+
+def _url(env: Optional[Mapping[str, str]] = None) -> str:
+    e = os.environ if env is None else env
+    url = (e.get("FINANCE_MATCH_URL") or "").strip()
+    host = (urlparse(url).hostname or "").lower()
+    if not url or (host not in ("127.0.0.1", "localhost", "::1") and not host.endswith(".internal") and "." in host):
+        return ""
+    return url.rstrip("/")
+
+
+def _txs(txs: Sequence[PlanTx]) -> List[Dict[str, Any]]:
+    return [{"id": t.id, "date": t.day.isoformat(), "cents": t.cents, "account": t.account, "desc": t.desc, "merchant": t.merchant,
+             "tipo": t.tipo, "pending": t.pending, "currency": t.currency} for t in txs]
+
+
+def _accts(accounts: Sequence[PlanAccount]) -> List[Dict[str, Any]]:
+    return [{"id": a.id, "name": a.name, "kind": a.kind, "is_card": a.is_card, "holders": list(a.holders), "currency": a.currency} for a in accounts]
+
+
+async def _post(url: str, body: Dict[str, Any], transport: Any) -> Optional[Dict[str, Any]]:
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=10.0, transport=transport) as c:
+            r = await c.post(url + "/v1/match", json={"v": 1, **body})
+        doc = r.json()
+        if r.status_code == 200 and doc.get("v") == 1 and isinstance(doc.get("result"), dict):
+            return doc["result"]
+    except Exception as e:  # noqa: BLE001 - never echo the URL or the body
+        log.warning("match engine unavailable (%s): the Python reference answers", type(e).__name__)
+        return None
+    log.warning("match engine refused the request: the Python reference answers")
+    return None
+
+
+async def pay_period(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], today: date, *, holidays: Iterable[date] = (), mode: str = "auto",
+                     day: Optional[int] = None, primary: str = "", income: Iterable[str] = (), env: Optional[Mapping[str, str]] = None,
+                     transport: Any = None) -> Dict[str, Any]:
+    hol, inc = sorted(holidays), sorted(income)
+    url = _url(env)
+    if url:
+        got = await _post(url, {"op": "pay_period", "today": today.isoformat(), "txs": _txs(txs), "accounts": _accts(accounts),
+                                "params": {"holidays": [h.isoformat() for h in hol], "mode": mode, "day": day, "primary": primary, "income_accounts": inc}},
+                          transport)
+        if got is not None:
+            return {**got, "engine": "rust"}
+    return {**CP.pay_period(txs, accounts, today, holidays=hol, mode=mode, day=day, primary=primary, income=inc), "engine": "python"}
+
+
+async def account_roles(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], streams: Sequence[Mapping[str, Any]], today: date, *,
+                        flagged: Iterable[str] = (), env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+    flag = sorted(flagged)
+    url = _url(env)
+    if url:
+        got = await _post(url, {"op": "account_roles", "today": today.isoformat(), "txs": _txs(txs), "accounts": _accts(accounts),
+                                "streams": [dict(s) for s in streams], "params": {"side_activity": flag}}, transport)
+        if got is not None:
+            return {**got, "engine": "rust"}
+    return {"suggestions": CP.account_roles(accounts, txs, streams, today, flagged=flag), "engine": "python"}

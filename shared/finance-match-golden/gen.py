@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -211,9 +211,116 @@ def rule_cases(rng: random.Random) -> list[dict]:
     return cases
 
 
+EMPLOYER = "VIR SEPA RECU /DE EXAMPLE EMPLOYER /MOTIF salary"
+TENANT = "VIR SEPA RECU /DE SAMPLE TENANT /MOTIF rent"
+CAFE = ["CARTE 4000XXXX 12/01 TESTBAKERY", "FACTURE CARTE DU 010126 EXAMPLEMART PARIS 99 CARTE 4000XXXX", "SQ *TESTCAFE CITY FR", "NOWHERE CAFE PARIS"]
+DIM = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+
+def _month(y: int, m: int, k: int) -> tuple[int, int]:
+    n = y * 12 + m - 1 + k
+    return n // 12, n % 12 + 1
+
+
+def _cx(rng: random.Random, desc: str, days: list[date], base: int, acc: str = "cur", jitter: int = 0) -> list[dict]:
+    return [{"id": f"{acc}-{desc[-6:]}-{i}", "date": d(x), "cents": base + (rng.randint(-jitter, jitter) if jitter else 0), "account": acc,
+             "desc": desc} for i, x in enumerate(days)]
+
+
+def _plan_txs(rows: list[dict]) -> list:
+    return [PlanTx(r["id"], date.fromisoformat(r["date"]), r["cents"], r["account"], r.get("desc", ""), r.get("merchant", ""), tipo=r.get("tipo", ""),
+                   pending=bool(r.get("pending"))) for r in rows]
+
+
+def _plan_accts(rows: list[dict]) -> list:
+    return [PlanAccount(a["id"], a.get("name", ""), a.get("kind", "bank"), is_card=a.get("is_card", False), holders=tuple(a.get("holders", ()))) for a in rows]
+
+
+def _monthly(rule_day, y0: int, m0: int, n: int) -> list[date]:
+    return [rule_day(*_month(y0, m0, k)) for k in range(n)]
+
+
+def _lbd(y: int, m: int, hol=()) -> date:
+    x = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+    while x.weekday() >= 5 or x in hol:
+        x -= timedelta(days=1)
+    return x
+
+
+def _shift(y: int, m: int, day: int, hol=()) -> date:
+    x = date(y, m, min(day, DIM[m - 1]))
+    while x.weekday() >= 5 or x in hol:
+        x -= timedelta(days=1)
+    return x
+
+
+def cashflow_cases() -> list[dict]:
+    """Pay period and account roles (docs/dev/eri-finance-cashflow.md 3.1, 3.9, 4): month-end clamp, weekend shift, listed holiday,
+    14-day cycle, irregular income, two incomes, a late payday, refunds and own transfers that are not income. Appended AFTER the
+    other kinds with its own random stream, so every earlier case stays byte-identical."""
+    rng = random.Random(SEED + 7)
+    accts = [{"id": "cur", "name": "Current"}, {"id": "spend", "name": "Everyday"}]
+    sc: list[tuple[str, date, list[dict], dict]] = []
+    sal = _cx(rng, EMPLOYER, _monthly(lambda y, m: _shift(y, m, 27), 2026, 1, 11), 210000, jitter=300)
+    cafe = [{"id": f"sp-{i}", "date": d(date(2026, 11, 1) + timedelta(days=i)), "cents": -rng.randint(250, 1800), "account": "spend", "desc": CAFE[i % 4]} for i in range(30)]
+    sc.append(("shifted-27th-weekend", date(2026, 12, 10), sal + cafe, {}))
+    sc.append(("late-within-window", date(2026, 12, 26), sal, {}))
+    sc.append(("late-extended", date(2027, 1, 6), sal, {}))
+    sc.append(("late-then-fallback", date(2027, 1, 25), sal, {}))
+    sc.append(("manual-day-15", date(2026, 12, 10), sal, {"mode": "manual_day", "day": 15}))
+    sc.append(("manual-day-31-clamp", date(2027, 2, 10), sal, {"mode": "manual_day", "day": 31}))
+    sc.append(("calendar-month", date(2026, 12, 10), sal, {"mode": "calendar_month"}))
+    sc.append(("day-of-month-15", date(2026, 12, 3), _cx(rng, EMPLOYER, _monthly(lambda y, m: date(y, m, 15), 2026, 1, 11), 190000), {}))
+    sc.append(("month-end-31", date(2026, 12, 3), _cx(rng, EMPLOYER, _monthly(lambda y, m: date(y, m, DIM[m - 1]), 2026, 1, 11), 200000), {}))
+    sc.append(("last-business-day", date(2026, 12, 3), _cx(rng, EMPLOYER, _monthly(lambda y, m: _lbd(y, m), 2026, 1, 11), 205000), {}))
+    hol = [date(2026, 5, 1), date(2026, 12, 25)]
+    sc.append(("shifted-holiday", date(2026, 12, 3), _cx(rng, EMPLOYER, _monthly(lambda y, m: _shift(y, m, 1 if m != 12 else 28, hol), 2026, 1, 11), 198000),
+               {"holidays": [x.isoformat() for x in hol]}))
+
+    def second_friday(y: int, m: int) -> date:
+        x = date(y, m, 1)
+        return x + timedelta(days=(4 - x.weekday()) % 7 + 7)
+    sc.append(("nth-weekday-second-friday", date(2026, 12, 3), _cx(rng, EMPLOYER, _monthly(second_friday, 2026, 1, 11), 150000), {}))
+    base = date(2026, 6, 5)
+    sc.append(("every-14-days", date(2026, 12, 3), _cx(rng, EMPLOYER, [base + timedelta(days=14 * k) for k in range(14)], 85000, jitter=200), {}))
+    xs, cur = [], date(2026, 1, 9)
+    for g in (12, 41, 19, 33, 8, 27, 52, 15):
+        cur += timedelta(days=g)
+        xs.append(cur)
+    sc.append(("irregular-self-employed", date(2026, 11, 10), _cx(rng, "VIR SEPA RECU /DE FICTIVE CLIENT /MOTIF invoice", xs, 120000, jitter=40000), {}))
+    rent = _cx(rng, TENANT, _monthly(lambda y, m: date(y, m, 5), 2026, 1, 11), 62000)
+    sc.append(("two-incomes", date(2026, 12, 10), sal + rent, {}))
+    sc.append(("two-incomes-person-pick", date(2026, 12, 10), sal + rent, {"primary": CP._sid(merchants.normalise(TENANT).key, "cur")}))
+    shop = "FACTURE CARTE DU 010126 EXAMPLEMART PARIS 99 CARTE 4000XXXX"
+    decoys = [{"id": f"rf-{k}", "date": d(date(2026, 1 + k, 8)), "cents": -4500, "account": "cur", "desc": shop} for k in range(6)] + \
+             [{"id": f"rr-{k}", "date": d(date(2026, 1 + k, 20)), "cents": 4500, "account": "cur", "desc": shop} for k in range(6)] + \
+             [{"id": f"tt-{k}", "date": d(date(2026, 1 + k, 12)), "cents": 30000, "account": "cur", "desc": "VIR CPTE A CPTE EMIS /DE OWN ACCOUNT", "tipo": "trasferimento"} for k in range(6)]
+    sc.append(("refunds-and-transfers-are-not-income", date(2026, 7, 1), decoys, {}))
+    sc.append(("no-history", date(2026, 12, 10), [], {}))
+    both = sal + _cx(rng, "VIR SEPA RECU /DE OTHER EMPLOYER /MOTIF salary", _monthly(lambda y, m: date(y, m, 3), 2026, 1, 11), 90000, acc="spend")
+    sc.append(("income-accounts-pick", date(2026, 12, 10), both, {"income_accounts": ["spend"]}))
+    cases = []
+    for name, today, rows, p in sc:
+        req = {"today": d(today), "txs": rows, "accounts": accts, "params": p}
+        got = CP.pay_period(_plan_txs(rows), _plan_accts(accts), today, holidays=[date.fromisoformat(x) for x in p.get("holidays", [])],
+                            mode=p.get("mode", "auto"), day=p.get("day"), primary=p.get("primary", ""), income=p.get("income_accounts", ()))
+        cases.append({"kind": "pay_period", "name": name, "request": req, "expect": got})
+    r_accts = [{"id": "cur", "name": "Salary"}, {"id": "spend", "name": "Everyday"}, {"id": "joint", "name": "Home", "holders": ["ALICE EXAMPLE", "BOB EXAMPLE"]},
+               {"id": "sav", "name": "Reserve", "kind": "savings"}, {"id": "card", "name": "Card", "is_card": True}, {"id": "side", "name": "Let flat"}]
+    spend_rows = [{"id": f"sp-{i}", "date": d(date(2026, 11, 1) + timedelta(days=i)), "cents": -rng.randint(250, 1800), "account": "spend", "desc": CAFE[i % 4]} for i in range(40)]
+    rows = sal + spend_rows
+    today = date(2026, 12, 10)
+    streams = CP.pay_period(_plan_txs(rows), _plan_accts(r_accts), today)["streams"]
+    for name, p in (("roles-default", {}), ("roles-flagged", {"side_activity": ["side"]})):
+        req = {"today": d(today), "txs": rows, "accounts": r_accts, "streams": streams, "params": p}
+        got = CP.account_roles(_plan_accts(r_accts), _plan_txs(rows), streams, today, flagged=p.get("side_activity", ()), joint=p.get("joint", ()))
+        cases.append({"kind": "account_roles", "name": name, "request": req, "expect": {"suggestions": got}})
+    return cases
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng)
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 
