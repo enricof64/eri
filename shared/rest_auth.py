@@ -182,25 +182,34 @@ def capture_only_allows(path: str) -> bool:
 _UNDEFINED_COLUMN = "42703"      # PostgreSQL SQLSTATE: the `capabilities` column (0009) does not exist
 
 
+def _idle_check() -> bool:
+    """ERI_TOKEN_IDLE_CHECK=0 (break-glass, same switch as brain_core.auth.tokens): a token that idled out answers again."""
+    return (os.getenv("ERI_TOKEN_IDLE_CHECK") or "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
     conn = conn_factory()
     try:
         with conn, conn.cursor() as cur:
-            try:
-                cur.execute(
-                    "UPDATE mcp_tokens SET last_used_at=now() "
-                    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-                    "RETURNING user_scope, capabilities", (token_hash,))
-                row = cur.fetchone()
-            except Exception as e:
-                if getattr(e, "pgcode", None) != _UNDEFINED_COLUMN:
-                    raise           # ANY other failure denies (fail closed); only a missing column falls back
-                conn.rollback()     # schema without the capabilities column (0009)
-                cur.execute(
-                    "UPDATE mcp_tokens SET last_used_at=now() "
-                    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-                    "RETURNING user_scope", (token_hash,))
-                row = cur.fetchone()
+            # newest schema first: 0037 (idle_days: a token unused for that long is dead here too), 0009 (capabilities), the
+            # original columns. Only a missing column falls back; ANY other failure denies (fail closed).
+            live = "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now())"
+            idle = (live + " AND (idle_days IS NULL OR COALESCE(last_used_at, created_at) "
+                    "+ make_interval(days => idle_days) > now())") if _idle_check() else None
+            stmts = ([("UPDATE mcp_tokens SET last_used_at=now() " + idle + " RETURNING user_scope, capabilities")]
+                     if idle else []) + [
+                "UPDATE mcp_tokens SET last_used_at=now() " + live + " RETURNING user_scope, capabilities",
+                "UPDATE mcp_tokens SET last_used_at=now() " + live + " RETURNING user_scope"]
+            row = None
+            for i, sql in enumerate(stmts):
+                try:
+                    cur.execute(sql, (token_hash,))
+                    row = cur.fetchone()
+                    break
+                except Exception as e:
+                    if getattr(e, "pgcode", None) != _UNDEFINED_COLUMN or i == len(stmts) - 1:
+                        raise
+                    conn.rollback()
             if not row:
                 _caps.pop(token_hash, None)
                 return None

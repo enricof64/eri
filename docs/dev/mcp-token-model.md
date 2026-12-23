@@ -1,7 +1,8 @@
 # The token model for agents: scope, expiry, idle timeout, limits
 
-Design note. Nothing here is implemented by the PR that adds it; the last section says what is small enough to do first and what
-needs a decision.
+Design note. **Status (2026-12-24):** the defaults below that concern `mcp_tokens` are implemented: expiry 90 days, idle timeout
+90 days (`idle_days`, migration 0037), `first_used_at` with a first-use push, and re-authentication to mint a wide token. See
+"Implemented" at the end. The presets, `mail.*` words, per-token limits and the DAV table are still open.
 
 The question: when a person hands an agent (an MCP client, a coding assistant, a phone app, a DAV device) a bearer token, what is the
 smallest, easiest-to-explain set of permissions it can carry, and how long does it live? ERI already has two token families. This
@@ -82,3 +83,25 @@ an undo; the invitation gate accepts only a person's own action (`docs/dev/eri-p
 3. Is a push on the first use of a token wanted for every token, or only for agent tokens (not for the phone app's own)?
 4. Should widening a token (or any `all` token) require a recent re-authentication? It changes the flow of the settings page.
 5. Order: the preset/default change first (no schema change), the `idle_days` column afterwards as its own PR?
+
+## Implemented (migration 0037, `brain_core.auth.tokens`)
+
+- **Columns** on `mcp_tokens`: `idle_days integer` (NULL = none) and `first_used_at timestamptz`; both nullable, additive, with a
+  rollback. Existing rows keep `idle_days` NULL (they never idle) and get `first_used_at` backfilled, so the upgrade locks nobody out
+  and announces nothing. New tokens get `idle_days = ERI_TOKEN_IDLE_DAYS` (90) unless the request says otherwise (`0` = none).
+- **Idleness is decided in the lookup SQL**, next to `expires_at`: `idle_days IS NULL OR COALESCE(last_used_at, created_at) +
+  idle_days days > now()`. The SQL ladder gets one more rung on top (0037, then 0009, 0006, original columns); the REST front door
+  (`shared/rest_auth.py`) has the same predicate with the same fall back on a missing column. `ERI_TOKEN_IDLE_CHECK=0` removes it
+  (break-glass).
+- **The verdict itself is unchanged** and so is its Rust mirror (`eri-authz`): it reads columns 0-5, the touch rung appends a 7th
+  (`first_use`) which it ignores. `shared/authz-golden/verdicts.jsonl` has vectors with the 7- and 9-column rows to pin that, and both
+  implementations replay them.
+- **First use**: the touch statement stamps `first_used_at` and returns `first_used_at = last_used_at` (true only on the first use);
+  `eri-brain-api` then posts one `/v1/internal/notify` to the token's owner (brain-assist `notify()`), off the request path.
+  Decision 3 is `ERI_TOKEN_FIRST_USE_NOTIFY` (`all`, `agents`, `off`); the default is `all`.
+- **Widening needs a fresh, person-only authentication**: tokens are immutable, so "widening" means minting a scope-`all` token. It
+  needs an OIDC session whose `X-Forwarded-Auth-Time` is within `ERI_TOKEN_REAUTH_WINDOW_S`, or the admin secret (break-glass); a token,
+  the LAN or an impersonation never qualifies. `ERI_TOKEN_REAUTH=log` (default) only warns, so turn on `enforce` after the proxy sends
+  the header. A future "edit token" route must call `widening_reauth_problem` too.
+- **Not done**: `pim.device_token` (`erip_`): its verdict is a separate Rust listener check, a separate migration (after 0036 and 0037)
+  and not a shared contract, so it stays its own PR. Decision 1 (30 days) is not taken: the default stays 90.
