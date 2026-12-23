@@ -993,12 +993,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-mail-send"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "eri-mail-core",
+ "hmac 0.12.1",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+]
+
+[[package]]
 name = "eri-mail-server"
 version = "0.1.0"
 dependencies = [
  "axum",
  "eri-config",
  "eri-mail-core",
+ "eri-mail-send",
  "eri-obs",
  "percent-encoding",
  "serde_json",

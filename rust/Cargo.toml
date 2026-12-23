@@ -34,6 +34,7 @@ eri-finance-engine = { path = "crates/eri-finance-engine", default-features = fa
 eri-pim-import = { path = "crates/eri-pim-import" }
 eri-connect-http = { path = "crates/eri-connect-http" }
 eri-mail-core = { path = "crates/eri-mail-core" }
+eri-mail-send = { path = "crates/eri-mail-send" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
 # so fmt/clippy skip it and licence-check.py does not read it as ERI code. Apache-2.0, see its NOTICE.
 dav-server = { path = "../third-party/dav-server", default-features = false, features = ["proppatch"] }

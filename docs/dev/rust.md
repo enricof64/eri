@@ -31,6 +31,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-pim-core           ERI PIM (native contacts and calendar): vCard/iCalendar codecs, derived indexes, the plain-file mirror; no network, no database, no send path (docs/dev/eri-pim.md)
     eri-mail-core          ERI Mail: the per-mailbox encrypted store (read side), conversations, unified inbox (see eri-mail.md)
     eri-mail-core          ERI Mail: the per-mailbox encrypted store (read and write side, schema and migrations), conversations, unified inbox (see eri-mail.md)
+    eri-mail-send          ERI Mail sending: Sender trait and outcome table, SMTP sender, Gmail sender (fake HTTP only), outbox with undo and send later, `/v1/mail/cards` (see eri-mail.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
     eri-finance-match      ERI Finance matching cores: own-account transfer reconciliation, recurring payments, rules, joint-account attribution (eri-finance-match.md, shared/finance-match-golden)
     eri-finance-engine     ERI Finance numeric engine: performance (TWR, XIRR, attribution) and Monte Carlo forecasting, pure and seeded (eri-finance-engine.md)

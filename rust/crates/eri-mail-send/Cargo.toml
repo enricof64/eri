@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-mail-send"
+description = "ERI Mail sending: Sender trait and outcome table, SMTP sender, outbox with undo window and send-later, retry, limits, audit, HTTP endpoints"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-mail-core.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
+chrono = { version = "=0.4.46", default-features = false, features = ["std", "clock"] }
+chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

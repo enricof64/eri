@@ -17,6 +17,7 @@ path = "src/main.rs"
 eri-config.workspace = true
 eri-obs.workspace = true
 eri-mail-core.workspace = true
+eri-mail-send.workspace = true
 axum.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 serde_json.workspace = true

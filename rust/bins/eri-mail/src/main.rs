@@ -9,7 +9,7 @@
 use eri_config::Env;
 use eri_mail_core::crypto::MasterKey;
 use eri_mail_core::unified::Service;
-use eri_mail_server::{App, router};
+use eri_mail_server::{App, router, send_wiring};
 use eri_obs::tracing::info;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -41,6 +41,7 @@ fn run() -> Result<(), String> {
         enabled,
         pin_writes: eri_config::flag(&env, "ERI_MAIL_PIN_WRITES"),
     };
+    let send = send_wiring::build(&env)?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(8)
@@ -52,7 +53,20 @@ fn run() -> Result<(), String> {
             .await
             .map_err(|e| format!("bind {listen}: {e}"))?;
         info!(enabled, "listening");
-        axum::serve(l, router(app)).await.map_err(|e| e.to_string())
+        let mut r = router(app);
+        if let Some(engine) = send {
+            let app = eri_mail_send::http::App {
+                engine: engine.clone(),
+                enabled,
+            };
+            r = r.merge(eri_mail_send::http::router(app));
+            tokio::spawn(eri_mail_send::http::run_ticker(
+                engine,
+                std::time::Duration::from_secs(5),
+            ));
+            info!("sending is configured");
+        }
+        axum::serve(l, r).await.map_err(|e| e.to_string())
     })
 }
 
