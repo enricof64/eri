@@ -9,20 +9,25 @@ agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_pl
 
 | Piece | State |
 |---|---|
-| `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors |
-| `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/conversations/{mailbox}/{cid}`, `GET /senders/categories`, `/health` |
-| not yet | **search** (29 golden steps), `PUT /senders/categories`, the writer (ckey grouping, `conv` maintenance, migrations), sync adapters, outbox |
-| golden | `bins/eri-mail/tests/golden.rs` replays `expected.json` over HTTP: 26 steps pass (all inbox, counts, conversation, error and gate steps), 29 are reported as not yet implemented, never counted as passed |
+| `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors, **search** (query parser, FTS5 over the attached `fts.db`, BM25 x recency, keyset paging, highlights), sender pins |
+| `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/search`, `/conversations/{mailbox}/{cid}`, `GET|PUT /senders/categories`, `/health` |
+| not yet | the writer (ckey grouping, `conv` maintenance, migrations, sync adapters, outbox), semantic search, `live` mailbox mode, rate limits |
+| golden | `bins/eri-mail/tests/golden.rs` replays all 55 steps of `shared/mail-golden/expected.json` over HTTP: 55 pass. It works on a copy of the fixture stores because the pin steps write. |
 
-The golden stores are written by the **Python oracle** (`crates/eri-mail-core/tests/materialise.py`, run in the brain-assist image from
-`brain-assist/`) and opened read-only by Rust. Loading the dataset from Rust is the writer slice. Run:
+The only write is the sender pin: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
+separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
+and `fts.db` is attached `mode=ro`.
+
+The golden stores are written by the **Python oracle** (`crates/eri-mail-core/tests/materialise.sh <dir>`, which runs `materialise.py`
+in the brain-assist image) and opened by Rust. Loading the dataset from Rust is the writer slice, so for now a CI job needs the image once:
 
 ```
-cd brain-assist && python3 ../rust/crates/eri-mail-core/tests/materialise.py /tmp/mailfix     # writes store/, key, mailboxes.json
+rust/crates/eri-mail-core/tests/materialise.sh /tmp/mailfix
 cd rust && ERI_MAIL_GOLDEN_STORE=/tmp/mailfix cargo test -p eri-mail-server --test golden -- --nocapture
 ```
 
-Without `ERI_MAIL_GOLDEN_STORE` the golden test skips and says so; wiring the materialise step into CI is open.
+Without `ERI_MAIL_GOLDEN_STORE` the golden test skips and says so. `cases.json` has one case, `inbox_page4_last`, that asks for the
+page after the last one (the cursor is null, so the oracle replays page 1); the harness mirrors that, the case should be fixed on the M2a side.
 
 ## Port
 
@@ -49,7 +54,9 @@ rule of `rust.md`.
 ## Trust and placeholders
 
 - The person and the actor kind come from `X-ERI-Person` / `X-ERI-Actor-Kind` headers. That is a **placeholder** for the signed actor of
-  `eri-authz` / `eri-actorsig`: until it is wired the port must be reachable only from the trusted network.
+  `eri-authz` / `eri-actorsig`. **Risk:** anyone who can reach the port can read any person's mail by naming them in a header. Until the
+  signed actor is wired, port 8799 must not be published (no host port mapping, no reverse-proxy route, not on `caddy-network`); it may
+  be reached only from the container that calls it, over a private network, and the default bind is `127.0.0.1`.
 - The person -> mailbox chips come from `mailboxes.json` (`ERI_MAIL_MAILBOXES_FILE`), until the Brain API provides them.
 - Mailbox `mode` (`live` / `index`) is not read yet: every listed mailbox is treated as `index`; `live` -> `included:false` is next.
 - Logs carry no mail text, address or query; errors carry stable `mail.*` codes.

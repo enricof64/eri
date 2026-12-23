@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The HTTP face of `eri-mail-core`: `/v1/mail/inbox`, `/inbox/counts`, `/conversations/{mailbox}/{cid}`,
-//! `GET /senders/categories`, and `/health`. Search, `PUT /senders/categories` and the writers answer `501 mail.not_implemented`.
+//! `/search`, `GET|PUT /senders/categories` and `/health`. The only write is the sender pin (DML on `sender_pref`, no DDL).
 //!
 //! The person comes from the `X-ERI-Person` header and the actor kind from `X-ERI-Actor-Kind` (`person` or anything else = 403).
 //! That is a PLACEHOLDER for the signed actor of `eri-authz` / `eri-actorsig`: this port must sit behind it and must never be
@@ -8,12 +8,13 @@
 //! request value is ever logged.
 
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use eri_mail_core::MailError;
-use eri_mail_core::unified::{InboxQuery, Service};
+use eri_mail_core::unified::{InboxQuery, SearchQuery, Service};
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -149,25 +150,72 @@ async fn conversation(
     }
 }
 
-async fn senders(State(app): State<App>, h: HeaderMap, method: Method) -> Response {
+async fn senders(State(app): State<App>, h: HeaderMap, method: Method, body: Bytes) -> Response {
     let who = match person(&app, &h) {
         Ok(p) => p,
         Err(e) => return err(&e),
     };
-    if method != Method::GET {
-        return err(&MailError::new(501, "mail.not_implemented"));
-    }
     let svc = app.service.clone();
+    if method == Method::PUT {
+        let Ok(b) = serde_json::from_slice::<Value>(&body) else {
+            return err(&MailError::new(422, "mail.bad_body"));
+        };
+        let (Some(address), cat) = (
+            b["address"].as_str().map(String::from),
+            b["category"].as_str().map(String::from),
+        ) else {
+            return err(&MailError::new(422, "mail.bad_body"));
+        };
+        return match tokio::task::spawn_blocking(move || {
+            svc.pin_sender(&who, &address, cat.as_deref())
+        })
+        .await
+        {
+            Ok(Ok(n)) => ok(json!({"mailboxes": n})),
+            Ok(Err(e)) => err(&e),
+            Err(_) => err(&MailError::new(500, "mail.internal")),
+        };
+    }
+    if method != Method::GET {
+        return err(&MailError::new(405, "mail.method"));
+    }
     match tokio::task::spawn_blocking(move || svc.pinned_senders(&who)).await {
         Ok(v) => ok(v),
         Err(_) => err(&MailError::new(500, "mail.internal")),
     }
 }
 
-async fn not_implemented(State(app): State<App>, h: HeaderMap) -> Response {
-    match person(&app, &h) {
-        Ok(_) => err(&MailError::new(501, "mail.not_implemented")),
-        Err(e) => err(&e),
+async fn search(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+    let who = match person(&app, &h) {
+        Ok(p) => p,
+        Err(e) => return err(&e),
+    };
+    let p = pairs(q);
+    let limit = match one(&p, "limit") {
+        None => None,
+        Some(v) => match v.parse::<usize>() {
+            Ok(n) => Some(n),
+            Err(_) => return err(&MailError::new(400, "mail.bad_limit")),
+        },
+    };
+    let sq = SearchQuery {
+        q: one(&p, "q").unwrap_or("").chars().take(500).collect(),
+        accounts: many(&p, "account"),
+        sort: one(&p, "sort").map(String::from),
+        unread: flag(&p, "unread"),
+        starred: flag(&p, "starred"),
+        has_attachment: flag(&p, "has_attachment"),
+        after: one(&p, "after").map(String::from),
+        before: one(&p, "before").map(String::from),
+        container: one(&p, "container").map(String::from),
+        cursor: one(&p, "cursor").map(String::from),
+        limit,
+    };
+    let svc = app.service.clone();
+    match tokio::task::spawn_blocking(move || svc.search(&who, &sq)).await {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => err(&e),
+        Err(_) => err(&MailError::new(500, "mail.internal")),
     }
 }
 
@@ -182,6 +230,6 @@ pub fn router(app: App) -> Router {
         .route("/v1/mail/inbox/counts", get(counts))
         .route("/v1/mail/conversations/{mailbox}/{cid}", get(conversation))
         .route("/v1/mail/senders/categories", any(senders))
-        .route("/v1/mail/search", any(not_implemented))
+        .route("/v1/mail/search", get(search))
         .with_state(app)
 }

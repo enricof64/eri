@@ -99,6 +99,8 @@ struct MsgRow {
 
 pub struct ReadStore {
     meta: Connection,
+    dir: PathBuf,
+    /// `fts.db` is attached read-only to `meta` as `f` (the oracle does the same, so one statement can join both).
     fts_present: bool,
     key: Vec<u8>,
     mailbox: String,
@@ -120,7 +122,7 @@ pub fn mailbox_dir(base: &Path, person: &str, mailbox: &str) -> Option<PathBuf> 
 }
 
 fn ro() -> OpenFlags {
-    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX
+    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI
 }
 
 impl ReadStore {
@@ -161,17 +163,22 @@ impl ReadStore {
         if version < SCHEMA_VERSION {
             return Err(OpenError::TooOld);
         }
-        let fts_present = dir.join("fts.db").is_file()
-            && Connection::open_with_flags(dir.join("fts.db"), ro())
-                .map(|c| {
-                    c.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
-                        r.get::<_, i64>(0)
-                    })
-                    .is_ok()
+        let fts_path = dir.join("fts.db");
+        let fts_present = fts_path.is_file()
+            && meta
+                .execute(
+                    "ATTACH DATABASE ? AS f",
+                    [format!("file:{}?mode=ro", fts_path.display())],
+                )
+                .is_ok()
+            && meta
+                .query_row("SELECT count(*) FROM f.sqlite_master", [], |r| {
+                    r.get::<_, i64>(0)
                 })
-                .unwrap_or(false);
+                .is_ok();
         Ok(ReadStore {
             meta,
+            dir,
             fts_present,
             key,
             mailbox: mailbox.to_string(),
@@ -550,4 +557,280 @@ impl ReadStore {
         })
         .unwrap_or_default()
     }
+
+    fn conv_by_ckey(&self, ckey: &str) -> Option<ConvRow> {
+        self.meta
+            .query_row(
+                "SELECT crow, ckey, last_date, first_date, last_row, n, unread, flagged, att, last_label, last_sender_hash, own_last, snooze_until FROM conv WHERE ckey=?",
+                [ckey],
+                |r| {
+                    Ok(ConvRow {
+                        crow: r.get(0)?, ckey: r.get(1)?, last_date: r.get(2)?, first_date: r.get(3)?, last_row: r.get(4)?, n: r.get(5)?,
+                        unread: r.get(6)?, flagged: r.get(7)?, att: r.get(8)?, last_label: r.get(9)?, last_sender_hash: r.get(10)?,
+                        own_last: r.get(11)?, snooze_until: r.get(12)?,
+                    })
+                },
+            )
+            .ok()
+    }
+
+    /// One hit per CONVERSATION (its newest matching message), see `search_threads` of the oracle. `None` when the index cannot
+    /// answer (no index, no term, `to:` before the index has recipients); an FTS syntax problem answers no hits.
+    pub fn search_threads(
+        &self,
+        s: &SearchFilter,
+        sort_relevance: bool,
+        cursor: Option<(i64, i64)>,
+        limit: usize,
+        pool: usize,
+    ) -> Option<Vec<Hit>> {
+        if !self.fts_present || (!s.to.is_empty() && !self.to_indexed()) {
+            return None;
+        }
+        let fold = |v: &str| v.replace('"', " ").trim().to_string();
+        let mut parts: Vec<String> = vec![];
+        parts.extend(
+            s.words
+                .iter()
+                .map(|w| fold(w))
+                .filter(|w| !w.is_empty())
+                .map(|w| format!("\"{w}\"*")),
+        );
+        parts.extend(
+            s.sender
+                .iter()
+                .map(|w| fold(w))
+                .filter(|w| !w.is_empty())
+                .map(|w| format!("sender : \"{w}\"*")),
+        );
+        parts.extend(
+            s.subject
+                .iter()
+                .map(|w| fold(w))
+                .filter(|w| !w.is_empty())
+                .map(|w| format!("subject : \"{w}\"*")),
+        );
+        parts.extend(
+            s.to.iter()
+                .map(|w| fold(w))
+                .filter(|w| !w.is_empty())
+                .map(|w| format!("rcpt : \"{w}\"*")),
+        );
+        if parts.is_empty() {
+            return None;
+        }
+        let matchq = parts.join(" AND ");
+        let (mut w, mut a) = (vec![], vec![]);
+        Self::msg_where("m", s, &mut w, &mut a);
+        let extra = |w: &[String]| w.iter().map(|x| format!(" AND {x}")).collect::<String>();
+        let mut run = || -> rusqlite::Result<Vec<Hit>> {
+            if sort_relevance {
+                let sql = format!(
+                    "SELECT m.row, m.date, m.ckey, bm25(fts, 10.0, 5.0, 1.0, 2.0, 1.0) AS s FROM f.fts JOIN message m ON m.row = fts.rowid WHERE fts MATCH ?{} ORDER BY s LIMIT ?",
+                    extra(&w)
+                );
+                let mut args: Vec<Sql> = vec![Sql::Text(matchq.clone())];
+                args.extend(a.iter().cloned());
+                args.push(Sql::Integer((pool * 3).clamp(1, 2000) as i64));
+                let mut st = self.meta.prepare(&sql)?;
+                let rows = st.query_map(params_from_iter(args.iter()), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, f64>(3)?,
+                    ))
+                })?;
+                let mut best: std::collections::HashMap<String, Hit> = Default::default();
+                for r in rows {
+                    let (row, date, ckey, bm) = r?;
+                    let age = ((s.now - date) as f64 / 86400.0).max(0.0);
+                    let score = -bm * (0.6 + 0.4 * 0.5f64.powf(age / 180.0));
+                    let better = best
+                        .get(&ckey)
+                        .is_none_or(|c| (score, row) > (c.score.unwrap_or(0.0), c.row));
+                    if better {
+                        best.insert(
+                            ckey.clone(),
+                            Hit {
+                                row,
+                                date,
+                                ckey,
+                                score: Some(score),
+                            },
+                        );
+                    }
+                }
+                let mut v: Vec<Hit> = best.into_values().collect();
+                v.sort_by(|x, y| {
+                    y.score
+                        .partial_cmp(&x.score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then(y.row.cmp(&x.row))
+                });
+                v.truncate(pool);
+                return Ok(v);
+            }
+            let (mut wx, mut ax) = (vec![], vec![]);
+            Self::msg_where("x", s, &mut wx, &mut ax);
+            if let Some((d, r)) = cursor {
+                w.push("(m.date < ? OR (m.date = ? AND m.row < ?))".into());
+                a.extend([Sql::Integer(d), Sql::Integer(d), Sql::Integer(r)]);
+            }
+            let newest = format!(
+                "NOT EXISTS (SELECT 1 FROM message x WHERE x.ckey = m.ckey AND (x.date > m.date OR (x.date = m.date AND x.row > m.row)) AND x.row IN (SELECT rowid FROM f.fts WHERE fts MATCH ?){})",
+                extra(&wx)
+            );
+            let sql = format!(
+                "SELECT m.row, m.date, m.ckey FROM message m INDEXED BY message_date WHERE m.row IN (SELECT rowid FROM f.fts WHERE fts MATCH ?){} AND {newest} ORDER BY m.date DESC, m.row DESC LIMIT ?",
+                extra(&w)
+            );
+            let mut args: Vec<Sql> = vec![Sql::Text(matchq.clone())];
+            args.extend(a.iter().cloned());
+            args.push(Sql::Text(matchq.clone()));
+            args.extend(ax.iter().cloned());
+            args.push(Sql::Integer(limit.clamp(1, 101) as i64));
+            let mut st = self.meta.prepare(&sql)?;
+            let rows = st.query_map(params_from_iter(args.iter()), |r| {
+                Ok(Hit {
+                    row: r.get(0)?,
+                    date: r.get(1)?,
+                    ckey: r.get(2)?,
+                    score: None,
+                })
+            })?;
+            rows.collect()
+        };
+        // an FTS syntax problem answers no hits, as the oracle does
+        Some(run().unwrap_or_default())
+    }
+
+    fn msg_where(a: &str, s: &SearchFilter, w: &mut Vec<String>, args: &mut Vec<Sql>) {
+        let labels = s
+            .container
+            .iter()
+            .cloned()
+            .chain(s.important.then(|| "IMPORTANT".to_string()));
+        for lab in labels {
+            w.push(format!(
+                "{a}.row IN (SELECT row FROM membership WHERE container=?)"
+            ));
+            args.push(Sql::Text(lab));
+        }
+        if s.unread {
+            w.push(format!("{a}.seen=0"));
+        }
+        if s.starred {
+            w.push(format!("{a}.flagged=1"));
+        }
+        if s.has_att {
+            w.push(format!("{a}.has_att=1"));
+        }
+        if let Some(t) = s.after {
+            w.push(format!("{a}.date >= ?"));
+            args.push(Sql::Integer(t));
+        }
+        if let Some(t) = s.before {
+            w.push(format!("{a}.date < ?"));
+            args.push(Sql::Integer(t));
+        }
+        if let Some(c) = &s.category {
+            w.push(format!("COALESCE((SELECT category FROM sender_pref WHERE sender_hash={a}.sender_hash), {a}.label)=?"));
+            args.push(Sql::Text(c.clone()));
+        }
+    }
+
+    /// Each hit as a conversation item plus the matching message's own subject, snippet and sender (`hydrate_hits` of the oracle).
+    /// The result is parallel to `hits` minus the hits whose rows vanished.
+    pub fn hydrate_hits(&self, hits: &[Hit]) -> Vec<(usize, Value)> {
+        let mut out = vec![];
+        for (i, h) in hits.iter().enumerate() {
+            let Some(cr) = self.conv_by_ckey(&h.ckey) else {
+                continue;
+            };
+            let Ok((mid, enc, date)) = self.meta.query_row(
+                "SELECT mid, enc, date FROM message WHERE row=?",
+                [h.row],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
+            ) else {
+                continue;
+            };
+            let Some(mut it) = self
+                .hydrate_threads(std::slice::from_ref(&cr))
+                .into_iter()
+                .next()
+            else {
+                continue;
+            };
+            let e = self.open_row(&mid, &enc);
+            it["match"] = json!({"id": mid, "subject": e["s"].as_str().unwrap_or(""), "snippet": e["sn"].as_str().unwrap_or(""),
+                "from": {"name": e["fn"].as_str().unwrap_or(""), "addr": e["fa"].as_str().unwrap_or("")}, "date": ts_iso(date)});
+            if let Some(sc) = h.score {
+                it["score"] = json!((sc * 1e12).round() / 1e12);
+            }
+            out.push((i, it));
+        }
+        out
+    }
+
+    /// Pin (or with `None` unpin) a sender's category in this mailbox. The one WRITE of this slice: a DML statement on the
+    /// existing `sender_pref` table through a separate read-write connection. No DDL.
+    pub fn pin_sender(&self, address: &str, category: Option<&str>) -> Result<(), rusqlite::Error> {
+        let conn = Connection::open_with_flags(
+            self.dir.join("meta.db"),
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        let h = crypto::mac(&self.key, address);
+        match category {
+            None => {
+                conn.execute("DELETE FROM sender_pref WHERE sender_hash=?", [&h])?;
+            }
+            Some(c) => {
+                let plain = json!({"a": address.trim().to_lowercase()}).to_string();
+                let sealed = crypto::seal(&self.key, &self.mailbox, &h, plain.as_bytes())
+                    .map_err(|_| rusqlite::Error::InvalidQuery)?;
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs() as i64);
+                conn.execute(
+                    "INSERT INTO sender_pref(sender_hash, category, enc, ts) VALUES (?,?,?,?) ON CONFLICT(sender_hash) DO UPDATE SET category=excluded.category, ts=excluded.ts",
+                    rusqlite::params![h, c, sealed, ts],
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a search asks of one mailbox: words (anywhere, from, subject, to) and the message filters.
+#[derive(Debug, Clone, Default)]
+pub struct SearchFilter {
+    pub words: Vec<String>,
+    pub sender: Vec<String>,
+    pub subject: Vec<String>,
+    pub to: Vec<String>,
+    pub container: Option<String>,
+    pub unread: bool,
+    pub starred: bool,
+    pub has_att: bool,
+    pub after: Option<i64>,
+    pub before: Option<i64>,
+    pub important: bool,
+    pub category: Option<String>,
+    pub now: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Hit {
+    pub row: i64,
+    pub date: i64,
+    pub ckey: String,
+    pub score: Option<f64>,
 }

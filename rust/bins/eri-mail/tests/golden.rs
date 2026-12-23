@@ -18,13 +18,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 const NOW: i64 = 1_796_169_600;
-/// Steps that need the writer or the search slice. They are reported, not passed.
-const NOT_YET: [&str; 4] = [
-    "pin_sender",
-    "pinned_list",
-    "inbox_view_promo_after_pin",
-    "unpin_sender",
-];
+/// Steps of slices not implemented yet: reported, never counted as passed. Empty since search and the pins landed.
+const NOT_YET: [&str; 0] = [];
 
 fn serve(dir: &std::path::Path, enabled: bool) -> SocketAddr {
     let key = std::fs::read_to_string(dir.join("key")).unwrap();
@@ -52,9 +47,16 @@ fn serve(dir: &std::path::Path, enabled: bool) -> SocketAddr {
     addr
 }
 
-fn http_get(addr: SocketAddr, path_q: &str, person: &str, kind: &str) -> (u16, Value) {
+fn http(
+    addr: SocketAddr,
+    method: &str,
+    path_q: &str,
+    person: &str,
+    kind: &str,
+    body: &str,
+) -> (u16, Value) {
     let mut s = TcpStream::connect(addr).unwrap();
-    write!(s, "GET {path_q} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-ERI-Person: {person}\r\nX-ERI-Actor-Kind: {kind}\r\n\r\n").unwrap();
+    write!(s, "{method} {path_q} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\nX-ERI-Person: {person}\r\nX-ERI-Actor-Kind: {kind}\r\n\r\n{body}", body.len()).unwrap();
     let mut raw = Vec::new();
     s.read_to_end(&mut raw).unwrap();
     let text = String::from_utf8_lossy(&raw).into_owned();
@@ -64,6 +66,29 @@ fn http_get(addr: SocketAddr, path_q: &str, person: &str, kind: &str) -> (u16, V
         status,
         serde_json::from_str(body.trim()).unwrap_or(Value::Null),
     )
+}
+
+fn copy_tree(from: &std::path::Path) -> PathBuf {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let to = std::env::temp_dir().join(format!(
+        "eri-mail-golden-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    fn walk(a: &std::path::Path, b: &std::path::Path) {
+        std::fs::create_dir_all(b).unwrap();
+        for e in std::fs::read_dir(a).unwrap() {
+            let e = e.unwrap();
+            let t = b.join(e.file_name());
+            if e.file_type().unwrap().is_dir() {
+                walk(&e.path(), &t);
+            } else {
+                std::fs::copy(e.path(), &t).unwrap();
+            }
+        }
+    }
+    walk(from, &to);
+    to
 }
 
 fn enc(s: &str) -> String {
@@ -103,6 +128,16 @@ fn same(
                             diffs.push(format!("{p}: expected {ev}, got a different presence"));
                         }
                     }
+                    Some(av) if k == "score" => {
+                        // the contract rounds scores to 6 significant digits
+                        let r = |v: &Value| {
+                            v.as_f64()
+                                .and_then(|x| format!("{x:.5e}").parse::<f64>().ok())
+                        };
+                        if r(ev) != r(av) {
+                            diffs.push(format!("{p}: expected {ev}, got {av}"));
+                        }
+                    }
                     Some(av) => same(ev, av, cids, back, &p, diffs),
                 }
             }
@@ -131,7 +166,8 @@ fn replays_the_golden_steps_it_implements() {
         );
         return;
     };
-    let dir = PathBuf::from(dir);
+    // the pin steps write: work on a copy, never on the fixture
+    let dir = copy_tree(&PathBuf::from(dir));
     let golden =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../shared/mail-golden/expected.json");
     let Ok(text) = std::fs::read_to_string(&golden) else {
@@ -150,8 +186,7 @@ fn replays_the_golden_steps_it_implements() {
         let name = st["name"].as_str().unwrap();
         let req = &st["request"];
         let path = req["path"].as_str().unwrap();
-        if path.starts_with("/v1/mail/search") || req["method"] != "GET" || NOT_YET.contains(&name)
-        {
+        if NOT_YET.contains(&name) {
             skipped.push(name.to_string());
             continue;
         }
@@ -198,11 +233,14 @@ fn replays_the_golden_steps_it_implements() {
         } else {
             "person"
         };
-        let (status, body) = http_get(
+        let sent = req.get("body").map(Value::to_string).unwrap_or_default();
+        let (status, body) = http(
             if st["as"] == "flag_off" { off } else { on },
+            req["method"].as_str().unwrap(),
             &url,
             st["person"].as_str().unwrap(),
             kind,
+            &sent,
         );
         let mut diffs = vec![];
         let want = &st["response"];
@@ -241,5 +279,5 @@ fn replays_the_golden_steps_it_implements() {
         "golden mismatches:\n{}",
         failed.join("\n")
     );
-    assert!(passed >= 20, "too few steps ran");
+    assert!(passed >= 50, "too few steps ran");
 }

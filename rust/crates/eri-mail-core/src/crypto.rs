@@ -2,7 +2,7 @@
 //! The store's crypto format, byte for byte that of `brain-assist/assist/mailclient/crypto.py` (format v1):
 //! HKDF-SHA256(salt `eri-mail-store/v1`, info `wrap`) of the key file -> wrap key; key id = sha256(`eri-mail-store/kid|`+wrap)[..16];
 //! blob = `0x01` || nonce(12) || AES-256-GCM ciphertext, AAD = `eri-mail-store/v1` 0x1f `row` 0x1f mailbox 0x1f row id.
-//! Directory names are HMAC-SHA256(store salt, `name|kind|value`)[..32] in hex. Read side only: there is no `seal` yet.
+//! Directory names are HMAC-SHA256(store salt, `name|kind|value`)[..32] in hex. Read side, plus `seal` for the sender pins.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -100,6 +100,29 @@ pub fn open_sealed(
         },
     )
     .map_err(|_| KeyError::RowUnreadable)
+}
+
+/// Encrypt one row value (format v1, random nonce from the OS). Used for the sender pins only.
+pub fn seal(data_key: &[u8], mailbox: &str, row: &str, plain: &[u8]) -> Result<Vec<u8>, KeyError> {
+    use std::io::Read;
+    let mut nonce = [0u8; 12];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut nonce))
+        .map_err(|_| KeyError::Missing)?;
+    let c = Aes256Gcm::new_from_slice(data_key).map_err(|_| KeyError::Invalid)?;
+    let ct = c
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plain,
+                aad: &aad(&["row", mailbox, row]),
+            },
+        )
+        .map_err(|_| KeyError::Invalid)?;
+    let mut out = vec![FORMAT_V1];
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&ct);
+    Ok(out)
 }
 
 /// A directory name that names nobody (`opaque_name`).

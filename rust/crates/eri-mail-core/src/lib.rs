@@ -5,6 +5,7 @@
 //! Nothing here logs mail text; errors carry stable codes only.
 
 pub mod crypto;
+pub mod query;
 pub mod store;
 pub mod time;
 pub mod unified;
