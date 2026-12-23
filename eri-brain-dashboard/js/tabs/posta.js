@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * Posta: the native mail client (SPEC §941). A thin tab: the code lives in js/mail/. Off unless the server has
+ * Posta: the native mail client (SPEC §941). A thin tab: the new client lives in js/mail-app/ (the classic page in js/mail/). Off unless the server has
  * `MAIL_CLIENT_ENABLED` on: the menu does not list the section then (js/app.js probes `probe()`). The composer is the card of the
  * chat (js/chat/mail-card-ui.js), mounted here with the chat's own client.
  */
@@ -22,11 +22,28 @@ export async function probe() {
   return d;
 }
 
-export async function init(el) {
-  if (page) { page.destroy(); page = null; }
+/** The classic page (js/mail/page.js), the same one that was the whole section before the new client: it stays reachable as «Classic Posta». */
+async function mountClassic(el) {
   const { mount } = await import('../mail/page.js');
   const [{ mountMailCards }, { assist }, { toast }] = await Promise.all([import('../chat/mail-card-ui.js'), import('../chat/client.js'), import('../ui.js')]);
   const cards = { mount: mountMailCards, deps: { assist, t, toast, readOnly: () => false } };
-  page = mount(el, { client, t, lang, gotoSettings: () => showTab('sistema'), cards });
+  return mount(el, { client, t, lang, gotoSettings: () => showTab('sistema'), cards });
+}
+
+/**
+ * The section is the new Mail client (js/mail-app) with `embed`: the Brain's own sidebar replaces the client's, the route is kept in
+ * memory (the URL hash belongs to the Brain), the list, the reading pane, search and settings are the SAME components as on mail.html.
+ * The classic page is the client's «Classic Posta» entry (and, if the new client cannot start, the fallback).
+ */
+export async function init(el) {
+  if (page) { page.destroy(); page = null; }
+  el.classList.add('ma-embed-host');
+  try {
+    const [{ mount }, { createSource }, { memoryNav }] = await Promise.all([import('../mail-app/app.js'), import('../mail-app/source.js'), import('../mail-app/nav.js')]);
+    page = await mount(el, { source: createSource({ demo: false, client }), t, lang, embed: true, nav: memoryNav('#/inbox'), legacy: mountClassic });
+  } catch {
+    el.classList.remove('ma-embed-host');
+    page = await mountClassic(el);
+  }
 }
 export function refresh() { if (page) page.refresh(); }

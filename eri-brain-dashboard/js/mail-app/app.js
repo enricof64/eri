@@ -18,6 +18,7 @@ import { linkInfo, siteOf, addrHost } from './links.js';
 import { parse, setOp, removeOp, serialize } from './query.js';
 import { searchPageHtml } from './search.js';
 import { createSettings } from './settings-ui.js';
+import { hashNav } from './nav.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
 import { FOLDERS } from './router.js';
 import { escHtml } from '../finance/esc.js';
@@ -28,6 +29,7 @@ const UNDO_MS = 10000;
 /** deps: { source, t, lang, embed?, demo?, legacy?(el)→{destroy}, gotoDashboard? } */
 export async function mount(root, deps, doc = root.ownerDocument, win = doc.defaultView) {
   const { source, t, lang = 'en', embed = false, demo = false } = deps;
+  const nav = deps.nav || hashNav(win);
   const stores = { local: safe(() => win.localStorage), session: safe(() => win.sessionStorage) };
   const prefs = loadPrefs(stores);
   const h = { t, href: routeHref };
@@ -44,7 +46,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     safe(() => (themeChoice === 'auto' ? stores.local.removeItem('sb-theme') : stores.local.setItem('sb-theme', themeChoice)));
   };
 
-  const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(win.location.hash), account: '', view: 'all', unread: false,
+  const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
     sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
   let settingsCtl = null;
@@ -245,7 +247,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     abort = new AbortController();
     if (legacy) { legacy.destroy(); legacy = null; }
     if (settingsCtl) { settingsCtl.destroy(); settingsCtl = null; }
-    S.route = parseRoute(win.location.hash);
+    S.route = parseRoute(nav.get());
     paintNav();
     main.dataset.page = isListRoute() ? '' : '1';
     if (!isListRoute()) { main.dataset.reading = ''; await showPage(mine); return; }
@@ -299,7 +301,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     const keys = rows.map(r => r.key);
     const groups = bulkOps(force || action, rows);
     const before = S.rows;
-    if (!silent) { S.rows = applyLocal(S.rows, force || action, keys); if (['archive', 'trash', 'spam'].includes(action)) { S.sel = emptySel(); if (S.route.id && keys.includes(`${S.route.mailbox}/${S.route.id}`)) win.location.hash = routeHref(S.route.name); } paintList(); }
+    if (!silent) { S.rows = applyLocal(S.rows, force || action, keys); if (['archive', 'trash', 'spam'].includes(action)) { S.sel = emptySel(); if (S.route.id && keys.includes(`${S.route.mailbox}/${S.route.id}`)) nav.set(routeHref(S.route.name)); } paintList(); }
     try {
       let undo = null;
       for (const g of groups) { const r = await source.act(g.mailbox, g.ops, `${Date.now()}-${g.mailbox}`); if (r.undo) undo = { mailbox: g.mailbox, id: r.undo }; if (r.failed && r.failed.length) throw new Error('partial'); }
@@ -345,8 +347,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   });
 
   function command(id) {
-    if (id.startsWith('go:')) win.location.hash = id === 'go:settings' ? routeHref('settings', 'accounts') : routeHref(id.slice(3));
-    else if (id.startsWith('acc:')) { S.account = id.slice(4); win.location.hash = routeHref('inbox'); reload(); }
+    if (id.startsWith('go:')) nav.set(id === 'go:settings' ? routeHref('settings', 'accounts') : routeHref(id.slice(3)));
+    else if (id.startsWith('acc:')) { S.account = id.slice(4); nav.set(routeHref('inbox')); reload(); }
     else if (id === 'act:hide') setPref('hidden', !prefs.hidden);
     else if (id === 'act:theme') { themeChoice = nextTheme(themeChoice); applyTheme(); paintTools(); }
     else if (id === 'act:help') openHelp();
@@ -393,7 +395,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     }
     if (el.dataset.extract) { toast(t('mail.app.read.extract_soon')); return; }
     const res = el.closest('.ma-result');
-    if (res && el.matches('[data-open]')) { const r = S.search.rows.find(x => x.key === res.dataset.key); if (r) win.location.hash = routeHref('inbox', r.mailbox, r.thread_id || r.id); return; }
+    if (res && el.matches('[data-open]')) { const r = S.search.rows.find(x => x.key === res.dataset.key); if (r) nav.set(routeHref('inbox', r.mailbox, r.thread_id || r.id)); return; }
     if (el.dataset.op) {
       const k = el.dataset.op, v = el.dataset.value;
       if (k === 'in-account') { S.search.scope = S.search.scope === v ? '' : v; runSearch(); return; }
@@ -410,7 +412,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       source.saved.save(name, S.search.text).then(async () => { S.search.saved = await source.saved.list(); paintSearch(); toast(t('mail.app.search.saved_ok')); });
       return;
     }
-    if (el.matches('[data-open]') && key) { const r = S.rows.find(x => x.key === key); if (r) { S.active = key; win.location.hash = routeHref(S.route.name, r.mailbox, r.thread_id || r.id); } return; }
+    if (el.matches('[data-open]') && key) { const r = S.rows.find(x => x.key === key); if (r) { S.active = key; nav.set(routeHref(S.route.name, r.mailbox, r.thread_id || r.id)); } return; }
     if (el.matches('[data-select]') && key) { S.sel = e.shiftKey ? selRange(S.sel, order(), key) : selToggle(S.sel, key); paintList(); return; }
     if (el.dataset.rowAct && key) { const r = S.rows.find(x => x.key === key); if (el.dataset.rowAct === 'snooze') toast(t('mail.app.soon.snooze.title')); else if (r) act(el.dataset.rowAct, [r]); return; }
     if (el.dataset.account !== undefined && el.matches('.ma-pill')) { S.account = el.dataset.account; reload(); return; }
@@ -427,7 +429,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     else if (a === 'retry-search') runSearch();
     else if (a === 'unread') { S.unread = !S.unread; reload(); }
     else if (a === 'reset-filters') { S.account = ''; S.view = 'all'; S.unread = false; reload(); }
-    else if (a === 'back') win.location.hash = routeHref(S.route.name);
+    else if (a === 'back') nav.set(routeHref(S.route.name));
     else if (a === 'compose') toast(t('mail.app.soon.compose.title'));
   });
   on($('ma-linkpop'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkPop(); } });
@@ -446,13 +448,14 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (!e.target.matches('[data-search-form]')) return;
     e.preventDefault();
     S.query = String(e.target.querySelector('input').value || '').trim();     // memory only, never the URL
-    if (S.route.name === 'search') { S.search.text = S.query; S.query = ''; runSearch(); } else win.location.hash = routeHref('search');
+    if (S.route.name === 'search') { S.search.text = S.query; S.query = ''; runSearch(); } else nav.set(routeHref('search'));
   });
 
   let gseq = '';
   on(doc, 'keydown', e => {
-    if (!root.isConnected) return;
+    if (!root.isConnected || (embed && root.getClientRects().length === 0)) return;     // embedded in a hidden tab: keys belong to the Brain
     if (e.defaultPrevented) return;
+    if (embed && (e.ctrlKey || e.metaKey) && !root.contains(doc.activeElement)) return;
     const { action, seq: s2 } = keyAction(e, gseq, prefs.keys);
     gseq = s2;
     if (!action) return;
@@ -463,23 +466,24 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     const ord = rows.map(r => r.key);
     switch (action) {
       case 'next': case 'prev': { const i = step(ord, S.active, action === 'next' ? 1 : -1); if (i >= 0) { S.active = ord[i]; const el = root.querySelector(`[data-key="${CSS.escape(S.active)}"]`); root.querySelectorAll('.ma-active').forEach(x => x.classList.remove('ma-active')); if (el) { el.classList.add('ma-active'); const b = el.querySelector('[data-open]'); b.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } } e.preventDefault(); break; }
-      case 'open': { if (doc.activeElement && doc.activeElement.matches('button, a, input')) return; const r = rows.find(x => x.key === S.active); if (r) win.location.hash = routeHref(S.route.name, r.mailbox, r.thread_id || r.id); break; }
-      case 'back': if (S.sel.keys.size) { S.sel = emptySel(); paintList(); } else if (S.route.id) win.location.hash = routeHref(S.route.name); break;
-      case 'list': if (S.route.id) win.location.hash = routeHref(S.route.name); break;
+      case 'open': { if (doc.activeElement && doc.activeElement.matches('button, a, input')) return; const r = rows.find(x => x.key === S.active); if (r) nav.set(routeHref(S.route.name, r.mailbox, r.thread_id || r.id)); break; }
+      case 'back': if (S.sel.keys.size) { S.sel = emptySel(); paintList(); } else if (S.route.id) nav.set(routeHref(S.route.name)); break;
+      case 'list': if (S.route.id) nav.set(routeHref(S.route.name)); break;
       case 'search': e.preventDefault(); ($('ma-sq') || $('ma-q')).focus(); break;
       case 'help': e.preventDefault(); openHelp(); break;
       case 'select': if (S.active) { S.sel = selToggle(S.sel, S.active); paintList(); } break;
       case 'archive': case 'trash': case 'spam': case 'star': case 'read': act(action, targetRows()); break;
       case 'undo': undo(); break;
-      case 'go_inbox': win.location.hash = routeHref('inbox'); break;
-      case 'go_new': win.location.hash = routeHref('new-senders'); break;
-      case 'go_agents': win.location.hash = routeHref('agents'); break;
+      case 'go_inbox': nav.set(routeHref('inbox')); break;
+      case 'go_new': nav.set(routeHref('new-senders')); break;
+      case 'go_agents': nav.set(routeHref('agents')); break;
       case 'snooze': case 'move_to': case 'label': case 'reply': case 'reply_all': case 'forward': case 'compose': toast(t(`mail.app.soon.${action === 'snooze' ? 'snooze' : action === 'move_to' || action === 'label' ? 'labels' : 'compose'}.title`)); break;
       default: break;
     }
   });
   on(doc, 'click', e => { const sel = e.target.closest('[data-skip]'); if (sel) { e.preventDefault(); main.focus(); } });
-  on(win, 'hashchange', () => { show({ focus: false }); });
+  listeners.push(nav.listen(() => { show({ focus: false }); }));
+  if (nav.memory) on(root, 'click', e => { const a = e.target.closest('a[href^="#/"]'); if (a) { e.preventDefault(); nav.set(a.getAttribute('href')); } });
   on(win, 'online', () => { $('ma-offline').hidden = true; });
   on(win, 'offline', () => { $('ma-offline').hidden = false; });
   if (win.navigator && win.navigator.onLine === false) $('ma-offline').hidden = false;

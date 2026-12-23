@@ -30,11 +30,34 @@ ROUTES = ['inbox', 'inbox/demo-gmail/t1', 'starred', 'search', 'settings/account
 VIEWPORTS = {'web': (1440, 900), 'phone': (390, 844)}
 
 
+EMBED_PAGE = '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="js/theme-boot.js"></script>
+<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/components.css"><link rel="stylesheet" href="css/posta.css"><link rel="stylesheet" href="css/mail-app.css"></head>
+<body style="margin:0;background:var(--bg);color:var(--t1)"><h1 style="margin:0;padding:12px 16px;font-size:16px">Brain / Posta</h1><div id="host" class="ma-embed-host"></div>
+<script type="module">
+import { t, lang } from './js/i18n.js';
+import { createSource } from './js/mail-app/source.js';
+import { memoryNav } from './js/mail-app/nav.js';
+import { mount } from './js/mail-app/app.js';
+window.__embed = await mount(document.getElementById('host'), { source: createSource({ demo: true }), t, lang, demo: true, embed: true, nav: memoryNav('#/inbox'),
+  legacy: async el => { el.textContent = 'classic page here'; return { destroy() {} }; } });
+await window.__maReady;
+</script></body></html>'''
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_GET(self):
+        if self.path.split('?')[0] == '/__embed.html':
+            # a stand-in for the Brain's Posta section: the SAME client mounted with `embed` and an in-memory route
+            body = EMBED_PAGE.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.split('?')[0] == '/config.js':
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript')
@@ -248,6 +271,29 @@ def main():
         page.goto(base + '#/settings/vacation')
         check(page.locator('.ma-msg-soon').count() == 1, 'settings: vacation must say it is coming')
         check(not errs, f'settings: console errors {errs[:3]}')
+        page.context.close()
+
+        # embedded in the Brain's Posta section: same components, no sidebar of its own, the URL never changes
+        page, errs = fresh(browser)
+        page.goto(base.replace('/mail.html?mail-demo=1', '/__embed.html'))
+        page.wait_for_selector('html[data-ma-ready="1"]', timeout=15000)
+        page.wait_for_timeout(300)
+        check(page.locator('.ma-side').count() == 0 and page.locator('.ma-embed-nav').count() == 1, 'embed: no sidebar of its own, the section strip instead')
+        url0 = page.url
+        page.click('.ma-row-main >> nth=0')
+        page.wait_for_selector('.ma-msg-item', timeout=3000)
+        check(page.url == url0, f'embed: the URL must not change when a conversation opens ({page.url})')
+        page.click('.ma-embed-nav a[href^="#/settings"]')
+        page.wait_for_selector('#ma-settingshost', timeout=3000)
+        check(page.url == url0, 'embed: navigation must stay in memory')
+        page.click('.ma-embed-nav a[href^="#/legacy"]')
+        page.wait_for_selector('.ma-legacy', timeout=3000)
+        check('classic page' in page.inner_text('.ma-legacy'), 'embed: the classic Posta must stay reachable as Legacy')
+        page.screenshot(path=f'{args.out}/web-dark-embed.png')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_timeout(200)
+        check(page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 1, 'embed: horizontal overflow at 390 px')
+        check(not errs, f'embed: console errors {errs[:3]}')
         page.context.close()
 
         browser.close()
