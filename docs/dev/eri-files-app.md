@@ -41,7 +41,9 @@ path down. A rename is a `Move` inside one folder.
 ### Capabilities
 
 `Capability`: BROWSE, READ, THUMBNAILS, PREVIEW, WRITE, RESUMABLE_UPLOAD, OP_LOOKUP, NAME_SEARCH, SEMANTIC_SEARCH,
-SHARE_WITH_PEOPLE, EXTERNAL_LINKS, TWO_WAY_SYNC, VERSIONS, TRASH, LOCKS, DOCUMENT_METADATA.
+SHARE_WITH_PEOPLE, EXTERNAL_LINKS, TWO_WAY_SYNC, VERSIONS, TRASH, TRASH_PURGE, SHARE_FOLDER, LOCKS, DOCUMENT_METADATA.
+TRASH_PURGE and SHARE_FOLDER are in no constant set: the first because the server has no such route, the second because it is
+learned (see S3).
 
 | Backend | Has | Does not have |
 |---|---|---|
@@ -200,3 +202,44 @@ Not done: move with a folder picker, the trash list screen (restore from the tra
 WorkManager worker and the share-sheet entry (uploads run only while the Files tab is shown), BLAKE3 for uploads (no hash is sent;
 the server then trusts the size), the journal and sync, `root=` paths of a person who sees only one granted folder (S5), iOS.
 Not tried on a device or against a real server.
+
+## S3: move, trash, background uploads, share sheet, share one folder
+
+Built on S2, all with JVM unit tests (`:core:files`, `:core:filesui`). Not tried on a device or against a real server.
+
+- **Move with a folder picker.** `FolderPicker` (`:core:files`) is a `BrowseController` plus what a destination needs: only folders,
+  all names of the folder shown (so `WriteController.move` can refuse a taken name before a request), a `disabled` rule and an optional
+  space lock. For "Move" it is locked to the space of the item (the server has no move across spaces) and the moved folder with
+  everything below it cannot be chosen. The same composable (`FolderPickerContent`) serves the share sheet.
+- **Trash screen.** `TrashController`: list (newest first), restore (through `WriteController`, so a lost answer is settled by
+  asking), delete for good, empty. Shown behind the trash button, for people who can restore (`RESTORE_TRASH`). **The server has no
+  route to delete from the trash** (only the nightly purge), so `TRASH_PURGE` is in no constant set: "Delete for good" and "Empty
+  trash" appear only for a backend that has it (the demo does) and ask for confirmation; on the real server the screen lists and
+  restores, and says the server empties the trash by itself. Proposed routes, not built: `DELETE /v1/files/{space}/trash/{id}` and
+  `DELETE /v1/files/{space}/trash`, role write and owner. `FilesAction.PURGE_TRASH_ITEM` needs write, `EMPTY_TRASH` the owner.
+- **Uploads with the app closed.** One `UploadManager` per profile per process (`FilesContainer` keeps it), shared by the screen and
+  the worker: `drain` is serialised by a lock and `start()` runs its restart transition once. `UploadWorker` (WorkManager,
+  network required, exponential backoff, one unique chain per profile, appended so a kick during a run is not lost) drains the
+  queue; what to do next is `UploadWorkPlan` (pure, tested): stay and wait for a short backoff, leave and be woken for a long one,
+  go again at once when other jobs can run now (a round runs at most 8), stop when only people can move what is left or a round changed nothing. Finished jobs are forgotten (`dismissFinished`) by the screen and by the worker. A drain that is cancelled (the system stops the worker) puts only
+  the job it cut in the state that asks the server first: a commit in flight is looked up, never repeated, and another worker's jobs
+  are not touched. The delayed wake-up has its own work name, so a long backoff never holds back a new upload. The run is a foreground service of type `dataSync` with a low-importance channel
+  ("Uploads") so a long upload is not killed; if the system refuses the start, it goes on as plain work. Without a worker
+  (`FilesEnv.kickUploads` null) the Files screen drives the queue itself, as in S2.
+- **"Send to ERI Files".** `SEND` and `SEND_MULTIPLE` in the manifest. The grant of a shared URI ends with the receiving screen and an
+  upload can run hours later, so the streams are **copied** to `files/incoming/<id>/` first (`AndroidIncomingFiles`) and the queue
+  holds a `file:` reference to the copy; the sweep deletes copies of jobs that are over. `ShareToFilesScreen` asks for the space
+  and folder, then `enqueueIncoming` queues the files: a name that is taken gets a number (`report (2).pdf`) instead of a refusal,
+  because the person never chose that name. Cost: a shared file is stored twice until its upload ends.
+- **Share one folder.** Routes of [eri-files-folder-sharing.md](eri-files-folder-sharing.md) (`GET/PUT/DELETE .../items/{uid}/members`),
+  in `NativeBackend`. The capability `SHARE_FOLDER` is **learned**: `refreshCapabilities()` probes `GET /v1/files/shared` once per
+  screen: 200 = present, 404 = the server's switch is off (`ERI_FILES_FOLDER_SHARING`, off by default), anything else (no network,
+  5xx) changes nothing. Until it answers, and whenever it is absent, the action is hidden. The sheet shows direct grants (remove)
+  and inherited ones (from the space, or "the folder X"; the server's `from` is a word or an object, decoded as JSON), and refuses
+  to send a grant that does not raise what the member already has from above (the server takes the maximum). **Roles are read and
+  write**: the server has no folder admin and only the owner of the space manages grants, so the action needs `OWNER`. People are
+  scopes, typed by name (there is no directory of people). Built against the documented API and a scripted server plus the
+  `FakeBackend` in tests: the routes of that PR are not in this branch.
+
+Not done: the delete-for-good route on the server (above), BLAKE3 for uploads, the journal and sync, the Shared tab over
+`GET /v1/files/shared` (the tab still lists spaces only) and the `root=` paths of a person who sees one granted folder (S5), iOS.
