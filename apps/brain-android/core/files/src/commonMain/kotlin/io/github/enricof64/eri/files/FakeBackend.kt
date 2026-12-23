@@ -546,6 +546,8 @@ class FakeBackend(
         val i = deviceRows.indexOfFirst { it.id == id && !it.revoked }
         if (i < 0) throw FilesError.NotFound("no such device")
         deviceRows[i] = deviceRows[i].copy(revoked = true)
+    }
+
     // ---- public links ----
     private fun linkOf(id: String): LinkState {
         val l = links.firstOrNull { it.link.id == id } ?: throw FilesError.NotFound("no such share")
