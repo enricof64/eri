@@ -29,6 +29,8 @@ COPY eri-brain-dashboard/desktop-login.html /usr/share/nginx/html/desktop-login.
 COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
 # ERI Finance, the new web UI (finance.html + js/finance-app): without this line /finance.html falls back to index.html (try_files)
 COPY eri-brain-dashboard/finance.html /usr/share/nginx/html/finance.html
+# ERI Mail, the new web client (mail.html + js/mail-app): without this line /mail.html falls back to index.html (try_files)
+COPY eri-brain-dashboard/mail.html /usr/share/nginx/html/mail.html
 COPY eri-brain-dashboard/chat-manifest.json /usr/share/nginx/html/chat-manifest.json
 COPY eri-brain-dashboard/css/ /usr/share/nginx/html/css/
 COPY eri-brain-dashboard/js/ /usr/share/nginx/html/js/

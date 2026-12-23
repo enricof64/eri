@@ -11146,5 +11146,256 @@
       "active": "Active",
       "slug": "Address"
     }
+  },
+  "mail": {
+    "app": {
+      "brand": "ERI Mail",
+      "loading": "Loading…",
+      "retry": "Try again",
+      "close": "Close",
+      "back": "Back to the list",
+      "back_inbox": "Back to the inbox",
+      "compose": "Write",
+      "accounts": "Accounts",
+      "all_accounts": "All accounts",
+      "views": "Smart views",
+      "bulk": "Actions on the selection",
+      "selected": "{n} selected",
+      "clear": "Clear selection",
+      "select_row": "Select this conversation",
+      "unread": "Unread",
+      "unread_only": "Unread only",
+      "has_attachment": "Has an attachment",
+      "no_sender": "(no sender)",
+      "no_subject": "(no subject)",
+      "more": "Load more",
+      "partial": "{n} account(s) did not answer: the list may be incomplete.",
+      "reset_filters": "Clear the filters",
+      "hide": "Hide senders and subjects",
+      "theme_label": "Theme: {mode}",
+      "theme_mode": {
+        "auto": "automatic",
+        "light": "light",
+        "dark": "dark"
+      },
+      "offline_bar": "You are offline. What is on screen may be out of date.",
+      "demo": {
+        "notice": "Demo: every message here is invented."
+      },
+      "undo": "Undo",
+      "undone": "Undone.",
+      "nothing_to_undo": "Nothing to undo.",
+      "act_failed": "That did not work and nothing was changed.",
+      "open_accounts": "Open accounts",
+      "open_dashboard": "Open the dashboard",
+      "open_legacy": "Open the classic Posta",
+      "view_needs_index": "This view needs the mailbox to be indexed.",
+      "read": {
+        "none": "Select a conversation to read it."
+      },
+      "empty": {
+        "title": "Nothing here yet",
+        "body": "When mail arrives it shows up in this list.",
+        "filtered": {
+          "title": "No conversation matches",
+          "body": "Try another account or view, or clear the filters."
+        }
+      },
+      "noaccounts": {
+        "title": "No mailbox connected",
+        "body": "Connect an account to see its mail here."
+      },
+      "err": {
+        "offline": {
+          "title": "No connection",
+          "body": "The server cannot be reached. Check the network and try again."
+        },
+        "reauth": {
+          "title": "An account needs you to sign in again",
+          "body": "The provider refused the saved access. Reconnect the account in Accounts."
+        },
+        "disabled": {
+          "title": "Mail is switched off",
+          "body": "The server has not enabled the mail client."
+        },
+        "not_found": {
+          "title": "Not found",
+          "body": "This conversation is gone or was moved."
+        },
+        "forbidden": {
+          "title": "Not allowed",
+          "body": "Your session cannot read this mailbox."
+        },
+        "generic": {
+          "title": "Something went wrong",
+          "body": "The mail could not be loaded. Nothing was changed."
+        }
+      },
+      "search": {
+        "label": "Search all mail",
+        "placeholder": "Search mail  (from: to: has:attachment …)"
+      },
+      "sync": {
+        "title": "Sync",
+        "reauth": "sign in again"
+      },
+      "mode": {
+        "live": "live",
+        "index": "indexed",
+        "full": "full copy"
+      },
+      "density": {
+        "label": "Density",
+        "comfortable": "Comfortable",
+        "compact": "Compact"
+      },
+      "split": {
+        "label": "Reading pane",
+        "right": "Right",
+        "below": "Below",
+        "none": "Off"
+      },
+      "palette": {
+        "open": "Commands",
+        "title": "Command palette",
+        "placeholder": "Type a command or a place…",
+        "none": "Nothing matches",
+        "hint": "Up and down to choose, Enter to run, Esc to close.",
+        "go": "Go to",
+        "switch": "Switch",
+        "selection": "On the selection",
+        "filter": "Filter",
+        "only": "Only {name}"
+      },
+      "keys": {
+        "title": "Keyboard shortcuts",
+        "enable": "Single-key shortcuts",
+        "note": "Shortcuts never work while you type in a field. Ctrl/Cmd K and Esc always work.",
+        "group": {
+          "move": "Move around",
+          "act": "Act",
+          "write": "Write and search"
+        },
+        "next_prev": "Next / previous",
+        "open": "Open",
+        "back": "Back",
+        "list": "Back to the list",
+        "go_inbox": "Go to the inbox",
+        "go_new": "Go to new senders",
+        "go_agents": "Go to agents",
+        "select": "Select",
+        "archive": "Archive",
+        "trash": "Move to trash",
+        "spam": "Report spam",
+        "star": "Star",
+        "read": "Read / unread",
+        "snooze": "Snooze",
+        "undo": "Undo",
+        "move_to": "Move to",
+        "label": "Label",
+        "reply": "Reply",
+        "reply_all": "Reply all",
+        "forward": "Forward",
+        "compose": "Write",
+        "search": "Search",
+        "palette": "Command palette",
+        "help": "This sheet"
+      },
+      "nav": {
+        "label": "Mail sections",
+        "inbox": "Inbox",
+        "new-senders": "New senders",
+        "starred": "Starred",
+        "snoozed": "Snoozed",
+        "attachments": "Attachments",
+        "sent": "Sent",
+        "drafts": "Drafts",
+        "archive": "Archive",
+        "spam": "Spam",
+        "trash": "Trash",
+        "search": "Search",
+        "settings": "Settings",
+        "agents": "Agent mailboxes",
+        "legacy": "Classic Posta"
+      },
+      "day": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "week": "Earlier this week",
+        "older": "Older"
+      },
+      "view": {
+        "all": "All",
+        "important": "Important",
+        "needs_reply": "Needs reply",
+        "fyi": "FYI",
+        "newsletter": "Newsletters",
+        "promo": "Promotions",
+        "unknown": "Unknown senders"
+      },
+      "triage": {
+        "needs_reply": "Needs reply",
+        "transactional": "Receipt",
+        "notification": "Notice",
+        "newsletter": "Newsletter",
+        "promo": "Promo",
+        "spam": "Spam"
+      },
+      "act": {
+        "archive": "Archive",
+        "trash": "Trash",
+        "spam": "Spam",
+        "star": "Star",
+        "read": "Mark read",
+        "unread": "Mark unread",
+        "snooze": "Snooze"
+      },
+      "done": {
+        "archive": "Archived {n}.",
+        "trash": "Moved {n} to trash.",
+        "spam": "Reported {n} as spam.",
+        "star": "Star changed on {n}.",
+        "read": "Read state changed on {n}."
+      },
+      "off": {
+        "unsupported": "This mailbox cannot be organised from here.",
+        "operator": "The server has not allowed changes to mail.",
+        "off": "Changes are switched off for this mailbox.",
+        "soon": "Coming soon."
+      },
+      "soon": {
+        "compose": {
+          "title": "Writing arrives in a later release",
+          "body": "Until then, write from the classic Posta."
+        },
+        "snooze": {
+          "title": "Snooze arrives in a later release",
+          "body": "The server has no snooze yet."
+        },
+        "labels": {
+          "title": "Labels and moving arrive in a later release",
+          "body": "Use the classic Posta for now."
+        },
+        "search": {
+          "title": "Search page",
+          "body": "The search page, with operators and saved searches, is the next step."
+        },
+        "settings": {
+          "title": "Settings",
+          "body": "Accounts, rules, labels, signatures and vacation reply are the next step. The classic Posta has accounts, rules and copy today."
+        },
+        "agents": {
+          "title": "Agent mailboxes",
+          "body": "Activity, approvals and the explain panel arrive in a later release. The classic Posta shows them today."
+        },
+        "senders": {
+          "title": "New senders",
+          "body": "The screener for first-time senders arrives in a later release."
+        },
+        "legacy": {
+          "body": "The classic Posta is not available here."
+        }
+      }
+    }
   }
 }

@@ -11262,5 +11262,256 @@
       "active": "Attivo",
       "slug": "Indirizzo"
     }
+  },
+  "mail": {
+    "app": {
+      "brand": "ERI Mail",
+      "loading": "Caricamento…",
+      "retry": "Riprova",
+      "close": "Chiudi",
+      "back": "Torna all'elenco",
+      "back_inbox": "Torna alla posta in arrivo",
+      "compose": "Scrivi",
+      "accounts": "Account",
+      "all_accounts": "Tutti gli account",
+      "views": "Viste intelligenti",
+      "bulk": "Azioni sulla selezione",
+      "selected": "{n} selezionate",
+      "clear": "Deseleziona",
+      "select_row": "Seleziona questa conversazione",
+      "unread": "Non letta",
+      "unread_only": "Solo non lette",
+      "has_attachment": "Ha un allegato",
+      "no_sender": "(nessun mittente)",
+      "no_subject": "(nessun oggetto)",
+      "more": "Carica altre",
+      "partial": "{n} account non hanno risposto: l'elenco potrebbe essere incompleto.",
+      "reset_filters": "Azzera i filtri",
+      "hide": "Nascondi mittenti e oggetti",
+      "theme_label": "Tema: {mode}",
+      "theme_mode": {
+        "auto": "automatico",
+        "light": "chiaro",
+        "dark": "scuro"
+      },
+      "offline_bar": "Sei offline. Quello che vedi potrebbe non essere aggiornato.",
+      "demo": {
+        "notice": "Demo: tutti i messaggi qui sono inventati."
+      },
+      "undo": "Annulla",
+      "undone": "Annullato.",
+      "nothing_to_undo": "Niente da annullare.",
+      "act_failed": "Non è andata a buon fine e non è cambiato nulla.",
+      "open_accounts": "Apri gli account",
+      "open_dashboard": "Apri il cruscotto",
+      "open_legacy": "Apri la Posta classica",
+      "view_needs_index": "Questa vista richiede che la casella sia indicizzata.",
+      "read": {
+        "none": "Scegli una conversazione per leggerla."
+      },
+      "empty": {
+        "title": "Ancora niente qui",
+        "body": "Quando arriva posta compare in questo elenco.",
+        "filtered": {
+          "title": "Nessuna conversazione corrisponde",
+          "body": "Prova un altro account o un'altra vista, oppure azzera i filtri."
+        }
+      },
+      "noaccounts": {
+        "title": "Nessuna casella collegata",
+        "body": "Collega un account per vedere qui la sua posta."
+      },
+      "err": {
+        "offline": {
+          "title": "Nessuna connessione",
+          "body": "Il server non è raggiungibile. Controlla la rete e riprova."
+        },
+        "reauth": {
+          "title": "Un account richiede di accedere di nuovo",
+          "body": "Il provider ha rifiutato l'accesso salvato. Ricollega l'account in Account."
+        },
+        "disabled": {
+          "title": "La posta è disattivata",
+          "body": "Il server non ha attivato il client di posta."
+        },
+        "not_found": {
+          "title": "Non trovata",
+          "body": "Questa conversazione non c'è più o è stata spostata."
+        },
+        "forbidden": {
+          "title": "Non consentito",
+          "body": "La tua sessione non può leggere questa casella."
+        },
+        "generic": {
+          "title": "Qualcosa è andato storto",
+          "body": "Non è stato possibile caricare la posta. Non è cambiato nulla."
+        }
+      },
+      "search": {
+        "label": "Cerca in tutta la posta",
+        "placeholder": "Cerca nella posta  (from: to: has:attachment …)"
+      },
+      "sync": {
+        "title": "Sincronizzazione",
+        "reauth": "accedi di nuovo"
+      },
+      "mode": {
+        "live": "in diretta",
+        "index": "indicizzata",
+        "full": "copia completa"
+      },
+      "density": {
+        "label": "Densità",
+        "comfortable": "Comoda",
+        "compact": "Compatta"
+      },
+      "split": {
+        "label": "Pannello di lettura",
+        "right": "Destra",
+        "below": "Sotto",
+        "none": "Spento"
+      },
+      "palette": {
+        "open": "Comandi",
+        "title": "Palette dei comandi",
+        "placeholder": "Scrivi un comando o un posto…",
+        "none": "Nessun risultato",
+        "hint": "Su e giù per scegliere, Invio per eseguire, Esc per chiudere.",
+        "go": "Vai a",
+        "switch": "Interruttore",
+        "selection": "Sulla selezione",
+        "filter": "Filtro",
+        "only": "Solo {name}"
+      },
+      "keys": {
+        "title": "Scorciatoie da tastiera",
+        "enable": "Scorciatoie a tasto singolo",
+        "note": "Le scorciatoie non funzionano mai mentre scrivi in un campo. Ctrl/Cmd K ed Esc funzionano sempre.",
+        "group": {
+          "move": "Spostarsi",
+          "act": "Agire",
+          "write": "Scrivere e cercare"
+        },
+        "next_prev": "Successiva / precedente",
+        "open": "Apri",
+        "back": "Indietro",
+        "list": "Torna all'elenco",
+        "go_inbox": "Vai alla posta in arrivo",
+        "go_new": "Vai ai nuovi mittenti",
+        "go_agents": "Vai agli agenti",
+        "select": "Seleziona",
+        "archive": "Archivia",
+        "trash": "Cestina",
+        "spam": "Segnala come spam",
+        "star": "Stella",
+        "read": "Letta / non letta",
+        "snooze": "Posticipa",
+        "undo": "Annulla",
+        "move_to": "Sposta in",
+        "label": "Etichetta",
+        "reply": "Rispondi",
+        "reply_all": "Rispondi a tutti",
+        "forward": "Inoltra",
+        "compose": "Scrivi",
+        "search": "Cerca",
+        "palette": "Palette dei comandi",
+        "help": "Questo foglio"
+      },
+      "nav": {
+        "label": "Sezioni della posta",
+        "inbox": "Posta in arrivo",
+        "new-senders": "Nuovi mittenti",
+        "starred": "Con stella",
+        "snoozed": "Posticipate",
+        "attachments": "Allegati",
+        "sent": "Inviate",
+        "drafts": "Bozze",
+        "archive": "Archivio",
+        "spam": "Spam",
+        "trash": "Cestino",
+        "search": "Cerca",
+        "settings": "Impostazioni",
+        "agents": "Caselle degli agenti",
+        "legacy": "Posta classica"
+      },
+      "day": {
+        "today": "Oggi",
+        "yesterday": "Ieri",
+        "week": "Prima, questa settimana",
+        "older": "Più vecchie"
+      },
+      "view": {
+        "all": "Tutte",
+        "important": "Importanti",
+        "needs_reply": "Da rispondere",
+        "fyi": "Informative",
+        "newsletter": "Newsletter",
+        "promo": "Promozioni",
+        "unknown": "Mittenti sconosciuti"
+      },
+      "triage": {
+        "needs_reply": "Da rispondere",
+        "transactional": "Ricevuta",
+        "notification": "Avviso",
+        "newsletter": "Newsletter",
+        "promo": "Promo",
+        "spam": "Spam"
+      },
+      "act": {
+        "archive": "Archivia",
+        "trash": "Cestina",
+        "spam": "Spam",
+        "star": "Stella",
+        "read": "Segna come letta",
+        "unread": "Segna come non letta",
+        "snooze": "Posticipa"
+      },
+      "done": {
+        "archive": "Archiviate {n}.",
+        "trash": "Cestinate {n}.",
+        "spam": "Segnalate {n} come spam.",
+        "star": "Stella cambiata su {n}.",
+        "read": "Stato di lettura cambiato su {n}."
+      },
+      "off": {
+        "unsupported": "Questa casella non si può organizzare da qui.",
+        "operator": "Il server non ha consentito di modificare la posta.",
+        "off": "Le modifiche sono spente per questa casella.",
+        "soon": "In arrivo."
+      },
+      "soon": {
+        "compose": {
+          "title": "Scrivere arriva in una prossima versione",
+          "body": "Fino ad allora, scrivi dalla Posta classica."
+        },
+        "snooze": {
+          "title": "Posticipare arriva in una prossima versione",
+          "body": "Il server non ha ancora il posticipo."
+        },
+        "labels": {
+          "title": "Etichette e spostamenti arrivano in una prossima versione",
+          "body": "Per ora usa la Posta classica."
+        },
+        "search": {
+          "title": "Pagina di ricerca",
+          "body": "La pagina di ricerca, con operatori e ricerche salvate, è il prossimo passo."
+        },
+        "settings": {
+          "title": "Impostazioni",
+          "body": "Account, regole, etichette, firme e risposta automatica sono il prossimo passo. La Posta classica ha già account, regole e copia."
+        },
+        "agents": {
+          "title": "Caselle degli agenti",
+          "body": "Attività, approvazioni e pannello «Spiega» arrivano in una prossima versione. La Posta classica li mostra già."
+        },
+        "senders": {
+          "title": "Nuovi mittenti",
+          "body": "Il filtro dei nuovi mittenti arriva in una prossima versione."
+        },
+        "legacy": {
+          "body": "La Posta classica non è disponibile qui."
+        }
+      }
+    }
   }
 }

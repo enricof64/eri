@@ -200,3 +200,20 @@ stays `script-src 'self'`, the tests are `node --test`). It reads the same `/v1/
   (header of the file has the `docker run` line; Playwright is in the `browser-agent` image). It checks no console
   errors, no horizontal scroll, no amount in the DOM while hidden, the palette by keyboard, and, when you mount an
   `axe.min.js`, no serious axe violation. axe-core (MPL-2.0) is test tooling you mount, never vendored here.
+
+## ERI Mail page (`mail.html`)
+
+The new Mail client is a page of its own, like `finance.html`: `mail.html` + `js/mail-app/*` + `css/mail-app.css` (prefix `ma-`).
+Plain ES modules, no build step. It talks to the same `/assist/v1/mail/…` contract as the classic Posta section
+(`js/mail/client.js`); the classic page stays reachable under `#/legacy` until the new client covers every item of the
+«nothing removed» map. The mail core behind the contract may change language: the page depends only on the HTTP contract.
+
+- `source.js` is the ONE data interface the screens call. The live backend fans the existing per-mailbox routes out into a
+  unified inbox with a composite cursor; the demo backend (`fixtures.js`, invented mail, localhost + `?mail-demo=1` only)
+  is what the tests and the smoke test use. When the core publishes cross-mailbox list/search routes, only `list` and
+  `search` of `source.js` change.
+- Privacy: the hash holds a destination and two opaque ids, never a search text or a filter; storage holds look words only
+  (density, split, shortcuts on/off); «hide» masks sender and subject in the DOM text, not only with a blur.
+- Single-key shortcuts have an off switch (WCAG 2.1.4); Ctrl/Cmd+K and Esc always work; nothing fires while typing in a field.
+- Writes follow the account: a read-only account (or the operator switch off) shows the reason instead of a broken button.
+- Smoke test: `scripts/mail-ui-smoke.py` (the `docker run` line is in its header; same image and conventions as the Finance one).
