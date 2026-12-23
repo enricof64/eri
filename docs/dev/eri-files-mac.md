@@ -339,3 +339,7 @@ invitations and keeps real folders in step. The File Provider path (M1 to M6) is
   server, sees the file arrive on the server and in a second folder, `status.json` go to `idle`, and the folder be removed and added again); `createDistributable` produces the `.app` with `eri-sync` inside
   (`Contents/app/resources`). The window itself was not seen: an SSH session has no display (the app starts and stops on a missing
   one), so the first look is the owner's.
+
+**Getting the app without a Mac of your own:** the manual workflow `mac-files-build.yml` (Actions > "Mac Files build" > Run workflow) builds the unsigned
+`ERI Files.app` and uploads `ERI-Files-mac-unsigned.zip` as an artifact for 14 days. Unzip it and open the app with right-click > Open (confirm once), or
+`xattr -dr com.apple.quarantine "ERI Files.app"` first. Local build: `apps/eri-desktop-files/scripts/build-mac-app.sh`.
