@@ -148,6 +148,10 @@ file next to the compose file. These variables only choose that file or fill a U
 | `CALENDAR_BACKEND` | `external` | brain-api: where `/v1/calendar/*` reads and writes: `external` or `pim`. Read at every call, one flag per area. |
 | `ERI_PIM_URL` | `http://eri-pim:8800` | brain-api: address of the ERI PIM service used when a backend flag is `pim`. |
 | `ERI_PIM_ACTOR_SECRET` | none (required when the service is enabled) | Secret (at least 32 bytes, or `ERI_PIM_ACTOR_SECRET_FILE`) the signed actor of the PIM internal API is verified with; brain-api holds the same value. |
+| `PIM_DAV_URL` | none | `scripts/pim-dav-smoke.sh` and `scripts/pim-dav-transcripts.py`: base URL of a TEST `eri-pim` DAV listener (invented data only). |
+| `PIM_USER` | none | Same scripts: the person (scope) whose device token is used. |
+| `PIM_TOKEN` | none | `scripts/pim-dav-smoke.sh` (and the transcripts script as a fallback): the `erip_` device token, never printed. |
+| `PIM_TOKEN_FILE` | none | `scripts/pim-dav-transcripts.py`: a file holding the device token (preferred over `PIM_TOKEN`). |
 | `FINANCE_PORTFOLIO_SCREEN_WRITES` | off | Finance service: accepts the app screen writes to the native ledger. Without it those routes answer 404; with it, 409 `not_native` for anybody whose source is not the native ledger. |
 | `FINANCE_SHARES_ENABLED` | off | Turns on shared ownership of finance accounts (consent between two ERI people, or an owner-asserted label for an external one). Needs a native finance database. Off: the routes answer 404 `finance.shares_disabled` and the status body does not change. Design: `docs/dev/eri-finance-shared-ownership.md`. |
 | `SHARES_TEST_PG_DSN` | unset | Test only: DSN of a throw-away Postgres for the shared-ownership real-database test; the test is skipped when it is not set. |
