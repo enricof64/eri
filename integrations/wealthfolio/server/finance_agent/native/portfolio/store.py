@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 from ...market.budget import LedgerUnavailable
 from ...market.registry import MarketSettings
 from ..store import CONN_OPTIONS, PgStore, StoreError
+from .matching import LotMatch, OverMatched, check_caps
 from .types import (Activity, ActivityType, CostMethod, Disposal, DisposalKind, Flow, FxPoint, Lot, PositionDay,
                     PriceKind, PricePoint, Side, SnapshotDay, ValueStatus)
 
@@ -39,6 +40,8 @@ SCHEMA_PORTFOLIO_FILE = Path(__file__).resolve().parent.parent / "schema_portfol
 ROLLBACK_PORTFOLIO_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_rollback.sql"
 SCHEMA_SCALE_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_scale.sql"
 ROLLBACK_SCALE_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_scale_rollback.sql"
+SCHEMA_MATCH_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_match.sql"
+ROLLBACK_MATCH_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_match_rollback.sql"
 
 KINDS = ("equity", "etf", "fund", "bond", "cash_equivalent", "crypto", "metal", "manual")
 TRACKING = ("activities", "holdings")
@@ -442,6 +445,20 @@ class PortfolioStore(abc.ABC):
     @abc.abstractmethod
     async def drop_derived(self, person: str, account_id: str) -> None: ...
 
+    # manual lot matching of a sale (docs/dev/eri-finance-settings.md 3.2.1): INPUT facts, not derived rows
+    @abc.abstractmethod
+    async def lot_matches(self, person: str, account_id: Optional[str] = None, states: Optional[Sequence[str]] = None) -> List[LotMatch]: ...
+
+    @abc.abstractmethod
+    async def match_lot(self, person: str, m: LotMatch, sale_units: Decimal, lot_units: Decimal) -> LotMatch:
+        """Insert (or revive the row of the same sale/lot pair as) a CONFIRMED match, checking both caps in the same transaction under advisory
+        locks on the sale and on the lot, then move the account's recompute watermark to the sale's day. Raises `OverMatched`."""
+
+    @abc.abstractmethod
+    async def undo_match(self, person: str, match_id: int) -> Optional[LotMatch]:
+        """Set a match to `undone` (the row stays: it is the audit of what the person once decided) and dirty the account from its sale's day.
+        None when the match is not this person's."""
+
 
 # ── memory ───────────────────────────────────────────────────────────────────
 
@@ -465,6 +482,8 @@ class MemoryPortfolioStore(PortfolioStore):
         self._disp: Dict[str, List[Disposal]] = {}
         self._pos: Dict[str, Dict[Tuple[date, str], PositionDay]] = {}
         self._snap: Dict[str, Dict[date, SnapshotDay]] = {}
+        self._match: Dict[str, Dict[int, LotMatch]] = {}
+        self._match_n = 0
         self.schema_ensured = 0
 
     async def ensure_schema(self) -> None:
@@ -696,6 +715,34 @@ class MemoryPortfolioStore(PortfolioStore):
             m.pop(account_id, None)
         await self.mark_dirty(person, account_id, None)
 
+    async def lot_matches(self, person, account_id=None, states=None) -> List[LotMatch]:
+        return [m for _, m in sorted(self._match.get(person, {}).items())
+                if (account_id is None or m.account_id == account_id) and (states is None or m.state in states)]
+
+    async def match_lot(self, person, m, sale_units, lot_units) -> LotMatch:
+        if await self.account(person, m.account_id) is None:
+            raise PortfolioError("unknown account")
+        rows = self._match.setdefault(person, {})
+        same = next((x for x in rows.values() if x.pair == m.pair), None)
+        check_caps([x for x in rows.values() if x.live and x is not same], m, sale_units, lot_units)
+        self._match_n += 1 if same is None else 0
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        new = replace(m, id=same.id if same else self._match_n, person=person, state="confirmed", decided_by="person",
+                      created_at=same.created_at if same else now, decided_at=now)
+        rows[new.id] = new
+        await self.mark_dirty(person, m.account_id, m.sale_day)
+        return new
+
+    async def undo_match(self, person, match_id) -> Optional[LotMatch]:
+        m = self._match.get(person, {}).get(match_id)
+        if m is None:
+            return None
+        if m.live:
+            m = replace(m, state="undone", decided_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            self._match[person][m.id] = m
+            await self.mark_dirty(person, m.account_id, m.sale_day)
+        return m
+
 
 # ── Postgres ─────────────────────────────────────────────────────────────────
 
@@ -845,7 +892,26 @@ SQL_LEDGER_BLOCK = ("INSERT INTO finance.market_block (provider, until, reason) 
 SQL_LEDGER_CLEAR = "DELETE FROM finance.market_block WHERE provider = %(p)s"
 SQL_LEDGER_COUNT = "SELECT coalesce(sum(n), 0) AS n FROM finance.market_call WHERE provider = %(p)s AND day = %(day)s"
 
-STATEMENTS = (SQL_SAVE_ACCOUNT, SQL_ACCOUNT, SQL_MARK_DIRTY, SQL_CLEAR_DIRTY, SQL_SAVE_INSTRUMENT, SQL_INSTRUMENTS,
+_MATCH_COLS = ("id, person, account_id, sell_root, lot_root, lot_opened_on, units, sale_day, state, decided_by, "
+               "created_at::text AS created_at, decided_at::text AS decided_at")
+SQL_MATCH_LOCK = "SELECT pg_advisory_xact_lock(hashtextextended(%(key)s, 0)) /* finance.sale_lot_match */"
+SQL_MATCH_LIST = ("SELECT " + _MATCH_COLS + " FROM finance.sale_lot_match WHERE person = %(person)s AND (%(account_id)s::text IS NULL "
+                  "OR account_id = %(account_id)s) AND (%(states)s::text[] IS NULL OR state = ANY(%(states)s)) ORDER BY id")
+# the two caps are part of the statement: under the advisory locks taken just before it, two matches cannot both pass; no row back = refused
+SQL_MATCH_PUT = (
+    "INSERT INTO finance.sale_lot_match (person, account_id, sell_root, lot_root, lot_opened_on, units, sale_day, state, decided_by) "
+    "SELECT %(person)s, %(account_id)s, %(sell_root)s, %(lot_root)s, %(lot_opened_on)s, %(units)s, %(sale_day)s, 'confirmed', 'person' "
+    "WHERE EXISTS (SELECT 1 FROM finance.portfolio_account WHERE account_id = %(account_id)s AND person = %(person)s) "
+    "AND (SELECT coalesce(sum(units), 0) FROM finance.sale_lot_match WHERE person = %(person)s AND sell_root = %(sell_root)s "
+    "AND state = 'confirmed' AND NOT (lot_root = %(lot_root)s AND lot_opened_on = %(lot_opened_on)s)) + %(units)s <= %(sale_units)s "
+    "AND (SELECT coalesce(sum(units), 0) FROM finance.sale_lot_match WHERE person = %(person)s AND lot_root = %(lot_root)s "
+    "AND lot_opened_on = %(lot_opened_on)s AND state = 'confirmed' AND sell_root <> %(sell_root)s) + %(units)s <= %(lot_units)s "
+    "ON CONFLICT (person, sell_root, lot_root, lot_opened_on) DO UPDATE SET units = EXCLUDED.units, sale_day = EXCLUDED.sale_day, "
+    "account_id = EXCLUDED.account_id, state = 'confirmed', decided_by = 'person', decided_at = now() RETURNING " + _MATCH_COLS)
+SQL_MATCH_UNDO = ("UPDATE finance.sale_lot_match SET state = 'undone', decided_at = now() WHERE person = %(person)s AND id = %(id)s "
+                  "RETURNING " + _MATCH_COLS)
+
+STATEMENTS = (SQL_MATCH_LOCK, SQL_MATCH_LIST, SQL_MATCH_PUT, SQL_MATCH_UNDO, SQL_SAVE_ACCOUNT, SQL_ACCOUNT, SQL_MARK_DIRTY, SQL_CLEAR_DIRTY, SQL_SAVE_INSTRUMENT, SQL_INSTRUMENTS,
               SQL_ADD_ALIAS, SQL_FIND_ALIAS, SQL_ALIASES, SQL_SAVE_UNRESOLVED, SQL_UNRESOLVED, SQL_CLEAR_UNRESOLVED,
               SQL_ADD_ACTIVITY, SQL_ACTIVITIES, SQL_ACTIVITY, SQL_VOID, SQL_UNVOID, SQL_ADD_SPLIT, SQL_SPLITS, SQL_PUT_PRICE, SQL_PRICES,
               SQL_PRICE_BEFORE, SQL_PUT_FX, SQL_FX, SQL_ADD_COVERAGE, SQL_COVERAGE, SQL_SETTINGS, SQL_CLEAR_SETTINGS,
@@ -910,6 +976,7 @@ class PgPortfolioStore(PortfolioStore):
             async with conn.cursor() as cur:
                 await cur.execute(SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8"))
                 await cur.execute(SCHEMA_SCALE_FILE.read_text(encoding="utf-8"))          # additive column of existing installs
+                await cur.execute(SCHEMA_MATCH_FILE.read_text(encoding="utf-8"))          # additive table: the manual lot matches of a sale
             await conn.commit()
         except Exception as e:  # noqa: BLE001
             await conn.rollback()
@@ -1144,6 +1211,37 @@ class PgPortfolioStore(PortfolioStore):
                            (SQL_DEL_POSITIONS, {"account_id": account_id, "from_day": None}),
                            (SQL_DEL_SNAPSHOTS, {"account_id": account_id, "from_day": None})])
         await self.mark_dirty(person, account_id, None)
+
+    @staticmethod
+    def _match_row(r: Mapping[str, Any]) -> LotMatch:
+        return LotMatch(int(r["id"]), r["person"], r["account_id"], r["sell_root"], r["lot_root"], r["lot_opened_on"], _d(r["units"]),
+                        r["sale_day"], r["state"], r["decided_by"], r["created_at"], r["decided_at"])
+
+    async def lot_matches(self, person, account_id=None, states=None) -> List[LotMatch]:
+        rows = await self._q(SQL_MATCH_LIST, {"person": person, "account_id": account_id, "states": list(states) if states else None})
+        return [self._match_row(r) for r in rows]
+
+    async def match_lot(self, person, m, sale_units, lot_units) -> LotMatch:
+        """One transaction: lock the sale and the lot (always in the same order), then one statement that checks both caps and writes."""
+        keys = sorted((f"match-sale|{person}|{m.sell_root}", f"match-lot|{person}|{m.lot_root}|{m.lot_opened_on.isoformat()}"))
+        params = {"person": person, "account_id": m.account_id, "sell_root": m.sell_root, "lot_root": m.lot_root, "lot_opened_on": m.lot_opened_on,
+                  "units": m.units, "sale_day": m.sale_day, "sale_units": sale_units, "lot_units": lot_units}
+        out = await self._batch([(SQL_MATCH_LOCK, {"key": keys[0]}), (SQL_MATCH_LOCK, {"key": keys[1]}), (SQL_MATCH_PUT, params)])
+        rows = out[-1][0]
+        if not rows:
+            if await self.account(person, m.account_id) is None:
+                raise PortfolioError("unknown account")
+            raise OverMatched("a match would relieve more units than the sale has or than the purchase opened with")
+        await self.mark_dirty(person, m.account_id, m.sale_day)
+        return self._match_row(rows[0])
+
+    async def undo_match(self, person, match_id) -> Optional[LotMatch]:
+        rows = await self._q(SQL_MATCH_UNDO, {"person": person, "id": match_id})
+        if not rows:
+            return None
+        m = self._match_row(rows[0])
+        await self.mark_dirty(person, m.account_id, m.sale_day)
+        return m
 
 
 # ── the market ledger over Postgres (sync, fail closed) ──────────────────────
