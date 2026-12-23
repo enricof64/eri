@@ -91,6 +91,21 @@ class GenerateXcodeprojTest < Minitest::Test
     end
   end
 
+  # ERI Files has no push, widget or share extension: with a team and push on it still gets no aps-environment and no NSE
+  def test_files_app_has_no_push_widget_or_extensions
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '1', apps: ['ERIFiles'])
+      host = plist(dir, 'ERIFiles/ERIFiles.entitlements')
+      refute_nil host
+      refute host.key?('aps-environment')
+      refute host.key?('com.apple.security.application-groups')
+      assert_nil plist(dir, 'NotificationService/ERIFilesNSE.entitlements')
+      project = Xcodeproj::Project.open(File.join(dir, 'ERIFiles.xcodeproj'))
+      assert_equal ['ERIFiles'], project.targets.map(&:name)
+      assert_equal 'io.github.enricof64.eri.files.ios', project.targets.first.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']
+    end
+  end
+
   # ONE version for the app and every extension: the VERSION file, or ERI_MARKETING_VERSION for a single run
   def versions(dir, app)
     Xcodeproj::Project.open(File.join(dir, "#{app}.xcodeproj")).targets.flat_map do |t|

@@ -74,8 +74,8 @@ jobs:
     env:
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
-      MODULES: model network store sync designsystem assist brainshell today chatui notes tasks onboarding phone messaggi finance
-      APPS: brain chat note task
+      MODULES: model network store sync designsystem assist brainshell today chatui notes tasks onboarding phone messaggi finance files filesui
+      APPS: brain chat note task files
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

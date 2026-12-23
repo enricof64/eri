@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # First Mac session for the four iOS apps (docs/dev/ios-mac-verification.md is the checklist, this is its script).
 # Run from anywhere inside the repository, on a Mac with Xcode, JDK 17+ and Ruby (gem `xcodeproj`):
-#   scripts/ios-verify-all.sh                       # everything, Chat -> Task -> Note -> Brain
+#   scripts/ios-verify-all.sh                       # everything, Chat -> Task -> Note -> Brain -> Files
 #   ONLY="chat task" scripts/ios-verify-all.sh      # a subset
 #   ERI_DEV_SERVER=https://host ERI_DEV_TOKEN=... scripts/ios-verify-all.sh   # real server instead of fixtures where the app has none
 #   SIM_UDID=<udid> ...                             # default: the first iPhone simulator found (booted one preferred)
@@ -16,7 +16,7 @@ IOS="$REPO/apps/brain-ios"
 OUT="$REPO/build/ios-verify"
 mkdir -p "$OUT"
 LOG="${LOG:-$OUT/verify-$(date +%Y%m%d-%H%M%S).log}"
-ONLY="${ONLY:-chat task note brain}"
+ONLY="${ONLY:-chat task note brain files}"
 SIM_UDID="${SIM_UDID:-}"
 ERI_DEV_SERVER="${ERI_DEV_SERVER:-}"
 ERI_DEV_TOKEN="${ERI_DEV_TOKEN:-}"
@@ -147,6 +147,16 @@ app_brain() {
   run xcrun simctl openurl "$SIM_UDID" "brain://today"
 }
 
+app_files() {
+  say "ERI Files"
+  kotlin_tests core:files core:filesui
+  link_framework app-ios-files
+  generate_project ERIFiles
+  build_app ERIFiles "ERI Files"
+  # the demo (invented files, a real PDF among them) opened on its PDF; no server needed
+  launch_app ERIFiles "ERI Files" io.github.enricof64.eri.files.ios -eriDevFixture YES -eriDevOpen "alice/Reports/Quarterly summary.pdf"
+}
+
 main() {
   echo "log: $LOG"
   step_env
@@ -156,6 +166,7 @@ main() {
   wanted task && app_task
   wanted note && app_note
   wanted brain && app_brain
+  wanted files && app_files
   say "ALL STEPS PASSED. Now look at the screens: docs/dev/ios-mac-verification.md, section 'What to look at'."
 }
 

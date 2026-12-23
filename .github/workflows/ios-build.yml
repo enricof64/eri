@@ -29,7 +29,7 @@ on:
         description: "Which app to build"
         type: choice
         default: all
-        options: [all, chat, note, task, brain]
+        options: [all, chat, note, task, brain, files]
       tests:
         description: "Also run the iosSimulatorArm64 unit tests of the shared core modules (slower)"
         type: boolean
@@ -58,7 +58,8 @@ jobs:
           set -euo pipefail
           case "$APP" in
             all) echo 'apps=["chat","note","task","brain"]' >> "$GITHUB_OUTPUT" ;;
-            chat|note|task|brain) echo "apps=[\"$APP\"]" >> "$GITHUB_OUTPUT" ;;
+            # `files` (ERI Files) is built on request only: `all` stays the four released apps (it has no TestFlight profile yet)
+            chat|note|task|brain|files) echo "apps=[\"$APP\"]" >> "$GITHUB_OUTPUT" ;;
             *) echo "unknown app: $APP" >&2; exit 1 ;;
           esac
 
@@ -131,14 +132,15 @@ jobs:
             :core:chatui:iosSimulatorArm64Test :core:tasks:iosSimulatorArm64Test \
             :core:notes:iosSimulatorArm64Test :core:brainshell:iosSimulatorArm64Test \
             :core:today:iosSimulatorArm64Test :core:sync:iosSimulatorArm64Test \
-            :core:wiki:iosSimulatorArm64Test --stacktrace
+            :core:wiki:iosSimulatorArm64Test \
+            :core:files:iosSimulatorArm64Test :core:filesui:iosSimulatorArm64Test --stacktrace
 
       - name: Generate the Xcode project
         run: |
           set -euo pipefail
           gem install xcodeproj -v 1.28.1 --no-document
           case "${{ matrix.app }}" in
-            chat) N=ERIChat ;; note) N=ERINote ;; task) N=ERITask ;; brain) N=ERIBrain ;;
+            chat) N=ERIChat ;; note) N=ERINote ;; task) N=ERITask ;; brain) N=ERIBrain ;; files) N=ERIFiles ;;
           esac
           echo "APP_NAME=$N" >> "$GITHUB_ENV"
           ruby apps/brain-ios/generate-xcodeproj.rb "$N"

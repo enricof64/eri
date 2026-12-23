@@ -3,7 +3,9 @@
 // Compose Multiplatform over :core:files (the contract, the HTTP backend, the offline stores) and :core:designsystem (the ERI theme).
 // Strings are Compose Resources (en + it), as in :core:phone; the error texts are generated from i18n/src/*/errors.json and a test
 // keeps them in step. What needs the platform (local files for the viewers, the PDF pages, "open with") sits behind `LocalFileHost`.
-// No iOS host yet: the iOS targets come from the convention plugin and are not compiled on Linux.
+// iOS: `IosLocalFileHost` (downloads, PDFKit through `IosPdfEngine`, Quick Look, the document picker) lives in iosMain.
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+
 plugins {
     alias(libs.plugins.brain.kmp.library)
     alias(libs.plugins.kotlin.serialization)
@@ -12,6 +14,10 @@ plugins {
 }
 
 kotlin {
+    // The iOS test binaries of this module link the SQLite driver of :core:store (IosFilesDbTest): the system SQLite, in every iOS SDK.
+    targets.withType<KotlinNativeTarget>().configureEach {
+        binaries.configureEach { linkerOpts("-lsqlite3") }
+    }
     sourceSets {
         commonMain.dependencies {
             api(project(":core:files"))
