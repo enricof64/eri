@@ -8658,6 +8658,7 @@
       "link_ready_title": "Link ready",
       "link_no_base": "The public address of the share page is not set, so the link cannot be built. Enter it once (for example https://share.example).",
       "link_base_label": "Public address",
+      "link_base_placeholder": "https://share.example",
       "link_base_invalid": "That is not an address that can be used: it needs https:// and a host, nothing after it.",
       "link_base_save": "Save address",
       "link_copy_link": "Copy link",

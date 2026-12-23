@@ -7338,6 +7338,7 @@
   "tab.files.link_ready_title": "Link ready",
   "tab.files.link_no_base": "The public address of the share page is not set, so the link cannot be built. Enter it once (for example https://share.example).",
   "tab.files.link_base_label": "Public address",
+  "tab.files.link_base_placeholder": "https://share.example",
   "tab.files.link_base_invalid": "That is not an address that can be used: it needs https:// and a host, nothing after it.",
   "tab.files.link_base_save": "Save address",
   "tab.files.link_copy_link": "Copy link",

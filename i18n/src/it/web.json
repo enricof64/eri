@@ -7441,6 +7441,7 @@
   "tab.files.link_ready_title": "Link pronto",
   "tab.files.link_no_base": "L'indirizzo pubblico della pagina di condivisione non è impostato, quindi il link non si può costruire. Inseriscilo una volta (per esempio https://share.example).",
   "tab.files.link_base_label": "Indirizzo pubblico",
+  "tab.files.link_base_placeholder": "https://share.example",
   "tab.files.link_base_invalid": "Indirizzo non utilizzabile: serve https:// e un nome host, senza nulla dopo.",
   "tab.files.link_base_save": "Salva indirizzo",
   "tab.files.link_copy_link": "Copia il link",

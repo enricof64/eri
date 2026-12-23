@@ -35,7 +35,7 @@ export async function probe() { const r = await api(''); return r.ok; }
 
 const errText = r => t(L.errorKey(r.status, r.code));
 
-function copyButton(label, text) {
+function copyable(label, text) {
   return `<button type="button" data-copy="${escHtml(text)}">${escHtml(label)}</button>`;
 }
 async function copy(text) {
@@ -65,7 +65,7 @@ export function openCreate(space, items, onDone = () => {}) {
     <p class="ef-note">${escHtml(t('tab.files.link_create_note'))}</p>
     <p class="ef-err" id="ef-lk-off" role="alert" hidden>${escHtml(t('tab.files.link_offline'))}</p>
     <label for="ef-lk-days">${escHtml(t('tab.files.link_expires_after'))}: <output id="ef-lk-dv">${escHtml(days(L.DEFAULT_DAYS))}</output></label>
-    <input type="range" id="ef-lk-days" min="${L.MIN_DAYS}" max="${L.MAX_DAYS}" step="1" value="${L.DEFAULT_DAYS}" aria-valuetext="${escHtml(days(L.DEFAULT_DAYS))}">
+    <input type="range" id="ef-lk-days" min="${Number(L.MIN_DAYS)}" max="${Number(L.MAX_DAYS)}" step="1" value="${Number(L.DEFAULT_DAYS)}" aria-valuetext="${escHtml(days(L.DEFAULT_DAYS))}">
     <label class="ef-chk"><input type="checkbox" id="ef-lk-own"> ${escHtml(t('tab.files.link_password_own'))}</label>
     <p class="ef-note" id="ef-lk-gen">${escHtml(t('tab.files.link_password_generated'))}</p>
     <div id="ef-lk-pwrow" hidden>
@@ -73,7 +73,7 @@ export function openCreate(space, items, onDone = () => {}) {
       <input type="text" id="ef-lk-pw" autocomplete="off" spellcheck="false" aria-describedby="ef-lk-pwerr">
       <p class="ef-err" id="ef-lk-pwerr" hidden>${escHtml(t('tab.files.link_password_short'))}</p></div>
     <label for="ef-lk-note">${escHtml(t('tab.files.link_note_label'))}</label>
-    <textarea id="ef-lk-note" maxlength="${L.MAX_NOTE}" rows="2"></textarea>
+    <textarea id="ef-lk-note" maxlength="${Number(L.MAX_NOTE)}" rows="2"></textarea>
     <label class="ef-chk"><input type="checkbox" id="ef-lk-view"> ${escHtml(t('tab.files.link_view_only'))}</label>
     <p class="ef-err" id="ef-lk-err" role="alert" hidden></p>
     <div class="ef-dlg-act"><button type="button" id="ef-lk-go">${escHtml(t('tab.files.link_make'))}</button>
@@ -122,16 +122,17 @@ function showReady(host, form, made, close) {
   form.hidden = true; host.hidden = false;
   const base = shareBase();
   const url = L.createdUrl(base, made);
+  const scanBlockHtml = scanHtml(made, true);
   const urlHtml = url
-    ? `<p><code class="ef-code">${escHtml(url)}</code></p>${copyButton(t('tab.files.link_copy_link'), url)}`
+    ? `<p><code class="ef-code">${escHtml(url)}</code></p>${copyable(t('tab.files.link_copy_link'), url)}`
     : `<p class="ef-note">${escHtml(t('tab.files.link_no_base'))}</p>
-       <label for="ef-lk-base">${escHtml(t('tab.files.link_base_label'))}</label><input type="text" id="ef-lk-base" autocomplete="off" placeholder="https://share.example">
+       <label for="ef-lk-base">${escHtml(t('tab.files.link_base_label'))}</label><input type="text" id="ef-lk-base" autocomplete="off" placeholder="${escHtml(t('tab.files.link_base_placeholder'))}">
        <p class="ef-err" id="ef-lk-base-err" hidden>${escHtml(t('tab.files.link_base_invalid'))}</p><button type="button" id="ef-lk-base-save">${escHtml(t('tab.files.link_base_save'))}</button>`;
   const pwHtml = made.password
-    ? `<p class="ef-note">${escHtml(t('tab.files.link_password_once'))}</p><p><code class="ef-code" id="ef-lk-newpw">${escHtml(made.password)}</code></p>${copyButton(t('tab.files.link_copy_password'), made.password)}` : '';
+    ? `<p class="ef-note">${escHtml(t('tab.files.link_password_once'))}</p><p><code class="ef-code" id="ef-lk-newpw">${escHtml(made.password)}</code></p>${copyable(t('tab.files.link_copy_password'), made.password)}` : '';
   host.innerHTML = `<h2>${escHtml(t('tab.files.link_ready_title'))}</h2><div id="ef-lk-urlbox">${urlHtml}</div>${pwHtml}
     <p class="ef-note">${escHtml(t('tab.files.link_valid_until', { date: L.dateOf(made.expires) }))}</p>
-    <div>${scanHtml(made, true)}</div>
+    <div>${scanBlockHtml}</div>
     <div class="ef-dlg-act"><button type="button" data-close>${escHtml(t('tab.files.close'))}</button></div>`;
   host.onclick = e => {
     const c = e.target.closest('[data-copy]');
@@ -142,7 +143,7 @@ function showReady(host, form, made, close) {
       if (!v) { host.querySelector('#ef-lk-base-err').hidden = false; return; }
       saveBase(v);
       const u = L.createdUrl(v, made);
-      host.querySelector('#ef-lk-urlbox').innerHTML = `<p><code class="ef-code">${escHtml(u)}</code></p>${copyButton(t('tab.files.link_copy_link'), u)}`;
+      host.querySelector('#ef-lk-urlbox').innerHTML = `<p><code class="ef-code">${escHtml(u)}</code></p>${copyable(t('tab.files.link_copy_link'), u)}`;
     }
   };
 }
@@ -174,7 +175,7 @@ export function mountLinks(host) {
   /** With no public address nothing can be copied: ask for it here too, not only after a creation. */
   function baseForm() {
     return `<div class="ef-lk"><p class="ef-note">${escHtml(t('tab.files.link_no_base'))}</p>
-      <label for="ef-ln-base">${escHtml(t('tab.files.link_base_label'))}</label><input type="text" id="ef-ln-base" autocomplete="off" placeholder="https://share.example">
+      <label for="ef-ln-base">${escHtml(t('tab.files.link_base_label'))}</label><input type="text" id="ef-ln-base" autocomplete="off" placeholder="${escHtml(t('tab.files.link_base_placeholder'))}">
       <p class="ef-err" id="ef-ln-base-err" hidden>${escHtml(t('tab.files.link_base_invalid'))}</p><div><button type="button" id="ef-ln-base-save">${escHtml(t('tab.files.link_base_save'))}</button></div></div>`;
   }
 
@@ -183,29 +184,31 @@ export function mountLinks(host) {
     const n = now();
     if (!S.links.length) { $('ef-ln-list').innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.links_empty'))}</div>`; return; }
     const askBase = !base && S.links.some(l => L.stateOf(l, n) === 'active' && !L.cleanBase(l.share_base));
-    $('ef-ln-list').innerHTML = `${askBase ? baseForm() : ''}<ul class="ef-list">${S.links.map(l => {
+    const rowsHtml = S.links.map(l => {
       const st = L.stateOf(l, n);
       const s = L.statsOf(l);
       const when = st === 'active' ? t('tab.files.link_expires_in', { days: days(L.daysLeft(l.expires, n)), date: L.dateOf(l.expires) }) : t('tab.files.link_ended_on', { date: L.dateOf(l.expires) });
       const url = L.linkUrl(base, l);
-      const acts = st !== 'active' ? '' : [
-        url ? copyButton(t('tab.files.link_copy_link'), url) : '',
+      const actsHtml = st !== 'active' ? '' : [
+        url ? copyable(t('tab.files.link_copy_link'), url) : '',
         L.canExtend(l, n) ? `<button type="button" data-act="extend" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_extend'))}</button>` : '',
         `<button type="button" data-act="pw" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_regenerate'))}</button>`,
         `<button type="button" data-act="revoke" data-id="${escHtml(l.id)}">${escHtml(t('tab.files.link_revoke'))}</button>`,
       ].join(' ');
+      const scanRowHtml = scanHtml(l, false);
       return `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(l.title || l.id)}</span>
-        <span class="ef-chip" data-state="${escHtml(st)}">${escHtml(t(`tab.files.link_state_${st}`))}</span> ${scanHtml(l, false)}</div>
+        <span class="ef-chip" data-state="${escHtml(st)}">${escHtml(t(`tab.files.link_state_${st}`))}</span> ${scanRowHtml}</div>
         <div class="ef-meta">${escHtml(when)}</div>
         <div class="ef-meta">${escHtml(t('tab.files.link_stats', { downloads: s.downloads, failed: s.failed, entries: s.entries, size: M.fmtSize(s.bytes) }))}${l.space ? ` · ${escHtml(t('tab.files.link_from_space', { space: l.space }))}` : ''}</div>
-        <div class="ef-acts">${acts}</div></li>`;
-    }).join('')}</ul>`;
+        <div class="ef-acts">${actsHtml}</div></li>`;
+    }).join('');
+    $('ef-ln-list').innerHTML = `${askBase ? baseForm() : ''}<ul class="ef-list">${rowsHtml}</ul>`;
   }
 
   /** A small modal question: confirm (a revoke, a new password) or pick a number of days (extend). */
-  function ask(html, onOk) {
+  function ask(bodyHtml, onOk) {
     const dlg = $('ef-ln-dlg');
-    dlg.innerHTML = `<form method="dialog" class="ef-lk">${html}<div class="ef-dlg-act"><button type="button" data-ok>${escHtml(t('tab.files.link_ok'))}</button><button type="button" data-no>${escHtml(t('tab.files.link_cancel'))}</button></div></form>`;
+    dlg.innerHTML = `<form method="dialog" class="ef-lk">${bodyHtml}<div class="ef-dlg-act"><button type="button" data-ok>${escHtml(t('tab.files.link_ok'))}</button><button type="button" data-no>${escHtml(t('tab.files.link_cancel'))}</button></div></form>`;
     dlg.onclick = e => { if (e.target.closest('[data-no]')) dlg.close(); else if (e.target.closest('[data-ok]')) { const v = onOk(dlg); if (v !== false) dlg.close(); } };
     dlg.oncancel = () => dlg.close();
     dlg.showModal();
@@ -221,7 +224,7 @@ export function mountLinks(host) {
   function showNewPassword(l, pw) {
     const dlg = $('ef-ln-dlg');
     dlg.innerHTML = `<div class="ef-lk"><h2 id="ef-ln-dt">${escHtml(l.title || l.id)}</h2><p class="ef-note">${escHtml(t('tab.files.link_password_once'))}</p>
-      <p><code class="ef-code">${escHtml(pw)}</code></p>${copyButton(t('tab.files.link_copy_password'), pw)}
+      <p><code class="ef-code">${escHtml(pw)}</code></p>${copyable(t('tab.files.link_copy_password'), pw)}
       <div class="ef-dlg-act"><button type="button" data-no>${escHtml(t('tab.files.close'))}</button></div></div>`;
     dlg.onclick = e => { const c = e.target.closest('[data-copy]'); if (c) copy(c.dataset.copy); else if (e.target.closest('[data-no]')) { dlg.innerHTML = ''; dlg.close(); } };
     dlg.oncancel = () => { dlg.innerHTML = ''; dlg.close(); };
@@ -247,7 +250,7 @@ export function mountLinks(host) {
       const min = L.minExtendDays(l, now());
       ask(`<h2 id="ef-ln-dt">${escHtml(t('tab.files.link_extend_title', { title: l.title || l.id }))}</h2>
         <label for="ef-ex-d">${escHtml(t('tab.files.link_expiry_slider'))}: <output id="ef-ex-v"></output></label>
-        <input type="range" id="ef-ex-d" min="${min}" max="${L.MAX_DAYS}" step="1" value="${min}"><p class="ef-note">${escHtml(t(L.extendNoteKey(l)))}</p>`,
+        <input type="range" id="ef-ex-d" min="${Number(min)}" max="${Number(L.MAX_DAYS)}" step="1" value="${Number(min)}"><p class="ef-note">${escHtml(t(L.extendNoteKey(l)))}</p>`,
       dlg => { patch(l, { days: Number(dlg.querySelector('#ef-ex-d').value) }); });
       const r = $('ef-ln-dlg').querySelector('#ef-ex-d'), o = $('ef-ln-dlg').querySelector('#ef-ex-v');
       const upd = () => { const d = Number(r.value); o.textContent = `${days(d)} (${L.dateOf(now() + d * L.DAY)})`; r.setAttribute('aria-valuetext', o.textContent); };
