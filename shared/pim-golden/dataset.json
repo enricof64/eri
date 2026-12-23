@@ -1,0 +1,312 @@
+{
+ "owner": "alice",
+ "page_cap": 4,
+ "contacts": [
+  {
+   "id": 1,
+   "first_name": "Anna",
+   "last_name": "Rossi",
+   "nickname": "",
+   "description": "Neighbour, has the spare key",
+   "job": "Designer",
+   "company": "Acme Studio",
+   "birthdate": "1985-03-14",
+   "tags": [
+    "notifica-compleanno",
+    "family"
+   ],
+   "phones": [
+    "+39 345 000 0001",
+    "0345 000 0002"
+   ],
+   "emails": [
+    "anna@example.test"
+   ],
+   "addresses": [
+    {
+     "street": "1 Example Street",
+     "city": "Exampleville",
+     "postal_code": "00000",
+     "country": "Nowhere"
+    }
+   ],
+   "relationships": [
+    {
+     "kind": "friend",
+     "name": "Bruno Bianchi"
+    }
+   ],
+   "updated_at": "2026-11-01T09:00:00Z"
+  },
+  {
+   "id": 2,
+   "first_name": "Bruno",
+   "last_name": "Bianchi",
+   "nickname": "Bru",
+   "description": "Old colleague",
+   "job": "Engineer",
+   "company": "Acme Corp",
+   "birthdate": "1979-12-23",
+   "tags": [
+    "notifica-compleanno"
+   ],
+   "phones": [
+    "+33 1 00 00 00 02"
+   ],
+   "emails": [
+    "bruno@example.test",
+    "bruno.work@example.test"
+   ],
+   "addresses": [],
+   "relationships": [],
+   "updated_at": "2026-11-02T09:00:00Z"
+  },
+  {
+   "id": 3,
+   "first_name": "Chiara",
+   "last_name": "Verdi",
+   "nickname": "",
+   "description": "",
+   "job": "",
+   "company": "",
+   "birthdate": null,
+   "tags": [],
+   "phones": [
+    "+39 345 000 0003"
+   ],
+   "emails": [],
+   "addresses": [],
+   "relationships": [],
+   "updated_at": "2026-11-03T09:00:00Z"
+  },
+  {
+   "id": 4,
+   "first_name": "Daria",
+   "last_name": "Neri",
+   "nickname": "",
+   "description": "Dentist",
+   "job": "Dentist",
+   "company": "Example Clinic",
+   "birthdate": "1990-07-04",
+   "tags": [],
+   "phones": [],
+   "emails": [
+    "daria@example.test"
+   ],
+   "addresses": [],
+   "relationships": [],
+   "updated_at": "2026-11-04T09:00:00Z"
+  },
+  {
+   "id": 5,
+   "first_name": "Émilie",
+   "last_name": "Dupont",
+   "nickname": "",
+   "description": "Met in Lyon",
+   "job": "",
+   "company": "",
+   "birthdate": "1992-12-23",
+   "tags": [
+    "notifica-compleanno"
+   ],
+   "phones": [
+    "+33 1 00 00 00 05"
+   ],
+   "emails": [
+    "emilie@example.test"
+   ],
+   "addresses": [],
+   "relationships": [],
+   "updated_at": "2026-11-05T09:00:00Z"
+  },
+  {
+   "id": 6,
+   "first_name": "Elio",
+   "last_name": "Gialli",
+   "nickname": "",
+   "description": "",
+   "job": "Teacher",
+   "company": "Example School",
+   "birthdate": null,
+   "tags": [
+    "family"
+   ],
+   "phones": [
+    "+39 345 000 0006"
+   ],
+   "emails": [],
+   "addresses": [],
+   "relationships": [],
+   "updated_at": "2026-11-06T09:00:00Z"
+  }
+ ],
+ "notes": {
+  "1": [
+   {
+    "id": 11,
+    "body": "[eri-fact:bbbbbbbbbbbb] fonte=chat-1:1 data=2026-11-03\nTold me on 2026-11-03 that the trip is in May",
+    "created_at": "2026-11-03T10:00:00Z",
+    "updated_at": "2026-11-03T10:00:00Z"
+   },
+   {
+    "id": 12,
+    "body": "[eri-fact:aaaaaaaaaaaa] #sensibile #salute fonte=chat-1:1 data=2026-11-04\nTold me on 2026-11-04 that the appointment moved",
+    "created_at": "2026-11-04T10:00:00Z",
+    "updated_at": "2026-11-04T10:00:00Z"
+   },
+   {
+    "id": 13,
+    "body": "Plain note, no marker",
+    "created_at": "2026-11-02T10:00:00Z",
+    "updated_at": "2026-11-02T10:00:00Z"
+   }
+  ],
+  "2": [
+   {
+    "id": 14,
+    "body": "Likes tea",
+    "created_at": "2026-10-01T10:00:00Z",
+    "updated_at": "2026-10-01T10:00:00Z"
+   }
+  ]
+ },
+ "activities": {
+  "1": [
+   {
+    "id": 21,
+    "summary": "Coffee",
+    "description": "",
+    "happened_at": "2026-11-01"
+   },
+   {
+    "id": 22,
+    "summary": "Phone call",
+    "description": "About the key",
+    "happened_at": "2026-11-20"
+   }
+  ]
+ },
+ "reminders": [
+  {
+   "id": 31,
+   "contact_id": 1,
+   "title": "Anna's birthday",
+   "initial_date": "2026-03-14",
+   "next_expected_date": "2027-03-14",
+   "frequency_type": "year"
+  },
+  {
+   "id": 32,
+   "contact_id": 2,
+   "title": "Send the photos",
+   "initial_date": "2026-12-30",
+   "next_expected_date": "2026-12-30",
+   "frequency_type": "one_time"
+  },
+  {
+   "id": 33,
+   "contact_id": 5,
+   "title": "Call back",
+   "initial_date": "2026-12-10",
+   "next_expected_date": "2026-12-24",
+   "frequency_type": "week"
+  }
+ ],
+ "calendars": {
+  "alice": [
+   {
+    "name": "Personal",
+    "writable": true,
+    "why": "",
+    "events": [
+     {
+      "uid": "ev-1",
+      "summary": "Dentist",
+      "start": "2026-12-21T09:00:00+01:00",
+      "end": "2026-12-21T10:00:00+01:00",
+      "all_day": false,
+      "location": "Example Clinic",
+      "description": "Bring the card",
+      "transparent": false
+     },
+     {
+      "uid": "ev-2",
+      "summary": "Holiday",
+      "start": "2026-12-25",
+      "end": "2026-12-27",
+      "all_day": true,
+      "location": "",
+      "description": "",
+      "transparent": true
+     },
+     {
+      "uid": "ev-3",
+      "summary": "Yoga",
+      "start": "2026-12-23T18:00:00+01:00",
+      "end": "2026-12-23T19:00:00+01:00",
+      "all_day": false,
+      "location": "",
+      "description": "",
+      "transparent": false
+     },
+     {
+      "uid": "ev-3",
+      "summary": "Yoga",
+      "start": "2026-12-30T18:00:00+01:00",
+      "end": "2026-12-30T19:00:00+01:00",
+      "all_day": false,
+      "location": "",
+      "description": "",
+      "transparent": false
+     }
+    ]
+   },
+   {
+    "name": "Birthdays",
+    "writable": false,
+    "why": "subscribed",
+    "events": [
+     {
+      "uid": "ev-4",
+      "summary": "Anna's birthday",
+      "start": "2026-12-22",
+      "end": "2026-12-23",
+      "all_day": true,
+      "location": "",
+      "description": "",
+      "transparent": true
+     }
+    ]
+   },
+   {
+    "name": "Broken",
+    "writable": null,
+    "why": "",
+    "fail": "HTTP 404 on search",
+    "events": []
+   }
+  ],
+  "family": [
+   {
+    "name": "Household",
+    "writable": true,
+    "why": "",
+    "events": [
+     {
+      "uid": "ev-5",
+      "summary": "Recycling day",
+      "start": "2026-12-24T07:30:00+01:00",
+      "end": "2026-12-24T08:00:00+01:00",
+      "all_day": false,
+      "location": "",
+      "description": "",
+      "transparent": true
+     }
+    ]
+   }
+  ]
+ },
+ "readonly_uids": [
+  "ev-4"
+ ]
+}
