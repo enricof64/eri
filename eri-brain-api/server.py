@@ -27,7 +27,7 @@ _LOG_HANDLER = logging.StreamHandler()
 _LOG_HANDLER.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
 for _name in ("brain_api.extract", "brain_api.memqueue"):
     _lg = logging.getLogger(_name)
-    _lg.setLevel(os.getenv("LOG_LEVEL_EXTRACT", "INFO").upper())
+    _lg.setLevel(logging.INFO)
     if not _lg.handlers:
         _lg.addHandler(_LOG_HANDLER)
     _lg.propagate = False
