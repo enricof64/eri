@@ -65,6 +65,10 @@ def _answer(r: httpx.Response) -> Any:
         except Exception:  # noqa: BLE001 - an error body that is not JSON is still an error
             detail = r.text[:300]
         code = r.headers.get("X-Error-Code")
+        if detail in ("pim.actor_required", "pim.disabled"):
+            # a secret that does not match, a clock that drifted, a service whose flag is off: a fault of the setup, which a
+            # consumer must not read as "no rights" or "not found"
+            raise HTTPException(503, f"eri-pim refused the call ({detail}): check ERI_PIM_ACTOR_SECRET, the clocks and the pim.enabled flag")
         raise HTTPException(r.status_code, detail, headers={"X-Error-Code": code} if code else None)
     return r.json() if r.content else None
 

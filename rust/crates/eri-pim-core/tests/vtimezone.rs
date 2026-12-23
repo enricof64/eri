@@ -221,3 +221,24 @@ fn a_database_name_still_wins_over_the_object_s_own_rules() {
         utc(2026, 6, 15, 8, 0)
     );
 }
+
+#[test]
+fn an_exdate_written_in_utc_matches_a_series_in_the_objects_own_zone() {
+    // the 10:00 occurrence of 2027-03-29 is 08:00Z (summer time has begun)
+    let c = cal(
+        NORTH,
+        "DTSTART;TZID=Zone Alpha:20270322T100000\r\nDTEND;TZID=Zone Alpha:20270322T110000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nEXDATE:20270329T080000Z\r\nSUMMARY:standup\r\n",
+    );
+    let got: Vec<_> = instances(
+        &c,
+        utc(2027, 3, 1, 0, 0),
+        utc(2027, 5, 1, 0, 0),
+        chrono_tz::UTC,
+        100,
+    )
+    .unwrap()
+    .into_iter()
+    .map(|i| i.start_utc)
+    .collect();
+    assert_eq!(got, vec![utc(2027, 3, 22, 9, 0), utc(2027, 4, 5, 8, 0)]);
+}

@@ -402,13 +402,21 @@ pub fn instances(
                 .map_err(|_| Error::BadLine)?;
                 set = set.rrule(parsed.validate(a).map_err(|_| Error::BadLine)?);
             }
+            // a UTC date given against a series in a zone the object defines is moved onto that zone's wall clock
+            let wall = |w: When| match (start.zone, w.zone) {
+                (Zone::Custom(c), Zone::Utc) => When {
+                    zone: start.zone,
+                    naive: c.to_local(w.naive),
+                },
+                _ => w,
+            };
             for w in rdates {
-                if let Some(d) = anchor(&w, local) {
+                if let Some(d) = anchor(&wall(w), local) {
                     set = set.rdate(d);
                 }
             }
             for w in dates_of(m, "EXDATE", &zs) {
-                if let Some(d) = anchor(&w, local) {
+                if let Some(d) = anchor(&wall(w), local) {
                     set = set.exdate(d);
                 } else {
                     continue;

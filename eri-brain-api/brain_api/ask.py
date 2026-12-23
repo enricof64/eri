@@ -348,8 +348,13 @@ async def _collect_crm(query: str, layers: Dict[str, List[Dict]], user: str) -> 
     async with httpx.AsyncClient(timeout=15) as c:
         if _pim.on("crm"):
             # the same question to the native address book: its list has the same names (`complete_name`, `description`)
-            found = (await _pim.call(_actor(), "GET", "/v1/crm/contacts",
-                                     params={"query": query, "limit": 8, "user_id": user})).get("contacts", [])
+            try:
+                found = (await _pim.call(_actor(), "GET", "/v1/crm/contacts",
+                                         params={"query": query, "limit": 8, "user_id": user})).get("contacts", [])
+            except HTTPException as e:
+                if e.status_code == 503:     # no address book for this scope: nothing to say, as an unconfigured CRM did
+                    return
+                raise
             found = [{**x, "updated_at": x.get("last_updated")} for x in found]
         else:
             r = await c.get(f"{MONICA_URL}/api/contacts",
@@ -527,7 +532,9 @@ async def _collect_calendar(cal_win: Dict[str, Any], cal_raw: List[Dict[str, Any
         except HTTPException as e:
             if e.status_code == 503:
                 return
-            raise
+            # the others are the layer's errors, reported with the answer like a calendar that failed
+            cal_win.setdefault("errors", []).append(f"{owner}: {e.detail}")
+            return
     else:
         r = await asyncio.to_thread(_calendar_events, start=d0, end=d1, creds=creds,
                                     only=_cal_only(owner))

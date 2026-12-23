@@ -444,7 +444,7 @@ actor, replay, an encoded UID, the family scope).
 
 **Not done in phase 5.** Birthdays as a DAV collection: the derived calendar has no `sync_seq` and no change log, so a client could only
 re-read it whole and every `sync-collection` token would be refused; that is not a cheap addition, and a device that wants birthdays
-reads them from the contact cards (iOS and Android already show them from there). It stays in `/v1/calendar` only. Also not done: the Apple
+reads them from the contact cards (phones that show birthdays from contact cards keep doing so). It stays in `/v1/calendar` only. Also not done: the Apple
 profile, push, tombstone pruning, the import connectors (their own branch).
 
 ## Tests in this PR (phase 0)

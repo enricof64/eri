@@ -62,6 +62,10 @@ class Stand:
         query = dict(request.url.params)
         body = json.loads(request.content) if request.content else {}
         for k, v in (want.get("query") or {}).items():
+            if k == "include_sensitive":
+                # Python decides who may see sensitive notes and only ever narrows the request
+                assert query.get(k) in (None, "true") and (query.get(k) is None or v is True)
+                continue
             if v in ("", None, False):
                 continue
             assert query.get(k) == ("true" if v is True else str(v)), f"{self.step['name']}: query {k}"
@@ -99,17 +103,18 @@ def adapter(monkeypatch):
     yield stand, cal
 
 
-def test_every_golden_step_through_the_adapters_is_the_expected_answer(adapter):
+def test_every_golden_step_through_the_adapters_is_the_expected_answer(adapter, monkeypatch):
     stand, cal = adapter
     gen = _gen()
     expected = {s["name"]: s["response"] for s in json.loads((GOLDEN / "expected.json").read_text(encoding="utf-8"))["steps"]}
     gen.setup()
     try:
         # the external services are NOT installed: a step that reached them would fail
-        gen._UNDO.append((gen.crm.httpx, "AsyncClient", gen.crm.httpx.AsyncClient))
-        gen.crm.httpx.AsyncClient = lambda *a, **k: (_ for _ in ()).throw(AssertionError("the external CRM was called"))
-        cal._actor = lambda: stand.actor
-        gen._UNDO.append((cal, "_actor", cal._actor))
+        # (the oracle's own patches are undone by gen.teardown(); these two by monkeypatch)
+        def _external(*a, **k):
+            raise AssertionError("the external CRM was called")
+        monkeypatch.setattr(gen.Client, "_do", _external)
+        monkeypatch.setattr(cal, "_actor", lambda: stand.actor)
         for st in gen.CASES["steps"]:
             stand.step, stand.expected, stand.actor = st, expected[st["name"]], _actor_of(st)
             r = st["request"]
@@ -123,7 +128,7 @@ def test_every_golden_step_through_the_adapters_is_the_expected_answer(adapter):
         gen.teardown()
 
 
-def test_a_uid_with_odd_characters_is_signed_as_sent(adapter):
+def test_a_uid_with_odd_characters_is_signed_as_sent(adapter, monkeypatch):
     from brain_api import calendar as cal
     stand, _ = adapter
     seen = []
@@ -137,10 +142,10 @@ def test_a_uid_with_odd_characters_is_signed_as_sent(adapter):
         return httpx.Response(200, json={"deleted": "x", "calendar": "c"})
 
     from brain_api import pim_client
-    pim_client.httpx.request = lambda method, url, headers=None, content=None, timeout=None: \
-        REAL_SYNC(transport=httpx.MockTransport(handler)).request(method, url, headers=headers, content=content)
-    cal._actor = lambda: Actor(user_id="alice", scopes=["alice"])
-    cal.norm_user = lambda u: "alice"
+    monkeypatch.setattr(pim_client.httpx, "request", lambda method, url, headers=None, content=None, timeout=None:
+                        REAL_SYNC(transport=httpx.MockTransport(handler)).request(method, url, headers=headers, content=content))
+    monkeypatch.setattr(cal, "_actor", lambda: Actor(user_id="alice", scopes=["alice"]))
+    monkeypatch.setattr(cal, "norm_user", lambda u: "alice")
     cal.calendar_delete_event("a b@c/d", user_id="alice")
     assert seen == [("/v1/calendar/events/a%20b%40c%2Fd", "ok")]
 
@@ -163,3 +168,42 @@ def test_the_flags_are_off_by_default_and_a_down_service_is_an_error_not_a_fallb
     with pytest.raises(Exception) as e:
         pim_client.call_sync(Actor(user_id="alice", scopes=["alice"]), "GET", "/v1/calendar/calendars")
     assert getattr(e.value, "status_code", None) == 502
+
+
+def test_a_setup_fault_of_eri_pim_is_not_read_as_no_rights(monkeypatch):
+    from brain_api import pim_client
+    monkeypatch.setenv("ERI_PIM_ACTOR_SECRET", SECRET)
+    for status, detail in ((403, "pim.actor_required"), (404, "pim.disabled")):
+        def handler(request, status=status, detail=detail):
+            return httpx.Response(status, json={"detail": detail})
+        monkeypatch.setattr(pim_client.httpx, "request", lambda method, url, headers=None, content=None, timeout=None, h=handler:
+                            REAL_SYNC(transport=httpx.MockTransport(h)).request(method, url, headers=headers, content=content),
+                            raising=False)
+        with pytest.raises(Exception) as e:
+            pim_client.call_sync(Actor(user_id="alice", scopes=["alice"]), "GET", "/v1/crm/contacts")
+        assert e.value.status_code == 503
+
+
+def test_ask_and_today_with_the_native_backends_still_answer(adapter, monkeypatch):
+    """a scope without an address book or calendar (503 from eri-pim) is an empty layer, not a failed question; an event comes through today"""
+    import asyncio
+    from brain_api import ask, today
+    stand, cal = adapter
+    actor = Actor(user_id="alice", scopes=["alice"])
+    monkeypatch.setattr(ask, "_actor", lambda: actor)
+    monkeypatch.setattr(cal, "_actor", lambda: actor)
+
+    def answer(request):
+        if request.url.path == "/v1/crm/contacts":
+            return httpx.Response(503, json={"detail": "CRM not configured for profile 'alice'"})
+        return httpx.Response(200, json={"start": "x", "end": "y", "count": 1, "users": ["alice"],
+                                         "events": [{"uid": "e1", "summary": "Dentist", "start": "2026-12-23T10:00:00+01:00"}]})
+    from brain_api import pim_client
+    monkeypatch.setattr(pim_client.httpx, "request", lambda method, url, headers=None, content=None, timeout=None:
+                        REAL_SYNC(transport=httpx.MockTransport(answer)).request(method, url, headers=headers, content=content))
+    monkeypatch.setattr(pim_client.httpx, "AsyncClient", lambda **kw: REAL_ASYNC(transport=httpx.MockTransport(answer), **kw))
+    layers = {"crm": []}
+    asyncio.run(ask._collect_crm("anna", layers, "alice"))
+    assert layers["crm"] == []
+    r = cal._calendar_events_scoped("alice", start="2026-12-23", end="2026-12-24")
+    assert [e["summary"] for e in r["events"]] == ["Dentist"]

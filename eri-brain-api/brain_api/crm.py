@@ -185,7 +185,7 @@ async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive:
                           act = Depends(any_actor)):
     user_id = _guard_scope(act, user_id)
     if _via_pim():
-        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if include_sensitive else None})
+        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if sensitive_ok(act, user_id, include_sensitive) else None})
     _crm_ready(user_id)
     include_sensitive = sensitive_ok(act, user_id, include_sensitive)
     notes_failed = []
