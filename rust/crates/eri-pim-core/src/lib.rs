@@ -19,6 +19,7 @@ pub mod model;
 pub mod phone;
 pub mod recur;
 pub mod vcard;
+pub mod vtz;
 pub mod winzones;
 
 /// Hard bounds applied before any parsing work.

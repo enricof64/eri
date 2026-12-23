@@ -705,6 +705,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "deadpool-postgres",
+ "eri-actorsig",
  "eri-config",
  "eri-obs",
  "eri-pim-core",

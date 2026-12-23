@@ -29,8 +29,11 @@ async def _warm_stats(swr_put) -> None:
 
 
 async def _warm_crm() -> None:
+    from . import pim_client
     from .crm import _birthday_index, _monica_token_for
     from .identity import known_users, registry
+    if pim_client.on("crm"):
+        return      # the native address book answers from its own tables: nothing to warm in the Monica caches
     users = registry()["users"]
     for user in sorted(u for u in known_users() if users.get(u, {}).get("kind") == "human"):
         if not _monica_token_for(user):

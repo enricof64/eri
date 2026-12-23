@@ -18,7 +18,7 @@
 
 use eri_config::Env;
 use eri_pim_server::dav::{self, Dav, DavConfig, auth};
-use eri_pim_server::{App, MirrorShared, admin, mirror_writer, router, system_clock};
+use eri_pim_server::{App, MirrorShared, actorauth, admin, mirror_writer, router, system_clock};
 use eri_pim_store::Store;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -63,7 +63,27 @@ async fn serve() -> Result<(), String> {
         )),
         mirror: std::sync::Arc::new(MirrorShared::default()),
     };
+    // the internal API has no unsigned path: with the flag on, no valid secret means no service. (Off, nothing is served but
+    // /health, so a throwaway secret stands in.)
+    let secret = eri_config::secret(&Env, "ERI_PIM_ACTOR_SECRET")
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let auth = match actorauth::ActorAuth::new(&secret, actorauth::system_now()) {
+        Ok(a) => a,
+        Err(e) if enabled => return Err(e),
+        Err(_) => actorauth::ActorAuth::new(
+            &format!(
+                "unused-{:x}-{:x}-padding-padding",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos())
+            ),
+            actorauth::system_now(),
+        )?,
+    };
     let app = App {
+        auth: std::sync::Arc::new(auth),
         store,
         enabled,
         clock: system_clock(),

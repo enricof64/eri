@@ -9,6 +9,7 @@
 
 use crate::Error;
 use crate::ical::{Calendar, Component, parse_duration};
+use crate::vtz::{Custom, Zones};
 use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz as Named;
 use rrule::{RRule, RRuleSet, Tz as RTz, Unvalidated};
@@ -22,6 +23,8 @@ pub enum Zone {
     Floating,
     Utc,
     Named(Named),
+    /// a zone the object defines itself in a `VTIMEZONE`
+    Custom(Custom),
 }
 
 /// A date-time as the file wrote it: a wall time and its anchor.
@@ -65,6 +68,16 @@ fn resolve(tz: Named, naive: NaiveDateTime) -> DateTime<Utc> {
 impl When {
     /// Parse the value of a property (`DTSTART`, `EXDATE` item...) with its parameters.
     pub fn parse(value: &str, tzid: Option<&str>, date_value: bool) -> Option<When> {
+        When::parse_with(value, tzid, date_value, &Zones::none())
+    }
+
+    /// As [`When::parse`], with the zones the object itself defines (a `TZID` no database names is read from its `VTIMEZONE`).
+    pub fn parse_with(
+        value: &str,
+        tzid: Option<&str>,
+        date_value: bool,
+        zones: &Zones,
+    ) -> Option<When> {
         let v = value.trim();
         if date_value || (v.len() == 8 && !v.contains('T')) {
             let d = NaiveDate::parse_from_str(&v[..8.min(v.len())], "%Y%m%d").ok()?;
@@ -79,7 +92,10 @@ impl When {
             Zone::Utc
         } else {
             match tzid {
-                Some(t) => zone_for(t).map_or(Zone::Utc, Zone::Named), // an unresolvable TZID is read as UTC (the bytes keep it)
+                Some(t) => zone_for(t)
+                    .map(Zone::Named)
+                    .or_else(|| zones.get(t).map(Zone::Custom))
+                    .unwrap_or(Zone::Utc), // an unresolvable TZID is read as UTC (the bytes keep it)
                 None => Zone::Floating,
             }
         };
@@ -91,6 +107,7 @@ impl When {
         match self.zone {
             Zone::Utc => Utc.from_utc_datetime(&self.naive),
             Zone::Named(tz) => resolve(tz, self.naive),
+            Zone::Custom(c) => Utc.from_utc_datetime(&c.to_utc(self.naive)),
             Zone::Floating | Zone::Date => resolve(local, self.naive),
         }
     }
@@ -102,17 +119,25 @@ impl When {
             Zone::Date => self.naive.format("%Y-%m-%d").to_string(),
             Zone::Floating => self.naive.format("%Y-%m-%dT%H:%M:%S").to_string(),
             Zone::Named(tz) => self.instant(local).with_timezone(&tz).to_rfc3339(),
+            Zone::Custom(c) => {
+                let u = self.instant(local).naive_utc();
+                chrono::FixedOffset::east_opt(c.offset_at(u) as i32)
+                    .unwrap_or_else(|| chrono::FixedOffset::east_opt(0).unwrap())
+                    .from_utc_datetime(&u)
+                    .to_rfc3339()
+            }
             Zone::Utc => self.instant(local).with_timezone(&local).to_rfc3339(),
         }
     }
 }
 
-fn when_of(c: &Component, name: &str) -> Option<When> {
+fn when_of(c: &Component, name: &str, zs: &Zones) -> Option<When> {
     let l = c.prop(name)?;
-    When::parse(
+    When::parse_with(
         &l.value,
         l.param("TZID").as_deref(),
         l.has_param_value("VALUE", "DATE"),
+        zs,
     )
 }
 
@@ -140,10 +165,10 @@ fn text(c: &Component, k: &str) -> String {
 }
 
 /// start, end and length of a component's own times
-fn span(c: &Component, local: Named) -> Option<(When, When, Duration)> {
-    let start = when_of(c, "DTSTART")?;
-    let end = when_of(c, "DTEND")
-        .or_else(|| when_of(c, "DUE"))
+fn span(c: &Component, local: Named, zs: &Zones) -> Option<(When, When, Duration)> {
+    let start = when_of(c, "DTSTART", zs)?;
+    let end = when_of(c, "DTEND", zs)
+        .or_else(|| when_of(c, "DUE", zs))
         .unwrap_or_else(|| {
             let dur = c.prop("DURATION").and_then(|l| parse_duration(&l.value));
             match (dur, start.zone) {
@@ -167,7 +192,7 @@ fn span(c: &Component, local: Named) -> Option<(When, When, Duration)> {
 
 fn rtz(zone: Zone, local: Named) -> RTz {
     match zone {
-        Zone::Utc | Zone::Date => RTz::UTC,
+        Zone::Utc | Zone::Date | Zone::Custom(_) => RTz::UTC,
         Zone::Floating => RTz::Tz(local),
         Zone::Named(t) => RTz::Tz(t),
     }
@@ -177,7 +202,7 @@ fn rtz(zone: Zone, local: Named) -> RTz {
 fn anchor(w: &When, local: Named) -> Option<DateTime<RTz>> {
     let tz = rtz(w.zone, local);
     match w.zone {
-        Zone::Date | Zone::Utc => tz.from_local_datetime(&w.naive).single(),
+        Zone::Date | Zone::Utc | Zone::Custom(_) => tz.from_local_datetime(&w.naive).single(),
         _ => tz.from_local_datetime(&w.naive).earliest().or_else(|| {
             tz.from_local_datetime(&(w.naive + Duration::hours(1)))
                 .earliest()
@@ -225,12 +250,22 @@ fn too_far(rule: &str, start: DateTime<Utc>, from: DateTime<Utc>) -> bool {
     (end - start).num_seconds().max(0) / (unit * interval) > MAX_STEPS_BEFORE_WINDOW
 }
 
-fn normalise_rule(rule: &str) -> String {
+fn normalise_rule(rule: &str, custom: Option<Custom>) -> String {
     // an all-day series may end with `UNTIL=20261231` (a date): the engine wants a date-time
     rule.split(';')
         .map(|p| match p.split_once('=') {
             Some(("UNTIL", v)) if v.len() == 8 => {
                 format!("UNTIL={v}T235959Z")
+            }
+            // a series in a zone of the object's own runs on its wall clock read as UTC: an UNTIL written in UTC is moved onto that clock
+            Some(("UNTIL", v)) if v.len() == 16 && v.ends_with('Z') && custom.is_some() => {
+                match (
+                    NaiveDateTime::parse_from_str(&v[..15], "%Y%m%dT%H%M%S"),
+                    custom,
+                ) {
+                    (Ok(u), Some(c)) => format!("UNTIL={}Z", c.to_local(u).format("%Y%m%dT%H%M%S")),
+                    _ => p.to_string(),
+                }
             }
             _ => p.to_string(),
         })
@@ -238,7 +273,7 @@ fn normalise_rule(rule: &str) -> String {
         .join(";")
 }
 
-fn dates_of(c: &Component, name: &str) -> Vec<When> {
+fn dates_of(c: &Component, name: &str, zs: &Zones) -> Vec<When> {
     let mut out = Vec::new();
     for l in c.props.iter().filter(|l| l.name == name) {
         let tzid = l.param("TZID");
@@ -246,7 +281,7 @@ fn dates_of(c: &Component, name: &str) -> Vec<When> {
         for v in l.value.split(',') {
             // a PERIOD (`start/end`) counts by its start
             let v = v.split('/').next().unwrap_or(v);
-            if let Some(w) = When::parse(v, tzid.as_deref(), is_date) {
+            if let Some(w) = When::parse_with(v, tzid.as_deref(), is_date, zs) {
                 out.push(w);
             }
         }
@@ -267,6 +302,8 @@ fn instance(
         zone: start.zone,
         naive: if all_day {
             start.naive + len
+        } else if let Zone::Custom(c) = start.zone {
+            c.to_local((start.instant(local) + len).naive_utc())
         } else {
             (start.instant(local) + len)
                 .with_timezone(&zone_tz(start.zone, local))
@@ -294,7 +331,7 @@ fn instance(
 fn zone_tz(z: Zone, local: Named) -> Named {
     match z {
         Zone::Named(t) => t,
-        Zone::Utc => chrono_tz::UTC,
+        Zone::Utc | Zone::Custom(_) => chrono_tz::UTC,
         Zone::Floating | Zone::Date => local,
     }
 }
@@ -309,6 +346,7 @@ pub fn instances(
     limit: usize,
 ) -> Result<Vec<Instance>, Error> {
     let items = cal.items();
+    let zs = Zones::of(cal);
     let Some(first) = items.first() else {
         return Ok(vec![]);
     };
@@ -332,13 +370,13 @@ pub fn instances(
 
     let mut replaced: Vec<DateTime<Utc>> = overrides
         .iter()
-        .filter_map(|c| when_of(c, "RECURRENCE-ID").map(|w| w.instant(local)))
+        .filter_map(|c| when_of(c, "RECURRENCE-ID", &zs).map(|w| w.instant(local)))
         .collect();
     if let Some(m) = master
-        && let Some((start, _end, len)) = span(m, local)
+        && let Some((start, _end, len)) = span(m, local, &zs)
     {
         let rule = m.prop("RRULE");
-        let rdates = dates_of(m, "RDATE");
+        let rdates = dates_of(m, "RDATE", &zs);
         if rule.is_none() && rdates.is_empty() {
             let i = instance(m, &uid, start, len, local, None);
             if overlaps(i.start_utc, i.end_utc) && !replaced.contains(&i.start_utc) {
@@ -353,18 +391,32 @@ pub fn instances(
         } else if let Some(a) = anchor(&start, local) {
             let mut set = RRuleSet::new(a);
             if let Some(r) = rule {
-                let parsed: RRule<Unvalidated> = normalise_rule(&r.value)
-                    .parse()
-                    .map_err(|_| Error::BadLine)?;
+                let parsed: RRule<Unvalidated> = normalise_rule(
+                    &r.value,
+                    match start.zone {
+                        Zone::Custom(c) => Some(c),
+                        _ => None,
+                    },
+                )
+                .parse()
+                .map_err(|_| Error::BadLine)?;
                 set = set.rrule(parsed.validate(a).map_err(|_| Error::BadLine)?);
             }
+            // a UTC date given against a series in a zone the object defines is moved onto that zone's wall clock
+            let wall = |w: When| match (start.zone, w.zone) {
+                (Zone::Custom(c), Zone::Utc) => When {
+                    zone: start.zone,
+                    naive: c.to_local(w.naive),
+                },
+                _ => w,
+            };
             for w in rdates {
-                if let Some(d) = anchor(&w, local) {
+                if let Some(d) = anchor(&wall(w), local) {
                     set = set.rdate(d);
                 }
             }
-            for w in dates_of(m, "EXDATE") {
-                if let Some(d) = anchor(&w, local) {
+            for w in dates_of(m, "EXDATE", &zs) {
+                if let Some(d) = anchor(&wall(w), local) {
                     set = set.exdate(d);
                 } else {
                     continue;
@@ -396,10 +448,10 @@ pub fn instances(
         {
             continue;
         }
-        let Some((start, _, len)) = span(c, local) else {
+        let Some((start, _, len)) = span(c, local, &zs) else {
             continue;
         };
-        let rid = when_of(c, "RECURRENCE-ID").map(|w| w.instant(local));
+        let rid = when_of(c, "RECURRENCE-ID", &zs).map(|w| w.instant(local));
         let i = instance(c, &uid, start, len, local, rid);
         if overlaps(i.start_utc, i.end_utc) {
             out.push(i);
