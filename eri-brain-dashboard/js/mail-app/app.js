@@ -15,6 +15,8 @@ import { shellHtml, toolsHtml, mountPalette } from './shell.js';
 import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
 import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
 import { linkInfo, siteOf, addrHost } from './links.js';
+import { parse, setOp, removeOp, serialize } from './query.js';
+import { searchPageHtml } from './search.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
 import { FOLDERS } from './router.js';
 import { escHtml } from '../finance/esc.js';
@@ -42,7 +44,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   };
 
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(win.location.hash), account: '', view: 'all', unread: false,
-    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
+    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
+  let sseq = 0;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
   root.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed });
@@ -183,6 +186,30 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     paintReading(); paintList();
   }
 
+  function paintSearch({ focus = '' } = {}) {
+    const host = $('ma-searchhost');
+    if (!host) return;
+    const st = S.search;
+    st.errors = parse(st.text).errors;
+    host.innerHTML = searchPageHtml(h, { ...st, accounts: S.accounts, caps: S.caps, hidden: hidden(), lang, now: new Date(), more: !!st.next });
+    if (focus) { const el = host.querySelector(focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } }
+  }
+
+  async function runSearch({ append = false } = {}) {
+    const st = S.search;
+    if (!st.text.trim()) { st.rows = []; st.searched = false; st.next = null; paintSearch(); return; }
+    st.loading = !append; st.error = false; paintSearch({ focus: doc.activeElement && doc.activeElement.id === 'ma-sq' ? '#ma-sq' : '' });
+    const sm = ++sseq;
+    try {
+      const d = await source.search(st.text, { cursor: append ? st.next : null, accounts: S.accounts, scope: st.scope }, { signal: abort && abort.signal });
+      if (sm !== sseq || S.route.name !== 'search') return;
+      st.rows = append ? [...st.rows, ...d.rows.filter(r => !st.rows.some(x => x.key === r.key))] : d.rows;
+      st.next = d.next || null; st.ms = d.ms; st.searched = true;
+    } catch (e) { if (e && e.name === 'AbortError') return; st.error = true; st.searched = true; }
+    st.loading = false;
+    if (S.route.name === 'search') paintSearch({ focus: doc.activeElement && doc.activeElement.id === 'ma-sq' ? '#ma-sq' : '' });
+  }
+
   async function expand(mid) {
     S.open = new Set(S.open); S.open.add(mid);
     const m = S.thread && S.thread.messages && S.thread.messages.find(x => x.id === mid);
@@ -239,7 +266,13 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       main.innerHTML = '';
       if (deps.legacy) { const el = doc.createElement('div'); el.className = 'ma-legacy'; main.appendChild(el); legacy = await deps.legacy(el); }
       else main.innerHTML = messageHtml(h, { kind: 'info', title: t('mail.app.nav.legacy'), body: t('mail.app.soon.legacy.body') });
-    } else if (r === 'search' || r === 'settings' || r === 'agents' || r === 'new-senders') {
+    } else if (r === 'search') {
+      main.innerHTML = '<div class="ma-page ma-page-wide" id="ma-searchhost"></div>';
+      if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch (e) { if (mine !== seq) return; main.innerHTML = errorHtml(h, errorKind(e)); return; } }
+      if (source.saved) { try { S.search.saved = await source.saved.list(); } catch { S.search.saved = []; } }
+      if (S.query) { S.search.text = S.query; S.query = ''; await runSearch(); }
+      else paintSearch();
+    } else if (r === 'settings' || r === 'agents' || r === 'new-senders') {
       const key = r === 'new-senders' ? 'senders' : r;
       const soonBlockHtml = soonHtml(h, key);
       main.innerHTML = `<div class="ma-page">${soonBlockHtml}</div>`;
@@ -348,6 +381,24 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       act(a, targetRows()); return;
     }
     if (el.dataset.extract) { toast(t('mail.app.read.extract_soon')); return; }
+    const res = el.closest('.ma-result');
+    if (res && el.matches('[data-open]')) { const r = S.search.rows.find(x => x.key === res.dataset.key); if (r) win.location.hash = routeHref('inbox', r.mailbox, r.thread_id || r.id); return; }
+    if (el.dataset.op) {
+      const k = el.dataset.op, v = el.dataset.value;
+      if (k === 'in-account') { S.search.scope = S.search.scope === v ? '' : v; runSearch(); return; }
+      const on = parse(S.search.text).ops.some(o => o.key === k && o.value === v);
+      S.search.text = on ? removeOp(S.search.text, k, v) : setOp(S.search.text, k, v, { repeat: k === 'is' });
+      runSearch(); return;
+    }
+    if (el.dataset.insert) { const sep = S.search.text && !S.search.text.endsWith(' ') ? ' ' : ''; S.search.text += sep + el.dataset.insert; paintSearch({ focus: '#ma-sq' }); return; }
+    if (el.dataset.savedRun) { const s = S.search.saved.find(x => x.id === el.dataset.savedRun); if (s) { S.search.text = s.text; runSearch(); } return; }
+    if (el.dataset.savedDel && source.saved) { source.saved.remove(el.dataset.savedDel).then(async () => { S.search.saved = await source.saved.list(); paintSearch(); }); return; }
+    if (el.hasAttribute('data-saved-save')) {
+      if (el.getAttribute('aria-disabled') === 'true') { toast(t(S.caps.savedSearches ? 'mail.app.search.save_empty' : 'mail.app.search.saved_off')); return; }
+      const name = S.search.text.slice(0, 40);
+      source.saved.save(name, S.search.text).then(async () => { S.search.saved = await source.saved.list(); paintSearch(); toast(t('mail.app.search.saved_ok')); });
+      return;
+    }
     if (el.matches('[data-open]') && key) { const r = S.rows.find(x => x.key === key); if (r) { S.active = key; win.location.hash = routeHref(S.route.name, r.mailbox, r.thread_id || r.id); } return; }
     if (el.matches('[data-select]') && key) { S.sel = e.shiftKey ? selRange(S.sel, order(), key) : selToggle(S.sel, key); paintList(); return; }
     if (el.dataset.rowAct && key) { const r = S.rows.find(x => x.key === key); if (el.dataset.rowAct === 'snooze') toast(t('mail.app.soon.snooze.title')); else if (r) act(el.dataset.rowAct, [r]); return; }
@@ -361,6 +412,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     else if (a === 'help') openHelp(); else if (a === 'help-close') closeHelp();
     else if (a === 'undo') undo(); else if (a === 'retry') reload();
     else if (a === 'more') loadList({ append: true, signal: abort.signal }).then(paintList);
+    else if (a === 'search-more') runSearch({ append: true });
+    else if (a === 'retry-search') runSearch();
     else if (a === 'unread') { S.unread = !S.unread; reload(); }
     else if (a === 'reset-filters') { S.account = ''; S.view = 'all'; S.unread = false; reload(); }
     else if (a === 'back') win.location.hash = routeHref(S.route.name);
@@ -369,12 +422,20 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   on($('ma-linkpop'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkPop(); } });
   on($('ma-linkpop'), 'mousedown', e => { if (e.target === $('ma-linkpop')) closeLinkPop(); });
   on($('ma-help'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeHelp(); } });
-  on(root, 'change', e => { if (e.target.matches('[data-pref-keys]')) setPref('keys', e.target.checked); });
+  on(root, 'change', e => {
+    if (e.target.matches('[data-pref-keys]')) setPref('keys', e.target.checked);
+    else if (e.target.matches('[data-op-text]') || e.target.matches('[data-op-date]')) {
+      const k = e.target.dataset.opText || e.target.dataset.opDate;
+      S.search.text = setOp(S.search.text, k, String(e.target.value || '').trim());
+      runSearch();
+    }
+  });
   on(root, 'submit', e => {
+    if (e.target.matches('[data-search-page]')) { e.preventDefault(); S.search.text = String(e.target.querySelector('input').value || '').trim(); runSearch(); return; }
     if (!e.target.matches('[data-search-form]')) return;
     e.preventDefault();
     S.query = String(e.target.querySelector('input').value || '').trim();     // memory only, never the URL
-    win.location.hash = routeHref('search');
+    if (S.route.name === 'search') { S.search.text = S.query; S.query = ''; runSearch(); } else win.location.hash = routeHref('search');
   });
 
   let gseq = '';
@@ -394,7 +455,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       case 'open': { if (doc.activeElement && doc.activeElement.matches('button, a, input')) return; const r = rows.find(x => x.key === S.active); if (r) win.location.hash = routeHref(S.route.name, r.mailbox, r.thread_id || r.id); break; }
       case 'back': if (S.sel.keys.size) { S.sel = emptySel(); paintList(); } else if (S.route.id) win.location.hash = routeHref(S.route.name); break;
       case 'list': if (S.route.id) win.location.hash = routeHref(S.route.name); break;
-      case 'search': e.preventDefault(); $('ma-q').focus(); break;
+      case 'search': e.preventDefault(); ($('ma-sq') || $('ma-q')).focus(); break;
       case 'help': e.preventDefault(); openHelp(); break;
       case 'select': if (S.active) { S.sel = selToggle(S.sel, S.active); paintList(); } break;
       case 'archive': case 'trash': case 'spam': case 'star': case 'read': act(action, targetRows()); break;
