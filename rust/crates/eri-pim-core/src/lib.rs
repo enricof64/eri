@@ -25,6 +25,7 @@ pub mod relations_ops;
 pub mod tasks;
 pub mod vcard;
 pub mod vtz;
+pub mod vtzgen;
 pub mod winzones;
 
 /// Hard bounds applied before any parsing work.

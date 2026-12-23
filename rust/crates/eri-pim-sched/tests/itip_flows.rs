@@ -132,3 +132,30 @@ fn a_counter_proposal_is_read_and_changes_nothing_by_itself() {
         intent::state_hash(&cal(&f["stored"]).unwrap())
     );
 }
+
+#[test]
+fn an_invitation_carries_the_rules_of_every_zone_it_uses() {
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:tz-1\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;TZID=Europe/Rome:20261224T093000\r\nDTEND;TZID=Europe/Rome:20261224T103000\r\nSUMMARY:Invented\r\nORGANIZER:mailto:host@example.test\r\nATTENDEE:mailto:guest@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let new = ical::parse(ics.as_bytes()).unwrap();
+    let plan = intent::plan(None, Some(&new));
+    assert_eq!(plan.len(), 1);
+    let msg = itip::build(&new, &plan[0], "20261201T000000Z").to_string_canonical();
+    assert!(
+        msg.contains("BEGIN:VTIMEZONE\r\nTZID:Europe/Rome\r\n"),
+        "{msg}"
+    );
+    assert!(msg.contains("TZOFFSETTO:+0200"), "{msg}");
+    // the stored object is not rewritten, and the message is still a valid one
+    assert!(!ics.contains("VTIMEZONE"));
+    let back = itip::parse(msg.as_bytes()).unwrap();
+    assert!(back.cal.index().is_ok());
+    // a reply to it also carries the zone of the DTSTART it echoes
+    let r = itip::reply(
+        &back.cal,
+        "guest@example.test",
+        "ACCEPTED",
+        "20261201T000000Z",
+    )
+    .to_string_canonical();
+    assert!(r.contains("BEGIN:VTIMEZONE"), "{r}");
+}
