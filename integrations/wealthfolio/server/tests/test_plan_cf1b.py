@@ -384,8 +384,33 @@ def test_confirmed_links_reach_the_numbers_with_the_transfers_feature_off(cf):
     assert c.post(P + "/native/plan/write", json={"operation": "pair_confirm", "args": {"out_tx": o, "in_tx": b}}).status_code == 200
     req = types.SimpleNamespace(app=appmod.app)
     from finance_agent.identity import Caller
-    out = run(appmod._own_pairs_overlay(req, Caller(user="alice"), list(rows), TODAY, False))
+    out = run(appmod._own_pairs_overlay(req, Caller(user="alice"), list(rows), date(2026, 12, 1), TODAY, False))
     assert [t.tipo for t in out] == ["trasferimento", "trasferimento", "trasferimento", "entrata", "trasferimento"]      # the unambiguous pair + the confirmed one; the other 50.00 candidate waits
-    again = run(appmod._own_pairs_overlay(req, Caller(user="alice"), list(rows), TODAY, True))           # with the transfers feature on, B1 has applied the links already
+    again = run(appmod._own_pairs_overlay(req, Caller(user="alice"), list(rows), date(2026, 12, 1), TODAY, True))           # with the transfers feature on, B1 has applied the links already
     assert [t.tipo for t in again] == ["trasferimento", "trasferimento", "uscita", "entrata", "entrata"]  # only the virtual pair: no double work, nothing stored
     assert [l.status for l in run(st.plan_links.links("alice"))] == ["confirmed"]
+
+
+def test_a_pair_that_straddles_the_edge_of_the_window_is_neutral_in_every_window_and_ambiguity_does_not_depend_on_the_window(cf, monkeypatch):
+    """The salary top-up leaves on Nov 30 and lands on Dec 1: the November screen and the December screen each show ONE leg and both must drop it."""
+    c, st, _rows, _seen = cf
+    from finance_agent.identity import Caller
+    feed_all = feed(("2026-11-30", -40000, "cur"), ("2026-12-01", 40000, "spend"),               # alone: a top-up across the month edge
+                    ("2026-11-29", -6000, "cur"), ("2026-11-30", 6000, "spend"), ("2026-12-02", 6000, "sav"),   # alone inside November, a competitor on Dec 2
+                    ("2026-11-10", -1000, "cur"), ("2026-11-11", 1000, "spend"))                 # an ordinary pair in the middle of the month
+
+    async def load(request, who, dal, al, overlay=True, pairs=True):
+        return [t for t in feed_all if dal <= t.date <= al], {}, {}
+    monkeypatch.setattr(appmod, "_load_txs", load)
+    req, who = types.SimpleNamespace(app=appmod.app), Caller(user="alice")
+
+    def tipos(dal, al):
+        window = [t for t in feed_all if dal <= t.date <= al]
+        got = run(appmod._own_pairs_overlay(req, who, window, dal, al, True))
+        return {(t.date.isoformat(), t.account): t.tipo for t in got}
+    nov, dec, both = tipos(date(2026, 11, 1), date(2026, 11, 30)), tipos(date(2026, 12, 1), date(2026, 12, 31)), tipos(date(2026, 11, 1), date(2026, 12, 31))
+    assert nov[("2026-11-30", "cur")] == "trasferimento" and dec[("2026-12-01", "spend")] == "trasferimento"        # each screen drops the leg it shows
+    assert both[("2026-11-30", "cur")] == both[("2026-12-01", "spend")] == "trasferimento"
+    assert nov[("2026-11-29", "cur")] == "uscita" and nov[("2026-11-30", "spend")] == "entrata" and dec[("2026-12-02", "sav")] == "entrata"    # queued in EVERY window
+    assert both[("2026-11-29", "cur")] == "uscita" and both[("2026-12-02", "sav")] == "entrata"
+    assert nov[("2026-11-10", "cur")] == both[("2026-11-10", "cur")] == "trasferimento"

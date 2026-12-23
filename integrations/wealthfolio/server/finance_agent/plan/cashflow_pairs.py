@@ -53,11 +53,13 @@ def virtual_links(person: str, res: Mapping[str, Any]) -> List[Link]:
                  date.fromisoformat(p["out_day"]), date.fromisoformat(p["in_day"]), 0, None, 0, "engine") for p in res.get("pairs", ())]
 
 
-async def overlay(links_store, roles_store, person: str, txs: List[Tx], accounts: Mapping[str, PlanAccount], today: date, **kw) -> List[Tx]:
-    """`txs` with the unambiguous own-to-own pairs retagged «transfer» by the one filter. Ambiguous candidates stay as they are until confirmed."""
+async def overlay(links_store, roles_store, person: str, txs: List[Tx], accounts: Mapping[str, PlanAccount], today: date, *, wide=None, **kw) -> List[Tx]:
+    """`txs` with the unambiguous own-to-own pairs retagged «transfer» by the one filter. Ambiguous candidates stay as they are until confirmed.
+    `wide` is the same person's raw rows over a LARGER range than `txs` (a pair can straddle the edge of the window shown); the pairs are proposed on it
+    and applied to `txs` by id, which is stable across windows."""
     if not accounts or not txs:
         return list(txs)
-    res = await propose(links_store, roles_store, person, txs, accounts, today, **kw)
+    res = await propose(links_store, roles_store, person, txs if wide is None else wide, accounts, today, **kw)
     links = virtual_links(person, res)
     return filters.exclude_transfers(txs, links, tx_ids(txs)) if links else list(txs)
 
