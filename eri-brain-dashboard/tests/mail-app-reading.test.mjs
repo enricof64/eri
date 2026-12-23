@@ -105,3 +105,13 @@ test('link popover and extraction chips', () => {
   }
   assert.equal(extractionsHtml(makeH(), [], base()), '');
 });
+
+test('received note: shown only when arrival and the sender date differ by more than 30 minutes', async () => {
+  const { receivedNote } = await import('../js/mail-app/reading.js');
+  const h = makeH();
+  const ctx = base();
+  assert.equal(receivedNote(h, { date: '2026-12-23T10:00:00Z', sent_at: '2026-12-23T09:45:00Z' }, ctx), '');
+  assert.equal(receivedNote(h, { date: '2026-12-23T10:00:00Z', sent_at: null }, ctx), '');
+  assert.equal(receivedNote(h, { date: 'nope', sent_at: '2026-12-23T09:45:00Z' }, ctx), '');
+  assert.ok(receivedNote(h, { date: '2026-12-23T10:00:00Z', sent_at: '2026-12-22T22:30:00Z' }, ctx).length > 0);
+});

@@ -246,3 +246,12 @@ def test_clean_links_only_leaves_other_text():
     t = "*bold* stays\nsee https://t.example.com/" + "z" * 300 + "\n\nunsubscribe https://a.example.com/u"
     out = mt.clean_links(t)
     assert "*bold*" in out and "unsubscribe" in out and "z" * 50 not in out
+
+
+def test_message_json_carries_the_sender_date_next_to_the_arrival():
+    from assist.mailclient import backend as B, service as V
+    e = B.Envelope(id="g:1", thread_id="t", from_name="Anna", from_addr="anna@example.com", subject="s", date="2026-12-23T10:00:00+00:00")
+    m = B.Message(e, "hello", None, [], {"date": "Tue, 22 Dec 2026 22:30:00 +0000"})
+    out = V._msg_json(m, None, text=False)
+    assert out["date"] == "2026-12-23T10:00:00+00:00" and out["sent_at"] == "2026-12-22T22:30:00+00:00"
+    assert V._msg_json(B.Message(e, "x", None, [], {}), None, text=False)["sent_at"] is None

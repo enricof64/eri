@@ -91,6 +91,13 @@ function verifiedHtml(h, m) {
   return `<span class="ma-verify ${ok ? 'ma-verify-ok' : 'ma-verify-bad'}">${icon(ok ? 'verified_user' : 'warning')}<span>${escHtml(h.t(ok ? 'mail.app.read.verified' : 'mail.app.read.unverified'))}</span></span>`;
 }
 
+/** «Received 3 Dec, 10:12» when the message reached the mailbox more than 30 minutes away from the date its sender wrote, else ''. */
+export function receivedNote(h, m, ctx) {
+  const arrived = new Date(m.date).getTime(), sent = new Date(m.sent_at || '').getTime();
+  if (!Number.isFinite(arrived) || !Number.isFinite(sent) || Math.abs(arrived - sent) <= 30 * 60 * 1000) return '';
+  return h.t('mail.app.read.received', { when: dateLabel(m.date, ctx.now, ctx.lang) });
+}
+
 function messageHtml(h, m, open, ctx) {
   const from = ctx.hidden ? MASK : (senderLabel(m) || h.t('mail.app.no_sender'));
   const addr = ctx.hidden ? '' : ((m.from && m.from.addr) || '');
@@ -105,8 +112,10 @@ function messageHtml(h, m, open, ctx) {
   const to = ctx.hidden ? '' : (m.to || []).join(', ');
   const bannerHtml = remoteBannerHtml(h, m, ctx);
   const verifyHtml = verifiedHtml(h, m);
+  const recv = receivedNote(h, m, ctx);
+  const recvHtml = recv ? `<span class="ma-muted" data-received>${escHtml(recv)}</span>` : '';
   return `<article class="ma-msg-item ma-open" data-mid="${escHtml(m.id)}">${headHtml}` +
-    `<div class="ma-mmeta"><span class="ma-muted">${escHtml(h.t('mail.app.read.from_to', { from: addr, to }))}</span>${verifyHtml}${toggleHtml}</div>` +
+    `<div class="ma-mmeta"><span class="ma-muted">${escHtml(h.t('mail.app.read.from_to', { from: addr, to }))}</span>${recvHtml}${verifyHtml}${toggleHtml}</div>` +
     `<div class="ma-mbody">${bannerHtml}${textPartHtml}${attsHtml}</div></article>`;
 }
 

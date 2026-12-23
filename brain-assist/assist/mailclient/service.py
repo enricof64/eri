@@ -740,6 +740,8 @@ def _msg_json(m: B.Message, box: Box, *, text: bool = True, quotes: bool = False
     out["attachments"] = [{"id": a.id, "name": a.name, "size": a.size, "mime": a.mime, "state": "available"} for a in m.attachments]
     out["has_att"] = bool(m.attachments)
     out["has_html"] = bool(m.html)
+    from .adapters import mime as M
+    out["sent_at"] = M.iso_date(m.headers.get("date", "")) or None     # the sender's own Date header; `date` is the arrival
     out["list_id"] = m.headers.get("list-id", e.list_id)
     if text:
         out["text"], out["links_changed"] = body_of(m, collapse=not quotes)

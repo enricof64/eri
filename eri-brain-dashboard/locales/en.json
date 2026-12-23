@@ -11209,6 +11209,7 @@
         "clean": "Clean text",
         "original": "Original (sandbox)",
         "from_to": "{from} to {to}",
+        "received": "Received {when}",
         "verified": "Verified sender",
         "unverified": "Sender not verified",
         "attachments": "Attachments",

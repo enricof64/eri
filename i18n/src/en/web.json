@@ -9305,6 +9305,7 @@
   "mail.app.read.clean": "Clean text",
   "mail.app.read.original": "Original (sandbox)",
   "mail.app.read.from_to": "{from} to {to}",
+  "mail.app.read.received": "Received {when}",
   "mail.app.read.verified": "Verified sender",
   "mail.app.read.unverified": "Sender not verified",
   "mail.app.read.attachments": "Attachments",
