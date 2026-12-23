@@ -406,7 +406,10 @@ def test_live_the_role_and_schedule_statements_run():
         await s.ensure_schema()
         await s.set_role("alice", RoleRow("cur", "income", "person", 9800))
         await s.set_role("alice", RoleRow("cur", "spending", "person", None))
-        assert [(r.account_id, r.role) for r in await s.roles("alice")] == [("cur", "spending")] and await s.roles("bob") == []
+        assert [(r.account_id, r.role) for r in await s.roles("alice")] == [("cur", "income"), ("cur", "spending")] and await s.roles("bob") == []     # CF1b: one row per tag
+        await s.replace_roles("alice", "cur", [RoleRow("cur", "spending", "person", None, 3), RoleRow("cur", "savings")])
+        assert [(r.role, r.activity_id) for r in await s.roles("alice")] == [("savings", None), ("spending", 3)]
+        assert await s.clear_role("alice", "cur", "savings") and [r.role for r in await s.roles("alice")] == ["spending"]
         await s.set_schedule("alice", Schedule("aaaaaaaaaaaa", "cur", "shifted", {"day": 27}, 0, 9800, True, "person"))
         await s.set_schedule("alice", Schedule("bbbbbbbbbbbb", "cur", "day_of_month", {"day": 5}, 1, 9000, True, "person"))
         assert [(x.stream_id, x.is_primary) for x in await s.schedules("alice")] == [("aaaaaaaaaaaa", False), ("bbbbbbbbbbbb", True)]

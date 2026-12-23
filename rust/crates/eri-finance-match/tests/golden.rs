@@ -439,3 +439,24 @@ fn bad_annual_parameters_are_bad_requests() {
         assert!(!ok && r["error"]["code"] == "bad_request", "{p}: {r}");
     }
 }
+
+#[test]
+fn own_pairs_match_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "own_pairs")
+        .collect();
+    assert!(cs.len() >= 10);
+    let (mut pairs, mut queued) = (0, 0);
+    for c in &cs {
+        let mut req = c["request"].clone();
+        req["v"] = json!(1);
+        req["op"] = json!("own_pairs");
+        let r = call(req);
+        let name = c["name"].as_str().unwrap();
+        assert_eq!(r, c["expect"], "{name}");
+        pairs += r["pairs"].as_array().unwrap().len();
+        queued += r["queue"].as_array().unwrap().len();
+    }
+    assert!(pairs >= 8 && queued >= 2);
+}

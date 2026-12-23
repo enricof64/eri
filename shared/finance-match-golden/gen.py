@@ -229,7 +229,7 @@ def _cx(rng: random.Random, desc: str, days: list[date], base: int, acc: str = "
 
 def _plan_txs(rows: list[dict]) -> list:
     return [PlanTx(r["id"], date.fromisoformat(r["date"]), r["cents"], r["account"], r.get("desc", ""), r.get("merchant", ""), tipo=r.get("tipo", ""),
-                   pending=bool(r.get("pending"))) for r in rows]
+                   pending=bool(r.get("pending")), currency=r.get("currency", "EUR"), manual_spend=bool(r.get("manual_spend"))) for r in rows]
 
 
 def _plan_accts(rows: list[dict]) -> list:
@@ -384,9 +384,53 @@ def drift_cases() -> list[dict]:
     return cases
 
 
+def pair_cases() -> list[dict]:
+    """Transfers between the person's OWN accounts (docs/dev/eri-finance-cashflow.md 24.1, CF1b): a lone pair, two candidates, a 2x2 component, the
+    window, the exclusions (same account, rejected, linked, pending, already a transfer, real spend, another currency) and the pool class and sweep kind
+    from the roles. Appended AFTER every other kind, so the earlier cases stay byte-identical."""
+    accts = [{"id": "cur", "name": "Salary"}, {"id": "spend", "name": "Everyday"}, {"id": "joint", "name": "Home", "holders": ["ALICE EXAMPLE", "BOB EXAMPLE"]},
+             {"id": "sav", "name": "Reserve", "kind": "savings"}, {"id": "side", "name": "Let flat"}]
+    t = lambda i, day, c, a, **k: {"id": i, "date": day, "cents": c, "account": a, "desc": k.pop("desc", "VIR EXAMPLE"), **k}   # noqa: E731
+    base = [t("sal", "2026-12-01", 250000, "cur", desc="VIR SEPA RECU /DE EXAMPLE EMPLOYER"), t("shop", "2026-12-03", -4210, "spend", desc="CARTE EXAMPLEMART")]
+    sc: list[tuple[str, list[dict], dict]] = [
+        ("lone-topup", base + [t("o1", "2026-12-02", -30000, "cur"), t("i1", "2026-12-02", 30000, "spend")], {}),
+        ("credit-before-debit", [t("o1", "2026-12-04", -12000, "cur"), t("i1", "2026-12-02", 12000, "spend")], {}),
+        ("two-candidates-for-one-debit", [t("o1", "2026-12-01", -5000, "cur"), t("i1", "2026-12-02", 5000, "spend"), t("i2", "2026-12-03", 5000, "sav")], {}),
+        ("two-by-two", [t("o1", "2026-12-01", -7000, "cur"), t("o2", "2026-12-01", -7000, "spend"), t("i1", "2026-12-01", 7000, "sav"), t("i2", "2026-12-02", 7000, "joint")], {}),
+        ("window-edge", [t("o1", "2026-12-01", -9000, "cur"), t("i1", "2026-12-04", 9000, "spend"), t("o2", "2026-12-01", -9100, "cur"), t("i2", "2026-12-05", 9100, "spend")], {}),
+        ("wider-window", [t("o2", "2026-12-01", -9100, "cur"), t("i2", "2026-12-05", 9100, "spend")], {"window_days": 5}),
+        ("zero-window", [t("o1", "2026-12-01", -9000, "cur"), t("i1", "2026-12-01", 9000, "spend"), t("o2", "2026-12-01", -9100, "cur"), t("i2", "2026-12-02", 9100, "spend")],
+         {"window_days": 0}),
+        ("same-account-skipped-and-fee-delta-not-paired", [t("o1", "2026-12-01", -4000, "cur"), t("i1", "2026-12-01", 4000, "cur"), t("o2", "2026-12-01", -4000, "spend"),
+                                        t("i2", "2026-12-02", 3990, "sav")], {}),
+        ("exclusions", [t("o1", "2026-12-01", -1000, "cur", pending=True), t("i1", "2026-12-01", 1000, "spend"),
+                        t("o2", "2026-12-01", -2000, "cur", tipo="trasferimento"), t("i2", "2026-12-01", 2000, "spend"),
+                        t("o3", "2026-12-01", -3000, "cur", manual_spend=True), t("i3", "2026-12-01", 3000, "spend"),
+                        t("o4", "2026-12-01", -4000, "cur", currency="USD"), t("i4", "2026-12-01", 4000, "spend"),
+                        t("o5", "2026-12-01", -5000, "cur"), t("i5", "2026-12-01", 5000, "spend"),
+                        t("o6", "2026-12-01", -6000, "cur"), t("i6", "2026-12-01", 6000, "spend"),
+                        t("o7", "2026-12-20", -7000, "cur"), t("i7", "2026-12-20", 7000, "spend"),
+                        t("o8", "2026-12-06", -8000, "cur"), t("i8", "2026-12-07", 8000, "spend")],
+         {"linked": ["o5"], "rejected": [["o6", "i6"]]}),
+        ("own-accounts-only", [t("o1", "2026-12-01", -1500, "cur"), t("i1", "2026-12-01", 1500, "spend"), t("o2", "2026-12-01", -1600, "cur"), t("i2", "2026-12-01", 1600, "other")],
+         {"own_accounts": ["cur", "spend"]}),
+        ("pool-flow-and-sweep", [t("o1", "2026-12-02", -45000, "cur"), t("i1", "2026-12-02", 45000, "joint"), t("o2", "2026-12-03", -80000, "side"),
+                                 t("i2", "2026-12-03", 80000, "cur"), t("o3", "2026-12-04", -20000, "cur"), t("i3", "2026-12-04", 20000, "spend"),
+                                 t("o4", "2026-12-05", -10000, "cur"), t("i4", "2026-12-05", 10000, "sav")],
+         {"roles": {"cur": ["income", "spending"], "spend": ["spending"], "joint": ["shared_household"], "sav": ["savings"], "side": ["side_activity"]}}),
+    ]
+    out = []
+    for name, rows, p in sc:
+        today = date(2026, 12, 10)
+        got = CP.own_pairs(_plan_txs(rows), _plan_accts(accts), today, window_days=p.get("window_days", 3), own=p.get("own_accounts", ()), linked=p.get("linked", ()),
+                           rejected=[tuple(x) for x in p.get("rejected", ())], roles=p.get("roles"))
+        out.append({"kind": "own_pairs", "name": name, "request": {"today": d(today), "txs": rows, "accounts": accts, "params": p}, "expect": got})
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

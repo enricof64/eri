@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""One door to the cash-flow facts about the past (`pay_period`, `account_roles`): the Rust `eri-finance-match` over localhost when
+"""One door to the cash-flow facts about the past (`pay_period`, `account_roles`, `own_pairs`): the Rust `eri-finance-match` over localhost when
 `FINANCE_MATCH_URL` is set and answers, else the Python reference (`cashflow_period`), saying which one answered. The two are held to the
 same cases by `shared/finance-match-golden`, so the answer is the same either way. Nothing leaves this host: a non-local URL is ignored."""
 from __future__ import annotations
@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import date
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import urlparse
 
 from . import cashflow_annual as CA, cashflow_period as CP, subscriptions as S
@@ -27,7 +27,7 @@ def _url(env: Optional[Mapping[str, str]] = None) -> str:
 
 def _txs(txs: Sequence[PlanTx]) -> List[Dict[str, Any]]:
     return [{"id": t.id, "date": t.day.isoformat(), "cents": t.cents, "account": t.account, "desc": t.desc, "merchant": t.merchant,
-             "tipo": t.tipo, "pending": t.pending, "currency": t.currency} for t in txs]
+             "tipo": t.tipo, "pending": t.pending, "currency": t.currency, "manual_spend": t.manual_spend} for t in txs]
 
 
 def _accts(accounts: Sequence[PlanAccount]) -> List[Dict[str, Any]]:
@@ -73,6 +73,22 @@ async def account_roles(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], 
         if got is not None:
             return {**got, "engine": "rust"}
     return {"suggestions": CP.account_roles(accounts, txs, streams, today, flagged=flag), "engine": "python"}
+
+
+async def own_pairs(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], today: date, *, window_days: int = CP.PAIR_WINDOW_DAYS, own: Iterable[str] = (),
+                    linked: Iterable[str] = (), rejected: Iterable[Tuple[str, str]] = (), roles: Optional[Mapping[str, Sequence[str]]] = None,
+                    env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+    """Transfers between the person's own accounts (24.1): `{pairs[], queue[], neutral[], window_days, engine}`. Proposals only. A bad window is a ValueError."""
+    own_l, link, rej = sorted(own), sorted(set(linked)), sorted({tuple(x) for x in rejected})
+    rl = {k: list(v) for k, v in sorted((roles or {}).items())}
+    CP.own_pairs([], [], today, window_days=window_days)            # validates the window the same way on both engines
+    url = _url(env)
+    if url:
+        got = await _post(url, {"op": "own_pairs", "today": today.isoformat(), "txs": _txs(txs), "accounts": _accts(accounts),
+                                "params": {"window_days": window_days, "own_accounts": own_l, "linked": link, "rejected": [list(x) for x in rej], "roles": rl}}, transport)
+        if got is not None:
+            return {**got, "engine": "rust"}
+    return {**CP.own_pairs(txs, accounts, today, window_days=window_days, own=own_l, linked=link, rejected=rej, roles=rl), "engine": "python"}
 
 
 def _info(info: Mapping[str, S.MerchantInfo]) -> Dict[str, Dict[str, Any]]:

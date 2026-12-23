@@ -60,6 +60,14 @@ async def is_on(request: Request, person: str, feature: str) -> bool:
     return (await person_setting(request, person)).enabled
 
 
+async def cashflow_on(request: Request, person: str, part: str = "ROLES") -> bool:
+    """The cash-flow layer is on for this person AND `FINANCE_PLAN_CASHFLOW_<part>` is on (master, feature, the person's two switches). Never raises."""
+    if not flags.cashflow_part(part):
+        return False
+    s = await person_setting(request, person)
+    return bool(s.enabled and s.cashflow_enabled)
+
+
 CAP_FEATURE = {"transfer_links": "TRANSFERS", "plan_rules": "RULES", "envelopes": "ENVELOPES", "subscriptions": "SUBSCRIPTIONS",
                "affordability": "AFFORD", "daily_spend": "CHARTS", "cashflow": "CASHFLOW"}
 

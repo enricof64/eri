@@ -84,24 +84,56 @@ async def period(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
 
 @router.get("/cashflow/roles", dependencies=[Depends(_on)])
 async def roles(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    """The roles the person confirmed and, for the other accounts, what ERI suggests with its reasons. A suggestion is never applied."""
-    from ..plan import cashflow_match
+    """The roles the person confirmed (an account may carry several: `roles`, with `role` the first of them) with how they resolve at read time, and,
+    for the other accounts, what ERI suggests with its reasons. A suggestion is never applied."""
+    from ..plan import cashflow_match, cashflow_period as CP
     s = await _gate_roles(request, who)
     today, txs, accounts = await _facts(request, who)
     st = await runtime.store(request, "roles", registry.FACTORIES["roles"])
-    mine = {r.account_id: r for r in await st.roles(who.user)}
+    rows = [r for r in await st.roles(who.user) if r.account_id in accounts]
+    mine: Dict[str, list] = {}
+    for r in rows:
+        mine.setdefault(r.account_id, []).append(r)
     pick = next((x.stream_id for x in await st.schedules(who.user) if x.is_primary), "")
-    income = [a for a, r in mine.items() if r.role == "income"]
+    income = sorted(a for a, rs in mine.items() if any(r.role == "income" for r in rs))
     per = await cashflow_match.pay_period(txs, list(accounts.values()), today, holidays=flags.holidays(), mode="auto", primary=pick, income=income)
     sug = await cashflow_match.account_roles(txs, list(accounts.values()), per["streams"], today,
-                                             flagged=[a for a, r in mine.items() if r.role == "side_activity"])
+                                             flagged=[a for a, rs in mine.items() if any(r.role == "side_activity" for r in rs)])
     name = lambda a: accounts[a].name if a in accounts else ""   # noqa: E731
+    res = CP.resolve_roles((r.account_id, r.role, r.activity_id) for r in rows)
     return {"capability": "cashflow", "as_of": today.isoformat(), "engine": sug["engine"],
-            "roles": [{"account": a, "name": name(a), "role": r.role, "origin": r.origin} for a, r in sorted(mine.items()) if a in accounts],
-            "suggestions": [{"account": x["account"], "name": name(x["account"]), "role": x["role"], "confidence": x["confidence"], "reasons": x["reasons"]}
-                            for x in sug["suggestions"] if x["account"] in accounts and x["account"] not in mine],
+            "roles": [{"account": a, "name": name(a), "role": sorted((r.role for r in rs), key=CP.ROLES.index)[0], "roles": sorted((r.role for r in rs), key=CP.ROLES.index),
+                       "origin": rs[0].origin, "resolved": res.get(a)} for a, rs in sorted(mine.items())],
+            "suggestions": [{"account": x["account"], "name": name(x["account"]), "role": x["role"], "roles": x.get("roles", []), "confidence": x["confidence"],
+                             "reasons": x["reasons"]} for x in sug["suggestions"] if x["account"] in accounts and x["account"] not in mine],
             "unassigned": sorted(a for a in accounts if a not in mine and not accounts[a].is_card and a not in {x["account"] for x in sug["suggestions"]}),
             "note": "Nothing is applied until you confirm a role (finance_plan_write: role_set)."}
+
+
+@router.get("/cashflow/transfers", dependencies=[Depends(_on)])
+async def transfers(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """Transfers between the person's own accounts (docs/dev/eri-finance-cashflow.md 24.1): the unambiguous pairs (neutral from now on, nothing stored),
+    the confirm queue (every option, none chosen) and the pairs the person confirmed. Read only: confirming or refusing is the approved op
+    `pair_confirm` / `pair_clear`."""
+    from ..plan import cashflow_pairs
+    from ..plan.types import to_plan_txs
+    from datetime import timedelta
+    await _gate_roles(request, who)
+    A = R._A()
+    today = A.oggi()
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=cashflow_pairs.HISTORY_DAYS), today, pairs=False)
+    from ..plan import loaders
+    accounts = await loaders.accounts_of(request, who.user)
+    links = await loaders.link_store(request)
+    st = await runtime.store(request, "roles", registry.FACTORIES["roles"])
+    res = cashflow_pairs.named(await cashflow_pairs.propose(links, st, who.user, rows, accounts, today), accounts)
+    stored = [{"out_tx": l.out_tx, "in_tx": l.in_tx, "kind": l.kind, "status": l.status, "amount": round(l.amount_cents / 100, 2),
+               "out_name": accounts[l.out_account].name if l.out_account in accounts else "", "in_name": accounts[l.in_account].name if l.in_account in accounts else "",
+               "out_day": l.out_day.isoformat() if l.out_day else "", "in_day": l.in_day.isoformat() if l.in_day else ""}
+              for l in await links.links(who.user, ("auto", "confirmed")) if "cashflow_pair" in l.reason]
+    return {"capability": "cashflow", "as_of": today.isoformat(), **res, "confirmed": stored,
+            "note": "Both legs of a pair are left out of income, spending, spendable, budget, flows and reserves. A queue entry needs your confirmation "
+                    "(finance_plan_write: pair_confirm); nothing is paired for you when more than one movement could be the other leg."}
 
 
 # ── CF2: the annual and irregular recurring costs (docs/dev/eri-finance-cashflow.md 5) ─────────────────────────────────────

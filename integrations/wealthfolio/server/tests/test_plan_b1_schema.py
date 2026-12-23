@@ -12,14 +12,15 @@ from finance_agent.native import store as nstore
 from finance_agent.plan import ops_plan, ops_rules, ops_transfers, pg, settings, store_links  # noqa: F401
 
 NATIVE = Path(nstore.__file__).parent
-FILES = ["schema_plan_b1", "schema_plan_b2", "schema_plan_b3", "schema_plan_b4", "schema_plan_cf0", "schema_plan_cf1"]
+FILES = ["schema_plan_b1", "schema_plan_b2", "schema_plan_b3", "schema_plan_b4", "schema_plan_cf0", "schema_plan_cf1", "schema_plan_cf1b"]
+ADDITIVE = [f for f in FILES if f != "schema_plan_cf1b"]      # CF1b WIDENS a unique constraint: it is checked on its own in test_plan_cf1b.py
 
 
 def code(name):
     return re.sub(r"--[^\n]*", "", (NATIVE / name).read_text())
 
 
-@pytest.mark.parametrize("n", FILES)
+@pytest.mark.parametrize("n", ADDITIVE)
 def test_every_plan_file_is_additive_idempotent_and_has_a_rollback(n):
     c = code(n + ".sql")
     assert c.count("CREATE TABLE") == c.count("CREATE TABLE IF NOT EXISTS")

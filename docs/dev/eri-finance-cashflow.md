@@ -467,6 +467,7 @@ Params: `today`, `months` (≤ 18), `seed`, `paths` (default 1000), `start_balan
 - `pay_period`: in `txs[]`, `accounts[]`, `today`, `params{holidays[], mode, primary?}`; out `streams[{id, rule, anchor, jitter_days, confidence, primary}]`, `period {start,end,basis,confidence}`.
 - `reimbursement_suggest`: in `credits[]`, `expenses[]`, `today`; out `suggestions[{credit, expense, amount_cents, score}]`; suggestions only.
 - `account_roles`: in `accounts[]`, `txs[]`, `streams[]` (from `pay_period`/`subscriptions`), `today`; out `suggestions[{account, role, confidence, reasons[]}]`. Suggestions only; nothing is applied by the crate.
+- `own_pairs` (CF1b, 24.1): in `txs[]`, `accounts[]`, `today`, `params{window_days, own_accounts[], linked[], rejected[], roles{}}`; out `pairs[]` (unambiguous: neutral), `queue[]` (every option, none chosen), `neutral[]`. Proposals only; built, see 24.5b and `docs/dev/eri-finance-match.md`.
 - `expected_match`: in `occurrences[{id, item, window, low_cents, expected_cents, high_cents, key, account}]`, `txs[]`, `today`, `params{grace_days, auto}`; out `matches[{occ, tx, score, state}]`, `unmatched_occurrences[{occ, state}]`, `unmatched_txs[]`.
 
 ## 11. (moved)
@@ -654,9 +655,9 @@ A **generic** sub-ledger, so the public core carries no country-specific tax rul
 4. **Household or joint account (shared by two people).** Expenses are paid from it. When one person pays something personally, the joint account later transfers money to that person's account to reimburse. That transfer is a **reimbursement linked to the original expense** (net cost per person, see 25.6), **not income and not a contribution**. The fixed-monthly-contribution case stays supported when it exists; never count both.
 5. **CHANGED: an account may have several roles/functions.** An activity's transactions are still split by assigning them to the activity; the UI shows the roles as **tags** on the account.
 
-### 24.5a What must change in CF0/CF1 for several roles (not done in this PR)
+### 24.5a What must change in CF0/CF1 for several roles (built in CF1b)
 
-Checked against main (merged #281, #284):
+Checked against main (merged #281, #284); **built in slice CF1b** (`schema_plan_cf1b.sql` with `_rollback`, `store_roles.py`, `ops_cashflow.py`, `cashflow_routes.py`, `account_roles` with additive `roles[]`, `resolve_roles` in `cashflow_period.py`). As built: `role_set` takes `roles: [...]` (the whole set, which replaces the account's tags) or the old `role: x` (a one-element set); `role_clear` takes an optional `role` to remove one tag; the rollback keeps the lowest-id tag of each account; the `activity_id` of a tag is carried by `RoleRow` and by the resolution.
 
 - `finance.account_role` (`schema_plan_cf0.sql`) has `UNIQUE (person, account_id)`: it must become `UNIQUE (person, account_id, role)`. `pool` and `activity_id` stay per row, so each tag can carry its own pool or activity. An additive migration with its rollback, as for CF0.
 - `store_roles.py`: `SQL_ROLES` returns one row per account and `SQL_SET_ROLE` upserts on `(person, account_id)`, which would overwrite; it must add and remove one `(account, role)` pair at a time (`SQL_CLEAR_ROLE` takes the role), and return a list of roles per account.
@@ -664,6 +665,10 @@ Checked against main (merged #281, #284):
 - `eri-finance-match` and its Python reference: `account_roles` (`period.rs`, `cashflow_period.py`) returns **one** suggestion per account; it must suggest several tags with separate confidences, the `account_roles` contract output becomes additive (`roles: [...]` next to `role`, `v` stays 1) and the goldens change. `pay_period` takes the accounts with the `income` tag among their roles, not the single role.
 - 3.9 read-time resolution: with several roles on one account, the cash-pool membership is the **union** and the liquidity class takes the most conservative one (`excluded` wins over `spendable`), unless a tag is bound to an activity, in which case only the transactions assigned to that activity leave the personal pool.
 - Tests: an account with `income` + `spending`, one with `spending` + `side_activity`, rollback restoring the single-role numbers.
+
+### 24.5b Pairing as built (CF1b)
+
+`own_pairs` (10.8, `docs/dev/eri-finance-match.md`) proposes; **an unambiguous pair is neutral at read time** (a virtual `auto` link fed to the one filter `plan.filters.exclude_transfers`, never stored), **an ambiguous set waits in the queue** until the person confirms one option (`pair_confirm` stores a `confirmed` row of `finance.transfer_link`, kind `internal`, `sweep` when it leaves a side-activity account; `pair_clear` undoes it, or refuses a proposal as a stored `rejected` row the matcher never proposes again). Agents only propose: both writes are approved ops (phone card or screen). The hook in `_load_txs` is on only with `FINANCE_PLAN_CASHFLOW`, `FINANCE_PLAN_CASHFLOW_ROLES` and the person's two switches, and then also applies the person's stored links when `FINANCE_PLAN_TRANSFERS` is off. A pair across two pools (`class: pool_flow`) is excluded from category spend and income like any transfer and is reported as such, for CF5 to read as a pool flow. Read routes (hidden): `/cashflow/transfers` (pairs, queue, confirmed), `/cashflow/roles` (now with `roles[]` and the read-time `resolved` pools and liquidity class). Not in this slice: the pool flows themselves in spendable (CF5), scheduled own transfers in the forecast (CF6).
 
 ### 24.6 Changes to slices
 
