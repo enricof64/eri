@@ -149,3 +149,4 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_AI_LONG_MSGS` | `5` | A thread with at least this many messages counts as a long thread (long_thread() in the summary service). |
 | `MAIL_AI_LONG_CHARS` | `5000` | A thread with at least this many characters counts as a long thread (long_thread() in the summary service). |
 | `MAIL_AI_SUMMARY_TOKENS` | `3000` | Output token cap of a thread summary, clamped to 500-12000. |
+| `MAIL_AI_BENCH_LIVE` | unset | Test only: `1` lets `brain-assist/scripts/mail_ai_bench/bench.py --live` run against the live model (a deliberate act, only when inference is idle). |
