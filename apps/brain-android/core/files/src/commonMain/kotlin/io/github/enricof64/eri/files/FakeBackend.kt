@@ -61,7 +61,6 @@ class FakeBackend(
 
     init {
         seed()
-        seedLinks()
         if (folderOnlyDemo) {
             addSpace("carla-docs", "carla", SpaceRole.READ, null)
             put("carla-docs", "Trip/plan.md", "# Trip\n- train at 8".encodeToByteArray())
@@ -107,6 +106,8 @@ class FakeBackend(
     val folderOnlySpaces = HashSet<String>()
     /** The total life of a link, creation plus extensions (the server's `ERI_FILES_SHARE_MAX_LIFE_DAYS`). */
     var shareLifeCapDays = 180
+
+    init { seedLinks() }
 
 
     private fun newId(): String { idCounter++; return "0190c0de-0000-7000-8000-" + idCounter.toString().padStart(12, '0') }
