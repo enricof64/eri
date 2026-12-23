@@ -1098,7 +1098,7 @@ class MailStore:
                         "snippet": e0.get("sn", ""), "from": {"name": e0.get("fn", ""), "addr": e0.get("fa", "")},
                         "participants": who[:3], "date": _ts_iso(r["last_date"]), "first_date": _ts_iso(r["first_date"]),
                         "count": r["n"], "unread": r["unread"], "starred": r["flagged"] > 0, "has_att": r["att"] > 0,
-                        "labels": ctr, "category": category, "pinned_category": cats is not None,
+                        "labels": ctr, "_mid": e0.get("mi", ""), "category": category, "pinned_category": cats is not None,
                         "needs_reply": category == "people" and not r["own_last"],
                         "snoozed_until": _ts_iso(r["snooze_until"]) if r["snooze_until"] else None,
                         "_pos": {"d": r["last_date"], "r": r["crow"]}})

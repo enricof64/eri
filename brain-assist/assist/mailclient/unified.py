@@ -102,8 +102,31 @@ def _pos(v: Any) -> Optional[Dict[str, int]]:
 def _strip(item: Dict[str, Any], m: Mbx) -> Dict[str, Any]:
     item = dict(item)
     item.pop("_pos", None)
+    item.pop("_mid", None)
     item["mailbox"] = m.chip()
     return item
+
+
+def _same_message(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """The same message delivered to two of the person's OWN mailboxes (a forward to yourself, a Bcc, a send from A to B). A
+    Message-ID alone proves nothing (anyone can send one that repeats it), so it must come with the same sender address and the
+    same arrival time as well."""
+    return bool(a.get("_mid")) and a.get("_mid") == b.get("_mid") and a["from"]["addr"].lower() == b["from"]["addr"].lower() \
+        and a["date"] == b["date"]
+
+
+def dedup_own(rows: List[Tuple[str, Dict[str, Any]]]) -> List[Tuple[str, Dict[str, Any]]]:
+    """`rows` = (mailbox id, hydrated conversation) in display order. A conversation whose newest message is the same message as
+    one already listed from ANOTHER own mailbox is dropped from the list, and the one kept says where else it is (`also_in`).
+    Two conversations of the same mailbox are never merged here (their own store decides that)."""
+    kept: List[Tuple[str, Dict[str, Any]]] = []
+    for bid, it in rows:
+        twin = next((k for k in kept if k[0] != bid and _same_message(k[1], it)), None)
+        if twin is None:
+            kept.append((bid, it))
+        else:
+            twin[1].setdefault("also_in", []).append(bid)
+    return kept
 
 
 def _coverage(ms: Sequence[Mbx]) -> Dict[str, Any]:
@@ -149,7 +172,8 @@ async def list_inbox(uid: str, *, accounts: Sequence[str] = (), container: Optio
         rows = [r for r in page if r["_box"] == bid]
         for r, it in zip(rows, await asyncio.to_thread(by[bid].st.hydrate_threads, rows)):
             hyd[(bid, r["crow"])] = it
-    items = [_strip(hyd[(r["_box"], r["crow"])], by[r["_box"]]) for r in page if (r["_box"], r["crow"]) in hyd]
+    shown = dedup_own([(r["_box"], dict(hyd[(r["_box"], r["crow"])])) for r in page if (r["_box"], r["crow"]) in hyd])
+    items = [_strip(it, by[bid]) for bid, it in shown]
     out: Dict[str, Any] = {"items": items, "next_cursor": B.make_cursor(key, nxt) if more else None,
                            "accounts": [m.chip() | {"included": m.st is not None, "reason": m.reason or None} for m in ms],
                            "coverage": await asyncio.to_thread(_coverage, ms)}
