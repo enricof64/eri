@@ -185,6 +185,8 @@ async def _lifespan(_app):
     try:
         from . import mail_card
         mail_card.recover()               # SPEC §263: a send inside its window fails closed
+        from . import mail_outbox
+        mail_outbox.start_scheduler()     # ERI Mail M5: send later, retry and `unknown` resolution (a no-op until a card exists)
     except Exception:  # noqa: BLE001 — a card store problem must not stop the server
         logging.getLogger("brain-assist").exception("mail cards: recover failed")
     undo_log.start_worker()               # SPEC §235: retention of the undo log (flag UNDO_LOG)

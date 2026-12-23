@@ -36,11 +36,26 @@ from brain_core import sqlite_migrate as _sqlite_migrate
 from . import himalaya, idempotency, llm, mail_attachments, mailboxes, spaces, undo_log
 from .config import settings
 from .errors import ApiError
+from .mailclient.send import SendError, message_id_for
+from .mailclient.send import factory as _senders
+from .mailclient.send import switch as _switch
 from .untrusted import wrap_untrusted
 
 log = logging.getLogger("brain-assist.mail_card")
 
 WINDOW_S = 10.0
+RETRY_BACKOFF_S = (60.0, 300.0, 900.0, 3600.0)     # contract §3: 1, 5, 15, 60 min, at most 5 tries
+MAX_TRIES = 5
+SETTLE_S = 60.0                                    # `unknown` is not looked up before the provider's sent index settled
+UNKNOWN_RECHECK_S = 600.0
+LEASE_S = 600.0                                    # a dispatch that outlasts this is `unknown`
+MAX_SCHEDULED = 50                                 # per person
+MAX_HORIZON_S = 366 * 86400.0
+_clock = time.time                                 # tests inject a fake clock here
+
+
+def _now() -> float:
+    return _clock()
 CARD_TTL_S = 7 * 86400.0
 MAX_RECIPIENTS = 20               # To + Cc together
 MAX_SUBJECT = 200
@@ -48,7 +63,7 @@ MAX_BODY = 8000
 MAX_INSTRUCTION = 300
 POLICIES = ("confirm", "auto")
 DEFAULT_POLICY = "confirm"
-STATES = ("draft", "sending", "dispatching", "sent", "failed", "unknown", "undone")
+STATES = ("draft", "scheduled", "sending", "dispatching", "sent", "failed", "unknown", "undone")
 EDITABLE = ("draft", "undone", "failed")
 
 _CTRL = re.compile(r"[\r\n\x00]")
@@ -62,11 +77,22 @@ def _num(name: str, default: int) -> int:
         return default
 
 
-def window_s() -> float:
-    try:
-        return max(0.0, float(os.getenv("MAIL_CARD_WINDOW_S", "") or WINDOW_S))
-    except ValueError:
-        return WINDOW_S
+def window_s(person: str = "", mailbox: str = "") -> float:
+    """The undo window. `MAIL_CARD_WINDOW_S` (operator, also the tests) wins; else the person's own setting for this mailbox
+    (`undo_s`, 5..30 s, ERI Mail M5); else 10 s."""
+    env = os.getenv("MAIL_CARD_WINDOW_S", "")
+    if env:
+        try:
+            return max(0.0, float(env))
+        except ValueError:
+            return WINDOW_S
+    if person and mailbox:
+        try:
+            from .mailclient import settings as _cfg
+            return float(_cfg.get(person, mailbox)["undo_s"])
+        except Exception:  # noqa: BLE001 — a settings problem is the default window, never a failed send
+            return WINDOW_S
+    return WINDOW_S
 
 
 # ── send_policy: the door left open for an autonomous mode ──────────────────
@@ -145,8 +171,27 @@ CREATE INDEX ix_mail_card_events ON mail_card_events(person, kind, ts)
 ALTER TABLE mail_cards ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE mail_cards ADD COLUMN session_id TEXT NOT NULL DEFAULT ''
 """),
+    # ERI Mail M5: the provider's conversation id (a Gmail reply stays in its thread) and the send-as address picked for this card
+    _sqlite_migrate.Migration(3, "thread_and_from", sql="""
+ALTER TABLE mail_cards ADD COLUMN thread_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE mail_cards ADD COLUMN from_addr TEXT NOT NULL DEFAULT ''
+"""),
+    # ERI Mail M5, the durable outbox (contract §3, §3b): send later (due_utc + the person's tz for display), the lease of a
+    # claimed row, the automatic retry (retry_at, tries, resolved = the one same-attempt retry after find_sent said «no») and the
+    # provider copy of the draft (draft_id, draft_rev). Rows from before keep NULL/0 and behave as they did.
+    _sqlite_migrate.Migration(4, "outbox", sql="""
+ALTER TABLE mail_cards ADD COLUMN due_utc REAL;
+ALTER TABLE mail_cards ADD COLUMN tz TEXT NOT NULL DEFAULT '';
+ALTER TABLE mail_cards ADD COLUMN lease_until REAL;
+ALTER TABLE mail_cards ADD COLUMN retry_at REAL;
+ALTER TABLE mail_cards ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mail_cards ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mail_cards ADD COLUMN draft_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE mail_cards ADD COLUMN draft_rev INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX ix_mail_cards_due ON mail_cards(state, due_utc)
+"""),
 ]
-EXPECT = {"mail_cards": ("id", "person", "state", "attach_json", "session_id"),
+EXPECT = {"mail_cards": ("id", "person", "state", "attach_json", "session_id", "thread_id", "from_addr", "due_utc", "retry_at", "tries", "draft_id"),
           "mail_send_policy": ("person", "account", "policy"),
           "mail_card_events": ("person", "kind", "ts")}
 
@@ -271,14 +316,39 @@ def clean_fields(f: Dict[str, Any]) -> Dict[str, Any]:
         if (not isinstance(keep, list) or len(keep) > 60
                 or any(not isinstance(i, int) or isinstance(i, bool) for i in keep)):
             raise ApiError(422, "mail.attachments", "attachments: a list of the positions that stay")
-    return {"to": to, "cc": cc, "subject": subject or "(senza oggetto)", "body": body, "attachments": keep}
+    frm = str(f.get("from") or "").strip()
+    if frm and (_CTRL.search(frm) or not himalaya.valid_address(frm)):
+        raise ApiError(422, "mail.address", "invalid sender address")
+    rev = f.get("rev")
+    if rev is not None and (not isinstance(rev, int) or isinstance(rev, bool) or rev < 0):
+        raise ApiError(422, "mail.draft_rev", "rev must be a whole number")
+    return {"to": to, "cc": cc, "subject": subject or "(senza oggetto)", "body": body, "attachments": keep, "from": frm.lower(),
+            "rev": rev}
+
+
+def _pick_from(person: str, acc: himalaya.Account, want: Any) -> str:
+    """The From address: the mailbox's own, or one of the aliases the person listed for it. Anything else is refused (Google would
+    refuse it too, but a card must never claim an address the person did not set up)."""
+    from .mailclient import settings as _cfg
+    want = str(want or "").strip().lower()
+    if not want or want == (acc.email or "").lower():
+        return ""
+    if want not in _cfg.get(person, acc.name)["aliases"]:
+        raise ApiError(422, "mail.from_alias", "that address is not one of this mailbox's send-as addresses")
+    return want
 
 
 async def person_boxes(person: str) -> List[himalaya.Account]:
     """The person's OWN mailboxes that can send: the assistant's own mailbox is never one, and a Gmail
-    connected through «Connect Google» is read-only (SPEC §824)."""
-    return [a for a in await mailboxes.for_user(person, twins=True)
-            if not himalaya.is_autoreply(a) and a.source != "google"]
+    connected through «Connect Google» sends only when the operator released writes and the person switched SENDING on for
+    that mailbox (ERI Mail M5, `mailclient/send/factory.py`)."""
+    from .mailclient.send import factory as _snd
+    boxes = [a for a in await mailboxes.for_user(person, twins=True)
+             if not himalaya.is_autoreply(a) and (a.source != "google" or _snd.gmail_send_allowed(person, a))]
+    # ONE Gmail address sends through ONE door: when its Gmail-API mailbox may send, the IMAP twin of the same address is not
+    # offered next to it (the person turned «send» on for the API one; two From entries would make the choice invisible)
+    api = {mailboxes.address_key(a.email) for a in boxes if a.source == "google" and a.email}
+    return [a for a in boxes if a.source == "google" or not a.email or mailboxes.address_key(a.email) not in api]
 
 
 def _domain(addr: str) -> str:
@@ -303,13 +373,20 @@ def _row_view(r: sqlite3.Row, boxes: Optional[List[himalaya.Account]] = None) ->
          "to": json.loads(r["to_json"]), "cc": json.loads(r["cc_json"]),
          "subject": r["subject"], "body": r["body"], "reply": bool(r["in_reply_to"]),
          "attempt": r["attempt"], "result": r["result"],
-         "window_s": window_s(), "limits": {"recipients": MAX_RECIPIENTS, "subject": MAX_SUBJECT,
+         "window_s": window_s(r["person"], r["account"]), "limits": {"recipients": MAX_RECIPIENTS, "subject": MAX_SUBJECT,
                                             "body": MAX_BODY}}
     items = mail_attachments.load(r["attach_json"])
     if items:
         v["attachments"] = mail_attachments.view(items, r["session_id"])
     if r["state"] == "sending" and r["send_at"]:
         v["undo_left_s"] = max(0.0, round(r["send_at"] - now, 1))
+    if r["due_utc"]:
+        v["due_utc"], v["tz"] = int(r["due_utc"]), r["tz"]
+    if r["retry_at"]:
+        v["retry_at"] = int(r["retry_at"])
+    if r["draft_id"]:
+        v["draft_synced"] = True
+    v["draft_rev"] = r["draft_rev"]
     if boxes is not None:
         v["from_options"] = [{"name": a.name, "email": a.email, "default": a.default} for a in boxes]
         a = next((x for x in boxes if x.name == r["account"]), None)
@@ -335,6 +412,10 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
     v = _row_view(r, boxes)
     acc = next((a for a in boxes if a.name == r["account"]), None)
     v["warnings"] = await warnings(person, acc, v["to"] + v["cc"])
+    if acc is not None:
+        from .mailclient import settings as _cfg
+        v["send_as"] = _cfg.get(person, acc.name)["aliases"]
+        v["from"] = r["from_addr"] or acc.email
     return v
 
 
@@ -342,7 +423,7 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
 
 def create(person: str, conversation: str, acc: himalaya.Account, to: List[str], subject: str, body: str,
            in_reply_to: str = "", refs: str = "", cc: Optional[List[str]] = None,
-           attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "") -> Dict[str, Any]:
+           attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "", thread_id: str = "") -> Dict[str, Any]:
     """Store a draft card and return what the CLIENT gets (with the nonce). The
     model gets only the text of the tool result, never the nonce."""
     now = time.time()
@@ -351,11 +432,11 @@ def create(person: str, conversation: str, acc: himalaya.Account, to: List[str],
     try:
         c.execute("DELETE FROM mail_cards WHERE expires<?", (now,))
         c.execute("INSERT INTO mail_cards(id, person, conversation, nonce, account, to_json, cc_json, subject,"
-                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id)"
-                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (cid, person, conversation or "", nonce, acc.name, json.dumps(to), json.dumps(list(cc or [])), subject, body,
                    in_reply_to, refs, "draft", now, now, now + CARD_TTL_S,
-                   mail_attachments.dump(list(attachments or [])), session_id or ""))
+                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64]))
         r = c.execute("SELECT * FROM mail_cards WHERE id=?", (cid,)).fetchone()
     finally:
         c.close()
@@ -386,21 +467,30 @@ def _limit(person: str, kind: str, per_min: int, per_day: int) -> None:
 # ── send / undo ─────────────────────────────────────────────────────────────
 
 def _build(acc: himalaya.Account, r: sqlite3.Row, files=None):
-    return himalaya.build_message(acc, json.loads(r["to_json"]), r["subject"], r["body"],
-                                  in_reply_to=r["in_reply_to"], references=r["refs"],
-                                  cc=json.loads(r["cc_json"]), files=files)
+    m = himalaya.build_message(acc, json.loads(r["to_json"]), r["subject"], r["body"],
+                               in_reply_to=r["in_reply_to"], references=r["refs"],
+                               cc=json.loads(r["cc_json"]), files=files)
+    # the SAME Message-ID for the same card and attempt: a retry or a «did it leave?» lookup can recognise it
+    m.replace_header("Message-ID", message_id_for(acc, r["id"], r["attempt"]))
+    if r["from_addr"] and r["from_addr"].lower() != (acc.email or "").lower():
+        m.replace_header("From", r["from_addr"])
+    return m
 
 
 async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[str, Any],
-               account: str = "") -> Dict[str, Any]:
-    """The person's click. `mode`: `now` (starts the undo window) or `draft`."""
-    if mode not in ("now", "draft"):
-        raise ApiError(422, "mail.mode", "mode must be now or draft")
+               account: str = "", when: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The person's click. `mode`: `now` (starts the undo window), `later` (a durable send at `when`, contract §3) or `draft`.
+    Whoever reaches this function holds the card's nonce AND the person's own session (`require_person` in the route): an
+    agent can only `create()` a draft card."""
+    if mode not in ("now", "later", "draft"):
+        raise ApiError(422, "mail.mode", "mode must be now, later or draft")
     r = _get_row(card_id, person)
     if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
         raise ApiError(403, "mail.nonce", "this card cannot be sent from here")
-    if r["state"] in ("sending", "dispatching", "sent", "unknown") and mode == "now":
+    if r["state"] in ("sending", "dispatching", "sent", "unknown") and mode in ("now", "later"):
         return await view(card_id, person)             # a double click: the same attempt, once
+    if r["state"] == "scheduled" and mode == "later":
+        return await view(card_id, person)             # the same schedule, once (cancel it to change it)
     if r["state"] not in EDITABLE:
         raise ApiError(409, "mail.state", f"the card is {r['state']}")
     f = clean_fields(fields)
@@ -412,24 +502,32 @@ async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[st
     # `confirm` is the only policy that exists: even a stored `auto` takes this path
     if effective_policy(person, acc.name) != "confirm":      # the hook for a future `auto`
         raise ApiError(403, "mail.policy", "this mailbox does not allow sending from here")
+    from_addr = _pick_from(person, acc, f.get("from"))
+    try:
+        _switch.check(acc)                    # ERI_MAIL_SEND=off: nothing leaves, nothing is scheduled, nothing is synced
+    except _switch.SendOff as e:
+        raise ApiError(403, _switch.SendOff.code, str(e))
     items = mail_attachments.apply_keep(mail_attachments.load(r["attach_json"]), f["attachments"])
     for it in items:
         it.pop("problem", None)               # the next dispatch decides again
     mail_attachments.validate(items, r["session_id"])
     mail_attachments.touch_session(r["session_id"])
-    now = time.time()
+    now = _now()
     if mode == "draft":
         _limit(person, "draft", 20, 200)
-        return await _save_draft(person, r, acc, f, items)
+        return await _save_draft(person, r, acc, f, items, from_addr)
     _limit(person, "send", _num("MAIL_CARD_SENDS_PER_MIN", 5), _num("MAIL_CARD_SENDS_PER_DAY", 100))
+    if mode == "later":
+        return await _schedule(person, r, acc, f, items, from_addr, when or {}, now)
     c = _db()
     try:
         n = c.execute(
             "UPDATE mail_cards SET state='sending', attempt=attempt+1, send_at=?, account=?, to_json=?,"
-            " cc_json=?, subject=?, body=?, result='', updated=?, attach_json=? "
+            " cc_json=?, subject=?, body=?, result='', updated=?, attach_json=?, from_addr=?,"
+            " due_utc=NULL, retry_at=NULL, lease_until=NULL, tries=0, resolved=0 "
             "WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
-            (now + window_s(), acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"],
-             now, mail_attachments.dump(items), card_id, person)).rowcount
+            (now + window_s(person, acc.name), acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"],
+             now, mail_attachments.dump(items), from_addr, card_id, person)).rowcount
         row = c.execute("SELECT * FROM mail_cards WHERE id=?", (card_id,)).fetchone()
     finally:
         c.close()
@@ -440,8 +538,71 @@ async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[st
     return await view(card_id, person)
 
 
+async def _schedule(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dict[str, Any], items: List[Dict[str, Any]],
+                    from_addr: str, when: Dict[str, Any], now: float) -> Dict[str, Any]:
+    """`draft|undone|failed --send(at T)--> scheduled`. The row IS the durable queue: `mail_outbox.tick` claims it when due."""
+    from . import mail_outbox
+    due, tz = mail_outbox.resolve_when(when, now)
+    c = _db()
+    try:
+        n_sched = c.execute("SELECT COUNT(*) FROM mail_cards WHERE person=? AND state='scheduled'", (person,)).fetchone()[0]
+        if n_sched >= MAX_SCHEDULED:
+            raise ApiError(429, "mail.too_many_scheduled", f"at most {MAX_SCHEDULED} messages can wait to be sent")
+        n = c.execute(
+            "UPDATE mail_cards SET state='scheduled', send_at=NULL, account=?, to_json=?, cc_json=?, subject=?, body=?,"
+            " result='', updated=?, attach_json=?, from_addr=?, due_utc=?, tz=?, lease_until=NULL, retry_at=NULL, tries=0, resolved=0 "
+            "WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
+            (acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"], now,
+             mail_attachments.dump(items), from_addr, due, tz, r["id"], person)).rowcount
+    finally:
+        c.close()
+    if n:
+        mail_outbox.start_scheduler()
+    return await view(r["id"], person)
+
+
+async def cancel(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
+    """`scheduled --cancel--> draft`: zero provider calls, the text is editable again."""
+    r = _get_row(card_id, person)
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
+        raise ApiError(403, "mail.nonce", "this card cannot be changed from here")
+    c = _db()
+    try:
+        n = c.execute("UPDATE mail_cards SET state='draft', due_utc=NULL, lease_until=NULL, retry_at=NULL, tries=0, "
+                      "result='Cancelled: nothing was sent.', updated=? WHERE id=? AND person=? AND state='scheduled'",
+                      (_now(), card_id, person)).rowcount
+    finally:
+        c.close()
+    v = await view(card_id, person)
+    if not n:
+        v["cancel_refused"] = "nothing is waiting to be sent" if v["state"] != "sending" else "it is already being sent"
+    return v
+
+
+async def discard(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
+    """Throw a draft away: the provider copy first, then the local row (contract §3b). Only an editable card."""
+    r = _get_row(card_id, person)
+    if not hmac.compare_digest(str(r["nonce"]).encode(), str(nonce or "").encode()):
+        raise ApiError(403, "mail.nonce", "this card cannot be changed from here")
+    if r["state"] not in EDITABLE:
+        raise ApiError(409, "mail.state", f"the card is {r['state']}")
+    if r["draft_id"]:
+        acc = next((a for a in await person_boxes(person) if a.name == r["account"]), None)
+        if acc is not None:
+            try:
+                await _senders.drafts_for(person, acc).delete(acc, r["draft_id"], authority=himalaya.mint_authority(person, acc.name, "card"))
+            except (SendError, _switch.SendOff):
+                raise ApiError(502, "mail.draft", "the copy in Drafts could not be removed: nothing was discarded")
+    c = _db()
+    try:
+        c.execute("DELETE FROM mail_cards WHERE id=? AND person=? AND state IN ('draft','undone','failed')", (card_id, person))
+    finally:
+        c.close()
+    return {"id": card_id, "state": "discarded"}
+
+
 async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dict[str, Any],
-                      items: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+                      items: Optional[List[Dict[str, Any]]] = None, from_addr: str = "") -> Dict[str, Any]:
     items = items if items is not None else mail_attachments.load(r["attach_json"])
     refs = [[i["src"], i["ref"], i["size"]] for i in mail_attachments.included(items)]
     digest = hashlib.sha256(json.dumps([f["subject"], f["body"], f["to"], f["cc"], refs]).encode()).hexdigest()[:16]
@@ -461,22 +622,36 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
             raise ApiError(502, "mail.attach_failed", "the attachments could not be read: try again")
     msg = himalaya.build_message(acc, f["to"], f["subject"], f["body"], in_reply_to=r["in_reply_to"],
                                  references=r["refs"], cc=f["cc"], files=files)
+    if from_addr and from_addr.lower() != (acc.email or "").lower():
+        msg.replace_header("From", from_addr)
     note = "saved to Drafts"
+    draft_id, rev = r["draft_id"], r["draft_rev"]
+    if f.get("rev") is not None and acc.source == "google" and int(f["rev"]) != int(rev):
+        # contract §3b: the server accepts only the current revision; the client re-reads the card and picks
+        idempotency.settle(key, idempotency.FAILED)
+        raise ApiError(409, "mail.draft_conflict", "this draft changed elsewhere: reload it")
     if cl.action == "run":
         try:
-            await himalaya.save_draft(acc, msg, himalaya.mint_authority(person, acc.name, "card"))
+            if acc.source == "google":
+                # the card is the source of truth for the text; the Gmail copy exists so other clients see it
+                draft_id = await _senders.drafts_for(person, acc).upsert(
+                    acc, msg, authority=himalaya.mint_authority(person, acc.name, "card"), draft_id=draft_id,
+                    thread_id=r["thread_id"])
+                rev += 1
+            else:
+                await himalaya.save_draft(acc, msg, himalaya.mint_authority(person, acc.name, "card"))
             idempotency.settle(key, idempotency.DONE)
-        except himalaya.MailError as e:
+        except (himalaya.MailError, SendError) as e:
             idempotency.settle(key, idempotency.FAILED)
-            raise ApiError(502, "mail.draft", f"could not save to Drafts: {str(e)[:120]}")
+            raise ApiError(502, "mail.draft", f"not saved to Drafts: {str(e)[:120]}")        # the local text is kept
     elif cl.action == "replay":
         note = "already saved to Drafts"
     c = _db()
     try:
         c.execute("UPDATE mail_cards SET account=?, to_json=?, cc_json=?, subject=?, body=?, result=?, "
-                  "updated=?, attach_json=? WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
+                  "updated=?, attach_json=?, from_addr=?, draft_id=?, draft_rev=? WHERE id=? AND person=? AND state IN ('draft','undone','failed')",
                   (acc.name, json.dumps(f["to"]), json.dumps(f["cc"]), f["subject"], f["body"], note,
-                   time.time(), mail_attachments.dump(items), r["id"], person))
+                   _now(), mail_attachments.dump(items), from_addr, draft_id, rev, r["id"], person))
     finally:
         c.close()
     return await view(r["id"], person)
@@ -490,7 +665,7 @@ async def undo(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
     try:
         n = c.execute("UPDATE mail_cards SET state='undone', send_at=NULL, result='', updated=? "
                       "WHERE id=? AND person=? AND state='sending' AND send_at>?",
-                      (time.time(), card_id, person, time.time())).rowcount
+                      (_now(), card_id, person, _now())).rowcount
     finally:
         c.close()
     v = await view(card_id, person)
@@ -502,7 +677,7 @@ async def undo(person: str, card_id: str, nonce: str) -> Dict[str, Any]:
 
 async def _dispatch_later(card_id: str, attempt: int, send_at: float) -> None:
     try:
-        await asyncio.sleep(max(0.0, send_at - time.time()))
+        await asyncio.sleep(max(0.0, send_at - _now()))
         await dispatch(card_id, attempt)
     except asyncio.CancelledError:
         raise
@@ -521,17 +696,42 @@ def _store_items(card_id: str, items: List[Dict[str, Any]]) -> None:
         c.close()
 
 
-def _finish(card_id: str, attempt: int, state: str, result: str) -> None:
+def _finish(card_id: str, attempt: int, state: str, result: str, *, retry_at: Optional[float] = None,
+            tries: Optional[int] = None) -> None:
     c = _db()
     try:
-        c.execute("UPDATE mail_cards SET state=?, result=?, updated=? WHERE id=? AND attempt=? "
-                  "AND state IN ('dispatching','sending')", (state, result[:300], time.time(), card_id, attempt))
+        c.execute("UPDATE mail_cards SET state=?, result=?, updated=?, retry_at=?, lease_until=NULL, tries=COALESCE(?, tries) "
+                  "WHERE id=? AND attempt=? AND state IN ('dispatching','sending')",
+                  (state, result[:300], _now(), retry_at, tries, card_id, attempt))
     finally:
         c.close()
 
 
+def _hold(card_id: str, attempt: int, row: sqlite3.Row, why: str) -> str:
+    """Sending is switched off between the click and the provider call: nothing leaves. A scheduled message stays scheduled (it
+    goes out when sending is switched on again, if its time has come); a message in its undo window is a draft again."""
+    scheduled = bool(row["due_utc"])
+    c = _db()
+    try:
+        c.execute("UPDATE mail_cards SET state=?, send_at=NULL, lease_until=NULL, result=?, updated=? "
+                  "WHERE id=? AND attempt=? AND state IN ('sending','dispatching')",
+                  ("scheduled" if scheduled else "draft", why[:300], _now(), card_id, attempt))
+    finally:
+        c.close()
+    return "scheduled" if scheduled else "draft"
+
+
+def _retry_plan(e: SendError, tries: int) -> Tuple[str, Optional[float], int]:
+    """A `not_sent` answer: (state, retry_at, tries). Only a retryable one comes back by itself: 1, 5, 15, 60 min (the provider's
+    Retry-After wins when longer), at most 5 tries, then it stays `failed` for the person."""
+    if e.retryable and tries + 1 < MAX_TRIES:
+        wait = max(float(e.retry_after or 0), RETRY_BACKOFF_S[min(tries, len(RETRY_BACKOFF_S) - 1)])
+        return "failed", _now() + wait, tries + 1
+    return "failed", None, tries + 1
+
+
 async def dispatch(card_id: str, attempt: int) -> str:
-    """The window ended: leave the mailbox, once. Returns the final state."""
+    """The window ended (or the scheduled time came): leave the mailbox, once. Returns the final state."""
     c = _db()
     try:
         cur = c.execute("SELECT * FROM mail_cards WHERE id=?", (card_id,)).fetchone()
@@ -539,6 +739,10 @@ async def dispatch(card_id: str, attempt: int) -> str:
         c.close()
     files = None
     if cur is not None and cur["state"] == "sending" and cur["attempt"] == attempt:
+        # the kill switch is read HERE too: it may have been flipped during the undo window or before the due time
+        acc0 = next((a for a in await person_boxes(cur["person"]) if a.name == cur["account"]), None)
+        if _switch.mode(acc0) == _switch.OFF:
+            return _hold(card_id, attempt, cur, "Sending from ERI Mail is switched off: nothing was sent.")
         items = mail_attachments.load(cur["attach_json"])
         if mail_attachments.included(items):
             # BEFORE the claim and before leaving `sending`: a crash here falls back to a draft (nothing sent), and a
@@ -555,9 +759,10 @@ async def dispatch(card_id: str, attempt: int) -> str:
                 return "failed"
     c = _db()
     try:
-        won = c.execute("UPDATE mail_cards SET state='dispatching', updated=? WHERE id=? AND attempt=? "
+        now = _now()
+        won = c.execute("UPDATE mail_cards SET state='dispatching', updated=?, lease_until=? WHERE id=? AND attempt=? "
                         "AND state='sending' AND send_at<=?",
-                        (time.time(), card_id, attempt, time.time() + 0.05)).rowcount
+                        (now, now + LEASE_S, card_id, attempt, now + 0.05)).rowcount
         r = c.execute("SELECT * FROM mail_cards WHERE id=?", (card_id,)).fetchone()
     finally:
         c.close()
@@ -568,27 +773,49 @@ async def dispatch(card_id: str, attempt: int) -> str:
     cl = idempotency.claim(key, "mail_card_send")
     if cl.action != "run":
         st = "sent" if cl.action == "replay" else "unknown"
-        _finish(card_id, attempt, st, "this attempt already ran")
+        _finish(card_id, attempt, st, "this attempt already ran",
+                retry_at=(_now() + SETTLE_S) if st == "unknown" else None)
         return st
     acc = next((a for a in await person_boxes(person) if a.name == r["account"]), None)
     if acc is None:
         idempotency.settle(key, idempotency.FAILED)
         _finish(card_id, attempt, "failed", "The mailbox is no longer linked: nothing was sent.")
         return "failed"
-    state, text, outcome = "sent", f"Sent from {acc.email}.", idempotency.DONE
+    if _switch.mode(acc) == _switch.DRY_RUN:
+        idempotency.settle(key, idempotency.DONE)
+        _finish(card_id, attempt, "sent", "dry_run")
+        return "sent"
+    state, text, outcome, retry_at, tries = "sent", f"Sent from {acc.email}.", idempotency.DONE, None, None
     if files:
         text = f"Sent from {acc.email} with {len(files)} attachment{'s' if len(files) != 1 else ''}."
     try:
-        await himalaya.send_raw(acc, _build(acc, r, files), authority=himalaya.mint_authority(person, acc.name, "card"))
-    except himalaya.SentButNotSaved:
-        text = f"Sent from {acc.email}, but the copy in the Sent folder was not saved."
+        msg = _build(acc, r, files)                      # a message that cannot be built never left: a definite not-sent
     except himalaya.MailError as e:
-        # an SMTP error is not proof the message did not leave (a copy failure after delivery looks
-        # alike): never retried by itself
-        state, outcome = "unknown", idempotency.UNKNOWN
-        text = f"Not confirmed ({str(e)[:100]}). It may have gone out anyway: check the Sent folder."
+        idempotency.settle(key, idempotency.FAILED)
+        _finish(card_id, attempt, "failed", f"Not sent: {str(e)[:120]}")
+        return "failed"
+    try:
+        sent = await _senders.sender_for(person, acc).send(acc, msg, thread_id=r["thread_id"],
+                                                           authority=himalaya.mint_authority(person, acc.name, "card"))
+        if sent.note:
+            text = f"Sent from {acc.email}, but {sent.note}."
+    except SendError as e:
+        if e.outcome == "not_sent":
+            # the provider refused before accepting anything: editable again (and, when it is only busy, retried by itself)
+            state, retry_at, tries = _retry_plan(e, r["tries"])
+            outcome = idempotency.FAILED
+            text = f"Not sent: {str(e)[:120]}" + (" It will be tried again." if retry_at else "")
+        else:
+            # not proof the message did not leave: never retried blindly; `mail_outbox.tick` asks the provider later
+            state, outcome = "unknown", idempotency.UNKNOWN
+            retry_at = _now() + SETTLE_S
+            text = f"Not confirmed ({str(e)[:100]}). It may have gone out anyway: check the Sent folder."
+    except _switch.SendOff:
+        outcome, state, text = idempotency.FAILED, "failed", "Sending from ERI Mail is switched off: nothing was sent."
     idempotency.settle(key, outcome)
-    _finish(card_id, attempt, state, text)
+    _finish(card_id, attempt, state, text, retry_at=retry_at, tries=tries)
+    if state == "sent" and r["draft_id"]:
+        await _drop_provider_draft(person, acc, r)           # only AFTER the provider confirmed the send
     if undo_log.enabled():
         try:
             undo_log.insert(person, "", "mail_card_send", undo_log.IRREVERSIBLE,
@@ -599,17 +826,28 @@ async def dispatch(card_id: str, attempt: int) -> str:
     return state
 
 
+async def _drop_provider_draft(person: str, acc: himalaya.Account, r: sqlite3.Row) -> None:
+    try:
+        await _senders.drafts_for(person, acc).delete(acc, r["draft_id"], authority=himalaya.mint_authority(person, acc.name, "card"))
+    except Exception:  # noqa: BLE001 — a leftover draft is untidy, never a failed send
+        log.warning("mail card %s: the provider draft could not be removed", r["id"])
+
+
 def recover() -> int:
-    """At startup: a send inside its window fails CLOSED (back to draft, nothing
-    sent); a dispatch that was running may have happened (unknown)."""
+    """At startup: a send inside its window fails CLOSED (back to draft, nothing sent) and a message that was waiting for its
+    time goes back to `scheduled` (it is due now: the scheduler sends it); a dispatch that was running may have happened
+    (`unknown`, resolved by `mail_outbox` with the provider's own sent index). `scheduled` rows are left alone."""
     c = _db()
     try:
-        a = c.execute("UPDATE mail_cards SET state='draft', send_at=NULL, "
-                      "result='Interrupted by a restart: nothing was sent.', updated=? WHERE state='sending'",
-                      (time.time(),)).rowcount
-        b = c.execute("UPDATE mail_cards SET state='unknown', "
+        now = _now()
+        a = c.execute("UPDATE mail_cards SET state='draft', send_at=NULL, lease_until=NULL, "
+                      "result='Interrupted by a restart: nothing was sent.', updated=? WHERE state='sending' AND due_utc IS NULL",
+                      (now,)).rowcount
+        a += c.execute("UPDATE mail_cards SET state='scheduled', send_at=NULL, lease_until=NULL, updated=? "
+                       "WHERE state='sending' AND due_utc IS NOT NULL", (now,)).rowcount
+        b = c.execute("UPDATE mail_cards SET state='unknown', lease_until=NULL, retry_at=?, "
                       "result='Interrupted by a restart: it may have gone out, check the Sent folder.', "
-                      "updated=? WHERE state='dispatching'", (time.time(),)).rowcount
+                      "updated=? WHERE state='dispatching'", (now + SETTLE_S, now)).rowcount
     finally:
         c.close()
     return a + b

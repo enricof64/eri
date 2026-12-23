@@ -26,6 +26,7 @@ from . import audience as A
 from . import backend as B
 from . import crypto, discovery, enabled, service as V
 from . import settings as cfg
+from .send import switch as _sw
 from .write import actions as W
 from .routes_common import _STATUS, _MSG, _person, _rate, _err, _box, _check_ref, _guard  # noqa: F401
 from . import store as S
@@ -51,6 +52,9 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
     sett = cfg.get(box.user, box.id)
     wr = {"operator": W.operator_released(), "enabled": sett["write_enabled"], "supported": bool(box.supported and not box.is_agent),
           "available": bool(W.operator_released() and box.supported and not box.is_agent)}
+    send = {"operator": W.operator_released(), "enabled": sett["send_enabled"], "mode": _sw.mode(box.acc),
+            "signature": sett["signature"], "aliases": sett["aliases"], "undo_s": sett["undo_s"],
+            "available": bool(box.acc.source != "google" or (W.operator_released() and sett["send_enabled"])) and not box.is_agent}
     aud = box.audience
     out: Dict[str, Any] = {
         "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": box.kind,
@@ -58,7 +62,7 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
         "depth": "organize" if wr["available"] and wr["enabled"] else "connect",
         "host_variant": None, "caps": sorted(B.CAPS_READ | ({"labels"} if box.provider == "gmail_api" else set())
                                              | ({"write"} if wr["available"] else set())),
-        "write_enabled": wr["enabled"], "write": wr, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,
+        "write_enabled": wr["enabled"], "write": wr, "send": send, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,
         "audience": {"chat": aud["chat"], "agents": sorted(aud["agents"]), "ai_cloud": aud["ai_cloud"], "legacy": aud["legacy"],
                      "label": A.label_key(box.acc.audience)},
         "consent": None, "supported": box.supported, "status": {"state": "live" if mode == "live" else "idle"},

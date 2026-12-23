@@ -71,11 +71,46 @@ def clean_limits(raw: Any) -> Dict[str, Any]:
     return out
 
 
+UNDO_MIN_S, UNDO_MAX_S, UNDO_DEFAULT_S = 5, 30, 10
+SIGNATURE_MAX = 1000
+ALIASES_MAX = 10
+
+
+def clean_undo(v: Any) -> int:
+    """The undo-send window of this mailbox in seconds, clamped to 5..30 (a bad value is the 10 s default)."""
+    try:
+        return max(UNDO_MIN_S, min(UNDO_MAX_S, int(v)))
+    except (TypeError, ValueError):
+        return UNDO_DEFAULT_S
+
+
+def clean_signature(v: Any) -> str:
+    """Plain text appended under the body; no control characters but line breaks."""
+    s = "".join(c for c in str(v or "") if c in "\n" or ord(c) >= 32).replace("\r", "")
+    return s.strip()[:SIGNATURE_MAX]
+
+
+def clean_aliases(v: Any) -> list:
+    """The person's own send-as addresses, listed by them (reading Gmail's list needs a settings scope ERI does not ask for)."""
+    import re
+    out: list = []
+    for a in (v if isinstance(v, list) else []):
+        a = str(a or "").strip().lower()
+        if re.fullmatch(r"[a-z0-9._%+'-]{1,64}@[a-z0-9.-]{1,200}\.[a-z]{2,24}", a) and a not in out:
+            out.append(a)
+    return out[:ALIASES_MAX]
+
+
 def get(user: str, mailbox: str) -> Dict[str, Any]:
     d = (_load(user).get("mailboxes") or {}).get(mailbox)
     d = d if isinstance(d, dict) else {}
     out: Dict[str, Any] = {"mode": d.get("mode") if d.get("mode") in MODES else None,
                            "write_enabled": d.get("write_enabled") is True,
+                           # SENDING is its own switch: «organise» never grants it (SPEC §941.7, M5)
+                           "send_enabled": d.get("send_enabled") is True,
+                           "signature": clean_signature(d.get("signature")),
+                           "aliases": clean_aliases(d.get("aliases")),
+                           "undo_s": clean_undo(d.get("undo_s")),
                            "limits": dict(DEFAULT_LIMITS, **clean_limits(d.get("limits")))}
     return out
 
@@ -93,6 +128,14 @@ def put(user: str, mailbox: str, **changes: Any) -> Dict[str, Any]:
         cur["mode"] = changes["mode"]
     if "write_enabled" in changes:
         cur["write_enabled"] = bool(changes["write_enabled"])
+    if "send_enabled" in changes:
+        cur["send_enabled"] = bool(changes["send_enabled"])
+    if "signature" in changes:
+        cur["signature"] = clean_signature(changes["signature"])
+    if "aliases" in changes:
+        cur["aliases"] = clean_aliases(changes["aliases"])
+    if "undo_s" in changes:
+        cur["undo_s"] = clean_undo(changes["undo_s"])
     if "limits" in changes:
         cur["limits"] = dict(clean_limits(cur.get("limits")), **clean_limits(changes["limits"]))
     tmp = f"{p}.{os.getpid()}.tmp"
