@@ -58,7 +58,8 @@ export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false,
     `<nav aria-label="${escHtml(h.t('mail.app.nav.label'))}" id="ma-nav">${navListHtml}</nav>` +
     `<div class="ma-sync" id="ma-sync" role="status"></div></aside>`;
   const embedNavHtml = embed ? `<nav class="ma-embed-nav" aria-label="${escHtml(h.t('mail.app.nav.label'))}" id="ma-nav">${navListHtml}</nav>` : '';
-  const tabsBarHtml = tabbarHtml(h, route);
+  const tabItemsHtml = tabbarHtml(h, route);
+  const tabsBarHtml = embed ? '' : `<nav class="ma-tabbar" aria-label="${escHtml(h.t('mail.app.nav.label'))}">${tabItemsHtml}</nav>`;
   return `<a class="ma-skip" href="#ma-main" data-skip>${escHtml(h.t('app.skip_to_content'))}</a>` +
     `<div class="ma-app${embed ? ' ma-embed' : ''}">${sideHtml}<div class="ma-col">` +
     `<header class="ma-top"><form class="ma-searchbox" role="search" data-search-form><label class="ma-sr" for="ma-q">${escHtml(h.t('mail.app.search.label'))}</label>${icon('search')}` +
@@ -67,7 +68,7 @@ export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false,
     (demo ? `<p class="ma-demo" role="note">${escHtml(h.t('mail.app.demo.notice'))}</p>` : '') + embedNavHtml +
     `<div class="ma-offline" id="ma-offline" role="status" hidden>${escHtml(h.t('mail.app.offline_bar'))}</div>` +
     `<main id="ma-main" tabindex="-1" data-split="${escHtml(prefs.split)}" data-density="${escHtml(prefs.density)}"></main></div>` +
-    `<nav class="ma-tabbar" aria-label="${escHtml(h.t('mail.app.nav.label'))}">${tabsBarHtml}</nav></div>` +
+    `${tabsBarHtml}</div>` +
     `<div class="ma-toast" id="ma-toast" role="status" aria-live="polite"></div>` + helpHtml(h, prefs) + `<div class="ma-modal" id="ma-linkpop" hidden></div>` +
     `<div class="ma-modal ma-pal" id="ma-pal" hidden><div class="ma-modal-box ma-pal-box" role="dialog" aria-modal="true" aria-label="${escHtml(h.t('mail.app.palette.title'))}">` +
     `<input id="ma-pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="ma-pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${escHtml(h.t('mail.app.palette.placeholder'))}" aria-label="${escHtml(h.t('mail.app.palette.placeholder'))}">` +

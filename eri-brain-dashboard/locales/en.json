@@ -11465,7 +11465,8 @@
         "clean": "Scanned, clean",
         "scanning": "Scanning…",
         "blocked": "Blocked",
-        "blocked_why": "Blocked by the attachment scan (macro or unsafe content). The file is never offered."
+        "blocked_why": "Blocked by the attachment scan (macro or unsafe content). The file is never offered.",
+        "on_request": "Checked when you open it"
       },
       "remote": {
         "blocked": "{n} remote images blocked: they can tell the sender you opened this message.",

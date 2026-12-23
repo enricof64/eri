@@ -14,7 +14,7 @@
  */
 import { items as demoItems, thread as demoThread, ACCOUNTS } from './fixtures.js';
 import { createClient, htmlUrl } from '../mail/client.js';
-import { parse, matches } from './query.js';
+import { parse, matches, serialize } from './query.js';
 import { toRows } from './model.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
@@ -23,11 +23,21 @@ export function demoAllowed(loc = (typeof location !== 'undefined' ? location : 
   return local && /[?&]mail-demo=1\b/.test(loc.search || '');
 }
 
-const CONTAINER = { inbox: 'INBOX', sent: 'SENT', drafts: 'DRAFT', archive: 'ARCHIVE', spam: 'SPAM', trash: 'TRASH' };
+/** The role the provider's folders are asked for (`GET …/folders` says `{ id, role }`); the list route takes the folder's own id. */
+const ROLE = { inbox: 'inbox', sent: 'sent', drafts: 'drafts', archive: 'archive', spam: 'spam', trash: 'trash', starred: 'starred' };
+/** `is:` values the server understands (query.py: only `is:unread`); the rest of the operators it ignores or reads as words. */
+const SERVER_OPS = new Set(['from', 'to', 'subject', 'in', 'label', 'has', 'before', 'after']);
 const LIMIT = 30;
 
 function liveSource(client) {
   const norm = (m, it) => ({ ...it, mailbox: m });
+  const roles = new Map();                                   // mailbox → Promise of its folders, asked once
+  async function container(mailbox, folder, opts) {
+    if (folder === 'inbox') return 'INBOX';
+    if (!roles.has(mailbox)) roles.set(mailbox, client.folders(mailbox, opts).then(d => d.containers || []).catch(() => { roles.delete(mailbox); return []; }));
+    const f = (await roles.get(mailbox)).find(x => x.role === ROLE[folder]);
+    return f ? f.id : '';                                   // '' = this account has no such folder: it is skipped, not an error
+  }
   return {
     mode: 'live',
     htmlUrl: (mailbox, mid) => htmlUrl(mailbox, mid),
@@ -42,9 +52,12 @@ function liveSource(client) {
     },
     async list({ folder = 'inbox', account = '', cursor = null, unread = false, accounts = [] } = {}, opts) {
       const targets = (account ? accounts.filter(a => a.id === account) : accounts.filter(a => a.owner_kind !== 'agent')).filter(a => !cursor || cursor[a.id] !== undefined);
-      const results = await Promise.allSettled(targets.map(a => client.messages(a.id, {
-        container: CONTAINER[folder] || 'INBOX', q: folder === 'starred' ? 'is:starred' : folder === 'attachments' ? 'has:attachment' : undefined,
-        unread, cursor: cursor ? cursor[a.id] : undefined, limit: LIMIT }, opts).then(d => ({ a, d }))));
+      const results = await Promise.allSettled(targets.map(async a => {
+        const c = await container(a.id, folder, opts);
+        if (!c) return { a, d: { items: [] } };
+        const d = await client.messages(a.id, { container: c, q: folder === 'attachments' ? 'has:attachment' : undefined, unread, cursor: cursor ? cursor[a.id] : undefined, limit: LIMIT }, opts);
+        return { a, d };
+      }));
       const out = [], next = {}, failed = [];
       results.forEach((r, i) => {
         if (r.status === 'fulfilled') { out.push(...(r.value.d.items || []).map(it => norm(r.value.a.id, it))); if (r.value.d.next) next[r.value.a.id] = r.value.d.next; }
@@ -59,12 +72,17 @@ function liveSource(client) {
     },
     async search(text, { cursor = null, accounts = [], scope = '' } = {}, opts) {
       const t0 = Date.now();
+      // the server reads from/to/subject/in/label/has/before/after and `is:unread`: anything else (is:starred, is:read, a minus) is applied here on what comes back
+      const parsed = parse(text);
+      const local = { terms: [], errors: [], ops: parsed.ops.filter(o => o.neg || (o.key === 'is' && o.value !== 'unread') || !(SERVER_OPS.has(o.key) || (o.key === 'is' && o.value === 'unread'))) };
+      const sent = { terms: parsed.terms, errors: [], ops: parsed.ops.filter(o => !local.ops.includes(o)) };
+      const q = serialize(sent);
       const targets = (scope ? accounts.filter(a => a.id === scope) : accounts.filter(a => a.owner_kind !== 'agent')).filter(a => !cursor || cursor[a.id] !== undefined);
-      const res = await Promise.allSettled(targets.map(a => client.messages(a.id, { q: text, cursor: cursor ? cursor[a.id] : undefined, limit: LIMIT }, opts).then(d => ({ a, d }))));
+      const res = await Promise.allSettled(targets.map(a => client.messages(a.id, { q, cursor: cursor ? cursor[a.id] : undefined, limit: LIMIT }, opts).then(d => ({ a, d }))));
       const out = [], next = {};
       for (const r of res) if (r.status === 'fulfilled') { out.push(...(r.value.d.items || []).map(it => norm(r.value.a.id, it))); if (r.value.d.next) next[r.value.a.id] = r.value.d.next; }
       if (targets.length && res.every(r => r.status === 'rejected')) throw res[0].reason;
-      return { rows: toRows(out), next: Object.keys(next).length ? next : null, ms: Date.now() - t0 };
+      return { rows: toRows(out).filter(r => local.ops.length === 0 || matches(r, local)), next: Object.keys(next).length ? next : null, ms: Date.now() - t0 };
     },
     async setMode(mailbox, mode, opts) { return client.settings(mailbox, { mode }, opts); },
     async accountJob(mailbox, opts) { const d = await client.latestJob(mailbox, opts); return (d && (d.job || (d.state ? d : null))) || null; },

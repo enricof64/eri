@@ -59,7 +59,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const acct = id => S.accounts.find(a => a.id === id);
   const visible = () => filterRows(S.rows, { account: S.account, view: S.view, unread: S.unread });
   const order = () => visible().map(r => r.key);
-  const isListRoute = () => S.route.name !== 'search' && !['settings', 'agents', 'new-senders', 'legacy'].includes(S.route.name);
+  const isListRoute = () => !['search', 'settings', 'agents', 'new-senders', 'legacy', 'snoozed'].includes(S.route.name);
   const hidden = () => !!prefs.hidden;
 
   function toast(text, undo) {
@@ -83,7 +83,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     const tmp = doc.createElement('div');
     tmp.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed, counts });
     $('ma-nav').innerHTML = tmp.querySelector('#ma-nav').innerHTML;
-    root.querySelector('.ma-tabbar').innerHTML = tmp.querySelector('.ma-tabbar').innerHTML;
+    const bar = root.querySelector('.ma-tabbar'), barNew = tmp.querySelector('.ma-tabbar');
+    if (bar && barNew) bar.innerHTML = barNew.innerHTML;
     const sync = $('ma-sync');
     if (sync) sync.innerHTML = `<h2>${escHtml(t('mail.app.sync.title'))}</h2><ul>` + S.accounts.map(a =>
       `<li class="${a.state === 'ok' ? '' : 'ma-warn'}"><span>${escHtml(a.label)}</span><small>${escHtml(a.state === 'ok' ? t(`mail.app.mode.${a.mode}`) : t('mail.app.sync.reauth'))}</small></li>`).join('') + `</ul>`;
@@ -223,9 +224,11 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     paintReading();
   }
 
-  async function showQuotes() {
+  async function showQuotes(mid) {
     if (!S.thread || S.thread.error || S.thread === 'loading') return;
-    try { const th = await source.thread(S.thread.mailbox, S.thread.id, { quotes: true }, { signal: abort && abort.signal }); S.thread = th; paintReading(); }
+    const m = S.thread.messages.find(x => x.id === mid);
+    if (!m) return;
+    try { Object.assign(m, await source.message(S.thread.mailbox, mid, { quotes: true }, { signal: abort && abort.signal })); paintReading(); }
     catch { toast(t('mail.app.act_failed')); }
   }
 
@@ -285,8 +288,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
         reloadAccounts: async () => { S.accounts = await source.accounts(); paintNav(); } });
       if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own error */ } }
       await settingsCtl.show(S.route.id || 'accounts');
-    } else if (r === 'agents' || r === 'new-senders') {
-      const key = r === 'new-senders' ? 'senders' : r;
+    } else if (r === 'agents' || r === 'new-senders' || r === 'snoozed') {
+      const key = r === 'new-senders' ? 'senders' : r === 'snoozed' ? 'snooze' : r;
       const soonBlockHtml = soonHtml(h, key);
       main.innerHTML = `<div class="ma-page">${soonBlockHtml}</div>`;
     }
@@ -302,12 +305,21 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     const groups = bulkOps(force || action, rows);
     const before = S.rows;
     if (!silent) { S.rows = applyLocal(S.rows, force || action, keys); if (['archive', 'trash', 'spam'].includes(action)) { S.sel = emptySel(); if (S.route.id && keys.includes(`${S.route.mailbox}/${S.route.id}`)) nav.set(routeHref(S.route.name)); } paintList(); }
+    const undos = [];
+    let appliedAny = false;
     try {
-      let undo = null;
-      for (const g of groups) { const r = await source.act(g.mailbox, g.ops, `${Date.now()}-${g.mailbox}`); if (r.undo) undo = { mailbox: g.mailbox, id: r.undo }; if (r.failed && r.failed.length) throw new Error('partial'); }
-      if (!silent) { S.lastUndo = undo; toast(t(`mail.app.done.${action}`, { n: rows.length }), !!undo); }
+      for (const g of groups) {
+        const r = await source.act(g.mailbox, g.ops, `${Date.now()}-${g.mailbox}`);
+        appliedAny = true;
+        if (r.undo) undos.push({ mailbox: g.mailbox, id: r.undo });
+        if (r.failed && r.failed.length) throw new Error('partial');
+      }
+      if (!silent) { S.lastUndo = undos.length ? undos : null; toast(t(`mail.app.done.${action}`, { n: rows.length }), undos.length > 0); }
     } catch {
-      S.rows = before; paintList(); toast(t('mail.app.act_failed'));
+      if (!silent && undos.length) S.lastUndo = undos;                   // what the server did apply can still be undone
+      if (!appliedAny) { S.rows = before; paintList(); }                 // nothing happened: put the rows back
+      else { S.listSig = ''; await loadList({ signal: abort && abort.signal }); paintList(); }       // some groups were applied: show the truth
+      toast(t('mail.app.act_failed'), !silent && undos.length > 0);
     }
     if (silent) { S.rows = applyLocal(S.rows, 'read', keys); paintList(); }
   }
@@ -316,7 +328,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     const u = S.lastUndo;
     if (!u) { toast(t('mail.app.nothing_to_undo')); return; }
     S.lastUndo = null;
-    try { await source.undo(u.mailbox, u.id); toast(t('mail.app.undone')); S.listSig = ''; await loadList({ signal: abort.signal }); paintList(); }
+    try { for (const x of u) await source.undo(x.mailbox, x.id); toast(t('mail.app.undone')); S.listSig = ''; await loadList({ signal: abort.signal }); paintList(); }
     catch { toast(t('mail.app.act_failed')); }
   }
 
@@ -377,7 +389,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     const risky = el.closest('[data-risky]');
     if (risky) { if (!win.confirm(t('mail.app.read.risky_confirm', { name: risky.dataset.risky }))) { e.preventDefault(); return; } risky.setAttribute('href', `${risky.getAttribute('href')}${risky.getAttribute('href').includes('?') ? '&' : '?'}confirm=true`); return; }
     if (el.dataset.expand) { if (S.open.has(el.dataset.expand) && el.getAttribute('aria-expanded') === 'true') { S.open = new Set([...S.open].filter(x => x !== el.dataset.expand)); paintReading(); } else expand(el.dataset.expand); return; }
-    if (el.dataset.quotes) { showQuotes(); return; }
+    if (el.dataset.quotes) { showQuotes(el.dataset.quotes); return; }
     if (el.dataset.viewmode) { S.viewMode = { ...S.viewMode, [el.dataset.mid]: el.dataset.viewmode }; paintReading(); return; }
     if (el.dataset.remote) {
       if (el.getAttribute('aria-disabled') === 'true') { toast(t('mail.app.remote.no_proxy')); return; }
@@ -491,5 +503,5 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   applyTheme();
   win.__maReady = show();
-  return { show, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
+  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
 }

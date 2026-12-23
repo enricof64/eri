@@ -9497,5 +9497,6 @@
   "mail.app.rule.action.archive": "archive",
   "mail.app.rule.action.mark_read": "mark read",
   "mail.app.rule.action.star": "star",
-  "mail.app.rule.action.move": "move to"
+  "mail.app.rule.action.move": "move to",
+  "mail.app.scan.on_request": "Checked when you open it"
 }

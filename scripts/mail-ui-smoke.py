@@ -92,6 +92,7 @@ def main():
 
     def fresh(browser, w=1440, h=900, theme='dark'):
         ctx = browser.new_context(viewport={'width': w, 'height': h}, locale=args.lang, color_scheme=theme, reduced_motion='reduce')
+        ctx.add_init_script("Object.defineProperty(navigator, 'onLine', {get: () => true})")      # the run has no network on purpose: the page must not show its offline bar in screenshots
         ctx.add_init_script(f"try{{localStorage.setItem('sb-theme','{theme}');localStorage.setItem('sb-lang','{args.lang}')}}catch(e){{}}")
         page = ctx.new_page()
         errs = []
@@ -293,6 +294,10 @@ def main():
         page.set_viewport_size({'width': 390, 'height': 844})
         page.wait_for_timeout(200)
         check(page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 1, 'embed: horizontal overflow at 390 px')
+        page.evaluate('window.__embed.refresh()')        # what the Brain calls when the tab is refreshed
+        page.wait_for_timeout(300)
+        check(page.locator('.ma-msg-item, .ma-page, .ma-legacy').count() >= 1, 'embed: refresh() must leave the section rendered')
+        check(page.locator('.ma-tabbar').count() == 0, 'embed: no tab bar of its own')
         check(not errs, f'embed: console errors {errs[:3]}')
         page.context.close()
 

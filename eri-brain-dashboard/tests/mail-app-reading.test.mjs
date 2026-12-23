@@ -68,7 +68,7 @@ test('attachments: scan badge, blocked is never offered, risky types ask first, 
   assert.ok(png.includes('ma-scan-scanning') && !png.includes('Preview'));
   const risky = attachmentHtml(h, { ...m, mailbox: 'demo-gmail' }, { id: 'a9', name: 'setup.exe', mime: 'application/octet-stream', size: 10, scan: 'clean' }, base());
   assert.ok(risky.includes('data-risky="setup.exe"') && risky.includes('can run programs'));
-  assert.ok(scanBadgeHtml(h, 'weird', 'x').includes('ma-scan-scanning'));
+  assert.ok(scanBadgeHtml(h, 'weird', 'x').includes('ma-scan-on_request'));
 });
 
 test('remote content: blocked by default, three states, buttons disabled without the image proxy', () => {
