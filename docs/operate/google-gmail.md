@@ -104,6 +104,8 @@ consent screen, its user cap and its verification state do not depend on the cal
    the same sealed record (`refresh_token` and `refresh_token_mail`) and end together on disconnect.
 4. **Existing Gmail grants are not migrated** (a refresh token cannot change client): an account connected earlier keeps
    working on the first client until the person presses *Allow ERI to read this Gmail* again, which asks the mail client.
+   Each use takes the token of the grant that holds its scope: a first mail-client consent for only `gmail.send` leaves reading
+   (and IMAP, which is asked alone) on the first client's grant; the mail client's grant records what it holds (`scope_mail`).
 5. A refused mail grant flags the account (needs reauth) only when the account has no other working grant; if the calendar
    still works, the mail calls answer 409 `google.needs_reauth` and the calendar sync keeps running.
 

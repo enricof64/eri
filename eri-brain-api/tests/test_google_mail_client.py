@@ -199,3 +199,62 @@ def test_disconnect_ends_both_grants_and_answers_carry_no_secret(client, mail_wo
     d = client.delete(f"/v1/users/bob/google/accounts/{aid}", headers=CALLERS["oidc-bob"])
     assert d.json()["revoked"] is True and set(mail_world.revoked) == {RT_BOB, RT_MAIL}
     assert not mail_world.store.accounts_of("bob")
+
+
+# ── an account that already reads Gmail on the default client, then a mail-client consent for a SUBSET ──────────────────────
+
+SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+ONLY_SEND = f"openid https://www.googleapis.com/auth/userinfo.email {SEND_SCOPE}"
+
+
+def _reader_on_the_default_client(client, world, monkeypatch, imap=False):  # noqa: F811
+    """Bob reads Gmail (and maybe IMAP) through the FIRST client; the mail client is not configured yet."""
+    monkeypatch.delenv("GOOGLE_MAIL_OAUTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_MAIL_OAUTH_CLIENT_SECRET", raising=False)
+    link(client, world)
+    acc = world.store.accounts_of("bob")[0]
+    world.plan["scope"] = BOTH
+    r = connect(client, body={"account_id": acc["id"], "features": ["gmail_readonly"]})
+    assert finish(client, r.json()["state"]).status_code == 200
+    if imap:
+        monkeypatch.setenv("GMAIL_IMAP_FEATURES", "gmail_imap")
+        r = connect(client, body={"account_id": acc["id"], "features": ["gmail_imap"], "acknowledge": True})
+        world.plan.update(scope=BOTH + " https://mail.google.com/", refresh="")
+        assert finish(client, r.json()["state"]).status_code == 200
+    monkeypatch.setenv("GOOGLE_MAIL_OAUTH_CLIENT_ID", MCID)                   # the operator now sets the mail client
+    monkeypatch.setenv("GOOGLE_MAIL_OAUTH_CLIENT_SECRET", MSECRET)
+    gapi._ACCESS.clear()
+    return acc["id"]
+
+
+def _mail_client_consent(client, world, aid, features):  # noqa: F811
+    world.plan.update(scope=ONLY_SEND, refresh=RT_MAIL)         # a first grant on the new client holds ONLY what was asked
+    r = connect(client, body={"account_id": aid, "features": features})
+    assert r.status_code == 200, r.text
+    done = finish(client, r.json()["state"])
+    assert done.status_code == 200, done.text
+
+
+def test_a_first_mail_client_consent_for_a_subset_keeps_reading_gmail_working(client, mail_world, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("GMAIL_WRITE_FEATURES", "gmail_send")
+    aid = _reader_on_the_default_client(client, mail_world, monkeypatch)
+    _mail_client_consent(client, mail_world, aid, ["gmail_send"])
+    assert client.get("/v1/internal/google/mail/accounts", headers=SVC).json()["users"]["bob"][0]["id"] == aid     # still a mailbox
+    mail_world.asked.clear()
+    t = client.post(f"/v1/internal/google/mail/bob/{aid}/token", headers=SVC)                  # read: the grant that HAS gmail.readonly
+    assert t.status_code == 200 and mail_world.asked == [(CID, "refresh_token")]
+    s = client.post(f"/v1/internal/google/mail/bob/{aid}/token", headers=SVC, json={"use": "send"})
+    assert s.status_code == 200 and mail_world.asked[-1] == (MCID, "refresh_token")             # send: the new client's grant
+    fs = mail_world.store.feature_scopes(aid)
+    assert GMAIL in fs["gmail_readonly"].split() and SEND_SCOPE in fs["gmail_send"].split()
+
+
+def test_a_first_mail_client_consent_for_a_subset_keeps_imap_working(client, mail_world, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("GMAIL_WRITE_FEATURES", "gmail_send")
+    aid = _reader_on_the_default_client(client, mail_world, monkeypatch, imap=True)
+    _mail_client_consent(client, mail_world, aid, ["gmail_send"])
+    fs = mail_world.store.feature_scopes(aid)
+    assert "https://mail.google.com/" in fs["gmail_imap"].split()                                 # the IMAP record was not overwritten
+    mail_world.asked.clear()
+    t = client.post(f"/v1/internal/google/mail/bob/{aid}/imap-token", headers=SVC)
+    assert t.status_code == 200 and mail_world.asked == [(CID, "refresh_token")]                  # strict, on the grant that holds it

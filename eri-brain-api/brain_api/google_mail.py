@@ -51,13 +51,15 @@ def use_ok(acc: Dict[str, Any], use: str) -> bool:
     return sc is not None and scope in sc.split() and gapi.write_enabled(feat)
 
 
-def mail_refresh(secrets: Dict[str, str]) -> "tuple[str, str]":
-    """(refresh token, client profile) for a Gmail call. With the ERI Mail client set, the token minted by it
-    (`refresh_token_mail`) is used; an account connected before that has none yet and keeps working on the default
-    client until the person grants again (existing grants are not migrated: a refresh token cannot change client)."""
+def mail_refresh(secrets: Dict[str, str], scope: str = "") -> "tuple[str, str]":
+    """(refresh token, client profile) for a Gmail call that needs `scope`. A refresh token belongs to ONE client and a grant
+    holds only the scopes asked on that client (`scope_mail` records what the mail client's grant holds). So: the mail client's
+    token when its grant covers `scope`, else the default client's token (an account connected before the mail client existed,
+    or a first mail-client consent for a subset such as `gmail.send` only: reading and IMAP keep working on the grant that has
+    them until the person grants them again on the mail client). Only a mail grant and nothing else: it is used as it is."""
     if gapi.mail_client_configured():
         t = secrets.get("refresh_token_mail", "")
-        if t:
+        if t and (not scope or scope in secrets.get("scope_mail", "").split() or not secrets.get("refresh_token")):
             return t, gapi.MAIL_PROFILE
     return secrets.get("refresh_token", ""), ""
 
@@ -118,7 +120,7 @@ async def internal_mail_token(user_id: str, account_id: str, response: Response,
     scope = USES[use][1]
     if acc["needs_reauth"]:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
-    refresh, profile = mail_refresh(gst.open_secrets(acc, ring))
+    refresh, profile = mail_refresh(gst.open_secrets(acc, ring), USES[use][1])
     if not refresh:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     try:
