@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">ERI Mail</string>
+    <string name="first_run_subtitle">Collegati al tuo server ERI per leggere la posta. Le caselle restano sul tuo server: questo telefono non parla mai con Gmail, Microsoft o altri provider di posta.</string>
+
+    <string name="demo_try">Prova la demo</string>
+    <string name="demo_try_hint">Nessun server: caselle inventate da esplorare.</string>
+    <string name="demo_banner">Demo: posta inventata. Niente di quello che vedi è reale e niente esce dal telefono.</string>
+    <string name="demo_exit">Esci dalla demo</string>
+
+    <string name="inbox_title">Posta in arrivo</string>
+    <string name="filter_all">Tutti gli account</string>
+    <string name="filter_unread">Da leggere</string>
+    <string name="filter_starred">Con stella</string>
+    <string name="filter_needs_reply">Da rispondere</string>
+    <string name="filter_people">Persone</string>
+    <string name="inbox_empty_title">Qui non c'è nulla</string>
+    <string name="inbox_empty_body">Quando arriva posta nelle tue caselle la trovi qui.</string>
+    <string name="inbox_loading">Caricamento</string>
+    <string name="action_refresh">Aggiorna</string>
+    <string name="action_search">Cerca</string>
+    <string name="action_settings">Impostazioni</string>
+    <string name="action_back">Indietro</string>
+    <string name="action_load_more">Carica altri</string>
+    <string name="messages_count">%1$d messaggi</string>
+    <string name="unread_dot">Da leggere</string>
+    <string name="attachment_label">Ha un allegato</string>
+
+    <string name="action_archive">Archivia</string>
+    <string name="action_star">Metti la stella</string>
+    <string name="action_unstar">Togli la stella</string>
+    <string name="action_mark_unread">Segna come da leggere</string>
+    <string name="action_mark_read">Segna come letto</string>
+    <string name="action_snooze">Posticipa</string>
+    <string name="action_undo">Annulla</string>
+    <string name="action_dismiss">Chiudi</string>
+    <string name="snooze_3h">Tra 3 ore</string>
+    <string name="snooze_tomorrow">Domani (tra 24 ore)</string>
+    <string name="snooze_3d">Tra 3 giorni</string>
+    <string name="snooze_week">Tra una settimana</string>
+    <string name="snooze_note">Posticipata solo su questo telefono: il tuo server non ha ancora la funzione.</string>
+    <string name="done_archive">Archiviata</string>
+    <string name="done_unarchive">Di nuovo in arrivo</string>
+    <string name="done_star">Stella messa</string>
+    <string name="done_unstar">Stella tolta</string>
+    <string name="done_read">Segnata come letta</string>
+    <string name="done_unread">Segnata come da leggere</string>
+    <string name="done_snoozed">Posticipata su questo telefono</string>
+    <string name="no_write_hint">ERI non può modificare questa casella. Attiva «lascia che ERI organizzi questa casella» in ERI Brain.</string>
+    <string name="refused_changes">%1$d modifiche non sono state applicate e sono state annullate. Dettagli in cima alla posta.</string>
+
+    <string name="banner_offline">Offline: vedi la posta salvata su questo telefono.</string>
+    <string name="banner_error">Il server ha risposto con un errore (%1$s). Vedi quello che c'è sul telefono.</string>
+    <string name="banner_pending">%1$d modifiche in attesa di essere inviate. Partono quando il server è raggiungibile.</string>
+    <string name="banner_failed">%1$d modifiche non si sono potute applicare e sono state annullate: %2$s</string>
+    <string name="reason_write_off">l'organizzazione della posta è spenta per quella casella</string>
+    <string name="reason_write_disabled">l'organizzazione della posta non è attiva sul server</string>
+    <string name="reason_scope">quella casella ha bisogno di un nuovo permesso (vedi ERI Brain)</string>
+    <string name="reason_not_found">il messaggio non esiste più</string>
+    <string name="reason_other">il server l'ha rifiutata</string>
+    <string name="snoozed_here">%1$d posticipate su questo telefono</string>
+    <string name="snoozed_show">Mostra</string>
+    <string name="snoozed_title">Posticipate su questo telefono</string>
+    <string name="snoozed_bring_back">Riporta</string>
+    <string name="snoozed_until">Torna %1$s</string>
+
+    <string name="thread_loading">Caricamento della conversazione</string>
+    <string name="thread_offline">Offline: vedi i messaggi che avevi già aperto.</string>
+    <string name="thread_body_missing">Tocca per caricare questo messaggio</string>
+    <string name="thread_no_text">Questo messaggio non ha testo.</string>
+    <string name="thread_to">A: %1$s</string>
+    <string name="thread_attachments">Allegati</string>
+    <string name="thread_attachment_note">Per ora gli allegati si aprono dal web.</string>
+    <string name="account_chip">%1$s</string>
+
+    <string name="search_hint">Cerca in tutte le caselle</string>
+    <string name="search_empty">Nessun risultato</string>
+    <string name="search_offline">Offline: cerco solo nella posta salvata su questo telefono.</string>
+    <string name="search_skipped">Alcune caselle non hanno risposto: %1$s</string>
+    <string name="search_tip">Prova from:bob, is:unread, has:attachment</string>
+
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_accounts">Account</string>
+    <string name="settings_writes_on">Archivia, stella e letto sono attivi</string>
+    <string name="settings_writes_off">Solo lettura (attiva l'organizzazione in ERI Brain)</string>
+    <string name="settings_cache">Posta tenuta su questo telefono</string>
+    <string name="cache_recent">Recente: ultimi 30 giorni e ultime 500 conversazioni</string>
+    <string name="cache_3m">Gli ultimi 3 mesi</string>
+    <string name="cache_12m">Gli ultimi 12 mesi</string>
+    <string name="cache_all">Tutto quello che c'è sul server</string>
+    <string name="cache_hint">Cifrata con una chiave che resta dentro questo telefono. Un'impostazione più piccola libera anche spazio.</string>
+    <string name="cache_stats">%1$d conversazioni e %2$d messaggi salvati su questo telefono</string>
+    <string name="cache_clear">Cancella la posta salvata</string>
+    <string name="cache_clear_hint">Toglie la copia su questo telefono. Si riempie di nuovo dal tuo server; le modifiche in attesa restano.</string>
+    <string name="sign_out">Esci</string>
+    <string name="sign_out_hint">Toglie l'accesso di questo telefono e la posta salvata.</string>
+
+    <string name="lock_title">ERI Mail è bloccata</string>
+    <string name="lock_body">Sblocca con impronta, volto o blocco schermo per leggere la posta.</string>
+    <string name="lock_failed_body">Il telefono ha rifiutato. Riprova, o aspetta se te lo chiede.</string>
+    <string name="lock_not_available_body">Questo telefono non ha un blocco schermo o un'impronta, quindi non c'è nulla da chiedere. Puoi usare ERI Mail senza blocco, o impostarne uno dalle impostazioni del telefono.</string>
+    <string name="lock_unlock">Sblocca</string>
+    <string name="lock_continue_without">Usa senza blocco</string>
+    <string name="lock_prompt_title">Sblocca ERI Mail</string>
+    <string name="lock_prompt_reason">La tua posta è privata</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_lock_toggle">Blocca l'app</string>
+    <string name="privacy_lock_hint">Chiede impronta, volto o blocco schermo quando apri l'app.</string>
+    <string name="privacy_idle_now">Sempre</string>
+    <string name="privacy_idle_1m">Dopo 1 min</string>
+    <string name="privacy_idle_5m">Dopo 5 min</string>
+    <string name="privacy_idle_15m">Dopo 15 min</string>
+    <string name="privacy_idle_hint">Per quanto tempo l'app può stare in secondo piano prima di bloccarsi.</string>
+
+    <string-array name="months_short">
+        <item>gen</item><item>feb</item><item>mar</item><item>apr</item><item>mag</item><item>giu</item>
+        <item>lug</item><item>ago</item><item>set</item><item>ott</item><item>nov</item><item>dic</item>
+    </string-array>
+    <string name="date_day_month">%1$d %2$s</string>
+    <string name="date_day_month_year">%1$d %2$s %3$d</string>
+    <string name="unknown_sender">(senza mittente)</string>
+    <string name="no_subject">(senza oggetto)</string>
+</resources>
