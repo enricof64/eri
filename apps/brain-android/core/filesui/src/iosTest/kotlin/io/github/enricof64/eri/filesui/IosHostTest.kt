@@ -13,8 +13,6 @@ import platform.Foundation.NSUUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A one-page PDF with invented text, the cross-reference table computed from the offsets. */
@@ -47,7 +45,7 @@ class IosHostTest {
     @Test fun pdfKitOpensAndDrawsAPage() = runTest {
         val path = tmp("one.pdf")
         IosFiles.append(path, onePagePdf())
-        val doc = assertNotNull(IosPdfEngine.open(path))
+        val doc = (IosPdfEngine.open(path) as PdfOpenResult.Opened).doc
         assertEquals(1, doc.pageCount)
         val bmp = doc.render(0, 300)
         assertEquals(300, bmp.width)
@@ -58,8 +56,8 @@ class IosHostTest {
     @Test fun aDamagedOrMissingPdfOpensAsNull() {
         val bad = tmp("bad.pdf")
         IosFiles.append(bad, "this is not a pdf".encodeToByteArray())
-        assertNull(IosPdfEngine.open(bad))
-        assertNull(IosPdfEngine.open(tmp("missing.pdf")))
+        assertTrue(IosPdfEngine.open(bad) is PdfOpenResult.Failed)
+        assertTrue(IosPdfEngine.open(tmp("missing.pdf")) is PdfOpenResult.Failed)
     }
 
     @Test fun fetchWritesTheRealNameReusesTheCopyAndForgetDeletesIt() = runTest {
