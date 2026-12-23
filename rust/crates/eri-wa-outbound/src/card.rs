@@ -15,6 +15,9 @@ pub enum State {
     Pending,
     /// the bridge call is in flight (a second approval is refused, not repeated)
     Sending,
+    /// the bridge failed after the point where the message may have gone out (a timeout): it may or may not have been sent, so the
+    /// card cannot be approved again. The person looks at the chat and rejects the card; a new message is a new card with a new key
+    Unknown,
     Sent {
         message_id: String,
         at: i64,
@@ -37,6 +40,7 @@ impl State {
             State::Held => "held",
             State::Pending => "pending",
             State::Sending => "sending",
+            State::Unknown => "unknown",
             State::Sent { .. } => "sent",
             State::DryRun { .. } => "dry_run",
             State::Rejected => "rejected",

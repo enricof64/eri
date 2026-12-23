@@ -51,7 +51,7 @@ fn nothing_private_reaches_a_log_line_in_any_path() {
         .engine
         .approve(&agent("pers-a"), &held.card_id, true, &b, NOW);
     let _ = r.engine.approve(&a, &held.card_id, false, &b, NOW);
-    r.bridge.fail_next(BridgeError::Transient);
+    r.bridge.fail_next(BridgeError::NotConnected);
     let _ = r.engine.approve(&a, &held.card_id, true, &b, NOW);
     let _ = r.engine.approve(&a, &held.card_id, true, &b, NOW + 1);
     let _ = r.engine.undo(&a, &held.card_id, NOW + 2);

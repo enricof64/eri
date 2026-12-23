@@ -22,15 +22,17 @@ the channel (`whatsapp`). A **person** approves that card, and only that card. A
 | Quiet hours | `policy.quiet` | a proposal made inside them is **held** (not shown); `release_held` shows it when they end. They never block a person who is looking at a card |
 | First message | `engine.approve` | the first message to a contact that this person never wrote to through here answers `NeedsFirstConfirm`; the app asks once more and calls again with `confirm_first = true` |
 | Limits | `rules::check_rate` | per person: daily (default 20, rolling 24 h) and burst (default 3 in 5 min). Only real sends count |
-| Idempotency | key per owner | the same key is the same card; approving a sent card again returns `AlreadyDone` and sends nothing; the bridge receives `owner:key` so a retry cannot duplicate |
+| Idempotency | key per owner | the same key and the same message is the same card; the same key with a different message is refused (`key_reused`); approving a sent card again returns `AlreadyDone` and sends nothing; the bridge receives `owner:key` |
 | Dry run | `Mode::DryRun` | the whole flow runs, the bridge is never called, the card ends `dry_run` |
 | Undo | `engine.undo`, `bridge.can_revoke()` | inside the window (default 120 s) and only if the bridge can **delete for everyone**; otherwise the card says `CannotUndo` **before** approval (`CardView.undo`) and again afterwards |
 | Expiry | `card_ttl_secs` (24 h) | a card nobody approved dies; `sweep` marks them |
 | Audit | `audit.rs` | one line per step: `wa_outbound kind= card= owner= contact= who= code= at=`. **Ids and codes only**: the event type has no field for a text, a number or a name, ids are validated as plain tokens (no log injection), and `Debug` of every private type is redacted. A canary test checks it on every path |
 | Bridge | `bridge.rs` | trait `WaBridge` (`send`, `can_revoke`, `revoke`); `FakeBridge` for tests (no network), `NoBridge` refuses everything. Errors carry no text |
 
-Transient bridge failure (not connected, timeout) leaves the card pending and **nothing retries by itself**; the person approves again.
-A refusal by the bridge closes the card (`failed`). While a send is in flight a second approval is refused (`in_flight`), not repeated.
+The bridge's failures are told apart: **not connected** is definitely-not-sent, so the card stays pending and the person may approve
+again; a **timeout or broken answer** means the message *may* have gone out, so the card becomes `unknown` and is never approved again
+(`send_unknown`): the person looks at the chat and rejects the card, and a new message is a new card with a new key. Nothing retries
+by itself. A refusal by the bridge closes the card (`failed`). While a send is in flight a second approval is refused (`in_flight`), not repeated.
 Throwing the kill switch also stops undo (it is an outbound call too) and any pending approval.
 
 ## What is NOT here (each is its own reviewed step)
@@ -39,6 +41,8 @@ Throwing the kill switch also stops undo (it is an outbound call too) and any pe
    the contact book read from the card store, the card in the apps.
 2. The real `WaBridge`: the existing `wa-bridge` `POST /send` sends text; it has **no revoke route yet**. Until a `POST /revoke`
    (whatsmeow `RevokeMessage`) is added and the adapter reports `can_revoke() = true`, every card shows "cannot be undone".
+   The existing `POST /send` also takes **no idempotency key** today: the adapter must make the bridge honour the `owner:key` it is
+   given (or dedupe on it), otherwise the `unknown` state above is the only protection against a double message.
 3. Groups, media, scheduled sends, reply threading: none.
 4. Any agent tool that proposes cards (C3 drafts stay "shown, not sent").
 

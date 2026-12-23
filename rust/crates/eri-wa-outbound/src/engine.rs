@@ -181,6 +181,10 @@ impl Engine {
         if let Some(id) = st.by_key.get(&k)
             && let Some(c) = st.cards.get(id)
         {
+            if c.to.contact_id != req.contact_id || c.to.phone != to.phone || c.text != req.text {
+                drop(st);
+                return self.refuse(Refusal::KeyReused, "-", actor, req.contact_id, now);
+            }
             return Ok(Proposed {
                 card_id: c.id.clone(),
                 state: c.state.code(),
@@ -340,6 +344,10 @@ impl Engine {
                 drop(st);
                 return self.refuse(Refusal::InFlight, card_id, actor, contact, now);
             }
+            State::Unknown => {
+                drop(st);
+                return self.refuse(Refusal::SendUnknown, card_id, actor, contact, now);
+            }
             State::Sent { .. } | State::DryRun { .. } => return Ok(Outcome::AlreadyDone),
             _ => {
                 drop(st);
@@ -465,7 +473,7 @@ impl Engine {
                         "bridge_not_connected",
                     ),
                     BridgeError::Transient => {
-                        (State::Pending, Refusal::BridgeTransient, "bridge_transient")
+                        (State::Unknown, Refusal::SendUnknown, "bridge_unknown")
                     }
                 };
                 if let Some(m) = st.cards.get_mut(card_id) {
@@ -503,7 +511,7 @@ impl Engine {
             drop(st);
             return self.refuse(r, card_id, actor, contact, now);
         }
-        if !matches!(c.state, State::Pending | State::Held) {
+        if !matches!(c.state, State::Pending | State::Held | State::Unknown) {
             drop(st);
             return self.refuse(Refusal::NotPending, card_id, actor, contact, now);
         }

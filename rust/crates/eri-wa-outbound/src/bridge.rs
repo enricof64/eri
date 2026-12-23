@@ -30,9 +30,9 @@ pub struct SentAck {
 /// Errors carry no text on purpose: the bridge's own message could echo the number or the body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeError {
-    /// the bridge is not paired or not connected
+    /// the bridge is not paired or not connected: **definitely not sent**, the card stays pending
     NotConnected,
-    /// try again later
+    /// a timeout or a broken answer: the message **may** have gone out. The card becomes `unknown` and is not approved again
     Transient,
     /// refused: do not try again
     Refused,

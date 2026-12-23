@@ -202,6 +202,8 @@ fn refusal_codes_are_unique_and_plain() {
         Refusal::Expired,
         Refusal::NotYetShown,
         Refusal::InFlight,
+        Refusal::SendUnknown,
+        Refusal::KeyReused,
         Refusal::DailyLimit,
         Refusal::BurstLimit,
         Refusal::NotSent,

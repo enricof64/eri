@@ -51,6 +51,7 @@ pages assume you have read it.
 | [eri-export.md](eri-export.md) | export every module as plain files with a manifest: the exporter kinds, `verify`, the restore hook contract |
 | [eri-pim-twoway-sync.md](eri-pim-twoway-sync.md) | two-way sync of the native calendar with external calendars (CalDAV, Google Calendar API, Microsoft Graph): engine contract, write grant, conflict policy, invitation safeguards, adapter interface |
 | [eri-pim-roadmap.md](eri-pim-roadmap.md) | the people side of Contacts: relationships and a family tree, interactions and commitments, proactive proposals, the photo link, approved outbound messaging; with the data model that is ready for the first of them |
+| [eri-contacts-c5-outbound.md](eri-contacts-c5-outbound.md) | approved outbound WhatsApp messages (Contacts C5): the approval-card contract, the rules, consent notes and the manual checklist; off and unreachable until a reviewed wiring PR |
 | [eri-pim-push.md](eri-pim-push.md) | WebDAV Push for the native PIM: the requirements and tests first (idempotent registration, owner-only delete, SSRF-safe push addresses, expiry ceiling, nothing announced that is not sent); not built |
 | [eri-pim-dav-devices.md](eri-pim-dav-devices.md) | check the CardDAV listener on real phones and Macs: accounts, what to look for, what to record, with invented data |
 | [eri-finance-plan.md](eri-finance-plan.md) | ERI Finance: what is built, decisions taken, remaining slices with acceptance criteria, open questions |

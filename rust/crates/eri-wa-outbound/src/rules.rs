@@ -42,6 +42,10 @@ pub enum Refusal {
     /// proposed in quiet hours: the person has not been shown it yet
     NotYetShown,
     InFlight,
+    /// the bridge failed in a way that leaves it unknown whether the message went out: check the chat, do not approve again
+    SendUnknown,
+    /// the same idempotency key was used for a different message
+    KeyReused,
     DailyLimit,
     BurstLimit,
     NotSent,
@@ -75,6 +79,8 @@ impl Refusal {
             Refusal::Expired => "expired",
             Refusal::NotYetShown => "not_yet_shown",
             Refusal::InFlight => "in_flight",
+            Refusal::SendUnknown => "send_unknown",
+            Refusal::KeyReused => "key_reused",
             Refusal::DailyLimit => "daily_limit",
             Refusal::BurstLimit => "burst_limit",
             Refusal::NotSent => "not_sent",

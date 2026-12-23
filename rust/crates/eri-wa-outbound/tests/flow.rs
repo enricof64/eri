@@ -447,3 +447,58 @@ fn bad_ids_are_refused_before_anything_exists() {
         Err(Refusal::UnknownCard)
     );
 }
+
+#[test]
+fn a_timeout_means_unknown_and_is_never_approved_again() {
+    let r = rig(policy(Mode::Live), true);
+    let c = proposed(&r, "k1", 1);
+    r.bridge.fail_next(BridgeError::Transient);
+    assert_eq!(
+        r.engine.approve(&person("pers-a"), &c, true, &book(), NOW),
+        Err(Refusal::SendUnknown)
+    );
+    assert_eq!(
+        r.engine
+            .approve(&person("pers-a"), &c, true, &book(), NOW + 1),
+        Err(Refusal::SendUnknown)
+    );
+    assert!(r.bridge.sent().is_empty());
+    // the person checks the chat and closes the card; a new message is a new card
+    assert_eq!(r.engine.reject(&person("pers-a"), &c, NOW + 2), Ok(()));
+}
+
+#[test]
+fn a_key_reused_for_another_message_is_refused_not_answered_with_the_old_card() {
+    let r = rig(policy(Mode::Live), true);
+    let a = r
+        .engine
+        .propose(
+            &person("pers-a"),
+            &req("k1", 1, "first"),
+            &book(),
+            NOW,
+            NOON,
+        )
+        .unwrap();
+    let same = r
+        .engine
+        .propose(
+            &person("pers-a"),
+            &req("k1", 1, "first"),
+            &book(),
+            NOW,
+            NOON,
+        )
+        .unwrap();
+    assert!(same.duplicate && same.card_id == a.card_id);
+    for other in [req("k1", 1, "second"), req("k1", 2, "first")] {
+        let mut o = other;
+        if o.contact_id == 2 {
+            o.phone = Some("+33600000002".into());
+        }
+        assert_eq!(
+            r.engine.propose(&person("pers-a"), &o, &book(), NOW, NOON),
+            Err(Refusal::KeyReused)
+        );
+    }
+}
