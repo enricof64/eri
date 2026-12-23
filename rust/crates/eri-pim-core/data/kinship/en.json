@@ -1,0 +1,29 @@
+{
+  "locale": "en",
+  "stop_words": ["my", "the", "a", "an", "of"],
+  "terms": [
+    {"term": "grandma", "relation": "grandparent", "gender": "f"},
+    {"term": "grandmother", "relation": "grandparent", "gender": "f"},
+    {"term": "grandpa", "relation": "grandparent", "gender": "m"},
+    {"term": "grandfather", "relation": "grandparent", "gender": "m"},
+    {"term": "grandparent", "relation": "grandparent"},
+    {"term": "maternal grandma", "relation": "grandparent", "gender": "f", "side": "maternal"},
+    {"term": "paternal grandma", "relation": "grandparent", "gender": "f", "side": "paternal"},
+    {"term": "mom", "relation": "parent", "gender": "f"},
+    {"term": "mother", "relation": "parent", "gender": "f"},
+    {"term": "dad", "relation": "parent", "gender": "m"},
+    {"term": "father", "relation": "parent", "gender": "m"},
+    {"term": "son", "relation": "child"},
+    {"term": "daughter", "relation": "child"},
+    {"term": "brother", "relation": "sibling"},
+    {"term": "sister", "relation": "sibling"},
+    {"term": "uncle", "relation": "uncle_aunt", "gender": "m"},
+    {"term": "aunt", "relation": "uncle_aunt", "gender": "f"},
+    {"term": "cousin", "relation": "cousin"},
+    {"term": "wife", "relation": "spouse"},
+    {"term": "husband", "relation": "spouse"},
+    {"term": "friend", "relation": "friend"},
+    {"term": "colleague", "relation": "colleague"},
+    {"term": "neighbour", "relation": "neighbour"}
+  ]
+}

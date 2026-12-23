@@ -1,0 +1,112 @@
+# ERI Contacts: from an address book to the people side of a CRM (roadmap)
+
+Status: **direction and data model. Phase C0 (this document and migration 0036) is the only thing built**; it adds tables and pure
+functions behind a setting that is off, and nothing reads or writes them yet. Names in the examples are invented.
+
+## What the contacts page becomes
+
+One page per person that answers: who is this to me, how are we related to each other people I know, what have we done together, what
+is open between us, and what should I do next. It stays a normal address book underneath (the cards are standard vCards, readable by
+any phone); the extra knowledge lives in the Brain's data beside the cards and is exported with them as plain files.
+
+## The model (migration 0036, flag `pim.relations` off)
+
+- **Relationships.** `pim.relationship` keeps its row and its free `kind` text (the external CRM's word, still printed as
+  `relationship.name`). New: `type_code` (a row of `pim.relation_type`), `side` (`maternal` | `paternal`, only for the types that have
+  one), `term_gender` (see below) and `source` (`manual` | `import` | `proposed`).
+  - A row `(A, B, T)` reads "A is T of B". The inverse (B is the `child` of A) is **derived**, never stored twice; kinship that can be
+    computed (a parent's parent) is never stored at all. The view `pim.relation_edge` shows every edge once, canonical (a stored `child`
+    row appears as the `parent` row it implies; a symmetric pair with the smaller id first), so an import that wrote both directions of
+    every pair collapses to one; `pim.relation_edge_both` gives both readings for walking the tree.
+  - Types: partner, spouse, parent/child, sibling, grandparent/grandchild, uncle-aunt/nibling, cousin, parent-in-law/child-in-law,
+    sibling-in-law, friend, colleague, neighbour, acquaintance, other. Every type has an inverse (a symmetric one is its own); `side`
+    is meaningful for grandparent, uncle-aunt and cousin and refused elsewhere (the service enforces it: a CHECK cannot look across tables).
+  - **Kinship is relative to the person asking.** In a shared scope one member's grandmother is another's nobody. A request is resolved
+    only along edges that end at the caller's own `self` person.
+- **Aliases.** `pim.person_alias`: nicknames, former names and labels ("grandma Dora"). A label belongs to the person who uses it
+  (`seen_by_person_id`); a nickname anyone would use has none.
+- **Kinship words are locale data**, not a table: `data/kinship/<locale>.json` in `eri-pim-core` (Italian and English ship; Italian is
+  the first-class one), each with the words (nonna, nonno, zio, zia, cugino, grandma, aunt...), their relation, their side
+  (nonna materna) and their grammatical gender. ERI keeps no gender for a person, and kinship words in several languages carry one, so
+  an edge may carry `term_gender` (`f`/`m`) for the *word for the elder party* of an asymmetric type; no word on the edge means "either".
+- **"Who do you mean?"** `eri_pim_core::relations::resolve` returns `Unique`, `Ask(candidates)` or `NotFound`. "Call grandma" with two
+  grandmothers asks; so does "grandpa" when one candidate's edge has no gendered word (it could be either); "grandma Dora" or "Dora"
+  answers the question (`follow_up`); a side ("maternal grandma") narrows only when the edge has one.
+- **Interactions.** `pim.interaction` gains `source` (`manual`, `call_note`, `call_transcript`, `messaging`, `mail`, `photo`, `import`),
+  `occurred_at` (the exact instant when the source knows it; `happened_at`, a date, stays what `/v1/crm` reads), `external_ref` (a pointer
+  into the source, never its text; unique per person and source, so a re-run of an ingest never doubles) and `recording_consent`.
+- **Commitments.** `pim.commitment`: what somebody asked or what was promised, `owed_by_me` / `owed_to_me`, a due date, a status born
+  `proposed`. An agent may only insert `proposed`; only a person moves one to `open`, `done` or `dismissed`. (The service's rule; the
+  table cannot know who is asking.)
+- **Photo link.** `pim.photo_link`: the id of a person in a photo service, inside that service's account (two family members have two
+  id spaces). The link and nothing else: no photo, thumbnail or face data is stored here, and photos are shown from the service.
+- **Heatmap.** `pim.interaction_day (person, day, kind, n)`: a derived aggregate of things that happened together, by kind (call,
+  message, mail, meeting, event, note, photo), rebuildable from the interactions, the linked events and the photo days. Pure functions in
+  `eri_pim_core::heatmap` give a year of days with a weight and a level (0..4), a kind filter, the last contact, and the current and
+  longest streak (a day that is not over yet does not break a streak; a future event is not contact yet).
+- **Linked people (no invitation).** An event can name a person in two ways: `ATTENDEE`, an invitation (phase 6: iTIP, iMIP, the gate),
+  or a **link** ("lunch with Dora"), which can never produce a message. The link is the private property
+  `X-ERI-LINKED-PERSON:urn:eri:person:<card uid>`: not an address, not an `ATTENDEE`, and `SCHEDULE-AGENT=CLIENT` is not what keeps it
+  quiet (the scheduling code never reads it, never copies it into a message, and a test sends an event that carries both). The bytes
+  of the event are the truth and the mirror files carry them; `pim.event_person_link` is a derived index (kept by every write,
+  remade by `rebuild` and by a re-index) that feeds the contact's **micro calendar** (the events linked to the person, at the bottom of
+  the card) and the heatmap. A value that is an address, not a person reference, is ignored: it is not a link and not an attendee.
+  What a foreign client does with an unknown `X-` property is not guaranteed: most keep it, some drop it when they edit an event. If one
+  drops it, the next bytes no longer carry the link and the index follows (the link is gone); nothing is sent either way. One that
+  rewrites the link into an `ATTENDEE` has made an invitation of its own, which the gate treats like any other write.
+  Limits: a link resolves only against the cards of the calendar owner's own address books (an event of a shared calendar that names
+  a personal card links nobody until the card is in that scope); the heatmap counts an event on the UTC date of its start (an event
+  just after local midnight counts on the previous day; the service zone is a later refinement).
+
+## The plain files and the card
+
+- `brain-data/<scope>.json` is the **authority** for relations, aliases, commitments, photo links and the source of an interaction (the
+  typed fields travel as small sidecar lists keyed by the existing ids, empty and omitted when there is nothing, so a mirror written before
+  this phase is byte-identical and still loads). `rebuild(export(t)) == t` holds with them (tested with a sided, termed, aliased tree).
+- A mirror written by this version is refused by an older binary (unknown fields), and this version refuses to restore it into a database
+  without migration 0036 rather than drop the tree silently. Rolling back the migration therefore means exporting first and rebuilding
+  with the same version.
+- **vCard `RELATED`.** `related_lines` can write `RELATED;TYPE=<standard type or kin>;X-ERI-RELATION=<code>[;X-ERI-SIDE=..][;X-ERI-TERM=f]:urn:eri:person:<card uid>`
+  for a combined export or a client that wants them (the standard has no grandparent: it travels as `kin` plus the exact relation).
+  The stored bytes and ETags of a card are never rewritten, and `rebuild` **does not read `RELATED` back as relations**: otherwise
+  an export would double the tree. `from_related` exists for an import, and returns **proposals** for a person to confirm.
+
+## Phases
+
+| Phase | Content |
+|---|---|
+| C0 (done here) | The model above, the pure functions, the golden fixtures, the mirror format, this roadmap. Nothing is read or written by a route. |
+| **C1 Relationships and the family tree** | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
+| **C2 Interactions timeline and commitments** | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
+| **C3 Proactive signals** (Python / AI side) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
+| **C4 Photo link** | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
+| **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. |
+
+## Migration from the external CRM
+
+Its people, relationships, notes and activities map into this model: a relationship with a known word becomes a typed edge
+(`source = import`; the original word stays in `kind`), one it cannot place stays untyped (`type_code` empty) for a person to confirm;
+both directions of a pair collapse to one canonical edge; notes and activities become interactions with `source = import` and the
+source's id in `external_ref`. Rows that exist before this migration, and anything written without setting a source, read as `manual`: an importer must write `source = 'import'` and, for interactions, an `external_ref`. Reports give **counts only** (how many edges typed, left untyped, collapsed), never contents.
+
+## Privacy
+
+- Relationships, aliases, commitments and the timeline are data about **other people**. They stay in the person's own scope, are
+  exported with it, and are never shown to a work space or to an agent that is not allowed the person's contacts.
+- A timeline entry holds a **summary and a pointer**, not a copy of a message, a mail or a photo. Photos are never copied; a link is
+  an id in the photo service.
+- **Call recording.** Nothing is recorded by default. A transcript exists only if the person decides to record, and the person is
+  responsible for the consent of the other party where the law asks for it: the field `recording_consent` records that they declared it,
+  not that anybody checked. A call note typed after a call needs none.
+- **Proactivity is a proposal.** Quiet hours, a ceiling per day, and every draft needs the person's approval; nothing leaves from an
+  account by itself.
+- Agents may propose a commitment or an invitation; a person approves.
+- Logs carry route templates, codes and counts, never a name, a nickname, a relation or a text.
+
+## Tests and fixtures (phase C0)
+
+`shared/pim-golden/relations/`: the types and their inverses (kept equal to the migration seed by a test), a reciprocal import
+collapsing to one edge each (and the refusals), a tree with the cases that must ask (two grandmothers, a grandfather, an edge with no
+gendered word), kinship relative to the caller, aliases seen by one person only, follow-ups, and an event with linked people. Round
+trip of the whole model through the export and a rebuild, a linked event indexed, listed, counted in the heatmap and kept through the
+mirror, a card's `RELATED` line not read back, and the no-mass-invite coverage for the link property (`tests/sched_safety.rs`).

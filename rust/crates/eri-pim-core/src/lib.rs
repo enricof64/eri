@@ -13,11 +13,13 @@
 
 pub mod content;
 pub mod facts;
+pub mod heatmap;
 pub mod ical;
 pub mod mirror;
 pub mod model;
 pub mod phone;
 pub mod recur;
+pub mod relations;
 pub mod vcard;
 pub mod vtz;
 pub mod winzones;

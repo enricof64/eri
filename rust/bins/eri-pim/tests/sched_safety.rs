@@ -720,3 +720,135 @@ async fn an_answer_by_mail_is_recorded_and_sends_nothing_and_a_forged_one_goes_t
     assert_eq!(count(&w, "SELECT count(*) FROM pim.sched_inbox").await, 1);
     w.db.drop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_linked_to_an_event_is_never_written_to() {
+    need_pg!();
+    let w = world(Mode::Live, true).await;
+    let dav = start_dav_sched(w.store.clone(), 1000, w.sched.clone()).await;
+    let (_, tok) = make_token(&w.store, "alice", "laptop").await;
+    let book = w.store.default_book("alice").await.unwrap().unwrap();
+    let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:card-dora\r\nFN:Dora Fixture\r\nN:Fixture;Dora;;;\r\nEND:VCARD\r\n";
+    w.store
+        .put_card_dav(
+            book,
+            "alice",
+            "dora.vcf",
+            card.as_bytes(),
+            &Cond::default(),
+            "t",
+        )
+        .await
+        .unwrap();
+    let with_link = |uid: &str, att: &[&str]| {
+        let base = String::from_utf8(ics(
+            uid,
+            "20270115T080000Z",
+            "20270301T100000Z",
+            "Lunch",
+            att,
+            "",
+        ))
+        .unwrap();
+        base.replace("END:VEVENT", "X-ERI-LINKED-PERSON:urn:eri:person:card-dora\r\nX-ERI-LINKED-PERSON:urn:eri:person:card-nobody\r\nEND:VEVENT").into_bytes()
+    };
+    // a person, after go-live, makes events that name people only as links: it is the case that WOULD send if a link were an invitation
+    assert_eq!(
+        put(&w, dav.addr, &tok, "l1.ics", with_link("link-1", &[])).await,
+        201
+    );
+    assert_eq!(
+        put(&w, dav.addr, &tok, "l1.ics", {
+            let s = String::from_utf8(with_link("link-1", &[]))
+                .unwrap()
+                .replace("20270301", "20270305");
+            s.into_bytes()
+        })
+        .await,
+        204
+    );
+    assert!(w.rec.sent().is_empty(), "a linked person was written to");
+    assert_eq!(count(&w, "SELECT count(*) FROM pim.sched_ledger").await, 0);
+    // the link is there: it is indexed for the person's page, and it is the only thing that happened
+    assert_eq!(
+        count(&w, "SELECT count(*) FROM pim.event_person_link").await,
+        1
+    );
+    // an event with a link AND an invitation: one message, to the invited person, and it does not say who else is linked
+    assert_eq!(
+        put(
+            &w,
+            dav.addr,
+            &tok,
+            "l2.ics",
+            with_link("link-2", &["kin@home.example.test"])
+        )
+        .await,
+        201
+    );
+    let sent = w.rec.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].envelope_to,
+        vec!["kin@home.example.test".to_string()]
+    );
+    let text = String::from_utf8_lossy(&sent[0].mime).to_string();
+    assert!(!text.contains("card-dora") && !text.contains("X-ERI"));
+    // the message is base64 inside the MIME: look inside it too
+    let body = text
+        .split("Content-Transfer-Encoding: base64")
+        .nth(2)
+        .unwrap_or("")
+        .lines()
+        .skip(2)
+        .take_while(|l| !l.starts_with("--"))
+        .collect::<String>();
+    let decoded = String::from_utf8_lossy(&decode_b64(&body)).to_string();
+    assert!(
+        decoded.contains("METHOD:REQUEST")
+            && !decoded.contains("card-dora")
+            && !decoded.contains("X-ERI-LINKED"),
+        "{decoded}"
+    );
+    // import-like writes of linked events (the data path) with the live sender installed: nothing, nothing in the ledger
+    for i in 0..10 {
+        w.store
+            .put_object(
+                w.cal,
+                &format!("imp{i}.ics"),
+                &with_link(&format!("imp-{i}"), &["a@example.test"]),
+                &Cond::default(),
+                "import:test",
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(w.rec.sent().len(), 1);
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM pim.sched_ledger WHERE uid LIKE 'imp-%'"
+        )
+        .await,
+        0
+    );
+    w.db.drop().await;
+}
+
+fn decode_b64(s: &str) -> Vec<u8> {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in s.bytes().filter(|c| *c != b'=') {
+        if let Some(v) = T.iter().position(|t| *t == c) {
+            acc = (acc << 6) | v as u32;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push((acc >> bits) as u8);
+                acc &= (1 << bits) - 1;
+            }
+        }
+    }
+    out
+}

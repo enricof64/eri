@@ -1,0 +1,95 @@
+{
+ "note": "the seed of pim.relation_type and the inverse of every type: the migration, eri_pim_core::relations::TYPES and this file are kept equal by a test",
+ "types": [
+  {
+   "code": "partner",
+   "inverse": "partner",
+   "symmetric": true
+  },
+  {
+   "code": "spouse",
+   "inverse": "spouse",
+   "symmetric": true
+  },
+  {
+   "code": "parent",
+   "inverse": "child",
+   "symmetric": false
+  },
+  {
+   "code": "child",
+   "inverse": "parent",
+   "symmetric": false
+  },
+  {
+   "code": "sibling",
+   "inverse": "sibling",
+   "symmetric": true
+  },
+  {
+   "code": "grandparent",
+   "inverse": "grandchild",
+   "symmetric": false
+  },
+  {
+   "code": "grandchild",
+   "inverse": "grandparent",
+   "symmetric": false
+  },
+  {
+   "code": "uncle_aunt",
+   "inverse": "nibling",
+   "symmetric": false
+  },
+  {
+   "code": "nibling",
+   "inverse": "uncle_aunt",
+   "symmetric": false
+  },
+  {
+   "code": "cousin",
+   "inverse": "cousin",
+   "symmetric": true
+  },
+  {
+   "code": "parent_in_law",
+   "inverse": "child_in_law",
+   "symmetric": false
+  },
+  {
+   "code": "child_in_law",
+   "inverse": "parent_in_law",
+   "symmetric": false
+  },
+  {
+   "code": "sibling_in_law",
+   "inverse": "sibling_in_law",
+   "symmetric": true
+  },
+  {
+   "code": "friend",
+   "inverse": "friend",
+   "symmetric": true
+  },
+  {
+   "code": "colleague",
+   "inverse": "colleague",
+   "symmetric": true
+  },
+  {
+   "code": "neighbour",
+   "inverse": "neighbour",
+   "symmetric": true
+  },
+  {
+   "code": "acquaintance",
+   "inverse": "acquaintance",
+   "symmetric": true
+  },
+  {
+   "code": "other",
+   "inverse": "other",
+   "symmetric": true
+  }
+ ]
+}

@@ -79,6 +79,11 @@ impl Db {
             )
             .unwrap();
             a.batch_execute(&sched).await.unwrap();
+            let rel = std::fs::read_to_string(
+                repo_root().join("packages/brain_core/db/migrations/0036_pim_relations.sql"),
+            )
+            .unwrap();
+            a.batch_execute(&rel).await.unwrap();
             a.batch_execute("INSERT INTO schema_migrations (version) VALUES ('0033_pim_schema')")
                 .await
                 .unwrap();
