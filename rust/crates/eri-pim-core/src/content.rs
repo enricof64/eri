@@ -229,3 +229,19 @@ pub fn split_unescaped(v: &str, sep: char) -> Vec<String> {
     }
     out
 }
+
+/// TEXT escaping for a value written into a card (backslash, semicolon, comma and line breaks).
+pub fn escape_text(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    for c in v.chars() {
+        match c {
+            '\\' => out.push_str(r"\\"),
+            ';' => out.push_str(r"\;"),
+            ',' => out.push_str(r"\,"),
+            '\n' => out.push_str(r"\n"),
+            '\r' => {}
+            _ => out.push(c),
+        }
+    }
+    out
+}

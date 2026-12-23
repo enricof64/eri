@@ -215,7 +215,7 @@ fn the_files_open_without_eri() {
     let book = &t.collections[0];
     let mut v3 = 0;
     for f in files.iter().filter(|f| {
-        f.path.starts_with("addressbooks/family/")
+        f.path.starts_with("addressbooks/alice/family/")
             && f.path.ends_with(".vcf")
             && !f.path.contains("_all.")
             && !f.path.contains("/original/")
@@ -225,7 +225,7 @@ fn the_files_open_without_eri() {
         let name = f.path.rsplit('/').next().unwrap();
         let orig = files
             .iter()
-            .find(|o| o.path == format!("addressbooks/family/original/{name}"));
+            .find(|o| o.path == format!("addressbooks/alice/family/original/{name}"));
         if let Some(o) = orig {
             v3 += 1;
             let a = vcard::parse(&o.bytes).unwrap().index("39");
@@ -242,11 +242,11 @@ fn the_files_open_without_eri() {
     }
     assert!(v3 >= 5, "the corpus has several 3.0 cards");
     // the combined contact file is every card back to back (4.0): one BEGIN per card
-    let all = String::from_utf8(get("addressbooks/family/_all.vcf")).unwrap();
+    let all = String::from_utf8(get("addressbooks/alice/family/_all.vcf")).unwrap();
     assert_eq!(all.matches("BEGIN:VCARD").count(), book.items.len());
     assert_eq!(all.matches("VERSION:4.0").count(), book.items.len());
     // the combined calendar is ONE valid calendar holding every event, with each time zone once
-    let all = get("calendars/home/_all.ics");
+    let all = get("calendars/alice/home/_all.ics");
     let cal = ical::parse(&all).expect("the combined calendar parses");
     let text = String::from_utf8(all).unwrap();
     assert_eq!(text.matches("BEGIN:VTIMEZONE").count(), 1);
@@ -281,7 +281,7 @@ fn family(files: &[File]) -> Vec<&File> {
     files
         .iter()
         .filter(|f| {
-            f.path.starts_with("addressbooks/family/")
+            f.path.starts_with("addressbooks/alice/family/")
                 && f.path.ends_with(".vcf")
                 && !f.path.contains("_all.")
                 && !f.path.contains("/original/")
@@ -427,13 +427,16 @@ fn damage_is_reported_never_silent() {
     // 6. a stray file is an orphan and is not imported; no manifest is an error, not an empty restore
     let mut f = files.clone();
     f.push(File {
-        path: "addressbooks/family/dropped-in.vcf".into(),
+        path: "addressbooks/alice/family/dropped-in.vcf".into(),
         bytes: files[find(&v4_shown)].bytes.clone(),
     });
     let (back, rep) = mirror::rebuild(&f, false).unwrap();
     assert_eq!(
         (rep.orphans.clone(), back.collections[0].items.len()),
-        (vec!["addressbooks/family/dropped-in.vcf".to_string()], n)
+        (
+            vec!["addressbooks/alice/family/dropped-in.vcf".to_string()],
+            n
+        )
     );
     let f: Vec<File> = files
         .iter()

@@ -1,11 +1,11 @@
-# ERI PIM: native contacts and calendar (P0: architecture, data model, codecs)
+# ERI PIM: native contacts and calendar (P0 design, P1 service)
 
 ERI keeps its people and its calendar in its own store and speaks the standard sync protocols (CardDAV, CalDAV) to the
 phones and computers of the household. The AI stays in Python; the store, the protocols and the files are Rust.
 
-**State: phase 0.** This page and its PR hold the design, the Postgres schema (migration `0033_pim_schema`, behind a flag
+**State: phase 1 (the service skeleton and the contacts API); the calendar and DAV are not built.** Phase 0 holds the design, the Postgres schema (migration `0033_pim_schema`, behind a flag
 that is **off**), the contract of the Brain routes that must not change ([eri-pim-contract.md](eri-pim-contract.md)) and
-the codec crate `rust/crates/eri-pim-core`. There is **no server, no DAV, no import, no deploy** yet.
+the codec crate `rust/crates/eri-pim-core`. Phase 1 adds the service (below). There is **no DAV, no import, no deploy** yet.
 
 ## What it replaces, and what stays supported
 
@@ -29,10 +29,10 @@ brain-assist, ingest ── read-only SQL views ──────┘           
 | Crate / binary | What it holds | State |
 |---|---|---|
 | `eri-pim-core` | content-line codec, vCard 3.0/4.0 (and the 3.0 -> 4.0 rendering) and iCalendar parsing and **derived indexes**, E.164 keys, etag, the domain types that mirror schema `pim` (`model`), the plain-file mirror (`export`, `rebuild`, `apply`, zip). No network, no database, no clock | **this PR** |
-| `eri-pim-store` | the Postgres access (reads and the one write path), change log and sync tokens, ACL checks through `eri-authz`. Never runs DDL: it refuses to start under `schema_migrations >= 0033_pim_schema` | P1a |
+| `eri-pim-store` | the Postgres access (reads and the one write path), change log and sync tokens, the mirror's reads and the restore. Never runs DDL: it refuses to start without `0033_pim_schema` in `schema_migrations`. ACL checks through `eri-authz` arrive with the signed actor | **P1** |
 | `eri-pim-dav` | the CardDAV/CalDAV subset (discovery, PROPFIND, multiget, query, `sync-collection`, PUT/DELETE with `If-Match`), written by hand, helpers shared with the vendored WebDAV engine only for XML | P1a (cards), P2 (calendar) |
 | `eri-pim-connect` | import and sync from the optional external connectors; always one-way per run, scheduling off | P1b |
-| `eri-pim` (`rust/bins/eri-pim`) | the service: two listeners (below), the mirror writer, `export` / `rebuild` commands | P1a |
+| `eri-pim` (`rust/bins/eri-pim`, package `eri-pim-server`) | the service: two listeners (below), the `/v1/crm` routes, the mirror writer, `provision` / `export` / `rebuild` commands | **P1** |
 
 - **Port: 8800** for the internal API listener (checked free on the host and unused in every compose file and document of the
   repository; 8798 and 8799 are taken). The DAV listener has its own port, `ERI_PIM_DAV_PORT`, default **8801**.
@@ -99,12 +99,12 @@ primary, the index is rebuildable).
 export/                                (a configurable path: ERI_PIM_EXPORT_DIR, under the existing backups)
   README.txt                           how to use the files without ERI
   manifest.json                        format, generation time, the collections
-  addressbooks/<slug>/<name>.vcf       ONE card per file, as vCard 4.0 (what a person opens)
-  addressbooks/<slug>/original/<name>.vcf   the card EXACTLY as the client sent it (only when that was not 4.0): what `rebuild` reads
-  addressbooks/<slug>/_all.vcf         every card of the book in one file (4.0): open it to import the lot
-  addressbooks/<slug>/manifest.json    name, owner, shares, sync_seq, and file <-> href <-> uid <-> etag
-  calendars/<slug>/<name>.ics          ONE object (master + exceptions), exact bytes (events and tasks, separate collections)
-  calendars/<slug>/_all.ics            the whole calendar as one VCALENDAR (time zones once)
+  addressbooks/<owner>/<slug>/<name>.vcf       ONE card per file, as vCard 4.0 (what a person opens)
+  addressbooks/<owner>/<slug>/original/<name>.vcf   the card EXACTLY as the client sent it (only when that was not 4.0): what `rebuild` reads
+  addressbooks/<owner>/<slug>/_all.vcf         every card of the book in one file (4.0): open it to import the lot
+  addressbooks/<owner>/<slug>/manifest.json    name, owner, shares, sync_seq, and file <-> href <-> uid <-> etag
+  calendars/<owner>/<slug>/<name>.ics          ONE object (master + exceptions), exact bytes (events and tasks, separate collections)
+  calendars/<owner>/<slug>/_all.ics            the whole calendar as one VCALENDAR (time zones once)
   brain-data/<scope>.json              notes, interactions, reminders about people, per scope
 ```
 
@@ -222,12 +222,62 @@ Two listeners, so the DAV edge can be public while the API never is:
 | Phase | Content | State |
 |---|---|---|
 | **P0** | this page, schema `pim`, contract + golden, `eri-pim-core`, the mirror's pure functions | this PR |
-| P1a | `eri-pim` service, CardDAV read-only (discovery, PROPFIND, multiget, `sync-collection`), device tokens, mirror writer, `export`/`rebuild`, Apple profile | next |
+| **P1** | `eri-pim` service skeleton, store, `/v1/crm` on `pim` (golden steps over HTTP), mirror writer + freshness health, `export`/`rebuild` (API + CLI), single-writer lock, flag off | this PR (stacked on P0) |
+| P1a | CardDAV read-only (discovery, PROPFIND, multiget, `sync-collection`), device tokens, signed actor, Apple profile | next |
 | P1b | contacts read/write, `/v1/crm` on `pim`, derived birthdays, import with report | |
 | P2 | calendar (read-only, then read/write), recurrence expansion, ingest source `pim`, Google mirror re-pointed | |
 | P3 | tasks (VTODO, shared lists = ACL), switch-off of the external calendar | |
 
-## Tests in this PR
+## Phase 1: the service
+
+**Run it** (nothing starts it yet: no image, no compose entry, flag off):
+
+```sh
+ERI_PIM_DATABASE_URL=postgres://...  eri-pim serve             # needs migration 0033 applied by the Brain's tooling
+eri-pim provision alice                                         # a person gets a default address book (idempotent)
+eri-pim export --out pim.zip                                    # the whole mirror as one zip
+eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMPTY database from a folder or a zip
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `ERI_PIM_DATABASE_URL` (or `_FILE`) | the Brain's Postgres | required |
+| `ERI_PIM_ENABLED` | the service flag; **also** `brain_settings['pim.enabled']` must be true | off |
+| `ERI_PIM_API_LISTEN` / `ERI_PIM_DAV_LISTEN` | the API (8800) and the DAV placeholder (8801) | `127.0.0.1` |
+| `ERI_PIM_EXPORT_DIR` | where the mirror is written; unset = no mirror | unset |
+| `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
+| `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
+
+- **Single writer.** `serve`, `export`, `rebuild` and `provision` all take a session advisory lock on the database
+  (`pg_try_advisory_lock`). A second one exits with an error instead of writing; `rebuild` therefore never runs next to a
+  service. The service watches its lock connection and **exits** if it is lost. Test: `only_one_writer_at_a_time`.
+- **`/v1/crm/*`** is the contract of [eri-pim-contract.md](eri-pim-contract.md) served from the store: contacts (a person row
+  plus a vCard 4.0 card), notes with the fact header (`eri_pim_core::facts`, a port of `crm_facts.py`), interactions, reminders
+  (next date computed on read), tags, birthdays, the caller index. Phase 2 turns the Python routes into thin proxies to these
+  (the adapters). Accepted differences: `rust/bins/eri-pim/DEVIATIONS.md`, pinned by the test.
+- **The golden steps over HTTP.** `tests/golden_http.rs` loads the invented golden dataset through the restore path, starts the
+  service on a loopback port, replays the 38 `/v1/crm` steps of `shared/pim-golden/cases.json` with a real HTTP client, and
+  checks each answer contains what `expected.json` says (the file holds the fields the consumers read; the service may carry
+  more). The calendar steps wait for the calendar.
+- **Mirror writer.** One task in the service: when a collection's `sync_seq` is ahead of `export_state` or a Brain write happened,
+  it loads the tree and writes only the files that changed (atomic). `GET /health` reports `export.{pending, lag_seconds,
+  last_success_seconds_ago, last_error}` and answers **503** when the lag passes the limit or the last write failed.
+  Tests: `the_mirror_follows_the_database_and_says_when_it_does_not` (red when behind, green after, files equal the database).
+- **`export` and `rebuild`.** `GET /v1/pim/export.zip` (service callers only) and `eri-pim export` give the same zip.
+  `rebuild` restores people, books, calendars, cards, objects, notes, interactions, reminders, tags and relationships with their
+  ids (the sequences move above the maximum), keeps each collection's `sync_seq` (its change log starts empty, so a client with
+  an older token does a full re-sync), refuses a non-empty schema, prints **one line per skipped or substituted file** and exits
+  3 when there is any. Hand-edited files are skipped and reported unless `--accept-edited`. Test: a zip restored into an empty
+  database equals the source (`export_zip_then_rebuild_in_an_empty_database_gives_back_everything`).
+- **Caller identity is a placeholder.** The person comes from `X-ERI-Person`, the kind from `X-ERI-Actor-Kind` (`service` may act
+  for any scope and fetch the export), a work space from `X-ERI-Space`: exactly as `eri-mail` until `eri-actorsig` is wired.
+  **Do not publish this port; keep it on the internal network.** The DAV listener answers `501 pim.dav_not_built` to everything.
+- **Run the database tests**: `ERI_PIM_TEST_DSN=postgres://postgres:pw@127.0.0.1:55432/postgres cargo test -p eri-pim-server`
+  against any Postgres 16 (for example `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=pw postgres:16-alpine`);
+  each test creates and drops its own database and applies migration 0033 itself. Without the variable they are skipped, so
+  the Rust CI job (no database) stays green; a database job for them is a follow-up.
+
+## Tests in this PR (phase 0)
 
 ```sh
 cd rust && cargo test --locked -p eri-pim-core        # codec, hostile input, mirror round trip, no-send lint
@@ -240,10 +290,7 @@ python3 -m pytest packages/brain_core/db/test_pim_migration.py
 
 ## Open decisions
 
-1. **Migration number.** `0033` is also claimed by the draft that drops the old memory leftovers; whoever merges second
-   renumbers (the PIM migration is independent and can take `0034`).
-2. **Recurrence engine** for P2: `calcard::datecalc` or the `rrule` crate, by benchmark.
-3. **Reserved device-token prefix** `erip_` and the scope name `pim`.
-4. **Edited files on `rebuild`.** Today an edited 3.0 card falls back to its original (the edit is reported), while an edited
-   4.0 card is skipped unless `--accept-edited`. For a disaster recovery it may be better to import the edit and report it.
-5. **Ports** 8800 (API) and 8801 (DAV), both free on the host and in the repository.
+1. **Migration number.** `0033` is also claimed by draft #165; whoever merges second renumbers (decided: PIM keeps 0033).
+2. **Recurrence engine** for P2: decided with a spike on the invented corpus (exceptions, DST, `RDATE`/`EXDATE`); prefer fewer dependencies and a clean licence.
+3. Decided: device-token prefix `erip_` (scope `pim`); ports 8800/8801 (re-check they are free at deploy); `rebuild` skips hand-edited
+   files and lists every one, `--accept-edited` takes them.

@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Test harness: a throwaway database with migration 0033 applied (the test setup is the only place that executes DDL),
+//! the invented golden dataset loaded, the service on a loopback port, and a tiny HTTP client.
+//!
+//! Needs a Postgres server: `ERI_PIM_TEST_DSN=postgres://user:pass@127.0.0.1:55432/postgres` (a superuser: the harness creates
+//! and drops its own databases). Without it every test here is skipped, so the Rust CI job (no database) stays green;
+//! docs/dev/eri-pim.md says how to run them with Docker.
+#![allow(dead_code)]
+
+use chrono::NaiveDate;
+use eri_pim_core::content::Line;
+use eri_pim_core::facts;
+use eri_pim_core::mirror::{CollKind, Collection, Item, Tree};
+use eri_pim_core::model::{
+    BrainData, Frequency, Interaction, Person, PersonKind, PersonNote, PersonTag, Relationship,
+    Reminder, Sensitivity, Source,
+};
+use eri_pim_core::vcard::{VCard, Version};
+use eri_pim_server::{App, MirrorShared, admin, router};
+use eri_pim_store::Store;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_postgres::NoTls;
+
+pub fn base_dsn() -> Option<String> {
+    std::env::var("ERI_PIM_TEST_DSN")
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+pub fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+pub struct Db {
+    pub dsn: String,
+    pub name: String,
+    pub admin: tokio_postgres::Client,
+    base: String,
+}
+
+impl Db {
+    pub async fn new(with_schema: bool) -> Db {
+        let base = base_dsn().expect("ERI_PIM_TEST_DSN");
+        let (c, conn) = tokio_postgres::connect(&base, NoTls).await.unwrap();
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        let name = format!(
+            "pim_t_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        );
+        c.batch_execute(&format!("CREATE DATABASE {name}"))
+            .await
+            .unwrap();
+        let dsn = format!("{}/{name}", base.rsplit_once('/').unwrap().0);
+        let (a, conn) = tokio_postgres::connect(&dsn, NoTls).await.unwrap();
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        if with_schema {
+            let sql = std::fs::read_to_string(
+                repo_root().join("packages/brain_core/db/migrations/0033_pim_schema.sql"),
+            )
+            .unwrap();
+            a.batch_execute("CREATE TABLE brain_settings (key text PRIMARY KEY, value jsonb NOT NULL);
+                             CREATE TABLE schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now(), checksum text NOT NULL DEFAULT '')").await.unwrap();
+            a.batch_execute(&sql).await.unwrap();
+            a.batch_execute("INSERT INTO schema_migrations (version) VALUES ('0033_pim_schema')")
+                .await
+                .unwrap();
+        }
+        Db {
+            dsn,
+            name,
+            admin: a,
+            base,
+        }
+    }
+
+    pub fn store(&self) -> Store {
+        Store::new(admin::pool(&self.dsn, 4).unwrap(), "39")
+    }
+
+    pub async fn drop(self) {
+        drop(self.admin);
+        let (c, conn) = tokio_postgres::connect(&self.base, NoTls).await.unwrap();
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        let _ = c
+            .batch_execute(&format!(
+                "DROP DATABASE IF EXISTS {} WITH (FORCE)",
+                self.name
+            ))
+            .await;
+    }
+}
+
+// ── the golden dataset as a tree ─────────────────────────────────────────────────
+
+pub fn golden_dir() -> PathBuf {
+    repo_root().join("shared/pim-golden")
+}
+
+pub fn dataset() -> Value {
+    serde_json::from_str(&std::fs::read_to_string(golden_dir().join("dataset.json")).unwrap())
+        .unwrap()
+}
+
+fn card_of(c: &Value) -> (String, Vec<u8>) {
+    let s = |k: &str| c[k].as_str().unwrap_or("").to_string();
+    let id = c["id"].as_i64().unwrap();
+    let uid = format!("urn:uuid:00000000-0000-4000-8000-{id:012}");
+    let mut lines = vec![Line::new("UID", &uid)];
+    lines.push(Line::new(
+        "N",
+        &format!("{};{};;;", s("last_name"), s("first_name")),
+    ));
+    lines.push(Line::new(
+        "FN",
+        format!("{} {}", s("first_name"), s("last_name")).trim(),
+    ));
+    if !s("nickname").is_empty() {
+        lines.push(Line::new("NICKNAME", &s("nickname")));
+    }
+    if !s("company").is_empty() {
+        lines.push(Line::new("ORG", &s("company")));
+    }
+    if !s("job").is_empty() {
+        lines.push(Line::new("TITLE", &s("job")));
+    }
+    if let Some(b) = c["birthdate"].as_str() {
+        lines.push(Line::new("BDAY", b));
+    }
+    for p in c["phones"].as_array().unwrap() {
+        lines.push(Line::new("TEL", p.as_str().unwrap()));
+    }
+    for e in c["emails"].as_array().unwrap() {
+        lines.push(Line::new("EMAIL", e.as_str().unwrap()));
+    }
+    for a in c["addresses"].as_array().unwrap() {
+        let g = |k: &str| a[k].as_str().unwrap_or("");
+        lines.push(Line::new(
+            "ADR",
+            &format!(
+                ";;{};{};;{};{}",
+                g("street"),
+                g("city"),
+                g("postal_code"),
+                g("country")
+            ),
+        ));
+    }
+    (
+        uid.clone(),
+        VCard {
+            version: Version::V4,
+            lines,
+        }
+        .to_string_canonical()
+        .into_bytes(),
+    )
+}
+
+/// The golden dataset as a mirror tree: scope `alice` with six people, scope `bob` with an empty book.
+pub fn golden_tree() -> Tree {
+    let ds = dataset();
+    let mut items = Vec::new();
+    let mut b = BrainData {
+        scope: "alice".into(),
+        ..BrainData::default()
+    };
+    let contacts = ds["contacts"].as_array().unwrap();
+    for c in contacts {
+        let id = c["id"].as_i64().unwrap();
+        let (uid, raw) = card_of(c);
+        items.push(Item {
+            href: format!("{uid}.vcf"),
+            uid,
+            person_id: Some(id),
+            raw,
+        });
+        let name = format!(
+            "{} {}",
+            c["first_name"].as_str().unwrap(),
+            c["last_name"].as_str().unwrap()
+        )
+        .to_lowercase();
+        b.persons.push(Person {
+            id,
+            owner_scope: "alice".into(),
+            kind: PersonKind::External,
+            display_name_idx: name,
+            description: c["description"].as_str().unwrap_or("").into(),
+            brain_user_id: None,
+            legacy_ref: None,
+        });
+        for t in c["tags"].as_array().unwrap() {
+            b.tags.push(PersonTag {
+                person_id: id,
+                tag: t.as_str().unwrap().into(),
+            });
+        }
+        for r in c["relationships"].as_array().unwrap() {
+            let other = contacts
+                .iter()
+                .find(|o| {
+                    format!(
+                        "{} {}",
+                        o["first_name"].as_str().unwrap(),
+                        o["last_name"].as_str().unwrap()
+                    ) == r["name"].as_str().unwrap()
+                })
+                .unwrap();
+            b.relationships.push(Relationship {
+                id: b.relationships.len() as i64 + 1,
+                person_id: id,
+                other_id: other["id"].as_i64().unwrap(),
+                kind: r["kind"].as_str().unwrap().into(),
+            });
+        }
+    }
+    for (cid, notes) in ds["notes"].as_object().unwrap() {
+        for n in notes.as_array().unwrap() {
+            let body = n["body"].as_str().unwrap();
+            b.notes.push(PersonNote {
+                id: n["id"].as_i64().unwrap(),
+                person_id: cid.parse().unwrap(),
+                body: body.into(),
+                sensitivity: if facts::is_sensitive(body) {
+                    Sensitivity::Sensitive
+                } else {
+                    Sensitivity::Ordinary
+                },
+                favorited: false,
+                legacy_ref: None,
+                created_at: n["created_at"].as_str().unwrap().into(),
+                updated_at: n["updated_at"].as_str().unwrap().into(),
+            });
+        }
+    }
+    for (cid, acts) in ds["activities"].as_object().unwrap() {
+        for a in acts.as_array().unwrap() {
+            b.interactions.push(Interaction {
+                id: a["id"].as_i64().unwrap(),
+                person_id: cid.parse().unwrap(),
+                summary: a["summary"].as_str().unwrap().into(),
+                description: a["description"].as_str().unwrap().into(),
+                happened_at: a["happened_at"].as_str().unwrap().into(),
+                kind: "other".into(),
+                legacy_ref: None,
+            });
+        }
+    }
+    for r in ds["reminders"].as_array().unwrap() {
+        b.reminders.push(Reminder {
+            id: r["id"].as_i64().unwrap(),
+            person_id: r["contact_id"].as_i64().unwrap(),
+            title: r["title"].as_str().unwrap().into(),
+            initial_date: r["initial_date"].as_str().unwrap().into(),
+            frequency_type: match r["frequency_type"].as_str().unwrap() {
+                "year" => Frequency::Year,
+                "week" => Frequency::Week,
+                "month" => Frequency::Month,
+                _ => Frequency::OneTime,
+            },
+            frequency_number: 1,
+            next_expected_date: Some(r["next_expected_date"].as_str().unwrap().into()),
+            legacy_ref: None,
+        });
+    }
+    let book = |owner: &str, items| Collection {
+        kind: CollKind::AddressBook,
+        slug: "contacts".into(),
+        display_name: "Contacts".into(),
+        owner_scope: owner.into(),
+        color: None,
+        components: vec![],
+        shared: false,
+        acl: vec![],
+        source: Source::Native,
+        sync_seq: 0,
+        items,
+    };
+    Tree {
+        generated_at: "2026-12-23T00:00:00Z".into(),
+        collections: vec![book("alice", items), book("bob", vec![])],
+        brain_data: vec![b],
+    }
+}
+
+/// Load the golden tree through the restore path, then give the rows the timestamps and the id counters the oracle had.
+pub async fn seed_golden(db: &Db, store: &Store) {
+    store.restore_tree(&golden_tree()).await.unwrap();
+    for c in dataset()["contacts"].as_array().unwrap() {
+        db.admin
+            .execute(
+                "UPDATE pim.person SET updated_at = $2::text::timestamptz WHERE id = $1",
+                &[
+                    &c["id"].as_i64().unwrap(),
+                    &c["updated_at"].as_str().unwrap(),
+                ],
+            )
+            .await
+            .unwrap();
+    }
+    // the oracle's next ids: contact 7, everything else 101
+    for (t, v) in [
+        ("person", 6i64),
+        ("person_note", 100),
+        ("interaction", 100),
+        ("reminder", 100),
+    ] {
+        db.admin
+            .execute(
+                &format!("SELECT setval(pg_get_serial_sequence('pim.{t}', 'id'), {v})"),
+                &[],
+            )
+            .await
+            .unwrap();
+    }
+    db.admin.execute("UPDATE brain_settings SET value = '{\"value\": true}'::jsonb WHERE key = 'pim.enabled'", &[]).await.unwrap();
+}
+
+// ── the service on a loopback port ───────────────────────────────────────────────
+
+pub struct Running {
+    pub addr: std::net::SocketAddr,
+    pub today: Arc<Mutex<NaiveDate>>,
+    pub app: App,
+}
+
+pub async fn start(store: Store, enabled: bool, export_dir: Option<PathBuf>) -> Running {
+    start_with_lag(store, enabled, export_dir, 300.0).await
+}
+
+pub async fn start_with_lag(
+    store: Store,
+    enabled: bool,
+    export_dir: Option<PathBuf>,
+    max_lag: f64,
+) -> Running {
+    let today = Arc::new(Mutex::new(NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()));
+    let t = today.clone();
+    let app = App {
+        store,
+        enabled,
+        clock: Arc::new(move || *t.lock().unwrap()),
+        mirror: Arc::new(MirrorShared::default()),
+        export_dir,
+        export_max_lag_secs: max_lag,
+    };
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let r = router(app.clone());
+    tokio::spawn(async move {
+        let _ = axum::serve(l, r).await;
+    });
+    Running { addr, today, app }
+}
+
+/// One HTTP/1.1 request, `Connection: close`. Returns (status, body).
+pub async fn http(
+    addr: std::net::SocketAddr,
+    method: &str,
+    target: &str,
+    headers: &[(&str, &str)],
+    body: Option<&Value>,
+) -> (u16, Vec<u8>) {
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let payload = body.map(|b| b.to_string()).unwrap_or_default();
+    let mut req = format!("{method} {target} HTTP/1.1\r\nHost: pim.test\r\nConnection: close\r\n");
+    for (k, v) in headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if body.is_some() {
+        req.push_str(&format!(
+            "Content-Type: application/json\r\nContent-Length: {}\r\n",
+            payload.len()
+        ));
+    }
+    req.push_str("\r\n");
+    s.write_all(req.as_bytes()).await.unwrap();
+    s.write_all(payload.as_bytes()).await.unwrap();
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).await.unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&raw[..split]).to_string();
+    let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let mut body = raw[split + 4..].to_vec();
+    if head
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        body = dechunk(&body);
+    }
+    (status, body)
+}
+
+fn dechunk(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(p) = b[i..].windows(2).position(|w| w == b"\r\n") {
+        let n =
+            usize::from_str_radix(String::from_utf8_lossy(&b[i..i + p]).trim(), 16).unwrap_or(0);
+        i += p + 2;
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&b[i..i + n]);
+        i += n + 2;
+    }
+    out
+}
+
+pub async fn json_http(
+    addr: std::net::SocketAddr,
+    method: &str,
+    target: &str,
+    headers: &[(&str, &str)],
+    body: Option<&Value>,
+) -> (u16, Value) {
+    let (s, b) = http(addr, method, target, headers, body).await;
+    (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
+}
+
+/// `want` is contained in `got`: every key of an expected object is present and contained, arrays have the same length and
+/// are contained element by element, scalars are equal. The golden file holds the projection the consumers read; the
+/// service may carry more.
+pub fn contains(got: &Value, want: &Value, path: &str, errs: &mut Vec<String>) {
+    match (got, want) {
+        (Value::Object(g), Value::Object(w)) => {
+            for (k, wv) in w {
+                match g.get(k) {
+                    Some(gv) => contains(gv, wv, &format!("{path}.{k}"), errs),
+                    None => errs.push(format!("{path}.{k}: missing")),
+                }
+            }
+        }
+        (Value::Array(g), Value::Array(w)) => {
+            if g.len() != w.len() {
+                errs.push(format!("{path}: {} items, expected {}", g.len(), w.len()));
+            }
+            for (i, (gv, wv)) in g.iter().zip(w).enumerate() {
+                contains(gv, wv, &format!("{path}[{i}]"), errs);
+            }
+        }
+        _ => {
+            if got != want {
+                errs.push(format!("{path}: {got} != {want}"));
+            }
+        }
+    }
+}
+
+pub fn h(person: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("x-eri-person", person.to_string()),
+        ("x-eri-actor-kind", "person".to_string()),
+    ]
+}
+
+pub fn json_of(v: Value) -> Value {
+    v
+}
+
+pub fn _unused() -> Value {
+    json!(null)
+}

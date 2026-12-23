@@ -6,13 +6,13 @@
 //! export/
 //!   README.txt                         how to use the files without ERI
 //!   manifest.json                      format, generation time, the collections, the brain-data files
-//!   addressbooks/<slug>/manifest.json  name, owner, shares, sync_seq and the file <-> href <-> uid <-> etag table
-//!   addressbooks/<slug>/<name>.vcf     ONE card as vCard 4.0 (a rendering of the stored card; a 4.0 card is the stored bytes)
-//!   addressbooks/<slug>/original/<name>.vcf   the card EXACTLY as the client sent it, only when it is not 4.0
-//!   addressbooks/<slug>/_all.vcf       every card of the book in one file (4.0): open it to import the lot (never read back)
-//!   calendars/<slug>/manifest.json     same
-//!   calendars/<slug>/<name>.ics        ONE object (master + exceptions), exact bytes
-//!   calendars/<slug>/_all.ics          the whole calendar as one VCALENDAR (never read back)
+//!   addressbooks/<owner>/<slug>/manifest.json  name, owner, shares, sync_seq and the file <-> href <-> uid <-> etag table
+//!   addressbooks/<owner>/<slug>/<name>.vcf     ONE card as vCard 4.0 (a rendering of the stored card; a 4.0 card is the stored bytes)
+//!   addressbooks/<owner>/<slug>/original/<name>.vcf   the card EXACTLY as the client sent it, only when it is not 4.0
+//!   addressbooks/<owner>/<slug>/_all.vcf       every card of the book in one file (4.0): open it to import the lot (never read back)
+//!   calendars/<owner>/<slug>/manifest.json     same
+//!   calendars/<owner>/<slug>/<name>.ics        ONE object (master + exceptions), exact bytes
+//!   calendars/<owner>/<slug>/_all.ics          the whole calendar as one VCALENDAR (never read back)
 //!   brain-data/<scope>.json            the Brain's own data about people, per scope (typed: `model::BrainData`)
 //! ```
 //!
@@ -196,11 +196,8 @@ pub fn export(tree: &Tree) -> Result<Vec<File>, Error> {
     files.insert("README.txt".into(), README.as_bytes().to_vec());
     let mut dirs = Vec::new();
     for c in &tree.collections {
-        let dir = format!(
-            "{}/{}",
-            c.kind.dir(),
-            safe_name(&c.slug, "x").trim_end_matches(".x")
-        );
+        let seg = |t: &str| safe_name(t, "x").trim_end_matches(".x").to_string();
+        let dir = format!("{}/{}/{}", c.kind.dir(), seg(&c.owner_scope), seg(&c.slug));
         dirs.push(dir.clone());
         let ext = c.kind.ext();
         let mut entries = Vec::new();

@@ -92,7 +92,7 @@ three agendas), `cases.json` (59 ordered steps over one evolving dataset), `expe
   in CI as `eri-brain-api/tests/test_pim_golden.py` (it also proves that the generator restores everything it patches).
 - The privacy rules are steps, not prose: sensitive note hidden by default, shown to the owner only, hidden to another scope and
   to a work space, refused for patching in a work space, and the failed-notes read (`notes_error`).
-- **How the native service is held to it** (P1b/P2): a harness starts `eri-pim` on the same dataset, replays `cases.json`
+- **How the native service is held to it** (done for `/v1/crm` in P1: `rust/bins/eri-pim/tests/golden_http.rs`, deviations in `rust/bins/eri-pim/DEVIATIONS.md`; the calendar steps and the adapters come later). The plan: a harness starts `eri-pim` on the same dataset, replays `cases.json`
   against the adapters of `brain-api` with `CRM_BACKEND=pim` / `CALENDAR_BACKEND=pim`, projects with the same spec and compares.
   Differences that are accepted go in a `DEVIATIONS.md` next to the service; anything else is a bug.
 

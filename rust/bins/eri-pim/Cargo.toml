@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-server"
+description = "ERI PIM service: the single writer of schema pim, the /v1/crm routes, the plain-file mirror writer, export and rebuild"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+name = "eri_pim_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eri-pim"
+path = "src/main.rs"
+
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+eri-pim-core.workspace = true
+eri-pim-store.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync", "fs"] }
+tokio-postgres.workspace = true
+deadpool-postgres.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+percent-encoding.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio-postgres.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync", "fs", "io-util"] }
+
+[lints]
+workspace = true

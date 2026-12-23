@@ -12,6 +12,7 @@
 //!   carry an iTIP `METHOD` (RFC 4791 §5.3.2). `tests/no_send_paths.rs` keeps it that way.
 
 pub mod content;
+pub mod facts;
 pub mod ical;
 pub mod mirror;
 pub mod model;

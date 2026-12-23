@@ -2,9 +2,9 @@
   "format": 1,
   "generated_at": "2026-12-23T00:00:00Z",
   "collections": [
-    "addressbooks/family",
-    "calendars/home",
-    "calendars/tasks"
+    "addressbooks/alice/family",
+    "calendars/alice/home",
+    "calendars/alice/tasks"
   ],
   "brain_data": [
     {
