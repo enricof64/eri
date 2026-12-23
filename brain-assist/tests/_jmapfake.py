@@ -57,6 +57,8 @@ class FakeJmap:
         self.order: List[str] = []
         self.state = 1
         self.changelog: List[Any] = []           # (state, "created"|"updated"|"destroyed", id)
+        self.relative = False                    # the session answers relative URLs (Stalwart does)
+        self.wellknown_redirect = ""            # `/.well-known/jmap` answers 307 to this location
         self.gone = False                        # `Email/changes` answers cannotCalculateChanges
         self.calls: List[str] = []               # JMAP method names, in order
         self.http: List[Any] = []                # (HTTP method, path)
@@ -174,8 +176,8 @@ class FakeJmap:
         if name == "Email/changes":
             try:
                 since = int(str(a.get("sinceState"))[1:])
-            except ValueError:
-                return ("error", {"type": "cannotCalculateChanges"})
+            except ValueError:               # a state the server never issued: Stalwart says invalidArguments, not cannotCalculateChanges
+                return ("error", {"type": "invalidArguments", "description": "invalid JMAP State"})
             if self.gone or since > self.state:
                 return ("error", {"type": "cannotCalculateChanges"})
             created = [i for s, k, i in self.changelog if s > since and k == "created"]
@@ -207,6 +209,13 @@ class FakeJmap:
 
     # ── HTTP ────────────────────────────────────────────────────────────────
     def session(self) -> Dict[str, Any]:
+        s = self._session()
+        if self.relative:
+            for k in ("apiUrl", "downloadUrl", "uploadUrl", "eventSourceUrl"):
+                s[k] = s[k][len(self.url):]
+        return s
+
+    def _session(self) -> Dict[str, Any]:
         return {"capabilities": {CORE: {"maxSizeRequest": 10_000_000}, MAIL: {}, SUBMISSION: {}},
                 "accounts": {ACCOUNT: {"name": "owner@example.com", "isPersonal": True, "accountCapabilities": {MAIL: {}, SUBMISSION: {}}}},
                 "primaryAccounts": {MAIL: ACCOUNT, SUBMISSION: ACCOUNT}, "username": "owner@example.com",
@@ -242,7 +251,13 @@ class FakeJmap:
                 fake.http.append(("GET", u.path))
                 if not self._auth():
                     return
-                if u.path == "/.well-known/jmap":
+                if u.path == "/.well-known/jmap" and fake.wellknown_redirect:
+                    self.send_response(307)
+                    self.send_header("Location", fake.wellknown_redirect)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if u.path in ("/.well-known/jmap", "/jmap/session"):
                     return self._json(200, fake.session())
                 if u.path.startswith("/dl/"):
                     bid = u.path.split("/")[3]
