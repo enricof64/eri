@@ -7,7 +7,8 @@ import os
 from typing import Mapping, Optional
 
 _ON = ("1", "true", "yes", "on")
-FEATURES = ("TRANSFERS", "ENVELOPES", "RULES", "LLM", "SUBSCRIPTIONS", "WEB_LOOKUP", "AFFORD", "CHARTS")
+FEATURES = ("TRANSFERS", "ENVELOPES", "RULES", "LLM", "SUBSCRIPTIONS", "WEB_LOOKUP", "AFFORD", "CHARTS", "CASHFLOW")
+CASHFLOW_PARTS = ("ROLES", "RESERVES", "FORECAST", "YEAR", "ALERTS", "PLAN", "ACTIVITY", "INCOME", "TAX", "APPENDIX")   # docs/dev/eri-finance-cashflow.md 14.1
 
 
 def _on(env: Mapping[str, str], key: str) -> bool:
@@ -25,6 +26,14 @@ def feature(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
         raise ValueError("unknown plan feature")
     e = os.environ if env is None else env
     return master(e) and _on(e, f"FINANCE_PLAN_{name}")
+
+
+def cashflow_part(part: str, env: Optional[Mapping[str, str]] = None) -> bool:
+    """A part of the cash-flow layer (`FINANCE_PLAN_CASHFLOW_<PART>`): needs the `CASHFLOW` feature itself, so every part is OFF by default."""
+    if part not in CASHFLOW_PARTS:
+        raise ValueError("unknown cash-flow part")
+    e = os.environ if env is None else env
+    return feature("CASHFLOW", e) and _on(e, f"FINANCE_PLAN_CASHFLOW_{part}")
 
 
 def stale_days(env: Optional[Mapping[str, str]] = None) -> int:

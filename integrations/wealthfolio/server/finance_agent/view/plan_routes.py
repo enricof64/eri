@@ -122,6 +122,11 @@ class SettingIn(BaseModel):
     lookup_allowed: bool = None     # type: ignore[assignment]
     require_cards: bool = None      # type: ignore[assignment]
     transfers_auto: bool = None     # type: ignore[assignment]
+    cashflow_enabled: bool = None   # type: ignore[assignment]   # docs/dev/eri-finance-cashflow.md CF0: the person's own cash-flow switch and knobs
+    notify_trend: bool = None       # type: ignore[assignment]
+    period_mode: str = None         # type: ignore[assignment]
+    quiet_from: str = None          # type: ignore[assignment]
+    quiet_to: str = None            # type: ignore[assignment]
 
 
 @router.get("/native/plan/setting", dependencies=[Depends(_on)])

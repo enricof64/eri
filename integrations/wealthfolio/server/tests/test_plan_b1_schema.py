@@ -12,7 +12,7 @@ from finance_agent.native import store as nstore
 from finance_agent.plan import ops_plan, ops_rules, ops_transfers, pg, settings, store_links  # noqa: F401
 
 NATIVE = Path(nstore.__file__).parent
-FILES = ["schema_plan_b1", "schema_plan_b2", "schema_plan_b3", "schema_plan_b4"]
+FILES = ["schema_plan_b1", "schema_plan_b2", "schema_plan_b3", "schema_plan_b4", "schema_plan_cf0"]
 
 
 def code(name):
