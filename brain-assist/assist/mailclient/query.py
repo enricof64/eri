@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is"}
+_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is", "category"}
 
 
 @dataclass
@@ -26,10 +26,14 @@ class Query:
     before: Optional[str] = None              # ISO date
     after: Optional[str] = None
     unread: bool = False
+    starred: bool = False
+    important: bool = False
+    category: Optional[str] = None
 
     def empty(self) -> bool:
         return not (self.text or self.from_ or self.to or self.subject or self.container or self.has_attachment
-                    or self.before or self.after or self.unread)
+                    or self.before or self.after or self.unread
+                    or self.starred or self.important or self.category)
 
 
 def _iso(v: str) -> Optional[str]:
@@ -66,6 +70,12 @@ def parse(s: str) -> Query:
             q.has_attachment = True
         elif op == "is" and val.lower() == "unread":
             q.unread = True
+        elif op == "is" and val.lower() in ("starred", "flagged"):
+            q.starred = True
+        elif op == "is" and val.lower() == "important":
+            q.important = True
+        elif op == "category" and val.lower() in ("people", "transactional", "notification", "newsletter", "promo", "spam", "unknown"):
+            q.category = val.lower()
         elif op in ("before", "after") and _iso(val):
             setattr(q, op, _iso(val))
         else:
@@ -88,6 +98,10 @@ def to_gmail(q: Query) -> str:
         parts.append("after:" + q.after.replace("-", "/"))
     if q.unread:
         parts.append("is:unread")
+    if q.starred:
+        parts.append("is:starred")
+    if q.important:
+        parts.append("is:important")
     return " ".join(p for p in parts if p)
 
 

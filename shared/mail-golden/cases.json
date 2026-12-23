@@ -1,0 +1,737 @@
+{
+ "version": 1,
+ "steps": [
+  {
+   "name": "inbox_default",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "counts": "true"
+    }
+   },
+   "note": "all stored mail, newest conversation first, with counts"
+  },
+  {
+   "name": "inbox_inbox_only",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {}
+   },
+   "note": "default container is INBOX: a conversation with a message in the Inbox"
+  },
+  {
+   "name": "inbox_unread",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "unread": "true"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_starred",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "starred": "true"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_has_attachment",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "has_attachment": "true"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_account",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "account": [
+      "home"
+     ]
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_label",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "label": [
+      "Receipts"
+     ]
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_view_newsletter",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "view": "newsletter"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_date_range",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "after": "2026-12-01",
+     "before": "2026-12-02",
+     "limit": "3"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_snoozed_only_empty",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "snoozed": "only"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "inbox_page1",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "limit": "5"
+    }
+   },
+   "note": "first page of a walk"
+  },
+  {
+   "name": "inbox_page2",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "limit": "5",
+     "cursor": "$inbox_page1"
+    }
+   },
+   "note": "second page: no overlap with page 1"
+  },
+  {
+   "name": "inbox_page3_last",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "limit": "5",
+     "cursor": "$inbox_page2"
+    }
+   },
+   "note": "the last page (14 conversations in 5+5+4): next_cursor is null"
+  },
+  {
+   "name": "inbox_counts",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox/counts",
+    "query": {
+     "container": ""
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "conversation_open",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/conversations/work/$cid:inbox_default:Re: Quarterly report",
+    "query": {}
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_invoice",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_from",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "from:shop",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_subject",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "subject:invoice",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_to",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "to:boss",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_has_attachment",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "has:attachment",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_is_unread",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "is:unread invoice",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_is_starred",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "is:starred",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_label",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "label:Receipts",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_in_sent",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "in:SENT",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_before",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice before:2026-12-01",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_after",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice after:2026-12-01",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_category",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "category:newsletter",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_two_words",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "dinner friday",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_phrase",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "\"table for\"",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_no_match",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "nonexistentword",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_prefix",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "quart",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_date_grouped",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "quarterly",
+     "sort": "date"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_relevance",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "relevance"
+    }
+   },
+   "note": "scores are rounded; order is score desc then mailbox id asc then row desc"
+  },
+  {
+   "name": "search_page1",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "filler",
+     "sort": "date",
+     "limit": "4"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_page2",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "filler",
+     "sort": "date",
+     "limit": "4",
+     "cursor": "$search_page1"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_page3_last",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "filler",
+     "sort": "date",
+     "limit": "4",
+     "cursor": "$search_page2"
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_account_filter",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "date",
+     "account": [
+      "old"
+     ]
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "search_other_person",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "invoice",
+     "sort": "date"
+    }
+   },
+   "note": "frank sees only his own mailbox"
+  },
+  {
+   "name": "inbox_other_person",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": ""
+    }
+   },
+   "note": ""
+  },
+  {
+   "name": "pin_sender",
+   "person": "erin",
+   "request": {
+    "method": "PUT",
+    "path": "/v1/mail/senders/categories",
+    "query": {},
+    "body": {
+     "address": "shop@example.test",
+     "category": "promo"
+    }
+   }
+  },
+  {
+   "name": "pinned_list",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/senders/categories",
+    "query": {}
+   }
+  },
+  {
+   "name": "inbox_view_promo_after_pin",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "view": "promo"
+    }
+   },
+   "note": "the pin overrides the classifier in every mailbox of the person"
+  },
+  {
+   "name": "unpin_sender",
+   "person": "erin",
+   "request": {
+    "method": "PUT",
+    "path": "/v1/mail/senders/categories",
+    "query": {},
+    "body": {
+     "address": "shop@example.test",
+     "category": null
+    }
+   }
+  }
+ ],
+ "errors": [
+  {
+   "name": "err_bad_view",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "view": "nope"
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.bad_view"
+   }
+  },
+  {
+   "name": "err_bad_snoozed",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "snoozed": "maybe"
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.bad_snoozed"
+   }
+  },
+  {
+   "name": "err_bad_date",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "after": "12/01/2026"
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.bad_date"
+   }
+  },
+  {
+   "name": "err_bad_sort",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "x",
+     "sort": "newest"
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.bad_sort"
+   }
+  },
+  {
+   "name": "err_empty_query",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/search",
+    "query": {
+     "q": "  "
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.empty_query"
+   }
+  },
+  {
+   "name": "err_foreign_account",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "account": [
+      "fbox"
+     ]
+    }
+   },
+   "expect": {
+    "status": 404,
+    "error_code": "mail.mailbox"
+   }
+  },
+  {
+   "name": "err_cursor_of_another_person",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "cursor": "$inbox_page1"
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.bad_cursor"
+   }
+  },
+  {
+   "name": "err_cursor_of_another_list",
+   "person": "erin",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {
+     "container": "",
+     "unread": "true",
+     "cursor": "$inbox_page1"
+    }
+   },
+   "expect": {
+    "status": 400,
+    "error_code": "mail.bad_cursor"
+   }
+  },
+  {
+   "name": "err_foreign_conversation",
+   "person": "frank",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/conversations/home/$cid:inbox_default:Re: Quarterly report",
+    "query": {}
+   },
+   "expect": {
+    "status": 404,
+    "error_code": "mail.not_found"
+   }
+  },
+  {
+   "name": "err_not_the_persons_session",
+   "person": "erin",
+   "as": "service_token",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {}
+   },
+   "expect": {
+    "status": 403,
+    "error_code": "mail.person_only"
+   }
+  },
+  {
+   "name": "err_disabled",
+   "person": "erin",
+   "as": "flag_off",
+   "request": {
+    "method": "GET",
+    "path": "/v1/mail/inbox",
+    "query": {}
+   },
+   "expect": {
+    "status": 404,
+    "error_code": "mail.disabled"
+   }
+  }
+ ]
+}
