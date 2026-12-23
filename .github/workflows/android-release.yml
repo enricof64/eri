@@ -26,6 +26,8 @@
 #            SHA256SUMS (of those two files)
 # Modules: brain=:androidApp, chat=:app-chat, note=:app-notes, task=:app-tasks,
 # phone=:app-phone (ERI Telefono), messaggi=:app-messaggi (ERI Message), files=:app-files (ERI Files).
+# ERI Mail (:app-mail, prefix `mail`) is in the catalog with release:false and github_release:false, like ERI Finance and ERI Auto: it is built and tested on
+# pull requests but is NOT in this plan (not even by `apps=auto` or `all`). The owner flips `github_release` in .github/android-apps.json to make it available here.
 # The plain `vX.Y.Z` tag is never created by this workflow.
 #
 # Version: versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` (global, as the

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.mailui
+
+import androidx.compose.runtime.Composable
+import io.github.enricof64.eri.mail.MailCache
+import io.github.enricof64.eri.shared.BrainRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
+/** What the platform side gives the shared screens (the same shape as ERI Finance's `FinanceAppEnv`). */
+class MailAppEnv(
+    /** The profiles (server address + token) and the HTTP client: the same login machinery as the other ERI apps. */
+    val repository: BrainRepository,
+    /** The encrypted offline copy of one profile: SQLite sealed with a key from the platform's secure store (the host opens it). Memory is a valid answer. */
+    val cacheFor: (profileId: String) -> MailCache,
+    val nowMs: () -> Long,
+    /** Minutes east of UTC at this moment, for the times in the lists. */
+    val utcOffsetMinutes: () -> Int = { 0 },
+    /** The app lock: the gate draws nothing but the lock screen while it is locked. */
+    val appLock: AppLockController = AppLockController.off(),
+    /** A profile was signed out: the host deletes its saved mail (the file, the key). */
+    val onSignedOut: (profileId: String) -> Unit = {},
+    /** Android's back button while [enabled]; iOS has none (the screens draw their own Back). */
+    val backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
+    /** Each element means «look at the server now» (the app came to the foreground, the network came back): the outbox goes out and the list refreshes. */
+    val refreshSignal: Flow<Unit> = emptyFlow(),
+    /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
+    val devPrepare: suspend () -> Unit = {},
+    /** Start in the demo (a launch argument for screenshots and the store review); the person can leave it. */
+    val startInDemo: Boolean = false,
+)

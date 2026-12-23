@@ -32,6 +32,7 @@ core:model        (KMP)     ──► kotlinx.serialization only
 | `core:kanban` | ERI Board (SPEC §778): the shared Kanban contract (rank, move, delta) read by `shared/board-golden/board.jsonl` in Python, JS and Kotlin, and its Compose renderer; used by Progetti in ERI Brain and ERI Task |
 | `core:files` | ERI Files app contract (S0, `docs/dev/eri-files-app.md`): server models, `FilesBackend` + `Capabilities`, name rules, repository, restart-safe upload queue, `FakeBackend`; no UI and no HTTP client yet |
 | `core:financeui`, `app-finance` | ERI Finance app (`docs/dev/eri-finance-app.md`): standalone screens over `core:finance`, demo mode, FLAG_SECURE host; release off |
+| `core:mail`, `core:mailui`, `app-mail` | ERI Mail on the phones (M4a, `docs/dev/eri-mail-app.md`): the unified-inbox client, the sealed offline cache with its size setting, the outbox of archive / star / read, the device snooze, the screens, the app lock; release off |
 | `core:onboarding` | Token/QR onboarding, profile sharing between apps |
 | `androidApp` | ERI Brain: the full app and the Assist overlay (`VoiceInteractionService`) |
 | `app-chat`, `app-notes`, `app-tasks` | ERI Chat, ERI Note (Nextcloud Notes, offline-first), ERI Task (CalDAV via `/v1/tasks`, offline-first) |

@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">ERI Mail</string>
+    <string name="first_run_subtitle">Connect to your ERI server to read your mail. Your mailboxes stay on your server: this phone never talks to Gmail, Microsoft or any mail provider.</string>
+
+    <!-- demo -->
+    <string name="demo_try">Try the demo</string>
+    <string name="demo_try_hint">No server needed: invented mailboxes you can explore.</string>
+    <string name="demo_banner">Demo: invented mail. Nothing here is real and nothing leaves this phone.</string>
+    <string name="demo_exit">Leave the demo</string>
+
+    <!-- inbox -->
+    <string name="inbox_title">Inbox</string>
+    <string name="filter_all">All accounts</string>
+    <string name="filter_unread">Unread</string>
+    <string name="filter_starred">Starred</string>
+    <string name="filter_needs_reply">Needs reply</string>
+    <string name="filter_people">People</string>
+    <string name="inbox_empty_title">Nothing here</string>
+    <string name="inbox_empty_body">When mail arrives in your mailboxes it shows up here.</string>
+    <string name="inbox_loading">Loading</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_search">Search</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_load_more">Load more</string>
+    <string name="messages_count">%1$d messages</string>
+    <string name="unread_dot">Unread</string>
+    <string name="attachment_label">Has an attachment</string>
+
+    <!-- actions -->
+    <string name="action_archive">Archive</string>
+    <string name="action_star">Star</string>
+    <string name="action_unstar">Remove star</string>
+    <string name="action_mark_unread">Mark as unread</string>
+    <string name="action_mark_read">Mark as read</string>
+    <string name="action_snooze">Snooze</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="snooze_3h">In 3 hours</string>
+    <string name="snooze_tomorrow">Tomorrow (in 24 hours)</string>
+    <string name="snooze_3d">In 3 days</string>
+    <string name="snooze_week">In a week</string>
+    <string name="snooze_note">Snoozed on this phone only: your server has no snooze yet.</string>
+    <string name="done_archive">Archived</string>
+    <string name="done_unarchive">Back in the inbox</string>
+    <string name="done_star">Starred</string>
+    <string name="done_unstar">Star removed</string>
+    <string name="done_read">Marked as read</string>
+    <string name="done_unread">Marked as unread</string>
+    <string name="done_snoozed">Snoozed on this phone</string>
+    <string name="no_write_hint">ERI cannot change this mailbox. Turn on «let ERI organise this mailbox» in ERI Brain.</string>
+    <string name="refused_changes">%1$d changes were not applied and were undone. Details at the top of the inbox.</string>
+
+    <!-- banners -->
+    <string name="banner_offline">Offline: showing the mail saved on this phone.</string>
+    <string name="banner_error">The server answered with an error (%1$s). Showing what this phone has.</string>
+    <string name="banner_pending">%1$d changes waiting to be sent. They go out when the server is reachable.</string>
+    <string name="banner_failed">%1$d changes could not be applied and were undone: %2$s</string>
+    <string name="reason_write_off">organising mail is off for that mailbox</string>
+    <string name="reason_write_disabled">organising mail is not switched on on the server</string>
+    <string name="reason_scope">that mailbox needs a new permission (see ERI Brain)</string>
+    <string name="reason_not_found">the message no longer exists</string>
+    <string name="reason_other">the server refused it</string>
+    <string name="snoozed_here">%1$d snoozed on this phone</string>
+    <string name="snoozed_show">Show</string>
+    <string name="snoozed_title">Snoozed on this phone</string>
+    <string name="snoozed_bring_back">Bring back</string>
+    <string name="snoozed_until">Back %1$s</string>
+
+    <!-- conversation -->
+    <string name="thread_loading">Loading the conversation</string>
+    <string name="thread_offline">Offline: showing the messages you opened before.</string>
+    <string name="thread_body_missing">Tap to load this message</string>
+    <string name="thread_no_text">This message has no text.</string>
+    <string name="thread_to">To: %1$s</string>
+    <string name="thread_attachments">Attachments</string>
+    <string name="thread_attachment_note">Attachments are opened on the web for now.</string>
+    <string name="account_chip">%1$s</string>
+
+    <!-- search -->
+    <string name="search_hint">Search all mailboxes</string>
+    <string name="search_empty">No results</string>
+    <string name="search_offline">Offline: searching only the mail saved on this phone.</string>
+    <string name="search_skipped">Some mailboxes could not answer: %1$s</string>
+    <string name="search_tip">Try from:bob, is:unread, has:attachment</string>
+
+    <!-- settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_accounts">Accounts</string>
+    <string name="settings_writes_on">Archive, star and read are on</string>
+    <string name="settings_writes_off">Read only (turn on organising in ERI Brain)</string>
+    <string name="settings_cache">Mail kept on this phone</string>
+    <string name="cache_recent">Recent: last 30 days and the last 500 conversations</string>
+    <string name="cache_3m">The last 3 months</string>
+    <string name="cache_12m">The last 12 months</string>
+    <string name="cache_all">Everything stored on the server</string>
+    <string name="cache_hint">Encrypted with a key that stays inside this phone. A smaller setting also frees space.</string>
+    <string name="cache_stats">%1$d conversations and %2$d messages saved on this phone</string>
+    <string name="cache_clear">Clear the saved mail</string>
+    <string name="cache_clear_hint">Removes the copy on this phone. It fills again from your server; changes waiting to be sent are kept.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_hint">Removes this phone's access and its saved mail.</string>
+
+    <!-- lock -->
+    <string name="lock_title">ERI Mail is locked</string>
+    <string name="lock_body">Unlock with your fingerprint, face or screen lock to read your mail.</string>
+    <string name="lock_failed_body">The phone refused. Try again, or wait if it asks you to.</string>
+    <string name="lock_not_available_body">This phone has no screen lock or fingerprint set up, so there is nothing to ask. You can use ERI Mail without a lock, or set one up in the phone settings.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_continue_without">Use without a lock</string>
+    <string name="lock_prompt_title">Unlock ERI Mail</string>
+    <string name="lock_prompt_reason">Your mail is private</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_lock_toggle">Lock the app</string>
+    <string name="privacy_lock_hint">Ask for your fingerprint, face or screen lock when you open the app.</string>
+    <string name="privacy_idle_now">Always</string>
+    <string name="privacy_idle_1m">After 1 min</string>
+    <string name="privacy_idle_5m">After 5 min</string>
+    <string name="privacy_idle_15m">After 15 min</string>
+    <string name="privacy_idle_hint">How long the app can be in the background before it locks.</string>
+
+    <!-- dates -->
+    <string-array name="months_short">
+        <item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item><item>May</item><item>Jun</item>
+        <item>Jul</item><item>Aug</item><item>Sep</item><item>Oct</item><item>Nov</item><item>Dec</item>
+    </string-array>
+    <string name="date_day_month">%1$d %2$s</string>
+    <string name="date_day_month_year">%1$d %2$s %3$d</string>
+    <string name="unknown_sender">(no sender)</string>
+    <string name="no_subject">(no subject)</string>
+</resources>
