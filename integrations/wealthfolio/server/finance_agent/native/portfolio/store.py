@@ -378,6 +378,10 @@ class PortfolioStore(abc.ABC):
     @abc.abstractmethod
     async def void(self, person: str, activity_id: str) -> None: ...
 
+    async def unvoid(self, person: str, activity_id: str) -> None:
+        """Undo a void (docs/dev/eri-finance-app-writes.md: the app's undo of a delete). Not abstract: a store that cannot says so, nothing else breaks."""
+        raise PortfolioError("this store cannot restore a voided activity")
+
     # splits
     @abc.abstractmethod
     async def add_split(self, person: str, s: SplitEvent) -> None: ...
@@ -590,6 +594,13 @@ class MemoryPortfolioStore(PortfolioStore):
             r["voided_at"] = utcnow()
         await self.mark_dirty(person, r["account_id"], r["day"])
 
+    async def unvoid(self, person: str, activity_id: str) -> None:
+        r = self._act.get(activity_id)
+        if r is None or r["person"] != person:
+            raise PortfolioError("unknown activity")
+        r["voided_at"] = None
+        await self.mark_dirty(person, r["account_id"], r["day"])
+
     # splits
     async def add_split(self, person: str, s: SplitEvent) -> None:
         self._splits[(person, s.instrument, s.day)] = replace(s, ratio=q8(s.ratio))
@@ -746,6 +757,8 @@ SQL_ACTIVITIES = (
 SQL_ACTIVITY = "SELECT " + _ACT_COLS + " FROM finance.activity WHERE person = %(person)s AND id = %(id)s"
 SQL_VOID = ("UPDATE finance.activity SET voided_at = coalesce(voided_at, now()) WHERE person = %(person)s AND id = %(id)s "
             "RETURNING account_id, day")
+SQL_UNVOID = ("UPDATE finance.activity SET voided_at = NULL WHERE person = %(person)s AND id = %(id)s AND voided_at IS NOT NULL "
+              "RETURNING account_id, day")
 SQL_ADD_SPLIT = ("INSERT INTO finance.split_event (person, instrument_id, day, ratio, source) VALUES (%(person)s, "
                  "%(instrument_id)s, %(day)s, %(ratio)s, %(source)s) ON CONFLICT (person, instrument_id, day) "
                  "DO UPDATE SET ratio = EXCLUDED.ratio, source = EXCLUDED.source")
@@ -834,7 +847,7 @@ SQL_LEDGER_COUNT = "SELECT coalesce(sum(n), 0) AS n FROM finance.market_call WHE
 
 STATEMENTS = (SQL_SAVE_ACCOUNT, SQL_ACCOUNT, SQL_MARK_DIRTY, SQL_CLEAR_DIRTY, SQL_SAVE_INSTRUMENT, SQL_INSTRUMENTS,
               SQL_ADD_ALIAS, SQL_FIND_ALIAS, SQL_ALIASES, SQL_SAVE_UNRESOLVED, SQL_UNRESOLVED, SQL_CLEAR_UNRESOLVED,
-              SQL_ADD_ACTIVITY, SQL_ACTIVITIES, SQL_ACTIVITY, SQL_VOID, SQL_ADD_SPLIT, SQL_SPLITS, SQL_PUT_PRICE, SQL_PRICES,
+              SQL_ADD_ACTIVITY, SQL_ACTIVITIES, SQL_ACTIVITY, SQL_VOID, SQL_UNVOID, SQL_ADD_SPLIT, SQL_SPLITS, SQL_PUT_PRICE, SQL_PRICES,
               SQL_PRICE_BEFORE, SQL_PUT_FX, SQL_FX, SQL_ADD_COVERAGE, SQL_COVERAGE, SQL_SETTINGS, SQL_CLEAR_SETTINGS,
               SQL_PUT_SETTING, SQL_DEL_LOTS, SQL_DEL_DISPOSALS, SQL_DEL_POSITIONS, SQL_DEL_SNAPSHOTS, SQL_PUT_LOT, SQL_LOTS,
               SQL_PUT_DISPOSAL, SQL_DISPOSALS, SQL_PUT_POSITION, SQL_POSITIONS, SQL_PUT_SNAPSHOT, SQL_SNAPSHOTS, SQL_ROLE_CHECK)
@@ -1020,6 +1033,12 @@ class PgPortfolioStore(PortfolioStore):
     async def void(self, person: str, activity_id: str) -> None:
         rows = await self._q(SQL_VOID, {"person": person, "id": activity_id})
         if not rows:
+            raise PortfolioError("unknown activity")
+        await self.mark_dirty(person, rows[0]["account_id"], rows[0]["day"])
+
+    async def unvoid(self, person: str, activity_id: str) -> None:
+        rows = await self._q(SQL_UNVOID, {"person": person, "id": activity_id})
+        if not rows:                                   # unknown, somebody else's, or not voided: the same answer
             raise PortfolioError("unknown activity")
         await self.mark_dirty(person, rows[0]["account_id"], rows[0]["day"])
 

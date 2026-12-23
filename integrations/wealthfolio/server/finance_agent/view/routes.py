@@ -158,6 +158,9 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
                "periods": list(PERIODS),
                "reason": None if await st.accounts(who.user) else "nothing_linked"}
         label = await _portfolio_label(request, who) if portfolio_enabled() else None
+        from . import portfolio_screen             # docs/dev/eri-finance-app-writes.md: the forms show only for a person whose source IS the native ledger
+        if portfolio_screen.capability() and label == "native":     # absent = false: a body without the feature is the old body
+            out["capabilities"]["app_portfolio_writes"] = True
         if label:                                 # SPEC 942.11: `portfolio: wrapper|native|preparing`, once the person has chosen
             out["portfolio"] = label              # (absent = the default, the wrapper: the flag-off and never-chosen body is unchanged)
         return out
@@ -165,6 +168,10 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
     bank_on = _has_bank(who)
     caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request),
             **(assets_routes.capabilities() if linked else {}), **shares_routes.capabilities(), **await plan_runtime.capabilities(request, who.user)}
+    if portfolio_enabled():                        # docs/dev/eri-finance-app-writes.md: a person can have chosen the native ledger without the native bank mode
+        from . import portfolio_screen
+        if portfolio_screen.capability() and await _portfolio_label(request, who) == "native":
+            caps["app_portfolio_writes"] = True
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
@@ -467,6 +474,8 @@ def install(app: Any) -> None:
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
     from . import portfolio_routes             # SPEC 942 slice P6: status, switch, approved writes and export of the native portfolio
     app.include_router(portfolio_routes.router)
+    from . import portfolio_screen             # docs/dev/eri-finance-app-writes.md: the person's own screen edits of the native ledger (hidden, off by default)
+    app.include_router(portfolio_screen.router)
     from . import plan_routes                  # SPEC 943: transfers list and the approved-write family native/plan/{prepare,write}
     app.include_router(plan_routes.router)
     plan_routes.install_visible(app)

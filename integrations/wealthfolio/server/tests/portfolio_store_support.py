@@ -196,6 +196,14 @@ class FakePg:
             return [{"account_id": r[0]["account_id"], "day": r[0]["day"]}]
         d[P.SQL_VOID] = void
 
+        def unvoid(p):
+            r = [x for x in t["activity"] if x["person"] == p["person"] and x["id"] == p["id"] and x["voided_at"] is not None]
+            if not r:
+                return []
+            r[0]["voided_at"] = None
+            return [{"account_id": r[0]["account_id"], "day": r[0]["day"]}]
+        d[P.SQL_UNVOID] = unvoid
+
         def add_split(p):
             t["split"][:] = [r for r in t["split"] if not (r["person"] == p["person"] and r["instrument_id"] == p["instrument_id"] and r["day"] == p["day"])]
             t["split"].append(dict(p))

@@ -80,6 +80,14 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 |---|---|---|
 | `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20). The prefix alone is not a variable. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
+| `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |
+| `FINANCE_SCREEN_WRITES_PER_MINUTE` | `10` | Screen writes one person may make in a minute. |
+| `FINANCE_SCREEN_WRITES_PER_HOUR` | `60` | Screen writes one person may make in an hour. |
+| `FINANCE_SCREEN_CHECKS_PER_HOUR` | `240` | Confirmation-token checks one person may make in an hour. |
+| `FINANCE_SCREEN_UNDO_WINDOW_S` | `600` | Seconds during which a successful screen write can be undone with its inverse. |
+| `FINANCE_SCREEN_CONFIRM_ABOVE` | `5000` | A value at or above this number (compared as written, no currency conversion) needs a single-use confirmation token, like a delete or a restore. |
+| `FINANCE_SCREEN_SECRET` | random per start | Secret (24 or more characters) that signs the confirmation tokens; set it when more than one worker must accept each other's tokens. |
+| `FINANCE_SCREEN_IDEM_STORE` | next to the approvals store | Path of the SQLite file that remembers the operation ids already applied (idempotent retries). |
 | `PAPERLESS_TAGS` | `mail-intake` | The real variable is `MAIL_INTAKE_PAPERLESS_TAGS`: comma-separated Paperless tags put on uploaded documents. At most the first 4 are used. |
 | `MAIL_CARD_SENDS_PER_MIN` | `5` | Per person, how many sends of mail cards are allowed in one minute. Over the limit the API answers 429. A non-numeric value falls back to 5. |
 

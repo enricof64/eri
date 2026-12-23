@@ -166,9 +166,10 @@ async def status(p: Principal = Depends(require_principal)):
         d = await _call(p, "status", {})
     except ApiError as e:
         return {"available": False, "reason": e.code}
-    from . import writes as finance_writes  # SPEC §919: imported here, it imports this module
+    from . import screen_writes, writes as finance_writes  # SPEC §919, §949: imported here, they import this module
     return {"available": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
-            "provider": d.get("provider"), "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled()}}
+            "provider": d.get("provider"), "capabilities": {**(d.get("capabilities") or {}), "app_writes": finance_writes.enabled(),
+                                                         **({"app_screen_writes": True} if screen_writes.enabled() else {})}}
 
 
 @router.put("/household/consent")
