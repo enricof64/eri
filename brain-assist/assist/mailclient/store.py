@@ -901,7 +901,7 @@ class MailStore:
             return []
 
     def search_page(self, words: Sequence[str] = (), *, sender: Sequence[str] = (), subject: Sequence[str] = (),
-                    container: Optional[str] = None, unread: bool = False, has_att: bool = False,
+                    filename: Sequence[str] = (), container: Optional[str] = None, unread: bool = False, has_att: bool = False,
                     after: Optional[str] = None, before: Optional[str] = None,
                     cursor: Optional[Dict[str, Any]] = None, limit: int = 50
                     ) -> Optional[Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]]:
@@ -918,6 +918,7 @@ class MailStore:
         parts = [f'"{clean(w)}"*' for w in words if clean(w)]
         parts += [f'sender : "{clean(w)}"*' for w in sender if clean(w)]
         parts += [f'subject : "{clean(w)}"*' for w in subject if clean(w)]
+        parts += [f'atts : "{clean(w)}"*' for w in filename if clean(w)]
         if not parts:
             return None
         where, args = self._where(container, None, unread)
@@ -1166,13 +1167,15 @@ class MailStore:
 
 
     # ── search over conversations (ERI Mail M2a) ───────────────────────────
-    def _search_match(self, words: Sequence[str], sender: Sequence[str], subject: Sequence[str], to: Sequence[str]) -> Optional[str]:
+    def _search_match(self, words: Sequence[str], sender: Sequence[str], subject: Sequence[str], to: Sequence[str],
+                      filename: Sequence[str] = ()) -> Optional[str]:
         def clean(v: str) -> str:
             return v.replace('"', " ").strip()
         parts = [f'"{clean(w)}"*' for w in words if clean(w)]
         parts += [f'sender : "{clean(w)}"*' for w in sender if clean(w)]
         parts += [f'subject : "{clean(w)}"*' for w in subject if clean(w)]
         parts += [f'rcpt : "{clean(w)}"*' for w in to if clean(w)]
+        parts += [f'atts : "{clean(w)}"*' for w in filename if clean(w)]
         return " AND ".join(parts) or None
 
     def _msg_where(self, a: str, *, container: Optional[str], labels: Sequence[str], unread: bool, starred: bool, has_att: bool,
@@ -1200,8 +1203,8 @@ class MailStore:
         return w, args
 
     def search_threads(self, words: Sequence[str] = (), *, sender: Sequence[str] = (), subject: Sequence[str] = (),
-                       to: Sequence[str] = (), container: Optional[str] = None, labels: Sequence[str] = (), unread: bool = False,
-                       starred: bool = False, has_att: bool = False, after: Optional[str] = None, before: Optional[str] = None,
+                       to: Sequence[str] = (), filename: Sequence[str] = (), container: Optional[str] = None,
+                       labels: Sequence[str] = (), unread: bool = False, starred: bool = False, has_att: bool = False, after: Optional[str] = None, before: Optional[str] = None,
                        important: bool = False, category: Optional[str] = None, sort: str = "date",
                        cursor: Optional[Dict[str, Any]] = None, limit: int = 50, now: Optional[int] = None, pool: int = 300
                        ) -> Optional[List[Dict[str, Any]]]:
@@ -1213,7 +1216,7 @@ class MailStore:
             return None
         if to and not self.to_indexed():
             return None
-        match = self._search_match(words, sender, subject, to)
+        match = self._search_match(words, sender, subject, to, filename)
         if match is None:
             return None
         now = int(time.time()) if now is None else now

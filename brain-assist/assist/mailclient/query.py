@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import List, Optional
 
-_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is", "category"}
+_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is", "category", "filename"}
 
 
 @dataclass
@@ -21,6 +21,7 @@ class Query:
     from_: List[str] = field(default_factory=list)
     to: List[str] = field(default_factory=list)
     subject: List[str] = field(default_factory=list)
+    filename: List[str] = field(default_factory=list)      # words of an attachment's name
     container: Optional[str] = None
     has_attachment: bool = False
     before: Optional[str] = None              # ISO date
@@ -31,7 +32,7 @@ class Query:
     category: Optional[str] = None
 
     def empty(self) -> bool:
-        return not (self.text or self.from_ or self.to or self.subject or self.container or self.has_attachment
+        return not (self.text or self.from_ or self.to or self.subject or self.filename or self.container or self.has_attachment
                     or self.before or self.after or self.unread
                     or self.starred or self.important or self.category)
 
@@ -64,6 +65,8 @@ def parse(s: str) -> Query:
             q.to.append(val)
         elif op == "subject":
             q.subject.append(val)
+        elif op == "filename":
+            q.filename.append(val)
         elif op in ("in", "label"):
             q.container = val
         elif op == "has" and val.lower() == "attachment":
@@ -90,6 +93,7 @@ def to_gmail(q: Query) -> str:
     parts = [quote(t) if " " in t else t.replace('"', "") for t in q.text]
     parts += [f"from:{quote(v)}" for v in q.from_] + [f"to:{quote(v)}" for v in q.to]
     parts += [f"subject:{quote(v)}" for v in q.subject]
+    parts += [f"filename:{quote(v)}" for v in q.filename]
     if q.has_attachment:
         parts.append("has:attachment")
     if q.before:
@@ -103,6 +107,14 @@ def to_gmail(q: Query) -> str:
     if q.important:
         parts.append("is:important")
     return " ".join(p for p in parts if p)
+
+
+def filename_terms(q: Query) -> List[str]:
+    """Words of `filename:` as separate tokens for the `atts` column of the local index (names split on `.`, `_`, `-` there)."""
+    out: List[str] = []
+    for v in q.filename:
+        out += re.findall(r"[\w]{2,}", v.lower())
+    return out[:12]
 
 
 def fts_parts(q: Query) -> "tuple[List[str], List[str], List[str]]":
