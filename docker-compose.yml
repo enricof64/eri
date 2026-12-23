@@ -263,6 +263,8 @@ services:
       # URI to register in Google Cloud is that address plus "/".
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-}
+      GOOGLE_MAIL_OAUTH_CLIENT_ID: ${GOOGLE_MAIL_OAUTH_CLIENT_ID:-}
+      GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE:-}
       WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-}
       # The browser calls the dashboard, which acts as a proxy: the origin to allow
       # is the dashboard's, not the API's.

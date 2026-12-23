@@ -68,13 +68,14 @@ async def internal_imap_token(user_id: str, account_id: str, response: Response,
         raise _err(403, "google.imap_not_enabled", "IMAP access is not enabled for this account")
     if acc["needs_reauth"]:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
-    refresh = gst.open_secrets(acc, ring).get("refresh_token", "")
+    from .google_mail import flag_reauth, mail_refresh
+    refresh, profile = mail_refresh(gst.open_secrets(acc, ring))
     if not refresh:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     try:
-        tok = await gapi.access_token(acc["id"], refresh, gapi.GMAIL_FULL, strict=True)
+        tok = await gapi.access_token(acc["id"], refresh, gapi.GMAIL_FULL, strict=True, **({"profile": profile} if profile else {}))
     except gapi.NeedsReauth as e:
-        gst.set_reauth(uid, acc["id"], e.reason)
+        flag_reauth(uid, acc, profile, e.reason)
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     except gapi.RateLimited as e:
         ex = _err(429, "google.rate_limited", "Google asked to slow down")
@@ -82,6 +83,6 @@ async def internal_imap_token(user_id: str, account_id: str, response: Response,
         raise ex
     except gapi.GoogleError as e:
         raise _err(502 if e.status >= 500 or e.status < 400 else e.status, e.code, str(e))
-    expires = gapi.access_expiry(acc["id"], gapi.GMAIL_FULL)
+    expires = gapi.access_expiry(acc["id"], gapi.GMAIL_FULL, profile)
     response.headers["Cache-Control"] = "no-store"
     return {"access_token": tok, "expires_in": max(60, int(expires - time.time()))}

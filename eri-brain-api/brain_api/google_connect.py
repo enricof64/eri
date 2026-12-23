@@ -166,7 +166,7 @@ def google_setup(act=Depends(require_actor)):
 @router.get("/v1/users/{user_id}/google")
 def google_status(user_id: str, act=Depends(require_actor)):
     uid = _person(user_id, act)
-    out: Dict[str, Any] = {"available": gapi.available(), "features": sorted(gapi.FEATURES),
+    out: Dict[str, Any] = {"available": gapi.available(), "mail_client": gapi.available(gapi.MAIL_PROFILE), "features": sorted(gapi.FEATURES),
                            "key_ready": True, "accounts": []}
     try:
         ring = _ring()
@@ -185,7 +185,7 @@ def google_connect(user_id: str, body: Dict[str, Any] = Body(default={}), act=De
     already linked (incremental authorization)."""
     uid = _person(user_id, act)
     _ring()
-    if not gapi.available():
+    if not gapi.available() and not gapi.available(gapi.MAIL_PROFILE):
         raise _err(409, "google.unavailable", "this install does not offer «Connect Google»")
     account_id, hint = str(body.get("account_id") or ""), ""
     asked = body.get("features")
@@ -194,9 +194,19 @@ def google_connect(user_id: str, body: Dict[str, Any] = Body(default={}), act=De
         # sent to a calendar consent screen); calendar changes are a separate, explicit opt-in.
         have = gst.features_of(account_id) if gst.account(uid, account_id) else []
         asked = [f for f in have if f in gapi.FEATURES and f not in ("calendar_twoway", "gmail_imap")] or ["calendar_mirror"]
+        if gapi.mail_client_configured():
+            # two clients, two consent screens: a plain «Reconnect» renews one side (`client: "mail"` = Gmail), never both at once
+            side = body.get("client") == gapi.MAIL_PROFILE
+            asked = [f for f in asked if (f in gapi.MAIL_FEATURE_SET) == side] or (["gmail_readonly"] if side else ["calendar_mirror"])
     features = [str(f) for f in (asked or ["calendar_mirror"])]
     if not features or any(f not in gapi.FEATURES for f in features):
         raise _err(422, "google.bad_feature", "unknown feature")
+    try:
+        profile = gapi.profile_for(features)
+    except gapi.GoogleError as e:
+        raise _err(e.status, e.code, str(e))
+    if not gapi.available(profile):
+        raise _err(409, "google.unavailable", "this install does not offer «Connect Google»")
     if "calendar_twoway" in features:
         # «Allow changes from ERI»: only as MORE access on an account already linked (the account keeps
         # working read-only until the person gives it), and never while the install's write switch is off
@@ -250,7 +260,8 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
     asked = [f for f in st["features"].split(",") if f in gapi.FEATURES]
     features = [f for f in asked if f not in gapi.OPTIONAL_FEATURES]     # must be granted
     try:
-        tok = await gapi.exchange_code(code, st["verifier"])
+        profile = gapi.profile_for(asked)           # the client the flow started on, from the features stored with its state
+        tok = await gapi.exchange_code(code, st["verifier"], profile)
     except gapi.GoogleError as e:
         raise _err(e.status if e.status < 600 else 502, e.code, str(e))
     # Scope downgrade: with granular consent the person may untick what we need.
@@ -285,7 +296,9 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
         # asked for more access on account A but signed in as B
         await _drop_unused_grant(tok)
         raise _err(409, "google.wrong_account", "you signed in with a different Google account")
-    old_refresh = gst.open_secrets(existing, ring).get("refresh_token", "") if existing else ""
+    old_secrets = gst.open_secrets(existing, ring) if existing else {}
+    skey = "refresh_token_mail" if profile == gapi.MAIL_PROFILE else "refresh_token"
+    old_refresh = old_secrets.get(skey, "")
     refresh = tok["refresh_token"] or old_refresh          # re-consent may not return a new one
     if not refresh:
         await _drop_unused_grant(tok)
@@ -295,14 +308,18 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
     # revoked: Google's revoke ends the whole grant, which would kill the token just saved.
     acc_id = existing["id"] if existing else gst.new_account_id()
     scopes = " ".join(sorted(set(tok["scope"].split()) | set((existing or {}).get("scopes", "").split())))
-    gst.upsert_account(uid, acc_id, tok["sub"],
-                       gst.sealed_for(uid, acc_id, {"refresh_token": refresh, "email_secret": tok["email"]}, ring),
+    # the other client's grant stays as it is: both refresh tokens live in the same sealed record
+    plain = {k: v for k, v in old_secrets.items() if k in ("refresh_token", "refresh_token_mail")}
+    plain.update({skey: refresh, "email_secret": tok["email"]})
+    gst.upsert_account(uid, acc_id, tok["sub"], gst.sealed_for(uid, acc_id, plain, ring),
                        scopes, features, {f: tok["scope"] for f in features})
-    gst.set_feature_scopes(acc_id, tok["scope"])           # every enabled feature: what Google grants NOW
+    # every enabled feature of THIS client: what Google grants NOW (with two clients, never the other client's features)
+    mine = None if not gapi.mail_client_configured() else [f for f in gapi.FEATURES if (f in gapi.MAIL_FEATURE_SET) == (profile == gapi.MAIL_PROFILE)]
+    gst.set_feature_scopes(acc_id, tok["scope"], mine)
     gapi.forget_access(acc_id)
     if "calendar_mirror" in gst.features_of(acc_id):       # a Gmail-only account has no calendar scope: do not ask
         try:
-            cals = await gapi.list_calendars(acc_id, refresh)
+            cals = await gapi.list_calendars(acc_id, plain.get("refresh_token", refresh))
             gst.merge_calendars(uid, acc_id, cals)
         except gapi.GoogleError as e:
             log.warning("google: calendar list failed for a new account (%s)", e.code)
@@ -499,11 +516,16 @@ async def google_disconnect(user_id: str, account_id: str,
     uid = _person(user_id, act)
     ring = _ring()
     acc = _own_account(uid, account_id)
-    refresh = gst.open_secrets(acc, ring).get("refresh_token", "")
+    sec = gst.open_secrets(acc, ring)
     # The grant is shared by everybody who linked this same Google account: revoke only when
     # this is the last holder; otherwise just forget our copy (and say nothing about why).
+    # Two OAuth clients = two grants (calendar/Drive and ERI Mail): both end here, each with its own token.
     shared = gst.sub_in_use(acc["sub"], acc["id"])
-    revoked = False if shared else (await gapi.revoke(refresh) if refresh else False)
+    revoked = False
+    if not shared:
+        for k in ("refresh_token", "refresh_token_mail"):
+            if sec.get(k):
+                revoked = (await gapi.revoke(sec[k])) or revoked
     gapi.forget_access(acc["id"])
     gst.delete_account(uid, acc["id"], keep_mirrors=(mirrors == "keep"))
     log.info("google: %s unlinked an account (%s), revoked=%s", uid, acc["id"], revoked)
