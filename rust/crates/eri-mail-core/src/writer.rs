@@ -161,11 +161,17 @@ impl Writer {
         let meta = Connection::open(dir.join("meta.db")).map_err(err)?;
         meta.busy_timeout(std::time::Duration::from_secs(10))
             .map_err(err)?;
+        // before anything is created: free pages are given back by `PRAGMA incremental_vacuum`, instead of the file only
+        // ever growing. A no-op on an existing database (see `schema::enable_incremental_vacuum` for the opt-in conversion).
+        meta.execute_batch("PRAGMA auto_vacuum=INCREMENTAL")
+            .map_err(err)?;
         let _: String = meta
             .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
             .map_err(err)?;
         schema::migrate(&meta).map_err(err)?;
         let fts = Connection::open(dir.join("fts.db")).map_err(err)?;
+        fts.execute_batch("PRAGMA auto_vacuum=INCREMENTAL")
+            .map_err(err)?;
         let _: String = fts
             .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
             .map_err(err)?;

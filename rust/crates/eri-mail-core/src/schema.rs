@@ -303,3 +303,29 @@ pub fn migrate_store(dir: &Path, now: i64) -> Result<Option<PathBuf>, MigrateErr
     migrate(&conn)?;
     Ok(Some(bak))
 }
+
+/// Opt-in maintenance: convert the databases of a store created before `auto_vacuum=INCREMENTAL` to it. SQLite can only
+/// change the mode with a full `VACUUM`, which rewrites the file (needs about the file size again in free disk space and
+/// an exclusive lock), so nothing calls this by itself. Invented copies only (marker file), like `migrate_store`; a real
+/// store is converted with the Python command documented in `docs/dev/eri-mail.md` after a backup. Returns the files converted.
+pub fn enable_incremental_vacuum(dir: &Path) -> Result<Vec<&'static str>, MigrateError> {
+    if !dir.join(INVENTED_MARKER).is_file() {
+        return Err(MigrateError::NotInvented);
+    }
+    let mut done = vec![];
+    for name in ["meta.db", "fts.db"] {
+        let path = dir.join(name);
+        if !path.is_file() {
+            continue;
+        }
+        let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        conn.busy_timeout(std::time::Duration::from_secs(10))?;
+        let mode: i64 = conn.query_row("PRAGMA auto_vacuum", [], |r| r.get(0))?;
+        if mode == 2 {
+            continue;
+        }
+        conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;")?;
+        done.push(name);
+    }
+    Ok(done)
+}
