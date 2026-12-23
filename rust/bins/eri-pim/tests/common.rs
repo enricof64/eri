@@ -50,9 +50,12 @@ impl Db {
         tokio::spawn(async move {
             let _ = conn.await;
         });
+        // a counter too: two tests of one process can read the same clock tick (it failed once in CI: duplicate database name)
+        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let name = format!(
-            "pim_t_{}_{}",
+            "pim_t_{}_{}_{}",
             std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()

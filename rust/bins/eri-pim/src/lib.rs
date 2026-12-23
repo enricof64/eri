@@ -20,6 +20,7 @@ pub mod contact;
 pub mod crm;
 pub mod dav;
 pub mod import_cmd;
+pub mod interactions;
 pub mod mirror_writer;
 pub mod profile;
 pub mod relations;
@@ -114,6 +115,7 @@ pub fn router(app: App) -> Router {
         .merge(crm::routes())
         .merge(calapi::routes())
         .merge(relations::routes())
+        .merge(interactions::routes())
         .merge(sched::routes::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
     Router::new()
