@@ -31,6 +31,8 @@ const QUERY_CANARY: &str = "canary-query-5a60";
 const ALIAS_CANARY: &str = "canary-alias-8e44";
 const NOTE_CANARY: &str = "canary-note-2f71";
 const REF_CANARY: &str = "canary-ref-6d03";
+const PHOTO_CANARY: &str = "canary-photo-4e19";
+const ACCOUNT_CANARY: &str = "canary-account-7b52";
 
 fn b64(s: &str) -> String {
     // the same encoder the tests use for Basic: the encoded form is a canary too
@@ -354,10 +356,84 @@ async fn nothing_a_request_carried_reaches_a_log_line() {
         Some(&json!({"text": NOTE_CANARY, "status": NOTE_CANARY})),
     )
     .await;
+    // phase C4: the id of a person of the photo service, the account it lives in, and a refused one (bad characters), on the good paths
+    // (a link, the same link again, another contact taking it, a day count) and on the refused ones.
+    db.admin
+        .execute(
+            "INSERT INTO brain_settings (key, value) VALUES ('pim.photos', '{\"enabled\": true}'::jsonb) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            &[],
+        )
+        .await
+        .unwrap();
+    let pl = format!("/v1/pim/people/{other}/photo-links");
+    for (m, path, who_, body) in [
+        (
+            "POST",
+            pl.clone(),
+            &who,
+            json!({"provider_person_id": PHOTO_CANARY, "provider_account": ACCOUNT_CANARY}),
+        ),
+        (
+            "POST",
+            pl.clone(),
+            &who,
+            json!({"provider_person_id": PHOTO_CANARY, "provider_account": ACCOUNT_CANARY}),
+        ),
+        (
+            "POST",
+            pl.clone(),
+            &agent,
+            json!({"provider_person_id": PHOTO_CANARY, "provider_account": ACCOUNT_CANARY}),
+        ),
+        (
+            "POST",
+            pl.clone(),
+            &who,
+            json!({"provider_person_id": format!("{PHOTO_CANARY}/../x y"), "provider_account": ACCOUNT_CANARY}),
+        ),
+        (
+            "POST",
+            pl.clone(),
+            &who,
+            json!({"provider": PHOTO_CANARY, "provider_person_id": PHOTO_CANARY}),
+        ),
+        (
+            "PUT",
+            format!("/v1/pim/people/{other}/photo-days"),
+            &who,
+            json!({"days": [{"day": "2026-12-20", "n": 3}, {"day": PHOTO_CANARY, "n": 1}]}),
+        ),
+        (
+            "PUT",
+            format!("/v1/pim/people/{other}/photo-days"),
+            &who,
+            json!({"days": [{"day": "2026-12-20", "n": 3}]}),
+        ),
+    ] {
+        json_http(api.addr, m, &path, who_, Some(&body)).await;
+    }
+    json_http(
+        api.addr,
+        "GET",
+        &format!("/v1/pim/photo-links?provider_person_id={PHOTO_CANARY}%2F{ACCOUNT_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
+    json_http(
+        api.addr,
+        "GET",
+        &format!("/v1/pim/photo-links?provider_person_id={PHOTO_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
     // the mirror and /health serve what the writer last said: it must not hold a note either
     let (_, health) = json_http(api.addr, "GET", "/health", &[], None).await;
     assert!(
-        !health.to_string().contains(NOTE_CANARY) && !health.to_string().contains(REF_CANARY),
+        !health.to_string().contains(NOTE_CANARY)
+            && !health.to_string().contains(REF_CANARY)
+            && !health.to_string().contains(PHOTO_CANARY),
         "{health}"
     );
 
@@ -380,6 +456,8 @@ async fn nothing_a_request_carried_reaches_a_log_line() {
         ("alias, normalised", "canary alias 8e44"),
         ("note text", NOTE_CANARY),
         ("pointer of an interaction", REF_CANARY),
+        ("person of the photo service", PHOTO_CANARY),
+        ("account of the photo service", ACCOUNT_CANARY),
         ("Basic scheme with a credential", "Basic "),
         ("person name in a log", "\"alice\""),
     ] {
