@@ -96,6 +96,16 @@ contract; the flag form is used below because it is what
       - --cookie-refresh=30m
 ```
 
+**Rotating refresh tokens and `--cookie-refresh`.** With the default cookie session store the whole session, refresh token included,
+lives in the cookie. When the provider rotates refresh tokens (each one works once, or for a short grace period), every client that
+holds a COPY of the cookie (a second browser, the desktop app's background requests, a script) competes for the same token: the first
+to refresh wins, the others send a dead token, the proxy answers `invalid_grant` (log: «Fatal refresh error … clearing session») and the
+person is asked to sign in again, typically after the first 30 minutes (`--cookie-refresh`) away. The desktop app now stores the
+renewed cookie of its own background requests (SPEC §764), but two independent clients can still race. The robust setting is a
+server-side session store, so the cookie is only a ticket and the proxy refreshes under a lock:
+`--session-store-type=redis` with `--redis-connection-url=…` (a small private Redis on the proxy's own network). Check with
+`docker logs <proxy> | grep invalid_grant`: a steady trickle of them is this problem.
+
 Why these, beyond the obvious:
 
 | Flag | Reason |
