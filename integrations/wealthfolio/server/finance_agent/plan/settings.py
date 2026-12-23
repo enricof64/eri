@@ -6,6 +6,7 @@ A store that is down means «off»: the plan layer never takes a screen down."""
 from __future__ import annotations
 
 import abc
+import re
 from dataclasses import asdict, dataclass, replace
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -13,6 +14,8 @@ from ..native.store import StoreError
 from .pg import PgBase, stmt
 
 BUFFER_MODES = ("months", "amount")
+PERIOD_MODES = ("auto", "manual_day", "calendar_month")
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,11 @@ class PlanSetting:
     week_start: int = 1
     lookup_allowed: bool = False
     require_cards: bool = False
+    cashflow_enabled: bool = False        # docs/dev/eri-finance-cashflow.md 14.2: the person's own switch for the cash-flow layer
+    period_mode: str = "auto"
+    notify_trend: bool = False            # trend alerts are OFF until the person turns them on (decided 2026-12-23)
+    quiet_from: str = "21:00"
+    quiet_to: str = "08:00"
 
 
 FIELDS = tuple(f for f in PlanSetting.__dataclass_fields__ if f != "person")
@@ -38,7 +46,7 @@ def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in patch.items():
         if k not in FIELDS:
             raise ValueError(f"unknown setting: {k}")
-        if k in ("enabled", "transfers_auto", "afford_include_variable", "afford_include_reserve", "lookup_allowed", "require_cards"):
+        if k in ("enabled", "transfers_auto", "afford_include_variable", "afford_include_reserve", "lookup_allowed", "require_cards", "cashflow_enabled", "notify_trend"):
             if not isinstance(v, bool):
                 raise ValueError(f"{k} is true or false")
             out[k] = v
@@ -54,6 +62,14 @@ def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
             if not 0 <= f <= 1_000_000:
                 raise ValueError("buffer_value is between 0 and 1,000,000")
             out[k] = f
+        elif k == "period_mode":
+            if v not in PERIOD_MODES:
+                raise ValueError("period_mode is auto, manual_day or calendar_month")
+            out[k] = v
+        elif k in ("quiet_from", "quiet_to"):
+            if not isinstance(v, str) or not _HHMM.match(v):
+                raise ValueError(f"{k} is a time as HH:MM")
+            out[k] = v
         elif k == "week_start":
             if v not in (0, 1):
                 raise ValueError("week_start is 0 (Sunday) or 1 (Monday)")
@@ -104,21 +120,23 @@ class MemorySettings(SettingsStore):
 
 
 SQL_GET = stmt("SELECT person, enabled, transfers_auto, buffer_mode, buffer_value::float8 AS buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards FROM finance.plan_setting WHERE person = %(person)s")
+               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, notify_trend, "
+               "quiet_from, quiet_to FROM finance.plan_setting WHERE person = %(person)s")
 SQL_PUT = stmt("INSERT INTO finance.plan_setting (person, enabled, transfers_auto, buffer_mode, buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
+               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, notify_trend, quiet_from, quiet_to) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
                "%(buffer_mode)s, %(buffer_value)s, %(afford_include_variable)s, %(afford_include_reserve)s, %(week_start)s, "
-               "%(lookup_allowed)s, %(require_cards)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
+               "%(lookup_allowed)s, %(require_cards)s, %(cashflow_enabled)s, %(period_mode)s, %(notify_trend)s, %(quiet_from)s, %(quiet_to)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
                "transfers_auto = EXCLUDED.transfers_auto, buffer_mode = EXCLUDED.buffer_mode, buffer_value = EXCLUDED.buffer_value, "
                "afford_include_variable = EXCLUDED.afford_include_variable, afford_include_reserve = EXCLUDED.afford_include_reserve, "
                "week_start = EXCLUDED.week_start, lookup_allowed = EXCLUDED.lookup_allowed, require_cards = EXCLUDED.require_cards, "
-               "updated_at = now()")
+               "cashflow_enabled = EXCLUDED.cashflow_enabled, period_mode = EXCLUDED.period_mode, notify_trend = EXCLUDED.notify_trend, "
+               "quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to, updated_at = now()")
 SQL_ENABLED = stmt("SELECT person FROM finance.plan_setting WHERE enabled ORDER BY person")
 SQL_AUDIT = stmt("INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)")
 
 
 class PgSettings(PgBase, SettingsStore):
-    schema_files = ("schema_plan_b1.sql",)
+    schema_files = ("schema_plan_b1.sql", "schema_plan_cf0.sql")
 
     async def get(self, person: str) -> PlanSetting:
         rows = await self._run([(SQL_GET, {"person": person})], fetch=True)
