@@ -26,6 +26,9 @@ deletes or marks mail. All routes are person-only under `/v1/mail`; another pers
 | `GET /mailboxes/{m}/threads/{tid}/ai/summary` | the cached summary of this thread version, or `state: none`; never calls a model |
 | `POST /mailboxes/{m}/threads/{tid}/ai/summary` | `{mode: on_demand or auto, lang: auto, thread, or a code, force}` |
 | `POST /mailboxes/{m}/ai/triage` | `{message_ids: [up to 25]}`, verdicts |
+| `POST /mailboxes/{m}/threads/{tid}/ai/reply` | `{instruction, tone, length, lang, variants 1-3, use_context}`, draft variants |
+| `POST /mailboxes/{m}/ai/rewrite` | `{action: improve|shorten|translate|tone, text, param}` |
+| `POST /mailboxes/{m}/ai/style/learn`, `DELETE /mailboxes/{m}/ai/style` | opt-in style profile from sent mail |
 
 ### Summary
 
@@ -48,6 +51,17 @@ Screening suggestions (`triage.suggest_screens`): a sender with at least 3 messa
 suggestion with a ready `rule` (label `Screened`, then archive) that the client posts to the existing rules routes; rules are created
 disabled and previewed before they run.
 
+### Reply drafting
+
+`ready` with `variants [{label, subject, body, warnings}]`, `used [{kind, id, label}]` (exactly the context items the model was given:
+`crm`, `calendar`, `thread`, `memory`, `document`), `lang`, `tone` (neutral, warm, formal, brief, firm), `length` (short, medium, long),
+`style_used`, `model`, `usage`, `never_sent: true`. A draft is never sent, saved or scheduled by this route. The server builds the context
+strip before the model is called (`port.context`); the model has no tools. The thread and each context item are separate DATA blocks; only
+the owner's instruction line is trusted. `warnings` carries `unverified:<token>` for every time, date, amount, number or address in a
+variant that appears nowhere in the thread, the context or the instruction (the no-invented-commitment guard). Style learning
+(`style_learning` setting, off by default) counts greetings, sign-offs and typical length from sent mail; no model reads it, it is sealed,
+and it is added to the prompt for local models only. Rewrite actions use the fast role and return `{body, warnings}`.
+
 ## Evaluation
 
 `brain-assist/tests/data/mail_ai_corpus.json`: 212 invented messages (English, Italian, French) with look-alikes and 40 injection pairs,
@@ -55,4 +69,4 @@ produced by the seeded `scripts/mail_ai_bench/gen_corpus.py`, and `scripts/mail_
 
 ## Not yet in this document
 
-Reply drafting, extraction proposals and the agents' mailbox routes land in their own PRs and extend this file.
+Extraction proposals and the agents' mailbox routes land in their own PRs and extend this file.

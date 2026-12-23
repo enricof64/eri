@@ -129,3 +129,58 @@ async def post_triage(mailbox: str, req: TriageIn, p: Principal = Depends(requir
                       "is_contact": False, "replied_before": False})
     from .ai import triage as TR
     return await TR.run_batch(uid, box, items, max_items=25)
+
+class ReplyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field("", max_length=500)
+    tone: str = Field("neutral", max_length=10)
+    length: str = Field("medium", max_length=8)
+    lang: str = Field("thread", max_length=8)
+    variants: int = Field(2, ge=1, le=3)
+    use_context: bool = True
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/reply")
+async def post_reply(mailbox: str, tid: str, req: ReplyIn, p: Principal = Depends(require_principal)):
+    """2-3 draft variants from a short instruction, with the list of context used. Never sent, never saved."""
+    from .ai import draft as DR
+    uid = _person(p)
+    _rate(uid, "ai-gen", 20)
+    box = await _box(uid, mailbox)
+    return await _guard(DR.reply(uid, box, _check_ref(tid), instruction=req.instruction, tone=req.tone, length=req.length, lang=req.lang,
+                                 variants=req.variants, use_context=req.use_context))
+
+
+class RewriteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(..., max_length=10)
+    text: str = Field(..., max_length=8000)
+    param: str = Field("", max_length=20)
+
+
+@router.post("/mailboxes/{mailbox}/ai/rewrite")
+async def post_rewrite(mailbox: str, req: RewriteIn, p: Principal = Depends(require_principal)):
+    from .ai import draft as DR
+    uid = _person(p)
+    _rate(uid, "ai-gen", 30)
+    box = await _box(uid, mailbox)
+    return await _guard(DR.rewrite(uid, box, req.action, req.text, req.param))
+
+
+@router.post("/mailboxes/{mailbox}/ai/style/learn")
+async def post_style_learn(mailbox: str, p: Principal = Depends(require_principal)):
+    """Learn the person's usual greetings, sign-offs and length from their sent mail. Opt-in (`style_learning`), local, counted not read by a model."""
+    from .ai import style as STY
+    uid = _person(p)
+    _rate(uid, "ai-gen", 6)
+    box = await _box(uid, mailbox)
+    return await _guard(STY.learn(uid, box))
+
+
+@router.delete("/mailboxes/{mailbox}/ai/style")
+async def delete_style(mailbox: str, p: Principal = Depends(require_principal)):
+    from .ai import style as STY
+    uid = _person(p)
+    _rate(uid, "ai", 10)
+    box = await _box(uid, mailbox)
+    return {"forgotten": STY.forget(uid, box)}
