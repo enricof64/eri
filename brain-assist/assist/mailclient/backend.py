@@ -107,6 +107,9 @@ class Scope:
 class Page:
     items: List[Envelope]
     next_cursor: Optional[str] = None
+    # messages the provider listed but whose read failed one by one: (id, stable code). Empty for every adapter that
+    # never isolates (IMAP); a caller that forgets old ids on a full listing must count these as seen.
+    failed: List[Tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass

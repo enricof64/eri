@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -235,9 +236,18 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
         if not force and time.time() - last < SYNC_MIN_INTERVAL_S and st.get_state("state") == "idle":
             return status_of(st)
         be = backend_for(box)
-        st.set_state(state="syncing", error="")
+        gaps = getattr(be, "gaps", None)
+        if gaps is not None:
+            gaps.take()                                            # what an earlier backfill or listing skipped is not this sync's
+        st.set_state(state="syncing", error="", sync_at=str(int(time.time())))
+        counters = getattr(be, "error_counters", None)
+        before = {(c["op"], c["status"], c["reason"]): c["count"] for c in counters()} if counters else {}
+        be.errors_before = before                                  # `last_errors` of this sync = what happened since now
+        old_gaps = await asyncio.to_thread(_gap_rows, st)
+        retried: List[str] = []
         try:
-            await _sync_inbox(box, be, st)
+            await _sync_inbox(box, be, st, retried=retried)
+            await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
             st.set_state(state="idle", error="", last_sync=str(int(time.time())))
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
                 from . import rules_run
@@ -245,12 +255,74 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
             except Exception as e:  # noqa: BLE001 - a rule problem never breaks a sync
                 log.info("mail client: rules skipped (%s)", type(e).__name__)
         except B.MailError as e:
-            st.set_state(state="error", error=e.code, last_sync=str(int(time.time())))
+            await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
+            st.set_state(state="error", error=e.code, last_sync=str(int(time.time())), error_at=str(int(time.time())))
             log.info("mail client: sync of a mailbox failed (%s)", e.code)
         except Exception as e:  # noqa: BLE001
-            st.set_state(state="error", error="mail.provider")
+            await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
+            st.set_state(state="error", error="mail.provider", error_at=str(int(time.time())))
             log.warning("mail client: sync of a mailbox crashed (%s)", type(e).__name__)
         return status_of(st)
+
+
+# ── per-message gaps (one unreadable message never fails the mailbox) ───────
+
+GAP_JOB = "sync"                       # `job_error.job` of the ids a sync could not read (the ids stay inside the store)
+RETRY_GAPS_PER_SYNC = 50
+RETRY_CODES = ("mail.rate_limited", "mail.provider", "mail.unreachable")   # an error state time can cure
+SYNC_RETRY_S = 900.0
+SYNCING_STALE_S = 1800.0
+
+
+def _gap_rows(st: S.MailStore) -> List[Tuple[str, str]]:
+    return [(r["mid"], r["code"]) for r in st.meta.execute("SELECT mid, code FROM job_error WHERE job=? ORDER BY ts", (GAP_JOB,))]
+
+
+def _finish_gaps(st: S.MailStore, be: Any, old: List[Tuple[str, str]], retried: List[str]) -> None:
+    """Store what this sync could not read (ids in `job_error`, counts in the state) and the provider's failed-answer
+    counters (`last_errors`). Old gaps that were retried and read are dropped, the ones still failing are noted again."""
+    gaps = getattr(be, "gaps", None)
+    new = gaps.take()[1] if gaps is not None else []
+    done = set(retried)
+    final: Dict[str, str] = {m: c for m, c in old if m not in done}
+    final.update({m: c for m, c in new})
+    now = int(time.time())
+    st.meta.execute("DELETE FROM job_error WHERE job=?", (GAP_JOB,))
+    st.meta.executemany("INSERT OR REPLACE INTO job_error(job, mid, code, ts) VALUES (?,?,?,?)",
+                        [(GAP_JOB, m[:300], c[:40], now) for m, c in list(final.items())[:500]])
+    st.meta.commit()
+    reasons: Dict[str, int] = {}
+    for c in final.values():
+        reasons[c] = reasons.get(c, 0) + 1
+    counters = getattr(be, "error_counters", None)
+    before = getattr(be, "errors_before", {}) or {}
+    delta = [dict(c, count=c["count"] - before.get((c["op"], c["status"], c["reason"]), 0)) for c in (counters() if counters else [])]
+    delta = [c for c in delta if c["count"] > 0]
+    st.set_state(partial="1" if final else "0", sync_gaps=str(len(final)), gap_reasons=json.dumps(reasons, sort_keys=True),
+                 last_errors=json.dumps(delta[:20], sort_keys=True))
+
+
+async def _retry_gaps(box: Box, be: Any, st: S.MailStore, keep: set, retried: List[str]) -> int:
+    """Read again the messages an earlier sync skipped (the provider's change feed will not send them twice)."""
+    rows = await asyncio.to_thread(_gap_rows, st)
+    ids = [m for m, _c in rows][:RETRY_GAPS_PER_SYNC]
+    if not ids or "meta_by_id" not in be.caps:
+        return 0
+    got = await _refresh(box, be, st, ids, keep, retried=retried)
+    return got
+
+
+def sync_retry_due(st: S.MailStore, now: Optional[float] = None) -> bool:
+    """Should the worker sweep sync this mailbox again? An `error` a provider throttle or outage caused, once
+    `SYNC_RETRY_S` passed; or a `syncing` that never ended (the process died mid-sync). Never for a dead key or a scope."""
+    now = time.time() if now is None else now
+    state = st.get_state("state")
+    if state == "error" and st.get_state("error") in RETRY_CODES:
+        since = float(st.get_state("error_at") or st.get_state("last_sync") or 0)
+        return now - since >= SYNC_RETRY_S
+    if state == "syncing":
+        return now - float(st.get_state("sync_at") or 0) >= SYNCING_STALE_S
+    return False
 
 
 async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
@@ -278,7 +350,7 @@ async def _sent_of(box: Box, be: Any) -> Optional[str]:
     return _SENT[key]
 
 
-async def _sync_inbox(box: Box, be: Any, st: S.MailStore) -> None:
+async def _sync_inbox(box: Box, be: Any, st: S.MailStore, retried: Optional[List[str]] = None) -> None:
     """Keep the INBOX (and the Sent folder) in step. First time: the newest `MAIL_SYNC_FIRST_N`. After that: what the
     provider says changed, read ONE message at a time (a message that left the Inbox leaves the store), and, for a
     provider that cannot say what vanished (plain IMAP), a diff of the folder's ids."""
@@ -295,6 +367,7 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore) -> None:
         await asyncio.to_thread(st.audit, "first_fill", n)
         return
     ch = await be.changes(cursor)
+    changed += await _retry_gaps(box, be, st, keep, retried if retried is not None else [])
     if ch.reset:                                                   # a stale cursor: list the window again, drop what is not there
         seen, whole = await _fill(box, be, st, "INBOX", first_fill(), collect=True)
         if sent:
@@ -347,19 +420,36 @@ def _forget(st: S.MailStore, ids: List[str], keep: set, archive: bool) -> int:
     return 0
 
 
-async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set) -> int:
+async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set,
+                   retried: Optional[List[str]] = None) -> int:
     """Re-read each id's metadata: still in a synced container = stored again (labels/flags fresh), else removed. A store that
     keeps the whole mailbox (a backfill exists) keeps archived mail too: only trash, spam or a message gone at the provider leave."""
     n = 0
     archive = await asyncio.to_thread(_archive_wanted, st)
+    gaps = getattr(be, "gaps", None)
+    streak = 0
     for i in ids:
         try:
             env = (await be.message(i, fetch="metadata")).envelope
         except B.MailError as e:
             if e.code == "mail.not_found":
                 n += await asyncio.to_thread(st.remove, [i])
+                if retried is not None:
+                    retried.append(i)
+                continue
+            if gaps is not None and e.code in ("mail.rate_limited", "mail.forbidden_message"):
+                gaps.note(i, e.code)                         # this one message is a gap; only a long run of them is the mailbox
+                if retried is not None:
+                    retried.append(i)                        # replaced by the fresh note above
+                if e.code == "mail.rate_limited":                  # only throttles add up to «the mailbox»
+                    streak += 1
+                    if streak >= int(getattr(be, "fail_streak", 20) or 20):
+                        raise
                 continue
             raise
+        streak = 0
+        if retried is not None:
+            retried.append(i)
         if keep & set(env.containers):
             if not archive:
                 env.containers = [c for c in env.containers if c in keep]
@@ -388,9 +478,9 @@ async def _fill(box: Box, be: Any, st: S.MailStore, container: str, limit: int, 
     while len(seen) < limit:
         page = await be.list(scope, cursor, min(100, limit - len(seen)))
         await _put(box, st, page.items)
-        seen += [e.id for e in page.items]
+        seen += [e.id for e in page.items] + [m for m, _c in page.failed]       # a skipped message is still «listed»
         cursor = page.next_cursor
-        if not cursor or not page.items:
+        if not cursor or not (page.items or page.failed):
             break
     if container == "INBOX":
         st.set_state(window_filled="1" if not cursor else "0")
@@ -401,7 +491,16 @@ def status_of(st: S.MailStore) -> Dict[str, Any]:
     ls = st.get_state("last_sync")
     return {"state": st.get_state("state", "idle") or "idle", "last_sync": int(ls) if ls else None,
             "error": st.get_state("error") or None, "window_filled": st.get_state("window_filled") == "1",
-            "version": int(st.get_state("version", "0") or 0)}
+            "version": int(st.get_state("version", "0") or 0), "partial": st.get_state("partial") == "1",
+            "gaps": int(st.get_state("sync_gaps", "0") or 0), "gap_reasons": _json(st.get_state("gap_reasons"), {}),
+            "last_errors": _json(st.get_state("last_errors"), [])}
+
+
+def _json(raw: str, default: Any) -> Any:
+    try:
+        return json.loads(raw) if raw else default
+    except ValueError:
+        return default
 
 
 # ── background first fill ───────────────────────────────────────────────────
@@ -509,7 +608,8 @@ def coverage_of(st: S.MailStore) -> Dict[str, Any]:
     (the UI says «searched N messages back to <date>» and offers «search the provider too» while it is false)."""
     n, lo = st.meta.execute("SELECT COUNT(*), MIN(NULLIF(date,0)) FROM message").fetchone()
     return {"complete": st.get_state("archive_done") == "1", "stored": int(n), "oldest": S._ts_iso(lo) if lo else None,
-            "gaps": int(st.get_state("archive_gaps", "0") or 0)}
+            "gaps": int(st.get_state("archive_gaps", "0") or 0), "sync_gaps": int(st.get_state("sync_gaps", "0") or 0),
+            "sync_gap_reasons": _json(st.get_state("gap_reasons"), {})}
 
 
 async def _search(box: Box, be: Any, st: Optional[S.MailStore], q: Any, container: str, unread: bool,
