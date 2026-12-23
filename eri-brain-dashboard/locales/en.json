@@ -11191,7 +11191,27 @@
       "open_legacy": "Open the classic Posta",
       "view_needs_index": "This view needs the mailbox to be indexed.",
       "read": {
-        "none": "Select a conversation to read it."
+        "none": "Select a conversation to read it.",
+        "show_quoted": "Show quoted text ({n} lines)",
+        "quoted": "Quoted text ({n} lines)",
+        "messages": "{n} messages",
+        "tools": "Actions on this conversation",
+        "ask": "Ask ERI about this message",
+        "ask_soon": "Asking ERI about a message arrives in a later release.",
+        "view": "View",
+        "clean": "Clean text",
+        "original": "Original (sandbox)",
+        "from_to": "{from} to {to}",
+        "verified": "Verified sender",
+        "unverified": "Sender not verified",
+        "attachments": "Attachments",
+        "download": "Download",
+        "preview": "Preview",
+        "risky": "This type of file can run programs. Only open it if you expected it.",
+        "risky_confirm": "«{name}» can run programs. Download it anyway?",
+        "extract_title": "ERI found {n} things in this conversation",
+        "extract_note": "Nothing is saved until you choose to send it to the Brain.",
+        "extract_soon": "Sending this to the Brain arrives in a later release."
       },
       "empty": {
         "title": "Nothing here yet",
@@ -11395,6 +11415,35 @@
         "legacy": {
           "body": "The classic Posta is not available here."
         }
+      },
+      "scan": {
+        "clean": "Scanned, clean",
+        "scanning": "Scanning…",
+        "blocked": "Blocked",
+        "blocked_why": "Blocked by the attachment scan (macro or unsafe content). The file is never offered."
+      },
+      "remote": {
+        "blocked": "{n} remote images blocked: they can tell the sender you opened this message.",
+        "once": "Load once",
+        "always": "Always from this sender",
+        "no_proxy": "Loading remote images needs the image proxy, which is not on yet. They stay blocked.",
+        "block_again": "Block again",
+        "state": {
+          "once": "Remote images loaded for this message only.",
+          "always": "Remote images are loaded for this sender."
+        }
+      },
+      "link": {
+        "title": "Where this link goes",
+        "other_site": "This is not the sender's own site.",
+        "never_seen": "You have not seen this site in your mail this session.",
+        "punycode": "The name uses look-alike characters. Be careful.",
+        "fine": "Nothing unusual about this address.",
+        "cleaned": "{n} tracking parameter(s) removed.",
+        "open": "Open in a new tab",
+        "copy": "Copy address",
+        "cancel": "Cancel",
+        "copied": "Address copied."
       }
     }
   }

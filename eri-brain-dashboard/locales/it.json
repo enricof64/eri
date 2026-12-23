@@ -11307,7 +11307,27 @@
       "open_legacy": "Apri la Posta classica",
       "view_needs_index": "Questa vista richiede che la casella sia indicizzata.",
       "read": {
-        "none": "Scegli una conversazione per leggerla."
+        "none": "Scegli una conversazione per leggerla.",
+        "show_quoted": "Mostra il testo citato ({n} righe)",
+        "quoted": "Testo citato ({n} righe)",
+        "messages": "{n} messaggi",
+        "tools": "Azioni su questa conversazione",
+        "ask": "Chiedi a ERI su questo messaggio",
+        "ask_soon": "Chiedere a ERI su un messaggio arriva in una prossima versione.",
+        "view": "Vista",
+        "clean": "Testo pulito",
+        "original": "Originale (sandbox)",
+        "from_to": "{from} a {to}",
+        "verified": "Mittente verificato",
+        "unverified": "Mittente non verificato",
+        "attachments": "Allegati",
+        "download": "Scarica",
+        "preview": "Anteprima",
+        "risky": "Questo tipo di file può eseguire programmi. Aprilo solo se te lo aspettavi.",
+        "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
+        "extract_title": "ERI ha trovato {n} cose in questa conversazione",
+        "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
+        "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
       },
       "empty": {
         "title": "Ancora niente qui",
@@ -11511,6 +11531,35 @@
         "legacy": {
           "body": "La Posta classica non è disponibile qui."
         }
+      },
+      "scan": {
+        "clean": "Analizzato, pulito",
+        "scanning": "Analisi in corso…",
+        "blocked": "Bloccato",
+        "blocked_why": "Bloccato dalla scansione degli allegati (macro o contenuto non sicuro). Il file non viene mai offerto."
+      },
+      "remote": {
+        "blocked": "{n} immagini remote bloccate: possono dire al mittente che hai aperto il messaggio.",
+        "once": "Carica una volta",
+        "always": "Sempre da questo mittente",
+        "no_proxy": "Caricare le immagini remote richiede il proxy delle immagini, non ancora attivo. Restano bloccate.",
+        "block_again": "Blocca di nuovo",
+        "state": {
+          "once": "Immagini remote caricate solo per questo messaggio.",
+          "always": "Le immagini remote di questo mittente sono caricate."
+        }
+      },
+      "link": {
+        "title": "Dove porta questo link",
+        "other_site": "Non è il sito del mittente.",
+        "never_seen": "Non hai ancora visto questo sito nella tua posta in questa sessione.",
+        "punycode": "Il nome usa caratteri che somigliano ad altri. Fai attenzione.",
+        "fine": "Niente di insolito in questo indirizzo.",
+        "cleaned": "Rimossi {n} parametri di tracciamento.",
+        "open": "Apri in una nuova scheda",
+        "copy": "Copia l'indirizzo",
+        "cancel": "Annulla",
+        "copied": "Indirizzo copiato."
       }
     }
   }

@@ -129,9 +129,9 @@ test('builders on the real catalogs (en and it): no missing key, mail text escap
   const masked = groupsHtml(h, M.groupByDay(evil, NOW), ctx(true));
   assert.ok(!masked.includes('img') && !masked.includes('script') && masked.includes('••••••'));
   const th = thread('demo-gmail', 't1', NOW.getTime());
-  const rd = readingHtml(h, { ...th, subject: '<i>x</i>' }, { open: new Set(), hidden: false, lang: 'en', now: NOW });
+  const rd = readingHtml(h, { ...th, subject: '<i>x</i>' }, { open: new Set(), hidden: false, lang: 'en', now: NOW, viewMode: {}, remote: { once: new Set(), always: new Set() }, caps: {}, htmlUrl: () => '' });
   assert.ok(!rd.includes('<i>x') && rd.includes('ma-mhead'));
-  assert.ok(!readingHtml(h, th, { open: new Set(), hidden: true, lang: 'en', now: NOW }).includes('quarterly plan'));
+  assert.ok(!readingHtml(h, th, { open: new Set(), hidden: true, lang: 'en', now: NOW, viewMode: {}, remote: { once: new Set(), always: new Set() }, caps: {}, htmlUrl: () => '' }).includes('quarterly plan'));
 });
 
 test('errorKind classifies by kind, status and name', () => {

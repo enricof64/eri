@@ -13,7 +13,7 @@
  *   · undo(mailbox, undoId) · search(parsed, {cursor}) — a later PR.
  */
 import { items as demoItems, thread as demoThread, ACCOUNTS } from './fixtures.js';
-import { createClient } from '../mail/client.js';
+import { createClient, htmlUrl } from '../mail/client.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
   if (!loc) return false;
@@ -28,6 +28,7 @@ function liveSource(client) {
   const norm = (m, it) => ({ ...it, mailbox: m });
   return {
     mode: 'live',
+    htmlUrl: (mailbox, mid) => htmlUrl(mailbox, mid),
     capabilities: () => ({ unified: false, snooze: false, remoteProxy: false, savedSearches: false, compose: false, ai: false }),
     async accounts(opts) {
       const d = await client.mailboxes(opts);
@@ -54,6 +55,7 @@ function liveSource(client) {
       const d = await client.thread(mailbox, id, [], opts);
       return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes };
     },
+    async message(mailbox, mid, { quotes = false } = {}, opts) { return client.message(mailbox, mid, { quotes }, opts); },
     async act(mailbox, ops, key, opts) { const r = await client.actions(mailbox, ops, key, opts); return { applied: r.applied || [], failed: r.failed || [], undo: r.undo_id || '' }; },
     undo: (mailbox, undoId, opts) => client.undo(mailbox, undoId, opts),
   };
@@ -67,7 +69,8 @@ function demoSource() {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   return {
     mode: 'demo',
-    capabilities: () => ({ unified: true, snooze: false, remoteProxy: false, savedSearches: false, compose: false, ai: false }),
+    htmlUrl: () => 'js/mail-app/demo/message.html',
+    capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: false, compose: false, ai: false }),
     async accounts() { await wait(30); return ACCOUNTS.map(a => ({ ...a, unread: rows.filter(r => r.mailbox === a.id && !r.flags.includes('seen')).length })); },
     async list({ folder = 'inbox', account = '', unread = false } = {}) {
       await wait(40);
@@ -85,6 +88,13 @@ function demoSource() {
       if (!t) { const e = new Error('not_found'); e.kind = 'not_found'; throw e; }
       if (quotes) t.messages = t.messages.map(m => (m.text_full ? { ...m, text: m.text_full } : m));
       return t;
+    },
+    async message(mailbox, mid, { quotes = false } = {}) {
+      await wait(20);
+      const t = demoThread(mailbox, (rows.find(r => r.id === mid) || {}).thread_id || 't1', now);
+      const m = ((t && t.messages) || []).find(x => x.id === mid);
+      if (!m) { const e = new Error('not_found'); e.kind = 'not_found'; throw e; }
+      return quotes && m.text_full ? { ...m, text: m.text_full } : m;
     },
     async act(mailbox, ops) {
       await wait(30);
