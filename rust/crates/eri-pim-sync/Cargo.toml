@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-sync"
+description = "ERI PIM two-way calendar sync: the engine contract, the adapter interface (CalDAV, Google Calendar API, Microsoft Graph) and the write grant. Pure: no socket, no database, no mail code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# Option A of docs/dev/eri-pim-twoway-sync.md: the engine is pure. The adapters reach a remote through a transport on the socket
+# side, and the local calendar is reached through the `LocalCalendar` port (the eri-pim API), so this manifest has no HTTP client,
+# no TLS stack, no database driver and no mail crate (tests/boundaries.rs and eri-pim-core/tests/no_send_paths.rs keep it so).
+[dependencies]
+chrono.workspace = true
+
+[lints]
+workspace = true
