@@ -137,7 +137,7 @@ Per-month rows (the **monthly analysis of fixed and recurring costs**): income, 
 
 ### 3.9 Account roles and cash pools
 
-A person often has several current accounts with **different jobs**. The maths must follow the job, not the account list. Roles are **generic and configurable** per person and per account (a joint account has one role per holder); country-specific tax logic is not part of the public core (23).
+A person often has several current accounts with **different jobs**. The maths must follow the job, not the account list. Roles are **generic and configurable** per person and per account (a joint account has its own roles per holder); country-specific tax logic is not part of the public core (23).
 
 | Role | Typical job | Counts in personal `L`? | Notes |
 |---|---|---|---|
@@ -158,7 +158,7 @@ A person often has several current accounts with **different jobs**. The maths m
 - **Reserves, forecast, lowest day and trend alerts are per pool.** A reserve for the car insurance is evaluated against the pool that will pay it («you will not have cash when the insurance arrives» is checked on the spending side with the scheduled top-ups from the income account, not on the household or rental account). With the default merged personal pool this is simply the personal pool; with `split_personal` on, an item paid from the spending account is evaluated on that account plus the scheduled inflows from the income account, and where the top-ups are manual the engine falls back to the merged pool with a note.
 - **Reports** (17) are produced per role: personal (in, bills, spending, kept), household (contributions against costs, the person's share), activity (income, costs, net, tax reserve).
 
-**Detection suggestions and setup.** A setup flow («Conti e ruoli») proposes a role per account with the reason and a confidence; **nothing is applied until the person confirms**. Signals, all local and generic: regular salary-like credits (recurring inflow stream of 4.1) → `income`; a card's settlement account or the account with most small debits → `spending`; more than one holder, or regular transfers in from several holders → `shared_household`; a recurring inflow of a stable amount from a counterpart that is not an employer together with annual property-type costs, **or the person's own flag** → `side_activity`; a savings account kind → `savings`. A role can be changed at any time; changing it recomputes derived values and never rewrites facts. One role per account per person (an account that serves two purposes is split by **assigning transactions to an activity** by rule, not by giving it two roles).
+**Detection suggestions and setup.** A setup flow («Conti e ruoli») proposes a role per account with the reason and a confidence; **nothing is applied until the person confirms**. Signals, all local and generic: regular salary-like credits (recurring inflow stream of 4.1) → `income`; a card's settlement account or the account with most small debits → `spending`; more than one holder, or regular transfers in from several holders → `shared_household`; a recurring inflow of a stable amount from a counterpart that is not an employer together with annual property-type costs, **or the person's own flag** → `side_activity`; a savings account kind → `savings`. A role can be changed at any time; changing it recomputes derived values and never rewrites facts. An account may carry **several roles** (24.5, decided 2026-12-23); a transaction that belongs to an activity is still **assigned to the activity** by rule, so the activity books stay clean even on a shared-purpose account.
 
 
 
@@ -583,6 +583,7 @@ Each slice is one branch, one PR, flag off, contract regenerated where it change
 |---|---|---|---|
 | CF0 | flags (incl. `ROLES`), `plan_setting` columns, **`account_role` table with rollback**, `cf_cache`, `alert_state`, empty routes (`capability off`), contract skeleton | 10 | - |
 | CF1 | `pay_period` op **from the income-role accounts**, `account_roles` suggestions op, setup backend («Conti e ruoli»), income schedule, Python wiring, goldens | 22 | CF0 |
+| CF1b | **internal-transfer pairing** (24.1) and the multi-role schema change (24.5a): matcher op, manual-confirm queue, `account_role` uniqueness | 18 | CF1 |
 | CF2 | detector extension (annual drift, irregular, seasonality, ranges) **and the regularity profile**, review queue backend, decoy fixtures, threshold report | 26 | CF0 |
 | CF3 | `expected_occurrence`, `expected_match`, mark-as-paid overlay, late/missing/changed states | 20 | CF1, CF2 |
 | CF4 | reserve envelope kind, `cf_reserve_plan`, earmarks, «ricordati» nudges | 20 | CF2 |
@@ -607,7 +608,7 @@ Each slice is one branch, one PR, flag off, contract regenerated where it change
 | CF23 | first parameter sets (two countries) as data, custom-country editor, yearly update tooling | 30 | CF20 |
 | CF24 | Fiscale screens, web and apps | 24 | CF20-CF23 |
 | CF25 | the tax agent: template, IT and FR agent packs, linking to a residence, the advice flow and its proposal cards, the expense «deductible?» card | 30 | CF21, CF23 |
-| **Total** | | **578** | |
+| **Total** | | **596** | |
 
 Wallets, envelope moves and quick add are **not** in the plan (13; quick add dropped).
 
@@ -634,17 +635,32 @@ A **generic** sub-ledger, so the public core carries no country-specific tax rul
 2. **Not mixed into personal spendable.** Personal `L`, `R`, `S`, `G`, `D` never include an activity pool (3.9).
 3. **Its own annual costs and reserves.** Property tax, insurance and maintenance are detected by the **same** detector (5) on the activity's ledger and feed reserves (6) whose paying pool is the activity pool; their coverage, forecast and alerts are evaluated on the activity pool, shown in the activity view and, as a one-line summary, in Year (9.4) with the activity label.
 4. **Tax reserve: computed by the tax module (27).** The reserve for the activity's taxes is **computed by ERI Fiscale** from the person's profile, the activity's income and costs and the versioned parameters of the person's country. Until the module exists (slice CF20), `activity_tax_rule` offers a **configurable interim default**: `none`, `percent_of_net` (a percentage the person types, as a stop-gap) or `fixed_per_period`; the moment the tax module is on for the person, `method = computed` replaces it. Local tax rules are never in the public core code (27.2).
-5. **Optional sweep to personal.** `activity_sweep` (default **off**): a monthly own transfer from the activity account to the personal pool of `net_of_month` **after the tax reserve and the activity's own reserve set-asides** (`after_reserves`, default true, so the annual costs of the activity stay covered), a fixed amount or a percentage. When enabled it is a scheduled own transfer (reconciled with `transfer_link`) and appears as a **separate line** («from the activity») in the monthly plan (3.8); in cash terms it counts only **once it has landed**, like any income (§943.9).
+5. **Optional sweep to personal.** A sweep is an **internal transfer** (24.1): paired, netted out, never income. `activity_sweep` (default **off**, only for the suggested amount): a monthly own transfer from the activity account to the personal pool of `net_of_month` **after the tax reserve and the activity's own reserve set-asides** (`after_reserves`, default true, so the annual costs of the activity stay covered), a fixed amount or a percentage. When enabled it is a scheduled own transfer (reconciled with `transfer_link`) and appears as a **separate line** («from the activity») in the monthly plan (3.8); in cash terms it counts only **once it has landed**, like any income (§943.9).
 6. **Report.** Per activity: income, costs, net, tax reserve, reserves for annual costs, what was swept; per month and year; never mixed into the personal report except through the sweep line.
 7. **Privacy.** Per person; a joint activity is shared only by an explicit agreed share (3.9); no description or account number leaves the person's own scope.
 
-## 24. Open questions after the account-roles requirement (2026-12-23, max 5, each with a recommendation)
+## 24. Decisions 2026-12-23 after the account-roles requirement
 
-1. **Personal pool when the spending account is topped up by hand.** Evaluate coverage on the merged personal pool (income + spending) with a note, or on the spending account alone? Recommend **merged**, with the per-account view available.
-2. **Sweep from the rental account.** Off by default, enabled only by an explicit rule, counted once landed, shown as a separate line? Recommend **yes**.
-3. **Taxes of the activity.** The tax reserve is **computed by the tax module** (27), with a **configurable interim default** (a percentage the person types) until the module exists. Recommend **yes**.
-4. **Household contribution.** Count the person's fixed monthly transfer to the household account when it exists, otherwise the person's attributed share of the household account's outflows (never both)? Recommend **yes**.
-5. **One role per account.** An account serving two purposes is split by assigning transactions to the activity, not by two roles. Recommend **yes**.
+1. **Transfers between the person's own accounts are internal transfers.** Topping up the spending account by hand, a sweep from the activity account, any own-to-own move: **both legs (the outflow and the inflow) are paired and excluded from income and spending everywhere** (spendable, budget, flows, reserves), otherwise every total is inflated. Pairing rule: same amount, opposite sign, a date window, both accounts are the person's own; **an ambiguous candidate needs a manual confirm**. The personal pool is merged by construction (income + spending), so a top-up inside it is neutral. A sweep from the activity account needs **no special line** beyond the pairing; the explicit-rule, off-by-default idea survives only for **auto-pairing suggestions** (the engine proposes a pair, the person confirms). This refines the pool-flow rule of 3.9 for own-to-own moves; the pool-boundary flows (household contribution, savings funding) remain as described there.
+2. **Sweep from the activity account:** the same as 1, an internal transfer, netted out.
+3. **Taxes of the activity** depend on the regime of the country. In the generic case, where the activity result is **added to the person's personal tax return**, the tax reserve is computed by the tax module (27) on the **whole personal income (pool)**, not as a separate percentage per activity. The interim typed percentage (`activity_tax_rule`, 23.4) stays only as an **optional fallback until the module exists**.
+4. **Household or joint account (shared by two people).** Expenses are paid from it. When one person pays something personally, the joint account later transfers money to that person's account to reimburse. That transfer is a **reimbursement linked to the original expense** (net cost per person, see 25.6), **not income and not a contribution**. The fixed-monthly-contribution case stays supported when it exists; never count both.
+5. **CHANGED: an account may have several roles/functions.** An activity's transactions are still split by assigning them to the activity; the UI shows the roles as **tags** on the account.
+
+### 24.5a What must change in CF0/CF1 for several roles (not done in this PR)
+
+Checked against main (merged #281, #284):
+
+- `finance.account_role` (`schema_plan_cf0.sql`) has `UNIQUE (person, account_id)`: it must become `UNIQUE (person, account_id, role)`. `pool` and `activity_id` stay per row, so each tag can carry its own pool or activity. An additive migration with its rollback, as for CF0.
+- `store_roles.py`: `SQL_ROLES` returns one row per account and `SQL_SET_ROLE` upserts on `(person, account_id)`, which would overwrite; it must add and remove one `(account, role)` pair at a time (`SQL_CLEAR_ROLE` takes the role), and return a list of roles per account.
+- `ops_cashflow.py` and `cashflow_routes.py` (role set/clear ops and routes) take and return a role set, with the old single-role payload still accepted (a one-element set).
+- `eri-finance-match` and its Python reference: `account_roles` (`period.rs`, `cashflow_period.py`) returns **one** suggestion per account; it must suggest several tags with separate confidences, the `account_roles` contract output becomes additive (`roles: [...]` next to `role`, `v` stays 1) and the goldens change. `pay_period` takes the accounts with the `income` tag among their roles, not the single role.
+- 3.9 read-time resolution: with several roles on one account, the cash-pool membership is the **union** and the liquidity class takes the most conservative one (`excluded` wins over `spendable`), unless a tag is bound to an activity, in which case only the transactions assigned to that activity leave the personal pool.
+- Tests: an account with `income` + `spending`, one with `spending` + `side_activity`, rollback restoring the single-role numbers.
+
+### 24.6 Changes to slices
+
+Internal-transfer pairing (24.1) adds to the slices: **CF1** keeps the suggestions op and moves the multi-role change to CF1b; **CF5** (spendable) must read paired transfers as neutral (included in its 24 h, test added); **CF6** forecast treats scheduled own transfers as neutral inside the pool; **CF9** report and **CF14** (activity sweep) use the same pairing; a new slice **CF1b** (pairing: the matcher in `eri-finance-match` as an additive op, manual-confirm queue backend, reuse of `transfer_link`, plus the multi-role schema change; **+18 h**, depends on CF1) must land before CF5. The CF15 role screens show roles as tags. The total of the table becomes about **596** hours.
 
 ## 25. Income model from documents
 
@@ -706,10 +722,15 @@ Payslip layouts (field labels and synonyms, number formats), standard deduction 
 
 CF16 income data model, ingestion backend and validators (26 h); CF17 review screens, expected credits and reconciliation (22 h); CF18 reimbursements (14 h); CF19 engine income process and the locale-pack loader (16 h): +78 h. Tests (invented documents): validators (net, components, dates, currency, plausibility, duplicates), a raise creating a version, a variable component learning its distribution, reconciliation states with explanations, reimbursement net cost to the cent (full, partial, many-to-one), the income process seeded and byte-stable, **a planted marker in a payslip never appears in any response, log, notification or export of another person**, the BYOK path off by default.
 
-## 26. Open questions on the income model (2026-12-23, max 5, each with a recommendation)
+## 26. Income model: decisions and proposals (2026-12-23)
+
+**Decided 2026-12-23**
+
+2. **Where documents live: Finance never receives uploads.** Contracts and payslips stay wherever the person keeps them (ERI Files, Paperless, a cloud-drive folder such as `Work/Payslips`). Finance **reads** them from the configured location (**a folder reference per person**, through the Files connector), **extracts the fields locally into the encrypted store and links back to the original**; **nothing is copied into Finance**. A payslip also gives the detailed gross, net and withholding, so the tax module (27) can say «you already advanced X; by the brackets you may owe or get back Y» (informational: it proposes and never files anything). Income arrives as a transfer anyway, so the **reconciliation of expected against received stays** (25.5).
+
+**Proposed, not yet answered** (the recommendations stand)
 
 1. **Cloud models for documents.** Never, unless the person turns on a BYOK model for this feature. Recommend **local only**, revisiting only if local extraction quality proves insufficient.
-2. **Where payslips live.** The originals stay in ERI Files under the person's own access (a folder for income); the extracted fields live in the encrypted store. Recommend **yes**.
 3. **Extra months.** In the month they land as a separate line, spread over the year, or reserves first? Recommend **in the month they land, as a separate line, offered to the reserves**.
 4. **Order.** Ship the first batch as decided (income guessed from transactions), then CF16-CF19 right after; the forecast switches to the income model by itself when documents exist. Recommend **this order**.
 5. **Your payslip layout and extra months.** A one-time «teach the layout» review on your own payslip, kept as a private pack outside the repository. Recommend **yes**.
@@ -809,9 +830,9 @@ The agent sees **only what the person allows**: the person chooses, per agent, w
 
 Each tax year a **tooling step** drafts the new parameter set **and** the agent pack (catalogue changes, new ceilings, new sources) from the official sources; a **human reviews a diff** (what changed against last year, rule by rule, with the source URL); the reviewed pack is published as a **new version** with its «as of» date, never an edit of the old one. A user-created country pack is updated by its owner with the same editor. The research drafts for the first two countries are kept outside the repository in a private research folder (`it-agent-pack`, `fr-agent-pack`, `it-params-2026.yaml`, `fr-params-2026.yaml`; **not arrived at the time of writing**) and are checked against the 27.2 primitive list before encoding.
 
-## 28. Open question on the tax packs
+## 28. Tax packs: decided 2026-12-23
 
-Tax parameter packs are **public law**, while payslip-layout packs (25.9) and custom sets are personal. 27.8 and 25.9 therefore differ on purpose. **Question:** may the **tax parameter packs ship in the public repository as data**, in their own directory with their sources and a JSON Schema checked in CI, while payslip-layout packs and custom sets stay private? **Recommend yes.**
+Tax parameter packs are **public law**, while payslip-layout packs (25.9) and custom sets are personal; 27.8 and 25.9 therefore differ on purpose. **Decided yes:** the tax parameter packs **ship in the public repository as data**, **one directory per country** (for example `tax/IT`, `tax/FR`, and so on), each with its **sources** and a **JSON Schema checked in CI**. Every installation can **adjust the values manually** through a custom/override layer (which also serves any country without a shipped pack). **Payslip-layout packs and custom sets stay private.**
 
 ## Appendix A: goal and debt what-ifs (small, low priority)
 
