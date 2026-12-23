@@ -352,3 +352,20 @@ def test_filename_operator_finds_the_message_by_its_attachment_name(w):
     assert [i["subject"] for i in r["items"]] == ["Quarterly numbers"]
     assert Q.parse("filename:budget has:attachment").filename == ["budget"]
     assert Q.to_gmail(Q.parse("filename:report.pdf")) == 'filename:"report.pdf"'
+
+
+def test_the_same_message_in_two_own_mailboxes_is_listed_once_but_a_lookalike_is_not_merged(w):
+    h, k = w.st("erin", "home"), w.st("erin", "work")
+    same = "<dup1@example.test>"
+    h.upsert(env_("i:d1", minutes=10, subject="Forwarded to myself", mid=same, frm="Ann <ann@example.test>"))
+    k.upsert(env_("i:d2", minutes=10, subject="Forwarded to myself", mid=same, frm="Ann <ann@example.test>"))
+    # someone ELSE reusing the Message-ID (different sender), and the same sender at another time: both stay
+    h.upsert(env_("i:d3", minutes=20, subject="Spoof", mid="<dup2@example.test>", frm="Mallory <mallory@example.test>"))
+    k.upsert(env_("i:d4", minutes=20, subject="Spoof", mid="<dup2@example.test>", frm="Ann <ann@example.test>"))
+    h.upsert(env_("i:d5", minutes=30, subject="Later", mid="<dup3@example.test>", frm="Ann <ann@example.test>"))
+    k.upsert(env_("i:d6", minutes=31, subject="Later", mid="<dup3@example.test>", frm="Ann <ann@example.test>"))
+    r = run(U.list_inbox("erin", limit=50))
+    subjects = sorted(i["subject"] for i in r["items"])
+    assert subjects.count("Forwarded to myself") == 1 and subjects.count("Spoof") == 2 and subjects.count("Later") == 2
+    kept = next(i for i in r["items"] if i["subject"] == "Forwarded to myself")
+    assert kept["also_in"] and "_mid" not in kept
