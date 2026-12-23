@@ -11,3 +11,6 @@ pytest-timeout>=2.3,<3
 fastapi>=0.111
 httpx>=0.27
 uvicorn>=0.30
+# ERI Finance lane (finance_realdb, finance_harness.py): the service's stores use psycopg 3 and the broker/raw ledger need cryptography.
+psycopg[binary]>=3.2,<4
+cryptography>=42

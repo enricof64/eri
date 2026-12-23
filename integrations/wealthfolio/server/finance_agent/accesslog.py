@@ -2,8 +2,8 @@
 """Access log without the query string and without bodies.
 
 Finance requests carry amounts, search terms and account ids in the query (`?q=...&amount=...`), and uvicorn's own access line prints the
-whole request target. This module (1) drops uvicorn's access records and (2) logs ONE line per request itself: method, path (never the
-query), status and duration. Bodies are never read here. Applied when `finance_agent.app` is imported, whatever the uvicorn command line.
+whole request target. This module (1) drops uvicorn's access records and (2) logs ONE line per request itself: method, route template (never the
+query, never a path value), status and duration. Bodies are never read here. Applied when `finance_agent.app` is imported, whatever the uvicorn command line.
 """
 from __future__ import annotations
 
@@ -35,8 +35,15 @@ def install() -> None:
         _log.propagate = False
 
 
+def _route_of(scope) -> str:
+    """The route TEMPLATE (`/accounts/{account_id}/bank`), never the concrete path: a path segment can be an account id. A request no
+    route matched (404) has no template, so it is logged as `(no route)`, not as whatever the caller typed."""
+    route = scope.get("route")
+    return getattr(route, "path", None) or "(no route)"
+
+
 class AccessLogMiddleware:
-    """Pure ASGI (no response buffering, streams untouched): one line per HTTP request, `METHOD /path STATUS 12.3ms`."""
+    """Pure ASGI (no response buffering, streams untouched): one line per HTTP request, `METHOD /route/{template} STATUS 12.3ms`."""
 
     def __init__(self, app) -> None:
         self.app = app
@@ -57,4 +64,4 @@ class AccessLogMiddleware:
             await self.app(scope, receive, _send)
         finally:
             ms = (time.perf_counter() - t0) * 1000
-            _log.info("%s %s %s %.1fms", scope.get("method", "-"), scope.get("path", "-"), status["v"] or 500, ms)
+            _log.info("%s %s %s %.1fms", scope.get("method", "-"), _route_of(scope), status["v"] or 500, ms)

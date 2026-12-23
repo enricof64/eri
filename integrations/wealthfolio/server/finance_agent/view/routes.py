@@ -493,6 +493,11 @@ def install(app: Any) -> None:
     from . import books_routes                   # docs/dev/eri-finance-settings.md: the person's own settings and workflows (flag FINANCE_BOOKS_ENABLED)
     app.include_router(books_routes.router)
 
+    from . import audit_routes                  # G5: the person's own read audit (hidden); the records come from readaudit's middleware
+    app.include_router(audit_routes.router)
+    from .. import readaudit
+    readaudit.install(app)
+
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):
         from fastapi.responses import JSONResponse
