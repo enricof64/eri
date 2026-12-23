@@ -92,7 +92,8 @@ fn the_fetch_binary_is_the_only_one_with_a_socket_and_speaks_only_read_verbs() {
         }
     }
     assert!(text.contains("TcpStream"), "the transport lives here");
-    // no write verb can be formed: the method comes from the closed enum, and no source line names one
+    // no write verb is named here: the import method comes from the closed read-only enum, the sync verb from eri-pim-sync (a
+    // write verb only with a grant), and no source line of the transport names one
     for verb in [
         "\"PUT\"",
         "\"POST\"",
@@ -123,8 +124,11 @@ fn the_fetch_binary_is_the_only_one_with_a_socket_and_speaks_only_read_verbs() {
         .collect();
     assert_eq!(
         deps,
-        vec!["eri-pim-import.workspace = true"],
-        "the transport depends on the trait crate and the standard library only"
+        vec![
+            "eri-pim-import.workspace = true",
+            "eri-pim-sync.workspace = true"
+        ],
+        "the transport depends on the two trait crates and the standard library only"
     );
 }
 

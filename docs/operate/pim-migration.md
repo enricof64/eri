@@ -8,7 +8,7 @@ External services stay **supported as optional connectors**: an *external addres
 
 ## What it can and cannot do
 
-- **Read-only toward the source.** Two programs, on purpose:
+- **Read-only toward the source** (an import never writes to a source; keeping a calendar in step both ways is a different, opt-in feature: [pim-calendar-sync.md](pim-calendar-sync.md)). Two programs, on purpose:
   - `eri-import-fetch` has the only socket. Its verbs are `GET`, `PROPFIND`, `REPORT` (a closed type: a write cannot be expressed).
     It writes a **bundle** file (mode 0600, personal data: delete it after the run).
   - `eri-pim import` reads bundles and writes schema `pim`. It has **no network and no mail code**.

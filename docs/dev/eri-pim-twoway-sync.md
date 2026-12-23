@@ -1,8 +1,9 @@
 # ERI PIM: two-way calendar sync with external calendars
 
-State: **design plus the adapter interface** (crate `rust/crates/eri-pim-sync`, pure, no behaviour yet). The engine and the CalDAV adapter
-are the next slice; the Google Calendar API and Microsoft Graph adapters come after, on top of the interface defined here. Nothing is
-deployed, every flag defaults to "no writes".
+State: **design, adapter interface, engine and CalDAV adapter** (crate `rust/crates/eri-pim-sync`, pure; the socket side is
+`eri-connect-http`). Operator guide: [operate/pim-calendar-sync.md](../operate/pim-calendar-sync.md). The Google Calendar API and Microsoft
+Graph adapters come next, on top of the interface. The runner and the eri-pim side of the local port are the last slice. Nothing is deployed,
+every flag defaults to "no writes".
 
 ## Decision this implements
 
@@ -77,7 +78,7 @@ anywhere; and ERI never sends an invitation for an event that lives on a remote 
    safely because every write is conditional and idempotent by UID.
 9. Write one **audit record** (see below).
 
-**First sync never writes.** The first run of a link only reads (and, for a `read`/`both` link, applies locally); it records the base. The
+**First sync never writes.** The first run of a link only reads (and, for a `read`/`both` link, applies locally); it records the base and moves the local journal position to its head, so the events the native calendar already holds are never uploaded by the act of linking (only changes made afterwards are candidates). Where the same UID exists on both sides with different bytes, the remote wins on first contact and the local bytes are kept as a conflict copy. The
 grant is not issued until `first_sync_done`. A link switched to write after a long read-only life has already done its first sync; a
 **preview** (dry run) is then the required next step before the first real write (the person sees "would create N, update N, delete N").
 
@@ -110,14 +111,15 @@ An event with attendees written to a remote calendar can make **the remote serve
 3. **Never write bytes the person did not change.** The engine PUTs the local object as the person left it: no canonicalisation, no
    round trip through a parser, no re-serialisation to "normalise" an echo. A rewrite of an unchanged object on a server that schedules
    automatically is exactly the mass-invitation path.
-4. **Only a change of origin `Person` may put an attendee-bearing object on a remote.** `Agent` (approved proposals), `Import`,
-   `Rebuild`, `Sync` and `Conflict` origins may write objects without attendees only. An attendee-bearing object from another origin is
-   held and reported.
+4. **Only a change of origin `Person` may put an attendee-bearing object on a remote**, and only `Person` and `Agent` (an approved
+   proposal) changes are written at all, without attendees for `Agent`. `Import`, `Rebuild` (restore, replay), `Sync` and `Conflict` origins
+   **never write to a remote**: data movement does not become a write. Linking a calendar does not upload what the native calendar
+   already holds either: only changes journaled after the link are candidates.
 5. **Notification is explicit on every write** (`Notify::Suppress | RemoteSchedules`), derived by the engine from the origin and the
    link's `notify` policy; an adapter obeys it and never picks its own default (Google: `sendUpdates=none` for `Suppress`).
 6. **When the remote cannot be told to stay quiet** (`Capabilities::can_suppress_notifications == false`, the case of plain CalDAV) and the
    link's policy is not `remote_schedules`, a write of an attendee-bearing object is **held** (`invited = hold`, the default): it is
-   listed to the person, and sent only when they confirm that very change. `invited = pass_through` and `notify = remote_schedules` are
+   listed to the person, and sent only when they confirm that very change (the runner passes the confirmed `(uid, hash of the bytes)` pairs, and `(uid, "delete")` for a deletion, to every run). `invited = pass_through` and `notify = remote_schedules` are
    explicit per-calendar opt-ins that say "this remote may notify the guests"; the decision of 2026-12-24 is that this is allowed (the
    remote schedules and ERI does not duplicate it), and the defaults are the cautious side of it.
 7. **A conflict copy is local only** (marked `X-ERI-NO-SYNC:TRUE`, never linked, never pushed); it can never create a second invitation.
@@ -139,8 +141,11 @@ differ from each other):
 * **The loser is kept as a visible conflict copy**: a new local object, title prefixed "Conflict copy: ", with `X-ERI-CONFLICT-OF:<uid>`
   and `X-ERI-NO-SYNC:TRUE`, in the same calendar, origin `Conflict`. It carries no attendees (they are dropped from the copy; the winner
   keeps its own). Nothing is silently discarded; the run's report counts conflicts.
-* **A precondition failure** (the remote changed between our read and our write) is a conflict of the same kind: re-read, resolve, retry
-  once; a second failure leaves the object for the next run.
+* **A precondition failure** (the remote changed between our read and our write) is a conflict of the same kind: the object is left
+  untouched and the cursor is reset, so the next run re-reads it and resolves it with the same rules (a version that moved with no
+  change of content just sends the person's bytes again, unchanged).
+* **Bytes stay bytes.** Only a three-way merge of two real changes writes a re-serialised object; when one side did not change in
+  content, the other side's bytes go out exactly as they are.
 * **Delete against edit**: the edit wins. A local delete of an object the remote edited is not pushed and the object comes back locally; a
   remote delete of an object edited locally re-creates it remotely (create `If-None-Match`). Both are counted as `delete_vs_edit`.
 
@@ -172,7 +177,7 @@ change locally uses origin `Sync`, which the engine never pushes: that is the ot
 ## Rate limits and backoff
 
 `RateLimited { retry_after_secs }` and `Transient` stop the run for that link and set `not_before` (the remote's `Retry-After` when
-given, else exponential backoff from 30 s to a cap of 1 h, with jitter from the runner's clock). Within a run requests are paced by the
+given, else exponential backoff from 30 s to a cap of 1 h, the runner may add jitter). Within a run requests are paced by the
 transport. `Auth` stops the link and raises "reconnect needed" to the person (no retry). Per-link isolation: one link failing never
 stops another.
 
@@ -204,10 +209,10 @@ value from the runner; `Debug` never prints them and no error code carries one.
 
 ## Slices
 
-1. **This PR**: the design, the `eri-pim-sync` crate with the types, `RemoteCalendar`, `LocalCalendar`, `WriteGrant`, a fake adapter in the
+1. **Done**: the design, the `eri-pim-sync` crate with the types, `RemoteCalendar`, `LocalCalendar`, `WriteGrant`, a fake adapter in the
    tests, and the boundary tests.
-2. **Engine + CalDAV adapter** (against a fake CalDAV server with golden transcripts), the write request type behind the grant, the global
-   flag, and the operator runbook (`docs/operate/pim-calendar-sync.md`); the "no write verbs" guarantee text and its tests are updated.
+2. **Done**: the engine, the CalDAV adapter, the grant-gated write request, `SyncTransport` for `eri-connect-http`, a fake CalDAV server with
+   golden transcripts, and the operator runbook; the "no write verbs" guarantee text and its tests are updated.
 3. **Google Calendar API adapter** (a second agent, on the interface of this PR).
 4. The eri-pim side of the local port (a change journal with origin on the calendar tables), the runner, the TLS transport, Graph.
 

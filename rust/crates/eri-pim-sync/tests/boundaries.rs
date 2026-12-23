@@ -98,3 +98,47 @@ fn the_import_method_keeps_exactly_three_read_verbs() {
         .collect();
     assert_eq!(variants, vec!["Get,", "Propfind,", "Report,"]);
 }
+
+/// Who can hold a write grant: only the sync crate itself and the transport that carries its requests. The importers and the fetch
+/// binary cannot reach it, so a migration or an import cannot write to a remote, by construction.
+#[test]
+fn only_the_transport_depends_on_the_sync_crate_and_the_importers_cannot_reach_it() {
+    let deps = lock_graph();
+    let dependents: Vec<&String> = deps
+        .iter()
+        .filter(|(n, d)| n.as_str() != "eri-pim-sync" && d.iter().any(|x| x == "eri-pim-sync"))
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(
+        dependents,
+        vec!["eri-connect-http"],
+        "who names eri-pim-sync"
+    );
+    for root in [
+        "eri-pim-import",
+        "eri-pim-store",
+        "eri-pim-core",
+        "eri-import-fetch",
+    ] {
+        let (mut seen, mut stack) = (BTreeSet::new(), vec![root.to_string()]);
+        while let Some(c) = stack.pop() {
+            if seen.insert(c.clone()) {
+                stack.extend(deps.get(&c).cloned().unwrap_or_default());
+            }
+        }
+        // the fetch binary reaches the transport (read verbs); it must not reach the engine's grant type
+        if root == "eri-import-fetch" {
+            let src = std::fs::read_to_string(rust_root().join("bins/eri-import-fetch/Cargo.toml"))
+                .unwrap();
+            assert!(
+                !src.contains("eri-pim-sync"),
+                "the fetch binary names the sync crate"
+            );
+        } else {
+            assert!(
+                !seen.contains("eri-pim-sync"),
+                "{root} reaches eri-pim-sync"
+            );
+        }
+    }
+}

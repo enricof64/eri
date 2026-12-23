@@ -133,6 +133,12 @@ pub struct WriteAck {
 pub trait RemoteCalendar {
     fn capabilities(&self) -> Capabilities;
 
+    /// The remote id to use when the engine creates the object with this UID. Default: the UID itself; a CalDAV adapter returns
+    /// `<collection path><uid>.ics`.
+    fn new_id(&self, uid: &str) -> RemoteId {
+        RemoteId(uid.to_string())
+    }
+
     /// Read what changed. Never writes.
     fn changes(&self, req: &ChangesRequest<'_>) -> Result<RemoteDelta, AdapterError>;
 
