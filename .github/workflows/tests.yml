@@ -82,10 +82,11 @@ jobs:
       # The golden vectors a second implementation (Rust, data-plane plan §7.1) must reproduce:
       # regenerated from the Python code and compared with the committed files. A change to the
       # token verdict, the actor resolver, the chunker, the job keys or the RRF commits new vectors.
-      - name: Golden vectors up to date (shared/authz-golden, shared/rag-golden)
+      - name: Golden vectors up to date (shared/authz-golden, shared/rag-golden, shared/finance-engine-golden)
         run: |
           python shared/authz-golden/gen.py --check
           python shared/rag-golden/gen.py --check
+          python shared/finance-engine-golden/gen.py --check
 
       # PYTHONPATH is indispensable and the reason is not obvious.
       # tests/test_brain_auth.py starts with:

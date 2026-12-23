@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MPL-2.0
+//! ERI Finance numeric engine.
+//!
+//! Pure and deterministic: no I/O, no clock in the maths, no network, no
+//! global state. The caller supplies prices, FX series, history and
+//! assumptions; the engine answers with numbers.
+//!
+//! - [`perf`]: time-weighted and money-weighted returns, drawdown, volatility,
+//!   attribution by asset class and currency, fees and income.
+//! - [`forecast`]: seeded Monte Carlo, deterministic projection, FIRE, what-if.
+//! - [`api`]: the versioned JSON envelope used by the wrapper binary.
+//!
+//! Contract and invariants: `docs/dev/eri-finance-engine.md`.
+//!
+//! Features: `parallel` (default) runs the simulation on a rayon pool. The
+//! results are bit-identical without it.
+
+pub mod api;
+pub mod date;
+pub mod error;
+pub mod forecast;
+pub mod limits;
+pub mod perf;
+pub mod rng;
+pub mod stats;
+
+pub use error::{EngineError, Result};
+pub use limits::ExecCtx;
