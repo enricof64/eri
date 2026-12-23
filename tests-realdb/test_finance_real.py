@@ -10,6 +10,7 @@
 Invented people and amounts only."""
 from __future__ import annotations
 
+# ruff: noqa: F811  (pytest fixtures imported by name are used as arguments)
 import asyncio
 import json
 from datetime import date, datetime, timedelta, timezone

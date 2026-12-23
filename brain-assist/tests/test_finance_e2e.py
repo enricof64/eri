@@ -6,6 +6,7 @@ zero, and nothing personal of the other adult crosses), the allowlist and header
 be replayed or forged, and that the finance side's read audit names the SIGNED person and never a value.
 
 Nothing here reaches a network: the finance service is called through httpx's ASGI transport."""
+# ruff: noqa: F811  (pytest fixtures imported by name are used as arguments)
 import asyncio
 import json
 import os
