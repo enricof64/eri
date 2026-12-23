@@ -14,8 +14,8 @@ from typing import Any, Dict, List, Optional
 from . import core, port, vault
 
 KIND = "style"
-_GREET = re.compile(r"^\s*((?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|ciao|buongiorno|buonasera|salve|caro|cara|bonjour|salut|coucou|cher|chère)\b[^\n,!.]{0,30})", re.I)
-_SIGN = re.compile(r"(?:^|\n)\s*((?:best|regards|kind regards|best regards|thanks|thank you|cheers|ciao|a presto|grazie|cordiali saluti|saluti|cordialement|bien à vous|à bientôt|merci)\b[^\n]{0,24})\s*(?:\n|$)", re.I)
+_GREET = re.compile(r"^\s*((?:hi|hello|hey|dear|good (?:morning|afternoon|evening)|ciao|buongiorno|buonasera|salve|caro|cara|bonjour|salut|coucou|cher|chère)\b[^\n,!.]{0,30})", re.I)  # i18n:allow greeting words to recognise in mail, not text shown to anyone
+_SIGN = re.compile(r"(?:^|\n)\s*((?:best|regards|kind regards|best regards|thanks|thank you|cheers|ciao|a presto|grazie|cordiali saluti|saluti|cordialement|bien à vous|à bientôt|merci)\b[^\n]{0,24})\s*(?:\n|$)", re.I)  # i18n:allow sign-off words to recognise in mail, not text shown to anyone
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
 _FORMAL = re.compile(r"\b(dear|sincerely|regards|cordiali|distinti|egregio|gentile|cordialement|madame|monsieur|veuillez)\b", re.I)
 _CASUAL = re.compile(r"\b(hey|ciao|cheers|thanks!|salut|coucou|lol)\b", re.I)
