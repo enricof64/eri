@@ -13,6 +13,8 @@ import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesConnectionTest
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.FilesRepository
+import io.github.enricof64.eri.files.FilesSessionProvider
+import io.github.enricof64.eri.files.SessionExchange
 import io.github.enricof64.eri.files.FilesSchema
 import io.github.enricof64.eri.files.SqlUploadStore
 import io.github.enricof64.eri.files.UploadManager
@@ -51,11 +53,33 @@ class FilesContainer(private val context: Context) {
         val base = FilesEndpoint.resolve(profile) ?: return null
         val key = "${profile.id}|${profile.serverUrl}|${profile.filesUrl}"
         sessions[profile.id]?.takeIf { it.key == key }?.let { return it }
-        val backend: FilesBackend = GatedBackend(NativeBackend(base, { profiles.token(profile.id).orEmpty() }, http))
+        // the ERI token goes to brain-assist only; the Files host gets the short-lived session (or the pasted `erif_` device token as it is)
+        val backend: FilesBackend = GatedBackend(NativeBackend(base, filesToken(profile), http, onUnauthorized = { providerFor(profile).rejected() }))
         val host = host(profile.id)
         // one manager per profile: two drivers on one queue would append and commit twice. The restart transition runs here, once.
         val uploads = UploadManager(backend, SqlUploadStore(db, profile.id), host.uploadSource(), { System.currentTimeMillis() }).also { it.start() }
         Session(key, backend, uploads).also { sessions[profile.id] = it }
+    }
+
+    private val providers = HashMap<String, Pair<String, FilesSessionProvider>>()
+
+    /** The session of a profile: minted at the profile's brain-assist address with its ERI token, renewed before it ends. One per profile and address. */
+    private fun providerFor(profile: Profile): FilesSessionProvider = synchronized(providers) {
+        val key = profile.serverUrl
+        providers[profile.id]?.takeIf { it.first == key }?.second ?: FilesSessionProvider(
+            mint = { eri -> SessionExchange(profile.serverUrl, { eri }, http).mint(eri) },
+            nowMs = { System.currentTimeMillis() },
+        ).also { providers[profile.id] = key to it }
+    }
+
+    /** What goes in `Authorization` towards the Files host. Never the ERI token itself. */
+    private fun filesToken(profile: Profile): suspend () -> String = { providerFor(profile).tokenFor(profiles.token(profile.id).orEmpty()) }
+
+    /** "Paste a token": a Files-only profile whose server IS the Files host and whose token is the `erif_` device token (checked by the screen first). */
+    suspend fun addFilesTokenProfile(url: String, token: String) {
+        val p = Profile(id = Profile.newId(), name = "ERI Files", serverUrl = url, filesUrl = url)
+        profiles.save(p, token)
+        profiles.setActive(p.id)
     }
 
     private fun host(owner: String) = AndroidLocalFileHost(context, LocalFileIndex(db, owner, SqlPinStore(db, owner)), { System.currentTimeMillis() })
@@ -81,13 +105,13 @@ class FilesContainer(private val context: Context) {
 
     /**
      * The profile's files address for the "Files server" screen. The test asks the files server itself (`GET /v1/files/spaces`) with
-     * the profile's token; saving writes `Profile.filesUrl` (null clears it) and keeps the token, which rebuilds the session and the screens.
+     * the profile's session (never the ERI token itself); saving writes `Profile.filesUrl` (null clears it) and keeps the token, which rebuilds the session and the screens.
      */
     private fun addressStore(profile: Profile) = object : FilesAddressStore {
         override val serverUrl: String = profile.serverUrl
         override val filesUrl: String? = profile.filesUrl
         override suspend fun test(filesUrl: String?): ConnectionResult =
-            FilesConnectionTest.run(FilesEndpoint.resolve(profile.serverUrl, filesUrl), { profiles.token(profile.id).orEmpty() }, http)
+            FilesConnectionTest.run(FilesEndpoint.resolve(profile.serverUrl, filesUrl), filesToken(profile), http)
         override suspend fun save(filesUrl: String?) {
             val cur = profiles.state.value.profiles.firstOrNull { it.id == profile.id } ?: return
             profiles.save(cur.copy(filesUrl = filesUrl?.takeIf { it.isNotBlank() }), null)

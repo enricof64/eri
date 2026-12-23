@@ -11,4 +11,21 @@
     <string name="upload_notif_title">Uploading to ERI Files</string>
     <string name="upload_notif_text">%1$d files left</string>
     <string name="share_close">Close</string>
+    <!-- ERI sign-in and pasted token -->
+    <string name="use_eri_profile">Use the ERI Brain profile</string>
+    <string name="eri_profile_not_shared">The profile was not shared.</string>
+    <string name="paste_open">Paste an ERI Files token</string>
+    <string name="paste_title">ERI Files token</string>
+    <string name="paste_intro">For a self-hosted server or a service account. Ask the owner of the server for the address and an ERI Files token (it starts with erif_). The token goes only to that server.</string>
+    <string name="paste_address">Server address</string>
+    <string name="paste_token">Token (erif_…)</string>
+    <string name="paste_save">Test and sign in</string>
+    <string name="paste_back">Back</string>
+    <string name="paste_bad_token">This is not an ERI Files token. It starts with erif_ and has only letters and digits.</string>
+    <string name="paste_bad_address">This is not a server address.</string>
+    <string name="paste_http_lan">Plain http is allowed only on your own network or VPN. Use https.</string>
+    <string name="paste_rejected">The server did not accept this token.</string>
+    <string name="paste_unreachable">The server did not answer.</string>
+    <string name="paste_wrong_host">This address is not an ERI Files server.</string>
+    <string name="paste_error">The server answered with an error.</string>
 </resources>

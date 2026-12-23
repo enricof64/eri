@@ -16,13 +16,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import io.github.enricof64.eri.profileshare.ImportSharedProfile
+import io.github.enricof64.eri.profileshare.ProfileSharePlatform
+import io.github.enricof64.eri.shared.profile.ProfileInvite
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,17 +116,38 @@ private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enrico
 
 @Composable
 private fun Onboarding(app: FilesContainer, tryDemo: () -> Unit) {
+    val ctx = LocalContext.current
     val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    var paste by remember { mutableStateOf(false) }
+    val notShared = stringResource(R.string.eri_profile_not_shared)
+    // way 1: reuse the ERI access of this phone, the same-key share the other ERI apps use (ERI Brain asks the person before it hands anything over)
+    val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
+        if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
+    }
+    val canImport = remember { ProfileSharePlatform.canShare(ctx, BuildConfig.SECOND_BRAIN_PACKAGE) }
+    // way 2: paste a Files token (self-hosted, service account)
+    if (paste) {
+        PasteTokenScreen(app) { paste = false }
+        return
+    }
     OnboardingScreen(
         vm = vm,
         isFirstProfile = true,
-        onDone = {},
+        onDone = { invite = null },
         onBack = null,
         onScanQr = {},
+        invite = invite,
         firstProfileTitle = stringResource(R.string.shell_title),
         firstProfileSubtitle = stringResource(R.string.shell_body),
         defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
-        extraAction = { OutlinedButton(tryDemo, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.use_demo)) } },
+        extraAction = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                if (canImport) OutlinedButton({ importProfile.launch(Unit) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_eri_profile)) }
+                OutlinedButton({ paste = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.paste_open)) }
+                OutlinedButton(tryDemo, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
+            }
+        },
     )
 }
 

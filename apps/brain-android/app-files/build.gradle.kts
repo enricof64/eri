@@ -16,6 +16,8 @@ fun setting(property: String, env: String): String? =
 
 /** This app's id (`.debug` is appended for debug builds). */
 val filesApplicationId = setting("brain.files.applicationId", "BRAIN_FILES_APPLICATION_ID") ?: "io.github.enricof64.eri.files"
+/** Second Brain's id, to ask it for its profile (the signing-key share the other apps use); `.debug` is appended for debug builds. */
+val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
 /** Server pre-filled in onboarding; empty = the user types it. */
 val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
 
@@ -31,6 +33,18 @@ android {
         applicationId = filesApplicationId
         resValue("string", "app_name", filesAppName)
         buildConfigField("String", "DEFAULT_SERVER_URL", quoted(defaultServerUrl))
+    }
+
+    buildTypes {
+        // a debug ERI Files asks a debug ERI Brain, a release one a release one
+        getByName("debug") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted("$secondBrainApplicationId.debug"))
+            manifestPlaceholders["secondBrainPackage"] = "$secondBrainApplicationId.debug"
+        }
+        getByName("release") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted(secondBrainApplicationId))
+            manifestPlaceholders["secondBrainPackage"] = secondBrainApplicationId
+        }
     }
 
     buildFeatures {

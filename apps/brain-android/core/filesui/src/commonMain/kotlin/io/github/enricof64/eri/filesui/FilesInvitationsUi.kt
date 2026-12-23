@@ -135,6 +135,7 @@ internal fun DevicesScreen(env: FilesEnv, close: () -> Unit) {
                 Text(stringResource(Res.string.devices_title), style = MaterialTheme.typography.titleMedium)
             }
             Text(stringResource(Res.string.devices_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(Res.string.devices_eri_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             ui.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
             LazyColumn(Modifier.fillMaxSize()) {

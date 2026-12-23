@@ -38,6 +38,8 @@ class NativeBackend(
     baseUrl: String,
     private val token: suspend () -> String,
     private val http: HttpClient,
+    /** Called when the server says 401 to a request: the app drops its session so that the next call mints a new one. */
+    private val onUnauthorized: (() -> Unit)? = null,
 ) : FilesBackend {
     private val base = baseUrl.trimEnd('/') + "/v1/files"
 
@@ -301,7 +303,12 @@ class NativeBackend(
         return if (n.contains("Timeout")) FilesError.Timeout(n, e) else FilesError.Unreachable(n, e)
     }
 
-    private suspend fun fail(r: HttpResponse): FilesError =
+    private suspend fun fail(r: HttpResponse): FilesError {
+        if (r.status.value == 401) onUnauthorized?.invoke()
+        return failBody(r)
+    }
+
+    private suspend fun failBody(r: HttpResponse): FilesError =
         FilesError.fromHttp(r.status.value, runCatching { r.bodyAsText() }.getOrNull())
 
     private suspend fun bytes(r: HttpResponse): ByteArray {
