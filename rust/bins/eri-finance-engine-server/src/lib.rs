@@ -22,7 +22,7 @@ use eri_finance_engine::{ExecCtx, api};
 use tokio::sync::Semaphore;
 
 pub const SERVICE: &str = "eri-finance-engine";
-pub const DEFAULT_LISTEN: &str = "127.0.0.1:8799";
+pub const DEFAULT_LISTEN: &str = "127.0.0.1:8802";
 
 #[derive(Clone)]
 pub struct Settings {
@@ -56,7 +56,7 @@ impl Settings {
 /// the boundary is the network namespace (see the integration notes).
 pub fn parse_listen(spec: &str) -> Result<SocketAddr, String> {
     let addr: SocketAddr = spec.parse().map_err(|_| {
-        "FINANCE_ENGINE_LISTEN must be ip:port, for example 127.0.0.1:8799".to_string()
+        "FINANCE_ENGINE_LISTEN must be ip:port, for example 127.0.0.1:8802".to_string()
     })?;
     let loopback = match addr.ip() {
         IpAddr::V4(a) => a.is_loopback(),

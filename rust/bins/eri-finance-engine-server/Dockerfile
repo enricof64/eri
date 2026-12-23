@@ -21,7 +21,7 @@ COPY --from=build /out/eri-finance-engine /eri-finance-engine
 # read_only: true, cap_drop: [ALL], no-new-privileges, and no network except the
 # loopback it shares with its caller (docs/dev/eri-finance-engine.md, section 9).
 USER 10001:10001
-ENV FINANCE_ENGINE_LISTEN=127.0.0.1:8799
+ENV FINANCE_ENGINE_LISTEN=127.0.0.1:8802
 HEALTHCHECK --interval=30s --timeout=3s --start-period=3s --retries=3 CMD ["/eri-finance-engine", "--health"]
 ENTRYPOINT ["/eri-finance-engine"]
 CMD ["serve"]

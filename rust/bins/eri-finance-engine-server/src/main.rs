@@ -3,7 +3,7 @@
 //!
 //!     eri-finance-engine run       one JSON request on stdin, one JSON answer on stdout
 //!                                  (exit 0: ok, 1: the request was refused, 2: usage)
-//!     eri-finance-engine serve     loopback HTTP listener (default 127.0.0.1:8799)
+//!     eri-finance-engine serve     loopback HTTP listener (default 127.0.0.1:8802)
 //!     eri-finance-engine --health  exit 0 when the listener answers /health
 //!     eri-finance-engine --version
 //!

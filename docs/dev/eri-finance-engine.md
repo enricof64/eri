@@ -350,7 +350,7 @@ eri-finance-engine --version
   `internal`. The body is always the envelope. At most
   `FINANCE_ENGINE_CONCURRENCY` (default 2) requests compute at once; the next
   one gets `429` at once instead of queueing.
-- **Loopback only.** `FINANCE_ENGINE_LISTEN` (default `127.0.0.1:8799`; 8798 is the finance-match service, 8800 and 8801 are share and PIM) must be a
+- **Loopback only.** `FINANCE_ENGINE_LISTEN` (default `127.0.0.1:8802`; see the port table in rust.md) must be a
   loopback address; anything else stops the service at startup. There is no
   authentication: the boundary is the network namespace.
 - **Configuration**: `FINANCE_ENGINE_LISTEN`, `FINANCE_ENGINE_TIMEOUT_SECS`,
@@ -381,7 +381,7 @@ another container**. Two supported ways:
 
 2. **Sidecar** that shares the caller's network namespace
    (`network_mode: "service:<caller>"`, see the sketch in section 9): the caller
-   posts to `http://127.0.0.1:8799/v1/run`, and nobody else can.
+   posts to `http://127.0.0.1:8802/v1/run`, and nobody else can.
 
 Guidance for callers:
 
@@ -438,7 +438,7 @@ services:
     cpus: 4
     pids_limit: 128
     environment:
-      FINANCE_ENGINE_LISTEN: "127.0.0.1:8799"
+      FINANCE_ENGINE_LISTEN: "127.0.0.1:8802"
       FINANCE_ENGINE_THREADS: "4"
       FINANCE_ENGINE_CONCURRENCY: "2"
       FINANCE_ENGINE_TIMEOUT_SECS: "20"

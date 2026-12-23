@@ -64,6 +64,20 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
 | `eri-share` (`rust/bins/eri-share`) | ERI Share gateway, new: the public link gateway (password, expiry, ZIP) | T6: PUBLIC. Reads a read-only copy of the bundles; no credential, no connection to anything, no dependency on `eri-files-core` | [eri-files-share-links.md](eri-files-share-links.md), [operate/share-gateway.md](../operate/share-gateway.md) | MVP: not deployed; image in the catalog, off by default |
 | `eri-finance-engine` (`rust/bins/eri-finance-engine-server`, crate `eri-finance-engine`) | The numeric part of ERI Finance, new: performance analytics and Monte Carlo forecasts for the Python finance agent | T4: pure compute, no database, no Docker socket, no network egress, no files; loopback only | [eri-finance-engine.md](eri-finance-engine.md): the versioned JSON envelope, `shared/finance-engine-golden/` (numbers from the Python `pac`, `fire`, `monte_carlo`) | not deployed: image only (a compose sketch is in its doc); the Python caller is integrated by another change |
 
+## Rust service ports
+
+Default listen ports of the Rust services. A new service takes the next free one and adds its row here in the same PR.
+
+| Port | Service | Bind |
+|---|---|---|
+| 8795 | eri-files | all interfaces |
+| 8797 | eri-files-hostro / attachment gate | loopback |
+| 8798 | eri-finance-match | loopback |
+| 8799 | eri-mail | loopback |
+| 8800 | eri-pim API (eri-share also defaults to 8800 on its own network) | loopback |
+| 8801 | eri-pim CardDAV | loopback |
+| 8802 | eri-finance-engine | loopback |
+
 ## Toolchain
 
 - **Pin.** `rust/rust-toolchain.toml` pins **1.100.0**, the same version as

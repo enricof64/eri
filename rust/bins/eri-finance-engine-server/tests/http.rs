@@ -42,11 +42,11 @@ fn stdio_mode_answers_and_sets_the_exit_code() {
 
 #[test]
 fn only_loopback_may_be_bound() {
-    assert!(parse_listen("127.0.0.1:8799").is_ok());
-    assert!(parse_listen("[::1]:8799").is_ok());
-    assert!(parse_listen("0.0.0.0:8799").is_err());
-    assert!(parse_listen("192.0.2.10:8799").is_err());
-    assert!(parse_listen("localhost:8799").is_err());
+    assert!(parse_listen("127.0.0.1:8802").is_ok());
+    assert!(parse_listen("[::1]:8802").is_ok());
+    assert!(parse_listen("0.0.0.0:8802").is_err());
+    assert!(parse_listen("192.0.2.10:8802").is_err());
+    assert!(parse_listen("localhost:8802").is_err());
 }
 
 fn http(addr: std::net::SocketAddr, method: &str, path: &str, body: &str) -> (u16, String) {
