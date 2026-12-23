@@ -137,6 +137,9 @@ jobs:
       #   - TierRouter.kt: brain-assist/tests/test_routing_help_sync.py ("ragiona" phrases identical to router.py)
       #   - NoteTitles.kt: eri-brain-dashboard/tests/note-format.test.mjs (title derivation)
       #   - pill.rs: eri-brain-dashboard/tests/chat-quick.test.mjs
+      #   - composeResources/**: tests/test_compose_resources_escapes.py (no backslash-escaped apostrophe in the strings)
+      #   - docker-compose.yml: tests/test_compose_hardening.py (read as text; it is also excluded from the main list above,
+      #     so a compose-only PR now runs lint and tests through this step)
       - name: Lint and tests - apps/ files read by tests, changed? already green on the PR?
         id: letti
         uses: ./.github/actions/build-una-volta
@@ -146,6 +149,8 @@ jobs:
             apps/brain-android/core/assist/src/commonMain/kotlin/io/github/enricof64/eri/shared/assist/local/TierRouter.kt
             apps/brain-android/core/notes/src/commonMain/kotlin/io/github/enricof64/eri/notes/sync/NoteTitles.kt
             apps/eri-desktop/src-tauri/src/pill.rs
+            :(glob)apps/brain-android/**/composeResources/**
+            docker-compose.yml
 
       # eri-pi (the eri CLI and the layer shared with ERI Code, ADR 0006): its
       # own job, only when it or a file its tests read changes.
