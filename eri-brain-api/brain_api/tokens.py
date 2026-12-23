@@ -259,7 +259,7 @@ def _notify_first_use(name: str, owner: str) -> None:
             httpx.post(f"{ASSIST_URL}/v1/internal/notify", headers={"Authorization": f"Bearer {tok}"}, timeout=10,
                        json={"user_id": owner, "title": "A token was used for the first time",
                              "body": f"The token \"{name}\" connected for the first time. If this was not you, revoke it.",
-                             "deep_link": "/?settings=token"})
+                             "deep_link": "/?settings=accessi"})
         except Exception as e:  # noqa: BLE001 - a notification must never fail a request
             logging.getLogger("eri-brain-api.tokens").warning("first-use notification not sent: %s", type(e).__name__)
 
