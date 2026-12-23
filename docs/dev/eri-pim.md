@@ -237,7 +237,8 @@ Two listeners, so the DAV edge can be public while the API never is:
 | **P3** | calendar and task lists: CalDAV (`calendar-query` / `multiget` / `sync-collection` / read-only `free-busy-query`), recurrence engine, alarms, reference attachments, shared calendars, `/v1/calendar` on the store, derived birthdays, scheduling-free by test | this PR (stacked on P2) |
 | **P5** | `/v1/crm` and `/v1/calendar` of `brain-api` as thin adapters to `eri-pim` (flags off), the signed actor on the internal API, `VTIMEZONE` rules for zones no database names | this PR (stacked on P3) |
 | **P6** | scheduling and invitations behind a flag that is OFF: `eri-pim-sched` (iTIP, iMIP, the gate), the ledger, the no-mass-invite tests, an outbound-mail trait with a test double | this PR (stacked on P5) |
-| P2b | the Apple configuration profile, push | next |
+| **P7** | hardening from a comparison with how other servers get sync, ETags, logs and push wrong: contract tests, no-op re-PUT, one-snapshot sync view, the log canary, client fixtures, `eri-pim profile`, the push design | this PR (stacked on P6) |
+| P2b | push (the Apple profile exists as a command) | next |
 | P1b | contacts read/write, `/v1/crm` on `pim`, derived birthdays, import with report | |
 | P2 | calendar (read-only, then read/write), recurrence expansion, ingest source `pim`, Google mirror re-pointed | |
 | P3 | tasks (VTODO, shared lists = ACL), switch-off of the external calendar | |
@@ -535,6 +536,34 @@ leave until ERI Mail's Rust sender exists and is wired in (a later change, with 
 `schedule-tag`, the free-busy `POST`) and `SCHEDULE-STATUS` on the attendees; attendees on `/v1/calendar` writes (an event is invited
 from a device's CalDAV write today); the mail layer's call to `/v1/pim/sched/inbound` (the endpoint exists and is held by tests); a real
 sender; releasing pending messages by themselves after a confirmation (a person saves again).
+
+## Phase 7: hardening
+
+Contract tests and small fixes drawn from a comparison with how other servers get these things wrong (their behaviour observed and
+the RFCs read; no code was taken from any of them, and none of them is named here):
+- **Sync (RFC 6578).** `tests/hardening.rs`, for address books and calendars alike: a first synchronisation carries no tombstones; a
+  token this server never gave (from the future, another collection, another server, malformed) is `403 valid-sync-token`; a truncated
+  answer is a `507` with a token that resumes, nothing lost and nothing twice; on an incremental answer, floor, head and the changes are read in
+  **one `REPEATABLE READ` snapshot** (`Store::sync_view`; the first sync and the pages of a truncated one still list the collection
+  outside it, which can at worst repeat an item on the next incremental answer, never lose one). The test of the snapshot watches
+  for a change newer than its token while writes happen, and calls the store function: that the handlers use it is covered by the
+  sync tests above; `sync-level: infinite` is a plain 400.
+- **Bytes and ETags (RFC 4791 5.3.4).** A PUT's answer carries the ETag of the stored bytes, which are the bytes sent (a corpus of
+  what re-serialisers lose: an ordinal `BYDAY=1MO`, a title folded at an awkward place, an `X-` property, a stale `DTSTAMP`, lower-case
+  parameters); a GET gives the same ETag and a 304 to `If-None-Match`; an existing resource answers a PUT with 204. **The same bytes
+  again are a no-op**: no change-log entry, no token move, nobody told to download again (a device that re-uploads its whole calendar
+  no longer makes every other device re-read it). The derived birthday calendar has the same identity on every read and loses an event
+  when its card loses the date.
+- **Logs.** `tests/log_redaction.rs` puts a canary into the Authorization header, a good and a wrong token, the body, the query, a path
+  segment and an e-mail address, through accepted, refused and malformed requests on both listeners, with the subscriber at the lowest
+  level, and fails if any of it reaches a log line. An error text from the database is no longer written by the scheduling code.
+- **Clients.** Quirks of Thunderbird, of an Android sync app writing 4.0 cards and of Apple Contacts are fixtures
+  (`eri-pim-dav-devices.md`, section 5). One is a pinned **known limit** (a plain GET by Apple Contacts of a 4.0 card).
+- **Apple profile.** `eri-pim profile` (structure only).
+- **Push.** Requirements only: [eri-pim-push.md](eri-pim-push.md). Nothing is announced or implemented.
+
+Not done: the tombstone floor and pruning job, a metrics endpoint and a health check that touches the database, request ids, a PROPPATCH
+that answers 424 on dependents, per-account 3.0 serving.
 
 ## Tests in this PR (phase 0)
 

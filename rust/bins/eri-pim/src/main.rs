@@ -9,6 +9,7 @@
 //! eri-pim token-add <person> --name N             a device token for a phone or a Mac (shown once)
 //! eri-pim token-list [person] | token-revoke <id>
 //! eri-pim import run|verify|rollback|cutover|status ...   migrate contacts and calendars from an external source (dry run by default)
+//! eri-pim profile --person P --base-url https://dav.example.test   the Apple profile (token on stdin)
 //! ```
 //!
 //! Variables: `ERI_PIM_DATABASE_URL` (or `_FILE`), `ERI_PIM_ENABLED` (flag, off), `ERI_PIM_API_LISTEN` (default
@@ -196,6 +197,33 @@ async fn command(args: &[String]) -> Result<u8, String> {
     }
 }
 
+/// `eri-pim profile --person P --base-url https://dav.example.test [--name N] < token`: the Apple profile on stdout. No database.
+/// The token is read from standard input, so it is in no argument list.
+fn profile_command(args: &[String]) -> Result<u8, String> {
+    let get = |k: &str| {
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let (Some(person), Some(base)) = (get("--person"), get("--base-url")) else {
+        return Err("usage: eri-pim profile --person P --base-url https://dav.example.test [--name N]   (the device token on standard input)".into());
+    };
+    let mut token = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut token)
+        .map_err(|_| "cannot read the token".to_string())?;
+    let name = get("--name").unwrap_or_default();
+    let p = eri_pim_server::profile::render(&eri_pim_server::profile::Spec {
+        base_url: &base,
+        person: &person,
+        display_name: &name,
+        token: &token,
+    })
+    .map_err(|e| e.to_string())?;
+    print!("{p}");
+    Ok(0)
+}
+
 fn main() -> ExitCode {
     eri_obs::init(SERVICE);
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -221,6 +249,7 @@ fn main() -> ExitCode {
                 }
                 Ok(out.code)
             }
+            Some("profile") => profile_command(&args),
             _ => command(&args).await,
         }
     });

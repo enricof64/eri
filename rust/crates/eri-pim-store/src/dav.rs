@@ -61,6 +61,15 @@ pub struct Change {
     pub seq: i64,
 }
 
+/// What a sync-collection answer needs, read in ONE snapshot: the oldest token still served, the current one, and (for an incremental
+/// answer) what happened after `since`. Reading them one by one could pair a newer token with an older list.
+#[derive(Debug, Clone, Default)]
+pub struct SyncView {
+    pub floor: i64,
+    pub head: i64,
+    pub changes: Vec<Change>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Cond {
     /// `If-Match`: an etag or `*`
@@ -248,6 +257,58 @@ impl Store {
         Ok(r.get(0))
     }
 
+    /// Floor, head and (when `since` is given) the changes after it, in a single read-only `REPEATABLE READ` transaction.
+    /// `kind` is `addressbook` or `calendar`.
+    pub async fn sync_view(&self, kind: &str, id: i64, since: Option<i64>) -> Result<SyncView> {
+        let mut c = self.conn().await?;
+        let tx = c
+            .build_transaction()
+            .isolation_level(deadpool_postgres::tokio_postgres::IsolationLevel::RepeatableRead)
+            .read_only(true)
+            .start()
+            .await?;
+        let table = if kind == "calendar" {
+            "calendar"
+        } else {
+            "addressbook"
+        };
+        let r = tx
+            .query_one(
+                &format!(
+                    "SELECT coalesce((SELECT min(seq) - 1 FROM pim.change_log WHERE collection_kind = $2 AND collection_id = $1),
+                                     (SELECT sync_seq FROM pim.{table} WHERE id = $1)),
+                            (SELECT sync_seq FROM pim.{table} WHERE id = $1)"
+                ),
+                &[&id, &kind],
+            )
+            .await?;
+        let (floor, head) = (r.get(0), r.get(1));
+        let mut changes = Vec::new();
+        if let Some(since) = since {
+            let rows = tx
+                .query(
+                    "SELECT href, op, seq FROM (SELECT DISTINCT ON (href) href, op, seq FROM pim.change_log
+                       WHERE collection_kind = $3 AND collection_id = $1 AND seq > $2 ORDER BY href, seq DESC) last ORDER BY seq",
+                    &[&id, &since, &kind],
+                )
+                .await?;
+            changes = rows
+                .iter()
+                .map(|r| Change {
+                    href: r.get(0),
+                    deleted: r.get::<_, String>(1) == "delete",
+                    seq: r.get(2),
+                })
+                .collect();
+        }
+        tx.commit().await?;
+        Ok(SyncView {
+            floor,
+            head,
+            changes,
+        })
+    }
+
     /// What changed after `since`, one entry per href (the last thing that happened to it), oldest change first.
     pub async fn changes_since(&self, book: i64, since: i64) -> Result<Vec<Change>> {
         let c = self.conn().await?;
@@ -320,6 +381,11 @@ impl Store {
             .await?
         {
             return Ok(PutOutcome::UidConflict(r.get(0)));
+        }
+        // the same bytes again (a device that uploads what the server already has): nothing changes, so nothing is logged and no
+        // other client is told to download it again
+        if cur.as_ref().is_some_and(|(e, _)| *e == new_etag) {
+            return Ok(PutOutcome::Updated(new_etag));
         }
         let (bday, bday_md) = match ix.bday {
             Some((Some(y), m, d)) => (

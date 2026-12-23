@@ -79,3 +79,33 @@ green during the whole session. A failure that is a request the suite does not c
 
 No push; the derived birthday calendar is shown by the Brain's API only, not as a DAV collection; no free/busy publication and no scheduling while the phase 6 flag is off (it is off by default; see eri-pim.md) (devices poll); no Apple configuration profile yet (the account is added by
 hand); a shared book is addressed inside the sharee's home as `<owner>~<slug>` (a client that dislikes the `~` or only lists one book per account is a risk to check); the inline photo limit is 256 KiB per card; address-book creation from a client (`MKCOL`) is refused.
+
+## 5. Client quirks that became fixtures (phase 7)
+
+All reconstructed from documented behaviour and reports of users of those clients, not recorded from devices; each is a fixture in
+`shared/pim-golden/dav/` that runs in `tests/dav_interop.rs`.
+
+| Client | Quirk | What the server does | Fixture |
+|---|---|---|---|
+| Thunderbird | writes `@` as `%40` in the hrefs of a multiget, and the UID may hold an `@` | the encoded href finds the object (the unencoded spelling is not a fixture: an `@` followed by a file name reads as an e-mail address to the repository's privacy guard) | `caldav-thunderbird.json` |
+| Thunderbird | a time zone whose rule ends with a local `UNTIL` (not UTC) | stored as written, read back as written | `caldav-thunderbird.json` |
+| Several | an event with a `TZID` and no `VTIMEZONE` (RFC 7809) | accepted; the bytes are kept; the index flags the zone as unresolved | `caldav-thunderbird.json` |
+| Several | an object that holds two events with different UIDs | refused with `valid-calendar-object-resource`, so the client is told why | `caldav-thunderbird.json` |
+| Apple (all) | the first request has no credentials | a 401 with a challenge (never a 403, which is read as a wrong password) | `caldav-thunderbird.json`, `caldav-apple.json` |
+| Android sync app + Apple Contacts | the Android app writes 4.0 cards when the server offers them; Apple Contacts takes only 3.0 and, as reported, fails the whole sync when it meets a 4.0 card | a REPORT that asks for 3.0 is served 3.0 (converted); **a plain GET by Apple is the stored bytes (4.0): a known limit, pinned by the fixture** | `cross-contacts-4-0-then-apple.json` |
+
+**Decision still open (Apple Contacts and 4.0).** Serving 3.0 to Apple by default needs a rule that the ETag is the hash of the
+representation served (RFC 4791 5.3.4 for calendars, the same reasoning for cards), and then every place that prints a card's ETag
+(PROPFIND, REPORT, GET, sync) must agree on which representation it is describing. The simplest consistent design is a per-account
+choice ("this account's cards are served as 3.0"), set when the Apple profile is generated, with the conversion applied everywhere for
+that account and the ETag computed from the converted bytes. Until then, an account that syncs with Apple Contacts should not also be
+synced by an app that writes 4.0.
+
+## 6. The Apple configuration profile
+
+`eri-pim profile --person P --base-url https://dav.example.test [--name N]` prints a `.mobileconfig` with one CardDAV and one
+CalDAV account for the person. The device token is read from standard input (make one per device with `eri-pim token-add`), so it is
+in no argument list and no log; the host comes from the configured base URL, never from a request; identifiers are derived from host
+and person, so installing it again replaces the accounts; shared collections are inside the person's own home, so there is one
+account per service, not one per group. It is not signed (iOS says so); signing is a later decision. Code: `src/profile.rs`,
+tests: `tests/profile.rs`.

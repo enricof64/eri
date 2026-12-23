@@ -899,30 +899,32 @@ async fn sync_collection(d: &Dav, b: &BookInfo, rq: &Req, me: &str) -> Response 
     }
     let page = rq.nresults.unwrap_or(d.cfg.page).clamp(1, d.cfg.page);
     let token = rq.sync_token.as_deref().filter(|t| !t.is_empty());
-    let (Ok(floor), Ok(head)) = (d.store.sync_floor(b.id).await, d.store.book_seq(b.id).await)
-    else {
+    // the token is read first (a malformed one is refused at once), then everything the answer needs in ONE snapshot
+    let parsed = match token {
+        None => None,
+        Some(t) => match parse_token(t, b.id) {
+            None => return invalid(),
+            p => p,
+        },
+    };
+    let since_arg = parsed
+        .as_ref()
+        .and_then(|(s, after)| after.is_none().then_some(*s));
+    let Ok(view) = d.store.sync_view("addressbook", b.id, since_arg).await else {
         return db_error();
     };
+    let (floor, head) = (view.floor, view.head);
     let mut out: Vec<xml::Response> = Vec::new();
     let new_token;
     // first synchronisation, or the next page of one
-    let initial = match token {
+    let initial = match parsed {
         None => Some((head, None)),
-        Some(t) => match parse_token(t, b.id) {
-            None => return invalid(),
-            Some((seq, Some(after))) => {
-                if seq < floor || seq > head {
-                    return invalid();
-                }
-                Some((seq, Some(after)))
+        Some((seq, after)) => {
+            if seq < floor || seq > head {
+                return invalid();
             }
-            Some((seq, None)) => {
-                if seq < floor || seq > head {
-                    return invalid();
-                }
-                None
-            }
-        },
+            after.map(|a| (seq, Some(a)))
+        }
     };
     if let Some((seq0, after)) = initial {
         let Ok(mut metas) = d
@@ -955,9 +957,7 @@ async fn sync_collection(d: &Dav, b: &BookInfo, rq: &Req, me: &str) -> Response 
             .and_then(|t| parse_token(t, b.id))
             .map(|(s, _)| s)
             .unwrap_or(0);
-        let Ok(changes) = d.store.changes_since(b.id, since).await else {
-            return db_error();
-        };
+        let changes = view.changes;
         let more = changes.len() > page;
         let taken: Vec<_> = changes.iter().take(page).collect();
         let live: Vec<String> = taken

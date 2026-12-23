@@ -556,20 +556,26 @@ async fn sync_collection(d: &Dav, c: &CalInfo, rq: &Req, me: &str) -> Response {
     }
     let page = rq.nresults.unwrap_or(d.cfg.page).clamp(1, d.cfg.page);
     let tok = rq.sync_token.as_deref().filter(|t| !t.is_empty());
-    let (Ok(floor), Ok(head)) = (d.store.cal_floor(c.id).await, d.store.cal_seq(c.id).await) else {
-        return db_error();
-    };
-    let initial = match tok {
-        None => Some((head, None)),
+    // the token first, then floor, head and the changes in ONE snapshot
+    let parsed = match tok {
+        None => None,
         Some(t) => match parse_token(t, c.id) {
             None => return invalid(),
-            Some((seq, after)) if seq < floor || seq > head => {
-                let _ = after;
-                return invalid();
-            }
-            Some((seq, Some(after))) => Some((seq, Some(after))),
-            Some((_, None)) => None,
+            p => p,
         },
+    };
+    let since_arg = parsed
+        .as_ref()
+        .and_then(|(s, after)| after.is_none().then_some(*s));
+    let Ok(view) = d.store.sync_view("calendar", c.id, since_arg).await else {
+        return db_error();
+    };
+    let (floor, head) = (view.floor, view.head);
+    let initial = match parsed {
+        None => Some((head, None)),
+        Some((seq, _)) if seq < floor || seq > head => return invalid(),
+        Some((seq, Some(after))) => Some((seq, Some(after))),
+        Some((_, None)) => None,
     };
     let mut out: Vec<xml::Response> = Vec::new();
     let new_token;
@@ -608,9 +614,7 @@ async fn sync_collection(d: &Dav, c: &CalInfo, rq: &Req, me: &str) -> Response {
             .and_then(|t| parse_token(t, c.id))
             .map(|(s, _)| s)
             .unwrap_or(0);
-        let Ok(changes) = d.store.cal_changes_since(c.id, since).await else {
-            return db_error();
-        };
+        let changes = view.changes;
         let more = changes.len() > page;
         let taken: Vec<_> = changes.iter().take(page).collect();
         let live: Vec<String> = taken
