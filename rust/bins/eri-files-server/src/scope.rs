@@ -185,6 +185,30 @@ impl Scope {
         self.path_ok(store, &rel, true)
     }
 
+    /// A trash entry the person wants to delete for good: it must have been inside what they see (404), and they must be able to
+    /// write at its former place (403).
+    pub fn purge_ok(&self, store: &Store, trash_id: i64) -> Result<(), ApiErr> {
+        if self.plain() {
+            return Ok(());
+        }
+        let item = store
+            .trash_item(self.sp.id, trash_id)
+            .map_err(|e| from_core(e, store))?
+            .ok_or_else(|| not_found("no such entry"))?;
+        let (r, w) = self.rights(store, item)?;
+        if !r {
+            return Err(not_found("no such entry"));
+        }
+        if !w {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "read-only access to this folder",
+            ));
+        }
+        Ok(())
+    }
+
     /// A request path of a folder-only person (relative to the granted folder named by `root`) as a space path. A person with the
     /// space gets the path unchanged.
     pub fn abs(

@@ -47,6 +47,6 @@ pub(crate) mod testutil;
 
 pub use commit::{DirGuard, Put};
 pub use intent::{OpCtx, Resolution};
-pub use maint::{OP_RESULT_DAYS, OpLookup, OpRecord};
+pub use maint::{OP_RESULT_DAYS, OpLookup, OpRecord, TrashPurge};
 pub use model::{Actor, Base, Change, Error, Meta, Result, SpaceInfo};
 pub use store::{Store, StoreConfig};
