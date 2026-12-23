@@ -51,10 +51,17 @@ def test_unknown_operations_and_extra_fields_never_reach_the_service(svc, client
 
 
 def test_the_books_reads_are_explicit_paths():
-    for p in ("books/accounts", "books/securities", "books/security-links", "books/categories", "books/classification", "books/attribution"):
+    for p in ("books/accounts", "books/securities", "books/security-links", "books/sale-matches", "books/categories", "books/classification", "books/attribution"):
         assert finance_view.PATH_RX.match(p), p
     for p in ("books/prepare", "books/write", "books", "books/", "books/accounts/x", "books/attribution/../x", "books/other"):
         assert not finance_view.PATH_RX.match(p), p
+
+
+def test_the_sale_match_ops_are_screen_ops_that_reach_the_service(svc, client):
+    seen = svc
+    for op in ("sale_match", "sale_unmatch"):
+        assert client.post("/v1/finance/view/books/write", headers=A, json={"operation": op, "args": {}}).status_code == 200
+        assert seen[-1]["body"]["operation"] == op and seen[-1]["body"]["via"] == "screen" and seen[-1]["user"] == "alice"
 
 
 def test_every_books_op_is_a_screen_op_not_a_card_op():

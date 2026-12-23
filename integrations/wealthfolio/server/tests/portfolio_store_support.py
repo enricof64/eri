@@ -46,6 +46,9 @@ class _Cur:
             if sql == PS.SCHEMA_SCALE_FILE.read_text(encoding="utf-8"):          # the additive column that follows the base schema
                 self.rows, self.rowcount = [], 0
                 return
+            if sql == PS.SCHEMA_MATCH_FILE.read_text(encoding="utf-8"):          # the additive table of the manual lot matches
+                self.rows, self.rowcount = [], 0
+                return
             raise AssertionError("statement without a handler: " + sql[:80])
         res = h(params or {})
         self.rows, self.rowcount = res if isinstance(res, tuple) else (res, len(res))
@@ -82,7 +85,7 @@ class FakePg:
         self.superuser = False
         self.native_accounts = {}                      # id -> (person, kind)
         self.t = {k: [] for k in ("portfolio_account", "instrument", "alias", "unres", "activity", "split", "price", "fx",
-                                  "coverage", "setting", "lot", "disposal", "position", "snapshot")}
+                                  "coverage", "setting", "lot", "disposal", "position", "snapshot", "match")}
         self.handlers = self._handlers()
 
     # helpers
@@ -274,6 +277,41 @@ class FakePg:
         d[P.SQL_SNAPSHOTS] = lambda p: sorted((dict(r) for r in t["snapshot"] if r["account_id"] == p["account_id"]
                                                and (p["start"] is None or r["day"] >= p["start"]) and (p["end"] is None or r["day"] <= p["end"])),
                                               key=lambda r: r["day"])
+
+        # manual lot matches (3.2.1): the same two caps as the statement, in Python
+        d[P.SQL_MATCH_LOCK] = lambda p: [{"pg_advisory_xact_lock": None}]
+        d[P.SQL_MATCH_LIST] = lambda p: sorted((dict(r) for r in t["match"] if r["person"] == p["person"]
+                                                and (p["account_id"] is None or r["account_id"] == p["account_id"])
+                                                and (p["states"] is None or r["state"] in p["states"])), key=lambda r: r["id"])
+
+        def match_put(p):
+            if not self._find("portfolio_account", account_id=p["account_id"], person=p["person"]):
+                return []
+            live = [r for r in t["match"] if r["person"] == p["person"] and r["state"] == "confirmed"]
+            same = next((r for r in t["match"] if (r["person"], r["sell_root"], r["lot_root"], r["lot_opened_on"]) ==
+                         (p["person"], p["sell_root"], p["lot_root"], p["lot_opened_on"])), None)
+            on_sale = sum((r["units"] for r in live if r["sell_root"] == p["sell_root"] and r is not same), Decimal(0))
+            on_lot = sum((r["units"] for r in live if r["lot_root"] == p["lot_root"] and r["lot_opened_on"] == p["lot_opened_on"] and r is not same), Decimal(0))
+            if on_sale + p["units"] > p["sale_units"] or on_lot + p["units"] > p["lot_units"]:
+                return []
+            row = {"person": p["person"], "account_id": p["account_id"], "sell_root": p["sell_root"], "lot_root": p["lot_root"],
+                   "lot_opened_on": p["lot_opened_on"], "units": p["units"], "sale_day": p["sale_day"], "state": "confirmed",
+                   "decided_by": "person", "created_at": AT, "decided_at": AT}
+            if same is not None:
+                same.update(row)
+                return [dict(same)]
+            row["id"] = len(t["match"]) + 1
+            t["match"].append(row)
+            return [dict(row)]
+        d[P.SQL_MATCH_PUT] = match_put
+
+        def match_undo(p):
+            r = [x for x in t["match"] if x["person"] == p["person"] and x["id"] == p["id"]]
+            if not r:
+                return []
+            r[0]["state"] = "undone"
+            return [dict(r[0])]
+        d[P.SQL_MATCH_UNDO] = match_undo
         return d
 
     def install(self, monkeypatch):

@@ -89,6 +89,32 @@ A **security** is the existing `instrument` (isin, ticker, listing, aliases). `s
 
 **Wrapper mode**: the allocation needs the native portfolio; without it every securities op and read answers `409` with a sentence saying the wrapper keeps its own books.
 
+### 3.2.1 The sale side: matching a sale to the purchase lots it relieves (slice A)
+
+The mirror of 3.2: there a purchase is funded by outflows, here a **sale relieves purchase lots**. By default the native portfolio relieves the lots by the account's cost-basis method (FIFO unless the account says otherwise, SPEC 942.4). The person may **name the lot** a number of the sale's units come from. It is **partial by design**: a sale of 15 units can name 4 units of one purchase and let the method relieve the other 11, or be matched in full over several purchases (10 + 5, or 3 + 4 + 8); one purchase can be relieved by several sales.
+
+**A match is an input fact, not a derived row.** Lots and disposals are rebuilt from scratch at every recompute and their ids are not stable, so a match is stored on its own: `finance.sale_lot_match` (`person, account_id, sell_root, lot_root, lot_opened_on, units, sale_day, state, decided_by`; `schema_portfolio_match.sql`, version 973, rollback `schema_portfolio_match_rollback.sql`). `sell_root` and `lot_root` are the first row of the correction chain of the sale and of the purchase (the ids the person first knew), so a corrected fee, price or quantity keeps the match; `lot_opened_on` tells apart the pieces of a purchase that a transfer carried in several lots. `units` are the units **on the day of the sale** (after any split before it). One row per sale/lot pair, revived and never duplicated; `decided_by` is a CHECK (`person` only). The store is the portfolio store (`lot_matches`, `match_lot`, `undo_match`, memory and Postgres twins): `recompute_account` reads the live matches itself, so **any** recompute (the op's, the job's, the CLI's) honours them, and a write moves the account's recompute watermark to the sale's day.
+
+**Engine rule** (`EngineConfig.lot_matches`, pure, `lots.py`): only a `SELL` reads matches; transfers out and closing adjustments never do. The named lots are relieved first, in a fixed order, and **the account's own method relieves the rest** (LIFO and HIFO accounts included: the method is never hard-coded). A match the replay cannot apply (the lot was not open that day, is used up, holds fewer units, the matched units exceed the sale, or the account uses the `average` method, which merges lots) raises the engine issue `finance.portfolio_match_unusable` and falls back to the method for those units: the sale is **never refused** because of a match. With no match every output is byte-identical to before (the existing engine, golden-vector and property tests pass unmodified). The moving-average second figure is untouched. The Wealthfolio parity checker builds its own configuration without matches, on purpose: a hand match is the person's choice, not a provider fact, and would show up as a false difference.
+
+**Invariants**, enforced by the store in one transaction under advisory locks on the sale and on the lot (always in the same order; on Postgres the two checks are inside the single write statement, so two concurrent matches cannot both pass; a test runs them concurrently on a real database):
+1. the live matches of one sale sum to **at most its quantity**;
+2. the live matches on one lot, over all sales, sum to **at most the units the lot opened with**;
+3. the sale is a `SELL`; the lot is one of the **same security in the same account** open on the sale's day, whatever opened it (a purchase, an opening-balance `ADJUSTMENT open_lot`, a transfer in); `lot_opened_on` names one piece when a transfer carried a lot in several; the account does not use the `average` method;
+4. **no collateral damage**: a match or an undo that would leave *another* sale's match without the units it names (a match frees or takes units the other sales' default picks rely on) is refused, with a sentence telling the person which side to undo first.
+
+**Realised gain** is the engine's own: per piece `proceeds - cost relieved` (proceeds split by units, the last piece takes the remainder, so the pieces add up exactly), in the security's currency, plus the base-currency figures the engine already keeps. **No tax rule of any country lives here**: no holding period, no netting, no allowance, no wash-sale rule.
+
+**State machine**: `confirmed -> undone` (the row stays: it is the audit of what the person once decided); `undone -> confirmed` only by matching again. Undo plus recompute gives back **exactly** the default (a test compares the derived digest).
+
+**Confirmation is manual, always.** `sale_match` and `sale_unmatch` refuse `via: card` (the agent may only propose, as for the security link). `prepare` returns, with the preview, a **sheet** that replays the account **twice, with and without** the match: the sale, the lot (units open before the sale, units it opened with), the pieces relieved before and after (each marked `by_hand` or by the method), cost, proceeds and **realised gain before and after**, the account's realised gain on that security before and after, `lots_created: 0, lots_written: 0`, and the **checks**: `method_rest` (ok: the units not matched follow the method), `gain_changes` (warn: this sale's realised gain moves), `later_sales_change` (warn: other sales of the security take different lots, so the account's total moves by more than this sale's change). `write` needs the revision of that sheet (it covers the account's effective activities and every match of the account, so a new sale or another match makes a sheet stale) **and the warning codes acknowledged** (`ack`); a match the replay cannot apply is refused before anything is written. Every write is audited by operation name only (`books:sale_match`, `books:sale_unmatch`).
+
+**Routes**: `GET sale-matches` (the person's sales, the lots each relieved and by which rule, the live matches); `POST prepare` / `POST write` with `sale_match {activity_id, lot_activity_id, units?, ack?}` (omitted `units`: the most that fits the sale and the lot) and `sale_unmatch {match_id}`. Wrapper mode answers `409` (the provider keeps its own books and ERI never writes to its portfolio).
+
+**Known limits**: the lot cap compares units matched by different sales with the units the lot opened with; across a split between two sales pre- and post-split units are mixed (a reverse split can refuse a valid match, a forward split under-protects: the engine then falls back and says so). Stored lots, disposals and screens show a match only after the next recompute (the sheet and `GET sale-matches` replay on the spot). The portfolio export package does not carry the matches yet (they are the person's decisions, not ledger rows): export, then import elsewhere, loses them and the sales go back to the method.
+
+**Not in this slice**: the other reading of a sale-side "link", the **proceeds of a SELL tied to a bank inflow** (the mirror of the outflow allocation, so that the proceeds count as «disinvested» and not as income); it needs the inflow side of the single transfer filter and is left for a follow-up. Nothing here changes how a bank inflow is counted.
+
 ### 3.3 Category tree and classification (slice B)
 
 Categories are **names** today (`categorie.json`, `category_rule.category`, `category_override.category`, `merchant_profile.category`). The tree is a layer over the names so nothing that refers to a name changes:
@@ -168,7 +194,7 @@ Additive and idempotent in the native schema style (`CREATE ... IF NOT EXISTS`, 
 
 ## 11. Proxy (brain-assist)
 
-Reads are added to `PATH_RX` as explicit paths (`books/accounts`, `books/securities`, `books/security-links`, `books/categories`, `books/classification`, `books/attribution`) and the writes as two explicit routes in `assist/finance/writes.py` (`POST /v1/finance/books/prepare` and `POST /v1/finance/books/write`, the same shape as `plan/prepare` and `plan/write`), always `via: screen` and the caller's own identity. A person who set `require_cards` in their plan settings is refused on `books/write` (403) like on `plan/write`: every change then goes by phone approval. No op is offered to the agent in this version: an agent change goes through a card in a later slice.
+Reads are added to `PATH_RX` as explicit paths (`books/accounts`, `books/securities`, `books/security-links`, `books/sale-matches`, `books/categories`, `books/classification`, `books/attribution`) and the writes as two explicit routes in `assist/finance/writes.py` (`POST /v1/finance/books/prepare` and `POST /v1/finance/books/write`, the same shape as `plan/prepare` and `plan/write`), always `via: screen` and the caller's own identity. A person who set `require_cards` in their plan settings is refused on `books/write` (403) like on `plan/write`: every change then goes by phone approval. No op is offered to the agent in this version: an agent change goes through a card in a later slice.
 
 ## 12. Contract for the screens
 
@@ -177,12 +203,13 @@ Reads are added to `PATH_RX` as explicit paths (`books/accounts`, `books/securit
 | `GET books/accounts` | the person's accounts with flags, archived ones, the joint ones marked `joint: true` |
 | `GET books/securities` | the person's securities with aliases and whether each is in a live link |
 | `GET books/security-links` | linked purchases, and the proposals (BUY without a link, candidate outflows) |
+| `GET books/sale-matches` | the person's sales with the lots each relieved (by hand or by the method), the live matches (3.2.1) |
 | `GET books/categories` | the tree with the number of rules and suggestions per node |
 | `GET books/classification` | last run, the review queue, the engine in use |
 | `GET books/attribution` | the caller's rows, history, the effective value per joint account and whether it is the default |
 | `POST books/prepare`, `POST books/write` | `{operation, args, via: "screen"}` -> `{rev, preview}` / `{ok, message}` |
 
-Ops: `account_create, account_update, account_archive, account_restore, security_create, security_map, security_link {activity_id, out_tx, amount?, ack}, security_unlink, security_reject, category_create, category_move, category_archive, classify_run, suggestion_accept, suggestion_reject, attribution_set, attribution_reset`.
+Ops: `account_create, account_update, account_archive, account_restore, security_create, security_map, security_link {activity_id, out_tx, amount?, ack}, security_unlink, security_reject, sale_match {activity_id, lot_activity_id, units?, ack}, sale_unmatch {match_id}, category_create, category_move, category_archive, classify_run, suggestion_accept, suggestion_reject, attribution_set, attribution_reset`.
 
 ## 13. Tests that pin this
 

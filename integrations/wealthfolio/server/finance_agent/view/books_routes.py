@@ -13,7 +13,7 @@ from typing import Any, Awaitable, Callable, Dict
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..books import accounts as _accounts, attribution as _attribution, categories as _categories, classify as _classify, flags, registry, securities as _securities   # noqa: F401  register the ops
+from ..books import accounts as _accounts, attribution as _attribution, categories as _categories, classify as _classify, flags, registry, securities as _securities, sales as _sales   # noqa: F401  register the ops
 from ..books import read_a
 from ..books.ctx import BooksCtx
 from ..identity import Caller
@@ -25,7 +25,7 @@ log = logging.getLogger("finance-agent.view.books")
 
 # GET name -> reader(ctx, person); a slice appends to it
 READS: Dict[str, Callable[..., Awaitable[Dict[str, Any]]]] = {
-    "accounts": read_a.accounts_view, "securities": read_a.securities_view, "security-links": read_a.links_view,
+    "accounts": read_a.accounts_view, "securities": read_a.securities_view, "security-links": read_a.links_view, "sale-matches": _sales.matches_view,
     "categories": _classify.categories_view, "classification": _classify.classification_view, "attribution": _attribution.attribution_view}
 
 

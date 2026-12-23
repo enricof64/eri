@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Dict, List, Optional
 
-from .lots import EngineConfig, replay
+from .lots import EngineConfig, replay, root_map
+from .matching import engine_matches
 from .pricesync import Book, load_book
 from .store import DerivedAccount, PortfolioError, PortfolioStore
 from .valuation import DEFAULT_STALE_DAYS, daily_series, value_positions
@@ -66,7 +67,9 @@ async def recompute_account(store: PortfolioStore, person: str, account_id: str,
     ccys = {a.currency for a in acts if a.currency} | {i.currency for i in insts}
     first = min(a.day for a in acts)
     book = book or await load_book(store, person, insts, first, today, ccys, acct.base_currency)
-    cfg = EngineConfig(base_currency=acct.base_currency.upper(), cost_method=acct.cost_basis_method, fx=book.fx, prices=book.prices)
+    matches = engine_matches(await store.lot_matches(person, account_id, ("confirmed",)))     # what the person matched by hand (3.2.1): an input
+    cfg = EngineConfig(base_currency=acct.base_currency.upper(), cost_method=acct.cost_basis_method, fx=book.fx, prices=book.prices,
+                       lot_matches=matches, roots=root_map(acts) if matches else {})
     result = replay(acts, cfg)
     last = result.last_day(account_id) or first
     end = today if today and today > last and _open(result, account_id, last) else last
