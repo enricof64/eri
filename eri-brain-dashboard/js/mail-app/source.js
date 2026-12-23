@@ -14,6 +14,8 @@
  */
 import { items as demoItems, thread as demoThread, ACCOUNTS } from './fixtures.js';
 import { createClient, htmlUrl } from '../mail/client.js';
+import { parse, matches } from './query.js';
+import { toRows } from './model.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
   if (!loc) return false;
@@ -55,6 +57,15 @@ function liveSource(client) {
       const d = await client.thread(mailbox, id, [], opts);
       return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes };
     },
+    async search(text, { cursor = null, accounts = [], scope = '' } = {}, opts) {
+      const t0 = Date.now();
+      const targets = (scope ? accounts.filter(a => a.id === scope) : accounts.filter(a => a.owner_kind !== 'agent')).filter(a => !cursor || cursor[a.id] !== undefined);
+      const res = await Promise.allSettled(targets.map(a => client.messages(a.id, { q: text, cursor: cursor ? cursor[a.id] : undefined, limit: LIMIT }, opts).then(d => ({ a, d }))));
+      const out = [], next = {};
+      for (const r of res) if (r.status === 'fulfilled') { out.push(...(r.value.d.items || []).map(it => norm(r.value.a.id, it))); if (r.value.d.next) next[r.value.a.id] = r.value.d.next; }
+      if (targets.length && res.every(r => r.status === 'rejected')) throw res[0].reason;
+      return { rows: toRows(out), next: Object.keys(next).length ? next : null, ms: Date.now() - t0 };
+    },
     async message(mailbox, mid, { quotes = false } = {}, opts) { return client.message(mailbox, mid, { quotes }, opts); },
     async act(mailbox, ops, key, opts) { const r = await client.actions(mailbox, ops, key, opts); return { applied: r.applied || [], failed: r.failed || [], undo: r.undo_id || '' }; },
     undo: (mailbox, undoId, opts) => client.undo(mailbox, undoId, opts),
@@ -66,11 +77,13 @@ function demoSource() {
   let rows = demoItems(now);
   let n = 0;
   const snaps = new Map();
+  const saved = [{ id: 's0', name: 'Invoices with attachments', text: 'has:attachment invoice' }];
+  let nSaved = 0;
   const wait = ms => new Promise(r => setTimeout(r, ms));
   return {
     mode: 'demo',
     htmlUrl: () => 'js/mail-app/demo/message.html',
-    capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: false, compose: false, ai: false }),
+    capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: true, compose: false, ai: false }),
     async accounts() { await wait(30); return ACCOUNTS.map(a => ({ ...a, unread: rows.filter(r => r.mailbox === a.id && !r.flags.includes('seen')).length })); },
     async list({ folder = 'inbox', account = '', unread = false } = {}) {
       await wait(40);
@@ -88,6 +101,19 @@ function demoSource() {
       if (!t) { const e = new Error('not_found'); e.kind = 'not_found'; throw e; }
       if (quotes) t.messages = t.messages.map(m => (m.text_full ? { ...m, text: m.text_full } : m));
       return t;
+    },
+    async search(text, { scope = '' } = {}) {
+      const t0 = Date.now();
+      await wait(40);
+      const p = parse(text);
+      const inF = (p.ops.find(o => o.key === 'in') || {}).value;
+      let r = (inF && inF !== 'inbox' ? [] : rows.filter(x => !x.gone)).filter(x => (!scope || x.mailbox === scope) && matches(x, p));
+      return { rows: toRows(r.map(x => ({ ...x }))), next: null, ms: Math.max(1, Date.now() - t0) };
+    },
+    saved: {
+      list: async () => saved.map(s => ({ ...s })),
+      save: async (name, text) => { const s = { id: `s${++nSaved}`, name, text }; saved.push(s); return s; },
+      remove: async id => { const i = saved.findIndex(s => s.id === id); if (i >= 0) saved.splice(i, 1); },
     },
     async message(mailbox, mid, { quotes = false } = {}) {
       await wait(20);
