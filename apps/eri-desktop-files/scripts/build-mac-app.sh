@@ -13,4 +13,6 @@ cp "$repo/rust/target/release/eri-sync" "$here/resources/macos-arm64/eri-sync"
 chmod 755 "$here/resources/macos-arm64/eri-sync"
 cd "$here"
 ../brain-android/gradlew --console=plain createDistributable
+# the packager copies resources without the execute bit: the app looks for an executable eri-sync
+chmod 755 "build/compose/binaries/main/app/ERI Files.app/Contents/app/resources/eri-sync"
 echo "Built: $here/build/compose/binaries/main/app/ERI Files.app"
