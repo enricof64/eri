@@ -80,8 +80,8 @@ A **pay period** is the span from the last primary income to the next expected p
 
 `safe_to_spend = L − R − E − S − G − D − C − P`, with the §943.9 terms unchanged except that **the buffer is not in the headline**:
 
-- `L` liquidity: balances of `spendable` accounts (attributed share for joint accounts) at their last booked day. `C` pending card lump (§943.5.5). `B` buffer (§943.9): **not subtracted** from the spendable (it would push most people to zero just before payday); it is **not shown in the headline card**; it is the reference line of the cash forecast, of the lowest-day warning (3.5) and of the trend alerts (9.5). §943.9's «can I afford X?» still subtracts it, as it does today.
-- `R` recurring items **due inside the period** (confirmed and active, not yet matched to a booked transaction; amount = the **expected** amount; «maybe» listed, not subtracted).
+- `L` liquidity: balances of the accounts of the **personal pool** (roles `income` and `spending`, plus any `other` account the person marks spendable, 3.9) at their last booked day. The household account, the side-activity accounts and the savings accounts are **not** in `L`. `C` pending card lump (§943.5.5). `B` buffer (§943.9): **not subtracted** from the spendable (it would push most people to zero just before payday); it is **not shown in the headline card**; it is the reference line of the cash forecast, of the lowest-day warning (3.5) and of the trend alerts (9.5). §943.9's «can I afford X?» still subtracts it, as it does today.
+- `R` recurring items **due inside the period that are paid from the personal pool** (the pool that actually pays them, 3.9), plus the person's **household contribution** due inside the period (a recurring own transfer to the household account, or the person's share of the open common expenses, 3.9) (confirmed and active, not yet matched to a booked transaction; amount = the **expected** amount; «maybe» listed, not subtracted).
 - `E` protected or fixed envelopes' unspent part, excluding what an item in `R` already covers (§943.9).
 - `S` **earmarked so far** (6.3): the cumulative amount that, by the end of the period, should already be set aside so every reserve is on its schedule, minus what is already funded. It is a **stock**, not a flow. The flow, **set-aside this payday**, is what the person has to put aside this period (the difference from the previous period's stock) and is shown beside it; the monthly view (3.8) uses the flow.
 - `G` goal contributions due inside the period (per `goal.contribution_cents` and the contribution dates of the goal, Appendix A.1; the columns exist from CF5). `D` debt minimums due inside the period (from linked recurring items or the
@@ -132,10 +132,35 @@ One expected instance of a recurring item on a date window with an amount range:
 ### 3.8 Spendable this month («Spendibile nel mese»)
 
 The planning view of the same idea, for a calendar month (or the pay-period-aligned month): 
-`spendable_month = income_expected − fixed_recurring − reserve_set_aside − goals − debt_minimums`, where `income_expected` is the confirmed income schedules' expected amounts landing in the month (the person's attributed share), `fixed_recurring` is every confirmed recurring item due in the month **that has no accepted reserve** (already paid or not: it is a plan), `reserve_set_aside` is the sum of the monthly equivalents of 6.2 for accepted reserves (an item with a reserve is therefore counted **only** through its set-aside, in every month including its due month), and goals and debts are as in 3.2. It is a **plan**, income-based, computed by the same function as 3.2 and consumed (not recomputed) by the Allocation, and does not look at today's balance. The screen shows both numbers and **why they differ** («until payday» is cash-based: it also reflects what you already spent this month and today's balance). The month figure is what the distribution of 12 spends from; the until-payday figure is what the daily allowance uses.
+`spendable_month = income_expected + activity_sweep − fixed_recurring − household_contribution − reserve_set_aside − goals − debt_minimums`, with `household_contribution` the person's share of 3.9 (a locked line) and `activity_sweep` the optional «from the activity» line of 23.5 (zero unless enabled), where `income_expected` is the confirmed income schedules' expected amounts landing in the month (the person's attributed share), `fixed_recurring` is every confirmed recurring item due in the month **that has no accepted reserve** (already paid or not: it is a plan), `reserve_set_aside` is the sum of the monthly equivalents of 6.2 for accepted reserves (an item with a reserve is therefore counted **only** through its set-aside, in every month including its due month), and goals and debts are as in 3.2. It is a **plan**, income-based, computed by the same function as 3.2 and consumed (not recomputed) by the Allocation, and does not look at today's balance. The screen shows both numbers and **why they differ** («until payday» is cash-based: it also reflects what you already spent this month and today's balance). The month figure is what the distribution of 12 spends from; the until-payday figure is what the daily allowance uses.
 Per-month rows (the **monthly analysis of fixed and recurring costs**): income, each fixed group (subscriptions, utilities, insurance, loans), reserves, goals, debts, **spendable**, and the actual variable spend so far, with the last 6 months for trend.
 
-## 4. Pay period detection
+### 3.9 Account roles and cash pools
+
+A person often has several current accounts with **different jobs**. The maths must follow the job, not the account list. Roles are **generic and configurable** per person and per account (a joint account has its own roles per holder); country-specific tax logic is not part of the public core (23).
+
+| Role | Typical job | Counts in personal `L`? | Notes |
+|---|---|---|---|
+| `income` | salary and credits arrive here | yes | defines the pay period (4); standing transfers out to the other accounts are known scheduled own transfers |
+| `spending` | day-to-day spending, the card's settlement account | yes | its balance is the cash that matters for the daily allowance (3.3) |
+| `shared_household` | joint account for shared household costs | **no** | only the person's **share** reaches the personal numbers (below) |
+| `side_activity` | a side activity with its own books (a let property, for example) | **no**, never by default | own sub-ledger, own view, optional explicit sweep (23) |
+| `savings` | savings and reserves | no | = `liquidity_role` `reserve` (§943.4); reserves may link to it (6.4) |
+| `other` | anything else | per person's choice | default excluded |
+
+`account_role` is an **overlay** (14.2): it never changes a transaction or `finance.account`. The existing `liquidity_role` is **resolved at read time**: when `FINANCE_PLAN_CASHFLOW_ROLES` is on and the person has an `account_role`, the role decides (`income`, `spending` → `spendable`; `shared_household` → only the person's share; `savings` → `reserve`; `side_activity`, `other` → `excluded`); otherwise the stored `liquidity_role` of §943.4 decides. **The derived value is never written back into `finance.account`**, so rolling the roles back restores today's numbers exactly.
+
+**Cash pools.** Roles group accounts into **pools**: `personal` (income + spending), `household` (the shared account), one `activity` pool per activity, `savings`. A pool is the unit of cash on which a bill is **checked**; **the pools are the role groups, and the personal pool is merged (income + spending) by default**. A per-account split of the personal pool is an option (`split_personal`), meaningful only when standing transfers feed the spending account. Every recurring item and every reserve has a **paying pool**, taken from the account that paid its previous occurrences (the person can change it). Consequently:
+
+- **Spendable (3.2, 3.8)** is computed on the personal pool: the income account's credits define the period; the spending account's balance is the cash of the daily allowance. **Transfers inside a pool** (income ↔ spending) are neither income nor spend (reuse `transfer_link`, §943.5). **A transfer that crosses a pool boundary is excluded from category spend and income but is a pool flow**, never dropped: personal → household is the **household contribution** (an outflow of the personal pool, a locked line of the month plan); activity → personal is the **«from the activity» inflow** (counted once landed); personal → savings is `G` or the funding of a reserve (`F`). A standing transfer is a learned `transfer_rule` sweep and a known scheduled flow in the forecast. `exclude_transfers` therefore classifies each link as *internal* or *pool flow*, and the aggregates read both.
+- **Household.** The household account's own bills are paid from the household pool, funded by the holders' contributions. What hits **personal** spendable is the person's **share**: (a) the person's recurring contribution transfer to the household account, if one exists; else (b) the person's **attributed share of the household pool's own outflows** (`account_attribution`, DESIGN-NOTES 8b, a **dependency**: until it ships the equal split of §920 applies and the screen says «assumed 50%»). Never both (counted once). Costs of the household paid from a **personal** account are a different thing: they are posted common expenses (§920) and settle between the people; they are not the household pool's outflows. The other adult's categories are never visible (D4).
+- **Side activity** is **not** mixed into personal spendable by default (23.4).
+- **Reserves, forecast, lowest day and trend alerts are per pool.** A reserve for the car insurance is evaluated against the pool that will pay it («you will not have cash when the insurance arrives» is checked on the spending side with the scheduled top-ups from the income account, not on the household or rental account). With the default merged personal pool this is simply the personal pool; with `split_personal` on, an item paid from the spending account is evaluated on that account plus the scheduled inflows from the income account, and where the top-ups are manual the engine falls back to the merged pool with a note.
+- **Reports** (17) are produced per role: personal (in, bills, spending, kept), household (contributions against costs, the person's share), activity (income, costs, net, tax reserve).
+
+**Detection suggestions and setup.** A setup flow («Conti e ruoli») proposes a role per account with the reason and a confidence; **nothing is applied until the person confirms**. Signals, all local and generic: regular salary-like credits (recurring inflow stream of 4.1) → `income`; a card's settlement account or the account with most small debits → `spending`; more than one holder, or regular transfers in from several holders → `shared_household`; a recurring inflow of a stable amount from a counterpart that is not an employer together with annual property-type costs, **or the person's own flag** → `side_activity`; a savings account kind → `savings`. A role can be changed at any time; changing it recomputes derived values and never rewrites facts. An account may carry **several roles** (24.5, decided 2026-12-23); a transaction that belongs to an activity is still **assigned to the activity** by rule, so the activity books stay clean even on a shared-purpose account.
+
+
 
 ### 4.1 Income streams
 
@@ -430,11 +455,17 @@ The goal and debt operations moved to Appendix A (A.1 and A.2); the numbers are 
 
 Params: `today`, `months` (≤ 18), `seed`, `paths` (default 1000), `start_balance_cents`, `earmarks[{reserve, funded_cents}]`, `buffer_cents`, `incomes[{window, expected_cents, p, repeat}]`, `fixed[...]` (the occurrences of 7, monthly buckets), `big[{id, window, low_cents, expected_cents, high_cents, p}]`, `variable {monthly_history_cents[12+], trend: "linear_damped"|"flat"}`. Monthly steps (each month's cash is the sum of the days' flows; intra-month timing within a month uses the windows' mid-points, because the daily line is the job of `cf_forecast` over 120 days). Result per big expense: `cash_before_p50_cents`, `cash_before_p10_cents`, `margin_p50_cents`, `margin_p10_cents`, `status`, `first_short_month`, `drivers[{kind, cents_per_month}]`, `levers {extra_per_payday_cents, max_variable_per_day_cents, shift_days}`; plus the monthly series with bands and `estimate: true`. Deterministic for a seed; with degenerate ranges and `trend: flat` it is the plain arithmetic, hand-checkable.
 
+### 10.9 Role-aware cash pools in the engine ops
+
+`cf_forecast`, `cf_coverage` and `cf_reserve_plan` take, additively, `pools[{id, kind, start_balance_cents, buffer_cents}]` (kind: `personal`, `household`, `activity`, `savings`), every item carries `pool` (its paying pool), and `transfers[{from, to, window, expected_cents, p, repeat}]` carries the known flows between pools (standing orders and an explicit activity sweep). Results are **per pool**: `pools[{id, series, lowest_day, first_below_buffer}]` plus, for coverage, `margin` computed **on the item's paying pool** (`split_personal` off by default: the personal pool is one pool; with it on, `income` and `spending` are separate pools joined by `transfers[]`). Without `pools` the ops behave exactly as in 10.3 and 10.7 (one implicit pool). Money stays in cents; the same seed gives the same bytes.
+
 ### 10.8 Match-crate extensions (`eri.finance.match/v1`, additive; `v` stays 1)
 
 - `subscriptions` gains params `annual_mode` (`strict` default = today, `drift`), `history_months`, `drift_band_bp` (3500), `anchor_days` (10), `irregular` (bool), and returns for each stream `season {month, day, anchor_confidence}`,
   `range {low_cents, expected_cents, high_cents}`, `drift_bp`, `annualised_cents` (irregular), `reasons[]`, `regularity {date_spread_days, amount_cv, drift_bp, late_n, missing_n, class}`. Unknown fields are ignored by an old crate; strict mode is byte-identical to today (golden).
 - `pay_period`: in `txs[]`, `accounts[]`, `today`, `params{holidays[], mode, primary?}`; out `streams[{id, rule, anchor, jitter_days, confidence, primary}]`, `period {start,end,basis,confidence}`.
+- `reimbursement_suggest`: in `credits[]`, `expenses[]`, `today`; out `suggestions[{credit, expense, amount_cents, score}]`; suggestions only.
+- `account_roles`: in `accounts[]`, `txs[]`, `streams[]` (from `pay_period`/`subscriptions`), `today`; out `suggestions[{account, role, confidence, reasons[]}]`. Suggestions only; nothing is applied by the crate.
 - `expected_match`: in `occurrences[{id, item, window, low_cents, expected_cents, high_cents, key, account}]`, `txs[]`, `today`, `params{grace_days, auto}`; out `matches[{occ, tx, score, state}]`, `unmatched_occurrences[{occ, state}]`, `unmatched_txs[]`.
 
 ## 11. (moved)
@@ -472,7 +503,7 @@ adds only what it needs.
 
 ### 14.1 Flags
 
-`FINANCE_PLAN_CASHFLOW` (a new feature in `plan/flags.FEATURES`) with sub-flags `FINANCE_PLAN_CASHFLOW_{RESERVES,FORECAST,YEAR,ALERTS,PLAN,APPENDIX}`; all **off**. The master is `FINANCE_PLAN_ENABLED` and the per-person
+`FINANCE_PLAN_CASHFLOW` (a new feature in `plan/flags.FEATURES`) with sub-flags `FINANCE_PLAN_CASHFLOW_{ROLES,RESERVES,FORECAST,YEAR,ALERTS,PLAN,ACTIVITY,INCOME,TAX,APPENDIX}`; all **off**. The master is `FINANCE_PLAN_ENABLED` and the per-person
 switch is `plan_setting.cashflow_enabled`. A flag off means: no route, no tool, no table written, no change to any existing number.
 
 ### 14.2 Tables and columns
@@ -488,6 +519,10 @@ switch is `plan_setting.cashflow_enabled`. A flag off means: no route, no tool, 
 - `finance.alert_state {person, item_ref, last_status, last_sent_at, last_margin_cents}`: idempotence of the trend alerts (9.5).
 - `finance.goal` gains `contribution_cents bigint`, `contribution_kind (per_payday|per_month)`, `linked_envelope_id NULL`.
 - `finance.debt_terms {id, person, label, kind, apr_bp, min_payment_cents, due_day, balance_cents, liability_id NULL, state}` and `finance.debt_plan {person PK, strategy, extra_cents}`.
+- `finance.account_role {id, person, account_id, role (income|spending|shared_household|side_activity|savings|other), pool text NULL, activity_id NULL, origin (detected|person), confidence numeric(4,3) NULL, created_at, updated_at}`, `UNIQUE (person, account_id)`; an overlay, rollback drops it.
+- `finance.activity {id, person, label, kind (rental|self_employed|other), state}`, `finance.activity_category {activity_id, key, kind (income|cost|tax_reserve|capital)}`, `finance.activity_assign {activity_id, tx_ref, category_key}` (a transaction assigned to an activity by rule or by the person), `finance.activity_tax_rule {activity_id, method (none|percent_of_net|fixed_per_period|computed), rate_bp, note}`, `finance.activity_sweep {activity_id, cadence (monthly), amount_rule (net_of_month|fixed|percent), amount_cents NULL, rate_bp NULL, after_reserves boolean DEFAULT true, enabled boolean DEFAULT false}`. Per person; none carries a description or an account number.
+- `liquidity_role` is never written by this layer. The tax-module tables are in 27.3. `finance.recurring_item` also gains `pay_pool text NULL` (the paying pool) and `item_kind` (`bill`, `household_contribution`, `activity_cost`, `activity_income`).
+- The income-model tables (`income_source`, `income_version`, `income_component`, `income_deduction`, `income_doc`, `reimbursement_link`) are in 25.2.
 - `finance.cf_cache {person, kind, input_hash, seed, computed_at, expires_at, result jsonb, opening_safe_cents NULL}`: derived, droppable; holds no fact.
 - `finance.audit` records every overlay change as for the B-slices; the agent's writes register in `undo_log`.
 
@@ -532,6 +567,9 @@ All with **invented data**; a golden fixture is regenerated from the Python refe
 - **Goals and debts**: hand-checkable cases (a goal of 1,200 at 100 per payday on four irregular dates; one debt of 1,000.00 at 12% with a minimum of 110.00 per month: month 1 interest 10.00, principal 100.00, and so on to a closed form), snowball against avalanche on a fixture where they differ, `never_amortises`, rounding at the cent.
 - **Households**: person A never sees person B's items in any payload (a planted marker string must not appear in any response, log or notification); an agreed share applies to both, a private share to one.
 - **Month view**: an item with an accepted reserve is counted only through its set-aside in every month, including its due month; the Allocation's pool equals `spendable_month` (3.8); the buffer is not in the headline (it appears only in the projected-cash view).
+- **Roles and pools**: a transfer inside the personal pool is neutral, a transfer to the household account is the household contribution and a sweep from the activity is a separate inflow once landed (never dropped by `exclude_transfers`); the household share counts once (contribution transfer or posted share); the activity pool never enters personal `L`; the insurance coverage is checked on its paying pool, merged-personal when topped up by hand; role suggestions need confirmation; changing a role recomputes without rewriting facts; a planted marker of another person's account never appears.
+- **Activity ledger**: income, costs, net and the interim percentage tax reserve to the cent (the computed one is tested in 27.9); an annual cost on the activity feeds a reserve on the activity pool; the sweep is a separate line and counts only once landed.
+- **Income model**: see 25.10.
 - **Overlay off**: with every cash-flow table dropped, all §943 numbers are identical.
 - **Regularity**: a fixture with a regular, a drifting, a late-prone, a missing and a new item gets the right class.
 - **Year view and trend alerts**: a big expense that is covered, one `watch`, one `short` because of a rising variable-spend trend; thresholds at 180/90/30/3 days; repeat only on worsening or after 14 days; **quiet hours** defer and merge, including the 3-day notice; the daily cap; one «back on track»; the explanation numbers equal the engine's drivers; a seeded result is byte-identical.
@@ -543,25 +581,38 @@ Each slice is one branch, one PR, flag off, contract regenerated where it change
 
 | Slice | Content | Hours | Depends |
 |---|---|---|---|
-| CF0 | flags, `plan_setting` columns, `cf_cache`, `alert_state`, empty routes (`capability off`), contract skeleton | 6 | - |
-| CF1 | `pay_period` op in the match crate, income schedule, Python wiring, goldens | 14 | CF0 |
+| CF0 | flags (incl. `ROLES`), `plan_setting` columns, **`account_role` table with rollback**, `cf_cache`, `alert_state`, empty routes (`capability off`), contract skeleton | 10 | - |
+| CF1 | `pay_period` op **from the income-role accounts**, `account_roles` suggestions op, setup backend («Conti e ruoli»), income schedule, Python wiring, goldens | 22 | CF0 |
+| CF1b | **internal-transfer pairing** (24.1) and the multi-role schema change (24.5a): matcher op, manual-confirm queue, `account_role` uniqueness | 18 | CF1 |
 | CF2 | detector extension (annual drift, irregular, seasonality, ranges) **and the regularity profile**, review queue backend, decoy fixtures, threshold report | 26 | CF0 |
 | CF3 | `expected_occurrence`, `expected_match`, mark-as-paid overlay, late/missing/changed states | 20 | CF1, CF2 |
 | CF4 | reserve envelope kind, `cf_reserve_plan`, earmarks, «ricordati» nudges | 20 | CF2 |
-| CF5 | **spendable** (computed once, consumed by the Allocation): month and until payday, `G`, `D`, `S`, `P`, daily allowance, `goal.contribution_cents` and debt minimum source (`debt_terms`), route and agent tool | 20 | CF1, CF3, CF4 |
-| CF6 | `cf_forecast`, calendar, lowest day and warning | 26 | CF1, CF3 |
-| CF7 | `cf_coverage`, year view, trend alerts, thresholds, quiet-hours delivery | 30 | CF4, CF6 |
+| CF5 | **spendable** (role-aware: personal pool, household share, own-transfer neutrality) (computed once, consumed by the Allocation): month and until payday, `G`, `D`, `S`, `P`, daily allowance, `goal.contribution_cents` and debt minimum source (`debt_terms`), route and agent tool | 24 | CF1, CF3, CF4 |
+| CF6 | `cf_forecast` with per-pool results, calendar, lowest day and warning | 30 | CF1, CF3 |
+| CF7 | `cf_coverage` evaluated on the paying pool, year view, trend alerts, thresholds, quiet-hours delivery | 34 | CF4, CF6 |
 | CF8 | distributing the spendable month (Ripartizione), banner and proportional reduction | 12 | CF5 |
 | CF9 | monthly report, best month, trend | 10 | CF3 |
 | CF10 | web screens inside Budget and cash: the two tabs (This month: Spendable, Allocation, Regularity; Cash and year: Projected cash, Reserves, Year) and the one-line spendable on Today | 36 | CF5-CF9 |
 | CF11 | app screens (shared Kotlin core), localised strings | 28 | CF5-CF9 |
 | CF12 | agent surface (cards, tools), notifications, instruction budget | 8 | CF5-CF8 |
 | CF13 | Appendix A: goal what-if (`cf_goal_eta`) and debt payoff (`cf_debt_payoff`), low priority | 20 | CF5 |
-| **Total** | | **276** | |
+| CF14 | **activity ledger** (rental sub-ledger, categories, interim tax-reserve default, optional sweep, per-role reports) | 28 | CF1, CF4 |
+| CF15 | screens «Conti e ruoli» (role chips, setup, spendable breakdown by account) and the activity page, web and apps | 16 | CF1, CF5, CF14 |
+| CF16 | income model: data, ingestion backend, validators (25) | 26 | CF1, CF3 |
+| CF17 | income review screens, expected credits, reconciliation | 22 | CF16 |
+| CF18 | reimbursements and net cost | 14 | CF16 |
+| CF19 | engine income process, locale-pack loader | 16 | CF6, CF16 |
+| CF20 | ERI Fiscale core: profile and residence, parameter-set loader, `tax_estimate` op, payments and withholdings ledger (27) | 34 | CF16 |
+| CF21 | declared deductions and credits with evidence links; the 60%-donation style rules | 16 | CF20 |
+| CF22 | tax calendar into the cash calendar, forecast, reserves, lowest day, alerts | 22 | CF20, CF6, CF7 |
+| CF23 | first parameter sets (two countries) as data, custom-country editor, yearly update tooling | 30 | CF20 |
+| CF24 | Fiscale screens, web and apps | 24 | CF20-CF23 |
+| CF25 | the tax agent: template, IT and FR agent packs, linking to a residence, the advice flow and its proposal cards, the expense «deductible?» card | 30 | CF21, CF23 |
+| **Total** | | **596** | |
 
 Wallets, envelope moves and quick add are **not** in the plan (13; quick add dropped).
 
-Suggested first release: CF0 to CF7 and the web screens Spendable, Projected cash, Reserves and Year (about 170 hours): spendable, preview, reserves and the year view with alerts are the owner's priorities; Piano, Regolarità, the report and the appendix follow.
+Suggested first release: CF0 to CF7 and the web screens Spendable, Projected cash, Reserves and Year (about 170 hours as decided, plus about 24 for the roles): spendable, preview, reserves and the year view with alerts are the owner's priorities; Piano, Regolarità, the report and the appendix follow.
 
 ## 21. Not done on purpose
 
@@ -574,7 +625,214 @@ rules (cut-off times) and a «what if I buy X» in the forecast are later.
 2. **Reserves: decided.** A reserve is an **in-account reminder** (no earmarked account is required), with an optional link to a savings account; the reserve set-aside **is** subtracted from the spendable; the buffer is **not**, it appears only on the projected-cash line.
 3. **Wallets: decided.** A grouping of envelopes only (13); no real money in a wallet.
 4. **Trend alerts: decided.** Thresholds 180/90/30/3 days, quiet hours 21:00-08:00 (nothing sent inside them), at most 2 a day, **off until the person turns them on**.
-5. **Delivery order: decided.** CF0-CF7 first (about 170 hours with the web screens), then Allocation and Regularity, then Appendix A. One draft PR per slice, each behind flags that are off.
+5. **Delivery order: decided.** CF0-CF7 first (about 170 hours with the web screens, as decided; the account-roles requirement adds about 24 hours inside CF0-CF7, and CF14/CF15, 44 hours, come after the first batch), then Allocation and Regularity, then Appendix A. One draft PR per slice, each behind flags that are off.
+
+## 23. The activity ledger (a side activity such as a let property)
+
+A **generic** sub-ledger, so the public core carries no country-specific tax rules.
+
+1. **What it is.** An *activity* (`rental`, `self_employed`, `other`) with its own account(s) (role `side_activity`), categories of four kinds (`income`, `cost`, `tax_reserve`, `capital`) and its own view: income, costs, net, tax reserve, per month and per year. Transactions of the activity accounts belong to the activity by default; transactions of another account can be **assigned** to it by a rule (a cost paid from the spending account for the let property).
+2. **Not mixed into personal spendable.** Personal `L`, `R`, `S`, `G`, `D` never include an activity pool (3.9).
+3. **Its own annual costs and reserves.** Property tax, insurance and maintenance are detected by the **same** detector (5) on the activity's ledger and feed reserves (6) whose paying pool is the activity pool; their coverage, forecast and alerts are evaluated on the activity pool, shown in the activity view and, as a one-line summary, in Year (9.4) with the activity label.
+4. **Tax reserve: computed by the tax module (27).** The reserve for the activity's taxes is **computed by ERI Fiscale** from the person's profile, the activity's income and costs and the versioned parameters of the person's country. Until the module exists (slice CF20), `activity_tax_rule` offers a **configurable interim default**: `none`, `percent_of_net` (a percentage the person types, as a stop-gap) or `fixed_per_period`; the moment the tax module is on for the person, `method = computed` replaces it. Local tax rules are never in the public core code (27.2).
+5. **Optional sweep to personal.** A sweep is an **internal transfer** (24.1): paired, netted out, never income. `activity_sweep` (default **off**, only for the suggested amount): a monthly own transfer from the activity account to the personal pool of `net_of_month` **after the tax reserve and the activity's own reserve set-asides** (`after_reserves`, default true, so the annual costs of the activity stay covered), a fixed amount or a percentage. When enabled it is a scheduled own transfer (reconciled with `transfer_link`) and appears as a **separate line** («from the activity») in the monthly plan (3.8); in cash terms it counts only **once it has landed**, like any income (§943.9).
+6. **Report.** Per activity: income, costs, net, tax reserve, reserves for annual costs, what was swept; per month and year; never mixed into the personal report except through the sweep line.
+7. **Privacy.** Per person; a joint activity is shared only by an explicit agreed share (3.9); no description or account number leaves the person's own scope.
+
+## 24. Decisions 2026-12-23 after the account-roles requirement
+
+1. **Transfers between the person's own accounts are internal transfers.** Topping up the spending account by hand, a sweep from the activity account, any own-to-own move: **both legs (the outflow and the inflow) are paired and excluded from income and spending everywhere** (spendable, budget, flows, reserves), otherwise every total is inflated. Pairing rule: same amount, opposite sign, a date window, both accounts are the person's own; **an ambiguous candidate needs a manual confirm**. The personal pool is merged by construction (income + spending), so a top-up inside it is neutral. A sweep from the activity account needs **no special line** beyond the pairing; the explicit-rule, off-by-default idea survives only for **auto-pairing suggestions** (the engine proposes a pair, the person confirms). This refines the pool-flow rule of 3.9 for own-to-own moves; the pool-boundary flows (household contribution, savings funding) remain as described there.
+2. **Sweep from the activity account:** the same as 1, an internal transfer, netted out.
+3. **Taxes of the activity** depend on the regime of the country. In the generic case, where the activity result is **added to the person's personal tax return**, the tax reserve is computed by the tax module (27) on the **whole personal income (pool)**, not as a separate percentage per activity. The interim typed percentage (`activity_tax_rule`, 23.4) stays only as an **optional fallback until the module exists**.
+4. **Household or joint account (shared by two people).** Expenses are paid from it. When one person pays something personally, the joint account later transfers money to that person's account to reimburse. That transfer is a **reimbursement linked to the original expense** (net cost per person, see 25.6), **not income and not a contribution**. The fixed-monthly-contribution case stays supported when it exists; never count both.
+5. **CHANGED: an account may have several roles/functions.** An activity's transactions are still split by assigning them to the activity; the UI shows the roles as **tags** on the account.
+
+### 24.5a What must change in CF0/CF1 for several roles (not done in this PR)
+
+Checked against main (merged #281, #284):
+
+- `finance.account_role` (`schema_plan_cf0.sql`) has `UNIQUE (person, account_id)`: it must become `UNIQUE (person, account_id, role)`. `pool` and `activity_id` stay per row, so each tag can carry its own pool or activity. An additive migration with its rollback, as for CF0.
+- `store_roles.py`: `SQL_ROLES` returns one row per account and `SQL_SET_ROLE` upserts on `(person, account_id)`, which would overwrite; it must add and remove one `(account, role)` pair at a time (`SQL_CLEAR_ROLE` takes the role), and return a list of roles per account.
+- `ops_cashflow.py` and `cashflow_routes.py` (role set/clear ops and routes) take and return a role set, with the old single-role payload still accepted (a one-element set).
+- `eri-finance-match` and its Python reference: `account_roles` (`period.rs`, `cashflow_period.py`) returns **one** suggestion per account; it must suggest several tags with separate confidences, the `account_roles` contract output becomes additive (`roles: [...]` next to `role`, `v` stays 1) and the goldens change. `pay_period` takes the accounts with the `income` tag among their roles, not the single role.
+- 3.9 read-time resolution: with several roles on one account, the cash-pool membership is the **union** and the liquidity class takes the most conservative one (`excluded` wins over `spendable`), unless a tag is bound to an activity, in which case only the transactions assigned to that activity leave the personal pool.
+- Tests: an account with `income` + `spending`, one with `spending` + `side_activity`, rollback restoring the single-role numbers.
+
+### 24.6 Changes to slices
+
+Internal-transfer pairing (24.1) adds to the slices: **CF1** keeps the suggestions op and moves the multi-role change to CF1b; **CF5** (spendable) must read paired transfers as neutral (included in its 24 h, test added); **CF6** forecast treats scheduled own transfers as neutral inside the pool; **CF9** report and **CF14** (activity sweep) use the same pairing; a new slice **CF1b** (pairing: the matcher in `eri-finance-match` as an additive op, manual-confirm queue backend, reuse of `transfer_link`, plus the multi-role schema change; **+18 h**, depends on CF1) must land before CF5. The CF15 role screens show roles as tags. The total of the table becomes about **596** hours.
+
+## 25. Income model from documents
+
+The forecasting needs a **real income model**, not a guess from transactions. The person uploads an employment contract and payslips; ERI learns the structure of the income and the predictive parts (spendable, cash forecast with bands, lowest day, reserves, trend alerts) use it. Transactions remain the **fallback** (4) and the **reconciler** (25.5). Everything here is generic and **locale-pack based** (25.9); the public core carries no country-specific payslip layout or tax rule.
+
+### 25.1 What is modelled
+
+An **income source** (an employer, a side activity, a benefit) linked to a person and to an account of role `income` (3.9) or to an activity (23). It has **versions** (a raise or a new contract creates a new version) made of **components**: fixed pay, variable pay (bonuses, overtime, allowances), **extra months** (a 13th or 14th payment where they exist), **deductions** (taxes, contributions) and the **net** that actually lands, with the expected **payment dates** and **one-off events** (a reimbursement of an expense, 25.6).
+
+### 25.2 Data model (additive, person-scoped, flag `FINANCE_PLAN_CASHFLOW_INCOME`, off)
+
+- `finance.income_source {id, person, kind (employer|side_activity|benefit|other), label, account_id NULL, activity_id NULL, state, current_version}`.
+- `finance.income_version {id, source_id, valid_from, valid_to NULL, currency, pay_frequency, gross_cents NULL, net_cents NULL, confirmed_by, confirmed_at}` (history is never edited, a change adds a version).
+- `finance.income_component {id, version_id, kind (base|bonus|overtime|allowance|extra_month|other), nature (fixed|variable), schedule jsonb (a rule of 4.2, plus extra-month dates from the pack), typical_low_cents, typical_high_cents, dist jsonb (learned quantiles), last_seen}` and `finance.income_deduction {version_id, kind (tax|contribution|other), basis, amount_cents NULL, rate_bp NULL}`.
+- `finance.income_doc {id, person, source_id NULL, doc_ref, doc_kind (payslip|contract|other), period, extracted_enc bytea, validators jsonb, state (proposed|confirmed|rejected), created_at, confirmed_at}`: **`doc_ref` is a pointer into Files**, never the content; **`extracted_enc` is encrypted** with the raw-ledger key mechanism (§925.5).
+- Expected credits are `expected_occurrence` rows (14.2) with `item_kind='income'`, so the calendar of 7, the reconciliation of 8 and the regularity of 5.8 are one machinery.
+- `finance.reimbursement_link {id, person, credit_tx, expense_tx, amount_cents, kind (full|partial), tag text NULL, created_at, undone_at NULL}`.
+
+### 25.3 Ingestion flow
+
+1. The person uploads the document to a **dedicated income folder of Files** that carries the **`.nobrain` marker** (`eri-files.md`: stage 6, the RAG writer, is never queued for such a folder), so the document is **never** chunked into the document index, **never** mirrored as Markdown, **not** reachable by the assistant's search or the household's sharing, and **not** pulled by the other document ingesters. Only the finance ingestion and the OCR proxy (for scans) read it; a test asserts that no stage-6 job exists for the folder and that no search returns a planted marker.
+2. A **local model** produces a structured **proposal** only. The extraction call goes to a **local endpoint that must not persist request bodies**; if it is the shared gateway it uses a **dedicated key with body logging off** (a test asserts the setting). The proposal: for a payslip, employer label, period, pay date, gross, components, deductions, net, currency; for a contract, pay schedule, number of payments per year, extra months, notice period, bonus clauses, start date. Each field carries a confidence and a pointer to where it was read (page and box; no text copy).
+3. **Deterministic validators** run before anything is shown as trusted: net = gross minus the sum of deductions within a tolerance (default `max(1.00, 0.5%)`), components add up to gross, the pay date falls in or after the period, currency is coherent, the change against the previous version is plausible (more than 25% is flagged), duplicates are detected. A failed validator is shown as such.
+4. The **person reviews and confirms every field**: no silent acceptance, no field feeds the model until confirmed. A rejected proposal teaches nothing.
+5. Confirmation creates or updates `income_version` (**versioned**: a raise or a new contract adds a version with its `valid_from`). The learned **layout mapping** the person confirmed once is stored privately (25.9).
+6. Variable components learn a distribution (p10-p90 and a bootstrap history) from **at least three confirmed payslips** plus transactions; fewer gives a wide band and says so.
+
+### 25.4 Expected-credit calendar
+
+From the current version: for each pay date (rules of 4.2 and the extra months of the pack) an expected credit with a **window**, a **net range** (`low`, `expected`, `high`) and a probability. With no confirmed document the calendar falls back to the transaction-based schedule of 4, labelled «guessed from transactions».
+
+### 25.4a How the income model feeds the numbers
+
+- **Pay period.** `income_model` is a pay-period **basis** in 4.1 and 4.4 and takes precedence over detection from transactions: the window comes from the confirmed version and its schedule rules.
+- **Spendable this month (3.8) counts the fixed net only.** Variable components (a bonus, overtime) count **once they have landed**, as §943.9 treats income. An **extra month** appears as **its own line in the month it lands**, with a one-tap offer to **fund reserves first** (a 13th month covering the October insurance is the natural story); it is never spread silently over the year.
+- **The forecast uses the full distribution** (25.7), so a probable bonus widens the band without inflating the headline.
+
+### 25.5 Reconciliation: expected credit against the income account
+
+`expected_match` (10.8) pairs the expected credit with the actual credit of the `income` account. States as in 8.3 with explanations: **late**, **missing** (never «lost»), **different amount** («net is 118 lower: a deduction not in your model; upload the payslip»), **new component** («the credit includes 250 not in the model: bonus?»). Alerts follow the quiet hours of 9.5; every case feeds the regularity analysis (5.8). A confirmed payslip for that period explains the difference and updates the learned distribution.
+
+### 25.6 Reimbursements
+
+A credit that refunds an earlier expense (medical, travel) is **linked to the original expense** (a linked reimbursement is **excluded from income-stream detection and from expected-credit matching**, so it never appears as a «new component»), in full or in part, one credit to several expenses or several credits to one expense. Effects: the **net cost** of the expense (expense minus linked reimbursements) is what budgets, envelopes, the Year view and the reports show, **in the expense's month** for categories and reports and **on the landing day** for cash (a link in a later month recomputes the §943.7 rollover chain from the expense's month onward); the credit is **not income** and never enters `income_expected`. A link carries an optional free **tag** (for example `medical`) kept for later use by private or regional tax extensions; the core does nothing with it. A reimbursement that is expected but not yet received can be recorded as an expected credit with a probability. Suggestions come from the match crate (`reimbursement_suggest`, listed in 10.8: a credit not larger than a candidate expense, within 120 days, similar counterpart); the person confirms; a link is undoable.
+
+### 25.7 Engine: the income process
+
+`cf_forecast` and `cf_coverage` take, **additively** (without `incomes` they behave as in 10.3 and 10.7), income-process objects `incomes[{source, pool, fixed{window, cents}, variable{kind: "bootstrap"|"quantiles", history_cents[]|quantiles_cents{p10,p50,p90}}, extra[{date, cents, p}], delay_days{p50, p90}, p}]`. Per path, from the stream `(seed, path, source)`: the fixed part lands in its window, the variable part is drawn, extra months are added with their probability, the date is delayed by a draw from `delay_days`. Each source has its `pool` (3.9). Results keep their shape; `assumptions` names the model («income model v3 from 5 payslips» or «guessed from transactions»). `estimate: true`.
+
+### 25.8 Privacy
+
+Payslips and contracts are among the most sensitive data. **Local processing only**; the income folder is outside every document index (25.3); extracted fields **encrypted at rest** (the service refuses to enable the flag without the key, as §925.5); **per-person scoping**; **never sent to a cloud model** unless the person explicitly enables a BYOK model for this feature (a per-feature opt-in, off by default, with a plain warning, logged without content); **never in logs** (no body or field logging; a planted-marker test); **not visible to the household** unless shared explicitly; included in the export package `eri.finance.export/v1` as an encrypted `income` section with the same protections; deleting a document deletes its extracted fields and links.
+
+### 25.9 Locale packs
+
+Payslip layouts (field labels and synonyms, number formats), standard deduction kinds and **extra-month rules** for a country are **data packs** (`locale_packs/<code>/income.json`), loaded by configuration. The public repository ships only an **invented generic example pack**; real packs are private or regional extensions. The layout mapping learned from the person's own confirmation is stored in their private configuration, never in the repository.
+
+### 25.10 Slices and tests
+
+CF16 income data model, ingestion backend and validators (26 h); CF17 review screens, expected credits and reconciliation (22 h); CF18 reimbursements (14 h); CF19 engine income process and the locale-pack loader (16 h): +78 h. Tests (invented documents): validators (net, components, dates, currency, plausibility, duplicates), a raise creating a version, a variable component learning its distribution, reconciliation states with explanations, reimbursement net cost to the cent (full, partial, many-to-one), the income process seeded and byte-stable, **a planted marker in a payslip never appears in any response, log, notification or export of another person**, the BYOK path off by default.
+
+## 26. Income model: decisions and proposals (2026-12-23)
+
+**Decided 2026-12-23**
+
+2. **Where documents live: Finance never receives uploads.** Contracts and payslips stay wherever the person keeps them (ERI Files, Paperless, a cloud-drive folder such as `Work/Payslips`). Finance **reads** them from the configured location (**a folder reference per person**, through the Files connector), **extracts the fields locally into the encrypted store and links back to the original**; **nothing is copied into Finance**. A payslip also gives the detailed gross, net and withholding, so the tax module (27) can say «you already advanced X; by the brackets you may owe or get back Y» (informational: it proposes and never files anything). Income arrives as a transfer anyway, so the **reconciliation of expected against received stays** (25.5).
+
+**Proposed, not yet answered** (the recommendations stand)
+
+1. **Cloud models for documents.** Never, unless the person turns on a BYOK model for this feature. Recommend **local only**, revisiting only if local extraction quality proves insufficient.
+3. **Extra months.** In the month they land as a separate line, spread over the year, or reserves first? Recommend **in the month they land, as a separate line, offered to the reserves**.
+4. **Order.** Ship the first batch as decided (income guessed from transactions), then CF16-CF19 right after; the forecast switches to the income model by itself when documents exist. Recommend **this order**.
+5. **Your payslip layout and extra months.** A one-time «teach the layout» review on your own payslip, kept as a private pack outside the repository. Recommend **yes**.
+
+## 27. ERI Fiscale: the tax module
+
+A dedicated tax zone inside Finance whose results flow into the rest of the accounts. **Everything it produces is an estimate and is marked «estimate, not tax advice»** (as every forward-looking figure here). The **core stays generic**: country-specific values live in **versioned parameter sets** (data), never in code.
+
+### 27.1 What it does
+
+1. **Profile**: tax residence per person (country, and the region or municipality when a pack needs it), household situation, and the person's choices (a regime, an option).
+2. **Estimate by year**: for a country and a tax year, from the income model (25: payslips give withholdings and the net), the activity ledger (23: rental or other side-activity income and costs), declared deductions and credits, and the payments already made.
+3. **Predict what is owed and when**: balance due, instalments, and **expected refunds or credits and their timing** («next year in that period a credit arrives»).
+4. **Feed the rest**: the **tax calendar** enters the cash calendar (7) and the forecast (9) as scheduled items with ranges; **reserves** (6) get a tax reserve computed for the payment month («how much to set aside for the tax payment in month X»); the **lowest-day check** and the **trend alerts** (9.5) include them; the activity's tax reserve (23.4) is computed here.
+
+### 27.2 Architecture seams
+
+- **Country plugins as data.** A country pack is a versioned parameter set: brackets, rates, allowances, deductions (with rules such as «a donation is deductible at 60% up to a ceiling»), credits (with ceilings, refundable or not), social-contribution rates, the **regime** of a side activity, payment and declaration calendars, rounding rules. A **rule vocabulary** expresses them; it is **initial and will be extended when the first two packs are encoded**. Candidate generic primitives: bracket schedule; percentage of a base with a ceiling; flat rate; divisor by household size with a cap on the benefit; reduction that tapers linearly with income; regional or municipal surcharge; and the **three kinds of relief kept distinct**: a deduction from the taxable base, a non-refundable reduction of the tax, and a refundable credit; floor and cap. **A pack rule the vocabulary cannot express blocks that pack and is never hard-coded**; **no country name appears in core code**. When the research drafts for the first two countries land, every rule in them is checked against this list before encoding.
+- **Calculation in Rust**, `eri-finance-engine`, new ops (27.5), deterministic, integer cents, `estimate: true`. Python keeps orchestration, storage, documents and the profile.
+- **Tax residence and profile inputs** are person data; **payments and withholdings ledger** (`tax_payment`: date, kind withholding|instalment|balance|refund, amount, year, source) filled from payslips (25) and from confirmed bank transactions the person tags.
+- **Declared deductions and credits** (`tax_declared_item`: year, kind, base amount, evidence link to a **document in the income-style protected folder** (25.3), state proposed|confirmed): the donation example is one item whose pack rule gives 60% of the base within the ceiling. Nothing counts until confirmed; a missing evidence link is shown as a warning.
+- **Calendar of tax events** (`tax_event`: declaration, balance, instalment, refund, with a window and a range) generated from the pack's calendar and the estimate; they become expected occurrences (14.2, `item_kind='tax'`), so reconciliation (8) matches the real payment or refund to the expectation.
+- **Versioned parameter sets** carry `country`, `tax_year`, `version`, **source URLs** and an **«as of» date**; a set is never edited, a correction is a new version; the screen shows which version and date an estimate used. Yearly updates are a tooling step (27.8), reviewed by a human, never silent.
+- **Custom country**: for a country without a pack, a **customisable mode**: user-defined brackets, rates, allowances, deductions, credits, or a **flat-tax mode**, entered in an editor and stored as a person-owned parameter set (same schema), labelled «custom, unverified».
+- **Privacy**: the same rules as 25.8 (local, encrypted, per person, never to cloud models without the explicit BYOK opt-in, never in logs); the household sees nothing unless shared.
+
+### 27.2a Checked against the first research drafts
+
+The first two research drafts (a French and an Italian parameter set, kept outside the repository, status-tagged per value: verified, secondary source, unverified, unknown) were read against the primitive list of 27.2. Most rules fit; these **need primitives or metadata the list did not have** and are added to it (country names stay out of this document, only the shapes):
+
+1. **Date-dependent parameters**: a ceiling or rate that changes on a date inside a year (by the date the expense was paid).
+2. **Carry-forward** of unused relief or of a deficit for a number of years.
+3. **Aggregate ceiling over a named group of reliefs**, with some reliefs inside the group and others outside it.
+4. **Overflow**: the part above a ceiling is redirected to another relief with its own rate.
+5. **Regime selection by a threshold** (a simplified regime with a flat abatement below a threshold, an actual-costs regime above), with an option the person exercises by a deadline.
+6. **Income-dependent amounts**: a relief whose amount depends on the income band with a minimum floor, and a **phase-out** of a relief above an income level.
+7. **Local surcharges from a lookup table** (a municipality or region code resolved to a rate).
+8. **Calendars parameterised by residence** (deadlines that depend on a zone) and **estimated calendars** for a year whose official calendar is not yet published, flagged as estimated.
+9. **Pack metadata**: per-value **confidence** (verified / secondary / unverified / unknown), `pending_law` for a rule adopted but not yet in force or challenged, so the estimate can say «at risk».
+
+A rule that still cannot be expressed blocks that pack (27.2); nothing is hard-coded.
+
+### 27.3 Data model (additive, person-scoped, flag `FINANCE_PLAN_CASHFLOW_TAX`, off)
+
+`finance.tax_profile {person, country, region NULL, situation jsonb, regime jsonb, pack_version}`; `finance.tax_param_set {id, country, tax_year, version, as_of, sources jsonb, body jsonb, origin (pack|custom), person NULL}` (a pack row has no person; a custom row belongs to one); `finance.tax_payment`; `finance.tax_declared_item`; `finance.tax_event`; `finance.tax_estimate_cache {person, year, input_hash, computed_at, result jsonb}` (derived, droppable).
+
+### 27.4 How it feeds the numbers
+
+- **Tax flows are owned by the tax module.** Instalments and balances debited from the bank, and refunds credited, are matched to `tax_event` rows (or tagged as tax by the person); once matched they are **excluded from the recurring detector (5), from income-stream detection and from expected-credit matching (25.5)**, so a refund is never a «new component» and an instalment is never also a recurring bill. This generalises the exclusion of 25.6: linked **reimbursements, tax flows and own transfers** are all outside income-stream detection and expected-credit matching.
+- **Spendable (3.2, 3.8)**: tax payments due inside the period are `R` items (paid from the pool that pays them); the **monthly tax reserve** (computed so that, by the payment month, the expected balance due is set aside) is a reserve (6) of kind `tax` and is part of `S`.
+- **Refunds and credits** are **expected inflows with a probability and a window**, in the forecast, never in the headline until they have landed (the rule of §943.9).
+- **Forecast, lowest day, trend alerts** read the tax calendar like any big expense (9.4, 9.5), with a driver «tax» in the explanation.
+- **Activity ledger** (23): the interim percentage default is replaced by the computed reserve when the module is on.
+
+### 27.5 Engine contract (additive, cents)
+
+`tax_estimate`: `params{country_pack (the parameter set body, resolved by Python), year, profile, incomes[{kind, gross_cents, withheld_cents, costs_cents, regime}], declared[{kind, base_cents}], payments[{date, kind, cents}], today}` → `result{liability_cents{low, expected, high}, withheld_cents, paid_cents, balance_cents{low, expected, high} (positive = owed, negative = refund), credits[{kind, cents, refundable}], deductions_applied[{kind, base_cents, effect_cents}], schedule[{kind, window, low_cents, expected_cents, high_cents, p}], breakdown[...], pack{country, year, version, as_of}, estimate: true, disclaimer}`. `tax_calendar`: the same inputs → only `schedule[]` for the cash ops. The uncertainty comes from the ranges of variable income and the date windows of the pack, drawn seeded in `cf_forecast`. The engine takes the parameter set as **data in the request** (no network, no file access).
+
+### 27.6 Reserves from the tax module
+
+For each expected balance due in month `X`: the reserve covers the **balance after withholdings and after scheduled instalments** (instalments are `R` items, not part of `S`), planned with the **same planned-amount rule as 5.4** (`max(expected, 0.5·(expected + high))`) and the schedule of 6.2 over the paydays before `X`; a person with withholdings that already cover the liability gets zero. The explanation says why («rental income of the year, tax withheld through payroll, expected balance»).
+
+### 27.7 Screens (Fiscale)
+
+Residence and profile; estimate by year (liability, withheld, paid, balance due or refund); withheld against due; entry of deductions and credits with their evidence (the 60% donation as the worked example); the tax calendar; the **expected-refund timeline**; the custom-country parameter editor; always the «estimate, not tax advice» line and the pack version and date. On the phone Fiscale has **no tab-bar slot**: it is reached from Plans or the profile menu. With Fiscale on, the tax reserve **joins Reserves and is subtracted from the spendable** like any reserve.
+
+### 27.8 Parameter sets and yearly updates
+
+Packs for **two countries first (France and Italy)**, drafted from research notes kept outside the repository and **reviewed by a person before being committed as data** in their own directory with a **JSON Schema checked in CI** (28); values and source URLs live in the pack, not in code or in this document. Each year a tooling step proposes a new version from the sources, a human reviews the diff, and the pack is published with its «as of» date. A missing pack means the custom mode, never a silent guess.
+
+### 27.9 Tests and risks
+
+Tests with **invented parameter sets** (and, per exclusion of 27.4, one test each: an instalment is not a recurring bill, a refund is not a new income component, a reimbursement and an own transfer stay out of matching) (a toy two-bracket schedule, a toy credit and a toy percentage deduction with a ceiling, so the engine is tested without any real country): bracket maths to the cent, withholdings against liability, refund timing, declared deduction effect (the 60%-style rule), credit refundable and not, a custom set equals the same set shipped as a pack, a planted-marker privacy test, estimate marking, determinism. **Tax agent** (invented catalogue): a candidate is never added without confirmation; the added item carries rule, pack version and date, evidence link, source expense and who confirmed; a residence change switches agent and parameter set on its date (two partial estimates); an expense on a date with no linked residence gets no advice; the agent reads only what was granted; every answer carries the citation and the estimate marking. **Risks:** tax rules are intricate and change; hence versioned sets, visible version and date, human review, the explicit marking, and no filing or advice. A wrong pack is corrected by a new version, never by editing history.
+
+### 27.10 The tax agent
+
+The tax area is linked to the person's **tax agent**, a **specialist agent** in the existing architecture (§17 agents; §117 `consult_agent`, where the main ERI consults the roster and the person can also open a chat with the agent directly; §154 delegation). Today there are two (Italy, France), shipped as country packs; every person can **create their own country's tax agent from a template**.
+
+1. **Template.** A tax-agent template carries: a **profile prompt** (role, language, the estimate-not-advice rule, the citation rule), the **country pack of sources** (the official sources the agent may read, indexed locally), the **parameter set** (27.2, the same one the engine uses), the **expense-category catalogue** (categories of expense that can give a deduction or a credit, each with its **conditions**, its **ceiling**, its **evidence checklist** and the **rule reference**), and its **tools**: the tax engine in `eri-finance-engine` (`tax_estimate`, 27.5), **document search restricted to the person's own documents and the indexed official sources**, and read access to the person's expenses and declared items **as allowed** (27.12). Packs for IT and FR ship; any other country is **user-creatable** from the same template (custom brackets, rates, credits or a flat tax, 27.2; a catalogue the person writes or imports), labelled «custom, unverified».
+2. **Linking to a residence.** The person links an agent to a **tax residence** (a `tax_profile` row, 27.3) for a **date range**. When the residence changes, a new profile row starts on its date and the agent and the parameter set **switch by date range**: an expense is advised and estimated under the agent and set valid on **its own date**, so a move mid-year yields two partial estimates, never one blended guess. Unlinked residence: the tax area works in custom mode only and says so.
+3. **One agent per residence at a time**; the roster (§117) lists them, and the main ERI routes tax questions to the one whose residence covers the date asked.
+
+### 27.11 The advice flow
+
+1. **Trigger.** An expense or a document (a receipt, an invoice, a donation acknowledgement) is looked at by the agent, on the person's request or from the expense detail («deductible?»).
+2. **Candidates.** The agent proposes **candidate deductions or credits** from the catalogue, each with a **confidence**, the **why** (which condition matched, which did not), and the **rule reference with its «as of» date**.
+3. **Missing evidence.** For each candidate the evidence checklist shows what is **present** and what is **missing** (a receipt, a payment proof by a traceable means, the beneficiary's status), with a link to the document in the protected folder when it exists.
+4. **Proposal card.** A card with the rule, the conditions, the checklist, the **effect on the estimate** and on the **cash forecast** (the timing of the benefit: a refund or a lower balance), and two actions: **add the deduction** or **not now**.
+5. **The person confirms.** Only then is the item added to the declared deductions and credits (27.3 `tax_declared_item`) **with provenance**: the rule reference, the pack version and date, the evidence link, the expense it came from, who confirmed and when. **Never added automatically**; a «not now» is remembered and can be reopened.
+6. **Every answer** cites the rule and the «as of» date and says **«estimate, not tax advice»**; the agent never files, never contacts an authority, and says when the catalogue has no rule for a case.
+
+### 27.12 Privacy of the tax agent
+
+The agent sees **only what the person allows**: the person chooses, per agent, which accounts, expense categories, activities and documents it may read (default: none until the person grants them in the setup). **Local model by default**; a cloud model only through an explicit BYOK opt-in for this agent (off by default, with a plain warning, logged without content). Nothing leaves the household; its notes and proposals are per person and invisible to the other adult unless shared. The protected-folder rule of 25.3 applies to every document it reads; a planted marker never appears in another person's answer, log or export.
+
+### 27.13 Maintenance: the yearly pack update
+
+Each tax year a **tooling step** drafts the new parameter set **and** the agent pack (catalogue changes, new ceilings, new sources) from the official sources; a **human reviews a diff** (what changed against last year, rule by rule, with the source URL); the reviewed pack is published as a **new version** with its «as of» date, never an edit of the old one. A user-created country pack is updated by its owner with the same editor. The research drafts for the first two countries are kept outside the repository in a private research folder (`it-agent-pack`, `fr-agent-pack`, `it-params-2026.yaml`, `fr-params-2026.yaml`; **not arrived at the time of writing**) and are checked against the 27.2 primitive list before encoding.
+
+## 28. Tax packs: decided 2026-12-23
+
+Tax parameter packs are **public law**, while payslip-layout packs (25.9) and custom sets are personal; 27.8 and 25.9 therefore differ on purpose. **Decided yes:** the tax parameter packs **ship in the public repository as data**, **one directory per country** (for example `tax/IT`, `tax/FR`, and so on), each with its **sources** and a **JSON Schema checked in CI**. Every installation can **adjust the values manually** through a custom/override layer (which also serves any country without a shipped pack). **Payslip-layout packs and custom sets stay private.**
 
 ## Appendix A: goal and debt what-ifs (small, low priority)
 
