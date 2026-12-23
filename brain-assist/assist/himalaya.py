@@ -654,8 +654,14 @@ def _booking_authorised(acc: Account, authority: Optional[SendAuthority], msg: E
 
 
 def _authorised(acc: Account, authority: Optional[SendAuthority]) -> bool:
-    if acc.source == "google":                    # read-only scope: there is nothing to authorise
+    if acc.source == "google":                    # the CLI cannot reach a Gmail-API mailbox (its own sender checks the proof)
         return False
+    return authority_valid(acc, authority)
+
+
+def authority_valid(acc: Account, authority: Optional[SendAuthority]) -> bool:
+    """The sealed proof of a person's click, for THIS mailbox of THIS person. Any sender, whatever the provider, calls this
+    before it moves a byte: the Gmail sender (`mailclient/send/gmail.py`) has no other check."""
     if not isinstance(authority, SendAuthority) or authority.account != acc.name:
         return False
     if authority.source == "booking":             # recipient-locked: only `send_raw` honours it, never a draft or a card
@@ -693,6 +699,13 @@ async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool =
             raise MailError(f"invio da {acc.name} senza conferma dell'utente: rifiutato")
     elif not _authorised(acc, authority):
         raise MailError(f"invio da {acc.name}: la casella e' di una persona, parte solo dal suo clic")
+    else:
+        # a person's own send (ERI Mail): the kill switch `ERI_MAIL_SEND=off` stops it here too, whoever called
+        from .mailclient.send import switch as _switch
+        if _switch.mode(acc) == _switch.OFF:
+            raise MailError("invio da ERI Mail disattivato (ERI_MAIL_SEND=off): non e' stato inviato nulla")
+        if _switch.mode(acc) == _switch.DRY_RUN:
+            return                                  # everything ran except the provider call
     try:
         raw = bytes(msg)
         await run(["message", "send", "--account", acc.name], stdin=raw, json_out=False,

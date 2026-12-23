@@ -253,7 +253,8 @@ def test_the_sources_hold_no_write_verb():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assist", "mailclient")
     bad_calls = {"store", "expunge", "rename", "create", "setacl", "send_message", "sendmail", "sendall"}
     # slice 3: the WRITE half lives in `write/` (own test below); `compose.py` only fills a card of the card store (`mail_card.create`)
-    skip = {"write", "compose.py"}
+    # M5: the SEND half lives in `send/` (own allow-list test in test_mail_send_m5.py: two send endpoints, three draft ones)
+    skip = {"write", "send", "compose.py"}
     write_uid = {"STORE", "COPY", "MOVE", "EXPUNGE"}
     bad_words = {"trash", "untrash", "modify", "batchmodify", "send", "drafts", "insert", "import"}
     for dp, _d, files in os.walk(root):

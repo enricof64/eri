@@ -1,6 +1,6 @@
 # ERI Mail send contract (M5), language independent
 
-Status: contract for the Rust mail core (the Python reference was never merged). All addresses below are invented (`alice@example.com`, `bob@example.com`).
+Status: contract for the Rust mail core. The Python card path in brain-assist (`mail_card`, `mail_outbox`, `mailclient/send/`) implements the same states, outcome codes, retry/settle times and Message-ID rule for the cards of SPEC 263 until the cut-over; its owner checklist is in `docs/operate/mail-client.md`. All addresses below are invented (`alice@example.com`, `bob@example.com`).
 
 ## 1. Switches (all must hold, otherwise nothing leaves)
 

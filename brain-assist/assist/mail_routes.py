@@ -28,13 +28,24 @@ class Fields(BaseModel):
     body: str = Field("", max_length=60000)
     # SPEC §865: the positions of the attachments that stay ticked; absent = unchanged
     attachments: Optional[List[int]] = Field(None, max_length=60)
+    from_: str = Field("", max_length=320, alias="from")     # a send-as address the person listed for the mailbox (§941.7)
+    rev: Optional[int] = Field(None, ge=0)                   # draft autosave: the revision the client last saw (contract §3b)
+
+    model_config = {"populate_by_name": True}
+
+
+class When(BaseModel):
+    at: Optional[float] = Field(None, ge=0)                  # epoch seconds, UTC
+    preset: str = Field("", max_length=16)                   # later_today | tomorrow | weekend | next_week
+    tz: str = Field("UTC", max_length=64)
 
 
 class SendIn(BaseModel):
     nonce: str = Field(..., min_length=8, max_length=64)
-    mode: str = Field("now", max_length=8)
+    mode: str = Field("now", max_length=8)                   # now | later | draft
     account: str = Field("", max_length=64)
     fields: Fields
+    when: Optional[When] = None
 
 
 class UndoIn(BaseModel):
@@ -58,7 +69,8 @@ class PolicyIn(BaseModel):
 
 
 def _fields(f: Fields) -> Dict[str, Any]:
-    return {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body, "attachments": f.attachments}
+    return {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body, "attachments": f.attachments,
+            "from": f.from_, "rev": f.rev}
 
 
 @router.get("/cards/{card_id}")
@@ -105,8 +117,32 @@ async def rewrite(card_id: str, req: RewriteIn, p: Principal = Depends(require_p
 async def send(card_id: str, req: SendIn, p: Principal = Depends(require_principal)):
     uid = mail_card.require_person(p)
     _check_id(card_id)
-    return {"card": await mail_card.send(uid, card_id, req.nonce, req.mode, _fields(req.fields), req.account)}
+    when = req.when.model_dump(exclude_none=True) if req.when else None
+    return {"card": await mail_card.send(uid, card_id, req.nonce, req.mode, _fields(req.fields), req.account, when)}
 
+
+@router.post("/cards/{card_id}/cancel")
+async def cancel(card_id: str, req: UndoIn, p: Principal = Depends(require_principal)):
+    """`scheduled` -> `draft`: zero provider calls."""
+    uid = mail_card.require_person(p)
+    _check_id(card_id)
+    return {"card": await mail_card.cancel(uid, card_id, req.nonce)}
+
+
+@router.post("/cards/{card_id}/discard")
+async def discard(card_id: str, req: UndoIn, p: Principal = Depends(require_principal)):
+    """Throw a draft away: the Gmail copy first, then the card."""
+    uid = mail_card.require_person(p)
+    _check_id(card_id)
+    return await mail_card.discard(uid, card_id, req.nonce)
+
+
+@router.get("/send-status")
+async def send_status(p: Principal = Depends(require_principal)):
+    """The kill switch as the person sees it (`off` | `dry_run` | `live`; unset reads as `live` for IMAP/SMTP, `off` for Gmail)."""
+    mail_card.require_person(p)
+    from .mailclient.send import switch
+    return {"mode": switch.mode(), "gmail_mode": switch.mode(type("A", (), {"source": "google"})())}
 
 @router.post("/cards/{card_id}/undo")
 async def undo(card_id: str, req: UndoIn, p: Principal = Depends(require_principal)):

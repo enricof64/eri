@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
@@ -43,6 +43,10 @@ class SettingsIn(BaseModel):
     mode: Optional[str] = Field(None, max_length=8)
     confirm_token: Optional[str] = Field(None, max_length=1000)
     write_enabled: Optional[bool] = None
+    send_enabled: Optional[bool] = None
+    signature: Optional[str] = Field(None, max_length=1500)
+    aliases: Optional[List[str]] = Field(None, max_length=10)
+    undo_s: Optional[int] = Field(None, ge=5, le=30)
     limits: Optional[LimitsIn] = None
 
 
@@ -68,6 +72,9 @@ async def patch_mailbox(mailbox: str, req: SettingsIn, p: Principal = Depends(re
         patch: Dict[str, Any] = {}
         if req.write_enabled is not None:
             patch["write_enabled"] = req.write_enabled
+        for k in ("send_enabled", "signature", "aliases", "undo_s"):
+            if getattr(req, k) is not None:
+                patch[k] = getattr(req, k)
         if req.limits is not None:
             patch["limits"] = req.limits.model_dump(exclude_none=True)
         if patch:

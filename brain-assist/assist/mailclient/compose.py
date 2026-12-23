@@ -4,8 +4,9 @@
 window, save to drafts). Nothing is sent from here. Every rule of §263 applies unchanged: the person's own session, `space:false`,
 caps, rate limits, no auto-send. The quoted original is the cleaned text (§940), capped; it is DATA the person reads and edits.
 
-Sending from a Gmail-API mailbox is not built (the read connection cannot send, SPEC §941.2.1): that answers
-`409 mail.reply_not_enabled`, never a silent fallback to another mailbox.
+A Gmail-API mailbox composes only when it may SEND (operator released + the person's own «send» switch for the mailbox, M5): otherwise
+`409 mail.reply_not_enabled`, never a silent fallback to another mailbox. A reply carries the provider's conversation id, so
+a Gmail reply stays in its thread.
 """
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ from typing import Any, Dict, List, Optional
 from .. import mail_card, mail_text
 from . import backend as B
 from . import service as V
+from . import settings as cfg
+from .send import factory as send_factory
 
 QUOTE_CAP = 3000
 MODES = ("new", "reply", "reply_all", "forward")
@@ -46,13 +49,13 @@ def _quote(text: str, who: str, when: str, forward: bool) -> str:
 async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *, prefill_body: str = "", prefill_subject: str = "") -> Dict[str, Any]:
     if mode not in MODES:
         raise ComposeError(422, "mail.bad_mode", "mode is new, reply, reply_all or forward")
-    if box.acc.source == "google":
+    if box.acc.source == "google" and not send_factory.gmail_send_allowed(person, box.acc):
         raise ComposeError(409, "mail.reply_not_enabled", "replying from a Gmail connected with the API is not enabled for this mailbox")
     if not box.supported or box.is_agent:
         raise ComposeError(409, "mail.unsupported", "this mailbox cannot send from the client")
     to: List[str] = []
     cc: List[str] = []
-    subject, body, irt, refs = "", "", "", ""
+    subject, body, irt, refs, thread = "", "", "", "", ""
     if mode != "new":
         if not message_id:
             raise ComposeError(422, "mail.bad_ids", "name the message to answer")
@@ -65,6 +68,7 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
         text, _n = V.body_of(m, collapse=True)
         who = e.sender() or e.from_addr
         irt = (e.message_id or "")[:300]
+        thread = str(getattr(m, "thread_id", "") or getattr(e, "thread_id", "") or "")[:64]
         refs = " ".join(x for x in (m.headers.get("references", ""), e.message_id) if x)[-600:]
         if mode in ("reply", "reply_all"):
             to = [m.headers.get("reply-to") or e.from_addr]
@@ -79,7 +83,9 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
     mine = str(prefill_body or "").replace("\x00", "").strip()[:4000]               # a proposal of the assistant the person chose: theirs to edit
     if text:
         subject = text
-    if mine:
-        body = mine + body
-    card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc)
+    sig = cfg.get(person, box.id)["signature"]
+    if mine or sig:
+        # the signature is part of the text the person reads and edits, above the quote: never added behind their back at send time
+        body = (mine + ("\n\n-- \n" + sig if sig else "")) + body
+    card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc, thread_id=thread)
     return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"}}

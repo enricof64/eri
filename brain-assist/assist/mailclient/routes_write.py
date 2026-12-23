@@ -95,6 +95,39 @@ async def actions(mailbox: str, req: ActionsIn, p: Principal = Depends(require_p
     return _remember(uid, "actions:" + mailbox, key, body, out)
 
 
+class BulkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: str = Field(..., max_length=20)
+    message_ids: List[str] = Field(..., min_length=1, max_length=W.BULK_MAX)
+    target: Optional[str] = Field(None, max_length=300)
+    confirm: bool = False                                  # false: only the count, nothing is touched
+
+
+@router.post("/mailboxes/{mailbox}/bulk")
+async def bulk(mailbox: str, req: BulkIn, p: Principal = Depends(require_principal),
+               idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key")):
+    """Bulk organise (up to 2000 messages, one operation) behind the same opt-in as `actions`: `confirm:false` previews the count,
+    `confirm:true` runs it in chunks of 200, each with its own undo id."""
+    uid = _person(p)
+    _rate(uid, "actions", 30)
+    box = await _box(uid, mailbox)
+    body = req.model_dump()
+    prior = _idem(uid, "bulk:" + mailbox, idempotency_key, body) if req.confirm else None
+    if prior is not None:
+        return prior
+    st = await asyncio.to_thread(V._open_store, box)
+    try:
+        out = await W.bulk(uid, mailbox, V.writer_for(box), V.backend_for(box), st, req.op, req.message_ids, req.target, confirm=req.confirm)
+    except W.WriteError as e:
+        return _werr(e)
+    except crypto.StoreUnavailable:
+        raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
+    if not req.confirm:
+        return out
+    V._CACHE.clear()
+    return _remember(uid, "bulk:" + mailbox, idempotency_key, body, out)
+
+
 @router.post("/mailboxes/{mailbox}/actions/{undo_id}/undo")
 async def undo_action(mailbox: str, undo_id: str, p: Principal = Depends(require_principal)):
     uid = _person(p)

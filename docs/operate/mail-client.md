@@ -195,3 +195,58 @@ taken again, a `paused` job is not. With `MAIL_WORKER=external` the separate wor
 The icon with the robot in the Mail header opens a **timeline per agent**: the assistant's own address, each mail profile (§845), the owner's document intake, an agent woken by mail to its own address. For each mail: when, who from (the domain), what the agent did (replied, wrote a draft that waits for you, filed documents, proposed a transaction, set it aside, failed) and, while an address runs as a dry run, what it **would have done**; filter by outcome, including «Needs approval». Open an entry to see the agent's one-paragraph reading of the mail, the tools it used, the reply and whether it was sent, and the mail itself **as plain text** (no formatting, no images, no links). It is a record, not a mailbox: the only buttons that act are **Approve** and **Reject** on a reply draft that is still waiting, and they are the existing profile routes.
 
 Only the person whose agent it is, the owners of the mail profiles (`MAIL_PROFILES_OWNERS`) for profile mailboxes, and an administrator see an agent; anyone else sees nothing, as if it did not exist. The screen exists only with `MAIL_CLIENT_ENABLED` and only for a person who has at least one agent mailbox; an install without agent mail shows nothing. What the ledger stores: no subject, no sender address, no body; the agent's own summary and reply are sealed under the key of the mail store, and are simply not kept without `MAIL_STORE_KEY_FILE`. Nothing is recorded for runs from before this release.
+
+## Sending for real (M5): the switches and the owner's checklist
+
+ERI Mail sends from the composer card (SPEC §263, §941.7): the person presses Send, an undo window runs, then the mail leaves. Agents
+can only **propose** (they leave a draft card); every send, scheduled or not, is the person's own click with the card's nonce.
+Gmail sends through the Gmail API (the `send` token of eri-brain-api, narrowed to `gmail.send`); generic mailboxes keep sending
+through SMTP as before. Nothing in this section is on by default.
+
+**All of these must hold for a Gmail mailbox, otherwise nothing leaves:**
+
+| Switch | Who | Where |
+|---|---|---|
+| `ERI_MAIL_SEND=live` | operator | brain-assist environment. `off` (or any other value) stops every ERI Mail send, schedule and Gmail draft sync at once, even inside an undo window or before a due time; `dry_run` runs everything but the provider call (the card ends `sent` with the result `dry_run`). Unset: IMAP/SMTP cards work as before, a Gmail-API mailbox does NOT send. The assistant's own auto-reply mailbox and booking confirmations are other features and have their own switches. |
+| `MAIL_CLIENT_WRITES=1` | operator | the admin page / environment, the same switch as organising |
+| `GMAIL_WRITE_FEATURES` contains `gmail_send` (and `gmail_compose` for drafts) | operator | eri-brain-api |
+| «send» for this mailbox (`send_enabled`) | the person | mailbox settings; **«organise» (`write_enabled`) never grants sending** |
+| the Gmail send permission granted | the person | one extra consent on Google's screen (incremental, asked on the ERI Mail OAuth client when configured, see `google-gmail.md`) |
+
+Per mailbox the person also sets: the undo window (`undo_s`, 5-30 s, default 10), a signature (plain text, put into the text of a new
+card above any quote, never added behind their back at send time) and their send-as addresses (`aliases`: only those can be the From;
+reading Gmail's own list needs a settings scope ERI does not ask for). A Gmail address that sends through the API is not offered a
+second time through its IMAP twin.
+
+Send later: `mode: "later"` with `at` (epoch seconds) or a preset (`later_today`, `tomorrow`, `weekend`, `next_week`) and the
+person's time zone. The queue is the card store itself (SQLite, `MAIL_CARD_STORE`), so it survives a restart; a scheduler pass runs every
+5 s, claims a due row atomically and sends it with no further window; at most 50 waiting messages per person, at most a year ahead.
+`POST /v1/mail/cards/{id}/cancel` turns it back into an editable draft. A provider answer of «busy» is retried by itself after 1, 5, 15
+and 60 minutes (the provider's Retry-After wins), at most 5 tries. A send whose outcome is unknown is looked up in the provider's own
+Sent index, never before 60 s have passed; found = `sent`, not found = the SAME attempt (same Message-ID) once more, cannot tell =
+stays `unknown`, looked at again every 10 minutes and left to the person.
+
+Bulk organise: `POST /v1/mail/mailboxes/{id}/bulk` (up to 2000 messages, one operation, chunks of 200 each with its own undo id)
+behind the same `write_enabled` opt-in as organising; `confirm:false` only returns the count.
+
+### Checklist for the first real-provider verification (owner-supervised, not done by any test)
+
+Everything above was written and tested against fakes. Nothing has been sent from, or read from, a real mailbox. Do these in order
+on **your own** mailbox, with `ERI_MAIL_SEND=dry_run` first, and stop at the first surprise:
+
+1. [ ] eri-brain-api has the ERI Mail OAuth client (`google-gmail.md`), the account was granted again through it, and `GET /v1/google/setup` shows `mail_client_available`.
+2. [ ] `GMAIL_WRITE_FEATURES=gmail_modify,gmail_compose,gmail_send`, `MAIL_CLIENT_WRITES=1`, `ERI_MAIL_SEND=dry_run`; switch «send» on for ONE mailbox of yours.
+3. [ ] Dry run: send a card to yourself. It ends `sent` with `dry_run`, and the Gmail API logs show no `messages.send`.
+4. [ ] `ERI_MAIL_SEND=live`. Send a card to your own other address. It arrives once, in the thread of the original when it was a reply (check the `In-Reply-To` and that Gmail threads it).
+5. [ ] **Message-ID kept?** Open the delivered copy's original headers: is the `Message-ID` the `<eri.<28 hex>@domain>` ERI set? Not verified against a real Gmail; the unknown-outcome lookup (`rfc822msgid:` in Sent) depends on it. If Gmail rewrote it, `find_sent` can never confirm and every unknown stays unknown for the person to decide.
+6. [ ] Undo: send, press Undo inside the window: nothing arrives. Send, let the window pass, press Undo: refused.
+7. [ ] From: send once as a send-as address you listed; check the From and that Google did not rewrite it.
+8. [ ] Drafts: save a draft, see it in Gmail's Drafts; edit it in ERI, see it replaced; send it, see the draft gone.
+9. [ ] Send later: schedule 3 minutes ahead, restart brain-assist, it still goes out once; schedule and cancel: nothing arrives.
+10. [ ] Kill switch: schedule, set `ERI_MAIL_SEND=off`, wait past the time: nothing goes; switch back to `live`: it goes.
+11. [ ] Revoke ERI in your Google account and send: the card ends `failed` with «reconnect», nothing else is attempted.
+12. [ ] Only then enable «send» for another person's mailbox, who does it from their own session.
+
+Not verified: that Gmail keeps a supplied Message-ID (point 5); Gmail's real quota behaviour for sending; that the unverified
+OAuth client's refresh tokens live as long as needed; what Google shows on the consent screen for `gmail.send`.
+

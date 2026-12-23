@@ -196,6 +196,45 @@ async def apply(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any]
     return {"undo_id": undo_id, "applied": sorted(applied), "failed": failed}
 
 
+BULK_MAX = 2000
+
+
+async def bulk(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any], op: str, ids: Any, target: Optional[str] = None, *,
+               confirm: bool = False, actor: str = "person") -> Dict[str, Any]:
+    """ONE operation over up to BULK_MAX messages (ERI Mail M5, «bulk organise»), in chunks of MAX_IDS through `apply`, so each chunk
+    has its own provider call, audit rows and undo record. The same three conditions as any organise (`gate`): an opt-in that is
+    off refuses before anything is counted. Without `confirm` it only says how many messages and chunks it WOULD touch. A
+    provider refusal that concerns the whole mailbox stops the run and reports what was already done (with its undo ids)."""
+    gate(user, mailbox, writer)
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and _ID.match(i) for i in ids):
+        raise WriteError(422, "mail.bad_ids", "give the messages as a list of ids")
+    uniq = list(dict.fromkeys(ids))
+    if len(uniq) > BULK_MAX:
+        raise WriteError(422, "mail.too_many", f"at most {BULK_MAX} messages per bulk action")
+    validate([{"op": op, "message_ids": uniq[:1], "target": target}])          # the operation and its target are checked once
+    chunks = [uniq[i:i + MAX_IDS] for i in range(0, len(uniq), MAX_IDS)]
+    if not confirm:
+        return {"preview": True, "op": op, "count": len(uniq), "chunks": len(chunks)}
+    applied: List[str] = []
+    failed: List[Dict[str, Any]] = []
+    undo_ids: List[str] = []
+    stopped = ""
+    for ch in chunks:
+        try:
+            r = await apply(user, mailbox, writer, be, st, [{"op": op, "message_ids": ch, "target": target}], actor=actor)
+        except WriteError as e:
+            stopped = e.code
+            break
+        applied += list(r.get("applied") or [])
+        failed += list(r.get("failed") or [])
+        if r.get("undo_id"):
+            undo_ids.append(r["undo_id"])
+    out: Dict[str, Any] = {"preview": False, "op": op, "count": len(uniq), "applied": sorted(applied), "failed": failed, "undo_ids": undo_ids}
+    if stopped:
+        out["stopped"] = stopped
+    return out
+
+
 async def undo(user: str, mailbox: str, writer: Any, be: Any, st: Any, undo_id: str) -> Dict[str, Any]:
     gate(user, mailbox, writer)
     r = await asyncio.to_thread(lambda: st.meta.execute("SELECT * FROM undo WHERE id=?", (undo_id,)).fetchone())
