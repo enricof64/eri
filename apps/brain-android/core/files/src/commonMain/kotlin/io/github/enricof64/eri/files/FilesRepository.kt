@@ -77,6 +77,13 @@ class FilesRepository(
         }
     }
 
+    /** The folders shared with the caller, by name. Served from the cache like every list when the server cannot be reached. */
+    suspend fun shared(): FilesLoad<List<SharedFolder>> =
+        when (val r = read(key("shared"), ListSerializer(SharedFolder.serializer())) { backend.sharedWithMe() }) {
+            is FilesLoad.Failed -> r
+            is FilesLoad.Ready -> FilesLoad.Ready(SharedFolders.order(r.data), r.offline)
+        }
+
     fun forget() = cache.clear()
 
     private suspend fun <T> read(k: String, ser: kotlinx.serialization.KSerializer<T>, fetch: suspend () -> T): FilesLoad<T> {

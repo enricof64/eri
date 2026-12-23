@@ -7,7 +7,10 @@ import io.github.enricof64.eri.files.BuildConfig
 import io.github.enricof64.eri.files.Capabilities
 import io.github.enricof64.eri.files.Capability
 import io.github.enricof64.eri.files.FakeBackend
+import io.github.enricof64.eri.files.ConnectionResult
+import io.github.enricof64.eri.files.FilesAddressStore
 import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.FilesConnectionTest
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSchema
@@ -73,22 +76,37 @@ class FilesContainer(private val context: Context) {
     /** The screens' environment for [profile]; null when its files server address cannot be worked out. */
     fun envFor(profile: Profile): FilesEnv? {
         val s = sessionFor(profile) ?: return null
-        return build(s.backend, profile.id, demo = false, uploads = s.uploads) { UploadWork.kick(context, profile.id) }
+        return build(s.backend, profile.id, demo = false, uploads = s.uploads, kick = { UploadWork.kick(context, profile.id) }, address = addressStore(profile))
+    }
+
+    /**
+     * The profile's files address for the "Files server" screen. The test asks the files server itself (`GET /v1/files/spaces`) with
+     * the profile's token; saving writes `Profile.filesUrl` (null clears it) and keeps the token, which rebuilds the session and the screens.
+     */
+    private fun addressStore(profile: Profile) = object : FilesAddressStore {
+        override val serverUrl: String = profile.serverUrl
+        override val filesUrl: String? = profile.filesUrl
+        override suspend fun test(filesUrl: String?): ConnectionResult =
+            FilesConnectionTest.run(FilesEndpoint.resolve(profile.serverUrl, filesUrl), { profiles.token(profile.id).orEmpty() }, http)
+        override suspend fun save(filesUrl: String?) {
+            val cur = profiles.state.value.profiles.firstOrNull { it.id == profile.id } ?: return
+            profiles.save(cur.copy(filesUrl = filesUrl?.takeIf { it.isNotBlank() }), null)
+        }
     }
 
     /** Invented files for a first look: nothing is stored or sent. Everything is switched on so every screen can be tried. */
     fun demoEnv(): FilesEnv = build(
-        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER))),
-        "demo", demo = true, uploads = null, kick = null,
+        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER), folderOnlyDemo = true)),
+        "demo", demo = true, uploads = null, kick = null, address = null,
     )
 
-    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?): FilesEnv {
+    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?, address: FilesAddressStore?): FilesEnv {
         val pins = SqlPinStore(db, owner)
         val now = { System.currentTimeMillis() }
         // a demo owner has its own cache key space, so demo answers never reach a real profile
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = now),
-            pins, host(owner), now, demo, uploads, kick,
+            pins, host(owner), now, demo, uploads, kick, address,
         )
     }
 }

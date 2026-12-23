@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -84,6 +85,8 @@ import io.github.enricof64.eri.files.PreviewContent
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.PreviewLoader
 import io.github.enricof64.eri.files.Space
+import io.github.enricof64.eri.files.SharedFolder
+import io.github.enricof64.eri.files.SharedFolders
 import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
@@ -104,6 +107,8 @@ private enum class Tab { FILES, SEARCH, SHARED }
 fun FilesRoot(env: FilesEnv) {
     var tab by remember { mutableStateOf(Tab.FILES) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
+    // reset with the environment: a saved address rebuilds it, and the screen closes by itself
+    var settings by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -119,13 +124,14 @@ fun FilesRoot(env: FilesEnv) {
             Column(Modifier.padding(pad).fillMaxSize()) {
                 if (env.demo) Banner(stringResource(Res.string.demo_banner))
                 when (tab) {
-                    Tab.FILES -> FilesTab(env, ctl) { preview = it }
+                    Tab.FILES -> FilesTab(env, ctl, { settings = true }) { preview = it }
                     Tab.SEARCH -> SearchTab(env) { preview = it }
-                    Tab.SHARED -> SharedTab(env) { space -> tab = Tab.FILES; ctl.pendingSpace = space }
+                    Tab.SHARED -> SharedTab(env, { space -> tab = Tab.FILES; ctl.pendingSpace = space }) { f -> tab = Tab.FILES; ctl.pendingShared = f }
                 }
             }
         }
         preview?.let { PreviewScreen(env, it) { preview = null } }
+        if (settings) FilesServerScreen(env) { settings = false }
     }
 }
 
@@ -160,7 +166,7 @@ internal fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
 // ---------------------------------------------------------------------------------------------- board 1: browse
 
 @Composable
-private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest) -> Unit) {
+private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> Unit, open: (PreviewRequest) -> Unit) {
     val scope = rememberCoroutineScope()
     val state by ctl.state.collectAsState()
     var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
@@ -175,16 +181,22 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
         ctl.pendingSpace = null
         ctl.openSpace(s)
     }
+    // a folder another person shared: it is opened as a root of its own, by its id (the tab asked for it)
+    val pendingShared = ctl.pendingShared
+    LaunchedEffect(pendingShared) { pendingShared?.let { ctl.pendingShared = null; ctl.openShared(it) } }
     FileBrowserBackHandler(enabled = state.crumbs.isNotEmpty()) { scope.launch { if (!ctl.back()) ctl.closeAll() } }
 
     if (state.crumbs.isEmpty()) {
-        SpacesList(spaces, { reload++ }) { s -> scope.launch { ctl.openSpace(s) } }
+        SpacesList(spaces, { reload++ }, openSettings) { s -> scope.launch { ctl.openSpace(s) } }
         return
     }
     val crumb = state.crumbs.last()
     // what this person may do HERE: the backend's capabilities and the role in this space (one gate, nothing is shown that would fail)
     val caps = remember(env, capsRev) { env.backend.capabilities }
-    val role = (spaces as? FilesLoad.Ready)?.data?.firstOrNull { it.name == crumb.space }?.let { FilesGate.roleOf(it) } ?: SpaceRole.READ
+    // inside a shared folder the app only reads: how a person who sees one folder addresses the PATH of a write is not documented yet
+    val sharedRoot = crumb.shared
+    val role = if (sharedRoot != null) SharedFolders.ROLE_IN_APP
+        else (spaces as? FilesLoad.Ready)?.data?.firstOrNull { it.name == crumb.space }?.let { FilesGate.roleOf(it) } ?: SpaceRole.READ
     fun may(a: FilesAction) = FilesGate.allowed(a, caps, role)
     val writer = remember(env, crumb.space) { WriteController(env.backend, crumb.space, { OpIds.newId() }, { env.nowMs() / 1000 }) }
     var dialog by remember { mutableStateOf<WriteDialog?>(null) }
@@ -225,6 +237,9 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
             }
             // the trash is for those who can restore from it: the entry point of a reader stays hidden
             if (may(FilesAction.RESTORE_TRASH)) IconButton({ trashOpen = true }) { Icon(Icons.Default.Delete, stringResource(Res.string.action_open_trash)) }
+        }
+        if (sharedRoot != null && sharedRoot.spaceRole == SpaceRole.WRITE) {
+            Text(stringResource(Res.string.shared_root_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         notice?.let { n -> WriteNoticeBox(n, { op -> write { writer.settle(op) } }) { notice = null } }
         if (uploads != null) {
@@ -295,15 +310,24 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, open: (PreviewRequest
 }
 
 @Composable
-private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, open: (Space) -> Unit) {
+private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSettings: () -> Unit, open: (Space) -> Unit) {
     when (load) {
         null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        is FilesLoad.Failed -> ErrorBox(load.error, retry)
+        is FilesLoad.Failed -> Column {
+            ErrorBox(load.error, retry)
+            // a 404 or an answer that is not the server's JSON is the signature of a wrong address: say so, and offer the setting
+            if (load.error is FilesError.NotFound || load.error is FilesError.Decode) Text(stringResource(Res.string.wrong_host_hint), Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(openSettings, Modifier.padding(horizontal = 16.dp)) { Text(stringResource(Res.string.server_settings)) }
+        }
         is FilesLoad.Ready -> Column {
             load.offline?.let { Banner(offlineText(it)) }
-            Text(stringResource(Res.string.spaces_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.spaces_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(16.dp))
+                IconButton(openSettings) { Icon(Icons.Default.Settings, stringResource(Res.string.server_settings)) }
+            }
             LazyColumn {
-                items(load.data, key = { it.name }) { s ->
+                // a space seen only through shared folders has no root to open: its folders are in the Shared tab
+                items(load.data.filter { !it.folderOnly }, key = { it.name }) { s ->
                     ListItem(
                         headlineContent = { Text(s.name) },
                         supportingContent = { Text(roleText(s.spaceRole)) },
@@ -389,13 +413,13 @@ private fun SearchTab(env: FilesEnv, open: (PreviewRequest) -> Unit) {
 // ---------------------------------------------------------------------------------------------- shared
 
 @Composable
-private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit) {
+private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openFolder: (SharedFolder) -> Unit) {
     val spaces by produceState<FilesLoad<List<Space>>?>(null, env) { value = env.repo.spaces() }
     when (val s = spaces) {
         null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         is FilesLoad.Failed -> ErrorBox(s.error, null)
         is FilesLoad.Ready -> {
-            val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER }
+            val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER && !it.folderOnly }
             Column {
                 Text(stringResource(Res.string.shared_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (shared.isEmpty()) Text(stringResource(Res.string.shared_empty), Modifier.padding(horizontal = 16.dp))
@@ -406,6 +430,8 @@ private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit) {
                             leadingContent = { Icon(Icons.Default.People, null) }, modifier = Modifier.clickable { openSpace(sp.name) },
                         )
                     }
+                    // folders shared one by one: drawn only when the server has the route
+                    item { SharedFoldersSection(env, openFolder) }
                 }
             }
         }
