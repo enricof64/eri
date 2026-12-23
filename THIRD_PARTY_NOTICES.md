@@ -333,6 +333,9 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `quick-xml` 0.42.0 | MIT | `eri-files-server`: streaming XML reader of the Office viewer: no DTD, no custom entities, event and size budgets (F2b) |
 | `image` features `gif`, `tiff`, `bmp` (with `gif`, `tiff`, `weezl`, `fax`, `half`, `color_quant`) | MIT OR Apache-2.0 (`weezl`, `half`: MIT OR Apache-2.0; `fax`: MIT) | `eri-files-server`: thumbnails of GIF (first frame), TIFF (first page) and BMP, pure Rust (F2b) |
 | `argon2` 0.6.0 (`alloc`, `password-hash`; with `password-hash`, `phc`, `base64ct`, `blake2`) | MIT OR Apache-2.0 (`base64ct`: Apache-2.0 OR MIT) | `eri-share-core`: argon2id (19 MiB, 2 passes, 1 lane) hash and check of the password of every public link; pure Rust, salts come from the operating system |
+| `chrono` 0.4.46 (`std` only: no `clock`, nothing reads the system clock or zone) | MIT OR Apache-2.0 | `eri-pim-core`: the instants behind the calendar indexes (start, end, last occurrence) |
+| `chrono-tz` 0.10.4 (`std`; with `phf`, `phf_shared`, `siphasher`) | MIT OR Apache-2.0 | `eri-pim-core`: IANA zone rules to turn a `TZID` wall time into an instant (DST gaps and overlaps handled) |
+| `flate2` 1.1.11 (default pure-Rust backend) | MIT OR Apache-2.0 | `eri-pim-core`: the deflate backend of the plain-file export zip (`zip` does not choose one by itself) |
 | `indexmap` 2.15.0 (`std`, `serde`; with `hashbrown`, `equivalent`) | MIT OR Apache-2.0 | `eri-authz`: scope tables that keep the order of declaration (D1) |
 | `subtle` 2.6.1 (`std`) | BSD-3-Clause | `eri-authz`: constant-time comparison of tokens (D1) |
 | `tokio-postgres` 0.7.19 (with `postgres-protocol`, `postgres-types`, `fallible-iterator`) | MIT OR Apache-2.0 | `eri-pg`: the Postgres client of the authz store (D1) |
