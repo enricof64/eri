@@ -568,13 +568,13 @@ Suggested first release: CF0 to CF7 and the web screens Spendable, Projected cas
 ERI does not move money, open accounts, pay a bill, cancel anything, advise on investments or taxes, or run a zero-based budget. No forecast is a promise. No external service is called by this layer. Currency conversion beyond the day rate, bank-specific date
 rules (cut-off times) and a «what if I buy X» in the forecast are later.
 
-## 22. Decisions for the owner (max 5, each with a recommendation)
+## 22. Decisions for the owner: all five accepted, **decided 2026-12-23**
 
-1. **Renames.** Web section «Flussi e budget» → «Budget e cassa»; mobile tab slot «Flussi» → «Budget» (because «Flussi» now names the backward-looking view inside the zone). Nothing is removed. Recommend yes.
-2. **Reserves: virtual earmark or a real savings account?** Recommend **virtual by default**, with an optional per-reserve earmark on a reserve-role account; ERI never moves money. The reserve set-aside **is** subtracted from the spendable (switchable); the buffer is **not**, it appears only on the projected-cash line.
-3. **Wallets.** Recommend **grouping of envelopes only** for now (13), no real money in a wallet; confirm before any design.
-4. **Trend alert defaults** (9.5): first notice 180 days before for `short`, 90 for `watch`, final at 30 and 3 days, at most 2 a day, quiet hours 21:00-08:00 with nothing sent inside them. Recommend accepting them, off until you turn them on.
-5. **Delivery order.** Recommend **CF0-CF7 first** (spendable, preview, reserves, year view and alerts: about 170 hours with the web screens), then Allocation and Regularity, then Appendix A.
+1. **Renames: decided yes.** Web section «Flussi e budget» → «Budget e cassa»; mobile tab slot «Flussi» → «Budget» (nothing removed).
+2. **Reserves: decided.** A reserve is an **in-account reminder** (no earmarked account is required), with an optional link to a savings account; the reserve set-aside **is** subtracted from the spendable; the buffer is **not**, it appears only on the projected-cash line.
+3. **Wallets: decided.** A grouping of envelopes only (13); no real money in a wallet.
+4. **Trend alerts: decided.** Thresholds 180/90/30/3 days, quiet hours 21:00-08:00 (nothing sent inside them), at most 2 a day, **off until the person turns them on**.
+5. **Delivery order: decided.** CF0-CF7 first (about 170 hours with the web screens), then Allocation and Regularity, then Appendix A. One draft PR per slice, each behind flags that are off.
 
 ## Appendix A: goal and debt what-ifs (small, low priority)
 
