@@ -24,6 +24,7 @@ eri-authz = { path = "crates/eri-authz" }
 eri-files-core = { path = "crates/eri-files-core" }
 eri-sync-core = { path = "crates/eri-sync-core" }
 eri-share-core = { path = "crates/eri-share-core" }
+eri-actorsig = { path = "crates/eri-actorsig" }
 eri-pim-core = { path = "crates/eri-pim-core" }
 eri-pim-store = { path = "crates/eri-pim-store" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,

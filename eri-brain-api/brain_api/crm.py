@@ -17,6 +17,7 @@ from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
 # `identity._guard_scope` stays for memories, journal and documents.
 from .identity import _guard_service as _guard_scope, service_config
 from .swr import invalidate as _swr_invalidate, swr as _swr
+from . import pim_client as _pim
 
 router = APIRouter()
 
@@ -65,6 +66,10 @@ class CrmActivity(BaseModel):
     happened_at: Optional[str] = None  # YYYY-MM-DD, default today
     user_id: str = ""
 
+def _via_pim() -> bool:
+    return _pim.on("crm")
+
+
 def _crm_ready(user: str = DEFAULT_USER):
     if not _monica_token_for(user):
         raise HTTPException(503, f"CRM not configured for profile '{user}'")
@@ -82,6 +87,8 @@ def _crm_slim(x: dict) -> dict:
 async def crm_list_contacts(query: str = "", limit: int = 0, user_id: str = "",
                             act = Depends(any_actor)):
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "GET", "/v1/crm/contacts", params={"query": query, "limit": limit or None, "user_id": user_id})
     _crm_ready(user_id)
     async with httpx.AsyncClient(timeout=60) as c:
         if query:
@@ -177,6 +184,8 @@ def shape_notes(notes: list, include_sensitive: bool) -> list:
 async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive: bool = False,
                           act = Depends(any_actor)):
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "GET", f"/v1/crm/contacts/{contact_id}", params={"user_id": user_id, "include_sensitive": "true" if include_sensitive else None})
     _crm_ready(user_id)
     include_sensitive = sensitive_ok(act, user_id, include_sensitive)
     notes_failed = []
@@ -222,6 +231,8 @@ async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive:
 @router.post("/v1/crm/notes")
 async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "POST", "/v1/crm/notes", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{MONICA_URL}/api/notes",
@@ -233,6 +244,8 @@ async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
 @router.patch("/v1/crm/notes/{note_id}")
 async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_actor)):
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "PATCH", f"/v1/crm/notes/{note_id}", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     if req.text is None and req.tags is None:
         raise HTTPException(400, "nothing to change: pass text and/or tags")
@@ -261,6 +274,8 @@ async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_acto
 @router.post("/v1/crm/activities")
 async def crm_add_activity(req: CrmActivity, act = Depends(any_actor)):
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "POST", "/v1/crm/activities", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     from datetime import date as _date
     async with httpx.AsyncClient(timeout=30) as c:
@@ -281,6 +296,8 @@ async def crm_add_activity(req: CrmActivity, act = Depends(any_actor)):
 @router.get("/v1/crm/phone-index")
 async def crm_phone_index(user_id: str = "", act = Depends(any_actor)):
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "GET", "/v1/crm/phone-index", params={"user_id": user_id})
     _crm_ready(user_id)
     entries: List[Dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=60) as c:
@@ -313,6 +330,8 @@ async def crm_phone_index(user_id: str = "", act = Depends(any_actor)):
 @router.delete("/v1/crm/notes/{note_id}")
 async def crm_delete_note(note_id: int, user_id: str = "", act = Depends(any_actor)):
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "DELETE", f"/v1/crm/notes/{note_id}", params={"user_id": user_id})
     _crm_ready(user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.delete(f"{MONICA_URL}/api/notes/{note_id}", headers=_monica_headers(user_id))
@@ -324,6 +343,8 @@ async def crm_delete_note(note_id: int, user_id: str = "", act = Depends(any_act
 @router.delete("/v1/crm/activities/{activity_id}")
 async def crm_delete_activity(activity_id: int, user_id: str = "", act = Depends(any_actor)):
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "DELETE", f"/v1/crm/activities/{activity_id}", params={"user_id": user_id})
     _crm_ready(user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.delete(f"{MONICA_URL}/api/activities/{activity_id}", headers=_monica_headers(user_id))
@@ -399,6 +420,8 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
     (creating the tag if needed); POST /api/contacts/{id}/unsetTag {"tags": [id]}
     removes by numeric id (verified empirically)."""
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "POST", f"/v1/crm/contacts/{contact_id}/birthday-notify", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         if req.enabled:
@@ -427,6 +450,8 @@ async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
     """Contacts tagged `tag` whose birthday (month+day) is today.
     Used by the birthday-greetings job and by the morning briefing."""
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "GET", "/v1/crm/birthdays-today", params={"user_id": user_id, "tag": tag})
     _crm_ready(user_id)
     from datetime import date as _date
     today = _date.today()
@@ -455,6 +480,8 @@ async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
 @router.post("/v1/crm/reminders")
 async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "POST", "/v1/crm/reminders", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{MONICA_URL}/api/reminders",
@@ -472,6 +499,8 @@ async def crm_list_reminders(user_id: str = "", days: int = 30,
                              act = Depends(any_actor)):
     """Reminders with next due date within `days` days (for home/CRM tab)."""
     user_id = _guard_scope(act, user_id)
+    if _via_pim():
+        return await _pim.call(act, "GET", "/v1/crm/reminders", params={"user_id": user_id, "days": days})
     _crm_ready(user_id)
     from datetime import date as _date
     horizon = (_date.today() + timedelta(days=days)).isoformat()
@@ -535,6 +564,8 @@ def _monica_birthdate_fields(bd: Optional[str]) -> Dict[str, Any]:
 @router.post("/v1/crm/contacts")
 async def crm_create_contact(req: CrmContactCreate, act = Depends(any_actor)):
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "POST", "/v1/crm/contacts", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         payload: Dict[str, Any] = {
@@ -572,6 +603,8 @@ async def crm_create_contact(req: CrmContactCreate, act = Depends(any_actor)):
 async def crm_update_contact(contact_id: int, req: CrmContactUpdate, act = Depends(any_actor)):
     """Monica usa PUT full-body: leggi il contatto, mergia i campi, riscrivi."""
     req.user_id = _guard_scope(act, req.user_id)
+    if _via_pim():
+        return await _pim.call(act, "PATCH", f"/v1/crm/contacts/{contact_id}", body=req.model_dump(exclude_none=True))
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.get(f"{MONICA_URL}/api/contacts/{contact_id}",

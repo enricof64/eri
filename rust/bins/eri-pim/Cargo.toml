@@ -20,6 +20,7 @@ path = "src/main.rs"
 [dependencies]
 eri-config.workspace = true
 eri-obs.workspace = true
+eri-actorsig.workspace = true
 eri-pim-core.workspace = true
 eri-pim-store.workspace = true
 axum.workspace = true

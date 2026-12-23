@@ -13,6 +13,7 @@
 //! (docs/dev/eri-pim.md, "Phase 1"). A request that carries no person is refused. Errors carry stable text only; no value
 //! of a request is ever logged.
 
+pub mod actorauth;
 pub mod admin;
 pub mod calapi;
 pub mod contact;
@@ -20,9 +21,11 @@ pub mod crm;
 pub mod dav;
 pub mod mirror_writer;
 
+pub use actorauth::{Actor, Verified};
+
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chrono::NaiveDate;
@@ -71,6 +74,8 @@ impl MirrorShared {
 
 #[derive(Clone)]
 pub struct App {
+    /// who is calling the internal API: the signed actor (no unsigned path)
+    pub auth: Arc<actorauth::ActorAuth>,
     pub store: Store,
     /// feature flag: off = every route but `/health` answers `404 pim.disabled`
     pub enabled: bool,
@@ -81,34 +86,6 @@ pub struct App {
     pub export_max_lag_secs: f64,
     /// the zone in which floating times, all-day dates and bare local times of a request are read (`ERI_PIM_TZ`)
     pub local_tz: chrono_tz::Tz,
-}
-
-/// The caller, from the placeholder headers.
-#[derive(Debug, Clone)]
-pub struct Actor {
-    pub person: String,
-    pub service: bool,
-    /// a work space: never gets sensitive notes
-    pub in_space: bool,
-}
-
-pub fn actor(h: &HeaderMap) -> Option<Actor> {
-    let hv = |k: &str| {
-        h.get(k)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .trim()
-            .to_string()
-    };
-    let person = hv("x-eri-person").to_lowercase();
-    if person.is_empty() {
-        return None;
-    }
-    Some(Actor {
-        person,
-        service: hv("x-eri-actor-kind") == "service",
-        in_space: !hv("x-eri-space").is_empty(),
-    })
 }
 
 /// `{"detail": ...}` like the framework the Python routes use, so a client reads both the same way.
@@ -125,12 +102,35 @@ pub fn ok(v: Value) -> Response {
 }
 
 pub fn router(app: App) -> Router {
-    Router::new()
-        .route("/health", get(health))
+    // every route but `/health` has a caller, or is refused: the signature is checked before a handler runs
+    let api = Router::new()
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
         .merge(calapi::routes())
+        .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
+    Router::new()
+        .route("/health", get(health))
+        .merge(api)
         .with_state(app)
+}
+
+async fn verify(
+    State(app): State<App>,
+    mut req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let v = app
+        .auth
+        .verify(req.method().as_str(), req.uri().path(), req.headers());
+    if let Err(why) = &v.0 {
+        eri_obs::tracing::warn!(reason = *why, "actor refused");
+        // off, a route answers 404 `pim.disabled` whoever asks; on, nothing is served without a caller
+        if app.enabled {
+            return detail(403, "pim.actor_required");
+        }
+    }
+    req.extensions_mut().insert(v);
+    next.run(req).await
 }
 
 async fn health(State(app): State<App>) -> Response {

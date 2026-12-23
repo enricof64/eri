@@ -152,14 +152,13 @@ fn weekday(s: &str) -> Option<Weekday> {
 }
 
 struct Observance {
-    from: i64,
     to: i64,
     start: NaiveDateTime,
     onset: Option<Onset>,
 }
 
 fn observance(c: &Component) -> Option<Observance> {
-    let from = offset(&c.prop("TZOFFSETFROM")?.value)?;
+    offset(&c.prop("TZOFFSETFROM")?.value)?; // present and well formed, or the observance is not understood
     let to = offset(&c.prop("TZOFFSETTO")?.value)?;
     let start =
         NaiveDateTime::parse_from_str(c.prop("DTSTART")?.value.trim(), "%Y%m%dT%H%M%S").ok()?;
@@ -202,12 +201,7 @@ fn observance(c: &Component) -> Option<Observance> {
             Some(Onset { month, day, secs })
         }
     };
-    Some(Observance {
-        from,
-        to,
-        start,
-        onset,
-    })
+    Some(Observance { to, start, onset })
 }
 
 fn latest(c: &Component, kind: &str) -> Result<Option<Observance>, ()> {

@@ -6,11 +6,11 @@
 //! read-only calendar, never stored): neither a `special_date` row nor a reminder ever becomes a calendar event, so a
 //! birthday is never listed twice. Nothing here can contact an attendee: attendees are data.
 
-use crate::{Actor, App, actor, detail, ok};
+use crate::{Actor, App, Verified, detail, ok};
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, RawQuery, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::extract::{Extension, Path, RawQuery, State};
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveDateTime, TimeZone, Utc};
@@ -68,16 +68,21 @@ fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
     m.get(k).and_then(|v| v.as_str()).map(String::from)
 }
 
-async fn open(app: &App, h: &HeaderMap, user_id: &str) -> R<(Actor, String, Vec<CalInfo>)> {
+async fn open(
+    app: &App,
+    h: &Extension<Verified>,
+    user_id: &str,
+) -> R<(Actor, String, Vec<CalInfo>)> {
     if !app.enabled {
         return Err(detail(404, "pim.disabled"));
     }
-    let Some(act) = actor(h) else {
-        return Err(detail(403, "pim.person_required"));
+    let Ok(act) = &h.0.0 else {
+        return Err(detail(403, "pim.actor_required"));
     };
+    let act = act.clone();
     let u = user_id.trim().to_lowercase();
-    let scope = if u.is_empty() { act.person.clone() } else { u };
-    if scope != act.person && !act.service {
+    let scope = if u.is_empty() { act.default_scope() } else { u };
+    if !act.can_use(&scope) {
         return Err(detail(403, "pim.scope_not_allowed"));
     }
     let cals = app
@@ -115,7 +120,11 @@ async fn has_birthdays(app: &App, scope: &str) -> bool {
         .is_ok_and(|r| !r.is_empty())
 }
 
-async fn list_calendars(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+async fn list_calendars(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = pairs(q);
     let (_, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
@@ -242,7 +251,11 @@ async fn birthday_events(
     Ok(out)
 }
 
-async fn list_events(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+async fn list_events(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = pairs(q);
     let (_, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
@@ -369,7 +382,7 @@ fn not_found_event(uid: &str) -> Response {
 
 async fn get_event(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(uid): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -408,7 +421,7 @@ fn serialize(cal: &Calendar) -> Vec<u8> {
     cal.to_string_canonical().into_bytes()
 }
 
-async fn create_event(State(app): State<App>, h: HeaderMap, body: Bytes) -> Response {
+async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
         return detail(422, "the body must be a JSON object");
     };
@@ -576,7 +589,7 @@ fn set_prop(c: &mut Component, name: &str, line: Option<Line>) {
 
 async fn update_event(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(uid): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -585,7 +598,13 @@ async fn update_event(
 
 /// The edit is made FROM the object as read and written back with its ETag as `If-Match`: if a device wrote the object
 /// meanwhile, the edit is made again from the new one, once; a second clash is a 409 for the caller, never a silent overwrite.
-async fn update_inner(app: App, h: HeaderMap, uid: String, body: Bytes, retry: bool) -> Response {
+async fn update_inner(
+    app: App,
+    h: Extension<Verified>,
+    uid: String,
+    body: Bytes,
+    retry: bool,
+) -> Response {
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
         return detail(422, "the body must be a JSON object");
     };
@@ -720,7 +739,7 @@ async fn update_inner(app: App, h: HeaderMap, uid: String, body: Bytes, retry: b
 
 async fn delete_event(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(uid): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Response {
