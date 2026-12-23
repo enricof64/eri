@@ -619,3 +619,25 @@ fn watch_wakes_on_a_file_event_long_before_the_interval() {
         "the edit never reached the server: FSEvents did not wake the loop"
     );
 }
+
+#[test]
+fn two_passes_on_one_folder_never_run_together() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    f.write("a.txt", "alpha");
+    f.until_synced();
+    // somebody (another eri-sync, the app) is in the middle of a pass: the lock is theirs
+    let held = eri_sync_fs::app::pass_lock(&f.dir).expect("first lock");
+    let (code, out) = f.once(&[]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("already working"), "{out}");
+    // `release` waits for its turn as well
+    let o = Command::new(SYNC)
+        .args(["release", "--dir", &f.dir.display().to_string(), "a.txt"])
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    drop(held); // the lock is the file's: freeing it (or a killed owner) lets the next pass in
+    let (code, out) = f.once(&[]);
+    assert_eq!(code, 0, "{out}");
+}

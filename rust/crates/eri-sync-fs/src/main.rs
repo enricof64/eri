@@ -81,6 +81,9 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                         .ok()
                 };
                 loop {
+                    if s.take_reopen() {
+                        s = Session::open(&d, flag(a, "confirm-mass-delete"))?;
+                    }
                     match s.sync_once(rounds) {
                         Ok(o) if o.last.net_error => {
                             eprintln!("eri-sync: the server is not reachable, trying again")

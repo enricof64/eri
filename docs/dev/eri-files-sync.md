@@ -294,6 +294,10 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   `base_content_rev` (the etag's first part IS the content revision), `create_only` stays `create_only`.
 * **File events as an accelerator.** `eri-sync watch` wakes on FSEvents (changes outside `.eri-sync/`, one second to settle) and
   still scans every `--interval` seconds; `--no-events` turns it off. A lost event costs one interval, never a file.
+* **One pass at a time per folder, across processes.** A pass (and `release`) holds an advisory lock on `.eri-sync/lock`; a second
+  `eri-sync` on the same folder (a leftover child after a force quit, a hand-run command) is refused with "another eri-sync is already
+  working on ..." and `watch` tries again at its next turn. The lock is the file's, so a killed owner frees it. `release` writes
+  `.eri-sync/reopen` so that a running `watch` reads the decision before its next pass.
 * **Not in the client yet:** TLS (below), packages as opaque units, Finder tags, Keychain for the token (it sits in
   `.eri-sync/config.json`, mode 0600), a LaunchAgent. The Mac shell starts and stops
   `eri-sync` as a child process.

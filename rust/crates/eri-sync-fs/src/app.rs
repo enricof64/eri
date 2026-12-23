@@ -170,6 +170,32 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
+/// One pass of the engine at a time per folder, across processes: the engine assumes a single writer of `.eri-sync/state.sqlite`
+/// (two would plan from the same state and send the same operations twice). The lock is a file held for the length of a pass (or
+/// of a `release`), taken with the system's advisory lock, so a killed process never leaves it behind.
+pub fn pass_lock(dir: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(AREA).join("lock"))
+        .map_err(|e| e.to_string())?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "another eri-sync is already working on {}",
+            dir.display()
+        )),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
+    }
+}
+
+/// Written by `release` so that a running `watch` reads the new state before its next pass.
+fn reopen_marker(dir: &Path) -> PathBuf {
+    dir.join(AREA).join("reopen")
+}
+
 pub struct Session {
     pub dir: PathBuf,
     pub fs: DirFs,
@@ -214,6 +240,7 @@ impl Session {
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
     /// attempt (the caller retries later with the same operation ids).
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
+        let _pass = pass_lock(&self.dir)?;
         self.publish("syncing", None, &Outcome::default());
         let out = self.sync_rounds(max_rounds);
         match &out {
@@ -335,6 +362,7 @@ impl Session {
     /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
+        let _pass = pass_lock(&self.dir)?; // not in the middle of a pass of another process
         let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
         };
@@ -347,7 +375,14 @@ impl Session {
         );
         self.store.commit(std::slice::from_ref(&d))?;
         self.engine.st.apply(&d);
+        let _ = std::fs::write(reopen_marker(&self.dir), b"1"); // a running `watch` picks the decision up
         Ok(true)
+    }
+
+    /// True once (and the marker is gone) when another process decided something (`release`): the caller opens the folder
+    /// again, so the engine plans from the state on disk.
+    pub fn take_reopen(&self) -> bool {
+        std::fs::remove_file(reopen_marker(&self.dir)).is_ok()
     }
 }
 
