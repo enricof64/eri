@@ -1,0 +1,57 @@
+{
+  "scope": "alice",
+  "persons": [
+    {
+      "id": 3,
+      "owner_scope": "alice",
+      "kind": "external",
+      "display_name_idx": "clara verdi",
+      "description": "Neighbour",
+      "brain_user_id": null,
+      "legacy_ref": "ext:3"
+    }
+  ],
+  "notes": [
+    {
+      "id": 7,
+      "person_id": 3,
+      "body": "invented note",
+      "sensitivity": "to_review",
+      "favorited": false,
+      "legacy_ref": null,
+      "created_at": "2026-12-01T10:00:00Z",
+      "updated_at": "2026-12-01T10:00:00Z"
+    }
+  ],
+  "interactions": [
+    {
+      "id": 4,
+      "person_id": 3,
+      "summary": "Coffee",
+      "description": "",
+      "happened_at": "2026-12-02",
+      "kind": "meeting",
+      "legacy_ref": null
+    }
+  ],
+  "reminders": [
+    {
+      "id": 1,
+      "person_id": 3,
+      "title": "Call back",
+      "initial_date": "2026-12-30",
+      "frequency_type": "one_time",
+      "frequency_number": 1,
+      "next_expected_date": "2026-12-30",
+      "legacy_ref": null
+    }
+  ],
+  "tags": [
+    {
+      "person_id": 3,
+      "tag": "notifica-compleanno"
+    }
+  ],
+  "relationships": [],
+  "special_dates": []
+}

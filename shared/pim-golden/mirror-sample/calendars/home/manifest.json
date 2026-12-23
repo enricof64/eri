@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "kind": "calendar",
+  "slug": "home",
+  "display_name": "Home",
+  "owner_scope": "alice",
+  "color": "#3366CC",
+  "components": [
+    "VEVENT"
+  ],
+  "shared": false,
+  "acl": [],
+  "source": "native",
+  "sync_seq": 42,
+  "items": [
+    {
+      "file": "ev-0001-example.test.ics",
+      "href": "ev-0001-example.test.ics",
+      "uid": "ev-0001@example.test",
+      "etag": "\"c8b8ed1122b9c3813386a0507815d132903fc1d26e48108bbfea3e013be69d50\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0002-example.test.ics",
+      "href": "ev-0002-example.test.ics",
+      "uid": "ev-0002@example.test",
+      "etag": "\"88987bf4dbfaeb9cffc22fd5d8e68a67041edc4bc2803745627169817ad0387d\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0003-example.test.ics",
+      "href": "ev-0003-example.test.ics",
+      "uid": "ev-0003@example.test",
+      "etag": "\"526ce911750a6829bfb6a64118945558a7915f9f6da08d7108f848c6d07d558a\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0004-example.test.ics",
+      "href": "ev-0004-example.test.ics",
+      "uid": "ev-0004@example.test",
+      "etag": "\"904ae153a9d9f6dbc4245fc964a6369bafc5c69c58f248df0ad52ca4c3a8351d\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0005-example.test.ics",
+      "href": "ev-0005-example.test.ics",
+      "uid": "ev-0005@example.test",
+      "etag": "\"1042be278851b890ae1bacf30b4c335383502121f13c4f387a9e5f673c0e90ff\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0006-example.test.ics",
+      "href": "ev-0006-example.test.ics",
+      "uid": "ev-0006@example.test",
+      "etag": "\"742bd535f8a34d865b66a520ec2f3e95f95eefb9698dc8efe785bdf819f55ae1\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0007-example.test.ics",
+      "href": "ev-0007-example.test.ics",
+      "uid": "ev-0007@example.test",
+      "etag": "\"041153fca4c78e9c7516cf4fe094b0fa0d26700cdf97059d0bd20c33f95314d4\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0008-example.test.ics",
+      "href": "ev-0008-example.test.ics",
+      "uid": "ev-0008@example.test",
+      "etag": "\"50fbcba2a7fb9a31cb50ae2601a1a730d93cbb8a368c790a1295973dd83d7d73\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "ev-0009-example.test.ics",
+      "href": "ev-0009-example.test.ics",
+      "uid": "ev-0009@example.test",
+      "etag": "\"a5ac036d62f889d39360df125505524382f6a5fb0f29b9a0ee8f20d36757ffeb\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    }
+  ]
+}

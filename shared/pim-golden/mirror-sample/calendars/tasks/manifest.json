@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "kind": "calendar",
+  "slug": "tasks",
+  "display_name": "Tasks",
+  "owner_scope": "alice",
+  "color": "#3366CC",
+  "components": [
+    "VTODO"
+  ],
+  "shared": false,
+  "acl": [],
+  "source": "import",
+  "sync_seq": 42,
+  "items": [
+    {
+      "file": "todo-0001-example.test.ics",
+      "href": "todo-0001-example.test.ics",
+      "uid": "todo-0001@example.test",
+      "etag": "\"a7ce18a0d80a80cdd1c7bc769d7c81853157b579381306ab1f05677664ac8a68\"",
+      "person_id": null,
+      "original": null,
+      "rendered_etag": null
+    }
+  ]
+}

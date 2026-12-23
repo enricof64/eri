@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-core"
+description = "ERI PIM core: vCard 3.0/4.0 and iCalendar codecs, derived indexes, the plain-file mirror. No server, no database, no network, and no code that can send anything"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# Deliberately small. No HTTP, no database client, no mail crate: the structural guarantee "this service never contacts
+# an outside person" starts here (docs/dev/eri-pim.md, tests/no_send_paths.rs).
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+zip.workspace = true
+flate2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
