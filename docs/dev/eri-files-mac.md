@@ -339,3 +339,20 @@ invitations and keeps real folders in step. The File Provider path (M1 to M6) is
   server, sees the file arrive on the server and in a second folder, `status.json` go to `idle`, and the folder be removed and added again); `createDistributable` produces the `.app` with `eri-sync` inside
   (`Contents/app/resources`). The window itself was not seen: an SSH session has no display (the app starts and stops on a missing
   one), so the first look is the owner's.
+
+### Signed and notarized release (workflow `files-mac-release.yml`)
+
+Actions > "Files Mac release" > Run workflow (`tag` = `files-mac-vX.Y.Z`, `rebuild` to build again). The run stops at the **`release`
+environment** and waits for ONE approval (the reviewer approves the whole run; the Apple secrets exist only in that environment and only the macOS job reads them).
+It builds `ERI Files.app` (`build-mac-app.sh`), signs every Mach-O (eri-sync, the Java runtime, its launchers and `jspawnhelper`, the native
+libraries, also those packed in jars) with the Developer ID Application identity and the hardened runtime (`sign-mac-app.sh`), verifies
+(`codesign --verify --deep --strict`), has Apple notarize it (`notarytool --wait`, App Store Connect API key), staples the ticket,
+checks `spctl --assess`, and publishes `ERI-Files-mac.zip` and `SHA256SUMS` on the pre-release `files-mac-v...`. No unsigned fallback: a missing secret fails the run.
+
+Entitlements (`entitlements.plist`, only what a Java app needs under the hardened runtime): `allow-jit` and `allow-unsigned-executable-memory`
+(HotSpot writes machine code), `disable-library-validation` (Skiko and SQLite unpack their native library into a temporary folder and load it; that copy is
+not in the signed bundle). No camera, microphone or sandbox exceptions. `sign-mac-app.sh` also runs with identity `-` (ad hoc) for a dry run.
+
+**Installing and updating:** download `ERI-Files-mac.zip` from the pre-release page, check `shasum -a 256 -c SHA256SUMS`, unzip, drag `ERI Files.app` to Applications.
+A notarized app opens with a double click (Gatekeeper may say "downloaded from the Internet", once). To update, download the next release and replace the app;
+its folders, account and cache live outside it (`~/Library/Application Support/ERI Files`). There is no automatic update yet.

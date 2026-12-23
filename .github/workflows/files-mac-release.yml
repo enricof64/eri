@@ -1,0 +1,177 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ERI Files for the Mac (apps/eri-desktop-files): the SIGNED and NOTARIZED "ERI Files.app" as a zip on a GitHub pre-release
+# `files-mac-v<version>` (a Release asset, not an artifact: the artifact quota can be full for hours), with SHA256SUMS.
+#
+# MINUTES: macOS runners bill ~10x, so this runs ONLY by hand (workflow_dispatch), never on a PR or a push.
+# SECRETS: the APPLE_* secrets live in the `release` environment (required reviewer: one approval per run), the same ones as
+# desktop-release.yml: APPLE_CERTIFICATE (Developer ID Application .p12, base64), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+# APPLE_API_ISSUER, APPLE_API_KEY (key id), APPLE_API_KEY_CONTENT (the .p8 text). They are used in the macOS job only, the certificate
+# lives in a throwaway keychain (random password) deleted at the end, and nothing is printed. Unlike the desktop release there is NO
+# unsigned fallback: a missing secret fails the run (a build that Gatekeeper rejects is not what this workflow is for).
+# Steps: build (scripts/build-mac-app.sh) > sign every Mach-O with the hardened runtime (scripts/sign-mac-app.sh,
+# entitlements.plist) > verify > zip with ditto > notarytool submit --wait > stapler staple > spctl assess > re-zip > Release.
+# Runner: macos-15 (arm64), fixed like ios-build.yml and desktop-release.yml (CI_RUNNER names a Linux runner, used for the Release job).
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🍎 Files Mac release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (files-mac-vX.Y.Z)
+        required: true
+        default: files-mac-v0.1.0
+        type: string
+      rebuild:
+        description: "Build again even if the Release already has the zip (default: skip)."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: files-mac-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  release:
+    name: Release (pre-release)
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the pre-release (once)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in files-mac-v*) ;; *) echo "tag must be files-mac-v*"; exit 1;; esac
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "ERI Files for the Mac ${TAG#files-mac-v}" \
+              --notes "ERI Files for the Mac (Apple silicon), signed with a Developer ID and notarized. Download ERI-Files-mac.zip, check it against SHA256SUMS, unzip, drag ERI Files.app to Applications. Updates: download the next release the same way."
+
+  build:
+    name: Build, sign, notarize
+    needs: release
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    # The APPLE_* secrets live in the `release` environment (required reviewer): the run waits here for one approval.
+    environment: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Already on the Release?
+        id: have
+        shell: bash
+        run: |
+          if [ "${{ inputs.rebuild }}" != true ] && gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "ERI-Files-mac.zip"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "ERI-Files-mac.zip is already on $TAG (rebuild=false): nothing to do"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.have.outputs.skip != 'true'
+        with:
+          persist-credentials: false
+      - name: JDK 17
+        if: steps.have.outputs.skip != 'true'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Rust toolchain
+        if: steps.have.outputs.skip != 'true'
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      - name: Signing keychain (throwaway)
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_CONTENT; do
+            [ -n "${!v}" ] || { echo "::error::the secret $v is not set in the release environment: this workflow does not fall back to an unsigned build"; exit 1; }
+          done
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          KEYCHAIN="$RUNNER_TEMP/eri-signing.keychain-db"
+          echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/eri-cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/eri-cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" >/dev/null
+          rm -f "$RUNNER_TEMP/eri-cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep -F -q "$APPLE_SIGNING_IDENTITY" || {
+            echo "::error::the certificate does not contain the identity named in APPLE_SIGNING_IDENTITY"; exit 1; }
+          KEYFILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+          ( umask 077; printf '%s' "$APPLE_API_KEY_CONTENT" > "$KEYFILE" )
+          echo "APPLE_API_KEY_PATH=$KEYFILE" >> "$GITHUB_ENV"
+      - name: Build the app (engine + Compose Desktop)
+        if: steps.have.outputs.skip != 'true'
+        run: bash apps/eri-desktop-files/scripts/build-mac-app.sh
+      - name: Sign every Mach-O, hardened runtime
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          app="apps/eri-desktop-files/build/compose/binaries/main/app/ERI Files.app"
+          bash apps/eri-desktop-files/scripts/sign-mac-app.sh "$app" "$APPLE_SIGNING_IDENTITY"
+          codesign -dv --verbose=4 "$app" 2>&1 | grep -E "Authority=Developer ID Application|flags=.*runtime" | sed 's/^/  /'
+          codesign -dv "$app" 2>&1 | grep -q "flags=.*runtime" || { echo "::error::hardened runtime is missing: Apple will refuse to notarize"; exit 1; }
+          [ -x "$app/Contents/app/resources/eri-sync" ] || { echo "::error::eri-sync is not executable inside the app"; exit 1; }
+      - name: Notarize and staple
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          app="apps/eri-desktop-files/build/compose/binaries/main/app/ERI Files.app"
+          mkdir -p out
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/submit.zip"
+          if ! xcrun notarytool submit "$RUNNER_TEMP/submit.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$RUNNER_TEMP/notary.json"; then
+            cat "$RUNNER_TEMP/notary.json" || true; exit 1
+          fi
+          status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/notary.json")
+          id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/notary.json")
+          echo "notarization $id: $status"
+          if [ "$status" != "Accepted" ]; then
+            xcrun notarytool log "$id" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" || true
+            echo "::error::Apple did not accept the app ($status): the log above says why"; exit 1
+          fi
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute -vv "$app"
+          # the zip that is published holds the STAPLED app
+          ditto -c -k --keepParent "$app" out/ERI-Files-mac.zip
+          (cd out && shasum -a 256 ERI-Files-mac.zip > SHA256SUMS && cat SHA256SUMS)
+      - name: Publish to the pre-release
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        run: gh release upload "$TAG" out/ERI-Files-mac.zip out/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove the signing material
+        if: always()
+        shell: bash
+        run: |
+          [ -n "${KEYCHAIN_PATH:-}" ] && security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          [ -n "${APPLE_API_KEY_PATH:-}" ] && rm -f "$APPLE_API_KEY_PATH" || true
+          rm -f "$RUNNER_TEMP/eri-cert.p12" "$RUNNER_TEMP/notary.json" || true
