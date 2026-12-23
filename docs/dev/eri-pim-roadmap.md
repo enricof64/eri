@@ -1,6 +1,6 @@
 # ERI Contacts: from an address book to the people side of a CRM (roadmap)
 
-Status: **direction and data model. Phases C0 (this document and migration 0036), C1 (relations), C2 (interactions and commitments) and C3 (proposals about people) are built**, each behind its own setting that is off by default. Names in the examples are invented.
+Status: **direction and data model. Phases C0 (this document and migration 0036), C1 (relations), C2 (interactions and commitments), C3 (proposals about people) and C4 (photos together) are built**, each behind its own setting that is off by default. Names in the examples are invented.
 
 ## What the contacts page becomes
 
@@ -78,7 +78,7 @@ any phone); the extra knowledge lives in the Brain's data beside the cards and i
 | **C1 Relationships and the family tree** (routes done here, behind `pim.relations`; the import of the external CRM's relations is NOT part of it) | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
 | **C2 Interactions timeline and commitments** (routes done here, behind `pim.interactions`; no ingest from the messaging bridge, mail or the photo service is part of it) | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
 | **C3 Proactive signals** (Python / AI side; built, behind a per-person setting, off by default, see below) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
-| **C4 Photo link** | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
+| **C4 Photo link** (built, behind `pim.photos`, off by default, see below) | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
 | **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. |
 
 ## C3: proposals about people (brain-assist, `people-proactive` job)
@@ -120,6 +120,51 @@ themselves.
   `ok`, `held` (quiet, ceiling), `inert`, `error`, `undelivered`.
 - **Logs.** Counts and codes only. Canaries (a name, a commitment's text, a draft) are checked in the logs, in the state file and on the
   error path.
+
+## C4 routes (photos together; `/v1/pim/...` off until `pim.photos` is on, `/v1/people/...` on eri-brain-api)
+
+Its own switch, next to the others: a row `pim.photos` in `brain_settings` with `{"enabled": true}` (no migration seeds it; read on every
+request). Off answers `404 pim.photos_disabled`. No new table or column: it uses `pim.photo_link` and the heatmap's `photo` rows from
+migration 0036.
+
+**Who talks to the photo service.** Not eri-pim: it has no HTTP client and never sees a photo service. eri-brain-api does, **read-only**,
+with the connector's own address and key (the connection the ingest uses, behind the same SSRF guard as every connector address; the
+address is configuration, never a request value). The calls are `GET /api/people`, `GET /api/people/{id}` and `POST /api/search/metadata`
+(a search, not a write). An asset is kept in a result only if the service itself says the wanted people are in it (`withPeople`), so a
+service that ignored the filter could never hand us anybody's photos.
+
+| Route | What it does |
+|---|---|
+| `GET /v1/people/photos/candidates?name=` (brain-api) | the named people of the person's photo service, `{id, name}` and nothing else, to pick from |
+| `POST /v1/people/{id}/photo-link` (brain-api) | `{provider_person_id}`: the service must know that person, then eri-pim stores the link; the account is the person's own |
+| `GET/POST /v1/pim/people/{id}/photo-links`, `GET /v1/pim/photo-links?provider_person_id=`, `DELETE /v1/pim/photo-links/{id}` | the link, in the person's scope. `POST` and `DELETE` are **a person's** (`403 pim.person_required` for an agent, a service or an impersonation). The same photo-service person under another contact is `409 pim.photo_person_taken`; the same link again returns the row (`created: false`) and writes nothing. An id that is not 1 to 64 of letters, digits, `-`, `_`, `.` is `422 pim.bad_photo_id` (it ends up in a URL on the other side) |
+| `GET /v1/people/{id}/photos?limit=&with_person=` (brain-api) | the most recent photos with the contact, and with `with_person` also with that other contact: **asset ids and dates only**, no bytes, no thumbnail, no caption, no path; `linked: false` when there is no link |
+| `POST /v1/people/{id}/photos/sync` (brain-api) | counts the photos a day with the contact and hands the counts to eri-pim; more than 50 000 photos of one person is `413 people.photos_too_many`, never a silent cut |
+| `PUT /v1/pim/people/{id}/photo-days` | `{days: [{day, n}]}` replaces the person's `photo` days (at most 4000 days; `409 pim.no_photo_link` without a link). Counts only |
+
+- **Through the pass-through.** `/v1/pim/people/{id}/photo-links` (list, link, with the same person-only rule) is reachable through the Brain's `/v1/pim` pass-through like the other phases; `photo-days` (a `PUT`) and `/v1/pim/photo-links` are not: the counts are written only by the sync above.
+- **Only the link is stored.** `photo_link` holds the service's person id inside the account of the person whose library it is (two family
+  members have two id spaces), who linked it, and when. The heatmap holds a count per day. **No asset id, photo, thumbnail, face data or
+  caption is ever written**; a test reads the table's columns. The link travels in the plain-file mirror (`rebuild(export(t)) == t`
+  holds with links made through these routes), and every link or unlink wakes it.
+- **Photo days and the interaction contract, reconciled.** C2 says a `source=photo` interaction is a timeline pointer (summary plus the
+  asset id in `external_ref`) and **does not count** in the heatmap: otherwise the same photo would be counted by the pointer and by the
+  service. The days from photos therefore enter the heatmap only through `photo-days` (counts from the service, replaced as a whole at
+  every sync, so a photo that left the service stops counting); a pointer written with the C2 route stays a pointer. Unlinking the last
+  link of a contact removes its photo days.
+- **A contact linked to several people of the service** (the same human, split in two) is searched through the oldest link for the
+  recent photos; the sync counts the union, an asset once.
+- **Scope and visibility.** Everything goes through the contact's `owner_scope`: another scope is `404`/`403 pim.scope_not_allowed`; a
+  caller in a **work space** is refused on every route (`403 pim.space_not_allowed`). Only the contact's owner's own library is read: a
+  link whose account is somebody else's is not searched with this person's key.
+- **No face data, no new recognition.** Recognising people is the photo service's job; this only remembers which contact a recognised
+  person is.
+- **Logs.** Codes and counts, never an id, a name, an address or a key; a failure of the photo service is a code
+  (`people.photos_unreachable`, `people.photos_error`, `people.photos_not_connected`), never the service's own words. The HTTP client's own
+  request log (which carries the path) is kept off in the module. Canaries (a service person id, an account, a refused id, the key, a
+  path and a caption of a photo) are in `log_redaction.rs` and `test_people_photos.py`, on the good and the refused paths.
+- **Not done here:** a client that shows any of it, the same link for other photo services (`provider` is checked against a list of one),
+  a periodic sync (the sync is a call; a cron line can make it nightly).
 
 ## C1 routes (`/v1/pim/...`, off until `pim.relations` is on)
 

@@ -17,6 +17,7 @@ pub mod interactions;
 pub mod links;
 pub mod mirror;
 pub mod people;
+pub mod photos;
 pub mod relations;
 pub mod sched;
 
