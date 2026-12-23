@@ -11,10 +11,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The lock cannot be reached around: one entry point, no deep links, the state only in process memory, ON by default. */
+/** The lock cannot be reached around: one entry point, one sign-in redirect and no other deep link, the state only in process memory, ON by default. */
 @Config(sdk = [34])
 @RunWith(RobolectricTestRunner::class)
 class LockWiringTest {
@@ -29,15 +28,19 @@ class LockWiringTest {
     }
 
     @Test
-    fun onlyTheLauncherActivityIsExportedAndItHasNoDeepLinkFilter() {
+    fun onlyTheLauncherActivityIsExportedAndItHasOnlyTheSignInRedirect() {
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS)
         val exported = (info.activities.orEmpty().toList() + info.services.orEmpty() + info.receivers.orEmpty() + info.providers.orEmpty()).filter { it.exported && !it.name.startsWith("androidx.") } // tooling / profile installer come from libraries, not from this app
         assertEquals(listOf("io.github.enricof64.eri.finance.app.MainActivity"), exported.map { it.name })
-        // the manifest source: the only intent filter is MAIN/LAUNCHER (no VIEW, no data/scheme: no deep link can carry anything into the app)
+        // the manifest source: MAIN/LAUNCHER plus exactly ONE documented deep link, the sign-in redirect of «Accedi con <provider>»
+        // (SPEC §94.6). It lands in the same MainActivity, whose gate shows nothing but the lock screen until it opens, and the activity
+        // only hands the URI to OidcRedirects (it reads nothing else from the intent). Any other VIEW/data filter must fail this test.
         val manifest = File("src/main/AndroidManifest.xml").readText()
-        assertFalse(manifest.contains("android.intent.action.VIEW"))
-        assertFalse(manifest.contains("<data "))
-        assertEquals(1, Regex("<intent-filter>").findAll(manifest).count())
+        assertEquals(2, Regex("<intent-filter>").findAll(manifest).count())
+        assertEquals(1, Regex("android.intent.action.VIEW").findAll(manifest).count())
+        val dataTags = Regex("<data [^>]*>").findAll(manifest).map { it.value }.toList()
+        assertEquals(1, dataTags.size)
+        assertTrue(dataTags.single().contains("android:scheme=\"eri\"") && dataTags.single().contains("android:host=\"oauth\"") && dataTags.single().contains("android:path=\"/callback/finance\""))
     }
 
     @Test
