@@ -239,6 +239,14 @@ case "$SVC" in
       -e DOCKER_PROXY_ISOLATED=1 -e "DOCKER_PROXY_IMAGES=registry.example/smoke@sha256:$(printf '%064d' 0)" \
       -e DOCKER_PROXY_PINNED_ARGV=true
     ;;
+  eri-files)
+    # The Rust server (scratch image: no shell). Offline, unprivileged, no capabilities: it must start on one
+    # empty volume (a tmpfs owned by its uid; invented name and path) with the pipeline and the RAG off, and pass
+    # its own HEALTHCHECK (`/eri-files health`). The reserve is lowered so a small runner disk is not "full".
+    cmd /eri-files --version
+    start --cap-drop ALL --tmpfs /data:uid=10001,gid=10001,mode=0755 --tmpfs /tmp:uid=10001,gid=10001,mode=1777 \
+      -e ERI_FILES_VOLUMES=smoke=/data -e ERI_FILES_RESERVE_MB=1
+    ;;
   matrix-login-proxy)
     # No env needed to start: MATRIX_LOGIN_PROXY_PG_DSN_FILE/_TOKEN/OWNER_MXID
     # are only read per-request (app.py's own `_check_auth`/`_source`), same

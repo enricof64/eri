@@ -276,10 +276,10 @@ gh workflow run android-release.yml -f apps=all
    `BRAIN_ASSISTANT_NAME` are not applied.
 
 **One Release per app.** Tag `<app>-v<version>` (`chat-v1.1.24`; prefixes `brain`, `chat`, `note`,
-`task`, `phone`, `messaggi`), title `ERI Chat 1.1.24`, assets `eri-chat-1.1.24.apk`, its R8 mapping
+`task`, `phone`, `messaggi`, `files`), title `ERI Chat 1.1.24`, assets `eri-chat-1.1.24.apk`, its R8 mapping
 and a `SHA256SUMS`. The plain `v1.1.N` tag is not created (the old `v1.1.x` releases stay as they
 are and are not read by the plan). Every tag is checked before the first is created.
-`apps` also takes `all` or a comma list of `brain,chat,note,task,phone,messaggi`; those apps are
+`apps` also takes `all` or a comma list of `brain,chat,note,task,phone,messaggi,files`; those apps are
 released whether or not they changed. The planner is reusable for other platforms:
 `release-plan.py --platform android|ios --apps-json FILE --tag-scheme '{prefix}-v{version}'`
 prints the JSON plan (`.github/scripts/release-plan.py --help`). Tests:
@@ -304,11 +304,11 @@ Every release published before channels existed is stable.
 **Obtainium (per app, once).** User-facing guide: [docs/guide/obtainium.md](../guide/obtainium.md). Checked in Obtainium's source (`github.dart`,
 `apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
 the update test is «installed versionName differs from that string», and nothing is read
-from the APK. So set, for each of the six entries:
+from the APK. So set, for each of the seven entries:
 
 | Setting | Value |
 |---|---|
-| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
+| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`, `files`) |
 | Fallback to older releases | on (the newest release is often another app's) |
 | Version regex (older builds: Trim version string with RegEx) | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
 | Reconcile version string with version detected from OS | on (default) |

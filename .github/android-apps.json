@@ -302,9 +302,6 @@
     "module": "app-files",
     "artifact": "eri-files-debug",
     "workflow": "android-apk.yml",
-    "apk": false,
-    "release": false,
-    "github_release": false,
     "paths": [
       "apps/brain-android",
       ":(exclude)apps/brain-android/androidApp",
@@ -331,6 +328,7 @@
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
       ":core:network:lintDebug"
-    ]
+    ],
+    "release": true
   }
 ]
