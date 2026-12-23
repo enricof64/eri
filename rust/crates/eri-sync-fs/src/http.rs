@@ -528,6 +528,21 @@ impl HttpTransport {
         }
     }
 
+    /// The offset of an upload that a cut connection may have left a PATCH in flight on: the server keeps appending what it
+    /// already received for a moment, so ask until two answers in a row agree (at most about a second).
+    fn settled_offset(&self, id: &str) -> TResult<Option<u64>> {
+        let mut last = self.upload_offset(id)?;
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(50));
+            let now = self.upload_offset(id)?;
+            if now == last {
+                break;
+            }
+            last = now;
+        }
+        Ok(last)
+    }
+
     /// `POST /uploads`, `HEAD`, `PATCH` from the held offset, `POST commit`. A dropped connection leaves the session
     /// (and its file) for the next call with the same operation id; a definite refusal discards it.
     fn put_resumable(
@@ -548,7 +563,7 @@ impl HttpTransport {
         let mut offset = 0;
         let mut sess = None;
         if let Some(s) = self.load_session(op, &want) {
-            match self.upload_offset(&s.id)? {
+            match self.settled_offset(&s.id)? {
                 Some(o) if o <= size => {
                     offset = o;
                     sess = Some(s);
@@ -583,15 +598,21 @@ impl HttpTransport {
                 s
             }
         };
-        // the bytes the server has are skipped on the way in
-        if offset > 0 {
-            let skipped =
-                std::io::copy(&mut (&mut *body).take(offset), &mut std::io::sink()).map_err(net)?;
-            if skipped != offset {
-                return Err(net("the file is shorter than the part already sent"));
-            }
-        }
+        // `at`: how far `body` has been read. The bytes the server already holds are skipped on the way in.
+        let mut at = 0u64;
+        let mut offset_races = 0;
         while offset < size {
+            if offset > at {
+                let n = std::io::copy(&mut (&mut *body).take(offset - at), &mut std::io::sink())
+                    .map_err(net)?;
+                if n != offset - at {
+                    return Err(net("the file is shorter than the part already sent"));
+                }
+                at = offset;
+            } else if offset < at {
+                // the server holds less than this reader has handed out: the next attempt reads the file again
+                return Err(net("the server holds less than was sent"));
+            }
             let n = (size - offset).min(self.resume_chunk.max(1));
             let t = format!("/v1/files/{}/uploads/{}", self.sp(), sess.id);
             let r = self.send(
@@ -604,6 +625,7 @@ impl HttpTransport {
                 Some(n),
                 body,
             )?;
+            at += n;
             match r.status {
                 204 | 200 => {
                     offset = r
@@ -614,6 +636,17 @@ impl HttpTransport {
                 st => {
                     let v: Value =
                         serde_json::from_slice(&r.body().map_err(net)?).unwrap_or(Value::Null);
+                    // 409 offset: the server was still taking in the end of a cut PATCH when this one arrived; ask again where it is
+                    if st == 409 && v["error"]["code"] == "offset" && offset_races < 5 {
+                        offset_races += 1;
+                        match self.upload_offset(&sess.id)? {
+                            Some(o) if o <= size => {
+                                offset = o;
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
                     let e = refusal(st, &v);
                     if !matches!(e, TErr::Net(_)) {
                         self.discard_upload(op, &sess.id);
