@@ -58,13 +58,28 @@ impl Verb {
 /// use eri_pim_sync::transport::SyncRequest;
 /// let _ = SyncRequest { verb: todo!(), url: String::new(), headers: vec![], body: vec![], link_id: None };
 /// ```
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SyncRequest {
     verb: Verb,
     url: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     link_id: Option<String>,
+}
+
+/// `Debug` shows the verb, the path without its query, the header NAMES and the size of the body: never an `Authorization` value, a
+/// cookie, a token or the body.
+impl fmt::Debug for SyncRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let names: Vec<&str> = self.headers.iter().map(|(k, _)| k.as_str()).collect();
+        f.debug_struct("SyncRequest")
+            .field("verb", &self.verb.as_str())
+            .field("path", &self.url.split(['?', '#']).next().unwrap_or(""))
+            .field("headers", &names)
+            .field("body_len", &self.body.len())
+            .field("granted_link", &self.link_id)
+            .finish()
+    }
 }
 
 impl SyncRequest {

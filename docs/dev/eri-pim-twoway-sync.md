@@ -67,8 +67,10 @@ anywhere; and ERI never sends an invitation for an event that lives on a remote 
 ## Run algorithm (one link, one run)
 
 1. Refuse to start if the kill switch is set, the link is disabled, or `not_before` is in the future.
-2. **Read the remote**: `changes(since cursor, known versions, window)`. An invalid cursor (`SyncTokenInvalid`) becomes a full read. A
-   full read lists everything; an object the engine knows that is absent from it was deleted remotely.
+2. **Read the remote**: `changes(since cursor, known versions, window)`. An invalid cursor (`SyncTokenInvalid`) becomes a full read. The
+   **adapter** reports what changed and what was deleted: `changed` (new or different version) and `removed` (objects of `known` that the
+   remote no longer has). The engine reads `removed` only; it never infers a deletion from absence, so an adapter that does a full read
+   computes `removed` itself from `known`. `full` is informational.
 3. **Read the local journal** after `local_seq`: upserts and tombstones, each with its **origin**.
 4. **Classify each object** by comparing the remote version and the local bytes with the base: untouched, remote-only, local-only, both.
 5. **Apply remote-only changes locally** (`apply_upsert` / `apply_delete`, origin `Sync`), when the direction reads.
@@ -152,7 +154,7 @@ differ from each other):
 ## Deletions are tombstones
 
 A local delete is a tombstone in the journal until the engine has handled it: the remote object is deleted `If-Match` its base version
-(`NotFound` counts as done; a version mismatch is a conflict). A remote deletion (an id missing from a full read, or in `removed`) deletes
+(`NotFound` counts as done; a version mismatch is a conflict). A remote deletion (an id in `removed`) deletes
 the local object only if the person has not changed it since the base. The mass-deletion brake applies to both directions.
 
 ## Time zones, recurrence, the window
@@ -171,7 +173,7 @@ the local object only if the person has not changed it since the base. The mass-
 
 After our own write the remote answers with the new version (or the adapter reads it back). The engine stores `(version, hash of what it
 wrote)` in the object's `echo` marker. The next delta that carries exactly that version, or a version whose content hash is the one we
-wrote (a server that normalised our bytes), is **ours** and is not applied back locally, and never pushed again. Applying a remote
+wrote, is **ours** and is not applied back locally, and never pushed again. (A server that normalises our bytes gives a version and a hash we have not seen: it is applied locally once, harmlessly, as a remote change.) Applying a remote
 change locally uses origin `Sync`, which the engine never pushes: that is the other half of the loop breaker.
 
 ## Rate limits and backoff
@@ -215,6 +217,15 @@ value from the runner; `Debug` never prints them and no error code carries one.
    golden transcripts, and the operator runbook; the "no write verbs" guarantee text and its tests are updated.
 3. **Google Calendar API adapter** (a second agent, on the interface of this PR).
 4. The eri-pim side of the local port (a change journal with origin on the calendar tables), the runner, the TLS transport, Graph.
+
+## Known limits of this slice
+
+* A held invited change is confirmed by `(uid, hash of the bytes to be written)`; for a three-way merge those bytes are computed by the
+  engine, so the runner must show the held change together with that hash (or key confirmations by journal position) when it builds the
+  confirmation screen.
+* A held change keeps the journal position behind it, so tombstones are retained until it is confirmed or dropped.
+* A write-only link that has remote changes it does not apply reads the whole calendar on every run.
+* The remote's own later change to an object (the same bytes, a new version) after our write is handled as a remote change.
 
 ## Not verified against real systems
 

@@ -139,7 +139,9 @@ pub trait RemoteCalendar {
         RemoteId(uid.to_string())
     }
 
-    /// Read what changed. Never writes.
+    /// Read what changed. Never writes. **`removed` is the adapter's job**: every id of `req.known` that the remote no longer has
+    /// (after a full read as well as after an incremental one) goes in `removed`; the engine never infers a deletion from absence.
+    /// `changed` holds the objects that are new or whose version differs from the one in `known`.
     fn changes(&self, req: &ChangesRequest<'_>) -> Result<RemoteDelta, AdapterError>;
 
     /// Create or replace one object. Needs a grant for this link.

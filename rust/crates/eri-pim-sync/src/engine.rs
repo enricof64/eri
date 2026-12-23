@@ -105,6 +105,7 @@ struct Ctx<'a> {
     max_applied_seq: LocalSeq,
     unresolved_seq: Option<LocalSeq>,
     reset_cursor: bool,
+    window: Window,
 }
 
 pub fn run_link(
@@ -150,6 +151,7 @@ pub fn run_link(
         max_applied_seq: 0,
         unresolved_seq: None,
         reset_cursor: false,
+        window: Window::of(env.now, link.window_back_days),
     };
     let stopped = cx.run();
     let Ctx { st, rep, .. } = cx;
@@ -304,18 +306,27 @@ impl Ctx<'_> {
             }
         }
 
-        // ---- the mass-deletion brake: deletions either way, held together
+        // ---- the mass-deletion brake: deletions either way, held together, unless a person confirmed every one of them
         let deletes = tasks.iter().filter(|(_, t)| t.is_delete()).count();
         let linked = self.st.objects.len();
-        if deletes > 10 || (deletes >= 3 && deletes * 5 > linked) {
+        let confirmed_all = tasks.iter().filter(|(_, t)| t.is_delete()).all(|(u, _)| {
+            self.env
+                .confirmed
+                .contains(&(u.clone(), "delete".to_string()))
+        });
+        if (deletes > 10 || (deletes >= 3 && deletes * 5 > linked)) && !confirmed_all {
             self.rep.held_brake += deletes;
-            for (u, _) in tasks.iter().filter(|(_, t)| t.is_delete()) {
+            for (u, t) in tasks.iter().filter(|(_, t)| t.is_delete()) {
                 self.rep.items.push((oid(u), "held_brake"));
                 if let Some(c) = cands.get(u) {
                     self.unresolved_seq = Some(
                         self.unresolved_seq
                             .map_or(c.first_seq, |x| x.min(c.first_seq)),
                     );
+                }
+                if matches!(t, Task::PullDelete) {
+                    // a remote deletion is not in the journal: the next read must report it again
+                    self.reset_cursor = true;
                 }
             }
             tasks.retain(|(_, t)| !t.is_delete());
@@ -644,6 +655,17 @@ impl Ctx<'_> {
         }
     }
 
+    /// Count a write that happened (or, in a dry run, one that would).
+    fn count_write(&mut self, uid: &str, code: &'static str) {
+        self.writes += 1;
+        match code {
+            "created" => self.rep.created += 1,
+            "deleted" => self.rep.deleted += 1,
+            _ => self.rep.updated += 1,
+        }
+        self.rep.items.push((oid(uid), code));
+    }
+
     fn can_write(&mut self, origin: Origin) -> Result<(), Done> {
         if !self.plan_writes {
             return Err(Done::Later);
@@ -671,6 +693,17 @@ impl Ctx<'_> {
         if p.no_sync() {
             return Done::Yes;
         }
+        // an event wholly before the window is neither read nor written, whichever side changed it
+        let idx = &p.index;
+        if !idx.unbounded
+            && !idx.needs_expansion
+            && idx
+                .last_occurrence_utc
+                .is_some_and(|l| l < self.window.from)
+        {
+            self.rep.outside_window += 1;
+            return Done::Yes;
+        }
         if let Err(d) = self.can_write(origin) {
             return d;
         }
@@ -678,13 +711,9 @@ impl Ctx<'_> {
         let Ok(notify) = self.may_notify(uid, &h, p.has_attendees(), origin) else {
             return Done::Later;
         };
-        self.writes += 1;
-        match code {
-            "created" => self.rep.created += 1,
-            _ => self.rep.updated += 1,
-        }
-        self.rep.items.push((oid(uid), code));
         let Some(g) = &self.grant else {
+            // a dry run: what WOULD be written
+            self.count_write(uid, code);
             return Done::Yes;
         };
         let new_id = self.env.remote.new_id(uid);
@@ -724,6 +753,7 @@ impl Ctx<'_> {
                         outside_window: false,
                     },
                 );
+                self.count_write(uid, code);
                 Done::Yes
             }
             Err(AdapterError::PreconditionFailed | AdapterError::NotFound) => {
@@ -749,10 +779,8 @@ impl Ctx<'_> {
         {
             return Done::Later;
         }
-        self.writes += 1;
-        self.rep.deleted += 1;
-        self.rep.items.push((oid(uid), "deleted"));
         let Some(g) = &self.grant else {
+            self.count_write(uid, "deleted");
             return Done::Yes;
         };
         let notify = if self.link.notify == NotifyPolicy::RemoteSchedules && origin.is_person() {
@@ -770,6 +798,7 @@ impl Ctx<'_> {
         ) {
             Ok(()) | Err(AdapterError::NotFound) => {
                 self.st.objects.remove(uid);
+                self.count_write(uid, "deleted");
                 Done::Yes
             }
             Err(AdapterError::PreconditionFailed) => {

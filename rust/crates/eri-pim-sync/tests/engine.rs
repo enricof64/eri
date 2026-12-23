@@ -710,7 +710,11 @@ fn a_rate_limit_and_a_server_error_back_off_and_recover() {
         r.at += Duration::hours(1);
         let rep = r.run();
         assert_eq!(rep.error.as_deref(), Some("rate_limited"), "{i}");
-        let _ = want;
+        assert_eq!(
+            r.state.not_before.unwrap() - r.at,
+            Duration::seconds(want),
+            "step {i}"
+        );
         r.at = r.state.not_before.unwrap();
     }
     r.dav.0.borrow_mut().fail.push_back((500, None));
@@ -739,7 +743,8 @@ fn a_write_that_loses_a_race_is_resolved_on_the_next_run() {
     );
     r.dav.0.borrow_mut().race_next_put = true;
     let rep = r.run();
-    assert_eq!((rep.precondition_failed, rep.updated), (1, 1), "{rep:?}");
+    // the write did not happen: the audit must not count it
+    assert_eq!((rep.precondition_failed, rep.updated), (1, 0), "{rep:?}");
     // nothing lost: the next run finds the remote moved (same content, new version) and sends the person's bytes untouched
     let rep = r.run();
     assert_eq!((rep.merged, rep.conflicts), (1, 0), "{rep:?}");
@@ -774,6 +779,18 @@ fn an_empty_listing_from_a_broken_remote_cannot_wipe_the_calendar() {
     let rep = r.run();
     assert_eq!((rep.pulled_deleted, rep.held_brake), (0, 12), "{rep:?}");
     assert_eq!(r.local.uids().len(), 12);
+    // the held deletions are not forgotten: the next run reads them again and holds them again
+    let rep = r.run();
+    assert_eq!((rep.pulled_deleted, rep.held_brake), (0, 12), "{rep:?}");
+    assert_eq!(r.local.uids().len(), 12);
+    // and a person who reviewed them can let them through, one by one
+    for i in 0..12 {
+        r.confirmed
+            .insert((format!("e{i}@example.test"), "delete".into()));
+    }
+    let rep = r.run();
+    assert_eq!((rep.pulled_deleted, rep.held_brake), (12, 0), "{rep:?}");
+    assert!(r.local.uids().is_empty());
     // the same on the other side: a person deleting everything is held too
     let mut r = Rig::synced(Direction::Both);
     for i in 0..5 {
@@ -1018,4 +1035,61 @@ fn golden_a_conflict_and_a_held_invitation() {
         log.push_str(&format!("{l}\n"));
     }
     golden("conflict_and_held.txt", &log);
+}
+
+#[test]
+fn an_old_local_event_is_not_written_even_when_edited() {
+    let mut r = Rig::synced(Direction::Both);
+    r.local.person_put(
+        "old@example.test",
+        &ev(
+            "old@example.test",
+            "Two months ago",
+            -60,
+            "20261001T080000Z",
+            "",
+        ),
+    );
+    let rep = r.run();
+    assert_eq!((rep.created, rep.outside_window), (0, 1), "{rep:?}");
+    assert_eq!(r.dav.writes(), 0);
+}
+
+#[test]
+fn a_failed_write_is_not_counted_as_done() {
+    let mut r = Rig::synced(Direction::Both);
+    r.local.person_put(
+        "c@example.test",
+        &ev("c@example.test", "Dentist", 4, "20261224T090000Z", ""),
+    );
+    r.dav.0.borrow_mut().fail.push_back((500, None));
+    // the first request of the run (the read) fails: nothing is written or counted
+    let rep = r.run();
+    assert_eq!(
+        (rep.created, rep.error.as_deref()),
+        (0, Some("server_error"))
+    );
+    r.at = r.state.not_before.unwrap();
+    let rep = r.run();
+    assert_eq!(rep.created, 1, "{rep:?}");
+}
+
+#[test]
+fn a_request_never_prints_its_credentials() {
+    use eri_pim_sync::transport::{ReadVerb, SyncRequest};
+    let creds = Credentials::Bearer("tok-SECRET-123".into());
+    let req = SyncRequest::read(
+        ReadVerb::Get,
+        format!("{BASE}/cal/a.ics?access_token=SECRET-IN-URL"),
+        vec![("Authorization".into(), creds.header())],
+        b"BEGIN:VCALENDAR SECRET-BODY".to_vec(),
+    );
+    let shown = format!("{req:?} {creds:?}");
+    for needle in ["SECRET", "tok-"] {
+        assert!(!shown.contains(needle), "{shown}");
+    }
+    assert!(
+        shown.contains("Authorization"),
+        "header names stay visible: {shown}"
+    );
 }
