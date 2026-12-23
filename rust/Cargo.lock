@@ -882,6 +882,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-pim-dates"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "deadpool-postgres",
+ "eri-pim-core",
+ "tokio-postgres",
+]
+
+[[package]]
 name = "eri-pim-import"
 version = "0.1.0"
 dependencies = [
@@ -917,6 +928,7 @@ dependencies = [
  "eri-config",
  "eri-obs",
  "eri-pim-core",
+ "eri-pim-dates",
  "eri-pim-import",
  "eri-pim-sched",
  "eri-pim-store",

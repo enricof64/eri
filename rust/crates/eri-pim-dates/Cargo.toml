@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-dates"
+description = "ERI PIM special dates: birthdays, anniversaries and special dates of the contacts as a derived, read-only calendar (yearly all-day events, no attendees ever). Pure derivation plus the one reconcile that writes it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-pim-core.workspace = true
+chrono.workspace = true
+tokio-postgres.workspace = true
+deadpool-postgres.workspace = true
+
+[dev-dependencies]
+chrono-tz.workspace = true
+
+[lints]
+workspace = true

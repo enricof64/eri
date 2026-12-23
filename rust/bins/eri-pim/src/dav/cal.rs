@@ -848,7 +848,11 @@ pub(crate) async fn delete_object(
 }
 
 fn valid_slug(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 64 && !s.contains(['/', '~', '\\']) && !s.starts_with('.')
+    !s.is_empty()
+        && s.len() <= 64
+        && !s.contains(['/', '~', '\\'])
+        && !s.starts_with('.')
+        && s != eri_pim_dates::SLUG
 }
 
 /// `MKCALENDAR` in the person's own home (iOS creates calendars and reminder lists this way).

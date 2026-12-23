@@ -22,6 +22,7 @@ eri-config.workspace = true
 eri-obs.workspace = true
 eri-actorsig.workspace = true
 eri-pim-core.workspace = true
+eri-pim-dates.workspace = true
 eri-pim-store.workspace = true
 eri-pim-import.workspace = true
 eri-pim-sched.workspace = true
