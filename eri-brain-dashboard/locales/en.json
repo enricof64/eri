@@ -11008,6 +11008,35 @@
         "privacy": "Only totals are shared: nobody sees another adult's accounts, spending or categories.",
         "members": "Who shares",
         "joint": "Joint accounts"
+      },
+      "acc": {
+        "tab_accounts": "Accounts",
+        "filter": "Filter by name",
+        "shown": "{count} shown",
+        "total": "Total",
+        "none_title": "No accounts yet",
+        "none_body": "Link a bank or a broker, or add an account by hand from the classic views.",
+        "no_detail": "This account is valued by hand: it has no positions or transactions to list.",
+        "lots_note": "Tax lots and writes (import, link, edit) are still in the classic views.",
+        "transactions": "Transactions",
+        "family_title": "Accounts are personal",
+        "family_body": "Switch to Me to see your own accounts and holdings. The family view only shows the totals people chose to share."
+      },
+      "col": {
+        "cost": "Cost",
+        "gain": "Gain"
+      },
+      "mv": {
+        "type": "Type",
+        "all": "All types"
+      },
+      "hold": {
+        "none_title": "No holdings",
+        "none_body": "No investment account with positions is linked yet.",
+        "partial": "Some investment accounts could not be read, so this list may be incomplete.",
+        "conc": "Concentration: {name} is {top1} of the portfolio, the top three are {top3}.",
+        "back": "Back to holdings",
+        "in_accounts": "Held in"
       }
     }
   },
