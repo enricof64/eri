@@ -376,6 +376,14 @@ def rate_from_env() -> float:
         return DEFAULT_RATE
 
 
+def _where(e: BaseException) -> str:
+    """file:line of the innermost frame (no message: it could echo server text)."""
+    tb = e.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    return f"{tb.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{tb.tb_lineno}" if tb is not None else "?"
+
+
 class GmailImapAdapter(ImapAdapter):
     kind = "gmail_imap"
     # No "id_listing": the service would diff a whole folder's ids on every sync. Removals are found cheaper here: a label change
@@ -483,10 +491,12 @@ class GmailImapAdapter(ImapAdapter):
                     UnicodeError, OverflowError) as e:
                 with self._lock:
                     self._drop()
-                if not relinked and isinstance(e, (imaplib.IMAP4.abort, OSError, EOFError)):
+                # a stale or half-closed link surfaces differently per Python version (abort, OSError, EOF, or a ValueError such as
+                # "I/O operation on closed file" in imaplib's reader): any of them gets ONE fresh connection, reads are idempotent
+                if not relinked and not (isinstance(e, imaplib.IMAP4.error) and not isinstance(e, imaplib.IMAP4.abort)):
                     relinked = True
                     continue
-                log.warning("gmail imap: %s", type(e).__name__)
+                log.warning("gmail imap: %s at %s", type(e).__name__, _where(e))
                 raise B.MailError("mail.provider", "the mail server did not answer correctly") from None
 
     # ── pacing ──────────────────────────────────────────────────────────────
