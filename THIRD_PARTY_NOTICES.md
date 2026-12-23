@@ -342,6 +342,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `flate2` 1.1.11 (default pure-Rust backend) | MIT OR Apache-2.0 | `eri-pim-core`: the deflate backend of the plain-file export zip (`zip` does not choose one by itself) |
 | `indexmap` 2.15.0 (`std`, `serde`; with `hashbrown`, `equivalent`) | MIT OR Apache-2.0 | `eri-authz`: scope tables that keep the order of declaration (D1) |
 | `subtle` 2.6.1 (`std`) | BSD-3-Clause | `eri-authz`: constant-time comparison of tokens (D1) |
+| `ed25519-compact` 2.1.1 (`std`; no dependencies) | MIT | `eri-files-server`: offline Ed25519 verification of the short-lived ERI Files session token (see docs/dev/eri-files-identity-and-invites.md) |
 | `tokio-postgres` 0.7.19 (with `postgres-protocol`, `postgres-types`, `fallible-iterator`) | MIT OR Apache-2.0 | `eri-pg`: the Postgres client of the authz store (D1) |
 | `deadpool-postgres` 0.15.0 (with `deadpool`, `deadpool-runtime`) | MIT OR Apache-2.0 | `eri-pg`: the connection pool of the authz store (D1) |
 
