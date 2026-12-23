@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The single-writer guarantee, the export and rebuild commands, and `GET /v1/pim/export.zip`.
 
-use crate::{App, actor, detail};
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use crate::{App, Verified, detail};
+use axum::extract::{Extension, State};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod, Runtime};
 use eri_pim_core::mirror::{self, File};
@@ -66,12 +66,12 @@ impl WriterLock {
 }
 
 /// `GET /v1/pim/export.zip`: the whole mirror in one zip. Service callers only: it holds every scope.
-pub async fn export_zip(State(app): State<App>, h: HeaderMap) -> Response {
+pub async fn export_zip(State(app): State<App>, h: Extension<Verified>) -> Response {
     if !app.enabled {
         return detail(404, "pim.disabled");
     }
-    match actor(&h) {
-        Some(a) if a.service => {}
+    match &h.0.0 {
+        Ok(a) if a.service => {}
         _ => return detail(403, "pim.service_only"),
     }
     match export_bytes(&app.store).await {

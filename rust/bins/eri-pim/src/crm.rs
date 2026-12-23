@@ -4,11 +4,10 @@
 //! What differs from the routes it replaces is listed in `DEVIATIONS.md` next to this crate; anything else is a bug.
 
 use crate::contact::{self, Contact, Edit, native, read_card};
-use crate::{Actor, App, actor, detail, ok};
+use crate::{Actor, App, Verified, detail, ok};
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, RawQuery, State};
-use axum::http::HeaderMap;
+use axum::extract::{Extension, Path, RawQuery, State};
 use axum::response::Response;
 use axum::routing::{delete, get, patch, post};
 use chrono::{Datelike, Duration, Months, NaiveDate};
@@ -74,17 +73,18 @@ fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
 }
 
 /// Gate: flag, caller, scope, and "this scope has a contacts service".
-async fn open(app: &App, h: &HeaderMap, user_id: &str) -> R<(Actor, String)> {
+async fn open(app: &App, h: &Extension<Verified>, user_id: &str) -> R<(Actor, String)> {
     if !app.enabled {
         return Err(detail(404, "pim.disabled"));
     }
-    let Some(act) = actor(h) else {
-        return Err(detail(403, "pim.person_required"));
+    let Ok(act) = &h.0.0 else {
+        return Err(detail(403, "pim.actor_required"));
     };
+    let act = act.clone();
     let u = user_id.trim().to_lowercase();
-    let scope = if u.is_empty() { act.person.clone() } else { u };
-    // a person's services are the person's own; a service caller may act for anyone (the signed actor replaces this)
-    if scope != act.person && !act.service {
+    let scope = if u.is_empty() { act.default_scope() } else { u };
+    // a person's services are the person's own, or a shared group's they belong to: what the Brain's guard says
+    if !act.can_use(&scope) {
         return Err(detail(403, "pim.scope_not_allowed"));
     }
     match app.store.default_book(&scope).await {
@@ -140,7 +140,11 @@ fn opt(s: &str) -> Value {
 
 // ── contacts ─────────────────────────────────────────────────────────────────────
 
-async fn list_contacts(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+async fn list_contacts(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = pairs(q);
     let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
@@ -223,7 +227,7 @@ fn reminder_json(r: &eri_pim_store::people::ReminderRow, today: NaiveDate) -> Va
 
 async fn get_contact(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(id): Path<i64>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -306,7 +310,7 @@ fn edit_of(m: &Map<String, Value>) -> Edit {
     }
 }
 
-async fn create_contact(State(app): State<App>, h: HeaderMap, body: Bytes) -> Response {
+async fn create_contact(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
     let m = match body_json(&body) {
         Ok(m) => m,
         Err(r) => return r,
@@ -330,7 +334,7 @@ async fn create_contact(State(app): State<App>, h: HeaderMap, body: Bytes) -> Re
 
 async fn update_contact(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(id): Path<i64>,
     body: Bytes,
 ) -> Response {
@@ -342,36 +346,46 @@ async fn update_contact(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let person = match app.store.person(&scope, id).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return detail(404, "contact not found"),
-        Err(e) => return db(e),
-    };
-    let mut edit = edit_of(&m);
-    (edit.email, edit.phone) = (None, None); // PATCH changes names, birthday and description only (as the route it replaces)
-    let card = match person.card_raw.as_deref().map(eri_pim_core::vcard::parse) {
-        Some(Ok(mut card)) => {
-            contact::edit_card(&mut card, &edit);
-            let uid = card.index("").uid.unwrap_or_default();
-            Some((uid, card.to_string_canonical().into_bytes()))
-        }
-        _ => None,
-    };
     let desc = s(&m, "description");
-    let r = app
-        .store
-        .update_person(
-            &scope,
-            id,
-            desc.as_deref(),
-            card.as_ref().map(|(u, b)| (u.as_str(), b.as_slice())),
-        )
-        .await;
-    if let Err(e) = r {
-        return db(e);
+    // an edit is made FROM the card as read: if a device wrote the card meanwhile the store says so and the edit is made again
+    // from the new card, once; a second clash is the caller's to see (409), never a silent overwrite
+    for attempt in 0..2 {
+        let person = match app.store.person(&scope, id).await {
+            Ok(Some(p)) => p,
+            Ok(None) => return detail(404, "contact not found"),
+            Err(e) => return db(e),
+        };
+        let mut edit = edit_of(&m);
+        (edit.email, edit.phone) = (None, None); // PATCH changes names, birthday and description only (as the route it replaces)
+        let card = match person.card_raw.as_deref().map(eri_pim_core::vcard::parse) {
+            Some(Ok(mut card)) => {
+                contact::edit_card(&mut card, &edit);
+                let uid = card.index("").uid.unwrap_or_default();
+                Some((uid, card.to_string_canonical().into_bytes()))
+            }
+            _ => None,
+        };
+        let r = app
+            .store
+            .update_person(
+                &scope,
+                id,
+                desc.as_deref(),
+                card.as_ref().map(|(u, b)| (u.as_str(), b.as_slice())),
+                person.card_etag.as_deref(),
+            )
+            .await;
+        match r {
+            Ok(()) => {
+                app.mirror.touch();
+                return one_contact(&app, &scope, id).await;
+            }
+            Err(StoreError::Conflict) if attempt == 0 => continue,
+            Err(StoreError::Conflict) => return detail(409, "crm.conflict"),
+            Err(e) => return db(e),
+        }
     }
-    app.mirror.touch();
-    one_contact(&app, &scope, id).await
+    detail(409, "crm.conflict")
 }
 
 async fn one_contact(app: &App, scope: &str, id: i64) -> Response {
@@ -388,7 +402,7 @@ async fn one_contact(app: &App, scope: &str, id: i64) -> Response {
 
 async fn birthday_notify(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(id): Path<i64>,
     body: Bytes,
 ) -> Response {
@@ -434,7 +448,7 @@ fn sensitivity_of(body: &str) -> &'static str {
     }
 }
 
-async fn add_note(State(app): State<App>, h: HeaderMap, body: Bytes) -> Response {
+async fn add_note(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
     let m = match body_json(&body) {
         Ok(m) => m,
         Err(r) => return r,
@@ -464,7 +478,7 @@ async fn add_note(State(app): State<App>, h: HeaderMap, body: Bytes) -> Response
 
 async fn patch_note(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(id): Path<i64>,
     body: Bytes,
 ) -> Response {
@@ -520,7 +534,7 @@ async fn patch_note(
 
 async fn delete_note(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(id): Path<i64>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -541,7 +555,7 @@ async fn delete_note(
 
 // ── activities ───────────────────────────────────────────────────────────────────
 
-async fn add_activity(State(app): State<App>, h: HeaderMap, body: Bytes) -> Response {
+async fn add_activity(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
     let m = match body_json(&body) {
         Ok(m) => m,
         Err(r) => return r,
@@ -585,7 +599,7 @@ async fn add_activity(State(app): State<App>, h: HeaderMap, body: Bytes) -> Resp
 
 async fn delete_activity(
     State(app): State<App>,
-    h: HeaderMap,
+    h: Extension<Verified>,
     Path(id): Path<i64>,
     RawQuery(q): RawQuery,
 ) -> Response {
@@ -606,7 +620,7 @@ async fn delete_activity(
 
 // ── reminders, birthdays, the caller index ───────────────────────────────────────
 
-async fn add_reminder(State(app): State<App>, h: HeaderMap, body: Bytes) -> Response {
+async fn add_reminder(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
     let m = match body_json(&body) {
         Ok(m) => m,
         Err(r) => return r,
@@ -648,7 +662,11 @@ async fn add_reminder(State(app): State<App>, h: HeaderMap, body: Bytes) -> Resp
     }
 }
 
-async fn list_reminders(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+async fn list_reminders(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = pairs(q);
     let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
@@ -672,11 +690,18 @@ async fn list_reminders(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQu
         if nxt > horizon {
             continue;
         }
-        let name = all
-            .iter()
-            .find(|(p, _)| p.id == r.person_id)
-            .map(|(_, c)| c.complete_name())
-            .unwrap_or_default();
+        let who = all.iter().find(|(p, _)| p.id == r.person_id);
+        // a yearly reminder on the day of a card's birthday is the OLD birthday record: the birthday list has it once, from the
+        // card, so it is not listed a second time here
+        if r.frequency_type == "year"
+            && who.is_some_and(|(_, c)| {
+                c.birthday
+                    .is_some_and(|(_, m, d)| m == init.month() && d == init.day())
+            })
+        {
+            continue;
+        }
+        let name = who.map(|(_, c)| c.complete_name()).unwrap_or_default();
         out.push((nxt, json!({"id": r.id, "title": r.title, "next_expected_date": nxt.format("%Y-%m-%d").to_string(), "frequency_type": r.frequency_type, "contact_id": r.person_id, "contact_name": name})));
     }
     out.sort_by_key(|(d, _)| *d);
@@ -684,7 +709,11 @@ async fn list_reminders(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQu
     ok(json!({"days": days, "count": v.len(), "reminders": v}))
 }
 
-async fn birthdays_today(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+async fn birthdays_today(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = pairs(q);
     let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
@@ -718,7 +747,11 @@ async fn birthdays_today(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQ
     )
 }
 
-async fn phone_index(State(app): State<App>, h: HeaderMap, RawQuery(q): RawQuery) -> Response {
+async fn phone_index(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
     let p = pairs(q);
     let (_, scope) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,

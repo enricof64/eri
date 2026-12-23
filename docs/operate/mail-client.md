@@ -182,6 +182,10 @@ The default pace of 10 per second is too fast for Gmail; set the mailbox's `limi
 **A restart does not lose a backfill.** With `MAIL_WORKER` unset the chat process now runs the worker sweep itself (every `MAIL_RESUME_SWEEP_S` seconds, default 120): a job that was `running` when the process stopped is
 taken again, a `paused` job is not. With `MAIL_WORKER=external` the separate worker does it and this loop does not start.
 
+**A mailbox in `error` heals itself.** The same sweep also syncs again (after 15 minutes) a mailbox whose sync ended in `mail.rate_limited`, `mail.provider` or `mail.unreachable`, and one stuck in `syncing` for 30 minutes (the process died). `mail.needs_reauth` and `mail.not_enabled` are left to the person.
+
+**One unreadable message is a gap, not an outage (Gmail).** A message whose read keeps failing (a 403 that is not a throttle, or a throttle that outlasts the retries) is skipped; the sync ends `idle` with `status.partial=true`, `status.gaps` and `status.gap_reasons` (counts per code), and the id stays inside the store to be read again on the next sync. Only `GMAIL_FAIL_STREAK` (default 20) failed reads in a row, or a failing listing, put the mailbox in `error`. `status.last_errors` lists the failed answers per `{op, status, reason}` with counts: no ids, addresses or subjects, here or in the logs.
+
 **Repair.** If the archive view shows missing search rows (a crash between the two commits), `MailStore.reindex()` rebuilds them from the stored fields; it never changes a message.
 
 ## The agents' mailboxes (read only)

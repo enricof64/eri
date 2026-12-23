@@ -33,6 +33,8 @@ def _wrap(e: Exception) -> B.MailError:
         return B.MailError("mail.needs_reauth", str(e))
     if isinstance(e, gmail_errors.NotFound):
         return B.MailError("mail.not_found", "not found")
+    if isinstance(e, gmail_errors.MessageForbidden):
+        return B.MailError("mail.forbidden_message", str(e))
     if isinstance(e, gmail_errors.RateLimited):
         return B.MailError("mail.rate_limited", str(e))
     if isinstance(e, (gmail_errors.NotEnabled, gmail_errors.ScopeMissing, gmail_errors.ApiDisabled)):
@@ -47,6 +49,13 @@ class GmailAdapter:
     def __init__(self, user: str, account_id: str, *, email: str = "", client: Any = None):
         self.be = gmail_api.GmailApiBackend(user, account_id, email=email, client=client)
         self.own = (email or "").lower()
+        self.fail_streak = gmail_api.FAIL_STREAK
+        self.gaps = gmail_api.Gaps()                 # what an isolated read skipped (the sync takes it)
+
+    def error_counters(self) -> List[Dict[str, Any]]:
+        """Failed answers per (operation, HTTP status, reason) since this client was made: counts only, nothing from the mail."""
+        stats = getattr(self.be.c, "stats", None) or {}
+        return [{"op": op, "status": st, "reason": rs, "count": n} for (op, st, rs), n in sorted(stats.items())]
 
     # ── Gmail JSON → Envelope ──────────────────────────────────────────────
     def envelope(self, d: Dict[str, Any]) -> B.Envelope:
@@ -91,13 +100,16 @@ class GmailAdapter:
             d = await self.be.c.messages_list(q=q, label_ids=labels, page_token=str(st.get("t") or ""),
                                               max_results=max(1, min(limit, 100)), include_spam_trash=spam_trash)
             ids = [str(m["id"]) for m in d.get("messages") or [] if m.get("id")]
-            metas = await self.be.metadata_many(ids)
+            metas, failed = await self.be.metadata_isolated(ids)       # one unreadable message is a gap, not a failed page
         except gmail_errors.GmailError as e:
             raise _wrap(e) from None
         by = {str(m.get("id")): m for m in metas}
         items = [self.envelope(by[i]) for i in ids if i in by]
         nxt = str(d.get("nextPageToken") or "")
-        return B.Page(items, B.make_cursor(scope_key, {"t": nxt}) if nxt else None)
+        for i, c in failed:
+            self.gaps.note("g:" + i, c)                                 # store-style ids, for the sync to keep and retry
+        self.be.gaps.take()                                            # the backend's own note is raw ids: not kept twice
+        return B.Page(items, B.make_cursor(scope_key, {"t": nxt}) if nxt else None, failed=[("g:" + i, c) for i, c in failed])
 
     async def list(self, scope: B.Scope, cursor: Optional[str], limit: int) -> B.Page:
         parts = []

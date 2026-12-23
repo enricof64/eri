@@ -4,4 +4,10 @@
     <string name="shell_body">I tuoi file, anche offline. Collega un profilo per iniziare.</string>
     <string name="use_demo">Prova con i dati di prova</string>
     <string name="not_configured">Il server dei file non è configurato per questo profilo.</string>
+    <string name="share_sign_in">Apri prima ERI Files e accedi, poi invia di nuovo i file.</string>
+    <string name="upload_channel_name">Caricamenti</string>
+    <string name="upload_channel_desc">Avanzamento dei file in caricamento su ERI Files</string>
+    <string name="upload_notif_title">Caricamento su ERI Files</string>
+    <string name="upload_notif_text">Mancano %1$d file</string>
+    <string name="share_close">Chiudi</string>
 </resources>

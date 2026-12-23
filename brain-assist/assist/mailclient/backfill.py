@@ -212,6 +212,12 @@ class Runner:
                     page = await self._list(scope, cursor)
                     self._save(phase="downloading" if self.full else "indexing", container=c)
                     page_skipped = 0
+                    for mid, code in page.failed:                 # unreadable one by one: a gap in the report, not a failed job
+                        jobs.note_error(st, jid, mid, code)
+                    if any(fc == "mail.rate_limited" for _m, fc in page.failed):
+                        self.rate = max(1.0, self.rate / 2)       # the provider is pushing back: slow down for a while
+                        self.throttle_until = self.clock() + THROTTLE_S
+                        self._save(throttle={"rate": self.rate, "reason": "rate_limited", "until": int(self.throttle_until)})
                     for env in page.items:
                         out = await self._one(env, lim, retry)
                         if out == "done":
@@ -232,7 +238,7 @@ class Runner:
                                bytes=self.p.get("bytes", 0), day=self.p.get("day"), day_bytes=self.p.get("day_bytes", 0))
                     jobs.heartbeat(st, jid)
                     cursor = page.next_cursor
-                    if not cursor or not page.items:
+                    if not cursor or not (page.items or page.failed):
                         break
                 done_c.add(c)
                 untils.pop(c, None)

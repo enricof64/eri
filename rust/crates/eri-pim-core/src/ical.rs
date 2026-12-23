@@ -15,7 +15,7 @@ pub struct Component {
 }
 
 impl Component {
-    fn prop(&self, name: &str) -> Option<&Line> {
+    pub fn prop(&self, name: &str) -> Option<&Line> {
         self.props.iter().find(|l| l.name == name)
     }
 }
@@ -150,7 +150,7 @@ impl Calendar {
     }
 
     /// The `VEVENT`/`VTODO` components (everything but `VTIMEZONE`).
-    fn items(&self) -> Vec<&Component> {
+    pub fn items(&self) -> Vec<&Component> {
         self.root
             .children
             .iter()
@@ -160,6 +160,7 @@ impl Calendar {
 
     pub fn index(&self) -> Result<ObjectIndex, Error> {
         let items = self.items();
+        let zs = crate::vtz::Zones::of(self);
         let first = items.first().ok_or(Error::UnsupportedComponent)?;
         let kind = match first.name.as_str() {
             "VEVENT" => Kind::Event,
@@ -194,7 +195,7 @@ impl Calendar {
 
         let start_line = master.prop("DTSTART");
         let (start, all_day, tzid, unresolved) = match start_line {
-            Some(l) => to_utc(l),
+            Some(l) => to_utc(l, &zs),
             None => (None, false, None, false),
         };
         let end_line = master.prop("DTEND").or_else(|| master.prop("DUE"));
@@ -202,7 +203,7 @@ impl Calendar {
             .prop("DURATION")
             .and_then(|l| parse_duration(&l.value));
         let end = match (end_line, start, dur) {
-            (Some(l), _, _) => to_utc(l).0,
+            (Some(l), _, _) => to_utc(l, &zs).0,
             (None, Some(s), Some(d)) => Some(s + d),
             (None, Some(s), None) => Some(if all_day { s + Duration::days(1) } else { s }),
             _ => None,
@@ -220,7 +221,7 @@ impl Calendar {
             if part("COUNT=").is_some() {
                 needs_expansion = true;
             } else if let Some(u) = part("UNTIL=") {
-                until = parse_value_time(&u, all_day, None).0;
+                until = parse_value_time(&u, all_day, None, &zs).0;
                 if until.is_none() {
                     needs_expansion = true;
                 }
@@ -244,12 +245,32 @@ impl Calendar {
                     .prop("DTEND")
                     .or_else(|| c.prop("DUE"))
                     .or_else(|| c.prop("DTSTART"))
-                    .and_then(|l| to_utc(l).0);
+                    .and_then(|l| to_utc(l, &zs).0);
                 if let (Some(e), Some(cur)) = (e, last)
                     && e > cur
                 {
                     last = Some(e);
                 }
+            }
+        }
+        // COUNT and RDATE: the engine says where the series ends (an unbounded rule stays unbounded)
+        if needs_expansion
+            && !unbounded
+            && let Some(s) = start
+        {
+            let found = crate::recur::instances(
+                self,
+                s - Duration::days(2),
+                s + Duration::days(366 * 150),
+                chrono_tz::UTC,
+                5000,
+            );
+            if let Ok(v) = found
+                && v.len() < 5000
+                && let Some(m) = v.iter().map(|i| i.end_utc).max()
+            {
+                last = Some(m);
+                needs_expansion = false;
             }
         }
         let exdates = master
@@ -294,16 +315,21 @@ impl Calendar {
 }
 
 /// (instant, all_day, TZID as written, TZID not resolvable)
-fn to_utc(l: &Line) -> (Option<DateTime<Utc>>, bool, Option<String>, bool) {
+fn to_utc(l: &Line, zs: &crate::vtz::Zones) -> (Option<DateTime<Utc>>, bool, Option<String>, bool) {
     let date_only =
         l.has_param_value("VALUE", "DATE") || (l.value.trim().len() == 8 && !l.value.contains('T'));
     let tzid = l.param("TZID");
-    let (t, unresolved) = parse_value_time(l.value.trim(), date_only, tzid.as_deref());
+    let (t, unresolved) = parse_value_time(l.value.trim(), date_only, tzid.as_deref(), zs);
     (t, date_only, tzid, unresolved)
 }
 
 /// `20261224T093000Z`, `20261224T093000` (with a TZID, or floating = read as UTC), `20261224`.
-fn parse_value_time(v: &str, date_only: bool, tzid: Option<&str>) -> (Option<DateTime<Utc>>, bool) {
+fn parse_value_time(
+    v: &str,
+    date_only: bool,
+    tzid: Option<&str>,
+    zs: &crate::vtz::Zones,
+) -> (Option<DateTime<Utc>>, bool) {
     let v = v.trim();
     if date_only || (v.len() == 8 && !v.contains('T')) {
         let d = NaiveDate::parse_from_str(v, "%Y%m%d")
@@ -320,7 +346,7 @@ fn parse_value_time(v: &str, date_only: bool, tzid: Option<&str>) -> (Option<Dat
         return (Some(Utc.from_utc_datetime(&naive)), false);
     }
     match tzid {
-        Some(name) => match name.trim_matches('"').parse::<chrono_tz::Tz>() {
+        Some(name) => match crate::recur::zone_for(name).ok_or(()) {
             // a wall time that does not exist (spring forward) or exists twice (fall back): the earlier instant
             Ok(tz) => {
                 let at = tz
@@ -336,14 +362,18 @@ fn parse_value_time(v: &str, date_only: bool, tzid: Option<&str>) -> (Option<Dat
                     });
                 (at, false)
             }
-            Err(_) => (Some(Utc.from_utc_datetime(&naive)), true),
+            Err(_) => match zs.get(name) {
+                // a zone the object defines itself, in its VTIMEZONE
+                Some(c) => (Some(Utc.from_utc_datetime(&c.to_utc(naive))), false),
+                None => (Some(Utc.from_utc_datetime(&naive)), true),
+            },
         },
         None => (Some(Utc.from_utc_datetime(&naive)), false),
     }
 }
 
 /// `P1W`, `P1DT2H30M`, `-PT15M`.
-fn parse_duration(v: &str) -> Option<Duration> {
+pub(crate) fn parse_duration(v: &str) -> Option<Duration> {
     let v = v.trim();
     let (neg, v) = match v.strip_prefix('-') {
         Some(r) => (true, r),

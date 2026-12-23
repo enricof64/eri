@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.files
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * What a screen holds to upload: puts picked files in the persistent queue and runs them ([UploadDriver]) while the app is in the
@@ -26,8 +29,43 @@ class UploadManager(
     /** Counts the jobs that ended DONE since the start: the screen reloads its folder when it changes. */
     val finished: StateFlow<Int> = _finished.asStateFlow()
 
-    /** Once per process: what was in flight when the app died is put in the state that asks the server first. */
-    fun start() { driver.afterRestart(); refresh() }
+    private val drainLock = Mutex()
+    private var started = false
+
+    /** Once per process (later calls do nothing): what was in flight when the app died is put in the state that asks the server first. */
+    fun start() {
+        if (started) return
+        started = true
+        driver.afterRestart(); refresh()
+    }
+
+    /** Forgets the jobs that are over (done, cancelled): the screen and the worker call it, so the queue does not grow and every `load()` stays cheap. */
+    fun dismissFinished() {
+        val over = store.load().filter { it.terminal }
+        if (over.isEmpty()) return
+        over.forEach { store.remove(it.localId) }
+        refresh()
+    }
+
+    /** Whether a job is waiting to run or running (a BLOCKED one waits for a person and does not count). */
+    fun hasPending(): Boolean = store.load().any { it.active && it.state != UploadState.BLOCKED }
+
+    /**
+     * Files sent from another app (the share sheet): all to `folderPath` of [space]. A name that is taken is NOT refused: it gets a number
+     * (`report (2).pdf`), also against what is already queued for that folder. Returns how many were queued.
+     */
+    fun enqueueIncoming(space: String, folderPath: String, files: List<IncomingFile>, existingNames: Collection<String> = emptyList()): Int {
+        val taken = ArrayList(existingNames)
+        taken += store.load().filter { it.active && it.space == space && FilePath.parent(it.request.path) == FilePath.split(folderPath).joinToString("/") }
+            .map { FilePath.name(it.request.path) }
+        var n = 0
+        for (f in files) {
+            val name = FilesNames.uniqueName(f.name.ifBlank { "file" }, taken, names)
+            if (FilesNames.problem(name) != null) continue
+            if (enqueue(space, folderPath, name, f.size, f.ref, taken) is EnqueueResult.Queued) { taken += name; n++ }
+        }
+        return n
+    }
 
     /** A picked file goes at `folderPath/name`. [existingNames] are the names of that folder as listed (a different spelling is refused before any request). */
     fun enqueue(space: String, folderPath: String, name: String, size: Long, sourceRef: String, existingNames: Collection<String> = emptyList()): EnqueueResult {
@@ -47,11 +85,29 @@ class UploadManager(
     }
 
     /** Runs what can run now, one job at a time. Returns when the next job may run (a backoff), or null when nothing is waiting. */
-    suspend fun drain(conditions: RunConditions = RunConditions(online = true)): Long? {
+    suspend fun drain(conditions: RunConditions = RunConditions(online = true)): Long? = drainLock.withLock { drainLocked(conditions) }
+
+    private suspend fun drainLocked(conditions: RunConditions): Long? {
         val now = nowMs()
         for (j in UploadQueue(store.load(), names).runnable(now, conditions, limit = 8)) {
             val before = store.load().firstOrNull { it.localId == j.localId }?.state
-            driver.run(j.localId)
+            try {
+                driver.run(j.localId)
+            } catch (e: CancellationException) {
+                // a stopped worker (the system, no network): THIS job was cut inside a request, so it asks the server before it acts again.
+                // Only this one: another worker may have a different job in flight.
+                store.load().firstOrNull { it.localId == j.localId }?.let { cur -> UploadMachine.reduce(cur, UploadEvent.Restarted).let { if (it != cur) store.save(it) } }
+                refresh()
+                throw e
+            } catch (e: Exception) {
+                // something that is not a server answer (a local file that is gone, a lost grant): that job stops for a person, the others go on.
+                // A job in the middle of a commit is looked up instead (retryable error), never failed.
+                store.load().firstOrNull { it.localId == j.localId }?.let { cur ->
+                    val err = if (cur.state == UploadState.COMMITTING || cur.state == UploadState.CHECKING) FilesError.Unreachable(e.message.orEmpty(), e)
+                    else FilesError.BadRequest("source_gone", e.message.orEmpty())
+                    store.save(UploadMachine.reduce(cur, UploadEvent.Failed(err, nowMs())))
+                }
+            }
             if (before != UploadState.DONE && store.load().firstOrNull { it.localId == j.localId }?.state == UploadState.DONE) _finished.value = _finished.value + 1
             refresh()
         }
@@ -75,3 +131,6 @@ class UploadManager(
 
     private fun refresh() { _jobs.value = store.load() }
 }
+
+/** A file another app sent: [ref] is what [UploadSource.read] reads (the platform copied it to private storage first: the sender's grant ends with the receiving screen). */
+class IncomingFile(val name: String, val size: Long, val ref: String)

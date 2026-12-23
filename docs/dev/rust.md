@@ -31,6 +31,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-pim-core           ERI PIM (native contacts and calendar): vCard/iCalendar codecs, derived indexes, the plain-file mirror; no network, no database, no send path (docs/dev/eri-pim.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
     eri-finance-match      ERI Finance matching cores: own-account transfer reconciliation, recurring payments, rules, joint-account attribution (eri-finance-match.md, shared/finance-match-golden)
+    eri-finance-engine     ERI Finance numeric engine: performance (TWR, XIRR, attribution) and Monte Carlo forecasting, pure and seeded (eri-finance-engine.md)
   bins/                    one binary per trust level (never one "infra" binary)
 third-party/dav-server     vendored WebDAV engine (Apache-2.0, patches in PATCHES.md): outside rust/ on purpose, NOT a member
 apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
@@ -58,8 +59,24 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
 | `eri-pim` (`rust/bins/eri-pim`, crates `eri-pim-core`, `eri-pim-store`) | ERI PIM, new: native contacts and calendar; the single writer of schema `pim` | T3: reads and writes the Brain's contacts and serves CardDAV to devices with their own tokens; no Docker socket, no network client, no code that can send mail or invitations | [eri-pim.md](eri-pim.md), [eri-pim-contract.md](eri-pim-contract.md): `shared/pim-golden` over HTTP (`ERI_PIM_TEST_DSN`), the round trip of the mirror | P2: CardDAV; not deployed; no image, no compose entry; flag off |
 | `eri-pim` (`rust/bins/eri-pim`, crates `eri-pim-core`, `eri-pim-store`) | ERI PIM, new: native contacts and calendar; the single writer of schema `pim` | T3: reads and writes the Brain's contacts; no Docker socket, no network client, no code that can send mail or invitations | [eri-pim.md](eri-pim.md), [eri-pim-contract.md](eri-pim-contract.md): `shared/pim-golden` over HTTP (`ERI_PIM_TEST_DSN`), the round trip of the mirror | P1: not deployed; no image, no compose entry; flag off |
 | `eri-finance-match` (`rust/bins/eri-finance-match-server`, crate `eri-finance-match`) | the deterministic cores of `finance_agent/plan` (transfers, subscriptions, rules, merchants) plus attribution, new | T4: pure computation on what the request carries; loopback only, no database, no outgoing connection | [eri-finance-match.md](eri-finance-match.md), `shared/finance-match-golden/cases.jsonl` (Python and Rust) | not wired: nothing calls it yet, Python still runs in production |
+| `eri-pim` (`rust/bins/eri-pim`, crates `eri-pim-core`, `eri-pim-store`) | ERI PIM, new: native contacts and calendar; the single writer of schema `pim` | T3: reads and writes the Brain's contacts and serves CardDAV to devices with their own tokens; no Docker socket, no network client, no code that can send mail or invitations | [eri-pim.md](eri-pim.md), [eri-pim-contract.md](eri-pim-contract.md): `shared/pim-golden` over HTTP (`ERI_PIM_TEST_DSN`), the round trip of the mirror | P3: CardDAV and CalDAV, `/v1/crm`, `/v1/calendar`; not deployed; no image, no compose entry; flag off |
 | `eri-files-hostro` (`rust/bins/eri-files-hostro`) | ERI Files host-ro, new: the owner's read-only view of the server's disks and shares | T5: sees the whole host read-only, unprivileged, no database, no dependency on `eri-files-core` | spec 992, [eri-files.md](eri-files.md) (F4) | F4: not deployed; no image, no compose entry |
 | `eri-share` (`rust/bins/eri-share`) | ERI Share gateway, new: the public link gateway (password, expiry, ZIP) | T6: PUBLIC. Reads a read-only copy of the bundles; no credential, no connection to anything, no dependency on `eri-files-core` | [eri-files-share-links.md](eri-files-share-links.md), [operate/share-gateway.md](../operate/share-gateway.md) | MVP: not deployed; image in the catalog, off by default |
+| `eri-finance-engine` (`rust/bins/eri-finance-engine-server`, crate `eri-finance-engine`) | The numeric part of ERI Finance, new: performance analytics and Monte Carlo forecasts for the Python finance agent | T4: pure compute, no database, no Docker socket, no network egress, no files; loopback only | [eri-finance-engine.md](eri-finance-engine.md): the versioned JSON envelope, `shared/finance-engine-golden/` (numbers from the Python `pac`, `fire`, `monte_carlo`) | not deployed: image only (a compose sketch is in its doc); the Python caller is integrated by another change |
+
+## Rust service ports
+
+Default listen ports of the Rust services. A new service takes the next free one and adds its row here in the same PR.
+
+| Port | Service | Bind |
+|---|---|---|
+| 8795 | eri-files | all interfaces |
+| 8797 | eri-files-hostro / attachment gate | loopback |
+| 8798 | eri-finance-match | loopback |
+| 8799 | eri-mail | loopback |
+| 8800 | eri-pim API (eri-share also defaults to 8800 on its own network) | loopback |
+| 8801 | eri-pim CardDAV | loopback |
+| 8802 | eri-finance-engine | loopback |
 
 ## Toolchain
 

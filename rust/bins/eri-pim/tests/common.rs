@@ -16,9 +16,11 @@ use eri_pim_core::model::{
     Reminder, Sensitivity, Source,
 };
 use eri_pim_core::vcard::{VCard, Version};
+use eri_pim_server::actorauth::{ActorAuth, system_now};
 use eri_pim_server::{App, MirrorShared, admin, router};
 use eri_pim_store::Store;
 use serde_json::Value;
+use serde_json::json;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -351,12 +353,14 @@ pub async fn start_with_lag(
     let today = Arc::new(Mutex::new(NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()));
     let t = today.clone();
     let app = App {
+        auth: Arc::new(ActorAuth::new(TEST_SECRET, system_now()).unwrap()),
         store,
         enabled,
         clock: Arc::new(move || *t.lock().unwrap()),
         mirror: Arc::new(MirrorShared::default()),
         export_dir,
         export_max_lag_secs: max_lag,
+        local_tz: chrono_tz::Europe::Rome,
     };
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -365,6 +369,83 @@ pub async fn start_with_lag(
         let _ = axum::serve(l, r).await;
     });
     Running { addr, today, app }
+}
+
+pub const TEST_SECRET: &str = "test-secret-test-secret-test-secret-0123";
+
+/// The API accepts only a signed actor. Tests keep saying who they are with three plain words (`x-eri-person`,
+/// `x-eri-actor-kind`, `x-eri-space`); this turns them into the headers the Brain's API sends, signed with the test secret:
+/// a person reads and writes their own scope plus the groups named in `x-eri-scopes`; a service reads and writes anyone's.
+/// The three words themselves are dropped: the server must not see them (one test sends them alone and expects 403).
+pub fn sign_headers(
+    method: &str,
+    target: &str,
+    headers: &[(String, String)],
+    ts: Option<i64>,
+    request_id: Option<&str>,
+) -> Vec<(String, String)> {
+    let get = |k: &str| {
+        headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(k))
+            .map(|(_, v)| v.clone())
+    };
+    let mut out: Vec<(String, String)> = headers
+        .iter()
+        .filter(|(n, _)| {
+            ![
+                "x-eri-person",
+                "x-eri-actor-kind",
+                "x-eri-space",
+                "x-eri-scopes",
+            ]
+            .contains(&n.to_ascii_lowercase().as_str())
+        })
+        .cloned()
+        .collect();
+    // `x-test-unsigned`: send exactly the headers given (a test of what the server refuses)
+    let Some(person) = get("x-eri-person").filter(|_| get("x-test-unsigned").is_none()) else {
+        return out;
+    };
+    let service = get("x-eri-actor-kind").as_deref() == Some("service");
+    let mut scopes = vec![person.clone()];
+    scopes.extend(
+        get("x-eri-scopes")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(String::from),
+    );
+    if service {
+        scopes = vec!["all".into()];
+    }
+    let space = get("x-eri-space").map(|id| {
+        json!({"id": id, "kind": "work", "scope_id": format!("space-{id}"), "role": "member", "bound": false,
+               "project_filter": null, "project_slugs": null})
+    });
+    let actor = json!({
+        "user_id": person, "is_admin": false, "via": "test", "email": "", "scopes": scopes,
+        "write_scopes": get("x-eri-write-scopes").map(|w| w.split(',').filter(|s| !s.is_empty()).map(String::from).collect::<Vec<_>>()),
+        "space": space, "deny": get("x-eri-deny").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect::<Vec<_>>(), "bound_space": "", "bound_project": "", "capabilities": null,
+        "service": service, "read_only": false, "impersonator": "", "imp_session": "",
+    });
+    let b64 = eri_actorsig::b64::encode(&eri_actorsig::canon::canonical_bytes(&actor).unwrap());
+    let ts = ts.unwrap_or_else(|| (system_now())());
+    let rid = request_id.map_or_else(
+        || {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static N: AtomicU64 = AtomicU64::new(1);
+            format!("t-{}", N.fetch_add(1, Ordering::SeqCst))
+        },
+        String::from,
+    );
+    let path = target.split('?').next().unwrap_or(target);
+    let sg = eri_actorsig::sig::sign(TEST_SECRET, method, path, ts, &rid, &b64).unwrap();
+    out.push((eri_actorsig::H_ACTOR.into(), b64));
+    out.push((eri_actorsig::H_TS.into(), ts.to_string()));
+    out.push((eri_actorsig::H_SIG.into(), sg));
+    out.push((eri_actorsig::H_REQUEST_ID.into(), rid));
+    out
 }
 
 /// One HTTP/1.1 request, `Connection: close`. Returns (status, body).
@@ -378,7 +459,11 @@ pub async fn http(
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
     let payload = body.map(|b| b.to_string()).unwrap_or_default();
     let mut req = format!("{method} {target} HTTP/1.1\r\nHost: pim.test\r\nConnection: close\r\n");
-    for (k, v) in headers {
+    let own: Vec<(String, String)> = headers
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    for (k, v) in &sign_headers(method, target, &own, None, None) {
         req.push_str(&format!("{k}: {v}\r\n"));
     }
     if body.is_some() {
@@ -483,6 +568,7 @@ pub async fn start_dav(store: Store, page: usize) -> DavRun {
         enabled: true,
         cfg: Arc::new(DavConfig {
             page,
+            local_tz: chrono_tz::Europe::Rome,
             ..DavConfig::default()
         }),
         limits: Arc::new(auth::Limits::new(10, 100_000)),
@@ -546,7 +632,7 @@ pub async fn raw_http(
 ) -> (u16, Vec<(String, String)>, Vec<u8>) {
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
     let mut req = format!("{method} {target} HTTP/1.1\r\nHost: dav.test\r\nConnection: close\r\n");
-    for (k, v) in headers {
+    for (k, v) in &sign_headers(method, target, headers, None, None) {
         req.push_str(&format!("{k}: {v}\r\n"));
     }
     req.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
@@ -588,6 +674,61 @@ pub async fn dav_world(db: &Db, store: &Store) -> World {
     )
     .await
     .unwrap();
+    // calendars: events of the corpus in alice's calendar, a task, a shared household calendar
+    store.provision_scope("alice").await.unwrap();
+    store.provision_scope("bob").await.unwrap();
+    let corpus = repo_root().join("rust/crates/eri-pim-core/tests/corpus");
+    let cal = store
+        .calendar_at("alice", "alice", "calendar")
+        .await
+        .unwrap()
+        .unwrap();
+    for (href, file) in [
+        ("ev-0001.ics", "ev_simple.ics"),
+        ("ev-0002.ics", "ev_allday.ics"),
+        ("ev-0004.ics", "ev_weekly_exceptions.ics"),
+        ("ev-0005.ics", "ev_count_rule.ics"),
+        ("ev-0009.ics", "ev_attendees_alarm.ics"),
+    ] {
+        store
+            .put_object(
+                cal.id,
+                href,
+                &std::fs::read(corpus.join(file)).unwrap(),
+                &eri_pim_store::dav::Cond::default(),
+                "seed",
+            )
+            .await
+            .unwrap();
+    }
+    let tasks = store
+        .calendar_at("alice", "alice", "tasks")
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .put_object(
+            tasks.id,
+            "todo-0001.ics",
+            &std::fs::read(corpus.join("todo_simple.ics")).unwrap(),
+            &eri_pim_store::dav::Cond::default(),
+            "seed",
+        )
+        .await
+        .unwrap();
+    db.admin.batch_execute(
+        "INSERT INTO pim.calendar (owner_scope, slug, display_name, shared, components) VALUES ('family', 'household', 'Household', true, '{VEVENT}');
+         INSERT INTO pim.calendar_acl (calendar_id, user_id, role) SELECT id, 'alice', 'write' FROM pim.calendar WHERE owner_scope = 'family';
+         INSERT INTO pim.calendar_acl (calendar_id, user_id, role) SELECT id, 'bob', 'read' FROM pim.calendar WHERE owner_scope = 'family';",
+    )
+    .await
+    .unwrap();
+    let hh = store
+        .calendar_at("alice", "family", "household")
+        .await
+        .unwrap()
+        .unwrap();
+    store.put_object(hh.id, "bins.ics", b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:household-bins\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Bins out\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", &eri_pim_store::dav::Cond::default(), "seed").await.unwrap();
     let mut t = std::collections::BTreeMap::new();
     let (_, a) = make_token(store, "alice", "alice phone").await;
     let (_, b) = make_token(store, "bob", "bob phone").await;

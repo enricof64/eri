@@ -4,6 +4,8 @@ package io.github.enricof64.eri.files.app
 import android.app.Application
 import android.content.Context
 import io.github.enricof64.eri.files.BuildConfig
+import io.github.enricof64.eri.files.Capabilities
+import io.github.enricof64.eri.files.Capability
 import io.github.enricof64.eri.files.FakeBackend
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesEndpoint
@@ -16,6 +18,7 @@ import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.NativeBackend
 import io.github.enricof64.eri.files.SqlFilesCache
 import io.github.enricof64.eri.files.SqlPinStore
+import io.github.enricof64.eri.filesui.AndroidIncomingFiles
 import io.github.enricof64.eri.filesui.AndroidLocalFileHost
 import io.github.enricof64.eri.filesui.FilesEnv
 import io.github.enricof64.eri.security.KeystoreSecretStorage
@@ -36,26 +39,56 @@ class FilesContainer(private val context: Context) {
 
     private val db: SqlDb by lazy { openAndroidSqlDb(context, "eri-files.db", FilesSchema) }
 
-    /** The screens' environment for [profile]; null when its files server address cannot be worked out. */
-    fun envFor(profile: Profile): FilesEnv? {
+    /** What belongs to one profile in this process: its backend and its upload queue. ONE of each, shared by the screens and the worker. */
+    private class Session(val key: String, val backend: FilesBackend, val uploads: UploadManager)
+
+    private val sessions = HashMap<String, Session>()
+
+    private fun sessionFor(profile: Profile): Session? = synchronized(sessions) {
         val base = FilesEndpoint.resolve(profile) ?: return null
+        val key = "${profile.id}|${profile.serverUrl}|${profile.filesUrl}"
+        sessions[profile.id]?.takeIf { it.key == key }?.let { return it }
         val backend: FilesBackend = GatedBackend(NativeBackend(base, { profiles.token(profile.id).orEmpty() }, http))
-        return build(backend, profile.id, demo = false)
+        val host = host(profile.id)
+        // one manager per profile: two drivers on one queue would append and commit twice. The restart transition runs here, once.
+        val uploads = UploadManager(backend, SqlUploadStore(db, profile.id), host.uploadSource(), { System.currentTimeMillis() }).also { it.start() }
+        Session(key, backend, uploads).also { sessions[profile.id] = it }
     }
 
-    /** Invented files for a first look: nothing is stored or sent. */
-    fun demoEnv(): FilesEnv = build(GatedBackend(FakeBackend(capabilities = NativeBackend.WRITE_PATH)), "demo", demo = true)
+    private fun host(owner: String) = AndroidLocalFileHost(context, LocalFileIndex(db, owner, SqlPinStore(db, owner)), { System.currentTimeMillis() })
 
-    private fun build(backend: FilesBackend, owner: String, demo: Boolean): FilesEnv {
+    /** The upload queue of a profile for the background worker; null when the profile is gone or has no files server. */
+    fun uploadsFor(owner: String): UploadManager? =
+        profiles.state.value.profiles.firstOrNull { it.id == owner }?.let { sessionFor(it)?.uploads }
+
+    /** Deletes the copies of files sent from another app whose upload is over (the jobs of EVERY profile count: the copies share one folder). */
+    fun sweepIncoming() {
+        val active = profiles.state.value.profiles.flatMap { uploadsFor(it.id)?.jobs?.value.orEmpty() }.filter { it.active }.map { it.source }
+        incoming.sweep(active, System.currentTimeMillis())
+    }
+
+    /** Files sent from another app are copied here first (the sender's grant ends with the receiving screen). */
+    val incoming = AndroidIncomingFiles(context)
+
+    /** The screens' environment for [profile]; null when its files server address cannot be worked out. */
+    fun envFor(profile: Profile): FilesEnv? {
+        val s = sessionFor(profile) ?: return null
+        return build(s.backend, profile.id, demo = false, uploads = s.uploads) { UploadWork.kick(context, profile.id) }
+    }
+
+    /** Invented files for a first look: nothing is stored or sent. Everything is switched on so every screen can be tried. */
+    fun demoEnv(): FilesEnv = build(
+        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER))),
+        "demo", demo = true, uploads = null, kick = null,
+    )
+
+    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?): FilesEnv {
         val pins = SqlPinStore(db, owner)
         val now = { System.currentTimeMillis() }
         // a demo owner has its own cache key space, so demo answers never reach a real profile
-        val host = AndroidLocalFileHost(context, LocalFileIndex(db, owner, pins), now)
-        // uploads read real files of the phone: the demo shows the screens and sends nothing
-        val uploads = if (demo) null else host.uploadSource().let { UploadManager(backend, SqlUploadStore(db, owner), it, now) }
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = now),
-            pins, host, now, demo, uploads,
+            pins, host(owner), now, demo, uploads, kick,
         )
     }
 }

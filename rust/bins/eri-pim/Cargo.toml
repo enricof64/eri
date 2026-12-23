@@ -20,6 +20,7 @@ path = "src/main.rs"
 [dependencies]
 eri-config.workspace = true
 eri-obs.workspace = true
+eri-actorsig.workspace = true
 eri-pim-core.workspace = true
 eri-pim-store.workspace = true
 axum.workspace = true
@@ -27,6 +28,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync"
 tokio-postgres.workspace = true
 deadpool-postgres.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 serde_json.workspace = true
 percent-encoding.workspace = true
 quick-xml.workspace = true

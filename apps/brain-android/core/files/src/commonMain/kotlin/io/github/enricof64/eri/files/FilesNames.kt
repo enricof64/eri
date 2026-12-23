@@ -65,6 +65,26 @@ object FilesNames {
         val k = nameKey(candidate, n)
         return existing.filter { nameKey(it, n) == k }
     }
+
+    /**
+     * [name] when nothing in [taken] collides with it, else `base (2).ext`, `base (3).ext`... The share sheet uses it: a file sent from
+     * another app must not be refused for a name the person never chose. A person's own pick in a folder still goes through the
+     * refusal of the queue. The result is valid (the base is cut so the name stays within the byte limit).
+     */
+    fun uniqueName(name: String, taken: Collection<String>, n: NameNormalizer): String {
+        if (collisions(name, taken, n).isEmpty()) return name
+        val dot = name.lastIndexOf('.')
+        val (base, ext) = if (dot > 0) name.substring(0, dot) to name.substring(dot) else name to ""
+        var i = 2
+        while (true) {
+            val suffix = " ($i)$ext"
+            var b = base
+            while ((b + suffix).encodeToByteArray().size > MAX_NAME_BYTES && b.length > 1) b = b.dropLast(1)
+            val candidate = b + suffix
+            if (collisions(candidate, taken, n).isEmpty()) return candidate
+            i++
+        }
+    }
 }
 
 /** Paths of a space: slash-separated, no leading slash, as the ops take them. Tree items have no path: carry it while browsing. */

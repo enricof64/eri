@@ -1,0 +1,774 @@
+// SPDX-License-Identifier: MPL-2.0
+//! `/v1/calendar/*`: the contract of docs/dev/eri-pim-contract.md section 3.2, served from schema `pim`.
+//!
+//! Events are read from the person's own calendars and the ones shared with them, recurrences expanded; writes edit the
+//! stored object (a new object is written as UTC). Birthdays come from ONE source, the birthday of the cards (a derived,
+//! read-only calendar, never stored): neither a `special_date` row nor a reminder ever becomes a calendar event, so a
+//! birthday is never listed twice. Nothing here can contact an attendee: attendees are data.
+
+use crate::{Actor, App, Verified, detail, ok};
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{Extension, Path, RawQuery, State};
+use axum::http::{HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use eri_pim_core::content::{Line, escape_text};
+use eri_pim_core::ical::{self, Calendar, Component};
+use eri_pim_core::recur::{self, Instance, When, Zone};
+use eri_pim_store::cal::{CalInfo, ObjPut};
+use eri_pim_store::dav::Cond;
+use percent_encoding::percent_decode_str;
+use serde_json::{Map, Value, json};
+
+pub fn routes() -> Router<App> {
+    Router::new()
+        .route("/v1/calendar/calendars", get(list_calendars))
+        .route("/v1/calendar/events", get(list_events).post(create_event))
+        .route(
+            "/v1/calendar/events/{uid}",
+            get(get_event).patch(update_event).delete(delete_event),
+        )
+}
+
+type R<T> = Result<T, Response>;
+
+const BIRTHDAYS: &str = "Birthdays (from contacts)";
+
+fn coded(status: u16, msg: &str, code: &str) -> Response {
+    let mut r = detail(status, msg);
+    if let Ok(v) = HeaderValue::from_str(code) {
+        r.headers_mut().insert("x-error-code", v);
+    }
+    r
+}
+
+fn pairs(q: Option<String>) -> Vec<(String, String)> {
+    q.unwrap_or_default()
+        .split('&')
+        .filter(|s| !s.is_empty())
+        .map(|kv| {
+            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+            let dec = |s: &str| {
+                percent_decode_str(&s.replace('+', " "))
+                    .decode_utf8_lossy()
+                    .into_owned()
+            };
+            (dec(k), dec(v))
+        })
+        .collect()
+}
+
+fn one<'a>(p: &'a [(String, String)], k: &str) -> Option<&'a str> {
+    p.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
+}
+
+fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
+    m.get(k).and_then(|v| v.as_str()).map(String::from)
+}
+
+async fn open(
+    app: &App,
+    h: &Extension<Verified>,
+    user_id: &str,
+) -> R<(Actor, String, Vec<CalInfo>)> {
+    if !app.enabled {
+        return Err(detail(404, "pim.disabled"));
+    }
+    let Ok(act) = &h.0.0 else {
+        return Err(detail(403, "pim.actor_required"));
+    };
+    let act = act.clone();
+    let u = user_id.trim().to_lowercase();
+    let scope = if u.is_empty() { act.default_scope() } else { u };
+    if !act.can_use(&scope) {
+        return Err(detail(403, "pim.scope_not_allowed"));
+    }
+    let cals = app
+        .store
+        .calendars_for(&scope)
+        .await
+        .map_err(|_| detail(500, "pim.database"))?;
+    let cals: Vec<CalInfo> = cals
+        .into_iter()
+        .filter(|c| c.components.iter().any(|k| k == "VEVENT"))
+        .collect();
+    if cals.is_empty() {
+        return Err(detail(
+            503,
+            &format!("calendar not configured for profile '{scope}'"),
+        ));
+    }
+    Ok((act, scope, cals))
+}
+
+fn reason(c: &CalInfo) -> &'static str {
+    if c.source == "import" {
+        "subscribed"
+    } else if !c.access.can_write() {
+        "read_only"
+    } else {
+        ""
+    }
+}
+
+async fn has_birthdays(app: &App, scope: &str) -> bool {
+    app.store
+        .birthday_rows(scope)
+        .await
+        .is_ok_and(|r| !r.is_empty())
+}
+
+async fn list_calendars(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let (_, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let mut out: Vec<Value> = cals.iter().map(|c| json!({"name": c.display_name, "owner": c.owner, "writable": c.writable(), "read_only_reason": reason(c)})).collect();
+    if has_birthdays(&app, &scope).await {
+        out.push(json!({"name": BIRTHDAYS, "owner": scope, "writable": false, "read_only_reason": "derived"}));
+    }
+    ok(json!({"calendars": out}))
+}
+
+// ── bounds and time ──────────────────────────────────────────────────────────────
+
+/// A range bound as the route has always read it: a bare date or a date-time without offset is read in the service's zone, a
+/// value with an offset or `Z` keeps it. Returns the instant and the ISO text to print.
+fn bound(sv: &str, local: chrono_tz::Tz) -> Option<(DateTime<Utc>, String)> {
+    let v = sv.trim().replace('Z', "+00:00");
+    if let Ok(d) = DateTime::<FixedOffset>::parse_from_rfc3339(&v) {
+        return Some((d.with_timezone(&Utc), d.to_rfc3339()));
+    }
+    let naive = ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"]
+        .iter()
+        .find_map(|f| NaiveDateTime::parse_from_str(&v, f).ok())
+        .or_else(|| {
+            NaiveDate::parse_from_str(&v[..v.len().min(10)], "%Y-%m-%d")
+                .ok()
+                .and_then(|d| d.and_hms_opt(0, 0, 0))
+        })?;
+    let l = local.from_local_datetime(&naive).earliest()?;
+    Some((l.with_timezone(&Utc), l.to_rfc3339()))
+}
+
+fn today_midnight(app: &App) -> DateTime<Utc> {
+    let d = (app.clock)();
+    app.local_tz
+        .from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap_or_default())
+        .earliest()
+        .map_or_else(Utc::now, |x| x.with_timezone(&Utc))
+}
+
+fn event_json(i: &Instance, cal: &str, owner: &str, local: chrono_tz::Tz) -> Value {
+    json!({"uid": i.uid, "calendar": cal, "summary": i.summary, "start": i.start.iso(local), "end": i.end.iso(local), "all_day": i.all_day,
+           "location": i.location, "description": i.description, "transparent": i.transparent, "owner": owner})
+}
+
+/// All the occurrences of the readable calendars in a window, plus the derived birthdays.
+async fn events_in(
+    app: &App,
+    scope: &str,
+    cals: &[CalInfo],
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    calendar: Option<&str>,
+    owner: Option<&str>,
+) -> R<Vec<Value>> {
+    let mut out = Vec::new();
+    for c in cals {
+        if calendar.is_some_and(|n| n != c.display_name)
+            || owner.is_some_and(|o| !o.eq_ignore_ascii_case(&c.owner))
+        {
+            continue;
+        }
+        let rows = app
+            .store
+            .objects_in_range(c.id, &from.to_rfc3339(), &to.to_rfc3339(), Some("VEVENT"))
+            .await
+            .map_err(|_| detail(500, "pim.database"))?;
+        for r in rows {
+            let Ok(cal) = ical::parse(&r.raw) else {
+                continue;
+            };
+            for i in recur::instances(&cal, from, to, app.local_tz, 5000).unwrap_or_default() {
+                out.push(event_json(&i, &c.display_name, &c.owner, app.local_tz));
+            }
+        }
+    }
+    if calendar.is_none_or(|n| n == BIRTHDAYS)
+        && owner.is_none_or(|o| o.eq_ignore_ascii_case(scope))
+    {
+        out.extend(birthday_events(app, scope, from, to).await?);
+    }
+    out.sort_by(|a, b| a["start"].as_str().cmp(&b["start"].as_str()));
+    Ok(out)
+}
+
+/// The derived birthday calendar: one all-day yearly event per person with a birthday on their card.
+async fn birthday_events(
+    app: &App,
+    scope: &str,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> R<Vec<Value>> {
+    let rows = app
+        .store
+        .birthday_rows(scope)
+        .await
+        .map_err(|_| detail(500, "pim.database"))?;
+    let mut out = Vec::new();
+    let (y0, y1) = (
+        from.with_timezone(&app.local_tz).year() - 1,
+        to.with_timezone(&app.local_tz).year() + 1,
+    );
+    for (pid, name, m, d, _) in rows {
+        for y in y0..=y1 {
+            let Some(day) = NaiveDate::from_ymd_opt(y, m as u32, d as u32) else {
+                continue;
+            }; // 29 February in a common year: no event
+            let start = When {
+                zone: Zone::Date,
+                naive: day.and_hms_opt(0, 0, 0).unwrap_or_default(),
+            };
+            let end = When {
+                zone: Zone::Date,
+                naive: start.naive + Duration::days(1),
+            };
+            let (si, ei) = (start.instant(app.local_tz), end.instant(app.local_tz));
+            if si < to && ei > from {
+                out.push(json!({"uid": format!("birthday-{pid}"), "calendar": BIRTHDAYS, "summary": format!("Birthday: {name}"), "start": start.iso(app.local_tz),
+                                "end": end.iso(app.local_tz), "all_day": true, "location": "", "description": "", "transparent": true, "owner": scope}));
+            }
+        }
+    }
+    Ok(out)
+}
+
+async fn list_events(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let (_, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let day = today_midnight(&app);
+    let (from, from_iso) = match one(&p, "start").filter(|v| !v.is_empty()) {
+        Some(v) => match bound(v, app.local_tz) {
+            Some(b) => b,
+            None => return detail(422, "start is not a date"),
+        },
+        None => {
+            let d = day - Duration::days(7);
+            (d, d.with_timezone(&app.local_tz).to_rfc3339())
+        }
+    };
+    let (to, to_iso) = match one(&p, "end").filter(|v| !v.is_empty()) {
+        Some(v) => match bound(v, app.local_tz) {
+            Some(b) => b,
+            None => return detail(422, "end is not a date"),
+        },
+        None => {
+            let d = day + Duration::days(30);
+            (d, d.with_timezone(&app.local_tz).to_rfc3339())
+        }
+    };
+    let events = match events_in(
+        &app,
+        &scope,
+        &cals,
+        from,
+        to,
+        one(&p, "calendar").filter(|v| !v.is_empty()),
+        one(&p, "calendar_owner").filter(|v| !v.is_empty()),
+    )
+    .await
+    {
+        Ok(e) => e,
+        Err(r) => return r,
+    };
+    let mut users: Vec<String> = Vec::new();
+    let only = one(&p, "calendar_owner").filter(|v| !v.is_empty());
+    for c in cals
+        .iter()
+        .filter(|c| only.is_none_or(|o| o.eq_ignore_ascii_case(&c.owner)))
+    {
+        if !users.contains(&c.owner) {
+            users.push(c.owner.clone());
+        }
+    }
+    ok(
+        json!({"start": from_iso, "end": to_iso, "count": events.len(), "events": events, "users": users}),
+    )
+}
+
+// ── one event ────────────────────────────────────────────────────────────────────
+
+/// The master component as the route prints it (an event is shown by its own first component, not expanded).
+fn master_json(cal: &Calendar, c: &CalInfo, local: chrono_tz::Tz) -> Value {
+    let items = cal.items();
+    let m = items
+        .iter()
+        .copied()
+        .find(|x| x.prop("RECURRENCE-ID").is_none())
+        .or_else(|| items.first().copied());
+    let Some(m) = m else { return json!({}) };
+    let zs = eri_pim_core::vtz::Zones::of(cal);
+    let when = |k: &str| {
+        m.prop(k).and_then(|l| {
+            When::parse_with(
+                &l.value,
+                l.param("TZID").as_deref(),
+                l.has_param_value("VALUE", "DATE"),
+                &zs,
+            )
+        })
+    };
+    let txt = |k: &str| {
+        m.prop(k)
+            .map(|l| eri_pim_core::content::unescape_text(&l.value))
+            .unwrap_or_default()
+    };
+    let start = when("DTSTART");
+    json!({"uid": txt("UID"), "calendar": c.display_name, "summary": txt("SUMMARY"),
+           "start": start.map(|w| w.iso(local)).unwrap_or_default(), "end": when("DTEND").map(|w| w.iso(local)).unwrap_or_default(),
+           "all_day": start.is_some_and(|w| w.zone == Zone::Date), "location": txt("LOCATION"), "description": txt("DESCRIPTION"),
+           "transparent": m.prop("TRANSP").is_some_and(|l| l.value.trim().eq_ignore_ascii_case("TRANSPARENT")), "owner": c.owner})
+}
+
+struct Found {
+    cal: CalInfo,
+    href: String,
+    etag: String,
+    parsed: Calendar,
+}
+
+async fn find(app: &App, cals: &[CalInfo], uid: &str) -> R<Option<Found>> {
+    for c in cals {
+        if let Some(r) = app
+            .store
+            .object_by_uid(c.id, uid)
+            .await
+            .map_err(|_| detail(500, "pim.database"))?
+            && let Ok(parsed) = ical::parse(&r.raw)
+        {
+            return Ok(Some(Found {
+                cal: c.clone(),
+                href: r.href,
+                etag: r.etag,
+                parsed,
+            }));
+        }
+    }
+    Ok(None)
+}
+
+fn not_found_event(uid: &str) -> Response {
+    coded(
+        404,
+        &format!("event '{uid}' not found in any calendar"),
+        "calendar.event_not_found",
+    )
+}
+
+async fn get_event(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    Path(uid): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let (_, _, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match find(&app, &cals, &uid).await {
+        Ok(Some(f)) => ok(master_json(&f.parsed, &f.cal, app.local_tz)),
+        Ok(None) => not_found_event(&uid),
+        Err(r) => r,
+    }
+}
+
+/// A value of a request as a stored time: a date (all-day), or an instant written in UTC.
+fn when_of(v: &str, all_day: bool, local: chrono_tz::Tz) -> Option<(String, bool)> {
+    let v = v.trim();
+    if all_day || v.len() <= 10 {
+        let d = NaiveDate::parse_from_str(&v[..v.len().min(10)], "%Y-%m-%d").ok()?;
+        return Some((d.format("%Y%m%d").to_string(), true));
+    }
+    let (i, _) = bound(v, local)?;
+    Some((i.format("%Y%m%dT%H%M%SZ").to_string(), false))
+}
+
+fn date_line(name: &str, v: &str, date: bool) -> Line {
+    let mut l = Line::new(name, v);
+    if date {
+        l.params.push(("VALUE".into(), vec!["DATE".into()]));
+    }
+    l
+}
+
+fn serialize(cal: &Calendar) -> Vec<u8> {
+    cal.to_string_canonical().into_bytes()
+}
+
+async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
+    let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
+        return detail(422, "the body must be a JSON object");
+    };
+    let (_, scope, cals) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let (Some(summary), Some(start)) = (s(&m, "summary"), s(&m, "start")) else {
+        return detail(422, "summary and start are required");
+    };
+    let name = s(&m, "calendar").filter(|v| !v.is_empty());
+    let owner = s(&m, "calendar_owner").filter(|v| !v.is_empty());
+    let pick = cals
+        .iter()
+        .filter(|c| {
+            owner
+                .as_deref()
+                .is_none_or(|o| o.eq_ignore_ascii_case(&c.owner))
+        })
+        .find(|c| name.as_deref().is_none_or(|n| n == c.display_name));
+    let Some(cal) = pick else {
+        return coded(
+            404,
+            &format!("calendar '{}' not found", name.unwrap_or_default()),
+            "calendar.not_found",
+        );
+    };
+    if !cal.writable() {
+        return coded(
+            409,
+            &format!("calendar '{}' is read-only", cal.display_name),
+            "calendar.read_only",
+        );
+    }
+    let all_day = m.get("all_day").and_then(|v| v.as_bool()).unwrap_or(false);
+    let Some((dtstart, date)) = when_of(&start, all_day, app.local_tz) else {
+        return detail(422, "start is not a date");
+    };
+    let dtend = match s(&m, "end").filter(|v| !v.is_empty()) {
+        Some(e) => match when_of(&e, all_day, app.local_tz) {
+            Some(x) => x.0,
+            None => return detail(422, "end is not a date"),
+        },
+        None if date => NaiveDate::parse_from_str(&dtstart, "%Y%m%d")
+            .map(|d| (d + Duration::days(1)).format("%Y%m%d").to_string())
+            .unwrap_or_default(),
+        None => NaiveDateTime::parse_from_str(&dtstart, "%Y%m%dT%H%M%SZ")
+            .map(|d| {
+                (d + Duration::hours(1))
+                    .format("%Y%m%dT%H%M%SZ")
+                    .to_string()
+            })
+            .unwrap_or_default(),
+    };
+    let uid = s(&m, "uid")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| format!("urn:uuid:{}", uuid::Uuid::now_v7()));
+    if app
+        .store
+        .object_by_uid(cal.id, &uid)
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+    {
+        return coded(
+            409,
+            &format!(
+                "an event with this uid already exists in '{}'",
+                cal.display_name
+            ),
+            "calendar.uid_exists",
+        );
+    }
+    let mut ev = Component {
+        name: "VEVENT".into(),
+        props: vec![],
+        children: vec![],
+    };
+    ev.props.push(Line::new("UID", &uid));
+    ev.props.push(Line::new(
+        "DTSTAMP",
+        &Utc::now().format("%Y%m%dT%H%M%SZ").to_string(),
+    ));
+    ev.props.push(date_line("DTSTART", &dtstart, date));
+    ev.props.push(date_line("DTEND", &dtend, date));
+    ev.props.push(Line::new("SUMMARY", &escape_text(&summary)));
+    for (k, f) in [("LOCATION", "location"), ("DESCRIPTION", "description")] {
+        if let Some(v) = s(&m, f).filter(|v| !v.is_empty()) {
+            ev.props.push(Line::new(k, &escape_text(&v)));
+        }
+    }
+    if m.get("transparent")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        ev.props.push(Line::new("TRANSP", "TRANSPARENT"));
+    }
+    if let Some(r) = s(&m, "rrule").filter(|v| !v.is_empty()) {
+        ev.props.push(Line::new("RRULE", &r));
+    }
+    if let Some(mins) = m.get("alarm_minutes").and_then(|v| v.as_i64()) {
+        let mut al = Component {
+            name: "VALARM".into(),
+            props: vec![],
+            children: vec![],
+        };
+        al.props.push(Line::new("ACTION", "DISPLAY"));
+        al.props
+            .push(Line::new("DESCRIPTION", &escape_text(&summary)));
+        al.props
+            .push(Line::new("TRIGGER", &format!("-PT{}M", mins.max(0))));
+        ev.children.push(al);
+    }
+    let root = Component {
+        name: "VCALENDAR".into(),
+        props: vec![
+            Line::new("VERSION", "2.0"),
+            Line::new("PRODID", "-//ERI//PIM//EN"),
+        ],
+        children: vec![ev],
+    };
+    let parsed = Calendar { root };
+    let href = format!("{}.ics", uid.replace(['/', '\\', ':'], "_"));
+    match app
+        .store
+        .put_object(
+            cal.id,
+            &href,
+            &serialize(&parsed),
+            &Cond {
+                if_none_match_star: true,
+                ..Cond::default()
+            },
+            &format!("api:{scope}"),
+        )
+        .await
+    {
+        Ok(ObjPut::Created(_) | ObjPut::Updated(_)) => {
+            app.mirror.touch();
+            ok(master_json(&parsed, cal, app.local_tz))
+        }
+        Ok(ObjPut::UidConflict(_) | ObjPut::PreconditionFailed) => coded(
+            409,
+            &format!(
+                "an event with this uid already exists in '{}'",
+                cal.display_name
+            ),
+            "calendar.uid_exists",
+        ),
+        _ => coded(
+            502,
+            &format!("calendar '{}' did not accept the event", cal.display_name),
+            "calendar.write_failed",
+        ),
+    }
+}
+
+fn set_prop(c: &mut Component, name: &str, line: Option<Line>) {
+    c.props.retain(|l| l.name != name);
+    if let Some(l) = line {
+        c.props.push(l);
+    }
+}
+
+async fn update_event(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    Path(uid): Path<String>,
+    body: Bytes,
+) -> Response {
+    update_inner(app, h, uid, body, true).await
+}
+
+/// The edit is made FROM the object as read and written back with its ETag as `If-Match`: if a device wrote the object
+/// meanwhile, the edit is made again from the new one, once; a second clash is a 409 for the caller, never a silent overwrite.
+async fn update_inner(
+    app: App,
+    h: Extension<Verified>,
+    uid: String,
+    body: Bytes,
+    retry: bool,
+) -> Response {
+    let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
+        return detail(422, "the body must be a JSON object");
+    };
+    let (_, scope, cals) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let mut f = match find(&app, &cals, &uid).await {
+        Ok(Some(f)) => f,
+        Ok(None) => return not_found_event(&uid),
+        Err(r) => return r,
+    };
+    if !f.cal.writable() {
+        return coded(
+            409,
+            &format!("calendar '{}' is read-only", f.cal.display_name),
+            "calendar.read_only",
+        );
+    }
+    let local = app.local_tz;
+    let idx = f
+        .parsed
+        .root
+        .children
+        .iter()
+        .position(|c| c.name == "VEVENT" && c.prop("RECURRENCE-ID").is_none())
+        .or_else(|| {
+            f.parsed
+                .root
+                .children
+                .iter()
+                .position(|c| c.name == "VEVENT")
+        });
+    let Some(idx) = idx else {
+        return detail(422, "this object has no event");
+    };
+    let zs = eri_pim_core::vtz::Zones::of(&f.parsed);
+    let comp = &mut f.parsed.root.children[idx];
+    let cur_all_day = comp.prop("DTSTART").is_some_and(|l| {
+        l.has_param_value("VALUE", "DATE") || (l.value.len() == 8 && !l.value.contains('T'))
+    });
+    let all_day = m
+        .get("all_day")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(cur_all_day);
+    for (key, field) in [
+        ("SUMMARY", "summary"),
+        ("LOCATION", "location"),
+        ("DESCRIPTION", "description"),
+    ] {
+        if let Some(v) = m.get(field).and_then(|v| v.as_str()) {
+            set_prop(
+                comp,
+                key,
+                (!v.is_empty()).then(|| Line::new(key, &escape_text(v))),
+            );
+        }
+    }
+    let cur_iso = |c: &Component, k: &str| {
+        c.prop(k)
+            .and_then(|l| {
+                When::parse_with(
+                    &l.value,
+                    l.param("TZID").as_deref(),
+                    l.has_param_value("VALUE", "DATE"),
+                    &zs,
+                )
+            })
+            .map(|w| w.iso(local))
+            .unwrap_or_default()
+    };
+    if m.contains_key("start") || m.contains_key("all_day") {
+        let src = s(&m, "start")
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| cur_iso(comp, "DTSTART"));
+        let Some((v, date)) = when_of(&src, all_day, local) else {
+            return detail(422, "start is not a date");
+        };
+        set_prop(comp, "DTSTART", Some(date_line("DTSTART", &v, date)));
+    }
+    if m.contains_key("end") || m.contains_key("all_day") {
+        let src = s(&m, "end")
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| cur_iso(comp, "DTEND"));
+        if !src.is_empty() {
+            let Some((v, date)) = when_of(&src, all_day, local) else {
+                return detail(422, "end is not a date");
+            };
+            set_prop(comp, "DTEND", Some(date_line("DTEND", &v, date)));
+        }
+    }
+    match app
+        .store
+        .put_object(
+            f.cal.id,
+            &f.href,
+            &serialize(&f.parsed),
+            &Cond {
+                if_match: Some(f.etag.clone()),
+                ..Cond::default()
+            },
+            &format!("api:{scope}"),
+        )
+        .await
+    {
+        Ok(ObjPut::Updated(_) | ObjPut::Created(_)) => {
+            app.mirror.touch();
+            ok(master_json(&f.parsed, &f.cal, local))
+        }
+        Ok(ObjPut::PreconditionFailed) if retry => {
+            Box::pin(update_inner(
+                app.clone(),
+                h.clone(),
+                uid.clone(),
+                body.clone(),
+                false,
+            ))
+            .await
+        }
+        Ok(ObjPut::PreconditionFailed) => coded(
+            409,
+            &format!("the event changed meanwhile in '{}'", f.cal.display_name),
+            "calendar.conflict",
+        ),
+        _ => coded(
+            502,
+            &format!("calendar '{}' did not accept the event", f.cal.display_name),
+            "calendar.write_failed",
+        ),
+    }
+}
+
+async fn delete_event(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    Path(uid): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let (_, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let f = match find(&app, &cals, &uid).await {
+        Ok(Some(f)) => f,
+        Ok(None) => return not_found_event(&uid),
+        Err(r) => return r,
+    };
+    if !f.cal.writable() {
+        return coded(
+            409,
+            &format!("calendar '{}' is read-only", f.cal.display_name),
+            "calendar.read_only",
+        );
+    }
+    match app
+        .store
+        .delete_object(f.cal.id, &f.href, None, &format!("api:{scope}"))
+        .await
+    {
+        Ok(_) => {
+            app.mirror.touch();
+            ok(json!({"deleted": uid, "calendar": f.cal.display_name}))
+        }
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(),
+    }
+}

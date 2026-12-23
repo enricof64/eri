@@ -50,6 +50,24 @@ password = the token. Select the address book(s) to sync and allow contacts perm
 | Airplane mode, edit, reconnect | the edit arrives; a change made meanwhile on the server is not lost |
 | Revoke the token (`eri-pim token-revoke <id>`) | the next sync fails with an authentication error, no retry storm |
 
+## 2b. Calendar and tasks (CalDAV)
+
+Same accounts: on Apple add a **CalDAV account** (Settings -> Calendar -> Accounts -> Other -> CalDAV; the same host, user and token);
+on Android the same DAV sync app now also lists calendars and task lists. Make an invented event and an invented reminder first.
+
+| Check | Expected |
+|---|---|
+| The account verifies; calendars and reminder lists appear | "Calendar" and "Tasks" (and the shared household calendar), with their colours |
+| Add an event on the phone / on the server (`/v1/calendar` or a `PUT`) | appears on the other side within a minute, one copy |
+| A weekly event with an exception ("this one only") and a deleted occurrence | shows right on the phone, and after "Turn the account off and on" still right |
+| An all-day event across the clock change; an event in another zone | the right day and hour |
+| A reminder with a due date, then complete it | completes on both sides |
+| An event with an attendee you add on the phone | **no e-mail goes out, from anything of ours** (check the mailbox of the invented attendee); the phone itself may offer to send one: that is the phone's own mail account, not this server |
+| Create a new calendar or reminder list on the phone | appears on the server (`MKCALENDAR`); rename and recolour persist |
+| A read-only shared calendar | the phone cannot add or change events in it |
+| Birthdays | there is **one** birthday entry per person and year; if you see a second birthday calendar on the phone, it is an old one, not ours |
+| Is "free/busy" requested by the phone and does it work | record it: it is read-only here |
+
 ## 3. What to record
 
 For each device: the model and OS version, the app and its version, which row failed, and the server's log lines around it (one
@@ -59,5 +77,5 @@ green during the whole session. A failure that is a request the suite does not c
 
 ## 4. Known limits and interoperability risks of this phase
 
-Contacts only (no calendar, no tasks); no push (devices poll); no Apple configuration profile yet (the account is added by
+No push; the derived birthday calendar is shown by the Brain's API only, not as a DAV collection; no free/busy publication and no scheduling at all (by design) (devices poll); no Apple configuration profile yet (the account is added by
 hand); a shared book is addressed inside the sharee's home as `<owner>~<slug>` (a client that dislikes the `~` or only lists one book per account is a risk to check); the inline photo limit is 256 KiB per card; address-book creation from a client (`MKCOL`) is refused.

@@ -8,6 +8,8 @@ use quick_xml::name::ResolveResult;
 pub const DAV: &str = "DAV:";
 pub const CARD: &str = "urn:ietf:params:xml:ns:carddav";
 pub const CS: &str = "http://calendarserver.org/ns/";
+pub const CAL: &str = "urn:ietf:params:xml:ns:caldav";
+pub const APPLE: &str = "http://apple.com/ns/ical/";
 
 /// Element text: `&` `<` `>` only (a quote in an etag stays a quote).
 pub fn esc_text(s: &str) -> String {
@@ -64,6 +66,16 @@ pub struct Req {
     /// `address-data` was asked for, with the `version` attribute if any
     pub address_data: Option<Option<String>>,
     pub filter: Option<Filter>,
+    /// CalDAV: the names of the nested `comp-filter`s (`VCALENDAR`, `VEVENT`)
+    pub comp_names: Vec<String>,
+    /// CalDAV: `time-range` start and end as written (UTC date-times)
+    pub time_range: Option<(String, String)>,
+    /// CalDAV: `calendar-data` was asked for
+    pub calendar_data: bool,
+    /// `<D:set><D:prop>` values of a PROPPATCH / MKCALENDAR: (local name, text)
+    pub set_values: Vec<(String, String)>,
+    /// the `comp name=` of a `supported-calendar-component-set`
+    pub comps: Vec<String>,
 }
 
 fn ns_of(r: &ResolveResult<'_>) -> String {
@@ -94,6 +106,35 @@ impl P {
             self.req.props.push((ns.clone(), local.clone()));
         }
         match (ns.as_str(), local.as_str()) {
+            (CAL, "calendar-data") if !self.in_filter => self.req.calendar_data = true,
+            (CAL, "comp-filter") => {
+                self.in_filter = true;
+                if self.req.filter.is_none() {
+                    self.req.filter = Some(Filter {
+                        any_of: false,
+                        props: vec![],
+                    });
+                }
+                if let Some(n) = attr("name") {
+                    self.req.comp_names.push(n.to_ascii_uppercase());
+                }
+            }
+            (CAL, "time-range") => {
+                self.req.time_range = Some((
+                    attr("start").unwrap_or_default(),
+                    attr("end").unwrap_or_default(),
+                ))
+            }
+            (CAL, "comp")
+                if self
+                    .stack
+                    .iter()
+                    .any(|(_, l)| l == "supported-calendar-component-set") =>
+            {
+                if let Some(n) = attr("name") {
+                    self.req.comps.push(n.to_ascii_uppercase());
+                }
+            }
             (DAV, "allprop") => self.req.allprop = true,
             (DAV, "propname") => self.req.propname = true,
             (CARD, "address-data")
@@ -108,19 +149,19 @@ impl P {
                     props: vec![],
                 });
             }
-            (CARD, "prop-filter") => {
+            (CARD | CAL, "prop-filter") => {
                 self.cur_pf = Some(PropFilter {
                     name: attr("name").unwrap_or_default().to_ascii_uppercase(),
                     any_of: attr("test").as_deref() != Some("allof"),
                     ..PropFilter::default()
                 })
             }
-            (CARD, "is-not-defined") => {
+            (CARD | CAL, "is-not-defined") => {
                 if let Some(p) = self.cur_pf.as_mut() {
                     p.not_defined = true;
                 }
             }
-            (CARD, "text-match") => {
+            (CARD | CAL, "text-match") => {
                 self.cur_tm = Some(TextMatch {
                     value: String::new(),
                     match_type: attr("match-type").unwrap_or_else(|| "contains".into()),
@@ -134,23 +175,35 @@ impl P {
 
     fn close(&mut self, ns: &str, local: &str) {
         let t = std::mem::take(&mut self.text);
+        // the value of a property inside `<D:set><D:prop>`
+        if self
+            .stack
+            .last()
+            .is_some_and(|(n, l)| n == DAV && l == "prop")
+            && self.stack.iter().any(|(n, l)| n == DAV && l == "set")
+            && !t.trim().is_empty()
+        {
+            self.req
+                .set_values
+                .push((local.to_string(), t.trim().to_string()));
+        }
         match (ns, local) {
             (DAV, "href") => self.req.hrefs.push(t.trim().to_string()),
             (DAV, "sync-token") => self.req.sync_token = Some(t.trim().to_string()),
             (DAV, "sync-level") => self.req.sync_level = Some(t.trim().to_string()),
             (DAV, "nresults") | (CARD, "nresults") => self.req.nresults = t.trim().parse().ok(),
-            (CARD, "text-match") => {
+            (CARD | CAL, "text-match") => {
                 if let (Some(mut tm), Some(p)) = (self.cur_tm.take(), self.cur_pf.as_mut()) {
                     tm.value = t;
                     p.texts.push(tm);
                 }
             }
-            (CARD, "prop-filter") => {
+            (CARD | CAL, "prop-filter") => {
                 if let (Some(p), Some(f)) = (self.cur_pf.take(), self.req.filter.as_mut()) {
                     f.props.push(p);
                 }
             }
-            (CARD, "filter") => self.in_filter = false,
+            (CARD | CAL, "filter") => self.in_filter = false,
             _ => {}
         }
     }
@@ -222,7 +275,7 @@ pub fn parse(body: &[u8]) -> Result<Req, ()> {
 // ── writing ──────────────────────────────────────────────────────────────────────
 
 pub const HEAD: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
-pub const NS_DECL: &str = "xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"";
+pub const NS_DECL: &str = "xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\" xmlns:CAL=\"urn:ietf:params:xml:ns:caldav\" xmlns:A=\"http://apple.com/ns/ical/\"";
 
 /// One `<D:response>` with its property groups (status line, property xml) or a bare status.
 pub struct Response {

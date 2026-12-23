@@ -37,13 +37,14 @@ import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from email.utils import getaddresses
+from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 import httpx
 
 from . import gmail_token, google_mcp, himalaya, mail_triage
 from .gmail_errors import (ApiDisabled, GmailError, HistoryGone, NeedsReauth, NotEnabled, NotFound,  # noqa: F401
-                           RateLimited, ScopeMissing)
+                           MessageForbidden, RateLimited, ScopeMissing)
 
 log = logging.getLogger("brain-assist.gmail")
 
@@ -68,6 +69,10 @@ BULK_ROUNDS = 3                    # extra tries (with longer pauses) a bulk met
 BULK_BUDGET_S = _env_int("GMAIL_BULK_BUDGET_S", 120, 5, 900)   # a bulk scan stops being patient after this long
 MAX_ATTEMPTS = 4
 RATE_REASONS = {"rateLimitExceeded", "userRateLimitExceeded"}
+RATE_STATUSES = {"RESOURCE_EXHAUSTED"}       # Google's canonical status for a quota answer, when `errors[].reason` is missing
+# This many failed reads IN A ROW (any success resets it) mean the whole mailbox is throttled (or refused), not one message.
+FAIL_STREAK = _env_int("GMAIL_FAIL_STREAK", 20, 3, 500)
+MAX_GAP_IDS = 500
 ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ATT_RX = re.compile(r"^[A-Za-z0-9_-]{1,4096}$")           # Gmail's attachment ids are long opaque tokens
 # Gmail ids are hex; these are action names that sit where an id would (`/messages/send`): never an id here.
@@ -110,6 +115,69 @@ def _reason(r: httpx.Response) -> str:
     return reason
 
 
+def _google_error(r: httpx.Response) -> Tuple[str, str]:
+    """(reason, status) of a Google error body, both reduced to a short safe token: they are logged and shown."""
+    reason = _reason(r)
+    try:
+        st = str((r.json().get("error") or {}).get("status") or "")
+    except (ValueError, AttributeError):
+        st = ""
+    clean = lambda x: re.sub(r"[^A-Za-z0-9_.-]", "", x)[:40]            # noqa: E731
+    return clean(reason), clean(st)
+
+
+_OPS = ((READ_PATHS[0], "list"), (READ_PATHS[1], "get"), (READ_PATHS[2], "attachment"), (READ_PATHS[3], "thread"),
+        (READ_PATHS[4], "history"), (READ_PATHS[5], "labels"), (READ_PATHS[6], "profile"))
+_LOGGED: Dict[Tuple[int, str, str], float] = {}
+LOG_EVERY_S = 60.0
+MAX_STAT_KEYS = 64
+
+
+def op_of(path: str) -> str:
+    """The operation a request path is (list/get/…): never the path itself, which carries a message id."""
+    for rx, name in _OPS:
+        if rx.match(path):
+            return name
+    return "other"
+
+
+def _noted(stats: Counter, op: str, status: int, reason: str) -> None:
+    """Count one failed answer per (operation, status, reason) and log it at most once a minute per distinct triple.
+    Never an id, an address, a subject, a token or a body."""
+    key = (op, status, reason or "-")
+    if key in stats or len(stats) < MAX_STAT_KEYS:
+        stats[key] += 1
+    k2 = (status, reason or "-", op)
+    now = time.monotonic()
+    if now - _LOGGED.get(k2, -1e9) >= LOG_EVERY_S:
+        if len(_LOGGED) > 256:
+            _LOGGED.clear()
+        _LOGGED[k2] = now
+        log.warning("gmail: HTTP %s reason=%s on %s", status, reason or "-", op)
+
+
+class _Tripped(Exception):
+    """Internal: the streak limit was reached while a read waited for the concurrency slot."""
+
+
+class Gaps:
+    """Messages one operation could not read, for the caller to record: counts per stable code, and (capped) ids."""
+
+    def __init__(self) -> None:
+        self.counts: Counter = Counter()
+        self.ids: List[Tuple[str, str]] = []
+
+    def note(self, mid: str, code: str) -> None:
+        self.counts[code] += 1
+        if len(self.ids) < MAX_GAP_IDS:
+            self.ids.append((mid, code))
+
+    def take(self) -> Tuple[Dict[str, int], List[Tuple[str, str]]]:
+        out = (dict(self.counts), list(self.ids))
+        self.counts, self.ids = Counter(), []
+        return out
+
+
 # ── the thin, read-only client ───────────────────────────────────────────────
 
 class GmailReadClient:
@@ -117,6 +185,7 @@ class GmailReadClient:
 
     def __init__(self, user: str, account_id: str):
         self.user, self.account_id = user, account_id
+        self.stats: Counter = Counter()     # (operation, HTTP status, reason) -> failed answers, for the status view
         self._cool_until = 0.0              # monotonic time before which nobody sends: Google said slow down
 
     def _cool(self, wait: float) -> None:
@@ -127,6 +196,7 @@ class GmailReadClient:
         if not any(rx.match(path) for rx in READ_PATHS) or any(x.lower() in NOT_AN_ID for x in path.split("/")[2::2]):
             raise GmailError("refused: not a read endpoint")
         delay, refreshed = 1.0, False
+        op = op_of(path)
         for i in range(MAX_ATTEMPTS):
             if i == 0 and self._cool_until > time.monotonic():
                 await _sleep(self._cool_until - time.monotonic())
@@ -136,6 +206,7 @@ class GmailReadClient:
                     r = await cl.request("GET", API + path, params=params or None,
                                          headers={"Authorization": f"Bearer {tok}"})
             except httpx.HTTPError as e:
+                _noted(self.stats, op, 0, "network")
                 if i == MAX_ATTEMPTS - 1:
                     raise GmailError(f"Google could not be reached ({type(e).__name__})")
                 await _sleep(delay)
@@ -149,8 +220,9 @@ class GmailReadClient:
                     raise NeedsReauth("Google no longer accepts this connection: reconnect it")
                 refreshed = True
                 continue
-            reason = _reason(r)
-            rate = r.status_code == 429 or (r.status_code == 403 and reason in RATE_REASONS)
+            reason, gstatus = _google_error(r)
+            _noted(self.stats, op, r.status_code, reason or gstatus)
+            rate = r.status_code == 429 or (r.status_code == 403 and (reason in RATE_REASONS or gstatus in RATE_STATUSES))
             if rate or r.status_code in (500, 502, 503, 504):
                 if i == MAX_ATTEMPTS - 1:
                     raise RateLimited("Google asked to slow down: try again in a minute") if rate \
@@ -171,6 +243,8 @@ class GmailReadClient:
                                       "the operator must enable it (docs/operate/google-gmail.md)")
                 if reason == "insufficientPermissions":
                     raise ScopeMissing("Google did not grant mail access: reconnect and tick the mail box")
+                if op == "get":                       # a 403 that is not a throttle, a scope or a disabled API: this message
+                    raise MessageForbidden("Google does not allow reading this message")
                 raise GmailError("Google does not allow reading this")
             if r.status_code == 404:
                 raise NotFound("not found")
@@ -389,6 +463,7 @@ class GmailApiBackend:
         self._labels: Optional[Dict[str, str]] = None
         self.snippets: Dict[str, str] = {}
         self.notes: List[str] = []           # what a bulk scan gave up on (rate limit), for the job's result
+        self.gaps = Gaps()                   # messages `metadata_isolated` skipped, for whoever finishes the operation
 
     # labels
     async def labels(self) -> Dict[str, str]:
@@ -428,8 +503,8 @@ class GmailApiBackend:
                 break
         return out[:limit]
 
-    async def _meta(self, mid: str, *, patient: bool = False,
-                    deadline: Optional[float] = None) -> Dict[str, Any]:
+    async def _meta(self, mid: str, *, patient: bool = False, deadline: Optional[float] = None,
+                    skip: Any = None) -> Dict[str, Any]:
         """One message's metadata. `patient` (bulk scans): when Google still says «slow down» after the client's
         own retries, pause (exponential, jittered) and try again, until `deadline` (monotonic)."""
         pause = 5.0
@@ -437,6 +512,8 @@ class GmailApiBackend:
         for k in range(tries):
             try:
                 async with self._sem:
+                    if skip is not None and skip():              # judged throttled while this waited for its turn
+                        raise _Tripped()
                     d = await self.c.message_metadata(mid)
                 break
             except RateLimited:
@@ -480,6 +557,39 @@ class GmailApiBackend:
         if skipped:
             self.notes.append(f"{what}: Google asked to slow down, {skipped} of {len(ids)} messages were not read")
         return got
+
+    async def metadata_isolated(self, ids: Iterable[str]) -> Tuple[List[Dict[str, Any]], List[Tuple[str, str]]]:
+        """Like `metadata_many`, but ONE message that cannot be read does not fail the lot: a persistent throttle or a
+        per-message 403 skips it and goes on. Returns `(metadata in order, [(id, code)] skipped)`. Only a mailbox-wide
+        throttle raises: `FAIL_STREAK` throttled reads in a row (any success resets the count) raise `RateLimited`.
+        Per-message 403s never count: they are visible as `gap_reasons`, not as an outage.
+        Ids only travel in memory; the caller decides what to keep."""
+        ids = list(ids)
+        streak, last, tripped = 0, None, False
+        failed: List[Tuple[str, str]] = []
+
+        async def one(i: str) -> Optional[Dict[str, Any]]:
+            nonlocal streak, last, tripped
+            try:
+                d = await self._meta(i, skip=lambda: tripped)     # checked inside the slot: queued reads stop firing
+            except (_Tripped, NotFound):
+                return None
+            except RateLimited as e:
+                streak, last = streak + 1, e
+                tripped = tripped or streak >= FAIL_STREAK
+                failed.append((i, "mail.rate_limited"))
+                self.gaps.note(i, "mail.rate_limited")
+                return None
+            except MessageForbidden:
+                failed.append((i, "mail.forbidden_message"))     # a property of that message: never counts as a throttle
+                self.gaps.note(i, "mail.forbidden_message")
+                return None
+            streak = 0
+            return d
+        got = [d for d in await asyncio.gather(*(one(i) for i in ids)) if d]
+        if tripped:
+            raise last
+        return got, failed
 
     async def envelopes(self, *, folder: str = "INBOX", q: str = "", limit: int = 20) -> List[himalaya.Envelope]:
         """`mail_search` and friends: by Google's MCP server or the REST API, as `GOOGLE_ACCESS` says (SPEC §866)."""

@@ -1,11 +1,11 @@
-# ERI PIM: native contacts and calendar (P0 design, P1 service, P2 CardDAV)
+# ERI PIM: native contacts and calendar (P0 design, P1 service, P2 CardDAV, P3 calendar and tasks)
 
 ERI keeps its people and its calendar in its own store and speaks the standard sync protocols (CardDAV, CalDAV) to the
 phones and computers of the household. The AI stays in Python; the store, the protocols and the files are Rust.
 
-**State: phase 2 (CardDAV for contacts on top of the service and the contacts API); the calendar (CalDAV) is not built.** Phase 0 holds the design, the Postgres schema (migration `0033_pim_schema`, behind a flag
+**State: phase 3 (calendar and task lists: CalDAV and `/v1/calendar` on the native store, on top of CardDAV and the contacts API).** Phase 0 holds the design, the Postgres schema (migration `0033_pim_schema`, behind a flag
 that is **off**), the contract of the Brain routes that must not change ([eri-pim-contract.md](eri-pim-contract.md)) and
-the codec crate `rust/crates/eri-pim-core`. Phase 1 adds the service, phase 2 CardDAV (below). There is **no calendar, no import, no deploy** yet.
+the codec crate `rust/crates/eri-pim-core`. Phase 1 adds the service, phase 2 CardDAV, phase 3 the calendar (below). There is **no import and no deploy** yet.
 
 ## What it replaces, and what stays supported
 
@@ -166,8 +166,10 @@ export/                                (a configurable path: ERI_PIM_EXPORT_DIR,
 - Same style as ERI Files. The **public** DAV listener accepts **device tokens only** (`erip_...`, scope `pim`, stored hashed
   with BLAKE3, shown once, revocable, one per device), sent as the Basic **password** by the native clients. It never accepts
   the full Brain token. Rate limit per source and per token, lock-out after N failures, a clean 401 with no retry loop.
-- The internal API listener accepts the Brain service token and the authenticating proxy's header, **only on the internal
-  network**.
+- The internal API listener (8800) accepts **only a signed actor** (`eri-actorsig`, phase 5): `brain-api` resolves the caller as it
+  always did and signs the result with a secret it shares with this service (`ERI_PIM_ACTOR_SECRET`, at least 32 bytes). There is
+  no unsigned path and no secret means no service: with the flag on and no valid secret the service refuses to start. It stays on
+  the internal network all the same (the query and the body are not signed).
 - Permissions come from `eri-authz` (spaces, roles); a collection's ACL rows add shares between ERI users.
 
 ## Exposure: public by default, private as configuration
@@ -194,6 +196,8 @@ Two listeners, so the DAV edge can be public while the API never is:
       ERI_PIM_DAV_LISTEN: "192.0.2.10:8801"                  # the private-network address of this host
       ERI_PIM_DAV_ALLOW: "192.0.2.0/24,198.51.100.0/24"       # the private network + the home LAN
       ERI_PIM_EXPORT_DIR: /export
+      ERI_PIM_TZ: "Europe/Berlin"                              # the household's zone (an IANA name): floating times are read in it
+      ERI_PIM_ACTOR_SECRET_FILE: /run/secrets/pim_actor        # the secret brain-api signs the actor with (>= 32 bytes)
     volumes:
       - /srv/eri/appdata/eri-pim/export:/export
   # public variant: ERI_PIM_DAV_LISTEN "0.0.0.0:8801", ERI_PIM_DAV_ALLOW "0.0.0.0/0", dav.example.test routed to :8801
@@ -224,7 +228,9 @@ Two listeners, so the DAV edge can be public while the API never is:
 | **P0** | this page, schema `pim`, contract + golden, `eri-pim-core`, the mirror's pure functions | this PR |
 | **P1** | `eri-pim` service skeleton, store, `/v1/crm` on `pim` (golden steps over HTTP), mirror writer + freshness health, `export`/`rebuild` (API + CLI), single-writer lock, flag off | this PR (stacked on P0) |
 | **P2** | CardDAV (read and write): discovery, PROPFIND, `addressbook-query` / `multiget` / `sync-collection`, GET / PUT / DELETE with ETags, vCard 3.0 and 4.0, groups, photos, device tokens, rate limits, the interoperability suite, a CI database job | this PR (stacked on P1) |
-| P2b | the Apple configuration profile, the signed actor for the internal API, push | next |
+| **P3** | calendar and task lists: CalDAV (`calendar-query` / `multiget` / `sync-collection` / read-only `free-busy-query`), recurrence engine, alarms, reference attachments, shared calendars, `/v1/calendar` on the store, derived birthdays, scheduling-free by test | this PR (stacked on P2) |
+| **P5** | `/v1/crm` and `/v1/calendar` of `brain-api` as thin adapters to `eri-pim` (flags off), the signed actor on the internal API, `VTIMEZONE` rules for zones no database names | this PR (stacked on P3) |
+| P2b | the Apple configuration profile, push | next |
 | P1b | contacts read/write, `/v1/crm` on `pim`, derived birthdays, import with report | |
 | P2 | calendar (read-only, then read/write), recurrence expansion, ingest source `pim`, Google mirror re-pointed | |
 | P3 | tasks (VTODO, shared lists = ACL), switch-off of the external calendar | |
@@ -248,6 +254,8 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
 | `ERI_PIM_EXPORT_DIR` | where the mirror is written; unset = no mirror | unset |
 | `ERI_PIM_EXPORT_MAX_LAG` / `ERI_PIM_EXPORT_INTERVAL` | health turns red above this lag (s); how often the writer looks | 300 / 5 |
 | `ERI_PIM_DEFAULT_CC` | digits added to a national number in the card indexes | none |
+| `ERI_PIM_ACTOR_SECRET` (or `_FILE`) | the secret the signed actor of the internal API is verified with (at least 32 bytes). Required when the service is enabled; `brain-api` holds the same value | none |
+| `ERI_PIM_TZ` | the zone in which floating times, all-day dates and bare local times of a request are read (an IANA name). **Set it to the household's zone**: the routes it replaces read the container's zone | `UTC` |
 
 - **Single writer.** `serve`, `rebuild` and `provision` take a session advisory lock on the database (`pg_try_advisory_lock`).
   A second one exits with an error instead of writing; `rebuild` therefore never runs next to a service. `export` only reads (one
@@ -273,9 +281,9 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
   an older token does a full re-sync), refuses a non-empty schema, prints **one line per skipped or substituted file** and exits
   3 when there is any. Hand-edited files are skipped and reported unless `--accept-edited`. Test: a zip restored into an empty
   database equals the source (`export_zip_then_rebuild_in_an_empty_database_gives_back_everything`).
-- **Caller identity is a placeholder.** The person comes from `X-ERI-Person`, the kind from `X-ERI-Actor-Kind` (`service` may act
-  for any scope and fetch the export), a work space from `X-ERI-Space`: exactly as `eri-mail` until `eri-actorsig` is wired.
-  **Do not publish this port; keep it on the internal network.** The DAV listener is separate and does not use these headers (phase 2, below).
+- **Caller identity is the signed actor** (phase 5, below). The person, the scopes (a group such as `family` included), the
+  service flag and the work space come from the actor `brain-api` signed; the placeholder headers of phase 1 are gone and are
+  never read. The DAV listener is separate and uses device tokens (phase 2).
 - **Run the database tests**: `ERI_PIM_TEST_DSN=postgres://postgres:pw@127.0.0.1:55432/postgres cargo test -p eri-pim-server`
   against any Postgres 16 (for example `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=pw postgres:16-alpine`);
   each test creates and drops its own database and applies migration 0033 itself. Without the variable they are skipped, so
@@ -328,8 +336,116 @@ self-hosted runner works too, on a random port) and sets `ERI_PIM_TEST_DSN`, so 
 skipping; with no Docker on the runner the step warns and they skip. **This step has not run yet**: `pr.yml` only triggers for
 PRs whose base is `main`, so a stacked PR gets no CI until it is retargeted.
 
-**Not built in this phase**: pruning of old tombstones (the change log only grows; the floor logic is ready for it), push, the
+**Not built before phase 3**: pruning of old tombstones (the change log only grows; the floor logic is ready for it), push, the
 Apple configuration profile, the signed actor for the internal API, and `/v1/crm` for shared (family) scopes.
+
+## Phase 3: calendar and task lists
+
+Events (`VEVENT`) and tasks (`VTODO`) live in the same tables as everything else (`pim.calendar`, `pim.cal_object`): a **task list is a
+calendar whose component set is `VTODO`**, as Apple Reminders and the Android task apps expect. A person gets a `calendar` and a
+`tasks` list when they are provisioned; a client may make more (`MKCALENDAR`) and recolour or rename them (`PROPPATCH`); a calendar
+shared with someone appears inside their home as `/dav/calendars/<me>/<owner>~<slug>/` with the right privileges.
+
+| Area | What it does |
+|---|---|
+| CalDAV | `/dav/calendars/<person>/<slug>/<name>.ics`; discovery through `calendar-home-set` (and `/.well-known/caldav`); PROPFIND with `supported-calendar-component-set`, `calendar-color`, `calendar-order`, `getctag`, `sync-token`, privileges; REPORT `calendar-query` (component, `time-range`, `prop-filter` / `text-match`), `calendar-multiget`, `sync-collection` (the same tokens, 403 `valid-sync-token`, 507 paging as for contacts), `free-busy-query` (READ only); GET / PUT / DELETE with ETags and preconditions; `no-uid-conflict`, `valid-calendar-data`, `supported-calendar-component`, `max-resource-size` |
+| `/v1/calendar` | the same contract as before (`docs/dev/eri-pim-contract.md` 3.2) on the store: `GET /calendars`, `GET` / `POST` `/events`, `GET` / `PATCH` / `DELETE` `/events/{uid}`; a UTC or newly written event is shown in the service zone (`ERI_PIM_TZ`), a floating one without offset; recurrences are expanded in the answers; errors keep their `X-Error-Code`. The golden steps pass over HTTP (`tests/golden_calendar.rs`); differences in `rust/bins/eri-pim/DEVIATIONS.md` |
+| Alarms | `VALARM` is stored with the object and indexed (`alarms`); `POST /v1/calendar/events` with `alarm_minutes` writes a display alarm. Notifications are the job of the clients and of ERI's push, never of this server |
+| Attachments | references only: an `ATTACH` with a URI is kept as data; inline binary (`ENCODING=BASE64`, `VALUE=BINARY`) is refused with `valid-calendar-object-resource` |
+| Task lists | ordinary calendars with `VTODO`: `calendar-query` with a `VTODO` component filter, `STATUS` / `COMPLETED` / `PERCENT-COMPLETE` stored as the client wrote them. The Python task backend already speaks CalDAV `VTODO`: its real request bodies are replayed (`shared/pim-golden/dav/brain-task-backend.json`), **but it has not been run against this server**, and its shared lists and attribution do not exist here (DEVIATIONS.md) |
+| Mirror | one `.ics` per object (the bytes the client sent, recurrence exceptions included) plus `_all.ics` per calendar and per task list, under `calendars/<owner>/<slug>/`; `rebuild` restores them and the same occurrences come back (tested) |
+| Birthdays | **one source: the birthday on the card.** `/v1/calendar` shows a derived, read-only, never-stored calendar ("Birthdays (from contacts)", listed only when someone has a birthday) generated from the cards, and `/v1/crm/birthdays-today` reads the same rows. A `special_date`, a yearly reminder, or an imported birthday feed never becomes an event: a birthday is never listed twice (test: `birthdays_come_from_one_source_and_never_triple`). The derived calendar is **not yet a DAV collection** (only the Brain's API shows it) |
+
+### Recurrence
+
+`eri_pim_core::recur` expands an object inside a window: `RRULE` (`COUNT`, `UNTIL`, `BYDAY` with ordinals such as the last Friday,
+`BYMONTHDAY`, `INTERVAL`, ...), `RDATE`, `EXDATE`, `RECURRENCE-ID` overrides (moved and `CANCELLED` occurrences), zones (`TZID`, UTC, a
+floating time read in the service zone, an all-day date), and free/busy. **Engine: the `rrule` crate 0.14.0** (MIT OR Apache-2.0; its
+tree is `chrono`, `chrono-tz` at the versions already pinned here, `regex`, `log`, `thiserror`).
+
+What the spike really was, so nobody reads more into it: **only `rrule` was run** against hand-computed answers on the invented corpus
+(`rust/crates/eri-pim-core/tests/recurrence.rs`: a weekly series with two `EXDATE`s and two overrides across the end of summer time, a
+last-Friday rule, `COUNT`, `RDATE`, a leap day, a multi-day all-day series, wall time held across a DST change, a 02:30 occurrence inside
+the spring gap read with the offset before the gap, floating and UTC times, cancelled occurrences, hostile rules that must not panic).
+It passed all of them, which is why it was kept. The alternatives were judged **without running them**: `calcard` (`datecalc`) would
+bring its whole vCard / JSCalendar model with `mail-parser`, `mail-builder`, `hashify` and `ahash` into a crate that must have no send
+path, which is more tree than a rule engine needs; an engine of our own would be a few hundred lines to keep right for ordinals, set
+positions and DST, with nothing to gain over a maintained one whose tree we already carry. If a real calendar ever shows a rule `rrule`
+expands wrongly, the test is where the comparison with another engine starts.
+
+**Time zones.** A `TZID` is an IANA name (`Europe/Rome`), an IANA name behind a path prefix (`/mozilla.org/20070129_1/Europe/Rome`) or a
+Windows name from Outlook and Exchange (`W. Europe Standard Time`, mapped by the Unicode CLDR `windowsZones` table, commit and licence
+noted in `winzones.rs`); recurrences keep their wall time across a DST change. **A zone that is none of these is read from the `VTIMEZONE` the
+object carries** (phase 5, `vtz.rs`): a `STANDARD` and a `DAYLIGHT` observance that repeat every year (`FREQ=YEARLY;BYMONTH=m;BYDAY=nXX`
+or `BYMONTHDAY=d`, northern or southern), or one fixed offset. The latest observance of each kind is applied to every year: the history of a
+zone whose rules changed is not replayed. A wall time inside the hour that is skipped is read with the offset before the gap, one inside
+the hour that is repeated is the first of the two (RFC 5545 3.3.5), a series keeps its wall time across the change, and a `UNTIL` in UTC
+is moved onto the zone's clock. A name the databases know always wins over the object's own rules. **Rules this module does not understand**
+(a rule that is not yearly, an onset by `RDATE`, two observances of different shapes) leave the zone unresolved: read as UTC, flagged
+`tz_unresolved`, the bytes untouched, so such an event can still be an hour or two off in `time-range` matching and in the Brain's lists.
+Tests: `crates/eri-pim-core/tests/vtimezone.rs` (summer and winter, the gap, the repeated hour, a southern zone, a weekly series across
+the change, `UNTIL`, `EXDATE`, a fixed offset, an unreadable rule, a database name that wins).
+
+Limits on a runaway rule: at most 5000 occurrences per object per window (the answer is cut, never an error); a rule that would make the
+engine walk more than 50 000 steps before the window (`FREQ=SECONDLY` from 1970 and the like) is not expanded, the object answers with its
+first occurrence only (a device cannot stall a query this way: tested); a rule the engine refuses
+expands to nothing for that object (the object is stored and served untouched); `COUNT` and `RDATE` series now have a real
+`last_occurrence` in the index (an unbounded rule stays unbounded).
+
+### No scheduling: the guarantee and the tests
+
+The server **does not implement scheduling in any form**: no `schedule-inbox` / `schedule-outbox`, no `calendar-auto-schedule`, no
+`calendar-user-address-set`, no iTIP, no iMIP, no invitation e-mail, no free-busy publication; `ATTENDEE` and `ORGANIZER` are stored
+exactly as written and nothing ever acts on them, whether the event arrives from a phone, from the Brain's API, or from a `rebuild`.
+A stored object may not carry `METHOD`. `free-busy-query` only reads a person's own calendars and answers the client that asked.
+What is automated (and what is not):
+
+- the build-time lint `no_send_paths.rs` (sources, manifests, and the whole dependency tree reachable from the PIM crates) now also forbids
+  scheduling names (`schedule-`, `PARTSTAT`, `RSVP`) and any code that opens a connection of its own or starts a program
+  (`TcpStream::connect`, `UdpSocket`, an HTTP client, `Command::new`): the only network a PIM crate speaks is its database;
+- the interoperability suite checks **every answer** of every fixture for a scheduling capability or property;
+- the capability line is `DAV: 1, 3, addressbook, calendar-access` (what a CalDAV client looks for); never `calendar-auto-schedule`;
+- `attendees_are_data_on_every_write_path`: a device `PUT`, an edit through `/v1/calendar`, and a `rebuild` of events with attendees leave
+  the attendee and organizer lines intact and answer without any scheduling header; a `METHOD:REQUEST` object is refused; the scheduling
+  endpoints do not exist.
+- **Not proven by a test**: that no packet leaves the process. That follows from the lint (no client, no process spawning, no sending crate in the
+  tree), not from observing the network; a network-level check would need an isolated test runner.
+
+## Phase 5: adapters, the signed actor, `VTIMEZONE`
+
+**Adapters (flags off).** `/v1/crm` and `/v1/calendar` in `eri-brain-api` ask `eri-pim` instead of the external service when
+`CRM_BACKEND=pim` / `CALENDAR_BACKEND=pim` (default `external`; `brain_api/pim_client.py`). The flags are read at every call, one per
+domain, so **rollback is the flag** (`brain-api` also reads `ERI_PIM_URL`, default `http://eri-pim:8800`, and the same `ERI_PIM_ACTOR_SECRET` as the service): set it back and the next request goes to the old service. A route does what it always did first
+(authentication and the services guard, so a refused scope keeps its 403 text and `X-Error-Code`), then hands the call over with the
+`user_id` it resolved and passes the answer through: JSON, status and `X-Error-Code`. Nothing is written twice (a request goes to
+exactly one backend) and nothing falls back silently: if `eri-pim` is down the call answers 502, because a fallback would read, or write,
+a store that is no longer the one of record. The in-process callers that used to read the external services follow the same flags:
+`/v1/ask` (the CRM layer and the calendar layer), `/v1/today` and the timeline (`_calendar_events_scoped`), the proposals (they call the
+CRM routes), and the cache warm-up (skipped for a CRM that is native). Differences a reader can see are in
+`rust/bins/eri-pim/DEVIATIONS.md`.
+Tests: `eri-brain-api/tests/test_pim_adapter.py` replays all 59 golden steps through the real route functions with both flags on, against
+a stand-in that verifies the signed actor and answers with `expected.json` (the answer the consumer reads must equal it, body, status and
+error code, and the external services must not be touched); the Rust half is `tests/golden_*.rs`. A run of the Python adapters against the real
+binary (signed requests, an encoded UID, the family scope, an outsider refused) was made by hand for this PR.
+
+**`/v1/crm` for the family scope.** A shared group is an address book and a calendar like any other (`provision family`). Who may use
+them is read from the signed actor with the rule of the Brain's services guard: the caller's own scope, a scope in `scopes` that is also
+writable (`write_scopes`, so a read-only grant does not open it), nothing in `deny`, administrators and service credentials without limit.
+Tests: `the_family_address_book_and_calendar_follow_the_actors_scopes`.
+
+**The signed actor.** `eri-actorsig` (the proposed contract of #197, carried unchanged in this branch's first commit: merge #197 first and
+the rebase drops it) gives `X-ERI-Actor`, `X-ERI-Actor-Ts`, `X-ERI-Actor-Sig` (HMAC-SHA256 over the method, the raw path as sent, the
+time, the request id and the actor) and `X-Request-Id`. The service checks the signature in front of every route but `/health`, the
+window (+-30 s), and **remembers the signatures it has seen in the window and refuses a repeat** (the crate leaves replay to the caller). No
+signature, a bad one, a stale one or a repeated one is the same 403 `pim.actor_required` (the reason goes to the log). The path is signed
+as the request line carries it, so a UID with a space, an `@` or a slash must be sent percent-encoded and signed the same way
+(`pim_client.seg`). Tests: `tests/actor_auth.rs` (the old headers alone are refused, a signature is bound to its path, method, time and
+actor, replay, an encoded UID, the family scope).
+
+**Not done in phase 5.** Birthdays as a DAV collection: the derived calendar has no `sync_seq` and no change log, so a client could only
+re-read it whole and every `sync-collection` token would be refused; that is not a cheap addition, and a device that wants birthdays
+reads them from the contact cards (phones that show birthdays from contact cards keep doing so). It stays in `/v1/calendar` only. Also not done: the Apple
+profile, push, tombstone pruning, the import connectors (their own branch).
 
 ## Tests in this PR (phase 0)
 
@@ -345,6 +461,6 @@ python3 -m pytest packages/brain_core/db/test_pim_migration.py
 ## Open decisions
 
 1. **Migration number.** `0033` is also claimed by draft #165; whoever merges second renumbers (decided: PIM keeps 0033).
-2. **Recurrence engine** for P2: decided with a spike on the invented corpus (exceptions, DST, `RDATE`/`EXDATE`); prefer fewer dependencies and a clean licence.
+2. Decided in P3: recurrence engine = the `rrule` crate (see "Recurrence" for what was compared).
 3. Decided: device-token prefix `erip_` (scope `pim`); ports 8800/8801 (re-check they are free at deploy); `rebuild` skips hand-edited
    files and lists every one, `--accept-edited` takes them.

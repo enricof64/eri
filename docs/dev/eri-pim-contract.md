@@ -75,6 +75,8 @@ found`, `400` for a patch with nothing to change or an empty text, `403 sensitiv
 | `PATCH /events/{uid}` | assistant `calendar_update` (`brain.py:345`); dashboard `calendario.js:463` | the updated event; an empty string removes `location`/`description` |
 | `DELETE /events/{uid}` | assistant `calendar_delete` (`brain.py:370`); dashboard `calendario.js:438` | `deleted`, `calendar` |
 
+Served natively since phase 3 (`rust/bins/eri-pim/src/calapi.rs`), replayed by `rust/bins/eri-pim/tests/golden_calendar.rs`; the accepted differences are in `rust/bins/eri-pim/DEVIATIONS.md`. Task lists are CalDAV `VTODO` calendars (no `/v1` route). Birthdays come from ONE source, the card.
+
 Range bounds: a naive value (a date, or a date-time without offset) is read in the **container zone**; a value with an offset
 or `Z` keeps it. `start`/`end` in answers are ISO 8601 with the offset the event carries (all-day: a bare date).
 
@@ -93,8 +95,7 @@ three agendas), `cases.json` (59 ordered steps over one evolving dataset), `expe
 - The Rust port of the fact header (`eri_pim_core::facts`) is held to `facts-vectors.json`, generated from `crm_facts.py` (148 cases: parse, sensitivity, format, edit, broken headers, HTML, the 24-character tag cap, repeated `fonte=`).
 - The privacy rules are steps, not prose: sensitive note hidden by default, shown to the owner only, hidden to another scope and
   to a work space, refused for patching in a work space, and the failed-notes read (`notes_error`).
-- **How the native service is held to it** (done for `/v1/crm` in P1: `rust/bins/eri-pim/tests/golden_http.rs`, deviations in `rust/bins/eri-pim/DEVIATIONS.md`; the calendar steps and the adapters come later). The plan: a harness starts `eri-pim` on the same dataset, replays `cases.json`
-  against the adapters of `brain-api` with `CRM_BACKEND=pim` / `CALENDAR_BACKEND=pim`, projects with the same spec and compares.
+- **How the native service is held to it** (done: `/v1/crm` in `rust/bins/eri-pim/tests/golden_http.rs`, `/v1/calendar` in `golden_calendar.rs`, deviations in `rust/bins/eri-pim/DEVIATIONS.md`; the adapters in `eri-brain-api/tests/test_pim_adapter.py`). The chain has two halves: `eri-pim` starts on the same dataset and answers `cases.json` over HTTP with what `expected.json` says; the real route functions of `brain-api`, with `CRM_BACKEND=pim` / `CALENDAR_BACKEND=pim`, replayed against a stand-in that answers each step with `expected.json`, hand the consumer exactly that answer (and call only `eri-pim`). The two halves meet at the file.
   Differences that are accepted go in a `DEVIATIONS.md` next to the service; anything else is a bug.
 
 **Not covered** (and where it is): the expansion of recurrences (done by the server, not by the Python code: the golden gives a
