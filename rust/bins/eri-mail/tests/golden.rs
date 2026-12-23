@@ -213,11 +213,10 @@ fn replays_the_golden_steps_it_implements() {
                 };
                 for mut val in vals {
                     if k == "cursor" && val.starts_with('$') {
-                        // as the oracle's generator: a step without a next page gives no cursor at all (case `inbox_page4_last`
-                        // asks for the page after the LAST one, so it replays page 1: reported to the M2a author)
+                        // a cursor reference to a step without a next page is a broken fixture (gen.py refuses it too)
                         match ran[&val[1..]]["next_cursor"].as_str() {
                             Some(c) => val = c.to_string(),
-                            None => continue,
+                            None => panic!("{name}: step {} has no next_cursor", &val[1..]),
                         }
                     }
                     qs.push(format!("{}={}", enc(k), enc(&val)));
@@ -280,5 +279,5 @@ fn replays_the_golden_steps_it_implements() {
         "golden mismatches:\n{}",
         failed.join("\n")
     );
-    assert!(passed >= 50, "too few steps ran");
+    assert!(passed >= 54, "too few steps ran");
 }

@@ -12,7 +12,7 @@ agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_pl
 | `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors, **search** (query parser, FTS5 over the attached `fts.db`, BM25 x recency, keyset paging, highlights), sender pins |
 | `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/search`, `/conversations/{mailbox}/{cid}`, `GET|PUT /senders/categories`, `/health` |
 | not yet | the writer (ckey grouping, `conv` maintenance, migrations, sync adapters, outbox), semantic search, `live` mailbox mode, rate limits |
-| golden | `bins/eri-mail/tests/golden.rs` replays all 55 steps of `shared/mail-golden/expected.json` over HTTP: 55 pass. It works on a copy of the fixture stores because the pin steps write. |
+| golden | `bins/eri-mail/tests/golden.rs` replays all 54 steps of `shared/mail-golden/expected.json` over HTTP: 54 pass. It works on a copy of the fixture stores because the pin steps write. |
 
 The only write is the sender pin, behind `ERI_MAIL_PIN_WRITES` (off by default; off answers `403 mail.writes_disabled`). Python writes the same store, so turn it on only when Python no longer pins: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
 separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
@@ -26,8 +26,6 @@ rust/crates/eri-mail-core/tests/materialise.sh /tmp/mailfix
 cd rust && ERI_MAIL_GOLDEN_STORE=/tmp/mailfix cargo test -p eri-mail-server --test golden -- --nocapture
 ```
 
-Without `ERI_MAIL_GOLDEN_STORE` the golden test skips and says so, and it is NOT wired into CI yet (the Rust job of `tests.yml` has no oracle image step), so the 55/55 is verified locally only. `cases.json` has one case, `inbox_page4_last`, that asks for the
-page after the last one (the cursor is null, so the oracle replays page 1); the harness mirrors that, the case should be fixed on the M2a side.
 
 ## Port
 
