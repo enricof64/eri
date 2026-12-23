@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.desktopfiles
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.PreviewKind
+import io.github.enricof64.eri.files.UploadSource
+import io.github.enricof64.eri.filesui.LocalFileHost
+import io.github.enricof64.eri.filesui.PickedFile
+import io.github.enricof64.eri.filesui.resources.Res
+import io.github.enricof64.eri.filesui.resources.preview_cannot
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.io.RandomAccessFile
+import java.text.Normalizer
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * Local copies on the Mac, for what the server does not render (the original of a PDF, a HEIC picture, a video, an archive, anything):
+ * downloaded in chunks into `<cache>/<space>_<id>_<revision>/<real name>` (a partial file is continued with a range request, a copy
+ * of the same revision is reused), and drawn when the shell can itself (pictures: JPEG, PNG, GIF, WebP, BMP). Everything else gets the
+ * details card, whose "Open with" is `open` (the Mac's own default application) and whose Share is "show in Finder". Also the "Upload
+ * files" picker (the system file dialog) and the bytes of a picked file for the upload queue.
+ * [open] is injected so a test does not start applications.
+ */
+class MacLocalFileHost(
+    private val cacheDir: File,
+    private val open: (List<String>) -> Unit = ::runOpen,
+    private val maxAgeDays: Long = 30,
+) : LocalFileHost {
+
+    override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
+        withContext(Dispatchers.IO) {
+            val folder = File(cacheDir, safeBase(space, item)).apply { mkdirs() }
+            val out = File(folder, leaf(item.name))
+            if (out.isFile && out.length() == item.size) { out.setLastModified(System.currentTimeMillis()); return@withContext out.path }
+            val part = File(folder, ".part")
+            var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
+            if (offset == 0L) part.delete()
+            val chunk = 1L shl 20
+            if (item.size == 0L) part.writeBytes(ByteArray(0))
+            while (offset < item.size) {
+                val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                if (b.isEmpty()) break
+                part.appendBytes(b); offset += b.size
+                onProgress(offset.toFloat() / item.size)
+            }
+            check(offset == item.size) { "the server stopped before the end of the file" }
+            check(part.renameTo(out)) { "cannot finish the local copy" }
+            out.path
+        }
+
+    override fun forget(space: String, itemId: String) {
+        cacheDir.listFiles { f -> f.isDirectory && f.name.startsWith("${safe(space)}_${safe(itemId)}_") }?.forEach { it.deleteRecursively() }
+    }
+
+    /** Removes copies not used for [maxAgeDays] days. Call once when the app opens. */
+    fun prune(nowMs: Long = System.currentTimeMillis()) {
+        val limit = nowMs - TimeUnit.DAYS.toMillis(maxAgeDays)
+        cacheDir.listFiles { f -> f.isDirectory }?.filter { d -> (d.listFiles()?.maxOfOrNull { it.lastModified() } ?: d.lastModified()) < limit }?.forEach { it.deleteRecursively() }
+    }
+
+    override fun canShow(kind: PreviewKind) = kind == PreviewKind.IMAGE
+
+    override fun canRender(kind: PreviewKind, handle: String): Boolean =
+        kind == PreviewKind.IMAGE && File(handle).let { it.isFile && it.length() <= MAX_IMAGE_BYTES } && decode(handle) != null
+
+    @Composable
+    override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) {
+        val bmp by produceState<ImageBitmap?>(null, handle) { value = withContext(Dispatchers.Default) { decode(handle) } }
+        bmp?.let { Image(it, name, modifier, contentScale = ContentScale.Fit) } ?: Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+    }
+
+    override fun openWith(handle: String, name: String) = open(listOf(handle))
+    override fun share(handle: String, name: String) = open(listOf("-R", handle))
+
+    // ---- Upload files: the system file dialog; the picked files are read where they are, when the queue runs.
+
+    @Composable
+    override fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? = {
+        val d = FileDialog(null as Frame?, "", FileDialog.LOAD).apply { isMultipleMode = true; isVisible = true }
+        onPicked(d.files.orEmpty().filter { it.isFile }.map { PickedFile(Normalizer.normalize(it.name, Normalizer.Form.NFC), it.length(), it.absolutePath) })
+    }
+
+    override fun uploadSource(): UploadSource = FileUploadSource
+
+    companion object {
+        const val MAX_IMAGE_BYTES = 64L * 1024 * 1024
+
+        private fun safe(s: String) = s.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+        private fun safeBase(space: String, item: FileItem) = "${safe(space)}_${safe(item.id)}_${safe(item.etag)}"
+
+        /** The name as one file name: the server's names never hold a slash, but a copy on disk must not be able to leave its folder. */
+        fun leaf(name: String): String = name.replace('/', '_').replace(':', '_').trim().ifEmpty { "file" }.let { if (it == "." || it == "..") "file" else it }
+
+        private fun decode(path: String): ImageBitmap? = runCatching { org.jetbrains.skia.Image.makeFromEncoded(File(path).readBytes()).toComposeImageBitmap() }.getOrNull()
+
+        private fun runOpen(args: List<String>) {
+            runCatching {
+                if (System.getProperty("os.name").orEmpty().startsWith("Mac")) ProcessBuilder(listOf("/usr/bin/open") + args).start()
+                else java.awt.Desktop.getDesktop().open(File(args.last()))
+            }
+        }
+    }
+}
+
+/** The bytes of a picked file: its `ref` is the absolute path. Empty before the end means the file is gone (the queue then says so). */
+object FileUploadSource : UploadSource {
+    override suspend fun read(source: String, offset: Long, max: Int): ByteArray = withContext(Dispatchers.IO) {
+        val f = File(source)
+        if (!f.isFile) return@withContext ByteArray(0)
+        RandomAccessFile(f, "r").use { r ->
+            if (offset >= r.length()) return@use ByteArray(0)
+            r.seek(offset)
+            val buf = ByteArray(minOf(max.toLong(), r.length() - offset).toInt())
+            r.readFully(buf)
+            buf
+        }
+    }
+}

@@ -59,6 +59,8 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
     var statuses by remember { mutableStateOf(mapOf<String, SyncStatus>()) }
     var alive by remember { mutableStateOf(setOf<String>()) }
     var adding by remember { mutableStateOf(false) }
+    var agentTick by remember { mutableStateOf(0) }
+    var agentError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val blocker = if (demo) texts.demoNoSync else syncBlocker(config, texts, engine)
     LaunchedEffect(Unit) {
@@ -77,11 +79,13 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
         Text(texts.foldersTitle, style = MaterialTheme.typography.headlineSmall)
         Text(texts.foldersIntro, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
         if (blocker != null) Text(blocker, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp))
+        agentError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 8.dp)) }
         Button({ adding = true }, enabled = blocker == null) { Text(texts.addFolder) }
         if (folders.isEmpty()) Text(texts.noFolders, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
         LazyColumn(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(folders, key = { it.dir }) { f ->
                 FolderCard(f, statuses[f.dir] ?: SyncStatus(), texts, running = f.dir in alive,
+                    agent = engine.launchAgents?.let { a -> AgentSwitch(agentTick >= 0 && a.isInstalled(f.dir)) { on -> scope.launch(Dispatchers.IO) { engine.setAgent(f.dir, on).onFailure { agentError = texts.agentFailed }; agentTick++ } } },
                     onRemove = { engine.remove(f.dir); folders = registry.load() },
                     onRelease = { path -> scope.launch(Dispatchers.IO) { engine.release(f.dir, path) } })
             }
@@ -90,8 +94,11 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
     if (adding && config != null) AddFolder(env, config, texts, engine, onDone = { adding = false; folders = registry.load() })
 }
 
+/** The state of "keep in step when the app is closed" for a folder and the way to change it. */
+class AgentSwitch(val on: Boolean, val set: (Boolean) -> Unit)
+
 @Composable
-private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: Boolean, onRemove: () -> Unit, onRelease: (String) -> Unit) {
+private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: Boolean, agent: AgentSwitch?, onRemove: () -> Unit, onRelease: (String) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(f.dir, style = MaterialTheme.typography.titleSmall)
@@ -112,7 +119,16 @@ private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: B
                 s.blocked.forEach { Text("${it.path} (${it.why})", style = MaterialTheme.typography.bodySmall) }
             }
             if (!running) Text("(eri-sync is not running)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            OutlinedButton(onRemove) { Text(texts.remove) }
+            if (agent != null) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(agent.on, { agent.set(it) }); Text(texts.keepWhenClosed, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(texts.keepWhenClosedHint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ runCatching { java.awt.Desktop.getDesktop().open(File(f.dir)) } }) { Text(texts.localFolderOpen) }
+                OutlinedButton(onRemove) { Text(texts.remove) }
+            }
         }
     }
 }

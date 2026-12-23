@@ -88,6 +88,10 @@ object SyncCommands {
  * found by name), ended when the app quits or the folder is removed. A child that died is started again by [ensureRunning].
  */
 class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
+    /** The login items of the folders (a Mac with launchd); null elsewhere and in a scratch home. Set once, before the first [start]. */
+    var launchAgents: LaunchAgents? = null
+    private val agents get() = launchAgents
+
     private val running = HashMap<String, Process>()
 
     val available: Boolean get() = binary()?.canExecute() == true
@@ -98,6 +102,8 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     @Synchronized
     fun start(dir: String): Boolean {
         if (isRunning(dir)) return true
+        // a LaunchAgent keeps this folder: a second watcher would only be refused by the engine's lock, and started again every 15 seconds
+        if (agents?.isInstalled(dir) == true) return true
         val bin = binary() ?: return false
         running[dir] = ProcessBuilder(listOf(bin.path) + SyncCommands.watch(dir)).redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
@@ -150,6 +156,7 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
 
     fun remove(dir: String) {
         stop(dir)
+        agents?.remove(dir)
         registry.remove(dir) // the folder and its files stay exactly as they are
     }
 
@@ -158,6 +165,15 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
         val bin = binary() ?: return false
         val p = ProcessBuilder(listOf(bin.path) + SyncCommands.release(dir, path)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         return p.waitFor() == 0
+    }
+
+    /** Turns "keep this folder in step when the app is closed" on or off. On: the app's own watcher hands over to the agent. */
+    fun setAgent(dir: String, on: Boolean): Result<Unit> {
+        val a = agents ?: return Result.failure(IllegalStateException("not available here"))
+        if (!on) { a.remove(dir); start(dir); return Result.success(Unit) }
+        val bin = binary() ?: return Result.failure(IllegalStateException("eri-sync was not found"))
+        stop(dir)
+        return a.install(dir, bin).onFailure { start(dir) }
     }
 
     fun status(dir: String): SyncStatus =

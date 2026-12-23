@@ -330,10 +330,30 @@ invitations and keeps real folders in step. The File Provider path (M1 to M6) is
   every 15 seconds and started again if one died; a watcher left by a force quit still counts as running while it keeps writing its status,
   and a second one on the same folder is refused by the engine's lock. The token reaches `eri-sync` through a private temporary file, never a command line.
 * **What does not work yet, said in the screen.** The engine needs the Files host's own device token (`erif_...`), not the ERI token:
-  the screen says so instead of failing in the child. `https://` works in the engine (a private authority: the "Certificate
-  authority file" of the connect page, passed as `--ca-file`); the shell's own HTTP client trusts what the app's Java runtime trusts, so
-  a private authority is not seen by the screens yet. Previews and downloads of files other than what the server renders, uploads
-  from the shell (the phones' queue is not wired) and the Geist font are follow-ups.
+  the screen says so instead of failing in the child.
+* **Closed after the first release (2026-12-23).**
+  * *Private authority.* The shell's own HTTP client (`MacTrust`) trusts the system plus the PEM of the account (the same file the
+    engine gets as `--ca-file`); it is read when a certificate fails the system's check and again when the file changes. Nothing is
+    installed on the Mac.
+  * *Keychain.* The device token is in the macOS Keychain (service `ERI Files`, account `device-token`) through `/usr/bin/security -i`
+    (the secret is on its standard input, never in a command line); `config.json` says `"tokenIn": "keychain"` and has no token. A file
+    written by the first version is moved the first time it is read. A token the interactive parser would read differently (a space, a
+    quote, a backslash) stays in the 0600 file, as does everything when the Keychain refuses. A scratch `ERI_FILES_HOME` never touches
+    the Keychain. The engine still gets the token through its own folder (`.eri-sync/config.json`, 0600): that is the engine's contract.
+  * *LaunchAgent.* "Keep in step when the app is closed" per folder: `~/Library/LaunchAgents/io.github.enricof64.eri-sync.<hash>.plist`
+    (RunAtLoad, KeepAlive, logs in `~/Library/Logs/ERI Files/`), loaded with `launchctl bootstrap gui/<uid>`. It runs a copy of the
+    engine kept in `Application Support/ERI Files/bin/eri-sync`, so moving or replacing the app does not break it. While an agent keeps a
+    folder the app starts no watcher of its own (the engine's lock would refuse it). Off removes the plist (`bootout`) and the app's own
+    watcher takes over; the folder and its files are never touched. Not run from tests (launchctl is injected).
+  * *Files the server does not render.* `MacLocalFileHost`: the original is downloaded in chunks (a half file continues with a range
+    request, the same revision is reused, copies unused for 30 days are removed) under `Application Support/ERI Files/local/` with its
+    real name; pictures (JPEG, PNG, GIF, WebP, BMP) are drawn by the shell, everything else gets the details card with "Open with" (the
+    Mac's default application) and "Show in Finder". PDF is opened by the Mac, not drawn in the window.
+  * *Upload from the shell.* "Upload files" uses the system file dialog and the phones' queue (`UploadManager`, the same SQLite store
+    and driver, resumable); the Files screen runs it while it is open (there is no background worker on the Mac yet).
+  * *Gradle dependency verification.* `gradle/verification-metadata.xml` of this build (sha256, generated for Linux x64 and macOS arm64).
+    Regenerate with `gradle/verification/regenerate.sh` after a version change.
+  The Geist font is still a follow-up.
 * **Verified on an Apple M3 (macOS 26):** the build and 10 tests (the shell's logic, the screens drawn headless: connect page, demo, rail and
   Folders page, and an engine test that adds a folder through the shell's `SyncEngine` to the real `eri-sync` and the real `eri-files`
   server, sees the file arrive on the server and in a second folder, `status.json` go to `idle`, and the folder be removed and added again); `createDistributable` produces the `.app` with `eri-sync` inside

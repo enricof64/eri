@@ -32,14 +32,39 @@ class AppDirs(val root: File) {
 @Serializable
 data class MacConfig(val serverUrl: String = "", val filesUrl: String? = null, val token: String = "", val caFile: String? = null)
 
-class ConfigStore(private val dirs: AppDirs) {
-    fun load(): MacConfig? = runCatching { json.decodeFromString<MacConfig>(dirs.config.readText()) }.getOrNull()
-        ?.takeIf { it.serverUrl.isNotBlank() && it.token.isNotBlank() }
+/**
+ * The account on disk. With a [secrets] store (the Keychain) the token is NOT in `config.json`: the file says `"tokenIn": "keychain"` and
+ * the token is read from there; a file written by an earlier version (the token in it) is moved to the Keychain the first time it is
+ * read. Without one (or when the store refuses) the file keeps the token, mode 0600, as before.
+ */
+class ConfigStore(private val dirs: AppDirs, private val secrets: SecretStore = NoSecretStore) {
+    @Serializable
+    private data class OnDisk(val serverUrl: String = "", val filesUrl: String? = null, val token: String = "", val caFile: String? = null, val tokenIn: String? = null)
 
-    fun save(c: MacConfig) = writePrivate(dirs.ensure().config, json.encodeToString(c))
+    fun load(): MacConfig? {
+        val d = runCatching { json.decodeFromString<OnDisk>(dirs.config.readText()) }.getOrNull() ?: return null
+        if (d.serverUrl.isBlank()) return null
+        val token = when {
+            d.tokenIn == KEYCHAIN -> secrets.get(ACCOUNT).orEmpty()
+            else -> d.token.also { if (it.isNotBlank() && secrets.put(ACCOUNT, it)) writePrivate(dirs.config, json.encodeToString(d.copy(token = "", tokenIn = KEYCHAIN))) }
+        }
+        return token.takeIf { it.isNotBlank() }?.let { MacConfig(d.serverUrl, d.filesUrl, it, d.caFile) }
+    }
+
+    fun save(c: MacConfig) {
+        val inKeychain = c.token.isNotBlank() && secrets.put(ACCOUNT, c.token)
+        if (!inKeychain) secrets.delete(ACCOUNT)
+        writePrivate(dirs.ensure().config, json.encodeToString(OnDisk(c.serverUrl, c.filesUrl, if (inKeychain) "" else c.token, c.caFile, if (inKeychain) KEYCHAIN else null)))
+    }
 
     fun clear() {
+        secrets.delete(ACCOUNT)
         dirs.config.delete()
+    }
+
+    companion object {
+        const val KEYCHAIN = "keychain"
+        const val ACCOUNT = "device-token"
     }
 }
 

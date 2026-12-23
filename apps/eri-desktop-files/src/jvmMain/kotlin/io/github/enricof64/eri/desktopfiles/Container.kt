@@ -18,11 +18,14 @@ import io.github.enricof64.eri.files.NativeBackend
 import io.github.enricof64.eri.files.SessionExchange
 import io.github.enricof64.eri.files.SqlFilesCache
 import io.github.enricof64.eri.files.SqlPinStore
+import io.github.enricof64.eri.files.SqlUploadStore
+import io.github.enricof64.eri.files.UploadManager
 import io.github.enricof64.eri.filesui.FilesEnv
 import io.github.enricof64.eri.filesui.NoLocalFiles
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.store.SqlDb
 import io.github.enricof64.eri.store.openMacSqlDb
+import java.io.File
 
 /**
  * The hand-written dependencies of the Mac app, as the phones' containers do it: one HTTP client, one database, one session
@@ -36,6 +39,7 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
 
     /** The screens' environment for [c]; null when its files address cannot be worked out. [changed] runs after a saved address. */
     fun envFor(c: MacConfig, changed: () -> Unit): FilesEnv? {
+        MacTrust.caFile = c.caFile?.takeIf { it.isNotBlank() }?.let(::File)
         val base = FilesEndpoint.resolve(c.serverUrl, c.filesUrl) ?: return null
         val provider = FilesSessionProvider(mint = { eri -> SessionExchange(c.serverUrl, { eri }, http).mint(eri) }, nowMs = now)
         val token: suspend () -> String = { provider.tokenFor(c.token) }
@@ -51,9 +55,12 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
                 changed()
             }
         }
+        val host = MacLocalFileHost(File(dirs.root, "local").also { it.mkdirs() }).also { it.prune() }
+        // the queue lives in the same database as the cache; the Files screen runs it while it is open (there is no background worker)
+        val uploads = UploadManager(backend, SqlUploadStore(db, owner), host.uploadSource(), now, names = MacNameNormalizer).also { it.start() }
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = "native", now = now),
-            SqlPinStore(db, owner), NoLocalFiles, now, false, null, null, address, MacNameNormalizer,
+            SqlPinStore(db, owner), host, now, false, uploads, null, address, MacNameNormalizer,
         )
     }
 
