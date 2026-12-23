@@ -99,6 +99,17 @@ External services stay **supported as optional connectors**: an *external addres
   - undo a cut-over: flags back, `eri-pim import cutover ... --reopen`, then export from the mirror and, **only after switching off the old
     service's own mail sending**, load it there. Keep the pre-import zip as the last resort (`eri-pim rebuild` into an empty database).
 
+## Things to check
+
+- Before `--apply`: `people.linked` against `people.crm_only` must match what you expect (a CRM contact is linked to a card by UUID,
+  else by a shared phone or e-mail; several candidate cards = `ambiguous_match`, review only, no card is made). Tune `avatar_markers`
+  until `photos.uri_kept` is about 0: a kept URI points at a host that will be switched off.
+- `map.json` holds source paths and principals: treat it as private, like the bundles. Imported **address books** are not read-only
+  during the shadow phase (calendars are): a device write shows up as `changed_in_target` and is kept.
+- Rollback goes newest-first; empty nightly runs are recorded as runs, so step back through them.
+- After restarting the service, check `GET /health` (export lag).
+- After a cut-over of an area the plan lists `area.cut_over.<area>` and writes nothing for it.
+
 ## Reading the output
 
 Exit codes: 0 ok, 3 something was left alone, 4 verification failed. Output lines are counts and codes. Keep `dry.json`; delete the bundles.

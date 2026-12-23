@@ -243,3 +243,100 @@ fn records_already_in_the_target_after_a_rebuild_are_adopted_not_duplicated() {
     );
     assert!(count(&p, "cards.adopted") > 0 && count(&p, "objects.adopted") > 0);
 }
+
+#[test]
+fn a_contact_whose_card_has_the_name_written_differently_is_linked_not_duplicated() {
+    let (mut b1, b2, _, _) = pull_all();
+    for c in b1.collections.iter_mut().filter(|c| c.book) {
+        for i in c.items.iter_mut().filter(|i| i.raw.contains("uid-bruno")) {
+            i.raw = i.raw.replace("FN:Bruno Bianchi", "FN:Bianchi Bruno Maria");
+        }
+    }
+    let p = build_plan(
+        &[b1, b2],
+        &mapping(),
+        &Snapshot::default(),
+        &Options {
+            default_cc: "39".into(),
+            ..Default::default()
+        },
+    );
+    assert_eq!(count(&p, "people.linked"), 3);
+    assert_eq!(count(&p, "people.name_differs"), 1);
+    assert_eq!(
+        count(&p, "people.crm_only"),
+        1,
+        "only the contact with no card at all"
+    );
+}
+
+#[test]
+fn several_cards_that_could_be_the_contact_are_reviewed_and_no_card_is_made() {
+    let (mut b1, b2, _, _) = pull_all();
+    let shared = |uid: &str, who: &str| {
+        vcard(
+            uid,
+            who,
+            "Landline",
+            "+39 345 000 0006",
+            &format!("{who}@example.test"),
+            "",
+        )
+    };
+    b1.collections
+        .iter_mut()
+        .find(|c| c.book && c.name == "Main")
+        .unwrap()
+        .items
+        .extend([
+            eri_pim_import::bundle::SrcItem {
+                id: "l1.vcf".into(),
+                etag: None,
+                raw: shared("uid-l1", "Lia"),
+            },
+            eri_pim_import::bundle::SrcItem {
+                id: "l2.vcf".into(),
+                etag: None,
+                raw: shared("uid-l2", "Leo"),
+            },
+        ]);
+    let p = build_plan(
+        &[b1, b2],
+        &mapping(),
+        &Snapshot::default(),
+        &Options {
+            default_cc: "39".into(),
+            ..Default::default()
+        },
+    );
+    assert_eq!(count(&p, "people.ambiguous_match"), 1);
+    assert_eq!(
+        count(&p, "people.crm_only"),
+        0,
+        "no second card for an ambiguous contact"
+    );
+    assert!(
+        !p.ops
+            .iter()
+            .any(|o| matches!(o, Op::UpsertPerson { key, .. } if key == "crm:7"))
+    );
+}
+
+#[test]
+fn nothing_is_planned_for_an_area_that_was_cut_over() {
+    let mut snap = Snapshot::default();
+    let first = plan_of(&snap);
+    apply_to_snapshot(&mut snap, &first.ops);
+    snap.writer.insert("calendar".into(), "pim".into());
+    let (mut b1, b2, _, _) = pull_all();
+    for c in b1.collections.iter_mut().filter(|c| c.name == "Personal") {
+        c.items
+            .iter_mut()
+            .find(|i| i.raw.contains("ev-plain"))
+            .unwrap()
+            .raw = event("ev-plain", "moved", "");
+    }
+    let p = build_plan(&[b1, b2], &mapping(), &snap, &Options::default());
+    assert!(p.ops.is_empty());
+    assert!(count(&p, "area.cut_over.calendar") > 0);
+}

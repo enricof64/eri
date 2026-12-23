@@ -93,6 +93,13 @@ fn summary(p: &Plan) -> Vec<String> {
         p.ops.len(),
         p.reviews.len()
     )];
+    for area in ["contacts", "calendar"] {
+        if c(&format!("area.cut_over.{area}")) > 0 {
+            l.push(format!(
+                "  area {area} was cut over to the native service: nothing is planned for it"
+            ));
+        }
+    }
     for kind in [
         "cards",
         "objects",

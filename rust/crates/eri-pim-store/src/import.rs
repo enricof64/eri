@@ -470,9 +470,27 @@ impl Store {
                 .await?
                 .map(|r| r.get(0));
             if w.as_deref() == Some("pim") {
-                return Err(StoreError::Conflict);
+                return Err(StoreError::CutOver);
             }
         }
+        // explicit ids of the plan: a row that draws a fresh id must never take one the plan is about to insert
+        let mut floors: BTreeMap<&str, i64> = BTreeMap::new();
+        for op in ops {
+            match op {
+                Op::UpsertPerson { id: Some(i), .. } => {
+                    let e = floors.entry("person").or_default();
+                    *e = (*e).max(*i);
+                }
+                Op::PutRow {
+                    id: Some(i), data, ..
+                } => {
+                    let e = floors.entry(table_of(data.kind())).or_default();
+                    *e = (*e).max(*i);
+                }
+                _ => {}
+            }
+        }
+        let floor = |t: &str| floors.get(t).copied().unwrap_or(0);
         let run: i64 = tx
             .query_one(
                 "INSERT INTO pim.import_run (source_id, mode, plan_hash, counts) VALUES ($1, $2, $3, $4::text::jsonb) RETURNING id",
@@ -508,7 +526,7 @@ impl Store {
                     match (&prev, expect) {
                         (None, Expect::Absent) => {
                             if id.is_none() && synced.insert("person") {
-                                setval(&tx, "person").await?;
+                                setval(&tx, "person", floor("person")).await?;
                             }
                             let legacy = format!("{source}:{key}");
                             let new_id: i64 = match id {
@@ -605,7 +623,18 @@ impl Store {
                             .and_then(|p| p.target_ref.parse::<i64>().ok()),
                         None => None,
                     };
-                    write_item(&tx, c, coll_id, uid, href, raw, pid, &mut synced).await?;
+                    write_item(
+                        &tx,
+                        c,
+                        coll_id,
+                        uid,
+                        href,
+                        raw,
+                        pid,
+                        floor("person"),
+                        &mut synced,
+                    )
+                    .await?;
                     seq += 1;
                     let action = if cur.is_some() { "updated" } else { "created" };
                     journal(
@@ -730,7 +759,7 @@ impl Store {
                     match (&prev, expect) {
                         (None, Expect::Absent) => {
                             if id.is_none() && synced.insert(kind) {
-                                setval(&tx, table_of(kind)).await?;
+                                setval(&tx, table_of(kind), floor(table_of(kind))).await?;
                             }
                             let rid =
                                 insert_row(&tx, pid, *id, data, &format!("{source}:{key}")).await?;
@@ -794,7 +823,7 @@ impl Store {
             }
         }
         for t in ["person", "person_note", "interaction", "reminder"] {
-            setval(&tx, t).await?;
+            setval(&tx, t, floor(t)).await?;
         }
         for r in reviews {
             tx.execute(
@@ -875,7 +904,18 @@ impl Store {
                     };
                     let (coll_id, _) = item_state(&tx, cc, &target_ref).await?;
                     let uid = uid_of(cc, raw)?;
-                    write_item(&tx, cc, coll_id, &uid, &target_ref, raw, None, &mut synced).await?;
+                    write_item(
+                        &tx,
+                        cc,
+                        coll_id,
+                        &uid,
+                        &target_ref,
+                        raw,
+                        None,
+                        0,
+                        &mut synced,
+                    )
+                    .await?;
                     restore_record(&tx, source, &kind, &key, before_record.as_ref()).await?;
                     u.undone += 1;
                 }
@@ -947,8 +987,18 @@ impl Store {
                         );
                         let (coll_id, _) = item_state(&tx, cc, &target_ref).await?;
                         let uid = uid_of(cc, &raw)?;
-                        write_item(&tx, cc, coll_id, &uid, &target_ref, &raw, None, &mut synced)
-                            .await?;
+                        write_item(
+                            &tx,
+                            cc,
+                            coll_id,
+                            &uid,
+                            &target_ref,
+                            &raw,
+                            None,
+                            0,
+                            &mut synced,
+                        )
+                        .await?;
                     } else if kind == "person" {
                         let d = before_json
                             .as_ref()
@@ -1051,12 +1101,12 @@ fn uid_of(c: &CollRef, raw: &[u8]) -> Result<String> {
     }
 }
 
-async fn setval(tx: &tokio_postgres::Transaction<'_>, table: &str) -> Result<()> {
+async fn setval(tx: &tokio_postgres::Transaction<'_>, table: &str, floor: i64) -> Result<()> {
     let table = match table {
         "person" | "person_note" | "interaction" | "reminder" => table,
         _ => return Ok(()),
     };
-    tx.execute(&format!("SELECT setval(pg_get_serial_sequence('pim.{table}', 'id'), greatest(coalesce((SELECT max(id) FROM pim.{table}), 0), 1), (SELECT count(*) > 0 FROM pim.{table}))"), &[]).await?;
+    tx.execute(&format!("SELECT setval(pg_get_serial_sequence('pim.{table}', 'id'), greatest(coalesce((SELECT max(id) FROM pim.{table}), 0), {floor}, 1), (SELECT count(*) > 0 FROM pim.{table}) OR {floor} > 0)"), &[]).await?;
     Ok(())
 }
 
@@ -1194,6 +1244,7 @@ async fn write_item(
     href: &str,
     raw: &[u8],
     person: Option<i64>,
+    person_floor: i64,
     synced: &mut BTreeSet<&str>,
 ) -> Result<()> {
     let tag = etag(raw);
@@ -1219,7 +1270,7 @@ async fn write_item(
             (None, Some(p)) => p,
             (None, None) => {
                 if synced.insert("person") {
-                    setval(tx, "person").await?;
+                    setval(tx, "person", person_floor).await?;
                 }
                 tx.query_one("INSERT INTO pim.person (owner_scope, kind, display_name_idx) VALUES ($1, 'external', $2) RETURNING id", &[&c.scope, &ix.fn_.to_lowercase()]).await?.get(0)
             }

@@ -127,3 +127,36 @@ fn the_fetch_binary_is_the_only_one_with_a_socket_and_speaks_only_read_verbs() {
         "the transport depends on the trait crate and the standard library only"
     );
 }
+
+#[test]
+fn the_transport_and_the_fetch_binary_have_no_mail_or_scheduling_code() {
+    for dir in ["crates/eri-connect-http/src", "bins/eri-import-fetch/src"] {
+        for e in std::fs::read_dir(rust_root().join(dir)).unwrap().flatten() {
+            let text = std::fs::read_to_string(e.path()).unwrap();
+            for (n, line) in text.lines().enumerate() {
+                let t = line.trim_start();
+                if t.starts_with("//") {
+                    continue;
+                }
+                let low = t.to_ascii_lowercase();
+                for tok in [
+                    "smtp",
+                    "sendmail",
+                    "lettre",
+                    "imip",
+                    "itip",
+                    "schedule-",
+                    "process::command",
+                    "command::new",
+                ] {
+                    assert!(
+                        !low.contains(tok),
+                        "{}:{} names `{tok}`",
+                        e.path().display(),
+                        n + 1
+                    );
+                }
+            }
+        }
+    }
+}

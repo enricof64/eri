@@ -448,29 +448,39 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
             .uuid
             .as_ref()
             .and_then(|u| by_uid.get(&u.to_lowercase()).copied());
-        let mut ambiguous = false;
         if hit.is_none() {
+            // candidates: unlinked cards that share any phone or e-mail key
             let mut cands: BTreeSet<usize> = BTreeSet::new();
             for k in &pkeys {
                 for &i in by_key.get(k).into_iter().flatten() {
-                    if !linked.contains(&i)
-                        && (card_meta[&i].1 == pname
-                            || pname.is_empty()
-                            || card_meta[&i].1.is_empty())
-                    {
+                    if !linked.contains(&i) {
                         cands.insert(i);
                     }
                 }
             }
-            match cands.len() {
-                0 => {}
-                1 => hit = cands.iter().next().copied(),
-                _ => ambiguous = true,
+            let same_name = |i: &usize| {
+                card_meta[i].1 == pname || pname.is_empty() || card_meta[i].1.is_empty()
+            };
+            let narrowed: Vec<usize> = cands.iter().copied().filter(same_name).collect();
+            match (cands.len(), narrowed.len()) {
+                (0, _) => {}
+                // one card shares a key: it is the person's, even when the names are written differently
+                (1, _) => {
+                    let i = *cands.iter().next().unwrap_or(&0);
+                    hit = Some(i);
+                    if !same_name(&i) {
+                        cx.report.inc("people.name_differs");
+                        cx.review("name_differs", "person", &key);
+                    }
+                }
+                (_, 1) => hit = Some(narrowed[0]),
+                _ => {
+                    // several cards could be this person: never guess, never make another card; a person decides
+                    cx.report.inc("people.ambiguous_match");
+                    cx.review("ambiguous_match", "person", &key);
+                    continue;
+                }
             }
-        }
-        if ambiguous {
-            cx.report.inc("people.ambiguous_match");
-            cx.review("ambiguous_match", "person", &key);
         }
         if p.has_avatar_url {
             cx.report.inc("photos.crm_avatar_dropped");
@@ -788,7 +798,9 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
             .or_default()
             .push((it.uid.clone(), etag.clone()));
         wanted.insert((kind.to_string(), it.key.clone()));
-        if mismatched.contains(&it.c) {
+        if mismatched.contains(&it.c)
+            || snap.writer.get(it.c.area()).map(String::as_str) == Some("pim")
+        {
             continue;
         }
         let sh = hash_bytes(it.raw.as_bytes());
@@ -926,6 +938,27 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
     }
     ops.extend(row_ops);
 
+    // an area that was cut over belongs to the native service: nothing is planned for it
+    for area in ["contacts", "calendar"] {
+        if snap.writer.get(area).map(String::as_str) == Some("pim") {
+            let before = ops.len();
+            ops.retain(|o| {
+                let a = match o {
+                    Op::EnsureCollection { c, .. }
+                    | Op::PutItem { c, .. }
+                    | Op::RemoveItem { c, .. } => c.area(),
+                    Op::Adopt { coll: Some(c), .. } => c.area(),
+                    _ => "contacts",
+                };
+                a != area
+            });
+            cx.report.add(
+                &format!("area.cut_over.{area}"),
+                (before - ops.len()) as u64 + 1,
+            );
+        }
+    }
+
     // what the importer made and the source no longer has
     let mut gone: Vec<(&(String, String), &eri_pim_store::import::ProvRec)> = snap
         .prov
@@ -1012,6 +1045,9 @@ pub struct Verify {
 pub fn verify(plan: &Plan, snap: &Snapshot) -> Verify {
     let mut v = Verify::default();
     for (c, exp) in &plan.expected {
+        if snap.writer.get(c.area()).map(String::as_str) == Some("pim") {
+            continue;
+        }
         v.collections_total += 1;
         let mut found: Vec<String> = vec![];
         let mut want: Vec<String> = vec![];

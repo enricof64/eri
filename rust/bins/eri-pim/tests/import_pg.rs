@@ -455,11 +455,30 @@ async fn the_cutover_switch_stops_the_importer_and_the_writer_lock_keeps_it_from
             .raw = support::event("ev-plain", "Plain lunch, moved again", "");
     }
     std::fs::write(f.dir.join("dav.json"), serde_json::to_vec(&b1).unwrap()).unwrap();
-    let e = import_cmd::run(&dsn, &cmd("run", &f, &["--apply"]))
+    let dry = import_cmd::run(&dsn, &cmd("run", &f, &[])).await.unwrap();
+    assert!(
+        dry.lines
+            .iter()
+            .any(|l| l.contains("area calendar was cut over")),
+        "{:?}",
+        dry.lines
+    );
+    let out = import_cmd::run(&dsn, &cmd("run", &f, &["--apply"]))
         .await
-        .err()
         .unwrap();
-    assert!(e.contains("it changed meanwhile"), "{e}");
+    assert_eq!(out.code, 0, "{:?}", out.lines);
+    let raw: Vec<u8> = db
+        .admin
+        .query_one("SELECT raw FROM pim.cal_object WHERE uid = 'ev-plain'", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        String::from_utf8(raw)
+            .unwrap()
+            .contains("SUMMARY:Plain lunch\r\n"),
+        "the cut-over calendar was not touched"
+    );
     // reopening (the rollback of the cut-over) lets it write again, and the calendars are feeds again
     import_cmd::run(
         &dsn,
@@ -523,6 +542,41 @@ async fn records_already_in_the_target_after_a_rebuild_are_adopted_not_duplicate
         .await
         .unwrap();
     assert!(snap.prov.len() >= 30);
+    let _ = std::fs::remove_dir_all(&f.dir);
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn ids_taken_by_native_rows_never_collide_with_the_crm_ids_in_one_run() {
+    if !ready() {
+        return;
+    }
+    let db = Db::new(true).await;
+    with_import_schema(&db).await;
+    // a native person with native notes whose ids are one of the CRM's note ids (11) and one above the CRM's highest (15)
+    db.admin.batch_execute("INSERT INTO pim.person (id, owner_scope) VALUES (500, 'alice'); INSERT INTO pim.person_note (id, person_id, body) VALUES (11, 500, 'native'), (15, 500, 'native too')").await.unwrap();
+    let f = files("f");
+    let out = import_cmd::run(&db.dsn, &cmd("run", &f, &["--apply"]))
+        .await
+        .unwrap();
+    assert_eq!(out.code, 0, "{:?}", out.lines);
+    let n: i64 = db
+        .admin
+        .query_one("SELECT count(*) FROM pim.person_note", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(
+        n, 6,
+        "2 native + 4 imported, no unique violation, nothing overwritten"
+    );
+    let kept: String = db
+        .admin
+        .query_one("SELECT body FROM pim.person_note WHERE id = 11", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(kept, "native");
     let _ = std::fs::remove_dir_all(&f.dir);
     db.drop().await;
 }
