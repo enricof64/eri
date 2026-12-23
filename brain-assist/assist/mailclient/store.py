@@ -77,13 +77,17 @@ CREATE TABLE IF NOT EXISTS rule (id TEXT PRIMARY KEY, ord INTEGER NOT NULL DEFAU
 CREATE TABLE IF NOT EXISTS local_tag (row INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(row, tag));
 """
 
-# One migration today: the file never needed an ALTER. A later change is the next number.
-_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_SCHEMA)]
+# 2: one row per message per organising operation (ids and codes only: never a subject, an address or a label name)
+_ACTION_AUDIT = """
+CREATE TABLE IF NOT EXISTS action_audit (ts INTEGER NOT NULL, op TEXT NOT NULL, mid TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
+  actor TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL);
+"""
+_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_SCHEMA), _sqlite_migrate.Migration(2, "action_audit", sql=_ACTION_AUDIT)]
 _EXPECT = {"message": ("row", "date", "thread", "match_key"), "membership": ("row", "container"),
            "state": ("k", "v"), "audit": ("ts", "event", "n"), "blob": ("mid", "name", "size", "stub", "job"),
            "job": ("id", "kind", "state", "want_pause"), "job_error": ("job", "mid", "code", "ts"),
            "undo": ("id", "ts", "ops", "done"), "rule": ("id", "ord", "doc", "ran", "touched", "previewed"),
-           "local_tag": ("row", "tag")}
+           "local_tag": ("row", "tag"), "action_audit": ("ts", "op", "mid", "target", "actor", "outcome")}
 
 
 # ── where the store may live ────────────────────────────────────────────────
@@ -587,6 +591,20 @@ class MailStore:
     def audit(self, event: str, n: int = 0) -> None:
         self.meta.execute("INSERT INTO audit(ts, event, n) VALUES (?,?,?)", (int(time.time()), event[:40], int(n)))
         self.meta.commit()
+
+    def audit_actions(self, rows: Sequence[Tuple[str, str, str, str, str]]) -> None:
+        """(op, mid, target label id, actor, outcome) per message. Ids and stable codes only; every text is clipped."""
+        now = int(time.time())
+        self.meta.executemany("INSERT INTO action_audit(ts, op, mid, target, actor, outcome) VALUES (?,?,?,?,?,?)",
+                              [(now, o[:20], m[:300], t[:64], a[:60], c[:40]) for o, m, t, a, c in rows])
+        self.meta.commit()
+
+    def audit_has_actor(self, actor: str) -> bool:
+        return self.meta.execute("SELECT 1 FROM action_audit WHERE actor=? LIMIT 1", (actor[:60],)).fetchone() is not None
+
+    def audit_tail(self, limit: int = 100) -> List[Dict[str, Any]]:
+        return [dict(r) for r in self.meta.execute("SELECT ts, op, mid, target, actor, outcome FROM action_audit ORDER BY rowid DESC LIMIT ?",
+                                                   (max(1, min(limit, 1000)),))]
 
     # ── reads ──────────────────────────────────────────────────────────────
     def _item(self, r: sqlite3.Row) -> Dict[str, Any]:

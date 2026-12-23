@@ -84,7 +84,7 @@ async def execute(box: V.Box, st: Any, plans: Dict[str, List[Tuple[str, Dict[str
                 for i in range(0, len(v["ids"]), BATCH):
                     chunk = v["ids"][i:i + BATCH]
                     res = await W.apply(box.user, box.id, writer, be, st,
-                                        [{"op": v["op"], "message_ids": chunk, "target": v["target"]}])
+                                        [{"op": v["op"], "message_ids": chunk, "target": v["target"]}], actor="rule:" + str(v["rule"])[:40])
                     if res["undo_id"]:
                         undo_ids.append(res["undo_id"])
                     written += len(res["applied"])
