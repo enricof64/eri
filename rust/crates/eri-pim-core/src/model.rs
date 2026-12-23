@@ -66,6 +66,8 @@ pub struct Person {
     pub owner_scope: String,
     pub kind: PersonKind,
     pub display_name_idx: String,
+    #[serde(default)]
+    pub description: String,
     pub brain_user_id: Option<String>,
     pub legacy_ref: Option<String>,
 }

@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS pim.person (
     owner_scope      text        NOT NULL,
     kind             text        NOT NULL DEFAULT 'external' CHECK (kind IN ('self', 'member', 'external')),
     display_name_idx text        NOT NULL DEFAULT '',
+    -- the short blurb the Brain shows under a name ("neighbour, has the spare key"): Brain data, never put in a vCard
+    description      text        NOT NULL DEFAULT '',
     brain_user_id    text,
     legacy_ref       text,
     deleted_at       timestamptz,
@@ -221,6 +223,7 @@ CREATE INDEX IF NOT EXISTS pim_reminder_due_idx ON pim.reminder (next_expected_d
 CREATE TABLE IF NOT EXISTS pim.person_tag (
     person_id bigint NOT NULL REFERENCES pim.person (id) ON DELETE CASCADE,
     tag       text   NOT NULL,
+    added_at  timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (person_id, tag)
 );
 

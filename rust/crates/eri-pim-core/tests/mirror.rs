@@ -97,6 +97,7 @@ fn tree() -> Tree {
                 owner_scope: "alice".into(),
                 kind: PersonKind::External,
                 display_name_idx: "clara verdi".into(),
+                description: "Neighbour".into(),
                 brain_user_id: None,
                 legacy_ref: Some("ext:3".into()),
             }],

@@ -6,6 +6,7 @@
       "owner_scope": "alice",
       "kind": "external",
       "display_name_idx": "clara verdi",
+      "description": "Neighbour",
       "brain_user_id": null,
       "legacy_ref": "ext:3"
     }
