@@ -67,7 +67,35 @@ Rules that never change inside `/1`:
 `invalid_input` (a field failed validation), `limit_exceeded`, `bad_correlation`
 (not positive semi-definite), `whatif_mismatch` (seed, paths or horizon differ),
 `missing_price`, `missing_fx`, `oversold`, `numeric_overflow`, `timeout`,
-`internal`. The HTTP wrapper adds `busy`.
+`internal`. The HTTP wrapper adds `busy`. The parameter-pack loader (below)
+adds `unknown_primitive`, `duplicate_pack`, `no_pack` and `pack_version_not_found`.
+
+### Tax parameter packs (`eri_finance_engine::tax`, no op yet)
+
+A pack is a versioned JSON set of tax parameters for one country and one tax
+year (`eri.fiscale.pack/1`; shape in
+`rust/crates/eri-finance-engine/schemas/tax-pack-1.schema.json`). The module
+only **loads and validates**: `load_pack(&str)`, `PackSet` (versions side by
+side, the latest wins unless one is pinned, the same version twice is refused)
+and `Selector`. It reads no file and no network; the calculation comes later
+and receives the pack as data in the request.
+
+- **Closed vocabulary** of 14 primitives (brackets, flat rate, relief of three
+  kinds with ceiling, group ceiling, overflow and carry-forward, household
+  divisor, taper, surcharge table, clamp, loss carry-forward, regimes and the
+  regime selection, calendar). A rule outside it blocks the whole pack
+  (`unknown_primitive`); nothing is skipped or hard-coded.
+- **Integers only**: cents and basis points. A value may change on a date
+  (`ceiling_cents` as a list of periods).
+- **Confidence per rule** (`verified`, `secondary`, `unverified`, `unknown`) and
+  an optional `pending_law`; `Pack::needs_review()` lists what the estimate must
+  flag.
+- **Custom sets** (`origin: custom`, with an `owner`) are labelled
+  «custom, unverified», cannot claim better, and have a flat-tax mode. A missing
+  pack answers `no_pack`: the custom mode, never a guess.
+- **Which country or regime a person uses is configuration of the deployment**,
+  loaded at run time from outside the repository. The repository holds only the
+  mechanism and invented test packs (`tests/data/tax/`, country codes `XA`, `XB`).
 
 ## 2. Performance (`performance`, `performance_series`)
 
