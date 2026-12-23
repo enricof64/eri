@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.desktopfiles
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+
+/** Where the app keeps its own things: `~/Library/Application Support/ERI Files` (a test passes a temporary folder). */
+class AppDirs(val root: File) {
+    val config get() = File(root, "config.json")
+    val folders get() = File(root, "folders.json")
+    val db get() = File(root, "eri-files.db")
+    fun ensure(): AppDirs = apply { root.mkdirs() }
+
+    companion object {
+        fun default(): AppDirs =
+            AppDirs(File(System.getProperty("user.home"), "Library/Application Support/ERI Files"))
+    }
+}
+
+/**
+ * The one account of this Mac. [serverUrl] is the brain-assist address; [filesUrl] the files address when it differs.
+ * [token] is an `erif_` device token (the Files server's own credential) or the person's ERI token (it goes to brain-assist only,
+ * which answers with a short-lived session: see FilesSession). The file is readable by its owner only.
+ */
+@Serializable
+data class MacConfig(val serverUrl: String = "", val filesUrl: String? = null, val token: String = "")
+
+class ConfigStore(private val dirs: AppDirs) {
+    fun load(): MacConfig? = runCatching { json.decodeFromString<MacConfig>(dirs.config.readText()) }.getOrNull()
+        ?.takeIf { it.serverUrl.isNotBlank() && it.token.isNotBlank() }
+
+    fun save(c: MacConfig) = writePrivate(dirs.ensure().config, json.encodeToString(c))
+
+    fun clear() {
+        dirs.config.delete()
+    }
+}
+
+/** Writes [text] atomically into a file only its owner can read (it may hold a token). */
+fun writePrivate(file: File, text: String) {
+    file.absoluteFile.parentFile?.mkdirs()
+    val tmp = File(file.absoluteFile.parentFile, file.name + ".tmp")
+    Files.deleteIfExists(tmp.toPath())
+    Files.createFile(tmp.toPath(), java.nio.file.attribute.PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+    tmp.writeText(text)
+    Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+}
