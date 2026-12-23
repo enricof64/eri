@@ -650,3 +650,319 @@ async fn a_person_never_reaches_another_scope_and_a_write_is_mirrored() {
     );
     w.db.drop().await;
 }
+
+async fn rel(w: &W, who: &[(&str, &str)], a: i64, b: i64, ty: &str) -> Value {
+    let (st, v) = post(
+        w,
+        who,
+        "/v1/pim/relations",
+        json!({"person_id": a, "other_id": b, "type": ty}),
+    )
+    .await;
+    assert_eq!(st, 200, "{v}");
+    v
+}
+
+async fn source_of_row(w: &W, id: i64) -> String {
+    w.db.admin
+        .query_one("SELECT source FROM pim.relationship WHERE id = $1", &[&id])
+        .await
+        .unwrap()
+        .get::<_, String>(0)
+}
+
+async fn count(w: &W) -> i64 {
+    w.db.admin
+        .query_one("SELECT count(*) FROM pim.relationship", &[])
+        .await
+        .unwrap()
+        .get::<_, i64>(0)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn relations_between_other_people_are_marked_and_filtered() {
+    need_pg!();
+    let w = world(true).await;
+    // mine: Dora is my grandmother. Between others: Dora and Gino are a couple; Bea is Gino's child.
+    let mine = post(&w, &PERSON, "/v1/pim/relations", json!({"person_id": w.dora, "other_id": w.ego, "type": "grandparent", "side": "maternal", "term_gender": "f"})).await.1;
+    assert_eq!(mine["scope"], "mine");
+    let couple = rel(&w, &PERSON, w.dora, w.gino, "partner").await;
+    assert_eq!(
+        (couple["scope"].as_str(), couple["source"].as_str()),
+        (Some("others"), Some("manual"))
+    );
+    assert_eq!(
+        couple["links"]["person"],
+        format!("/v1/pim/people/{}/tree", couple["person_id"])
+    );
+    let kid = rel(&w, &PERSON, w.bea, w.gino, "child").await;
+    assert_eq!(kid["scope"], "others");
+    // the list says it for every row and filters on it
+    let (_, all) = get(&w, "/v1/pim/relations").await;
+    assert_eq!(all["relations"].as_array().unwrap().len(), 3);
+    let (_, m) = get(&w, "/v1/pim/relations?scope=mine").await;
+    assert_eq!(m["relations"].as_array().unwrap().len(), 1);
+    assert_eq!(m["relations"][0]["scope"], "mine");
+    let (_, o) = get(&w, "/v1/pim/relations?scope=others").await;
+    assert_eq!(o["relations"].as_array().unwrap().len(), 2);
+    assert!(
+        o["relations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["scope"] == "others")
+    );
+    let (st, v) = get(&w, "/v1/pim/relations?scope=everyone").await;
+    assert_eq!((st, v["detail"].as_str()), (422, Some("pim.bad_scope")));
+    // a change keeps the mark
+    let id = couple["id"].as_i64().unwrap();
+    let (st, v) = json_http(
+        w.api.addr,
+        "PATCH",
+        &format!("/v1/pim/relations/{id}"),
+        &PERSON,
+        Some(&json!({"type": "spouse"})),
+    )
+    .await;
+    assert_eq!((st, v["scope"].as_str()), (200, Some("others")));
+    w.db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_card_of_any_person_shows_the_relations_among_the_people_around_them() {
+    need_pg!();
+    let w = world(true).await;
+    rel(&w, &PERSON, w.dora, w.gino, "partner").await;
+    rel(&w, &PERSON, w.bea, w.gino, "child").await; // stored as "gino parent of bea"
+    rel(&w, &PERSON, w.rosa, w.ego, "friend").await;
+    // the card of Gino, who is not me
+    let (st, t) = get(&w, &format!("/v1/pim/people/{}/tree", w.gino)).await;
+    assert_eq!(st, 200, "{t}");
+    assert_eq!(t["is_me"], false);
+    let rels = t["relations"].as_array().unwrap();
+    assert_eq!(rels.len(), 2);
+    assert!(rels.iter().all(|r| r["scope"] == "others"));
+    let bea = rels
+        .iter()
+        .find(|r| r["person_id"].as_i64() == Some(w.bea))
+        .unwrap();
+    assert_eq!(bea["is"], "child");
+    assert_eq!(bea["link"], format!("/v1/pim/people/{}/tree", w.bea));
+    // Dora and Bea are both around Gino, and nothing relates them yet: nothing among the others
+    assert!(t["among_others"].as_array().unwrap().is_empty());
+    // say it: Dora is a parent of Bea. Now Gino's card shows it, with links to both cards
+    rel(&w, &PERSON, w.dora, w.bea, "parent").await;
+    let (_, t) = get(&w, &format!("/v1/pim/people/{}/tree", w.gino)).await;
+    let among = t["among_others"].as_array().unwrap();
+    assert_eq!(among.len(), 1);
+    assert_eq!(
+        (
+            among[0]["person_id"].as_i64(),
+            among[0]["other_id"].as_i64(),
+            among[0]["type"].as_str()
+        ),
+        (Some(w.dora), Some(w.bea), Some("parent"))
+    );
+    assert_eq!(among[0]["scope"], "others");
+    assert_eq!(
+        among[0]["links"]["other"],
+        format!("/v1/pim/people/{}/tree", w.bea)
+    );
+    // my own card says I am me, and my relation is mine
+    let (_, t) = get(&w, &format!("/v1/pim/people/{}/tree", w.ego)).await;
+    assert_eq!(t["is_me"], true);
+    assert_eq!(t["relations"][0]["scope"], "mine");
+    assert!(t["among_others"].as_array().unwrap().is_empty());
+    // a person of another scope is not here
+    assert_eq!(get(&w, "/v1/pim/people/999999/tree").await.0, 404);
+    w.db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relation_between_two_others_never_answers_call_grandma() {
+    need_pg!();
+    let w = world(true).await;
+    // Rosa is Dora's mother and Gino's grandmother: kinship between others, and not a word of it is mine
+    rel(&w, &PERSON, w.rosa, w.dora, "parent").await;
+    post(
+        &w,
+        &PERSON,
+        "/v1/pim/relations",
+        json!({"person_id": w.rosa, "other_id": w.gino, "type": "grandparent", "term_gender": "f"}),
+    )
+    .await;
+    rel(&w, &PERSON, w.dora, w.gino, "partner").await;
+    for q in ["nonna", "chiama nonna", "madre", "chiama mamma"] {
+        let (st, v) = get(
+            &w,
+            &format!("/v1/pim/relations/resolve?q={}", q.replace(' ', "%20")),
+        )
+        .await;
+        assert_eq!(
+            (st, v["status"].as_str()),
+            (200, Some("not_found")),
+            "{q}: {v}"
+        );
+    }
+    // the same word answers once the relation is mine
+    post(&w, &PERSON, "/v1/pim/relations", json!({"person_id": w.rosa, "other_id": w.ego, "type": "grandparent", "side": "paternal", "term_gender": "f"})).await;
+    let (_, v) = get(&w, "/v1/pim/relations/resolve?q=nonna").await;
+    assert_eq!(
+        (v["status"].as_str(), v["person_id"].as_i64()),
+        (Some("unique"), Some(w.rosa))
+    );
+    // and Dora, who is somebody's grandmother in a relation of others, is still not found as "nonna"
+    let (_, v) = post(
+        &w,
+        &PERSON,
+        "/v1/pim/relations/resolve/choose",
+        json!({"answer": "nonna", "choices": [w.dora, w.rosa]}),
+    )
+    .await;
+    assert_eq!(v["person_id"].as_i64(), Some(w.rosa));
+    w.db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_suggested_parent_is_a_proposal_only_a_person_confirms() {
+    need_pg!();
+    let w = world(true).await;
+    // Dora and Gino are a couple (accepted); Bea is Gino's child (accepted)
+    rel(&w, &PERSON, w.dora, w.gino, "partner").await;
+    rel(&w, &PERSON, w.bea, w.gino, "child").await;
+    assert_eq!(count(&w).await, 2);
+    // reading the suggestions writes nothing
+    let (st, s) = get(&w, "/v1/pim/relations/suggestions").await;
+    assert_eq!(st, 200, "{s}");
+    let list = s["suggestions"].as_array().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (
+            list[0]["person_id"].as_i64(),
+            list[0]["other_id"].as_i64(),
+            list[0]["type"].as_str()
+        ),
+        (Some(w.dora), Some(w.bea), Some("parent"))
+    );
+    assert_eq!(
+        (
+            list[0]["source"].as_str(),
+            list[0]["via_person_id"].as_i64(),
+            list[0]["scope"].as_str()
+        ),
+        (Some("proposed"), Some(w.gino), Some("others"))
+    );
+    assert!(list[0]["id"].is_null());
+    assert_eq!(count(&w).await, 2);
+    // the filter by person
+    let (_, s) = get(
+        &w,
+        &format!("/v1/pim/relations/suggestions?person_id={}", w.rosa),
+    )
+    .await;
+    assert!(s["suggestions"].as_array().unwrap().is_empty());
+    // an agent asks for them to be written: a proposal. So does a person: nothing here writes `manual`
+    let (st, v) = post(&w, &AGENT, "/v1/pim/relations/suggestions", json!({})).await;
+    assert_eq!((st, v["proposed"].as_i64()), (200, Some(1)), "{v}");
+    assert_eq!(v["relations"][0]["source"], "proposed");
+    let id = v["relations"][0]["id"].as_i64().unwrap();
+    assert_eq!(count(&w).await, 3);
+    // asked again, by a person: it is there, nothing doubles, and nothing breeds from a proposal
+    let (_, v) = post(&w, &PERSON, "/v1/pim/relations/suggestions", json!({})).await;
+    assert_eq!(v["proposed"].as_i64(), Some(0));
+    assert_eq!(count(&w).await, 3);
+    let (_, s) = get(&w, "/v1/pim/relations/suggestions").await;
+    assert!(s["suggestions"].as_array().unwrap().is_empty());
+    // an agent cannot confirm, not even by an empty edit
+    let (st, v) = json_http(
+        w.api.addr,
+        "PATCH",
+        &format!("/v1/pim/relations/{id}"),
+        &AGENT,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!((st, v["source"].as_str()), (200, Some("proposed")));
+    assert_eq!(source_of_row(&w, id).await, "proposed");
+    // a service acting for the person cannot either
+    let svc = [
+        ("x-eri-person", "alice"),
+        ("x-eri-via", "oidc"),
+        ("x-eri-actor-kind", "service"),
+    ];
+    let (st, v) = json_http(
+        w.api.addr,
+        "PATCH",
+        &format!("/v1/pim/relations/{id}?user_id=alice"),
+        &svc,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!((st, v["source"].as_str()), (200, Some("proposed")), "{v}");
+    assert_eq!(source_of_row(&w, id).await, "proposed");
+    // a person confirms
+    let (st, v) = json_http(
+        w.api.addr,
+        "PATCH",
+        &format!("/v1/pim/relations/{id}"),
+        &PERSON,
+        Some(&json!({})),
+    )
+    .await;
+    assert_eq!((st, v["source"].as_str()), (200, Some("manual")));
+    assert_eq!(source_of_row(&w, id).await, "manual");
+    w.db.drop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proposed_couple_is_not_a_premise_and_a_dismissal_is_a_delete() {
+    need_pg!();
+    let w = world(true).await;
+    // the couple is only a proposal (an agent wrote it): the child of one is not suggested as the child of the other
+    rel(&w, &AGENT, w.dora, w.gino, "partner").await;
+    rel(&w, &PERSON, w.bea, w.gino, "child").await;
+    let (_, s) = get(&w, "/v1/pim/relations/suggestions").await;
+    assert!(s["suggestions"].as_array().unwrap().is_empty());
+    // a person confirms the couple: now there is one
+    let (_, l) = get(&w, "/v1/pim/relations?scope=others").await;
+    let couple = l["relations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["type"] == "partner")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    json_http(
+        w.api.addr,
+        "PATCH",
+        &format!("/v1/pim/relations/{couple}"),
+        &PERSON,
+        Some(&json!({})),
+    )
+    .await;
+    let (_, v) = post(&w, &PERSON, "/v1/pim/relations/suggestions", json!({})).await;
+    assert_eq!(v["proposed"].as_i64(), Some(1));
+    // the person says no: the proposal is deleted, and it is gone
+    let id = v["relations"][0]["id"].as_i64().unwrap();
+    let (st, _) = json_http(
+        w.api.addr,
+        "DELETE",
+        &format!("/v1/pim/relations/{id}"),
+        &PERSON,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200);
+    assert_eq!(count(&w).await, 2);
+    // the routes are off with the setting
+    w.db.admin.execute("UPDATE brain_settings SET value = '{\"enabled\": false}'::jsonb WHERE key = 'pim.relations'", &[]).await.unwrap();
+    assert_eq!(get(&w, "/v1/pim/relations/suggestions").await.0, 404);
+    assert_eq!(
+        post(&w, &PERSON, "/v1/pim/relations/suggestions", json!({}))
+            .await
+            .0,
+        404
+    );
+    w.db.drop().await;
+}

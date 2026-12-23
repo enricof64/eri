@@ -347,3 +347,188 @@ fn nothing_matches_nothing() {
         Resolved::NotFound
     );
 }
+
+// ── relations between other people ───────────────────────────────────────────
+
+#[test]
+fn an_edge_is_mine_when_my_person_is_at_one_end() {
+    let me = 1;
+    assert_eq!(
+        scope_of(&e(2, me, "grandparent", None, None), Some(me)),
+        Scope::Mine
+    );
+    assert_eq!(
+        scope_of(&e(me, 2, "friend", None, None), Some(me)),
+        Scope::Mine
+    );
+    // two other people, the direction does not matter
+    assert_eq!(
+        scope_of(&e(2, 3, "partner", None, None), Some(me)),
+        Scope::Others
+    );
+    assert_eq!(
+        scope_of(&e(3, 2, "child", None, None), Some(me)),
+        Scope::Others
+    );
+    // no own person to compare with: nothing is "mine"
+    assert_eq!(
+        scope_of(&e(2, 3, "friend", None, None), None),
+        Scope::Others
+    );
+    assert_eq!(Scope::parse("mine"), Some(Scope::Mine));
+    assert_eq!(Scope::parse("others").map(Scope::as_str), Some("others"));
+    assert_eq!(Scope::parse("all"), None);
+}
+
+#[test]
+fn the_resolver_never_hears_a_relation_between_two_others() {
+    // 1 is me; 2 and 3 are Dora and Gino, who are a couple; 4 is Dora's mother, i.e. Gino's mother-in-law, nobody's grandmother of mine
+    let me = 1;
+    let edges = vec![
+        e(2, 3, "partner", None, None),
+        e(4, 2, "parent", None, None),
+        e(2, me, "grandparent", Some("maternal"), Some('f')),
+    ];
+    let kept = mine_only(&edges, me);
+    assert_eq!(kept.len(), 1);
+    assert_eq!((kept[0].from, kept[0].to), (2, me));
+    // "nonna" finds Dora because of the edge that is mine; Gino and the mother are not found through the others
+    let people = [
+        p(2, "Dora Example"),
+        p(3, "Gino Example"),
+        p(4, "Rosa Example"),
+    ];
+    let k = [kinship("it").unwrap()];
+    assert_eq!(
+        resolve("nonna", me, &people, &[], &kept, &k),
+        Resolved::Unique(2)
+    );
+    // had the others' edges been fed to it, nothing changes either: the kinship is read from the ego's edges only
+    assert_eq!(
+        resolve("nonna", me, &people, &[], &edges, &k),
+        Resolved::Unique(2)
+    );
+    // and with only the others' edges there is nobody to call
+    let only_others = mine_only(&edges[..2], me);
+    assert!(only_others.is_empty());
+    assert_eq!(
+        resolve("nonna", me, &people, &[], &only_others, &k),
+        Resolved::NotFound
+    );
+}
+
+#[test]
+fn the_people_around_a_person_and_how_they_relate_to_each_other() {
+    // 1 is the centre; 2 (partner) and 3 (child) are around; 4 is the child of 3 but not around the centre; 5 is a stranger
+    let edges = vec![
+        e(1, 2, "partner", None, None),
+        e(1, 3, "parent", None, None),
+        e(2, 3, "parent", None, None),
+        e(3, 4, "parent", None, None),
+        e(5, 4, "friend", None, None),
+    ];
+    let among = among_others(&edges, 1);
+    // only the edge between 2 and 3: both are around 1; the centre's own edges and the ones that leave the circle are not here
+    assert_eq!(among.len(), 1);
+    assert_eq!(
+        (among[0].from, among[0].to, among[0].code.as_str()),
+        (2, 3, "parent")
+    );
+    // read from the other end, the circle is different
+    let among = among_others(&edges, 3);
+    assert_eq!(among.len(), 1);
+    assert_eq!((among[0].from, among[0].to), (1, 2));
+    // a stored `child` row is the same edge as the `parent` it implies
+    let among = among_others(
+        &[
+            e(1, 2, "partner", None, None),
+            e(1, 3, "parent", None, None),
+            e(3, 2, "child", None, None),
+        ],
+        1,
+    );
+    assert_eq!(
+        (among[0].from, among[0].to, among[0].code.as_str()),
+        (2, 3, "parent")
+    );
+}
+
+#[test]
+fn a_partner_of_a_parent_is_suggested_as_a_parent_only() {
+    // A=1 partner of B=2; C=3 is a child of B (stored the way a person said it: "3 child of 2")
+    let accepted = vec![e(1, 2, "partner", None, None), e(3, 2, "child", None, None)];
+    let s = suggest_parentage(&accepted, &accepted);
+    assert_eq!(s.len(), 1);
+    assert_eq!(
+        (
+            s[0].edge.from,
+            s[0].edge.to,
+            s[0].edge.code.as_str(),
+            s[0].via
+        ),
+        (1, 3, "parent", 2)
+    );
+    // the suggestion is a valid edge for the same rules an add goes through
+    assert!(plan_add(&accepted, &s[0].edge).is_ok());
+    // it works from either partner (the couple was written with the larger id first)
+    let accepted = vec![e(2, 1, "spouse", None, None), e(2, 3, "parent", None, None)];
+    assert_eq!(suggest_parentage(&accepted, &accepted).len(), 1);
+}
+
+#[test]
+fn a_suggestion_is_not_made_twice_and_not_when_it_is_already_said() {
+    let base = vec![
+        e(1, 2, "partner", None, None),
+        e(2, 3, "parent", None, None),
+    ];
+    // already written, in either orientation
+    let mut have = base.clone();
+    have.push(e(1, 3, "parent", None, None));
+    assert!(suggest_parentage(&base, &have).is_empty());
+    let mut have = base.clone();
+    have.push(e(3, 1, "child", None, None));
+    assert!(suggest_parentage(&base, &have).is_empty());
+    // an earlier proposal (in `existing`, not in the premises) is not suggested again
+    let mut have = base.clone();
+    have.push(e(1, 3, "parent", None, None));
+    assert!(suggest_parentage(&base, &have).is_empty());
+    // two parents that are a couple: nothing to add, each already is one
+    let both = vec![
+        e(1, 2, "partner", None, None),
+        e(1, 3, "parent", None, None),
+        e(2, 3, "parent", None, None),
+    ];
+    assert!(suggest_parentage(&both, &both).is_empty());
+    // a couple where one partner is the child of the other is nonsense: nobody is their own parent
+    let odd = vec![
+        e(1, 2, "partner", None, None),
+        e(2, 1, "parent", None, None),
+    ];
+    assert!(suggest_parentage(&odd, &odd).is_empty());
+    // a friend of a parent, or a sibling of a parent, is not a parent
+    let nope = vec![
+        e(1, 2, "friend", None, None),
+        e(2, 3, "parent", None, None),
+        e(4, 2, "sibling", None, None),
+    ];
+    assert!(suggest_parentage(&nope, &nope).is_empty());
+}
+
+#[test]
+fn a_proposal_never_breeds_a_proposal() {
+    // the partnership is only a proposal: it is in `existing`, not in the premises
+    let premises = vec![e(2, 3, "parent", None, None)];
+    let existing = vec![
+        e(1, 2, "partner", None, None),
+        e(2, 3, "parent", None, None),
+    ];
+    assert!(suggest_parentage(&premises, &existing).is_empty());
+    // several children give several suggestions, in a stable order
+    let accepted = vec![
+        e(1, 2, "partner", None, None),
+        e(2, 5, "parent", None, None),
+        e(2, 4, "parent", None, None),
+    ];
+    let s = suggest_parentage(&accepted, &accepted);
+    assert_eq!(s.iter().map(|x| x.edge.to).collect::<Vec<_>>(), vec![4, 5]);
+}

@@ -18,7 +18,7 @@ use axum::extract::{Extension, Path, RawQuery, State};
 use axum::response::Response;
 use axum::routing::{delete, get, post};
 use eri_pim_core::relations::{self as rel, Edge, Kinship, PersonRef, Resolved};
-use eri_pim_core::relations_ops::{self as ops, AddError, AliasError};
+use eri_pim_core::relations_ops::{self as ops, AddError, AliasError, Scope};
 use eri_pim_store::StoreError;
 use eri_pim_store::relations::{RelRow, as_aliases};
 use serde_json::{Map, Value, json};
@@ -27,6 +27,10 @@ use std::collections::BTreeMap;
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/v1/pim/relations", get(list).post(add))
+        .route(
+            "/v1/pim/relations/suggestions",
+            get(suggestions).post(propose),
+        )
         .route("/v1/pim/relations/resolve", get(resolve_q))
         .route("/v1/pim/relations/resolve/choose", post(choose))
         .route(
@@ -178,11 +182,19 @@ fn name(r: &Roster, id: i64) -> Value {
     r.names.get(&id).map_or(Value::Null, |n| json!(n))
 }
 
-fn edge_json(r: &Roster, row_id: i64, e: &Edge, source: &str) -> Value {
+/// `scope` says whose relation it is: `mine` when the caller's own person is one end, `others` when it links two other people.
+fn edge_json(r: &Roster, ego: Option<i64>, row_id: Option<i64>, e: &Edge, source: &str) -> Value {
     json!({"id": row_id, "person_id": e.from, "other_id": e.to, "type": e.code,
            "inverse": rel::inverse(&e.code), "side": e.side, "term_gender": e.term_gender.map(|g| g.to_string()),
-           "source": source, "person_name": name(r, e.from), "other_name": name(r, e.to),
-           "reads": format!("{} is {} of {}", e.from, e.code, e.to)})
+           "source": source, "scope": ops::scope_of(e, ego).as_str(),
+           "person_name": name(r, e.from), "other_name": name(r, e.to),
+           "reads": format!("{} is {} of {}", e.from, e.code, e.to),
+           "links": {"person": tree_link(e.from), "other": tree_link(e.to)}})
+}
+
+/// Where the card of a person (their relations, from their point of view) is read.
+fn tree_link(id: i64) -> String {
+    format!("/v1/pim/people/{id}/tree")
 }
 
 /// Each fact once, in canonical orientation, with the id of the oldest row that says it.
@@ -245,9 +257,18 @@ async fn list(State(app): State<App>, h: Extension<Verified>, RawQuery(q): RawQu
         (Err(e), _) => return db(e),
         (_, Err(r)) => return r,
     };
+    // `?scope=mine` keeps the relations that have the caller's own person at an end, `?scope=others` the ones between two other people
+    let want = match one(&p, "scope") {
+        None | Some("") | Some("all") => None,
+        Some(x) => match Scope::parse(x) {
+            Some(s) => Some(s),
+            None => return detail(422, "pim.bad_scope"),
+        },
+    };
     let edges: Vec<Value> = canonical_rows(&rows)
         .iter()
-        .map(|(id, e, src)| edge_json(&roster, *id, e, src))
+        .filter(|(_, e, _)| want.is_none_or(|w| ops::scope_of(e, c.ego) == w))
+        .map(|(id, e, src)| edge_json(&roster, c.ego, Some(*id), e, src))
         .collect();
     ok(json!({"ego": c.ego, "relations": edges}))
 }
@@ -300,7 +321,7 @@ async fn add(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Res
         Ok(r) => r,
         Err(r) => return r,
     };
-    ok(edge_json(&r, id, &canon, source))
+    ok(edge_json(&r, c.ego, Some(id), &canon, source))
 }
 
 async fn change(
@@ -377,7 +398,7 @@ async fn change(
         Ok(r) => r,
         Err(r) => return r,
     };
-    ok(edge_json(&r, id, &canon, source))
+    ok(edge_json(&r, c.ego, Some(id), &canon, source))
 }
 
 async fn remove(
@@ -408,7 +429,8 @@ async fn remove(
     }
 }
 
-/// The relations of one person, each as seen from them: "who is what to this person".
+/// The card of ANY person of the scope (not only mine): who is what to them, and how the people around them are related to each other.
+/// Every entry says whose relation it is (`scope`) and links to the card of the other person.
 async fn tree(
     State(app): State<App>,
     h: Extension<Verified>,
@@ -438,22 +460,121 @@ async fn tree(
         .iter()
         .map(|(_, e, s)| ((e.from, e.to, e.code.clone()), s.clone()))
         .collect();
+    let source_of = |e: &Edge| {
+        sources
+            .get(&(e.from, e.to, e.code.clone()))
+            .or_else(|| {
+                sources.get(&(
+                    e.to,
+                    e.from,
+                    rel::inverse(&e.code).unwrap_or_default().to_string(),
+                ))
+            })
+            .cloned()
+            .unwrap_or_default()
+    };
     let edges: Vec<Edge> = canon.iter().map(|(_, e, _)| e.clone()).collect();
     let mut out: Vec<Value> = rel::both(&edges)
         .into_iter()
         .filter(|e| e.to == id)
         .map(|e| {
-            let src = sources
-                .get(&(e.from, e.to, e.code.clone()))
-                .or_else(|| sources.get(&(e.to, e.from, rel::inverse(&e.code).unwrap_or_default().to_string())))
-                .cloned()
-                .unwrap_or_default();
             json!({"person_id": e.from, "name": name(&roster, e.from), "is": e.code, "of": id, "side": e.side,
-                   "term_gender": e.term_gender.map(|g| g.to_string()), "source": src})
+                   "term_gender": e.term_gender.map(|g| g.to_string()), "source": source_of(&e),
+                   "scope": ops::scope_of(&e, c.ego).as_str(), "link": tree_link(e.from)})
         })
         .collect();
     out.sort_by_key(|v| (v["person_id"].as_i64(), v["is"].as_str().map(String::from)));
-    ok(json!({"person_id": id, "relations": out}))
+    // the people around them, and how those relate to each other ("Dora is Gino's partner"), canonical and once
+    let around: Vec<Value> = ops::among_others(&edges, id)
+        .iter()
+        .map(|e| edge_json(&roster, c.ego, None, e, &source_of(e)))
+        .collect();
+    ok(
+        json!({"person_id": id, "is_me": c.ego == Some(id), "relations": out, "among_others": around}),
+    )
+}
+
+// ── suggestions ──────────────────────────────────────────────────────────────
+
+/// What the accepted relations imply and nobody has said: "A is the partner of B, C is B's child" suggests "A is C's parent". The
+/// premises are edges a person wrote or confirmed; what already exists (proposals included) is not suggested again.
+async fn compute_suggestions(app: &App, c: &Ctx) -> R<(Vec<ops::Suggestion>, Roster)> {
+    let rows = app.store.rel_rows(&c.scope).await.map_err(db)?;
+    let all: Vec<Edge> = rows.iter().map(|r| r.edge.clone()).collect();
+    let accepted: Vec<Edge> = rows
+        .iter()
+        .filter(|r| r.source != "proposed")
+        .map(|r| r.edge.clone())
+        .collect();
+    Ok((
+        ops::suggest_parentage(&accepted, &all),
+        roster(app, &c.scope).await?,
+    ))
+}
+
+fn suggestion_json(r: &Roster, ego: Option<i64>, id: Option<i64>, s: &ops::Suggestion) -> Value {
+    let mut v = edge_json(r, ego, id, &s.edge, "proposed");
+    v["why"] = json!("partner_of_a_parent");
+    v["via_person_id"] = json!(s.via);
+    v
+}
+
+/// Reads the suggestions without writing anything. `?person_id=` keeps the ones that name that person.
+async fn suggestions(
+    State(app): State<App>,
+    h: Extension<Verified>,
+    RawQuery(q): RawQuery,
+) -> Response {
+    let p = pairs(q);
+    let c = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let only = one(&p, "person_id").and_then(|v| v.parse::<i64>().ok());
+    let (list, roster) = match compute_suggestions(&app, &c).await {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let items: Vec<Value> = list
+        .iter()
+        .filter(|s| only.is_none_or(|i| s.edge.from == i || s.edge.to == i))
+        .map(|s| suggestion_json(&roster, c.ego, None, s))
+        .collect();
+    ok(json!({"suggestions": items}))
+}
+
+/// Writes the suggestions as `proposed` rows, for ANY caller: a person who asks for them still gets proposals, which they confirm or
+/// delete one by one (`PATCH` with an empty body confirms; only a person's `PATCH` does). Nothing here can write `manual`.
+async fn propose(State(app): State<App>, h: Extension<Verified>, body: Bytes) -> Response {
+    let m = if body.is_empty() {
+        Map::new()
+    } else {
+        match body_json(&body) {
+            Ok(m) => m,
+            Err(r) => return r,
+        }
+    };
+    let c = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let (list, roster) = match compute_suggestions(&app, &c).await {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let mut written = Vec::new();
+    for s in &list {
+        match app.store.rel_insert(&c.scope, &s.edge, "proposed").await {
+            Ok(id) => written.push(suggestion_json(&roster, c.ego, Some(id), s)),
+            // somebody wrote the same row between the read and the insert: it is there, which is what was asked
+            Err(StoreError::Conflict) => {}
+            Err(e) => return db(e),
+        }
+    }
+    if !written.is_empty() {
+        app.mirror.touch();
+    }
+    ok(json!({"proposed": written.len(), "relations": written}))
 }
 
 // ── aliases ──────────────────────────────────────────────────────────────────
@@ -581,15 +702,21 @@ struct Ground {
     aliases: Vec<eri_pim_core::relations::Alias>,
 }
 
-/// What the resolver reads: every person, the callers' aliases, and the edges a person has accepted (a proposal does not answer).
+/// What the resolver reads: every person, the callers' aliases, and the caller's own edges that a person has accepted (a proposal does
+/// not answer, and neither does a relation between two other people).
 async fn ground(app: &App, c: &Ctx) -> R<Ground> {
     let rows = app.store.rel_rows(&c.scope).await.map_err(db)?;
     let al = app.store.aliases(&c.scope, None).await.map_err(db)?;
-    let edges = rows
+    let accepted: Vec<Edge> = rows
         .into_iter()
         .filter(|r| r.source != "proposed")
         .map(|r| r.edge)
         .collect();
+    // and only the ones that are mine: a relation between two other people never answers "call grandma"
+    let edges = c
+        .ego
+        .map(|me| ops::mine_only(&accepted, me))
+        .unwrap_or_default();
     Ok(Ground {
         roster: roster(app, &c.scope).await?,
         edges,

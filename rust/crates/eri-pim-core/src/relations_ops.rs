@@ -3,7 +3,8 @@
 //! stored rows are one edge, what a usable alias is, and how a "who do you mean?" choice is described. Pure: the routes and the tests
 //! use the same functions, and CI (which has no database) still runs them.
 
-use crate::relations::{Alias, Edge, EdgeError, Kinship, both, canonical, norm};
+use crate::relations::{Alias, Edge, EdgeError, Kinship, both, canonical, dedupe, norm};
+use std::collections::BTreeSet;
 
 /// Longest alias, in characters of the normalised form.
 pub const ALIAS_MAX: usize = 64;
@@ -129,4 +130,135 @@ pub fn describe(ego: i64, ids: &[i64], edges: &[Edge], aliases: &[Alias]) -> Vec
             }
         })
         .collect()
+}
+
+// ── relations between other people ───────────────────────────────────────────
+
+/// Whose relation an edge is. The model links any two people of a scope; what differs is only whether the caller's own person is one
+/// of the two ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// one end is the caller's own person ("Dora is my grandmother")
+    Mine,
+    /// two other people ("Dora is Gino's partner"); also what an edge is when the caller has no own person to compare with
+    Others,
+}
+
+impl Scope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Scope::Mine => "mine",
+            Scope::Others => "others",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Scope> {
+        match s {
+            "mine" => Some(Scope::Mine),
+            "others" => Some(Scope::Others),
+            _ => None,
+        }
+    }
+}
+
+pub fn scope_of(e: &Edge, ego: Option<i64>) -> Scope {
+    match ego {
+        Some(me) if e.from == me || e.to == me => Scope::Mine,
+        _ => Scope::Others,
+    }
+}
+
+/// The edges that can answer "call grandma": the ones that have the caller's own person at an end. A relation between two other people
+/// ("Dora is Gino's mother") is the caller's knowledge, not the caller's kin: it never answers a request.
+pub fn mine_only(edges: &[Edge], ego: i64) -> Vec<Edge> {
+    edges
+        .iter()
+        .filter(|e| scope_of(e, Some(ego)) == Scope::Mine)
+        .cloned()
+        .collect()
+}
+
+/// The relations among the people around `center`: canonical edges whose two ends are both somebody `center` is related to (neither
+/// being `center`). It is what a card shows besides the person's own relations: "Dora is Gino's partner".
+pub fn among_others(edges: &[Edge], center: i64) -> Vec<Edge> {
+    let all = dedupe(edges);
+    let around: BTreeSet<i64> = all
+        .iter()
+        .filter_map(|e| {
+            if e.from == center {
+                Some(e.to)
+            } else if e.to == center {
+                Some(e.from)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut out: Vec<Edge> = all
+        .into_iter()
+        .filter(|e| {
+            e.from != center && e.to != center && around.contains(&e.from) && around.contains(&e.to)
+        })
+        .collect();
+    out.sort_by(|a, b| (a.from, a.to, &a.code, &a.side).cmp(&(b.from, b.to, &b.code, &b.side)));
+    out
+}
+
+/// A relation nobody has written, derived from two that a person has accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    /// canonical, ready for `plan_add`
+    pub edge: Edge,
+    /// the person the two premises share: the partner who is the parent of the child
+    pub via: i64,
+}
+
+/// "A is the partner of B and B is a parent of C": propose "A is a parent of C" (and the same with the roles of the partners swapped).
+/// It is only ever a proposal: a step-parent, a new partner and an adoption look exactly the same in the data, and the model keeps no
+/// opinion about which it is.
+///
+/// * `accepted` are the premises (edges a person has written or confirmed; never a proposal, so a proposal does not breed proposals);
+/// * `existing` is every edge there is, proposals included: what is already said, in either orientation, is not suggested again.
+pub fn suggest_parentage(accepted: &[Edge], existing: &[Edge]) -> Vec<Suggestion> {
+    let accepted = dedupe(accepted);
+    let known = dedupe(existing);
+    let is_known = |parent: i64, child: i64| {
+        known.iter().any(|e| {
+            e.code == "parent"
+                && ((e.from, e.to) == (parent, child) || (e.from, e.to) == (child, parent))
+        })
+    };
+    let mut out: Vec<Suggestion> = Vec::new();
+    let couples = accepted
+        .iter()
+        .filter(|e| e.code == "partner" || e.code == "spouse");
+    for c in couples {
+        for (a, b) in [(c.from, c.to), (c.to, c.from)] {
+            // `b` is a parent of `child`, `a` is not yet
+            for p in accepted
+                .iter()
+                .filter(|e| e.code == "parent" && e.from == b)
+            {
+                let child = p.to;
+                if child == a || is_known(a, child) {
+                    continue;
+                }
+                let s = Suggestion {
+                    edge: Edge {
+                        from: a,
+                        to: child,
+                        code: "parent".into(),
+                        side: None,
+                        term_gender: None,
+                    },
+                    via: b,
+                };
+                if !out.iter().any(|o| o.edge == s.edge) {
+                    out.push(s);
+                }
+            }
+        }
+    }
+    out.sort_by_key(|x| (x.edge.from, x.edge.to));
+    out
 }
