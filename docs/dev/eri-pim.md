@@ -373,6 +373,15 @@ shared with someone appears inside their home as `/dav/calendars/<me>/<owner>~<s
 floating time read in the service zone, an all-day date), and free/busy. **Engine: the `rrule` crate 0.14.0** (MIT OR Apache-2.0; its
 tree is `chrono`, `chrono-tz` at the versions already pinned here, `regex`, `log`, `thiserror`).
 
+**Free/busy rule (behaviour change, 2026-12-24).** `recur::busy`, and so the `free-busy-query` answer, counts an occurrence as busy
+only if it is timed and not `TRANSP:TRANSPARENT`, or all-day with an explicit `TRANSP:OPAQUE`. An all-day event without `TRANSP`
+(a holiday, an "away" banner, a trip marker) is free; before this change it blocked the whole day. Derived events (birthdays and
+special dates: `X-ERI-DERIVED`, or `X-ERI-NO-SCHEDULING:TRUE`) are always free, whatever `TRANSP` says. The explicit marker for "this
+all-day event does block me" is `TRANSP:OPAQUE`; no other property is read. Note this departs from RFC 5545, whose default for a
+missing `TRANSP` is `OPAQUE`, on purpose: the Brain's own scheduling check (`proactive/schedule.py`) already treats all-day events as
+information only, and the two now agree. Scheduling free/busy (the iTIP/POST path) is not served yet (phase 6 flag), so this is the
+only answer affected.
+
 What the spike really was, so nobody reads more into it: **only `rrule` was run** against hand-computed answers on the invented corpus
 (`rust/crates/eri-pim-core/tests/recurrence.rs`: a weekly series with two `EXDATE`s and two overrides across the end of summer time, a
 last-Friday rule, `COUNT`, `RDATE`, a leap day, a multi-day all-day series, wall time held across a DST change, a 02:30 occurrence inside
