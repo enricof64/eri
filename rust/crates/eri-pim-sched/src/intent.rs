@@ -89,7 +89,7 @@ pub fn addr_of(l: &Line) -> Option<String> {
     (a.contains('@') && !a.contains(char::is_whitespace)).then_some(a)
 }
 
-fn master<'a>(cal: &'a Calendar) -> Option<&'a Component> {
+fn master(cal: &Calendar) -> Option<&Component> {
     let items = cal.items();
     items
         .iter()

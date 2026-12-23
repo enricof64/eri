@@ -49,7 +49,10 @@ async fn serve() -> Result<(), String> {
     let local_tz: chrono_tz::Tz = eri_config::get_or(&Env, "ERI_PIM_TZ", "UTC")
         .parse()
         .map_err(|_| "ERI_PIM_TZ is not a time zone name".to_string())?;
+    let sched = eri_pim_server::sched::Sched::from_env(store.clone())?;
+    let sched = std::sync::Arc::new(sched);
     let dav_state = Dav {
+        sched: sched.clone(),
         store: store.clone(),
         enabled,
         cfg: std::sync::Arc::new(DavConfig {
@@ -84,6 +87,7 @@ async fn serve() -> Result<(), String> {
         )?,
     };
     let app = App {
+        sched,
         auth: std::sync::Arc::new(auth),
         store,
         enabled,

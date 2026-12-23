@@ -25,9 +25,8 @@ apps) depend on those routes, so **the routes do not change: only what stands be
 - **Scheduling is not a side effect of a write.** With the scheduling flag off (the default) creating, patching or deleting an
   event sends nothing and names attendees as data, exactly as before. With it on, only an event a person creates or edits through
   `/v1/calendar` or a device, after go-live, in a native calendar they organise, can invite, through the gate of
-  [eri-pim.md](eri-pim.md) ("Scheduling and invitations (phase 6)"). The routes' request and answer shapes do not change; an answer
-  may carry `scheduling: {sent, suppressed, pending_confirmation}` for the event written, and the Brain's golden steps (which have no
-  scheduling flag) are unaffected.
+  [eri-pim.md](eri-pim.md) ("Scheduling and invitations (phase 6)"). The routes' request and answer shapes do not change in this phase (the API takes no attendees yet: invitations come from a device's
+  CalDAV write), and the Brain's golden steps are unaffected.
 
 ## 2. Switches
 

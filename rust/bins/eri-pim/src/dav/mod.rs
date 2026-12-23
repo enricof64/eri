@@ -57,6 +57,8 @@ impl Default for DavConfig {
 #[derive(Clone)]
 pub struct Dav {
     pub store: Store,
+    /// scheduling: a device's own writes may invite, through the gate (off by default)
+    pub sched: Arc<crate::sched::Sched>,
     pub enabled: bool,
     pub cfg: Arc<DavConfig>,
     pub limits: Arc<Limits>,

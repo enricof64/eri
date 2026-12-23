@@ -261,6 +261,7 @@ async fn failed_logins_lock_out_the_source_not_the_person_and_the_rate_is_limite
     let (db, store, _dav, tok) = setup(1000).await;
     // behind a proxy at 127.0.0.1 that is trusted: the client address comes from X-Forwarded-For
     let app = Dav {
+        sched: Arc::new(eri_pim_server::sched::Sched::off(store.clone())),
         store: store.clone(),
         enabled: true,
         cfg: Arc::new(DavConfig {
@@ -330,6 +331,7 @@ async fn the_source_allow_list_and_the_flag() {
     need_pg!();
     let (db, store, _dav, tok) = setup(1000).await;
     let mk = |enabled: bool, allow: &str| Dav {
+        sched: Arc::new(eri_pim_server::sched::Sched::off(store.clone())),
         store: store.clone(),
         enabled,
         cfg: Arc::new(DavConfig {
