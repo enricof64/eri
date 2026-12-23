@@ -181,6 +181,11 @@ class FakeImap:
         self.selected = None
         self.readonly = None
         self.logged_out = False
+        # "malice knobs": every one is off by default, and a test turns on exactly what it wants to see survived
+        self.fail_uids = {}             # uid -> "NO" (tagged NO answer) | "BAD" (raises, as imaplib does on a tagged BAD)
+        self.drop_on_fetch = 0          # the Nth FETCH (1-based) loses the connection (imaplib.IMAP4.abort)
+        self.fetches = []               # the uid set of every FETCH, to count round trips
+        self._n_fetch = self._n_status = 0
 
     def add(self, folder, uid, raw, flags=("\\Seen",)):
         self.folders[folder]["msgs"][uid] = (raw, list(flags))
@@ -283,6 +288,17 @@ class FakeImap:
         if cmd == "FETCH":
             uids = [int(x) for x in str(args[0]).split(",") if x]
             spec = str(args[1])
+            self.fetches.append(list(uids))
+            self._n_fetch += 1
+            if self.drop_on_fetch and self._n_fetch == self.drop_on_fetch:
+                import imaplib
+                raise imaplib.IMAP4.abort("socket error: EOF")
+            for u in uids:
+                if u in self.fail_uids:
+                    if self.fail_uids[u] == "BAD":
+                        import imaplib
+                        raise imaplib.IMAP4.error("UID command error: BAD [CLIENTBUG] cannot parse")
+                    return "NO", [b"[SERVERBUG] temporary failure on this message"]
             out = []
             for n, u in enumerate(uids, 1):
                 if u not in f["msgs"]:

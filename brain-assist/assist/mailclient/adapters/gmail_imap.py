@@ -42,6 +42,7 @@ import re
 import ssl
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -50,7 +51,7 @@ from .. import backend as B
 from .. import query as Q
 from . import mime as M
 from .gmail import _wrap
-from .imap import HDR_FIELDS, MAX_RAW, SNIPPET_BYTES, ImapAdapter, ReadGuard, _internal_iso, _q, _snippet, utf7_decode
+from .imap import HDR_FIELDS, MAX_RAW, SNIPPET_BYTES, ImapAdapter, fetch_resilient, ReadGuard, _gmail_gaps, _internal_iso, _q, _snippet, utf7_decode
 from ... import gmail_errors, gmail_imap_token, mail_triage
 
 log = logging.getLogger("brain-assist.mail.gmail_imap")
@@ -420,6 +421,9 @@ class GmailImapAdapter(ImapAdapter):
         self._clock, self._sleep = clock, sleep
         self._bucket, self._stamp = float(BURST), clock()
         self._condstore = False                      # set at connect, from CAPABILITY
+        self.gaps = _gmail_gaps()
+        self._errs = Counter()
+        self._fetch_ctx = ("", 0)
 
     # ── connection ──────────────────────────────────────────────────────────
     def _count(self, delta: int) -> None:
@@ -640,12 +644,8 @@ class GmailImapAdapter(ImapAdapter):
         spec = (f"(UID FLAGS RFC822.SIZE INTERNALDATE X-GM-MSGID X-GM-THRID X-GM-LABELS "
                 f"BODY.PEEK[HEADER.FIELDS ({HDR_FIELDS})] BODY.PEEK[TEXT]<0.{SNIPPET_BYTES}>)")
         out: List[Tuple[int, GmailImapEnvelope]] = []
-        for i in range(0, len(uids), 50):
-            part = uids[i:i + 50]
-            self._pace(len(part))
-            typ, data = g.uid("FETCH", ",".join(part), spec)
-            if typ != "OK":
-                continue
+        self._fetch_ctx = ("", 0)                      # Gmail ids are X-GM-MSGID, unknown for an unreadable UID: counted, not retried by id
+        for data in fetch_resilient(g, uids, spec, self._note_unreadable, pace=self._pace):
             for m in parse_gm_fetch(data):
                 e = self._gm_envelope(m)
                 if e is not None:
@@ -883,6 +883,12 @@ class GmailImapOrRest:
             self._until = self._clock() + self.ttl
         async for chunk in self.rest.attachment(mid, att_id):
             yield chunk
+
+    def error_counters(self) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for x in (self.imap, self.rest):
+            out += getattr(x, "error_counters", lambda: [])()
+        return out
 
     def close(self) -> None:
         for x in (self.imap, self.rest):
