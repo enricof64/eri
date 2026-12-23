@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,9 @@ import io.github.enricof64.eri.filesui.FilesEnv
 import io.github.enricof64.eri.filesui.FilesRoot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private enum class Section { FILES, FOLDERS }
 
@@ -48,6 +52,15 @@ fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTex
             when {
                 demo -> container.demoEnv()
                 else -> config?.let { c -> container.envFor(c) { config = container.config.load(); revision++ } }
+            }
+        }
+        // the folders are kept in step from the moment the app is open with a usable account, not only while the Folders page is shown;
+        // a watcher that died is started again
+        val blocked = demo || syncBlocker(config, texts, engine) != null
+        LaunchedEffect(config, demo, blocked) {
+            while (!blocked) {
+                withContext(Dispatchers.IO) { engine.ensureRunning() }
+                delay(15_000)
             }
         }
         Box(Modifier.fillMaxSize().padding(0.dp)) {

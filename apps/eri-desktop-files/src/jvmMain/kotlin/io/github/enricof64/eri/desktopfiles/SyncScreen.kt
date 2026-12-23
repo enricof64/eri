@@ -57,15 +57,19 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
     val registry = remember(engine) { engine.registry }
     var folders by remember { mutableStateOf(registry.load()) }
     var statuses by remember { mutableStateOf(mapOf<String, SyncStatus>()) }
+    var alive by remember { mutableStateOf(setOf<String>()) }
     var adding by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val blocker = if (demo) texts.demoNoSync else syncBlocker(config, texts, engine)
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { if (blocker == null) engine.ensureRunning() }
         while (true) {
             val list = registry.load()
-            val st = withContext(Dispatchers.IO) { list.associate { it.dir to engine.status(it.dir) } }
-            folders = list; statuses = st
+            val (st, up) = withContext(Dispatchers.IO) {
+                val st = list.associate { it.dir to engine.status(it.dir) }
+                val now = System.currentTimeMillis() / 1000
+                st to list.filter { engine.isRunning(it.dir) || st[it.dir]?.fresh(now) == true }.map { it.dir }.toSet()
+            }
+            folders = list; statuses = st; alive = up
             delay(2_000)
         }
     }
@@ -77,7 +81,7 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
         if (folders.isEmpty()) Text(texts.noFolders, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
         LazyColumn(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(folders, key = { it.dir }) { f ->
-                FolderCard(f, statuses[f.dir] ?: SyncStatus(), texts, running = engine.isRunning(f.dir),
+                FolderCard(f, statuses[f.dir] ?: SyncStatus(), texts, running = f.dir in alive,
                     onRemove = { engine.remove(f.dir); folders = registry.load() },
                     onRelease = { path -> scope.launch(Dispatchers.IO) { engine.release(f.dir, path) } })
             }

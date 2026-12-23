@@ -7,6 +7,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
@@ -30,6 +35,9 @@ data class SyncStatus(
     val parked: Int = 0,
     val message: String? = null,
 ) {
+    /** Did the engine write this status recently? A watcher left by an earlier run of the app still counts as running. */
+    fun fresh(nowSecs: Long, withinSecs: Long = 90) = updated > 0 && nowSecs - updated <= withinSecs
+
     /** Is a person's decision or attention needed (not just waiting)? */
     val needsAttention get() = state in ATTENTION || quarantined.isNotEmpty() || blocked.isNotEmpty()
 
@@ -111,18 +119,32 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     /** Sets a folder up (the token goes through a private temporary file, not the command line) and starts watching it. */
     fun add(f: SyncFolder, token: String, device: String, adopt: Boolean): Result<Unit> = runCatching {
         val bin = binary() ?: error("eri-sync was not found")
-        val tokenFile = File.createTempFile("eri-sync-token", null)
-        try {
-            writePrivate(tokenFile, token)
-            val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile.path, device, adopt))
-                .redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            check(p.waitFor() == 0) { out.trim().ifEmpty { "eri-sync init failed" } }
-        } finally {
-            tokenFile.delete()
+        // a folder that was kept in step before (and removed from the list) is already set up: take the new token and go on
+        if (!refreshConfig(File(f.dir), f.url, f.space, token)) {
+            val tokenFile = File.createTempFile("eri-sync-token", null)
+            try {
+                writePrivate(tokenFile, token)
+                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile.path, device, adopt))
+                    .redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                check(p.waitFor() == 0) { out.trim().ifEmpty { "eri-sync init failed" } }
+            } finally {
+                tokenFile.delete()
+            }
         }
         registry.add(f)
         start(f.dir)
+    }
+
+    /** True when [dir] already holds the setup of this very space and address (its token is replaced); false = set it up. */
+    private fun refreshConfig(dir: File, url: String, space: String, token: String): Boolean {
+        val cfg = File(dir, ".eri-sync/config.json").takeIf { it.isFile } ?: return false
+        val o = runCatching { json.parseToJsonElement(cfg.readText()).jsonObject }.getOrNull() ?: return false
+        if (o["url"]?.jsonPrimitive?.contentOrNull != url || o["space"]?.jsonPrimitive?.contentOrNull != space) {
+            error("${dir.path} is already kept in step with another space or address: remove .eri-sync there first")
+        }
+        writePrivate(cfg, json.encodeToString(JsonObject.serializer(), JsonObject(o + ("token" to JsonPrimitive(token)))))
+        return true
     }
 
     fun remove(dir: String) {

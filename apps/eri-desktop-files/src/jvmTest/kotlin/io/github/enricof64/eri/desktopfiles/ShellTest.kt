@@ -39,6 +39,13 @@ class ShellTest {
     }
 
     @Test
+    fun aStatusIsFreshOnlyWhileTheEngineKeepsWritingIt() {
+        assertTrue(SyncStatus(updated = 1000).fresh(1050))
+        assertFalse(SyncStatus(updated = 1000).fresh(1200))
+        assertFalse(SyncStatus().fresh(5), "a folder never seen has no news")
+    }
+
+    @Test
     fun theRegistryKeepsTheListAndRemovingNeverTouchesTheFolder() {
         val d = tmp()
         val folder = File(d, "My Docs").apply { mkdirs() }

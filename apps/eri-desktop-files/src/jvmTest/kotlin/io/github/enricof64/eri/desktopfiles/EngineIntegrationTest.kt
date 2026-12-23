@@ -31,7 +31,7 @@ class EngineIntegrationTest {
     }
 
     @Test
-    fun aFolderAddedInTheShellReachesTheServerAndAServerFileComesBack() {
+    fun aFolderAddedInTheShellReachesTheServerAndComesBackInASecondFolderAndCanBeAddedAgain() {
         val syncBin = System.getenv("ERI_SYNC_BIN")?.let(::File)
         val filesBin = System.getenv("ERI_FILES_BIN")?.let(::File)
         if (syncBin?.canExecute() != true || filesBin?.canExecute() != true) {
@@ -58,12 +58,19 @@ class EngineIntegrationTest {
             val onServer = File(vol, "spaces/docs/hello.txt")
             waitUntil(60, "the file on the server") { onServer.isFile && onServer.readText() == "from the Mac" }
             waitUntil(30, "state idle") { engine.status(folder.path).state == "idle" }
-            // the registry lists it, removing it stops the engine and leaves the folder alone
-            assertEquals(listOf(folder.path), engine.registry.load().map { it.dir })
+            // a second folder of the same space gets the file back through the server (the download direction)
+            val second = File(root, "Second Copy").apply { mkdirs() }
+            engine.add(SyncFolder(second.path, "docs", f.url), token, "mac-test-2", adopt = false).getOrThrow()
+            waitUntil(60, "the file in the second folder") { File(second, "hello.txt").let { it.isFile && it.readText() == "from the Mac" } }
+            // removing a folder stops its engine and leaves its files alone; adding it again later just works
+            assertEquals(setOf(folder.path, second.path), engine.registry.load().map { it.dir }.toSet())
             engine.remove(folder.path)
             assertTrue(!engine.isRunning(folder.path))
             assertEquals("from the Mac", File(folder, "hello.txt").readText())
-            assertTrue(engine.registry.load().isEmpty())
+            val before = engine.status(folder.path).updated
+            engine.add(f, token, "mac-test", adopt = false).getOrThrow()
+            waitUntil(30, "a new pass ends in step") { engine.status(folder.path).let { it.updated > before && it.state == "idle" } }
+            assertTrue(engine.isRunning(folder.path))
         } finally {
             engine.stopAll()
             server.destroy()
