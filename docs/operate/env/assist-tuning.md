@@ -136,3 +136,16 @@ Used only by the evaluation tooling, never by the running service.
 | `EVAL_DRY` | unset | Test only: any non-empty value makes `architect_eval.py` skip the model and use a canned answer, to check the wiring. |
 | `EVAL_POCKET` | `http://pocket-tts-proxy:8000/v1` | Text-to-speech endpoint `scripts/stt-eval/gen_corpus.py` uses to synthesise the voice corpus. |
 | `EVAL_KOKORO` | `http://whisper-gpu:8000/v1` | Second text-to-speech endpoint (Kokoro voices) used by the same corpus script. |
+
+## ERI Mail AI (summaries, triage, drafting)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAIL_AI_DB` | `/data/mail_ai.sqlite` | Path of the sealed store of the mail AI layer (vault, cached summaries, background budget). |
+| `MAIL_AI_FAST_MODEL` | `MAIL_ASSIST_MODEL`, then `MAIL_MODEL`, then the batch model | Model alias for the cheap, fast mail AI calls (triage, summaries). |
+| `MAIL_AI_QUALITY_MODEL` | the fast model | Model alias for the calls where quality matters more than speed (drafting, rewrites). |
+| `MAIL_AI_BG_TOKENS_PER_HOUR` | `300000` | Token budget per hour for background mail AI work; `0` turns the background work off. |
+| `MAIL_AI_CONCURRENCY` | `1` | Parallel background mail AI calls, clamped to 1-4. |
+| `MAIL_AI_LONG_MSGS` | `5` | A thread with at least this many messages counts as a long thread (long_thread() in the summary service). |
+| `MAIL_AI_LONG_CHARS` | `5000` | A thread with at least this many characters counts as a long thread (long_thread() in the summary service). |
+| `MAIL_AI_SUMMARY_TOKENS` | `3000` | Output token cap of a thread summary, clamped to 500-12000. |
