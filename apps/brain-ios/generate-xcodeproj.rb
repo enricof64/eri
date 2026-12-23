@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
-# Generates the Xcode projects of the four iOS apps (needs the `xcodeproj` gem, which ships with CocoaPods):
+# Generates the Xcode projects of the iOS apps: ERI Chat, Note, Task, Brain and the not yet released ERI Finance
+# (needs the `xcodeproj` gem, which ships with CocoaPods):
 #   ruby apps/brain-ios/generate-xcodeproj.rb            # every app
 #   ruby apps/brain-ios/generate-xcodeproj.rb ERITask    # only the named ones
 # One project per app (ERIChat, ERINote, ERITask, ERIBrain, ERIFiles .xcodeproj), each built on the Kotlin framework of its Gradle module.
@@ -59,6 +60,12 @@ APPS = [
   # `push: false` keeps the aps-environment entitlement and the Notification Service Extension out even when ERI_APPLE_TEAM is set.
   { name: 'ERIFiles', display: 'ERI Files', bundle: 'io.github.enricof64.eri.files.ios', module: 'app-ios-files',
     framework: 'ERIFilesShared', mic: nil, camera: 'ERI Files scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
+    push: false, strings: %w[InfoPlist.strings] },
+  # ERI Finance (docs/dev/eri-finance-app.md): no microphone, no push (balances never go through a notification or an APNs
+  # payload; `push: false` leaves aps-environment and the Notification Service Extension out), no share extension, no widget.
+  # No NSFaceIDUsageDescription yet: the app lock is a hook (AppLock) that is not wired; add the key together with LocalAuthentication.
+  { name: 'ERIFinance', display: 'ERI Finance', bundle: 'io.github.enricof64.eri.finance.ios', module: 'app-ios-finance',
+    framework: 'ERIFinanceShared', mic: nil, camera: 'ERI Finance scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
     push: false, strings: %w[InfoPlist.strings] },
 ].freeze
 

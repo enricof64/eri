@@ -89,5 +89,25 @@
       "apps/brain-android/core/kanban",
       "shared/board-golden"
     ]
+  },
+  {
+    "app": "finance",
+    "public": "finance",
+    "tag_prefix": "finance",
+    "name": "ERI Finance",
+    "paths": [
+      "apps/brain-ios/ERIFinance",
+      "design/icons/options/png/B-orb-finance-dark.png",
+      "apps/brain-android/app-ios-finance",
+      "apps/brain-android/core/store",
+      "apps/brain-android/core/model",
+      "apps/brain-android/core/network",
+      "apps/brain-android/core/designsystem",
+      "apps/brain-android/core/onboarding",
+      "apps/brain-android/core/finance",
+      "integrations/wealthfolio/contract/finance-read-v1",
+      "apps/brain-android/core/financeui"
+    ],
+    "github_release": false
   }
 ]

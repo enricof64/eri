@@ -1,0 +1,3 @@
+/* Permission texts of ERI Finance (also in Info.plist build settings: this is the English variant). */
+"NSCameraUsageDescription" = "ERI Finance scans the QR code of an invitation to pair with your server.";
+"NSLocalNetworkUsageDescription" = "ERI Finance connects to your ERI server on your home network.";

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">ERI Finance</string>
+    <string name="first_run_subtitle">Collegati al tuo server ERI per vedere i tuoi conti. I dati finanziari vanno solo dal tuo server a questo telefono.</string>
+
+    <string name="demo_try">Prova la demo</string>
+    <string name="demo_try_hint">Non serve un server: conti inventati da esplorare.</string>
+    <string name="demo_banner">Demo: dati inventati. Niente di quello che vedi è reale e niente esce da questo telefono.</string>
+    <string name="demo_exit">Esci dalla demo</string>
+
+    <string name="scope_personal">Personale</string>
+    <string name="scope_family">Famiglia</string>
+    <string name="view_total">Totale attività</string>
+    <string name="view_net">Patrimonio netto</string>
+    <string name="view_financial">Attività finanziarie</string>
+    <string name="home_networth">Patrimonio netto</string>
+    <string name="as_of">Al %1$s</string>
+    <string name="basis_from">Fonte: %1$s</string>
+    <string name="basis_includes">Include: %1$s</string>
+    <string name="basis_excludes">Esclude: %1$s</string>
+    <string name="basis_toggle">Cosa c'è in questo numero</string>
+
+    <string name="accounts_title">Conti</string>
+    <string name="accounts_empty_title">Ancora nessun conto</string>
+    <string name="accounts_empty_body">Quando colleghi un conto sul tuo server, compare qui.</string>
+    <string name="kind_investment">Investimenti</string>
+    <string name="kind_bank">Banca</string>
+    <string name="kind_savings">Risparmi</string>
+    <string name="kind_loan">Prestiti</string>
+    <string name="kind_other">Altro</string>
+    <string name="account_open">Apri %1$s</string>
+
+    <string name="back">Indietro</string>
+    <string name="detail_balance">Saldo</string>
+    <string name="detail_in">Entrate</string>
+    <string name="detail_out">Uscite</string>
+    <string name="detail_empty">Nessun movimento</string>
+    <string name="detail_holdings">Titoli</string>
+    <string name="detail_holdings_empty">Nessun titolo</string>
+    <string name="detail_value">Valore</string>
+    <string name="txn_joint">Cointestato</string>
+
+    <string name="state_disabled_title">Finance non è attivo</string>
+    <string name="state_disabled_body">La vista Finance è spenta sul tuo server. Chiedi a chi lo gestisce, oppure accendila nelle impostazioni del server.</string>
+    <string name="state_not_linked_title">Ancora niente di collegato</string>
+    <string name="state_not_linked_body">Collega un conto bancario o di investimento sul tuo server e i saldi compaiono qui.</string>
+    <string name="state_error_title">Non riesco a caricare le tue finanze</string>
+    <string name="state_error_body">Controlla la connessione al tuo server e riprova.</string>
+    <string name="state_auth_body">Il server ha rifiutato l'accesso. Esci e collegati di nuovo.</string>
+    <string name="state_decode_body">Il server ha risposto in un modo che questa versione dell'app non capisce. Aggiorna l'app.</string>
+    <string name="state_retry">Riprova</string>
+    <string name="offline_today">Offline: dati salvati di oggi</string>
+    <plurals name="offline_days">
+        <item quantity="one">Offline: salvati %1$d giorno fa</item>
+        <item quantity="other">Offline: salvati %1$d giorni fa</item>
+    </plurals>
+
+    <string name="family_title">Famiglia</string>
+    <string name="family_share">Includi i miei totali nella vista famiglia</string>
+    <string name="family_share_hint">Si condividono solo i totali: mai i tuoi conti, i movimenti o le categorie. Puoi spegnerlo quando vuoi.</string>
+    <string name="family_share_failed">Non sono riuscito a cambiare l'impostazione. Non è cambiato nulla.</string>
+    <string name="family_nobody">Nessuno condivide ancora, quindi non c'è un totale di famiglia.</string>
+    <string name="family_not_shared">Non condiviso</string>
+    <string name="family_waiting">In attesa dei dati</string>
+    <string name="family_you">%1$s (tu)</string>
+    <string name="family_stale">%1$d giorni fa</string>
+    <string name="family_people">Persone</string>
+    <string name="family_joint">Conti cointestati</string>
+    <string name="family_joint_counted">Contato nel totale</string>
+    <string name="family_joint_not_counted">Non contato: non tutti condividono</string>
+
+    <string name="lock_title">ERI Finance è bloccato</string>
+    <string name="lock_unlock">Sblocca</string>
+    <string name="sign_out">Esci</string>
+    <string name="sign_out_hint">Toglie da questo telefono il server e le cifre salvate.</string>
+
+    <string name="fmt_thousands">.</string>
+    <string name="fmt_decimal">,</string>
+    <string name="fmt_money">%2$s %1$s</string>
+</resources>

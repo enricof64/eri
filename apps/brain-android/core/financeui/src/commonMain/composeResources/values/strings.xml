@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">ERI Finance</string>
+    <string name="first_run_subtitle">Connect to your ERI server to see your accounts. Your financial data goes only from your server to this phone.</string>
+
+    <!-- demo -->
+    <string name="demo_try">Try the demo</string>
+    <string name="demo_try_hint">No server needed: invented accounts you can explore.</string>
+    <string name="demo_banner">Demo: invented data. Nothing here is real and nothing leaves this phone.</string>
+    <string name="demo_exit">Leave the demo</string>
+
+    <!-- scope and views -->
+    <string name="scope_personal">Personal</string>
+    <string name="scope_family">Family</string>
+    <string name="view_total">Total assets</string>
+    <string name="view_net">Net worth</string>
+    <string name="view_financial">Financial assets</string>
+    <string name="home_networth">Net worth</string>
+    <string name="as_of">As of %1$s</string>
+    <string name="basis_from">From: %1$s</string>
+    <string name="basis_includes">Includes: %1$s</string>
+    <string name="basis_excludes">Leaves out: %1$s</string>
+    <string name="basis_toggle">What is in this number</string>
+
+    <!-- accounts -->
+    <string name="accounts_title">Accounts</string>
+    <string name="accounts_empty_title">No accounts yet</string>
+    <string name="accounts_empty_body">When an account is linked on your server it shows up here.</string>
+    <string name="kind_investment">Investments</string>
+    <string name="kind_bank">Bank</string>
+    <string name="kind_savings">Savings</string>
+    <string name="kind_loan">Loans</string>
+    <string name="kind_other">Other</string>
+    <string name="account_open">Open %1$s</string>
+
+    <!-- detail -->
+    <string name="back">Back</string>
+    <string name="detail_balance">Balance</string>
+    <string name="detail_in">In</string>
+    <string name="detail_out">Out</string>
+    <string name="detail_empty">No transactions</string>
+    <string name="detail_holdings">Holdings</string>
+    <string name="detail_holdings_empty">No holdings</string>
+    <string name="detail_value">Value</string>
+    <string name="txn_joint">Joint</string>
+
+    <!-- states -->
+    <string name="state_disabled_title">Finance is not active</string>
+    <string name="state_disabled_body">The Finance view is switched off on your server. Ask whoever runs it, or switch it on in the server settings.</string>
+    <string name="state_not_linked_title">Nothing linked yet</string>
+    <string name="state_not_linked_body">Link a bank or investment account on your server and its balances appear here.</string>
+    <string name="state_error_title">Could not load your finances</string>
+    <string name="state_error_body">Check the connection to your server and try again.</string>
+    <string name="state_auth_body">Your server refused the sign-in. Sign out and connect again.</string>
+    <string name="state_decode_body">Your server answered in a way this version of the app does not understand. Update the app.</string>
+    <string name="state_retry">Try again</string>
+    <string name="offline_today">Offline: saved data from today</string>
+    <plurals name="offline_days">
+        <item quantity="one">Offline: saved %1$d day ago</item>
+        <item quantity="other">Offline: saved %1$d days ago</item>
+    </plurals>
+
+    <!-- family (totals only) -->
+    <string name="family_title">Family</string>
+    <string name="family_share">Include my totals in the family view</string>
+    <string name="family_share_hint">Only totals are shared: never your accounts, movements or categories. You can turn it off at any time.</string>
+    <string name="family_share_failed">Could not change the setting. Nothing was changed.</string>
+    <string name="family_nobody">Nobody shares yet, so there is no family total.</string>
+    <string name="family_not_shared">Not shared</string>
+    <string name="family_waiting">Waiting for figures</string>
+    <string name="family_you">%1$s (you)</string>
+    <string name="family_stale">%1$d days old</string>
+    <string name="family_people">People</string>
+    <string name="family_joint">Joint accounts</string>
+    <string name="family_joint_counted">Counted in the total</string>
+    <string name="family_joint_not_counted">Not counted: not everyone shares</string>
+
+    <!-- lock and account -->
+    <string name="lock_title">ERI Finance is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_hint">Removes this server and the saved figures from this phone.</string>
+
+    <!-- number formats: the pattern decides symbol position, the separators follow the language -->
+    <string name="fmt_thousands">,</string>
+    <string name="fmt_decimal">.</string>
+    <string name="fmt_money">%1$s%2$s</string>
+</resources>

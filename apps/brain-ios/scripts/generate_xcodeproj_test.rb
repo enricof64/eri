@@ -106,6 +106,21 @@ class GenerateXcodeprojTest < Minitest::Test
     end
   end
 
+  # ERI Finance: same shape as Files (no push, widget, share extension or NSE) and its own bundle id
+  def test_finance_app_has_no_push_widget_or_extensions
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '1', apps: ['ERIFinance'])
+      host = plist(dir, 'ERIFinance/ERIFinance.entitlements')
+      refute_nil host
+      refute host.key?('aps-environment')
+      refute host.key?('com.apple.security.application-groups')
+      assert_nil plist(dir, 'NotificationService/ERIFinanceNSE.entitlements')
+      project = Xcodeproj::Project.open(File.join(dir, 'ERIFinance.xcodeproj'))
+      assert_equal ['ERIFinance'], project.targets.map(&:name)
+      assert_equal 'io.github.enricof64.eri.finance.ios', project.targets.first.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']
+    end
+  end
+
   # ONE version for the app and every extension: the VERSION file, or ERI_MARKETING_VERSION for a single run
   def versions(dir, app)
     Xcodeproj::Project.open(File.join(dir, "#{app}.xcodeproj")).targets.flat_map do |t|
