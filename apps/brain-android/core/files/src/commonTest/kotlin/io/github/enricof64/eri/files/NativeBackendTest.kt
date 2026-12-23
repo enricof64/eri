@@ -116,15 +116,12 @@ class NativeBackendTest {
         assertIs<FilesError.Unreachable>(runCatching { b.spaces() }.exceptionOrNull())
     }
 
-    @Test fun whatS1DoesNotDoIsNotOffered() = runTest {
-        val b = backend { respond("{}", HttpStatusCode.OK, json) }
-        for (c in listOf(Capability.WRITE, Capability.RESUMABLE_UPLOAD, Capability.OP_LOOKUP, Capability.TWO_WAY_SYNC, Capability.SHARE_WITH_PEOPLE, Capability.SEMANTIC_SEARCH, Capability.EXTERNAL_LINKS)) {
-            assertFalse(c in b.capabilities, "$c")
+    @Test fun theReadPathAloneOffersNoWrites() = runTest {
+        // the S1 capability set stays available (demo, read-only token): nothing that writes is in it
+        for (c in listOf(Capability.WRITE, Capability.RESUMABLE_UPLOAD, Capability.OP_LOOKUP, Capability.TWO_WAY_SYNC, Capability.SHARE_WITH_PEOPLE)) {
+            assertFalse(c in NativeBackend.READ_PATH, "$c")
         }
-        assertIs<FilesError.Unsupported>(runCatching { b.apply("alice", listOf(FileOp.Mkdir("1", "x"))) }.exceptionOrNull())
-        assertTrue(seen.isEmpty(), "no request leaves for something that is not built")
-        // the gate hides what the backend lacks
-        assertFalse(FilesGate.allowed(FilesAction.UPLOAD, b.capabilities, SpaceRole.OWNER))
-        assertTrue(FilesGate.allowed(FilesAction.PIN_OFFLINE, b.capabilities, SpaceRole.READ))
+        assertFalse(FilesGate.allowed(FilesAction.UPLOAD, NativeBackend.READ_PATH, SpaceRole.OWNER))
+        assertTrue(FilesGate.allowed(FilesAction.PIN_OFFLINE, NativeBackend.READ_PATH, SpaceRole.READ))
     }
 }

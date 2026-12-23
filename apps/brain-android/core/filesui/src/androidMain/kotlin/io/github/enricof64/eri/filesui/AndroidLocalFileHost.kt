@@ -8,6 +8,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import io.github.enricof64.eri.files.UploadSource
+import java.io.FileInputStream
 import android.os.ParcelFileDescriptor
 import android.webkit.MimeTypeMap
 import android.widget.MediaController
@@ -106,6 +111,41 @@ class AndroidLocalFileHost(
             index.record(LocalFile(space, item.id, item.etag, name, out.length(), nowMs())).forEach { File(dir, it).delete() }
             out.absolutePath
         }
+
+    @Composable
+    override fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? {
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            onPicked(uris.mapNotNull { describe(it) })
+        }
+        return { launcher.launch(arrayOf("*/*")) }
+    }
+
+    private fun describe(uri: Uri): PickedFile? = runCatching {
+        // keep the read permission: a queued upload may run after the picker's grant would have ended
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val name = c.getString(0)?.takeIf { it.isNotBlank() } ?: return@use null
+            val size = if (c.isNull(1)) return@use null else c.getLong(1)
+            PickedFile(name, size, uri.toString())
+        }
+    }.getOrNull()
+
+    override fun uploadSource(): UploadSource = object : UploadSource {
+        override suspend fun read(source: String, offset: Long, max: Int): ByteArray = withContext(Dispatchers.IO) {
+            val uri = Uri.parse(source)
+            val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return@withContext ByteArray(0)
+            pfd.use {
+                FileInputStream(it.fileDescriptor).use { s ->
+                    s.channel.position(offset)
+                    val buf = ByteArray(max)
+                    var n = 0
+                    while (n < max) { val r = s.read(buf, n, max - n); if (r <= 0) break; n += r }
+                    if (n == max) buf else buf.copyOf(n)
+                }
+            }
+        }
+    }
 
     override fun forget(space: String, itemId: String) {
         index.forget(space, itemId).forEach { File(dir, it).delete() }

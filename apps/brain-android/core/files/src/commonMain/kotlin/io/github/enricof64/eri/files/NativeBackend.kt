@@ -3,27 +3,35 @@ package io.github.enricof64.eri.files
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.head
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
 
 /**
- * The ERI Files server (`/v1/files`, SPEC 991-994) as a [FilesBackend]: the READ PATH of S1.
+ * The ERI Files server (`/v1/files`, SPEC 991-994) as a [FilesBackend]: the read path (S1) and the write path (S2).
  *
  * Authentication is the profile's token (`sbmcp_...` with the `files` capability, or an `erif_...` device token), sent as a
  * bearer. [baseUrl] is the address of the files server as the phone reaches it; the profile has no such field yet (see
  * docs/dev/eri-files-app.md, "What S1 needs from the owner").
  *
- * What is NOT here yet answers [FilesError.Unsupported] and is NOT in [capabilities], so the UI never offers it: writes, uploads,
- * the operation lookup and the journal come with S2; members with S5. Nothing is faked.
+ * What is NOT here yet answers [FilesError.Unsupported] and is NOT in [capabilities], so the UI never offers it: the journal
+ * (sync) and members (S5). Nothing is faked. Paths are those of a person who has the space; `root=` paths come with S5.
  */
 class NativeBackend(
     baseUrl: String,
@@ -32,7 +40,7 @@ class NativeBackend(
 ) : FilesBackend {
     private val base = baseUrl.trimEnd('/') + "/v1/files"
 
-    override val capabilities: Capabilities = READ_PATH
+    override val capabilities: Capabilities = WRITE_PATH
 
     // ---- browse ----
     override suspend fun spaces(): List<Space> =
@@ -90,16 +98,77 @@ class NativeBackend(
     override suspend fun trash(space: String): List<TrashEntry> =
         decode(get("$base/${seg(space)}/trash"), TrashResponse.serializer()).trash
 
-    // ---- not in S1 ----
-    override suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome> = later("writes", "S2")
-    override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle = later("uploads", "S2")
-    override suspend fun uploadOffset(space: String, uploadId: String): Long = later("uploads", "S2")
-    override suspend fun appendUpload(space: String, uploadId: String, offset: Long, bytes: ByteArray): Long = later("uploads", "S2")
-    override suspend fun commitUpload(space: String, uploadId: String): FileItem = later("uploads", "S2")
-    override suspend fun abortUpload(space: String, uploadId: String) = later("uploads", "S2")
-    override suspend fun opStatus(space: String, opId: String, sentAtSec: Long?, epoch: Long?): OpStatus = later("the operation lookup", "S2")
-    override suspend fun changes(space: String, cursor: String?, limit: Int): ChangesPage = later("the journal", "S2")
-    override suspend fun restoreVersion(space: String, versionId: Long): FileItem = later("restoring a version", "S2")
+    // ---- writes (S2) ----
+    override suspend fun apply(space: String, ops: List<FileOp>): List<OpOutcome> {
+        val r = decode(post("$base/${seg(space)}/ops", OpsWire.batch(ops)), OpsResponse.serializer())
+        // one answer per operation, in order: anything else is not an answer we can pair with what we asked
+        if (r.results.size != ops.size) throw FilesError.Decode("${r.results.size} results for ${ops.size} operations")
+        return r.results.map { w ->
+            when {
+                w.ok && w.item != null -> OpOutcome.Done(w.item)
+                w.ok -> OpOutcome.Failed(FilesError.Decode("an operation without its item"))
+                else -> OpOutcome.Failed(FilesError.from(w.status ?: 500, w.error ?: ErrorBody()))
+            }
+        }
+    }
+
+    override suspend fun openUpload(space: String, request: UploadRequest): UploadHandle =
+        decode(post("$base/${seg(space)}/uploads", OpsWire.openUpload(request)), UploadHandle.serializer())
+
+    override suspend fun uploadOffset(space: String, uploadId: String): Long {
+        val t = token()
+        return offsetOf(call { http.head("$base/${seg(space)}/uploads/${seg(uploadId)}") { bearerAuth(t) } })
+    }
+
+    override suspend fun appendUpload(space: String, uploadId: String, offset: Long, bytes: ByteArray): Long {
+        val t = token()
+        return offsetOf(call {
+            http.patch("$base/${seg(space)}/uploads/${seg(uploadId)}") {
+                bearerAuth(t)
+                header("Upload-Offset", offset.toString())
+                contentType(ContentType.Application.OctetStream)
+                setBody(bytes)
+            }
+        })
+    }
+
+    override suspend fun commitUpload(space: String, uploadId: String): FileItem =
+        decode(post("$base/${seg(space)}/uploads/${seg(uploadId)}/commit", null), FileItem.serializer())
+
+    override suspend fun abortUpload(space: String, uploadId: String) {
+        val t = token()
+        val r = call { http.delete("$base/${seg(space)}/uploads/${seg(uploadId)}") { bearerAuth(t) } }
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    /**
+     * `GET /ops/{op_id}`. The answer to "was it applied?" has THREE outcomes and only an explicit one may be read as "no":
+     * 200 = applied; 404 `unknown_op` = never applied; 404 `op_expired` = unknown (older than the stored results). Anything else
+     * (a bare 404, another code, no floor) is an error, never "not applied": that guess would send a second copy of a file.
+     */
+    override suspend fun opStatus(space: String, opId: String, sentAtSec: Long?, epoch: Long?): OpStatus {
+        val r = get("$base/${seg(space)}/ops/${seg(opId)}") {
+            if (sentAtSec != null) parameter("sent", sentAtSec)
+            if (epoch != null) parameter("epoch", epoch)
+        }
+        if (r.status.isSuccess()) return OpStatus.Applied(decode(r, OpRecord.serializer()))
+        val text = runCatching { r.bodyAsText() }.getOrNull()
+        if (r.status.value == 404) {
+            val e = text?.let { runCatching { FilesJson.decodeFromString(ErrorEnvelope.serializer(), it).error }.getOrNull() }
+            val floor = e?.opResultFloor ?: r.headers["X-Op-Floor"]?.toLongOrNull()
+            if (floor != null) when (e?.code) {
+                "unknown_op" -> return OpStatus.NotApplied(floor)
+                "op_expired" -> return OpStatus.Expired(floor)
+            }
+        }
+        throw FilesError.fromHttp(r.status.value, text)
+    }
+
+    override suspend fun restoreVersion(space: String, versionId: Long): FileItem =
+        decode(post("$base/${seg(space)}/versions/$versionId/restore", null), FileItem.serializer())
+
+    // ---- not yet ----
+    override suspend fun changes(space: String, cursor: String?, limit: Int): ChangesPage = later("the journal", "the sync step")
     override suspend fun members(space: String): MembersResponse = later("members", "S5")
     override suspend fun setMember(space: String, member: String, role: SpaceRole) = later("members", "S5")
     override suspend fun removeMember(space: String, member: String) = later("members", "S5")
@@ -113,6 +182,22 @@ class NativeBackend(
     private suspend fun get(url: String, block: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
         val t = token()
         return call { http.get(url) { bearerAuth(t); block() } }
+    }
+
+    private suspend fun post(url: String, body: JsonObject?): HttpResponse {
+        val t = token()
+        return call {
+            http.post(url) {
+                bearerAuth(t)
+                if (body != null) { contentType(ContentType.Application.Json); setBody(FilesJson.encodeToString(JsonObject.serializer(), body)) }
+            }
+        }
+    }
+
+    /** The `Upload-Offset` header of a 204 (HEAD and PATCH). A 409 `offset` is thrown by the error mapping with the real offset. */
+    private suspend fun offsetOf(r: HttpResponse): Long {
+        if (!r.status.isSuccess()) throw fail(r)
+        return r.headers["Upload-Offset"]?.toLongOrNull() ?: throw FilesError.Decode("no Upload-Offset in the answer")
     }
 
     private suspend fun call(block: suspend () -> HttpResponse): HttpResponse = try {
@@ -145,12 +230,18 @@ class NativeBackend(
     }
 
     companion object {
-        /** What the read path of the server gives today. Writes, uploads, op lookup, journal and sharing are not in it until S2/S5. */
-        val READ_PATH = Capabilities(
-            setOf(
-                Capability.BROWSE, Capability.READ, Capability.THUMBNAILS, Capability.PREVIEW, Capability.NAME_SEARCH,
-                Capability.VERSIONS, Capability.TRASH, Capability.LOCKS, Capability.DOCUMENT_METADATA,
-            ),
+        private val READ_PATH_SET = setOf(
+            Capability.BROWSE, Capability.READ, Capability.THUMBNAILS, Capability.PREVIEW, Capability.NAME_SEARCH,
+            Capability.VERSIONS, Capability.TRASH, Capability.LOCKS, Capability.DOCUMENT_METADATA,
         )
+
+        /** What the read path of the server gives (S1). Kept for the demo and for a person with a read-only token. */
+        val READ_PATH = Capabilities(READ_PATH_SET)
+
+        /**
+         * Read path plus writes, resumable uploads and the operation lookup (S2). No `TWO_WAY_SYNC` (the journal is not wired), no
+         * `SHARE_WITH_PEOPLE` (S5), no `root=` paths of a person who sees only a folder (S5).
+         */
+        val WRITE_PATH = Capabilities(READ_PATH_SET + setOf(Capability.WRITE, Capability.RESUMABLE_UPLOAD, Capability.OP_LOOKUP))
     }
 }

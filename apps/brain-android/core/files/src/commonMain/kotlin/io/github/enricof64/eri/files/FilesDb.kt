@@ -11,7 +11,7 @@ import io.github.enricof64.eri.store.SqlDb
  * A change of shape is a NEW version with an [upgrade] step.
  */
 object FilesSchema : DbSchema {
-    override val version = 1
+    override val version = 2
     override val wal = true
 
     override fun create(db: SqlDb) {
@@ -29,9 +29,21 @@ object FilesSchema : DbSchema {
                     PRIMARY KEY (owner, space, item_id, etag))""",
         )
         db.execute("CREATE INDEX local_file_lru ON local_file(last_used)")
+        createUploadJob(db)
     }
 
-    override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) = Unit
+    /** v2 (S2): the upload queue survives a restart. */
+    private fun createUploadJob(db: SqlDb) {
+        db.execute(
+            """CREATE TABLE upload_job (
+                    owner TEXT NOT NULL, local_id TEXT NOT NULL, json TEXT NOT NULL, enqueued_at INTEGER NOT NULL,
+                    PRIMARY KEY (owner, local_id))""",
+        )
+    }
+
+    override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createUploadJob(db)
+    }
 }
 
 /** [FilesCache] over SQLite. Keys already carry the owner and the backend (see [FilesRepository]), so entries never mix. */
@@ -61,6 +73,20 @@ class SqlPinStore(private val db: SqlDb, private val owner: String) : PinStore {
 
     override fun remove(space: String, itemId: String) =
         db.execute("DELETE FROM pin WHERE owner = ? AND space = ? AND item_id = ?", owner, space, itemId)
+}
+
+/** [UploadStore] over SQLite, for ONE owner. The job is stored whole as JSON: a field added to [UploadJob] needs no migration. */
+class SqlUploadStore(private val db: SqlDb, private val owner: String) : UploadStore {
+    override fun load(): List<UploadJob> =
+        db.query("SELECT json FROM upload_job WHERE owner = ? ORDER BY enqueued_at, local_id", listOf(owner)) { it.string("json") }
+            .mapNotNull { runCatching { FilesJson.decodeFromString(UploadJob.serializer(), it) }.getOrNull() }
+
+    override fun save(job: UploadJob) = db.execute(
+        "INSERT OR REPLACE INTO upload_job(owner, local_id, json, enqueued_at) VALUES (?, ?, ?, ?)",
+        owner, job.localId, FilesJson.encodeToString(UploadJob.serializer(), job), job.enqueuedAtMs,
+    )
+
+    override fun remove(localId: String) = db.execute("DELETE FROM upload_job WHERE owner = ? AND local_id = ?", owner, localId)
 }
 
 /** A downloaded copy of one item at one revision. [file] is a name the platform resolves inside its cache folder. */

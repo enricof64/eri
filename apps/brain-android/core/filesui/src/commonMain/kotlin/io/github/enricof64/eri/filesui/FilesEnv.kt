@@ -8,6 +8,8 @@ import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.PinStore
 import io.github.enricof64.eri.files.PreviewKind
+import io.github.enricof64.eri.files.UploadManager
+import io.github.enricof64.eri.files.UploadSource
 
 /**
  * What the platform gives the viewers: a LOCAL copy of a file (PDF, audio, video and archives need one), the drawing of the
@@ -26,9 +28,19 @@ interface LocalFileHost {
     fun openWith(handle: String, name: String)
     fun share(handle: String, name: String)
 
+    /** The system file picker for "Upload files", or null when this platform has none yet (the action is then not offered). */
+    @Composable
+    fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? = null
+
+    /** Reads the bytes of a [PickedFile.ref] for the upload driver; null when the platform cannot upload yet. */
+    fun uploadSource(): UploadSource? = null
+
     /** Drops what was downloaded for an item no longer pinned (the file the index named). */
     fun forget(space: String, itemId: String) {}
 }
+
+/** A file the person picked to upload: [ref] is opaque to the app (a content URI) and goes to [UploadSource.read]. */
+class PickedFile(val name: String, val size: Long, val ref: String)
 
 /** A host that holds no local files: only the kinds the server renders are shown, the rest gets the details card. */
 object NoLocalFiles : LocalFileHost {
@@ -48,4 +60,6 @@ class FilesEnv(
     val local: LocalFileHost,
     val nowMs: () -> Long,
     val demo: Boolean = false,
+    /** The upload queue; null when uploads are not offered (the demo, a platform without a picker). */
+    val uploads: UploadManager? = null,
 )

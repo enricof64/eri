@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="action_add">Aggiungi</string>
+    <string name="action_new_folder">Nuova cartella</string>
+    <string name="action_upload">Carica file</string>
+    <string name="action_rename">Rinomina</string>
+    <string name="action_trash">Sposta nel cestino</string>
+    <string name="more_actions">Altre azioni</string>
+    <string name="name_label">Nome</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Annulla</string>
+    <string name="trash_confirm">Spostare %1$s nel cestino? Potrai ripristinarlo dal cestino.</string>
+    <string name="write_unknown">Non so dire se è stato fatto. Controlla la cartella, oppure controlla di nuovo.</string>
+    <string name="write_check_again">Controlla di nuovo</string>
+    <string name="upload_waiting">In attesa di caricare</string>
+    <string name="upload_running">Caricamento, %1$d per cento</string>
+    <string name="upload_needs_you">Serve il tuo intervento</string>
+    <string name="upload_in_doubt">Verifico che sia arrivato</string>
+    <string name="upload_dismiss">Chiudi</string>
+    <string name="upload_cancel">Annulla il caricamento</string>
     <!-- error_files_*: generated from i18n/src/it/errors.json (error.files.*); FilesUiTextsTest keeps them in step. -->
     <string name="tab_files">File</string>
     <string name="tab_search">Cerca</string>

@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="action_add">Add</string>
+    <string name="action_new_folder">New folder</string>
+    <string name="action_upload">Upload files</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_trash">Move to trash</string>
+    <string name="more_actions">More actions</string>
+    <string name="name_label">Name</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="trash_confirm">Move %1$s to the trash? You can restore it from the trash.</string>
+    <string name="write_unknown">Could not confirm whether this was done. Check the folder, or check again.</string>
+    <string name="write_check_again">Check again</string>
+    <string name="upload_waiting">Waiting to upload</string>
+    <string name="upload_running">Uploading, %1$d percent</string>
+    <string name="upload_needs_you">Needs your attention</string>
+    <string name="upload_in_doubt">Checking that it arrived</string>
+    <string name="upload_dismiss">Dismiss</string>
+    <string name="upload_cancel">Cancel upload</string>
     <!-- error_files_*: generated from i18n/src/en/errors.json (error.files.*); FilesUiTextsTest keeps them in step. -->
     <string name="tab_files">Files</string>
     <string name="tab_search">Search</string>

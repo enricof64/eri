@@ -61,6 +61,41 @@ class FilesDbTest {
         assertEquals(listOf("fk"), idx.forget("alice", "keep"))
     }
 
+    @Test fun uploadJobsSurviveAReopenedStoreAndBelongToOneOwner() {
+        val a = SqlUploadStore(db, "alice"); val b = SqlUploadStore(db, "bob")
+        val job = UploadJob("j1", "alice", UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "Taxes/a.pdf", 10, createOnly = true), "file:///a", 5,
+            state = UploadState.UPLOADING, uploadId = "u1", offset = 4, offsetVerified = true, commitSentAtSec = 9, blocked = BlockReason.QUOTA)
+        a.save(job)
+        assertEquals(listOf(job), SqlUploadStore(db, "alice").load())
+        assertTrue(b.load().isEmpty())
+        a.save(job.copy(offset = 8)); assertEquals(8, a.load().single().offset)
+        a.remove("j1"); assertTrue(a.load().isEmpty())
+    }
+
+    /** An S1 install has a version 1 file with pins and no `upload_job`: opening it with S2 must add the table and keep the pins. */
+    @Test fun aVersion1DatabaseGainsTheUploadTableAndKeepsItsPins() {
+        val name = "files-v1-${System.nanoTime()}.db"
+        val v1 = object : io.github.enricof64.eri.store.DbSchema {
+            override val version = 1
+            override fun create(db: SqlDb) {
+                db.execute("CREATE TABLE cache (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, saved_at INTEGER NOT NULL)")
+                db.execute("CREATE TABLE pin (owner TEXT NOT NULL, space TEXT NOT NULL, item_id TEXT NOT NULL, path TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, pinned_at INTEGER NOT NULL, PRIMARY KEY (owner, space, item_id))")
+                db.execute("INSERT INTO pin VALUES ('alice', 'alice', 'i1', 'a.pdf', '1-aa', 10, 5)")
+            }
+            override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) = Unit
+        }
+        // the helper opens lazily: a query makes it create the version 1 file
+        val old = openAndroidSqlDb(RuntimeEnvironment.getApplication(), name, v1)
+        assertEquals(1, old.query("SELECT count(*) AS n FROM pin") { it.long("n") }.single().toInt())
+        old.close()
+        val up = openAndroidSqlDb(RuntimeEnvironment.getApplication(), name, FilesSchema)
+        try {
+            assertEquals(1, SqlPinStore(up, "alice").all().size)
+            val u = SqlUploadStore(up, "alice")
+            u.save(UploadJob("j", "alice", UploadRequest("o", "a.txt", 1), "ref", 1)); assertEquals(1, u.load().size)
+        } finally { up.close() }
+    }
+
     @Test fun androidNormaliserMatchesTheServerRule() {
         assertTrue(FilesNames.collide("café.md", "café.md", AndroidNameNormalizer))
         assertTrue(!FilesNames.collide("Straße", "STRASSE", AndroidNameNormalizer))

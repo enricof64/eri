@@ -82,7 +82,14 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
          */
         fun fromHttp(status: Int, body: String?): FilesError {
             val env = body?.takeIf { it.isNotBlank() }?.let { runCatching { FilesJson.decodeFromString(ErrorEnvelope.serializer(), it) }.getOrNull() }
-            val e = env?.error ?: ErrorBody()
+            return from(status, env?.error ?: ErrorBody(), env)
+        }
+
+        /**
+         * The ONE place the server's codes are interpreted. [fromHttp] calls it with the envelope of a failed response; the per-operation
+         * results of a batch (`{ok:false, status, error:{...}}`) call it with the entry's own status and error and no envelope.
+         */
+        fun from(status: Int, e: ErrorBody, env: ErrorEnvelope? = null): FilesError {
             val code = e.code
             val m = e.message
             val cur = e.current
