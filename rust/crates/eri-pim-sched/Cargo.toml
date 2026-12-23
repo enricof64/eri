@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-sched"
+description = "ERI PIM scheduling: iTIP messages, the iMIP rendering, and the gate every invitation must pass. No network, no mail transport: sending is a trait the service wires in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-pim-core.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
