@@ -66,10 +66,11 @@ class SyncRegistry(private val file: File) {
 
 /** The command lines of `eri-sync` (pure: a test checks them without running anything). The token never appears in one. */
 object SyncCommands {
-    fun init(dir: String, url: String, space: String, tokenFile: String, device: String, adopt: Boolean): List<String> =
+    fun init(dir: String, url: String, space: String, tokenFile: String, device: String, adopt: Boolean, caFile: String? = null): List<String> =
         buildList {
             addAll(listOf("init", "--dir", dir, "--url", url, "--space", space, "--token-file", tokenFile, "--device", device))
             if (adopt) add("--adopt")
+            if (!caFile.isNullOrBlank()) addAll(listOf("--ca-file", caFile))
         }
 
     fun watch(dir: String, intervalSecs: Int = 20): List<String> = listOf("watch", "--dir", dir, "--interval", intervalSecs.toString())
@@ -117,14 +118,14 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) {
     fun ensureRunning() = registry.load().forEach { start(it.dir) }
 
     /** Sets a folder up (the token goes through a private temporary file, not the command line) and starts watching it. */
-    fun add(f: SyncFolder, token: String, device: String, adopt: Boolean): Result<Unit> = runCatching {
+    fun add(f: SyncFolder, token: String, device: String, adopt: Boolean, caFile: String? = null): Result<Unit> = runCatching {
         val bin = binary() ?: error("eri-sync was not found")
         // a folder that was kept in step before (and removed from the list) is already set up: take the new token and go on
         if (!refreshConfig(File(f.dir), f.url, f.space, token)) {
             val tokenFile = File.createTempFile("eri-sync-token", null)
             try {
                 writePrivate(tokenFile, token)
-                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile.path, device, adopt))
+                val p = ProcessBuilder(listOf(bin.path) + SyncCommands.init(f.dir, f.url, f.space, tokenFile.path, device, adopt, caFile))
                     .redirectErrorStream(true).start()
                 val out = p.inputStream.bufferedReader().readText()
                 check(p.waitFor() == 0) { out.trim().ifEmpty { "eri-sync init failed" } }

@@ -96,6 +96,7 @@ private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () 
     var server by remember { mutableStateOf("") }
     var files by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
+    var ca by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(32.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.Center) {
         Text(texts.title, style = MaterialTheme.typography.headlineMedium)
         Text(texts.subtitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
@@ -105,9 +106,10 @@ private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () 
             token, { token = it }, label = { Text(texts.token) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
+        OutlinedTextField(ca, { ca = it }, label = { Text(texts.caFile) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
-                onClick = { onConnect(MacConfig(server.trim(), files.trim().ifEmpty { null }, token.trim())) },
+                onClick = { onConnect(MacConfig(server.trim(), files.trim().ifEmpty { null }, token.trim(), ca.trim().ifEmpty { null })) },
                 enabled = server.isNotBlank() && token.isNotBlank(),
             ) { Text(texts.connect) }
             OutlinedButton(onDemo) { Text(texts.demo) }

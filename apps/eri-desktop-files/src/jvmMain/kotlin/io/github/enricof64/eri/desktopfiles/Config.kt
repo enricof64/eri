@@ -26,10 +26,11 @@ class AppDirs(val root: File) {
 /**
  * The one account of this Mac. [serverUrl] is the brain-assist address; [filesUrl] the files address when it differs.
  * [token] is an `erif_` device token (the Files server's own credential) or the person's ERI token (it goes to brain-assist only,
- * which answers with a short-lived session: see FilesSession). The file is readable by its owner only.
+ * which answers with a short-lived session: see FilesSession). [caFile]: a PEM with the authority of a server whose certificate is not
+ * a public one, given to the sync engine (`--ca-file`). The file is readable by its owner only.
  */
 @Serializable
-data class MacConfig(val serverUrl: String = "", val filesUrl: String? = null, val token: String = "")
+data class MacConfig(val serverUrl: String = "", val filesUrl: String? = null, val token: String = "", val caFile: String? = null)
 
 class ConfigStore(private val dirs: AppDirs) {
     fun load(): MacConfig? = runCatching { json.decodeFromString<MacConfig>(dirs.config.readText()) }.getOrNull()

@@ -113,7 +113,7 @@ M2) which is the only place that allows `unsafe`, with a documented exception in
 
 Networking: **Swift supplies the `Transport` bytes (URLSession)** where the system needs it (background sessions,
 system proxy, certificates, App Transport Security, `NSURLSession` upload tasks that survive extension suspension) and
-Rust supplies the logic. Rust's own `HttpTransport` is plain `http://` over std TCP (the Mac checklist item "TLS"); for
+Rust supplies the logic. Rust's own `HttpTransport` speaks `http://` and, since 2026-12-23, `https://` (rustls); for
 a tool and for tests that is right, for the extension it is not. M2 defines the callback table the C ABI uses for HTTP.
 
 ## 5. Host app: SwiftUI menu-bar app, not the Tauri shell
@@ -329,9 +329,11 @@ invitations and keeps real folders in step. The File Provider path (M1 to M6) is
   list never touches its files. The engines are started when the app opens with a usable account (not only on the Folders page), checked
   every 15 seconds and started again if one died; a watcher left by a force quit still counts as running while it keeps writing its status,
   and a second one on the same folder is refused by the engine's lock. The token reaches `eri-sync` through a private temporary file, never a command line.
-* **What does not work yet, said in the screen.** The engine speaks plain `http://` only (no TLS), and it needs the Files host's own
-  device token (`erif_...`), not the ERI token: the screen says so instead of failing in the child. Previews and downloads of files
-  other than what the server renders, uploads from the shell (the phones' queue is not wired) and the Geist font are follow-ups.
+* **What does not work yet, said in the screen.** The engine needs the Files host's own device token (`erif_...`), not the ERI token:
+  the screen says so instead of failing in the child. `https://` works in the engine (a private authority: the "Certificate
+  authority file" of the connect page, passed as `--ca-file`); the shell's own HTTP client trusts what the app's Java runtime trusts, so
+  a private authority is not seen by the screens yet. Previews and downloads of files other than what the server renders, uploads
+  from the shell (the phones' queue is not wired) and the Geist font are follow-ups.
 * **Verified on an Apple M3 (macOS 26):** the build and 10 tests (the shell's logic, the screens drawn headless: connect page, demo, rail and
   Folders page, and an engine test that adds a folder through the shell's `SyncEngine` to the real `eri-sync` and the real `eri-files`
   server, sees the file arrive on the server and in a second folder, `status.json` go to `idle`, and the folder be removed and added again); `createDistributable` produces the `.app` with `eri-sync` inside

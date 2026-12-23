@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 fun syncBlocker(c: MacConfig?, texts: MacTexts, engine: SyncEngine): String? = when {
     c == null -> texts.demoNoSync
     !engine.available -> texts.engineMissing
-    FilesEndpoint.resolve(c.serverUrl, c.filesUrl)?.startsWith("http://") != true -> texts.httpsNotYet
+    FilesEndpoint.resolve(c.serverUrl, c.filesUrl) == null -> texts.notConfigured
     !c.token.startsWith("erif_") -> texts.needsDeviceToken
     else -> null
 }
@@ -154,7 +154,7 @@ private fun AddFolder(env: FilesEnv, config: MacConfig, texts: MacTexts, engine:
                 busy = true; error = null
                 val url = FilesEndpoint.resolve(config.serverUrl, config.filesUrl).orEmpty()
                 scope.launch {
-                    val r = withContext(Dispatchers.IO) { engine.add(SyncFolder(dir, space, url), config.token, deviceName(), adopt) }
+                    val r = withContext(Dispatchers.IO) { engine.add(SyncFolder(dir, space, url), config.token, deviceName(), adopt, config.caFile) }
                     busy = false
                     r.onSuccess { onDone() }.onFailure { error = it.message }
                 }

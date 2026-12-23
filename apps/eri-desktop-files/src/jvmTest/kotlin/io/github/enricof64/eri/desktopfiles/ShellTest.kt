@@ -21,6 +21,7 @@ class ShellTest {
         assertTrue("--token-file" in SyncCommands.init("/d", "u", "s", "/tmp/tok", "m", false))
         assertTrue("--adopt" in SyncCommands.init("/d", "u", "s", "/tmp/tok", "m", true))
         assertFalse("--adopt" in SyncCommands.init("/d", "u", "s", "/tmp/tok", "m", false))
+        assertTrue(SyncCommands.init("/d", "u", "s", "/t", "m", false, "/ca.pem").zipWithNext().contains("--ca-file" to "/ca.pem"))
     }
 
     @Test
@@ -94,7 +95,7 @@ class ShellTest {
         val bin = File(d, "eri-sync").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
         val ok = SyncEngine(SyncRegistry(File(d, "f.json"))) { bin }
         assertNull(syncBlocker(MacConfig("http://h:1", null, "erif_x"), t, ok))
-        assertEquals(t.httpsNotYet, syncBlocker(MacConfig("https://h", null, "erif_x"), t, ok))
+        assertNull(syncBlocker(MacConfig("https://h", null, "erif_x"), t, ok), "https is fine now")
         assertEquals(t.needsDeviceToken, syncBlocker(MacConfig("http://h:1", null, "eri-token"), t, ok))
         assertEquals(t.engineMissing, syncBlocker(MacConfig("http://h:1", null, "erif_x"), t, SyncEngine(SyncRegistry(File(d, "g.json"))) { null }))
         assertEquals(t.demoNoSync, syncBlocker(null, t, ok))
