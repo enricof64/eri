@@ -29,6 +29,8 @@ const PATH_CANARY: &str = "canary-path-7c1e";
 const MAIL_CANARY: &str = "canary-mail-3b8a@example.test";
 const QUERY_CANARY: &str = "canary-query-5a60";
 const ALIAS_CANARY: &str = "canary-alias-8e44";
+const NOTE_CANARY: &str = "canary-note-2f71";
+const REF_CANARY: &str = "canary-ref-6d03";
 
 fn b64(s: &str) -> String {
     // the same encoder the tests use for Basic: the encoded form is a canary too
@@ -226,6 +228,139 @@ async fn nothing_a_request_carried_reaches_a_log_line() {
     )
     .await;
 
+    // phase C2: interactions and commitments. The text of a note, a pointer (also a duplicate one, whose database error would name its
+    // key), a refused date and a commitment each carry a canary, on the good paths and on the refused ones.
+    db.admin
+        .execute(
+            "INSERT INTO brain_settings (key, value) VALUES ('pim.interactions', '{\"enabled\": true}'::jsonb) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            &[],
+        )
+        .await
+        .unwrap();
+    let agent = [("x-eri-person", "alice"), ("x-eri-via", "mcp-token")];
+    let ixp = format!("/v1/pim/people/{other}/interactions");
+    let cmp = format!("/v1/pim/people/{other}/commitments");
+    for (m, path, who_, body) in [
+        (
+            "POST",
+            ixp.clone(),
+            &who,
+            json!({"summary": NOTE_CANARY, "description": NOTE_CANARY, "source": "call_note"}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &agent,
+            json!({"summary": NOTE_CANARY, "source": "mail", "external_ref": REF_CANARY}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &agent,
+            json!({"summary": NOTE_CANARY, "source": "mail", "external_ref": REF_CANARY}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &agent,
+            json!({"summary": NOTE_CANARY, "source": "mail", "external_ref": REF_CANARY.repeat(40)}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &who,
+            json!({"summary": NOTE_CANARY, "date": NOTE_CANARY}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &who,
+            json!({"summary": NOTE_CANARY, "occurred_at": NOTE_CANARY}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &agent,
+            json!({"summary": NOTE_CANARY, "source": "call_transcript", "recording_consent": "person_declares"}),
+        ),
+        (
+            "POST",
+            ixp.clone(),
+            &who,
+            json!({"summary": NOTE_CANARY, "source": NOTE_CANARY}),
+        ),
+        (
+            "POST",
+            cmp.clone(),
+            &agent,
+            json!({"text": NOTE_CANARY, "direction": "owed_by_me"}),
+        ),
+        (
+            "POST",
+            cmp.clone(),
+            &agent,
+            json!({"text": NOTE_CANARY, "direction": "owed_by_me", "status": "open"}),
+        ),
+        (
+            "POST",
+            cmp.clone(),
+            &who,
+            json!({"text": NOTE_CANARY, "direction": NOTE_CANARY}),
+        ),
+        (
+            "POST",
+            cmp.clone(),
+            &who,
+            json!({"text": NOTE_CANARY, "direction": "owed_by_me", "due": NOTE_CANARY}),
+        ),
+        (
+            "POST",
+            cmp.clone(),
+            &who,
+            json!({"text": NOTE_CANARY, "direction": "owed_by_me", "interaction_id": 999999}),
+        ),
+    ] {
+        json_http(api.addr, m, &path, who_, Some(&body)).await;
+    }
+    json_http(
+        api.addr,
+        "GET",
+        &format!("{ixp}?from={NOTE_CANARY}&source={QUERY_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
+    json_http(
+        api.addr,
+        "GET",
+        &format!("/v1/pim/people/{other}/heatmap?year={NOTE_CANARY}&kind={REF_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
+    json_http(
+        api.addr,
+        "GET",
+        &format!("/v1/pim/commitments?status={NOTE_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
+    json_http(
+        api.addr,
+        "PATCH",
+        "/v1/pim/commitments/1",
+        &agent,
+        Some(&json!({"text": NOTE_CANARY, "status": NOTE_CANARY})),
+    )
+    .await;
+    // the mirror and /health serve what the writer last said: it must not hold a note either
+    let (_, health) = json_http(api.addr, "GET", "/health", &[], None).await;
+    assert!(
+        !health.to_string().contains(NOTE_CANARY) && !health.to_string().contains(REF_CANARY),
+        "{health}"
+    );
+
     let logs = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
     assert!(
         logs.contains("\"msg\":\"dav\"") || logs.contains("dav refused"),
@@ -243,6 +378,8 @@ async fn nothing_a_request_carried_reaches_a_log_line() {
         ("query", QUERY_CANARY),
         ("alias", ALIAS_CANARY),
         ("alias, normalised", "canary alias 8e44"),
+        ("note text", NOTE_CANARY),
+        ("pointer of an interaction", REF_CANARY),
         ("Basic scheme with a credential", "Basic "),
         ("person name in a log", "\"alice\""),
     ] {

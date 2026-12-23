@@ -50,7 +50,7 @@ struct Ctx {
     ego: Option<i64>,
 }
 
-fn pairs(q: Option<String>) -> Vec<(String, String)> {
+pub(crate) fn pairs(q: Option<String>) -> Vec<(String, String)> {
     q.unwrap_or_default()
         .split('&')
         .filter(|s| !s.is_empty())
@@ -66,26 +66,26 @@ fn pairs(q: Option<String>) -> Vec<(String, String)> {
         .collect()
 }
 
-fn one<'a>(p: &'a [(String, String)], k: &str) -> Option<&'a str> {
+pub(crate) fn one<'a>(p: &'a [(String, String)], k: &str) -> Option<&'a str> {
     p.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
 }
 
-fn body_json(b: &Bytes) -> R<Map<String, Value>> {
+pub(crate) fn body_json(b: &Bytes) -> R<Map<String, Value>> {
     match serde_json::from_slice::<Value>(b) {
         Ok(Value::Object(m)) => Ok(m),
         _ => Err(detail(422, "the body must be a JSON object")),
     }
 }
 
-fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
+pub(crate) fn s(m: &Map<String, Value>, k: &str) -> Option<String> {
     m.get(k).and_then(Value::as_str).map(String::from)
 }
 
-fn int(m: &Map<String, Value>, k: &str) -> Option<i64> {
+pub(crate) fn int(m: &Map<String, Value>, k: &str) -> Option<i64> {
     m.get(k).and_then(Value::as_i64)
 }
 
-fn db(e: StoreError) -> Response {
+pub(crate) fn db(e: StoreError) -> Response {
     match e {
         StoreError::NotFound => detail(404, "not found"),
         StoreError::Conflict => detail(409, "pim.relations_conflict"),
@@ -94,7 +94,7 @@ fn db(e: StoreError) -> Response {
 }
 
 /// A person at a keyboard or on their own device (the `via` values of `eri-authz`), not an agent, a service or an impersonation.
-fn is_person(a: &Actor) -> bool {
+pub(crate) fn is_person(a: &Actor) -> bool {
     !a.service && a.impersonator.is_empty() && matches!(a.via.as_str(), "oidc" | "device")
 }
 

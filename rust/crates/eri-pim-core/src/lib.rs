@@ -15,6 +15,7 @@ pub mod content;
 pub mod facts;
 pub mod heatmap;
 pub mod ical;
+pub mod interactions_ops;
 pub mod mirror;
 pub mod model;
 pub mod phone;

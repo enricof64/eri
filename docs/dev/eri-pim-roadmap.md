@@ -1,7 +1,6 @@
 # ERI Contacts: from an address book to the people side of a CRM (roadmap)
 
-Status: **direction and data model. Phase C0 (this document and migration 0036) is the only thing built**; it adds tables and pure
-functions behind a setting that is off, and nothing reads or writes them yet. Names in the examples are invented.
+Status: **direction and data model. Phases C0 (this document and migration 0036), C1 (relations) and C2 (interactions and commitments) are built**, each behind its own setting that is off by default. Names in the examples are invented.
 
 ## What the contacts page becomes
 
@@ -77,7 +76,7 @@ any phone); the extra knowledge lives in the Brain's data beside the cards and i
 |---|---|
 | C0 (done here) | The model above, the pure functions, the golden fixtures, the mirror format, this roadmap. Nothing is read or written by a route. |
 | **C1 Relationships and the family tree** (routes done here, behind `pim.relations`; the import of the external CRM's relations is NOT part of it) | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
-| **C2 Interactions timeline and commitments** | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
+| **C2 Interactions timeline and commitments** (routes done here, behind `pim.interactions`; no ingest from the messaging bridge, mail or the photo service is part of it) | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
 | **C3 Proactive signals** (Python / AI side) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
 | **C4 Photo link** | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
 | **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. |
@@ -103,6 +102,47 @@ any phone); the extra knowledge lives in the Brain's data beside the cards and i
   answer to "who do you mean?" until a person confirms it.
 - Leading verbs of a request ("chiama", "call") are locale data (`verbs` in `data/kinship/<locale>.json`), like the filler words.
 - Every write wakes the plain-file mirror; no request value is logged (a canary for alias, question and refused type is in `log_redaction.rs`).
+
+## C2 routes (`/v1/pim/...`, off until `pim.interactions` is on)
+
+Its own switch, next to `pim.relations`: a row `pim.interactions` in `brain_settings` with `{"enabled": true}` (no migration seeds it: a
+missing row is off, and turning it on is an upsert, read on every request so it needs no restart). Off answers `404 pim.interactions_disabled`.
+No new table or column: it uses what migration 0036 made.
+
+| Route | What it does |
+|---|---|
+| `GET /v1/pim/people/{id}/interactions` | the timeline of a person, newest first; `?source=&kind=&from=&to=&limit=` |
+| `POST /v1/pim/people/{id}/interactions` | `{summary, description?, kind?, source?, date?, occurred_at?, external_ref?, recording_consent?}`; a second write of the same `(person, source, external_ref)` returns the row that is there (`created: false`) and writes nothing |
+| `GET/PATCH/DELETE /v1/pim/interactions/{id}` | `PATCH` changes summary, description, kind, date, instant, or moves it to another person of the scope; `source`, `external_ref` and `recording_consent` are never edited (`422 pim.immutable_field`) |
+| `GET /v1/pim/people/{id}/heatmap?year=&kind=` | days with their counts per kind, weight and level (0..4), and the summary (last contact, days since, current and longest streak). **Counts only: no summary, description or pointer** |
+| `GET/POST /v1/pim/people/{id}/commitments`, `GET /v1/pim/commitments` | what is owed: `{text, direction: owed_by_me\|owed_to_me, due?, interaction_id?, status?, source?}`; `?status=&direction=&person_id=` |
+| `GET/PATCH/DELETE /v1/pim/commitments/{id}` | |
+
+- **Sources.** An interaction's `source` is its channel: `manual`, `call_note`, `call_transcript`, `messaging`, `mail`, `photo`, `import`
+  (the CHECK of the table). Who wrote a **commitment** is its `source`: `manual`, `import` or `agent` (stored in `proposed_by`; the `person` of
+  an older row reads as `manual`). Nothing stores who wrote an interaction: it is a fact the person can see and edit, not a proposal.
+- **A pointer, not a payload.** `messaging` and `photo` need an `external_ref` (a message id, an asset id); it is at most 200 characters, so
+  a message does not fit in it. Summary at most 500 characters, description 20 000.
+- **Commitments from agents are proposals.** Whatever an agent, a service or an impersonation writes is `proposed` with source `agent`; asking
+  for `open` is `403 pim.person_required`. An agent may refine its own proposal (text, due date) and delete it, never confirm, close or dismiss
+  one, and never touch a commitment a person already accepted (`403 pim.proposals_only`). **Only a person** (a keyboard or their own device)
+  moves a commitment to `open`, `done` or `dismissed`; nobody moves one back to `proposed` (`409 pim.bad_transition`). A person writes `open`
+  directly. The rules are `eri_pim_core::interactions_ops`, held to `shared/pim-golden/interactions/rules.json` without a database.
+- **Calls.** A transcript (`source: call_transcript`) needs `recording_consent: person_declares` and only a person can declare it
+  (`422 pim.recording_consent_required`, `403 pim.recording_consent_person_only`); a declaration on anything else is refused. Nothing is
+  recorded by default, and the declaration records that the person said they may, not that anybody checked. A transcript is deleted only by a person.
+- **Scope and visibility.** Everything goes through the person's `owner_scope`: a person of another scope is `404`, another scope is
+  `403 pim.scope_not_allowed`. A caller in a **work space** is refused on every route (`403 pim.space_not_allowed`): this is data about other
+  people, for the personal space. A commitment can name only an interaction of the same person; moving an interaction to another person
+  drops that link.
+- **The heatmap is computed at read time.** `pim.interaction_day` is remade from the interactions on every read, so rows written by an
+  import, a restore or this API are counted the same way. A photo-source interaction is a timeline reference and **does not count**: photo days
+  come only from the photo service (C4). Linked events count as `event` days. The summary spans all years; the year only limits `days`.
+- **The plain files.** `brain-data/<scope>.json` is the authority and already carries the interaction's source, instant, pointer and consent,
+  and every commitment with its status and source; every write wakes the mirror, a duplicate ingest does not (nothing changed). There is
+  no per-person file: a derived file would be a second thing to keep equal, and `rebuild(export(t)) == t` is tested with these routes.
+- **Logs.** Route templates and codes only. Canaries for a note, its description, a pointer (also a duplicate one), a refused date and a
+  commitment, on good and refused paths, are in `log_redaction.rs`; `/health` is checked too.
 
 ## Relations between other people
 
