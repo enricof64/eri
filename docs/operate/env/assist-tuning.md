@@ -88,6 +88,17 @@ The camera tool can take a short burst of frames to see what is happening. The v
 | `LOG_STT_TEXT` | unset: off | `1`, `true`, `yes` or `on` writes what people said into the log, for tuning the hallucination filter. Off by default because it is personal text: the log then only shows the length. Never in a temporary chat. |
 | `STT_MODEL_OVERRIDE` | `deepdml/faster-whisper-large-v3-turbo-ct2` | Test only: read by `brain-assist/scripts/stt-noise-bench/evalstt.py` to choose the Whisper model it benchmarks. The service itself uses `STT_DIRECT_MODEL`. |
 
+## ERI Files session
+
+`POST /v1/files/session` gives the app a short-lived signed token for the ERI Files server, so the long-lived ERI token never reaches that host.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `FILES_SESSION_AUDIENCE` | `eri-files` | The audience written in the session token. It must be equal to the audience the Files server expects (a fixed string, not a URL). |
+| `FILES_SESSION_TTL_S` | `600` | Lifetime of a session token in seconds, kept between 120 and 900. The app renews it before it expires. |
+| `FILES_SESSION_PER_MIN` | `12` | How many sessions one person may ask for per minute (above that: HTTP 429). |
+| `FILES_SESSION_GOLDEN_WRITE` | unset | Test only: `1` rewrites `shared/authz-golden/files-session.jsonl` from `packages/brain_core/test_files_session.py`. |
+
 ## OpenUI cards
 
 OpenUI lets ERI answer with a small read-only visual card (the `mostra_ui` tool). WhatsApp cannot run the viewer, so a card can be drawn as a PNG by the Gotenberg service of the convert profile. All four are passed through by the `brain-assist` block of `docker-compose.yml`.
