@@ -62,7 +62,7 @@ import io.github.enricof64.eri.filesui.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private val FullScreen = DialogProperties(usePlatformDefaultWidth = false)
+internal val FullScreen = DialogProperties(usePlatformDefaultWidth = false)
 
 // ---------------------------------------------------------------------------------------------- folder picker
 

@@ -75,4 +75,10 @@ class FilesEnv(
     val address: FilesAddressStore? = null,
     /** Unicode rules of the platform (iOS: NFC and case-insensitive collisions); the default sees "e + accent" and "é" as two names, the server decides. */
     val names: io.github.enricof64.eri.files.NameNormalizer = io.github.enricof64.eri.files.NoNormalizer,
+    /**
+     * The public address of the share gateway (`https://share.example`): the server returns only the path of a link. Null = not
+     * known, then a person types it once; [persistShareBase] stores it with the profile (null = it only lasts while the app is open).
+     */
+    val shareBase: kotlinx.coroutines.flow.MutableStateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null),
+    val persistShareBase: (suspend (String) -> Unit)? = null,
 )

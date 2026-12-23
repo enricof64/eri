@@ -35,6 +35,12 @@ fun errorTextResource(e: FilesError): StringResource = when (e.i18nKey.removePre
     "timeout" -> Res.string.error_files_timeout
     "decode" -> Res.string.error_files_decode
     "capability_missing" -> Res.string.error_files_capability_missing
+    "lifetime_cap" -> Res.string.error_files_lifetime_cap
+    "not_active" -> Res.string.error_files_not_active
+    "changed" -> Res.string.error_files_changed
+    "blocked" -> Res.string.error_files_blocked
+    "too_many_files" -> Res.string.error_files_too_many_files
+    "bad_name" -> Res.string.error_files_bad_name
     "unknown" -> Res.string.error_files_unknown
     else -> Res.string.error_files_unknown
 }

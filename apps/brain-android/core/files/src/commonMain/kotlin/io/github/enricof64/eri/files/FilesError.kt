@@ -73,6 +73,8 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
             "op_id_reused", "dir_rev_required", "quota", "no_space", "too_large", "size_mismatch", "hash_mismatch", "locked", "offset",
             "resync", "forbidden", "unauthorized", "client_render", "unsupported", "busy", "internal", "network", "timeout", "decode",
             "capability_missing",
+            // public links (`/v1/share-links`): codes that only these routes have
+            "lifetime_cap", "not_active", "changed", "blocked", "too_many_files", "bad_name",
         )
         const val UNKNOWN_KEY = "error.files.unknown"
 

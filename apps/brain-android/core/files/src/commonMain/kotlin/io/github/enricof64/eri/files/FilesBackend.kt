@@ -129,6 +129,15 @@ interface FilesBackend {
     /** `GET /v1/files/devices`: the caller's own devices. */
     suspend fun devices(): List<DeviceInfo> = throw FilesError.Unsupported("devices")
     suspend fun revokeDevice(id: Long): Unit = throw FilesError.Unsupported("devices")
+    // ---- public links (EXTERNAL_LINKS; `/v1/share-links`, a person who manages the space creates, see ShareLinks.kt) ----
+    /** The links of the caller and of the spaces the caller manages, newest first. Never cached: a link list is always the live one. */
+    suspend fun shareLinks(): List<ShareLink> = throw FilesError.Unsupported("public links")
+    /** [items] are item ids of [space]. A null password has the server generate one (in the answer, once). */
+    suspend fun createShareLink(space: String, items: List<String>, options: ShareOptions): CreatedShare = throw FilesError.Unsupported("public links")
+    /** Any of: a new expiry ([days] from now), a new generated password. At least one. */
+    suspend fun updateShareLink(id: String, days: Int? = null, regeneratePassword: Boolean = false): ShareLink = throw FilesError.Unsupported("public links")
+    /** Revokes at once; idempotent. */
+    suspend fun revokeShareLink(id: String): ShareLink = throw FilesError.Unsupported("public links")
 }
 
 /**
@@ -183,4 +192,8 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun withdrawInvitation(id: Long) { need(Capability.INVITATIONS); inner.withdrawInvitation(id) }
     override suspend fun devices(): List<DeviceInfo> { need(Capability.INVITATIONS); return inner.devices() }
     override suspend fun revokeDevice(id: Long) { need(Capability.INVITATIONS); inner.revokeDevice(id) }
+    override suspend fun shareLinks(): List<ShareLink> { need(Capability.EXTERNAL_LINKS); return inner.shareLinks() }
+    override suspend fun createShareLink(space: String, items: List<String>, options: ShareOptions): CreatedShare { need(Capability.EXTERNAL_LINKS); return inner.createShareLink(space, items, options) }
+    override suspend fun updateShareLink(id: String, days: Int?, regeneratePassword: Boolean): ShareLink { need(Capability.EXTERNAL_LINKS); return inner.updateShareLink(id, days, regeneratePassword) }
+    override suspend fun revokeShareLink(id: String): ShareLink { need(Capability.EXTERNAL_LINKS); return inner.revokeShareLink(id) }
 }

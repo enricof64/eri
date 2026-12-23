@@ -51,7 +51,7 @@ class FolderSharingTest {
         b.refreshCapabilities(); assertFalse(Capability.SHARE_FOLDER in b.capabilities)
         st = HttpStatusCode.OK
         b.refreshCapabilities(); assertTrue(Capability.SHARE_FOLDER in b.capabilities)
-        assertEquals("https://files.example.test/v1/files/shared", seen.last().url.toString())
+        assertEquals("https://files.example.test/v1/files/shared", seen[seen.size - 2].url.toString())    // the public-links probe follows
         st = HttpStatusCode.BadGateway                                // says nothing: keeps what it knew
         b.refreshCapabilities(); assertTrue(Capability.SHARE_FOLDER in b.capabilities)
         st = HttpStatusCode.NotFound                                  // the switch went off: gone

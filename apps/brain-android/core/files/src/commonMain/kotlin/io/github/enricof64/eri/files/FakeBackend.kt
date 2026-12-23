@@ -61,6 +61,7 @@ class FakeBackend(
 
     init {
         seed()
+        seedLinks()
         if (folderOnlyDemo) {
             addSpace("carla-docs", "carla", SpaceRole.READ, null)
             put("carla-docs", "Trip/plan.md", "# Trip\n- train at 8".encodeToByteArray())
@@ -94,6 +95,19 @@ class FakeBackend(
             m.mapNotNull { (id, role) -> findById(st.root, id)?.let { SharedFolder(space, it.id, it.name, role.wire, st.info.scope) } }
         }
     }
+    // ---- public links (EXTERNAL_LINKS): the server's rules, in memory ----
+    private class LinkState(var link: ShareLink, val spaceName: String, var password: String)
+    private val links = ArrayList<LinkState>()
+    private var linkCounter = 0
+    /** The attachment gate is down: new links are made, marked `unscanned`. */
+    var scanDown = false
+    /** A file the gate refuses (by name): creating a link with it fails 422 `blocked`. */
+    var infectedName: String? = null
+    /** Spaces of which the caller sees only one folder: creating there is 404 (the route "does not exist" for them). */
+    val folderOnlySpaces = HashSet<String>()
+    /** The total life of a link, creation plus extensions (the server's `ERI_FILES_SHARE_MAX_LIFE_DAYS`). */
+    var shareLifeCapDays = 180
+
 
     private fun newId(): String { idCounter++; return "0190c0de-0000-7000-8000-" + idCounter.toString().padStart(12, '0') }
 
@@ -120,6 +134,19 @@ class FakeBackend(
         put("family", "Holidays/itinerary.md", "Day 1: arrive".encodeToByteArray())
         put("family", "Insurance/policy-home.pdf", "policy bytes".encodeToByteArray())
         put("bob-shared", "Garden/plan.md", "tomatoes".encodeToByteArray())
+    }
+
+    private fun seedLinks() {
+        val now = clockSec()
+        fun add(title: String, space: String, createdAgoDays: Int, leftDays: Int, state: String, scan: String, downloads: Long, last: Long?, failed: Long) {
+            linkCounter++
+            val id = "demoLink" + linkCounter.toString().padStart(14, '0')
+            links.add(LinkState(ShareLink(id, "files", title, state, now - createdAgoDays * ShareRules.DAY_SEC, now + leftDays * ShareRules.DAY_SEC, 2_048_000, 3, null, "download", scan, space, downloads, last, failed), space, "Demo-Pass-" + linkCounter))
+        }
+        add("Tax papers 2026", "alice", 2, 5, "active", "clean", 3, now - 3600, 0)
+        add("Holiday photos", "alice", 1, 6, "active", "unscanned", 0, null, 2)
+        add("Old contract", "alice", 9, -2, "expired", "clean", 1, now - 5 * ShareRules.DAY_SEC, 0)
+        add("Wrong file", "family", 4, 3, "revoked", "clean", 0, null, 0)
     }
 
     private fun find(root: Node, parts: List<String>): Node? {
@@ -518,5 +545,75 @@ class FakeBackend(
         val i = deviceRows.indexOfFirst { it.id == id && !it.revoked }
         if (i < 0) throw FilesError.NotFound("no such device")
         deviceRows[i] = deviceRows[i].copy(revoked = true)
+    // ---- public links ----
+    private fun linkOf(id: String): LinkState {
+        val l = links.firstOrNull { it.link.id == id } ?: throw FilesError.NotFound("no such share")
+        // visible to a person who manages the space it came from (the fake has one caller)
+        if (!spaceOf(l.spaceName).info.manage) throw FilesError.NotFound("no such share")
+        return l
+    }
+
+    private fun hasName(n: Node, name: String): Boolean = n.name == name || n.children.any { !it.deleted && hasName(it, name) }
+
+    private fun shown(l: LinkState): ShareLink {
+        val now = clockSec()
+        return l.link.copy(state = if (l.link.state == ShareRules.STATE_ACTIVE && l.link.expires <= now) ShareRules.STATE_EXPIRED else l.link.state)
+    }
+
+    override suspend fun shareLinks(): List<ShareLink> {
+        call("shareLinks")
+        return links.filter { spaceOf(it.spaceName).info.manage }.map { shown(it) }.sortedByDescending { it.created }
+    }
+
+    override suspend fun createShareLink(space: String, items: List<String>, options: ShareOptions): CreatedShare {
+        call("createShareLink")
+        val st = spaceOf(space)
+        if (space in folderOnlySpaces) throw FilesError.NotFound("no such space")
+        if (!st.info.manage) throw FilesError.Forbidden("only the owner of this space can publish a link outside")
+        if (items.isEmpty() || items.size > ShareRules.MAX_ITEMS) throw FilesError.BadRequest("bad_request", "items must have between 1 and 50 entries")
+        if (options.days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 30")
+        if (options.password != null && options.password.length < ShareRules.MIN_PASSWORD) throw FilesError.BadRequest("bad_request", "password too short")
+        val nodes = items.map { id ->
+            fun walk(n: Node): Node? = if (n.id == id && !n.deleted) n else n.children.firstNotNullOfOrNull { walk(it) }
+            walk(st.root) ?: throw FilesError.NotFound("no such item")
+        }
+        fun count(n: Node): Int = if (n.isDir) n.children.filter { !it.deleted }.sumOf { count(it) } else 1
+        fun total(n: Node): Long = used(n)
+        infectedName?.let { bad -> if (nodes.any { hasName(it, bad) }) throw FilesError.Other("blocked", 422, "the scan refused `$bad`") }
+        linkCounter++
+        val now = clockSec()
+        val id = "fakeLink" + linkCounter.toString().padStart(14, '0')
+        val pw = options.password ?: ("Gen-Pass-Fake-" + linkCounter.toString().padStart(2, '0'))
+        val title = options.title.ifBlank { nodes.first().name + if (nodes.size > 1) " +${nodes.size - 1}" else "" }
+        val scan = if (scanDown) ShareRules.SCAN_UNSCANNED else ShareRules.SCAN_CLEAN
+        val link = ShareLink(id, "files", title, ShareRules.STATE_ACTIVE, now, now + options.days * ShareRules.DAY_SEC, nodes.sumOf { total(it) }, nodes.sumOf { count(it) }, null, if (options.viewOnly) "view" else "download", scan, space)
+        links.add(LinkState(link, space, pw))
+        return CreatedShare(id, "/files/$id", title, link.expires, link.entries, link.bytes, scan, if (options.password == null) pw else null)
+    }
+
+    override suspend fun updateShareLink(id: String, days: Int?, regeneratePassword: Boolean): ShareLink {
+        call("updateShareLink")
+        val l = linkOf(id)
+        val now = clockSec()
+        if (l.link.state != ShareRules.STATE_ACTIVE || l.link.expires <= now) throw FilesError.Other("not_active", 409, "the share is no longer active")
+        if (days == null && !regeneratePassword) throw FilesError.BadRequest("bad_request", "nothing to change")
+        var out = l.link
+        if (days != null) {
+            if (days !in ShareRules.MIN_DAYS..ShareRules.MAX_DAYS) throw FilesError.BadRequest("bad_request", "days must be 1 to 30")
+            val wanted = now + days * ShareRules.DAY_SEC
+            val capped = minOf(wanted, l.link.created + shareLifeCapDays * ShareRules.DAY_SEC)
+            if (wanted > l.link.expires && capped <= l.link.expires) throw FilesError.Other("lifetime_cap", 409, "this link already has the longest life it can have")
+            out = out.copy(expires = capped)
+        }
+        l.link = out
+        if (regeneratePassword) { l.password = "Regen-Pass-Fake-" + (++linkCounter); return shown(l).copy(password = l.password) }
+        return shown(l)
+    }
+
+    override suspend fun revokeShareLink(id: String): ShareLink {
+        call("revokeShareLink")
+        val l = linkOf(id)
+        if (l.link.state == ShareRules.STATE_ACTIVE) l.link = l.link.copy(state = ShareRules.STATE_REVOKED)
+        return shown(l)
     }
 }

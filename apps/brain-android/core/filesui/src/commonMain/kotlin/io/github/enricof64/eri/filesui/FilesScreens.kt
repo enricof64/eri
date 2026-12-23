@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
@@ -73,6 +74,7 @@ import io.github.enricof64.eri.files.EnqueueResult
 import io.github.enricof64.eri.files.FileKinds
 import io.github.enricof64.eri.files.FilePath
 import io.github.enricof64.eri.files.FilesAction
+import io.github.enricof64.eri.files.Capability
 import io.github.enricof64.eri.files.FilesGate
 import io.github.enricof64.eri.files.OpIds
 import io.github.enricof64.eri.files.UploadState
@@ -208,8 +210,15 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
     LaunchedEffect(pendingShared) { pendingShared?.let { ctl.pendingShared = null; ctl.openShared(it) } }
     FileBrowserBackHandler(enabled = state.crumbs.isNotEmpty()) { scope.launch { if (!ctl.back()) ctl.closeAll() } }
 
+    // "My public links" needs the capability and no role: the list spans the spaces the person manages
+    val linksOn = remember(env, capsRev) { Capability.EXTERNAL_LINKS in env.backend.capabilities }
+    var linksOpen by remember { mutableStateOf(false) }
     if (state.crumbs.isEmpty()) {
-        SpacesList(spaces, { reload++ }, openSettings) { s -> scope.launch { ctl.openSpace(s) } }
+        Column(Modifier.fillMaxSize()) {
+            if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
+            SpacesList(spaces, { reload++ }, openSettings) { s -> scope.launch { ctl.openSpace(s) } }
+        }
+        if (linksOpen) MyLinksScreen(env) { linksOpen = false }
         return
     }
     val crumb = state.crumbs.last()
@@ -259,6 +268,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
             }
             // the trash is for those who can restore from it: the entry point of a reader stays hidden
             if (may(FilesAction.RESTORE_TRASH)) IconButton({ trashOpen = true }) { Icon(Icons.Default.Delete, stringResource(Res.string.action_open_trash)) }
+            if (linksOn) IconButton({ linksOpen = true }) { Icon(Icons.Default.Link, stringResource(Res.string.action_my_links)) }
         }
         if (sharedRoot != null && sharedRoot.spaceRole == SpaceRole.WRITE) {
             Text(stringResource(Res.string.shared_root_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -279,10 +289,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(state.entries, key = { it.item.id }) { e ->
-                EntryRow(e, pinned = e.item.id in state.pinned, canWrite = may(FilesAction.RENAME) || may(FilesAction.TRASH_ITEM) || may(FilesAction.MOVE) || (e.item.isDir && may(FilesAction.SHARE_FOLDER)),
+                EntryRow(e, pinned = e.item.id in state.pinned, canWrite = may(FilesAction.RENAME) || may(FilesAction.TRASH_ITEM) || may(FilesAction.MOVE) || (e.item.isDir && may(FilesAction.SHARE_FOLDER)) || may(FilesAction.CREATE_EXTERNAL_LINK),
                     onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
                     onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
                     onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
+                    onShareLink = if (may(FilesAction.CREATE_EXTERNAL_LINK)) ({ dialog = WriteDialog.ShareLink(e.item) }) else null,
                     onTrash = if (may(FilesAction.TRASH_ITEM)) ({ dialog = WriteDialog.Trash(e.item, e.path) }) else null,
                     onClick = {
                     if (e.item.isDir) scope.launch { ctl.open(e) }
@@ -308,9 +319,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openSettings: () -> U
             write { writer.move(d.item, d.path, dest.path, names) }
         }
         is WriteDialog.Share -> FolderShareDialog(env, crumb.space, d.item) { dialog = null }
+        is WriteDialog.ShareLink -> ShareLinkDialog(env, crumb.space, listOf(d.item)) { dialog = null }
         is WriteDialog.Trash -> ConfirmDialog(stringResource(Res.string.trash_confirm, d.item.name), stringResource(Res.string.action_trash), { dialog = null }) { dialog = null; write { writer.delete(d.item, d.path) } }
     }
     if (trashOpen) TrashScreen(env, crumb.space, role, { trashOpen = false }) { scope.launch { ctl.refresh() } }
+    if (linksOpen) MyLinksScreen(env) { linksOpen = false }
     if (uploads != null) {
         val done by uploads.finished.collectAsState()
         LaunchedEffect(done) { if (done > 0) ctl.refresh() }
@@ -366,7 +379,7 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSet
 private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -> Res.string.role_owner; SpaceRole.WRITE -> Res.string.role_write; SpaceRole.READ -> Res.string.role_read })
 
 @Composable
-private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onTrash: (() -> Unit)?, onClick: () -> Unit, onPin: () -> Unit) {
+private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onTrash: (() -> Unit)?, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " · $it" })
     ListItem(
@@ -384,6 +397,7 @@ private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (()
                         if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
                         if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })
                         if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
+                        if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
                         if (onTrash != null) DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { menu = false; onTrash() })
                     }
                 }
