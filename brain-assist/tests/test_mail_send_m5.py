@@ -23,6 +23,9 @@ from assist.mailclient.send import gmail as send_gmail
 from assist.mailclient.write import actions as W
 from conftest import bearer
 from test_mail_card import _card, _fields, _sess, _wait, env, ERIN_BOX  # noqa: F401  (fixtures + helpers)
+from test_mail_store import keyfile
+
+REAL_CFG_GET, REAL_CFG_PUT = cfg.get, cfg.put          # the `gm` fixture replaces `cfg.get`; one test needs the real module
 
 GBOX = himalaya.Account(name="gmail-g1", email="erin.test@example.com", source="google", ref="g1", owner="erin")
 CANARY_ADDR = "canary.person@example.net"
@@ -773,3 +776,43 @@ def test_the_send_package_names_no_endpoint_beyond_its_allow_list():
                     seen.add(txt)
     seen = {x for x in seen if not x.startswith(("/^", "/(")) and "$" not in x and x != "/"}
     assert seen <= allowed, seen - allowed
+
+
+def test_the_send_switch_written_through_the_route_is_the_one_the_send_reads(client, gm, tmp_path, monkeypatch):
+    """The fake settings of `gm` ignore the mailbox key; this one uses the REAL settings module end to end: PATCH the mailbox
+    settings (key = the mailbox id the route sees), then send. A mismatch between that key and the card's account name would
+    leave the person's switch without effect."""
+    monkeypatch.setenv("MAIL_STORE_ALLOW_ROOTFS", "1")
+    monkeypatch.setenv("MAIL_STORE_MIN_FREE_GB", "0")
+    monkeypatch.setenv("MAIL_STORE_KEY_FILE", keyfile(tmp_path))
+    monkeypatch.setenv("MAIL_STORE_DIR", str(tmp_path / "store"))
+    monkeypatch.setenv("MAIL_CLIENT_ENABLED", "1")
+    monkeypatch.setattr(cfg, "get", REAL_CFG_GET)
+
+    async def no_rows(user):
+        return {}
+    monkeypatch.setattr(mailboxes, "_connector_rows", no_rows)
+    card = _gcard()
+    assert _send(client, card).status_code == 403 and gm.posts() == []          # real default: sending is off for the mailbox
+    assert client.patch("/v1/mail/mailboxes/gmail-g1", headers=bearer("sbmcp_erin"), json={"undo_s": 1}).status_code == 422
+    r = client.patch("/v1/mail/mailboxes/gmail-g1", headers=bearer("sbmcp_erin"),
+                     json={"send_enabled": True, "signature": "Erin", "aliases": ["Alias.Erin@example.com"], "undo_s": 7})
+    assert r.status_code == 200, r.text
+    assert r.json()["settings"]["send_enabled"] is True and r.json()["settings"]["undo_s"] == 7
+    assert r.json()["settings"]["aliases"] == ["alias.erin@example.com"]
+    monkeypatch.delenv("MAIL_CARD_WINDOW_S")
+    assert mail_card.window_s("erin", "gmail-g1") == 7.0
+    monkeypatch.setenv("MAIL_CARD_WINDOW_S", "0.05")
+    assert _send(client, card, **{"from": "alias.erin@example.com"}).status_code == 200
+    _wait(client, card, "sent")
+    assert len(gm.posts()) == 1 and gm.raws()[0]["From"] == "alias.erin@example.com"
+    # the agents' tokens cannot write the same settings
+    assert client.patch("/v1/mail/mailboxes/gmail-g1", headers=bearer("sbmcp_x_pi"), json={"send_enabled": False}).status_code == 403
+
+
+def test_a_message_that_cannot_be_built_is_a_definite_not_sent(client, gm, monkeypatch):
+    card = _gcard()
+    monkeypatch.setattr(mail_card, "_build", lambda *a, **k: (_ for _ in ()).throw(himalaya.MailError("bad address")))
+    _send(client, card)
+    v = _wait(client, card, "failed")
+    assert "Not sent" in v["result"] and gm.log == []

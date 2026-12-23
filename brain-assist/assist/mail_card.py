@@ -789,7 +789,13 @@ async def dispatch(card_id: str, attempt: int) -> str:
     if files:
         text = f"Sent from {acc.email} with {len(files)} attachment{'s' if len(files) != 1 else ''}."
     try:
-        sent = await _senders.sender_for(person, acc).send(acc, _build(acc, r, files), thread_id=r["thread_id"],
+        msg = _build(acc, r, files)                      # a message that cannot be built never left: a definite not-sent
+    except himalaya.MailError as e:
+        idempotency.settle(key, idempotency.FAILED)
+        _finish(card_id, attempt, "failed", f"Not sent: {str(e)[:120]}")
+        return "failed"
+    try:
+        sent = await _senders.sender_for(person, acc).send(acc, msg, thread_id=r["thread_id"],
                                                            authority=himalaya.mint_authority(person, acc.name, "card"))
         if sent.note:
             text = f"Sent from {acc.email}, but {sent.note}."
