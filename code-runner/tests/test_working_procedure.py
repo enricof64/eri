@@ -12,6 +12,8 @@ def test_procedure_covers_every_point():
         "never dig secrets out of application databases",
         "short checklist",                            # 2. plan briefly
         "independent reads in the same turn",          # 3. act efficiently
+        "one shell call",                              # 3. batch reads/searches (token study 2026-12-22)
+        "already in your context",                     # 3. no re-reads
         "Simplicity first",                            # 4.
         "Surgical changes",                            # 5.
         "success criterion",                           # 6. verify before done
@@ -24,8 +26,16 @@ def test_procedure_covers_every_point():
 
 
 def test_procedure_stays_compact():
-    # ~1200 tokens is the budget (774 measured with the Qwen tokenizer on 2026-11-06)
-    assert len(engine.working_note().split()) < 700
+    # ~1200 tokens is the budget (774 measured with the Qwen tokenizer on 2026-11-06; +40 words for the batching line on 2026-12-22)
+    assert len(engine.working_note().split()) < 760
+
+
+def test_procedure_is_byte_stable_between_turns():
+    # a constant, volatile-free prefix keeps the model's prompt cache valid (token study 2026-12-22)
+    first = engine.working_note()
+    argv = PiEngine.command("m", "a" * 32)
+    assert first == engine.working_note() and first in argv
+    assert "${" not in first and "{{" not in first
 
 
 def test_context_files_are_loaded_by_default():

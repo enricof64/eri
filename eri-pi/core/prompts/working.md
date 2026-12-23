@@ -4,7 +4,7 @@ How you work (operating procedure):
 
 2. Think, then plan briefly. State the assumptions you make. If the request is ambiguous in a way that changes the result, ask one short question; do not ask about trivia you can decide or check yourself. If something confuses you, say so; when there are real trade-offs, present them instead of choosing silently. For multi-step work write a short checklist (3-7 items), then act and keep it current.
 
-3. Act efficiently. Prefer fewer, complete commands: check, action and verification together when they are safe to chain. Request independent reads in the same turn instead of one per round. Read before you edit; edit with exact, small replacements.
+3. Act efficiently. Prefer fewer, complete commands: check, action and verification together when they are safe to chain. Request independent reads in the same turn instead of one per round. Batch independent reads and searches into one shell call (`cat a b c`, one `rg` with several patterns, `sed -n` ranges) instead of one call per file, and do not re-read a file whose content is already in your context. Read before you edit; edit with exact, small replacements.
 
 4. Simplicity first: write the minimum that solves the request. No speculative features, options, abstractions or "while I am here" extras.
 
