@@ -4,34 +4,54 @@ package io.github.enricof64.eri.finance.app
 import android.os.Bundle
 import android.view.Window
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import io.github.enricof64.eri.financeui.AppLock
+import androidx.fragment.app.FragmentActivity
 import io.github.enricof64.eri.financeui.FinanceApp
 import io.github.enricof64.eri.financeui.FinanceAppEnv
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 
-class MainActivity : ComponentActivity() {
+/** A [FragmentActivity] (a [androidx.activity.ComponentActivity]) because `BiometricPrompt` attaches to one. */
+class MainActivity : FragmentActivity() {
+    private val container get() = (application as FinanceApplication).container
+
+    override fun onStart() {
+        super.onStart()
+        container.foreground.set(this)
+        container.lock.onForeground()
+    }
+
+    override fun onStop() {
+        container.lock.onBackground()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        // the task was swiped away (finishing, not a rotation): the next launch in this same process must ask again
+        if (isFinishing && !isChangingConfigurations) container.lock.lockNow()
+        if (container.foreground.get() === this) container.foreground.set(null)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Balances never go to a screenshot, a screen recording or the recents thumbnail. Before the first frame, on every screen
         // of this single-activity app (the gate, the demo and the real data alike).
         window.markSecure()
         enableEdgeToEdge()
-        val container = (application as FinanceApplication).container
         val env = FinanceAppEnv(
             repository = container.repository,
             cacheFor = container::cacheFor,
             nowMs = { System.currentTimeMillis() },
-            // the biometric lock plugs in here (androidx.biometric BiometricPrompt behind AppLock); None until then
-            appLock = AppLock.None,
+            // BiometricPrompt with the device credential as the fallback; the gate draws nothing but the lock screen until it opens
+            appLock = container.lock,
             onSignedOut = container::forget,
             backHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
-            // `adb shell am start -n <id>/.MainActivity --ez demo true`: screenshots and the App Review build open in the demo
+            // `adb shell am start -n <id>/.MainActivity --ez demo true`: screenshots and the App Review build open in the demo.
+            // It only picks WHAT the gate shows after the lock; it never touches the lock (the demo is behind it like everything else).
             startInDemo = intent?.getBooleanExtra(EXTRA_DEMO, false) == true,
         )
         setContent {

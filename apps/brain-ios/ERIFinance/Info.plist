@@ -8,6 +8,9 @@
 	<!-- Compose Multiplatform refuses to run on iPhone without this: it lets the UI render above 60 Hz. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- App lock (Face ID / Touch ID, passcode fallback): without this string the system refuses Face ID. Localised in {en,it}.lproj/InfoPlist.strings. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>ERI Finance uses Face ID to unlock your accounts.</string>
 	<!-- Plain http to a server on the local network (LAN, VPN name): ServerUrlPolicy still refuses http elsewhere. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

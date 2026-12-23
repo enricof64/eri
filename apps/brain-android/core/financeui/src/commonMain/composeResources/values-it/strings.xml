@@ -71,6 +71,20 @@
 
     <string name="lock_title">ERI Finance è bloccato</string>
     <string name="lock_unlock">Sblocca</string>
+    <string name="lock_body">Sblocca con impronta, volto o codice di questo telefono per vedere i tuoi conti.</string>
+    <string name="lock_failed_body">Il telefono ha rifiutato il tentativo. Aspetta un momento e riprova.</string>
+    <string name="lock_not_available_body">Su questo telefono non c'è un blocco schermo o la biometria, quindi ERI Finance non può bloccarsi da solo. Imposta un blocco schermo nelle impostazioni del telefono, oppure continua senza blocco.</string>
+    <string name="lock_continue_without">Continua senza blocco</string>
+    <string name="lock_prompt_title">Sblocca ERI Finance</string>
+    <string name="lock_prompt_reason">Conferma che sei tu per vedere i tuoi conti</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_lock_toggle">Blocca con impronta, volto o codice</string>
+    <string name="privacy_lock_hint">Richiesto all'apertura e dopo un po' in background. I tentativi sbagliati li limita il telefono.</string>
+    <string name="privacy_idle_now">Subito</string>
+    <string name="privacy_idle_1m">1 min</string>
+    <string name="privacy_idle_5m">5 min</string>
+    <string name="privacy_idle_15m">15 min</string>
+    <string name="privacy_idle_hint">Quanto l'app può restare in background prima di bloccarsi di nuovo.</string>
     <string name="sign_out">Esci</string>
     <string name="sign_out_hint">Toglie da questo telefono il server e le cifre salvate.</string>
 
