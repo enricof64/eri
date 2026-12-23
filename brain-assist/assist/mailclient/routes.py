@@ -252,9 +252,10 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_import, routes_rules, routes_unified, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_filing, routes_import, routes_rules, routes_unified, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
+router.include_router(routes_filing.router)      # attachments into ERI Files: proposals the person approves (SPEC §941.3.8)
 router.include_router(routes_atext.router)       # attachment text in the search index (opt-in, SPEC §941.3.6)
 router.include_router(routes_write.router)
 router.include_router(routes_unified.router)      # M2a: unified inbox, global search

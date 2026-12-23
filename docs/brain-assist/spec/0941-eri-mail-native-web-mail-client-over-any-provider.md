@@ -354,6 +354,35 @@ choice **per mailbox** (`PUT /v1/mail/mailboxes/{id}/attachment-text {enabled, e
   `mail.attachment_text` named literally (`atext.scope_allows`: a missing or empty list, `*` and a prefix are not a grant). Today no route offers it to a token.
 - **Removal**: a message that leaves the store, a changed attachment, turning the switch off (the file, its WAL and SHM are deleted) and deleting the mailbox remove the text, its words and its links; a text whose last link goes goes with it. `usage` counts the file as `attachment_text`.
 
+#### 941.3.8 Attachments into the right ERI Files folder (2026-12-24, branch `feat/mail-attachment-filing`)
+
+When a message has a useful attachment, ERI **proposes** saving it into the right folder of the person's ERI Files tree (a home-insurance document into the home-insurance folder). A person approves with one tap; an agent never saves. Off by default: `MAIL_ATTACHMENT_FILING=1` and
+`MAIL_FILING_FILES_URL` (the Files server's internal address). Every route is person-only (`mail.person_only` for a token, a work space or the LAN identity) and answers `409 mail.filing_off` while the flag is off. The Files server is called with the person's OWN short-lived session
+(`POST /v1/files/session`), so it refuses here what it refuses them.
+
+- **The tree is read live and cached for five minutes** (`GET /v1/files/spaces`, `GET /v1/files/{space}/tree`), writable spaces only, at most 1 500 folders and 5 levels, hidden folders skipped. **No path is ever stored or hard-coded**: a path is derived from the live tree each time, so a reorganised tree needs only a refresh
+  (`GET /filing/tree?refresh=true`). What is stored is keyed by the folder's id, which survives a move: the person's **hints** (`text` of at most 200 characters, `off` = never propose it, `sensitive_ok`) and the **rules learned** from their choices (sender domain + file type -> folder id, with a count and a date).
+  Both live in `filing.json` beside the mailbox store (mode 0600), contain no document text, and are listed, edited and deleted by the person. A rule whose folder has disappeared is shown as `stale` and never used.
+- **Classification is local.** The model (`MAIL_AI_FAST_MODEL`, local only: a cloud model is refused with `403 mail.filing_local_only` even where the mailbox allows a cloud model for other features) chooses among up to 25 NUMBERED candidate folders, shortlisted by the words of the folder names and hints that appear in the document and by the rules, from the file name,
+  the sender's domain, the subject and the attachment text (the index text of §941.3.7 when the person kept it, else one read through the gate that is not stored). The answer is parsed as numbers: a path, an out-of-range number or a folder not in the list is dropped. Without a model the weak name match is offered with `classifier: "unavailable"` and confidence 0.3.
+- **A proposal is a card**: `{id, state: proposed|saved|dismissed|undone, nonce, attachment: {id, name, size, mime}, suggestions: [{uid, space, path[], label, confidence 0..1, reason}] (top 3), sensitive: none|health|legal|finance, classifier, saved?}`. Stored sealed in `filing.db` of the mailbox (so it goes with the mailbox) and removed with the message. Only documents are proposed
+  (pdf, Office, OpenDocument, text, csv, scans); small images and anything else come back in `skipped` with a code.
+- **Sensitive documents** (health, legal, finance) are offered only folders of the person's own space, or folders they marked `sensitive_ok`; a space the person cannot write never appears and an approval naming one is `409 mail.filing_folder_gone`. The check is repeated at approval against a fresh tree.
+- **Saving** (`approve`) re-reads the attachment, requires the attachment gate to pass it (`channel="share"`: quarantine and antivirus; without the gate `409 mail.filing_gate_needed`), then writes through `PUT /v1/files/{space}/content?root=<folder>&path=<name>` with `If-None-Match: *` and an operation id derived from (mailbox, message, attachment, folder). A second tap, or a retry after a lost answer, is the same file
+  (a same-named file of the same size is adopted; a different one gets ` (2)`; nothing is overwritten). Provenance is the mail id, kept in the proposal; nothing about the mail is sent to Files. **Undo** deletes the saved file (the Files trash keeps it) only if it is still the one saved, and forgets the habit it taught.
+
+| Route (person-only) | Purpose |
+|---|---|
+| `GET /v1/mail/filing` | `{operator, files, gate, available}` |
+| `GET /v1/mail/filing/tree?refresh=` | the writable folders now, each with the person's hint |
+| `PUT /v1/mail/filing/hints/{folder}` | `{text, off, sensitive_ok}` |
+| `GET /v1/mail/filing/rules` · `DELETE /v1/mail/filing/rules/{id}` | what was learned |
+| `GET` / `POST /v1/mail/mailboxes/{id}/messages/{mid}/filing` | the stored proposals / compute them (proposes only) |
+| `POST /v1/mail/mailboxes/{id}/filing/{pid}/approve` `{nonce, folder}` · `/dismiss` `{nonce}` · `/undo` `{nonce}` | the person's tap |
+
+**Phone apps (M4a, contract only).** An app shows the card on the message screen, calls `POST …/filing` when the message is opened (or reads `GET`), shows the top suggestion with its path and reason and the other two as alternatives, and `approve` on the person's tap with the card's `nonce`; the app never approves by itself and offers `undo` for the file it saved.
+The hint and rule screens use `GET /filing/tree`, `PUT /filing/hints/{id}`, `GET`/`DELETE /filing/rules`.
+
 ### 941.4 The on-demand backfill job
 
 **Principles.** Idempotent (re-running changes nothing), resumable (every step has a persisted cursor), cancellable, rate-limited, never starts by itself for `full`, never calls a model (triage layers 0-2 only
