@@ -21,6 +21,7 @@ pub mod crm;
 pub mod dav;
 pub mod import_cmd;
 pub mod mirror_writer;
+pub mod profile;
 pub mod sched;
 
 pub use actorauth::{Actor, Verified};

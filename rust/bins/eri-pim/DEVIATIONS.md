@@ -46,3 +46,11 @@ Replayed by `shared/pim-golden/dav/brain-task-backend.json` (request bodies copi
 | Shared lists through the other server's own sharing extension (`share`, `invite`, `owner-principal` properties in its namespace) | supported | **not supported**: unknown properties (404 propstat); sharing is an ACL between ERI users. Run the backend with its `sharing` capability off |
 | Who changed a to-do (the activity API) | supported | **not supported**: attribution is the change log's `changed_by` (not exposed over DAV). Run the backend with `attribution` off |
 | A truncated `sync-collection` (`507` with a token) | n/a (small lists) | the backend reads 403, 409, 412 and 507 with a token as "the token is invalid" and starts over: a list longer than the page (1000) would restart. Raise the page for task lists or teach the backend to follow a `507`: an item for the adapter phase |
+
+## Hardening (phase 7)
+
+| What | Oracle / RFC | `eri-pim` | Why |
+|---|---|---|---|
+| The cursor inside a continuation token (`urn:eri-pim:<id>:<seq>:<last href>`) | a token is opaque and the server only accepts what it issued | the sequence part is checked against the floor and the head; the cursor part is not authenticated, a made-up one lists what follows that position | it is compared as text and never used as a path; the worst case is a partial first sync of a collection the caller can already read. Pinned in `tests/hardening.rs` |
+| A bare `address-data` (no `version`) in a REPORT | RFC 6352 (10.4, believed: re-read the text before changing it) gives the version a default of 3.0 | the card as stored (3.0 or 4.0) | converting makes the ETag stop describing the bytes served; the explicit `version="3.0"` request IS converted. A per-account choice is the design (`eri-pim-dav-devices.md`, section 5) |
+| The same bytes PUT again | RFC 4918 does not say | 204 and the same ETag, with no change-log entry and no token move | a device that re-uploads must not make every other device download again |

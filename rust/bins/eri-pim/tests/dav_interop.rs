@@ -159,3 +159,8 @@ fixture!(caldav_apple, "caldav-apple.json");
 fixture!(caldav_android, "caldav-android.json");
 fixture!(caldav_generic, "caldav-generic.json");
 fixture!(brain_task_backend, "brain-task-backend.json");
+fixture!(caldav_thunderbird, "caldav-thunderbird.json");
+fixture!(
+    cross_contacts_4_0_then_apple,
+    "cross-contacts-4-0-then-apple.json"
+);

@@ -205,6 +205,24 @@ async fn a_token_this_server_never_gave_is_refused_for_books_and_calendars_alike
             );
         }
     }
+    // PINNED DEVIATION (DEVIATIONS.md): the cursor inside a continuation token is not authenticated, so a made-up one is accepted and
+    // lists the cards after that position. It only ever gives a partial first synchronisation of a collection the caller can read
+    // already, and the cursor is compared as text, never used as a path.
+    for (coll, id, prefix) in [
+        (BOOK, w.book, "urn:eri-pim:"),
+        (CAL, w.cal, "urn:eri-pim:cal"),
+    ] {
+        let forged = format!("{prefix}{id}:0:zzz-made-up");
+        let (s, _, _) = raw_http(
+            w.dav.addr,
+            "REPORT",
+            coll,
+            &hdr(&w.tok),
+            &sync(&forged, None),
+        )
+        .await;
+        assert_eq!(s, 207, "{coll}");
+    }
     // an unsupported depth of synchronisation is a plain refusal, never a silent downgrade
     let infinite = format!(
         "<?xml version=\"1.0\"?><D:sync-collection {NS}><D:sync-token/><D:sync-level>infinite</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
