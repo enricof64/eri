@@ -39,6 +39,15 @@ Consumers verified in this PR (file:line on the current `main`); each reads **on
 
 ### 3.1 `/v1/crm`
 
+The phones do not call `brain-api`: the Android app (`ERI Brain`, `ContactsScreen`, the caller card) goes through
+**brain-assist**, which relays these routes (`GET /v1/app/contacts` and `/v1/app/contacts/{id}`, `gateway.py:154,160`; notes,
+`app_routes_brain.py:204`; birthdays and reminders, `app_routes_brain.py:211`; the caller index, `calls.py:458`). The app
+decodes the relayed answers into `ContactSummary` (`apps/brain-android/core/model/src/commonMain/kotlin/io/github/enricof64/eri/shared/model/Sections.kt:291`), `ContactDetail`
+(`Sections.kt:327`), `Birthday` and `Reminder` (`Rest.kt:311,321`); the **raw `contact` object is passed through** and read
+by key (`complete_name`, `first_name`, `description`, `information.dates.birthdate.{date, is_year_unknown, age}`), which is why
+the contract names those keys. Keys beyond the listed ones are best-effort (the MCP tool `get_contact` forwards the whole
+`information` object to the model; nothing parses it).
+
 | Route | Consumers | Fields read |
 |---|---|---|
 | `GET /contacts` (`query`, `limit`, `user_id`) | MCP `list_contacts` (`eri-brain-mcp/server.py:1149`); assistant `brain.contacts` (`brain-assist/assist/brain.py:380`) and tool `contact_info` (`tools/brain_tools.py:525`); dashboard `eri-brain-dashboard/js/tabs/crm.js:147` (list, search, sort) | `total`; per contact `id`, `name`, `complete_name`, `first_name`, `last_name`, `job`, `company`, `description`, `last_updated` |
@@ -101,3 +110,11 @@ interoperability suite).
 - **Damage is reported, never silent**: missing file, edited file (checksum differs), unparsable file, orphan file.
 - **Freshness**: `export.lag_seconds` in the service's health, red above `ERI_PIM_EXPORT_MAX_LAG`.
 - The combined files (`_all.vcf`, `_all.ics`) are conveniences for people; `rebuild` never reads them.
+- **vCard 4.0 files, exact originals.** Each card file is a vCard 4.0. For a card the client wrote as 3.0, the file is the 4.0
+  rendering (`VCard::to_v4`: TYPE and PREF, inline photo as a `data:` URI, group properties as `KIND`/`MEMBER`, the omit-year
+  birthday as `--MMDD`) and the bytes the client sent are kept in `original/`; a 4.0 card is the stored bytes. `rebuild` reads
+  the original, so etags and the byte-identical round trip survive; only if an original is gone does it use the rendering, and
+  says so (`from_rendering`). A test proves that the rendering and the original say the same (names, numbers, e-mail addresses,
+  birthday, photo, group, members) for every card of the corpus.
+- **A committed sample**: `shared/pim-golden/mirror-sample/` is the export of the invented corpus; a Rust test keeps it equal
+  to a fresh export, and `eri-brain-api/tests/test_pim_golden.py` opens its calendar files with an independent iCalendar parser.

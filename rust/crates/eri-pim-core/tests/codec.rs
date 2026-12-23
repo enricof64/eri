@@ -46,6 +46,63 @@ fn every_calendar_object_round_trips_through_the_canonical_writer() {
 }
 
 #[test]
+fn a_4_0_rendering_says_the_same_as_the_card() {
+    for (name, raw) in corpus().into_iter().filter(|(n, _)| n.starts_with("card_")) {
+        let a = vcard::parse(&raw).unwrap();
+        let r = a.to_v4();
+        assert_eq!(r.version, vcard::Version::V4, "{name}");
+        // the rendering is itself a valid, round-tripping card
+        let text = r.to_string_canonical();
+        assert!(text.contains("VERSION:4.0"), "{name}");
+        assert_eq!(vcard::parse(text.as_bytes()).unwrap(), r, "{name}");
+        let (mut x, mut y) = (a.index("39"), r.index("39"));
+        (x.x_props, y.x_props) = (0, 0); // the Apple group properties become KIND/MEMBER
+        assert_eq!(x, y, "{name}");
+        // no 3.0-only syntax is left
+        assert!(
+            !text.contains("ENCODING=") && !text.contains("X-APPLE-OMIT-YEAR"),
+            "{name}"
+        );
+    }
+    // the details that matter to a phone
+    let t = vcard::parse(&get("card_v3_ios.vcf"))
+        .unwrap()
+        .to_v4()
+        .to_string_canonical();
+    assert!(
+        t.contains("TEL;TYPE=cell,voice;PREF=1:+39 345 000 0001")
+            || t.contains("TYPE=cell,voice;PREF=1"),
+        "{t}"
+    );
+    assert!(
+        t.contains("EMAIL;TYPE=home:Anna.Rossi@Example.Test") || t.contains("EMAIL;TYPE=home"),
+        "{t}"
+    );
+    let p = vcard::parse(&get("card_v3_photo_inline.vcf"))
+        .unwrap()
+        .to_v4()
+        .to_string_canonical()
+        .replace("\r\n ", "");
+    assert!(p.contains("PHOTO:data:image/jpeg;base64,"), "{p}");
+    let b = vcard::parse(&get("card_omit_year.vcf"))
+        .unwrap()
+        .to_v4()
+        .to_string_canonical();
+    assert!(b.contains("BDAY:--0704"), "{b}");
+    let g = vcard::parse(&get("card_group_apple.vcf"))
+        .unwrap()
+        .to_v4()
+        .to_string_canonical();
+    assert!(
+        g.contains("KIND:group") && g.contains("MEMBER:urn:uuid:"),
+        "{g}"
+    );
+    // a 4.0 card is returned unchanged
+    let v4 = vcard::parse(&get("card_v4_full.vcf")).unwrap();
+    assert_eq!(v4.to_v4(), v4);
+}
+
+#[test]
 fn card_indexes() {
     let ix = vcard::parse(&get("card_v3_ios.vcf")).unwrap().index("39");
     assert_eq!(

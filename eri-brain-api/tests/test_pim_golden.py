@@ -48,3 +48,35 @@ def test_cases_cover_every_route_and_the_privacy_rules():
     assert 12 not in ids("crm_get_default") and 12 in ids("crm_get_sensitive_owner")
     assert 12 not in ids("crm_get_sensitive_other_scope") and 12 not in ids("crm_get_sensitive_work_space")
     assert ans["crm_get_notes_read_failure"]["notes_error"] is True and ans["crm_get_notes_read_failure"]["notes"] == []
+
+
+def test_the_plain_file_mirror_opens_with_an_independent_parser():
+    """requirement: the exported files open without ERI. `mirror-sample/` is the committed export of the corpus (a Rust test
+    keeps it equal to a fresh export); here an iCalendar library that is not ours reads every calendar file of it."""
+    import pytest
+    icalendar = pytest.importorskip("icalendar")
+    sample = GOLDEN / "mirror-sample"
+    combined = icalendar.Calendar.from_ical((sample / "calendars" / "home" / "_all.ics").read_bytes())
+    events = [c for c in combined.walk("VEVENT")]
+    zones = [c for c in combined.walk("VTIMEZONE")]
+    assert len(zones) == 1 and len(events) == 11
+    uids = {str(e["UID"]) for e in events}
+    assert "ev-0004@example.test" in uids and any("RECURRENCE-ID" in e for e in events)
+    singles = [p for p in (sample / "calendars" / "home").glob("*.ics") if not p.name.startswith("_")]
+    assert len(singles) >= 9
+    for p in singles:
+        cal = icalendar.Calendar.from_ical(p.read_bytes())
+        assert str(cal["VERSION"]) == "2.0" and list(cal.walk("VEVENT")), p.name
+    todo = icalendar.Calendar.from_ical(next((sample / "calendars" / "tasks").glob("todo*.ics")).read_bytes())
+    assert list(todo.walk("VTODO"))
+    # every contact file is a 4.0 card that closes what it opens; the combined file holds one per card
+    book = sample / "addressbooks" / "family"
+    cards = [p for p in book.glob("*.vcf") if not p.name.startswith("_")]
+    allv = (book / "_all.vcf").read_text(encoding="utf-8")
+    assert allv.count("BEGIN:VCARD") == allv.count("END:VCARD") == allv.count("VERSION:4.0") == len(cards)
+    for p in cards:
+        t = p.read_text(encoding="utf-8")
+        assert t.startswith("BEGIN:VCARD") and "VERSION:4.0" in t and t.rstrip().endswith("END:VCARD"), p.name
+    # the manifests say the same thing as the folders
+    man = json.loads((book / "manifest.json").read_text(encoding="utf-8"))
+    assert len(man["items"]) == len(cards) and all(len(i["etag"]) == 66 for i in man["items"])

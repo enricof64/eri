@@ -101,6 +101,8 @@ pub fn parse_with(bytes: &[u8], lim: &Limits) -> Result<VCard, Error> {
         Some("4.0") => Version::V4,
         _ => return Err(Error::UnsupportedVersion),
     };
+    // the version is a field of the card, not a line: the writer puts it first, wherever it was
+    body.retain(|l| l.name != "VERSION");
     Ok(VCard {
         version,
         lines: body,
@@ -253,4 +255,113 @@ fn parse_bday(v: &str, omit_year_marker: bool) -> Option<(Option<i32>, u8, u8)> 
         return None;
     }
     Some((y, m, d))
+}
+
+impl VCard {
+    /// A vCard 4.0 rendering of this card (RFC 6350 appendix A), for the plain-file mirror: the file a person opens
+    /// without ERI. The stored bytes are never replaced by it; the mirror keeps them next to it, and `rebuild` reads them.
+    ///
+    /// What is converted: `TYPE` parameters (merged, lower case, `pref` becomes `PREF=1`, `internet` dropped), inline
+    /// `PHOTO`/`LOGO`/`SOUND` (`ENCODING=b`) into a `data:` URI, the Apple group properties into `KIND` / `MEMBER`, and a
+    /// birthday with the "omit year" marker into `--MMDD`. A 4.0 card comes back unchanged. Anything else (X- properties,
+    /// groups, unknown parameters) is kept as it is. The indexes of the rendering equal those of the card (tested).
+    pub fn to_v4(&self) -> VCard {
+        if self.version == Version::V4 {
+            return self.clone();
+        }
+        let mut lines = Vec::with_capacity(self.lines.len());
+        for l in self.lines.iter().filter(|l| l.name != "VERSION") {
+            let mut l = l.clone();
+            match l.name.as_str() {
+                "X-ADDRESSBOOKSERVER-KIND" => {
+                    l.name = "KIND".into();
+                    l.value = l.value.trim().to_ascii_lowercase();
+                }
+                "X-ADDRESSBOOKSERVER-MEMBER" => l.name = "MEMBER".into(),
+                "PHOTO" | "LOGO" | "SOUND" => embed_binary(&mut l),
+                "BDAY" if l.params.iter().any(|(n, _)| n == "X-APPLE-OMIT-YEAR") => {
+                    if let Some((None, m, d)) = parse_bday(&l.value, true) {
+                        l.value = format!("--{m:02}{d:02}");
+                    }
+                }
+                _ => {}
+            }
+            l.params = v4_params(&l.params);
+            lines.push(l);
+        }
+        VCard {
+            version: Version::V4,
+            lines,
+        }
+    }
+}
+
+/// `ENCODING=b` + `TYPE=JPEG` -> `data:image/jpeg;base64,...`; `VALUE=uri` is the default in 4.0.
+fn embed_binary(l: &mut Line) {
+    let enc_b = l.has_param_value("ENCODING", "b") || l.has_param_value("ENCODING", "base64");
+    if enc_b && !l.value.starts_with("data:") {
+        let mt = l
+            .param("TYPE")
+            .map(|t| t.to_ascii_lowercase())
+            .map(|t| {
+                if t.contains('/') {
+                    t
+                } else {
+                    format!("image/{}", if t == "jpg" { "jpeg" } else { &t })
+                }
+            })
+            .unwrap_or_else(|| {
+                if l.value.starts_with("iVBOR") {
+                    "image/png".into()
+                } else {
+                    "image/jpeg".into()
+                }
+            });
+        l.value = format!("data:{mt};base64,{}", l.value.trim());
+        l.params.retain(|(n, _)| n != "TYPE");
+    }
+}
+
+fn v4_params(ps: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)> {
+    let mut types: Vec<String> = Vec::new();
+    let mut pref = false;
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    for (n, vs) in ps {
+        match n.as_str() {
+            "ENCODING" | "CHARSET" | "X-APPLE-OMIT-YEAR" => {}
+            "TYPE" => {
+                for v in vs.iter().flat_map(|v| v.trim_matches('"').split(',')) {
+                    let t = v.trim().to_ascii_lowercase();
+                    match t.as_str() {
+                        "" | "internet" => {}
+                        "pref" => pref = true,
+                        _ => {
+                            if !types.contains(&t) {
+                                types.push(t);
+                            }
+                        }
+                    }
+                }
+            }
+            // a bare flag (`TEL;HOME:`) is a TYPE of the 2.1 style
+            _ if vs.is_empty() => {
+                let t = n.to_ascii_lowercase();
+                if t == "pref" {
+                    pref = true;
+                } else if !types.contains(&t) {
+                    types.push(t);
+                }
+            }
+            _ => out.push((n.clone(), vs.clone())),
+        }
+    }
+    let mut res = Vec::new();
+    if !types.is_empty() {
+        res.push(("TYPE".to_string(), types));
+    }
+    if pref {
+        res.push(("PREF".to_string(), vec!["1".to_string()]));
+    }
+    res.extend(out);
+    res
 }

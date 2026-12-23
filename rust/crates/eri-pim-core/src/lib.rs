@@ -14,6 +14,7 @@
 pub mod content;
 pub mod ical;
 pub mod mirror;
+pub mod model;
 pub mod phone;
 pub mod vcard;
 

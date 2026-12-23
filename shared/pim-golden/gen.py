@@ -59,7 +59,7 @@ _ATTR["_token_for"] = next(a for a in vars(crm) if a.endswith("_token_for"))
 
 # ── PROJECTIONS: the fields of each answer that a consumer reads (docs/dev/eri-pim-contract.md section 3) ───────────────
 CONTACT = {"id": 1, "complete_name": 1, "first_name": 1, "last_name": 1, "nickname": 1, "description": 1, "is_dead": 1,
-           "information": {"career": {"job": 1, "company": 1}, "dates": {"birthdate": {"date": 1}}, "gender": 1,
+           "information": {"career": {"job": 1, "company": 1}, "dates": {"birthdate": {"date": 1, "is_year_unknown": 1, "age": 1}}, "gender": 1,
                            "relationships": 1}}
 PROJECTIONS = {
     "contacts.list": {"total": 1, "contacts": [{"id": 1, "name": 1, "complete_name": 1, "first_name": 1, "last_name": 1,
@@ -116,7 +116,8 @@ class World:
             "first_name": c["first_name"], "last_name": c["last_name"] or None, "nickname": c.get("nickname") or None,
             "description": c.get("description") or None, "is_dead": False, "updated_at": c["updated_at"],
             "information": {"career": {"job": c.get("job") or None, "company": c.get("company") or None},
-                            "dates": {"birthdate": {"date": (bd + "T00:00:00Z") if bd else None}},
+                            "dates": {"birthdate": {"date": (bd + "T00:00:00Z") if bd else None, "is_year_unknown": False,
+                                      "age": (2026 - int(bd[:4])) if bd else None}},
                             "gender": "Unknown", "relationships": rel},
             "addresses": [{"street": a.get("street"), "city": a.get("city"), "postal_code": a.get("postal_code"),
                            "province": None, "country": {"name": a.get("country")}} for a in c.get("addresses") or []],
@@ -418,6 +419,7 @@ def setup():
     for owner, cals in DS["calendars"].items():
         CALS[owner] = [FakeCal(owner, spec) for spec in cals]
     swr.CACHE.clear()
+    swr._INFLIGHT.clear()
     _patch(cal, "_cal_local_tz", lambda: OFFSET)
     _patch(cal, "norm_user", lambda u: (u or "").strip().lower())
     _patch(cal, "_cal_only", lambda owner: None)
@@ -437,6 +439,7 @@ def teardown():
         obj, name, old = _UNDO.pop()
         setattr(obj, name, old)
     swr.CACHE.clear()
+    swr._INFLIGHT.clear()
 
 
 class FrozenDate(_dt.date):

@@ -5,19 +5,23 @@
 //! ```text
 //! export/
 //!   README.txt                         how to use the files without ERI
-//!   manifest.json                      format, generation time, the collections
-//!   addressbooks/<slug>/manifest.json  the collection's name, owner, sync_seq and the file <-> href <-> uid <-> etag table
-//!   addressbooks/<slug>/<name>.vcf     ONE card, the exact bytes the client sent (3.0 or 4.0)
-//!   addressbooks/<slug>/_all.vcf       every card in one file: open it to import the lot (derived, never read back)
+//!   manifest.json                      format, generation time, the collections, the brain-data files
+//!   addressbooks/<slug>/manifest.json  name, owner, shares, sync_seq and the file <-> href <-> uid <-> etag table
+//!   addressbooks/<slug>/<name>.vcf     ONE card as vCard 4.0 (a rendering of the stored card; a 4.0 card is the stored bytes)
+//!   addressbooks/<slug>/original/<name>.vcf   the card EXACTLY as the client sent it, only when it is not 4.0
+//!   addressbooks/<slug>/_all.vcf       every card of the book in one file (4.0): open it to import the lot (never read back)
 //!   calendars/<slug>/manifest.json     same
 //!   calendars/<slug>/<name>.ics        ONE object (master + exceptions), exact bytes
-//!   calendars/<slug>/_all.ics          the whole calendar as one VCALENDAR (derived, never read back)
-//!   brain-data/<scope>.json            the Brain's own data about people (notes, interactions, reminders), per scope
+//!   calendars/<slug>/_all.ics          the whole calendar as one VCALENDAR (never read back)
+//!   brain-data/<scope>.json            the Brain's own data about people, per scope (typed: `model::BrainData`)
 //! ```
 //!
 //! [`export`] and [`rebuild`] are pure functions over file lists; [`apply`] is the one function that touches the disk,
-//! and writes each file to a temporary name and renames it. `rebuild(export(t)) == t` byte for byte (golden test).
+//! and writes each file to a temporary name and renames it. `rebuild(export(t)) == t` byte for byte (golden test): the
+//! stored bytes come back from `original/` (or from the file itself when it is already 4.0), never from the rendering.
+//! If an `original/` file is gone, the 4.0 rendering is used and the report says so (the bytes then differ).
 
+use crate::model::{Acl, BrainData, Source};
 use crate::{Error, etag, ical, vcard};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,6 +56,8 @@ pub struct Item {
     /// the resource name inside the collection, as the DAV client sees it
     pub href: String,
     pub uid: String,
+    /// the person this card belongs to (`pim.card.person_id`)
+    pub person_id: Option<i64>,
     pub raw: Vec<u8>,
 }
 
@@ -64,6 +70,9 @@ pub struct Collection {
     pub color: Option<String>,
     pub components: Vec<String>,
     pub shared: bool,
+    /// shares with other ERI users
+    pub acl: Vec<Acl>,
+    pub source: Source,
     pub sync_seq: u64,
     pub items: Vec<Item>,
 }
@@ -73,8 +82,8 @@ pub struct Collection {
 pub struct Tree {
     pub generated_at: String,
     pub collections: Vec<Collection>,
-    /// (scope, JSON document) per scope
-    pub brain_data: Vec<(String, serde_json::Value)>,
+    /// what the Brain keeps about the people of each scope
+    pub brain_data: Vec<BrainData>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,7 +98,13 @@ struct RootManifest {
     format: u32,
     generated_at: String,
     collections: Vec<String>,
-    brain_data: Vec<String>,
+    brain_data: Vec<BrainEntry>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct BrainEntry {
+    file: String,
+    scope: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,7 +112,13 @@ struct ItemEntry {
     file: String,
     href: String,
     uid: String,
+    /// hash of the stored bytes
     etag: String,
+    person_id: Option<i64>,
+    /// the original bytes when the card file is a 4.0 rendering of them
+    original: Option<String>,
+    /// hash of the 4.0 rendering as written (to notice a hand edit)
+    rendered_etag: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -110,6 +131,8 @@ struct CollManifest {
     color: Option<String>,
     components: Vec<String>,
     shared: bool,
+    acl: Vec<Acl>,
+    source: Source,
     sync_seq: u64,
     items: Vec<ItemEntry>,
 }
@@ -157,6 +180,16 @@ fn pretty<T: Serialize>(v: &T) -> Result<Vec<u8>, Error> {
     Ok(b)
 }
 
+/// The text of the card file: the stored bytes when it is a 4.0 card (or does not parse), else the 4.0 rendering.
+fn card_file(raw: &[u8]) -> (Vec<u8>, bool) {
+    match vcard::parse(raw) {
+        Ok(c) if c.version == vcard::Version::V3 => {
+            (c.to_v4().to_string_canonical().into_bytes(), true)
+        }
+        _ => (raw.to_vec(), false),
+    }
+}
+
 /// Every file of the mirror, sorted by path, deterministic.
 pub fn export(tree: &Tree) -> Result<Vec<File>, Error> {
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -169,28 +202,41 @@ pub fn export(tree: &Tree) -> Result<Vec<File>, Error> {
             safe_name(&c.slug, "x").trim_end_matches(".x")
         );
         dirs.push(dir.clone());
+        let ext = c.kind.ext();
         let mut entries = Vec::new();
         let mut used = BTreeSet::new();
+        let mut rendered_all: Vec<Vec<u8>> = Vec::new();
         let mut items: Vec<&Item> = c.items.iter().collect();
         items.sort_by(|a, b| a.href.cmp(&b.href));
         for it in items {
-            let mut name = safe_name(&it.href, c.kind.ext());
+            let mut name = safe_name(&it.href, ext);
             let mut n = 2;
             while !used.insert(name.clone()) {
-                name = format!(
-                    "{}-{n}.{}",
-                    name.trim_end_matches(&format!(".{}", c.kind.ext())),
-                    c.kind.ext()
-                );
+                name = format!("{}-{n}.{ext}", name.trim_end_matches(&format!(".{ext}")));
                 n += 1;
             }
-            files.insert(format!("{dir}/{name}"), it.raw.clone());
+            let (shown, rendered) = if c.kind == CollKind::AddressBook {
+                card_file(&it.raw)
+            } else {
+                (it.raw.clone(), false)
+            };
+            files.insert(format!("{dir}/{name}"), shown.clone());
+            let original = if rendered {
+                files.insert(format!("{dir}/original/{name}"), it.raw.clone());
+                Some(format!("original/{name}"))
+            } else {
+                None
+            };
             entries.push(ItemEntry {
                 file: name,
                 href: it.href.clone(),
                 uid: it.uid.clone(),
                 etag: etag(&it.raw),
+                person_id: it.person_id,
+                original,
+                rendered_etag: rendered.then(|| etag(&shown)),
             });
+            rendered_all.push(shown);
         }
         let m = CollManifest {
             format: FORMAT,
@@ -201,18 +247,22 @@ pub fn export(tree: &Tree) -> Result<Vec<File>, Error> {
             color: c.color.clone(),
             components: c.components.clone(),
             shared: c.shared,
+            acl: c.acl.clone(),
+            source: c.source,
             sync_seq: c.sync_seq,
             items: entries,
         };
         files.insert(format!("{dir}/manifest.json"), pretty(&m)?);
-        let all_name = format!("_all.{}", c.kind.ext());
-        files.insert(format!("{dir}/{all_name}"), combined(c));
+        files.insert(format!("{dir}/_all.{ext}"), combined(c, &rendered_all));
     }
     let mut brain = Vec::new();
-    for (scope, v) in &tree.brain_data {
-        let p = format!("brain-data/{}", safe_name(scope, "json"));
-        brain.push(p.clone());
-        files.insert(p, pretty(v)?);
+    for b in &tree.brain_data {
+        let file = format!("brain-data/{}", safe_name(&b.scope, "json"));
+        brain.push(BrainEntry {
+            file: file.clone(),
+            scope: b.scope.clone(),
+        });
+        files.insert(file, pretty(b)?);
     }
     let root = RootManifest {
         format: FORMAT,
@@ -227,15 +277,15 @@ pub fn export(tree: &Tree) -> Result<Vec<File>, Error> {
         .collect())
 }
 
-/// The derived "everything in one file" form. Cards are concatenated as stored; calendar objects are merged into one
-/// `VCALENDAR` (time zones once). An object that does not parse is left out of this convenience copy only.
-fn combined(c: &Collection) -> Vec<u8> {
+/// The derived "everything in one file" form. Cards are concatenated as shown (4.0); calendar objects are merged into
+/// one `VCALENDAR` (time zones once). An object that does not parse is left out of this convenience copy only.
+fn combined(c: &Collection, shown_cards: &[Vec<u8>]) -> Vec<u8> {
     match c.kind {
         CollKind::AddressBook => {
             let mut out = Vec::new();
-            for it in &c.items {
-                out.extend_from_slice(&it.raw);
-                if !it.raw.ends_with(b"\n") {
+            for raw in shown_cards {
+                out.extend_from_slice(raw);
+                if !raw.ends_with(b"\n") {
                     out.extend_from_slice(b"\r\n");
                 }
             }
@@ -299,18 +349,31 @@ fn combined(c: &Collection) -> Vec<u8> {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Report {
     pub restored: usize,
-    /// listed in the manifest, file missing
+    /// listed in the manifest, no usable file
     pub missing: Vec<String>,
-    /// the file's checksum differs from the manifest (edited by hand, or damaged): skipped unless `accept_edited`
+    /// the stored bytes' checksum differs from the manifest (edited by hand, or damaged): skipped unless `accept_edited`
     pub edited: Vec<String>,
+    /// the 4.0 file of a card was edited by hand after it was written: the stored original is used, unless `accept_edited`
+    pub edited_rendering: Vec<String>,
+    /// the original bytes were unusable and the 4.0 rendering was restored instead (the bytes differ from what the client sent)
+    pub from_rendering: Vec<String>,
     /// the bytes no longer parse: skipped
     pub unparsable: Vec<String>,
     /// a file in a collection folder that the manifest does not list: reported, not imported
     pub orphans: Vec<String>,
 }
 
-/// Rebuild the in-memory tree from the files of a mirror (read from disk or a zip). `accept_edited` imports the files
-/// whose checksum changed (a person fixed a card by hand); their etag is recomputed from the bytes by the importer.
+fn parses(kind: CollKind, bytes: &[u8]) -> bool {
+    match kind {
+        CollKind::AddressBook => vcard::parse(bytes).is_ok(),
+        CollKind::Calendar => ical::parse(bytes)
+            .map(|c| c.index().is_ok())
+            .unwrap_or(false),
+    }
+}
+
+/// Rebuild the in-memory tree from the files of a mirror (read from disk or a zip). `accept_edited` imports what a
+/// person changed by hand; the importer recomputes the etag from the bytes it gets.
 pub fn rebuild(files: &[File], accept_edited: bool) -> Result<(Tree, Report), Error> {
     let by_path: BTreeMap<&str, &File> = files.iter().map(|f| (f.path.as_str(), f)).collect();
     let root: RootManifest = serde_json::from_slice(
@@ -337,35 +400,82 @@ pub fn rebuild(files: &[File], accept_edited: bool) -> Result<(Tree, Report), Er
         let mut items = Vec::new();
         let mut listed = BTreeSet::new();
         for e in &m.items {
-            let p = format!("{dir}/{}", e.file);
-            listed.insert(p.clone());
-            let Some(f) = by_path.get(p.as_str()) else {
-                rep.missing.push(p);
-                continue;
+            let shown_path = format!("{dir}/{}", e.file);
+            listed.insert(shown_path.clone());
+            let orig_path = e.original.as_ref().map(|o| format!("{dir}/{o}"));
+            if let Some(o) = &orig_path {
+                listed.insert(o.clone());
+            }
+            let shown = by_path.get(shown_path.as_str());
+            let orig = orig_path.as_deref().and_then(|p| by_path.get(p));
+            // the stored bytes live in `original/` when the card file is a rendering, else in the file itself
+            let stored = if orig_path.is_some() { orig } else { shown };
+            let shown_edited = match (&e.rendered_etag, shown) {
+                (Some(r), Some(f)) => etag(&f.bytes) != *r,
+                _ => false,
             };
-            let parses = match m.kind {
-                CollKind::AddressBook => vcard::parse(&f.bytes).is_ok(),
-                CollKind::Calendar => ical::parse(&f.bytes)
-                    .map(|c| c.index().is_ok())
-                    .unwrap_or(false),
+            let chosen: Option<(Vec<u8>, bool)> = match stored {
+                Some(f) if parses(m.kind, &f.bytes) && etag(&f.bytes) == e.etag => {
+                    if shown_edited
+                        && accept_edited
+                        && parses(m.kind, &shown.map(|s| s.bytes.clone()).unwrap_or_default())
+                    {
+                        rep.edited_rendering.push(shown_path.clone());
+                        shown.map(|s| (s.bytes.clone(), false))
+                    } else {
+                        if shown_edited {
+                            rep.edited_rendering.push(shown_path.clone());
+                        }
+                        Some((f.bytes.clone(), false))
+                    }
+                }
+                Some(f) if parses(m.kind, &f.bytes) => {
+                    // checksum differs: a hand edit or damage
+                    rep.edited
+                        .push(orig_path.clone().unwrap_or_else(|| shown_path.clone()));
+                    if accept_edited {
+                        Some((f.bytes.clone(), false))
+                    } else if let (Some(r), Some(s)) = (&e.rendered_etag, shown) {
+                        // fall back on the untouched rendering
+                        (etag(&s.bytes) == *r && parses(m.kind, &s.bytes))
+                            .then(|| (s.bytes.clone(), true))
+                    } else {
+                        None
+                    }
+                }
+                Some(_) => {
+                    rep.unparsable
+                        .push(orig_path.clone().unwrap_or_else(|| shown_path.clone()));
+                    match (&e.rendered_etag, shown) {
+                        (Some(r), Some(s)) if etag(&s.bytes) == *r && parses(m.kind, &s.bytes) => {
+                            Some((s.bytes.clone(), true))
+                        }
+                        _ => None,
+                    }
+                }
+                None => match (&e.rendered_etag, shown) {
+                    (Some(r), Some(s)) if etag(&s.bytes) == *r && parses(m.kind, &s.bytes) => {
+                        Some((s.bytes.clone(), true))
+                    }
+                    _ => {
+                        rep.missing
+                            .push(orig_path.clone().unwrap_or_else(|| shown_path.clone()));
+                        None
+                    }
+                },
             };
-            if !parses {
-                rep.unparsable.push(p);
-                continue;
+            if let Some((raw, from_rendering)) = chosen {
+                if from_rendering {
+                    rep.from_rendering.push(shown_path.clone());
+                }
+                items.push(Item {
+                    href: e.href.clone(),
+                    uid: e.uid.clone(),
+                    person_id: e.person_id,
+                    raw,
+                });
+                rep.restored += 1;
             }
-            if etag(&f.bytes) != e.etag && !accept_edited {
-                rep.edited.push(p);
-                continue;
-            }
-            if etag(&f.bytes) != e.etag {
-                rep.edited.push(p.clone());
-            }
-            items.push(Item {
-                href: e.href.clone(),
-                uid: e.uid.clone(),
-                raw: f.bytes.clone(),
-            });
-            rep.restored += 1;
         }
         let ext = m.kind.ext();
         for f in files
@@ -391,23 +501,23 @@ pub fn rebuild(files: &[File], accept_edited: bool) -> Result<(Tree, Report), Er
             color: m.color,
             components: m.components,
             shared: m.shared,
+            acl: m.acl,
+            source: m.source,
             sync_seq: m.sync_seq,
             items,
         });
     }
     let mut brain_data = Vec::new();
-    for p in &root.brain_data {
+    for b in &root.brain_data {
         let f = by_path
-            .get(p.as_str())
-            .ok_or_else(|| Error::Manifest(format!("missing {p}")))?;
-        let v: serde_json::Value =
-            serde_json::from_slice(&f.bytes).map_err(|e| Error::Manifest(e.to_string()))?;
-        let scope = Path::new(p)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        brain_data.push((scope, v));
+            .get(b.file.as_str())
+            .ok_or_else(|| Error::Manifest(format!("missing {}", b.file)))?;
+        let d: BrainData = serde_json::from_slice(&f.bytes)
+            .map_err(|e| Error::Manifest(format!("{}: {e}", b.file)))?;
+        if d.scope != b.scope {
+            return Err(Error::Manifest(format!("{}: scope", b.file)));
+        }
+        brain_data.push(d);
     }
     Ok((
         Tree {

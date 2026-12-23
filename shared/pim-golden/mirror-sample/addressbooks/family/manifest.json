@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "kind": "addressbook",
+  "slug": "family",
+  "display_name": "Family",
+  "owner_scope": "alice",
+  "color": "#3366CC",
+  "components": [],
+  "shared": true,
+  "acl": [
+    {
+      "user_id": "bob",
+      "role": "write"
+    }
+  ],
+  "source": "native",
+  "sync_seq": 42,
+  "items": [
+    {
+      "file": "hidden_name_____~be73ee9d.vcf",
+      "href": "../.hidden name/ü🎉 ?.vcf",
+      "uid": "hostile-1",
+      "etag": "\"b14d36434e3cdf94058da8ee34f454639356806c8fbce209c45b0eef085f5dc4\"",
+      "person_id": null,
+      "original": "original/hidden_name_____~be73ee9d.vcf",
+      "rendered_etag": "\"dd3275cbf310226387ee4ad276a8f0fea9d4451309b76b7caf0d5e55f779d3dd\""
+    },
+    {
+      "file": "11111111-0000-4000-8000-000000000001.vcf",
+      "href": "11111111-0000-4000-8000-000000000001.vcf",
+      "uid": "11111111-0000-4000-8000-000000000001",
+      "etag": "\"b14d36434e3cdf94058da8ee34f454639356806c8fbce209c45b0eef085f5dc4\"",
+      "person_id": 6,
+      "original": "original/11111111-0000-4000-8000-000000000001.vcf",
+      "rendered_etag": "\"dd3275cbf310226387ee4ad276a8f0fea9d4451309b76b7caf0d5e55f779d3dd\""
+    },
+    {
+      "file": "11111111-0000-4000-8000-000000000003.vcf",
+      "href": "11111111-0000-4000-8000-000000000003.vcf",
+      "uid": "11111111-0000-4000-8000-000000000003",
+      "etag": "\"3e87fdbe81868e52cae26867f6d019c58aa5a583a6ff8054124ee480a414201f\"",
+      "person_id": 7,
+      "original": "original/11111111-0000-4000-8000-000000000003.vcf",
+      "rendered_etag": "\"24d0a1df72a9fdbc8c147a4d8ba5cac52705cefe923a282883daf06588014861\""
+    },
+    {
+      "file": "11111111-0000-4000-8000-000000000004.vcf",
+      "href": "11111111-0000-4000-8000-000000000004.vcf",
+      "uid": "11111111-0000-4000-8000-000000000004",
+      "etag": "\"7459451b39a3b744b42d5525a217d66a709f76822a2cd2f753274f06e8d09bdf\"",
+      "person_id": 4,
+      "original": "original/11111111-0000-4000-8000-000000000004.vcf",
+      "rendered_etag": "\"697afadfc897ca8d3e7c71a8d0d7c0649650d5276b3f4595ee080f07d301b98a\""
+    },
+    {
+      "file": "11111111-0000-4000-8000-000000000005.vcf",
+      "href": "11111111-0000-4000-8000-000000000005.vcf",
+      "uid": "11111111-0000-4000-8000-000000000005",
+      "etag": "\"5bf448e7e245e6f55029878da878c8ac1ba0e293a4fdc42bb3b9db6c34ded9c9\"",
+      "person_id": 5,
+      "original": "original/11111111-0000-4000-8000-000000000005.vcf",
+      "rendered_etag": "\"6d9533e05bf336950261de02730e9c8c6c956133b0bbeabbbfcdbfb33cc6d2c6\""
+    },
+    {
+      "file": "11111111-0000-4000-8000-000000000010.vcf",
+      "href": "11111111-0000-4000-8000-000000000010.vcf",
+      "uid": "11111111-0000-4000-8000-000000000010",
+      "etag": "\"5bca5d51b54194b7e2f935e9caac6c24959ded4d4a3f5dac0fb874076e6bd523\"",
+      "person_id": 1,
+      "original": "original/11111111-0000-4000-8000-000000000010.vcf",
+      "rendered_etag": "\"ad18ce6fac528e02e1a7e1dfda3140b1cded6991628a7e366157e7cdc36dc748\""
+    },
+    {
+      "file": "33333333-0000-4000-8000-0000000000b2.vcf",
+      "href": "33333333-0000-4000-8000-0000000000b2.vcf",
+      "uid": "33333333-0000-4000-8000-0000000000b2",
+      "etag": "\"aa66f5600272090dcfb6bce1f2716dafa64b256eb99e595bba5385b2c15869f9\"",
+      "person_id": 2,
+      "original": null,
+      "rendered_etag": null
+    },
+    {
+      "file": "generated-card_lf_only_no_uid.vcf.vcf",
+      "href": "generated-card_lf_only_no_uid.vcf.vcf",
+      "uid": "generated-card_lf_only_no_uid.vcf",
+      "etag": "\"cf6de05c494230a1499db43eb2b9b38289730311d966bfa53906ddda071fce46\"",
+      "person_id": 3,
+      "original": "original/generated-card_lf_only_no_uid.vcf.vcf",
+      "rendered_etag": "\"bec40e02c70d06fd4753234220a2d2799a2b353d41e035f579a76b3568bd6615\""
+    },
+    {
+      "file": "urn_uuid_11111111-0000-4000-8000-000000000002~d1f490ce.vcf",
+      "href": "urn:uuid:11111111-0000-4000-8000-000000000002.vcf",
+      "uid": "urn:uuid:11111111-0000-4000-8000-000000000002",
+      "etag": "\"76707b3dbe4d98b49112176bc000fb6f0e0a2ae03454b2053880583d6dc03784\"",
+      "person_id": 8,
+      "original": null,
+      "rendered_etag": null
+    }
+  ]
+}

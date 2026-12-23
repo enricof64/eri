@@ -28,7 +28,7 @@ brain-assist, ingest ── read-only SQL views ──────┘           
 
 | Crate / binary | What it holds | State |
 |---|---|---|
-| `eri-pim-core` | content-line codec, vCard 3.0/4.0 and iCalendar parsing and **derived indexes**, E.164 keys, etag, the plain-file mirror (`export`, `rebuild`, `apply`, zip). No network, no database, no clock | **this PR** |
+| `eri-pim-core` | content-line codec, vCard 3.0/4.0 (and the 3.0 -> 4.0 rendering) and iCalendar parsing and **derived indexes**, E.164 keys, etag, the domain types that mirror schema `pim` (`model`), the plain-file mirror (`export`, `rebuild`, `apply`, zip). No network, no database, no clock | **this PR** |
 | `eri-pim-store` | the Postgres access (reads and the one write path), change log and sync tokens, ACL checks through `eri-authz`. Never runs DDL: it refuses to start under `schema_migrations >= 0033_pim_schema` | P1a |
 | `eri-pim-dav` | the CardDAV/CalDAV subset (discovery, PROPFIND, multiget, query, `sync-collection`, PUT/DELETE with `If-Match`), written by hand, helpers shared with the vendored WebDAV engine only for XML | P1a (cards), P2 (calendar) |
 | `eri-pim-connect` | import and sync from the optional external connectors; always one-way per run, scheduling off | P1b |
@@ -99,9 +99,10 @@ primary, the index is rebuildable).
 export/                                (a configurable path: ERI_PIM_EXPORT_DIR, under the existing backups)
   README.txt                           how to use the files without ERI
   manifest.json                        format, generation time, the collections
-  addressbooks/<slug>/<name>.vcf       ONE card per file: the exact bytes the client sent (3.0 or 4.0)
-  addressbooks/<slug>/_all.vcf         every card of the book in one file: open it to import the lot
-  addressbooks/<slug>/manifest.json    name, owner, sync_seq, and file <-> href <-> uid <-> etag
+  addressbooks/<slug>/<name>.vcf       ONE card per file, as vCard 4.0 (what a person opens)
+  addressbooks/<slug>/original/<name>.vcf   the card EXACTLY as the client sent it (only when that was not 4.0): what `rebuild` reads
+  addressbooks/<slug>/_all.vcf         every card of the book in one file (4.0): open it to import the lot
+  addressbooks/<slug>/manifest.json    name, owner, shares, sync_seq, and file <-> href <-> uid <-> etag
   calendars/<slug>/<name>.ics          ONE object (master + exceptions), exact bytes (events and tasks, separate collections)
   calendars/<slug>/_all.ics            the whole calendar as one VCALENDAR (time zones once)
   brain-data/<scope>.json              notes, interactions, reminders about people, per scope
@@ -120,7 +121,8 @@ export/                                (a configurable path: ERI_PIM_EXPORT_DIR,
   imported** unless `--accept-edited` is given; a stray file the manifest does not list is reported as an orphan; a listed
   file that is missing is reported. Nothing is skipped silently.
 - **Atomic writes**: every file goes to a temporary name in its folder, is fsynced, then renamed over the target; unchanged
-  files are not touched; the combined files are refreshed with each change.
+  files are not touched; the combined files are refreshed with each change. (The service's writer in P1a also fsyncs the
+  directory after the rename, as ERI Files does; `apply` in the core does not yet.)
 - **Full export and rebuild.** `eri-pim export --zip` and `GET /v1/pim/export.zip` give the whole mirror as one zip
   (fixed timestamps, deterministic); `eri-pim rebuild <dir-or-zip>` reconstructs the schema from the files (the schema itself
   comes from the migrations: `rebuild` never runs DDL). Both are in `eri-pim-core::mirror` (`export`, `rebuild`, `to_zip`,
@@ -129,10 +131,11 @@ export/                                (a configurable path: ERI_PIM_EXPORT_DIR,
   directory, on the invented corpus, which includes inline photos, Apple and 4.0 groups, a weekly series with `EXDATE` and
   two `RECURRENCE-ID` exceptions (one moved past the rule's end), all-day events, a time zone with a DST gap, tasks and a
   hostile file name.
-- **Opens anywhere.** Cards and objects are the client's own bytes; `_all.vcf` and `_all.ics` import in one step on iOS,
-  macOS, Android and desktop apps. *vCard version*: the files keep the version the client wrote (3.0 from Apple devices);
-  rewriting to 4.0 would change the bytes, and with them the etag and the byte-identical rebuild. A 4.0 view is an export-time
-  option (`--vcard-version 4`), decided in P1a. **Open decision for the owner.**
+- **Opens anywhere, as vCard 4.0.** Every card file is a vCard 4.0. Apple devices write 3.0, so for those the file is a
+  4.0 **rendering** (`VCard::to_v4`) and the bytes the client sent sit next to it in `original/`; `rebuild` reads the original,
+  so etags and the byte-identical round trip are kept, and falls back on the rendering (reported, bytes then differ) only if
+  an original is gone. `_all.vcf` and `_all.ics` import in one step on iOS, macOS, Android and desktop apps. A test proves the
+  rendering and the original say the same for every card of the corpus.
 - **Freshness is observable.** `GET /health` of the service reports `export.lag_seconds` (now minus the oldest
   `export_state.exported_at`), `export.pending_changes` and the last error; the check goes red when the lag exceeds
   `ERI_PIM_EXPORT_MAX_LAG` (default 300 s). The path is covered by the existing backups; `brain-data/` holds personal notes and
@@ -172,10 +175,10 @@ Two listeners, so the DAV edge can be public while the API never is:
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `ERI_PIM_API_LISTEN` | internal JSON API (`/v1/pim/*`, `/health`, export) | `127.0.0.1:8800` (the container network) |
+| `ERI_PIM_API_LISTEN` | internal JSON API (`/v1/pim/*`, `/health`, export): never published, never behind the public proxy | `0.0.0.0:8800` inside the container, reachable only on the internal Docker network |
 | `ERI_PIM_DAV_LISTEN` | the DAV listener: **only** `/dav/*` and `/.well-known/{carddav,caldav}` | `0.0.0.0:8801` |
 | `ERI_PIM_DAV_ALLOW` | allow-list of source ranges (CIDR, comma separated), checked by the service on the connecting peer or, behind a trusted proxy, on the forwarded address | `0.0.0.0/0,::/0` (public) |
-| `ERI_PIM_TRUSTED_PROXIES` | peers whose forwarded-address header is believed | empty |
+| `ERI_PIM_TRUSTED_PROXIES` | peers whose forwarded-address header is believed. **The public variant behind a reverse proxy MUST set it**: with it empty every client looks like the proxy, and one device with a wrong password would lock out the whole household | empty (direct clients only) |
 | `ERI_PIM_DAV_RATE`, `ERI_PIM_DAV_LOCKOUT` | per-source rate and failure lock-out | on |
 
 - **Public (default).** The installation publishes the DAV host through its reverse proxy; only `/dav` and `/.well-known` are
@@ -238,6 +241,5 @@ python3 -m pytest packages/brain_core/db/test_pim_migration.py
 
 1. **Migration number.** `0033` is also claimed by the draft that drops the old memory leftovers; whoever merges second
    renumbers (the PIM migration is independent and can take `0034`).
-2. **Files version of vCard** in the mirror (keep the client's bytes, recommended, or upgrade to 4.0 on export).
-3. **Recurrence engine** for P2: `calcard::datecalc` or the `rrule` crate, by benchmark.
-4. **Reserved device-token prefix** `erip_` and the scope name `pim`.
+2. **Recurrence engine** for P2: `calcard::datecalc` or the `rrule` crate, by benchmark.
+3. **Reserved device-token prefix** `erip_` and the scope name `pim`.

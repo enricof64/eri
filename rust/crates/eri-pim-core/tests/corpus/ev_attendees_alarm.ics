@@ -10,7 +10,7 @@ SUMMARY:Call with an outside person
 CLASS:CONFIDENTIAL
 ORGANIZER;CN=Alice Example:mailto:alice@example.invalid
 ATTENDEE;CN=Bruno Example;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:bruno@example.invalid
-ATTENDEE;CN=Outside Person;PARTSTAT=NEEDS-ACTION:mailto:outside@example.invalid
+ATTENDEE;CN=Outside Person:mailto:outside@example.invalid
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Reminder
