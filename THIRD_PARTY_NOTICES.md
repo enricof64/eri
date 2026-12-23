@@ -322,6 +322,12 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `blake3` (with `arrayref`, `arrayvec`, `cfg-if`, `constant_time_eq`, `cpufeatures`) | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | `eri-files-core`: content hash of every file; `eri-sync-core`, `eri-sync-fs`: the same hash on the client |
 | `chrono` (with `iana-time-zone`, `num-traits`) | MIT OR Apache-2.0 | `eri-mail-send`: time stamps and send-later arithmetic |
 | `chrono-tz` (with `phf`, `phf_shared`, `siphasher`) | MIT OR Apache-2.0 | `eri-mail-send`: the IANA zone rules (DST-correct send later) |
+| `rustls` (with `ring`, `rustls-webpki`, `rustls-pki-types`, `untrusted`) | Apache-2.0 OR ISC OR MIT (`ring`: Apache-2.0 AND ISC; `rustls-webpki`: ISC) | `eri-mail-send`: TLS for SMTP submission (STARTTLS and implicit TLS) |
+| `tokio-rustls` | MIT OR Apache-2.0 | `eri-mail-send`: the async TLS stream around the SMTP connection |
+| `webpki-roots` | CDLA-Permissive-2.0 | `eri-mail-send`: the web PKI trust anchors for SMTP over TLS |
+| `rcgen` (with `x509-parser`, `yasna`, `pem`; TEST ONLY) | MIT OR Apache-2.0 | `eri-mail-send` tests: a private CA and a server certificate for the TLS cases |
+| `hkdf` (with `hmac`) | MIT OR Apache-2.0 | `eri-mail-core`: the store key wrap; `eri-mail-send`: subkeys for sealing, opaque references and Message-IDs |
+| `base64` | MIT OR Apache-2.0 | `eri-mail-core`: row and key encoding; `eri-mail-send`: message bodies, attachments, SMTP AUTH |
 | `unicode-normalization` (with `tinyvec`) | (MIT OR Apache-2.0) AND Unicode-3.0 | `eri-files-core`: the NFC form of names for the folder uniqueness key; `eri-sync-core`: the same key on the client (a test keeps the two equal) |
 | `percent-encoding` | MIT OR Apache-2.0 | `eri-files-core`: decoding of hrefs and the compat href encoding; `eri-sync-fs`: encoding of query values |
 | `rustix` (with `linux-raw-sys`, `bitflags`) | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | `eri-files-core`: safe `FICLONE`, `renameat2(NOREPLACE)`, `statvfs` (the workspace forbids `unsafe`) |

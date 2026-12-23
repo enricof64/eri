@@ -2,7 +2,7 @@
 //! ERI Mail sending (contract: docs/dev/eri-mail-send-contract.md).
 //!
 //! * [`sender`]: the `Sender` trait and the outcome table (`not_sent` vs `unknown`), the person's proof ([`sender::Authority`]).
-//! * [`smtp`]: SMTP submission over any byte stream (implicit TLS or STARTTLS through a caller-supplied connector).
+//! * [`smtp`]: SMTP submission over any byte stream (implicit TLS or STARTTLS through a connector); [`tls`]: the rustls connector.
 //! * [`gmail`]: the Gmail API sender, behind an HTTP trait; tested against a fake only.
 //! * [`message`]: RFC 5322 building, deterministic Message-ID, recipient extraction.
 //! * [`outbox`]: the durable store of cards, idempotency claims, limits and audit (its own SQLite file, sealed payloads).
@@ -23,6 +23,7 @@ pub mod outbox;
 pub mod schedule;
 pub mod sender;
 pub mod smtp;
+pub mod tls;
 
 #[cfg(test)]
 mod tests;

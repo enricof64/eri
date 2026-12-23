@@ -6,12 +6,13 @@
 //! `off`), `ERI_MAIL_SEND_MAILBOXES_FILE` (per person and mailbox: address, aliases, `send_enabled`, `undo_s` and an `smtp` block
 //! whose password is read from the environment variable named by `pass_env`). This file is a stand-in for the connector registry
 //! of the Brain API, which will provide the same facts; until then nothing sends unless an operator wrote this file.
-//! SMTP runs over [`TcpConnector`], which refuses TLS: a real SMTP account stays unusable until the TLS provider is chosen
-//! (docs/dev/eri-mail-send-contract.md), so no credential can leave in clear.
+//! SMTP runs over rustls (`ring` provider, web PKI roots): STARTTLS by default, implicit TLS or, for loopback only, plain text with
+//! `insecure_plain`; a credential never leaves over plain text otherwise.
 use eri_mail_send::clock::SystemClock;
 use eri_mail_send::engine::{Config, Directory, Engine, MailboxInfo, Mode};
 use eri_mail_send::outbox::Outbox;
-use eri_mail_send::smtp::{Auth, SmtpConfig, SmtpSender, TcpConnector, Tls};
+use eri_mail_send::smtp::{Auth, SmtpConfig, SmtpSender, Tls};
+use eri_mail_send::tls::RustlsConnector;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -92,7 +93,7 @@ fn load(text: &str) -> Result<FileDirectory, String> {
                         .unwrap_or(false),
                     undo_s: b.get("undo_s").and_then(Value::as_i64).unwrap_or(10),
                     provider: "smtp".into(),
-                    sender: Arc::new(SmtpSender::new(cfg, Arc::new(TcpConnector))),
+                    sender: Arc::new(SmtpSender::new(cfg, Arc::new(RustlsConnector::webpki()))),
                 },
             );
         }

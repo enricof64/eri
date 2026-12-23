@@ -57,7 +57,7 @@ Contract: `docs/dev/eri-mail-send-contract.md`. The crate lives inside `eri-mail
 | Piece | State |
 |---|---|
 | `Sender` trait, outcome table (`not_sent` vs `unknown`), person proof | done |
-| SMTP sender (EHLO, STARTTLS seam, AUTH PLAIN and XOAUTH2 with a caller-supplied token, dot-stuffing, SIZE) | done, tested against a scripted server; **TLS is a seam**: `TcpConnector` refuses TLS, so a real account cannot send until a TLS provider is chosen (rustls with ring or aws-lc brings an extra licence to review) |
+| SMTP sender (EHLO, STARTTLS and implicit TLS through rustls with the `ring` provider and the web PKI roots, AUTH PLAIN and XOAUTH2 with a caller-supplied token, dot-stuffing, SIZE) | done; tested against a scripted server on loopback, plain and TLS (private CA, untrusted CA, wrong name). `aws-lc` was not chosen: its build brings OpenSSL-licensed code that `deny.toml` does not allow; `ring` is `Apache-2.0 AND ISC` and passes. The price: no post-quantum key exchange yet (upstream marks `ring::default_provider` deprecated for that reason) |
 | Gmail API sender | trait impl and tests against a fake HTTP and fake tokens; no real HTTP client yet (after the per-message 403 work) |
 | Outbox (own `outbox.db`, sealed payloads, idempotency claims, limits, audit with opaque refs) | done; new file, no DDL on any mailbox store |
 | Undo window 5-30 s per mailbox, send later (IANA zone, DST), retry with backoff 1/5/15/60/60 min, `unknown` resolution through `find_sent`, restart recovery | done |

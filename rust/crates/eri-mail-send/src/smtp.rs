@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! SMTP submission (RFC 6409/5321) over any byte stream.
 //!
-//! TLS is a seam, not a dependency: a [`Connector`] opens the stream and upgrades it (implicit TLS or STARTTLS). This crate ships
-//! [`TcpConnector`], which refuses both TLS modes (`mail.tls_unavailable`): the TLS library is a separate, reviewed choice (see
-//! docs/dev/eri-mail-send-contract.md). Plain text is allowed only with `insecure_plain` (loopback and tests), and credentials are
+//! TLS goes through a [`Connector`] that opens the stream and upgrades it (implicit TLS or STARTTLS): [`crate::tls::RustlsConnector`]
+//! in production, [`TcpConnector`] (which refuses both TLS modes, `mail.tls_unavailable`) for plain loopback tests. Plain text is allowed only with `insecure_plain` (loopback and tests), and credentials are
 //! never sent over it unless that flag says so.
 //!
 //! Outcome table: everything before the end-of-data line is `not_sent` (4xx and I/O loss retryable, 5xx not). After the end-of-data line:
@@ -215,6 +214,9 @@ impl SmtpSender {
             Err(e) if e.kind() == io::ErrorKind::Unsupported => {
                 return Err(SendError::not_sent("mail.tls_unavailable"));
             }
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                return Err(SendError::not_sent("mail.tls_failed"));
+            }
             Err(e) => return Err(io_retry(e)),
         };
         let mut c = Conn {
@@ -250,6 +252,9 @@ impl SmtpSender {
                 Ok(s) => s,
                 Err(e) if e.kind() == io::ErrorKind::Unsupported => {
                     return Err(SendError::not_sent("mail.tls_unavailable"));
+                }
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                    return Err(SendError::not_sent("mail.tls_failed"));
                 }
                 Err(e) => return Err(io_retry(e)),
             };

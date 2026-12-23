@@ -3,6 +3,7 @@
 use crate::error::Outcome;
 use crate::sender::{Authority, Prepared, Sender};
 use crate::smtp::{Auth, SmtpConfig, SmtpSender, TcpConnector, Tls, TokenSource};
+use crate::tls::RustlsConnector;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -29,7 +30,21 @@ pub struct Seen {
     pub data: Vec<String>,
 }
 
+async fn put(r: &mut BufReader<Box<dyn crate::smtp::Stream>>, b: impl AsRef<[u8]>) {
+    let _ = r.get_mut().write_all(b.as_ref()).await;
+    let _ = r.get_mut().flush().await; // a TLS stream sends nothing until it is flushed
+}
+
 pub async fn server(script: Vec<Behavior>) -> (u16, Arc<Mutex<Seen>>) {
+    server_tls(script, None, false).await
+}
+
+/// `tls`: the server certificate; `implicit`: TLS from the first byte (else offered through STARTTLS).
+pub async fn server_tls(
+    script: Vec<Behavior>,
+    tls: Option<Arc<rustls::ServerConfig>>,
+    implicit: bool,
+) -> (u16, Arc<Mutex<Seen>>) {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
     let seen = Arc::new(Mutex::new(Seen::default()));
@@ -43,12 +58,21 @@ pub async fn server(script: Vec<Behavior>) -> (u16, Arc<Mutex<Seen>>) {
             let b = script.lock().unwrap().pop_front().unwrap_or_default();
             s2.lock().unwrap().connections += 1;
             let seen = s2.clone();
+            let acceptor = tls.clone().map(tokio_rustls::TlsAcceptor::from);
             tokio::spawn(async move {
-                let (r, mut w) = sock.into_split();
-                let mut r = BufReader::new(r);
-                let _ = w
-                    .write_all(format!("{}\r\n", b.greet.unwrap_or("220 test ESMTP")).as_bytes())
-                    .await;
+                let mut stream: Box<dyn crate::smtp::Stream> = Box::new(sock);
+                if implicit {
+                    match acceptor.as_ref().unwrap().accept(stream).await {
+                        Ok(t) => stream = Box::new(t),
+                        Err(_) => return,
+                    }
+                }
+                let mut r = BufReader::new(stream);
+                put(
+                    &mut r,
+                    format!("{}\r\n", b.greet.unwrap_or("220 test ESMTP")).as_bytes(),
+                )
+                .await;
                 let mut line = String::new();
                 loop {
                     line.clear();
@@ -64,7 +88,15 @@ pub async fn server(script: Vec<Behavior>) -> (u16, Arc<Mutex<Seen>>) {
                         }
                         s + "250 8BITMIME"
                     } else if up == "STARTTLS" {
-                        "220 ready".to_string()
+                        put(&mut r, b"220 ready\r\n").await;
+                        let Some(acc) = acceptor.as_ref() else {
+                            continue;
+                        };
+                        match acc.accept(r.into_inner()).await {
+                            Ok(t) => r = BufReader::new(Box::new(t)),
+                            Err(_) => return,
+                        }
+                        continue;
                     } else if up.starts_with("AUTH") {
                         seen.lock().unwrap().auth.push(l.clone());
                         b.auth_reply.unwrap_or("235 ok").to_string()
@@ -76,7 +108,7 @@ pub async fn server(script: Vec<Behavior>) -> (u16, Arc<Mutex<Seen>>) {
                         b.rcpt_reply.unwrap_or("250 ok").to_string()
                     } else if up == "DATA" {
                         let rep = b.data_reply.unwrap_or("354 go");
-                        let _ = w.write_all(format!("{rep}\r\n").as_bytes()).await;
+                        put(&mut r, format!("{rep}\r\n").as_bytes()).await;
                         if !rep.starts_with("354") {
                             continue;
                         }
@@ -98,12 +130,12 @@ pub async fn server(script: Vec<Behavior>) -> (u16, Arc<Mutex<Seen>>) {
                             None => "250 queued".to_string(),
                         }
                     } else if up == "QUIT" {
-                        let _ = w.write_all(b"221 bye\r\n").await;
+                        put(&mut r, b"221 bye\r\n").await;
                         return;
                     } else {
                         "250 ok".to_string()
                     };
-                    let _ = w.write_all(format!("{reply}\r\n").as_bytes()).await;
+                    put(&mut r, format!("{reply}\r\n").as_bytes()).await;
                 }
             });
         }
@@ -345,4 +377,150 @@ async fn nothing_listening_is_a_retryable_not_sent() {
         .await
         .unwrap_err();
     assert_eq!((e.outcome, e.retryable), (Outcome::NotSent, true));
+}
+
+/// A private CA and a server certificate for `localhost`, plus the client roots that trust the CA.
+fn pki() -> (Arc<rustls::ServerConfig>, rustls::RootCertStore) {
+    use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+    let ca_key = KeyPair::generate().unwrap();
+    let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let ca = ca_params.self_signed(&ca_key).unwrap();
+    let key = KeyPair::generate().unwrap();
+    let issuer = rcgen::Issuer::new(ca_params, ca_key);
+    let leaf = CertificateParams::new(vec!["localhost".to_string()])
+        .unwrap()
+        .signed_by(&key, &issuer)
+        .unwrap();
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let server = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![leaf.der().clone()],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+        )
+        .unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(ca.der().clone()).unwrap();
+    (Arc::new(server), roots)
+}
+
+fn tls_cfg(port: u16, tls: Tls, a: Auth) -> SmtpConfig {
+    SmtpConfig {
+        host: "localhost".into(),
+        port,
+        tls,
+        auth: a,
+        helo: "client.test".into(),
+        timeout: Duration::from_secs(5),
+        insecure_plain: false,
+    }
+}
+
+#[tokio::test]
+async fn implicit_tls_and_starttls_deliver_and_credentials_only_travel_encrypted() {
+    let (srv, roots) = pki();
+    // implicit TLS
+    let (port, seen) = server_tls(
+        vec![Behavior {
+            caps: vec!["AUTH PLAIN"],
+            ..Default::default()
+        }],
+        Some(srv.clone()),
+        true,
+    )
+    .await;
+    let c = Arc::new(RustlsConnector::with_roots(roots.clone()));
+    let s = SmtpSender::new(
+        tls_cfg(
+            port,
+            Tls::Implicit,
+            Auth::Password {
+                user: "alice".into(),
+                pass: "pw-invented".into(),
+            },
+        ),
+        c,
+    );
+    assert!(s.send(&msg(), &auth()).await.is_ok());
+    assert_eq!(seen.lock().unwrap().data.len(), 1);
+    assert!(seen.lock().unwrap().auth[0].starts_with("AUTH PLAIN "));
+    // STARTTLS: the server offers it, the client upgrades, EHLO again, then AUTH
+    let (port, seen) = server_tls(
+        vec![Behavior {
+            caps: vec!["STARTTLS", "AUTH PLAIN"],
+            ..Default::default()
+        }],
+        Some(srv),
+        false,
+    )
+    .await;
+    let c = Arc::new(RustlsConnector::with_roots(roots));
+    let s = SmtpSender::new(
+        tls_cfg(
+            port,
+            Tls::StartTls,
+            Auth::Password {
+                user: "alice".into(),
+                pass: "pw-invented".into(),
+            },
+        ),
+        c,
+    );
+    assert!(s.send(&msg(), &auth()).await.is_ok());
+    {
+        let g = seen.lock().unwrap();
+        assert_eq!((g.auth.len(), g.data.len()), (1, 1));
+    }
+}
+
+#[tokio::test]
+async fn an_untrusted_certificate_is_a_final_tls_failure_and_nothing_is_sent() {
+    let (srv, _roots) = pki();
+    let (port, seen) = server_tls(
+        vec![Behavior {
+            caps: vec!["AUTH PLAIN"],
+            ..Default::default()
+        }],
+        Some(srv),
+        true,
+    )
+    .await;
+    // the client trusts only the public web PKI: the private CA is not in it
+    let s = SmtpSender::new(
+        tls_cfg(
+            port,
+            Tls::Implicit,
+            Auth::Password {
+                user: "alice".into(),
+                pass: "pw-invented".into(),
+            },
+        ),
+        Arc::new(RustlsConnector::webpki()),
+    );
+    let e = s.send(&msg(), &auth()).await.unwrap_err();
+    assert_eq!(
+        (e.code, e.outcome, e.retryable),
+        ("mail.tls_failed", Outcome::NotSent, false)
+    );
+    let seen = seen.lock().unwrap();
+    assert!(seen.auth.is_empty() && seen.data.is_empty());
+}
+
+#[tokio::test]
+async fn a_certificate_for_another_name_is_refused() {
+    let (srv, roots) = pki();
+    let (port, seen) = server_tls(vec![Behavior::default()], Some(srv), true).await;
+    let mut c = tls_cfg(port, Tls::Implicit, Auth::None);
+    c.host = "127.0.0.1".into(); // the certificate is for `localhost`
+    let e = SmtpSender::new(c, Arc::new(RustlsConnector::with_roots(roots)))
+        .send(&msg(), &auth())
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, "mail.tls_failed");
+    assert!(seen.lock().unwrap().data.is_empty());
 }
