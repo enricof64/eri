@@ -1,0 +1,17 @@
+{
+  "name": "ERI",
+  "url": "https://github.com/enricof64/eri",
+  "description": "Connect your GitHub account to your own ERI server: it can read and push to the repositories you choose and open pull requests.",
+  "public": true,
+  "redirect_url": "http://localhost:3000/",
+  "default_permissions": {
+    "metadata": "read",
+    "contents": "write",
+    "pull_requests": "write",
+    "actions": "read",
+    "issues": "write"
+  },
+  "default_events": [],
+  "request_oauth_on_install": false,
+  "setup_on_update": false
+}

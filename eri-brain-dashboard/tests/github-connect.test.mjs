@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { returnFrom, cleanReturn, cardState, installLabel, spaceRows, isApp, STATE_PREFIX }
+import { returnFrom, cleanReturn, cardState, installLabel, spaceRows, isApp, STATE_PREFIX, deviceView, connectMethod, safeAvatar }
   from '../js/tabs/github-connect-model.js';
 import { forgeTargets } from '../js/chat/code.js';
 
@@ -57,13 +57,15 @@ test('«Connetti GitHub» pushes and opens PRs, never creates repositories', () 
 
 test('nginx: the person and space GitHub routes are proxied, nothing else under /v1/github', () => {
   const conf = read('../nginx.conf');
-  const loc = conf.match(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/);
-  const re = new RegExp('^/assist/v1/(' + loc[1] + ')$');
+  const locs = [...conf.matchAll(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/g)];   // the allowlist is split over several
+  const re = new RegExp('^/assist/v1/(' + locs.map(l => l[1]).join('|') + ')$');
   const ws = 'ws_01JABCDEFGHJKMNPQRSTVWXYZ0';
   for (const ok of ['/assist/v1/github', '/assist/v1/github/connect', '/assist/v1/github/callback',
-    '/assist/v1/github/sync', `/assist/v1/github/spaces/${ws}`, `/assist/v1/github/spaces/${ws}/installations`,
+    '/assist/v1/github/sync', '/assist/v1/github/device/start',
+    '/assist/v1/github/device/gd1.AbCdEfGhIjKlMnOpQrStUvWx', '/assist/v1/github/device/gd1.AbCdEfGhIjKlMnOpQrStUvWx/poll',
+    `/assist/v1/github/spaces/${ws}`, `/assist/v1/github/spaces/${ws}/installations`,
     `/assist/v1/github/spaces/${ws}/installations/77`]) assert.ok(re.test(ok), ok);
-  for (const no of ['/assist/v1/github/x', '/assist/v1/github/spaces/personal:alice',
+  for (const no of ['/assist/v1/github/x', '/assist/v1/github/device/x/poll', '/assist/v1/github/device/gd1.short/poll', '/assist/v1/github/spaces/personal:alice',
     `/assist/v1/github/spaces/${ws}/installations/x`]) assert.ok(!re.test(no), no);
 });
 
@@ -73,4 +75,34 @@ test('the boot hands GitHub\'s return to the card before any section loads', () 
   assert.ok(app.indexOf('takeGithubReturn()') < app.indexOf('loadUsers()\n'));
   const ret = read('../js/github-return.js');
   assert.ok(ret.includes('history.replaceState') && !ret.includes('fetch(') && !ret.includes('assist('));
+});
+
+test('deviceView: every state of the device-flow dialog, never a token', () => {
+  assert.deepEqual(deviceView({ state: 'pending', user_code: 'WDJB-MJHT' }),
+    { step: 'waiting', key: 'tab.sistema.github.dialog.waiting', params: {}, code: 'WDJB-MJHT' });
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const done = deviceView({ state: 'done' }, { login: 'alice-gh', name: 'Alice Example', avatar_url: png });
+  assert.equal(done.step, 'done'); assert.equal(done.login, 'alice-gh'); assert.equal(done.avatar, png);
+  assert.equal(deviceView({ state: 'done' }, { login: 'a', avatar_url: 'https://evil.example/x.png' }).avatar, '');
+  assert.equal(safeAvatar('javascript:alert(1)'), '');
+  assert.equal(deviceView({ state: 'denied' }).key, 'tab.sistema.github.dialog.denied');
+  assert.equal(deviceView({ state: 'expired' }).key, 'tab.sistema.github.dialog.expired');
+  assert.equal(deviceView({ state: 'error', error: 'github.device_disabled' }).key, 'tab.sistema.github.dialog.disabled');
+  assert.equal(deviceView({ state: 'error', error: 'github.rate_limited' }).key, 'tab.sistema.github.dialog.rate_limited');
+  assert.deepEqual(deviceView({ state: 'error', error: 'x' }).params, { message: 'x' });
+});
+
+test('connectMethod: the web redirect when the install has it, else the device flow', () => {
+  assert.equal(connectMethod({ methods: { web: true, device: true } }), 'web');
+  assert.equal(connectMethod({ methods: { web: false, device: true } }), 'device');
+  assert.equal(connectMethod({}), 'web');
+});
+
+test('every dialog key exists in both catalogs', () => {
+  const src = read('../js/tabs/github-connect-dialog.js') + read('../js/tabs/github-connect-model.js');
+  for (const lang of ['en', 'it']) {
+    const cat = JSON.parse(read(`../locales/${lang}.json`));
+    const keys = [...src.matchAll(/'(tab\.sistema\.github\.[a-z_.]+)'/g)].map(m => m[1]);
+    for (const k of keys) assert.ok(JSON.stringify(cat).includes(k.split('.').pop()), `${lang}:${k}`);
+  }
 });

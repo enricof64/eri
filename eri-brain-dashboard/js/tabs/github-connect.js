@@ -14,7 +14,8 @@
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { assist } from '../chat/client.js';
-import { RETURN_KEY, cardState, installLabel } from './github-connect-model.js';
+import { RETURN_KEY, cardState, installLabel, connectMethod, safeAvatar } from './github-connect-model.js';
+import { openGithubConnectDialog } from './github-connect-dialog.js';
 
 const API = '/v1/github';
 const errText = e => (e && (e.message || e.code)) || '';
@@ -84,7 +85,7 @@ export async function renderGithubConnect(el) {
       <div class="settings-title">${escHtml(t('tab.sistema.github.title'))}</div>
       <p class="settings-note">${escHtml(t('tab.sistema.github.intro'))}</p>
       <div class="settings-row" style="display:block">
-        <div class="settings-strong">${escHtml(t(s.key, s.params))}</div>
+        ${safeAvatar(st.avatar_url) ? `<img src="${escHtml(st.avatar_url)}" alt="" width="28" height="28" style="border-radius:50%;vertical-align:middle;margin-right:8px" referrerpolicy="no-referrer">` : ''}<span class="settings-strong">${escHtml(t(s.key, s.params))}</span>
         ${st.error ? `<div class="settings-note">${escHtml(t('tab.sistema.github.unreachable'))}</div>` : ''}
         <div data-gh-insts></div>
         <div class="set-form-row" data-gh-actions></div>
@@ -101,14 +102,21 @@ export async function renderGithubConnect(el) {
     if (act === 'disconnect' && !confirm(t('tab.sistema.github.disconnect_confirm'))) return;
     b.disabled = true;
     try {
+      if (act === 'connect' && connectMethod(st) === 'device') {      // SPEC §996: code + github.com/login/device
+        await openGithubConnectDialog(() => renderGithubConnect(el));
+        return;
+      }
       if (act === 'connect') {
         const d = await assist(`${API}/connect`, { method: 'POST', space: false });
         location.href = d.url;                          // GitHub's sign-in, then back here
         return;
       }
       if (act === 'disconnect') {
-        await assist(API, { method: 'DELETE', space: false });
+        const d = await assist(API, { method: 'DELETE', space: false });
         toast(t('tab.sistema.github.disconnected'));
+        if (d && d.revoked === false && d.revoke_url) {            // no client secret here: GitHub's own page revokes
+          toast(t('tab.sistema.github.revoke_hint'));
+        }
       } else {
         await assist(`${API}/sync`, { method: 'POST', space: false });
       }
