@@ -16,6 +16,7 @@ pub mod import;
 pub mod links;
 pub mod mirror;
 pub mod people;
+pub mod relations;
 pub mod sched;
 
 use deadpool_postgres::Pool;

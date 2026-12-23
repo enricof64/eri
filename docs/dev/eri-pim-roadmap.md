@@ -76,11 +76,31 @@ any phone); the extra knowledge lives in the Brain's data beside the cards and i
 | Phase | Content |
 |---|---|
 | C0 (done here) | The model above, the pure functions, the golden fixtures, the mirror format, this roadmap. Nothing is read or written by a route. |
-| **C1 Relationships and the family tree** | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
+| **C1 Relationships and the family tree** (routes done here, behind `pim.relations`; the import of the external CRM's relations is NOT part of it) | Routes to add, change and remove typed relations (the service writes the canonical orientation and enforces `side`); the family tree on the card; aliases; "who do you mean?" in the assistant ("call grandma" asks which, accepts "grandma Dora"); import of the external CRM's relations (see Migration). |
 | **C2 Interactions timeline and commitments** | The timeline per person from manual notes, call notes added after a call, messages (the messaging bridge already reaches the Brain: read access exists), mail and photos; each with a source, a date, a summary and a pointer. Commitments extracted as **proposals** ("asked you to do X, not done yet"). The heatmap and the micro calendar with their read API (year, kind filter, last contact, streak). Recorded-call transcripts only if the person records, see Privacy. |
 | **C3 Proactive signals** (Python / AI side) | Proposals only, within quiet hours, always approved by the person: "you have not heard from Dora in a while", a birthday coming with a draft greeting using what they told you they like, an open commitment with a suggested message. Nothing is sent; a draft is shown. |
 | **C4 Photo link** | Link a person recognised by the photo service to a contact card; show the photos together with that person and with the person's other contacts. Only the link and references are stored. |
 | **C5 Approved outbound messaging** | Sending a drafted message from the person's own accounts after an explicit approval of that message. A separate, reviewed step with its own flag; it reuses the scheduling gate's habits (a ledger, idempotency keys, limits, a kill switch, dry-run). Never autonomous. |
+
+## C1 routes (`/v1/pim/...`, off until `pim.relations` is on)
+
+| Route | What it does |
+|---|---|
+| `GET /v1/pim/relations` | every fact once, canonical, with the id of the oldest row that says it |
+| `POST /v1/pim/relations` | `{person_id, other_id, type, side?, term_gender?}` reads "person is `type` of other"; written in the canonical orientation; `409 pim.relation_exists` for the same fact written either way round, `409 pim.relation_side_conflict` for the same pair and type with another side |
+| `PATCH /v1/pim/relations/{id}` | change type, side or word; an empty body by a person confirms a proposal |
+| `DELETE /v1/pim/relations/{id}` | deletes every row that says the same fact (an import may have written both directions) |
+| `GET /v1/pim/people/{id}/tree` | who is what to this person, both readings |
+| `GET/POST /v1/pim/people/{id}/aliases`, `DELETE /v1/pim/aliases/{id}` | nicknames and labels; a label is the caller's own; an alias equal to a kinship word is refused (`pim.alias_reserved`) |
+| `GET /v1/pim/relations/resolve?q=chiama%20nonna&lang=it,en` | `unique`, `ask` (with candidates: name, relation, side, the caller's aliases) or `not_found` |
+| `POST /v1/pim/relations/resolve/choose` | `{answer, choices}`: "nonna Dora", "Dora", "nonna paterna" narrows the question |
+
+- Both people must be in the scope; the caller's own person (`self`, or the `member` that is them in a shared scope) is the "I" of kinship, and
+  no `self` is `409 pim.no_self`.
+- A person at a keyboard or on a device writes `manual`; an agent, a service or an impersonation writes `proposed`: shown in the tree, never an
+  answer to "who do you mean?" until a person confirms it.
+- Leading verbs of a request ("chiama", "call") are locale data (`verbs` in `data/kinship/<locale>.json`), like the filler words.
+- Every write wakes the plain-file mirror; no request value is logged (a canary for alias, question and refused type is in `log_redaction.rs`).
 
 ## Migration from the external CRM
 

@@ -1,6 +1,7 @@
 {
   "locale": "en",
   "stop_words": ["my", "the", "a", "an", "of"],
+  "verbs": ["call", "phone", "ring", "text", "message", "write", "email", "find", "contact"],
   "terms": [
     {"term": "grandma", "relation": "grandparent", "gender": "f"},
     {"term": "grandmother", "relation": "grandparent", "gender": "f"},

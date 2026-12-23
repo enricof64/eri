@@ -176,6 +176,8 @@ pub struct Term {
 pub struct Kinship {
     pub locale: String,
     pub stop_words: Vec<String>,
+    /// words that ask for an action before the name ("chiama", "call"): they are not part of who is meant
+    pub verbs: Vec<String>,
     pub terms: Vec<Term>,
 }
 
@@ -185,6 +187,12 @@ fn load(src: &str) -> Kinship {
     Kinship {
         locale: s(&v["locale"]),
         stop_words: v["stop_words"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(&s)
+            .collect(),
+        verbs: v["verbs"]
             .as_array()
             .into_iter()
             .flatten()
@@ -307,7 +315,7 @@ pub fn resolve(
     while words.len() > 1
         && langs
             .iter()
-            .any(|k| k.stop_words.iter().any(|s| s == words[0]))
+            .any(|k| k.stop_words.iter().chain(&k.verbs).any(|s| s == words[0]))
     {
         words.remove(0);
     }
