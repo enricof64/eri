@@ -22,8 +22,12 @@ apps) depend on those routes, so **the routes do not change: only what stands be
 - **Writes drop the caches** that `crm.py` keeps (birthday and reminder lists), so a toggle shows at once.
 - **The tag `notifica-compleanno`** is the switch of the birthday greetings; `birthdays-today` filters on it by default and
   on nothing when `tag=` is empty.
-- **No scheduling side effect.** Creating, patching or deleting an event never sends anything to an attendee. A write that
-  names attendees stores them as data ([eri-pim.md](eri-pim.md), "No outbound invitations").
+- **Scheduling is not a side effect of a write.** With the scheduling flag off (the default) creating, patching or deleting an
+  event sends nothing and names attendees as data, exactly as before. With it on, only an event a person creates or edits through
+  `/v1/calendar` or a device, after go-live, in a native calendar they organise, can invite, through the gate of
+  [eri-pim.md](eri-pim.md) ("Scheduling and invitations (phase 6)"). The routes' request and answer shapes do not change; an answer
+  may carry `scheduling: {sent, suppressed, pending_confirmation}` for the event written, and the Brain's golden steps (which have no
+  scheduling flag) are unaffected.
 
 ## 2. Switches
 

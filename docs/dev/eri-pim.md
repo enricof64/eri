@@ -149,16 +149,20 @@ export/                                (a configurable path: ERI_PIM_EXPORT_DIR,
 - **Per person.** Every row has an `owner_scope`; a person never sees another person's book or calendar. The **family** book
   and calendar are shared collections with explicit ACL (`read` | `write` | `manage`). Reads and writes go through `eri-authz`.
 - **External persons are never contacted.** `kind = external` has no outbound channel of any kind.
-- **No outbound invitations, by construction.** There is **no code** in the PIM crates that sends mail, speaks SMTP, builds an
-  iTIP/iMIP message or implements CalDAV scheduling (RFC 6638). The server never advertises `calendar-auto-schedule` and
-  exposes no `schedule-inbox`/`schedule-outbox`. `ATTENDEE` and `ORGANIZER` are **data**: stored, indexed, shown, never acted
-  on; a stored object may not carry `METHOD`. Importing events with attendees is therefore safe. Enforced in the build:
-  - `rust/crates/eri-pim-core/tests/no_send_paths.rs` fails if a source line of any `eri-pim*` crate or binary mentions a mail
-    transport or a scheduling mechanism, if an `eri-pim*` manifest names a sending crate, or if a sending crate is
-    **reachable** from an `eri-pim*` package in `Cargo.lock`. It is a test, not a workspace-wide `deny.toml` ban, because ERI
-    Mail legitimately has an SMTP client;
-  - the codec test `hostile_input_is_refused_with_a_stable_code` checks the `METHOD` refusal;
-  - from P1a: an OPTIONS test that the DAV class list has no `calendar-auto-schedule` and no response has `schedule-outbox-URL`.
+- **Invitations are real, and never a side effect of data movement** (decided after phase 5; replaces the earlier "nothing is sent, by
+  construction"). Why the change: a native calendar that cannot invite is not a calendar. Why the safeguards: the worst failure of a
+  calendar migration is to e-mail every attendee of every old event again. So the rule is **who may cause a message to leave**, not "no
+  code can send". The detail is under "Scheduling and invitations (phase 6)"; in short:
+  - Google-hosted calendars keep sending their invitations through Google; the native store never duplicates them and never sends as a
+    Google address. Only events that live in the native store, organised by an address the installation hosts, can be invited from here.
+  - **Only a person's own create or edit, after go-live, can send.** Import, migration, `rebuild`, restore, replay of the change log and
+    sync go through a code path that has no outbound sender wired in (they do not depend on the scheduling crate at all), and imported
+    events carry a stored "no scheduling" mark.
+  - Everything that can send passes one gate: kill switch (env and setting), dry-run mode, a per-send idempotency key and a ledger, a
+    per-person daily limit, a confirmation of the first invitation to a new external address, and agents may only **propose**.
+  - Enforced in the build and in tests: `no_send_paths.rs` (below) and the no-mass-invite tests of phase 6.
+- **External persons are not contacted by data movement.** A `kind = external` person has no outbound channel except an invitation a
+  person sent on purpose through the gate above.
 - **Notes never reach a phone.** The vCard NOTE field is the client's; Brain notes are in `person_note`, default-deny for
   sensitive ones (`sensibile`, `da_rivedere`), read through the same guard as today.
 - **Logs** carry route templates, codes and counts; never a name, number, address, summary or body.
@@ -214,7 +218,7 @@ Two listeners, so the DAV edge can be public while the API never is:
    tasks are ready: **no temporary fallback server** is introduced. The external address-book connector stays until contacts
    are cut over.
 2. **Shadow phase (P1a/P1b).** A nightly one-way import external -> `pim` with a report of **counts and hashes only**; test
-   phones add the ERI account read-only. Imports run with scheduling off (there is none to switch off in `pim`).
+   phones add the ERI account read-only. Imports never schedule: they use the data path, which has no sender wired in, and every imported event is marked "no scheduling" (phase 6).
 3. **Cut-over per area**, behind `CRM_BACKEND=pim` / `CALENDAR_BACKEND=pim`: the old source becomes read-only first
    (app passwords revoked, sync pair stopped, reminders and e-mails of the old service off), a last import and report, then
    `pim` is the single writer. The old store stays intact and read-only for 30 days; rollback is flag back + export from the
@@ -394,24 +398,17 @@ first occurrence only (a device cannot stall a query this way: tested); a rule t
 expands to nothing for that object (the object is stored and served untouched); `COUNT` and `RDATE` series now have a real
 `last_occurrence` in the index (an unbounded rule stays unbounded).
 
-### No scheduling: the guarantee and the tests
+### Scheduling: what is guaranteed in phase 3 and what replaces it
 
-The server **does not implement scheduling in any form**: no `schedule-inbox` / `schedule-outbox`, no `calendar-auto-schedule`, no
-`calendar-user-address-set`, no iTIP, no iMIP, no invitation e-mail, no free-busy publication; `ATTENDEE` and `ORGANIZER` are stored
-exactly as written and nothing ever acts on them, whether the event arrives from a phone, from the Brain's API, or from a `rebuild`.
-A stored object may not carry `METHOD`. `free-busy-query` only reads a person's own calendars and answers the client that asked.
-What is automated (and what is not):
-
-- the build-time lint `no_send_paths.rs` (sources, manifests, and the whole dependency tree reachable from the PIM crates) now also forbids
-  scheduling names (`schedule-`, `PARTSTAT`, `RSVP`) and any code that opens a connection of its own or starts a program
-  (`TcpStream::connect`, `UdpSocket`, an HTTP client, `Command::new`): the only network a PIM crate speaks is its database;
-- the interoperability suite checks **every answer** of every fixture for a scheduling capability or property;
-- the capability line is `DAV: 1, 3, addressbook, calendar-access` (what a CalDAV client looks for); never `calendar-auto-schedule`;
-- `attendees_are_data_on_every_write_path`: a device `PUT`, an edit through `/v1/calendar`, and a `rebuild` of events with attendees leave
-  the attendee and organizer lines intact and answer without any scheduling header; a `METHOD:REQUEST` object is refused; the scheduling
-  endpoints do not exist.
-- **Not proven by a test**: that no packet leaves the process. That follows from the lint (no client, no process spawning, no sending crate in the
-  tree), not from observing the network; a network-level check would need an isolated test runner.
+Phase 3 shipped without any scheduling and the tests below still hold **until phase 6 is turned on** (its flag is off by default, and with it
+off the server behaves exactly as described here): no `schedule-inbox` / `schedule-outbox`, no `calendar-auto-schedule`, no iTIP or
+iMIP, `ATTENDEE` and `ORGANIZER` stored as written, a stored `METHOD` object refused, `DAV: 1, 3, addressbook, calendar-access`.
+Phase 6 does not delete these tests: it changes what they pin. With the flag on, the capability and the endpoints exist, and the tests
+that matter become the **no-mass-invite** tests (data movement sends nothing, whatever the flag). Phase 3's lint (`no_send_paths.rs`)
+is reshaped in phase 6: scheduling and sending names are allowed in exactly one crate (`eri-pim-sched`) and one server module, and the
+test fails if the data-path crates (`eri-pim-core`, `eri-pim-store`, the import crates, the mirror and `rebuild`) can reach either.
+- **Not proven by a test**: that no packet leaves the process in the data path. That follows from the lint (no client, no process
+  spawning, no sending crate or scheduling crate in its tree), not from observing the network.
 
 ## Phase 4: import connectors and migration tooling
 
