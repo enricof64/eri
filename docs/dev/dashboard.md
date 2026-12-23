@@ -182,3 +182,21 @@ effect.
   side (`envsubst` whitelist in the `Dockerfile`).
 - **Port 8769 has no identity** (it acts as the primary person; an administrator only with `BRAIN_LAN_NARROW=0`). Do not add per-person behaviour that relies on it.
   Identity exists only on port 8770.
+
+## ERI Finance page (`finance.html`)
+
+The new Finance UI is a page of its own, like `files.html`: `finance.html` + `js/finance-app/*` + `css/finance-app.css`.
+Still plain ES modules, **no build step** (same reasons as above: what is in the repo is what the browser loads, the CSP
+stays `script-src 'self'`, the tests are `node --test`). It reads the same `/v1/finance/view/*` contract as the Finance tab
+(`js/finance/contract.js`, `client.js`), and the classic views stay reachable under `#/legacy`.
+
+- `fmt.js` is the one place every amount is formatted: with "hide amounts" on it returns a mask, so no value is left in
+  the DOM text, an `aria-label` or a chart axis (the blur class is only the look). Pure modules (`router`, `palette`,
+  `prefs`, `fmt`, `states`, `shell` builders, and from the next step `chart`, `model`) have node tests; `interact.js`,
+  `app.js` and the palette's DOM part are covered by the browser smoke test.
+- Colours are CSS classes backed by the `--fa-*` tokens of `finance-app.css` (light, dark, high contrast); never a
+  literal in JS. Nothing sensitive is stored: three words (`hidden`, `person`, `range`) in session/local storage.
+- Smoke test, on the demo fixtures only (invented data, `?finance-demo=1` on localhost): `scripts/finance-ui-smoke.py`
+  (header of the file has the `docker run` line; Playwright is in the `browser-agent` image). It checks no console
+  errors, no horizontal scroll, no amount in the DOM while hidden, the palette by keyboard, and, when you mount an
+  `axe.min.js`, no serious axe violation. axe-core (MPL-2.0) is test tooling you mount, never vendored here.

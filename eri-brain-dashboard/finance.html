@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-page="finance">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F7F5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0C0D0F">
+<title>ERI Finance</title>
+<!-- ERI Finance, the new web UI: an app shell (navigation, command palette, person switch, hide amounts) and its
+     screens, on a page of its own. It reads the same `/v1/finance/view/*` contract as the Finance tab of the
+     dashboard (through `/assist/`, same origin, same session); the classic views stay reachable under #/legacy.
+     Plain ES modules, no build step (docs/dev/dashboard.md). -->
+<link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="js/theme-boot.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/finance.css">
+<link rel="stylesheet" href="css/finance-app.css">
+</head>
+<body class="fa-body">
+<div id="fa-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script type="module" src="js/finance-app/boot.js"></script>
+</body>
+</html>

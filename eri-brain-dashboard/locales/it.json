@@ -10985,6 +10985,94 @@
         "add": "Aggiungi il finanziamento",
         "remove": "Rimuovi"
       }
+    },
+    "app": {
+      "brand": "ERI Finanza",
+      "loading": "Caricamento…",
+      "retry": "Riprova",
+      "open_legacy": "Apri le viste classiche",
+      "open_settings": "Apri le impostazioni",
+      "back_accounts": "Torna ai conti",
+      "not_advice": "I numeri vengono dai tuoi conti collegati e non sono consulenza finanziaria.",
+      "nav": {
+        "label": "Sezioni di Finanza",
+        "overview": "Panoramica",
+        "accounts": "Conti e titoli",
+        "holdings": "Titoli",
+        "flows": "Flussi e budget",
+        "goals": "Obiettivi e previsioni",
+        "analysis": "Analisi",
+        "legacy": "Viste classiche"
+      },
+      "person": {
+        "label": "Di chi sono le finanze",
+        "me": "Io",
+        "family": "Famiglia"
+      },
+      "hide": "Nascondi importi",
+      "palette": {
+        "open": "Cerca",
+        "title": "Tavolozza dei comandi",
+        "placeholder": "Vai a una pagina o esegui un comando",
+        "hint": "Su e giù per scegliere, Invio per eseguire, Esc per chiudere. Ctrl o Cmd più K apre e chiude questa finestra.",
+        "none": "Nessun risultato",
+        "go": "Vai a",
+        "switch": "Cambia"
+      },
+      "err": {
+        "disabled": {
+          "title": "La nuova vista Finanza non è attiva qui",
+          "body": "Questo server non espone le viste di lettura di Finanza. La scheda Finanza classica della dashboard funziona ancora."
+        },
+        "not_linked": {
+          "title": "Nessuna fonte finanziaria collegata",
+          "body": "Collega i tuoi conti dalle impostazioni e i numeri compariranno qui."
+        },
+        "no_bank": {
+          "title": "Nessun conto bancario configurato",
+          "body": "Aggiungi una connessione bancaria o importa un estratto dalle viste classiche."
+        },
+        "unavailable": {
+          "title": "Non disponibile con questo fornitore",
+          "body": "Il fornitore collegato non può ancora fornirlo. Non stimiamo nulla al suo posto."
+        },
+        "not_found": {
+          "title": "Elemento non trovato",
+          "body": "Potrebbe essere stato chiuso o rinominato."
+        },
+        "generic": {
+          "title": "Qualcosa è andato storto",
+          "body": "Non è stato possibile caricare i numeri. Non è stato cambiato nulla."
+        },
+        "provider": {
+          "body": "Il fornitore dei dati non ha risposto in tempo. Riprova tra un momento."
+        }
+      },
+      "soon": {
+        "flows": {
+          "title": "Flussi e budget stanno arrivando qui",
+          "body": "La vista mensile, le buste e i pagamenti ricorrenti restano nelle viste classiche finché non arriva la nuova schermata."
+        },
+        "goals": {
+          "title": "Obiettivi e previsioni non sono ancora disponibili",
+          "body": "La previsione richiede una rotta del server che ancora non esiste. Nel frattempo non inventiamo nulla."
+        },
+        "analysis": {
+          "title": "L'analisi scritta non è ancora disponibile",
+          "body": "Le schede di analisi richiedono una rotta del server che ancora non esiste. Le carte di attenzione della panoramica sono già attive."
+        },
+        "next": {
+          "title": "Questa schermata arriva nel passo successivo",
+          "body": "La nuova panoramica, i conti e i titoli sono in costruzione sulle rotte che esistono oggi. Nel frattempo le viste classiche hanno tutto."
+        }
+      },
+      "open_new": "Prova la nuova pagina Finanza",
+      "theme_mode": {
+        "auto": "automatico",
+        "light": "chiaro",
+        "dark": "scuro"
+      },
+      "theme_label": "Tema: {mode}"
     }
   },
   "booking": {

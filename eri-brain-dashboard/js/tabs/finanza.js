@@ -82,6 +82,7 @@ export async function init(el) {
   }
   el.innerHTML = `<section class="fin" aria-label="${escHtml(t('tab.finanza.region'))}">
       ${viewOff ? `<p class="fin-note" role="note">${escHtml(t('finance.legacy.note'))}</p>` : ''}
+      ${viewOff ? '' : `<p class="fin-note"><a href="finance.html">${escHtml(t('finance.app.open_new'))}</a></p>`}
       <div class="fin-body" id="fin-body">${spinner()}</div>
     </section>`;
   // Delegated on the tab's container: the buttons (retry, go to

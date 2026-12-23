@@ -10869,6 +10869,94 @@
         "add": "Add the loan",
         "remove": "Remove"
       }
+    },
+    "app": {
+      "brand": "ERI Finance",
+      "loading": "Loading…",
+      "retry": "Try again",
+      "open_legacy": "Open the classic views",
+      "open_settings": "Open settings",
+      "back_accounts": "Back to accounts",
+      "not_advice": "Numbers come from your linked accounts and are not financial advice.",
+      "nav": {
+        "label": "Finance sections",
+        "overview": "Overview",
+        "accounts": "Accounts and holdings",
+        "holdings": "Holdings",
+        "flows": "Cash flow and budget",
+        "goals": "Goals and forecasts",
+        "analysis": "Analysis",
+        "legacy": "Classic views"
+      },
+      "person": {
+        "label": "Whose finances",
+        "me": "Me",
+        "family": "Family"
+      },
+      "hide": "Hide amounts",
+      "palette": {
+        "open": "Search",
+        "title": "Command palette",
+        "placeholder": "Go to a page or run a command",
+        "hint": "Up and down to choose, Enter to run, Esc to close. Ctrl or Cmd plus K opens and closes this box.",
+        "none": "Nothing matches",
+        "go": "Go to",
+        "switch": "Switch"
+      },
+      "err": {
+        "disabled": {
+          "title": "The new Finance view is not turned on here",
+          "body": "This server does not serve the Finance read views. The classic Finance tab of the dashboard still works."
+        },
+        "not_linked": {
+          "title": "No finance source is linked yet",
+          "body": "Link your accounts in the settings and the numbers will appear here."
+        },
+        "no_bank": {
+          "title": "No bank accounts are set up",
+          "body": "Add a bank connection or import a statement from the classic views."
+        },
+        "unavailable": {
+          "title": "Not available with this provider",
+          "body": "The linked provider cannot supply this yet. Nothing is estimated in its place."
+        },
+        "not_found": {
+          "title": "This item was not found",
+          "body": "It may have been closed or renamed."
+        },
+        "generic": {
+          "title": "Something went wrong",
+          "body": "The numbers could not be loaded. Nothing was changed."
+        },
+        "provider": {
+          "body": "The data provider did not answer in time. Try again in a moment."
+        }
+      },
+      "soon": {
+        "flows": {
+          "title": "Cash flow and budget are moving here",
+          "body": "The monthly view, envelopes and recurring payments are still in the classic views until their new screen lands."
+        },
+        "goals": {
+          "title": "Goals and forecasts are not available yet",
+          "body": "The forecast needs a server route that does not exist yet. Nothing is invented in the meantime."
+        },
+        "analysis": {
+          "title": "Written analysis is not available yet",
+          "body": "Insight cards need a server route that does not exist yet. The attention cards of the overview are already live."
+        },
+        "next": {
+          "title": "This screen arrives in the next step",
+          "body": "The new overview, accounts and holdings are being built on the routes that exist today. The classic views have all of it meanwhile."
+        }
+      },
+      "open_new": "Try the new Finance page",
+      "theme_mode": {
+        "auto": "automatic",
+        "light": "light",
+        "dark": "dark"
+      },
+      "theme_label": "Theme: {mode}"
     }
   },
   "booking": {
