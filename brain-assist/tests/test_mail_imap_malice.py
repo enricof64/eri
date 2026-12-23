@@ -108,3 +108,28 @@ def test_a_protective_answer_is_a_pause_not_an_unreadable_message():
             listed(ad)
         assert ei.value.code == "mail.rate_limited"
         assert f.log.count("UID FETCH") == 1 and ad.error_counters() == []
+
+
+def test_truncated_literals_do_not_break_a_list():
+    f, ad = build(truncate_literals=True)
+    page = listed(ad)
+    assert all(isinstance(e.subject, str) for e in page.items)
+
+
+def test_a_changed_uidvalidity_is_visible_in_the_ids():
+    f, ad = build(uv_bump_after_status=1)
+    first = {e.id for e in listed(ad).items}
+    second = {e.id for e in listed(ad).items}
+    assert first and second and not (first & second)                        # new validity, new ids: nothing is mistaken for the old ones
+
+
+def test_slow_answers_still_complete():
+    f, ad = build(n=3, slow_s=0.05)
+    assert len(listed(ad).items) == 3
+
+
+def test_the_same_message_id_twice_is_two_messages_here():
+    f, ad = build(n=3)
+    f.add_duplicate("INBOX", 4, 1)
+    page = listed(ad)
+    assert len(page.items) == 4 and len({e.message_id for e in page.items}) == 3      # the adapter does not merge; the store decides
