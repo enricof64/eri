@@ -73,6 +73,15 @@ pub fn parse(bytes: &[u8]) -> Result<Calendar, Error> {
 }
 
 pub fn parse_with(bytes: &[u8], lim: &Limits) -> Result<Calendar, Error> {
+    let cal = parse_message(bytes, lim)?;
+    if cal.root.prop("METHOD").is_some() {
+        return Err(Error::MethodPresent);
+    }
+    Ok(cal)
+}
+
+/// As [`parse_with`] but a `METHOD` is allowed: the shape of an iTIP message (RFC 5546), which is never a stored object.
+pub fn parse_message(bytes: &[u8], lim: &Limits) -> Result<Calendar, Error> {
     let text = content::decode(bytes, lim)?;
     let lines = content::parse_lines(&text, lim)?;
     let mut stack: Vec<Component> = Vec::new();
@@ -123,9 +132,6 @@ pub fn parse_with(bytes: &[u8], lim: &Limits) -> Result<Calendar, Error> {
     }
     if root.prop("VERSION").map(|l| l.value.trim()) != Some("2.0") {
         return Err(Error::UnsupportedVersion);
-    }
-    if root.prop("METHOD").is_some() {
-        return Err(Error::MethodPresent);
     }
     Ok(Calendar { root })
 }

@@ -24,6 +24,8 @@ eri-actorsig.workspace = true
 eri-pim-core.workspace = true
 eri-pim-store.workspace = true
 eri-pim-import.workspace = true
+eri-pim-sched.workspace = true
+sha2.workspace = true
 axum.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync", "fs"] }
 tokio-postgres.workspace = true

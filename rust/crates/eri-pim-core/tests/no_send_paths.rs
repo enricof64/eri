@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The structural guarantee of ERI PIM: there is NO code that can send an invitation, a scheduling message or a mail.
-//! (docs/dev/eri-pim.md, "No outbound invitations".) This test makes the guarantee a build failure:
+//! The structural guarantee of ERI PIM (docs/dev/eri-pim.md, "Invitations are real, and never a side effect of data movement"): no PIM
+//! code speaks a mail protocol or opens a connection of its own, and the NAMES of scheduling and of the way out exist only in the
+//! scheduling crate and the service's `sched` module. This test makes that a build failure:
 //!
 //! 1. no source line of an `eri-pim*` crate or binary mentions a mail transport or a scheduling mechanism;
 //! 2. no `eri-pim*` manifest names such a crate;
@@ -12,13 +13,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Tokens that mean "this code sends or schedules". Matched case-insensitively on code lines (comments are skipped).
-const CODE_TOKENS: &[&str] = &[
+/// Tokens that mean "this code sends": a mail transport, a connection of its own, a started program. Banned in EVERY eri-pim
+/// source, the scheduling crate included: sending is a trait the service wires in, never code of the PIM.
+const NETWORK_TOKENS: &[&str] = &[
     "smtp",
     "sendmail",
     "lettre",
     "mail_send",
     "mail-send",
+    "reqwest",
+    "ureq",
+    "hyper_util::client",
+    "tcpstream::connect",
+    "udpsocket",
+    "command::new",
+    "process::command",
+];
+
+/// Names of scheduling and of the way out. Allowed only in the scheduling crate and the service's `sched` module (see
+/// `allowed_for_scheduling`): the data path (`eri-pim-core`, `eri-pim-store`, the importers, the mirror, `rebuild`, the other
+/// handlers) must not even name them.
+const SCHEDULING_TOKENS: &[&str] = &[
     "imip",
     "itip",
     "schedule-outbox",
@@ -30,15 +45,14 @@ const CODE_TOKENS: &[&str] = &[
     "schedule-",
     "partstat",
     "rsvp",
-    // nothing here may open a connection of its own or start a program: the only network a PIM crate speaks is its database
-    "reqwest",
-    "ureq",
-    "hyper_util::client",
-    "tcpstream::connect",
-    "udpsocket",
-    "command::new",
-    "process::command",
+    "outbound",
+    "eri_pim_sched",
 ];
+
+fn allowed_for_scheduling(path: &Path) -> bool {
+    let p = path.to_string_lossy().replace('\\', "/");
+    p.contains("/crates/eri-pim-sched/") || p.contains("/bins/eri-pim/src/sched/")
+}
 
 /// Crates that send mail or speak SMTP.
 const BANNED_CRATES: &[&str] = &[
@@ -56,6 +70,10 @@ const BANNED_CRATES: &[&str] = &[
 ];
 
 fn scan_text(text: &str) -> Vec<String> {
+    scan(text, true)
+}
+
+fn scan(text: &str, scheduling_too: bool) -> Vec<String> {
     let mut hits = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let t = line.trim_start();
@@ -63,7 +81,10 @@ fn scan_text(text: &str) -> Vec<String> {
             continue;
         }
         let low = t.to_ascii_lowercase();
-        for tok in CODE_TOKENS {
+        let toks = NETWORK_TOKENS
+            .iter()
+            .chain(SCHEDULING_TOKENS.iter().filter(|_| scheduling_too));
+        for tok in toks {
             if low.contains(tok) {
                 hits.push(format!("line {}: `{tok}`", n + 1));
             }
@@ -115,6 +136,10 @@ fn the_lint_bites() {
     assert!(!scan_text("let s = TcpStream::connect(addr).await?;").is_empty());
     assert!(!scan_text("std::process::Command::new(\"sendmail\")").is_empty());
     assert!(!scan_text("if att.partstat == \"NEEDS-ACTION\" { notify(att) }").is_empty());
+    // the scheduling crate may name scheduling, never a transport
+    assert!(scan("fn send_imip() { outbound.send() }", false).is_empty());
+    assert!(!scan("let c = SmtpTransport::relay(\"x\");", false).is_empty());
+    assert!(!scan_text("let o: &dyn Outbound = x;").is_empty());
     assert!(scan_text("// we never speak SMTP here").is_empty());
     assert!(scan_text("let a = \"ATTENDEE:mailto:x@example.invalid\";").is_empty());
 }
@@ -133,7 +158,10 @@ fn no_pim_source_can_send() {
     assert!(!files.is_empty());
     let mut bad = Vec::new();
     for f in files {
-        for h in scan_text(&std::fs::read_to_string(&f).unwrap()) {
+        for h in scan(
+            &std::fs::read_to_string(&f).unwrap(),
+            !allowed_for_scheduling(&f),
+        ) {
             bad.push(format!("{}: {h}", f.display()));
         }
     }
@@ -209,4 +237,69 @@ fn no_sending_crate_is_reachable_from_a_pim_package() {
         );
     }
     assert!(seen.contains("eri-pim-core"));
+}
+
+#[test]
+fn the_data_path_cannot_reach_the_scheduling_crate() {
+    let lock = std::fs::read_to_string(rust_root().join("Cargo.lock")).unwrap();
+    let mut deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let (mut name, mut in_deps) = (String::new(), false);
+    for line in lock.lines() {
+        if line == "[[package]]" {
+            name.clear();
+            in_deps = false;
+        } else if let Some(n) = line.strip_prefix("name = \"") {
+            name = n.trim_end_matches('"').to_string();
+            deps.entry(name.clone()).or_default();
+        } else if line.starts_with("dependencies = [") {
+            in_deps = true;
+        } else if in_deps && line.trim() == "]" {
+            in_deps = false;
+        } else if in_deps {
+            let d = line.trim().trim_end_matches(',').trim_matches('"');
+            let d = d.split(' ').next().unwrap_or(d);
+            deps.get_mut(&name).unwrap().push(d.to_string());
+        }
+    }
+    // the data path: codecs, the store, the importers. (The service binary holds the scheduling module AND `rebuild`; that
+    // separation is the token test below and the behavioural test `sched_safety.rs`.)
+    let roots: Vec<String> = deps
+        .keys()
+        .filter(|k| {
+            k.as_str() == "eri-pim-core"
+                || k.as_str() == "eri-pim-store"
+                || k.starts_with("eri-pim-import")
+        })
+        .cloned()
+        .collect();
+    assert!(roots.iter().any(|r| r == "eri-pim-store"));
+    let mut seen = BTreeSet::new();
+    let mut stack = roots;
+    while let Some(c) = stack.pop() {
+        if seen.insert(c.clone()) {
+            stack.extend(deps.get(&c).cloned().unwrap_or_default());
+        }
+    }
+    assert!(
+        !seen.contains("eri-pim-sched"),
+        "the data path reaches the scheduling crate"
+    );
+    assert!(
+        deps.contains_key("eri-pim-sched"),
+        "the scheduling crate must be in Cargo.lock"
+    );
+}
+
+#[test]
+fn the_binarys_data_path_files_do_not_name_scheduling() {
+    // `rebuild` and the mirror writer live in the same binary as the scheduling module: they must not mention it
+    let src = rust_root().join("bins/eri-pim/src");
+    for f in ["admin.rs", "mirror_writer.rs", "contact.rs", "crm.rs"] {
+        let t = std::fs::read_to_string(src.join(f))
+            .unwrap()
+            .to_ascii_lowercase();
+        for line in t.lines().filter(|l| !l.trim_start().starts_with("//")) {
+            assert!(!line.contains("sched"), "{f} names scheduling: {line}");
+        }
+    }
 }

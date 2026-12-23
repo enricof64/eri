@@ -895,6 +895,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-pim-sched"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eri-pim-core",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "eri-pim-server"
 version = "0.1.0"
 dependencies = [
@@ -908,10 +918,12 @@ dependencies = [
  "eri-obs",
  "eri-pim-core",
  "eri-pim-import",
+ "eri-pim-sched",
  "eri-pim-store",
  "percent-encoding",
  "quick-xml",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "tokio-postgres",
  "uuid",

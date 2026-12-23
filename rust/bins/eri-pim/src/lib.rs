@@ -21,6 +21,7 @@ pub mod crm;
 pub mod dav;
 pub mod import_cmd;
 pub mod mirror_writer;
+pub mod sched;
 
 pub use actorauth::{Actor, Verified};
 
@@ -75,6 +76,8 @@ impl MirrorShared {
 
 #[derive(Clone)]
 pub struct App {
+    /// scheduling: the one place that may invite (off by default)
+    pub sched: Arc<sched::Sched>,
     /// who is calling the internal API: the signed actor (no unsigned path)
     pub auth: Arc<actorauth::ActorAuth>,
     pub store: Store,
@@ -108,6 +111,7 @@ pub fn router(app: App) -> Router {
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
         .merge(calapi::routes())
+        .merge(sched::routes::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
     Router::new()
         .route("/health", get(health))

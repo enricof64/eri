@@ -425,7 +425,7 @@ async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Byte
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
         return detail(422, "the body must be a JSON object");
     };
-    let (_, scope, cals) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
+    let (act, scope, cals) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -562,6 +562,18 @@ async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Byte
     {
         Ok(ObjPut::Created(_) | ObjPut::Updated(_)) => {
             app.mirror.touch();
+            // an event a person just made: the only way it can invite (the gate decides, and says nothing when scheduling is off)
+            let w = crate::sched::Writer::from_actor(&act);
+            app.sched
+                .after_write(
+                    &w,
+                    cal.id,
+                    &href,
+                    None,
+                    Some(&parsed),
+                    crate::sched::Pre::default(),
+                )
+                .await;
             ok(master_json(&parsed, cal, app.local_tz))
         }
         Ok(ObjPut::UidConflict(_) | ObjPut::PreconditionFailed) => coded(
@@ -608,7 +620,7 @@ async fn update_inner(
     let Ok(Value::Object(m)) = serde_json::from_slice::<Value>(&body) else {
         return detail(422, "the body must be a JSON object");
     };
-    let (_, scope, cals) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
+    let (act, scope, cals) = match open(&app, &h, &s(&m, "user_id").unwrap_or_default()).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -642,6 +654,8 @@ async fn update_inner(
         return detail(422, "this object has no event");
     };
     let zs = eri_pim_core::vtz::Zones::of(&f.parsed);
+    let old_cal = f.parsed.clone();
+    let pre = app.sched.pre(f.cal.id, &f.href).await;
     let comp = &mut f.parsed.root.children[idx];
     let cur_all_day = comp.prop("DTSTART").is_some_and(|l| {
         l.has_param_value("VALUE", "DATE") || (l.value.len() == 8 && !l.value.contains('T'))
@@ -712,6 +726,10 @@ async fn update_inner(
     {
         Ok(ObjPut::Updated(_) | ObjPut::Created(_)) => {
             app.mirror.touch();
+            let w = crate::sched::Writer::from_actor(&act);
+            app.sched
+                .after_write(&w, f.cal.id, &f.href, Some(&old_cal), Some(&f.parsed), pre)
+                .await;
             ok(master_json(&f.parsed, &f.cal, local))
         }
         Ok(ObjPut::PreconditionFailed) if retry => {
@@ -744,7 +762,7 @@ async fn delete_event(
     RawQuery(q): RawQuery,
 ) -> Response {
     let p = pairs(q);
-    let (_, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
+    let (act, scope, cals) = match open(&app, &h, one(&p, "user_id").unwrap_or("")).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -760,6 +778,7 @@ async fn delete_event(
             "calendar.read_only",
         );
     }
+    let pre = app.sched.pre(f.cal.id, &f.href).await;
     match app
         .store
         .delete_object(f.cal.id, &f.href, None, &format!("api:{scope}"))
@@ -767,6 +786,10 @@ async fn delete_event(
     {
         Ok(_) => {
             app.mirror.touch();
+            let w = crate::sched::Writer::from_actor(&act);
+            app.sched
+                .after_write(&w, f.cal.id, &f.href, Some(&f.parsed), None, pre)
+                .await;
             ok(json!({"deleted": uid, "calendar": f.cal.display_name}))
         }
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(),

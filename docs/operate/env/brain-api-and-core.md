@@ -169,3 +169,16 @@ The nightly budgets are tuned with other `GRAPHIFY_*` variables that `update-gra
 | Variable | Default | What it does |
 |---|---|---|
 | none | | Every variable in this page has a reader in the code. |
+
+## The native contacts and calendar service (eri-pim)
+
+`/v1/crm` and `/v1/calendar` can be served by the native service instead of the external contacts and calendar connectors. Both
+switches are off by default and are read at every call, so setting one back to `external` is the rollback. Design and rollout:
+[`eri-pim.md`](../../dev/eri-pim.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CRM_BACKEND` | `external` | `external` or `pim`: where `/v1/crm/*` reads and writes, and where `/v1/ask` looks up contacts. A request goes to exactly one of them. |
+| `CALENDAR_BACKEND` | `external` | `external` or `pim`: the same for `/v1/calendar/*`, `/v1/today`, the timeline and the calendar layer of `/v1/ask`. |
+| `ERI_PIM_URL` | `http://eri-pim:8800` | Address of the service's internal API (never publish it). Used only when a backend is `pim`. |
+| `ERI_PIM_ACTOR_SECRET` | none | The secret the Brain signs the caller with (at least 32 bytes), the same value as the service's `ERI_PIM_ACTOR_SECRET`. With a backend on `pim` and no secret, calls answer 503. |

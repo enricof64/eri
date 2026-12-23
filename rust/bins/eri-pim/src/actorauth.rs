@@ -25,6 +25,9 @@ pub struct Actor {
     /// a work space: never gets sensitive notes
     pub in_space: bool,
     pub admin: bool,
+    /// how the Brain authenticated the caller (`oidc`, `mcp-token`, ...) and who is impersonated, if anyone
+    pub via: String,
+    pub impersonator: String,
     /// scopes the caller may read; `all` means no limit
     pub scopes: Vec<String>,
     /// scopes the caller may write; `None` means the same as `scopes`
@@ -160,6 +163,8 @@ fn from_value(v: &Value) -> Option<Actor> {
         service: v.get("service")?.as_bool()?,
         in_space: space.is_some(),
         admin: v.get("is_admin")?.as_bool()?,
+        via: v.get("via")?.as_str()?.to_string(),
+        impersonator: v.get("impersonator")?.as_str()?.to_string(),
         scopes: strings(v.get("scopes")?)?,
         write_scopes: match v.get("write_scopes")? {
             Value::Null => None,

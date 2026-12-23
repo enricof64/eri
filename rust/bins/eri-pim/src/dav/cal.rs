@@ -744,6 +744,21 @@ pub(crate) async fn put_object(
         if_match: hv(h, "if-match").map(String::from),
         if_none_match_star: hv(h, "if-none-match").is_some_and(|v| v.trim() == "*"),
     };
+    // what a device's own write may imply (scheduling is off unless an administrator turned it on): read what it replaces first
+    let (old_cal, pre) = if d.sched.is_off() {
+        (None, crate::sched::Pre::default())
+    } else {
+        (
+            d.store
+                .object_row(c.id, href)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|r| crate::sched::parse_stored(&r.raw)),
+            d.sched.pre(c.id, href).await,
+        )
+    };
+    let sw = crate::sched::Writer::device(&who.person, &who.token.to_string());
     match d
         .store
         .put_object(c.id, href, body, &cond, &format!("device:{}", who.token))
@@ -751,10 +766,16 @@ pub(crate) async fn put_object(
     {
         Ok(ObjPut::Created(e)) => {
             d.mirror.touch();
+            d.sched
+                .after_write(&sw, c.id, href, None, Some(&parsed), pre)
+                .await;
             resp(201, &[("etag", &e), ("content-length", "0")], Body::empty())
         }
         Ok(ObjPut::Updated(e)) => {
             d.mirror.touch();
+            d.sched
+                .after_write(&sw, c.id, href, old_cal.as_ref(), Some(&parsed), pre)
+                .await;
             resp(204, &[("etag", &e), ("content-length", "0")], Body::empty())
         }
         Ok(ObjPut::PreconditionFailed) => resp(412, &[("content-length", "0")], Body::empty()),
@@ -783,6 +804,19 @@ pub(crate) async fn delete_object(
         Ok(c) => c,
         Err(r) => return r,
     };
+    let (old_cal, pre) = if d.sched.is_off() {
+        (None, crate::sched::Pre::default())
+    } else {
+        (
+            d.store
+                .object_row(c.id, href)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|r| crate::sched::parse_stored(&r.raw)),
+            d.sched.pre(c.id, href).await,
+        )
+    };
     match d
         .store
         .delete_object(
@@ -795,6 +829,10 @@ pub(crate) async fn delete_object(
     {
         Ok(DeleteOutcome::Deleted) => {
             d.mirror.touch();
+            let sw = crate::sched::Writer::device(&who.person, &who.token.to_string());
+            d.sched
+                .after_write(&sw, c.id, href, old_cal.as_ref(), None, pre)
+                .await;
             resp(204, &[("content-length", "0")], Body::empty())
         }
         Ok(DeleteOutcome::NotFound) => not_found(),

@@ -74,6 +74,11 @@ impl Db {
             a.batch_execute("CREATE TABLE brain_settings (key text PRIMARY KEY, value jsonb NOT NULL);
                              CREATE TABLE schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now(), checksum text NOT NULL DEFAULT '')").await.unwrap();
             a.batch_execute(&sql).await.unwrap();
+            let sched = std::fs::read_to_string(
+                repo_root().join("packages/brain_core/db/migrations/0035_pim_scheduling.sql"),
+            )
+            .unwrap();
+            a.batch_execute(&sched).await.unwrap();
             a.batch_execute("INSERT INTO schema_migrations (version) VALUES ('0033_pim_schema')")
                 .await
                 .unwrap();
@@ -350,9 +355,21 @@ pub async fn start_with_lag(
     export_dir: Option<PathBuf>,
     max_lag: f64,
 ) -> Running {
+    let sched = Arc::new(eri_pim_server::sched::Sched::off(store.clone()));
+    start_full(store, enabled, export_dir, max_lag, sched).await
+}
+
+pub async fn start_full(
+    store: Store,
+    enabled: bool,
+    export_dir: Option<PathBuf>,
+    max_lag: f64,
+    sched: Arc<eri_pim_server::sched::Sched>,
+) -> Running {
     let today = Arc::new(Mutex::new(NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()));
     let t = today.clone();
     let app = App {
+        sched,
         auth: Arc::new(ActorAuth::new(TEST_SECRET, system_now()).unwrap()),
         store,
         enabled,
@@ -398,6 +415,10 @@ pub fn sign_headers(
                 "x-eri-actor-kind",
                 "x-eri-space",
                 "x-eri-scopes",
+                "x-eri-via",
+                "x-eri-write-scopes",
+                "x-eri-deny",
+                "x-test-unsigned",
             ]
             .contains(&n.to_ascii_lowercase().as_str())
         })
@@ -424,7 +445,7 @@ pub fn sign_headers(
                "project_filter": null, "project_slugs": null})
     });
     let actor = json!({
-        "user_id": person, "is_admin": false, "via": "test", "email": "", "scopes": scopes,
+        "user_id": person, "is_admin": false, "via": get("x-eri-via").unwrap_or_else(|| "test".into()), "email": "", "scopes": scopes,
         "write_scopes": get("x-eri-write-scopes").map(|w| w.split(',').filter(|s| !s.is_empty()).map(String::from).collect::<Vec<_>>()),
         "space": space, "deny": get("x-eri-deny").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect::<Vec<_>>(), "bound_space": "", "bound_project": "", "capabilities": null,
         "service": service, "read_only": false, "impersonator": "", "imp_session": "",
@@ -563,7 +584,17 @@ pub struct DavRun {
 }
 
 pub async fn start_dav(store: Store, page: usize) -> DavRun {
+    let sched = Arc::new(eri_pim_server::sched::Sched::off(store.clone()));
+    start_dav_sched(store, page, sched).await
+}
+
+pub async fn start_dav_sched(
+    store: Store,
+    page: usize,
+    sched: Arc<eri_pim_server::sched::Sched>,
+) -> DavRun {
     let app = Dav {
+        sched,
         store,
         enabled: true,
         cfg: Arc::new(DavConfig {
