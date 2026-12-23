@@ -110,6 +110,26 @@ def drop(user: str, mailbox: str, kind: str, key: Optional[str] = None) -> int:
             c.close()
 
 
+def items(user: str, mailbox: str, kind: str, limit: int = 200) -> list:
+    """`[(key, ts, value)]`, newest first, of the unexpired rows of one kind (a row another key sealed is skipped)."""
+    k = _key()
+    if k is None:
+        return []
+    c = _db()
+    try:
+        rows = c.execute("SELECT key, ts, sealed FROM item WHERE user=? AND mailbox=? AND kind=? AND expires>=? ORDER BY ts DESC LIMIT ?",
+                         (user, mailbox, kind, time.time(), max(1, min(1000, int(limit))))).fetchall()
+    finally:
+        c.close()
+    out = []
+    for key, ts, blob in rows:
+        try:
+            out.append((key, ts, json.loads(crypto.open_sealed(k, "ai", f"{user}|{mailbox}|{kind}|{key}", bytes(blob)).decode())))
+        except Exception:  # noqa: BLE001 - another key file or a damaged row: skipped
+            continue
+    return out
+
+
 def count(user: str, mailbox: str, kind: str) -> int:
     c = _db()
     try:

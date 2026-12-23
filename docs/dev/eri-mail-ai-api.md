@@ -67,6 +67,34 @@ and it is added to the prompt for local models only. Rewrite actions use the fas
 `brain-assist/tests/data/mail_ai_corpus.json`: 212 invented messages (English, Italian, French) with look-alikes and 40 injection pairs,
 produced by the seeded `scripts/mail_ai_bench/gen_corpus.py`, and `scripts/mail_ai_bench/bench.py`. Runbook: `docs/dev/eri-mail-ai-bench.md`.
 
-## Not yet in this document
+## The agents page and Explain (two switches, both off by default)
 
-Extraction proposals and the agents' mailbox routes land in their own PRs and extend this file.
+`MAIL_AI_AGENTS_PAGE=1` and `MAIL_AI_EXPLAIN=1` (see `docs/operate/env/assist-tuning.md`). A route whose switch is off answers `404 mail.feature_off`;
+`GET /v1/mail/ai/features` says which are on (the web client shows its «coming soon» state otherwise). Person-only; another person's mailbox is a
+404. Nothing here sends, moves, deletes or marks mail: agents propose, the person decides.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /ai/features` | `{agents_page, explain}` |
+| `POST /mailboxes/{m}/ai/proposals/refresh` | `{message_ids: [up to 25]}`: runs triage (cached, background lane, budgeted) and remembers each verdict with its sender |
+| `GET /mailboxes/{m}/ai/proposals` | `triage` (needs_reply, important, phishing_suspected, most certain first), `screens` (ready rule, evidence message ids), `kept`, `scanned` |
+| `POST /mailboxes/{m}/ai/decisions` | `{kind: triage or screen, target, decision: accepted or dismissed}`. Records the answer only: a screening rule is created by the client through the existing rules routes, disabled and previewed first |
+| `GET /mailboxes/{m}/ai/audit` | the decisions, **ids only**: `{kind, target, decision, ts}` (a message id or a hash of a sender, never an address, subject or text) |
+| `POST /mailboxes/{m}/ai/explain` | `{kind: message or screen, id}` |
+
+Reply drafts an agent wrote and is waiting on (the profile mailboxes of §845) are read from the existing `/agents` routes and decided with the existing
+owner routes `profiles-drafts/{id}/approve|reject`; the page adds no write route for them. The decisions and verdicts live in the sealed vault (same rules as
+the rest of the AI layer: without the key file nothing is kept and the answers say `kept: false`; «forget» also clears them).
+
+### Explain
+
+For a message: `verdict` (label, confidence, reason, layer), `factors` (the signals that fired: `auth_fail`, `reply_mismatch`, `lure`, `bulk`,
+`known`, `steering`, each with its `source`), `rule` (the fixed rule of the code that decided or limited the verdict: `phish_auth_lure`,
+`phish_reply_lure`, `clamp_steering`, `clamp_bulk`, `clamp_known`, or empty when it was the model's own call), `facts` (times, dates, amounts,
+numbers, addresses found in the message, each with the verbatim line of the person's own text), and optionally `summary` with `citations`. The
+local model only phrases the evidence. The summary is kept only if at least one quotation is a verbatim passage of the message and every
+quotation that is kept is; and only if it contains no time, date, amount, number or address that is in neither the message nor the evidence (the
+drafting guard). Otherwise `summary` is `null` and `warnings` says why (`no_citation`, `quote_not_in_message`, `unverified:<token>`): the
+evidence stands without it. A model that is not local is never asked, even if the mailbox allows cloud AI (`warnings: [model_not_local]`).
+For a screening proposal the answer is deterministic: counts, message ids, the rule, and `relationship_not_wired` (contacts and earlier replies are not
+known to the server yet, which is why every rule is previewed before it can run).

@@ -14,6 +14,7 @@ import { keyAction, WRITE_ACTIONS } from './keys.js';
 import { shellHtml, toolsHtml, mountPalette } from './shell.js';
 import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
 import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
+import { createAgents } from './agents.js';
 import { linkInfo, siteOf, addrHost } from './links.js';
 import { parse, setOp, removeOp, serialize } from './query.js';
 import { searchPageHtml } from './search.js';
@@ -49,11 +50,18 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
     sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
-  let settingsCtl = null;
+  let settingsCtl = null, agentsCtl = null;
+  S.explain = null;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
   root.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed });
   const main = $('ma-main');
+  // the agents page and Explain are switched on per server (off by default): ask once, keep the «coming soon» state until the answer says yes
+  const featuresP = (source.features ? source.features() : Promise.resolve({})).catch(() => ({})).then(f => {
+    S.caps = { ...S.caps, agentsPage: !!f.agentsPage, explain: !!f.explain };
+    if (f.explain) paintReading();
+    return f;
+  });
 
   // ── helpers ────────────────────────────────────────────────────────────────────────────────────────────
   const acct = id => S.accounts.find(a => a.id === id);
@@ -140,7 +148,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (S.thread && S.thread.error) { read.innerHTML = errorHtml(h, S.thread.error); return; }
     if (S.thread) {
       const keep = read.scrollTop;
-      read.innerHTML = readingHtml(h, S.thread, { open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, htmlUrl: (m, id) => source.htmlUrl(m, id) });
+      read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, htmlUrl: (m, id) => source.htmlUrl(m, id) });
       read.scrollTop = keep;
     }
   }
@@ -175,7 +183,20 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     return true;
   }
 
+  async function explainMessage() {
+    const th = S.thread;
+    if (!th || th === 'loading' || th.error || !source.ai || !th.messages || !th.messages.length) return;
+    const m = th.messages[th.messages.length - 1];
+    const key = `${th.mailbox}/${m.id}`;
+    if (S.explain && S.explain.key === key) { S.explain = null; paintReading(); return; }
+    S.explain = { key, loading: true }; paintReading();
+    try { const data = await source.ai.explain(th.mailbox, { kind: 'message', id: m.id }); if (S.explain && S.explain.key === key) S.explain = { key, data }; }
+    catch { if (S.explain && S.explain.key === key) S.explain = { key, error: true }; }
+    paintReading();
+  }
+
   async function loadThread(mailbox, id, mine, { quotes = false } = {}) {
+    S.explain = null;
     S.thread = 'loading'; paintReading();
     try {
       const th = await source.thread(mailbox, id, { quotes }, { signal: abort && abort.signal });
@@ -250,6 +271,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     abort = new AbortController();
     if (legacy) { legacy.destroy(); legacy = null; }
     if (settingsCtl) { settingsCtl.destroy(); settingsCtl = null; }
+    if (agentsCtl) { agentsCtl.destroy(); agentsCtl = null; }
     S.route = parseRoute(nav.get());
     paintNav();
     main.dataset.page = isListRoute() ? '' : '1';
@@ -288,6 +310,12 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
         reloadAccounts: async () => { S.accounts = await source.accounts(); paintNav(); } });
       if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own error */ } }
       await settingsCtl.show(S.route.id || 'accounts');
+    } else if (r === 'agents' && (await featuresP).agentsPage) {
+      main.innerHTML = '<div class="ma-page ma-page-wide" id="ma-agentshost"></div>';
+      if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own state */ } }
+      if (mine !== seq) return;
+      agentsCtl = createAgents($('ma-agentshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast });
+      await agentsCtl.show();
     } else if (r === 'agents' || r === 'new-senders' || r === 'snoozed') {
       const key = r === 'new-senders' ? 'senders' : r === 'snoozed' ? 'snooze' : r;
       const soonBlockHtml = soonHtml(h, key);
@@ -400,8 +428,10 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       else { S.remote.once.delete(el.dataset.mid); S.remote.always.delete(site); }
       paintReading(); return;
     }
+    if (el.dataset.ex === 'close' && el.closest('.ma-read')) { S.explain = null; paintReading(); return; }
     if (el.dataset.readAct) {
       const a = el.dataset.readAct;
+      if (a === 'explain') { explainMessage(); return; }
       if (el.getAttribute('aria-disabled') === 'true') { toast(t(a === 'ask' ? 'mail.app.read.ask_soon' : 'mail.app.soon.compose.title')); return; }
       act(a, targetRows()); return;
     }
@@ -503,5 +533,5 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   applyTheme();
   win.__maReady = show();
-  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
+  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (agentsCtl) agentsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
 }

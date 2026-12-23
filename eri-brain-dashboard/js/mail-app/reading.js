@@ -9,6 +9,7 @@ import { icon } from '../icons.js';
 import { dateLabel, senderLabel, sizeLabel, linkSegments, isRisky, previewable, hasQuoteNote } from '../mail/model.js';
 import { attachmentUrl } from '../mail/client.js';
 import { addrHost, siteOf } from './links.js';
+import { explainHtml } from './explain.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -120,8 +121,9 @@ export function extractionsHtml(h, list, ctx) {
 function toolbarHtml(h, ctx) {
   const b = (act, ic, key, soon) => `<button type="button" class="ma-icon-btn" data-read-act="${escHtml(act)}" aria-label="${escHtml(h.t(key))}" title="${escHtml(h.t(key))}"${soon ? ' aria-disabled="true"' : ''}>${icon(ic)}</button>`;
   const doHtml = [['archive', 'folder', 'mail.app.act.archive'], ['trash', 'delete', 'mail.app.act.trash'], ['spam', 'flag', 'mail.app.act.spam'], ['read', 'mark_chat_unread', 'mail.app.act.unread'], ['star', 'label', 'mail.app.act.star']].map(a => b(...a)).join('');
+  const explainHtml_ = ctx.caps && ctx.caps.explain ? b('explain', 'help', 'mail.app.read.explain') : '';
   const soonHtml = [['reply', 'keyboard_return', 'mail.app.keys.reply', true], ['forward', 'arrow_forward', 'mail.app.keys.forward', true], ['ask', 'auto_awesome', 'mail.app.read.ask', true]].map(a => b(...a)).join('');
-  return `<div class="ma-read-tools" role="toolbar" aria-label="${escHtml(h.t('mail.app.read.tools'))}">${doHtml}<span class="ma-sep" aria-hidden="true"></span>${soonHtml}</div>`;
+  return `<div class="ma-read-tools" role="toolbar" aria-label="${escHtml(h.t('mail.app.read.tools'))}">${doHtml}<span class="ma-sep" aria-hidden="true"></span>${explainHtml_}${soonHtml}</div>`;
 }
 
 export function readingHtml(h, thread, ctx) {
@@ -130,7 +132,7 @@ export function readingHtml(h, thread, ctx) {
   const subject = ctx.hidden ? MASK : (thread.subject || h.t('mail.app.no_subject'));
   const msgsHtml = msgs.map((m, i) => messageHtml(h, { ...m, mailbox: m.mailbox || thread.mailbox }, i === last || ctx.open.has(m.id), { ...ctx, mailbox: thread.mailbox })).join('');
   return `<div class="ma-read-head"><button type="button" class="ma-icon-btn ma-back" data-act="back" aria-label="${escHtml(h.t('mail.app.back'))}">${icon('arrow_back')}</button><h2 id="ma-read-title">${escHtml(subject)}</h2>${msgs.length > 1 ? `<span class="ma-count-chip">${escHtml(h.t('mail.app.read.messages', { n: msgs.length }))}</span>` : ''}</div>` +
-    toolbarHtml(h, ctx) + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
+    toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
 }
 
 /** The popover of a link: the real host, why to be careful, and the choices. `info` is `linkInfo()`. */

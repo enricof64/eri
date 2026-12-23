@@ -244,11 +244,12 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_copy, routes_rules, routes_unified, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_copy, routes_rules, routes_unified, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
 router.include_router(routes_write.router)
 router.include_router(routes_unified.router)      # M2a: unified inbox, global search
 router.include_router(routes_rules.router)
 router.include_router(routes_ai.router)         # M6: proposals only (docs/dev/eri-mail-ai-api.md)
+router.include_router(routes_ai_agents.router)  # M6: the agents page and Explain, both behind switches that are off by default
 router.include_router(routes_agents.router)      # SPEC §941.5F: read-only, three GETs

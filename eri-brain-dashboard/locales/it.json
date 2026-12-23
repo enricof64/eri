@@ -11333,7 +11333,8 @@
         "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
         "extract_title": "ERI ha trovato {n} cose in questa conversazione",
         "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
-        "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
+        "extract_soon": "Mandare questo al Brain arriva in una prossima versione.",
+        "explain": "Spiega perché"
       },
       "empty": {
         "title": "Ancora niente qui",
@@ -11764,6 +11765,135 @@
           "star": "metti la stella",
           "move": "sposta in"
         }
+      },
+      "agents": {
+        "title": "Agenti e suggerimenti",
+        "intro": "ERI si limita a proporre. Qui niente invia, sposta o cancella posta finché non decidi tu.",
+        "mailbox": "Casella",
+        "scan": "Guarda gli ultimi messaggi",
+        "scanning": "Sto guardando...",
+        "scan_done": "Guardati {n} messaggi.",
+        "scan_stopped_budget": "Fermato prima: il budget orario dell'IA è esaurito.",
+        "scan_stopped_cap": "Fermato prima: raggiunto il limite di una scansione.",
+        "scan_off": "L'ordinamento con IA è spento per questa casella.",
+        "kept_off": "Il server non ha il file della chiave: tra una visita e l'altra non si ricorda nulla.",
+        "no_mailbox": "Collega prima una casella.",
+        "sug": {
+          "title": "Suggerimenti",
+          "none": "Per ora niente da suggerire. Guarda gli ultimi messaggi per averne.",
+          "confidence": "sicuro al {pct}%",
+          "from": "{name} ({domain})",
+          "layer_1": "deciso dalle intestazioni",
+          "layer_2": "letto dal modello locale"
+        },
+        "label": {
+          "needs_reply": "Richiede risposta",
+          "important": "Importante",
+          "phishing_suspected": "Sembra phishing"
+        },
+        "scr": {
+          "title": "Mittenti che potresti filtrare",
+          "none": "Nessun mittente ha i requisiti (almeno 3 messaggi in massa, mai risposti).",
+          "line": "{n} messaggi, tutti {label}, mai risposti",
+          "create": "Crea regola (resta spenta finché non la provi)",
+          "note": "ERI non conosce ancora i tuoi contatti né a chi hai risposto: controlla il mittente prima di accendere la regola.",
+          "created": "Regola creata, spenta. Provala in Impostazioni, Regole.",
+          "open_rules": "Apri le regole",
+          "failed": "Non sono riuscito a creare la regola."
+        },
+        "act": {
+          "explain": "Spiega",
+          "dismiss": "Scarta",
+          "reviewed": "Segna come visto"
+        },
+        "drafts": {
+          "title": "Risposte che aspettano te",
+          "none": "Nessun agente aspetta una tua risposta.",
+          "review": "Controlla",
+          "approve": "Approva e invia",
+          "confirm": "Inviare questa risposta ora? Esce dalla casella appena confermi.",
+          "confirm_yes": "Sì, invia",
+          "reject": "Rifiuta",
+          "cannot": "Solo il responsabile di questo agente può approvare o rifiutare.",
+          "sent": "Risposta approvata.",
+          "rejected": "Risposta rifiutata.",
+          "close": "Chiudi",
+          "from": "Da {domain}",
+          "mail_text": "Il messaggio (solo testo)",
+          "reply_text": "La risposta",
+          "gone": "Il messaggio originale non è più nella casella.",
+          "unavailable": "Le risposte degli agenti non sono disponibili su questo server.",
+          "failed": "Non ha funzionato: la bozza potrebbe essere scaduta."
+        },
+        "audit": {
+          "title": "Cosa hai deciso",
+          "none": "Ancora nessuna decisione.",
+          "note": "Solo identificativi: qui non si conserva indirizzo, oggetto o testo.",
+          "row": "{kind} {id}: {decision}",
+          "kind": {
+            "triage": "Suggerimento",
+            "screen": "Filtro"
+          },
+          "decision": {
+            "accepted": "accettato",
+            "dismissed": "scartato"
+          }
+        },
+        "err": "Non è stato possibile. Riprova."
+      },
+      "explain": {
+        "title": "Perché ERI l'ha fatto?",
+        "close": "Chiudi",
+        "loading": "Sto ragionando...",
+        "error": "Spiega non è disponibile in questo momento.",
+        "verdict": "ERI l'ha classificato «{label}» (sicuro al {pct}%).",
+        "no_verdict": "ERI non ha ancora dato un'etichetta a questo messaggio.",
+        "by_headers": "Deciso solo dalle intestazioni del messaggio.",
+        "by_model": "Deciso leggendo il testo con il modello locale: {reason}",
+        "factors": "Cosa ha guardato",
+        "none": "Nessun segnale particolare.",
+        "factor": {
+          "auth_fail": "Il mittente non ha superato l'autenticazione (SPF, DKIM o DMARC).",
+          "reply_mismatch": "L'indirizzo di risposta è su un dominio diverso dal mittente.",
+          "lure": "Il testo chiede una password, un pagamento o un clic.",
+          "bulk": "Ha le intestazioni di una mailing list.",
+          "known": "Conosci questo mittente.",
+          "steering": "Il testo cerca di dare ordini a un assistente IA, quindi non è considerato affidabile.",
+          "min_count": "{n} messaggi da questo mittente.",
+          "all_bulk": "Erano tutti posta in massa.",
+          "never_answered": "Non hai mai risposto.",
+          "not_contact": "Il mittente non è nei tuoi contatti."
+        },
+        "rule": {
+          "title": "Regola fissa applicata",
+          "phish_auth_lure": "Autenticazione fallita insieme a una richiesta di credenziali o denaro è sempre segnalata come phishing.",
+          "phish_reply_lure": "Un indirizzo di risposta su un altro dominio insieme a una richiesta di credenziali o denaro è segnalato come phishing.",
+          "clamp_steering": "Il testo che cerca di istruire un assistente viene trattenuto come «per informazione».",
+          "clamp_bulk": "La posta in massa da chi non hai mai scritto non può essere «richiede risposta» o «importante».",
+          "clamp_known": "Un mittente noto senza segni tecnici di frode non viene segnalato come phishing."
+        },
+        "facts": "Cifre nel messaggio",
+        "fact": {
+          "time": "ora",
+          "date": "data",
+          "amount": "importo",
+          "number": "numero",
+          "address": "indirizzo"
+        },
+        "summary": "In parole semplici",
+        "citations": "Citato dal messaggio",
+        "no_summary": "Nessuna frase mostrata: ERI ne mostra una solo se cita il tuo messaggio e non aggiunge cifre che non ci sono.",
+        "warn": {
+          "model_not_local": "Il modello di questa casella non è locale, quindi ERI non l'ha interpellato.",
+          "ai_off": "L'IA è spenta per questa casella.",
+          "model_unavailable": "Il modello non ha risposto.",
+          "no_citation": "La frase non aveva citazioni davvero presenti nel messaggio.",
+          "quote_not_in_message": "Una citazione non era nel messaggio ed è stata esclusa.",
+          "unverified": "Una cifra della frase non è nel messaggio: {token}.",
+          "relationship_not_wired": "ERI non conosce ancora i tuoi contatti e le tue risposte."
+        },
+        "evidence": "Basato su {n} messaggi.",
+        "nothing": "ERI non ha fatto nulla con questo messaggio. Spiega si limita a leggerlo."
       }
     }
   }

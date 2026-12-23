@@ -77,6 +77,13 @@ export function createClient({ transport } = {}) {
     agentTimeline: (id, params, opts) => call(`/agents/${enc(id)}/timeline${qs(params)}`, opts),
     agentEntry: (id, entryId, opts) => call(`/agents/${enc(id)}/entries/${enc(entryId)}`, opts),
     draftAction: (draftId, action, opts) => call(`/profiles-drafts/${enc(draftId)}/${action === 'approve' ? 'approve' : 'reject'}`, { method: 'POST', ...opts }),
+    // M6: the agents page and Explain (two switches, off by default on the server). Proposals only: the decisions are the person's own answers, ids only.
+    aiFeatures: opts => call('/ai/features', opts),
+    aiProposals: (id, opts) => call(`${box(id)}/ai/proposals`, opts),
+    aiRefresh: (id, ids, opts) => call(`${box(id)}/ai/proposals/refresh`, { method: 'POST', body: { message_ids: ids }, ...opts }),
+    aiDecide: (id, body, opts) => call(`${box(id)}/ai/decisions`, { method: 'POST', body, ...opts }),
+    aiAudit: (id, opts) => call(`${box(id)}/ai/audit`, opts),
+    aiExplain: (id, body, opts) => call(`${box(id)}/ai/explain`, { method: 'POST', body, ...opts }),
     providers: opts => call('/providers', opts),
     discover: (address, opts) => call('/discover', { method: 'POST', body: { address }, ...opts }),
   };

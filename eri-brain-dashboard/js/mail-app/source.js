@@ -96,6 +96,24 @@ function liveSource(client) {
     async message(mailbox, mid, { quotes = false } = {}, opts) { return client.message(mailbox, mid, { quotes }, opts); },
     async act(mailbox, ops, key, opts) { const r = await client.actions(mailbox, ops, key, opts); return { applied: r.applied || [], failed: r.failed || [], undo: r.undo_id || '' }; },
     undo: (mailbox, undoId, opts) => client.undo(mailbox, undoId, opts),
+    /** Which of the AI screens the server has switched on (both are off by default); any failure means «none». */
+    async features(opts) {
+      try { const d = await client.aiFeatures(opts); return { agentsPage: d.agents_page === true, explain: d.explain === true }; } catch { return { agentsPage: false, explain: false }; }
+    },
+    ai: {
+      proposals: (mailbox, opts) => client.aiProposals(mailbox, opts),
+      refresh: (mailbox, ids, opts) => client.aiRefresh(mailbox, ids, opts),
+      decide: (mailbox, body, opts) => client.aiDecide(mailbox, body, opts),
+      audit: (mailbox, opts) => client.aiAudit(mailbox, opts),
+      explain: (mailbox, body, opts) => client.aiExplain(mailbox, body, opts),
+    },
+    /** The agents' reply drafts: read through the existing read-only routes, decided on the existing owner routes. */
+    agents: {
+      list: opts => client.agents(opts),
+      pending: (agentId, opts) => client.agentTimeline(agentId, { outcome: 'pending', limit: 20 }, opts),
+      entry: (agentId, entryId, opts) => client.agentEntry(agentId, entryId, opts),
+      decide: (draftId, action, opts) => client.draftAction(draftId, action, opts),
+    },
   };
 }
 
@@ -114,8 +132,35 @@ function demoSource() {
   const saved = [{ id: 's0', name: 'Invoices with attachments', text: 'has:attachment invoice' }];
   let nSaved = 0;
   const wait = ms => new Promise(r => setTimeout(r, ms));
+  // invented proposals for the agents page (demo only): one suggestion, one sender worth screening, one reply an agent is waiting on
+  const dTri = [{ id: 'demo-m1', label: 'needs_reply', confidence: 0.91, reason: 'asks to confirm a time', layer: 2, signals: [], from_name: 'Alice Example', domain: 'friends.example', ts: now / 1000 }];
+  const dScr = [{ id: 'sdemo00000000001', sender: 'news@promo.example', name: 'Promo News', count: 4, label: 'newsletter', why: '4 messages, all newsletter, never answered', evidence: ['e1', 'e2', 'e3', 'e4'], relationship_known: false,
+    rule: { name: 'Screen news@promo.example', when: { field: 'sender', op: 'is', value: 'news@promo.example' }, then: [{ action: 'label', target: 'Screened' }, { action: 'archive' }], stop: false } }];
+  const dAudit = [];
+  let dDraft = true;
+  const dEntry = () => ({ id: 'a'.repeat(24), agent: 'profile:support', ts: now / 1000, outcome: 'drafted', drafted: true, from_domain: 'client.example', pending: dDraft, draft: { id: 'dabc123456789', state: dDraft ? 'pending' : 'sent' },
+    reply_text: 'Hello, thank you for your message. We will look into it and come back to you tomorrow.', can_decide: true, message: { available: true, text: 'Hello, the export button does nothing for me. Can you help?' } });
   return {
     mode: 'demo',
+    async features() { return { agentsPage: true, explain: true }; },
+    ai: {
+      proposals: async () => { await wait(30); return { triage: dTri.map(x => ({ ...x })), screens: dScr.map(x => ({ ...x })), kept: true, scanned: 5 }; },
+      refresh: async () => { await wait(40); return { state: 'done', stopped: '', scanned: 5, kept: 5, fresh_calls: 0 }; },
+      decide: async (_m, { kind, target, decision }) => { await wait(20); const l = kind === 'screen' ? dScr : dTri; const i = l.findIndex(x => x.id === target); if (i >= 0) l.splice(i, 1); dAudit.unshift({ kind, target, decision, ts: Date.now() / 1000 }); return {}; },
+      audit: async () => { await wait(10); return { items: dAudit.map(x => ({ ...x })), kept: true }; },
+      explain: async (_m, { kind, id }) => {
+        await wait(60);
+        if (kind === 'screen') return { kind, id, never_acted: true, label: 'newsletter', count: 4, factors: [{ code: 'min_count', n: 4 }, { code: 'all_bulk' }, { code: 'never_answered' }, { code: 'not_contact' }], evidence: ['e1', 'e2', 'e3', 'e4'], warnings: ['relationship_not_wired'], facts: [] };
+        return { kind, id, never_acted: true, verdict: { label: 'needs_reply', confidence: 0.91, reason: 'asks to confirm a time', layer: 2 }, factors: [], rule: '', facts: [{ kind: 'time', value: '15:30', quote: 'Can you confirm the meeting tomorrow at 15:30 in room B?' }],
+          summary: 'Alice asks you to confirm a meeting, so a reply is expected.', citations: ['Can you confirm the meeting tomorrow at 15:30 in room B?'], warnings: [] };
+      },
+    },
+    agents: {
+      list: async () => { await wait(20); return { agents: [{ id: 'profile:support', kind: 'profile', label: 'Support', pending: dDraft ? 1 : 0, mode: 'live', counts: {} }] }; },
+      pending: async () => { await wait(20); return { items: dDraft ? [dEntry()] : [] }; },
+      entry: async () => { await wait(20); return dEntry(); },
+      decide: async () => { await wait(30); dDraft = false; return {}; },
+    },
     htmlUrl: () => 'js/mail-app/demo/message.html',
     capabilities: () => ({ unified: true, snooze: false, remoteProxy: true, savedSearches: true, compose: false, ai: false }),
     async accounts() { await wait(30); return accts.map(a => ({ ...a, unread: rows.filter(r => r.mailbox === a.id && !r.flags.includes('seen')).length })); },
