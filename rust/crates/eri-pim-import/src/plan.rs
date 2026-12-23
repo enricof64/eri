@@ -17,7 +17,9 @@
 //! * every note without the fact marker is `to_review` (sensitive until a person reviews it);
 //! * a CRM avatar is a placeholder: never imported.
 
-use crate::bundle::{Bundle, Mapping, SourceKind, SrcCollection, SrcPerson, Target};
+use crate::bundle::{
+    Bundle, GoogleMode, Mapping, SourceKind, SrcCollection, SrcPerson, Target, is_google,
+};
 use crate::report::{CollReport, Report, opaque, sha_hex};
 use crate::transform;
 use eri_pim_core::facts;
@@ -208,14 +210,18 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
     }
 
     // ── A. collections and their items ──────────────────────────────────────────────────────────────────────────────
-    let mut srcs: Vec<&SrcCollection> = bundles
+    let mut srcs: Vec<(bool, &SrcCollection)> = bundles
         .iter()
         .filter(|b| b.kind == SourceKind::Dav)
-        .flat_map(|b| b.collections.iter())
+        .flat_map(|b| {
+            b.collections
+                .iter()
+                .map(|c| (!c.book && is_google(&b.origin, &c.key), c))
+        })
         .collect();
     let prio_of = |c: &SrcCollection| target_of(map, c).map_or(0, |t| t.priority);
-    srcs.sort_by(|a, b| (a.book, prio_of(a), &a.key).cmp(&(b.book, prio_of(b), &b.key)));
-    for c in srcs {
+    srcs.sort_by(|(_, a), (_, b)| (a.book, prio_of(a), &a.key).cmp(&(b.book, prio_of(b), &b.key)));
+    for (google, c) in srcs {
         cx.report.inc(if c.book {
             "books.seen"
         } else {
@@ -224,6 +230,15 @@ pub fn build_plan(bundles: &[Bundle], map: &Mapping, snap: &Snapshot, opt: &Opti
         if skipped_collection(map, c) {
             cx.report.inc("collections.skipped_derived");
             continue;
+        }
+        if google {
+            // Google keeps sending its own invitations: its calendars stay on Google unless a read-only copy was asked for
+            if map.google == GoogleMode::Skip {
+                cx.report.inc("google.skipped");
+                cx.review("google_stays_on_google", "calendar", &c.key);
+                continue;
+            }
+            cx.report.inc("google.mirrored");
         }
         let Some(t) = target_of(map, c) else {
             cx.report.inc("collections.unmapped");

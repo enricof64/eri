@@ -97,6 +97,7 @@ impl DavConnector {
     /// Everything the connector can read at `start`, as a bundle. `fetched_at` is the caller's clock.
     pub fn pull(&self, t: &dyn Transport, fetched_at: &str) -> Result<Bundle, FetchError> {
         let mut bundle = Bundle::new(&self.source_id, SourceKind::Dav, fetched_at);
+        bundle.origin = self.base.clone();
         let mut cols: Vec<Found> = vec![];
         let mut queue = vec![self.start.clone()];
         let mut seen = std::collections::BTreeSet::new();
