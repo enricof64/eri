@@ -25,33 +25,35 @@ function triageItemHtml(h, t, st, ctx) {
   const who = ctx.hidden ? MASK : h.t('mail.app.agents.sug.from', { name: t.from_name || '?', domain: t.domain || '?' });
   const pct = Math.round(Math.max(0, Math.min(1, Number(t.confidence) || 0)) * 100);
   const layer = h.t(Number(t.layer) === 1 ? 'mail.app.agents.sug.layer_1' : 'mail.app.agents.sug.layer_2');
+  const slotHtml = explainSlot(h, st, key, ctx);
   return `<li class="ma-prop" data-prop="${escHtml(key)}"><div class="ma-prop-main"><b>${escHtml(verdictLabel(h, t.label))}</b> <span class="ma-tag">${escHtml(h.t('mail.app.agents.sug.confidence', { pct }))}</span> <span class="ma-tag">${escHtml(layer)}</span>` +
     `<p>${escHtml(who)}</p><p class="ma-muted">${escHtml(ctx.hidden ? MASK : t.reason)}</p></div>` +
     `<div class="ma-prop-btns"><button type="button" class="ma-btn" data-ag="explain" data-kind="message" data-id="${escHtml(t.id)}">${icon('help')}<span>${escHtml(h.t('mail.app.agents.act.explain'))}</span></button>` +
     `<button type="button" class="ma-btn" data-ag="decide" data-kind="triage" data-id="${escHtml(t.id)}" data-decision="accepted">${escHtml(h.t('mail.app.agents.act.reviewed'))}</button>` +
-    `<button type="button" class="ma-btn ma-ghost" data-ag="decide" data-kind="triage" data-id="${escHtml(t.id)}" data-decision="dismissed">${escHtml(h.t('mail.app.agents.act.dismiss'))}</button></div>${explainSlot(h, st, key, ctx)}</li>`;
+    `<button type="button" class="ma-btn ma-ghost" data-ag="decide" data-kind="triage" data-id="${escHtml(t.id)}" data-decision="dismissed">${escHtml(h.t('mail.app.agents.act.dismiss'))}</button></div>${slotHtml}</li>`;
 }
 
 function screenItemHtml(h, s, st, ctx) {
   const key = `screen:${s.id}`;
+  const slotHtml = explainSlot(h, st, key, ctx);
   return `<li class="ma-prop" data-prop="${escHtml(key)}"><div class="ma-prop-main"><b>${escHtml(ctx.hidden ? MASK : (s.name || s.sender))}</b> <span class="ma-muted">${escHtml(ctx.hidden ? '' : s.sender)}</span>` +
     `<p>${escHtml(h.t('mail.app.agents.scr.line', { n: Number(s.count) || 0, label: verdictLabel(h, s.label) }))}</p><p class="ma-muted">${escHtml(h.t('mail.app.agents.scr.note'))}</p></div>` +
     `<div class="ma-prop-btns"><button type="button" class="ma-btn ma-primary" data-ag="screen-create" data-id="${escHtml(s.id)}">${escHtml(h.t('mail.app.agents.scr.create'))}</button>` +
     `<button type="button" class="ma-btn" data-ag="explain" data-kind="screen" data-id="${escHtml(s.id)}">${icon('help')}<span>${escHtml(h.t('mail.app.agents.act.explain'))}</span></button>` +
-    `<button type="button" class="ma-btn ma-ghost" data-ag="decide" data-kind="screen" data-id="${escHtml(s.id)}" data-decision="dismissed">${escHtml(h.t('mail.app.agents.act.dismiss'))}</button></div>${explainSlot(h, st, key, ctx)}</li>`;
+    `<button type="button" class="ma-btn ma-ghost" data-ag="decide" data-kind="screen" data-id="${escHtml(s.id)}" data-decision="dismissed">${escHtml(h.t('mail.app.agents.act.dismiss'))}</button></div>${slotHtml}</li>`;
 }
 
 function reviewHtml(h, r, ctx) {
-  if (r.loading) return `<div class="ma-review">${skeletonHtml(h, 3)}</div>`;
+  if (r.loading) { const skelHtml = skeletonHtml(h, 3); return `<div class="ma-review">${skelHtml}</div>`; }
   if (r.error || !r.data) return `<div class="ma-review"><p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t('mail.app.agents.err'))}</span></p></div>`;
   const e = r.data, m = e.message || {};
   const msgHtml = m.available ? `<h4>${escHtml(h.t('mail.app.agents.drafts.mail_text'))}</h4><pre class="ma-text">${escHtml(ctx.hidden ? MASK : (m.text || ''))}</pre>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.gone'))}</p>`;
   const replyHtml = e.reply_text ? `<h4>${escHtml(h.t('mail.app.agents.drafts.reply_text'))}</h4><pre class="ma-text">${escHtml(ctx.hidden ? MASK : e.reply_text)}</pre>` : '';
-  let btns;
-  if (!canDecide(e)) btns = `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.cannot'))}</p>`;
-  else if (r.confirm) btns = `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t('mail.app.agents.drafts.confirm'))}</span></p><button type="button" class="ma-btn ma-primary" data-ag="approve-yes">${escHtml(h.t('mail.app.agents.drafts.confirm_yes'))}</button> <button type="button" class="ma-btn ma-ghost" data-ag="approve-no">${escHtml(h.t('mail.app.cancel'))}</button>`;
-  else btns = `<button type="button" class="ma-btn ma-primary" data-ag="approve">${escHtml(h.t('mail.app.agents.drafts.approve'))}</button> <button type="button" class="ma-btn" data-ag="reject">${escHtml(h.t('mail.app.agents.drafts.reject'))}</button>`;
-  return `<div class="ma-review">${msgHtml}${replyHtml}<div class="ma-prop-btns">${btns}<button type="button" class="ma-btn ma-ghost" data-ag="review-close">${escHtml(h.t('mail.app.agents.drafts.close'))}</button></div></div>`;
+  let btnsHtml;
+  if (!canDecide(e)) btnsHtml = `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.cannot'))}</p>`;
+  else if (r.confirm) btnsHtml = `<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t('mail.app.agents.drafts.confirm'))}</span></p><button type="button" class="ma-btn ma-primary" data-ag="approve-yes">${escHtml(h.t('mail.app.agents.drafts.confirm_yes'))}</button> <button type="button" class="ma-btn ma-ghost" data-ag="approve-no">${escHtml(h.t('mail.app.cancel'))}</button>`;
+  else btnsHtml = `<button type="button" class="ma-btn ma-primary" data-ag="approve">${escHtml(h.t('mail.app.agents.drafts.approve'))}</button> <button type="button" class="ma-btn" data-ag="reject">${escHtml(h.t('mail.app.agents.drafts.reject'))}</button>`;
+  return `<div class="ma-review">${msgHtml}${replyHtml}<div class="ma-prop-btns">${btnsHtml}<button type="button" class="ma-btn ma-ghost" data-ag="review-close">${escHtml(h.t('mail.app.agents.drafts.close'))}</button></div></div>`;
 }
 
 function draftItemHtml(h, d, st, ctx) {
@@ -70,26 +72,29 @@ function auditHtml(h, a, ctx) {
 /** The whole page. `st`: see `createAgents`. `ctx`: `{ hidden, now, lang }`. */
 export function agentsPageHtml(h, st, ctx = {}) {
   const boxes = st.boxes || [];
-  const head = `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.agents.title'))}</h2></div><p class="ma-muted">${escHtml(h.t('mail.app.agents.intro'))}</p>`;
-  if (!boxes.length) return head + messageHtml(h, { kind: 'empty', title: h.t('mail.app.agents.no_mailbox'), body: '' });
-  const pick = `<label class="ma-field"><span>${escHtml(h.t('mail.app.agents.mailbox'))}</span><select data-ag-mailbox>${boxes.map(a => `<option value="${escHtml(a.id)}"${a.id === st.mailbox ? ' selected' : ''}>${escHtml(ctx.hidden ? MASK : a.label)}</option>`).join('')}</select></label>` +
+  const headHtml = `<div class="ma-set-head"><h2>${escHtml(h.t('mail.app.agents.title'))}</h2></div><p class="ma-muted">${escHtml(h.t('mail.app.agents.intro'))}</p>`;
+  if (!boxes.length) return headHtml + messageHtml(h, { kind: 'empty', title: h.t('mail.app.agents.no_mailbox'), body: '' });
+  const pickHtml = `<label class="ma-field"><span>${escHtml(h.t('mail.app.agents.mailbox'))}</span><select data-ag-mailbox>${boxes.map(a => `<option value="${escHtml(a.id)}"${a.id === st.mailbox ? ' selected' : ''}>${escHtml(ctx.hidden ? MASK : a.label)}</option>`).join('')}</select></label>` +
     `<button type="button" class="ma-btn" data-ag="scan"${st.scanning ? ' aria-disabled="true"' : ''}>${icon('auto_awesome')}<span>${escHtml(h.t(st.scanning ? 'mail.app.agents.scanning' : 'mail.app.agents.scan'))}</span></button>`;
-  const note = st.scanNote ? `<p class="ma-banner" role="status">${icon('info')}<span>${escHtml(st.scanNote)}</span></p>` : '';
-  let body;
-  if (st.error) body = errorHtml(h, st.error);
-  else if (st.loading) body = skeletonHtml(h, 4);
+  const noteHtml = st.scanNote ? `<p class="ma-banner" role="status">${icon('info')}<span>${escHtml(st.scanNote)}</span></p>` : '';
+  let bodyHtml;
+  if (st.error) bodyHtml = errorHtml(h, st.error);
+  else if (st.loading) bodyHtml = skeletonHtml(h, 4);
   else {
     const p = st.props || { triage: [], screens: [], kept: true };
     const keptNote = p.kept === false ? `<p class="ma-banner" role="status">${icon('info')}<span>${escHtml(h.t('mail.app.agents.kept_off'))}</span></p>` : '';
-    const tri = p.triage.length ? `<ul class="ma-props">${p.triage.map(t => triageItemHtml(h, t, st, ctx)).join('')}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.sug.none'))}</p>`;
-    const scr = p.screens.length ? `<ul class="ma-props">${p.screens.map(s => screenItemHtml(h, s, st, ctx)).join('')}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.scr.none'))}</p>`;
-    const drafts = st.draftsState === 'off' ? `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.unavailable'))}</p>`
-      : (st.drafts.length ? `<ul class="ma-props">${st.drafts.map(d => draftItemHtml(h, d, st, ctx)).join('')}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.none'))}</p>`);
-    body = keptNote + `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.sug.title'))}</h3>${tri}</section>` +
-      `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.scr.title'))}</h3>${scr}</section>` +
-      `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.drafts.title'))}</h3>${drafts}</section>` + auditHtml(h, st.audit, ctx);
+    const triRowsHtml = p.triage.map(t => triageItemHtml(h, t, st, ctx)).join('');
+    const scrRowsHtml = p.screens.map(s => screenItemHtml(h, s, st, ctx)).join('');
+    const draftRowsHtml = st.drafts.map(d => draftItemHtml(h, d, st, ctx)).join('');
+    const triHtml = p.triage.length ? `<ul class="ma-props">${triRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.sug.none'))}</p>`;
+    const scrHtml = p.screens.length ? `<ul class="ma-props">${scrRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.scr.none'))}</p>`;
+    const draftsHtml = st.draftsState === 'off' ? `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.unavailable'))}</p>`
+      : (st.drafts.length ? `<ul class="ma-props">${draftRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.none'))}</p>`);
+    bodyHtml = keptNote + `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.sug.title'))}</h3>${triHtml}</section>` +
+      `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.scr.title'))}</h3>${scrHtml}</section>` +
+      `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.drafts.title'))}</h3>${draftsHtml}</section>` + auditHtml(h, st.audit, ctx);
   }
-  return `<div class="ma-agents">${head}<div class="ma-agents-bar">${pick}</div>${note}${body}</div>`;
+  return `<div class="ma-agents">${headHtml}<div class="ma-agents-bar">${pickHtml}</div>${noteHtml}${bodyHtml}</div>`;
 }
 
 /** Controller. `d`: `{ source, h, win, accounts(), hidden(), toast(text), lang }`. */

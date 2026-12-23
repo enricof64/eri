@@ -34,8 +34,8 @@ function factorLine(h, f) {
 
 /** `ex` is the state: `{ loading }`, `{ error }` or `{ data }` (the server's answer). `ctx.hidden` masks the person's own text. */
 export function explainHtml(h, ex, ctx = {}) {
-  const head = `<header class="ma-ex-head"><h3>${icon('help')}<span>${escHtml(h.t('mail.app.explain.title'))}</span></h3><button type="button" class="ma-icon-btn" data-ex="close" aria-label="${escHtml(h.t('mail.app.explain.close'))}">${icon('close')}</button></header>`;
-  const wrap = body => `<aside class="ma-explain" role="region" aria-live="polite" aria-label="${escHtml(h.t('mail.app.explain.title'))}">${head}${body}</aside>`;
+  const headHtml = `<header class="ma-ex-head"><h3>${icon('help')}<span>${escHtml(h.t('mail.app.explain.title'))}</span></h3><button type="button" class="ma-icon-btn" data-ex="close" aria-label="${escHtml(h.t('mail.app.explain.close'))}">${icon('close')}</button></header>`;
+  const wrap = bodyHtml => `<aside class="ma-explain" role="region" aria-live="polite" aria-label="${escHtml(h.t('mail.app.explain.title'))}">${headHtml}${bodyHtml}</aside>`;
   if (!ex || ex.loading) return wrap(`<p class="ma-muted" role="status">${escHtml(h.t('mail.app.explain.loading'))}</p>`);
   if (ex.error || !ex.data) return wrap(`<p class="ma-banner" role="alert">${icon('warning')}<span>${escHtml(h.t('mail.app.explain.error'))}</span></p>`);
   const d = ex.data;
