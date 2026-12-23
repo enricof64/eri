@@ -278,7 +278,7 @@ impl VCard {
                     l.value = l.value.trim().to_ascii_lowercase();
                 }
                 "X-ADDRESSBOOKSERVER-MEMBER" => l.name = "MEMBER".into(),
-                "PHOTO" | "LOGO" | "SOUND" => embed_binary(&mut l),
+                "PHOTO" | "LOGO" | "SOUND" | "KEY" => embed_binary(&mut l),
                 "BDAY" if l.params.iter().any(|(n, _)| n == "X-APPLE-OMIT-YEAR") => {
                     if let Some((None, m, d)) = parse_bday(&l.value, true) {
                         l.value = format!("--{m:02}{d:02}");

@@ -37,7 +37,6 @@ from urllib.parse import parse_qsl, urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [os.path.join(ROOT, "eri-brain-api"), os.path.join(ROOT, "packages"), os.path.join(ROOT, "shared")]
-os.environ.pop("CRM_FACT_SALT", None)          # a salted fact id would differ per machine
 
 from fastapi import HTTPException  # noqa: E402
 from brain_api import calendar as cal  # noqa: E402
@@ -407,6 +406,7 @@ CALS = {}
 
 
 _UNDO = []
+_SALT = []     # [CRM_FACT_SALT as found]: a salted fact id would differ per machine, so it is off while the oracle runs
 
 
 def _patch(obj, name, val):
@@ -418,6 +418,7 @@ def setup():
     CALS.clear()
     for owner, cals in DS["calendars"].items():
         CALS[owner] = [FakeCal(owner, spec) for spec in cals]
+    _SALT.append(os.environ.pop("CRM_FACT_SALT", None))
     swr.CACHE.clear()
     swr._INFLIGHT.clear()
     _patch(cal, "_cal_local_tz", lambda: OFFSET)
@@ -438,6 +439,10 @@ def teardown():
     while _UNDO:
         obj, name, old = _UNDO.pop()
         setattr(obj, name, old)
+    if _SALT:
+        old_salt = _SALT.pop()
+        if old_salt is not None:
+            os.environ["CRM_FACT_SALT"] = old_salt
     swr.CACHE.clear()
     swr._INFLIGHT.clear()
 

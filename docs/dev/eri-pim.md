@@ -110,8 +110,9 @@ export/                                (a configurable path: ERI_PIM_EXPORT_DIR,
 
 - **Decision: write-through mirror, not the primary store (recommended, as built).** The database is the working store
   because the family book and calendar are shared between users, need a transactional change log and joins with the Brain.
-  The single writer updates the files **from the change log** (`export_state` keeps the last `seq` written per collection), so
-  they trail the database by seconds. *Trade-off*: files-as-primary would make recovery trivial but turns every sync-collection
+  The single writer updates the collection files **from the change log** (`export_state` keeps the last `seq` written per
+  collection) and rewrites `brain-data/<scope>.json` whole after every Brain write (the service is the only writer, so it knows;
+  on start it rewrites them all once), so the files trail the database by seconds. *Trade-off*: files-as-primary would make recovery trivial but turns every sync-collection
   and every shared-calendar write into a file-system problem (locking, ordering, tombstones in files); a mirror keeps the
   protocol side simple and still gives a complete plain copy. The price is the lag and the need to prove the copy is good,
   which the freshness check and the round-trip test below do.
@@ -243,3 +244,6 @@ python3 -m pytest packages/brain_core/db/test_pim_migration.py
    renumbers (the PIM migration is independent and can take `0034`).
 2. **Recurrence engine** for P2: `calcard::datecalc` or the `rrule` crate, by benchmark.
 3. **Reserved device-token prefix** `erip_` and the scope name `pim`.
+4. **Edited files on `rebuild`.** Today an edited 3.0 card falls back to its original (the edit is reported), while an edited
+   4.0 card is skipped unless `--accept-edited`. For a disaster recovery it may be better to import the edit and report it.
+5. **Ports** 8800 (API) and 8801 (DAV), both free on the host and in the repository.
