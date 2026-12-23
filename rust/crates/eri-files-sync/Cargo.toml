@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-files-sync"
+description = "ERI Files provider-side sync core (M0 of the macOS client, docs/dev/eri-files-mac.md): the remote-tree index with a local change anchor, hashed atomic fetch, and a one-way `pull` mirror command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-files-sync"
+path = "src/main.rs"
+
+[dependencies]
+eri-sync-core.workspace = true
+eri-sync-fs = { path = "../eri-sync-fs" }
+blake3.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+eri-files-core.workspace = true
+eri-files-server = { path = "../../bins/eri-files-server" }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+axum.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
