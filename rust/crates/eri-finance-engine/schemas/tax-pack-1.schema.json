@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/eri/schemas/tax-pack-1.schema.json",
+  "title": "ERI Fiscale parameter pack, schema 1",
+  "description": "The shape of a versioned set of tax parameters. The Rust loader (eri_finance_engine::tax) is the authority and adds the cross-checks a schema cannot express (ascending brackets, groups, overflow chains, regimes). A test keeps this file equal to the loader's vocabulary and required fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "country", "tax_year", "version", "as_of", "origin", "currency", "sources", "mode"],
+  "properties": {
+    "schema": {"const": "eri.fiscale.pack/1"},
+    "country": {"type": "string", "pattern": "^[A-Z]{2}$"},
+    "tax_year": {"type": "integer", "minimum": 2000, "maximum": 2100},
+    "version": {"type": "integer", "minimum": 1},
+    "as_of": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "origin": {"enum": ["pack", "custom"]},
+    "owner": {"type": "string", "minLength": 1, "maxLength": 128},
+    "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+    "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+    "mode": {"enum": ["rules", "flat_tax"]},
+    "flat_tax": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rate_bp"],
+      "properties": {"rate_bp": {"$ref": "#/$defs/bp"}, "allowance_cents": {"type": "integer", "minimum": 0}}
+    },
+    "rules": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/rule"}}
+  },
+  "$defs": {
+    "bp": {"type": "integer", "minimum": 0, "maximum": 10000},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "url"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "url": {"type": "string", "pattern": "^https://"},
+        "title": {"type": "string"}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "rule"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "confidence": {"enum": ["verified", "secondary", "unverified", "unknown"]},
+        "source": {"type": "string"},
+        "pending_law": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"note": {"type": "string"}, "expected": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}}
+        },
+        "rule": {
+          "type": "object",
+          "required": ["primitive"],
+          "properties": {
+            "primitive": {
+              "enum": [
+                "bracket_schedule", "flat_rate", "relief", "group_ceiling", "household_divisor", "taper", "surcharge_table",
+                "clamp", "loss_carry_forward", "regime_flat_abatement", "regime_actual_costs", "regime_flat_tax",
+                "regime_selection", "calendar"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

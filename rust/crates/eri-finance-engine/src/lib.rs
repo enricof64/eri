@@ -9,6 +9,7 @@
 //!   attribution by asset class and currency, fees and income.
 //! - [`forecast`]: seeded Monte Carlo, deterministic projection, FIRE, what-if.
 //! - [`api`]: the versioned JSON envelope used by the wrapper binary.
+//! - [`tax`]: ERI Fiscale parameter packs, loaded and validated as data (no calculation yet).
 //!
 //! Contract and invariants: `docs/dev/eri-finance-engine.md`.
 //!
@@ -23,6 +24,7 @@ pub mod limits;
 pub mod perf;
 pub mod rng;
 pub mod stats;
+pub mod tax;
 
 pub use error::{EngineError, Result};
 pub use limits::ExecCtx;
