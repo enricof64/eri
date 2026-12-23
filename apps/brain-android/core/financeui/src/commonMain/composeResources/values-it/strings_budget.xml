@@ -19,7 +19,7 @@
     <string name="nwh_title">Patrimonio nel tempo</string>
     <string name="nwh_desc">Patrimonio da %1$s il %2$s a %3$s il %4$s</string>
     <string name="nwh_change">Variazione nel periodo: %1$s</string>
-    <string name="nwh_too_short">Non c\'è ancora abbastanza storico per un grafico.</string>
+    <string name="nwh_too_short">Non c'è ancora abbastanza storico per un grafico.</string>
 
     <string name="cf_title">Entrate e uscite</string>
     <string name="cf_income">Entrate</string>
