@@ -11204,6 +11204,7 @@
         "tools": "Actions on this conversation",
         "ask": "Ask ERI about this message",
         "ask_soon": "Asking ERI about a message arrives in a later release.",
+        "explain": "Explain why",
         "view": "View",
         "clean": "Clean text",
         "original": "Original (sandbox)",
@@ -11217,8 +11218,7 @@
         "risky_confirm": "«{name}» can run programs. Download it anyway?",
         "extract_title": "ERI found {n} things in this conversation",
         "extract_note": "Nothing is saved until you choose to send it to the Brain.",
-        "extract_soon": "Sending this to the Brain arrives in a later release.",
-        "explain": "Explain why"
+        "extract_soon": "Sending this to the Brain arrives in a later release."
       },
       "empty": {
         "title": "Nothing here yet",

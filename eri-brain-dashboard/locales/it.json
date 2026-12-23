@@ -11320,6 +11320,7 @@
         "tools": "Azioni su questa conversazione",
         "ask": "Chiedi a ERI su questo messaggio",
         "ask_soon": "Chiedere a ERI su un messaggio arriva in una prossima versione.",
+        "explain": "Spiega perché",
         "view": "Vista",
         "clean": "Testo pulito",
         "original": "Originale (sandbox)",
@@ -11333,8 +11334,7 @@
         "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
         "extract_title": "ERI ha trovato {n} cose in questa conversazione",
         "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
-        "extract_soon": "Mandare questo al Brain arriva in una prossima versione.",
-        "explain": "Spiega perché"
+        "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
       },
       "empty": {
         "title": "Ancora niente qui",
