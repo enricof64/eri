@@ -289,6 +289,13 @@ impl Store {
         if let Some(s) = self.space(name) {
             return Ok(s);
         }
+        // names the API uses as a first path segment: a space called so would be unreachable
+        if matches!(
+            name,
+            "devices" | "invites" | "shared" | "spaces" | "stats" | "search"
+        ) {
+            return Err(Error::InvalidName);
+        }
         let dir = root.map_or_else(|| vp.join("spaces").join(name), Path::to_path_buf);
         std::fs::create_dir_all(&dir)?;
         if root.is_some() {
@@ -843,17 +850,45 @@ impl Store {
     }
 }
 
+/// A credential of a person's device (never the token).
+#[derive(Clone, Debug)]
+pub struct Device {
+    pub id: i64,
+    pub name: String,
+    pub scope: String,
+    pub owner: String,
+    pub readonly: bool,
+    pub created: i64,
+    pub last_used: Option<i64>,
+    pub revoked: bool,
+}
+
 impl Store {
-    /// Register a device token (only its BLAKE3 is stored). `scope`: scopes joined by `+`.
+    /// Register a device token (only its BLAKE3 is stored). `scope`: scopes joined by `+`. The owner is the first scope.
     pub fn add_device(&self, name: &str, scope: &str, token: &str) -> Result<i64> {
+        let owner = scope.split('+').next().unwrap_or(scope).to_owned();
+        self.add_device_for(name, scope, token, &owner, false)
+    }
+
+    /// A device that belongs to `owner` (the person: what `list` and `revoke` of a person are keyed on). `readonly`: it never writes.
+    pub fn add_device_for(
+        &self,
+        name: &str,
+        scope: &str,
+        token: &str,
+        owner: &str,
+        readonly: bool,
+    ) -> Result<i64> {
         let c = self.writer()?;
         c.execute(
-            "INSERT INTO device(name,scope,token_hash,created) VALUES(?1,?2,?3,?4)",
+            "INSERT INTO device(name,scope,token_hash,created,owner,readonly) VALUES(?1,?2,?3,?4,?5,?6)",
             params![
                 name,
                 scope,
                 blake3::hash(token.as_bytes()).as_bytes().as_slice(),
-                crate::time::now_secs()
+                crate::time::now_secs(),
+                owner,
+                i64::from(readonly)
             ],
         )?;
         Ok(c.last_insert_rowid())
@@ -862,20 +897,30 @@ impl Store {
     /// (id, name, scope, created, last_used, revoked)
     #[allow(clippy::type_complexity)]
     pub fn devices(&self) -> Result<Vec<(i64, String, String, i64, Option<i64>, bool)>> {
+        Ok(self
+            .device_list()?
+            .into_iter()
+            .map(|d| (d.id, d.name, d.scope, d.created, d.last_used, d.revoked))
+            .collect())
+    }
+
+    pub fn device_list(&self) -> Result<Vec<Device>> {
         self.read(|c| {
             let mut st = c.prepare(
-                "SELECT id,name,scope,created,last_used,revoked FROM device ORDER BY id",
+                "SELECT id,name,scope,created,last_used,revoked,COALESCE(owner,''),readonly FROM device ORDER BY id",
             )?;
             let v = st
                 .query_map([], |r| {
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        r.get(2)?,
-                        r.get(3)?,
-                        r.get(4)?,
-                        r.get::<_, i64>(5)? != 0,
-                    ))
+                    Ok(Device {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        scope: r.get(2)?,
+                        created: r.get(3)?,
+                        last_used: r.get(4)?,
+                        revoked: r.get::<_, i64>(5)? != 0,
+                        owner: r.get(6)?,
+                        readonly: r.get::<_, i64>(7)? != 0,
+                    })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(v)

@@ -1,0 +1,50 @@
+{"case":"offer space read","principal":"owner","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":201}
+{"case":"offer space write","principal":"owner","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":201}
+{"case":"offer folder admin","principal":"owner","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":201}
+{"case":"offer family space","principal":"owner","route":"POST /v1/files/{space}/invitations","space":"family-space","status":201}
+{"case":"-","principal":"owner","route":"GET /v1/files/invitations","space":"-","status":200}
+{"case":"-","principal":"owner","route":"DELETE /v1/files/invitations/999999","space":"-","status":404}
+{"case":"-","principal":"owner","route":"POST /v1/files/invitations/999999/accept","space":"-","status":404}
+{"case":"-","principal":"owner","route":"POST /v1/files/invitations/999999/decline","space":"-","status":404}
+{"case":"-","principal":"owner","route":"GET /v1/files/devices","space":"-","status":200}
+{"case":"-","principal":"owner","route":"DELETE /v1/files/devices/999999","space":"-","status":404}
+{"case":"offer space read","principal":"alice-space-owner","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":409}
+{"case":"offer space write","principal":"alice-space-owner","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":409}
+{"case":"offer folder admin","principal":"alice-space-owner","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":409}
+{"case":"offer family space","principal":"alice-space-owner","route":"POST /v1/files/{space}/invitations","space":"family-space","status":409}
+{"case":"-","principal":"alice-space-owner","route":"GET /v1/files/invitations","space":"-","status":200}
+{"case":"-","principal":"alice-space-owner","route":"DELETE /v1/files/invitations/999999","space":"-","status":404}
+{"case":"-","principal":"alice-space-owner","route":"POST /v1/files/invitations/999999/accept","space":"-","status":404}
+{"case":"-","principal":"alice-space-owner","route":"POST /v1/files/invitations/999999/decline","space":"-","status":404}
+{"case":"-","principal":"alice-space-owner","route":"GET /v1/files/devices","space":"-","status":200}
+{"case":"-","principal":"alice-space-owner","route":"DELETE /v1/files/devices/999999","space":"-","status":404}
+{"case":"offer space read","principal":"bob-family-member","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":404}
+{"case":"offer space write","principal":"bob-family-member","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":404}
+{"case":"offer folder admin","principal":"bob-family-member","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":404}
+{"case":"offer family space","principal":"bob-family-member","route":"POST /v1/files/{space}/invitations","space":"family-space","status":409}
+{"case":"-","principal":"bob-family-member","route":"GET /v1/files/invitations","space":"-","status":200}
+{"case":"-","principal":"bob-family-member","route":"DELETE /v1/files/invitations/999999","space":"-","status":404}
+{"case":"-","principal":"bob-family-member","route":"POST /v1/files/invitations/999999/accept","space":"-","status":404}
+{"case":"-","principal":"bob-family-member","route":"POST /v1/files/invitations/999999/decline","space":"-","status":404}
+{"case":"-","principal":"bob-family-member","route":"GET /v1/files/devices","space":"-","status":200}
+{"case":"-","principal":"bob-family-member","route":"DELETE /v1/files/devices/999999","space":"-","status":404}
+{"case":"offer space read","principal":"carol-stranger","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":404}
+{"case":"offer space write","principal":"carol-stranger","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":404}
+{"case":"offer folder admin","principal":"carol-stranger","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":404}
+{"case":"offer family space","principal":"carol-stranger","route":"POST /v1/files/{space}/invitations","space":"family-space","status":404}
+{"case":"-","principal":"carol-stranger","route":"GET /v1/files/invitations","space":"-","status":200}
+{"case":"-","principal":"carol-stranger","route":"DELETE /v1/files/invitations/999999","space":"-","status":404}
+{"case":"-","principal":"carol-stranger","route":"POST /v1/files/invitations/999999/accept","space":"-","status":404}
+{"case":"-","principal":"carol-stranger","route":"POST /v1/files/invitations/999999/decline","space":"-","status":404}
+{"case":"-","principal":"carol-stranger","route":"GET /v1/files/devices","space":"-","status":200}
+{"case":"-","principal":"carol-stranger","route":"DELETE /v1/files/devices/999999","space":"-","status":404}
+{"case":"offer space read","principal":"anonymous","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":401}
+{"case":"offer space write","principal":"anonymous","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":401}
+{"case":"offer folder admin","principal":"anonymous","route":"POST /v1/files/{space}/invitations","space":"personal-alice","status":401}
+{"case":"offer family space","principal":"anonymous","route":"POST /v1/files/{space}/invitations","space":"family-space","status":401}
+{"case":"-","principal":"anonymous","route":"GET /v1/files/invitations","space":"-","status":401}
+{"case":"-","principal":"anonymous","route":"DELETE /v1/files/invitations/999999","space":"-","status":401}
+{"case":"-","principal":"anonymous","route":"POST /v1/files/invitations/999999/accept","space":"-","status":401}
+{"case":"-","principal":"anonymous","route":"POST /v1/files/invitations/999999/decline","space":"-","status":401}
+{"case":"-","principal":"anonymous","route":"GET /v1/files/devices","space":"-","status":401}
+{"case":"-","principal":"anonymous","route":"DELETE /v1/files/devices/999999","space":"-","status":401}

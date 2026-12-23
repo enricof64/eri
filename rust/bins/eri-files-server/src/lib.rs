@@ -14,6 +14,7 @@ pub mod corpus;
 pub mod dav;
 pub mod golden;
 pub mod media;
+pub mod notify;
 pub mod preview;
 pub mod runner;
 pub mod scope;
