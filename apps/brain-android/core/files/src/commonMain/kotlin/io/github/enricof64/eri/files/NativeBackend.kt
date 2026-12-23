@@ -58,10 +58,9 @@ class NativeBackend(
             var set = WRITE_PATH.supported
             if (folderSharing) set = set + Capability.SHARE_FOLDER
             if (invitationsRoute) set = set + Capability.INVITATIONS
+            if (publicLinks) set = set + Capability.EXTERNAL_LINKS
             return if (set == WRITE_PATH.supported) WRITE_PATH else Capabilities(set, WRITE_PATH.limits)
         }
-        get() = if (!folderSharing && !publicLinks) WRITE_PATH
-        else Capabilities(WRITE_PATH.supported + listOfNotNull(Capability.SHARE_FOLDER.takeIf { folderSharing }, Capability.EXTERNAL_LINKS.takeIf { publicLinks }), WRITE_PATH.limits)
 
     // ---- browse ----
     override suspend fun spaces(): List<Space> =
