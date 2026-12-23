@@ -9,7 +9,7 @@ The `finance-agent` service in `docker-compose.yml` (profile `finance`) carries 
     logging: *default-logging          # json-file, 10 MB x 3 files (the Docker default never rotates)
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    user: "65534:65534"                # the image already runs as this user; stated so a changed image cannot silently run as root
+    # no `user:` here: the image ends with USER 65534:65534 and tests/test_compose_hardening.py forbids a compose override
     read_only: true                    # no write on the container's own filesystem
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev

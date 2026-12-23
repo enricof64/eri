@@ -1232,7 +1232,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    user: "65534:65534"
+    # No `user:` here on purpose (tests/test_compose_hardening.py): the image already ends with USER 65534:65534.
     # Read-only root: the service writes nowhere on its own filesystem. The only scratch file is the market
     # cache (FINANCE_MARKET_CACHE, default /tmp/finance-market-cache.sqlite), a cache that may vanish on restart.
     # Files the host jobs write through a mounted folder (FINANCE_PORTFOLIO_PARITY_STATE_FILE, boundary files)
