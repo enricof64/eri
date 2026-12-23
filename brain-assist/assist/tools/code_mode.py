@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """Code Mode pilot: `run_code`, ONE tool that lets the model chain many READ-ONLY tool calls in a short
-Python program (SPEC §996).
+Python program (SPEC §997).
 
 Why: an aggregation ("spending per category over 12 months, every account") costs one model round trip per
 call, and the model adds the numbers in its head. Here it writes one program; the loops, filters and sums run

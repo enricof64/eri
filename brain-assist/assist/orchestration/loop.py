@@ -598,7 +598,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                         await st.steps.loop(name, n)
                     elif (nudge := st.guard.take_nudge()):
                         out = f"{out}\n\n{nudge}"
-                out = code_mode_tools.nudge(st.ctx, shown[cid][0] if cid in shown else name, out, ok, entry)   # SPEC §996
+                out = code_mode_tools.nudge(st.ctx, shown[cid][0] if cid in shown else name, out, ok, entry)   # SPEC §997
                 st.messages.append({"role": "tool", "tool_call_id": cid, "content": out})
                 if ok:
                     st.executed[name] = True

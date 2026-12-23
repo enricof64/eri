@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Code Mode on the runner (brain-assist SPEC §996): the bridge worker (run locally as a subprocess, the
+"""Code Mode on the runner (brain-assist SPEC §997): the bridge worker (run locally as a subprocess, the
 protocol the container speaks), the step protocol, its limits, the sandbox argv and the API. No Docker.
 Fictional tool names and figures only."""
 import asyncio

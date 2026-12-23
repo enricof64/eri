@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""One `run_code` program (Code Mode pilot, brain-assist SPEC §996), inside a network-less sandbox.
+"""One `run_code` program (Code Mode pilot, brain-assist SPEC §997), inside a network-less sandbox.
 
 Started by code-runner (`python3 -u -m eri_bridge`, cold, small memory, nothing preloaded). Protocol, JSON lines:
 

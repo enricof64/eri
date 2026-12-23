@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Code Mode on the runner: a `run_code` program with a tool bridge (brain-assist SPEC §996).
+"""Code Mode on the runner: a `run_code` program with a tool bridge (brain-assist SPEC §997).
 
 `/python/run` is one request, one answer. A program that calls tools needs a conversation: the program asks for
 a tool, brain-assist runs it (its authorisation, its audit, its rules) and answers, the program goes on. The

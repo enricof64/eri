@@ -105,7 +105,7 @@ def set_agent_tool_packs(arm: str, minimum: int = 0, subpacks: str = "") -> None
 
 
 def set_code_mode(arm: str) -> None:
-    """SPEC §996 arm for THIS process only: `CODE_MODE` (the `code_mode` pack with `run_code`), for every person of
+    """SPEC §997 arm for THIS process only: `CODE_MODE` (the `code_mode` pack with `run_code`), for every person of
     the run. It needs a tool-pack arm other than off and a configured code-runner sandbox."""
     import os
     from .. import config
@@ -147,7 +147,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                    help="SPEC §745.8 arm: themed sub-packs of the connectors (needs --agent-tool-packs on), this process only")
     r.add_argument("--agent-packs-min", type=int, default=0, help="AGENT_TOOL_PACKS_MIN for this process only")
     r.add_argument("--code-mode", choices=("off", "on"), default="",
-                   help="SPEC §996 arm: offer `run_code` as the `code_mode` pack (dispatch tool packs and a code-runner needed), this process only")
+                   help="SPEC §997 arm: offer `run_code` as the `code_mode` pack (dispatch tool packs and a code-runner needed), this process only")
     r.add_argument("--packs-placement", choices=("head", "tail"), default="",
                    help="pinned pack block placement for this run (SPEC §180.15; default: the server's)")
     c = sub.add_parser("compare")

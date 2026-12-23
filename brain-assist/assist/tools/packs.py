@@ -95,7 +95,7 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    # English
                    r"booking (?:link|page|type|request)s?", r"schedul(?:e|ing) link", r"appointment link", r"invite link",
                    r"open (?:an |a )?(?:hour|slot) (?:for|on)")),
-    # SPEC §996: Code Mode pilot. Offered only with CODE_MODE=on (`code_mode.offer`): flag off = no `run_code` in the
+    # SPEC §997: Code Mode pilot. Offered only with CODE_MODE=on (`code_mode.offer`): flag off = no `run_code` in the
     # names, so `available()` drops the pack. No `rules`/`words`: the router never preloads it, the model asks for it.
     Pack("code_mode", ("run_code",),
          "code_mode — run ONE Python program over read-only tools: use it when you need to chain about 8 or more "
@@ -724,7 +724,7 @@ def text(ids: Sequence[str], avail: Dict[str, List[str]]) -> str:
                 hints.append(h)
     lines += hints
     if "code_mode" in ids:
-        from . import code_mode          # SPEC §996: the stub module of THIS turn's read-only tools
+        from . import code_mode          # SPEC §997: the stub module of THIS turn's read-only tools
         lines.append(code_mode.stubs_text(avail))
     return "\n".join(lines) + "]"
 
@@ -802,7 +802,7 @@ class TurnPacks:
     avail: Dict[str, List[str]]
     loaded: Dict[str, str] = field(default_factory=dict)
     session: Any = None
-    model_calls: int = 0            # SPEC §996: the model's own read-only tool calls this turn (the nudge)
+    model_calls: int = 0            # SPEC §997: the model's own read-only tool calls this turn (the nudge)
     nudged: bool = False            # ... and whether the hint was already given
     errors: int = 0                 # use_tool calls refused by the validation
     autoloads: int = 0              # SPEC §745.8: use_tool calls that loaded their pack themselves

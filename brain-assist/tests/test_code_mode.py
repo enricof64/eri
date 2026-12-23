@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Code Mode pilot (SPEC §996): `run_code` behind CODE_MODE, a pack of its own, a bridge whose only way into the
+"""Code Mode pilot (SPEC §997): `run_code` behind CODE_MODE, a pack of its own, a bridge whose only way into the
 tools is ONE dispatcher. What is proved here: flag off changes nothing, a write tool is unreachable, the limits
 hold, a person without the pack cannot reach its tools, every bridged call is audited, and a whole program runs
 against fake tools through the step protocol. Fictional people and figures only; no GPU, no container.

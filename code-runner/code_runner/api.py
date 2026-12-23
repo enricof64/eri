@@ -55,7 +55,7 @@
     POST /forks/commit                {project, sha} one commit: message, author, date, files
     POST /python/run                  {code, scope?, inputs?: [{name, data}], timeout_s?} ERI Chat's
                                       `python` tool: one network-less run (SPEC §158)
-    POST /python/bridge/start         {code, prelude, tools, timeout_s?, max_calls?} Code Mode (brain-assist SPEC §996):
+    POST /python/bridge/start         {code, prelude, tools, timeout_s?, max_calls?} Code Mode (brain-assist SPEC §997):
     POST /python/bridge/<id>/reply    {ok, text}   a program that asks brain-assist for read-only tool calls,
     POST /python/bridge/<id>/abort                 step by step; every connection is brain-assist's
     GET  /python/status               package environment, warm pool, limits, counters
@@ -1021,7 +1021,7 @@ class BridgeReplyIn(BaseModel):
 
 @app.post("/python/bridge/start", dependencies=[Depends(_auth)])
 async def python_bridge_start(req: BridgeStartIn):
-    """Code Mode (brain-assist SPEC §996): a program that asks brain-assist for read-only tool calls, step by step.
+    """Code Mode (brain-assist SPEC §997): a program that asks brain-assist for read-only tool calls, step by step.
     Every connection is brain-assist's; `/python/run` is unchanged."""
     try:
         return await pybridge.start(req.model_dump())

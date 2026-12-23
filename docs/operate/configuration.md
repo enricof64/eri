@@ -481,7 +481,7 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_SANDBOX_PATH` | no | (Debian default) | The sandbox image's PATH; the toolchains are appended after it |
 | `CODE_PYTHON` | no | `1` | ERI Chat's `python` tool on the runner (SPEC §158); `0` = `/python/run` answers 503 |
 | `CODE_PYTHON_MEM` / `CODE_PYTHON_CPUS` / `CODE_PYTHON_PIDS` | no | `1536m` / `2` / `128` | Limits of one `python` run (memory = swap, no network) |
-| `CODE_BRIDGE_MEM` / `CODE_BRIDGE_WALL_S` | no | `256m` / `30` | Code Mode programs (`/python/bridge/*`, brain-assist SPEC §996): the container's memory (= swap, cold container) and the wall clock in seconds, bridged calls included (cannot be raised above 30) |
+| `CODE_BRIDGE_MEM` / `CODE_BRIDGE_WALL_S` | no | `256m` / `30` | Code Mode programs (`/python/bridge/*`, brain-assist SPEC §997): the container's memory (= swap, cold container) and the wall clock in seconds, bridged calls included (cannot be raised above 30) |
 | `CODE_PYTHON_TIMEOUT_S` / `CODE_PYTHON_MAX_TIMEOUT_S` | no | `30` / `120` | Default and maximum time of one run |
 | `CODE_PYTHON_POOL` / `CODE_PYTHON_CONCURRENCY` | no | `1` / `2` | Warm workers kept ready (0–4); runs at once |
 | `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata, scipy, sympy, statsmodels, scikit-learn, networkx, seaborn, pint, tabulate, beautifulsoup4, lxml, pypdf, reportlab, python-docx, python-pptx, xlsxwriter | Installed offline from the toolchains' wheels (only those present) |

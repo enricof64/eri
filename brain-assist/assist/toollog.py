@@ -22,7 +22,7 @@ from . import trace
 
 log = logging.getLogger("brain_assist.tools")
 
-# SPEC §996: set around a call a program made through `run_code` ("code_mode step=<id>"): the line (and the
+# SPEC §997: set around a call a program made through `run_code` ("code_mode step=<id>"): the line (and the
 # entry) then say how the call was made, so the audit tells a bridged call from a model's own.
 VIA: ContextVar[str] = ContextVar("tool_via", default="")
 
