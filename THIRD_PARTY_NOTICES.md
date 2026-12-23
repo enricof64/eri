@@ -348,6 +348,9 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `ed25519-compact` 2.1.1 (`std`; no dependencies) | MIT | `eri-files-server`: offline Ed25519 verification of the short-lived ERI Files session token (see docs/dev/eri-files-identity-and-invites.md) |
 | `tokio-postgres` 0.7.19 (with `postgres-protocol`, `postgres-types`, `fallible-iterator`) | MIT OR Apache-2.0 | `eri-pg`: the Postgres client of the authz store (D1) |
 | `deadpool-postgres` 0.15.0 (with `deadpool`, `deadpool-runtime`) | MIT OR Apache-2.0 | `eri-pg`: the connection pool of the authz store (D1) |
+| `aes-gcm` 0.10.3 (`aes`, `alloc`; with `aes`, `aead`, `cipher`, `ctr`, `ghash`, `polyval`, `universal-hash`, `inout`, `opaque-debug`) | Apache-2.0 OR MIT | `eri-mail-core`: AES-256-GCM seal of the rows of the per-mailbox store |
+| `hkdf` 0.12.4 | MIT OR Apache-2.0 | `eri-mail-core`: the wrap key and the per-purpose subkeys of the mail store |
+| `hmac` 0.12.1 | MIT OR Apache-2.0 | `eri-mail-core`: keyed hashes of senders, subjects and directory names of the mail store |
 
 ### 2.4 Android (the four APKs)
 
