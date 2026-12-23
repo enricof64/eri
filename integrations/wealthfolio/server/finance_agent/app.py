@@ -1707,6 +1707,8 @@ async def flussi_mensili(request: Request, dal: str = Query("", description="YYY
                          conto: str = Query(""), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 12)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, conto)
     ms = cashflow.monthly(txs, d.strftime("%Y-%m"), a.strftime("%Y-%m"))
     rows, prev = [], None
@@ -1740,6 +1742,8 @@ async def spese_per_categoria(request: Request, dal: str = Query("", description
     span = (a - d).days + 1
     pd, pa = d - timedelta(days=span), d - timedelta(days=1)
     txs, stats, conti_ = await _load_txs(request, who, pd, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, conto)
     now = cashflow.by_category(t for t in txs if t.date >= d)
     before = cashflow.by_category(t for t in txs if t.date < d)
@@ -1762,6 +1766,8 @@ async def top_esercenti(request: Request, dal: str = Query("", description="empt
                         limite: int = Query(15, ge=1, le=40), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 12)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
     top = cashflow.top_merchants(txs, limite, entrate)
     if not top:
@@ -1804,6 +1810,8 @@ async def spese_anomale(request: Request, giorni: int = Query(60, ge=7, le=365),
     t = oggi()
     dal = t - timedelta(days=giorni)
     txs, stats, conti_ = await _load_txs(request, who, _month_start(dal, 12), t)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
     an = cashflow.anomalies(txs, dal, soglia)
     if not an:
@@ -1955,6 +1963,8 @@ async def fondo_emergenza(request: Request, mesi_obiettivo: int = Query(6, ge=1,
     a = t.replace(day=1) - timedelta(days=1)
     d = _month_start(a, 11)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
+    from .books import attribution as _attr                    # the person's part of their joint accounts (flag FINANCE_BOOKS_ATTRIBUTION, off = today)
+    txs = await _attr.apply_for(request, who.user, txs, "cash")
     txs = _ambito_txs(txs, ambito, conti_, "")
     ms = [m for m in cashflow.monthly(txs, d.strftime("%Y-%m"), a.strftime("%Y-%m")) if m["n"]]
     if not ms:

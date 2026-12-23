@@ -64,3 +64,41 @@ def test_schema_twice_history_concurrency_isolation_reset_and_rollback():
         assert c.execute("SELECT to_regclass('finance.attribution_param')").fetchone()[0] is None
         assert c.execute("SELECT to_regclass('finance.schema_version')").fetchone()[0] is not None
     run(s.ensure_schema())
+
+
+def test_agreements_on_real_postgres_state_machine_visibility_and_concurrency():
+    from finance_agent.books.store_c import PgAttribution
+    s = PgAttribution(DSN)
+    run(s.ensure_schema())
+    with psycopg.connect(DSN) as c:
+        c.execute("TRUNCATE finance.attribution_agreement RESTART IDENTITY")
+    today = date(2026, 12, 15)
+
+    async def go():
+        a = await s.propose("alice", "j", "", {"alice": 6000, "bob": 4000}, date(2026, 12, 1))
+        assert a.state == "proposed" and a.accepted_by == ("alice",) and a.waiting_for == ("bob",)
+        assert [x.id for x in await s.agreements("bob")] == [a.id] and await s.agreements("carol") == []        # a stranger sees nothing
+        assert await s.respond("carol", a.id, True, today) is None                                             # nor can a stranger answer
+        r = await s.respond("bob", a.id, True, today)
+        assert r.state == "accepted" and r.valid_from == date(2026, 12, 1) and r.valid_to is None
+        assert (await s.respond("bob", a.id, False, today)).state == "accepted"                                 # answering twice changes nothing
+        b = await s.propose("bob", "j", "", {"alice": 5000, "bob": 5000}, date(2026, 12, 10))
+        assert b.supersedes == a.id and [x.state for x in await s.agreements("alice")] == ["accepted", "proposed"]   # the old value holds until accepted
+        # two proposals at once on one key: serialised, exactly one stays pending, the other is superseded
+        await asyncio.gather(*[s.propose("alice", "j", "", {"alice": 5000 + i, "bob": 5000 - i}, date(2026, 12, 11)) for i in range(4)])
+        st = [x.state for x in await s.agreements("alice")]
+        assert st.count("proposed") == 1 and st.count("accepted") == 1 and st.count("superseded") == 4
+        pend = [x for x in await s.agreements("bob") if x.state == "proposed"][0]
+        res = await asyncio.gather(*[s.respond("bob", pend.id, True, today) for _ in range(3)])               # three concurrent acceptances: one effect
+        assert all(x.state == "accepted" for x in res)
+        rows = await s.agreements("alice")
+        acc = [x for x in rows if x.state == "accepted"]
+        assert len(acc) == 2 and acc[0].valid_to == acc[1].valid_from and acc[1].valid_to is None               # the old one closed where the new starts
+        rv = await s.revoke("alice", acc[1].id, date(2026, 12, 20))
+        assert rv.state == "revoked" and rv.valid_to == date(2026, 12, 20)
+        assert (await s.revoke("bob", acc[1].id, date(2026, 12, 25))).valid_to == date(2026, 12, 20)            # revoking twice changes nothing
+    run(go())
+    with psycopg.connect(DSN) as c:
+        c.execute((NATIVE / "schema_books_c_rollback.sql").read_text())
+        assert c.execute("SELECT to_regclass('finance.attribution_agreement')").fetchone()[0] is None
+    run(s.ensure_schema())

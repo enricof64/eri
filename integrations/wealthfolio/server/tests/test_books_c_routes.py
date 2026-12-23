@@ -23,7 +23,7 @@ from finance_agent.scopes import Conto
 from finance_agent.view import books_routes as B, plan_env_routes as P, routes as R
 
 TODAY = date(2026, 3, 12)
-MARK = "61.2345"
+MARK = "61.23"
 
 
 def tx(account, day, amt):
@@ -92,6 +92,13 @@ def write(c, user, op, args):
     return c.post("/app/view/v1/books/write", headers={"x-user": user}, json={"operation": op, "args": args})
 
 
+def agree(c, percent, vf="2026-03-01"):
+    """alice proposes `percent` for herself, bob accepts."""
+    assert write(c, "alice", "attribution_propose", {"account_id": "j1", "percent": percent, "valid_from": vf}).status_code == 200
+    aid = asyncio.run(c.app.state.plan_books_attribution.agreements("bob"))[-1].id
+    assert write(c, "bob", "attribution_respond", {"agreement_id": aid, "accept": True}).status_code == 200
+
+
 def test_the_flag_off_is_byte_identical_and_the_default_share_applies_when_on(env):
     c, mp = env
     base = {u: spent(c, u) for u in ("alice", "bob", "carol")}
@@ -106,47 +113,50 @@ def test_the_flag_off_is_byte_identical_and_the_default_share_applies_when_on(en
     assert spent(c, "alice")[1] == base["alice"][1]                                          # the attribution flag alone does nothing without the books
 
 
-def test_affordability_stays_whole_so_spending_and_cash_agree(env):
-    c, mp = env
-    mp.setenv("FINANCE_PLAN_AFFORD", "1")
-    off = c.get("/app/view/v1/affordability?amount=100", headers={"x-user": "alice"})
-    assert off.status_code == 200
-    mp.setenv("FINANCE_BOOKS_ATTRIBUTION", "1")
-    on = c.get("/app/view/v1/affordability?amount=100", headers={"x-user": "alice"})
-    assert on.content == off.content                          # the cash side counts the joint account whole: the spending side must too
-
-
-def test_a_holders_percentage_changes_only_their_own_budget(env):
+def test_an_agreed_split_changes_both_budgets_and_they_add_up(env):
     c, mp = env
     mp.setenv("FINANCE_BOOKS_ATTRIBUTION", "1")
-    r = write(c, "alice", "attribution_set", {"account_id": "j1", "percent": MARK, "valid_from": "2026-03-01"})
-    assert r.status_code == 200
-    assert spent(c, "alice")[0] == 222.47                                                    # -20000 cents x 61.2345% = -12246.9 -> -12247, plus the 100.00 on her own account
-    assert spent(c, "bob")[0] == 200.0                                                       # bob still has the default
+    assert write(c, "alice", "attribution_propose", {"account_id": "j1", "percent": MARK, "valid_from": "2026-03-01"}).status_code == 200
+    assert spent(c, "alice")[0] == 200.0 and spent(c, "bob")[0] == 200.0                     # proposed only: nothing moves
+    agree_id = asyncio.run(c.app.state.plan_books_attribution.agreements("bob"))[-1].id
+    assert write(c, "bob", "attribution_respond", {"agreement_id": agree_id, "accept": True}).status_code == 200
+    a, b = spent(c, "alice")[0], spent(c, "bob")[0]
+    assert a == 222.46 and b == 177.54                                                        # 200.00 cut 61.23 / 38.77 = 122.46 + 77.54, plus 100.00 each
+    assert round((a - 100) + (b - 100), 2) == 200.0
     day = c.get("/app/view/v1/daily-spend/day?month=2026-03&day=2026-03-03", headers={"x-user": "alice"})
-    assert day.status_code == 200 and "20000" in json.dumps(day.json()) and "12247" not in json.dumps(day.json())     # the movement itself keeps its real amount
+    assert day.status_code == 200 and "20000" in json.dumps(day.json())                      # the movement itself keeps its real amount
 
 
-def test_the_read_is_the_callers_own_and_never_leaks_the_other_holders_figure(env):
+def test_affordability_counts_the_joint_cash_at_the_persons_share_too(env):
+    from finance_agent.books import attribution
     c, mp = env
-    write(c, "alice", "attribution_set", {"account_id": "j1", "percent": MARK, "valid_from": "2026-03-01"})
-    write(c, "alice", "attribution_set", {"account_id": "j1", "category": "food", "percent": "20", "valid_from": "2026-03-05"})
-    va = c.get("/app/view/v1/books/attribution", headers={"x-user": "alice"}).json()
-    assert va["accounts"][0]["now"]["percent"] == 61.2345 and len(va["accounts"][0]["rows"]) == 2 and va["accounts"][0]["holders"] == 2
-    for who in ("bob", "carol"):
+    mp.setenv("FINANCE_BOOKS_ATTRIBUTION", "1")
+    agree(c, "60")
+    req = type("R", (), {"app": c.app})()
+    got = asyncio.run(attribution.scale_balances(req, "alice", {"j1": 100001, "a1": 5000, "x": None}, TODAY))
+    assert got == {"j1": 60001, "a1": 5000, "x": None}                                       # 60% of the joint cash, own accounts whole
+    assert asyncio.run(attribution.scale_balances(req, "bob", {"j1": 100001}, TODAY)) == {"j1": 40000}
+    mp.delenv("FINANCE_BOOKS_ATTRIBUTION")
+    assert asyncio.run(attribution.scale_balances(req, "alice", {"j1": 100001}, TODAY)) == {"j1": 100001}
+
+
+def test_the_read_is_the_callers_own_and_agreed_is_shown_to_both_parties_only(env):
+    c, mp = env
+    agree(c, MARK)
+    for who, want in (("alice", 61.23), ("bob", 38.77)):
         r = c.get("/app/view/v1/books/attribution", headers={"x-user": who})
-        assert r.status_code == 200
-        assert MARK not in r.text and "61.2" not in r.text and "alice" not in r.text and "food" not in r.text
-    vb = c.get("/app/view/v1/books/attribution", headers={"x-user": "bob"}).json()["accounts"][0]
-    assert vb["now"] == {"percent": 50.0, "source": "default"} and vb["rows"] == []
-    assert c.get("/app/view/v1/books/attribution", headers={"x-user": "carol"}).json()["accounts"] == []
-    # a stranger and a non-joint account are just as unknown; the write never names another person
-    assert write(c, "carol", "attribution_set", {"account_id": "j1", "percent": "10"}).status_code == 422
-    assert write(c, "alice", "attribution_set", {"account_id": "a1", "percent": "10"}).status_code == 422
+        a = r.json()["accounts"][0]
+        assert r.status_code == 200 and a["mode"] == "agreed" and a["now"] == {"percent": want, "source": "agreed"} and a["holders"] == 2
+        assert a["agreements"][0]["parts"] == [{"person": "alice", "percent": 61.23}, {"person": "bob", "percent": 38.77}]
+    carol = c.get("/app/view/v1/books/attribution", headers={"x-user": "carol"})
+    assert carol.status_code == 200 and carol.json()["accounts"] == [] and "61.23" not in carol.text and "alice" not in carol.text
+    assert write(c, "carol", "attribution_propose", {"account_id": "j1", "percent": "10"}).status_code == 422
+    assert write(c, "alice", "attribution_set", {"account_id": "j1", "percent": "10"}).status_code == 422                # the other holder is on the server: agree it
+    assert write(c, "alice", "attribution_propose", {"account_id": "a1", "percent": "10"}).status_code == 422
     assert c.post("/app/view/v1/books/write", headers={"x-user": "alice"},
-                  json={"operation": "attribution_set", "args": {"account_id": "j1", "percent": "10"}, "person": "bob"}).status_code == 422
+                  json={"operation": "attribution_propose", "args": {"account_id": "j1", "percent": "10"}, "person": "bob"}).status_code == 422
     audits = [a[2] for a in c.app.state.plan_settings.audits]
-    assert audits and set(audits) == {"books:attribution_set"} and not any(MARK in a for a in audits)       # the op name only
+    assert audits and {x.split(":")[1] for x in audits} <= {"attribution_propose", "attribution_respond"} and not any(MARK in a for a in audits)
 
 
 def test_off_is_404(env):

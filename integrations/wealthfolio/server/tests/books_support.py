@@ -58,8 +58,11 @@ class World:
                      actor=actor, tx_loader=txs, accounts_loader=accts)
         c.today = TODAY
 
-        async def joint(p):                                              # alice and bob hold a-joint (two holders); alice also holds a three-way account
-            return {"alice": {"a-joint": 2, "a-trio": 3}, "bob": {"a-joint": 2}}.get(p, {})
+        async def joint(p):                      # alice and bob hold a-joint (two Brain holders); alice also holds a-trio (three) and a-ext (one holder is NOT on the server)
+            from finance_agent.books.ctx import Joint
+            trio = Joint(("alice", "bob", "dave"))
+            return {"alice": {"a-joint": Joint(("alice", "bob")), "a-trio": trio, "a-ext": Joint(("alice",), True)},
+                    "bob": {"a-joint": Joint(("alice", "bob")), "a-trio": trio}}.get(p, {})
         c.joint_loader = joint
         c.rules_flag = c.llm_flag = True                              # the plan's categorisation and the operator's model switch are on; a test turns them off on purpose
         c.transfers_flag = True                                      # the plan's single filter runs; a test turns it off on purpose

@@ -53,7 +53,7 @@ async def _txs(request: Request, who: Caller, month: str, back: int = 14, attrib
     out = to_plan_txs(txs, native_currency())
     if attributed:                                       # docs/dev/eri-finance-settings.md 3.4: the person's part of their joint accounts, flag off = today
         from ..books import attribution
-        out = await attribution.apply_for(request, who.user, out)
+        out = await attribution.apply_for(request, who.user, out, "plan")
     return out
 
 
@@ -120,10 +120,12 @@ async def _afford(request, who, amount: str, day: str, category: str, with_incom
     month = t.strftime("%Y-%m")
     setting = await runtime.person_setting(request, who.user)
     defs, ov = await _envs(request, who)
-    txs = await _txs(request, who, month, attributed=False)     # balances are counted whole: affordability pairs whole spending with whole cash
+    txs = await _txs(request, who, month)
     rows = ev.month_view(defs, txs, month, t, ov)
     env_id = next((d.id for d in defs if category and (d.name.lower() == category.lower() or category in d.category_ids)), "")
     accts, bal, last = await _accounts(request, who)
+    from ..books import attribution
+    bal = await attribution.scale_balances(request, who.user, bal, t)        # cash on a joint account at the person's share, like their spending
     due = list(getattr(request.app.state, "plan_due_items", None) or [])
     if not due and flags.feature("SUBSCRIPTIONS") and (await runtime.person_setting(request, who.user)).enabled:
         due = await _due_items(request, who, txs, t)

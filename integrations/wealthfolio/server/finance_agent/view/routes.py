@@ -114,9 +114,12 @@ def _bank_meta(today: date) -> Meta:
                 capabilities={"bank_feed": True})
 
 
-async def _txs(request: Request, who: Caller, start: date, end: date, ambito: str = "tutti", conto: str = ""):
+async def _txs(request: Request, who: Caller, start: date, end: date, ambito: str = "tutti", conto: str = "", attributed: bool = True):
     A = _A()
     txs, stats, conti = await A._load_txs(request, who, start, end)
+    if attributed:                              # docs/dev/eri-finance-settings.md 3.4: the person's part of their joint accounts, off = today's numbers
+        from ..books import attribution
+        txs = await attribution.apply_for(request, who.user, txs, "cash")
     return cashflow.filtra(txs, A._ambito(ambito), A._conto_id(conti, conto)), stats, conti
 
 
@@ -256,7 +259,7 @@ async def bank_account(request: Request, account_id: str, q: str = Query("", max
     if account_id not in {c.id for c in A._conti(who)[1]}:
         raise HTTPException(404, "unknown account")
     d, a = _range(dal, al, 3)
-    txs, stats, conti = await _txs(request, who, d, a, conto=account_id)
+    txs, stats, conti = await _txs(request, who, d, a, conto=account_id, attributed=False)      # the movements of ONE account keep their real amounts
     fresh = await A._source(request).freshness([account_id])
     last = max((f["last"] for f in fresh if f.get("last")), default=None)
     balance = None

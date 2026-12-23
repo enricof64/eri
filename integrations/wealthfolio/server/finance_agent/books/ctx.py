@@ -2,10 +2,22 @@
 """The context of one books op: the stores of the request by name, plus the native and portfolio stores the ops edit."""
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Tuple
 
 from ..plan.opsbase import Ctx
 from . import registry
+
+
+@dataclass(frozen=True)
+class Joint:
+    """A joint account the person holds: the Brain holders (the operator's scope file, SPEC 917) and whether another holder is NOT on this server."""
+    holders: Tuple[str, ...]
+    external: bool = False
+
+    @property
+    def n(self) -> int:
+        return len(self.holders) + (1 if self.external else 0)
 
 
 class BooksCtx(Ctx):
@@ -48,8 +60,8 @@ class BooksCtx(Ctx):
         return flags.feature("LLM")
 
     async def joint(self, person: str) -> Any:
-        """{account id: number of holders} of the joint accounts THE PERSON HOLDS (the operator's scope file and the native store, SPEC 917).
-        Only a count of holders, never their names."""
+        """{account id: Joint} of the joint accounts THE PERSON HOLDS (the operator's scope file and the native store, SPEC 917). A joint account
+        with a single Brain holder has an EXTERNAL counterpart."""
         if self.joint_loader is not None:
             return await self.joint_loader(person)
         from ..identity import Caller
@@ -58,7 +70,7 @@ class BooksCtx(Ctx):
             _sc, mine = R._A()._conti(Caller(user=person))
         except Exception:  # noqa: BLE001 - no account in scope (or the store is down): no joint account to attribute
             return {}
-        return {c.id: len(c.titolari) for c in mine if c.cointestato and len(c.titolari) >= 2}
+        return {c.id: Joint(tuple(sorted(t.lower() for t in c.titolari)), len(c.titolari) < 2) for c in mine if c.cointestato}
 
     def attribution_in_budgets(self) -> bool:
         from . import flags
