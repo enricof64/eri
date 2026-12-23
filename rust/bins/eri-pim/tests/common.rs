@@ -466,3 +466,143 @@ pub fn h(person: &str) -> Vec<(&'static str, String)> {
         ("x-eri-actor-kind", "person".to_string()),
     ]
 }
+
+// ── the DAV listener ─────────────────────────────────────────────────────────────
+
+use eri_pim_server::dav::{self, Dav, DavConfig, auth};
+
+pub struct DavRun {
+    pub addr: std::net::SocketAddr,
+    pub app: Dav,
+}
+
+pub async fn start_dav(store: Store, page: usize) -> DavRun {
+    let app = Dav {
+        store,
+        enabled: true,
+        cfg: Arc::new(DavConfig {
+            page,
+            ..DavConfig::default()
+        }),
+        limits: Arc::new(auth::Limits::new(10, 100_000)),
+        mirror: Arc::new(MirrorShared::default()),
+    };
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let r = dav::router(app.clone());
+    tokio::spawn(async move {
+        let _ = axum::serve(
+            l,
+            r.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await;
+    });
+    DavRun { addr, app }
+}
+
+/// A new device token for `person`; returns the token (the database keeps only its hash).
+pub async fn make_token(store: &Store, person: &str, name: &str) -> (i64, String) {
+    let t = auth::new_token().unwrap();
+    let id = store
+        .token_create(person, name, &auth::hash_token(&t))
+        .await
+        .unwrap();
+    (id, t)
+}
+
+pub fn basic_header(user: &str, pass: &str) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let raw = format!("{user}:{pass}");
+    let b = raw.as_bytes();
+    let mut out = String::new();
+    for c in b.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
+    }
+    format!("Basic {out}")
+}
+
+/// One HTTP/1.1 request with a raw body. Returns (status, lower-cased headers, body).
+pub async fn raw_http(
+    addr: std::net::SocketAddr,
+    method: &str,
+    target: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let mut req = format!("{method} {target} HTTP/1.1\r\nHost: dav.test\r\nConnection: close\r\n");
+    for (k, v) in headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    req.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+    s.write_all(req.as_bytes()).await.unwrap();
+    s.write_all(body).await.unwrap();
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).await.unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&raw[..split]).to_string();
+    let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let hs: Vec<(String, String)> = head
+        .lines()
+        .skip(1)
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
+        .collect();
+    let mut b = raw[split + 4..].to_vec();
+    if hs
+        .iter()
+        .any(|(k, v)| k == "transfer-encoding" && v.contains("chunked"))
+    {
+        b = dechunk(&b);
+    }
+    (status, hs, b)
+}
+
+/// The golden world of the DAV tests: alice (six people), bob (empty book), a shared household book that alice may write and
+/// bob may only read, and one device token for each, plus a revoked one.
+pub struct World {
+    pub tokens: std::collections::BTreeMap<String, (String, String)>,
+}
+
+pub async fn dav_world(db: &Db, store: &Store) -> World {
+    seed_golden(db, store).await;
+    db.admin.batch_execute(
+        "INSERT INTO pim.addressbook (owner_scope, slug, display_name, shared) VALUES ('family', 'household', 'Household', true);
+         INSERT INTO pim.addressbook_acl (book_id, user_id, role) SELECT id, 'alice', 'write' FROM pim.addressbook WHERE owner_scope = 'family';
+         INSERT INTO pim.addressbook_acl (book_id, user_id, role) SELECT id, 'bob', 'read' FROM pim.addressbook WHERE owner_scope = 'family';",
+    )
+    .await
+    .unwrap();
+    let mut t = std::collections::BTreeMap::new();
+    let (_, a) = make_token(store, "alice", "alice phone").await;
+    let (_, b) = make_token(store, "bob", "bob phone").await;
+    let (rid, r) = make_token(store, "alice", "alice old").await;
+    store.token_revoke(rid).await.unwrap();
+    t.insert("alice".to_string(), ("alice".to_string(), a));
+    t.insert("bob".to_string(), ("bob".to_string(), b.clone()));
+    t.insert("bob-as-alice".to_string(), ("alice".to_string(), b));
+    t.insert("alice-revoked".to_string(), ("alice".to_string(), r));
+    t.insert(
+        "alice-wrong".to_string(),
+        ("alice".to_string(), format!("erip_{}", "0".repeat(64))),
+    );
+    t.insert(
+        "alice-brain".to_string(),
+        ("alice".to_string(), "sbmcp_not_a_device_token".to_string()),
+    );
+    World { tokens: t }
+}

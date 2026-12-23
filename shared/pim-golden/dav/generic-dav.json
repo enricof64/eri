@@ -1,0 +1,335 @@
+{
+ "client": "A generic command-line DAV client",
+ "reconstructed": true,
+ "note": "Plain requests of curl and cadaver style, plus the refusals every client may meet. Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "allprop_without_body",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Depth": "1"
+    }
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:resourcetype>",
+     "urn:uuid:00000000-0000-4000-8000-000000000003.vcf",
+     "<D:getetag>"
+    ]
+   }
+  },
+  {
+   "name": "propname",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Depth": "0",
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:propname/></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:resourcetype/>",
+     "<D:displayname/>"
+    ]
+   }
+  },
+  {
+   "name": "unknown_property_is_a_404_propstat",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:displayname/><X:nothing xmlns:X=\"urn:x\"/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "HTTP/1.1 200 OK",
+     "HTTP/1.1 404 Not Found",
+     "<X:nothing"
+    ]
+   }
+  },
+  {
+   "name": "depth_infinity_is_refused",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Depth": "infinity"
+    }
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<D:propfind-finite-depth/>"
+    ]
+   }
+  },
+  {
+   "name": "query_by_name",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\"?><C:addressbook-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:getetag/><C:address-data/></D:prop><C:filter><C:prop-filter name=\"FN\"><C:text-match collation=\"i;unicode-casemap\" match-type=\"contains\">verdi</C:text-match></C:prop-filter></C:filter></C:addressbook-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "FN:Clara Verdi"
+    ],
+    "body_lacks": [
+     "FN:Anna Rossi"
+    ]
+   }
+  },
+  {
+   "name": "query_by_email_starts_with",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><C:addressbook-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:getetag/></D:prop><C:filter test=\"anyof\"><C:prop-filter name=\"EMAIL\"><C:text-match match-type=\"starts-with\">bruno@</C:text-match></C:prop-filter><C:prop-filter name=\"EMAIL\"><C:text-match match-type=\"equals\">daria@example.test</C:text-match></C:prop-filter></C:filter></C:addressbook-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "000000000002.vcf",
+     "000000000004.vcf"
+    ],
+    "body_lacks": [
+     "000000000001.vcf"
+    ]
+   }
+  },
+  {
+   "name": "query_not_defined",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><C:addressbook-query xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:getetag/></D:prop><C:filter><C:prop-filter name=\"BDAY\"><C:is-not-defined/></C:prop-filter></C:filter></C:addressbook-query>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "000000000003.vcf",
+     "000000000006.vcf"
+    ],
+    "body_lacks": [
+     "000000000001.vcf"
+    ]
+   }
+  },
+  {
+   "name": "head",
+   "request": {
+    "method": "HEAD",
+    "path": "/dav/addressbooks/alice/contacts/urn:uuid:00000000-0000-4000-8000-000000000001.vcf",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "etag": "\"",
+     "content-type": "text/vcard"
+    }
+   }
+  },
+  {
+   "name": "garbage_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/bad.vcf",
+    "auth": "alice",
+    "body": "this is not a card"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<C:valid-address-data/>"
+    ]
+   }
+  },
+  {
+   "name": "uid_conflict",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/other-name.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:urn:uuid:00000000-0000-4000-8000-000000000001\r\nFN:Duplicate\r\nN:Duplicate;Duplicate;;;\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 409,
+    "body_has": [
+     "<C:no-uid-conflict>"
+    ]
+   }
+  },
+  {
+   "name": "a_scheduling_message_is_not_a_card",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/cal.ics",
+    "auth": "alice",
+    "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n"
+   },
+   "expect": {
+    "status": 403
+   }
+  },
+  {
+   "name": "oversized_photo",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/big.vcf",
+    "auth": "alice",
+    "body": "@@BIGPHOTO@@"
+   },
+   "expect": {
+    "status": 413,
+    "body_has": [
+     "<C:max-resource-size/>"
+    ]
+   }
+  },
+  {
+   "name": "unknown_report",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\"?><D:principal-search-property-set xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"/>"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<D:supported-report/>"
+    ]
+   }
+  },
+  {
+   "name": "mkcol_is_refused",
+   "request": {
+    "method": "MKCOL",
+    "path": "/dav/addressbooks/alice/new/",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 403
+   }
+  },
+  {
+   "name": "delete_the_book_is_refused",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 403
+   }
+  },
+  {
+   "name": "outside_the_dav_tree",
+   "request": {
+    "method": "GET",
+    "path": "/v1/crm/contacts",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 404
+   },
+   "note": "the internal API is not on this listener"
+  },
+  {
+   "name": "wrong_password",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice-wrong",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 401
+   }
+  },
+  {
+   "name": "token_of_another_person",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "bob-as-alice",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 401
+   },
+   "note": "a valid token only opens its own person"
+  },
+  {
+   "name": "revoked_token",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice-revoked",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 401
+   }
+  },
+  {
+   "name": "the_brain_token_is_not_a_password_here",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice-brain",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 401
+   }
+  }
+ ]
+}

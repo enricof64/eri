@@ -676,6 +676,7 @@ name = "eri-pim-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "blake3",
  "chrono",
  "deadpool-postgres",
  "eri-config",
@@ -683,6 +684,7 @@ dependencies = [
  "eri-pim-core",
  "eri-pim-store",
  "percent-encoding",
+ "quick-xml",
  "serde_json",
  "tokio",
  "tokio-postgres",

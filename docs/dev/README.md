@@ -46,6 +46,7 @@ pages assume you have read it.
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
 | [eri-pim.md](eri-pim.md) | native contacts and calendar (P0): architecture, schema `pim`, codecs, plain-file mirror, no outbound invitations by construction |
 | [eri-pim-contract.md](eri-pim-contract.md) | what `/v1/crm` and `/v1/calendar` must keep giving, consumer by consumer, with the golden files in `shared/pim-golden/` |
+| [eri-pim-dav-devices.md](eri-pim-dav-devices.md) | check the CardDAV listener on real phones and Macs: accounts, what to look for, what to record, with invented data |
 | [eri-finance-plan.md](eri-finance-plan.md) | ERI Finance: what is built, decisions taken, remaining slices with acceptance criteria, open questions |
 | [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
 | [gradle-dependency-verification.md](gradle-dependency-verification.md) | sha256 of every Gradle/Android/iOS dependency, how to regenerate it, what it does not cover |

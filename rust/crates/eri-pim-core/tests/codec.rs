@@ -103,6 +103,44 @@ fn a_4_0_rendering_says_the_same_as_the_card() {
 }
 
 #[test]
+fn a_3_0_rendering_says_the_same_as_the_card() {
+    for (name, raw) in corpus().into_iter().filter(|(n, _)| n.starts_with("card_")) {
+        let a = vcard::parse(&raw).unwrap();
+        let r = a.to_v3();
+        assert_eq!(r.version, vcard::Version::V3, "{name}");
+        let text = r.to_string_canonical();
+        assert!(text.contains("VERSION:3.0"), "{name}");
+        assert_eq!(vcard::parse(text.as_bytes()).unwrap(), r, "{name}");
+        let (mut x, mut y) = (a.index("39"), r.index("39"));
+        (x.x_props, y.x_props) = (0, 0);
+        assert_eq!(x, y, "{name}");
+        // and through 4.0 and back, the card still says the same
+        let mut z = a.to_v4().to_v3().index("39");
+        z.x_props = 0;
+        assert_eq!(x, z, "{name}: 3.0 -> 4.0 -> 3.0");
+    }
+    let g = vcard::parse(&get("card_group_v4.vcf"))
+        .unwrap()
+        .to_v3()
+        .to_string_canonical();
+    assert!(
+        g.contains("X-ADDRESSBOOKSERVER-KIND:group") && g.contains("X-ADDRESSBOOKSERVER-MEMBER:"),
+        "{g}"
+    );
+    let p = vcard::parse(&get("card_v4_full.vcf"))
+        .unwrap()
+        .to_v3()
+        .to_string_canonical()
+        .replace("\r\n ", "");
+    assert!(p.contains("PHOTO;TYPE=PNG;ENCODING=b:"), "{p}");
+    let b = vcard::parse(&get("card_v4_full.vcf"))
+        .unwrap()
+        .to_v3()
+        .to_string_canonical();
+    assert!(b.contains("BDAY;X-APPLE-OMIT-YEAR=1604:1604-02-29"), "{b}");
+}
+
+#[test]
 fn card_indexes() {
     let ix = vcard::parse(&get("card_v3_ios.vcf")).unwrap().index("39");
     assert_eq!(

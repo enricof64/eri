@@ -1,11 +1,11 @@
-# ERI PIM: native contacts and calendar (P0 design, P1 service)
+# ERI PIM: native contacts and calendar (P0 design, P1 service, P2 CardDAV)
 
 ERI keeps its people and its calendar in its own store and speaks the standard sync protocols (CardDAV, CalDAV) to the
 phones and computers of the household. The AI stays in Python; the store, the protocols and the files are Rust.
 
-**State: phase 1 (the service skeleton and the contacts API); the calendar and DAV are not built.** Phase 0 holds the design, the Postgres schema (migration `0033_pim_schema`, behind a flag
+**State: phase 2 (CardDAV for contacts on top of the service and the contacts API); the calendar (CalDAV) is not built.** Phase 0 holds the design, the Postgres schema (migration `0033_pim_schema`, behind a flag
 that is **off**), the contract of the Brain routes that must not change ([eri-pim-contract.md](eri-pim-contract.md)) and
-the codec crate `rust/crates/eri-pim-core`. Phase 1 adds the service (below). There is **no DAV, no import, no deploy** yet.
+the codec crate `rust/crates/eri-pim-core`. Phase 1 adds the service, phase 2 CardDAV (below). There is **no calendar, no import, no deploy** yet.
 
 ## What it replaces, and what stays supported
 
@@ -223,7 +223,8 @@ Two listeners, so the DAV edge can be public while the API never is:
 |---|---|---|
 | **P0** | this page, schema `pim`, contract + golden, `eri-pim-core`, the mirror's pure functions | this PR |
 | **P1** | `eri-pim` service skeleton, store, `/v1/crm` on `pim` (golden steps over HTTP), mirror writer + freshness health, `export`/`rebuild` (API + CLI), single-writer lock, flag off | this PR (stacked on P0) |
-| P1a | CardDAV read-only (discovery, PROPFIND, multiget, `sync-collection`), device tokens, signed actor, Apple profile | next |
+| **P2** | CardDAV (read and write): discovery, PROPFIND, `addressbook-query` / `multiget` / `sync-collection`, GET / PUT / DELETE with ETags, vCard 3.0 and 4.0, groups, photos, device tokens, rate limits, the interoperability suite, a CI database job | this PR (stacked on P1) |
+| P2b | the Apple configuration profile, the signed actor for the internal API, push | next |
 | P1b | contacts read/write, `/v1/crm` on `pim`, derived birthdays, import with report | |
 | P2 | calendar (read-only, then read/write), recurrence expansion, ingest source `pim`, Google mirror re-pointed | |
 | P3 | tasks (VTODO, shared lists = ACL), switch-off of the external calendar | |
@@ -274,12 +275,54 @@ eri-pim rebuild pim.zip [--accept-edited] [--dry-run]           # rebuild an EMP
   database equals the source (`export_zip_then_rebuild_in_an_empty_database_gives_back_everything`).
 - **Caller identity is a placeholder.** The person comes from `X-ERI-Person`, the kind from `X-ERI-Actor-Kind` (`service` may act
   for any scope and fetch the export), a work space from `X-ERI-Space`: exactly as `eri-mail` until `eri-actorsig` is wired.
-  **Do not publish this port; keep it on the internal network.** The DAV listener answers `501 pim.dav_not_built` to everything.
+  **Do not publish this port; keep it on the internal network.** The DAV listener is separate and does not use these headers (phase 2, below).
 - **Run the database tests**: `ERI_PIM_TEST_DSN=postgres://postgres:pw@127.0.0.1:55432/postgres cargo test -p eri-pim-server`
   against any Postgres 16 (for example `docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=pw postgres:16-alpine`);
   each test creates and drops its own database and applies migration 0033 itself. Without the variable they are skipped, so
   the Rust CI job (no database) stays green. **Consequence: CI does not run the HTTP golden or the service tests yet; they are
   verified locally** (results in the PR). A database job (a pinned Postgres service container) is a follow-up.
+
+## Phase 2: CardDAV
+
+The DAV listener (`ERI_PIM_DAV_LISTEN`, default `127.0.0.1:8801`) serves **contacts** to the native account types of iOS and macOS
+and to the Android DAV sync apps. Calendars and tasks (CalDAV) are the next phase. Code: `rust/bins/eri-pim/src/dav/`.
+
+| Area | What it does |
+|---|---|
+| Discovery | `/.well-known/carddav` -> 301 `/dav/`; `current-user-principal`, `principal-URL`, `addressbook-home-set`; the home lists the person's own address books **and the ones shared with them** (family), each with its `current-user-privilege-set` (a read-only share shows no write privilege, so a phone makes it read-only) |
+| PROPFIND | Depth 0 and 1 (`infinity` is refused with `propfind-finite-depth`); `resourcetype`, `displayname`, `getetag`, `getcontenttype`, `getctag`, `sync-token`, `supported-report-set`, `supported-address-data` (3.0 and 4.0), `max-resource-size`, `owner`; no body = `allprop`; `propname`; an unknown property is a 404 `propstat`, never an error |
+| REPORT | `addressbook-multiget`, `addressbook-query` (`prop-filter`, `text-match` with `contains` / `equals` / `starts-with` / `ends-with`, `negate-condition`, `is-not-defined`, `anyof` / `allof`), `sync-collection` |
+| Sync tokens | `urn:eri-pim:<book>:<seq>` from the change log. A token below the oldest retained change (tombstones are kept at least 90 days; after a `rebuild` the log starts empty) gets `403` with `<D:valid-sync-token/>` and the client starts over. A first synchronisation or a long list is **paged**: at most `page` (1000) entries per answer, or the client's `nresults`; a truncated answer ends with a `507` response on the collection and a token that resumes (`urn:eri-pim:<book>:<seq>:<last href>` while paging the initial listing, then the plain token) |
+| Resources | GET / HEAD (`ETag`, `If-None-Match` -> 304), PUT, DELETE. The bytes a client sends are stored **as sent** and the `ETag` is their hash, so a client never loses an edit to a re-serialisation. `If-None-Match: *` creates (412 if it exists, **exactly one of ten concurrent creators wins**), `If-Match` updates or deletes (412 on a stale etag). A UID already used by another card is `409 no-uid-conflict`; text that is not a vCard (or a calendar with a `METHOD`) is `403 valid-address-data`; a card over 1 MiB or an inline photo over 256 KiB is `413 max-resource-size` |
+| Versions | Cards are stored in the version the client wrote. A client may ask for the other one (`address-data version="4.0"`, or `Accept: text/vcard; version=3.0` on GET): `VCard::to_v4` / `to_v3` render it (photos, `KIND:group` <-> the Apple group properties, TYPE/PREF, year-less birthdays), and a test proves the rendering says the same as the original |
+| Groups and photos | kept as data: `KIND:group` + `MEMBER`, the Apple group properties, inline `PHOTO` (never fetched, never rewritten) |
+| People | a card a device creates becomes a person (`kind external`) in the book's owner scope and is visible to `/v1/crm` at once; deleting a person's last card retires the person (`deleted_at`) and **keeps their notes**; every write marks the plain-file mirror dirty |
+
+**Authentication: device tokens only.** HTTP Basic, user name = the person, password = an `erip_` token made by
+`eri-pim token-add <person> --name "Anna's phone"` (shown once; the database keeps only its BLAKE3 hash; scope `pim`;
+`token-list`, `token-revoke <id>`; revoking is immediate). A token opens only its own person (another person's name with it is
+a 401), the Brain's own tokens are refused, and the internal placeholder headers are **never read** on this listener. Limits:
+`ERI_PIM_DAV_RATE` requests per token per minute (600, then 429 with `Retry-After`); `ERI_PIM_DAV_LOCKOUT` failed logins per
+source address and per user name per 5 minutes (10, then 429, whatever the password). **Audit without personal data**: one
+structured log line per request with the token id, the method, the route kind and the status; no name, address book, card
+content or token. `ERI_PIM_DAV_ALLOW` and `ERI_PIM_TRUSTED_PROXIES` are the private-or-public switch described under
+"Exposure": a source outside the allow-list gets 403 before anything else, behind a proxy the real address is read from
+`X-Forwarded-For` only when the proxy is listed.
+
+**The structural guarantee holds here too.** No `calendar-*` class, no `schedule-inbox` / `schedule-outbox`, no scheduling
+property is ever sent; the interoperability suite checks **every** answer for them, and the no-send lint scans this code.
+
+**Interoperability suite.** `shared/pim-golden/dav/` holds the request patterns of three client families (Apple Contacts on
+macOS and iOS, an Android DAV sync app, a generic command-line DAV client: 52 steps) and `rust/bins/eri-pim/tests/dav_interop.rs`
+replays them over HTTP on the invented golden world (alice with six people, bob, a shared household book bob may only read).
+`dav_sync.rs` covers what a pattern cannot: a 120-card book paged and resumed, tokens that are too old, lock-out and rate limit,
+the allow-list and the flag, concurrent writers, a device write that reaches the Brain and the mirror byte for byte, a token
+revoked while in use. **The patterns are reconstructed from the documented behaviour of those clients, not recorded from
+devices**: [eri-pim-dav-devices.md](eri-pim-dav-devices.md) is the manual procedure to check them on real phones and Macs, and
+`scripts/pim-dav-smoke.sh` is a curl script for a test installation.
+
+**CI.** The Rust job now starts a pinned `postgres:16.15-alpine` service container and sets `ERI_PIM_TEST_DSN`, so the database
+tests of phases 1 and 2 run instead of skipping. (The job could not be run locally: it runs on the first non-draft PR.)
 
 ## Tests in this PR (phase 0)
 

@@ -5,7 +5,7 @@
 //!   become thin proxies to them in phase 2). Calendar routes arrive with the calendar.
 //! * `/health`: liveness plus the freshness of the plain-file mirror (red above `ERI_PIM_EXPORT_MAX_LAG`).
 //! * `GET /v1/pim/export.zip`: the whole mirror as one zip (service callers only).
-//! * The DAV listener is a placeholder that answers `501 pim.dav_not_built`.
+//! * The DAV listener (`dav`): CardDAV for phones and Macs, device tokens only.
 //!
 //! **Who is calling** comes from the headers `X-ERI-Person`, `X-ERI-Actor-Kind` (`person` | `service`) and `X-ERI-Space` (set =
 //! a work space). That is a PLACEHOLDER for the signed actor of `eri-authz` / `eri-actorsig`, exactly as in `eri-mail`: **this
@@ -16,6 +16,7 @@
 pub mod admin;
 pub mod contact;
 pub mod crm;
+pub mod dav;
 pub mod mirror_writer;
 
 use axum::Router;
@@ -126,12 +127,6 @@ pub fn router(app: App) -> Router {
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
         .with_state(app)
-}
-
-/// The DAV listener of phase 1: a placeholder. It exists so the deployment (ports, allow-list, proxy) can be wired and
-/// tested before the protocol is built.
-pub fn dav_placeholder() -> Router {
-    Router::new().fallback(|| async { detail(501, "pim.dav_not_built") })
 }
 
 async fn health(State(app): State<App>) -> Response {

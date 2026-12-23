@@ -365,3 +365,87 @@ fn v4_params(ps: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)> {
     res.extend(out);
     res
 }
+
+impl VCard {
+    /// A vCard 3.0 rendering of this card, for a client that asks for 3.0 (the converse of [`VCard::to_v4`]): `KIND:group` and
+    /// `MEMBER` become the Apple group properties, a `data:` photo becomes `ENCODING=b`, a year-less birthday gets the "omit
+    /// year" marker, `PREF` becomes a `TYPE`. A 3.0 card comes back unchanged. Indexes are preserved (tested).
+    pub fn to_v3(&self) -> VCard {
+        if self.version == Version::V3 {
+            return self.clone();
+        }
+        let mut lines = Vec::with_capacity(self.lines.len());
+        for l in &self.lines {
+            let mut l = l.clone();
+            match l.name.as_str() {
+                "KIND" if l.value.trim().eq_ignore_ascii_case("group") => {
+                    l.name = "X-ADDRESSBOOKSERVER-KIND".into();
+                    l.value = "group".into();
+                }
+                "MEMBER" => l.name = "X-ADDRESSBOOKSERVER-MEMBER".into(),
+                "PHOTO" | "LOGO" | "SOUND" | "KEY" if l.value.starts_with("data:") => {
+                    if let Some((head, data)) = l
+                        .value
+                        .clone()
+                        .strip_prefix("data:")
+                        .and_then(|r| r.split_once(','))
+                        .map(|(h, d)| (h.to_string(), d.to_string()))
+                    {
+                        let mt = head.split(';').next().unwrap_or("");
+                        let sub = mt.rsplit('/').next().unwrap_or("jpeg").to_ascii_uppercase();
+                        l.value = data;
+                        l.params.retain(|(n, _)| n != "TYPE" && n != "ENCODING");
+                        l.params.push(("ENCODING".into(), vec!["b".into()]));
+                        l.params.push(("TYPE".into(), vec![sub]));
+                    }
+                }
+                "BDAY" if l.value.starts_with("--") => {
+                    let d: String = l.value.chars().filter(|c| c.is_ascii_digit()).collect();
+                    if d.len() == 4 {
+                        l.value = format!("1604-{}-{}", &d[0..2], &d[2..4]);
+                        l.params
+                            .push(("X-APPLE-OMIT-YEAR".into(), vec!["1604".into()]));
+                    }
+                }
+                _ => {}
+            }
+            l.params = v3_params(&l.params);
+            lines.push(l);
+        }
+        VCard {
+            version: Version::V3,
+            lines,
+        }
+    }
+}
+
+fn v3_params(ps: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)> {
+    let mut types: Vec<String> = Vec::new();
+    let mut rest = Vec::new();
+    let mut pref = false;
+    for (n, vs) in ps {
+        match n.as_str() {
+            "TYPE" => {
+                for v in vs.iter().flat_map(|v| v.trim_matches('"').split(',')) {
+                    let t = v.trim().to_ascii_uppercase();
+                    if !t.is_empty() && !types.contains(&t) {
+                        types.push(t);
+                    }
+                }
+            }
+            "PREF" => pref = true,
+            // `VALUE=uri` is the default of 4.0 and means nothing to 3.0 readers
+            "VALUE" if vs.iter().any(|v| v.eq_ignore_ascii_case("uri")) => {}
+            _ => rest.push((n.clone(), vs.clone())),
+        }
+    }
+    if pref && !types.iter().any(|t| t == "PREF") {
+        types.push("PREF".into());
+    }
+    let mut out = Vec::new();
+    if !types.is_empty() {
+        out.push(("TYPE".to_string(), types));
+    }
+    out.extend(rest);
+    out
+}

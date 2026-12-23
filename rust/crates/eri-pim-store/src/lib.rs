@@ -10,6 +10,7 @@
 //! * The driver is built without date types: dates and instants cross as text with explicit casts.
 //! * Nothing here logs a value; errors carry a kind and the database's own message text only (never parameters).
 
+pub mod dav;
 pub mod mirror;
 pub mod people;
 
