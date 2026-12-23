@@ -11,7 +11,7 @@ can **send** (§263).
 
 **Feature and scope.** `google_api.FEATURES["gmail_readonly"] = ("https://www.googleapis.com/auth/gmail.readonly",)`. That was, at first, the only
 Gmail scope this codebase could request (superseded by §824.9: the write scopes are now consented, off in the server): never `gmail.modify`, `gmail.send`, `gmail.compose`, `gmail.insert`, `gmail.labels`,
-`gmail.settings.*` or the full `https://mail.google.com/` scope. A test pins it. If the future composer ever needs to send, that is a
+`gmail.settings.*` or the full `https://mail.google.com/` scope (the full scope, and only it, has one exception since 2026-12-23: the separate opt-in feature `gmail_imap`, §824.10). A test pins it. If the future composer ever needs to send, that is a
 **separate opt-in feature** with its own consent, never an extra scope here.
 
 **Incremental authorization, same account.** `POST /v1/users/{u}/google/connect {features:["gmail_readonly"], account_id?}` (unchanged route).
@@ -122,8 +122,8 @@ trash/untrash, NOT permanent delete), `gmail_compose` (`gmail.compose`: drafts),
 `gmail_settings` (`gmail.settings.basic`: filters and label settings). This **supersedes** the «never modify/send/compose»
 rule of §824.1 for the *consent*; it does **not** change behaviour:
 
-- the full-mailbox scope `https://mail.google.com/` is still never asked (permanent delete + IMAP; trash is recoverable
-  for 30 days; it can be added later as one more feature);
+- the full-mailbox scope `https://mail.google.com/` is never part of this consent (permanent delete + IMAP; trash is recoverable
+  for 30 days). Since 2026-12-23 it exists in exactly one place, the separate opt-in feature `gmail_imap` (§824.10);
 - only `gmail_readonly` is required: write features are in `OPTIONAL_FEATURES` and a person may leave them unticked
   (granular consent); ERI stores exactly the features whose scope Google granted;
 - every write capability is OFF in the server until released: `GMAIL_WRITE_FEATURES` (comma list, default empty,
@@ -142,3 +142,11 @@ rule of §824.1 for the *consent*; it does **not** change behaviour:
   default-off gate and the unticked-write-scope behaviour;
 - risk: a leaked refresh token holding modify+send could act on the mailbox. Mitigation unchanged: sealed in mem0-api,
   per-call access tokens requested with the smallest scope set, revocable in ERI and at Google.
+
+### 824.10 Gmail over IMAP (`gmail_imap`), 2026-12-23
+
+The owner decided to read his Gmail over IMAP authenticated with OAuth (XOAUTH2) rather than an app password, because REST calls are persistently rate limited and a revocable, hour-long token is safer than a long-lived secret. Gmail's IMAP needs the
+restricted full-mailbox scope, so this **deliberately overrides §824.1** for that one feature and nothing else: `FEATURES["gmail_imap"] = ("https://mail.google.com/",)`, not in `GMAIL_MAIL_FEATURES`, not in the dashboard's Gmail feature list, asked alone on an account
+that already has `gmail_readonly`, with an acknowledgement, only when `GMAIL_IMAP_FEATURES` released it, never re-asked by a plain reconnect. A token (`POST /v1/internal/google/mail/{u}/{a}/imap-token`) needs the three gates (operator release, the account's feature,
+Google's grant), has exactly that scope, no unscoped fallback, memory only, own cache key, never logged. brain-assist reads over IMAP read-only (`GmailImapAdapter`); the write path stays on REST. Tests: `eri-brain-api/tests/test_google_gmail_imap.py` and the updated
+`FORBIDDEN` pin in `test_google_gmail.py` (the full scope is forbidden everywhere except that one feature), `brain-assist/tests/test_mail_gmail_imap.py` (fake IMAP speaker, fake token provider, hostile server). Operator view: `docs/operate/mail-client.md`, `docs/operate/google-gmail.md`.

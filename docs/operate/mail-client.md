@@ -51,6 +51,11 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `MAIL_CLIENT_ENABLED` | `1` turns the Mail tab and routes on (default off) |
 | `MAIL_STORE_DIR` | host directory for `index`/`full` data: on your array or cache, **never** inside the docker image or a docker-managed volume. The store refuses to start on the container's root device and below `MAIL_STORE_MIN_FREE_GB` (default 5) |
 | `MAIL_STORE_KEY_FILE` | host file (one line of base64, at least 32 bytes, mode 0600) that protects bodies, attachments, subjects, addresses and snippets. **Part of your backup set**; without it the store will not start. Same pattern as `FINANCE_RAW_KEY_FILE` |
+| `GMAIL_WRITE_FEATURES` | already exists (SPEC §824.9): release `gmail_modify` / `gmail_send` only if you want ERI Mail to organise or reply in Gmail; each person must also tick the permission and switch on `write_enabled` for the mailbox |
+| `GMAIL_IMAP_FEATURES` | eri-brain-api: `gmail_imap` releases «Read my Gmail over IMAP» (full-mailbox permission, see [below](#gmail-over-imap-with-oauth-read-only-off-by-default)). Default empty = nobody can even be asked |
+| `MAIL_GMAIL_IMAP_MAILBOXES` | brain-assist: comma list of `<person>/<mailbox id>` (or `*`) whose Gmail is read over IMAP instead of the REST API. Default empty = REST for everyone |
+| `MAIL_GMAIL_IMAP_RATE` | messages per second the IMAP reader sustains (default 5, 1 to 50; a burst of 100 is allowed so a page of the list is instant). The backfill's own `rate_per_s` (default 10) paces the job; this one is the floor under every IMAP read |
+| `MAIL_GMAIL_IMAP_MAX_CONN` | most IMAP connections one Gmail account may hold at once from this install (default 3, 1 to 10; Gmail allows about 15 for the whole account and your phone and other clients need some) |
 | `GMAIL_WRITE_FEATURES` | on **eri-brain-api** (SPEC §824.9). Release `gmail_modify` to let ERI Mail organise Gmail (archive, star, read, trash, labels). Since M0 this is enforced where the token is minted: without the release no write-capable token exists, whatever a person ticks. `gmail_send` / `gmail_compose` stay unused until the send slice. Each person must also have granted the permission at Google and switch on `write_enabled` for the mailbox |\n| `MAIL_RESUME_SWEEP_S` | how often the chat process looks for a backfill job that is due (default 120, 5 to 3600) |
 | `MAIL_STORE_ALLOW_ROOTFS` | `1` lets the store sit on the container's root filesystem. **For tests only**: in production the directory is a host bind mount |
 | `MAIL_STORE_MIN_FREE_GB` | the store refuses to open (live keeps working) below this much free space; default 5 |
@@ -117,6 +122,32 @@ every answer says which model wrote it and whether it runs on your server.
 
 **Not built, to be clear.** The mobile apps; sending from a Gmail-API mailbox; installing rules at a provider; the `host` depth; JMAP; IMAP IDLE; Microsoft sign-in. **Not verified:** all of it against a real Gmail, IMAP or Stalwart server.
 
+## Gmail over IMAP with OAuth (read only, off by default)
+
+Added 2026-12-23. Gmail's REST API is persistently rate limited for agent traffic, and the alternative that already existed, IMAP with an **app password**, keeps a long-lived secret that ERI must store. This option reads the same mailbox over
+IMAP (`imap.gmail.com:993`, `AUTHENTICATE XOAUTH2`) with a **short-lived OAuth access token** minted by eri-brain-api from the person's own grant. Nothing is written over IMAP: organising and replying stay on the REST API.
+
+**What it needs, all of it (three gates, checked again at every token request):** the operator releases it (`GMAIL_IMAP_FEATURES=gmail_imap` in eri-brain-api), the person enables «Read my Gmail over IMAP» for that Google account
+(after reading what it allows, see below) and Google grants the scope; and the operator lists the mailbox in `MAIL_GMAIL_IMAP_MAILBOXES` (`<person id>/<mailbox id>`, the mailbox id being the `id` of the mailbox in the Mail tab's list, `gmail-` plus six hex digits for a Google mailbox). With the person's opt-in, the release or Google's grant missing, the mailbox listed in `MAIL_GMAIL_IMAP_MAILBOXES` is read through the REST API exactly as before (the IMAP reader answers `mail.not_enabled` and ERI switches to REST for a minute at a time, with the same message ids, so nothing is duplicated). Switching back from IMAP to REST starts with a full re-list, never an error.
+
+**Why it is safe enough, and where it is not.** Gmail accepts OAuth over IMAP only with the **full-mailbox scope** (`https://mail.google.com/`). That scope can read, send and **permanently delete**: it is as broad as an app password. What changes is
+everything around it: the token lives about an hour and in memory only, it is never logged, it is requested with exactly that scope and cached apart from the REST tokens, the person can revoke it at any moment (Google Account, Security, Third-party access)
+and ERI's own client can only run `EXAMINE`, `UID SEARCH` and `UID FETCH BODY.PEEK` (a test and a guard refuse every other IMAP command before it reaches the network). The host is fixed in the code, so the token cannot be sent anywhere else.
+It **deliberately overrides** the earlier rule «ERI never asks for the full scope»: the rule now is that the scope may be requested **only** through this one feature, asked **alone** (never in the Gmail consent screen with the other five), on a
+**Gmail account that already reads mail**, with an acknowledgement («this can read, send and permanently delete mail»), and never again by a plain reconnect. A test pins exactly that.
+
+**Caveats, said plainly.** (1) The scope is *restricted* in Google's classification: an app that lets other people use it needs Google's verification and a security assessment; for your own household's OAuth client in *Testing* or an *internal* app this is
+your decision and your Google Cloud project's problem, not ERI's. (2) «Stop reading over IMAP» switches the feature off in ERI at once, but Google keeps the broader permission until the person removes ERI in their Google account: once granted, every
+**unscoped** token ERI asks for on that account (the calendar's) technically carries it, so ERI also refuses to fall back to an unscoped token for Gmail once the scope is granted. (3) Not verified against a real Google in this change: that the REST id is the hex of
+`X-GM-MSGID` (widely reported, the adapter relies on it for dedup and falls back to the RFC 822 `Message-ID`), that Google honours a narrower `scope` on refresh, and the exact IMAP error texts. (4) Gmail IMAP has a daily download cap (about 2.5 GB), so a big
+backfill may pause itself; the pacing above keeps the reader well under the connection and bandwidth limits.
+
+**How it reads.** `[Gmail]/All Mail` (found by its `\All` flag, not its localised name) is the whole archive for `index` mode; Spam and Trash are skipped (they are not in All Mail). Labels come from `X-GM-LABELS` (system labels become the REST ids `INBOX`, `SENT`,
+`IMPORTANT`...; user labels keep their IMAP name, which differs from REST's `Label_<n>` ids). New mail is found by UID, flag and label changes by CONDSTORE `MODSEQ`; a changed `UIDVALIDITY`, an unknown cursor or a message count that no longer adds up (Gmail has no QRESYNC, so
+an expunge is invisible) triggers a full re-list that diffs, as the generic IMAP path does. Search uses Gmail's own syntax (`X-GM-RAW`), the same query the REST adapter sends.
+
+**Switching between REST and IMAP without duplicates.** A message is the same message whatever read it. The adapter emits the REST ids (`g:<hex X-GM-MSGID>`, thread `<hex X-GM-THRID>`), so the store sees the same rows. The **dedup key** is `X-GM-MSGID` when the transport
+gives it (also the REST id), else the RFC 822 `Message-ID` lower-cased; the adapter carries both on every message (`GmailImapEnvelope.dedup`). Mail that is in Spam or Trash is outside All Mail and is not listed over IMAP.
 ## Whole-archive search, the archive view and long backfills (M0)
 
 **Search covers everything stored.** A search in an `index` or `full` mailbox is answered by the store in one statement over **every stored message**, newest first, paged without a cap (the first version

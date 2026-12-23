@@ -37,12 +37,18 @@ CAL_FULL = "https://www.googleapis.com/auth/calendar"
 # Gmail (SPEC §824). One consent screen asks for every Gmail capability the owner approved (2026-12-02), so the
 # OAuth step is done ONCE; each write capability stays OFF in the server until it is released (GMAIL_WRITE_FEATURES,
 # default empty: no code path uses a write scope today) and the Gmail client keeps only read methods. Never the
-# full-mailbox scope (`https://mail.google.com/`: it adds permanent delete + IMAP; trash is recoverable 30 days).
+# full-mailbox scope (`https://mail.google.com/`: it adds permanent delete + IMAP; trash is recoverable 30 days) EXCEPT
+# through the one separate, opt-in feature `gmail_imap` below (2026-12-23 decision: read Gmail over IMAP + OAuth instead
+# of a long-lived app password). That feature is never part of the consent screen above, never re-asked by a plain
+# reconnect, and behind its own operator flag (GMAIL_IMAP_FEATURES, default empty).
 GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
 GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"        # labels, archive, read/unread, trash/untrash
 GMAIL_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"      # drafts
 GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send"            # send (always behind the confirmation card)
 GMAIL_SETTINGS = "https://www.googleapis.com/auth/gmail.settings.basic"   # filters, labels settings
+# Full mailbox: the ONLY scope Google accepts for IMAP/XOAUTH2. Restricted, and as broad as an app password (read, send,
+# permanently delete). It is requested only by `gmail_imap`, alone, on an account that already reads mail.
+GMAIL_FULL = "https://mail.google.com/"
 # Google Drive (SPEC §862): read only, the RESTRICTED scope `drive.readonly` (every file the person can read).
 # Never `drive` (full) and never `drive.file`: see docs/connectors/google-drive.md.
 DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly"
@@ -59,6 +65,8 @@ FEATURES: Dict[str, Tuple[str, ...]] = {
     "gmail_compose": (GMAIL_COMPOSE,),
     "gmail_send": (GMAIL_SEND,),
     "gmail_settings": (GMAIL_SETTINGS,),
+    # «Read my Gmail over IMAP» (ERI Mail, read only on ERI's side): the FULL-mailbox scope, nothing else. Opt-in, separate.
+    "gmail_imap": (GMAIL_FULL,),
     # «Read my Google Drive» (read only): files.list/get/export and changes, through the person's own grant.
     "drive_readonly": (DRIVE_READ,),
 }
@@ -74,6 +82,14 @@ def write_enabled(feature: str) -> bool:
         return False
     on = {x.strip() for x in os.getenv("GMAIL_WRITE_FEATURES", "").split(",") if x.strip()}
     return feature in on
+
+
+def imap_enabled() -> bool:
+    """True only when the operator released `gmail_imap` (env GMAIL_IMAP_FEATURES, comma list; default empty)."""
+    on = {x.strip() for x in os.getenv("GMAIL_IMAP_FEATURES", "").split(",") if x.strip()}
+    return "gmail_imap" in on
+
+
 STATE_PREFIX = "gg1."
 
 
@@ -174,7 +190,7 @@ def setup_state() -> Dict[str, Any]:
     return {"client_id_set": bool(client_id()), "client_secret_set": bool(client_secret()),
             "redirect_uri": ru, "problem": problem,
             "available": bool(client_id() and client_secret() and ru),
-            "scopes": sorted({s for v in FEATURES.values() for s in v} | set(BASE_SCOPES))}
+            "scopes": sorted({s for f, v in FEATURES.items() for s in v if f != "gmail_imap" or imap_enabled()} | set(BASE_SCOPES))}
 
 
 def available() -> bool:
@@ -278,11 +294,14 @@ def access_expiry(account_id: str, scope: str = "") -> float:
     return _ACCESS.get(account_id + ("|" + scope if scope else ""), ("", time.time() + 600))[1]
 
 
-async def access_token(account_id: str, refresh_token: str, scope: str = "") -> str:
+async def access_token(account_id: str, refresh_token: str, scope: str = "", *, strict: bool = False) -> str:
     """An access token (memory only). With `scope` the refresh asks for THAT subset of the grant (RFC 6749 §6),
     cached under its own key: the Gmail reader gets a token that, where Google honours it, holds only
     `gmail.readonly`, never the calendar write scope. If Google refuses the subset (`invalid_scope`) the
-    normal token is used instead (not verified against a real Google whether it honours the subset)."""
+    normal token is used instead (not verified against a real Google whether it honours the subset).
+    `strict` never falls back: the full-mailbox token (`gmail_imap`) is either exactly that scope or an error, and a
+    caller that wants a NARROW token passes `strict` too when the account's grant holds the full scope, because an
+    unscoped token would then carry it."""
     key = account_id + ("|" + scope if scope else "")
     cached = _ACCESS.get(key)
     if cached and cached[1] > time.time() + 60:
@@ -308,6 +327,8 @@ async def access_token(account_id: str, refresh_token: str, scope: str = "") -> 
     except ValueError:
         err = ""
     if scope and r.status_code == 400 and err == "invalid_scope":
+        if strict:
+            raise GoogleError("google.scope_missing", "Google did not honour the requested scope", 403)
         return await access_token(account_id, refresh_token)
     if r.status_code in (400, 401) and err in ("invalid_grant", "invalid_client", "unauthorized_client"):
         forget_access(account_id)

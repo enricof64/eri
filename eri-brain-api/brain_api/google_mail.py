@@ -102,7 +102,10 @@ async def internal_mail_token(user_id: str, account_id: str, response: Response,
     if not refresh:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     try:
-        tok = await gapi.access_token(acc["id"], refresh, scope)
+        # strict (never an unscoped fallback) once the grant holds the full-mailbox scope: an unscoped token would carry it,
+        # for the read AND the write tokens
+        kw = {"strict": True} if gapi.GMAIL_FULL in (acc["scopes"] or "").split() else {}
+        tok = await gapi.access_token(acc["id"], refresh, scope, **kw)
     except gapi.NeedsReauth as e:
         gst.set_reauth(uid, acc["id"], e.reason)
         raise _err(409, "google.needs_reauth", "reconnect this Google account")

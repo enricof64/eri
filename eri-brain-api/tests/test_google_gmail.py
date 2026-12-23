@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 """«Read my Gmail» on the calendar's Google connection (SPEC §824): scopes, incremental consent,
 granular consent, reauth, the internal token route, and the read-only pins. Fake Google, no network."""
-import base64
 from urllib.parse import parse_qs, urlsplit
 
-import pytest
 
 from conftest import CALLERS, T_SERVICE, bearer
 
-from brain_core import connector_crypto as cc
 from brain_api import google_api as gapi
 from test_google_connect import (ALL_SCOPES, CAL, RT_BOB, connect, finish, link, world)  # noqa: F401,F811  (fixtures)
 
@@ -19,8 +16,11 @@ WRITE = {"gmail_modify": "https://www.googleapis.com/auth/gmail.modify",
          "gmail_compose": "https://www.googleapis.com/auth/gmail.compose",
          "gmail_send": "https://www.googleapis.com/auth/gmail.send",
          "gmail_settings": "https://www.googleapis.com/auth/gmail.settings.basic"}
-# never asked, even though the owner approved the write scopes: permanent delete + IMAP, insert/import, labels-only
-FORBIDDEN = ("https://mail.google.com/", "https://www.googleapis.com/auth/gmail.insert",
+# never asked, even though the owner approved the write scopes: insert/import, labels-only, add-ons.
+# The full-mailbox scope (permanent delete + IMAP) is ALSO forbidden everywhere except the one separate opt-in feature
+# `gmail_imap` (owner decision 2026-12-23, see test_google_gmail_imap.py): FULL_SCOPE below.
+FULL_SCOPE = "https://mail.google.com/"
+FORBIDDEN = ("https://www.googleapis.com/auth/gmail.insert",
              "https://www.googleapis.com/auth/gmail.labels", "https://www.googleapis.com/auth/gmail.addons.current.action.compose")
 SVC = bearer(T_SERVICE)
 
@@ -46,11 +46,15 @@ def test_gmail_feature_asks_only_the_read_only_scope():
 
 
 def test_gmail_scopes_are_exactly_the_approved_set():
-    every = {s for v in gapi.FEATURES.values() for s in v if "gmail" in s}
+    every = {s for f, v in gapi.FEATURES.items() if f != "gmail_imap" for s in v if "gmail" in s}
     assert every == {GMAIL, *WRITE.values()}
     for bad in FORBIDDEN:
         assert all(bad != s for v in gapi.FEATURES.values() for s in v)
-    assert not [s for v in gapi.FEATURES.values() for s in v if s.rstrip("/").endswith("mail.google.com")]
+    # the full-mailbox scope: in exactly one feature, which is not one of the five Gmail features and not in any bundle
+    full = [(f, s) for f, v in gapi.FEATURES.items() for s in v if s.rstrip("/").endswith("mail.google.com")]
+    assert full == [("gmail_imap", FULL_SCOPE)]
+    assert "gmail_imap" not in gapi.GMAIL_MAIL_FEATURES and "gmail_imap" not in WRITE
+    assert FULL_SCOPE not in gapi.scopes_for(list(gapi.GMAIL_MAIL_FEATURES))
     for f, sc in WRITE.items():
         assert gapi.FEATURES[f] == (sc,) and f in gapi.OPTIONAL_FEATURES
     assert "gmail_readonly" not in gapi.OPTIONAL_FEATURES
