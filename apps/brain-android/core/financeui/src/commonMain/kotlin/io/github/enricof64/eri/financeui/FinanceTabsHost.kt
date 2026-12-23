@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.financeui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import io.github.enricof64.eri.finance.AccountSummary
+import io.github.enricof64.eri.finance.FinanceSection
+import io.github.enricof64.eri.finance.FinanceStatus
+import io.github.enricof64.eri.finance.FinanceTab
+import io.github.enricof64.eri.finance.envelopesVisible
+import io.github.enricof64.eri.finance.visibleTabs
+import io.github.enricof64.eri.financeui.resources.*
+import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+private fun tabLabel(tab: FinanceTab): String = stringResource(
+    when (tab) {
+        FinanceTab.OVERVIEW -> Res.string.tab_overview
+        FinanceTab.CASHFLOW -> Res.string.tab_cashflow
+        FinanceTab.SPENDING -> Res.string.tab_spending
+        FinanceTab.BENI -> Res.string.tab_beni
+        FinanceTab.TOTALS -> Res.string.tab_totals
+        FinanceTab.SPLIT -> Res.string.tab_split
+    },
+)
+
+/**
+ * The tabs of one scope. Each tab body is an independent composable that takes only the [FinanceSession], so a redesign restyles or
+ * replaces one screen without touching the others; the list of tabs comes from the server's capabilities ([visibleTabs]).
+ */
+@Composable
+internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, onOpenAccount: (AccountSummary) -> Unit) {
+    val tabs = visibleTabs(status, scope, demo = session.demo)
+    var sel by rememberSaveable(scope.name) { mutableStateOf(tabs.first().name) }
+    val current = tabs.firstOrNull { it.name == sel } ?: tabs.first()
+    Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
+        if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it) }, { sel = it.name }, Modifier.fillMaxWidth())
+        when (current) {
+            FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, extra = { NetWorthHistoryCard(session) })
+            FinanceTab.CASHFLOW -> CashflowScreen(session, envelopes = session.demo || status?.envelopesVisible() == true)
+            FinanceTab.SPENDING -> SpendingScreen(session)
+            FinanceTab.BENI -> BeniScreen(session)
+            FinanceTab.TOTALS -> FamilyScreen(session)
+            FinanceTab.SPLIT -> SplitScreen(session)
+        }
+    }
+}

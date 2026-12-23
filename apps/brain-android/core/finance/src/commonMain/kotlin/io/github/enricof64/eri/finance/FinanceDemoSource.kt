@@ -20,6 +20,7 @@ class FinanceDemoSource : FinanceSource {
 
     override suspend fun fetch(path: String, query: Map<String, String>): String {
         if (path == "household") return household()
+        FinanceDemoBudgetJson.bodies[path]?.let { return it }
         val stem = when {
             path.startsWith("accounts/") && path.endsWith("/investment") -> "investment"
             path.startsWith("accounts/") && path.endsWith("/bank") -> "bank"

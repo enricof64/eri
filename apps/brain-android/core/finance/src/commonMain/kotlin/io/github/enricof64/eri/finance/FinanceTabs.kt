@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.finance
+
+/**
+ * The tabs of the app inside a scope ([FinanceSection] stays the scope: personal or family). Gating is by what the server says in
+ * `status.capabilities`; an unsupported tab is not shown, never an empty screen. The family scope has NO Cashflow or Spending tab: one
+ * person's categories are never visible to the other (decision D4), and the household models have no field for them.
+ */
+enum class FinanceTab(val scope: FinanceSection) {
+    OVERVIEW(FinanceSection.HOME),
+    CASHFLOW(FinanceSection.HOME),
+    SPENDING(FinanceSection.HOME),
+    BENI(FinanceSection.HOME),
+    TOTALS(FinanceSection.FAMILY),
+    SPLIT(FinanceSection.FAMILY),
+}
+
+/** The tabs of [scope] for [status]. [demo] shows every tab the demo data has. A status not loaded yet (null) offers only the base tab. */
+fun visibleTabs(status: FinanceStatus?, scope: FinanceSection, demo: Boolean = false): List<FinanceTab> = when (scope) {
+    FinanceSection.HOME -> buildList {
+        add(FinanceTab.OVERVIEW)
+        if (demo || status?.cashflowVisible() == true) { add(FinanceTab.CASHFLOW); add(FinanceTab.SPENDING) }
+        if (demo || status?.assetsVisible() == true) add(FinanceTab.BENI)
+    }
+    FinanceSection.FAMILY -> buildList {
+        add(FinanceTab.TOTALS)
+        if (demo || status?.householdVisible() == true) add(FinanceTab.SPLIT)
+    }
+}

@@ -10,6 +10,8 @@ only what a standalone app needs. The product plan and the server slices (R4, C8
 `docs/dev/eri-finance-plan.md` (PR #187, not merged yet); the contracts are `docs/brain-assist/spec/0900-finance-read-contract.md`, `0905`-`0908`,
 `0917`, `0923`.
 
+The Budget, cash-flow, spending, split and Beni screens (slice R-app 1) and their audit are in `docs/dev/eri-finance-app-budget.md`.
+
 ## What already existed, and what this adds
 
 | Piece | State before | This PR |

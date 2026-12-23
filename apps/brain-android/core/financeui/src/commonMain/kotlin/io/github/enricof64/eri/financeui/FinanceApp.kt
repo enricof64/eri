@@ -233,8 +233,7 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, onLeave: () -> Un
                 loaded is FinanceLoad.Unavailable && !session.demo -> StateCard(loaded.reason, onRetry = { reload++ })
                 loaded is FinanceLoad.Ready && !session.demo && !loaded.data.enabled -> StateCard(io.github.enricof64.eri.finance.FinanceReason.DISABLED, onRetry = { reload++ })
                 open != null -> DetailScreen(session, open)
-                current == FinanceSection.FAMILY -> FamilyScreen(session)
-                else -> HomeScreen(session, session.portfolio::open)
+                else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, session.portfolio::open)
             }
             if (open == null) {
                 TextButton(onClick = onLeave, modifier = Modifier.padding(top = Space.md)) {

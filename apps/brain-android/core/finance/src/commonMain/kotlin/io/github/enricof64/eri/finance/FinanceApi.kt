@@ -98,13 +98,13 @@ class FinanceApi(
 
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
-            "^(status|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|" +
+            "^(status|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|" +
                 "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
         )
 
         /** The server's codes (SPEC §900.1) first, then the plain HTTP status. */
         fun failureOf(status: Int, code: String): FinanceFailure = when (code) {
-            "finance.view_disabled" -> FinanceFailure.DISABLED
+            "finance.view_disabled", "finance.asset_disabled" -> FinanceFailure.DISABLED
             "finance.not_linked" -> FinanceFailure.NOT_LINKED
             "finance.no_bank_accounts" -> FinanceFailure.NO_BANK_ACCOUNTS
             "finance.not_found" -> FinanceFailure.NOT_FOUND
