@@ -23,7 +23,7 @@ UP = HERE / "migrations" / "0033_pim_schema.sql"
 DOWN = HERE / "rollback" / "0033_pim_schema.sql"
 
 TABLES = ("person", "addressbook", "addressbook_acl", "card", "photo_blob", "calendar", "calendar_acl", "cal_object",
-          "change_log", "export_state", "person_note", "interaction", "reminder", "person_tag", "relationship",
+          "change_log", "export_state", "device_token", "person_note", "interaction", "reminder", "person_tag", "relationship",
           "special_date")
 
 
