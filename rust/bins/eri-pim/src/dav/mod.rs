@@ -10,6 +10,7 @@
 //! **What it never does.** No scheduling, no `calendar-*`, no `schedule-outbox`: nothing in this crate can send anything.
 
 pub mod auth;
+pub mod cal;
 pub mod xml;
 
 use crate::MirrorShared;
@@ -36,6 +37,8 @@ pub struct DavConfig {
     pub max_card: usize,
     /// largest accepted inline photo, in bytes
     pub max_photo: usize,
+    /// the zone in which floating times and all-day dates are read (`ERI_PIM_TZ`)
+    pub local_tz: chrono_tz::Tz,
 }
 
 impl Default for DavConfig {
@@ -46,6 +49,7 @@ impl Default for DavConfig {
             page: 1000,
             max_card: 1 << 20,
             max_photo: 256 << 10,
+            local_tz: chrono_tz::UTC,
         }
     }
 }
@@ -74,18 +78,18 @@ const SEG: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b',')
     .remove(b':');
 
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     utf8_percent_encode(s, SEG).to_string()
 }
 
-fn dec(s: &str) -> String {
+pub(crate) fn dec(s: &str) -> String {
     percent_decode_str(s).decode_utf8_lossy().into_owned()
 }
 
-fn principal_href(p: &str) -> String {
+pub(crate) fn principal_href(p: &str) -> String {
     format!("/dav/principals/{}/", enc(p))
 }
-fn home_href(p: &str) -> String {
+pub(crate) fn home_href(p: &str) -> String {
     format!("/dav/addressbooks/{}/", enc(p))
 }
 /// Where a book lives for the person looking at it: their own books under their name, a book SHARED with them inside their
@@ -109,7 +113,7 @@ fn sync_token(book: i64, seq: i64) -> String {
     format!("urn:eri-pim:{book}:{seq}")
 }
 
-fn resp(status: u16, headers: &[(&str, &str)], body: impl Into<Body>) -> Response {
+pub(crate) fn resp(status: u16, headers: &[(&str, &str)], body: impl Into<Body>) -> Response {
     let mut b = Response::builder()
         .status(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
     for (k, v) in headers {
@@ -119,7 +123,7 @@ fn resp(status: u16, headers: &[(&str, &str)], body: impl Into<Body>) -> Respons
         .unwrap_or_else(|_| Response::new(Body::empty()))
 }
 
-fn xml_resp(status: u16, body: String) -> Response {
+pub(crate) fn xml_resp(status: u16, body: String) -> Response {
     resp(
         status,
         &[
@@ -130,7 +134,7 @@ fn xml_resp(status: u16, body: String) -> Response {
     )
 }
 
-fn dav_error(status: u16, inner: &str) -> Response {
+pub(crate) fn dav_error(status: u16, inner: &str) -> Response {
     xml_resp(status, xml::error_body(inner))
 }
 
@@ -153,9 +157,9 @@ fn too_many(secs: u64) -> Response {
     )
 }
 
-struct Who {
-    person: String,
-    token: i64,
+pub(crate) struct Who {
+    pub(crate) person: String,
+    pub(crate) token: i64,
 }
 
 /// Check the credentials. The failure window is per SOURCE ADDRESS only: tokens are 256 random bits, so counting failures per user
@@ -205,18 +209,21 @@ fn refused(reason: &'static str, r: Response) -> Response {
     r
 }
 
-enum Route {
+pub(crate) enum Route {
     WellKnown,
     Root,
     Principal(String),
     Home(String),
     Book(String, String),
     Card(String, String, String),
+    CalHome(String),
+    Cal(String, String),
+    Obj(String, String, String),
     Other,
 }
 
 fn route(path: &str) -> Route {
-    if path == "/.well-known/carddav" {
+    if path == "/.well-known/carddav" || path == "/.well-known/caldav" {
         return Route::WellKnown;
     }
     let Some(rest) = path.strip_prefix("/dav") else {
@@ -230,9 +237,14 @@ fn route(path: &str) -> Route {
         .as_slice()
     {
         [] => Route::Root,
-        ["principals"] | ["addressbooks"] => Route::Root,
+        ["principals"] | ["addressbooks"] | ["calendars"] => Route::Root,
         ["principals", p] => Route::Principal((*p).to_string()),
         ["addressbooks", o] => Route::Home((*o).to_string()),
+        ["calendars", o] => Route::CalHome((*o).to_string()),
+        ["calendars", o, sl] => Route::Cal((*o).to_string(), (*sl).to_string()),
+        ["calendars", o, sl, h] => {
+            Route::Obj((*o).to_string(), (*sl).to_string(), (*h).to_string())
+        }
         ["addressbooks", o, s] => Route::Book((*o).to_string(), (*s).to_string()),
         ["addressbooks", o, s, h] => {
             Route::Card((*o).to_string(), (*s).to_string(), (*h).to_string())
@@ -316,6 +328,26 @@ async fn dispatch(
         .unwrap_or("0")
         .to_string();
     match (m.as_str(), r) {
+        ("PROPFIND", r @ (Route::CalHome(_) | Route::Cal(..) | Route::Obj(..))) => {
+            ("propfind", cal::propfind(d, who, r, &depth, body).await)
+        }
+        ("REPORT", Route::Cal(o, s)) => ("report", cal::report(d, who, &o, &s, body).await),
+        ("GET" | "HEAD", Route::Obj(o, s, href)) => (
+            "get",
+            cal::get_object(d, who, h, &o, &s, &href, m == Method::HEAD).await,
+        ),
+        ("PUT", Route::Obj(o, s, href)) => {
+            ("put", cal::put_object(d, who, h, &o, &s, &href, body).await)
+        }
+        ("DELETE", Route::Obj(o, s, href)) => {
+            ("delete", cal::delete_object(d, who, h, &o, &s, &href).await)
+        }
+        ("MKCALENDAR", Route::Cal(o, s)) => {
+            ("mkcalendar", cal::mkcalendar(d, who, &o, &s, body).await)
+        }
+        ("PROPPATCH", Route::Cal(o, s)) => {
+            ("proppatch", cal::proppatch(d, who, &o, &s, body).await)
+        }
         ("PROPFIND", r) => ("propfind", propfind(d, who, r, &depth, body).await),
         ("REPORT", Route::Book(o, s)) => ("report", report(d, who, &o, &s, body).await),
         ("REPORT", _) => ("report", dav_error(403, "<D:supported-report/>")),
@@ -355,7 +387,7 @@ enum Res<'a> {
     Card(&'a BookInfo, &'a CardMeta),
 }
 
-fn privileges(a: Access, collection: bool) -> String {
+pub(crate) fn privileges(a: Access, collection: bool) -> String {
     let mut p = String::from(
         "<D:privilege><D:read/></D:privilege><D:privilege><D:read-current-user-privilege-set/></D:privilege>",
     );
@@ -435,6 +467,10 @@ fn prop(res: &Res<'_>, ns: &str, local: &str, me: &str) -> Option<String> {
             Res::Book(b) => Some(format!("<D:owner><D:href>{}</D:href></D:owner>", esc(&principal_href(&b.owner)))),
             _ => None,
         },
+        (xml::CAL, "calendar-home-set") => match res {
+            Res::Principal(p) => Some(format!("<CAL:calendar-home-set><D:href>{}</D:href></CAL:calendar-home-set>", esc(&cal::cal_home_href(p)))),
+            _ => None,
+        },
         (CARD, "addressbook-home-set") => match res {
             Res::Principal(p) => Some(format!("<C:addressbook-home-set><D:href>{}</D:href></C:addressbook-home-set>", esc(&home_href(p)))),
             _ => None,
@@ -461,7 +497,7 @@ const ALLPROP: [(&str, &str); 7] = [
     (DAV, "sync-token"),
 ];
 
-fn tag_of(ns: &str, local: &str) -> String {
+pub(crate) fn tag_of(ns: &str, local: &str) -> String {
     match ns {
         DAV => format!("<D:{local}/>"),
         CARD => format!("<C:{local}/>"),
@@ -506,15 +542,15 @@ fn response_for(href: String, res: &Res<'_>, rq: &Req, me: &str) -> xml::Respons
     }
 }
 
-fn forbidden() -> Response {
+pub(crate) fn forbidden() -> Response {
     resp(403, &[("content-length", "0")], Body::empty())
 }
 
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     resp(404, &[("content-length", "0")], Body::empty())
 }
 
-fn db_error() -> Response {
+pub(crate) fn db_error() -> Response {
     resp(500, &[("content-length", "0")], Body::empty())
 }
 
@@ -599,7 +635,9 @@ async fn propfind(d: &Dav, who: &Who, r: Route, depth: &str, body: &[u8]) -> Res
                 me,
             ));
         }
-        Route::WellKnown | Route::Other => return not_found(),
+        Route::WellKnown | Route::Other | Route::CalHome(_) | Route::Cal(..) | Route::Obj(..) => {
+            return not_found();
+        }
     }
     xml_resp(207, xml::multistatus(&out, None))
 }
@@ -961,7 +999,7 @@ async fn sync_collection(d: &Dav, b: &BookInfo, rq: &Req, me: &str) -> Response 
 
 // ── resources ────────────────────────────────────────────────────────────────────
 
-fn etag_matches(header: Option<&str>, etag: &str) -> bool {
+pub(crate) fn etag_matches(header: Option<&str>, etag: &str) -> bool {
     header.is_some_and(|h| {
         h.split(',')
             .any(|t| t.trim() == "*" || t.trim().trim_start_matches("W/") == etag)
@@ -983,7 +1021,7 @@ async fn open_book(
     }
 }
 
-fn hv<'a>(h: &'a HeaderMap, k: &str) -> Option<&'a str> {
+pub(crate) fn hv<'a>(h: &'a HeaderMap, k: &str) -> Option<&'a str> {
     h.get(k).and_then(|v| v.to_str().ok())
 }
 

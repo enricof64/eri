@@ -155,3 +155,6 @@ macro_rules! fixture {
 fixture!(apple_contacts, "apple-contacts.json");
 fixture!(android_dav_sync, "android-dav-sync.json");
 fixture!(generic_dav_client, "generic-dav.json");
+fixture!(caldav_apple, "caldav-apple.json");
+fixture!(caldav_android, "caldav-android.json");
+fixture!(caldav_generic, "caldav-generic.json");

@@ -10,6 +10,7 @@
 //! * The driver is built without date types: dates and instants cross as text with explicit casts.
 //! * Nothing here logs a value; errors carry a kind and the database's own message text only (never parameters).
 
+pub mod cal;
 pub mod dav;
 pub mod mirror;
 pub mod people;
@@ -127,6 +128,9 @@ impl Store {
             &[&scope],
         )
         .await?;
+        // a person also gets a calendar and a task list
+        c.execute("INSERT INTO pim.calendar (owner_scope, slug, display_name, components) VALUES ($1, 'calendar', 'Calendar', '{VEVENT}') ON CONFLICT (owner_scope, slug) DO NOTHING", &[&scope]).await?;
+        c.execute("INSERT INTO pim.calendar (owner_scope, slug, display_name, components) VALUES ($1, 'tasks', 'Tasks', '{VTODO}') ON CONFLICT (owner_scope, slug) DO NOTHING", &[&scope]).await?;
         let r = c
             .query_one(
                 "SELECT id FROM pim.addressbook WHERE owner_scope = $1 AND slug = 'contacts'",

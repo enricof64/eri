@@ -75,6 +75,8 @@ found`, `400` for a patch with nothing to change or an empty text, `403 sensitiv
 | `PATCH /events/{uid}` | assistant `calendar_update` (`brain.py:345`); dashboard `calendario.js:463` | the updated event; an empty string removes `location`/`description` |
 | `DELETE /events/{uid}` | assistant `calendar_delete` (`brain.py:370`); dashboard `calendario.js:438` | `deleted`, `calendar` |
 
+Served natively since phase 3 (`rust/bins/eri-pim/src/calapi.rs`), replayed by `rust/bins/eri-pim/tests/golden_calendar.rs`; the accepted differences are in `rust/bins/eri-pim/DEVIATIONS.md`. Task lists are CalDAV `VTODO` calendars (no `/v1` route). Birthdays come from ONE source, the card.
+
 Range bounds: a naive value (a date, or a date-time without offset) is read in the **container zone**; a value with an offset
 or `Z` keeps it. `start`/`end` in answers are ISO 8601 with the offset the event carries (all-day: a bare date).
 

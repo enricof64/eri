@@ -27,6 +27,17 @@ const CODE_TOKENS: &[&str] = &[
     "auto_schedule",
     "schedule_outbox",
     "schedule-tag",
+    "schedule-",
+    "partstat",
+    "rsvp",
+    // nothing here may open a connection of its own or start a program: the only network a PIM crate speaks is its database
+    "reqwest",
+    "ureq",
+    "hyper_util::client",
+    "tcpstream::connect",
+    "udpsocket",
+    "command::new",
+    "process::command",
 ];
 
 /// Crates that send mail or speak SMTP.
@@ -101,6 +112,9 @@ fn the_lint_bites() {
     assert!(!scan_text("use lettre::Message;").is_empty());
     assert!(!scan_text("fn send_imip() {}").is_empty());
     // comments and data are fine
+    assert!(!scan_text("let s = TcpStream::connect(addr).await?;").is_empty());
+    assert!(!scan_text("std::process::Command::new(\"sendmail\")").is_empty());
+    assert!(!scan_text("if att.partstat == \"NEEDS-ACTION\" { notify(att) }").is_empty());
     assert!(scan_text("// we never speak SMTP here").is_empty());
     assert!(scan_text("let a = \"ATTENDEE:mailto:x@example.invalid\";").is_empty());
 }

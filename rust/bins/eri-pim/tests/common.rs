@@ -357,6 +357,7 @@ pub async fn start_with_lag(
         mirror: Arc::new(MirrorShared::default()),
         export_dir,
         export_max_lag_secs: max_lag,
+        local_tz: chrono_tz::Europe::Rome,
     };
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
@@ -483,6 +484,7 @@ pub async fn start_dav(store: Store, page: usize) -> DavRun {
         enabled: true,
         cfg: Arc::new(DavConfig {
             page,
+            local_tz: chrono_tz::Europe::Rome,
             ..DavConfig::default()
         }),
         limits: Arc::new(auth::Limits::new(10, 100_000)),
@@ -588,6 +590,61 @@ pub async fn dav_world(db: &Db, store: &Store) -> World {
     )
     .await
     .unwrap();
+    // calendars: events of the corpus in alice's calendar, a task, a shared household calendar
+    store.provision_scope("alice").await.unwrap();
+    store.provision_scope("bob").await.unwrap();
+    let corpus = repo_root().join("rust/crates/eri-pim-core/tests/corpus");
+    let cal = store
+        .calendar_at("alice", "alice", "calendar")
+        .await
+        .unwrap()
+        .unwrap();
+    for (href, file) in [
+        ("ev-0001.ics", "ev_simple.ics"),
+        ("ev-0002.ics", "ev_allday.ics"),
+        ("ev-0004.ics", "ev_weekly_exceptions.ics"),
+        ("ev-0005.ics", "ev_count_rule.ics"),
+        ("ev-0009.ics", "ev_attendees_alarm.ics"),
+    ] {
+        store
+            .put_object(
+                cal.id,
+                href,
+                &std::fs::read(corpus.join(file)).unwrap(),
+                &eri_pim_store::dav::Cond::default(),
+                "seed",
+            )
+            .await
+            .unwrap();
+    }
+    let tasks = store
+        .calendar_at("alice", "alice", "tasks")
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .put_object(
+            tasks.id,
+            "todo-0001.ics",
+            &std::fs::read(corpus.join("todo_simple.ics")).unwrap(),
+            &eri_pim_store::dav::Cond::default(),
+            "seed",
+        )
+        .await
+        .unwrap();
+    db.admin.batch_execute(
+        "INSERT INTO pim.calendar (owner_scope, slug, display_name, shared, components) VALUES ('family', 'household', 'Household', true, '{VEVENT}');
+         INSERT INTO pim.calendar_acl (calendar_id, user_id, role) SELECT id, 'alice', 'write' FROM pim.calendar WHERE owner_scope = 'family';
+         INSERT INTO pim.calendar_acl (calendar_id, user_id, role) SELECT id, 'bob', 'read' FROM pim.calendar WHERE owner_scope = 'family';",
+    )
+    .await
+    .unwrap();
+    let hh = store
+        .calendar_at("alice", "family", "household")
+        .await
+        .unwrap()
+        .unwrap();
+    store.put_object(hh.id, "bins.ics", b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:household-bins\r\nDTSTAMP:20261201T000000Z\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Bins out\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", &eri_pim_store::dav::Cond::default(), "seed").await.unwrap();
     let mut t = std::collections::BTreeMap::new();
     let (_, a) = make_token(store, "alice", "alice phone").await;
     let (_, b) = make_token(store, "bob", "bob phone").await;

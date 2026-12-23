@@ -14,6 +14,7 @@
 //! of a request is ever logged.
 
 pub mod admin;
+pub mod calapi;
 pub mod contact;
 pub mod crm;
 pub mod dav;
@@ -78,6 +79,8 @@ pub struct App {
     /// where the mirror is written (None: no mirror configured)
     pub export_dir: Option<std::path::PathBuf>,
     pub export_max_lag_secs: f64,
+    /// the zone in which floating times, all-day dates and bare local times of a request are read (`ERI_PIM_TZ`)
+    pub local_tz: chrono_tz::Tz,
 }
 
 /// The caller, from the placeholder headers.
@@ -126,6 +129,7 @@ pub fn router(app: App) -> Router {
         .route("/health", get(health))
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
+        .merge(calapi::routes())
         .with_state(app)
 }
 

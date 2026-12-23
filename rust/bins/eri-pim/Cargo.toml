@@ -27,6 +27,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync"
 tokio-postgres.workspace = true
 deadpool-postgres.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 serde_json.workspace = true
 percent-encoding.workspace = true
 quick-xml.workspace = true

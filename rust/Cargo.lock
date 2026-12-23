@@ -294,7 +294,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
+ "wasm-bindgen",
  "windows-link",
 ]
 
@@ -687,6 +689,7 @@ dependencies = [
  "chrono-tz",
  "flate2",
  "proptest",
+ "rrule",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -700,6 +703,7 @@ dependencies = [
  "axum",
  "blake3",
  "chrono",
+ "chrono-tz",
  "deadpool-postgres",
  "eri-config",
  "eri-obs",
@@ -1748,6 +1752,19 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+
+[[package]]
+name = "rrule"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "720acfb4980b9d8a6a430f6d7a11933e701ebbeba5eee39cc9d8c5f932aaff74"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "log",
+ "regex",
+ "thiserror",
+]
 
 [[package]]
 name = "rsqlite-vfs"

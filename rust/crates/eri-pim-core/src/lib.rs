@@ -17,6 +17,7 @@ pub mod ical;
 pub mod mirror;
 pub mod model;
 pub mod phone;
+pub mod recur;
 pub mod vcard;
 
 /// Hard bounds applied before any parsing work.

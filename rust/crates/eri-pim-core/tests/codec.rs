@@ -248,7 +248,9 @@ fn event_indexes() {
     assert_eq!(e.last_occurrence_utc, Some(utc(2026, 12, 30, 18, 0))); // 19:00 Rome = 18:00 UTC
 
     let e = ix("ev_count_rule.ics");
-    assert!(e.needs_expansion && e.last_occurrence_utc.is_none() && !e.unbounded);
+    // COUNT=10 daily from 1 December 08:00 (Rome): the engine finds the end, 10 December 08:30 local = 07:30 UTC
+    assert!(!e.needs_expansion && !e.unbounded);
+    assert_eq!(e.last_occurrence_utc, Some(utc(2026, 12, 10, 7, 30)));
     let e = ix("ev_unbounded_birthday.ics");
     assert!(e.unbounded && e.last_occurrence_utc.is_none() && e.all_day);
 
