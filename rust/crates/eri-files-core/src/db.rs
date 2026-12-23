@@ -363,9 +363,11 @@ mod tests {
     fn v7_adds_the_admin_column_and_keeps_every_v6_grant_as_it_was() {
         let mut c = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut c).unwrap();
-        // build a v6 database by hand: drop the column the way an older build never had it
+        // build a v6 database by hand: drop the column and the v8 tables the way an older build never had them
         c.execute_batch(
             "ALTER TABLE folder_member DROP COLUMN admin;
+             DROP TABLE share_audit;
+             DROP TABLE share_link;
              INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'00','bob','write','alice',5);
              UPDATE meta SET v='6' WHERE k='schema_version';",
         )
