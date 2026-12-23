@@ -30,6 +30,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-pim-store          ERI PIM: the Postgres access to schema pim (the single writer's SQL, the mirror's reads, the restore); never DDL (docs/dev/eri-pim.md)
     eri-pim-core           ERI PIM (native contacts and calendar): vCard/iCalendar codecs, derived indexes, the plain-file mirror; no network, no database, no send path (docs/dev/eri-pim.md)
     eri-mail-core          ERI Mail: the per-mailbox encrypted store (read side), conversations, unified inbox (see eri-mail.md)
+    eri-mail-core          ERI Mail: the per-mailbox encrypted store (read and write side, schema and migrations), conversations, unified inbox (see eri-mail.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
     eri-finance-match      ERI Finance matching cores: own-account transfer reconciliation, recurring payments, rules, joint-account attribution (eri-finance-match.md, shared/finance-match-golden)
     eri-finance-engine     ERI Finance numeric engine: performance (TWR, XIRR, attribution) and Monte Carlo forecasting, pure and seeded (eri-finance-engine.md)
@@ -82,6 +83,7 @@ Default listen ports of the Rust services. A new service takes the next free one
 | 8801 | eri-pim CardDAV | loopback |
 | 8802 | eri-finance-engine | loopback |
 | `eri-mail` (`rust/bins/eri-mail`, crate `eri-mail-core`) | the engine of `brain-assist/assist/mailclient/` (store, `/v1/mail`), by strangler; AI stays in Python | T4: talks to mail providers and parses hostile mail; owns the per-mailbox stores, no Postgres | [eri-mail.md](eri-mail.md), `eri-mail-core-contract.md`, `shared/mail-golden/` | first slice: read-only inbox, conversation, counts on stores written by the Python oracle; search and the writer are next; not deployed |
+| `eri-mail` (`rust/bins/eri-mail`, crate `eri-mail-core`) | the engine of `brain-assist/assist/mailclient/` (store, `/v1/mail`), by strangler; AI stays in Python | T4: talks to mail providers and parses hostile mail; owns the per-mailbox stores, no Postgres | [eri-mail.md](eri-mail.md), `eri-mail-core-contract.md`, `shared/mail-golden/` | inbox, search, conversation, counts, pins; the store writer and migrations are in the library (invented copies only); sync adapters are next; not deployed |
 
 ## Toolchain
 

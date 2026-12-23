@@ -5,10 +5,14 @@
 //! Nothing here logs mail text; errors carry stable codes only.
 
 pub mod crypto;
+pub mod fixture;
 pub mod query;
+pub mod schema;
 pub mod store;
+pub mod threads;
 pub mod time;
 pub mod unified;
+pub mod writer;
 
 /// A failure with a stable machine code (`mail.*`), never text from a message.
 #[derive(Debug, Clone, PartialEq, Eq)]

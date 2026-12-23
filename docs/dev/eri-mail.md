@@ -3,7 +3,7 @@
 The owner chose option B (2026-12-23): Rust owns the mail store and `/v1/mail`; Python stays for the AI only (triage, summaries, drafts,
 agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_plans/audit-20261219/eri-mail-rust-eval-20261223.md`,
 `eri-mail-rust-g1-20261223.md`. The HTTP contract and the golden fixtures are `docs/dev/eri-mail-core-contract.md` and
-`shared/mail-golden/` (written by the M2a work; this PR is stacked on #248, and `materialise.py` needs the M2a oracle).
+`shared/mail-golden/` (written by the M2a work; this PR is stacked on #248, and `materialise.py` is only an optional cross-check).
 
 ## State of this slice
 
@@ -11,21 +11,41 @@ agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_pl
 |---|---|
 | `crates/eri-mail-core` | crypto of the store format v1 (byte for byte that of `mailclient/crypto.py`), read-only store at schema v2, conversation list, hydrate, counts, one conversation, unified merge with cursors, **search** (query parser, FTS5 over the attached `fts.db`, BM25 x recency, keyset paging, highlights), sender pins |
 | `bins/eri-mail` (bin `eri-mail serve`) | `/v1/mail/inbox`, `/inbox/counts`, `/search`, `/conversations/{mailbox}/{cid}`, `GET|PUT /senders/categories`, `/health` |
-| not yet | the writer (ckey grouping, `conv` maintenance, migrations, sync adapters, outbox), semantic search, `live` mailbox mode, rate limits |
+| writer | store creation, `upsert` with conversation grouping, `conv` maintenance, FTS index, schema migrations (invented copies only): in the library, not in `serve` |
+| not yet | sync adapters (IMAP/Gmail/JMAP), outbox, semantic search, `live` mailbox mode, rate limits, the writer behind HTTP |
 | golden | `bins/eri-mail/tests/golden.rs` replays all 54 steps of `shared/mail-golden/expected.json` over HTTP: 54 pass. It works on a copy of the fixture stores because the pin steps write. |
 
 The only write is the sender pin, behind `ERI_MAIL_PIN_WRITES` (off by default; off answers `403 mail.writes_disabled`). Python writes the same store, so turn it on only when Python no longer pins: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
 separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
 and `fts.db` is attached `mode=ro`.
 
-The golden stores are written by the **Python oracle** (`crates/eri-mail-core/tests/materialise.sh <dir>`, which runs `materialise.py`
-in the brain-assist image) and opened by Rust. Loading the dataset from Rust is the writer slice, so for now a CI job needs the image once:
+The golden stores are now built **by the Rust writer** inside the test (`eri_mail_core::fixture::build_golden_stores` from
+`shared/mail-golden/dataset.json`, into a temp dir); the missing-fixture case is a failure, not a skip. The Rust CI job
+(`tests.yml`, `cargo test --locked --workspace`) therefore runs the golden replay for real, and `shared/*-golden` is already in its
+path filter. The Python oracle stays as an optional local cross-check (`tests/materialise.sh <dir>`, then
+`ERI_MAIL_GOLDEN_STORE=<dir>`): both kinds of store give 54/54.
 
-```
-rust/crates/eri-mail-core/tests/materialise.sh /tmp/mailfix
-cd rust && ERI_MAIL_GOLDEN_STORE=/tmp/mailfix cargo test -p eri-mail-server --test golden -- --nocapture
-```
+The writer (`writer.rs`) is a statement-for-statement port of `MailStore.upsert` / `_refresh_conv` / `_index` and of `threads.py`
+(grouping by `ckey`: the code is the oracle, so on a merge the smallest key survives, as contract §3 says; the module docstring of
+`threads.py` says "older first message" and is stale). The oracle's grouping tests are ported (`tests/grouping.rs`: every arrival
+order, merge, Gmail trust, the subject fallback with its window and shared correspondent, the owner's reply in Sent) plus a
+`proptest` property: random forests group identically in any arrival order and equal the components of the parent forest.
 
+## Schema and migrations (the DDL exception, in code)
+
+`schema.rs` holds the DDL and the migrations (1 base, 2 conversations), ported from `store.py` and `brain_core/sqlite_migrate.py`:
+all missing migrations in one `BEGIN IMMEDIATE` transaction with the `PRAGMA user_version` bump, the expected-columns check before
+the commit, idempotent statements; a failure rolls back the added columns and the version. Guards:
+
+- `eri-mail serve` and `ReadStore` never migrate and refuse a store below v2.
+- `migrate_store` is a library function only (no CLI, no serve path) and **refuses any store without an `INVENTED-COPY` marker file**,
+  which only fixtures and tests create. A real store never has it, so real stores cannot be migrated by this code until that guard is
+  removed in a reviewed change, after Enrico's go.
+- It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
+  `keys.json`; no backup, no migration.
+- Checked against the oracle on a copy of an invented 20,000-message v1 store: the Rust migration and the Python one give identical
+  `conv`, `conv_ctr` and `ckey` contents, and the Python `MailStore` opens the Rust-migrated copy at v2 without migrating again
+  (`tests/migrate.rs`, `--ignored`, by hand).
 
 ## Port
 

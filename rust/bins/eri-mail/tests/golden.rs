@@ -159,24 +159,42 @@ fn same(
     }
 }
 
+fn golden_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../shared/mail-golden")
+}
+
+/// The fixtures are in the tree: a missing file is a failure, never a skip.
 #[test]
-fn replays_the_golden_steps_it_implements() {
-    let Ok(dir) = std::env::var("ERI_MAIL_GOLDEN_STORE") else {
+fn replays_every_golden_step_on_stores_written_by_the_rust_writer() {
+    let out = std::env::temp_dir().join(format!("eri-mail-rs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let ds = std::fs::read_to_string(golden_dir().join("dataset.json"))
+        .expect("shared/mail-golden/dataset.json");
+    eri_mail_core::fixture::build_golden_stores(&ds, &out)
+        .expect("the Rust writer builds the golden stores");
+    replay(&out);
+}
+
+/// Optional cross-check: the same steps on stores written by the Python oracle (`materialise.sh`). Skips without the variable.
+#[test]
+fn replays_every_golden_step_on_stores_written_by_the_python_oracle() {
+    let Some(dir) = std::env::var("ERI_MAIL_GOLDEN_STORE")
+        .ok()
+        .filter(|d| !d.is_empty())
+    else {
         eprintln!(
-            "SKIPPED: ERI_MAIL_GOLDEN_STORE is not set (materialise the oracle stores first, docs/dev/eri-mail.md)"
+            "SKIPPED: ERI_MAIL_GOLDEN_STORE is not set (cross-check against the Python oracle, docs/dev/eri-mail.md)"
         );
         return;
     };
+    replay(&PathBuf::from(dir));
+}
+
+fn replay(dir: &std::path::Path) {
     // the pin steps write: work on a copy, never on the fixture
-    let dir = copy_tree(&PathBuf::from(dir));
-    let golden =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../shared/mail-golden/expected.json");
-    let Ok(text) = std::fs::read_to_string(&golden) else {
-        eprintln!(
-            "SKIPPED: shared/mail-golden/expected.json is not in this tree yet (it comes with the M2a contract PR #248 this branch is stacked on)"
-        );
-        return;
-    };
+    let dir = copy_tree(dir);
+    let text = std::fs::read_to_string(golden_dir().join("expected.json"))
+        .expect("shared/mail-golden/expected.json");
     let expected: Value = serde_json::from_str(&text).unwrap();
     let on = serve(&dir, true);
     let off = serve(&dir, false);

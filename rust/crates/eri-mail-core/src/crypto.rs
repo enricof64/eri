@@ -81,6 +81,38 @@ impl MasterKey {
     }
 }
 
+/// `n` random bytes from the OS.
+pub fn random_bytes(n: usize) -> Result<Vec<u8>, KeyError> {
+    use std::io::Read;
+    let mut b = vec![0u8; n];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut b))
+        .map_err(|_| KeyError::Missing)?;
+    Ok(b)
+}
+
+impl MasterKey {
+    /// A new data key for a mailbox seen for the first time: `(wrapped, plain)`.
+    pub fn new_data_key(&self, mailbox: &str) -> Result<(Vec<u8>, Vec<u8>), KeyError> {
+        let data = random_bytes(32)?;
+        let nonce = random_bytes(12)?;
+        let c = Aes256Gcm::new_from_slice(&self.wrap).map_err(|_| KeyError::Invalid)?;
+        let ct = c
+            .encrypt(
+                Nonce::from_slice(&nonce),
+                Payload {
+                    msg: &data,
+                    aad: &aad(&["wrap", mailbox]),
+                },
+            )
+            .map_err(|_| KeyError::Invalid)?;
+        let mut wrapped = vec![FORMAT_V1];
+        wrapped.extend_from_slice(&nonce);
+        wrapped.extend_from_slice(&ct);
+        Ok((wrapped, data))
+    }
+}
+
 /// Decrypt one row value (`enc` column). The AAD binds it to the mailbox and the row id.
 pub fn open_sealed(
     data_key: &[u8],
@@ -102,7 +134,7 @@ pub fn open_sealed(
     .map_err(|_| KeyError::RowUnreadable)
 }
 
-/// Encrypt one row value (format v1, random nonce from the OS). Used for the sender pins only.
+/// Encrypt one row value (format v1, random nonce from the OS). Used for the sender pins and by the writer.
 pub fn seal(data_key: &[u8], mailbox: &str, row: &str, plain: &[u8]) -> Result<Vec<u8>, KeyError> {
     use std::io::Read;
     let mut nonce = [0u8; 12];
