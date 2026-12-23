@@ -156,6 +156,10 @@ def _noted(stats: Counter, op: str, status: int, reason: str) -> None:
         log.warning("gmail: HTTP %s reason=%s on %s", status, reason or "-", op)
 
 
+class _Tripped(Exception):
+    """Internal: the streak limit was reached while a read waited for the concurrency slot."""
+
+
 class Gaps:
     """Messages one operation could not read, for the caller to record: counts per stable code, and (capped) ids."""
 
@@ -499,8 +503,8 @@ class GmailApiBackend:
                 break
         return out[:limit]
 
-    async def _meta(self, mid: str, *, patient: bool = False,
-                    deadline: Optional[float] = None) -> Dict[str, Any]:
+    async def _meta(self, mid: str, *, patient: bool = False, deadline: Optional[float] = None,
+                    skip: Any = None) -> Dict[str, Any]:
         """One message's metadata. `patient` (bulk scans): when Google still says «slow down» after the client's
         own retries, pause (exponential, jittered) and try again, until `deadline` (monotonic)."""
         pause = 5.0
@@ -508,6 +512,8 @@ class GmailApiBackend:
         for k in range(tries):
             try:
                 async with self._sem:
+                    if skip is not None and skip():              # judged throttled while this waited for its turn
+                        raise _Tripped()
                     d = await self.c.message_metadata(mid)
                 break
             except RateLimited:
@@ -555,7 +561,8 @@ class GmailApiBackend:
     async def metadata_isolated(self, ids: Iterable[str]) -> Tuple[List[Dict[str, Any]], List[Tuple[str, str]]]:
         """Like `metadata_many`, but ONE message that cannot be read does not fail the lot: a persistent throttle or a
         per-message 403 skips it and goes on. Returns `(metadata in order, [(id, code)] skipped)`. Only a mailbox-wide
-        failure raises: `FAIL_STREAK` failed reads in a row (any success resets the count) re-raise the last error.
+        throttle raises: `FAIL_STREAK` throttled reads in a row (any success resets the count) raise `RateLimited`.
+        Per-message 403s never count: they are visible as `gap_reasons`, not as an outage.
         Ids only travel in memory; the caller decides what to keep."""
         ids = list(ids)
         streak, last, tripped = 0, None, False
@@ -563,18 +570,19 @@ class GmailApiBackend:
 
         async def one(i: str) -> Optional[Dict[str, Any]]:
             nonlocal streak, last, tripped
-            if tripped:
-                return None                                   # tripped: queued reads do not fire
             try:
-                d = await self._meta(i)
-            except NotFound:
+                d = await self._meta(i, skip=lambda: tripped)     # checked inside the slot: queued reads stop firing
+            except (_Tripped, NotFound):
                 return None
-            except (RateLimited, MessageForbidden) as e:
+            except RateLimited as e:
                 streak, last = streak + 1, e
                 tripped = tripped or streak >= FAIL_STREAK
-                code = "mail.rate_limited" if isinstance(e, RateLimited) else "mail.forbidden_message"
-                failed.append((i, code))
-                self.gaps.note(i, code)
+                failed.append((i, "mail.rate_limited"))
+                self.gaps.note(i, "mail.rate_limited")
+                return None
+            except MessageForbidden:
+                failed.append((i, "mail.forbidden_message"))     # a property of that message: never counts as a throttle
+                self.gaps.note(i, "mail.forbidden_message")
                 return None
             streak = 0
             return d

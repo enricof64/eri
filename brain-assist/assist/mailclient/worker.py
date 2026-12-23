@@ -48,14 +48,17 @@ async def run_pass(users: Iterable[str]) -> List[str]:
             if await asyncio.to_thread(V.sync_retry_due, st):
                 resync.append(box)                         # a throttle or an outage left it in `error`: try again
     ran: List[str] = []
-    for i in range(0, len(todo), max_jobs()):
-        chunk = todo[i:i + max_jobs()]
-        await asyncio.gather(*(manage.run_job(b, j) for b, j in chunk), return_exceptions=True)
-        ran += [j for _b, j in chunk]
-    # Sync is idempotent (upserts, a cursor that only moves forward), so a worker process and the chat process syncing the
-    # same mailbox at once only waste a call; in one process the per-mailbox lock already serialises them.
-    if resync:
-        await asyncio.gather(*(V.sync(b, force=True) for b in resync), return_exceptions=True)
+
+    async def jobs_pass() -> None:
+        for i in range(0, len(todo), max_jobs()):
+            chunk = todo[i:i + max_jobs()]
+            await asyncio.gather(*(manage.run_job(b, j) for b, j in chunk), return_exceptions=True)
+            ran.extend(j for _b, j in chunk)
+
+    # A backfill job can run for hours: a mailbox left in `error` is synced alongside it, not queued behind it. Sync is
+    # idempotent (upserts, a cursor that only moves forward), so a worker process and the chat process syncing the same
+    # mailbox at once only waste a call; inside one process the per-mailbox lock already serialises them.
+    await asyncio.gather(jobs_pass(), *(V.sync(b, force=True) for b in resync), return_exceptions=True)
     return ran
 
 

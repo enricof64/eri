@@ -240,6 +240,9 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
         if gaps is not None:
             gaps.take()                                            # what an earlier backfill or listing skipped is not this sync's
         st.set_state(state="syncing", error="", sync_at=str(int(time.time())))
+        counters = getattr(be, "error_counters", None)
+        before = {(c["op"], c["status"], c["reason"]): c["count"] for c in counters()} if counters else {}
+        be.errors_before = before                                  # `last_errors` of this sync = what happened since now
         old_gaps = await asyncio.to_thread(_gap_rows, st)
         retried: List[str] = []
         try:
@@ -292,8 +295,11 @@ def _finish_gaps(st: S.MailStore, be: Any, old: List[Tuple[str, str]], retried: 
     for c in final.values():
         reasons[c] = reasons.get(c, 0) + 1
     counters = getattr(be, "error_counters", None)
+    before = getattr(be, "errors_before", {}) or {}
+    delta = [dict(c, count=c["count"] - before.get((c["op"], c["status"], c["reason"]), 0)) for c in (counters() if counters else [])]
+    delta = [c for c in delta if c["count"] > 0]
     st.set_state(partial="1" if final else "0", sync_gaps=str(len(final)), gap_reasons=json.dumps(reasons, sort_keys=True),
-                 last_errors=json.dumps(counters()[:20] if counters else [], sort_keys=True))
+                 last_errors=json.dumps(delta[:20], sort_keys=True))
 
 
 async def _retry_gaps(box: Box, be: Any, st: S.MailStore, keep: set, retried: List[str]) -> int:
@@ -435,9 +441,10 @@ async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set
                 gaps.note(i, e.code)                         # this one message is a gap; only a long run of them is the mailbox
                 if retried is not None:
                     retried.append(i)                        # replaced by the fresh note above
-                streak += 1
-                if streak >= int(getattr(be, "fail_streak", 20) or 20):
-                    raise
+                if e.code == "mail.rate_limited":                  # only throttles add up to «the mailbox»
+                    streak += 1
+                    if streak >= int(getattr(be, "fail_streak", 20) or 20):
+                        raise
                 continue
             raise
         streak = 0

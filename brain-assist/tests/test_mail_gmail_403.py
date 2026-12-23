@@ -41,6 +41,7 @@ class PerMsg(FakeGmail):
         mid = p.removeprefix("/messages/")
         if mid in self.bad:
             self.log.append((req.method, req.url.path, {}))
+            await asyncio.sleep(0)                      # a real suspension point, like a socket
             return httpx.Response(self.bad[mid][0], json=self.bad[mid][1])
         return await super().handler(req)
 
@@ -162,23 +163,34 @@ def test_mixed_transient_429s_recover_inside_the_retries(gm):
     assert len(page.items) == 6 and page.failed == []
 
 
-def test_a_long_run_of_failures_is_the_mailbox_and_raises_rate_limited(gm):
-    _fill(gm, 30)
-    for i in range(30):
+def test_a_long_run_of_failures_is_the_mailbox_and_queued_reads_stop_firing(gm):
+    n = 100
+    _fill(gm, n)
+    for i in range(n):
         gm.bad[f"m{i}"] = (429, {})
     with pytest.raises(B.MailError) as e:
-        run(_adapter().list(B.Scope(container="INBOX"), None, 50))
+        run(_adapter().list(B.Scope(container="INBOX"), None, 100))
     assert e.value.code == "mail.rate_limited"
-    assert len(gm.log) < 30 * gmail_api.MAX_ATTEMPTS, "queued reads stop firing once the mailbox is judged throttled"
+    reads = len([x for x in gm.log if x[1].startswith("/gmail/v1/users/me/messages/")])
+    assert reads <= (gmail_api.FAIL_STREAK + gmail_api.CONCURRENCY) * gmail_api.MAX_ATTEMPTS < n * gmail_api.MAX_ATTEMPTS
 
 
-def test_a_long_run_of_forbidden_messages_is_not_called_a_throttle(gm):
+def test_a_run_of_forbidden_messages_is_gaps_not_an_outage(gm):
     _fill(gm, 30)
     for i in range(30):
         gm.bad[f"m{i}"] = (403, FORBIDDEN)
+    page = run(_adapter().list(B.Scope(container="INBOX"), None, 50))
+    assert page.items == [] and len(page.failed) == 30
+
+
+def test_forbidden_messages_do_not_hide_a_throttle_streak_nor_count_toward_it(gm):
+    _fill(gm, 40)
+    for i in range(0, 40, 2):
+        gm.bad[f"m{i}"] = (403, FORBIDDEN)
+        gm.bad[f"m{i + 1}"] = (429, {})
     with pytest.raises(B.MailError) as e:
         run(_adapter().list(B.Scope(container="INBOX"), None, 50))
-    assert e.value.code == "mail.forbidden_message"
+    assert e.value.code == "mail.rate_limited"
 
 
 def test_a_throttled_listing_fails_the_mailbox_with_rate_limited(gm):
@@ -283,9 +295,11 @@ def test_the_full_sync_recovers_the_error_state_on_its_own(gm, st, monkeypatch):
     monkeypatch.setattr(V, "backend_for", lambda _b, _be=_adapter(): _be)
     s = run(V.sync(box, force=True))
     assert s["state"] == "error" and s["error"] == "mail.rate_limited"
+    assert s["last_errors"] == [{"op": "list", "status": 429, "reason": "-", "count": gmail_api.MAX_ATTEMPTS}]
     gm.list_error = None
     s = run(V.sync(box, force=True))
     assert s["state"] == "idle" and s["error"] is None and s["partial"] is False
+    assert s["last_errors"] == [], "the counters of a clean sync do not carry the old failures"
 
 
 # ── diagnostics ─────────────────────────────────────────────────────────────
