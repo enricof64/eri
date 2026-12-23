@@ -65,7 +65,7 @@ on Android the same DAV sync app now also lists calendars and task lists. Make a
 | An event with an attendee you add on the phone | **no e-mail goes out, from anything of ours** (check the mailbox of the invented attendee); the phone itself may offer to send one: that is the phone's own mail account, not this server |
 | Create a new calendar or reminder list on the phone | appears on the server (`MKCALENDAR`); rename and recolour persist |
 | A read-only shared calendar | the phone cannot add or change events in it |
-| Birthdays | there is **one** birthday entry per person and year; if you see a second birthday calendar on the phone, it is an old one, not ours |
+| Birthdays | there is **one** birthday entry per person and year; if you see a second birthday calendar on the phone, it is an old one, not ours. With `ERI_PIM_SPECIAL_DATES` on, a read-only calendar "Birthdays and special dates" appears: events are all-day and yearly, the phone cannot edit them, and no one is ever invited |
 | Is "free/busy" requested by the phone and does it work | record it: it is read-only here |
 
 ## 3. What to record
@@ -77,7 +77,7 @@ green during the whole session. A failure that is a request the suite does not c
 
 ## 4. Known limits and interoperability risks of this phase
 
-No push; the derived birthday calendar is shown by the Brain's API only, not as a DAV collection; no free/busy publication and no scheduling while the phase 6 flag is off (it is off by default; see eri-pim.md) (devices poll); no Apple configuration profile yet (the account is added by
+No push; the birthday calendar is a DAV collection (`special-dates`, read-only) only when `ERI_PIM_SPECIAL_DATES` is on, see [eri-pim-special-dates.md](eri-pim-special-dates.md), and the Brain's API otherwise; no free/busy publication and no scheduling while the phase 6 flag is off (it is off by default; see eri-pim.md) (devices poll); no Apple configuration profile yet (the account is added by
 hand); a shared book is addressed inside the sharee's home as `<owner>~<slug>` (a client that dislikes the `~` or only lists one book per account is a risk to check); the inline photo limit is 256 KiB per card; address-book creation from a client (`MKCOL`) is refused.
 
 ## 5. Client quirks that became fixtures (phase 7)

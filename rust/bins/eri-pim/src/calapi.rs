@@ -113,7 +113,18 @@ fn reason(c: &CalInfo) -> &'static str {
     }
 }
 
+/// With the special-dates calendar present, birthdays come from it as ordinary events: the virtual list would show them twice.
+async fn has_special_dates_calendar(app: &App, scope: &str) -> bool {
+    app.store
+        .calendar_at(scope, scope, eri_pim_dates::SLUG)
+        .await
+        .is_ok_and(|c| c.is_some_and(|c| c.source == "import"))
+}
+
 async fn has_birthdays(app: &App, scope: &str) -> bool {
+    if has_special_dates_calendar(app, scope).await {
+        return false;
+    }
     app.store
         .birthday_rows(scope)
         .await
@@ -218,6 +229,9 @@ async fn birthday_events(
     from: DateTime<Utc>,
     to: DateTime<Utc>,
 ) -> R<Vec<Value>> {
+    if has_special_dates_calendar(app, scope).await {
+        return Ok(Vec::new());
+    }
     let rows = app
         .store
         .birthday_rows(scope)

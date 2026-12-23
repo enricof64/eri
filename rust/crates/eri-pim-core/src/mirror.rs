@@ -29,6 +29,11 @@ use std::path::{Path, PathBuf};
 
 pub const FORMAT: u32 = 1;
 
+/// The slug of the derived birthdays-and-special-dates calendar (docs/dev/eri-pim-special-dates.md). It is exported like any
+/// other collection, so the plain files hold the `.ics` copy, but `rebuild` never restores it: it is regenerated from the
+/// cards and the special dates, which are restored.
+pub const DERIVED_CALENDAR_SLUG: &str = "special-dates";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CollKind {
@@ -358,6 +363,8 @@ pub struct Report {
     pub unparsable: Vec<String>,
     /// a file in a collection folder that the manifest does not list: reported, not imported
     pub orphans: Vec<String>,
+    /// derived collections found in the files and deliberately not restored (they are generated again from the cards)
+    pub derived_skipped: Vec<String>,
 }
 
 fn parses(kind: CollKind, bytes: &[u8]) -> bool {
@@ -489,6 +496,14 @@ pub fn rebuild(files: &[File], accept_edited: bool) -> Result<(Tree, Report), Er
             if !listed.contains(&f.path) {
                 rep.orphans.push(f.path.clone());
             }
+        }
+        if m.kind == CollKind::Calendar
+            && m.slug == DERIVED_CALENDAR_SLUG
+            && m.source == Source::Import
+        {
+            rep.restored -= items.len();
+            rep.derived_skipped.push(dir.clone());
+            continue;
         }
         collections.push(Collection {
             kind: m.kind,
