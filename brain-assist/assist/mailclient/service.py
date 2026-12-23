@@ -266,7 +266,7 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
         try:
             await _sync_inbox(box, be, st, retried=retried)
             await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
-            st.set_state(state="idle", error="", last_sync=str(int(time.time())))
+            st.set_state(state="idle", error="", last_sync=str(int(time.time())), last_ok=str(int(time.time())))
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
                 from . import rules_run
                 await rules_run.run_new(box, st)
@@ -505,9 +505,31 @@ async def _fill(box: Box, be: Any, st: S.MailStore, container: str, limit: int, 
     return (seen, not cursor) if collect else len(seen)
 
 
-def status_of(st: S.MailStore) -> Dict[str, Any]:
+HEALTH_STALE_S = 6 * 3600.0           # no good sync for this long: the banner says so
+REAUTH_CODES = ("mail.needs_reauth", "mail.login_failed")
+
+
+def health_of(state: str, error: str, last_ok: float, gaps: int, now: float) -> Dict[str, Any]:
+    """The per-mailbox health a banner shows, derived from the store's own state, so it clears by itself at the first good sync.
+    `level`: ok | info | warn | error. `code` is stable (the web client maps it to words), never text from a message."""
+    if state == "error" and error in REAUTH_CODES:
+        return {"level": "error", "code": "reauth" if error == "mail.needs_reauth" else "login_failed"}
+    if state == "error":
+        return {"level": "warn", "code": error or "mail.provider"}
+    if last_ok and state != "syncing" and now - last_ok > HEALTH_STALE_S:
+        return {"level": "warn", "code": "stale", "since": int(last_ok)}
+    if gaps:
+        return {"level": "info", "code": "gaps", "count": gaps}
+    return {"level": "ok", "code": "ok"}
+
+
+def status_of(st: S.MailStore, now: Optional[float] = None) -> Dict[str, Any]:
     ls = st.get_state("last_sync")
-    return {"state": st.get_state("state", "idle") or "idle", "last_sync": int(ls) if ls else None,
+    ok = st.get_state("last_ok")
+    gaps = int(st.get_state("sync_gaps", "0") or 0)
+    health = health_of(st.get_state("state", "idle") or "idle", st.get_state("error") or "", float(ok) if ok else 0.0, gaps,
+                       time.time() if now is None else now)
+    return {"health": health, "state": st.get_state("state", "idle") or "idle", "last_sync": int(ls) if ls else None,
             "error": st.get_state("error") or None, "window_filled": st.get_state("window_filled") == "1",
             "version": int(st.get_state("version", "0") or 0), "partial": st.get_state("partial") == "1",
             "gaps": int(st.get_state("sync_gaps", "0") or 0), "gap_reasons": _json(st.get_state("gap_reasons"), {}),
