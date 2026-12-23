@@ -203,7 +203,7 @@ real mailboxes show the worker as a resource problem, consistent with the projec
 |---|---|---|
 | Gmail API | read built; writes built (modify/trash); send missing | `send` through the card's authority; history reconciliation; unit budget; separate OAuth client |
 | IMAP | read and writes built; no IDLE, CONDSTORE, QRESYNC | IDLE worker, CONDSTORE/QRESYNC, `XOAUTH2` credential strategy (Microsoft, and Google if ever wanted), SPECIAL-USE everywhere |
-| JMAP | designed (§941.2.3), not built | `Email/query`, `Email/changes`, EventSource push, `Email/set`, `EmailSubmission/set`; conformance suite shared with the others |
+| JMAP | read adapter built (`adapters/jmap.py`: mailboxes, `Email/query`+`get`, `Email/changes`, `Thread/get`, identities, EventSource push) and the Rust submission sender (`eri-mail-send` `jmap.rs`), both against a small in-repo JMAP server only; **no flag turns it on, nothing builds it for a mailbox yet** | CI container run of the shared suite, mailbox config switch, `Email/set` (flags, moves), `host` depth; never run against a real server |
 | Graph | not designed in detail | only if a real tenant blocks IMAP: delta queries per folder, `$value` for raw MIME, no webhooks |
 
 ### 5.3 Canonical store: SQLite per mailbox (kept), not Postgres

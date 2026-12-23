@@ -13,8 +13,10 @@ from assist.mailclient import backend as B
 from assist.mailclient import query as Q
 from assist.mailclient.adapters.gmail import GmailAdapter
 from assist.mailclient.adapters.imap import ImapAdapter, ImapConfig, ReadGuard
+from assist.mailclient.adapters.jmap import JmapAdapter, JmapConfig
 from assist import mail_triage
 from _mailfakes import FakeGmail, FakeImap, WRITE_VERBS, install_gmail, make_eml
+from _jmapfake import FakeJmap, TOKEN as JMAP_TOKEN
 
 PDF = b"%PDF-1.4 synthetic invoice bytes " * 20
 ROOT = "<root1@example.com>"
@@ -42,6 +44,9 @@ class Kit:
     def read_only(self):
         if self.kind == "gmail":
             assert self.fake.writes == [] and {m for m, _p, _q in self.fake.log} == {"GET"}
+        elif self.kind == "jmap":
+            assert self.fake.calls and all(m.split("/")[1] in ("get", "query", "changes") for m in self.fake.calls), self.fake.calls
+            assert {m for m, p in self.fake.http if m == "POST"} <= {"POST"} and all(p == "/api" for m, p in self.fake.http if m == "POST")
         else:
             used = set(self.fake.log)
             assert not used & WRITE_VERBS, used
@@ -56,6 +61,12 @@ def build(kind, monkeypatch):
                      ms=1796112000000 + n * 3600_000)
         install_gmail(monkeypatch, fake)
         return Kit("gmail", GmailAdapter("owner", "acc1", email="owner@example.com"), fake)
+    if kind == "jmap":
+        fake = FakeJmap()
+        for n, raw in EMLS.items():
+            fake.add(f"e{n}", raw, keywords=("$seen",) if n == 2 else (), thread=None)
+        fake.start()
+        return Kit("jmap", JmapAdapter(JmapConfig(fake.url + "/.well-known/jmap", JMAP_TOKEN, own="owner@example.com", allow_http=True)), fake)
     fake = FakeImap()
     for n, raw in EMLS.items():
         fake.add("INBOX", n, raw, flags=("\\Seen",) if n == 2 else ())
@@ -65,9 +76,12 @@ def build(kind, monkeypatch):
     return Kit("imap", ad, fake)
 
 
-@pytest.fixture(params=["gmail", "imap"])
+@pytest.fixture(params=["gmail", "imap", "jmap"])
 def kit(request, monkeypatch):
-    return build(request.param, monkeypatch)
+    k = build(request.param, monkeypatch)
+    yield k
+    if k.kind == "jmap":
+        k.fake.stop()
 
 
 def first_page(kit, **kw):
@@ -161,12 +175,14 @@ def test_changes_cursor_added_and_reset(kit):
     assert c0.cursor and not c0.added and not c0.reset
     if kit.kind == "gmail":
         kit.fake.history = {"history": [{"messagesAdded": [{"message": {"id": "m9"}}]}], "historyId": "600"}
+    elif kit.kind == "jmap":
+        kit.fake.add("e9", make_eml(subject="Later", msgid="<l9@example.com>"))
     else:
         kit.fake.add("INBOX", 9, make_eml(subject="Later", msgid="<l9@example.com>"), flags=())
     c1 = run(kit.adapter.changes(c0.cursor))
     assert len(c1.added) == 1 and not c1.reset and c1.cursor != c0.cursor
     # a stale cursor: Gmail's history is gone (404) / the folder's UIDVALIDITY changed
-    if kit.kind == "gmail":
+    if kit.kind in ("gmail", "jmap"):
         kit.fake.gone = True
     else:
         kit.fake.folders["INBOX"]["uv"] = 99
