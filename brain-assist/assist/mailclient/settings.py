@@ -108,6 +108,8 @@ def get(user: str, mailbox: str) -> Dict[str, Any]:
                            "write_enabled": d.get("write_enabled") is True,
                            # SENDING is its own switch: «organise» never grants it (SPEC §941.7, M5)
                            "send_enabled": d.get("send_enabled") is True,
+                           # the text of attachments in the search index (SPEC §941.3.6): the person's choice, off by default
+                           "attachment_text": d.get("attachment_text") is True,
                            "signature": clean_signature(d.get("signature")),
                            "aliases": clean_aliases(d.get("aliases")),
                            "undo_s": clean_undo(d.get("undo_s")),
@@ -130,6 +132,8 @@ def put(user: str, mailbox: str, **changes: Any) -> Dict[str, Any]:
         cur["write_enabled"] = bool(changes["write_enabled"])
     if "send_enabled" in changes:
         cur["send_enabled"] = bool(changes["send_enabled"])
+    if "attachment_text" in changes:
+        cur["attachment_text"] = bool(changes["attachment_text"])
     if "signature" in changes:
         cur["signature"] = clean_signature(changes["signature"])
     if "aliases" in changes:

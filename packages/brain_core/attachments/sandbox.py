@@ -60,6 +60,7 @@ class DockerSandbox:
             "--env", f"ATTACH_MAX_TEXT_CHARS={lim.max_text_chars}",
             "--env", f"ATTACH_MAX_PDF_PAGES={lim.max_pdf_pages}",
             "--env", f"ATTACH_MAX_IMAGE_PIXELS={lim.max_image_pixels}",
+            *(["--env", "ATTACH_ALLOW_OFFICE=1"] if lim.allow_office else []),
             "--entrypoint", "python",
             self.image, "-m", "brain_core.attachments.worker",
         ]

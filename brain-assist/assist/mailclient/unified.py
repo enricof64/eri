@@ -205,6 +205,7 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
     words, senders, subjects = Q.fts_parts(pq)
     to_terms = Q.fts_parts(Q.Query(text=list(pq.to)))[0]
     files = Q.filename_terms(pq)
+    att = Q.att_terms(pq)
     terms = words + senders + subjects + to_terms
     ms = await mailboxes_of(uid, accounts)
     live = [m for m in ms if m.st is not None]
@@ -220,10 +221,12 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
             skipped.append({"id": m.id, "reason": "no_index"})
         elif to_terms and not m.st.to_indexed():
             skipped.append({"id": m.id, "reason": "recipients_not_indexed"})
+        elif att and not m.st.att_enabled():
+            skipped.append({"id": m.id, "reason": "attachment_text_off"})
         else:
             ready.append(m)
     by = {m.id: m for m in ready}
-    mode = "text" if (terms or files) else "filter"
+    mode = "text" if (terms or files or att) else "filter"
     rel = sort == "relevance" and mode == "text"
     more = False
     page: List[Dict[str, Any]] = []
@@ -258,11 +261,11 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
         async def one(m: Mbx) -> List[Dict[str, Any]]:
             if rel:
                 hits = await asyncio.to_thread(lambda: m.st.search_threads(words, sender=senders, subject=subjects, to=to_terms, filename=files,
-                                                                           sort="relevance", pool=300, **flt))
+                                                                           sort="relevance", pool=300, att_words=att, **flt))
             else:
                 pos = _pos(state.get(m.id)) if m.id in state else None
                 hits = await asyncio.to_thread(lambda: m.st.search_threads(words, sender=senders, subject=subjects, to=to_terms, filename=files,
-                                                                           sort="date", cursor=pos, limit=limit + 1, **flt))
+                                                                           sort="date", cursor=pos, limit=limit + 1, att_words=att, **flt))
             return [dict(h, _box=m.id) for h in (hits or [])]
         got = [h for hs in await asyncio.gather(*[one(m) for m in ready]) for h in hs]
         if rel:

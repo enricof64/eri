@@ -338,6 +338,22 @@ to it. A suggested rule from triage (e.g. «newsletters from this sender to a fo
 plain sentence («Reads Gmail live; ERI cannot change anything», «Local copy; ERI organises labels and filters; replies need your click»). Controls that the depth does not give are **hidden, not greyed with no explanation**: where a person would expect one (Archive on a `connect` address) the control
 is replaced by «Enable organising for this address» which opens the consent flow. The mailbox switcher keeps the badges visible, and `GET /mailboxes` carries `depth`, `host_variant` (`c1|c2|null`), `caps[]` and `rules_enabled` so the apps can do the same.
 
+#### 941.3.7 Attachment text in the search index (2026-12-24, branch `feat/mail-attachment-text-index`)
+
+The text of an attachment can be searched with the person's own search (`attachment:word`). **Off by default, twice**: the operator's switch `MAIL_ATTACHMENT_TEXT` (without it nothing runs and the switch below answers `409 mail.attachment_text_off`) and the person's own
+choice **per mailbox** (`PUT /v1/mail/mailboxes/{id}/attachment-text {enabled, existing?}`; `existing: true` also queues the attachments of mail already stored, otherwise only mail that arrives after the switch). It needs a stored mailbox (`index` or `full`): a `live` mailbox answers `409 mail.needs_index`.
+
+- **Extraction is local and never in this process.** The bytes go to `attachment-gate` with `channel="mail_index"`: quarantine, antivirus and a one-shot sandbox with no network read PDF, Office (docx, xlsx, pptx) and OpenDocument (odt, ods, odp), plain text, csv, json and yaml, and only the
+  extracted text comes back. `mail_index` is the one channel that lets the sandbox open Office files (`Limits.allow_office`, passed to the sandbox as `ATTACH_ALLOW_OFFICE=1`; every other channel still refuses them as `archive`); the sender trust label is ignored (always the sandbox), the sender is not sent. A scanned PDF or a picture goes to
+  the OCR service (`OCR_PROXY_URL`, the chat's `ATTACHMENT_OCR` setting) only after the gate let it through; with OCR off it is skipped as `ocr_off`. Nothing goes to a cloud service. Limits: the attachment size (`MAIL_ATT_INDEX_MAX_MB`, at most the gate's 10 MiB), the gate's page limit (`ATTACH_MAX_PDF_PAGES`, 50),
+  100 000 characters of text per attachment, `MAIL_ATT_INDEX_BATCH` (6) attachments per pass.
+- **Stored in `att.db` next to `meta.db`** (its own file: the schema of `meta.db` and `fts.db` is unchanged, and the Rust reader neither reads nor searches it). The text is **sealed** (AES-256-GCM under the mailbox's data key, once per content hash); the word index holds **keyed hashes of whole words**, not words, so the file
+  never contains an indexed word in clear (the number of distinct words of a text is visible; matches are whole words, no prefix or stemming); a link row per attachment holds a state and a reason code. No name, address or text is in a link row or a log line.
+- **Visible state**: `GET …/attachment-text` and `attachment_text` in `GET /mailboxes` → `{enabled, operator, gate, state: off|unavailable|indexing|waiting|ready, reason?, indexed, pending, skipped, failed, texts, reasons:{code: n}}`. `POST …/attachment-text/run` runs one bounded pass; `…/retry` queues the failed ones again.
+- **Who can search it**: the two search routes of the person's own session (`GET /mailboxes/{id}/messages?q=…` and `GET /search?q=…`), by the operator `attachment:` only; plain words never read it. The assistant's tools, the agents' views and the MCP servers do not call the store's search; a token other than the person's session can only get it with the capability
+  `mail.attachment_text` named literally (`atext.scope_allows`: a missing or empty list, `*` and a prefix are not a grant). Today no route offers it to a token.
+- **Removal**: a message that leaves the store, a changed attachment, turning the switch off (the file, its WAL and SHM are deleted) and deleting the mailbox remove the text, its words and its links; a text whose last link goes goes with it. `usage` counts the file as `attachment_text`.
+
 ### 941.4 The on-demand backfill job
 
 **Principles.** Idempotent (re-running changes nothing), resumable (every step has a persisted cursor), cancellable, rate-limited, never starts by itself for `full`, never calls a model (triage layers 0-2 only

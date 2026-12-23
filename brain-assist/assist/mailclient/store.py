@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from brain_core import sqlite_migrate as _sqlite_migrate
+from . import atext as AT
 from . import backend as B
 from . import crypto
 from . import threads as T
@@ -394,6 +395,8 @@ class MailStore:
         self._bulk = 0                            # >0 inside `bulk()`: statements are kept and committed once, at the end
         self._attached = False
         self._fts_rebuilt = self._fts_fresh = False
+        self._att: Optional[AT.AttIndex] = None
+        self._att_on = self.get_state("att_on") == "1"            # the person switched attachment text on for this mailbox
         if search_index:
             fts = self._open_fts()
             self.fts = _LockedConn(fts, self.lock) if fts is not None else None
@@ -444,6 +447,8 @@ class MailStore:
             return None
 
     def close(self) -> None:
+        if self._att is not None:
+            self._att.close()
         for c in (self.meta, self.fts):
             try:
                 if c is not None:
@@ -521,6 +526,8 @@ class MailStore:
         if not self._bulk:
             c.commit()
         self._index(rid, env)
+        if self._att_on:
+            self.att.link_message(rid, [(a.id, a.name, a.size, a.mime) for a in env.attachments[:50]])
         return rid
 
     @contextlib.contextmanager
@@ -614,6 +621,8 @@ class MailStore:
             self.meta.execute("DELETE FROM mref WHERE row=?", (r["row"],))
             self.meta.execute("DELETE FROM part WHERE row=?", (r["row"],))
             self.meta.execute("DELETE FROM message WHERE row=?", (r["row"],))
+            if self._att is not None or AT.AttIndex(self.dir, self.key, self.mailbox, self.lock).exists():
+                self.att.forget_rows([r["row"]])             # its attachment text, words and links go with it
             if ck:
                 self._refresh_conv(ck)
             if self.fts is not None:
@@ -904,7 +913,8 @@ class MailStore:
     def search_page(self, words: Sequence[str] = (), *, sender: Sequence[str] = (), subject: Sequence[str] = (),
                     filename: Sequence[str] = (), container: Optional[str] = None, unread: bool = False, has_att: bool = False,
                     after: Optional[str] = None, before: Optional[str] = None,
-                    cursor: Optional[Dict[str, Any]] = None, limit: int = 50
+                    cursor: Optional[Dict[str, Any]] = None, limit: int = 50,
+                    att_words: Sequence[str] = ()
                     ) -> Optional[Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]]:
         """Search the WHOLE stored archive, newest first, keyset-paged on (date, row): the same contract as `list`,
         with the words applied inside the same statement. No cap on the number of matches (the earlier `search_rows`
@@ -920,9 +930,15 @@ class MailStore:
         parts += [f'sender : "{clean(w)}"*' for w in sender if clean(w)]
         parts += [f'subject : "{clean(w)}"*' for w in subject if clean(w)]
         parts += [f'atts : "{clean(w)}"*' for w in filename if clean(w)]
-        if not parts:
+        if not parts and not att_words:
             return None
         where, args = self._where(container, None, unread)
+        if att_words:                                           # `attachment:word`: rows named by the attachment-text index
+            rows = self.att_rows(att_words)
+            if not rows:
+                return [], None
+            where += " AND m.row IN (SELECT value FROM json_each(?))"
+            args.append(json.dumps(sorted(rows)))
         if has_att:
             where += " AND m.has_att=1"
         if after:
@@ -938,11 +954,12 @@ class MailStore:
         # The inner statement walks the date index newest first and keeps the rows the index says match, stopping at the
         # page: ~10 ms for a word in half of a 200k mailbox, ~6 ms for a word nobody used (it reads the whole index). The
         # outer one fetches only those rows. (Sorting every match instead measured 160 ms and 430 ms at the same size.)
+        match_sql = " AND m.row IN (SELECT rowid FROM f.fts WHERE fts MATCH ?)" if parts else ""
         sql = ("SELECT o.* FROM message o WHERE o.row IN (SELECT m.row FROM message m INDEXED BY message_date "
-               f"WHERE {where} AND m.row IN (SELECT rowid FROM f.fts WHERE fts MATCH ?) ORDER BY m.date DESC, m.row DESC LIMIT ?) "
+               f"WHERE {where}{match_sql} ORDER BY m.date DESC, m.row DESC LIMIT ?) "
                "ORDER BY o.date DESC, o.row DESC")
         try:
-            got = self.meta.execute(sql, args + [" AND ".join(parts), limit + 1]).fetchall()
+            got = self.meta.execute(sql, args + ([" AND ".join(parts)] if parts else []) + [limit + 1]).fetchall()
         except sqlite3.OperationalError as e:
             if "fts5" in str(e).lower() or "syntax" in str(e).lower() or "no such column" in str(e).lower():
                 return [], None                               # a query FTS5 cannot parse: no results, not a 500
@@ -1225,8 +1242,8 @@ class MailStore:
                        to: Sequence[str] = (), filename: Sequence[str] = (), container: Optional[str] = None,
                        labels: Sequence[str] = (), unread: bool = False, starred: bool = False, has_att: bool = False, after: Optional[str] = None, before: Optional[str] = None,
                        important: bool = False, category: Optional[str] = None, sort: str = "date",
-                       cursor: Optional[Dict[str, Any]] = None, limit: int = 50, now: Optional[int] = None, pool: int = 300
-                       ) -> Optional[List[Dict[str, Any]]]:
+                       cursor: Optional[Dict[str, Any]] = None, limit: int = 50, now: Optional[int] = None, pool: int = 300,
+                       att_words: Sequence[str] = ()) -> Optional[List[Dict[str, Any]]]:
         """One hit per CONVERSATION: its newest matching message. `sort="date"`: newest first, keyset-paged on
         (date, row) after `cursor` `{"d","r"}`, at most `limit` rows. `sort="relevance"`: the best `pool` conversations by
         BM25 x recency (the caller pages over them); each row carries `score`. Rows are plain dicts of numbers and ids.
@@ -1236,13 +1253,25 @@ class MailStore:
         if to and not self.to_indexed():
             return None
         match = self._search_match(words, sender, subject, to, filename)
-        if match is None:
+        if match is None and not att_words:
             return None
         now = int(time.time()) if now is None else now
         kw = dict(container=container, labels=labels, unread=unread, starred=starred, has_att=has_att, after=after,
                   before=before, important=important, category=category)
         w, a = self._msg_where("m", **kw)
+        wx, ax = self._msg_where("x", **kw)
+        if att_words:                                            # `attachment:word`: rows named by the attachment-text index
+            rows = self.att_rows(att_words)
+            if not rows:
+                return []
+            js = json.dumps(sorted(rows))
+            w.append("m.row IN (SELECT value FROM json_each(?))")
+            a.append(js)
+            wx.append("x.row IN (SELECT value FROM json_each(?))")
+            ax.append(js)
         try:
+            if match is None:                                    # attachment words only: newest first, one hit per conversation
+                return self._att_only_hits(w, a, wx, ax, sort, cursor, limit, now, pool)
             if sort == "relevance":
                 sql = ("SELECT m.row, m.date, m.ckey, bm25(fts, 10.0, 5.0, 1.0, 2.0, 1.0) AS s FROM f.fts JOIN message m ON m.row = fts.rowid "
                        f"WHERE fts MATCH ? {''.join(' AND ' + x for x in w)} ORDER BY s LIMIT ?")
@@ -1254,7 +1283,6 @@ class MailStore:
                     if cur is None or (score, r["row"]) > (cur["score"], cur["row"]):
                         best[r["ckey"]] = {"row": r["row"], "date": r["date"], "ckey": r["ckey"], "score": score}
                 return sorted(best.values(), key=lambda x: (-x["score"], -x["row"]))[:pool]
-            wx, ax = self._msg_where("x", **kw)
             if cursor:
                 w.append("(m.date < ? OR (m.date = ? AND m.row < ?))")
                 a += [int(cursor.get("d", 0)), int(cursor.get("d", 0)), int(cursor.get("r", 0))]
@@ -1267,6 +1295,23 @@ class MailStore:
             if any(k in str(e).lower() for k in ("fts5", "syntax", "no such column")):
                 return []
             raise
+
+    def _att_only_hits(self, w: List[str], a: List[Any], wx: List[str], ax: List[Any], sort: str, cursor: Optional[Dict[str, Any]],
+                       limit: int, now: int, pool: int) -> List[Dict[str, Any]]:
+        """`attachment:` words and no other word: nothing to rank by, so newest first (the relevance sort is recency alone)."""
+        if cursor and sort != "relevance":
+            w = w + ["(m.date < ? OR (m.date = ? AND m.row < ?))"]
+            a = a + [int(cursor.get("d", 0)), int(cursor.get("d", 0)), int(cursor.get("r", 0))]
+        newest = ("NOT EXISTS (SELECT 1 FROM message x WHERE x.ckey = m.ckey AND (x.date > m.date OR (x.date = m.date AND x.row > m.row))"
+                  f"{''.join(' AND ' + y for y in wx)})")
+        n = max(1, min(int(pool) if sort == "relevance" else int(limit), 301 if sort == "relevance" else 101))
+        sql = (f"SELECT m.row, m.date, m.ckey FROM message m WHERE {' AND '.join(w) if w else '1=1'} AND {newest} "
+               "ORDER BY m.date DESC, m.row DESC LIMIT ?")
+        rows = [dict(r) for r in self.meta.execute(sql, a + ax + [n])]
+        if sort == "relevance":
+            for r in rows:
+                r["score"] = 0.6 + 0.4 * 0.5 ** (max(0.0, (now - r["date"]) / 86400.0) / 180.0)
+        return rows
 
     def hydrate_hits(self, hits: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Each hit as a conversation item (see `hydrate_threads`) plus the matching message's own subject, snippet, sender."""
@@ -1336,9 +1381,58 @@ class MailStore:
             except OSError:
                 return 0
         return {"messages": self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0],
-                "bytes": {"metadata": size("meta.db"), "search_index": size("fts.db"), "blobs": self.blob_totals()["bytes"]},
+                "bytes": {"metadata": size("meta.db"), "search_index": size("fts.db"), "attachment_text": size("att.db"),
+                          "blobs": self.blob_totals()["bytes"]},
                 "blobs": self.blob_totals(),
                 "free_bytes": shutil.disk_usage(self.dir).free}
+
+    # ── attachment text (SPEC §941.3.7): opt-in per mailbox, see atext.py ──────────────────────────
+    @property
+    def att(self) -> AT.AttIndex:
+        if self._att is None:
+            self._att = AT.AttIndex(self.dir, self.key, self.mailbox, self.lock)
+        return self._att
+
+    def att_enabled(self) -> bool:
+        return self._att_on
+
+    def att_enable(self, *, backfill: bool = False) -> int:
+        """Switch attachment text on. New mail is linked as it arrives; `backfill` also links the attachments of every stored
+        message (it only QUEUES them: the runner reads them one by one). Returns how many messages were linked."""
+        self._att_on = True
+        self.set_state(att_on="1", att_since=str(int(time.time())))
+        n = 0
+        if backfill:
+            for r in self.meta.execute("SELECT row, mid, enc FROM message WHERE has_att=1").fetchall():
+                at = self._open(r["mid"], r["enc"]).get("at", [])
+                if at:
+                    self.att.link_message(int(r["row"]), [(a.get("id", ""), a.get("n", ""), a.get("z", 0), a.get("m", "")) for a in at[:50]])
+                    n += 1
+        else:
+            self.att.c                                           # create the (empty) file now: the state is visible at once
+        return n
+
+    def att_disable(self) -> None:
+        """Switch it off and DELETE everything it kept (text, words, links, the file and its WAL)."""
+        self._att_on = False
+        self.set_state(att_on="0")
+        self.att.drop()
+        self._att = None
+
+    def att_rows(self, words: Sequence[str]) -> Optional[set]:
+        """Rows whose attachment text holds every word, or None when this mailbox keeps no attachment text. ONLY the two search
+        routes of the person's own session call this (`atext.py` explains why; a test scans the source)."""
+        if not self._att_on:
+            return None
+        return self.att.rows_matching(words)
+
+    def att_status(self) -> Dict[str, Any]:
+        return self.att.counts() if (self._att_on and self.att.exists()) else {}
+
+    def att_prune(self) -> int:
+        if not self._att_on:
+            return 0
+        return self.att.prune(int(r[0]) for r in self.meta.execute("SELECT row FROM message"))
 
     # ── deleting ───────────────────────────────────────────────────────────
     def delete_all(self) -> None:
