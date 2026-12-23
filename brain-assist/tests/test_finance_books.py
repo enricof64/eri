@@ -51,7 +51,7 @@ def test_unknown_operations_and_extra_fields_never_reach_the_service(svc, client
 
 
 def test_the_books_reads_are_explicit_paths():
-    for p in ("books/accounts", "books/securities", "books/security-links", "books/categories", "books/classification"):
+    for p in ("books/accounts", "books/securities", "books/security-links", "books/categories", "books/classification", "books/attribution"):
         assert finance_view.PATH_RX.match(p), p
     for p in ("books/prepare", "books/write", "books", "books/", "books/accounts/x", "books/attribution/../x", "books/other"):
         assert not finance_view.PATH_RX.match(p), p
@@ -63,6 +63,6 @@ def test_every_books_op_is_a_screen_op_not_a_card_op():
 
 def test_slice_b_operations_reach_the_service_as_screen_calls(svc, client):
     seen = svc
-    for op in ("category_create", "category_move", "category_archive", "classify_run", "suggestion_accept", "suggestion_reject"):
+    for op in ("category_create", "category_move", "category_archive", "classify_run", "suggestion_accept", "suggestion_reject", "attribution_set", "attribution_reset", "attribution_propose", "attribution_respond", "attribution_revoke"):
         assert client.post("/v1/finance/view/books/write", headers=A, json={"operation": op, "args": {}}).status_code == 200
         assert seen[-1]["body"]["operation"] == op and seen[-1]["body"]["via"] == "screen" and seen[-1]["user"] == "alice"
