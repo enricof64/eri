@@ -89,7 +89,7 @@ class Report:
     labels_distinct: int = 0    # how many different labels: the names are never reported
     oldest: str = ""            # dates only (YYYY-MM-DD)
     newest: str = ""
-    stopped: str = ""           # "" | disk_low | quota_reached
+    stopped: str = ""           # "" | disk_low | quota_reached | canceled
 
     def as_dict(self) -> Dict[str, Any]:
         return dict(self.__dict__)
@@ -286,10 +286,14 @@ def to_envelope(item: Raw) -> Tuple[B.Envelope, List[str], bool]:
 def run_import(st: S.MailStore, path: str, *, dry_run: bool = True, keep_raw: bool = True, include_junk: bool = False,
                max_message_mb: int = MAX_MESSAGE_MB, max_bytes: int = 0,
                verdict: Optional[Callable[[B.Envelope], Tuple[str, float, str, int]]] = None,
-               check_space: Callable[[], Any] = S.check_dir) -> Report:
+               check_space: Callable[[], Any] = S.check_dir,
+               should_stop: Optional[Callable[[], bool]] = None,
+               on_progress: Optional[Callable[[Report], None]] = None) -> Report:
     """Read `path` and (unless `dry_run`) store what is new. Returns counts only. `keep_raw` stores the sealed message bytes (the
     only copy of the body, since there is no provider to fetch it from): switch it off only for an index-only import.
-    `max_bytes` stops the run when the stored blobs reach it (0 = no quota)."""
+    `max_bytes` stops the run when the stored blobs reach it (0 = no quota). `should_stop` is asked between batches (and every
+    `BATCH` messages of a dry run): true ends the run with `stopped="canceled"`. `on_progress` gets the live report at the same
+    points (counts only); both are for a caller that runs this in a thread and shows progress or offers a cancel button."""
     cap = max(1, int(max_message_mb)) * 1024 * 1024
     rep = Report(dry_run=dry_run)
     seen_ids: Set[str] = set()
@@ -313,6 +317,12 @@ def run_import(st: S.MailStore, path: str, *, dry_run: bool = True, keep_raw: bo
             rep.sources += n_src
             for item in items:
                 rep.messages += 1
+                if dry_run and rep.messages % BATCH == 0:
+                    if on_progress:
+                        on_progress(rep)
+                    if should_stop and should_stop():
+                        rep.stopped = "canceled"
+                        break
                 if item.oversize:
                     rep.too_large += 1
                     continue
@@ -348,12 +358,19 @@ def run_import(st: S.MailStore, path: str, *, dry_run: bool = True, keep_raw: bo
                         rep.stopped = "disk_low"
                         break
                     flush()
+                    if on_progress:
+                        on_progress(rep)
                     if max_bytes and st.blob_totals()["bytes"] >= max_bytes:
                         rep.stopped = "quota_reached"
+                        break
+                    if should_stop and should_stop():
+                        rep.stopped = "canceled"
                         break
             if rep.stopped:
                 break
         if not dry_run:
+            if not rep.stopped and should_stop and should_stop():
+                rep.stopped = "canceled"
             if not rep.stopped:
                 try:
                     check_space()
@@ -362,9 +379,13 @@ def run_import(st: S.MailStore, path: str, *, dry_run: bool = True, keep_raw: bo
             if not rep.stopped:
                 flush()
             st.set_state(import_last=str(rep.new))
+            if not rep.stopped:
+                st.set_state(archive_done="1")          # the whole file was read: search coverage is complete for this archive
             st.audit("import.done", rep.new)
     finally:
         rep.labels_distinct = len(labels)
+    if on_progress:
+        on_progress(rep)
     log.info("mail import: dry_run=%s messages=%d new=%d dup=%d", dry_run, rep.messages, rep.new,
              rep.duplicate_in_store + rep.duplicate_in_file)
     return rep

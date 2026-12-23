@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import himalaya, mail_triage, mailboxes
 from . import audience as A
 from . import backend as B
-from . import crypto, store as S
+from . import crypto, filemail, store as S
 from . import settings as cfg
 from .adapters.gmail import GmailAdapter
 from .adapters import gmail_imap
@@ -84,6 +84,11 @@ class Box:
         self.supported = acc.source in ("google", "connector")
 
     @property
+    def is_file(self) -> bool:
+        """An archive imported from a file (filemail.py): read only, no provider, no sync, no send."""
+        return self.acc.source == "file"
+
+    @property
     def jmap(self) -> bool:
         """An own-domain mailbox the person switched to JMAP: the row says `protocol: jmap` with a session URL, AND the operator
         turned `MAIL_JMAP_ENABLED` on. Anything else stays on IMAP."""
@@ -92,6 +97,8 @@ class Box:
 
     @property
     def provider(self) -> str:
+        if self.is_file:
+            return "file"
         return "gmail_api" if self.acc.source == "google" else "jmap" if self.jmap else "imap"
 
     @property
@@ -124,6 +131,9 @@ def asked_mode(box: Box) -> str:
 
 def mode_of(box: Box) -> Tuple[str, Optional[str]]:
     """(mode, why it is not the one asked for). `index` and `full` need a usable store and a personal mailbox."""
+    if getattr(box, "is_file", False):                                          # the archive IS the copy: always read from the store
+        err = store_ready()
+        return ("full", None) if err is None else ("live", err.code)
     want = asked_mode(box)
     if box.kind != "personal" or want == "live" or not box.supported:
         return "live", None
@@ -138,6 +148,9 @@ async def boxes_of(user: str) -> List[Box]:
     out = []
     for acc in await mailboxes.for_user(user):
         out.append(Box(user, acc, dict(rows.get(acc.name) or {})))
+    if filemail.enabled():
+        for entry in await asyncio.to_thread(filemail.list_boxes, user):
+            out.append(Box(user, filemail.account_of(user, entry), {"kind": "personal"}))
     return out
 
 
@@ -148,6 +161,8 @@ async def box_of(user: str, mailbox_id: str) -> Optional[Box]:
 # ── backends and stores ─────────────────────────────────────────────────────
 
 def backend_for(box: Box) -> Any:
+    if getattr(box, "is_file", False):
+        return filemail.NULL
     if backend_factory is not None:
         return backend_factory(box.user, box.acc, box.row)
     key = (box.user, box.id)
@@ -209,7 +224,7 @@ def store_for(box: Box) -> S.MailStore:
     key = (box.user, box.id)
     st = _STORES.get(key)
     if st is None:
-        own = [box.address] + ([box.acc.twin.email] if box.acc.twin is not None else [])
+        own = [a for a in [box.address] + ([box.acc.twin.email] if box.acc.twin is not None else []) if a]
         st = _STORES[key] = S.MailStore(box.user, box.id, search_index=box.search_index, own=own)
     return st
 
@@ -246,6 +261,8 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
     mode, why = mode_of(box)
     if mode not in ("index", "full"):
         return {"state": "live", "reason": why, "last_sync": None, "error": None}
+    if getattr(box, "is_file", False):                                           # nothing to ask: the archive is what it is
+        return status_of(await asyncio.to_thread(store_for, box))
     async with lock_for(box):
         if mode_of(box)[0] not in ("index", "full"):                 # the person switched to live while this waited for the lock
             return {"state": "live", "reason": None, "last_sync": None, "error": None}
@@ -551,6 +568,8 @@ _TASKS: Dict[Tuple[str, str], "asyncio.Task[Any]"] = {}
 def kick(box: Box) -> None:
     """Start a sync without making the request wait for it (the first fill of a mailbox can take a while): the
     first list is served live meanwhile and the UI sees `status.state == "syncing"`."""
+    if getattr(box, "is_file", False):
+        return
     key = (box.user, box.id)
     t = _TASKS.get(key)
     if t is not None and not t.done():
@@ -578,6 +597,11 @@ def env_json(e: B.Envelope, box: Box, *, verdict: Optional[Tuple[str, float, str
             "size": e.size, "attachments": [{"id": a.id, "name": a.name, "size": a.size, "mime": a.mime} for a in e.attachments],
             "containers": e.containers, "triage": {"label": v[0], "reason": v[2], "layer": v[3]},
             "message_id": e.message_id, "in_reply_to": e.in_reply_to, "list_id": e.list_id}
+
+
+def filemail_container(box: Box) -> str:
+    """The container a mailbox's «inbox» is in its store: `INBOX`, or `import` for an archive from a file."""
+    return "import" if getattr(box, "is_file", False) else "INBOX"
 
 
 def _synced(st: Optional[S.MailStore]) -> bool:
@@ -616,7 +640,7 @@ async def list_messages(box: Box, *, container: Optional[str], view: Optional[st
     if st is not None and _synced(st) and served == "INBOX":
         key = f"store|{view}|{unread}"
         cur = B.read_cursor(cursor, key)
-        items, nxt = await asyncio.to_thread(lambda: st.list(container="INBOX", view=view, unread=unread, cursor=cur, limit=limit))
+        items, nxt = await asyncio.to_thread(lambda: st.list(container=None if getattr(box, "is_file", False) else "INBOX", view=view, unread=unread, cursor=cur, limit=limit))
         return {"items": items, "next_cursor": B.make_cursor(key, nxt) if nxt else None, "source": "store",
                 "stale": status.get("state") == "error", "status": status}
     # the provider answers: live mode, an index mailbox not filled yet, or a folder the store does not keep
@@ -698,7 +722,7 @@ async def folders_view(box: Box) -> Dict[str, Any]:
     be = backend_for(box)
     st = await asyncio.to_thread(_open_store, box)
     folders = await be.folders()
-    counts = await asyncio.to_thread(st.counts, "INBOX") if st is not None and _synced(st) else None
+    counts = await asyncio.to_thread(st.counts, filemail_container(box)) if st is not None and _synced(st) else None
     cont = [{"id": f.id, "name": f.name, "role": f.role, "kind": f.kind, "unread": f.unread, "total": f.total} for f in folders]
     if counts:
         for c in cont:
@@ -796,7 +820,7 @@ async def thread_view(box: Box, tid: str, open_ids: List[str]) -> Dict[str, Any]
         rows = await asyncio.to_thread(st.thread, tid) if st is not None and _synced(st) else []
         if not rows or e.code in ("mail.not_found", "mail.bad_cursor"):
             raise
-        msgs, stale = rows, True
+        msgs, stale = rows, not getattr(box, "is_file", False)                 # an archive has no «online»: its store IS the answer
     msgs = msgs[-40:]
     truncated = len(msgs) >= 40
     want = set(open_ids) | ({msgs[-1]["id"]} if msgs else set())
