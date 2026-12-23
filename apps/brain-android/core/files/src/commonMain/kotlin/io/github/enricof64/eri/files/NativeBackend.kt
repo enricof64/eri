@@ -188,6 +188,9 @@ class NativeBackend(
         when (code) { 200 -> folderSharing = true; 404 -> folderSharing = false }
     }
 
+    override suspend fun sharedWithMe(): List<SharedFolder> =
+        decode(get("$base/shared"), SharedResponse.serializer()).withMe
+
     override suspend fun folderMembers(space: String, folderId: String): FolderMembers =
         decode(get("$base/${seg(space)}/items/${seg(folderId)}/members"), FolderMembers.serializer())
 

@@ -4,6 +4,7 @@ package io.github.enricof64.eri.filesui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesAddressStore
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.PinStore
@@ -67,4 +68,6 @@ class FilesEnv(
      * Files screen then drives the queue itself while it is shown. The queue is the same [uploads] either way.
      */
     val kickUploads: (() -> Unit)? = null,
+    /** Where the profile keeps its files server address, for the "Files server" screen; null in the demo (nothing to set). */
+    val address: FilesAddressStore? = null,
 )

@@ -241,5 +241,42 @@ Built on S2, all with JVM unit tests (`:core:files`, `:core:filesui`). Not tried
   scopes, typed by name (there is no directory of people). Built against the documented API and a scripted server plus the
   `FakeBackend` in tests: the routes of that PR are not in this branch.
 
-Not done: the delete-for-good route on the server (above), BLAKE3 for uploads, the journal and sync, the Shared tab over
-`GET /v1/files/shared` (the tab still lists spaces only) and the `root=` paths of a person who sees one granted folder (S5), iOS.
+## S4: Shared with me, and the files server address
+
+Logic in `:core:files` and `:core:filesui`; the only glue in `:app-files` is the address store over the profile. JVM unit tests
+(`SharedWithMeTest`, `FilesConnectionTest`, Robolectric `FilesSharedTest`). Not tried on a device or against a real server.
+
+- **Shared folders.** `GET /v1/files/shared` (`with_me`: `space`, `item`, `name`, `role`, `owner`) is `FilesBackend.sharedWithMe()`,
+  read through `FilesRepository.shared()` (cached like every list, so an offline phone still shows the last answer). It is gated by
+  `SHARE_FOLDER` (the capability learned from that same route): on a server without it the **Shared folders** section is not drawn at
+  all and `GatedBackend` refuses the call before the network. The Shared tab keeps the spaces shared with the person (the owner of a
+  space shared it as a whole) and adds the folders below them, each with its role ("You can edit" / "Read only") and who it is from.
+  An unknown role word is read, never more.
+- **Browsing a shared folder.** A person who sees only granted folders has no root to list: `GET /v1/files/spaces` marks their space
+  with `shared_roots` and no `root` (`Space.folderOnly`), and the space list does not offer it as a space of its own. A shared folder
+  opens as the top of the browser (`BrowseController.openShared`): the crumb is the folder, its id is the `parent` of
+  `tree?parent=<item>`, the paths of everything below are **relative to the shared folder** (as the server returns them), and back from
+  the top leaves the browser. The grant follows the person down (`Crumb.shared`). Previews, pins and search use ids, so they work as
+  they do in a space. **Inside a shared folder the app only reads**, even with `write`: the documented API does not say how a
+  person with folder grants only addresses the PATH of an `ops` or upload request (the `root=` form of S5 is not specified), and
+  guessing it could write to the wrong place. A folder shared as `write` says so on screen. Moving, renaming, trashing and uploading
+  there wait for that part of the server contract.
+- **The files server address.** The profile's `files_url` (`Profile.filesUrl`) wins; without it `FilesEndpoint` derives it from the
+  brain-assist address (`assist.` becomes `files.`, any other host is used as it is). A **Files server** screen (gear next to
+  "Spaces", and a button under a failed spaces list) sets, tests, saves and clears it:
+  - validation is `ServerUrlPolicy` (`FilesAddressRules`): `https://` always, plain `http://` only on a LAN, VPN or loopback; no
+    credentials in the address; a missing scheme becomes `https://`;
+  - **the connection test asks the files server itself**, `GET /v1/files/spaces` with the profile's token. The files server has no
+    `/v1/me` (that route is brain-assist's), so `/v1/me` is not a test of it. 200 with the server's JSON = connected; **404, or an
+    answer that is not the server's JSON = wrong host**, never success; 401/403 = the server refused the token; no answer =
+    unreachable; another error = the server's status;
+  - **Save is enabled only after a files server accepted the token for exactly the text in the field.** A wrong host or a refused
+    token can never be saved from here. An address that could not be asked at all (offline, a server error) can be kept on purpose
+    with "Save without a test". Clearing goes back to the derived address and needs no test. Saving rebuilds the session and the screens.
+  - A failed spaces list that looks like a wrong host (404 or not JSON) says so and offers the setting.
+- **Onboarding.** The sign-in is the family's shared one and is unchanged: its `Save anyway` after a `/v1/me` error stays, because a
+  files server on its own (no brain-assist behind the address) answers `/v1/me` with 404 and has to be enterable. It no longer hides a
+  wrong host: the first screen asks the files server, and a wrong host or a refused token is shown there with the way to fix it.
+
+Not done: the delete-for-good route on the server (above), BLAKE3 for uploads, the journal and sync, writes inside a shared folder (the
+addressing above), a files address field inside the first sign-in (it is set from the Files server screen), iOS.

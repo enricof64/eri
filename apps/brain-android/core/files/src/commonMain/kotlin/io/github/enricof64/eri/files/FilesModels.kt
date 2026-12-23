@@ -33,10 +33,18 @@ data class Space(
     @SerialName("versions_bytes") val versionsBytes: Long = 0,
     val epoch: Long = 0,
     val head: Long = 0,
-    /** Item id of the space's root folder. */
+    /** Item id of the space's root folder. A person who sees only granted folders gets none. */
     val root: String? = null,
+    /** The folder ids a person with folder grants only may enter (docs/dev/eri-files-folder-sharing.md); empty for a member of the space. */
+    @SerialName("shared_roots") val sharedRoots: List<String> = emptyList(),
 ) {
     val spaceRole: SpaceRole get() = SpaceRole.parse(role)
+
+    /**
+     * True when the caller sees this space only through folders shared with them: the space has no root to list, so the
+     * folders come in through [SharedFolder] (the Shared tab), never as a space of its own.
+     */
+    val folderOnly: Boolean get() = root == null && sharedRoots.isNotEmpty()
 }
 
 @Serializable

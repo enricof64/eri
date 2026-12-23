@@ -6,7 +6,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** One place in the browser: a space, or a folder inside it. The first crumb of a space has `id == null` and an empty path. */
-data class Crumb(val space: String, val id: String?, val path: String, val title: String)
+data class Crumb(
+    val space: String, val id: String?, val path: String, val title: String,
+    /** Set on every crumb under a folder that was shared with the person: they see that folder as the top, paths are relative to it. */
+    val shared: SharedFolder? = null,
+)
 
 data class BrowseState(
     val crumbs: List<Crumb> = emptyList(),
@@ -37,6 +41,15 @@ class BrowseController(
     /** A space another screen asked to open (the Shared tab): the browse screen opens it as soon as it has the spaces. */
     var pendingSpace: String? = null
 
+    /** A shared folder another screen asked to open (the Shared tab). */
+    var pendingShared: SharedFolder? = null
+
+    /**
+     * Opens a folder shared with the person as a root of its own. The space's root is never listed (a person with folder grants
+     * only may not): the folder is asked for by its id, and what comes back has paths relative to it. Back from here leaves the browser.
+     */
+    suspend fun openShared(f: SharedFolder) = go(listOf(Crumb(f.space, f.item, "", f.name, shared = f)))
+
     /** Back to the list of spaces. */
     fun closeAll() { _state.value = BrowseState() }
 
@@ -45,7 +58,7 @@ class BrowseController(
     suspend fun open(folder: Entry) {
         val c = current ?: return
         if (!folder.item.isDir) return
-        go(_state.value.crumbs + Crumb(c.space, folder.item.id, folder.path, folder.item.name))
+        go(_state.value.crumbs + Crumb(c.space, folder.item.id, folder.path, folder.item.name, c.shared))
     }
 
     /** Back one folder; false when already at the top (the caller leaves the screen). */
