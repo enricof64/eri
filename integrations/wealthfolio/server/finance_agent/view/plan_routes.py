@@ -54,7 +54,8 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW"}
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 def _op(body: OpIn):
@@ -64,7 +65,7 @@ def _op(body: OpIn):
     return op, ("MASTER" if body.operation == "plan_setting_set" else FEATURE_OF.get(body.operation.split("_", 1)[0], "ENVELOPES"))
 
 
-async def _gate(request: Request, person: str, feature: str):
+async def _gate(request: Request, person: str, feature: str, part: str = "ROLES"):
     """`MASTER`: only the master flag (the person's switch itself is written by plan_setting_set, so it cannot require itself)."""
     if feature == "MASTER":
         from ..plan import flags
@@ -74,7 +75,7 @@ async def _gate(request: Request, person: str, feature: str):
     s = await runtime.gate(request, person, feature)
     if feature == "CASHFLOW":                       # the cash-flow writes need the person's own switch and the ROLES part as well
         from ..plan import flags
-        if not (s.cashflow_enabled and flags.cashflow_part("ROLES")):
+        if not (s.cashflow_enabled and flags.cashflow_part(part)):
             raise HTTPException(404, "the cash-flow layer is not turned on for this person")
     return s
 
@@ -87,7 +88,7 @@ def _split_rev(args: Dict[str, Any]):
 @router.post("/native/plan/prepare", dependencies=[Depends(_on)])
 async def plan_prepare(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     op, feature = _op(body)
-    await _gate(request, who.user, feature)
+    await _gate(request, who.user, feature, PART_OF.get(body.operation.split("_", 1)[0], "ROLES"))
     ctx = Ctx(request=request, actor="agent_card" if body.via == "card" else "person")
     try:
         args, _ = _split_rev(body.args)
@@ -103,7 +104,7 @@ async def plan_prepare(body: OpIn, request: Request, who: Caller = Depends(_call
 @router.post("/native/plan/write", dependencies=[Depends(_on)])
 async def plan_write(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     op, feature = _op(body)
-    setting = await _gate(request, who.user, feature)
+    setting = await _gate(request, who.user, feature, PART_OF.get(body.operation.split("_", 1)[0], "ROLES"))
     if body.via == "screen" and setting.require_cards:
         raise HTTPException(403, "this person requires a phone approval for every plan change")
     ctx = Ctx(request=request, actor="agent_card" if body.via == "card" else "person")

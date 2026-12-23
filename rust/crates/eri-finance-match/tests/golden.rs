@@ -346,3 +346,96 @@ fn account_roles_match_the_reference() {
         );
     }
 }
+
+/// Integers and strings exactly, floats within a thousandth (the spec-named floats ride beside their integer twins).
+fn same(a: &Value, b: &Value, at: &str) {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) if x.is_f64() || y.is_f64() => {
+            assert!(
+                (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 0.0011,
+                "{at}: {a} vs {b}"
+            )
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{at}: length");
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                same(p, q, &format!("{at}[{i}]"));
+            }
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            let kx: BTreeSet<_> = x.keys().collect();
+            let ky: BTreeSet<_> = y.keys().collect();
+            assert_eq!(kx, ky, "{at}: keys");
+            for (k, v) in x {
+                same(v, &y[k], &format!("{at}.{k}"));
+            }
+        }
+        _ => assert_eq!(a, b, "{at}"),
+    }
+}
+
+#[test]
+fn annual_and_irregular_match_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "subs_drift")
+        .collect();
+    assert!(cs.len() >= 10);
+    let (mut cands, mut irr, mut profiles) = (0, 0, 0);
+    for c in &cs {
+        let mut req = c["request"].clone();
+        req["v"] = json!(1);
+        req["op"] = json!("subscriptions");
+        let r = call(req);
+        let got = &r["annual"];
+        let name = c["name"].as_str().unwrap();
+        same(got, &c["expect"], name);
+        cands += got["streams"].as_array().unwrap().len();
+        irr += got["irregular"].as_array().unwrap().len();
+        profiles += got["regularity"].as_array().unwrap().len();
+    }
+    assert!(cands >= 8 && irr >= 1 && profiles >= 15);
+}
+
+#[test]
+fn strict_mode_is_byte_identical_to_no_parameter() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "subs")
+        .collect();
+    for (n, c) in cs.iter().enumerate() {
+        let plain =
+            call(json!({"v": 1, "op": "subscriptions", "today": c["today"], "txs": c["txs"]}));
+        let strict = call(
+            json!({"v": 1, "op": "subscriptions", "today": c["today"], "txs": c["txs"], "annual_mode": "strict", "irregular": true}),
+        );
+        assert!(plain.get("annual").is_none(), "case {n}");
+        assert_eq!(plain.to_string(), strict.to_string(), "case {n}");
+        let drift = call(
+            json!({"v": 1, "op": "subscriptions", "today": c["today"], "txs": c["txs"], "annual_mode": "drift"}),
+        );
+        for f in ["streams", "events", "totals"] {
+            assert_eq!(plain[f].to_string(), drift[f].to_string(), "case {n}: {f}");
+        }
+        assert!(drift.get("annual").is_some(), "case {n}");
+    }
+}
+
+#[test]
+fn bad_annual_parameters_are_bad_requests() {
+    for p in [
+        json!({"annual_mode": "loose"}),
+        json!({"annual_mode": "drift", "history_months": 2}),
+        json!({"annual_mode": "drift", "drift_band_bp": 100}),
+        json!({"annual_mode": "drift", "anchor_days": -1}),
+        json!({"annual_mode": "drift", "irregular": "yes"}),
+    ] {
+        let mut req = json!({"v": 1, "op": "subscriptions", "today": "2026-12-01", "txs": []});
+        for (k, v) in p.as_object().unwrap() {
+            req[k] = v.clone();
+        }
+        let (ok, out) = handle(req.to_string().as_bytes(), &Limits::default());
+        let r: Value = serde_json::from_slice(&out).unwrap();
+        assert!(!ok && r["error"]["code"] == "bad_request", "{p}: {r}");
+    }
+}

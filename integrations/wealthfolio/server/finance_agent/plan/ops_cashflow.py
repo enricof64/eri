@@ -12,10 +12,11 @@ import re
 from datetime import date
 from typing import Any, Dict, Optional
 
-from . import cashflow_match, registry, store_roles  # noqa: F401  (registers the `roles` store)
+from . import cashflow_match, cashflow_recurring, registry, store_roles, store_subs  # noqa: F401  (register the `roles` and `subs` stores)
 from .cashflow_period import ROLES
 from .opsbase import Ctx, Op, OpError, Prepared, StaleRequest
 from .store_roles import RoleRow, Schedule
+from .store_subs import Item
 from .types import to_plan_txs
 
 _ID = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
@@ -188,6 +189,84 @@ async def e_income_clear(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     return "Done: your choice is forgotten."
 
 
-for _op in (Op("role_set", v_role_set, p_role_set, e_role_set), Op("role_clear", v_role_clear, p_role_clear, e_role_clear),
+# ── annual and irregular recurring costs (CF2): accept, ignore, edit a detected candidate ────────────────
+
+RECURRING_ACTIONS = ("accept", "ignore", "edit")
+
+
+def v_recurring_set(a):
+    a = _base(dict(a), ("sid", "action", "label", "amount_cents", "month", "day"))
+    out: Dict[str, Any] = {"sid": _stream(dict(a, stream=a.get("sid"))), "action": a.get("action")}
+    if out["action"] not in RECURRING_ACTIONS:
+        raise OpError("action is one of " + ", ".join(RECURRING_ACTIONS))
+    if out["action"] != "edit" and set(a) - {"sid", "action"}:
+        raise OpError("only an edit takes a label, an amount, a month or a day")
+    if "label" in a:
+        if not isinstance(a["label"], str) or not 1 <= len(a["label"].strip()) <= 60:
+            raise OpError("the label is 1 to 60 characters")
+        out["label"] = a["label"].strip()
+    for k, lo, hi in (("amount_cents", 1, 100_000_000), ("month", 1, 12), ("day", 1, 31)):
+        if k in a:
+            if isinstance(a[k], bool) or not isinstance(a[k], int) or not lo <= a[k] <= hi:
+                raise OpError(f"{k} is a whole number from {lo} to {hi}")
+            out[k] = a[k]
+    if out["action"] == "edit" and len(out) == 2:
+        raise OpError("an edit changes the label, the amount, the month or the day")
+    return out
+
+
+async def _candidate(ctx: Ctx, person: str, sid: str):
+    store = await ctx.get("subs")
+    rows = to_plan_txs(await ctx.txs(person, cashflow_recurring.HISTORY_DAYS))
+    info = await cashflow_recurring.merchant_info(store, person, rows)
+    res = await cashflow_match.recurring(rows, _today(ctx), info, {"irregular": True})
+    c = next((x for x in res["streams"] + res["irregular"] if x["sid"] == sid), None)
+    if c is None:
+        raise OpError("that recurring cost is not found any more")
+    return store, c
+
+
+def _cur(c: Dict[str, Any]) -> int:
+    return int(c.get("planned_cents", c.get("annualised_cents", 0)))
+
+
+async def p_recurring_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    store, c = await _candidate(ctx, person, a["sid"])
+    cur = next((i for i in await store.items(person) if i.sid == a["sid"]), None)
+    what = {"accept": "Accept", "ignore": "Ignore", "edit": "Accept with your changes:"}[a["action"]]
+    cadence = "irregular cost" if c["cadence"] == "irregular" else f"{c['cadence']} cost"
+    return Prepared(_rev(a["sid"], cur.state if cur else "", cur.flags if cur else None),
+                    f"{what} the {cadence} «{c['display']}». It is listed and planned from now on; no reserve is created and no number you see today changes "
+                    "until you set a reserve up. Nothing is changed at the merchant or the bank." if a["action"] != "ignore" else
+                    f"Ignore the {cadence} «{c['display']}»: it is not offered again unless its amount or its month changes a lot.")
+
+
+async def e_recurring_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    from dataclasses import replace
+    store, c = await _candidate(ctx, person, a["sid"])
+    cur = next((i for i in await store.items(person) if i.sid == a["sid"]), None)
+    if a.get("rev") and a["rev"] != _rev(a["sid"], cur.state if cur else "", cur.flags if cur else None):
+        raise StaleRequest("the recurring cost changed")
+    base = Item(c["sid"], person, c["key"], c["account"], c["cadence"], "out", "candidate", "", {}, "detected", int(c.get("merchant_id", 0)),
+                round(c.get("last_amount_cents", _cur(c)) / 100, 2), c["first_seen"], c["last_seen"], c.get("next_due") or "", c["confidence_bp"] / 10000)
+    it = cur or base
+    flags = {**it.flags, "drift": True, "planned_cents": _cur(c)}
+    seen = {"amount_cents": c.get("last_amount_cents", c.get("annualised_cents", 0)), "month": (c.get("season") or {}).get("month", int(c["last_seen"][5:7]))}
+    if a["action"] == "ignore":
+        # only a flag: the item's own state is left as it is, so a subscription the strict detector also lists (same id) stays listed in B4
+        new = replace(it, flags={**flags, "cf_ignored": seen})
+    else:
+        flags.pop("cf_ignored", None)
+        if a["action"] == "edit":
+            flags["edit"] = {k: a[k] for k in ("amount_cents", "month", "day") if k in a}
+        new = replace(it, state="active", flags={**flags, **seen, "confirmed": True}, user_label=a.get("label", it.user_label))
+    if cur is not None and (cur.state, cur.user_label, cur.flags) == (new.state, new.user_label, new.flags):
+        return "It was already like that."
+    await store.put_item(person, new)
+    await _audit(ctx, person, f"recurring_set:{a['action']}")
+    return {"accept": "Done: accepted.", "ignore": "Done: ignored.", "edit": "Done: accepted with your changes."}[a["action"]]
+
+
+for _op in (Op("recurring_set", v_recurring_set, p_recurring_set, e_recurring_set), Op("role_set", v_role_set, p_role_set, e_role_set), Op("role_clear", v_role_clear, p_role_clear, e_role_clear),
             Op("income_confirm", v_income_confirm, p_income_confirm, e_income_confirm), Op("income_clear", v_income_clear, p_income_clear, e_income_clear)):
     registry.register_op(_op)

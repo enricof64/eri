@@ -52,6 +52,9 @@ pub struct Request {
     pub merchants: HashMap<String, MerchantInfo>,
     /// Installer-extendable processor-prefix shapes (regexes anchored with `^`).
     pub processor_shapes: Vec<String>,
+    /// `annual_mode` (`strict` = today's answer, byte for byte; `drift` adds the `annual` block) and its knobs (cash-flow layer, CF2).
+    #[serde(flatten)]
+    pub annual: crate::annual::Params,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -110,6 +113,9 @@ pub struct Response {
     pub streams: Vec<Stream>,
     pub events: Vec<Event>,
     pub totals: Totals,
+    /// Only in `drift` mode: annual and irregular candidates and the regularity profiles (`annual.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub annual: Option<Value>,
 }
 
 fn median(v: &[f64]) -> f64 {
@@ -436,10 +442,15 @@ pub fn detect(req: &Request) -> Result<Response, String> {
             / 12.0)
             .round_ties_even() as i64,
     };
+    let cl = crate::annual::clean(&req.annual)?;
+    let annual = cl
+        .drift
+        .then(|| crate::annual::block(&cl, &req.txs, today, &req.merchants, &norm, &streams));
     Ok(Response {
         streams,
         events,
         totals,
+        annual,
     })
 }
 
