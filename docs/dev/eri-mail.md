@@ -44,6 +44,11 @@ the commit, idempotent statements; a failure rolls back the added columns and th
 - `Writer::create` does not bypass it: an existing store below the latest schema (or without a data key for the mailbox) is refused, only a brand-new database is created at v2. The fixture builder is behind the `fixtures` feature, enabled only from the server's dev-dependencies.
 - It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
   `keys.json`; no backup, no migration.
+- **`auto_vacuum=INCREMENTAL`**: both writers (`Writer::create`, `MailStore`) set it before the first table of a brand-new `meta.db` and `fts.db`, so deleted
+  mail gives its pages back instead of the file only growing. Existing stores are NOT converted by opening them: SQLite needs a full `VACUUM`
+  (about the file size again in free disk, exclusive lock). The opt-in command is `python -m assist.mailclient.maint vacuum <store-dir>` (dry run;
+  `--yes` applies, `--reclaim-only` only frees pages of an already incremental store). Stop the service and take a backup first. The Rust library has
+  `schema::enable_incremental_vacuum`, invented copies only like `migrate_store`.
 - Checked against the oracle on a copy of an invented 20,000-message v1 store: the Rust migration and the Python one give identical
   `conv`, `conv_ctr` and `ckey` contents, and the Python `MailStore` opens the Rust-migrated copy at v2 without migrating again
   (`tests/migrate.rs`, `--ignored`, by hand).

@@ -417,6 +417,9 @@ class MailStore:
         c = sqlite3.connect(path, check_same_thread=False, timeout=10)
         c.row_factory = sqlite3.Row
         try:
+            # a brand-new database gives free pages back with `PRAGMA incremental_vacuum` instead of only ever growing;
+            # a no-op on an existing one (converting is an opt-in command: `python -m assist.mailclient.maint`)
+            c.execute("PRAGMA auto_vacuum=INCREMENTAL")
             c.execute("PRAGMA journal_mode=WAL")
         except sqlite3.Error:
             pass

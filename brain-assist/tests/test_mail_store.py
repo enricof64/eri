@@ -206,3 +206,26 @@ def test_usage_reports_sizes_and_counts_but_no_content(env):
     for marker in (MARK_SUBJECT, MARK_ADDR, MARK_SNIPPET):
         assert marker not in out
     assert s.usage()["messages"] == 1
+
+
+def test_a_new_store_is_incremental_and_an_old_one_converts_only_on_request(env):
+    from assist.mailclient import maint
+    st = S.MailStore("erin", "box")
+    st.upsert(env_())
+    modes = lambda d: {n: maint.mode_of(os.path.join(d, n)) for n in maint.DBS}   # noqa: E731
+    assert set(modes(st.dir).values()) == {2}
+    st.meta.commit()
+    del st
+    for n in maint.DBS:                                      # an older store: auto_vacuum off
+        c = sqlite3.connect(os.path.join(S.MailStore("erin", "box").dir, n), isolation_level=None)
+        c.execute("PRAGMA auto_vacuum=NONE")
+        c.execute("VACUUM")
+        c.close()
+    st2 = S.MailStore("erin", "box")
+    d = st2.dir
+    assert set(modes(d).values()) == {0}                     # opening it does not convert it
+    rows = maint.vacuum_store(d)                             # dry run writes nothing
+    assert {r["action"] for r in rows} == {"convert"} and set(modes(d).values()) == {0}
+    maint.vacuum_store(d, apply=True)
+    assert set(modes(d).values()) == {2}
+    assert S.MailStore("erin", "box").meta.execute("SELECT COUNT(*) FROM message").fetchone()[0] == 1
