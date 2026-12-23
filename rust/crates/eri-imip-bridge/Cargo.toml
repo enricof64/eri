@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-imip-bridge"
+description = "The one adapter between ERI PIM scheduling and ERI Mail's sender: hands an iMIP message to the mail layer's internal interface, nothing else"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-pim-sched.workspace = true
+eri-mail-send.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+eri-pim-core.workspace = true
+
+[lints]
+workspace = true
