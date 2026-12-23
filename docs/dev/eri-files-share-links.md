@@ -194,7 +194,7 @@ Rules for every producer:
 
 Only the `files` producer is implemented in the MVP.
 
-### 4.4 Data model (Files index, migration v7, appended, never editing v1)
+### 4.4 Data model (Files index, migration v8, appended, never editing v1)
 
 ```sql
 CREATE TABLE share_link(

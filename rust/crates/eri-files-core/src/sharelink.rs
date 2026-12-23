@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The index of published bundles (public links) and their audit trail (docs/dev/eri-files-share-links.md, section 4.4).
+
+use crate::model::Result;
+use crate::store::Store;
+use crate::time::now_secs;
+use rusqlite::{OptionalExtension, params};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShareRow {
+    pub id: String,
+    pub producer: String,
+    pub owner: String,
+    pub space: Option<i64>,
+    pub title: String,
+    pub created: i64,
+    pub expires: i64,
+    pub state: String,
+    pub bytes: u64,
+    pub entries: u32,
+    pub max_downloads: Option<u32>,
+    pub mode: String,
+    pub ended: Option<i64>,
+    /// `clean` or `unscanned`.
+    pub scan: String,
+}
+
+const COLS: &str = "id,producer,owner,space,title,created,expires,state,bytes,entries,max_downloads,mode,ended,scan";
+
+fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ShareRow> {
+    Ok(ShareRow {
+        id: r.get(0)?,
+        producer: r.get(1)?,
+        owner: r.get(2)?,
+        space: r.get(3)?,
+        title: r.get(4)?,
+        created: r.get(5)?,
+        expires: r.get(6)?,
+        state: r.get(7)?,
+        bytes: u64::try_from(r.get::<_, i64>(8)?).unwrap_or(0),
+        entries: u32::try_from(r.get::<_, i64>(9)?).unwrap_or(0),
+        max_downloads: r
+            .get::<_, Option<i64>>(10)?
+            .and_then(|n| u32::try_from(n).ok()),
+        mode: r.get(11)?,
+        ended: r.get(12)?,
+        scan: r.get(13)?,
+    })
+}
+
+impl Store {
+    pub fn share_insert(&self, s: &ShareRow, actor: &str) -> Result<()> {
+        let mut c = self.writer()?;
+        let tx = c.transaction()?;
+        tx.execute(
+            "INSERT INTO share_link(id,producer,owner,space,title,created,expires,state,bytes,entries,max_downloads,mode,ended,scan)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,'active',?8,?9,?10,?11,NULL,?12)",
+            params![
+                s.id,
+                s.producer,
+                s.owner,
+                s.space,
+                s.title,
+                s.created,
+                s.expires,
+                i64::try_from(s.bytes).unwrap_or(i64::MAX),
+                s.entries,
+                s.max_downloads,
+                s.mode,
+                s.scan
+            ],
+        )?;
+        tx.execute(
+            "INSERT INTO share_audit(ts,id,actor,op,detail) VALUES(?1,?2,?3,'create',?4)",
+            params![
+                now_secs(),
+                s.id,
+                actor,
+                format!(
+                    "producer={} entries={} bytes={} expires={}",
+                    s.producer, s.entries, s.bytes, s.expires
+                )
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn share_get(&self, id: &str) -> Result<Option<ShareRow>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                &format!("SELECT {COLS} FROM share_link WHERE id=?1"),
+                [id],
+                row,
+            )
+            .optional()?)
+        })
+    }
+
+    /// The bundles of one owner (newest first), or of everybody when `owner` is `None`.
+    pub fn share_list(&self, owner: Option<&str>, limit: i64) -> Result<Vec<ShareRow>> {
+        self.read(|c| {
+            let mut st = c.prepare(&format!(
+                "SELECT {COLS} FROM share_link WHERE (?1 IS NULL OR owner=?1) ORDER BY created DESC LIMIT ?2"
+            ))?;
+            let v = st
+                .query_map(params![owner, limit], row)?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+    }
+
+    /// `(active bundles, their bytes)` of an owner: the quota check.
+    pub fn share_usage(&self, owner: &str, producer: &str) -> Result<(u64, u64)> {
+        self.read(|c| {
+            let (n, b): (i64, i64) = c.query_row(
+                "SELECT count(*), coalesce(sum(bytes),0) FROM share_link WHERE owner=?1 AND producer=?2 AND state='active'",
+                params![owner, producer],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            Ok((u64::try_from(n).unwrap_or(0), u64::try_from(b).unwrap_or(0)))
+        })
+    }
+
+    /// Active bundles whose time is up.
+    pub fn share_due(&self, now: i64) -> Result<Vec<String>> {
+        self.read(|c| {
+            let mut st = c.prepare(
+                "SELECT id FROM share_link WHERE state='active' AND expires<=?1 LIMIT 500",
+            )?;
+            let v = st
+                .query_map([now], |r| r.get::<_, String>(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+    }
+
+    /// Leave `active` for `revoked` or `expired`. Returns whether a row changed (a second revoke is a no-op).
+    pub fn share_end(&self, id: &str, state: &str, actor: &str) -> Result<bool> {
+        debug_assert!(matches!(state, "revoked" | "expired"));
+        let mut c = self.writer()?;
+        let tx = c.transaction()?;
+        let n = tx.execute(
+            "UPDATE share_link SET state=?2, ended=?3 WHERE id=?1 AND state='active'",
+            params![id, state, now_secs()],
+        )?;
+        if n > 0 {
+            tx.execute(
+                "INSERT INTO share_audit(ts,id,actor,op,detail) VALUES(?1,?2,?3,?4,'')",
+                params![now_secs(), id, actor, state],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n > 0)
+    }
+
+    pub fn share_update(
+        &self,
+        id: &str,
+        expires: i64,
+        max_downloads: Option<u32>,
+        actor: &str,
+        what: &str,
+    ) -> Result<bool> {
+        let mut c = self.writer()?;
+        let tx = c.transaction()?;
+        let n = tx.execute(
+            "UPDATE share_link SET expires=?2, max_downloads=?3 WHERE id=?1 AND state='active'",
+            params![id, expires, max_downloads],
+        )?;
+        if n > 0 {
+            tx.execute(
+                "INSERT INTO share_audit(ts,id,actor,op,detail) VALUES(?1,?2,?3,'update',?4)",
+                params![now_secs(), id, actor, what],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n > 0)
+    }
+
+    pub fn share_audit(&self, id: &str) -> Result<Vec<(i64, String, String, String)>> {
+        self.read(|c| {
+            let mut st = c.prepare(
+                "SELECT ts,actor,op,detail FROM share_audit WHERE id=?1 ORDER BY ts, rowid",
+            )?;
+            let v = st
+                .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(v)
+        })
+    }
+}

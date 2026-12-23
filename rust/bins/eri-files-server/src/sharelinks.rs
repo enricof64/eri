@@ -1,0 +1,1015 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Public links, producer side (docs/dev/eri-files-share-links.md): the owner's routes, the snapshot, the expiry sweep and the
+//! report. The PUBLIC gateway (`eri-share`) only reads what this module writes under `<volume>/.eri/shares`.
+//!
+//! * Off unless `ERI_FILES_PUBLIC_LINKS=1`: every route answers 404.
+//! * Creating needs `manage` on the space (its owner): an external link is a bigger leak than an internal re-share, so neither an
+//!   editor nor a reader can, and a person who holds one folder never learns the route exists. The effective role on the items
+//!   (the maximum over the space and every folder grant above them) still applies: the owner reads everything.
+//! * A share is a COPY (reflink, or a full copy where the filesystem cannot): never a hard link, so an in-place edit of the
+//!   original cannot change what the recipient downloads.
+//! * Nothing here talks to the gateway. The gateway's events are read from a directory mounted read-only, as hostile input.
+
+use crate::App;
+use crate::api::{ApiErr, err, from_core, uid_of};
+use crate::auth::Principal;
+use crate::scope::scope_for;
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use eri_files_core::fsops;
+use eri_files_core::sharelink::ShareRow;
+use eri_files_core::time::now_secs;
+use eri_files_core::{Meta, SpaceInfo, Store};
+use eri_share_core::event::{self, Event};
+use eri_share_core::manifest::{self, Entry, Manifest};
+use eri_share_core::{ids, names, pass};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path as FsPath, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+type A = State<Arc<App>>;
+type Pr = axum::Extension<Arc<Principal>>;
+type R = Result<Response, ApiErr>;
+
+const PRODUCER: &str = "files";
+
+/// One writer at a time for everything that changes a share (create with its quota check, change, revoke, sweep): a password change
+/// cannot be undone by a concurrent note update, and two creations cannot both pass the same quota. Creation is rare and a copy is
+/// quick on a copy-on-write filesystem; one Files server owns the index, so a process lock is the right size.
+static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn writer() -> std::sync::MutexGuard<'static, ()> {
+    WRITER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+/// Files scanned by the gate are read into memory: bigger ones are not scanned (and the share says so).
+const SCAN_MAX: u64 = 64 * 1024 * 1024;
+const REPORT_TAIL: u64 = 1024 * 1024;
+
+pub fn routes() -> axum::Router<Arc<App>> {
+    axum::Router::new()
+        .route("/v1/share-links", get(list).post(create))
+        .route(
+            "/v1/share-links/{id}",
+            get(one).patch(update).delete(revoke),
+        )
+        .route("/v1/share-links/{id}/report", get(report))
+}
+
+fn not_found() -> ApiErr {
+    err(StatusCode::NOT_FOUND, "not_found", "no such share")
+}
+
+/// With the feature off the routes do not exist.
+fn on(app: &App) -> Result<(), ApiErr> {
+    if app.cfg.public_links {
+        Ok(())
+    } else {
+        Err(err(StatusCode::NOT_FOUND, "not_found", "not found"))
+    }
+}
+
+async fn blk<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, ApiErr> + Send + 'static,
+) -> Result<T, ApiErr> {
+    tokio::task::spawn_blocking(f).await.map_err(|_| {
+        err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    })?
+}
+
+/// `(published, work)`: the gateway mounts ONLY the first. Staging and retirement live in the second, on the same filesystem, so
+/// a rename moves a bundle in and out of the gateway's view and unpublished data is never inside it.
+fn dirs(app: &App) -> Result<(PathBuf, PathBuf), ApiErr> {
+    app.store
+        .meta_dir(&app.cfg.share_volume)
+        .map(|d| (d.join("shares"), d.join("shares-work")))
+        .ok_or_else(|| {
+            err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "no share volume",
+            )
+        })
+}
+
+fn io_err(_: std::io::Error) -> ApiErr {
+    err(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal",
+        "the snapshot could not be written",
+    )
+}
+
+fn mk_dir(p: &FsPath) -> std::io::Result<()> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o750)
+        .create(p)
+}
+
+/// Only the owner of the space creates external links (decision of the owner of the installation).
+pub fn create_allowed(manage: bool) -> bool {
+    manage
+}
+
+// ---- create -----------------------------------------------------------------------------------------------------------
+
+struct Req {
+    space: String,
+    items: Vec<[u8; 16]>,
+    days: i64,
+    password: Option<String>,
+    max_downloads: Option<u32>,
+    note: String,
+    mode: String,
+    title: Option<String>,
+}
+
+fn bad(m: &str) -> ApiErr {
+    err(StatusCode::BAD_REQUEST, "bad_request", m)
+}
+
+fn parse_req(b: &Value) -> Result<Req, ApiErr> {
+    let space = b["space"]
+        .as_str()
+        .ok_or_else(|| bad("space is required"))?
+        .to_owned();
+    let arr = b["items"]
+        .as_array()
+        .ok_or_else(|| bad("items is required"))?;
+    if arr.is_empty() || arr.len() > 50 {
+        return Err(bad("items must have between 1 and 50 entries"));
+    }
+    let items = arr
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .and_then(uid_of)
+                .ok_or_else(|| bad("bad item id"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let days = match b.get("days") {
+        None | Some(Value::Null) => 7,
+        Some(v) => v
+            .as_i64()
+            .filter(|d| (1..=30).contains(d))
+            .ok_or_else(|| bad("days must be 1 to 30"))?,
+    };
+    let password = match b.get("password") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_str().ok_or_else(|| bad("bad password"))?.to_owned()),
+    };
+    if let Some(p) = &password {
+        pass::check_policy(p).map_err(bad)?;
+    }
+    let max_downloads = match b.get("max_downloads") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .filter(|n| (1..=100_000).contains(n))
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| bad("max_downloads must be 1 to 100000"))?,
+        ),
+    };
+    let note = b
+        .get("note")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let mode = b
+        .get("mode")
+        .and_then(Value::as_str)
+        .unwrap_or("download")
+        .to_owned();
+    if !matches!(mode.as_str(), "download" | "view") {
+        return Err(bad("mode must be download or view"));
+    }
+    let title = b.get("title").and_then(Value::as_str).map(str::to_owned);
+    if note.chars().count() > manifest::MAX_NOTE
+        || title
+            .as_ref()
+            .is_some_and(|t| t.chars().count() > manifest::MAX_TITLE)
+    {
+        return Err(bad("note or title too long"));
+    }
+    if note
+        .chars()
+        .chain(title.iter().flat_map(|t| t.chars()))
+        .any(|c| c.is_control() && c != '\n')
+    {
+        return Err(bad(
+            "control characters are not allowed in the note or title",
+        ));
+    }
+    Ok(Req {
+        space,
+        items,
+        days,
+        password,
+        max_downloads,
+        note,
+        mode,
+        title,
+    })
+}
+
+struct Src {
+    path: String,
+    meta: Meta,
+    phys: PathBuf,
+}
+
+/// The files of the chosen items, with their path inside the bundle. Folders are walked (bounded); a name the bundle cannot hold
+/// refuses the share instead of being renamed.
+fn collect(
+    store: &Store,
+    sp: &SpaceInfo,
+    items: &[Meta],
+    max_bytes: u64,
+) -> Result<Vec<Src>, ApiErr> {
+    let mut out: Vec<Src> = Vec::new();
+    let mut total = 0_u64;
+    let mut tops = std::collections::HashSet::new();
+    for m in items {
+        if m.space != sp.id || m.parent == 0 {
+            return Err(bad("an item cannot be shared"));
+        }
+        if !tops.insert(m.name.clone()) {
+            return Err(bad("two chosen items have the same name"));
+        }
+        let rel = store.path_of(m.id).map_err(|e| from_core(e, store))?;
+        let mut stack = vec![(m.clone(), m.name.clone(), rel)];
+        while let Some((cur, bpath, rel)) = stack.pop() {
+            if names::clean_rel_path(&bpath).is_none() {
+                return Err(err(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "bad_name",
+                    "a name in the selection cannot be shared (control characters, a backslash, too long or too deep)",
+                ));
+            }
+            if cur.is_dir {
+                for ch in store.children(cur.id).map_err(|e| from_core(e, store))? {
+                    let mut r2 = rel.clone();
+                    r2.push(ch.name.clone());
+                    stack.push((ch.clone(), format!("{bpath}/{}", ch.name), r2));
+                }
+                continue;
+            }
+            total = total.saturating_add(cur.size);
+            if total > max_bytes {
+                return Err(err(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "too_large",
+                    "the selection is bigger than the limit for one share",
+                ));
+            }
+            if out.len() >= manifest::MAX_ENTRIES {
+                return Err(err(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "too_many_files",
+                    "too many files in one share",
+                ));
+            }
+            let phys = store
+                .phys(sp, &rel)
+                .ok_or_else(|| bad("an item cannot be shared"))?;
+            out.push(Src {
+                path: bpath,
+                meta: cur,
+                phys,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    if out.is_empty() {
+        return Err(bad("there is no file to share in the selection"));
+    }
+    Ok(out)
+}
+
+struct ScanCfg {
+    url: String,
+    token: Option<String>,
+    owner: String,
+}
+
+/// `Ok(true)` scanned and clean, `Ok(false)` not scanned (too big, or the gate does not answer), `Err` a verdict against it.
+fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<bool, ApiErr> {
+    if size > SCAN_MAX {
+        return Ok(false);
+    }
+    let Ok(body) = std::fs::read(path) else {
+        return Ok(false);
+    };
+    let enc = |s: &str| {
+        percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
+    };
+    let (o, n) = (enc(&c.owner), enc(names::leaf(name)));
+    let auth = c.token.as_ref().map(|t| format!("Bearer {t}"));
+    let mut h = vec![
+        ("Content-Type", "application/octet-stream"),
+        ("X-Attach-Owner", o.as_str()),
+        ("X-Attach-Name", n.as_str()),
+        ("X-Attach-Channel", "share"),
+        ("X-Attach-Trust", "trusted"),
+    ];
+    if let Some(a) = &auth {
+        h.push(("Authorization", a.as_str()));
+    }
+    let url = format!("{}/v1/scan", c.url.trim_end_matches('/'));
+    match eri_files_core::httpc::request(
+        "POST",
+        &url,
+        &h,
+        &body,
+        Duration::from_secs(120),
+        1024 * 1024,
+    ) {
+        Ok(r) if r.status == 200 => {
+            let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
+            match v["verdict"].as_str() {
+                Some("delivered") => Ok(true),
+                Some(_) => Err(err(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "blocked",
+                    &format!("the scan refused `{}`", names::leaf(name)),
+                )),
+                None => Ok(false),
+            }
+        }
+        _ => Ok(false),
+    }
+}
+
+struct Made {
+    id: String,
+    password: Option<String>,
+    expires: i64,
+    entries: usize,
+    bytes: u64,
+    scan: String,
+    title: String,
+}
+
+fn build(
+    store: &Store,
+    cfg: &crate::config::Config,
+    (shares, work): (&FsPath, &FsPath),
+    sp: &SpaceInfo,
+    owner: &str,
+    req: &Req,
+    metas: Vec<Meta>,
+) -> Result<Made, ApiErr> {
+    let now = now_secs();
+    let (n_active, bytes_active) = store
+        .share_usage(owner, PRODUCER)
+        .map_err(|e| from_core(e, store))?;
+    if n_active >= cfg.share_max_active {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "quota",
+            "too many active shares: revoke or wait for one to expire",
+        ));
+    }
+    let files = collect(store, sp, &metas, cfg.share_max_bytes)?;
+    let total: u64 = files.iter().map(|f| f.meta.size).sum();
+    if bytes_active.saturating_add(total) > cfg.share_quota_bytes {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "quota",
+            "the active shares of this person would take too much room",
+        ));
+    }
+    mk_dir(shares).map_err(io_err)?;
+    mk_dir(work).map_err(io_err)?;
+    if let Ok((free, all)) = fsops::space(shares)
+        && (free < total.saturating_add(all / 10))
+    {
+        return Err(err(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "no_space",
+            "not enough free space for a snapshot",
+        ));
+    }
+    let id = ids::new_id().map_err(io_err)?;
+    let (password, generated) = match &req.password {
+        Some(p) => (p.clone(), false),
+        None => (ids::new_password().map_err(io_err)?, true),
+    };
+    let phc = pass::hash_password(&password).map_err(|_| {
+        err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    })?;
+    let stage = work.join(format!("stage-{id}"));
+    let result = (|| -> Result<Made, ApiErr> {
+        mk_dir(&stage.join("f")).map_err(io_err)?;
+        let scan = cfg.share_scan_url.as_ref().map(|u| ScanCfg {
+            url: u.clone(),
+            token: cfg.share_scan_token.clone(),
+            owner: owner.to_owned(),
+        });
+        let mut all_scanned = scan.is_some();
+        let mut entries = Vec::with_capacity(files.len());
+        for (n, f) in files.iter().enumerate() {
+            let md = std::fs::symlink_metadata(&f.phys).map_err(|_| changed())?;
+            if !md.is_file() || md.len() != f.meta.size {
+                return Err(changed());
+            }
+            let dst = stage.join("f").join(n.to_string());
+            fsops::reflink_or_copy(&f.phys, &dst).map_err(io_err)?;
+            let (hash, len) = eri_files_core::store::hash_file(&dst).map_err(io_err)?;
+            if len != f.meta.size || f.meta.hash.as_ref().is_some_and(|h| *h != hash) {
+                return Err(changed());
+            }
+            std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o640))
+                .map_err(io_err)?;
+            let mut head = [0_u8; 16];
+            let got = std::fs::File::open(&dst)
+                .and_then(|mut x| x.read(&mut head))
+                .map_err(io_err)?;
+            let kind = names::sniff(&head[..got]);
+            if let Some(sc) = &scan {
+                all_scanned &= scan_one(sc, &f.path, &dst, f.meta.size)?;
+            }
+            entries.push(Entry {
+                n: u32::try_from(n).unwrap_or(u32::MAX),
+                path: f.path.clone(),
+                size: len,
+                blake3: hash.iter().map(|b| format!("{b:02x}")).collect(),
+                kind: kind.to_owned(),
+                inline: names::inline_ok(kind),
+            });
+        }
+        let expires = now + req.days * 86_400;
+        let title = req.title.clone().unwrap_or_else(|| {
+            let first = &metas[0].name;
+            if metas.len() > 1 {
+                format!("{first} and {} more", metas.len() - 1)
+            } else {
+                first.clone()
+            }
+        });
+        let m = Manifest {
+            v: manifest::VERSION,
+            id: id.clone(),
+            producer: PRODUCER.into(),
+            created: now,
+            expires,
+            password: phc.clone(),
+            epoch: 1,
+            max_downloads: req.max_downloads,
+            mode: req.mode.clone(),
+            note: req.note.clone(),
+            title: title.chars().take(manifest::MAX_TITLE).collect(),
+            scan: if all_scanned { "clean" } else { "unscanned" }.to_owned(),
+            entries,
+        };
+        let json = m
+            .to_json()
+            .map_err(|_| bad("the selection cannot be published"))?;
+        write_manifest(&stage.join("manifest.json"), &json, true).map_err(io_err)?;
+        fsops::fsync_dir(&stage.join("f")).map_err(io_err)?;
+        fsops::fsync_dir(&stage).map_err(io_err)?;
+        std::fs::set_permissions(&stage, std::fs::Permissions::from_mode(0o750)).map_err(io_err)?;
+        std::fs::set_permissions(stage.join("f"), std::fs::Permissions::from_mode(0o750))
+            .map_err(io_err)?;
+        fsops::rename_noreplace(&stage, &shares.join(&id)).map_err(io_err)?;
+        let _ = fsops::fsync_dir(shares);
+        Ok(Made {
+            id: id.clone(),
+            password: generated.then_some(password),
+            expires,
+            entries: m.entries.len(),
+            bytes: m.total_bytes(),
+            scan: if all_scanned { "clean" } else { "unscanned" }.to_owned(),
+            title: m.title.clone(),
+        })
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&stage);
+    }
+    result
+}
+
+fn changed() -> ApiErr {
+    err(
+        StatusCode::CONFLICT,
+        "changed",
+        "a file changed while the snapshot was being made: try again",
+    )
+}
+
+/// Write a manifest. `fresh`: a new file (`create_new`); otherwise the file is replaced through a rename.
+fn write_manifest(path: &FsPath, json: &[u8], fresh: bool) -> std::io::Result<()> {
+    let target = if fresh {
+        path.to_owned()
+    } else {
+        path.with_extension("json.new")
+    };
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o640)
+        .open(&target)?;
+    f.write_all(json)?;
+    f.sync_all()?;
+    if !fresh {
+        std::fs::rename(&target, path)?;
+    }
+    Ok(())
+}
+
+async fn create(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
+    on(&app)?;
+    let req = parse_req(&b)?;
+    let sc = scope_for(&app, &pr, &req.space)?;
+    if !create_allowed(sc.manage) {
+        if sc.folder_only() {
+            // somebody who sees one folder of the space learns nothing about it, not even that this route is for owners
+            return Err(err(StatusCode::NOT_FOUND, "not_found", "no such space"));
+        }
+        return Err(err(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "only the owner of this space can publish a link outside",
+        ));
+    }
+    let (shares, work) = dirs(&app)?;
+    let (cfg, owner) = (app.cfg.clone(), pr.subject.clone());
+    let sp = sc.sp.clone();
+    let space_id = sp.id;
+    let made = blk({
+        let app = app.clone();
+        move || {
+            let _w = writer();
+            let store = &app.store;
+            // every item must exist in this space and be readable by the caller (the owner reads everything)
+            let mut metas = Vec::new();
+            for u in &req.items {
+                let m = store
+                    .get_uid(u)
+                    .map_err(|e| from_core(e, store))?
+                    .filter(|m| m.space == sp.id)
+                    .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+                // the owner reads everything in the space; the effective role is still checked
+                sc.item_ok(store, &m, false)?;
+                metas.push(m);
+            }
+            let made = build(store, &cfg, (&shares, &work), &sp, &owner, &req, metas)?;
+            let row = ShareRow {
+                id: made.id.clone(),
+                producer: PRODUCER.into(),
+                owner: owner.clone(),
+                space: Some(space_id),
+                title: made.title.clone(),
+                created: now_secs(),
+                expires: made.expires,
+                state: "active".into(),
+                bytes: made.bytes,
+                entries: u32::try_from(made.entries).unwrap_or(u32::MAX),
+                max_downloads: req.max_downloads,
+                mode: req.mode.clone(),
+                ended: None,
+                scan: made.scan.clone(),
+            };
+            if let Err(e) = store.share_insert(&row, &owner) {
+                let _ = remove_bundle(&shares, &work, &made.id);
+                return Err(from_core(e, store));
+            }
+            Ok(made)
+        }
+    })
+    .await?;
+    eri_obs::tracing::info!(share = %ids::short(&made.id), entries = made.entries, bytes = made.bytes, "share created");
+    let mut j = json!({
+        "id": made.id, "url_path": format!("/{PRODUCER}/{}", made.id), "title": made.title, "expires": made.expires,
+        "entries": made.entries, "bytes": made.bytes, "scan": made.scan,
+    });
+    if let Some(p) = made.password {
+        j["password"] = json!(p);
+    }
+    Ok((StatusCode::CREATED, Json(j)).into_response())
+}
+
+// ---- read ------------------------------------------------------------------------------------------------------------
+
+fn row_json(app: &App, r: &ShareRow, with_events: bool) -> Value {
+    let now = now_secs();
+    let state = if r.state == "active" && r.expires <= now {
+        "expired"
+    } else {
+        r.state.as_str()
+    };
+    let mut j = json!({
+        "id": r.id, "producer": r.producer, "title": r.title, "state": state, "created": r.created, "expires": r.expires,
+        "bytes": r.bytes, "entries": r.entries, "max_downloads": r.max_downloads, "mode": r.mode, "scan": r.scan,
+        "space": r.space.and_then(|s| app.store.space_by_id(s)).map(|s| s.name),
+    });
+    if with_events {
+        let s = summary(app, &r.id);
+        j["downloads"] = json!(s.downloads);
+        j["last_access"] = json!(s.last);
+        j["failed_attempts"] = json!(s.failed);
+    }
+    j
+}
+
+/// The creator, a CURRENT manager of the space the share came from, and the administrator. A creator who lost the space does
+/// not see it any more, and the manager who replaced them can revoke it.
+fn visible(app: &App, pr: &Principal, r: &ShareRow) -> bool {
+    pr.admin
+        || r.owner == pr.subject
+            && r.space
+                .and_then(|s| app.store.space_by_id(s))
+                .is_none_or(|sp| scope_for(app, pr, &sp.name).is_ok())
+        || r.space
+            .and_then(|s| app.store.space_by_id(s))
+            .is_some_and(|sp| pr.access(&app.store, &sp).manage)
+}
+
+async fn list(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Query(q): Query<HashMap<String, String>>,
+) -> R {
+    on(&app)?;
+    let all = pr.admin && q.get("all").is_some_and(|v| v == "1");
+    let v = blk({
+        let app = app.clone();
+        move || {
+            let rows = app
+                .store
+                .share_list(None, 1000)
+                .map_err(|e| from_core(e, &app.store))?;
+            Ok(rows
+                .iter()
+                .filter(|r| if all { pr.admin } else { visible(&app, &pr, r) })
+                .take(100)
+                .map(|r| row_json(&app, r, true))
+                .collect::<Vec<_>>())
+        }
+    })
+    .await?;
+    Ok(Json(json!({ "shares": v })).into_response())
+}
+
+fn load(app: &App, pr: &Principal, id: &str) -> Result<ShareRow, ApiErr> {
+    if !ids::valid_id(id) {
+        return Err(not_found());
+    }
+    app.store
+        .share_get(id)
+        .map_err(|e| from_core(e, &app.store))?
+        .filter(|r| visible(app, pr, r))
+        .ok_or_else(not_found)
+}
+
+async fn one(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) -> R {
+    on(&app)?;
+    let v = blk(move || {
+        let r = load(&app, &pr, &id)?;
+        Ok(row_json(&app, &r, true))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+#[derive(Default)]
+struct Summary {
+    first: Option<i64>,
+    last: Option<i64>,
+    downloads: u64,
+    zips: u64,
+    failed: u64,
+    events: Vec<Event>,
+}
+
+/// The gateway's events of one share, read as hostile input: the tail of the file, bounded, each line strictly parsed.
+fn summary(app: &App, id: &str) -> Summary {
+    let mut s = Summary::default();
+    let Some(dir) = &app.cfg.share_events_dir else {
+        return s;
+    };
+    let path = dir.join(event::file_name(id));
+    // the directory is the gateway's: open ONE file by its computed name, never following a link and never blocking on a pipe
+    let Ok(mut f) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+        .open(&path)
+    else {
+        return s;
+    };
+    let Ok(md) = f.metadata() else { return s };
+    if !md.is_file() {
+        return s;
+    }
+    let len = md.len();
+    let skip = len.saturating_sub(REPORT_TAIL);
+    if f.seek(SeekFrom::Start(skip)).is_err() {
+        return s;
+    }
+    let mut buf = Vec::new();
+    if f.take(REPORT_TAIL).read_to_end(&mut buf).is_err() {
+        return s;
+    }
+    let text = String::from_utf8_lossy(&buf);
+    for (i, line) in text.lines().enumerate() {
+        if i == 0 && skip > 0 {
+            continue; // a cut line
+        }
+        let Some(e) = Event::parse(line) else {
+            continue;
+        };
+        s.first = Some(s.first.map_or(e.ts, |x| x.min(e.ts)));
+        s.last = Some(s.last.map_or(e.ts, |x| x.max(e.ts)));
+        match e.kind.as_str() {
+            "download" => s.downloads += 1,
+            "zip" => {
+                s.downloads += 1;
+                s.zips += 1;
+            }
+            "unlock_fail" => s.failed += 1,
+            _ => {}
+        }
+        s.events.push(e);
+    }
+    let n = s.events.len();
+    if n > 200 {
+        s.events.drain(..n - 200);
+    }
+    s
+}
+
+async fn report(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) -> R {
+    on(&app)?;
+    let v = blk(move || {
+        let r = load(&app, &pr, &id)?;
+        let s = summary(&app, &r.id);
+        let available = app.cfg.share_events_dir.is_some();
+        Ok(json!({
+            "id": r.id, "available": available, "first_access": s.first, "last_access": s.last,
+            "downloads": s.downloads, "zip_downloads": s.zips, "failed_attempts": s.failed,
+            "events": s.events.iter().map(|e| json!({"ts": e.ts, "kind": e.kind, "entry": e.n, "client": e.client})).collect::<Vec<_>>(),
+            "audit": app.store.share_audit(&r.id).unwrap_or_default().iter()
+                .map(|(ts, actor, op, d)| json!({"ts": ts, "actor": actor, "op": op, "detail": d})).collect::<Vec<_>>(),
+        }))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+// ---- change -----------------------------------------------------------------------------------------------------------
+
+async fn update(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path(id): Path<String>,
+    Json(b): Json<Value>,
+) -> R {
+    on(&app)?;
+    let (shares, _) = dirs(&app)?;
+    let v = blk(move || {
+        let _w = writer();
+        let r = load(&app, &pr, &id)?;
+        let now = now_secs();
+        if r.state != "active" || r.expires <= now {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "not_active",
+                "the share is no longer active",
+            ));
+        }
+        let mpath = shares.join(&r.id).join("manifest.json");
+        let mut m = std::fs::read(&mpath)
+            .map_err(|_| not_found())
+            .and_then(|t| Manifest::parse(&t).map_err(|_| not_found()))?;
+        let mut what = Vec::new();
+        let mut new_password = None;
+        if let Some(d) = b.get("days") {
+            let d = d
+                .as_i64()
+                .filter(|d| (1..=30).contains(d))
+                .ok_or_else(|| bad("days must be 1 to 30"))?;
+            // each extension reaches at most 30 days ahead of NOW, and the total life has a hard cap counted from creation
+            let wanted = now + d * 86_400;
+            let capped = wanted.min(m.created + app.cfg.share_max_life_secs);
+            if wanted > m.expires && capped <= m.expires {
+                return Err(err(
+                    StatusCode::CONFLICT,
+                    "lifetime_cap",
+                    "this link already has the longest life it can have: create a new one",
+                ));
+            }
+            m.expires = capped;
+            what.push(format!("expiry={capped}"));
+        }
+        if let Some(n) = b.get("note") {
+            let n = n.as_str().ok_or_else(|| bad("bad note"))?;
+            if n.chars().count() > manifest::MAX_NOTE
+                || n.chars().any(|c| c.is_control() && c != '\n')
+            {
+                return Err(bad("bad note"));
+            }
+            m.note = n.to_owned();
+            what.push("note".to_owned());
+        }
+        if let Some(x) = b.get("max_downloads") {
+            m.max_downloads = match x {
+                Value::Null => None,
+                v => Some(
+                    v.as_u64()
+                        .filter(|n| (1..=100_000).contains(n))
+                        .and_then(|n| u32::try_from(n).ok())
+                        .ok_or_else(|| bad("max_downloads must be 1 to 100000"))?,
+                ),
+            };
+            what.push("max_downloads".to_owned());
+        }
+        let pw = match (
+            b.get("password").and_then(Value::as_str),
+            b.get("regenerate_password").and_then(Value::as_bool),
+        ) {
+            (Some(p), _) => {
+                pass::check_policy(p).map_err(bad)?;
+                Some((p.to_owned(), false))
+            }
+            (None, Some(true)) => Some((ids::new_password().map_err(io_err)?, true)),
+            _ => None,
+        };
+        if let Some((p, generated)) = pw {
+            m.password = pass::hash_password(&p).map_err(|_| {
+                err(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "internal error",
+                )
+            })?;
+            m.epoch += 1;
+            what.push("password".to_owned());
+            if generated {
+                new_password = Some(p);
+            }
+        }
+        if what.is_empty() {
+            return Err(bad("nothing to change"));
+        }
+        let json = m.to_json().map_err(|_| bad("invalid change"))?;
+        let _ = std::fs::remove_file(mpath.with_extension("json.new"));
+        write_manifest(&mpath, &json, false).map_err(io_err)?;
+        app.store
+            .share_update(
+                &r.id,
+                m.expires,
+                m.max_downloads,
+                &pr.subject,
+                &what.join(","),
+            )
+            .map_err(|e| from_core(e, &app.store))?;
+        let r = app.store.share_get(&r.id).ok().flatten().unwrap_or(r);
+        if what.iter().any(|w| w.starts_with("expiry")) && pr.subject != r.owner {
+            notify_creator(&app, &r, &pr.subject);
+        }
+        let mut j = row_json(&app, &r, false);
+        if let Some(p) = new_password {
+            j["password"] = json!(p);
+        }
+        Ok(j)
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+/// The creator is told when somebody else extends a link of theirs (best effort, never blocks the change). Only the title and the new
+/// date travel: never the id, the link or the password.
+fn notify_creator(app: &Arc<App>, r: &ShareRow, by: &str) {
+    let Some(url) = app.cfg.share_notify_url.clone() else {
+        return;
+    };
+    let token = app.cfg.share_notify_token.clone();
+    let body = json!({"kind": "share_extended", "to": r.owner, "by": by, "title": r.title, "expires": r.expires}).to_string();
+    std::thread::spawn(move || {
+        let auth = token.map(|t| format!("Bearer {t}"));
+        let mut h = vec![("Content-Type", "application/json")];
+        if let Some(a) = &auth {
+            h.push(("Authorization", a.as_str()));
+        }
+        let ok = eri_files_core::httpc::request(
+            "POST",
+            &url,
+            &h,
+            body.as_bytes(),
+            Duration::from_secs(10),
+            64 * 1024,
+        )
+        .is_ok_and(|r| r.status < 300);
+        if !ok {
+            eri_obs::tracing::warn!(
+                kind = "share_notify",
+                "the creator could not be told about an extension"
+            );
+        }
+    });
+}
+
+/// Take a bundle out of the gateway's reach at once (a rename), then delete it.
+fn remove_bundle(shares: &FsPath, work: &FsPath, id: &str) -> std::io::Result<()> {
+    let live = shares.join(id);
+    if !live.exists() {
+        return Ok(());
+    }
+    mk_dir(work)?;
+    let gone = work.join(format!("del-{id}"));
+    let _ = std::fs::remove_dir_all(&gone);
+    std::fs::rename(&live, &gone)?;
+    std::fs::remove_dir_all(&gone)
+}
+
+async fn revoke(State(app): A, axum::Extension(pr): Pr, Path(id): Path<String>) -> R {
+    on(&app)?;
+    let (shares, work) = dirs(&app)?;
+    let v = blk(move || {
+        let r = load(&app, &pr, &id)?;
+        // out of the gateway's view FIRST and without the writer lock: a revoke never waits behind a long create (a copy and a scan)
+        remove_bundle(&shares, &work, &r.id).map_err(io_err)?;
+        let _w = writer();
+        app.store
+            .share_end(&r.id, "revoked", &pr.subject)
+            .map_err(|e| from_core(e, &app.store))?;
+        let r = app.store.share_get(&r.id).ok().flatten().unwrap_or(r);
+        Ok(row_json(&app, &r, false))
+    })
+    .await?;
+    Ok(Json(v).into_response())
+}
+
+// ---- sweep ------------------------------------------------------------------------------------------------------------
+
+/// Every minute: expired bundles are deleted, stale staging is removed, and a bundle the index does not know (a rebuilt index) is
+/// removed once its own manifest says it is over. The gateway does not depend on this: it checks the expiry itself.
+pub fn sweep(app: &App, now: i64) {
+    if !app.cfg.public_links {
+        return;
+    }
+    let Some(meta) = app.store.meta_dir(&app.cfg.share_volume) else {
+        return;
+    };
+    let (dir, work) = (meta.join("shares"), meta.join("shares-work"));
+    let _w = writer();
+    for id in app.store.share_due(now).unwrap_or_default() {
+        if remove_bundle(&dir, &work, &id).is_ok() {
+            let _ = app.store.share_end(&id, "expired", "sweep");
+            eri_obs::tracing::info!(share = %ids::short(&id), "share expired and deleted");
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(&work) {
+        for e in rd.flatten() {
+            let old = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|d| d > Duration::from_secs(3600));
+            if old {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let p = e.path();
+        if ids::valid_id(&name)
+            && app
+                .store
+                .share_get(&name)
+                .ok()
+                .flatten()
+                .is_none_or(|r| r.state != "active")
+        {
+            let over = std::fs::read(p.join("manifest.json"))
+                .ok()
+                .and_then(|t| Manifest::parse(&t).ok())
+                .is_none_or(|m| m.expired(now));
+            if over {
+                let _ = remove_bundle(&dir, &work, &name);
+            }
+        }
+    }
+}

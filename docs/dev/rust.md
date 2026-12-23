@@ -25,6 +25,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-authz              the Actor, the token verdict, spaces and the REST front door: a pure port of brain_core.auth/scopes held to shared/authz-golden (D1)
     eri-pg                 Postgres side of eri-authz (D1): pool, registry snapshot, token rows, impersonation sessions; SQL copied 1:1, never DDL, refuses an old schema
     eri-files-core         ERI Files: spaces, items, the commit path, scanner, jobs, pipeline (see eri-files.md)
+    eri-share-core         ERI Share contract: the bundle manifest, the access-event line, ids, argon2id passwords, names; the Files server writes it, the public gateway reads it (docs/dev/eri-files-share-links.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
   bins/                    one binary per trust level (never one "infra" binary)
 third-party/dav-server     vendored WebDAV engine (Apache-2.0, patches in PATCHES.md): outside rust/ on purpose, NOT a member
