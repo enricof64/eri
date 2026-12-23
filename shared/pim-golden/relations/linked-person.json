@@ -1,0 +1,9 @@
+{
+ "note": "an event that names people only as links: the index lists them once each in file order, a value that is not a person reference is ignored, the bytes survive a write, and nothing is an attendee or an invitation",
+ "linked_persons": [
+  "card-dora",
+  "card-edith"
+ ],
+ "attendees": 0,
+ "scheduling_messages": 0
+}

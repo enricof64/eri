@@ -410,6 +410,7 @@ impl Store {
             .await?
             .get(0);
         tx.execute("INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by) VALUES ('calendar', $1, $2, $3, 'put', $4)", &[&cal, &seq, &href, &who]).await?;
+        crate::links::relink(&tx, cal, &ix.uid, &ix.linked_persons).await?;
         tx.commit().await?;
         Ok(if created {
             ObjPut::Created(new_etag)
@@ -434,7 +435,7 @@ impl Store {
         .await?;
         let Some(row) = tx
             .query_opt(
-                "SELECT etag FROM pim.cal_object WHERE calendar_id = $1 AND href = $2",
+                "SELECT etag, uid FROM pim.cal_object WHERE calendar_id = $1 AND href = $2",
                 &[&cal, &href],
             )
             .await?
@@ -442,6 +443,7 @@ impl Store {
             return Ok(DeleteOutcome::NotFound);
         };
         let e: String = row.get(0);
+        let gone_uid: String = row.get(1);
         if let Some(m) = if_match
             && m.trim() != "*"
             && m.trim().trim_start_matches("W/") != e
@@ -461,6 +463,7 @@ impl Store {
             .await?
             .get(0);
         tx.execute("INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by) VALUES ('calendar', $1, $2, $3, 'delete', $4)", &[&cal, &seq, &href, &who]).await?;
+        crate::links::unlink(&tx, cal, &gone_uid).await?;
         tx.commit().await?;
         Ok(DeleteOutcome::Deleted)
     }

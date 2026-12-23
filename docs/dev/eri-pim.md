@@ -238,6 +238,7 @@ Two listeners, so the DAV edge can be public while the API never is:
 | **P5** | `/v1/crm` and `/v1/calendar` of `brain-api` as thin adapters to `eri-pim` (flags off), the signed actor on the internal API, `VTIMEZONE` rules for zones no database names | this PR (stacked on P3) |
 | **P6** | scheduling and invitations behind a flag that is OFF: `eri-pim-sched` (iTIP, iMIP, the gate), the ledger, the no-mass-invite tests, an outbound-mail trait with a test double | this PR (stacked on P5) |
 | **P7** | hardening from a comparison with how other servers get sync, ETags, logs and push wrong: contract tests, no-op re-PUT, one-snapshot sync view, the log canary, client fixtures, `eri-pim profile`, the push design | this PR (stacked on P6) |
+| **P8** | the data model of the CRM side of Contacts (relations with a derived inverse, aliases, interaction sources, commitments, photo link, heatmap, events linked to a person without an invitation), behind a setting that is off; roadmap in [eri-pim-roadmap.md](eri-pim-roadmap.md) | this PR (stacked on P7) |
 | P2b | push (the Apple profile exists as a command) | next |
 | P1b | contacts read/write, `/v1/crm` on `pim`, derived birthdays, import with report | |
 | P2 | calendar (read-only, then read/write), recurrence expansion, ingest source `pim`, Google mirror re-pointed | |

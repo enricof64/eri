@@ -40,6 +40,8 @@ pub fn build(cal: &Calendar, i: &Intent, now_stamp: &str) -> Calendar {
     for c in cal.items() {
         let mut c = c.clone();
         c.children.retain(|x| x.name != "VALARM");
+        // private extensions (a person an event is merely linked to, ...) never leave: an invitee must not learn who else is linked
+        c.props.retain(|l| !l.name.starts_with("X-ERI-"));
         set(&mut c, "DTSTAMP", now_stamp);
         match i.method {
             Method::Cancel => {

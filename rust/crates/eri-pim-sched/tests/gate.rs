@@ -260,3 +260,49 @@ fn a_title_cannot_add_a_header_to_the_mail() {
     assert!(!m.lines().any(|l| l.starts_with("Bcc:")));
     assert!(m.contains("method=REQUEST") && m.contains("multipart/alternative"));
 }
+
+fn event_with(linked: &[&str], attendees: &[&str]) -> eri_pim_core::ical::Calendar {
+    let mut s = String::from(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:lp-1\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270310T100000Z\r\nSUMMARY:Lunch\r\nORGANIZER:mailto:me@home.example.test\r\n",
+    );
+    for l in linked {
+        s.push_str(&format!("X-ERI-LINKED-PERSON:urn:eri:person:{l}\r\n"));
+    }
+    for a in attendees {
+        s.push_str(&format!("ATTENDEE:mailto:{a}\r\n"));
+    }
+    s.push_str("END:VEVENT\r\nEND:VCALENDAR\r\n");
+    eri_pim_core::ical::parse(s.as_bytes()).unwrap()
+}
+
+#[test]
+fn a_linked_person_is_never_an_invitation() {
+    use eri_pim_sched::{intent, itip};
+    // linked only: no message to anybody, new, changed or removed
+    let a = event_with(&["card-1", "card-2"], &[]);
+    assert!(intent::plan(None, Some(&a)).is_empty());
+    let b = event_with(&["card-1", "card-3"], &[]);
+    assert!(intent::plan(Some(&a), Some(&b)).is_empty());
+    assert!(intent::plan(Some(&b), None).is_empty());
+    assert!(intent::attendees(&a).is_empty());
+    // linked and invited: only the invited person is written to, and what they receive says nothing of the link
+    let c = event_with(&["card-1"], &["kin@home.example.test"]);
+    let plan = intent::plan(None, Some(&c));
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].attendee, "kin@home.example.test");
+    let msg = itip::build(&c, &plan[0], "20270201T000000Z").to_string_canonical();
+    assert!(!msg.contains("X-ERI") && !msg.contains("card-1"), "{msg}");
+    // linking a person to an event that already invites others changes nothing for anybody
+    let d = event_with(&["card-1", "card-9"], &["kin@home.example.test"]);
+    assert!(intent::plan(Some(&c), Some(&d)).is_empty());
+    // a foreign client that writes the link as a plain attendee is not our property: it is ATTENDEE then, and is treated as one
+    let e = eri_pim_core::ical::parse(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:lp-2\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270310T100000Z\r\nORGANIZER:mailto:me@home.example.test\r\nX-ERI-LINKED-PERSON:mailto:somebody@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").unwrap();
+    assert!(
+        intent::plan(None, Some(&e)).is_empty(),
+        "an address in the link property is not an attendee"
+    );
+    assert!(
+        e.index().unwrap().linked_persons.is_empty(),
+        "and it is not a link either: only person references count"
+    );
+}
