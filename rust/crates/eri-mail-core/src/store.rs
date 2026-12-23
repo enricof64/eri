@@ -202,7 +202,7 @@ impl ReadStore {
         self.fts_present
     }
 
-    /// `{complete, stored, oldest, gaps}` (service.coverage_of).
+    /// `{complete, stored, oldest, gaps, sync_gaps, sync_gap_reasons}` (service.coverage_of).
     pub fn coverage(&self) -> Value {
         let (n, lo): (i64, Option<i64>) = self
             .meta
@@ -213,7 +213,14 @@ impl ReadStore {
             )
             .unwrap_or((0, None));
         let gaps = self.state("archive_gaps").parse::<i64>().unwrap_or(0);
-        json!({"complete": self.state("archive_done") == "1", "stored": n, "oldest": lo.map(ts_iso), "gaps": gaps})
+        let sync_gaps = self.state("sync_gaps").parse::<i64>().unwrap_or(0);
+        // `gap_reasons` is a JSON object kept by the sync (Gmail 403 isolation); anything else reads as no reasons, as the oracle's `_json`
+        let reasons = serde_json::from_str::<Value>(&self.state("gap_reasons"))
+            .ok()
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
+        json!({"complete": self.state("archive_done") == "1", "stored": n, "oldest": lo.map(ts_iso), "gaps": gaps,
+               "sync_gaps": sync_gaps, "sync_gap_reasons": reasons})
     }
 
     fn open_row(&self, mid: &str, enc: &[u8]) -> Value {
