@@ -7,25 +7,58 @@ on a separate public domain) is a different service and is not in this page.
 
 ## 1. How a person authenticates to ERI Files with their ERI identity
 
-Nothing new is needed: it already works that way, and this page only writes it down.
+**Decision (owner, 2026-12-23): the long-lived ERI token is never sent to the Files host.** The app exchanges it, at brain-assist, for a
+**short-lived Files session token**, and the Files server verifies that offline. Two ways in, as for the other ERI apps:
 
-| Credential | Who it is | Where it comes from |
-|---|---|---|
-| ERI token of the person (`sbmcp_...`, the one the ERI apps hold in their profile) | the person: `Principal::subject` is the verdict's `person` (else `user_scope`) | the Files server asks eri-brain-api to verify the SHA-256 of the token (`/v1/mcp-tokens/verify`), caches the verdict 60 s (a denial 10 s), fails closed |
-| identity header of the authenticating reverse proxy | the person (an e-mail mapped to a scope) | accepted ONLY on the internal listener |
-| device token (`erif_...`) | a device that belongs to one person (`device.owner`, since v9) | `eri-files device-add` or `POST /v1/files/devices`; WebDAV clients send it as the Basic password |
+1. **Reuse the ERI access of the phone**: the shared ERI profile (the one ERI Chat / Task / Note / Brain already share) gives the app its ERI
+   token, and the app asks brain-assist `POST /v1/files/session` for a session. If there is no profile, the shared app sign-in of SPEC §94 is
+   the fallback (it depends on #216/#217 and is a follow-up).
+2. **Paste a token**: an `erif_` token (self-hosted installs with no Second Brain, WebDAV clients, service accounts). Unchanged.
 
-So the app (the profile it already has) talks to Files under the person's own identity, and that identity is the same string the shares are
-written against (people are scopes: `alice`, `bob`). The ERI login of the other apps is the only login.
+| Credential | Who it is | Lifetime | Where it comes from / how it is checked |
+|---|---|---|---|
+| session token (`eyJ...`, compact JWS) | the person in `sub`, with the readable `rd` and writable `wr` scopes of the claims, from device `dev` | at most 15 min (`exp - iat <= ERI_FILES_SESSION_MAX_TTL`, 600 s as minted) | brain-assist `POST /v1/files/session`; the Files server checks the Ed25519 signature OFFLINE against the cached JWKS (`/v1/broker/jwks`), by `kid` |
+| device token (`erif_...`) | a device that belongs to one person (`device.owner`) | until revoked | `eri-files device-add` or `POST /v1/files/devices`; hashed with BLAKE3 in this server; the Basic password of WebDAV clients |
+| ERI token (`sbmcp_...`) | the person | long | **legacy path**: verified at eri-brain-api. Off by default as soon as `ERI_FILES_SESSION_JWKS_URL` is set (`ERI_FILES_ACCEPT_ERI_TOKENS=1` re-enables it for a mixed period) |
+| identity header of the authenticating proxy | the person | per request | accepted ONLY on the internal listener |
 
-**Why not the signed actor header (`eri-actorsig`, PR #197) now.** It solves a different problem: a SERVICE vouching for the person it acts for,
-service to service. Files does not sit behind another service. It receives the person's own token from the person's own phone and can verify
-it directly, which is stronger (no intermediary to trust) and needs no new contract. When a gateway or brain-assist starts calling Files on
-behalf of a person (an assistant tool "put this file in my folder"), that call carries the actor signature; the verification belongs in
-`auth.rs` next to the two existing paths and yields the same `Principal`. Not built here, deliberately.
+The families are told apart by shape and never tried one as another (`auth.rs`): `erif_` prefix, then `eyJ` with two dots, then the rest.
 
-**`erif_` tokens stay**, as the path for a self-hosted install with no Second Brain (`ERI_FILES_BRAIN_API` unset), for WebDAV clients (a Mac mount,
-a scanner) that cannot use a bearer token, and for service accounts. They are no longer the way a family member gets in.
+### 1.1 The session token
+
+Minted by `brain-assist/assist/files_session.py`, header `{alg: EdDSA, typ: eri-files-session+jwt, kid}`, claims
+`{iss: second-brain, aud: eri-files, sub, dev, rd, wr, iat, nbf, exp, jti}`, signed with the **broker's key** (the one behind `X-Brain-Identity`).
+
+* **It must not be confusable with the broker identity.** Every registered tool server receives a broker identity signed with the same key, with
+  the person as `sub`; if Files accepted "any EdDSA token with a person in `sub`", any tool server could replay it and act as that person in
+  Files. Three independent checks prevent it, each with its own test and golden case: the header `typ` is exactly `eri-files-session+jwt`; `aud`
+  is exactly the configured audience, a fixed string that is not a URL (so it can never equal a tool server's base URL); and the Files-only claims
+  (`dev`, `rd`, `wr`) must be present and well formed.
+* `dev` is a hash of the app token (24 hex), never the token. `wr` is what the registry lets the person write: a reader grant never becomes write.
+  The owner scope `all` is never in a session (the minter refuses the service credential; the verifier refuses `all` in a claim).
+* brain-assist refuses to mint for: a token narrowed to some capabilities or a project (a chat-only token), the service credential, a work-space or
+  agent turn, a request with no app token. Rate limit 12/min per person, audit line without secrets.
+* The verifier (`session.rs`, reference `packages/brain_core/files_session.py`, golden `shared/authz-golden/files-session.jsonl`) checks, in order:
+  shape, `alg`/`typ`, `kid` known, signature, issuer, audience, `exp` (30 s skew), `nbf`/`iat` (30 s skew), lifetime `<= max_ttl` and `exp > iat`,
+  claims. Anything else is a 401 and nothing is logged beyond a debug code.
+* **JWKS**: fetched lazily from `ERI_FILES_SESSION_JWKS_URL`, cached, refetched when older than an hour or when a token names an unknown `kid`
+  (rotation), at most once per `ERI_FILES_SESSION_JWKS_MIN_GAP` (30 s), so unknown key ids are no amplifier at brain-assist. A failed or empty
+  answer keeps the keys already known. **Rotation, honestly:** the broker publishes ONE key and has no overlap mechanism today, so rotating it breaks the
+  sessions still live (and the broker identities of the tool servers) until they expire, at most one TTL; the Files side copes (a new `kid` is picked up
+  after one rate-limited refetch, and a JWKS with several keys works), but publishing old and new keys together is work still to do in brain-assist.
+* **My devices.** `GET /v1/files/devices` lists the `erif_` devices of the person. A phone signed in through ERI has no row here: it is revoked in
+  ERI (revoke its ERI token: no new sessions, the live one dies within the TTL), and the app's "My devices" screen says so. The owner can deny a
+  session device by its `dev` (below); nobody else sees that id.
+* **Narrowed tokens.** A token restricted to `capabilities: ["files"]` or to a project is refused by brain-assist for every route, the session route
+  included, so it cannot get a session. Once the Files host stops accepting `sbmcp_` it has no way in and needs an `erif_` token: a deliberate change.
+* **Revocation, honestly.** Revoking the ERI token stops new sessions at once; a session already out works until its `exp` (at most 15 minutes).
+  To cut it sooner the owner denies the device: `POST /v1/files/auth/invalidate {"device": "<dev>"}` (or `{"jti": ...}`), kept in a bounded in-memory
+  denylist until the tokens would have expired anyway (a restart forgets it; the longest a forgotten entry matters is the remaining TTL).
+  Revoking an `erif_` device is immediate, as before.
+* No per-request replay detection: a bearer assertion is used many times in its lifetime, on purpose. `jti` serves the denylist.
+
+The signed actor header of PR #197 (`eri-actorsig`, HMAC, service to service) is a different tool: it is for a service acting on behalf of a person
+(an assistant tool "put this file in my folder"), and would be a further family in `auth.rs`. Not built here.
 
 ## 2. Sharing with an answer
 
@@ -81,6 +114,15 @@ Deep link: `brain://files/invitations?id=<offer id>` (only the numeric id travel
 | Stolen read-only device | It has no writable scope; revoke from the app |
 | A token in a log | Offers carry no secrets; audit lines (`offer_created`, `offer_accepted`, `offer_declined`, `offer_withdrawn`, `device_added`, `device_revoked`) carry ids and person names only |
 
+| The long-lived ERI token leaks through the Files host | It never reaches it: the app sends it to brain-assist only, the Files host sees only short-lived assertions (and `sbmcp_` is refused there once sessions are on) |
+| A stolen session token | Works for at most the TTL (<= 15 min), only on ERI Files, only for that person's scopes, read-only if that is what it was minted with; deny the device to cut it sooner |
+| The Files host is compromised | An attacker reads what the host holds and replays assertions it has seen for minutes; it can mint nothing (it holds no signing key) and learns no ERI credential |
+| A tool server replays its broker identity to Files | Refused: wrong `typ`, wrong `aud`, no Files claims (three tests, one golden case) |
+| A forged or tampered token | Ed25519 signature over the exact bytes; unknown `kid` is refused after at most one rate-limited JWKS refetch |
+| A long-lived "session" | Refused whatever the signer says: `exp - iat` above the server's cap (default 900 s) |
+| Key rotation breaks everybody | Both keys are published during the overlap; a new `kid` triggers a refetch; known keys survive a failed fetch |
+| Clock skew | 30 s on `exp`, `nbf` and `iat`; the issuer and the Files host share NTP like everything else here |
+
 Not covered: someone who holds the person's ERI token is the person (that is the ERI identity's own problem, solved by revoking the token there).
 
 ## 5. Schema impact (loud)
@@ -97,19 +139,20 @@ migration test (`v9_gives_old_devices_...`) builds a v8 database by hand and mig
 3. In the Files app: Share on the space or folder, pick the person and the role. The person gets a push and finds it under Invitations: Accept or Decline.
 4. To take it back: withdraw while it waits, or remove the member afterwards. Devices: Settings, My devices.
 
-## 6b. Verified identity path, and what is left to the owner to decide
+## 6b. Configuration
 
-Checked in `packages/brain_core/auth/tokens.py` and `eri-brain-api/app_pairing.py`: the token an app gets from "connect the app" is minted with scope
-`@me` and **no `capabilities` list**, so it is not restricted; its verdict carries `person` (the lowercase user id, the same string that owns the
-person's spaces and appears in `space_member.member`), which is the `subject` here. A restricted token without `files` (for example a chat-only one)
-is refused by Files (`tests/offers.rs`, `family_members_with_their_eri_tokens_...`, against a stand-in for the verifier). **Decision for the owner:**
-the app sends the ERI token it already holds directly to Files, instead of exchanging it for a per-device Files token or a signed actor header.
-It is simpler and stronger today (the person's own credential is verified at the source), but the ERI token then also travels to the Files host,
-so Files is as trusted as the other ERI services. The alternative is a short-lived Files token minted by the assistant after login.
+* brain-assist: `FILES_SESSION_AUDIENCE` (default `eri-files`), `FILES_SESSION_TTL_S` (default 600, clamped 120..900), `FILES_SESSION_PER_MIN`
+  (default 12). The signing key and `GET /v1/broker/jwks` already exist (the broker's).
+* Files server: `ERI_FILES_SESSION_JWKS_URL` (brain-assist's `/v1/broker/jwks`: the Files host must be able to reach it; it holds public keys
+  only), `ERI_FILES_SESSION_AUDIENCE` (same string as brain-assist), `ERI_FILES_SESSION_MAX_TTL` (default 900), `ERI_FILES_SESSION_JWKS_MIN_GAP`
+  (default 30). Setting the JWKS URL turns the long-lived ERI token off unless `ERI_FILES_ACCEPT_ERI_TOKENS=1`: **that is a change of production
+  behaviour and is the owner's call**; until the URL is set nothing changes.
+* **Deploy order:** brain-assist with `POST /v1/files/session` (#242) first; then the apps that exchange (the app PR); only then set
+  `ERI_FILES_SESSION_JWKS_URL` on the Files host. Setting it earlier turns `sbmcp_` off and locks out the apps that still send it.
 
 ## 7. Tests
 
-`rust/crates/eri-files-core/src/offers.rs` (unit), `db.rs` (the v9 migration), `rust/bins/eri-files-server/tests/offers.rs`: the offer gives nothing
+`rust/crates/eri-files-core/src/offers.rs` (unit), `db.rs` (the v9 migration), `rust/bins/eri-files-server/tests/session.rs` and `src/session.rs` (sessions: every refusal, the broker identity, a denied device, key rotation, an unreachable issuer, the families kept apart, the golden file replayed), `rust/bins/eri-files-server/tests/offers.rs`: the offer gives nothing
 until accepted, only the right person answers, decline, withdraw, duplicates, who may offer what, a folder offer and a folder deleted before the answer,
 the signed notification against a local receiver (the HMAC is checked against the RFC 4231 vector in `notify.rs`), per-person devices, read-only
 devices, and the golden table `shared/authz-golden/files-offers.jsonl` (principal x route x case), regenerated with `ERI_FILES_GOLDEN_WRITE=1`.
