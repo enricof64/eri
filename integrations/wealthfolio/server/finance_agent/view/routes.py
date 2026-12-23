@@ -454,6 +454,8 @@ def install(app: Any) -> None:
     from . import assets_routes, setup_routes, split_routes, status_routes, sync_routes, writes   # SPEC §919, §920, §936, §937: imported here, they import this module
     app.include_router(router)
     app.include_router(writes.router)
+    from . import raw_import_routes             # SPEC §925 R4: statement import through the raw ledger (preview, commit; hidden)
+    app.include_router(raw_import_routes.router)
     app.include_router(split_routes.router)
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent

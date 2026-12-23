@@ -29,6 +29,7 @@ and the cutover of the operator's own setup.
 | Call budget, session adoption, cutover runbook | 932 | built |
 | Per-person source switch (wrapper or native) | 924, 937 | built (`person_setting`) |
 | Raw ledger R1 (dedup engine), R2 (schema, encryption, `RawSink`), R3 (bank feed as dual write) | 925 | built, flag off |
+| Statement files through the ledger: preview and commit (R4) | 925 | built (slice R4), flag off |
 | History import and parity report | 934 | built (library, tests with invented rows); no HTTP route, no ledger sightings |
 | Native-to-wrapper feed (wrapper stays alive without host workflows) | 935 | built, flag off |
 | Agent surface (status, link, import, sync-now tools; attachment bridge) | 936 | built |
