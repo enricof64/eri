@@ -40,6 +40,8 @@ data class Profile(
     val scope: List<String> = emptyList(),
     /** Indirizzo del server ERI Files, se diverso da quello di brain-assist (vuoto = lo si ricava da [serverUrl], vedi ERI Files). */
     @SerialName("files_url") val filesUrl: String? = null,
+    /** Indirizzo pubblico della pagina di condivisione (`https://share.example`): vuoto = lo si ricava da [filesUrl] (`files.` diventa `share.`) o lo si chiede una volta. */
+    @SerialName("share_url") val shareUrl: String? = null,
 ) {
     val initials: String
         get() = (displayName ?: name).trim().split(' ', '-', '_')

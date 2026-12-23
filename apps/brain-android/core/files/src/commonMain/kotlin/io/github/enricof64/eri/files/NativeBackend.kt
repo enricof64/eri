@@ -42,9 +42,13 @@ class NativeBackend(
     private val onUnauthorized: (() -> Unit)? = null,
 ) : FilesBackend {
     private val base = baseUrl.trimEnd('/') + "/v1/files"
+    /** The public-link routes are NOT under `/v1/files`. */
+    private val shareBase = baseUrl.trimEnd('/') + "/v1/share-links"
 
     /** SHARE_FOLDER is learned, not assumed: the server has the folder routes only when its switch is on ([refreshCapabilities]). */
     @kotlin.concurrent.Volatile private var folderSharing = false
+    /** EXTERNAL_LINKS the same way: `/v1/share-links` answers 404 while the server's public-links switch is off. */
+    @kotlin.concurrent.Volatile private var publicLinks = false
 
     /** INVITATIONS is learned the same way: a server older than schema v8 has no `/invitations`. */
     @kotlin.concurrent.Volatile private var invitationsRoute = false
@@ -54,6 +58,7 @@ class NativeBackend(
             var set = WRITE_PATH.supported
             if (folderSharing) set = set + Capability.SHARE_FOLDER
             if (invitationsRoute) set = set + Capability.INVITATIONS
+            if (publicLinks) set = set + Capability.EXTERNAL_LINKS
             return if (set == WRITE_PATH.supported) WRITE_PATH else Capabilities(set, WRITE_PATH.limits)
         }
 
@@ -199,6 +204,32 @@ class NativeBackend(
         when (inv) { 200 -> invitationsRoute = true; 404 -> invitationsRoute = false }
         val code = try { get("$base/shared").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         when (code) { 200 -> folderSharing = true; 404 -> folderSharing = false }
+        // independent of the folder probe: the two switches are separate on the server
+        val links = try { get(shareBase).status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
+        when (links) { 200 -> publicLinks = true; 404 -> publicLinks = false }
+    }
+
+    // ---- public links ----
+    override suspend fun shareLinks(): List<ShareLink> = decode(get(shareBase), ShareLinksResponse.serializer()).shares
+
+    override suspend fun createShareLink(space: String, items: List<String>, options: ShareOptions): CreatedShare =
+        decode(post(shareBase, ShareWire.create(space, items, options)), CreatedShare.serializer())
+
+    override suspend fun updateShareLink(id: String, days: Int?, regeneratePassword: Boolean): ShareLink {
+        val t = token()
+        val r = call {
+            http.patch("$shareBase/${seg(id)}") {
+                bearerAuth(t)
+                contentType(ContentType.Application.Json)
+                setBody(FilesJson.encodeToString(JsonObject.serializer(), ShareWire.update(days, regeneratePassword)))
+            }
+        }
+        return decode(r, ShareLink.serializer())
+    }
+
+    override suspend fun revokeShareLink(id: String): ShareLink {
+        val t = token()
+        return decode(call { http.delete("$shareBase/${seg(id)}") { bearerAuth(t) } }, ShareLink.serializer())
     }
 
     // ---- sharing with an answer, and the person's devices ----

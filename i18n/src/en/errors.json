@@ -78,5 +78,11 @@
   "error.files.timeout": "The server took too long to answer.",
   "error.files.decode": "The server's answer was not understood — the app may need an update.",
   "error.files.capability_missing": "This storage does not support that action.",
+  "error.files.lifetime_cap": "This link already has the longest life it can have. Create a new link instead.",
+  "error.files.not_active": "This link has ended (expired or revoked) and cannot be changed. Create a new link instead.",
+  "error.files.changed": "A file changed while the link was being made. Try again.",
+  "error.files.blocked": "The virus scan refused a file, so no link was made.",
+  "error.files.too_many_files": "There are too many files in this selection to share with one link.",
+  "error.files.bad_name": "A file or folder name cannot be put in a shared link. Rename it and try again.",
   "error.files.unknown": "Something went wrong with this file action. Try again, and report it if it keeps happening."
 }

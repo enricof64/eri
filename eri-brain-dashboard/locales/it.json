@@ -241,6 +241,12 @@
       "timeout": "Il server ci ha messo troppo a rispondere.",
       "decode": "La risposta del server non è stata capita: forse serve aggiornare l'app.",
       "capability_missing": "Questo archivio non supporta l'azione.",
+      "lifetime_cap": "Questo link ha già la durata massima consentita. Creane uno nuovo.",
+      "not_active": "Questo link è terminato (scaduto o revocato) e non si può modificare. Creane uno nuovo.",
+      "changed": "Un file è cambiato mentre il link veniva creato. Riprova.",
+      "blocked": "L’antivirus ha rifiutato un file, quindi il link non è stato creato.",
+      "too_many_files": "La selezione contiene troppi file per un solo link.",
+      "bad_name": "Il nome di un file o di una cartella non può stare in un link condiviso. Rinominalo e riprova.",
       "unknown": "Qualcosa è andato storto con questa azione sul file. Riprova e, se si ripete, segnalalo."
     }
   },

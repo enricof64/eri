@@ -36,6 +36,7 @@ internal sealed interface WriteDialog {
     data class Trash(val item: FileItem, val path: String) : WriteDialog
     data class Move(val item: FileItem, val path: String) : WriteDialog
     data class Share(val item: FileItem) : WriteDialog
+    data class ShareLink(val item: FileItem) : WriteDialog
 }
 
 /** The last write that did not simply succeed: a failure with its text, or an answer lost on the way ([op] is what "check again" asks about). */

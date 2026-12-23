@@ -42,12 +42,12 @@ path down. A rename is a `Move` inside one folder.
 
 `Capability`: BROWSE, READ, THUMBNAILS, PREVIEW, WRITE, RESUMABLE_UPLOAD, OP_LOOKUP, NAME_SEARCH, SEMANTIC_SEARCH,
 SHARE_WITH_PEOPLE, EXTERNAL_LINKS, TWO_WAY_SYNC, VERSIONS, TRASH, TRASH_PURGE, SHARE_FOLDER, LOCKS, DOCUMENT_METADATA.
-TRASH_PURGE and SHARE_FOLDER are in no constant set: the first because the server has no such route, the second because it is
-learned (see S3).
+TRASH_PURGE, SHARE_FOLDER and EXTERNAL_LINKS are in no constant set: the first because the server has no such route, the other
+two because they are learned (see S3 and "Public links" below).
 
 | Backend | Has | Does not have |
 |---|---|---|
-| `Capabilities.NATIVE` (ERI Files server; constant, there is no negotiation route) | everything in the table above except the two on the right | SEMANTIC_SEARCH, EXTERNAL_LINKS |
+| `Capabilities.NATIVE` (ERI Files server; constant, there is no negotiation route) | everything in the table above except the ones on the right | SEMANTIC_SEARCH (a Brain call), EXTERNAL_LINKS (learned with a probe) |
 | generic file server over a standard (WebDAV), **S6, not built** | browse, read, write, name search at best, offline, queue | resumable upload, op lookup, two-way sync, versions, trash, sharing, locks, documents |
 
 Two layers decide what the UI shows: the backend's capabilities, and the caller's role in the space
@@ -103,7 +103,7 @@ Nothing below is faked in the native client.
    is one `/members` call per owned space.
 4. **No semantic search or answer card.** The server has name search only (stage 6, the document index, is off). The
    answer card is a call to the Second Brain that a composed backend adds; `ask` is in the interface and the fake only.
-5. **No external links** (needs its own SPEC and the exposure decision).
+5. **External links** are built (see "Public links" below); several recipients with different passwords are not (not in the MVP).
 6. **No capabilities route.** `Capabilities.NATIVE` is constant; an older or newer server is not detected.
 7. **Tree items have no path.** Only `item_get`, search and `docs` return one.
 8. **`conflict_of` is not in the item JSON**, so conflict copies are recognised only by their name; the conflicts
@@ -283,3 +283,31 @@ Logic in `:core:files` and `:core:filesui`; the only glue in `:app-files` is the
 
 Not done: the delete-for-good route on the server (above), BLAKE3 for uploads, the journal and sync, writes inside a shared folder (the
 addressing above), a files address field inside the first sign-in (it is set from the Files server screen), iOS.
+
+## Public links ("Share with link")
+
+The app creates and manages the public links of the Files server (`/v1/share-links`, design in
+[`eri-files-share-links.md`](eri-files-share-links.md), gateway setup in [`../operate/share-gateway.md`](../operate/share-gateway.md)).
+The addresses people outside open are on the gateway, one public host with the producer as the first path segment
+(`https://share.example/files/<id>`); the Files server returns only the path.
+
+* **Capability.** `EXTERNAL_LINKS` is learned like `SHARE_FOLDER`: `GET /v1/share-links` answers 200 when the server's switch is on and 404
+  when it is off; any other answer leaves the last one. The action `CREATE_EXTERNAL_LINK` needs the capability and `manage` on the space
+  (an editor or reader never sees it; the server answers 403 to an editor and 404 to a person who sees one folder anyway).
+* **Create** (row menu, files and folders): expiry from 1 to 30 days (7 by default), the password made by the server (shown once, with
+  copy) or chosen (12 characters at least), an optional note, "view only". Nothing is sent offline: the form says so and the button is off.
+  A link made while the scanner was down says "Not scanned for viruses" here and on the page of the person who opens it; an infected file
+  is refused (422 `blocked`).
+* **My links** (from the spaces list and the folder header; the capability only, no role): state, expiry, downloads, wrong passwords,
+  the scan label; **extend** (the slider starts at the days left plus one, because the server sets the expiry to now plus n days and an
+  earlier choice would shorten the link; 409 `lifetime_cap` is final: create a new one), **new password** (shown once), **revoke**, **copy link**.
+* **Public address.** The profile has an optional `share_url`; without it the app pairs `files.<domain>` with `share.<domain>`; otherwise
+  it asks once and stores it with the profile. Without an address the link cannot be copied (the password still can).
+* **Errors.** `forbidden`, `not_found` and `quota` have link wording (the storage text of `quota` would be wrong); `lifetime_cap`,
+  `not_active`, `changed`, `blocked`, `too_many_files` and `bad_name` have their own texts in `i18n/src/*/errors.json`. "The gateway is
+  unreachable" cannot happen in the app: the app talks to the Files server only, so the text is "the server cannot be reached".
+* **Gaps of the server contract.** No public base in any answer; no `owner`/`mine` field in a row (the extend dialog cannot say whether
+  the creator will be told); the page documents `scanned` and `/s/<id>` while the code returns `scan` and `/files/<id>`.
+
+Reference screenshots of the three screens (invented data, light theme, en and it) are in `docs/design/assets/files-share-links/`; they come from
+`./gradlew :app-files:recordParityShots -Pparity.out=/abs/dir` (same harness as the other apps; `app-files/src/testDebug/.../parity`).

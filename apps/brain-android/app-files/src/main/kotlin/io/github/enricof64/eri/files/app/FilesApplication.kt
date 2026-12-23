@@ -12,6 +12,7 @@ import io.github.enricof64.eri.files.FilesAddressStore
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesConnectionTest
 import io.github.enricof64.eri.files.FilesEndpoint
+import io.github.enricof64.eri.files.ShareUrl
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSessionProvider
 import io.github.enricof64.eri.files.SessionExchange
@@ -100,7 +101,9 @@ class FilesContainer(private val context: Context) {
     /** The screens' environment for [profile]; null when its files server address cannot be worked out. */
     fun envFor(profile: Profile): FilesEnv? {
         val s = sessionFor(profile) ?: return null
-        return build(s.backend, profile.id, demo = false, uploads = s.uploads, kick = { UploadWork.kick(context, profile.id) }, address = addressStore(profile))
+        // the public address of the share page: the profile's own, else paired with the files host; a person can type it once
+        val shareBase = ShareUrl.clean(profile.shareUrl) ?: ShareUrl.derive(FilesEndpoint.resolve(profile))
+        return build(s.backend, profile.id, demo = false, uploads = s.uploads, kick = { UploadWork.kick(context, profile.id) }, address = addressStore(profile), shareBase = shareBase, persist = { v -> profiles.save(profile.copy(shareUrl = v), null) })
     }
 
     /**
@@ -120,17 +123,17 @@ class FilesContainer(private val context: Context) {
 
     /** Invented files for a first look: nothing is stored or sent. Everything is switched on so every screen can be tried. */
     fun demoEnv(): FilesEnv = build(
-        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER + Capability.INVITATIONS), folderOnlyDemo = true)),
-        "demo", demo = true, uploads = null, kick = null, address = null,
+        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER + Capability.INVITATIONS + Capability.EXTERNAL_LINKS), folderOnlyDemo = true)),
+        "demo", demo = true, uploads = null, kick = null, address = null, shareBase = "https://share.example",
     )
 
-    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?, address: FilesAddressStore?): FilesEnv {
+    private fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, kick: (() -> Unit)?, address: FilesAddressStore?, shareBase: String? = null, persist: (suspend (String) -> Unit)? = null): FilesEnv {
         val pins = SqlPinStore(db, owner)
         val now = { System.currentTimeMillis() }
         // a demo owner has its own cache key space, so demo answers never reach a real profile
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = now),
-            pins, host(owner), now, demo, uploads, kick, address,
+            pins, host(owner), now, demo, uploads, kick, address, shareBase = kotlinx.coroutines.flow.MutableStateFlow(shareBase), persistShareBase = persist,
         )
     }
 }

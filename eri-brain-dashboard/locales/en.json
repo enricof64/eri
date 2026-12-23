@@ -241,6 +241,12 @@
       "timeout": "The server took too long to answer.",
       "decode": "The server's answer was not understood — the app may need an update.",
       "capability_missing": "This storage does not support that action.",
+      "lifetime_cap": "This link already has the longest life it can have. Create a new link instead.",
+      "not_active": "This link has ended (expired or revoked) and cannot be changed. Create a new link instead.",
+      "changed": "A file changed while the link was being made. Try again.",
+      "blocked": "The virus scan refused a file, so no link was made.",
+      "too_many_files": "There are too many files in this selection to share with one link.",
+      "bad_name": "A file or folder name cannot be put in a shared link. Rename it and try again.",
       "unknown": "Something went wrong with this file action. Try again, and report it if it keeps happening."
     }
   },
