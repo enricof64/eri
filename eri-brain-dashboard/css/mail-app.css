@@ -275,3 +275,19 @@ html[data-theme="light"] .ma-body, html[data-theme="light"] .ma-embed-host {
 @media (prefers-reduced-motion: reduce) { .ma-sk-row { animation: none; } }
 @media (prefers-contrast: more) { .ma-row, .ma-msg, .ma-msg-item { border-color: var(--t2); } }
 @media (forced-colors: active) { .ma-row.ma-active, .ma-nav-link[aria-current="page"], .ma-pal-box li[aria-selected="true"], .ma-seg button[aria-pressed="true"] { outline: 2px solid Highlight; } }
+
+/* the agents page and the Explain panel (M6): proposals the person decides on, evidence with quotations */
+.ma-agents { max-width: 980px; } .ma-agents-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 10px 0; }
+.ma-props { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ma-prop { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s2); }
+.ma-prop-main p { margin: 4px 0 0; overflow-wrap: anywhere; } .ma-prop-btns { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; justify-content: flex-end; }
+.ma-prop > .ma-explain, .ma-prop > .ma-review { grid-column: 1 / -1; }
+.ma-review .ma-text { max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ma-audit { margin: 6px 0; padding-left: 18px; }
+.ma-explain { margin: 8px 0 12px; padding: 12px 14px; border: 1px solid var(--line2); border-left: 3px solid var(--ma-lav-text); border-radius: var(--r-card); background: var(--s1); font-size: 13.5px; }
+.ma-ex-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .ma-ex-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
+.ma-explain h4 { margin: 12px 0 4px; font-size: 12.5px; color: var(--t2); } .ma-explain p { margin: 4px 0; overflow-wrap: anywhere; }
+.ma-ex-list { margin: 4px 0; padding-left: 18px; } .ma-ex-list li { margin: 4px 0; overflow-wrap: anywhere; }
+.ma-explain blockquote { margin: 4px 0 6px; padding: 2px 10px; border-left: 2px solid var(--line2); color: var(--t2); font-style: italic; overflow-wrap: anywhere; }
+.ma-ex-warn { list-style: none; margin: 8px 0 0; padding: 0; color: var(--t2); } .ma-ex-warn li { display: flex; gap: 6px; align-items: start; margin: 3px 0; }
+@media (max-width: 700px) { .ma-prop { grid-template-columns: minmax(0, 1fr); } .ma-prop-btns { justify-content: flex-start; } }

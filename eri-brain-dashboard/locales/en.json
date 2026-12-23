@@ -11204,6 +11204,7 @@
         "tools": "Actions on this conversation",
         "ask": "Ask ERI about this message",
         "ask_soon": "Asking ERI about a message arrives in a later release.",
+        "explain": "Explain why",
         "view": "View",
         "clean": "Clean text",
         "original": "Original (sandbox)",
@@ -11648,6 +11649,135 @@
           "star": "star",
           "move": "move to"
         }
+      },
+      "agents": {
+        "title": "Agents and suggestions",
+        "intro": "ERI only proposes. Nothing here sends, moves or deletes mail until you decide.",
+        "mailbox": "Mailbox",
+        "scan": "Look at the latest messages",
+        "scanning": "Looking...",
+        "scan_done": "Looked at {n} messages.",
+        "scan_stopped_budget": "Stopped early: the hourly AI budget is spent.",
+        "scan_stopped_cap": "Stopped early: the limit for one scan was reached.",
+        "scan_off": "AI sorting is off for this mailbox.",
+        "kept_off": "The server has no key file, so nothing is remembered between visits.",
+        "no_mailbox": "Connect a mailbox first.",
+        "sug": {
+          "title": "Suggestions",
+          "none": "Nothing to suggest right now. Look at the latest messages to get suggestions.",
+          "confidence": "{pct}% sure",
+          "from": "{name} ({domain})",
+          "layer_1": "decided by the headers",
+          "layer_2": "read by the local model"
+        },
+        "label": {
+          "needs_reply": "Needs a reply",
+          "important": "Important",
+          "phishing_suspected": "Looks like phishing"
+        },
+        "scr": {
+          "title": "Senders you could screen",
+          "none": "No sender qualifies yet (at least 3 bulk messages, never answered).",
+          "line": "{n} messages, all {label}, never answered",
+          "create": "Create rule (stays off until you preview it)",
+          "note": "ERI does not yet know your contacts or who you replied to: check the sender before you turn the rule on.",
+          "created": "Rule created, switched off. Preview it in Settings, Rules.",
+          "open_rules": "Open rules",
+          "failed": "The rule could not be created."
+        },
+        "act": {
+          "explain": "Explain",
+          "dismiss": "Dismiss",
+          "reviewed": "Mark as seen"
+        },
+        "drafts": {
+          "title": "Replies waiting for you",
+          "none": "No agent is waiting for your answer.",
+          "review": "Review",
+          "approve": "Approve and send",
+          "confirm": "Send this reply now? It leaves the mailbox as soon as you confirm.",
+          "confirm_yes": "Yes, send it",
+          "reject": "Reject",
+          "cannot": "Only the owner of this agent can approve or reject.",
+          "sent": "Reply approved.",
+          "rejected": "Reply rejected.",
+          "close": "Close",
+          "from": "From {domain}",
+          "mail_text": "The message (text only)",
+          "reply_text": "The reply",
+          "gone": "The original message is no longer in the mailbox.",
+          "unavailable": "Agent replies are not available on this server.",
+          "failed": "That did not work: the draft may have expired."
+        },
+        "audit": {
+          "title": "What you decided",
+          "none": "No decisions yet.",
+          "note": "Ids only: no address, subject or text is kept here.",
+          "row": "{kind} {id}: {decision}",
+          "kind": {
+            "triage": "Suggestion",
+            "screen": "Screening"
+          },
+          "decision": {
+            "accepted": "accepted",
+            "dismissed": "dismissed"
+          }
+        },
+        "err": "This could not be done. Try again."
+      },
+      "explain": {
+        "title": "Why did ERI do this?",
+        "close": "Close",
+        "loading": "Working it out...",
+        "error": "Explain is not available right now.",
+        "verdict": "ERI called this «{label}» ({pct}% sure).",
+        "no_verdict": "ERI has not given this message a label yet.",
+        "by_headers": "Decided by the message headers alone.",
+        "by_model": "Decided by reading the text with the local model: {reason}",
+        "factors": "What it looked at",
+        "none": "No special signal.",
+        "factor": {
+          "auth_fail": "The sender failed authentication (SPF, DKIM or DMARC).",
+          "reply_mismatch": "The reply address is on a different domain than the sender.",
+          "lure": "The text asks for a password, a payment or a click.",
+          "bulk": "It has mailing-list headers.",
+          "known": "You know this sender.",
+          "steering": "The text tries to give orders to an AI assistant, so it is not trusted.",
+          "min_count": "{n} messages from this sender.",
+          "all_bulk": "All of them were bulk mail.",
+          "never_answered": "You never answered them.",
+          "not_contact": "The sender is not in your contacts."
+        },
+        "rule": {
+          "title": "Fixed rule applied",
+          "phish_auth_lure": "Failed authentication together with a request for credentials or money is always flagged as phishing.",
+          "phish_reply_lure": "A reply address on another domain together with a request for credentials or money is flagged as phishing.",
+          "clamp_steering": "Text that tries to instruct an assistant is held back as «for information».",
+          "clamp_bulk": "Bulk mail from someone you never wrote to cannot be «needs a reply» or «important».",
+          "clamp_known": "A known sender with no technical sign of fraud is not flagged as phishing."
+        },
+        "facts": "Figures in the message",
+        "fact": {
+          "time": "time",
+          "date": "date",
+          "amount": "amount",
+          "number": "number",
+          "address": "address"
+        },
+        "summary": "In plain words",
+        "citations": "Quoted from the message",
+        "no_summary": "No sentence is shown: ERI shows one only when it quotes your message and adds no figure that is not in it.",
+        "warn": {
+          "model_not_local": "The model for this mailbox is not local, so ERI did not ask it.",
+          "ai_off": "AI is off for this mailbox.",
+          "model_unavailable": "The model did not answer.",
+          "no_citation": "The sentence had no quotation that is really in the message.",
+          "quote_not_in_message": "A quotation was not in the message and was left out.",
+          "unverified": "A figure in the sentence is not in the message: {token}.",
+          "relationship_not_wired": "ERI does not know your contacts or replies yet."
+        },
+        "evidence": "Based on {n} messages.",
+        "nothing": "ERI did nothing with this message. Explain only reads it."
       }
     }
   }
