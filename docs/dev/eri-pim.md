@@ -440,6 +440,14 @@ a store that is no longer the one of record. The in-process callers that used to
 `/v1/ask` (the CRM layer and the calendar layer), `/v1/today` and the timeline (`_calendar_events_scoped`), the proposals (they call the
 CRM routes), and the cache warm-up (skipped for a CRM that is native). Differences a reader can see are in
 `rust/bins/eri-pim/DEVIATIONS.md`.
+**Pass-through `/v1/pim/{...}`.** The routes of the later phases (relations and the family tree, aliases, interactions, the heatmap, commitments, the
+scheduling ledger) have no Python twin, so `brain_api/pim_routes.py` hands them over as they are (GET, POST, PATCH, DELETE), behind its own flag
+`PIM_API` (default `off`, read at every call; off answers 404 `pim.api_off`). Auth is the one of `/v1/crm`: `require_actor` after the REST middleware
+(`REST_AUTH_MODE`), then `_guard_service` on the `user_id` of the query (or of the body), and the resolved `user_id` is what the service gets, with
+the signed actor of `pim_client`. The answer (JSON, status, `X-Error-Code`) comes back untouched; a service with its flag off is a 503, a service
+down a 502. Only the first segments `people`, `relations`, `aliases`, `interactions`, `commitments`, `sched` are forwarded (`export.zip` is not).
+Tests: `eri-brain-api/tests/test_pim_passthrough.py`.
+
 Tests: `eri-brain-api/tests/test_pim_adapter.py` replays all 59 golden steps through the real route functions with both flags on, against
 a stand-in that verifies the signed actor and answers with `expected.json` (the answer the consumer reads must equal it, body, status and
 error code, and the external services must not be touched); the Rust half is `tests/golden_*.rs`. A run of the Python adapters against the real

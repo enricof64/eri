@@ -180,5 +180,6 @@ switches are off by default and are read at every call, so setting one back to `
 |---|---|---|
 | `CRM_BACKEND` | `external` | `external` or `pim`: where `/v1/crm/*` reads and writes, and where `/v1/ask` looks up contacts. A request goes to exactly one of them. |
 | `CALENDAR_BACKEND` | `external` | `external` or `pim`: the same for `/v1/calendar/*`, `/v1/today`, the timeline and the calendar layer of `/v1/ask`. |
+| `PIM_API` | `off` | `on` opens `/v1/pim/{people,relations,aliases,interactions,commitments,sched}/...`: a direct pass-through to the service (relations, the heatmap, interactions, commitments), signed like `/v1/crm`. Off, the routes answer 404 `pim.api_off`. The service keeps its own switches (`pim.relations`, `pim.interactions`). |
 | `ERI_PIM_URL` | `http://eri-pim:8800` | Address of the service's internal API (never publish it). Used only when a backend is `pim`. |
 | `ERI_PIM_ACTOR_SECRET` | none | The secret the Brain signs the caller with (at least 32 bytes), the same value as the service's `ERI_PIM_ACTOR_SECRET`. With a backend on `pim` and no secret, calls answer 503. |
