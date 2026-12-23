@@ -95,3 +95,37 @@ async def post_summary(mailbox: str, tid: str, req: SummaryIn, p: Principal = De
         raise ApiError(422, "mail.ai_mode", "mode is on_demand or auto")
     box = await _box(uid, mailbox)
     return await _guard(SUM.run(uid, box, _check_ref(tid), mode=req.mode, lang_pref=req.lang[:8], force=req.force))
+
+
+class TriageIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_ids: list = Field(..., min_length=1, max_length=25)
+
+
+def _auth(h: Dict[str, str]) -> Dict[str, str]:
+    """`spf|dkim|dmarc` = pass|fail|none from an Authentication-Results header."""
+    import re
+    ar = (h.get("authentication-results") or "").lower()
+    out = {}
+    for k in ("spf", "dkim", "dmarc"):
+        m = re.search(k + r"=(\w+)", ar)
+        out[k] = "pass" if m and m.group(1) == "pass" else ("fail" if m and m.group(1) in ("fail", "softfail", "permerror") else "none")
+    return out
+
+
+@router.post("/mailboxes/{mailbox}/ai/triage")
+async def post_triage(mailbox: str, req: TriageIn, p: Principal = Depends(require_principal)):
+    """Verdicts for up to 25 messages (label, confidence, one-line reason). Proposals only: nothing is moved or marked. Throttled, background lane."""
+    from . import service as V
+    uid = _person(p)
+    _rate(uid, "ai-gen", 20)
+    box = await _box(uid, mailbox)
+    items = []
+    for mid in req.message_ids:
+        m = await _guard(V._message(box, _check_ref(str(mid))))
+        e, h = m.envelope, {k.lower(): v for k, v in (m.headers or {}).items()}
+        items.append({"id": e.id, "from_name": e.from_name, "from_addr": e.from_addr, "subject": e.subject, "text": (V.body_of(m)[0] or e.snippet)[:2400],
+                      "list_id": h.get("list-id", ""), "list_unsubscribe": h.get("list-unsubscribe", ""), "auth": _auth(h), "reply_to": (h.get("reply-to") or "").split("<")[-1].rstrip(">").strip(),
+                      "is_contact": False, "replied_before": False})
+    from .ai import triage as TR
+    return await TR.run_batch(uid, box, items, max_items=25)

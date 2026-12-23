@@ -22,7 +22,7 @@ def keyfile(tmp_path, monkeypatch):
     monkeypatch.setenv("MAIL_STORE_KEY_FILE", str(p))
 
 
-def msg(i, text, mine=False, who="Anna Rossi"):
+def msg(i, text, mine=False, who="Alice Example"):
     return {"id": f"m{i}", "mine": mine, "who": "me" if mine else who, "date": f"2026-12-0{i}T09:00:00", "subject": "Venue for Friday",
             "text": text, "has_att": False, "att_names": []}
 
