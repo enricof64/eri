@@ -128,3 +128,32 @@ def test_flag_changes_show_as_updated(fake):
 def test_mailbox_changes(fake):
     r = asyncio.run(adapter(fake).mailbox_changes("s1"))
     assert r["reset"] is False and r["created"] == []
+
+
+# ── the own-domain mailbox switch (service wiring) ───────────────────────────
+
+def _box(row, source="connector"):
+    from assist import himalaya
+    from assist.mailclient import service as V
+    return V.Box("enrico", himalaya.Account(name="own", email="owner@example.com", source=source), row)
+
+
+JROW = {"address": "owner@example.com", "protocol": "jmap", "jmap_url": "https://mail.example.com/.well-known/jmap",
+        "jmap_token": "t", "imap_host": "imap.example.com", "password": "x", "kind": "personal"}
+
+
+def test_a_jmap_row_stays_imap_unless_the_operator_turned_it_on(monkeypatch):
+    from assist.mailclient import service as V
+    monkeypatch.delenv("MAIL_JMAP_ENABLED", raising=False)
+    assert _box(JROW).provider == "imap" and not _box(JROW).jmap
+
+
+def test_with_the_flag_a_jmap_row_builds_the_jmap_adapter_and_no_writer(monkeypatch):
+    from assist.mailclient import service as V
+    monkeypatch.setenv("MAIL_JMAP_ENABLED", "1")
+    V._BACKENDS.clear()
+    b = _box(JROW)
+    assert b.provider == "jmap" and isinstance(V.backend_for(b), JmapAdapter) and V.writer_for(b) is None
+    V._BACKENDS.clear()
+    assert not _box({**JROW, "jmap_url": ""}).jmap and not _box({**JROW, "protocol": "imap"}).jmap
+    assert not _box(JROW, source="google").jmap

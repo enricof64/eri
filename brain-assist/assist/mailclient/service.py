@@ -27,6 +27,7 @@ from . import settings as cfg
 from .adapters.gmail import GmailAdapter
 from .adapters import gmail_imap
 from .adapters.imap import ImapAdapter, ImapConfig
+from .adapters.jmap import JmapAdapter, JmapConfig
 
 log = logging.getLogger("brain-assist.mailclient")
 
@@ -83,8 +84,15 @@ class Box:
         self.supported = acc.source in ("google", "connector")
 
     @property
+    def jmap(self) -> bool:
+        """An own-domain mailbox the person switched to JMAP: the row says `protocol: jmap` with a session URL, AND the operator
+        turned `MAIL_JMAP_ENABLED` on. Anything else stays on IMAP."""
+        return (self.acc.source == "connector" and os.getenv("MAIL_JMAP_ENABLED", "").lower() in ("1", "true", "yes", "on")
+                and str(self.row.get("protocol") or "").lower() == "jmap" and bool(self.row.get("jmap_url")))
+
+    @property
     def provider(self) -> str:
-        return "gmail_api" if self.acc.source == "google" else "imap"
+        return "gmail_api" if self.acc.source == "google" else "jmap" if self.jmap else "imap"
 
     @property
     def window_days(self) -> Optional[int]:
@@ -155,6 +163,10 @@ def backend_for(box: Box) -> Any:
                 GmailAdapter(box.user, box.acc.ref, email=box.acc.email))
         else:
             be = GmailAdapter(box.user, box.acc.ref, email=box.acc.email)
+    elif box.jmap:
+        c = box.row
+        be = JmapAdapter(JmapConfig(session_url=str(c.get("jmap_url") or ""), token=str(c.get("jmap_token") or mailboxes.credential_for(c)),
+                                    own=box.address))
     else:
         c = box.row
         sec = str(c.get("imap_security") or "tls")
@@ -178,7 +190,7 @@ def writer_for(box: Box) -> Any:
     """The provider's write half, or None (a live agent mailbox, an unsupported source). Reached only by `write/actions.py`."""
     if writer_factory is not None:
         return writer_factory(box.user, box.acc, box.row)
-    if not box.supported:
+    if not box.supported or box.jmap:                      # JMAP is read only until `Email/set` is built
         return None
     key = (box.user, box.id)
     w = _WRITERS.get(key)
