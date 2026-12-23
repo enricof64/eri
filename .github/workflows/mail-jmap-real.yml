@@ -45,11 +45,16 @@ jobs:
       !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
+    # Non-blocking at first: flip to false once the job has been stable twice in a row (judge it from the step results
+    # and the latency line of the summary, not from the colour of the check, which this key keeps green).
+    continue-on-error: true
     env:
       JMAP_PUBLISH: "1"
-      JMAP_PORT: ${{ format('{0}', 20000 + (github.run_id % 20000)) }}
       JMAP_NAME: eri-jmaptest-${{ github.run_id }}
     steps:
+      # Several jobs can share one Docker daemon: a port derived from the run id (as install-smoke does).
+      - name: This run's own port
+        run: echo "JMAP_PORT=$((20000 + (GITHUB_RUN_ID % 20000)))" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -69,6 +74,7 @@ jobs:
       - name: Conformance suite and real-server tests
         working-directory: brain-assist
         run: |
+          set -o pipefail
           python -m pytest tests/test_mail_jmap_real.py -q -ra --tb=short -s | tee "$RUNNER_TEMP/real.txt"
           python -m pytest tests/test_mail_backend_contract.py -k jmap-real -q -ra --tb=short
 
