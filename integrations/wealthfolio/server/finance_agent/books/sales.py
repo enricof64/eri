@@ -14,7 +14,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..native.portfolio.lots import EngineConfig, MATCH_UNUSABLE, root_map
+from ..native.portfolio.lots import EngineConfig, MATCH_UNUSABLE, effective
 from ..native.portfolio.matching import LotMatch, OverMatched, Outcome, open_lots_on, outcomes, realised_total
 from ..native.portfolio.store import PortfolioAccount
 from ..native.portfolio.types import Activity, ActivityType, CostMethod, ZERO
@@ -100,17 +100,16 @@ async def _plan(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Plan:
         raise OpError("this account uses the average method, which has no separate lots to match: change the method first")
     matches = await ps.lot_matches(person, acct.account_id)
     lot_root = root_of(acts, a["lot_activity_id"]) if any(x.id == a["lot_activity_id"] for x in acts) else a["lot_activity_id"]
-    buy = current_of(acts, lot_root)
-    if buy is None or buy.voided or buy.type != ActivityType.BUY or buy.instrument != sale.instrument:
-        raise OpError("name a purchase of the same security, in the same account")
     mine_live = [m for m in matches if m.live and m.sell_root == root and m.lot_root == lot_root]
     cands = [c for c in open_lots_on(acts, cfg, sale.day, sale.instrument, acct.account_id, [m for m in matches if m.live and m.pair not in
                                                                                          {x.pair for x in mine_live}], exclude_sell=root)
              if c[0] == lot_root]
+    if a.get("lot_opened_on") is not None:
+        cands = [c for c in cands if c[1] == a["lot_opened_on"]]
     if not cands:
-        raise OpError("that purchase has no units open on the day of the sale")
+        raise OpError("that purchase (or opening balance, or transfer in) has no units of this security open on the day of the sale")
     if len({c[1] for c in cands}) > 1:
-        raise OpError("that purchase was carried in several pieces by a transfer: match a piece through the sale's own list of lots")
+        raise OpError("that lot was carried in several pieces by a transfer: say which one with lot_opened_on (the day the piece opened)")
     _r, opened, open_units, initial = cands[0]
     mine = next((m for m in matches if m.sell_root == root and m.lot_root == lot_root and m.lot_opened_on == opened), None)
     on_sale = sum((m.units for m in matches if m.live and m.sell_root == root and m is not mine), ZERO)
@@ -181,11 +180,24 @@ def _unusable(after: Outcome) -> None:
         raise OpError("the replay cannot apply that match (a lot is not open that day or holds fewer units): nothing was changed")
 
 
+def _broken(acts, cfg, matches) -> set:
+    """The sales whose hand matches the replay cannot apply."""
+    return {r for r, o in outcomes(acts, cfg, matches).items() if MATCH_UNUSABLE in o.issues}
+
+
+def _no_collateral(p: Plan) -> None:
+    """A match (or an undo) changes which lots the OTHER sales find open: refuse when it would leave another sale's match unusable."""
+    newly = _broken(p.acts, p.cfg, p.with_()) - _broken(p.acts, p.cfg, p.without()) - {p.root}
+    if newly:
+        raise OpError("this would leave another sale's match without the units it names: undo or change that match first")
+
+
 async def sheet(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Dict[str, Any]:
     """The confirmation sheet: the exact effect of the match, before anything is written."""
     p = await _plan(ctx, person, a)
     before, after, rb, ra = _replay(p)
     _unusable(after)
+    _no_collateral(p)
     return {"sale": {"activity_id": p.root, "day": p.sale.day.isoformat(), "instrument": p.sale.instrument, "units": _fmt(p.sale.quantity),
                      "currency": p.sale.currency, "method": after.method, "matched_by_hand_before": _fmt(p.on_sale)},
             "lot": {"activity_id": p.lot_root, "opened_on": p.opened_on.isoformat(), "units_open_before_sale": _fmt(p.lot_open), "units_opened_with": _fmt(p.lot_initial)},
@@ -202,10 +214,15 @@ async def sheet(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Dict[str, Any]
 # ── match ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _v_match(a: Dict[str, Any]) -> Dict[str, Any]:
-    only(a, ("activity_id", "lot_activity_id", "units", "ack"), "sale_match")
+    only(a, ("activity_id", "lot_activity_id", "lot_opened_on", "units", "ack"), "sale_match")
     out: Dict[str, Any] = {"activity_id": text(a.get("activity_id"), 80, "activity_id"), "lot_activity_id": text(a.get("lot_activity_id"), 80, "lot_activity_id")}
     if a.get("units") not in (None, ""):
         out["units"] = _units(a["units"])
+    if a.get("lot_opened_on") not in (None, ""):
+        try:
+            out["lot_opened_on"] = date.fromisoformat(str(a["lot_opened_on"]))
+        except ValueError:
+            raise OpError("lot_opened_on is a day, for example 2026-03-05") from None
     ack = a.get("ack") or []
     if not isinstance(ack, list) or not all(isinstance(x, str) and len(x) <= 30 for x in ack) or len(ack) > 20:
         raise OpError("ack is the list of warning codes shown on the sheet")
@@ -223,12 +240,15 @@ async def _p_match(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
         raise StaleRequest("these are already matched for another number of units: undo that match first, then match again")
     before, after, rb, ra = _replay(p)
     _unusable(after)
+    _no_collateral(p)
     return Prepared(rev, f"Match {_fmt(p.units)} units of this sale to that purchase. Realised gain of the sale {money(cents_of(before.realised))} -> "
                          f"{money(cents_of(after.realised))} {p.sale.currency}. The rest of the sale keeps following your cost-basis method.")
 
 
 def _rev(p: Plan) -> str:
-    return digest([[m.id, m.state, str(m.units)] for m in p.matches if m.sell_root == p.root or (m.lot_root == p.lot_root and m.lot_opened_on == p.opened_on)])
+    """Everything the sheet's numbers depend on: the account's effective activities and EVERY match of the account (any of them moves the gains)."""
+    live = {a.id for a in effective(p.acts)}
+    return digest(sorted(live), [[m.id, m.state, str(m.units)] for m in p.matches])
 
 
 async def _e_match(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
@@ -243,6 +263,7 @@ async def _e_match(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     need_rev(a, digest(_rev(p), p.sale.id, str(p.units)))
     before, after, rb, ra = _replay(p)
     _unusable(after)
+    _no_collateral(p)
     _need_ack(_checks(p, before, after, rb, ra), a)
     ps = await _ps(ctx)
     try:
@@ -267,6 +288,17 @@ async def _find(ps, person: str, match_id: int) -> Optional[LotMatch]:
     return next((m for m in await ps.lot_matches(person) if m.id == match_id), None)
 
 
+async def _undo_ok(ctx: BooksCtx, person: str, m: LotMatch) -> None:
+    """Taking a match away frees units for other sales' default picks: refuse when that leaves another sale's match unusable."""
+    try:
+        ps, _root, _sale, acct, acts, cfg = await _load(ctx, person, m.sell_root)
+    except OpError:
+        return                                                  # the sale was removed meanwhile: only the row is undone
+    live = [x for x in await ps.lot_matches(person, acct.account_id) if x.live]
+    if _broken(acts, cfg, [x for x in live if x.id != m.id]) - _broken(acts, cfg, live):
+        raise OpError("another sale's match depends on this one: undo or change that match first")
+
+
 async def _p_unmatch(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
     _no_agent(ctx)
     ps = await _ps(ctx)
@@ -276,6 +308,7 @@ async def _p_unmatch(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
     rev = digest(m.id, m.state, str(m.units))
     if not m.live:
         return Prepared(rev, "That match is not in force any more: nothing changes.")
+    await _undo_ok(ctx, person, m)
     return Prepared(rev, f"Remove the match of {_fmt(m.units)} units: the sale goes back to relieving lots by your cost-basis method at the next recompute.")
 
 
@@ -288,6 +321,7 @@ async def _e_unmatch(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     if not m.live:
         return "Already undone: nothing changed."
     need_rev(a, digest(m.id, m.state, str(m.units)))
+    await _undo_ok(ctx, person, m)
     await ps.undo_match(person, m.id)
     return "The match is removed: the sale goes back to your cost-basis method."
 

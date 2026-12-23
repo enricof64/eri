@@ -7,7 +7,7 @@ the three ways an activity gets in. Wealthfolio is not read or written by anythi
 ## Schema
 
 `finance_agent/native/schema_portfolio.sql` (idempotent, applied by the owner role of the `finance` schema after `schema.sql`) and
-`schema_portfolio_rollback.sql`. Take a dump first: `finance.activity` holds the non-derived facts of the ledger (and `finance.sale_lot_match`, added by `schema_portfolio_match.sql`, the matches the person made by hand of a sale to purchase lots: an input of the recompute, see `finance-books.md`); lots, disposals, positions and
+`schema_portfolio_rollback.sql`. Take a dump first: `finance.activity` holds the non-derived facts of the ledger (and `finance.sale_lot_match`, added by `schema_portfolio_match.sql`, the matches the person made by hand of a sale to purchase lots: an input of the recompute, see `finance-books.md`; the export package does not carry them yet, so dump the table too); lots, disposals, positions and
 snapshots are derived and can be dropped and rebuilt (`recompute --full`). Provider prices and FX are market data shared by everybody
 (`person = ''`); a manual quote belongs to its owner and never changes anybody else's valuation.
 

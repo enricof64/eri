@@ -169,7 +169,7 @@ def test_refusals_the_wrong_kind_the_other_security_the_average_method_and_the_a
     other = run(ins.create_instrument(w.ps, "alice", currency="EUR", name="Other fund", ticker="OTH", exchange_mic="XETR"))
     ob = run(entry.create_activity(w.ps, "alice", entry.ActivityArgs(account_id="a-brk", day=date(2026, 1, 6), type="BUY", instrument=other.id,
                                                                      quantity=D("5"), amount=D("50"), currency="EUR")))["activity_id"]
-    with pytest.raises(OpError, match="same security"):
+    with pytest.raises(OpError, match="no units of this security open"):
         run(registry.OPS["sale_match"].prepare(c, "alice", {"activity_id": s, "lot_activity_id": ob, "ack": []}))
     for bad in ({"activity_id": s, "lot_activity_id": b1, "units": 1.5}, {"activity_id": s, "lot_activity_id": b1, "units": "-1"},
                 {"activity_id": s, "lot_activity_id": b1, "units": "1.123456789"}, {"activity_id": s, "lot_activity_id": b1, "bogus": 1},
@@ -192,7 +192,7 @@ def test_a_match_that_the_replay_cannot_apply_is_refused_before_anything_is_writ
     inst = run(w.ps.instruments("alice"))[0].id
     early = run(entry.create_activity(w.ps, "alice", entry.ActivityArgs(account_id="a-brk", day=date(2026, 2, 20), type="SELL", instrument=inst,
                                                                         quantity=D("2"), amount=D("40"), currency="EUR")))["activity_id"]
-    with pytest.raises(OpError, match="no units open"):                                  # B3 opens on 5 March, after this sale
+    with pytest.raises(OpError, match="no units of this security open"):               # B3 opens on 5 March, after this sale
         run(registry.OPS["sale_match"].prepare(w.ctx(), "alice", {"activity_id": early, "lot_activity_id": b3, "ack": []}))
     assert run(w.ps.lot_matches("alice")) == []
 
@@ -243,3 +243,52 @@ def test_the_wrapper_has_no_native_portfolio_here(w, monkeypatch):
     monkeypatch.delenv("FINANCE_PORTFOLIO_ENABLED")
     with pytest.raises(StaleRequest, match="native portfolio"):
         run(SA.matches_view(w.ctx(), "alice"))
+
+
+def _sell(w, day, q, amt):
+    inst = run(w.ps.instruments("alice"))[0].id
+    return run(entry.create_activity(w.ps, "alice", entry.ActivityArgs(account_id="a-brk", day=day, type="SELL", instrument=inst, quantity=D(q),
+                                                                       amount=D(amt), currency="EUR")))["activity_id"]
+
+
+def test_undoing_a_match_that_another_match_depends_on_is_refused(w):
+    """FIFO: S0 takes 4 of B1; S2 is matched to B2; S1 is matched to B1 for 6. Undoing S2's match sends S2 to B1 and starves S1's match."""
+    (b1, b2, b3), big = mk(w)
+    run(w.ps.void("alice", big))
+    s0, s2, s1 = _sell(w, date(2026, 4, 1), "4", "80"), _sell(w, date(2026, 4, 5), "4", "80"), _sell(w, date(2026, 4, 10), "6", "120")
+    c = w.ctx()
+    do("sale_match", c, "alice", {"activity_id": s2, "lot_activity_id": b2, "units": "4", "ack": ["gain_changes", "later_sales_change"]})
+    do("sale_match", c, "alice", {"activity_id": s1, "lot_activity_id": b1, "units": "6", "ack": ["gain_changes", "later_sales_change"]})
+    (m2,) = [m for m in run(w.ps.lot_matches("alice", None, ("confirmed",))) if m.sell_root == s2]
+    with pytest.raises(OpError, match="depends on this one"):
+        run(registry.OPS["sale_unmatch"].prepare(c, "alice", {"match_id": m2.id}))
+    with pytest.raises(OpError, match="depends on this one"):
+        run(registry.OPS["sale_unmatch"].execute(c, "alice", {"match_id": m2.id}))
+    assert run(w.ps.lot_matches("alice", None, ("confirmed",))) and m2.id in {m.id for m in run(w.ps.lot_matches("alice", None, ("confirmed",)))}
+
+
+def test_the_revision_covers_the_whole_account_so_a_new_sale_makes_the_sheet_stale(w):
+    (b1, b2, b3), s = mk(w)
+    c = w.ctx()
+    o = registry.OPS["sale_match"]
+    clean = o.validate({"activity_id": s, "lot_activity_id": b3, "units": "4", "ack": ["gain_changes"]})
+    clean["rev"] = run(o.prepare(c, "alice", clean)).rev
+    _sell(w, date(2026, 4, 20), "2", "40")                               # another sale: the gains on the sheet are no longer the gains
+    with pytest.raises(StaleRequest):
+        run(o.execute(c, "alice", clean))
+    assert run(w.ps.lot_matches("alice")) == []
+
+
+def test_a_lot_opened_by_an_opening_balance_can_be_matched_and_a_piece_is_named_by_its_day(w):
+    inst = run(ins.create_instrument(w.ps, "alice", currency="EUR", name="World fund", ticker="WRLD", exchange_mic="XETR"))
+    mkact = lambda day, t, q, amt, **kw: run(entry.create_activity(w.ps, "alice", entry.ActivityArgs(account_id="a-brk", day=day, type=t, instrument=inst.id,
+                                                                                                    quantity=D(q), amount=D(amt), currency="EUR", **kw)))["activity_id"]
+    b = mkact(date(2026, 1, 5), "BUY", "10", "100")
+    opening = mkact(date(2026, 2, 1), "ADJUSTMENT", "10", "150", subtype="open_lot")
+    s = mkact(date(2026, 4, 10), "SELL", "10", "300")
+    _, msg = do("sale_match", w.ctx(), "alice", {"activity_id": s, "lot_activity_id": opening, "ack": ["gain_changes"],
+                                                 "lot_opened_on": "2026-02-01"})
+    assert "saved" in msg
+    with pytest.raises(OpError, match="lot_opened_on is a day"):
+        registry.OPS["sale_match"].validate({"activity_id": s, "lot_activity_id": b, "lot_opened_on": "yesterday"})
+    assert realised(w) == D("150")                                       # 300 - 150
