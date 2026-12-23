@@ -12,6 +12,7 @@
 
 pub mod cal;
 pub mod dav;
+pub mod import;
 pub mod mirror;
 pub mod people;
 

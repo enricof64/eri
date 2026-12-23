@@ -19,6 +19,7 @@ pub mod calapi;
 pub mod contact;
 pub mod crm;
 pub mod dav;
+pub mod import_cmd;
 pub mod mirror_writer;
 
 pub use actorauth::{Actor, Verified};

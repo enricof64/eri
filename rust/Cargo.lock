@@ -697,6 +697,13 @@ name = "eri-config"
 version = "0.1.0"
 
 [[package]]
+name = "eri-connect-http"
+version = "0.1.0"
+dependencies = [
+ "eri-pim-import",
+]
+
+[[package]]
 name = "eri-docker-proxy"
 version = "0.1.0"
 dependencies = [
@@ -821,6 +828,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-import-fetch"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eri-config",
+ "eri-connect-http",
+ "eri-pim-import",
+ "serde_json",
+]
+
+[[package]]
 name = "eri-netguard"
 version = "0.1.0"
 dependencies = [
@@ -864,6 +882,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-pim-import"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eri-pim-core",
+ "eri-pim-store",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "eri-pim-server"
 version = "0.1.0"
 dependencies = [
@@ -876,6 +907,7 @@ dependencies = [
  "eri-config",
  "eri-obs",
  "eri-pim-core",
+ "eri-pim-import",
  "eri-pim-store",
  "percent-encoding",
  "quick-xml",
@@ -893,6 +925,7 @@ dependencies = [
  "eri-pim-core",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio-postgres",
 ]
 

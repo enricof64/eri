@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-connect-http"
+description = "The ONE place of the PIM import with a socket: a read-only HTTP/1.1 transport (plain http, standard library only) behind eri-pim-import's Transport trait"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+# Standard library sockets only: no HTTP client crate, no TLS stack, no mail crate (tests/boundaries.rs of eri-pim-import
+# checks the lock file and this manifest). It is NOT a dependency of any crate that writes schema pim.
+[dependencies]
+eri-pim-import.workspace = true
+
+[lints]
+workspace = true
