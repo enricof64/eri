@@ -365,7 +365,7 @@ async def _run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[st
     out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "question": case["question"], "tool_packs": tool_packs_mode(p.user_id)}
     if os.environ.get("CODE_MODE", "").strip().lower() in ("1", "on", "true", "yes"):
-        out["code_mode"] = "on"                 # SPEC §996: the arm shows in the saved run
+        out["code_mode"] = "on"                 # SPEC §997: the arm shows in the saved run
     if as_agent:
         out["agent_packs"] = os.environ.get("AGENT_TOOL_PACKS", "off") or "off"
         out["agent_subpacks"] = os.environ.get("AGENT_TOOL_SUBPACKS", "off") or "off"

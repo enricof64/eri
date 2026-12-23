@@ -50,7 +50,7 @@ EXCEPTIONS = {
     **{t: "SPEC 952: offered only when the operator published a booking address (BOOKING_PUBLIC_BASE_URL); every write is a draft and a later yes: "
           "covered by tests/test_booking_tools.py, not by an eval case"
        for t in ("booking_types", "booking_link", "booking_open", "booking_list", "booking_decide", "booking_block")},
-    "run_code": "SPEC §996: Code Mode pilot, off by default (CODE_MODE) and needs a code-runner sandbox; covered by tests/test_code_mode.py "
+    "run_code": "SPEC §997: Code Mode pilot, off by default (CODE_MODE) and needs a code-runner sandbox; covered by tests/test_code_mode.py "
                 "and tests/test_pybridge.py; an eval `codemode` arm is a follow-up",
     "load_skill": BACKLOG,
     **{t: BACKLOG + " (SPEC §859: behaviour covered by tests/test_mail_attach_nextcloud.py)"

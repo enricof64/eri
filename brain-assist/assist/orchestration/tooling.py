@@ -133,7 +133,7 @@ def _tool_output(tool: Any, name: str, out: Any, ok: bool) -> str:
         out = untrusted.wrap_untrusted(label, out)
     declared = getattr(tool, "max_chars", None) if tool is not None else None
     if toollog.VIA.get():
-        # SPEC §996: a bridged call's result is read by a PROGRAM, never by the model: the model's-context cap would
+        # SPEC §997: a bridged call's result is read by a PROGRAM, never by the model: the model's-context cap would
         # silently cut a list the program is summing. The program's own output is what the model reads (4000 chars).
         from ..tools import code_mode
         declared = max(declared or 0, code_mode.RESULT_CHARS)
@@ -675,7 +675,7 @@ def _agent_ok(st: TurnState, name: str, sess: Session) -> bool:
         # name (here for load_tools, in `_use_tool` for use_tool)
         return True
     if name == "run_code" and st.ctx.packs is not None and st.ctx.packs.pack_of(name) is not None:
-        # SPEC §996: offered to this turn's agent by CODE_MODE_AGENTS; what it may call is the agent's own list
+        # SPEC §997: offered to this turn's agent by CODE_MODE_AGENTS; what it may call is the agent's own list
         return True
     return st.agent is None or st.agent.allows(name, device=device)
 

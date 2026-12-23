@@ -1,4 +1,4 @@
-## 996. Code Mode pilot: `run_code`, read-only tool chains in a sandbox, off by default (2026-12-22, branch `feat/code-mode-pilot`)
+## 997. Code Mode pilot: `run_code`, read-only tool chains in a sandbox, off by default (2026-12-22, branch `feat/code-mode-pilot`)
 
 **Implemented (pilot, behind a flag that defaults to off).** One tool, `run_code(code)`, lets the model chain many
 **read-only** tool calls in one short Python program. The loops, filters and sums run outside the model; only what
@@ -6,7 +6,7 @@ the program prints comes back. It is a pack of its own (`code_mode`) that is **n
 asks for it with `load_tools` when it expects about eight calls or more, so a turn with few calls does not change and
 the schema costs nothing.
 
-### 996.1 Why (and why only a pilot)
+### 997.1 Why (and why only a pilot)
 
 Measured offline on a fictional Finance world (24 tasks, the local driver; harness and report in the audit folder of
 2026-12-22): on aggregations a program replaced 188k tokens / 38 s of plain tool calls with 25k tokens / 11 s, but the
@@ -14,7 +14,7 @@ strict go-thresholds of the evaluation memo were not all met (success +6 points 
 0.6-0.8 per run against 0.3). The owner decided on 2026-12-22 to run a **minimal, safe pilot** to measure it on real
 use. Nothing here is on by default and nothing here is enabled in production by this change.
 
-### 996.2 Flag
+### 997.2 Flag
 
 - `CODE_MODE` = `off` (default) | `on`. `CODE_MODE_USERS` (commas) limits `on` to those people, exactly like
   `TOOL_PACKS_USERS` (no list = everybody). Needs `TOOL_PACKS=on` in **dispatch** mode for the person (the tool exists
@@ -41,7 +41,7 @@ already listed in a loaded pack» (the phase-0b benchmark showed the model repea
 though its harness already answered with a «call it directly» error: an error alone did not end it); `use_tool(name="use_tool")`
 gets the corrective error.
 
-### 996.3 What the program can call
+### 997.3 What the program can call
 
 `code_mode.bridge_tools(avail)`: the tools of the packs THIS turn's person is offered (already filtered by owner-only,
 features, agent and space) that pass **all** of: declared read-only (built-in: `eval.policy.READ_ONLY`; MCP/OpenAPI:
@@ -59,7 +59,7 @@ the text of `load_tools(["code_mode"])`. Built-in tools and connectors answer **
 its docstring says «plain text (not JSON): print a slice first, parse with str methods or re». The module is capped
 (`MAX_STUB_CHARS`); a tool beyond the cap is neither shown nor bridged.
 
-### 996.4 Every bridged call goes through ONE dispatcher
+### 997.4 Every bridged call goes through ONE dispatcher
 
 `Bridge.call`, in this order: (1) the name must be in the set frozen when the program started; (2) `argcheck` errors
 and `coerce`, like `use_tool`; (3) `spaces.tool_allowed`; (4) `ctx.may_call` (agent/turn rules, asked on every call);
@@ -79,7 +79,7 @@ instead of the model's-context cap (6000), otherwise a program summing a long li
 error. A result over that still ends with the central truncation note, kept as the last line. A connector's own cap
 (for example `MCP_RESULT_MAX_CHARS`) is unchanged. What the MODEL reads is only the program's output (≤ 4000).
 
-### 996.5 Limits (hard)
+### 997.5 Limits (hard)
 
 30 s wall clock including the bridged calls' time; 256 MiB (the container's own memory limit, no swap); at most 50
 bridged calls per program (the 51st stops the program, even if it catches the exception); at most 2 programs per turn;
@@ -87,7 +87,7 @@ the `expensive` rate tier per person; program ≤ 20000 characters; output retur
 marker `[output cut: N more characters; ...]`; no environment, no secret, no network, nothing kept after the run (no
 scratch, no inputs, no files back).
 
-### 996.6 The sandbox: code-runner `/python/bridge/*` (additive)
+### 997.6 The sandbox: code-runner `/python/bridge/*` (additive)
 
 `/python/run` is one request and one answer; a program that calls tools needs a conversation. The runner gets a
 **step protocol in which every connection is brain-assist's** (so no route from the runner to brain-assist is needed
@@ -105,7 +105,7 @@ brain-assist abandoned; it also stops a worker that sends a tool name it was not
 every `session_*` module are untouched. `eri_bridge.py` joins `LIB_FILES`, so the package environment is rebuilt once
 (offline) on the first start after the update.
 
-### 996.7 Not done (deliberately)
+### 997.7 Not done (deliberately)
 
 - Writes, approvals and cards inside a program (needs abort + replay, a phase 2); today a write is refused.
 - Crews, ERI Code, the pill and voice, MCP clients: chat profile only (agents only when listed in `CODE_MODE_AGENTS`).
@@ -117,7 +117,7 @@ every `session_*` module are untouched. `eri_bridge.py` joins `LIB_FILES`, so th
 - Redaction of results before a cloud model (`egress`, §945): with a cloud model the finance and health tools are refused as
   always, and nothing else changes.
 
-### 996.8 Trial
+### 997.8 Trial
 
 `CODE_MODE=on`, `CODE_MODE_USERS=<owner>`, `TOOL_PACKS=on` (already the case in production), plus `CODE_MODE_AGENTS=<agent>`
 for an agent; restart brain-assist. **code-runner must be updated first, and that rebuilds its Python environment** (`eri_bridge.py`
