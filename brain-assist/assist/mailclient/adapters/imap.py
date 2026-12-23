@@ -397,7 +397,7 @@ class ImapAdapter:
         crit: List[str] = []
         non_ascii: List[Tuple[str, str]] = []
         local: List[Tuple[str, str]] = []
-        for field, vals in (("TEXT", q.text), ("FROM", q.from_), ("TO", q.to), ("SUBJECT", q.subject)):
+        for field, vals in (("TEXT", q.text + q.filename), ("FROM", q.from_), ("TO", q.to), ("SUBJECT", q.subject)):
             for v in vals:
                 if self._ascii(v):
                     crit += [field, _q(v)]

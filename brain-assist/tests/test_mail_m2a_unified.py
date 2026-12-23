@@ -8,7 +8,9 @@ import random
 import pytest
 
 from _mailworld import World, env_, iso
+from assist.mailclient import backend as B
 from assist.mailclient import classify as K
+from assist.mailclient import query as Q
 from assist.mailclient import semantic
 from assist.mailclient import store as S
 from assist.mailclient import unified as U
@@ -338,3 +340,15 @@ def test_rebuild_conversations_regroups_rows_that_have_no_header_hashes(w):
     st.meta.commit()
     assert st.rebuild_conversations() == 2
     assert st.meta.execute("SELECT COUNT(DISTINCT ckey) FROM message").fetchone()[0] == 1
+
+
+def test_filename_operator_finds_the_message_by_its_attachment_name(w):
+    st = w.st("erin", "home")
+    e1 = env_("i:f1", minutes=1, subject="Quarterly numbers", thread="", att=True)
+    e1.attachments = [B.Attachment(id="a1", name="budget-2027.xlsx", size=10, mime="application/vnd.ms-excel")]
+    st.upsert(e1)
+    st.upsert(env_("i:f2", minutes=2, subject="Budget lunch", thread=""))          # the word is in the subject, not an attachment
+    r = run(U.search("erin", "filename:budget", sort="date", limit=10))
+    assert [i["subject"] for i in r["items"]] == ["Quarterly numbers"]
+    assert Q.parse("filename:budget has:attachment").filename == ["budget"]
+    assert Q.to_gmail(Q.parse("filename:report.pdf")) == 'filename:"report.pdf"'

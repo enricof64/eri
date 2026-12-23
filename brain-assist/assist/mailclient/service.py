@@ -659,14 +659,15 @@ async def _search(box: Box, be: Any, st: Optional[S.MailStore], q: Any, containe
     no index (`search_index=off`) or a person who asked for the provider too."""
     from . import query as Q
     words, senders, subjects = Q.fts_parts(q)
+    files = Q.filename_terms(q)
     store_ok = (st is not None and _synced(st) and not provider and not q.to and (q.container in (None, "INBOX"))
-                and container in ("", "INBOX") and (st.fts is not None or not (words or senders or subjects)))
+                and container in ("", "INBOX") and (st.fts is not None or not (words or senders or subjects or files)))
     if store_ok:
         key = "storesearch|" + repr(q) + f"|{unread}"
         cur = B.read_cursor(cursor, key)
-        if words or senders or subjects:
+        if words or senders or subjects or files:
             # ONE statement over the whole stored archive (no cap on matches, newest first, keyset paging)
-            got = await asyncio.to_thread(lambda: st.search_page(words, sender=senders, subject=subjects, unread=unread or q.unread,
+            got = await asyncio.to_thread(lambda: st.search_page(words, sender=senders, subject=subjects, filename=files, unread=unread or q.unread,
                                                                  has_att=q.has_attachment, after=q.after, before=q.before,
                                                                  cursor=cur, limit=limit))
         else:
