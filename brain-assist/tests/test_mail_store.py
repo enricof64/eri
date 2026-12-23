@@ -229,3 +229,17 @@ def test_a_new_store_is_incremental_and_an_old_one_converts_only_on_request(env)
     maint.vacuum_store(d, apply=True)
     assert set(modes(d).values()) == {2}
     assert S.MailStore("erin", "box").meta.execute("SELECT COUNT(*) FROM message").fetchone()[0] == 1
+
+
+def test_the_index_state_is_visible_for_an_old_index_and_clears_after_reindex(env):
+    st = S.MailStore("erin", "box")
+    assert st.index_state() == {"state": "ready", "schema": S.FTS_SCHEMA}      # a fresh, empty store; the plain form has no counts
+    st.upsert(env_())
+    assert st.index_state(detail=True) == {"state": "ready", "schema": S.FTS_SCHEMA, "missing": 0}
+    st.set_state(fts_rcpt="0")                                       # what opening an index from before the recipients column does
+    assert st.index_state()["state"] == "rebuilding"
+    st.fts.execute("DELETE FROM fts")
+    st.fts.commit()
+    assert st.index_state(detail=True) == {"state": "rebuilding", "schema": S.FTS_SCHEMA, "missing": 1}
+    st.reindex()
+    assert st.index_state()["state"] == "ready" and st.index_state(detail=True)["missing"] == 0 and st.get_state("fts_schema") == str(S.FTS_SCHEMA)

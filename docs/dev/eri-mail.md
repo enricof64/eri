@@ -107,7 +107,7 @@ rule of `rust.md`.
 
 ## Known gaps
 
-- A search index (`fts.db`) from before M2a has no `rcpt` column. The oracle drops and rebuilds it on open; the Rust writer refuses it (`Writer::create` errors) and nothing migrates `fts.db` yet. The reader reports `recipients_not_indexed` for it.
+- A search index (`fts.db`) from before M2a has no `rcpt` column. Both writers drop it (derived data) and set `fts_rcpt=0`; the status shows `index.state = "rebuilding"` (and the reader reports `recipients_not_indexed` for `to:`) until the oracle's `reindex` has filled it. Nothing runs `reindex` by itself yet: it is a maintenance step, and the state stays visible until then. `FTS_SCHEMA` (store.py) is the version this code writes; `status.index = {state: off|rebuilding|ready, schema}` (`index_state(detail=True)` adds `behind` and `missing`, for the archive view only: the plain status is polled on every list).
 - `threads.py`'s module docstring says the conversation with the older first message keeps its key on a merge; the code (and contract §3) keep the smallest key. The Rust port follows the code.
 
 ## JMAP (M8, first part)
