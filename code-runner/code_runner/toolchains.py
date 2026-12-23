@@ -24,6 +24,7 @@ point the tools at the read-only part first:
     Python   python3.X on PATH (uv and pip find them), UV_CACHE_DIR writable,
              UV_FIND_LINKS / PIP_FIND_LINKS = python/wheels
     Go       GOPROXY = file://…/go/proxy first, GOPATH writable
+    Swift    swift/root/usr/bin on PATH (xtool is in bin/); the iOS SDK is the item `ios-sdk`
     Rust     the stable toolchain's bin on PATH, CARGO_HOME writable (links
              with the C toolchain baked into the code-sandbox image itself,
              not this mount: rustup's minimal profile ships no linker)
@@ -79,6 +80,7 @@ class View:
     go: bool = False
     go_proxy: bool = False
     rust: bool = False
+    swift: bool = False
     bin: bool = False
 
 
@@ -150,6 +152,7 @@ def view(s: Settings) -> Optional[View]:
         go=os.path.isfile(os.path.join(cur, "go", "root", "bin", "go")),
         go_proxy=os.path.isdir(os.path.join(cur, "go", "proxy")),
         rust=os.path.isfile(os.path.join(cur, "rust", "toolchain", "bin", "cargo")),
+        swift=os.path.isfile(os.path.join(cur, "swift", "root", "usr", "bin", "swift")),
         bin=os.path.isdir(os.path.join(cur, "bin")),
     )
 
@@ -173,6 +176,8 @@ def env(s: Settings, v: View) -> List[str]:
         path.append(f"{c}/go/root/bin")
     if v.rust:
         path.append(f"{c}/rust/toolchain/bin")
+    if v.swift:
+        path.append(f"{c}/swift/root/usr/bin")
     path += [f"{CACHE}/go/bin", f"{CACHE}/cargo/bin", f"{CACHE}/npm-global/bin"]
     out = [f"PATH={':'.join(path)}", f"ERI_TOOLCHAINS={c}", f"XDG_CACHE_HOME={CACHE}",
            f"GRADLE_USER_HOME={CACHE}/gradle", f"npm_config_cache={CACHE}/npm",

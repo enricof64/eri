@@ -287,3 +287,161 @@ def test_dry_run_writes_nothing_but_the_layout(tmp_path, monkeypatch):
     root = tmp_path / "tc"
     assert tf.main(["--root", str(root), "--manifest", str(man), "--dry-run"]) == 0
     assert not os.path.exists(root / "current") and os.listdir(root / "store") == []
+
+
+# ── Swift / xtool / iOS SDK / smoke test / catalog (SPEC §135) ──────────────
+
+SWIFT_DOC = {"schema": 1, "swift": {"version": "6.3.3", "sha256": "a" * 64}, "xtool": {"version": "latest"}}
+
+
+def test_swift_and_xtool_manifest():
+    m = tf.parse_manifest(SWIFT_DOC)
+    assert (m.swift_version, m.swift_platform, m.xtool_version) == ("6.3.3", "debian12", "latest")
+    shipped = tf.load_manifest(os.path.join(HERE, "toolchains", "toolchains.yaml"))
+    assert shipped.swift_version == "6.3.3" and len(shipped.swift_sha256) == 64 and shipped.xtool_version
+
+
+@pytest.mark.parametrize("swift, err", [
+    ({"version": "6.3.3"}, "swift.sha256"),                               # no pinned hash: refuse
+    ({"version": "latest", "sha256": "a" * 64}, "swift.version"),         # must match the Xcode
+    ({"version": "6.3.3", "sha256": "a" * 64, "platform": "x/y"}, "swift.platform"),
+])
+def test_swift_manifest_errors(swift, err):
+    with pytest.raises(tf.FillError, match=err):
+        tf.parse_manifest({"schema": 1, "swift": swift})
+
+
+def test_resolve_swift_url_and_xtool_digest(monkeypatch):
+    info = tf.resolve_swift("6.3.3", "debian12", "b" * 64)
+    assert info["url"] == ("https://download.swift.org/swift-6.3.3-release/debian12/"
+                           "swift-6.3.3-RELEASE/swift-6.3.3-RELEASE-debian12.tar.gz")
+    rel = {"tag_name": "1.26.0", "assets": [
+        {"name": "xtool-x86_64.AppImage", "browser_download_url": "https://x/xtool", "digest": "sha256:" + "c" * 64}]}
+    monkeypatch.setattr(tf, "http_json", lambda url: rel)
+    assert tf.resolve_xtool("latest") == {"version": "1.26.0", "url": "https://x/xtool", "sha256": "c" * 64}
+    rel["assets"][0]["digest"] = ""
+    with pytest.raises(tf.FillError, match="SHA-256"):
+        tf.resolve_xtool("latest")
+
+
+def test_swift_item_is_checksummed_and_linked(tmp_path, monkeypatch):
+    src = tmp_path / "swift.tar.gz"
+    _tar(str(src), [("swift-6.3.3-RELEASE-debian12/usr/bin/swift", b"#!/bin/sh\n", "file")])
+    seen = {}
+
+    def fake_download(url, dest, sha256="", sha1=""):
+        seen["sha256"] = sha256
+        shutil_copy(str(src), dest)
+        return dest
+    monkeypatch.setattr(tf, "download", fake_download)
+    st = tf.Store(str(tmp_path / "tc"), log=quiet)
+    f = tf.Filler(st, str(tmp_path / "w"), log=quiet)
+    f.swift("6.3.3", "debian12", "d" * 64)
+    assert seen["sha256"] == "d" * 64                                    # the PINNED hash is what is checked
+    assert os.path.isfile(os.path.join(f.links["swift/root"], "usr", "bin", "swift"))
+    assert f.items["swift"]["version"] == "swift-6.3.3"
+
+
+def shutil_copy(a, b):
+    import shutil
+    shutil.copy(a, b)
+
+
+def test_xtool_view_link_is_relative_to_bin(tmp_path):
+    st = tf.Store(str(tmp_path / "tc"), log=quiet)
+    def fill(t):
+        os.makedirs(os.path.join(t, "usr", "bin"))
+        open(os.path.join(t, "usr", "bin", "xtool"), "w").close()
+    p, _ = st.build("xtool", "x", fill)
+    st.publish({"xtool": p}, {"xtool": "@../xtool/usr/bin/xtool"}, {"items": {"xtool": {"key": "x"}}}, gen_id="g1")
+    assert os.path.isfile(os.path.join(st.root, "current", "bin", "xtool"))      # resolves through the view
+
+
+def test_publish_writes_extras_and_a_failed_smoke_keeps_current(tmp_path):
+    st = tf.Store(str(tmp_path / "tc"), log=quiet)
+    _gen(st, "v1", "g1")
+    p, _ = st.build("jdk-21", "bad", lambda t: os.makedirs(os.path.join(t, "bin")))
+    seen = {}
+
+    def smoke(gen):
+        seen["gen"] = gen
+        assert os.path.isfile(os.path.join(gen, "NOTE.md"))           # inspected BEFORE the switch
+        assert os.readlink(st.current) == "gens/g1"
+        raise tf.FillError("boom")
+    with pytest.raises(tf.FillError, match="boom"):
+        st.publish({"jdk/21": p}, {}, {"items": {}}, gen_id="g2", extras={"NOTE.md": "x"}, smoke=smoke)
+    assert os.readlink(st.current) == "gens/g1" and not os.path.exists(seen["gen"])
+    st.publish({"jdk/21": p}, {}, {"items": {}}, gen_id="g3", extras=lambda gid: {"NOTE.md": gid}, smoke=lambda g: None)
+    assert open(os.path.join(st.current, "NOTE.md")).read() == "g3"
+    with pytest.raises(tf.FillError):
+        st.publish({"jdk/21": p}, {}, {"items": {}}, gen_id="g4", extras={"../evil": "x"})
+
+
+def _fake_tool(path, rc=0):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(f"#!/bin/sh\necho 'fake 1.0'\nexit {rc}\n")
+    os.chmod(path, 0o755)
+
+
+def test_smoke_test_fails_on_a_broken_tool_but_not_on_swift(tmp_path):
+    gen = tmp_path / "gen"
+    _fake_tool(str(gen / "jdk" / "default" / "bin" / "java"))
+    _fake_tool(str(gen / "node" / "default" / "bin" / "node"))
+    _fake_tool(str(gen / "bin" / "python3.13"))
+    _fake_tool(str(gen / "swift" / "root" / "usr" / "bin" / "swift"), rc=127)   # libraries missing: warn only
+    logs = []
+    tf.smoke_test(str(gen), str(tmp_path / "w"), logs.append)
+    assert any("smoke ok  java" in x for x in logs) and any("WARN swift" in x for x in logs)
+    _fake_tool(str(gen / "node" / "default" / "bin" / "node"), rc=1)
+    with pytest.raises(tf.FillError, match="node"):
+        tf.smoke_test(str(gen), str(tmp_path / "w"), logs.append)
+
+
+def test_ios_sdk_survives_every_later_fill_and_prune(tmp_path):
+    """The SDK is installed by a separate script and is in no manifest: without the
+    carry-over, prune() would delete it with the generation that held it."""
+    st = tf.Store(str(tmp_path / "tc"), log=quiet)
+    sdk = tmp_path / "sdk" / "darwin.xtoolsdk"
+    os.makedirs(sdk)
+    (sdk / "marker").write_text("x")
+    f = tf.Filler(st, str(tmp_path / "w"), log=quiet)
+    f.adopt_ios_sdk(str(sdk.parent), "Xcode 26.6")
+    sdk_dir = f.links["ios-sdk"]
+    assert os.path.isfile(os.path.join(sdk_dir, "darwin.xtoolsdk", "marker"))
+    st.publish(f.links, f.bin, {"items": f.items, "links": tf.lock_links(st, f)}, gen_id="g0")
+    for i in range(1, 5):                      # ordinary fills that know nothing of the SDK
+        p, _ = st.build("jdk-21", f"k{i}", lambda t: os.makedirs(os.path.join(t, "bin")))
+        g = tf.Filler(st, str(tmp_path / "w"), log=quiet)
+        g.links = {"jdk/21": p}
+        g.items = {"jdk-21": {"key": f"k{i}", "size_bytes": 1}}
+        tf.carry_ios_sdk(st, g)
+        st.publish(g.links, g.bin, {"items": g.items, "links": tf.lock_links(st, g)}, gen_id=f"g{i}")
+        st.prune(keep=2)
+    assert st.generations() == ["g3", "g4"]
+    assert os.path.isfile(os.path.join(sdk_dir, "darwin.xtoolsdk", "marker"))          # still in the store
+    assert os.path.isfile(os.path.join(st.current, "ios-sdk", "darwin.xtoolsdk", "marker"))
+    assert tf.section_of("ios-sdk") == "ios-sdk" and tf.section_of("bin/xtool") == "xtool"
+    assert tf.section_of("swift/root") == "swift"
+
+
+def test_adopt_ios_sdk_keeps_everything_else(tmp_path, monkeypatch):
+    man = tmp_path / "m.yaml"
+    man.write_text("schema: 1\n")
+    st = tf.Store(str(tmp_path / "tc"), log=quiet)
+    p, _ = st.build("node-22", "n", lambda t: os.makedirs(os.path.join(t, "bin")))
+    open(os.path.join(p, "bin", "node"), "w").close()
+    f = tf.Filler(st, str(tmp_path / "w"), log=quiet)
+    f.links = {"node/22": p, "node/default": "@22"}
+    f.items = {"node-22": {"key": "n", "size_bytes": 1}}
+    st.publish(f.links, f.bin, {"items": f.items, "links": tf.lock_links(st, f)}, gen_id="g1")
+    sdk = tmp_path / "out" / "darwin.xtoolsdk"
+    os.makedirs(sdk)
+    (sdk / "m").write_text("1")
+    assert tf.main(["--root", str(tmp_path / "tc"), "--manifest", str(man), "--no-smoke",
+                    "--adopt-ios-sdk", str(sdk.parent), "--ios-sdk-label", "Xcode 26.6"]) == 0
+    cur = os.path.join(st.root, "current")
+    assert os.path.isfile(os.path.join(cur, "node", "22", "bin", "node"))              # carried over
+    assert os.path.isfile(os.path.join(cur, "ios-sdk", "darwin.xtoolsdk", "m"))
+    assert "ios-sdk" in json.load(open(os.path.join(cur, "eri-toolchains.json")))["items"]
+    assert os.path.isfile(os.path.join(cur, "TOOLCHAINS.md")) and os.path.isfile(os.path.join(cur, "env.sh"))

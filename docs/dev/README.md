@@ -39,6 +39,7 @@ pages assume you have read it.
 | [apple-ids-needed.md](apple-ids-needed.md) | the Apple identifiers and profiles an account holder creates once |
 | [go-public-checklist.md](go-public-checklist.md), [going-public.md](going-public.md) | the GitHub settings the workflows depend on, and the runbook of the switch to public (done) |
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
+| [toolchains.md](toolchains.md) | the shared offline toolchain cache of the sandboxes: manifest, weekly update, Swift/xtool, the iOS SDK step, the agent catalog |
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
 | [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
