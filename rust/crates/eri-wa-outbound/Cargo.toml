@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-wa-outbound"
+description = "ERI Contatti C5: approved outbound messaging. The contract, the pure rules, the approval flow and a bridge trait with a fake. No network, no clock, no environment: a service wires the real bridge in, in a later reviewed PR"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-pim-core.workspace = true
+
+[lints]
+workspace = true
