@@ -11581,7 +11581,8 @@
           "labels": "Labels",
           "signatures": "Signatures",
           "vacation": "Vacation reply",
-          "appearance": "Appearance"
+          "appearance": "Appearance",
+          "import": "Import from a file"
         },
         "accounts_intro": "Each account is kept live, indexed or copied in full. ERI does only what you allow on each one.",
         "add_account": "Add an account",
@@ -11623,7 +11624,8 @@
           "gmail": "Gmail",
           "microsoft": "Microsoft",
           "shared": "Shared mailbox",
-          "imap": "IMAP"
+          "imap": "IMAP",
+          "file": "Archive from a file"
         },
         "depth": {
           "connect": "Read only",
@@ -11639,7 +11641,10 @@
         "keys_note": "Letter shortcuts such as j, k, e. Turn them off if they get in the way.",
         "hide_note": "Masks senders and subjects until you close the tab, for a shared screen.",
         "on": "On",
-        "prefs_where": "These choices are saved in this browser only, as plain words. No mail text is ever saved here."
+        "prefs_where": "These choices are saved in this browser only, as plain words. No mail text is ever saved here.",
+        "file_note": "Read only. This mail came from a file you imported: nothing is synced, sent or changed at any provider. It stays out of the all-accounts Inbox: pick it in the account bar to read it, or search.",
+        "file_delete": "Delete this archive",
+        "file_delete_confirm": "Delete the archive «{name}» from ERI? The file you imported is not touched."
       },
       "rule": {
         "intro": "If a message matches the conditions, ERI applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
@@ -11852,6 +11857,92 @@
         },
         "evidence": "Based on {n} messages.",
         "nothing": "ERI did nothing with this message. Explain only reads it."
+      },
+      "file_tag": "Archive",
+      "import": {
+        "intro": "Bring old mail into ERI from a file. Choose it, check what it holds, then confirm. Nothing is stored until you confirm, and nothing is ever sent to a provider.",
+        "formats": "Accepted: an mbox file, a Google Takeout .zip, or a single .eml. Up to {max} per file; a big file is sent in pieces and can be continued if the connection drops.",
+        "pst": "Outlook .pst files are not supported: export to mbox first.",
+        "choose": "Choose a file…",
+        "none": "No import yet.",
+        "off_title": "Import from a file is not switched on",
+        "off_body": "The administrator of this server has not enabled it (MAIL_IMPORT_ENABLED).",
+        "stage": {
+          "upload": "Sending the file",
+          "ready": "File received",
+          "check": "Checking the file",
+          "confirm": "Check done: confirm to import",
+          "run": "Importing",
+          "stopped": "Import stopped",
+          "done": "Import done",
+          "problem": "Not imported"
+        },
+        "size": "File size: {size}",
+        "sent": "{sent} of {total} sent",
+        "resume_hint": "The page was closed or the connection dropped. Choose the same file again to continue from where it stopped.",
+        "resume": "Continue sending…",
+        "pause": "Pause",
+        "options": "Options",
+        "target": "Put the mail in",
+        "new_archive": "A new archive",
+        "label": "Name of the archive",
+        "label_ph": "Old mail",
+        "junk": "Also import Spam and Trash",
+        "keep_raw": "Keep the full message (needed to read it later)",
+        "check": "Check the file",
+        "check_again": "Check again",
+        "read_n": "{n} messages read so far",
+        "nothing_yet": "Nothing has been stored yet. This is what the file holds:",
+        "nothing_new": "There is nothing new in this file.",
+        "confirm": "Import {n} messages",
+        "confirm_dialog": "Import this mail into ERI now?",
+        "stored_n": "{n} stored, {read} read",
+        "continue": "Continue the import",
+        "cancel": "Stop",
+        "discard": "Discard the file",
+        "clear": "Remove from the list",
+        "done": "Done. Find it in the account bar, marked «Archive».",
+        "stat": {
+          "messages": "messages in the file",
+          "new": "new",
+          "duplicate": "already here or repeated",
+          "junk": "Spam or Trash skipped",
+          "too_large": "too large to import",
+          "unreadable": "not readable as mail"
+        },
+        "range": "From {from} to {to}",
+        "needs": "Needs about {size} of space.",
+        "labels": "Labels in the file: {n}. They become tags.",
+        "stopped": {
+          "disk_low": "The server is running out of space. Free some, then continue: what was imported stays.",
+          "quota": "The size limit of this archive was reached.",
+          "other": "The import stopped. You can continue it."
+        },
+        "problem": {
+          "pst_unsupported": "This looks like an Outlook .pst file. Export it to mbox first.",
+          "bad_archive": "The archive could not be read.",
+          "archive_too_large": "The archive is too large.",
+          "interrupted": "The server restarted during this step. Run the check again: nothing is imported twice.",
+          "canceled": "Stopped. What was already imported stays. Run the check again to continue.",
+          "not_found": "This import no longer exists.",
+          "mail_store_unavailable": "The mail store is not available on this server.",
+          "failed": "Something went wrong. Run the check again."
+        },
+        "err": {
+          "pst_unsupported": "Outlook .pst files are not supported: export to mbox first.",
+          "bad_type": "Give an mbox file, a Google Takeout .zip or a single .eml.",
+          "too_big": "This file is over the size limit of this server.",
+          "no_space": "There is not enough free space on the server for this file.",
+          "pending": "Finish or discard one of your pending imports first.",
+          "busy": "An import of yours is already running.",
+          "server_busy": "The server is busy importing. Try again in a few minutes.",
+          "confirm_required": "The check is out of date. Run it again and confirm.",
+          "not_planned": "Run the check first.",
+          "not_uploaded": "The file has not been sent completely yet.",
+          "network": "The connection dropped. Choose the same file again to continue.",
+          "wrong_file": "This is not the file that was being sent: it has another size.",
+          "generic": "That did not work. Try again."
+        }
       }
     }
   }

@@ -20,7 +20,7 @@ export function accountBarHtml(h, accounts, current) {
   const allHtml = `<button type="button" class="ma-pill" data-account="" aria-pressed="${current === ''}">${escHtml(h.t('mail.app.all_accounts'))}</button>`;
   const eachHtml = accounts.filter(a => a.owner_kind !== 'agent').map(a => {
     const chipSmallHtml = chipHtml(h, a, { small: true });
-    return `<button type="button" class="ma-pill" data-account="${escHtml(a.id)}" aria-pressed="${current === a.id}">${chipSmallHtml}<span>${escHtml(a.label)}</span>${a.unread ? `<b class="ma-count">${Number(a.unread)}</b>` : ''}</button>`;
+    return `<button type="button" class="ma-pill" data-account="${escHtml(a.id)}" aria-pressed="${current === a.id}">${chipSmallHtml}<span>${escHtml(a.label)}</span>${a.kind === 'file' ? `<span class="ma-tag ma-tag-file">${escHtml(h.t('mail.app.file_tag'))}</span>` : ''}${a.unread ? `<b class="ma-count">${Number(a.unread)}</b>` : ''}</button>`;
   }).join('');
   return `<div class="ma-accountbar" role="group" aria-label="${escHtml(h.t('mail.app.accounts'))}">${allHtml}${eachHtml}</div>`;
 }
@@ -50,7 +50,7 @@ export function rowHtml(h, r, { account, active, open, selected, hidden, why, la
     `<input type="checkbox" class="ma-check" data-select aria-label="${escHtml(h.t('mail.app.select_row'))}"${selected ? ' checked' : ''}>` +
     star + chipHtml(h, account) +
     `<button type="button" class="ma-row-main" data-open${open ? ' aria-current="true"' : ''}>` +
-    `<span class="ma-from">${escHtml(from)}${r.count > 1 ? ` <i class="ma-n">${Number(r.count)}</i>` : ''}</span>` +
+    `<span class="ma-from">${escHtml(from)}${r.count > 1 ? ` <i class="ma-n">${Number(r.count)}</i>` : ''}${account && account.kind === 'file' ? ` <span class="ma-tag ma-tag-file">${escHtml(h.t('mail.app.file_tag'))}</span>` : ''}</span>` +
     `<span class="ma-subject">${escHtml(subject)}</span>` +
     `<span class="ma-snippet">${escHtml(snippet)}</span>` +
     `<span class="ma-meta">${r.unread ? `<span class="ma-sr">${escHtml(h.t('mail.app.unread'))}</span>` : ''}${triage}${r.has_att ? `<span class="ma-clip" title="${escHtml(h.t('mail.app.has_attachment'))}">${icon('attach_file')}</span>` : ''}<time datetime="${escHtml(r.date)}">${escHtml(dateLabel(r.date, now, lang))}</time></span>` +

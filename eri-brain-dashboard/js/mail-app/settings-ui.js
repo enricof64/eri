@@ -6,6 +6,7 @@
 import { settingsPageHtml } from './settings.js';
 import { blankRule, formToRule, ruleToForm } from '../mail/rules-model.js';
 import { errorKind } from './states.js';
+import { createImporter } from './import-ui.js';
 
 export function createSettings(host, d) {
   const { source, h, win } = d;
@@ -13,6 +14,8 @@ export function createSettings(host, d) {
     rules: { mailbox: '', rules: [], loading: false, error: '', supported: true, previews: {}, form: null, accounts: [], hidden: false } };
   let alive = true;
   const accounts = () => d.accounts();
+  const imp = createImporter({ st, source, paint: () => paint(), h, win, accounts, reloadAccounts: () => d.reloadAccounts(), hidden: () => d.hidden() });
+  let probed = false;
   const paint = () => {
     if (!alive) return;
     const a = host.querySelector(':focus');
@@ -42,8 +45,10 @@ export function createSettings(host, d) {
 
   async function show(section) {
     st.section = section; st.error = '';
+    if (!probed && source.importer) { probed = true; imp.probe().then(() => paint()); }
     if (section === 'accounts') { st.loading = true; paint(); try { await d.reloadAccounts(); await loadJobs(); } catch (e) { st.error = errorKind(e); } st.loading = false; paint(); }
     else if (section === 'rules') await loadRules();
+    else if (section === 'import') await imp.load();
     else paint();
   }
 
@@ -60,6 +65,12 @@ export function createSettings(host, d) {
   host.addEventListener('click', e => {
     const el = e.target.closest('button, a, input');
     if (!el) return;
+    if (imp.click(el)) return;
+    if (el.dataset.fileDelete) {
+      const a = accounts().find(x => x.id === el.dataset.fileDelete);
+      if (a && win.confirm(h.t('mail.app.set.file_delete_confirm', { name: a.label }))) guard(async () => { await source.deleteArchive(a.id, a.label); await d.reloadAccounts(); paint(); });
+      return;
+    }
     if (el.dataset.job) { guard(async () => { await source.jobAction(el.dataset.mailbox, el.dataset.jid, el.dataset.job); await loadJobs(); paint(); }); return; }
     if (el.dataset.pref) { d.setPref(el.dataset.pref, el.dataset.value); paint(); return; }
     if (el.dataset.themeSet) { d.setTheme(el.dataset.themeSet); paint(); return; }
@@ -85,6 +96,7 @@ export function createSettings(host, d) {
 
   host.addEventListener('change', e => {
     const t = e.target;
+    if (imp.change(t)) return;
     if (t.dataset.mode) { guard(async () => { await source.setMode(t.dataset.mode, t.value); d.toast(h.t('mail.app.set.mode_saved')); await d.reloadAccounts(); await loadJobs(); paint(); }).then(paint); return; }
     if (t.dataset.prefSwitch) { d.setPref(t.dataset.prefSwitch, t.checked); paint(); return; }
     if (t.matches('[data-rules-account]')) { st.rules.mailbox = t.value; st.rules.form = null; st.rules.previews = {}; loadRules(); }
@@ -100,5 +112,5 @@ export function createSettings(host, d) {
     guard(async () => { await source.rules.save(st.rules.mailbox, body, f.id || ''); st.rules.form = null; d.toast(h.t('mail.app.rule.saved')); await loadRules(); });
   });
 
-  return { show, repaint: paint, destroy() { alive = false; host.innerHTML = ''; }, state: st };
+  return { show, repaint: paint, destroy() { alive = false; imp.destroy(); host.innerHTML = ''; }, state: st };
 }
