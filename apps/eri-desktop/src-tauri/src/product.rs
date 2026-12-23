@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn base_config_keeps_the_security_model() {
         let b = json(BASE);
-        assert_eq!(b["app"]["security"]["capabilities"], serde_json::json!(["setup", "approve", "offline", "local"]));
+        assert_eq!(b["app"]["security"]["capabilities"], serde_json::json!(["setup", "approve", "update", "offline", "local"]));
         assert!(b["app"]["security"]["csp"].as_str().unwrap().contains("default-src 'self'"));
         assert_eq!(b["bundle"]["macOS"]["signingIdentity"], "-");
     }
