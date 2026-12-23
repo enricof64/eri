@@ -112,6 +112,18 @@ def metrics():
             ("http_requests_total", "counter", "HTTP requests by status class",
              [({"class": c}, n) for c, n in sorted(_REQ.items())] or [({"class": "2xx"}, 0)]),
             ("http_request_seconds_total", "counter", "sum of request durations", [(None, _LAT_SUM[0])])]
+    from . import memory_extract as mx
+    st_x = mx.stats_snapshot()
+    base += [("memory_extract_runs_total", "counter", "memory extractions run by our own extractor", [(None, st_x["runs"].get("total", 0))]),
+             ("memory_extract_ops_returned_total", "counter", "operations returned by the model, by kind",
+              [({"kind": k}, n) for k, n in sorted(st_x["returned"].items())] or [({"kind": "ADD"}, 0)]),
+             ("memory_extract_ops_kept_total", "counter", "operations kept after the quote check, by kind",
+              [({"kind": k}, n) for k, n in sorted(st_x["kept"].items())] or [({"kind": "ADD"}, 0)]),
+             ("memory_extract_ops_dropped_total", "counter", "operations dropped, by reason",
+              [({"reason": k}, n) for k, n in sorted(st_x["dropped"].items())] or [({"reason": "none"}, 0)]),
+             ("memory_extract_failures_total", "counter", "extractions that failed, by stage (model, parse)",
+              [({"stage": k}, n) for k, n in sorted(st_x["failures"].items())] or [({"stage": "model"}, 0)]),
+             ("memory_extract_model_seconds_total", "counter", "sum of model latency of the extractions", [(None, st_x["seconds"])])]
     ms = [(prefix + name, kind, help_, samples)
           for prefix in (_NEW_PREFIX, _OLD_PREFIX) for name, kind, help_, samples in base]
     return Response(prom.render(ms), media_type=prom.CONTENT_TYPE)

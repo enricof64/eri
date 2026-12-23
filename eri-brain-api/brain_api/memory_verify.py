@@ -15,6 +15,7 @@ meaning (a hypothetical with a real quote gets through); the prompt rules and th
 Ported from the own-memory work (`eri-archivio`, `brain_core.memory.extract.verify`), without the model call."""
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from datetime import datetime
@@ -52,6 +53,56 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+# Strict fuzzy fallback for a quote the model copied a little untidily (a word skipped or mistyped). Exact match is tried first.
+FUZZY_MIN_TOKENS = 6
+_FUZZY_SIMILAR = 0.8                 # a changed word must still look like the original (a typo), not be another word
+_NEGATIONS = {"not", "no", "non", "never", "nor", "neither", "none", "nothing", "nobody", "cannot", "dont", "doesnt", "didnt",
+              "isnt", "arent", "wont", "cant", "ne", "pas", "jamais", "plus", "rien", "personne", "aucun", "aucune", "ni",
+              "mai", "nessuno", "nessuna", "niente", "nulla", "senza", "kein", "keine", "nicht", "nie"}
+
+
+def _benign(a: Optional[str], b: Optional[str]) -> bool:
+    """May the word `a` of the quote stand for `b` of the source (None = absent on that side)? Never a number or a negation."""
+    for w in (a, b):
+        if w is not None and (w in _NEGATIONS or any(c.isdigit() for c in w)):
+            return False
+    if a is None or b is None:
+        return True
+    return difflib.SequenceMatcher(None, a, b).ratio() >= _FUZZY_SIMILAR
+
+
+def _within_one_edit(q: list, w: list) -> bool:
+    """The quote tokens `q` equal the source window `w` but for one skipped, added or mistyped word."""
+    if len(q) == len(w):
+        diff = [(a, b) for a, b in zip(q, w) if a != b]
+        return len(diff) <= 1 and all(_benign(a, b) for a, b in diff)
+    if abs(len(q) - len(w)) != 1:
+        return False
+    long_, short = (q, w) if len(q) > len(w) else (w, q)
+    for i in range(1, len(long_) - 1):        # an inner word only: an edge word is truncation, which the exact match already allows
+        if long_[:i] + long_[i + 1:] == short:
+            return _benign(long_[i], None)
+    return False
+
+
+def _quoted(ne: str, ns: str) -> bool:
+    """`ne` (normalised quote) is in `ns` (normalised person's words): exactly, else with at most one word skipped or
+    mistyped when the quote is at least FUZZY_MIN_TOKENS words long (a short quote must be exact)."""
+    if ne in ns:
+        return True
+    if len(ne) >= 20 and ne.replace(" ", "") in ns.replace(" ", ""):
+        return True                    # the same letters with different word breaks ("flat's" folded to "flat s" against "flats")
+    q, t = ne.split(), ns.split()
+    if len(q) < FUZZY_MIN_TOKENS:
+        return False
+    n = len(q)
+    for size in (n, n - 1, n + 1):
+        for i in range(0, len(t) - size + 1):
+            if _within_one_edit(q, t[i:i + size]):
+                return True
+    return False
+
+
 def user_text(messages: Any) -> str:
     """What the person wrote: the `user` messages only (a bare string is the person's)."""
     if isinstance(messages, str):
@@ -85,7 +136,7 @@ def verify(text: str, evidence: str, source: str, observation_date: str) -> Opti
     if not (evidence or "").strip():
         return "no evidence quote"
     ns, ne = norm(source), norm(evidence)
-    if len(ne) < 4 or ne not in ns:
+    if len(ne) < 4 or not _quoted(ne, ns):
         return "evidence is not a quote of the person's words"
     src_nums = _numbers(source)
     words = set(ns.split())
