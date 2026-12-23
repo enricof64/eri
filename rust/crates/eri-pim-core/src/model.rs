@@ -70,6 +70,9 @@ pub struct Person {
     pub description: String,
     pub brain_user_id: Option<String>,
     pub legacy_ref: Option<String>,
+    /// RFC 3339 instant when the person was retired (their last card was deleted): they and their notes stay in the mirror
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

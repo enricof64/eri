@@ -16,6 +16,7 @@ papered over with a procedure nobody has run.
 | Monica MariaDB | `backup-db.sh` when the contacts overlay runs | `restore-drill.sh`, `restore-check.py` |
 | Assistant SQLite/JSON stores | `sqlite-snapshot.py`, **only if you schedule it** and list the stores | `restore-check.py --sqlite-dir` (copy to temp dir + `integrity_check`) |
 | Host files (restic) | `scripts/host/restic-backup.sh`, refuses to run without a fresh dump | nothing in this repository restores from restic |
+| ERI PIM (contacts, calendar) | the `pim` schema is in the database dump; the plain-file mirror (`ERI_PIM_EXPORT_DIR`) is in the file backup **if you include the folder** (§4.5) | `eri-pim rebuild --dry-run` against the files |
 | Markdown mirror, Kuzu graph, Monica attachments, vdirsyncer state, `.env` | **nothing**; manual cold snapshot (§4.2) at best | nothing |
 
 Three things the table does not say loudly enough:
@@ -353,6 +354,23 @@ entries it owns, never through a symlink; `DATA_PERMS=keep` disables it). A
 deployment where another uid must read that folder sets `DATA_PERMS=keep`.
 
 ---
+
+### 4.5 ERI PIM (contacts and calendar): the plain-file mirror
+
+The PIM keeps its working data in the `pim` schema of the Brain database, so the nightly database dump (4.1) already carries it.
+On top of that the service writes a **plain-file copy** of every address book and calendar to `ERI_PIM_EXPORT_DIR` (vCard and
+iCalendar files that open on any phone or computer without ERI, plus the Brain's notes and reminders about people in
+`brain-data/`; layout in [../dev/eri-pim.md](../dev/eri-pim.md)). Put that folder **in the file backup** (4.2), next to the other
+appdata, and keep its mode private (`brain-data/` holds personal notes).
+
+- **Check it is fresh before you rely on it**: `GET /health` of the service reports `export.lag_seconds`; it answers 503 when the
+  files are behind by more than `ERI_PIM_EXPORT_MAX_LAG` (300 s). Add it to the monitoring that watches the other services.
+- **A copy on demand**: `eri-pim export --out pim.zip` (it only reads, and may run beside the service).
+- **Restore**: first the database dump (5.2). If the database is lost and only the files survived, apply migration `0033` to an empty
+  database (the Brain's `migrate.py`), then `eri-pim rebuild <folder|zip> --dry-run` and, when the report is clean,
+  `eri-pim rebuild <folder|zip>`: it restores people, cards, calendars, notes and reminders with their ids and lists every file
+  it had to skip. It refuses a database that already holds PIM data. Stop the service first (the rebuild takes the writer lock).
+- **Device tokens are not in the files** (they are secrets): after a rebuild issue them again with `eri-pim token-add`.
 
 ## 5. Restore procedure
 
