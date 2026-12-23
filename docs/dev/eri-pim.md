@@ -476,6 +476,13 @@ a device that syncs again mails every attendee of every old event". Everything i
 2. For events that live in the native store, ERI sends and processes invitations: iTIP `REQUEST` / `CANCEL` (and `REPLY` as the answer
    to one), `COUNTER` read and handed to a person, carried by e-mail (iMIP, RFC 6047). Invitations that arrive by mail become inbox items
    (`pim.sched_inbox`); an answer from the verified sender is recorded on the organizer's event.
+   **Time zones in a message.** A client without a zone database (iCloud-style) wants a `VTIMEZONE` for every `TZID` in an invitation.
+   `eri_pim_core::vtzgen::ensure_vtimezones` adds one, generated from the zone database, for each zone the event uses and does not
+   define (a Windows name keeps its own name as `TZID`); `itip::build` and `itip::reply` call it. A zone with one yearly rule gets a
+   `STANDARD` and a `DAYLIGHT` observance with an `RRULE`; a zone without summer time gets one fixed observance; irregular zones get one
+   observance per change in the year before, of and after the event. The stored object is never rewritten (its bytes stay the truth),
+   and the import/sync connectors have no write verb at all, so there is no server-side update there to protect with `If-Match`; the
+   store's own CalDAV endpoint already honours `If-Match` / `If-None-Match: *`.
 
 **What may cause a message (the rules, in the order the gate checks them).** One person-initiated write, after go-live, to an event
 that carries the mark; each message passes `eri_pim_sched::gate::decide`:

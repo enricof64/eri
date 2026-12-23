@@ -25,7 +25,11 @@ fn with_method(cal: &Calendar, method: Method, items: Vec<Component>) -> Calenda
         }
     }
     root.children.extend(items);
-    Calendar { root }
+    let mut out = Calendar { root };
+    // a client without a zone database (iCloud-style) wants the rules of every `TZID` in the message: add the ones the stored
+    // object did not carry. The stored bytes themselves are never touched.
+    eri_pim_core::vtzgen::ensure_vtimezones(&mut out);
+    out
 }
 
 fn set(c: &mut Component, name: &str, value: &str) {
