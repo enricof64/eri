@@ -14,6 +14,7 @@ deterministic jobs (SPEC 943.5, 943.6, 943.8 and the household split of SPEC 920
 | Subscriptions | `subs` | finds recurring payments and their events |
 | Classify | `rules` | a rule engine with explanations, conflicts and dry runs |
 | Attribute | `attrib` | splits joint-account spending per person from editable parameters |
+| Annual, irregular, regularity | `annual` | the `drift` mode of `subscriptions`: annual and irregular recurring costs with drift, season and range, and the regularity profile (cash-flow layer, CF2) |
 | Pay period, roles | `period` | the pay period from the income account's credits and the account-role suggestions (cash-flow layer, CF1) |
 
 Layout: library `rust/crates/eri-finance-match` (pure: no I/O, no clock, no network), binary
@@ -93,6 +94,36 @@ Out: `streams[]` (`sid` = sha1 prefix as in Python, `cadence`, `n`, dates, `last
 (`price_up|price_down`, `late`, `ended_candidate`, `renewal` 14 days ahead, `overlap`, `trial_to_paid`,
 `duplicate_charge`; each with a plain `basis` and numbers in `data`), `totals` (monthly and yearly cost of the
 active outflow streams, monthly income). ERI never says "cancel" and never assumes a payment was cancelled.
+
+**`annual_mode` (cash-flow layer, CF2).** Extra top-level parameters, all optional: `annual_mode` (`strict` = the answer above, byte for byte, the
+default; `drift`), `history_months` (13-60, 36), `drift_band_bp` (501-10000, 3500), `anchor_days` (0-30, 10), `irregular` (false). A bad value is
+`bad_request`; an older crate ignores them and returns no block. In `drift` mode `streams`, `events` and `totals` are still the strict ones and the
+response gains `annual: {streams[], irregular[], regularity[]}` (a separate block, so the strict answer cannot change):
+
+- **`annual.streams[]`**: annual (365 +- 21 days, or the same calendar month +-1 and day +-`anchor_days` one year on) and semiannual (182 +- 21) costs
+  of outflows, built from the most recent run of occurrences whose amounts each stay within `drift_band_bp` of the previous one. Rows already explained
+  by a strict stream of a shorter class (weekly to quarterly) are left out, refunds (same key, an inflow of about the same amount within 45 days) are
+  removed first, and a history under 13 months (today minus the earliest movement) gives nothing unless the person defined the merchant. Per candidate:
+  `sid` (same formula as the strict streams: a strict annual keeps its id and has `in_strict: true`), `cadence`, `n`, dates, `next_due`,
+  `season{month, day, anchor_bp, anchor_confidence}`, `drift_bp` (median change between consecutive amounts, clipped to [-500, +1000]; 0 with one
+  prior value), `range{low_cents, expected_cents, high_cents}` (`expected = last * (1 + drift)`, `low = 0.95 * min(last two)`,
+  `high = 1.10 * max(last two, expected)`; +-15% around the last amount with two occurrences), `planned_cents` (the reserve plans on the middle of
+  expected and high), `confidence_bp` (`30 anchor + 25 amount band + 20 merchant kind + 15 count + 10 descriptor stability`, in percent of 10000; a retail,
+  food or transport kind is capped at 6000 and `needs_confirmation`), `tier` (`active` >= 7500, `maybe` >= 5000), `state` (`candidate`, or `ended` after 1.5
+  cycles without a charge: no `next_due`), `accept_ready` (`candidate`, `active`, no confirmation needed: the only state a review queue may offer as a
+  one-step accept), `reasons[]` (codes), `price_history`, `tx_ids`. Amounts are integers; the median of an even count is truncated toward zero.
+- **`annual.irregular[]`** (needs `irregular: true` and 24 months of history): a merchant with 3-12 charges in the window whose gaps have a coefficient of
+  variation above 0.5, or two charges and a known profile signal; never a retail, food or transport kind, never a key a strict or annual stream already
+  has. `annualised_cents` = the sum over the years actually covered (at most `history_months / 12`), `per_month_cents` = its ceiling /12,
+  `reserve_mode: smoothed`, confidence at most 6000, always `maybe`. The cap against the person's discretionary spend belongs to the reserve slice (CF4).
+- **`annual.regularity[]`**: for every strict outflow stream and every annual candidate still running, over the last 12 occurrences: `date_spread_cd`
+  (and `date_spread_days`; the spread of each occurrence's offset from its cycle), `amount_cv_bp` (and `amount_cv`), `drift_bp` (year on year), `rises`,
+  `late_n` (an offset above the grace of the cadence), `missing_n` (skipped cycles; both come from the dates until the occurrence states of CF3), and a
+  `class`: `stopped`, `new` (fewer than 3), `at_risk`, `irregular_timing`, `drifting`, `regular`, plus `variable_amount` for a loose amount with tight timing
+  (the table of 5.8 leaves that case open). Thresholds scale with the cycle (1 for a month, 12 for a year).
+
+The service door is `plan/cashflow_match.recurring` (the Rust crate over localhost when `FINANCE_MATCH_URL` answers with a block, else the Python
+reference `plan/cashflow_annual.py`); the cases are the golden kind `subs_drift`.
 
 ### `pay_period`, `account_roles` (cash-flow layer, CF1)
 

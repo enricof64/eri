@@ -2,7 +2,7 @@
 
 The cases that hold the Rust matching cores (`rust/crates/eri-finance-match`) to the Python they
 port (the `finance_agent` package: `cashflow`, `plan/merchants`,
-`plan/transfers`, `plan/subscriptions`, `plan/rules`). The model is `shared/netguard-golden`.
+`plan/transfers`, `plan/subscriptions`, `plan/cashflow_annual`, `plan/rules`). The model is `shared/netguard-golden`.
 
 ```
 python3 shared/finance-match-golden/gen.py          # rewrite cases.jsonl
@@ -20,6 +20,7 @@ is invented (card noise, weekends, fees, price steps, trials).
 | `rules` | rule trees and movements, category, source and rule id | exact |
 | `pay_period` | income credits (month-end clamp, weekend shift, holiday, 14-day cycle, irregular, two incomes, late payday, decoys), the streams and the period | exact (confidence in basis points) |
 | `account_roles` | accounts, movements and streams, the role suggestions with reasons | exact |
+| `subs_drift` | a request in `annual_mode: drift` (three real recurring costs among decoys, a short history, a narrow band, a January date, a monthly item with a yearly fee, a falling price, one item per regularity class) and the `annual` block | exact (the spec-named floats within a thousandth) |
 
 Who runs it:
 

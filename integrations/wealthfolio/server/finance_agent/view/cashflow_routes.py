@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..identity import Caller
 from ..plan import flags, registry, runtime
-from ..plan import ops_cashflow  # noqa: F401  registers the `roles` store
+from ..plan import ops_cashflow, store_subs  # noqa: F401  register the `roles` and `subs` stores
 from . import routes as R
 
 router = APIRouter(prefix="/app/view/v1", include_in_schema=False)
@@ -102,3 +102,34 @@ async def roles(request: Request, who: Caller = Depends(_caller)) -> Dict[str, A
                             for x in sug["suggestions"] if x["account"] in accounts and x["account"] not in mine],
             "unassigned": sorted(a for a in accounts if a not in mine and not accounts[a].is_card and a not in {x["account"] for x in sug["suggestions"]}),
             "note": "Nothing is applied until you confirm a role (finance_plan_write: role_set)."}
+
+
+# ── CF2: the annual and irregular recurring costs (docs/dev/eri-finance-cashflow.md 5) ─────────────────────────────────────
+
+async def _gate_reserves(request: Request, who: Caller):
+    """404 unless the master flag, `FINANCE_PLAN_CASHFLOW`, `FINANCE_PLAN_CASHFLOW_RESERVES` and the person's own cash-flow switch are on."""
+    s = await runtime.gate(request, who.user, "CASHFLOW")
+    if not (s.cashflow_enabled and flags.cashflow_part("RESERVES")):
+        raise HTTPException(404, "the cash-flow layer is not turned on for this person")
+    return s
+
+
+async def _recurring_facts(request: Request, who: Caller):
+    from datetime import timedelta
+    from ..plan import cashflow_recurring as CR
+    from ..plan.types import to_plan_txs
+    A = R._A()
+    today = A.oggi()
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CR.HISTORY_DAYS), today)
+    return today, to_plan_txs(rows)
+
+
+@router.get("/cashflow/recurring", dependencies=[Depends(_on)])
+async def recurring(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The review queue: annual and irregular candidates with their range, season, drift and reasons, and the regularity profiles. Read only: a
+    candidate is never counted and never creates a reserve; accepting is the approved op `recurring_set`."""
+    from ..plan import cashflow_recurring as CR
+    await _gate_reserves(request, who)
+    today, txs = await _recurring_facts(request, who)
+    store = await runtime.store(request, "subs", registry.FACTORIES["subs"])
+    return {"capability": "cashflow", **await CR.queue(store, who.user, txs, today)}

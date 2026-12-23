@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 from urllib.parse import urlparse
 
-from . import cashflow_period as CP
+from . import cashflow_annual as CA, cashflow_period as CP, subscriptions as S
 from .types import PlanAccount, PlanTx
 
 log = logging.getLogger("finance-agent.plan.cashflow")
@@ -73,3 +73,25 @@ async def account_roles(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], 
         if got is not None:
             return {**got, "engine": "rust"}
     return {"suggestions": CP.account_roles(accounts, txs, streams, today, flagged=flag), "engine": "python"}
+
+
+def _info(info: Mapping[str, S.MerchantInfo]) -> Dict[str, Dict[str, Any]]:
+    return {k: {"id": v.id, "name": v.name, "kind": v.kind, "service_group": v.service_group, "category": v.category, "person_defined": v.person_defined}
+            for k, v in sorted(info.items())}
+
+
+async def recurring(txs: Sequence[PlanTx], today: date, info: Optional[Mapping[str, S.MerchantInfo]] = None, params: Optional[Mapping[str, Any]] = None, *,
+                    env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+    """The annual and irregular candidates and the regularity profiles (`subscriptions` op, `annual_mode: drift`): `{streams, irregular, regularity, engine}`.
+    A bad parameter is a ValueError. Candidates are facts: nothing here moves a number or creates a reserve."""
+    p = CA.clean_params({**dict(params or {}), "annual_mode": "drift"})
+    info = dict(info or {})
+    url = _url(env)
+    if url:
+        body = {"op": "subscriptions", "today": today.isoformat(), "txs": _txs(txs), "merchants": _info(info),
+                **{k: p[k] for k in ("annual_mode", "history_months", "drift_band_bp", "anchor_days", "irregular")}}
+        got = await _post(url, body, transport)
+        if got is not None and isinstance(got.get("annual"), dict):
+            return {**got["annual"], "engine": "rust"}
+    block = CA.annual_block(txs, today, info, S.detect(txs, today, info), p)
+    return {**(block or {"streams": [], "irregular": [], "regularity": []}), "engine": "python"}

@@ -17,6 +17,7 @@ a movement, and dropping the overlay (the rollback file of each slice) restores 
 | `FINANCE_PLAN_CHARTS` | B6 the data routes of the charts (daily spend, waterfall) |
 | `FINANCE_PLAN_CASHFLOW` | the cash-flow layer (`docs/dev/eri-finance-cashflow.md`): the master of its parts, off by default, and every part also needs the person's own cash-flow switch (`cashflow_enabled`). Parts: `FINANCE_PLAN_CASHFLOW_{ROLES,RESERVES,FORECAST,YEAR,ALERTS,PLAN,ACTIVITY,INCOME,TAX,APPENDIX}` |
 | `FINANCE_PLAN_CASHFLOW_ROLES` | CF1: the pay period derived from the income account, account-role suggestions and their confirmation (`role_set`, `income_confirm`). With `FINANCE_MATCH_URL` set the facts come from the Rust crate, else from the Python reference |
+| `FINANCE_PLAN_CASHFLOW_RESERVES` | CF2: the annual and irregular recurring-cost detector (drift, seasonality, ranges, regularity profile), its read-only review queue (`/cashflow/recurring`) and the approved write `recurring_set` (accept, ignore, edit). Detection reuses the `subscriptions` op of the match crate in `annual_mode: drift` (36 months of history; the strict mode and every other number stay byte-identical). A candidate is listed, never counted; the reserve itself arrives with CF4 |
 | `FINANCE_PLAN_STALE_DAYS` | a bank feed older than this many days is said to be stale before any number (default 3) |
 | `FINANCE_HOLIDAYS` | comma-separated ISO days that are not business days for the transfer window (default none) |
 

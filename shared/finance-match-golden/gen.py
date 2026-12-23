@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -318,9 +318,75 @@ def cashflow_cases() -> list[dict]:
     return cases
 
 
+INS, TAXV, GARAGE = "PRLV SEPA INSURANCEDEMO MDT/AB1 ECH/010326", "PRLV SEPA VEHICLETAXDEMO ECH/010126", "FACTURE CARTE DU 010126 GARAGEDEMO PARIS CARTE 4000XXXX"
+PROFILES = {"INSURANC": {"id": 1, "name": "Insurance Demo", "kind": "insurance"}, "VEHICLET": {"id": 2, "name": "Vehicle Tax Demo", "kind": "finance"},
+            "GARAGEDE": {"id": 3, "name": "Garage Demo", "kind": "other", "service_group": "car"}, "STOREDEM": {"id": 4, "name": "Store Demo", "kind": "retail"},
+            "OLDCLUBD": {"id": 5, "name": "Old Club Demo", "kind": "subscription"}}
+
+
+def _rows(desc: str, days: list[date], cents: list[int], acc: str = "cur", sign: int = -1, tipo: str = "") -> list[dict]:
+    return [{"id": f"{acc}-{desc[:14]}-{x.isoformat()}-{sign}", "date": d(x), "cents": sign * c, "account": acc, "desc": desc, "tipo": tipo} for x, c in zip(days, cents)]
+
+
+def drift_cases() -> list[dict]:
+    """The annual and irregular tier and the regularity profile (docs/dev/eri-finance-cashflow.md 5.3-5.8, 19): three real recurring costs
+    among decoys, and one monthly item of each regularity class. Appended AFTER every other kind, so the earlier cases stay byte-identical."""
+    today = date(2026, 12, 10)
+    real = (_rows(INS, [date(2024, 3, 12), date(2025, 3, 18), date(2026, 4, 14)], [52000, 54080, 56243]) +
+            _rows(TAXV, [date(2024, 6, 2), date(2025, 6, 2), date(2026, 6, 1)], [18900] * 3) +
+            _rows(GARAGE, [date(2024, 1, 20), date(2024, 2, 14), date(2024, 12, 2), date(2025, 1, 10), date(2025, 10, 25), date(2026, 7, 2)],
+                  [23000, 8500, 41000, 6000, 30000, 12000]))
+    decoys = (_rows("FACTURE CARTE DU 010126 BIGSHOPDEMO PARIS CARTE 4000XXXX", [date(2025, 11, 20)], [240000]) +
+              _rows("FACTURE CARTE DU 010126 GIFTSHOPDEMO PARIS CARTE 4000XXXX", [date(2023, 12, 14), date(2024, 12, 15), date(2025, 12, 13)], [8000, 31000, 12000]) +
+              _rows("FACTURE CARTE DU 010126 STOREDEMO PARIS CARTE 4000XXXX", [date(2024, 12, 14), date(2025, 12, 16)], [10000, 12000]) +
+              _rows("FACTURE CARTE DU 010126 REFUNDDEMO PARIS CARTE 4000XXXX", [date(2024, 5, 10), date(2025, 5, 12)], [4500, 4500]) +
+              _rows("FACTURE CARTE DU 010126 REFUNDDEMO PARIS CARTE 4000XXXX", [date(2024, 5, 25), date(2025, 5, 27)], [4500, 4500], sign=1) +
+              _rows("PRLV SEPA TAXINSTDEMO ECH/010126", [date(2024, 1, 15), date(2024, 7, 15), date(2025, 1, 15), date(2025, 7, 15), date(2026, 1, 15), date(2026, 7, 15)], [30000] * 6) +
+              _rows("PRLV SEPA OLDCLUBDEMO ECH/010125", [date(2024, 1, 15), date(2025, 1, 17)], [12000, 12000]) +
+              _rows("BONIFICO A JOHN EXAMPLE", [date(2024, 8, 2), date(2025, 8, 4), date(2026, 8, 3)], [50000] * 3) +
+              _rows("VIR CPTE A CPTE EMIS /DE OWN ACCOUNT", [date(2024, 9, 9), date(2025, 9, 8), date(2026, 9, 7)], [80000] * 3, tipo="trasferimento"))
+    other = _rows("FACTURE CARTE EXAMPLEMART PARIS 99 CARTE 4000XXXX", [date(2023, 12, 20) + timedelta(days=9 * k) for k in range(100)], [2300 + 37 * (k % 7) for k in range(100)])
+    sc: list[tuple[str, date, list[dict], dict, dict]] = []
+    sc.append(("real-and-decoys", today, real + decoys + other, PROFILES, {"annual_mode": "drift", "irregular": True}))
+    sc.append(("real-and-decoys-no-irregular", today, real + decoys + other, PROFILES, {"annual_mode": "drift"}))
+    sc.append(("short-history-no-annual", date(2025, 2, 1), _rows(INS, [date(2024, 3, 12), date(2025, 1, 18)], [52000, 54080]), PROFILES, {"annual_mode": "drift"}))
+    sc.append(("two-occurrences-wide-band", today, _rows(INS, [date(2025, 3, 12), date(2026, 3, 20)], [52000, 58000]) + other, PROFILES, {"annual_mode": "drift"}))
+    sc.append(("narrow-band-refuses-the-step", today, _rows(INS, [date(2025, 3, 12), date(2026, 3, 20)], [52000, 58000]) + other, PROFILES,
+               {"annual_mode": "drift", "drift_band_bp": 600}))
+    sc.append(("short-window", today, real, PROFILES, {"annual_mode": "drift", "history_months": 24, "irregular": True}))
+    sc.append(("person-defined-with-two-years", date(2026, 12, 10), _rows("PRLV SEPA CLUBPERSON ECH/010326", [date(2025, 11, 3), date(2026, 11, 2)], [9000, 9000]),
+               {"CLUBPERS": {"id": 9, "name": "Club", "kind": "subscription", "person_defined": True}}, {"annual_mode": "drift"}))
+    ya = lambda y, m: _month(y, m, 0)   # noqa: E731
+    sc.append(("january-monthly-is-not-annual", date(2027, 1, 12), _rows("PRLV SEPA STREAMCO ECH/010126",
+               [date(*ya(2025 + (k + 10) // 12, (k + 10) % 12 + 1), 14) for k in range(15)], [999] * 15) + other, {}, {"annual_mode": "drift", "irregular": True}))
+    cloud = [date(*_month(2024, 7, k), 3) for k in range(30)]
+    sc.append(("monthly-plus-yearly-fee", date(2026, 12, 10), _rows("PRLV SEPA CLOUDBOX ECH/010126", cloud, [999] * 30) +
+               _rows("PRLV SEPA CLOUDBOX ECH/010126", [date(2025, 3, 5), date(2026, 3, 6)], [4900, 5500]), {"CLOUDBOX": {"id": 6, "name": "Cloudbox", "kind": "subscription"}},
+               {"annual_mode": "drift"}))
+    sc.append(("falling-price", today, _rows(INS, [date(2024, 3, 12), date(2025, 3, 14), date(2026, 3, 13)], [52000, 51001, 49996]), PROFILES, {"annual_mode": "drift"}))
+    months = [date(2026, k, 1) for k in range(1, 11)]
+    first = lambda x, dd: date(x.year, x.month, dd)   # noqa: E731
+    reg = (_rows("PRLV SEPA GYMDEMO ECH/010126", [first(m, 5) for m in months], [2990] * 10) +
+           _rows("PRLV SEPA MUSICDEMO ECH/010126", [first(m, 8) for m in months], [999, 999, 999, 999, 1049, 1099, 1149, 1199, 1249, 1299]) +
+           _rows("PRLV SEPA NEWSLETTERCO ECH/010126", [first(m, 12 if k in (2, 5, 8) else 5) for k, m in enumerate(months)], [1500] * 10) +
+           _rows("PRLV SEPA BOXCO ECH/010126", [first(m, 10) for k, m in enumerate(months) if k != 6], [3500] * 9) +
+           _rows("PRLV SEPA NEWSVC ECH/010126", [date(2026, 9, 18), date(2026, 10, 18)], [1990] * 2))
+    sc.append(("regularity-classes", date(2026, 10, 25), reg, {"NEWSVC": {"id": 7, "name": "New Service", "kind": "subscription", "person_defined": True}},
+               {"annual_mode": "drift"}))
+    cases = []
+    for name, tday, rows, merchants, params in sc:
+        txs = _plan_txs(rows)
+        info = {k: S.MerchantInfo(v.get("id", 0), v.get("name", ""), v.get("kind", "other"), v.get("service_group", ""), v.get("category", ""), v.get("person_defined", False))
+                for k, v in merchants.items()}
+        strict = S.detect(txs, tday, info)
+        got = CA.annual_block(txs, tday, info, strict, params)
+        cases.append({"kind": "subs_drift", "name": name, "request": {"today": d(tday), "txs": rows, "merchants": merchants, **params}, "expect": got})
+    return cases
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 
