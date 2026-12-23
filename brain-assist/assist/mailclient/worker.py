@@ -34,6 +34,7 @@ def max_jobs() -> int:
 async def run_pass(users: Iterable[str]) -> List[str]:
     """One sweep: find due jobs of these people's mailboxes and run up to `max_jobs()` of them. Returns the job ids run."""
     todo = []
+    resync = []
     for u in users:
         for box in await V.boxes_of(u):
             if not box.supported or V.mode_of(box)[0] not in ("index", "full"):
@@ -44,11 +45,17 @@ async def run_pass(users: Iterable[str]) -> List[str]:
             jid = await asyncio.to_thread(jobs.due, st)
             if jid:
                 todo.append((box, jid))
+            if await asyncio.to_thread(V.sync_retry_due, st):
+                resync.append(box)                         # a throttle or an outage left it in `error`: try again
     ran: List[str] = []
     for i in range(0, len(todo), max_jobs()):
         chunk = todo[i:i + max_jobs()]
         await asyncio.gather(*(manage.run_job(b, j) for b, j in chunk), return_exceptions=True)
         ran += [j for _b, j in chunk]
+    # Sync is idempotent (upserts, a cursor that only moves forward), so a worker process and the chat process syncing the
+    # same mailbox at once only waste a call; in one process the per-mailbox lock already serialises them.
+    if resync:
+        await asyncio.gather(*(V.sync(b, force=True) for b in resync), return_exceptions=True)
     return ran
 
 

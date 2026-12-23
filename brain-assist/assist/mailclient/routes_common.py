@@ -14,7 +14,7 @@ from . import backend as B
 from . import crypto, enabled, service as V
 
 _STATUS = {"mail.not_found": 404, "mail.bad_cursor": 400, "mail.needs_reauth": 409, "mail.rate_limited": 429,
-           "mail.not_enabled": 403, "mail.login_failed": 502, "mail.unreachable": 502, "mail.provider": 502,
+           "mail.not_enabled": 403, "mail.forbidden_message": 403, "mail.login_failed": 502, "mail.unreachable": 502, "mail.provider": 502,
            "mail.tls_required": 502, "mail.attachment_too_large": 413}
 _MSG = {"mail.needs_reauth": "the provider no longer accepts this connection: reconnect the mailbox in Settings",
         "mail.rate_limited": "the provider asked to slow down: try again in a minute",
@@ -22,6 +22,7 @@ _MSG = {"mail.needs_reauth": "the provider no longer accepts this connection: re
         "mail.unreachable": "the mail server could not be reached", "mail.provider": "the provider did not answer correctly",
         "mail.not_found": "not found", "mail.bad_cursor": "this page cursor does not fit this list",
         "mail.not_enabled": "mail access is not enabled for this account",
+        "mail.forbidden_message": "the provider refuses to let this message be read",
         "mail.attachment_too_large": "this attachment is over the size limit"}
 
 
