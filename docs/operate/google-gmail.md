@@ -90,6 +90,26 @@ The exact menu names change between console versions; the three things to find a
 `gmail.readonly` scope on the consent screen* and *publishing status In production*. (Menu names were not re-checked
 against Google's own documentation while writing this; the facts below are the ones that matter.)
 
+## A second OAuth client dedicated to ERI Mail (optional, ERI Mail M5)
+
+By default Gmail rides on the same Google client as the calendar. For ERI Mail you can give Gmail **its own client**, so its
+consent screen, its user cap and its verification state do not depend on the calendar's. It is off until you set it:
+
+1. In the same Google Cloud project create a second OAuth client of type *Web application*. Register the **same redirect URI**
+   as the first one (`GET /v1/google/setup` prints it) and keep the Gmail scopes of the section above on the consent screen.
+2. Give eri-brain-api `GOOGLE_MAIL_OAUTH_CLIENT_ID` and `GOOGLE_MAIL_OAUTH_CLIENT_SECRET_FILE` (or `GOOGLE_MAIL_OAUTH_CLIENT_SECRET`).
+   Never put them in the repository. `GET /v1/google/setup` then shows `mail_client_available: true` (never a value).
+3. Once set, every `gmail_*` consent goes through the mail client and every other feature (calendar, Drive) through the first
+   one; asking for both in one consent is refused (`google.mixed_clients`, 422). The two grants of one Google account live in
+   the same sealed record (`refresh_token` and `refresh_token_mail`) and end together on disconnect.
+4. **Existing Gmail grants are not migrated** (a refresh token cannot change client): an account connected earlier keeps
+   working on the first client until the person presses *Allow ERI to read this Gmail* again, which asks the mail client.
+5. A refused mail grant flags the account (needs reauth) only when the account has no other working grant; if the calendar
+   still works, the mail calls answer 409 `google.needs_reauth` and the calendar sync keeps running.
+
+With the two variables unset nothing changes. Rolling back = unset them: accounts that hold a mail-client token fall back to
+the first client's token if they also have one, otherwise they must be connected again.
+
 ## The critical gotchas
 
 **`gmail.readonly` is a *restricted* scope** in Google's classification (reading the content of mail), stricter

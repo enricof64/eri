@@ -51,6 +51,26 @@ def use_ok(acc: Dict[str, Any], use: str) -> bool:
     return sc is not None and scope in sc.split() and gapi.write_enabled(feat)
 
 
+def mail_refresh(secrets: Dict[str, str]) -> "tuple[str, str]":
+    """(refresh token, client profile) for a Gmail call. With the ERI Mail client set, the token minted by it
+    (`refresh_token_mail`) is used; an account connected before that has none yet and keeps working on the default
+    client until the person grants again (existing grants are not migrated: a refresh token cannot change client)."""
+    if gapi.mail_client_configured():
+        t = secrets.get("refresh_token_mail", "")
+        if t:
+            return t, gapi.MAIL_PROFILE
+    return secrets.get("refresh_token", ""), ""
+
+
+def flag_reauth(uid: str, acc: Dict[str, Any], profile: str, reason: str) -> None:
+    """A refused mail grant flags the account (the person is told once), EXCEPT when the account still has a working
+    default-client grant: that one carries the calendar, and flagging the whole account would park its sync. The caller
+    answers 409 either way; the mail tools show «reconnect Gmail»."""
+    if profile == gapi.MAIL_PROFILE and "refresh_token" in (acc.get("secrets") or {}):
+        return
+    gst.set_reauth(uid, acc["id"], reason)
+
+
 @router.get("/v1/internal/google/mail/accounts")
 def internal_mail_accounts(act=Depends(require_service)):
     """{users: {user_id: [{id, email, needs_reauth}]}}: no token, no sealed value."""
@@ -98,16 +118,18 @@ async def internal_mail_token(user_id: str, account_id: str, response: Response,
     scope = USES[use][1]
     if acc["needs_reauth"]:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
-    refresh = gst.open_secrets(acc, ring).get("refresh_token", "")
+    refresh, profile = mail_refresh(gst.open_secrets(acc, ring))
     if not refresh:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     try:
         # strict (never an unscoped fallback) once the grant holds the full-mailbox scope: an unscoped token would carry it,
         # for the read AND the write tokens
         kw = {"strict": True} if gapi.GMAIL_FULL in (acc["scopes"] or "").split() else {}
+        if profile:
+            kw["profile"] = profile                  # only the mail client adds an argument: the default path is as it was
         tok = await gapi.access_token(acc["id"], refresh, scope, **kw)
     except gapi.NeedsReauth as e:
-        gst.set_reauth(uid, acc["id"], e.reason)
+        flag_reauth(uid, acc, profile, e.reason)
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     except gapi.RateLimited as e:
         ex = _err(429, "google.rate_limited", "Google asked to slow down")
@@ -115,6 +137,6 @@ async def internal_mail_token(user_id: str, account_id: str, response: Response,
         raise ex
     except gapi.GoogleError as e:
         raise _err(502 if e.status >= 500 or e.status < 400 else e.status, e.code, str(e))
-    expires = gapi.access_expiry(acc["id"], scope)
+    expires = gapi.access_expiry(acc["id"], scope, profile) if profile else gapi.access_expiry(acc["id"], scope)
     response.headers["Cache-Control"] = "no-store"
     return {"access_token": tok, "expires_in": max(60, int(expires - time.time()))}
