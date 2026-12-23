@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-share"
+description = "ERI Share: the public gateway that serves published bundles (password, expiry, ZIP) from a read-only copy, with no credential and no route to any other service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "eri-share"
+path = "src/main.rs"
+
+# Deliberately NOT depending on eri-files-core: this binary is the public one (trust level T6) and must not link anything that
+# knows the Files index. The contract with the producer is eri-share-core (docs/dev/eri-files-share-links.md).
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+eri-share-core.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "net", "time", "sync"] }
+bytes.workspace = true
+futures-util.workspace = true
+blake3.workspace = true
+rustix.workspace = true
+percent-encoding.workspace = true
+# Only the "stored" writer: no deflate, no flate2 in the public binary. Same exact version as the workspace entry (rust/Cargo.toml),
+# which cannot be used here because it turns `deflate-flate2` on.
+zip = { version = "=9.10.0", default-features = false }
+
+[lints]
+workspace = true

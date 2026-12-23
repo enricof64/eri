@@ -14,6 +14,7 @@
   {"name": "code-sandbox",      "percorsi": ["code-sandbox", "eri-pi/core/package.json", "eri-pi/core/src", "eri-pi/core/policy/platforms.json"]},
   {"name": "browser-agent",     "percorsi": ["browser-agent/Dockerfile", "browser-agent/requirements.lock", "browser-agent/browser_agent"]},
   {"name": "code-docker-proxy", "percorsi": ["code-docker-proxy/Dockerfile", "code-docker-proxy/docker_proxy", "eri-pi/core/policy/platforms.json"]},
+  {"name": "eri-share",         "dockerfile": "rust/bins/eri-share/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-share/tests"]},
   {"name": "eri-docker-proxy",  "dockerfile": "rust/bins/eri-docker-proxy/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-docker-proxy/tests", ":(exclude)rust/bins/eri-docker-proxy/tools", "eri-pi/core/policy/platforms.json"]},
   {"name": "eri-files",         "dockerfile": "rust/bins/eri-files-server/Dockerfile", "percorsi": ["rust", "third-party", ":(exclude)rust/bins/eri-files-server/tests"]},
   {"name": "chef-agent",        "dockerfile": "integrations/mealie/server/Dockerfile", "percorsi": ["integrations/mealie/server/Dockerfile", "integrations/mealie/server/requirements.lock", "integrations/mealie/server/chef_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py", "packages/brain_core/netguard.py"]},
