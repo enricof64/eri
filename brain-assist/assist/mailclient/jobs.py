@@ -20,7 +20,12 @@ STATES = ("queued", "running", "throttled", "paused", "canceling", "canceled", "
 LIVE = ("queued", "running", "throttled", "paused", "canceling")
 RUNNABLE = ("queued", "running", "throttled")
 LEASE_S = 45.0
-ERROR_CODES_PAUSE = ("disk_low", "quota_reached", "needs_reauth", "daily_cap")
+ERROR_CODES_PAUSE = ("disk_low", "quota_reached", "needs_reauth", "daily_cap", "rate_limited")
+# A pause the provider caused and time can cure: taken again by the worker sweep after `RETRY_AFTER_S` with nobody pressing a
+# button (an unattended overnight backfill must not stall at the first throttle). `user`, `disk_low`, `quota_reached`,
+# `needs_reauth` and `daily_cap` stay paused until the person acts.
+AUTO_RETRY_REASONS = ("provider_error", "rate_limited")
+RETRY_AFTER_S = 900.0
 _FAIL_WINDOW_S, _FAIL_MAX = 600, 3
 
 
@@ -180,17 +185,19 @@ def retry_failed(st: S.MailStore, jid: str) -> int:
 def due(st: S.MailStore) -> Optional[str]:
     """A job a worker may run now: `queued`, or `running`/`throttled` whose lease expired (the worker died). A job the
     person paused is never returned."""
-    r = st.meta.execute("SELECT id FROM job WHERE state IN ('queued','running','throttled','canceling') AND lease_until < ? "
-                        "ORDER BY created LIMIT 1", (_now(),)).fetchone()
+    r = st.meta.execute("SELECT id FROM job WHERE ((state IN ('queued','running','throttled','canceling') AND lease_until < ?) "
+                        "OR (state='paused' AND want_pause=0 AND reason IN (?,?) AND updated < ?)) ORDER BY created LIMIT 1",
+                        (_now(), *AUTO_RETRY_REASONS, int(_now() - RETRY_AFTER_S))).fetchone()
     return r["id"] if r else None
 
 
 def acquire(st: S.MailStore, jid: str) -> bool:
     """Take the lease with a compare-and-swap, so two workers never run one job."""
     now = _now()
-    cur = st.meta.execute("UPDATE job SET lease_until=?, state=CASE WHEN state='queued' THEN 'running' ELSE state END, updated=? "
-                          "WHERE id=? AND lease_until < ? AND state IN ('queued','running','throttled','canceling')",
-                          (now + LEASE_S, int(now), jid, now))
+    cur = st.meta.execute("UPDATE job SET lease_until=?, state=CASE WHEN state IN ('queued','paused') THEN 'running' ELSE state END, "
+                          "reason=CASE WHEN state='paused' THEN '' ELSE reason END, updated=? "
+                          "WHERE id=? AND lease_until < ? AND (state IN ('queued','running','throttled','canceling') "
+                          "OR (state='paused' AND reason IN (?,?)))", (now + LEASE_S, int(now), jid, now, *AUTO_RETRY_REASONS))
     st.meta.commit()
     return cur.rowcount == 1
 

@@ -1,0 +1,271 @@
+{
+ "client": "Android DAV sync app (generic account setup by URL and password)",
+ "reconstructed": true,
+ "note": "Patterns of the documented sync of the common Android DAV sync apps; to be validated on a real device. Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "options_before_login",
+   "request": {
+    "method": "OPTIONS",
+    "path": "/dav/addressbooks/alice/contacts/"
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "dav": "addressbook"
+    }
+   }
+  },
+  {
+   "name": "principal",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:current-user-principal/><D:resourcetype/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "/dav/principals/alice/"
+    ]
+   }
+  },
+  {
+   "name": "home",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/principals/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><C:addressbook-home-set/><D:displayname/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "/dav/addressbooks/alice/"
+    ]
+   }
+  },
+  {
+   "name": "collections",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:resourcetype/><D:displayname/><D:current-user-privilege-set/><C:supported-address-data/><CS:getctag/><D:sync-token/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "/dav/addressbooks/alice/contacts/",
+     "/dav/addressbooks/alice/family~household/",
+     "<D:write/>"
+    ]
+   }
+  },
+  {
+   "name": "shared_book_shows_bob_read_only",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/bob/family~household/",
+    "auth": "bob",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:current-user-privilege-set/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:read/>"
+    ],
+    "body_lacks": [
+     "<D:write/>",
+     "<D:bind/>"
+    ]
+   },
+   "note": "a read-only share shows no write privilege: the app makes the account read-only"
+  },
+  {
+   "name": "sync_initial",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:sync-token/><D:sync-level>1</D:sync-level><D:prop><D:getcontenttype/><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:getcontenttype>text/vcard; charset=utf-8</D:getcontenttype>"
+    ]
+   },
+   "capture": {
+    "sync": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "multiget_4_0",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?><C:addressbook-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:getetag/><C:address-data content-type=\"text/vcard\" version=\"4.0\"/></D:prop><D:href>/dav/addressbooks/alice/contacts/urn:uuid:00000000-0000-4000-8000-000000000001.vcf</D:href></C:addressbook-multiget>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "VERSION:4.0",
+     "FN:Anna Rossi"
+    ]
+   }
+  },
+  {
+   "name": "create_a_group",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/group-1.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*",
+     "Content-Type": "text/vcard"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:group-1\r\nKIND:group\r\nFN:Neighbours\r\nMEMBER:urn:uuid:00000000-0000-4000-8000-000000000001\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "group_comes_back_as_apple_group_for_3_0",
+   "request": {
+    "method": "GET",
+    "path": "/dav/addressbooks/alice/contacts/group-1.vcf",
+    "auth": "alice",
+    "headers": {
+     "Accept": "text/vcard; version=3.0"
+    }
+   },
+   "expect": {
+    "status": 200,
+    "body_has": [
+     "X-ADDRESSBOOKSERVER-KIND:group",
+     "X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:00000000-0000-4000-8000-000000000001",
+     "VERSION:3.0"
+    ]
+   }
+  },
+  {
+   "name": "bogus_sync_token_needs_a_full_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:sync-token>urn:eri-pim:999:1</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<D:valid-sync-token/>"
+    ]
+   }
+  },
+  {
+   "name": "read_only_share_refuses_a_write",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/bob/family~household/x.vcf",
+    "auth": "bob",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:X-1\r\nFN:Not Allowed\r\nN:Allowed;Not;;;\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 403,
+    "body_has": [
+     "<D:need-privileges/>"
+    ]
+   }
+  },
+  {
+   "name": "write_share_accepts_a_write",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/family~household/x.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:X-1\r\nFN:Shared Card\r\nN:Card;Shared;;;\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 201
+   }
+  },
+  {
+   "name": "bob_sees_it",
+   "request": {
+    "method": "GET",
+    "path": "/dav/addressbooks/bob/family~household/x.vcf",
+    "auth": "bob"
+   },
+   "expect": {
+    "status": 200,
+    "body_has": [
+     "FN:Shared Card"
+    ]
+   }
+  },
+  {
+   "name": "alices_private_book_is_not_bobs",
+   "request": {
+    "method": "GET",
+    "path": "/dav/addressbooks/alice/contacts/urn:uuid:00000000-0000-4000-8000-000000000001.vcf",
+    "auth": "bob"
+   },
+   "expect": {
+    "status": 404
+   }
+  },
+  {
+   "name": "another_principal_is_refused",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/principals/alice/",
+    "auth": "bob",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:displayname/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 403
+   }
+  }
+ ]
+}

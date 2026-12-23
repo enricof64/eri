@@ -1,0 +1,337 @@
+{
+ "client": "Apple Contacts (macOS, iOS)",
+ "reconstructed": true,
+ "note": "Request patterns written from the documented behaviour of the account setup and sync of the Apple Contacts clients; to be validated against the real devices (docs/dev/eri-pim-dav-devices.md). Invented data only.",
+ "world": "golden",
+ "steps": [
+  {
+   "name": "options",
+   "request": {
+    "method": "OPTIONS",
+    "path": "/dav/",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 200,
+    "headers": {
+     "dav": "addressbook"
+    }
+   },
+   "note": "the capability line; no scheduling class is ever advertised (the suite checks every answer for it)"
+  },
+  {
+   "name": "well_known",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/.well-known/carddav",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 301,
+    "headers": {
+     "location": "/dav/"
+    }
+   },
+   "note": "the account setup starts here, with no credentials"
+  },
+  {
+   "name": "unauthenticated",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/",
+    "headers": {
+     "Depth": "0"
+    }
+   },
+   "expect": {
+    "status": 401,
+    "headers": {
+     "www-authenticate": "Basic realm"
+    }
+   }
+  },
+  {
+   "name": "principal_url",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:current-user-principal/><D:principal-URL/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:current-user-principal><D:href>/dav/principals/alice/</D:href>"
+    ]
+   }
+  },
+  {
+   "name": "home_set",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/principals/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><C:addressbook-home-set/><D:displayname/><D:resourcetype/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<C:addressbook-home-set><D:href>/dav/addressbooks/alice/</D:href>",
+     "<D:principal/>"
+    ]
+   }
+  },
+  {
+   "name": "home_depth1",
+   "request": {
+    "method": "PROPFIND",
+    "path": "/dav/addressbooks/alice/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:propfind xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:resourcetype/><D:displayname/><CS:getctag/><D:sync-token/><D:supported-report-set/><D:current-user-privilege-set/><C:supported-address-data/><C:max-resource-size/></D:prop></D:propfind>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<C:addressbook/>",
+     "/dav/addressbooks/alice/contacts/",
+     "/dav/addressbooks/alice/family~household/",
+     "<C:addressbook-multiget/>",
+     "<D:sync-collection/>",
+     "<C:address-data-type content-type=\"text/vcard\" version=\"4.0\"/>",
+     "<C:max-resource-size>1048576</C:max-resource-size>",
+     "<CS:getctag>"
+    ]
+   },
+   "capture": {}
+  },
+  {
+   "name": "initial_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "0"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:sync-token/><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "<D:getetag>\"",
+     "urn:uuid:00000000-0000-4000-8000-000000000006.vcf",
+     "<D:sync-token>urn:eri-pim:"
+    ],
+    "body_lacks": [
+     "address-data"
+    ]
+   },
+   "capture": {
+    "sync": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "multiget_v3",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8",
+     "Depth": "1"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><C:addressbook-multiget xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:prop><D:getetag/><C:address-data content-type=\"text/vcard\" version=\"3.0\"/></D:prop><D:href>/dav/addressbooks/alice/contacts/urn:uuid:00000000-0000-4000-8000-000000000001.vcf</D:href><D:href>/dav/addressbooks/alice/contacts/urn:uuid:00000000-0000-4000-8000-000000000002.vcf</D:href><D:href>/dav/addressbooks/alice/contacts/missing.vcf</D:href></C:addressbook-multiget>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "VERSION:3.0",
+     "FN:Anna Rossi",
+     "FN:Bruno Bianchi",
+     "HTTP/1.1 404 Not Found"
+    ],
+    "body_lacks": [
+     "VERSION:4.0"
+    ]
+   },
+   "note": "the client asks for 3.0, the cards are stored as 4.0"
+  },
+  {
+   "name": "create",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "text/vcard; charset=utf-8",
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:NEW-0001\r\nFN:Fabio Blu\r\nN:Blu;Fabio;;;\r\nTEL;type=CELL:+1 555 0100\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 201,
+    "headers": {
+     "etag": "\""
+    }
+   },
+   "capture": {
+    "etag_new": "header:etag"
+   }
+  },
+  {
+   "name": "create_again_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "*"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:NEW-0001\r\nFN:Fabio Blu\r\nN:Blu;Fabio;;;\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 412
+   }
+  },
+  {
+   "name": "update_with_if_match",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:etag_new}}"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:NEW-0001\r\nFN:Fabio Blu Jr\r\nN:Jr;Fabio;;;\r\nTEL;type=CELL:+1 555 0100\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 204,
+    "headers": {
+     "etag": "\""
+    }
+   },
+   "capture": {
+    "etag_new2": "header:etag"
+   }
+  },
+  {
+   "name": "stale_if_match_is_refused",
+   "request": {
+    "method": "PUT",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:etag_new}}"
+    },
+    "body": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:NEW-0001\r\nFN:Lost update\r\nN:update;Lost;;;\r\nEND:VCARD\r\n"
+   },
+   "expect": {
+    "status": 412
+   }
+  },
+  {
+   "name": "get_card",
+   "request": {
+    "method": "GET",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice"
+   },
+   "expect": {
+    "status": 200,
+    "body_has": [
+     "FN:Fabio Blu Jr"
+    ],
+    "headers": {
+     "content-type": "text/vcard",
+     "etag": "{{etag:etag_new2}}"
+    }
+   }
+  },
+  {
+   "name": "get_not_modified",
+   "request": {
+    "method": "GET",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-None-Match": "{{etag:etag_new2}}"
+    }
+   },
+   "expect": {
+    "status": 304
+   }
+  },
+  {
+   "name": "incremental_sync",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:sync-token>{{sync:sync}}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "NEW-0001.vcf",
+     "{{etag:etag_new2}}"
+    ],
+    "body_lacks": [
+     "urn:uuid:00000000-0000-4000-8000-000000000006.vcf"
+    ]
+   },
+   "capture": {
+    "sync2": "xml:D:sync-token"
+   }
+  },
+  {
+   "name": "delete",
+   "request": {
+    "method": "DELETE",
+    "path": "/dav/addressbooks/alice/contacts/NEW-0001.vcf",
+    "auth": "alice",
+    "headers": {
+     "If-Match": "{{etag:etag_new2}}"
+    }
+   },
+   "expect": {
+    "status": 204
+   }
+  },
+  {
+   "name": "sync_shows_the_deletion",
+   "request": {
+    "method": "REPORT",
+    "path": "/dav/addressbooks/alice/contacts/",
+    "auth": "alice",
+    "headers": {
+     "Content-Type": "application/xml; charset=utf-8"
+    },
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><D:sync-collection xmlns:D=\"DAV:\" xmlns:C=\"urn:ietf:params:xml:ns:carddav\" xmlns:CS=\"http://calendarserver.org/ns/\"><D:sync-token>{{sync:sync2}}</D:sync-token><D:sync-level>1</D:sync-level><D:prop><D:getetag/></D:prop></D:sync-collection>"
+   },
+   "expect": {
+    "status": 207,
+    "body_has": [
+     "NEW-0001.vcf</D:href><D:status>HTTP/1.1 404 Not Found"
+    ]
+   }
+  }
+ ]
+}

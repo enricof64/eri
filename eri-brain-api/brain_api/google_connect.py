@@ -81,7 +81,20 @@ def mail_state(acc: Dict[str, Any]) -> Dict[str, Any]:
     scopes = gst.feature_scopes(acc["id"]).get("gmail_readonly")
     enabled = scopes is not None
     granted = gapi.GMAIL_READ in (acc["scopes"] or "").split()
-    return {"enabled": enabled, "granted": granted, "allowed": enabled and gapi.GMAIL_READ in (scopes or "").split()}
+    # Per write capability, for the «Allow ERI to organise / reply» screen: `released` is the operator's switch
+    # (GMAIL_WRITE_FEATURES), `enabled` the person's feature, `granted` Google's grant, `allowed` all three.
+    fs = gst.feature_scopes(acc["id"])
+    write = {}
+    for f in sorted(gapi.OPTIONAL_FEATURES):
+        if f not in gapi.GMAIL_MAIL_FEATURES:
+            continue
+        sc = fs.get(f)
+        need = gapi.FEATURES[f][0]
+        write[f] = {"released": gapi.write_enabled(f), "enabled": sc is not None,
+                    "granted": need in (acc["scopes"] or "").split(),
+                    "allowed": gapi.write_enabled(f) and sc is not None and need in (sc or "").split()}
+    return {"enabled": enabled, "granted": granted, "allowed": enabled and gapi.GMAIL_READ in (scopes or "").split(),
+            "write": write}
 
 
 IMAP_NOTICE = ("Read my Gmail over IMAP. Google only offers IMAP with the FULL-mailbox permission: ERI would be able to "
@@ -261,6 +274,12 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
         raise _err(409, "google.scope_missing", "the access we need was not granted: tick every box and try again")
     # granular consent: an optional (write) feature the person left unticked is simply not enabled
     features += [f for f in asked if f in gapi.OPTIONAL_FEATURES and not gapi.missing_scopes(tok["scope"], [f])]
+    if asked and not features:
+        # an incremental consent that asked ONLY for optional (write) permissions and got none of them: say so,
+        # keep the account exactly as it was, and end a grant nobody else holds
+        await _drop_unused_grant(tok)
+        raise _err(409, "google.write_not_granted",
+                   "Google did not give ERI the extra permission: tick it on Google's screen and try again")
     existing = gst.account_by_sub(uid, tok["sub"])
     if st["account_id"] and (not existing or existing["id"] != st["account_id"]):
         # asked for more access on account A but signed in as B

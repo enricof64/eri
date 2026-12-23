@@ -6,20 +6,21 @@
 //! eri-pim provision <scope>                       give a person a default address book (idempotent)
 //! eri-pim export --out FILE.zip                   the whole mirror as one zip
 //! eri-pim rebuild <folder|zip> [--accept-edited] [--dry-run]   rebuild an EMPTY database from a mirror
+//! eri-pim token-add <person> --name N             a device token for a phone or a Mac (shown once)
+//! eri-pim token-list [person] | token-revoke <id>
 //! ```
 //!
 //! Variables: `ERI_PIM_DATABASE_URL` (or `_FILE`), `ERI_PIM_ENABLED` (flag, off), `ERI_PIM_API_LISTEN` (default
-//! `127.0.0.1:8800`), `ERI_PIM_DAV_LISTEN` (default `127.0.0.1:8801`, a placeholder), `ERI_PIM_EXPORT_DIR`,
-//! `ERI_PIM_EXPORT_MAX_LAG` (300 s), `ERI_PIM_EXPORT_INTERVAL` (5 s), `ERI_PIM_DEFAULT_CC` (digits, e.g. 39).
+//! `127.0.0.1:8800`), `ERI_PIM_DAV_LISTEN` (default `127.0.0.1:8801`: the CardDAV listener), `ERI_PIM_EXPORT_DIR`,
+//! `ERI_PIM_DAV_ALLOW` / `ERI_PIM_TRUSTED_PROXIES` (address ranges), `ERI_PIM_DAV_RATE` (requests per token per minute, 600),
+//! `ERI_PIM_DAV_LOCKOUT` (failed logins per 5 minutes before a 429, 10), `ERI_PIM_EXPORT_MAX_LAG` (300 s), `ERI_PIM_EXPORT_INTERVAL` (5 s), `ERI_PIM_DEFAULT_CC` (digits, e.g. 39).
 //! The service never runs DDL and exits if another writer holds the lock.
 
 use eri_config::Env;
-use eri_pim_server::{
-    App, MirrorShared, admin, dav_placeholder, mirror_writer, router, system_clock,
-};
+use eri_pim_server::dav::{self, Dav, DavConfig, auth};
+use eri_pim_server::{App, MirrorShared, admin, mirror_writer, router, system_clock};
 use eri_pim_store::Store;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::Duration;
 
 const SERVICE: &str = "eri-pim";
@@ -44,11 +45,25 @@ async fn serve() -> Result<(), String> {
     store.check_schema().await.map_err(|e| e.to_string())?;
     let enabled = eri_config::flag(&Env, "ERI_PIM_ENABLED")
         && store.flag_enabled().await.map_err(|e| e.to_string())?;
+    let dav_state = Dav {
+        store: store.clone(),
+        enabled,
+        cfg: std::sync::Arc::new(DavConfig {
+            allow: auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_DAV_ALLOW"))?,
+            trusted_proxies: auth::parse_cidrs(&eri_config::list(&Env, "ERI_PIM_TRUSTED_PROXIES"))?,
+            ..DavConfig::default()
+        }),
+        limits: std::sync::Arc::new(auth::Limits::new(
+            eri_config::parse_or(&Env, "ERI_PIM_DAV_LOCKOUT", 10u32).map_err(|e| e.to_string())?,
+            eri_config::parse_or(&Env, "ERI_PIM_DAV_RATE", 600u32).map_err(|e| e.to_string())?,
+        )),
+        mirror: std::sync::Arc::new(MirrorShared::default()),
+    };
     let app = App {
         store,
         enabled,
         clock: system_clock(),
-        mirror: Arc::new(MirrorShared::default()),
+        mirror: dav_state.mirror.clone(),
         export_dir: eri_config::get(&Env, "ERI_PIM_EXPORT_DIR").map(Into::into),
         export_max_lag_secs: eri_config::parse_or(&Env, "ERI_PIM_EXPORT_MAX_LAG", 300.0f64)
             .map_err(|e| e.to_string())?,
@@ -79,7 +94,10 @@ async fn serve() -> Result<(), String> {
         }
     });
     let a = axum::serve(l_api, router(app));
-    let d = axum::serve(l_dav, dav_placeholder());
+    let d = axum::serve(
+        l_dav,
+        dav::router(dav_state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    );
     tokio::select! {
         r = a => r.map_err(|e| e.to_string()),
         r = d => r.map_err(|e| e.to_string()),
@@ -106,6 +124,25 @@ async fn command(args: &[String]) -> Result<u8, String> {
             let scope = args.get(1).ok_or("usage: eri-pim provision <scope>")?.to_lowercase();
             let id = store.provision_scope(&scope).await.map_err(|e| e.to_string())?;
             println!("address book {id} ready for the scope");
+            Ok(0)
+        }
+        Some("token-add") => {
+            let person = args.get(1).ok_or("usage: eri-pim token-add <person> --name N")?.to_lowercase();
+            let name = args.iter().position(|a| a == "--name").and_then(|i| args.get(i + 1)).ok_or("usage: eri-pim token-add <person> --name N")?;
+            let token = auth::new_token()?;
+            let id = store.token_create(&person, name, &auth::hash_token(&token)).await.map_err(|e| e.to_string())?;
+            println!("token {id} for {person}. Shown once, it cannot be read back:\n{token}");
+            Ok(0)
+        }
+        Some("token-list") => {
+            for t in store.token_list(args.get(1).map(String::as_str)).await.map_err(|e| e.to_string())? {
+                println!("{}\t{}\t{}\tcreated {}\tlast used {}\t{}", t.id, t.person, t.name, t.created_at, t.last_used_at.as_deref().unwrap_or("never"), if t.revoked { "REVOKED" } else { "active" });
+            }
+            Ok(0)
+        }
+        Some("token-revoke") => {
+            let id: i64 = args.get(1).and_then(|v| v.parse().ok()).ok_or("usage: eri-pim token-revoke <id>")?;
+            println!("{}", if store.token_revoke(id).await.map_err(|e| e.to_string())? { "revoked" } else { "no such active token" });
             Ok(0)
         }
         Some("export") => {

@@ -87,22 +87,7 @@ async fn the_flag_is_off_and_the_caller_is_checked() {
         .0,
         503
     );
-    // the DAV placeholder is not wired to the store
-    let dav = axum_dav().await;
-    assert_eq!(
-        json_http(dav, "GET", "/dav/", &[], None).await,
-        (501, json!({"detail": "pim.dav_not_built"}))
-    );
     db.drop().await;
-}
-
-async fn axum_dav() -> std::net::SocketAddr {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let a = l.local_addr().unwrap();
-    tokio::spawn(async move {
-        let _ = axum::serve(l, eri_pim_server::dav_placeholder()).await;
-    });
-    a
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -29,6 +29,8 @@ deadpool-postgres.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
 percent-encoding.workspace = true
+quick-xml.workspace = true
+blake3.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

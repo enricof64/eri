@@ -630,6 +630,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-finance-match"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "eri-finance-match-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "eri-config",
+ "eri-finance-match",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "eri-netguard"
 version = "0.1.0"
 dependencies = [
@@ -676,6 +698,7 @@ name = "eri-pim-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "blake3",
  "chrono",
  "deadpool-postgres",
  "eri-config",
@@ -683,6 +706,7 @@ dependencies = [
  "eri-pim-core",
  "eri-pim-store",
  "percent-encoding",
+ "quick-xml",
  "serde_json",
  "tokio",
  "tokio-postgres",

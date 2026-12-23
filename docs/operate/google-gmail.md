@@ -15,11 +15,17 @@ What it is, and what it is not:
   in this consent (it adds permanent delete and IMAP; the Gmail trash is recoverable for 30 days). Since 2026-12-23 that scope
   exists in ONE place only, the separate opt-in feature `gmail_imap` below. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
   six read endpoints (`messages.list`, `messages.get`, `messages.attachments.get`, `history.list`, `labels.list`, `getProfile`) and refuses
-  everything else before the network; each write capability is OFF in the server until the operator releases it with
+  everything else before the network (the organiser has its own three-endpoint writer); each write capability is OFF in the server until the operator releases it with
   `GMAIL_WRITE_FEATURES` (comma list of `gmail_modify`, `gmail_compose`, `gmail_send`, `gmail_settings`; default empty)
-  and no code path calls a write endpoint yet. Sending will always go through the person's own click on the e-mail
+  and the only write path is the ERI Mail organiser (`gmail.modify`: labels, archive, read/unread, trash and restore; no send, no drafts, no settings yet). Sending will always go through the person's own click on the e-mail
   card. Granular consent: the person may untick the write boxes; only «read» is required, ERI records exactly what
   was granted and shows the rest as «not granted».
+- **One Google client for everything.** Calendar, Drive and Gmail (read and organise) all use the install's single OAuth client and one grant per person: the consent screen already asks for every Gmail capability the
+  owner approved, so a person who linked the calendar later and ticks the Gmail boxes gets them on the same account by incremental authorization (`include_granted_scopes`), with no second client. What a *token* may do is
+  decided where it is minted: `POST /v1/internal/google/mail/<user>/<account>/token` takes `{"use": "read"|"modify"|"compose"|"send"}` (default `read`); a write token is minted only when the operator released that
+  feature (`GMAIL_WRITE_FEATURES`), the person's feature is on and Google granted the scope, and it is narrowed to that ONE scope and cached apart from the read token. `GET /v1/users/<id>/google` shows per account,
+  under `mail.write`, for every write feature: `released`, `enabled`, `granted`, `allowed` (what a «Allow ERI to organise» screen needs). An incremental consent where the person leaves every new box unticked answers
+  `google.write_not_granted` and changes nothing.
 - **Risk, said plainly.** A leaked refresh token that holds modify and send could act on the mailbox. That is why the
   refresh token is sealed in eri-brain-api and never leaves it (brain-assist only gets short-lived, per-call access
   tokens, requested with the smallest scope set for the call), and why you can revoke at any time: «Stop mail

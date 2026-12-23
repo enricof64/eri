@@ -1,0 +1,32 @@
+# finance-match-golden
+
+The cases that hold the Rust matching cores (`rust/crates/eri-finance-match`) to the Python they
+port (the `finance_agent` package: `cashflow`, `plan/merchants`,
+`plan/transfers`, `plan/subscriptions`, `plan/rules`). The model is `shared/netguard-golden`.
+
+```
+python3 shared/finance-match-golden/gen.py          # rewrite cases.jsonl
+python3 shared/finance-match-golden/gen.py --check  # exit 1 when the file is stale
+```
+
+`cases.jsonl` is generated from the Python, so the expectations are observed, never typed. Everything
+is invented (card noise, weekends, fees, price steps, trials).
+
+| Kind | What it holds | Compared |
+|---|---|---|
+| `merchant` | `fold`, `merchant`, `mkey`, `normalise` of noisy descriptions | byte for byte (stored rules carry these keys) |
+| `transfers` | accounts, transactions, the resolved pairs, ties and tiers | ids, kind, fee; scores to a thousandth |
+| `subs` | transactions and `today`, the streams and events | key, cadence, dates, tier, `sid`; confidence to a thousandth; cents within one |
+| `rules` | rule trees and movements, category, source and rule id | exact |
+
+Who runs it:
+
+| Side | Test |
+|---|---|
+| Python (the file is not stale) | `test_finance_match_golden.py` next to the finance agent tests |
+| Rust | `cargo test -p eri-finance-match --test golden` |
+
+Whoever changes a rule in the Python regenerates this file, and the Rust test then fails until the crate
+agrees. Known differences are listed in `docs/dev/eri-finance-match.md` ("Held to Python"); none is
+covered by a case. Note the golden covers the shared behaviour: ties at an exact 0.05 gap are avoided
+by the fixtures (Python sums floats, Rust sums thousandths).

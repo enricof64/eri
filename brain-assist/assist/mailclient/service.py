@@ -261,8 +261,9 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
 
 async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
     def go() -> None:
-        for e in envs:
-            st.upsert(e, verdict_of(e, box))
+        with st.bulk():                                          # one commit for the page, not two per message
+            for e in envs:
+                st.upsert(e, verdict_of(e, box))
     await asyncio.to_thread(go)
 
 
@@ -306,9 +307,14 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore) -> None:
             more, whole_sent = await _fill(box, be, st, sent, SENT_FILL, collect=True)
             seen, whole = seen + more, whole and whole_sent
         if whole:                                                  # only when the whole window was listed again
-            gone = [m for m in await asyncio.to_thread(st.all_ids, _since(box)) if m not in set(seen)]
-            if gone:
-                await asyncio.to_thread(st.remove, gone)
+            # Only what lives in a container this sync watches (Inbox, Sent) can be judged by that listing. Everything else
+            # the store holds (archived mail, labels, older years brought by a backfill) is NOT «missing», it is outside the
+            # window of this listing: dropping it would wipe the archive after a stale provider cursor.
+            seen_set = set(seen)
+            gone: List[str] = []
+            for c in keep:
+                gone += [m for m in await asyncio.to_thread(st.ids_in, c, _since(box)) if m not in seen_set]
+            await asyncio.to_thread(_forget, st, list(dict.fromkeys(gone)), keep, await asyncio.to_thread(_archive_wanted, st))
         st.set_state(cursor=ch.cursor, version=str(int(st.get_state("version", "0") or 0) + 1))
         return
     if ch.removed:
@@ -328,9 +334,30 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore) -> None:
         st.set_state(version=str(int(st.get_state("version", "0") or 0) + 1))
 
 
+def _archive_wanted(st: S.MailStore) -> bool:
+    """A backfill was created for this mailbox: the person wants the WHOLE mailbox kept, not only the Inbox."""
+    return st.meta.execute("SELECT 1 FROM job WHERE kind='backfill' LIMIT 1").fetchone() is not None
+
+
+GONE_CONTAINERS = frozenset({"TRASH", "SPAM"})        # Gmail labels; the backfill never stores these (IMAP ids change with the folder)
+
+
+def _forget(st: S.MailStore, ids: List[str], keep: set, archive: bool) -> int:
+    """These ids are no longer listed in the watched containers. A plain index store holds nothing else, so they go. A
+    store that keeps the whole mailbox only loses the membership (an archived Gmail message has no label at all and is still
+    mail): a message really deleted at the provider leaves through the change feed or the next backfill, never through a guess."""
+    if not archive:
+        return st.remove(ids) if ids else 0
+    for m in ids:
+        st.set_containers(m, [], list(keep))
+    return 0
+
+
 async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set) -> int:
-    """Re-read each id's metadata: still in a synced container = stored again (labels/flags fresh), else removed."""
+    """Re-read each id's metadata: still in a synced container = stored again (labels/flags fresh), else removed. A store that
+    keeps the whole mailbox (a backfill exists) keeps archived mail too: only trash, spam or a message gone at the provider leave."""
     n = 0
+    archive = await asyncio.to_thread(_archive_wanted, st)
     for i in ids:
         try:
             env = (await be.message(i, fetch="metadata")).envelope
@@ -340,8 +367,12 @@ async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set
                 continue
             raise
         if keep & set(env.containers):
-            env.containers = [c for c in env.containers if c in keep]
+            if not archive:
+                env.containers = [c for c in env.containers if c in keep]
             await _put(box, st, [env])
+            n += 1
+        elif archive and not (GONE_CONTAINERS & set(env.containers)):
+            await _put(box, st, [env])                         # archived, labelled, moved: still part of the mailbox
             n += 1
         else:
             n += await asyncio.to_thread(st.remove, [i])
@@ -479,6 +510,14 @@ def _in_view(j: Dict[str, Any], view: str) -> bool:
     return True
 
 
+def coverage_of(st: S.MailStore) -> Dict[str, Any]:
+    """What a search over the store can and cannot see: `complete` is true once a backfill has read the whole mailbox
+    (the UI says «searched N messages back to <date>» and offers «search the provider too» while it is false)."""
+    n, lo = st.meta.execute("SELECT COUNT(*), MIN(NULLIF(date,0)) FROM message").fetchone()
+    return {"complete": st.get_state("archive_done") == "1", "stored": int(n), "oldest": S._ts_iso(lo) if lo else None,
+            "gaps": int(st.get_state("archive_gaps", "0") or 0)}
+
+
 async def _search(box: Box, be: Any, st: Optional[S.MailStore], q: Any, container: str, unread: bool,
                   cursor: Optional[str], limit: int, provider: bool, status: Dict[str, Any]) -> Dict[str, Any]:
     """The store answers when it can say everything the query asks (words, `from:`, `subject:`, `has:attachment`,
@@ -489,12 +528,21 @@ async def _search(box: Box, be: Any, st: Optional[S.MailStore], q: Any, containe
     store_ok = (st is not None and _synced(st) and not provider and not q.to and (q.container in (None, "INBOX"))
                 and container in ("", "INBOX") and (st.fts is not None or not (words or senders or subjects)))
     if store_ok:
-        rows = await asyncio.to_thread(lambda: st.search_rows(words, sender=senders, subject=subjects)) if (words or senders or subjects) else None
         key = "storesearch|" + repr(q) + f"|{unread}"
         cur = B.read_cursor(cursor, key)
-        items, nxt = await asyncio.to_thread(lambda: st.list(container=None, unread=unread or q.unread, cursor=cur, limit=limit, rows=rows,
-                                                             has_att=q.has_attachment, after=q.after, before=q.before))
-        return {"items": items, "next_cursor": B.make_cursor(key, nxt) if nxt else None, "source": "store", "status": status}
+        if words or senders or subjects:
+            # ONE statement over the whole stored archive (no cap on matches, newest first, keyset paging)
+            got = await asyncio.to_thread(lambda: st.search_page(words, sender=senders, subject=subjects, unread=unread or q.unread,
+                                                                 has_att=q.has_attachment, after=q.after, before=q.before,
+                                                                 cursor=cur, limit=limit))
+        else:
+            got = None
+        if got is None:
+            got = await asyncio.to_thread(lambda: st.list(container=None, unread=unread or q.unread, cursor=cur, limit=limit,
+                                                          has_att=q.has_attachment, after=q.after, before=q.before))
+        items, nxt = got
+        return {"items": items, "next_cursor": B.make_cursor(key, nxt) if nxt else None, "source": "store", "status": status,
+                "coverage": await asyncio.to_thread(coverage_of, st)}
     if q.container is None and container not in ("", "INBOX"):
         q.container = container
     page = await be.search(q, cursor, max(1, min(limit, 100)))

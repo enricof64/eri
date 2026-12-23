@@ -18,7 +18,7 @@ import sys
 from typing import Any, Awaitable, Callable, Iterable, List, Optional
 
 from .. import mailboxes
-from . import jobs, manage
+from . import jobs, manage, store as S
 from . import service as V
 
 log = logging.getLogger("brain-assist.mailclient.worker")
@@ -38,6 +38,8 @@ async def run_pass(users: Iterable[str]) -> List[str]:
         for box in await V.boxes_of(u):
             if not box.supported or V.mode_of(box)[0] not in ("index", "full"):
                 continue
+            if (box.user, box.id) not in V._STORES and not await asyncio.to_thread(S.exists, box.user, box.id):
+                continue                                   # nobody has opened this mailbox: a sweep must not create its store
             st = await asyncio.to_thread(V.store_for, box)
             jid = await asyncio.to_thread(jobs.due, st)
             if jid:
