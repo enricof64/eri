@@ -55,6 +55,9 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
             elif feature == "python":
                 from .python_tool import available
                 checks[feature] = available()
+            elif feature == "code_mode":
+                from .code_mode import available as _cm_available
+                checks[feature] = _cm_available(principal)
             elif feature == "image_gen":
                 from .image_gen import available
                 checks[feature] = available()
@@ -116,6 +119,7 @@ from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
 from . import server_files  # noqa: E402,F401  (find/read files in the server folders without a project link)
 from . import wiki as _wiki_tools  # noqa: E402,F401  (the native wiki, SPEC §806; the `wiki` pack, outside CANONICAL)
 from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §180; outside CANONICAL)
+from . import code_mode  # noqa: E402,F401  (run_code, SPEC §996: off by default, only in the `code_mode` pack)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
 # (kept unchanged by this change); it belongs there on its next edit.

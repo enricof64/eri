@@ -35,6 +35,8 @@ READ_ONLY = frozenset({
     "estrai_da_documenti",
     # SPEC §180: tool packs; use_tool's inner tool is checked again by its own name
     "load_tools", "use_tool",
+    # SPEC §996: run_code only chains read-only tools; each inner call is checked again by its own name
+    "run_code",
 })
 
 DENIED = ("{name}: not executed — read-only mode, this action is not available now. "

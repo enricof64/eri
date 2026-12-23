@@ -131,7 +131,13 @@ def _tool_output(tool: Any, name: str, out: Any, ok: bool) -> str:
     label = getattr(tool, "untrusted", "") if tool is not None else ""
     if ok and label and out.strip():
         out = untrusted.wrap_untrusted(label, out)
-    return untrusted.cap(name, out, getattr(tool, "max_chars", None) if tool is not None else None)
+    declared = getattr(tool, "max_chars", None) if tool is not None else None
+    if toollog.VIA.get():
+        # SPEC §996: a bridged call's result is read by a PROGRAM, never by the model: the model's-context cap would
+        # silently cut a list the program is summing. The program's own output is what the model reads (4000 chars).
+        from ..tools import code_mode
+        declared = max(declared or 0, code_mode.RESULT_CHARS)
+    return untrusted.cap(name, out, declared)
 
 
 async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple:
@@ -140,6 +146,22 @@ async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple
     handler, policy, log line and step, under the INNER name, `via`). A tool
     of a pack not loaded yet loads it: its text follows the result."""
     pk: packs_mod.TurnPacks = ctx.packs
+    if isinstance(args.get("name"), str) and args["name"].strip() == packs_mod.LOAD:
+        # the model wrote load_tools INSIDE use_tool (a loop seen in the phase-0b benchmark: an error alone did not end
+        # it, the pack never got loaded): do what it meant, and say how to call it next time
+        la = args.get("args")
+        if isinstance(la, str):
+            try:
+                la = json.loads(la)
+            except ValueError:
+                la = {}
+        out = await packs_mod._load(ctx, la if isinstance(la, dict) else {})
+        out = ("load_tools is a tool, call it directly; use_tool is only for tools already listed in a loaded pack. "
+               "Loaded for you:\n" + out)
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, packs_mod.LOAD, "packs", la if isinstance(la, dict) else {},
+                             None, 0, True)
+        entry["via"] = packs_mod.USE
+        return call.get("id") or "", packs_mod.LOAD, out, True, 0, entry
     inner, iargs, err = pk.resolve(args)
     if err:
         pk.errors += 1
@@ -651,6 +673,9 @@ def _agent_ok(st: TurnState, name: str, sess: Session) -> bool:
     if name in (packs_mod.LOAD, packs_mod.USE) and st.ctx.packs is not None:
         # SPEC §745: the pack dispatchers are not in an agent's list; the tool they open is checked on its own
         # name (here for load_tools, in `_use_tool` for use_tool)
+        return True
+    if name == "run_code" and st.ctx.packs is not None and st.ctx.packs.pack_of(name) is not None:
+        # SPEC §996: offered to this turn's agent by CODE_MODE_AGENTS; what it may call is the agent's own list
         return True
     return st.agent is None or st.agent.allows(name, device=device)
 

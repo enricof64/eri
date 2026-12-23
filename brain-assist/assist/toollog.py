@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import logging
 import re
+from contextvars import ContextVar
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
 from . import trace
 
 log = logging.getLogger("brain_assist.tools")
+
+# SPEC §996: set around a call a program made through `run_code` ("code_mode step=<id>"): the line (and the
+# entry) then say how the call was made, so the audit tells a bridged call from a model's own.
+VIA: ContextVar[str] = ContextVar("tool_via", default="")
 
 ARGS_MAX = 120
 # Keys whose value is NEVER logged (not even the length makes sense).
@@ -112,6 +117,9 @@ def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, 
     sp = trace.current()
     if sp is not None:
         line += f" trace={sp.trace_id} span={sp.span_id}"
+    via = VIA.get()
+    if via:
+        line += f" via={via}"
     log.info(line)
     entry: Dict[str, Any] = {"tool": tool, "name": tool, "source": source or None,
                              "results": results, "ms": ms, "ok": ok}
@@ -121,4 +129,6 @@ def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, 
         entry["trace"], entry["span"] = sp.trace_id, sp.span_id
     if not ok:
         entry["err"] = _short_err(err)
+    if via:
+        entry["via"] = via.split(" ", 1)[0]
     return entry

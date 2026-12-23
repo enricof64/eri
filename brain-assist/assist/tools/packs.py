@@ -95,6 +95,11 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    # English
                    r"booking (?:link|page|type|request)s?", r"schedul(?:e|ing) link", r"appointment link", r"invite link",
                    r"open (?:an |a )?(?:hour|slot) (?:for|on)")),
+    # SPEC §996: Code Mode pilot. Offered only with CODE_MODE=on (`code_mode.offer`): flag off = no `run_code` in the
+    # names, so `available()` drops the pack. No `rules`/`words`: the router never preloads it, the model asks for it.
+    Pack("code_mode", ("run_code",),
+         "code_mode — run ONE Python program over read-only tools: use it when you need to chain about 8 or more "
+         "tool calls, loop over results, or aggregate across many items; do NOT use it for 1-3 calls"),
     Pack("documents", ("elenca_documenti", "conta_documenti", "estrai_da_documenti", "leggi_documento"),
          "documents — exact lists and counts of Brain documents, extraction over many documents, "
          "reading inside one document",
@@ -718,6 +723,9 @@ def text(ids: Sequence[str], avail: Dict[str, List[str]]) -> str:
             if h and h not in hints:
                 hints.append(h)
     lines += hints
+    if "code_mode" in ids:
+        from . import code_mode          # SPEC §996: the stub module of THIS turn's read-only tools
+        lines.append(code_mode.stubs_text(avail))
     return "\n".join(lines) + "]"
 
 
@@ -794,6 +802,8 @@ class TurnPacks:
     avail: Dict[str, List[str]]
     loaded: Dict[str, str] = field(default_factory=dict)
     session: Any = None
+    model_calls: int = 0            # SPEC §996: the model's own read-only tool calls this turn (the nudge)
+    nudged: bool = False            # ... and whether the hint was already given
     errors: int = 0                 # use_tool calls refused by the validation
     autoloads: int = 0              # SPEC §745.8: use_tool calls that loaded their pack themselves
     new_native: List[str] = field(default_factory=list)
@@ -872,6 +882,10 @@ class TurnPacks:
             return "", {}, ('use_tool: "name" (a tool of a loaded pack) and "args" (a JSON object) '
                             "are required. " + self._listing())
         name = name.strip()
+        if name in (LOAD, USE):
+            # the benchmark's loop: use_tool(name="load_tools") over and over, the pack never loaded
+            return name, {}, (f"use_tool: {name} is a tool, call it directly; use_tool is only for tools already "
+                              "listed in a loaded pack. " + self._listing())
         if self.pack_of(name) is None:
             full, hint = self.canonical(name) if self.themed else (None, "")    # SPEC §745.8: the short name is an alias
             if full is None:
