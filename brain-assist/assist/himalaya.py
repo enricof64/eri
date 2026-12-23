@@ -703,7 +703,7 @@ async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool =
         # a person's own send (ERI Mail): the kill switch `ERI_MAIL_SEND=off` stops it here too, whoever called
         from .mailclient.send import switch as _switch
         if _switch.mode(acc) == _switch.OFF:
-            raise MailError("invio da ERI Mail disattivato (ERI_MAIL_SEND=off): non e' stato inviato nulla")
+            raise MailError("sending from ERI Mail is switched off (ERI_MAIL_SEND=off): nothing was sent")
         if _switch.mode(acc) == _switch.DRY_RUN:
             return                                  # everything ran except the provider call
     try:
