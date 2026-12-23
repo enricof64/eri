@@ -311,3 +311,14 @@ docker run -d --name eri-files-hostro --user 99:100 --read-only --tmpfs /tmp \
   audit, a run as uid 65534) and `cargo test -p eri-files-server --test f4` (the exclusion proof next to a Files server).
 
 The sync client (F2: planner, engine, simulation, `eri-sync`) is documented in [eri-files-sync.md](eri-files-sync.md).
+
+### Public links in `files.html`
+
+Where the Files server has public links on (`GET /files-api/v1/share-links` answers 200, 404 while its switch is off), `files.html` gets a
+"Public links" tab (my links: state, expiry, downloads, scan label; extend, new password, revoke, copy) and, in a space the person
+**manages**, a "Share with link" button in "Browse" (the selected row, or the open folder). Rules, routes and errors:
+[`eri-files-share-links.md`](eri-files-share-links.md). The code is in `eri-brain-dashboard/js/files/share-model.js` (pure, tested) and
+`share.js` (the DOM). The public address of the share page is paired with this page's host (`files.<domain>` to `share.<domain>`) or typed
+once and kept in the browser's local storage (a per-viewer convenience, never a secret); without it the link cannot be copied.
+The password shown on creation or regeneration lives only in the dialog: it is not stored anywhere. The same
+`/files-api/` route as the rest of the page reaches the share routes: nothing new in `nginx.conf`.
