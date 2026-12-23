@@ -606,7 +606,8 @@ Each slice is one branch, one PR, flag off, contract regenerated where it change
 | CF22 | tax calendar into the cash calendar, forecast, reserves, lowest day, alerts | 22 | CF20, CF6, CF7 |
 | CF23 | first parameter sets (two countries) as data, custom-country editor, yearly update tooling | 30 | CF20 |
 | CF24 | Fiscale screens, web and apps | 24 | CF20-CF23 |
-| **Total** | | **548** | |
+| CF25 | the tax agent: template, IT and FR agent packs, linking to a residence, the advice flow and its proposal cards, the expense «deductible?» card | 30 | CF21, CF23 |
+| **Total** | | **578** | |
 
 Wallets, envelope moves and quick add are **not** in the plan (13; quick add dropped).
 
@@ -765,7 +766,32 @@ Packs for **two countries first (France and Italy)**, drafted from research note
 
 ### 27.9 Tests and risks
 
-Tests with **invented parameter sets** (and, per exclusion of 27.4, one test each: an instalment is not a recurring bill, a refund is not a new income component, a reimbursement and an own transfer stay out of matching) (a toy two-bracket schedule, a toy credit and a toy percentage deduction with a ceiling, so the engine is tested without any real country): bracket maths to the cent, withholdings against liability, refund timing, declared deduction effect (the 60%-style rule), credit refundable and not, a custom set equals the same set shipped as a pack, a planted-marker privacy test, estimate marking, determinism. **Risks:** tax rules are intricate and change; hence versioned sets, visible version and date, human review, the explicit marking, and no filing or advice. A wrong pack is corrected by a new version, never by editing history.
+Tests with **invented parameter sets** (and, per exclusion of 27.4, one test each: an instalment is not a recurring bill, a refund is not a new income component, a reimbursement and an own transfer stay out of matching) (a toy two-bracket schedule, a toy credit and a toy percentage deduction with a ceiling, so the engine is tested without any real country): bracket maths to the cent, withholdings against liability, refund timing, declared deduction effect (the 60%-style rule), credit refundable and not, a custom set equals the same set shipped as a pack, a planted-marker privacy test, estimate marking, determinism. **Tax agent** (invented catalogue): a candidate is never added without confirmation; the added item carries rule, pack version and date, evidence link, source expense and who confirmed; a residence change switches agent and parameter set on its date (two partial estimates); an expense on a date with no linked residence gets no advice; the agent reads only what was granted; every answer carries the citation and the estimate marking. **Risks:** tax rules are intricate and change; hence versioned sets, visible version and date, human review, the explicit marking, and no filing or advice. A wrong pack is corrected by a new version, never by editing history.
+
+### 27.10 The tax agent
+
+The tax area is linked to the person's **tax agent**, a **specialist agent** in the existing architecture (§17 agents; §117 `consult_agent`, where the main ERI consults the roster and the person can also open a chat with the agent directly; §154 delegation). Today there are two (Italy, France), shipped as country packs; every person can **create their own country's tax agent from a template**.
+
+1. **Template.** A tax-agent template carries: a **profile prompt** (role, language, the estimate-not-advice rule, the citation rule), the **country pack of sources** (the official sources the agent may read, indexed locally), the **parameter set** (27.2, the same one the engine uses), the **expense-category catalogue** (categories of expense that can give a deduction or a credit, each with its **conditions**, its **ceiling**, its **evidence checklist** and the **rule reference**), and its **tools**: the tax engine in `eri-finance-engine` (`tax_estimate`, 27.5), **document search restricted to the person's own documents and the indexed official sources**, and read access to the person's expenses and declared items **as allowed** (27.12). Packs for IT and FR ship; any other country is **user-creatable** from the same template (custom brackets, rates, credits or a flat tax, 27.2; a catalogue the person writes or imports), labelled «custom, unverified».
+2. **Linking to a residence.** The person links an agent to a **tax residence** (a `tax_profile` row, 27.3) for a **date range**. When the residence changes, a new profile row starts on its date and the agent and the parameter set **switch by date range**: an expense is advised and estimated under the agent and set valid on **its own date**, so a move mid-year yields two partial estimates, never one blended guess. Unlinked residence: the tax area works in custom mode only and says so.
+3. **One agent per residence at a time**; the roster (§117) lists them, and the main ERI routes tax questions to the one whose residence covers the date asked.
+
+### 27.11 The advice flow
+
+1. **Trigger.** An expense or a document (a receipt, an invoice, a donation acknowledgement) is looked at by the agent, on the person's request or from the expense detail («deductible?»).
+2. **Candidates.** The agent proposes **candidate deductions or credits** from the catalogue, each with a **confidence**, the **why** (which condition matched, which did not), and the **rule reference with its «as of» date**.
+3. **Missing evidence.** For each candidate the evidence checklist shows what is **present** and what is **missing** (a receipt, a payment proof by a traceable means, the beneficiary's status), with a link to the document in the protected folder when it exists.
+4. **Proposal card.** A card with the rule, the conditions, the checklist, the **effect on the estimate** and on the **cash forecast** (the timing of the benefit: a refund or a lower balance), and two actions: **add the deduction** or **not now**.
+5. **The person confirms.** Only then is the item added to the declared deductions and credits (27.3 `tax_declared_item`) **with provenance**: the rule reference, the pack version and date, the evidence link, the expense it came from, who confirmed and when. **Never added automatically**; a «not now» is remembered and can be reopened.
+6. **Every answer** cites the rule and the «as of» date and says **«estimate, not tax advice»**; the agent never files, never contacts an authority, and says when the catalogue has no rule for a case.
+
+### 27.12 Privacy of the tax agent
+
+The agent sees **only what the person allows**: the person chooses, per agent, which accounts, expense categories, activities and documents it may read (default: none until the person grants them in the setup). **Local model by default**; a cloud model only through an explicit BYOK opt-in for this agent (off by default, with a plain warning, logged without content). Nothing leaves the household; its notes and proposals are per person and invisible to the other adult unless shared. The protected-folder rule of 25.3 applies to every document it reads; a planted marker never appears in another person's answer, log or export.
+
+### 27.13 Maintenance: the yearly pack update
+
+Each tax year a **tooling step** drafts the new parameter set **and** the agent pack (catalogue changes, new ceilings, new sources) from the official sources; a **human reviews a diff** (what changed against last year, rule by rule, with the source URL); the reviewed pack is published as a **new version** with its «as of» date, never an edit of the old one. A user-created country pack is updated by its owner with the same editor. The research drafts for the first two countries are kept outside the repository in a private research folder (`it-agent-pack`, `fr-agent-pack`, `it-params-2026.yaml`, `fr-params-2026.yaml`; **not arrived at the time of writing**) and are checked against the 27.2 primitive list before encoding.
 
 ## 28. Open question on the tax packs
 
