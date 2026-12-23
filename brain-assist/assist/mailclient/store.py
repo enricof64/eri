@@ -29,6 +29,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from brain_core import sqlite_migrate as _sqlite_migrate
 from . import backend as B
 from . import crypto
+from . import threads as T
 from .crypto import StoreUnavailable
 
 DIR_ENV = "MAIL_STORE_DIR"
@@ -82,12 +83,87 @@ _ACTION_AUDIT = """
 CREATE TABLE IF NOT EXISTS action_audit (ts INTEGER NOT NULL, op TEXT NOT NULL, mid TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
   actor TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL);
 """
-_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_SCHEMA), _sqlite_migrate.Migration(2, "action_audit", sql=_ACTION_AUDIT)]
+
+# Migration 3 (ERI Mail M2a): the conversation layer. `ckey` groups messages into conversations (see threads.py);
+# `conv` is ONE ROW PER CONVERSATION, kept in step by `_refresh_conv`, so the unified inbox reads a page of
+# conversations from an index instead of grouping 100k messages; `conv_ctr` is its container membership, indexed by
+# date so a label or the Inbox is a keyset walk too. Nothing here holds text: keyed hashes and numbers only.
+_SCHEMA_3 = """
+CREATE TABLE IF NOT EXISTS conv (
+  crow INTEGER PRIMARY KEY,
+  ckey TEXT NOT NULL UNIQUE,
+  last_date INTEGER NOT NULL DEFAULT 0,
+  first_date INTEGER NOT NULL DEFAULT 0,
+  last_row INTEGER NOT NULL DEFAULT 0,
+  n INTEGER NOT NULL DEFAULT 0,
+  unread INTEGER NOT NULL DEFAULT 0,
+  flagged INTEGER NOT NULL DEFAULT 0,
+  att INTEGER NOT NULL DEFAULT 0,
+  last_label TEXT NOT NULL DEFAULT 'unknown',
+  last_sender_hash TEXT NOT NULL DEFAULT '',
+  own_last INTEGER NOT NULL DEFAULT 0,
+  snooze_until INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS conv_date ON conv(last_date DESC, crow DESC);
+CREATE INDEX IF NOT EXISTS conv_unread ON conv(last_date DESC, crow DESC) WHERE unread > 0;
+CREATE INDEX IF NOT EXISTS conv_flagged ON conv(last_date DESC, crow DESC) WHERE flagged > 0;
+CREATE INDEX IF NOT EXISTS conv_snoozed ON conv(snooze_until) WHERE snooze_until > 0;
+CREATE TABLE IF NOT EXISTS conv_ctr (crow INTEGER NOT NULL, container TEXT NOT NULL, last_date INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(crow, container));
+CREATE INDEX IF NOT EXISTS conv_ctr_date ON conv_ctr(container, last_date DESC, crow DESC);
+CREATE TABLE IF NOT EXISTS mref (row INTEGER NOT NULL, h TEXT NOT NULL, PRIMARY KEY(row, h));
+CREATE INDEX IF NOT EXISTS mref_h ON mref(h);
+CREATE TABLE IF NOT EXISTS part (row INTEGER NOT NULL, h TEXT NOT NULL, PRIMARY KEY(row, h));
+CREATE INDEX IF NOT EXISTS part_h ON part(h, row);
+CREATE TABLE IF NOT EXISTS sender_pref (sender_hash TEXT PRIMARY KEY, category TEXT NOT NULL, enc BLOB NOT NULL, ts INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS embedding (row INTEGER PRIMARY KEY, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL);
+"""
+
+
+def _migrate_3(conn: sqlite3.Connection) -> None:
+    for col, decl in (("ckey", "TEXT NOT NULL DEFAULT ''"), ("mhash", "TEXT NOT NULL DEFAULT ''"),
+                      ("shash", "TEXT NOT NULL DEFAULT ''")):
+        _sqlite_migrate.add_column(conn, "message", col, decl)
+    for stmt in _SCHEMA_3.split(";\n"):
+        if stmt.strip():
+            conn.execute(stmt)
+    conn.execute("UPDATE message SET ckey = CASE WHEN thread <> '' THEN 'p:' || thread ELSE 'i:' || mid END WHERE ckey = ''")
+    conn.execute("CREATE INDEX IF NOT EXISTS message_ckey ON message(ckey, date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS message_mhash ON message(mhash) WHERE mhash <> ''")
+    conn.execute("CREATE INDEX IF NOT EXISTS message_shash ON message(shash, date) WHERE shash <> ''")
+    _rebuild_conv(conn)
+
+
+def _rebuild_conv(conn: sqlite3.Connection) -> None:
+    """Every conversation row from the message rows (the migration, and `MailStore.rebuild_conversations`). Keeps the
+    snooze state of the keys that survive."""
+    snooze = {r[0]: r[1] for r in conn.execute("SELECT ckey, snooze_until FROM conv WHERE snooze_until > 0")}
+    conn.execute("DELETE FROM conv_ctr")
+    conn.execute("DELETE FROM conv")
+    conn.execute(
+        "INSERT INTO conv(ckey, last_date, first_date, last_row, n, unread, flagged, att, last_label, last_sender_hash, own_last) "
+        "SELECT ckey, date, fdate, row, n, unread, flagged, att, label, sender_hash, own FROM ("
+        " SELECT ckey, date, row, label, sender_hash, own,"
+        "  ROW_NUMBER() OVER (PARTITION BY ckey ORDER BY date DESC, row DESC) AS rn,"
+        "  COUNT(*) OVER (PARTITION BY ckey) AS n, SUM(seen = 0) OVER (PARTITION BY ckey) AS unread,"
+        "  SUM(flagged) OVER (PARTITION BY ckey) AS flagged, SUM(has_att) OVER (PARTITION BY ckey) AS att,"
+        "  MIN(date) OVER (PARTITION BY ckey) AS fdate FROM message) WHERE rn = 1")
+    conn.execute("INSERT OR IGNORE INTO conv_ctr(crow, container, last_date) "
+                 "SELECT DISTINCT c.crow, ms.container, c.last_date FROM conv c JOIN message m ON m.ckey = c.ckey "
+                 "JOIN membership ms ON ms.row = m.row")
+    for k, until in snooze.items():
+        conn.execute("UPDATE conv SET snooze_until=? WHERE ckey=?", (until, k))
+
+
+_MIGRATIONS = [_sqlite_migrate.Migration(1, "base", sql=_SCHEMA), _sqlite_migrate.Migration(2, "action_audit", sql=_ACTION_AUDIT),
+               _sqlite_migrate.Migration(3, "conversations", fn=_migrate_3)]
 _EXPECT = {"message": ("row", "date", "thread", "match_key"), "membership": ("row", "container"),
            "state": ("k", "v"), "audit": ("ts", "event", "n"), "blob": ("mid", "name", "size", "stub", "job"),
            "job": ("id", "kind", "state", "want_pause"), "job_error": ("job", "mid", "code", "ts"),
            "undo": ("id", "ts", "ops", "done"), "rule": ("id", "ord", "doc", "ran", "touched", "previewed"),
-           "local_tag": ("row", "tag"), "action_audit": ("ts", "op", "mid", "target", "actor", "outcome")}
+           "local_tag": ("row", "tag"), "action_audit": ("ts", "op", "mid", "target", "actor", "outcome"),
+           "conv": ("crow", "ckey", "last_date", "snooze_until"),
+           "conv_ctr": ("crow", "container", "last_date"), "mref": ("row", "h"), "part": ("row", "h"),
+           "sender_pref": ("sender_hash", "category", "enc"), "embedding": ("row", "model", "dim", "vec")}
 
 
 # ── where the store may live ────────────────────────────────────────────────
@@ -264,6 +340,32 @@ def _serialised(fn):
     return run
 
 
+class _StoreLookup:
+    """`threads.Lookup` over one mailbox's metadata (hashes only)."""
+
+    def __init__(self, st: "MailStore"):
+        self.st = st
+
+    def keys_of_msgids(self, hashes: Sequence[str]) -> set:
+        if not hashes:
+            return set()
+        q = ",".join("?" * len(hashes))
+        return {r[0] for r in self.st.meta.execute(f"SELECT DISTINCT ckey FROM message WHERE mhash IN ({q}) AND ckey<>''", list(hashes))}
+
+    def keys_citing(self, own_hash: str) -> set:
+        return {r[0] for r in self.st.meta.execute(
+            "SELECT DISTINCT m.ckey FROM mref r JOIN message m ON m.row=r.row WHERE r.h=? AND m.ckey<>''", (own_hash,))}
+
+    def keys_by_subject(self, subject_hash: str, ts: int, window_s: int, people: Sequence[str]) -> set:
+        if not people:
+            return set()
+        q = ",".join("?" * len(people))
+        return {r[0] for r in self.st.meta.execute(
+            f"SELECT DISTINCT m.ckey FROM message m WHERE m.shash=? AND m.date BETWEEN ? AND ? AND m.ckey<>'' AND "
+            f"EXISTS (SELECT 1 FROM part p WHERE p.row=m.row AND p.h IN ({q})) LIMIT 8",
+            [subject_hash, ts - window_s, ts + window_s] + list(people))}
+
+
 class MailStore:
     """One mailbox's store. Cheap to open; every method is synchronous (SQLite) and short: the routes call them
     through `asyncio.to_thread`."""
@@ -290,9 +392,16 @@ class MailStore:
         self.fts: Optional[Any] = None
         self._bulk = 0                            # >0 inside `bulk()`: statements are kept and committed once, at the end
         self._attached = False
+        self._fts_rebuilt = self._fts_fresh = False
         if search_index:
             fts = self._open_fts()
             self.fts = _LockedConn(fts, self.lock) if fts is not None else None
+            if self.fts is not None:
+                if self._fts_rebuilt:
+                    self.set_state(fts_rcpt="0")
+                elif self._fts_fresh and not self.get_state("fts_rcpt"):
+                    n = self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0]
+                    self.set_state(fts_rcpt="1" if n == 0 else "0")
             if fts is not None:
                 # The index file is also attached to the metadata connection as `f`, so ONE statement can answer
                 # «newest first among the messages matching these words» over the whole archive (see `search_page`).
@@ -316,8 +425,16 @@ class MailStore:
     def _open_fts(self) -> Optional[sqlite3.Connection]:
         try:
             c = self._connect(os.path.join(self.dir, "fts.db"))
-            c.execute("CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(subject, sender, snippet, atts, content='', "
+            cols = [r[1] for r in c.execute("PRAGMA table_info(fts)")]
+            fresh = not cols
+            if cols and "rcpt" not in cols:              # an index from before M2a: rebuilt by `reindex` (no `to:` until then)
+                c.execute("DROP TABLE fts")
+                c.commit()
+                self._fts_rebuilt = True
+            c.execute("CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(subject, sender, snippet, atts, rcpt, content='', "
                       "contentless_delete=1, tokenize='unicode61 remove_diacritics 2')")
+            if fresh:
+                self._fts_fresh = True
             return c
         except sqlite3.Error:                 # no FTS5 / no contentless_delete in this build: search = the provider's
             return None
@@ -350,26 +467,53 @@ class MailStore:
                "at": [{"id": a.id, "n": a.name, "z": a.size, "m": a.mime} for a in env.attachments[:50]]}
         own = 1 if sender in self.own else 0
         c = self.meta
-        row = c.execute("SELECT row FROM message WHERE mid=?", (env.id,)).fetchone()
+        row = c.execute("SELECT row, ckey FROM message WHERE mid=?", (env.id,)).fetchone()
         if row is None and match:
-            old = c.execute("SELECT row, mid FROM message WHERE match_key=?", (match,)).fetchone()
+            old = c.execute("SELECT row, mid, ckey FROM message WHERE match_key=?", (match,)).fetchone()
             if old is not None and old["mid"].split(".")[0] == env.id.split(".")[0]:
                 row = old
+        # the conversation: see threads.py. A stored non-Gmail message keeps its key (a re-sync never regroups it).
+        gmail = env.id.startswith("g:")
+        mh = crypto.mac(self.key, env.message_id) if env.message_id else ""
+        ns = T.norm_subject(env.subject)
+        sh = crypto.mac(self.key, ns) if ns else ""
+        refs = [crypto.mac(self.key, r) for r in T.message_ids(env.in_reply_to, " ".join(env.references))]
+        people = self._people(env)
+        old_key = (row["ckey"] if row is not None else "") or ""
+        if row is not None and old_key and not gmail:
+            pl = T.Placement(old_key)
+        else:
+            pl = T.place(provider_thread=env.thread_id, is_gmail=gmail, own_hash=mh, ref_hashes=refs, subject=env.subject, ts=ts,
+                         people=people, fallback_id_hash=crypto.mac(self.key, env.id), lookup=_StoreLookup(self), subject_hash=sh)
+        ckey = pl.key
         if row is not None:
             rid = int(row["row"])
             c.execute("UPDATE message SET mid=?, thread=?, date=?, seen=?, flagged=?, has_att=?, size=?, own=?, "
-                      "label=?, conf=?, reason=?, layer=?, sender_hash=?, match_key=?, enc=? WHERE row=?",
+                      "label=?, conf=?, reason=?, layer=?, sender_hash=?, match_key=?, enc=?, ckey=?, mhash=?, shash=? WHERE row=?",
                       (env.id, env.thread_id, ts, int(env.seen), int(env.flagged), int(env.has_attachment), env.size,
-                       own, label, conf, reason, layer, sender, match, self._seal(env.id, enc), rid))
+                       own, label, conf, reason, layer, sender, match, self._seal(env.id, enc), ckey, mh, sh, rid))
         else:
             cur = c.execute("INSERT INTO message(mid, thread, date, seen, flagged, has_att, size, own, label, conf, reason, "
-                            "layer, sender_hash, match_key, enc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            "layer, sender_hash, match_key, enc, ckey, mhash, shash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (env.id, env.thread_id, ts, int(env.seen), int(env.flagged), int(env.has_attachment),
-                             env.size, own, label, conf, reason, layer, sender, match, self._seal(env.id, enc)))
+                             env.size, own, label, conf, reason, layer, sender, match, self._seal(env.id, enc), ckey, mh, sh))
             rid = int(cur.lastrowid)
         c.execute("DELETE FROM membership WHERE row=?", (rid,))
         c.executemany("INSERT OR IGNORE INTO membership(row, container) VALUES (?,?)",
                       [(rid, x) for x in env.containers[:50]])
+        c.execute("DELETE FROM mref WHERE row=?", (rid,))
+        c.execute("DELETE FROM part WHERE row=?", (rid,))
+        c.executemany("INSERT OR IGNORE INTO mref(row, h) VALUES (?,?)", [(rid, h) for h in refs])
+        c.executemany("INSERT OR IGNORE INTO part(row, h) VALUES (?,?)", [(rid, h) for h in people])
+        touched = {ckey}
+        if old_key and old_key != ckey:
+            touched.add(old_key)
+        for k in pl.merge:                                   # two chains turned out to be one: re-key the others
+            c.execute("UPDATE message SET ckey=? WHERE ckey=?", (ckey, k))
+            c.execute("DELETE FROM conv_ctr WHERE crow IN (SELECT crow FROM conv WHERE ckey=?)", (k,))
+            c.execute("DELETE FROM conv WHERE ckey=?", (k,))
+        for k in touched:
+            self._refresh_conv(k)
         if not self._bulk:
             c.commit()
         self._index(rid, env)
@@ -403,13 +547,55 @@ class MailStore:
             return
         try:
             self.fts.execute("DELETE FROM fts WHERE rowid=?", (rid,))
-            self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts) VALUES (?,?,?,?,?)",
+            self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
                              (rid, env.subject, f"{env.from_name} {env.from_addr}", env.snippet,
-                              " ".join(a.name for a in env.attachments)))
+                              " ".join(a.name for a in env.attachments), " ".join(list(env.to[:30]) + list(env.cc[:30]))))
             if not self._bulk:
                 self.fts.commit()
         except sqlite3.Error:
             pass
+
+    def _people(self, env: B.Envelope) -> List[str]:
+        """Keyed hashes of the correspondents (sender, To, Cc) other than the mailbox's own addresses."""
+        out: List[str] = []
+        for a in [env.from_addr] + list(env.to[:30]) + list(env.cc[:30]):
+            if a:
+                h = crypto.mac(self.key, a)
+                if h not in self.own and h not in out:
+                    out.append(h)
+        return out
+
+    def _refresh_conv(self, ckey: str) -> None:
+        """Recompute one conversation row (and its containers) from its messages; delete it when none are left.
+        Keeps the snooze state."""
+        c = self.meta
+        rows = c.execute("SELECT row, date, seen, flagged, has_att, own, label, sender_hash FROM message WHERE ckey=? "
+                         "ORDER BY date, row", (ckey,)).fetchall()
+        old = c.execute("SELECT crow FROM conv WHERE ckey=?", (ckey,)).fetchone()
+        if not rows:
+            if old is not None:
+                c.execute("DELETE FROM conv_ctr WHERE crow=?", (old["crow"],))
+                c.execute("DELETE FROM conv WHERE crow=?", (old["crow"],))
+            return
+        last = rows[-1]
+        vals = (last["date"], rows[0]["date"], last["row"], len(rows), sum(1 for r in rows if not r["seen"]),
+                sum(1 for r in rows if r["flagged"]), sum(1 for r in rows if r["has_att"]), last["label"],
+                last["sender_hash"], int(last["own"]))
+        if old is None:
+            cur = c.execute("INSERT INTO conv(ckey, last_date, first_date, last_row, n, unread, flagged, att, last_label, "
+                            "last_sender_hash, own_last) VALUES (?,?,?,?,?,?,?,?,?,?,?)", (ckey,) + vals)
+            crow = int(cur.lastrowid)
+        else:
+            crow = int(old["crow"])
+            c.execute("UPDATE conv SET last_date=?, first_date=?, last_row=?, n=?, unread=?, flagged=?, att=?, last_label=?, "
+                      "last_sender_hash=?, own_last=? WHERE crow=?", vals + (crow,))
+        c.execute("DELETE FROM conv_ctr WHERE crow=?", (crow,))
+        c.execute("INSERT OR IGNORE INTO conv_ctr(crow, container, last_date) SELECT DISTINCT ?, ms.container, ? FROM membership ms "
+                  "JOIN message m ON m.row=ms.row WHERE m.ckey=?", (crow, last["date"], ckey))
+
+    def _ckey_of_row(self, rid: int) -> str:
+        r = self.meta.execute("SELECT ckey FROM message WHERE row=?", (rid,)).fetchone()
+        return r["ckey"] if r else ""
 
     def remove(self, mids: Iterable[str]) -> int:
         n = 0
@@ -418,9 +604,14 @@ class MailStore:
             if r is None:
                 continue
             self.drop_blob(mid)
+            ck = self._ckey_of_row(r["row"])
             self.meta.execute("DELETE FROM local_tag WHERE row=?", (r["row"],))
             self.meta.execute("DELETE FROM membership WHERE row=?", (r["row"],))
+            self.meta.execute("DELETE FROM mref WHERE row=?", (r["row"],))
+            self.meta.execute("DELETE FROM part WHERE row=?", (r["row"],))
             self.meta.execute("DELETE FROM message WHERE row=?", (r["row"],))
+            if ck:
+                self._refresh_conv(ck)
             if self.fts is not None:
                 try:
                     self.fts.execute("DELETE FROM fts WHERE rowid=?", (r["row"],))
@@ -450,6 +641,9 @@ class MailStore:
         if not sets:
             return False
         cur = self.meta.execute(f"UPDATE message SET {', '.join(sets)} WHERE mid=?", args + [mid])
+        r = self.meta.execute("SELECT ckey FROM message WHERE mid=?", (mid,)).fetchone()
+        if r is not None and r["ckey"]:
+            self._refresh_conv(r["ckey"])
         self.meta.commit()
         return cur.rowcount > 0
 
@@ -463,6 +657,9 @@ class MailStore:
             return False
         self.meta.executemany("DELETE FROM membership WHERE row=? AND container=?", [(r["row"], c) for c in remove])
         self.meta.executemany("INSERT OR IGNORE INTO membership(row, container) VALUES (?,?)", [(r["row"], c) for c in add])
+        ck = self._ckey_of_row(r["row"])
+        if ck:
+            self._refresh_conv(ck)
         self.meta.commit()
         return True
 
@@ -778,10 +975,312 @@ class MailStore:
             for r in todo:
                 e = self._open(r["mid"], r["enc"])
                 names = " ".join(a.get("n", "") for a in e.get("at", []))
-                self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts) VALUES (?,?,?,?,?)",
-                                 (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names))
+                self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
+                                 (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
+                                  " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
                 done += 1
+        self.set_state(fts_rcpt="1")
         return done
+
+
+    # ── conversations (ERI Mail M2a): one row per conversation, newest first ──────────────────────────
+    def to_indexed(self) -> bool:
+        """`to:` can be answered by the index (an index from before M2a has no recipients column until `reindex`)."""
+        return self.fts is not None and self.get_state("fts_rcpt") == "1"
+
+    @staticmethod
+    def _conv_where(c: str, *, labels: Sequence[str], unread: bool, starred: bool, has_att: bool, after: Optional[str],
+                    before: Optional[str], view: Optional[str], snoozed: str, now: int) -> Tuple[List[str], List[Any]]:
+        w: List[str] = []
+        a: List[Any] = []
+        if unread:
+            w.append(f"{c}.unread > 0")
+        if starred:
+            w.append(f"{c}.flagged > 0")
+        if has_att:
+            w.append(f"{c}.att > 0")
+        if after:
+            w.append(f"{c}.last_date >= ?")
+            a.append(_iso_ts(after + "T00:00:00+00:00"))
+        if before:
+            w.append(f"{c}.last_date < ?")
+            a.append(_iso_ts(before + "T00:00:00+00:00"))
+        for lab in labels:
+            w.append(f"EXISTS (SELECT 1 FROM conv_ctr y WHERE y.crow = {c}.crow AND y.container = ?)")
+            a.append(lab)
+        eff = f"COALESCE(sp.category, {c}.last_label)"
+        if view in _LABEL_VIEWS:
+            w.append(f"{eff} = ?")
+            a.append(view)
+        elif view == "needs_reply":
+            w.append(f"{eff} = 'people' AND {c}.own_last = 0")
+        elif view == "attachments":
+            w.append(f"{c}.att > 0")
+        elif view == "unread":
+            w.append(f"{c}.unread > 0")
+        if snoozed == "only":
+            w.append(f"{c}.snooze_until > ?")
+            a.append(now)
+        elif snoozed != "include":
+            w.append(f"{c}.snooze_until <= ?")
+            a.append(now)
+        return w, a
+
+    def list_threads(self, *, container: Optional[str] = None, labels: Sequence[str] = (), unread: bool = False,
+                     starred: bool = False, has_att: bool = False, after: Optional[str] = None, before: Optional[str] = None,
+                     view: Optional[str] = None, snoozed: str = "hide", now: Optional[int] = None,
+                     cursor: Optional[Dict[str, Any]] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        """Up to `limit` conversations (plain dicts of the numbers, no text), newest first, strictly AFTER `cursor`
+        (`{"d": last_date, "r": crow}`) in the order (last_date, crow) descending. The caller asks for one more than it
+        shows to know whether there is a next page, and passes the rows through `hydrate_threads`."""
+        now = int(time.time()) if now is None else now
+        w, a = self._conv_where("c", labels=labels, unread=unread, starred=starred, has_att=has_att, after=after,
+                                before=before, view=view, snoozed=snoozed, now=now)
+        if container:
+            src = "conv_ctr x JOIN conv c ON c.crow = x.crow"
+            w.insert(0, "x.container = ?")
+            a.insert(0, container)
+            dcol, rcol = "x.last_date", "x.crow"
+        else:
+            src, dcol, rcol = "conv c", "c.last_date", "c.crow"
+        if view in _LABEL_VIEWS or view == "needs_reply":
+            src += " LEFT JOIN sender_pref sp ON sp.sender_hash = c.last_sender_hash"
+        if cursor:
+            w.append(f"({dcol} < ? OR ({dcol} = ? AND {rcol} < ?))")
+            a += [int(cursor.get("d", 0)), int(cursor.get("d", 0)), int(cursor.get("r", 0))]
+        where = " AND ".join(w) or "1=1"
+        sql = (f"SELECT c.crow, c.ckey, c.last_date, c.first_date, c.last_row, c.n, c.unread, c.flagged, c.att, c.last_label, "
+               f"c.last_sender_hash, c.own_last, c.snooze_until FROM {src} WHERE {where} ORDER BY {dcol} DESC, {rcol} DESC LIMIT ?")
+        return [dict(r) for r in self.meta.execute(sql, a + [max(1, min(int(limit), 101))])]
+
+    def hydrate_threads(self, rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """The conversation rows with their text: subject, snippet and sender of the newest message, the
+        correspondents of the latest ones, the containers, the effective category. Decrypts at most 3 messages each."""
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            msgs = self.meta.execute("SELECT * FROM message WHERE ckey=? ORDER BY date DESC, row DESC LIMIT 3", (r["ckey"],)).fetchall()
+            if not msgs:
+                continue
+            e0 = self._open(msgs[0]["mid"], msgs[0]["enc"])
+            who: List[str] = []
+            for m in msgs:
+                e = e0 if m is msgs[0] else self._open(m["mid"], m["enc"])
+                nm = e.get("fn") or e.get("fa") or ""
+                if nm and nm not in who:
+                    who.append(nm)
+            cats = self.meta.execute("SELECT category FROM sender_pref WHERE sender_hash=?", (r["last_sender_hash"],)).fetchone()
+            category = cats["category"] if cats else r["last_label"]
+            ctr = [x[0] for x in self.meta.execute("SELECT container FROM conv_ctr WHERE crow=? ORDER BY container", (r["crow"],))]
+            out.append({"cid": r["ckey"], "last_id": msgs[0]["mid"], "thread_id": msgs[0]["thread"], "subject": e0.get("s", ""),
+                        "snippet": e0.get("sn", ""), "from": {"name": e0.get("fn", ""), "addr": e0.get("fa", "")},
+                        "participants": who[:3], "date": _ts_iso(r["last_date"]), "first_date": _ts_iso(r["first_date"]),
+                        "count": r["n"], "unread": r["unread"], "starred": r["flagged"] > 0, "has_att": r["att"] > 0,
+                        "labels": ctr, "category": category, "pinned_category": cats is not None,
+                        "needs_reply": category == "people" and not r["own_last"],
+                        "snoozed_until": _ts_iso(r["snooze_until"]) if r["snooze_until"] else None,
+                        "_pos": {"d": r["last_date"], "r": r["crow"]}})
+        return out
+
+    def thread_counts(self, container: Optional[str] = None, now: Optional[int] = None) -> Dict[str, Any]:
+        """Conversation counts: total, unread, starred, with attachments, snoozed, and each smart view."""
+        now = int(time.time()) if now is None else now
+        c = self.meta
+
+        def n(extra: str = "", args: Sequence[Any] = (), join: str = "") -> int:
+            src = "conv c" + (" JOIN conv_ctr x ON x.crow = c.crow AND x.container = ?" if container else "") + join
+            a = ([container] if container else []) + [now] + list(args)
+            return int(c.execute(f"SELECT COUNT(*) FROM {src} WHERE c.snooze_until <= ? {extra}", a).fetchone()[0])
+        sp = " LEFT JOIN sender_pref sp ON sp.sender_hash = c.last_sender_hash"
+        views = {v: n(" AND COALESCE(sp.category, c.last_label) = ?", [v], sp) for v in VIEWS if v in _LABEL_VIEWS}
+        views["needs_reply"] = n(" AND COALESCE(sp.category, c.last_label) = 'people' AND c.own_last = 0", [], sp)
+        views["attachments"] = n(" AND c.att > 0")
+        views["unread"] = n(" AND c.unread > 0")
+        src = "conv c" + (" JOIN conv_ctr x ON x.crow = c.crow AND x.container = ?" if container else "")
+        snoozed = int(c.execute(f"SELECT COUNT(*) FROM {src} WHERE c.snooze_until > ?", ([container] if container else []) + [now]).fetchone()[0])
+        return {"conversations": n(), "unread": n(" AND c.unread > 0"), "starred": n(" AND c.flagged > 0"),
+                "snoozed": snoozed, "views": views}
+
+    def conversation(self, ckey: str) -> List[Dict[str, Any]]:
+        """The messages of one conversation, oldest first (the same items as `thread`)."""
+        return [self._item(r) for r in self.meta.execute("SELECT * FROM message WHERE ckey=? ORDER BY date, row LIMIT 200", (ckey,))]
+
+    # snooze state (the ACTION is M5: this is only where it is kept) and pinned sender categories
+    def set_snooze(self, ckey: str, until: int) -> bool:
+        cur = self.meta.execute("UPDATE conv SET snooze_until=? WHERE ckey=?", (max(0, int(until)), ckey))
+        self.meta.commit()
+        return cur.rowcount > 0
+
+    def due_snoozes(self, now: Optional[int] = None) -> List[str]:
+        now = int(time.time()) if now is None else now
+        return [r[0] for r in self.meta.execute("SELECT ckey FROM conv WHERE snooze_until > 0 AND snooze_until <= ?", (now,))]
+
+    def pin_sender(self, address: str, category: Optional[str]) -> None:
+        h = crypto.mac(self.key, address)
+        if category is None:
+            self.meta.execute("DELETE FROM sender_pref WHERE sender_hash=?", (h,))
+        else:
+            self.meta.execute("INSERT INTO sender_pref(sender_hash, category, enc, ts) VALUES (?,?,?,?) ON CONFLICT(sender_hash) "
+                              "DO UPDATE SET category=excluded.category, ts=excluded.ts",
+                              (h, category, self._seal(h, {"a": address.strip().lower()}), int(time.time())))
+        self.meta.commit()
+
+    def pinned_senders(self) -> List[Dict[str, str]]:
+        out = []
+        for r in self.meta.execute("SELECT sender_hash, category, enc FROM sender_pref ORDER BY ts DESC"):
+            out.append({"address": self._open(r["sender_hash"], r["enc"]).get("a", ""), "category": r["category"]})
+        return out
+
+    def rebuild_conversations(self) -> int:
+        """Recompute the grouping of every message from the stored headers (decrypts each once): after an upgrade from a
+        store whose rows have no Message-ID hash, or to apply new threading rules. Idempotent."""
+        c = self.meta
+        rows = c.execute("SELECT row, mid, thread, date, enc FROM message ORDER BY date, row").fetchall()
+        with self.bulk():
+            c.execute("UPDATE message SET ckey=''")
+            c.execute("DELETE FROM mref")
+            c.execute("DELETE FROM part")
+            for r in rows:
+                e = self._open(r["mid"], r["enc"])
+                mh = crypto.mac(self.key, e["mi"]) if e.get("mi") else ""
+                ns = T.norm_subject(e.get("s", ""))
+                sh = crypto.mac(self.key, ns) if ns else ""
+                refs = [crypto.mac(self.key, x) for x in T.message_ids(e.get("ir", ""))]
+                people = []
+                for a in [e.get("fa", "")] + list(e.get("to", [])) + list(e.get("cc", [])):
+                    h = crypto.mac(self.key, a) if a else ""
+                    if h and h not in self.own and h not in people:
+                        people.append(h)
+                pl = T.place(provider_thread=r["thread"], is_gmail=r["mid"].startswith("g:"), own_hash=mh, ref_hashes=refs,
+                             subject=e.get("s", ""), ts=r["date"], people=people, fallback_id_hash=crypto.mac(self.key, r["mid"]),
+                             lookup=_StoreLookup(self), subject_hash=sh)
+                for k in pl.merge:
+                    c.execute("UPDATE message SET ckey=? WHERE ckey=?", (pl.key, k))
+                c.execute("UPDATE message SET ckey=?, mhash=?, shash=? WHERE row=?", (pl.key, mh, sh, r["row"]))
+                c.executemany("INSERT OR IGNORE INTO mref(row, h) VALUES (?,?)", [(r["row"], h) for h in refs])
+                c.executemany("INSERT OR IGNORE INTO part(row, h) VALUES (?,?)", [(r["row"], h) for h in people])
+            _rebuild_conv(c._c)
+        return len(rows)
+
+
+    # ── search over conversations (ERI Mail M2a) ───────────────────────────
+    def _search_match(self, words: Sequence[str], sender: Sequence[str], subject: Sequence[str], to: Sequence[str]) -> Optional[str]:
+        def clean(v: str) -> str:
+            return v.replace('"', " ").strip()
+        parts = [f'"{clean(w)}"*' for w in words if clean(w)]
+        parts += [f'sender : "{clean(w)}"*' for w in sender if clean(w)]
+        parts += [f'subject : "{clean(w)}"*' for w in subject if clean(w)]
+        parts += [f'rcpt : "{clean(w)}"*' for w in to if clean(w)]
+        return " AND ".join(parts) or None
+
+    def _msg_where(self, a: str, *, container: Optional[str], labels: Sequence[str], unread: bool, starred: bool, has_att: bool,
+                   after: Optional[str], before: Optional[str], important: bool, category: Optional[str]) -> Tuple[List[str], List[Any]]:
+        w: List[str] = []
+        args: List[Any] = []
+        for lab in ([container] if container else []) + list(labels) + (["IMPORTANT"] if important else []):
+            w.append(f"{a}.row IN (SELECT row FROM membership WHERE container=?)")
+            args.append(lab)
+        if unread:
+            w.append(f"{a}.seen=0")
+        if starred:
+            w.append(f"{a}.flagged=1")
+        if has_att:
+            w.append(f"{a}.has_att=1")
+        if after:
+            w.append(f"{a}.date >= ?")
+            args.append(_iso_ts(after + "T00:00:00+00:00"))
+        if before:
+            w.append(f"{a}.date < ?")
+            args.append(_iso_ts(before + "T00:00:00+00:00"))
+        if category:
+            w.append(f"COALESCE((SELECT category FROM sender_pref WHERE sender_hash={a}.sender_hash), {a}.label)=?")
+            args.append(category)
+        return w, args
+
+    def search_threads(self, words: Sequence[str] = (), *, sender: Sequence[str] = (), subject: Sequence[str] = (),
+                       to: Sequence[str] = (), container: Optional[str] = None, labels: Sequence[str] = (), unread: bool = False,
+                       starred: bool = False, has_att: bool = False, after: Optional[str] = None, before: Optional[str] = None,
+                       important: bool = False, category: Optional[str] = None, sort: str = "date",
+                       cursor: Optional[Dict[str, Any]] = None, limit: int = 50, now: Optional[int] = None, pool: int = 300
+                       ) -> Optional[List[Dict[str, Any]]]:
+        """One hit per CONVERSATION: its newest matching message. `sort="date"`: newest first, keyset-paged on
+        (date, row) after `cursor` `{"d","r"}`, at most `limit` rows. `sort="relevance"`: the best `pool` conversations by
+        BM25 x recency (the caller pages over them); each row carries `score`. Rows are plain dicts of numbers and ids.
+        `None` when the index cannot answer (no index, no term at all, or a `to:` before the index has recipients)."""
+        if self.fts is None or not self._attached:
+            return None
+        if to and not self.to_indexed():
+            return None
+        match = self._search_match(words, sender, subject, to)
+        if match is None:
+            return None
+        now = int(time.time()) if now is None else now
+        kw = dict(container=container, labels=labels, unread=unread, starred=starred, has_att=has_att, after=after,
+                  before=before, important=important, category=category)
+        w, a = self._msg_where("m", **kw)
+        try:
+            if sort == "relevance":
+                sql = ("SELECT m.row, m.date, m.ckey, bm25(fts, 10.0, 5.0, 1.0, 2.0, 1.0) AS s FROM f.fts JOIN message m ON m.row = fts.rowid "
+                       f"WHERE fts MATCH ? {''.join(' AND ' + x for x in w)} ORDER BY s LIMIT ?")
+                best: Dict[str, Dict[str, Any]] = {}
+                for r in self.meta.execute(sql, [match] + a + [max(1, min(int(pool) * 3, 2000))]):
+                    age = max(0.0, (now - r["date"]) / 86400.0)
+                    score = -float(r["s"]) * (0.6 + 0.4 * 0.5 ** (age / 180.0))
+                    cur = best.get(r["ckey"])
+                    if cur is None or (score, r["row"]) > (cur["score"], cur["row"]):
+                        best[r["ckey"]] = {"row": r["row"], "date": r["date"], "ckey": r["ckey"], "score": score}
+                return sorted(best.values(), key=lambda x: (-x["score"], -x["row"]))[:pool]
+            wx, ax = self._msg_where("x", **kw)
+            if cursor:
+                w.append("(m.date < ? OR (m.date = ? AND m.row < ?))")
+                a += [int(cursor.get("d", 0)), int(cursor.get("d", 0)), int(cursor.get("r", 0))]
+            newest = ("NOT EXISTS (SELECT 1 FROM message x WHERE x.ckey = m.ckey AND (x.date > m.date OR (x.date = m.date AND x.row > m.row)) "
+                      f"AND x.row IN (SELECT rowid FROM f.fts WHERE fts MATCH ?){''.join(' AND ' + y for y in wx)})")
+            sql = ("SELECT m.row, m.date, m.ckey FROM message m INDEXED BY message_date WHERE m.row IN (SELECT rowid FROM f.fts WHERE fts MATCH ?)"
+                   f"{''.join(' AND ' + x for x in w)} AND {newest} ORDER BY m.date DESC, m.row DESC LIMIT ?")
+            return [dict(r) for r in self.meta.execute(sql, [match] + a + [match] + ax + [max(1, min(int(limit), 101))])]
+        except sqlite3.OperationalError as e:
+            if any(k in str(e).lower() for k in ("fts5", "syntax", "no such column")):
+                return []
+            raise
+
+    def hydrate_hits(self, hits: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Each hit as a conversation item (see `hydrate_threads`) plus the matching message's own subject, snippet, sender."""
+        out: List[Dict[str, Any]] = []
+        for h in hits:
+            cr = self.meta.execute("SELECT * FROM conv WHERE ckey=?", (h["ckey"],)).fetchone()
+            m = self.meta.execute("SELECT * FROM message WHERE row=?", (h["row"],)).fetchone()
+            if cr is None or m is None:
+                continue
+            item = self.hydrate_threads([dict(cr)])
+            if not item:
+                continue
+            it = item[0]
+            e = self._open(m["mid"], m["enc"])
+            it["match"] = {"id": m["mid"], "subject": e.get("s", ""), "snippet": e.get("sn", ""),
+                           "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")}, "date": _ts_iso(m["date"])}
+            it["_pos"] = {"d": h["date"], "r": h["row"]}
+            if "score" in h:
+                it["score"] = round(h["score"], 12)
+            out.append(it)
+        return out
+
+    def relabel(self, fn: Any, *, only_unknown: bool = True) -> int:
+        """Apply `fn(classify.Features) -> Verdict` to the stored messages; write the changed labels. Returns the count."""
+        from . import classify as K
+        rows = self.meta.execute("SELECT row, mid, label, own, enc, ckey FROM message" + (" WHERE label='unknown'" if only_unknown else "")).fetchall()
+        n, keys = 0, set()
+        for r in rows:
+            e = self._open(r["mid"], r["enc"])
+            v = fn(K.Features(from_addr=e.get("fa", ""), from_name=e.get("fn", ""), subject=e.get("s", ""), snippet=e.get("sn", ""),
+                              list_id=e.get("li", ""), own=bool(r["own"])))
+            if v.label != r["label"]:
+                self.meta.execute("UPDATE message SET label=?, conf=?, reason=?, layer=? WHERE row=?", (v.label, v.confidence, v.reason, v.layer, r["row"]))
+                keys.add(r["ckey"])
+                n += 1
+        for k in keys:
+            self._refresh_conv(k)
+        self.meta.commit()
+        return n
 
     def counts(self, container: Optional[str] = None) -> Dict[str, Any]:
         """Totals and the smart views' counts, over one container (the Inbox: the sent mail stored for `needs_reply`

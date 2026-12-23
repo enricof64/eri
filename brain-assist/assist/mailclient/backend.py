@@ -74,6 +74,7 @@ class Envelope:
     message_id: str = ""
     in_reply_to: str = ""
     list_id: str = ""
+    references: List[str] = field(default_factory=list)   # the `<id>`s of the References header (conversation grouping)
     # The headers triage reads (lower-cased names), never stored. `msg` is the `mail_triage.Msg` built from them
     # (+ Gmail's own labels): the input of the smart views (SPEC §820).
     msg: Any = field(default=None, repr=False, compare=False)

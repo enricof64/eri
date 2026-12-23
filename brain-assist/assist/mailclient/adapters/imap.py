@@ -28,6 +28,7 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
 from .. import backend as B
 from .. import query as Q
 from . import mime as M
+from .. import threads as T
 from ... import mail_text, mail_triage
 
 HDR_FIELDS = ("FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE "
@@ -301,7 +302,8 @@ class ImapAdapter:
             cc=M.addrs(hdr.get("cc", "")), subject=hdr.get("subject", ""), snippet=_snippet(m["lit"].get("header", b""), m["lit"].get("text", b"")),
             date=_internal_iso(m["date"]) or M.iso_date(hdr.get("date", "")), seen="\\seen" in flags, flagged="\\flagged" in flags,
             has_attachment=("multipart/mixed" in ctype or "multipart/report" in ctype), containers=[name], size=m["size"],
-            message_id=hdr.get("message-id", ""), in_reply_to=hdr.get("in-reply-to", ""), list_id=hdr.get("list-id", ""), msg=msg)
+            message_id=hdr.get("message-id", ""), in_reply_to=hdr.get("in-reply-to", ""), list_id=hdr.get("list-id", ""),
+            references=T.message_ids(hdr.get("references", "")), msg=msg)
 
     def _search(self, g: ReadGuard, name: str, crit: List[str], literal: Optional[bytes] = None) -> Tuple[int, List[str]]:
         st = self._status(g, name)
@@ -480,7 +482,8 @@ class ImapAdapter:
                          from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")), cc=M.addrs(hdrs.get("cc", "")),
                          subject=hdrs.get("subject", ""), date=M.iso_date(hdrs.get("date", "")), attachments=atts,
                          has_attachment=bool(atts), containers=[name], size=len(raw), message_id=hdrs.get("message-id", ""),
-                         in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""))
+                         in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""),
+                         references=T.message_ids(hdrs.get("references", "")))
         return B.Message(env, text, html, atts, hdrs, inline)
 
     async def attachment(self, mid: str, att_id: str) -> AsyncIterator[bytes]:

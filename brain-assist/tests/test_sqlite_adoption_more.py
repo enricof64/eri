@@ -233,4 +233,6 @@ def test_mail_store_file_without_a_version(tmp_path, monkeypatch):
     c.close()
     S.MailStore("p", "m").close()
     assert _ver(meta) == len(S._MIGRATIONS)
-    assert _rows(meta, "SELECT k, v FROM state") == [("uidvalidity", "7")]
+    # the rows the old code left are kept as they were; a fresh store also records `fts_rcpt=1` (its search index has the
+    # recipients column from the start, ERI Mail M2a), which is state, not data to preserve or lose
+    assert ("uidvalidity", "7") in _rows(meta, "SELECT k, v FROM state")

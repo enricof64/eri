@@ -14,7 +14,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 from .. import backend as B
 from .. import query as Q
 from . import mime as M
-from ... import gmail_api, gmail_errors, mail_text
+from .. import threads as T
+from ... import gmail_api, gmail_errors, mail_text, mail_triage
 
 _ROLE = {"INBOX": "inbox", "SENT": "sent", "DRAFT": "drafts", "TRASH": "trash", "SPAM": "spam", "STARRED": "starred",
          "IMPORTANT": "important"}
@@ -74,7 +75,8 @@ class GmailAdapter:
             seen="UNREAD" not in ids, flagged="STARRED" in ids,
             has_attachment="multipart/mixed" in str((d.get("payload") or {}).get("mimeType") or "").lower(),
             containers=[i for i in ids if i not in _HIDE], size=size, message_id=h.get("message-id", ""),
-            in_reply_to=h.get("in-reply-to", ""), list_id=h.get("list-id", ""), msg=gmail_api.msg_from_gmail(d))
+            in_reply_to=h.get("in-reply-to", ""), list_id=h.get("list-id", ""),
+            references=T.message_ids(h.get("references", "")), msg=gmail_api.msg_from_gmail(d))
 
     # ── the contract ───────────────────────────────────────────────────────
     async def sent_container(self) -> Optional[str]:
