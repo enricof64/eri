@@ -266,6 +266,10 @@ def prune(dest: str, keep: int) -> None:
         shutil.rmtree(os.path.join(dest, g), ignore_errors=True)
 
 
+def now_utc() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
 def cmd_run(args) -> int:
     cfg = load_config(args.config)
     dest = args.dest or cfg.get("dest")
@@ -277,7 +281,7 @@ def cmd_run(args) -> int:
         if n not in cfg["modules"]:
             raise ExportError(f"unknown module {n!r}")
     os.makedirs(dest, mode=0o700, exist_ok=True)
-    gen = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    gen = now_utc().strftime("%Y%m%d-%H%M%S")
     tmp_gen = os.path.join(dest, f".tmp-{gen}-{os.getpid()}")
     os.makedirs(tmp_gen, mode=0o700)
     modules = {}
@@ -288,7 +292,7 @@ def cmd_run(args) -> int:
             log(f"{n}: {e['status']}" + (f" ({e['counts']['files']} files, {e['counts']['records']} records)"
                                          if e["status"] == "ok" else f" - {e['error']}"))
         manifest = {"format_version": FORMAT_VERSION, "tool_version": TOOL_VERSION, "generation": gen,
-                    "created_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "created_at": now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"),
                     "modules": modules, "content_sha256": content_hash(modules)}
         with open(os.path.join(tmp_gen, "MANIFEST.json"), "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2, sort_keys=True)

@@ -41,6 +41,18 @@ def world(tmp_path):
     return tmp_path, cfg, cfgp
 
 
+@pytest.fixture(autouse=True)
+def ticking_clock(monkeypatch):
+    """Each call of the export clock is one second later: no sleeping, no collisions, whatever other tests patch."""
+    import datetime as dt
+    state = {"t": dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)}
+
+    def now():
+        state["t"] += dt.timedelta(seconds=2)
+        return state["t"]
+    monkeypatch.setattr(ex, "now_utc", now)
+
+
 def run(cfgp, *extra):
     return ex.main(["run", "--config", str(cfgp), *extra])
 
@@ -87,8 +99,6 @@ def test_content_hash_is_stable(world):
     tmp, _, cfgp = world
     run(cfgp)
     a = json.loads((latest(tmp) / "MANIFEST.json").read_text())["content_sha256"]
-    import time
-    time.sleep(1.1)
     run(cfgp)
     b = json.loads((latest(tmp) / "MANIFEST.json").read_text())["content_sha256"]
     assert a == b
@@ -96,10 +106,8 @@ def test_content_hash_is_stable(world):
 
 def test_retention_keeps_n(world):
     tmp, _, cfgp = world
-    import time
     for _ in range(3):
         run(cfgp)
-        time.sleep(1.1)
     gens = [p for p in (tmp / "out").iterdir() if p.name[0].isdigit()]
     assert len(gens) == 2
 
@@ -174,8 +182,8 @@ def test_verify_rejects_unsafe_manifest_path(world):
 def test_verify_max_age(world):
     tmp, _, cfgp = world
     run(cfgp)
-    assert ex.verify_generation(str(latest(tmp)), max_age_h=1) == []
-    assert any("too old" in p for p in ex.verify_generation(str(latest(tmp)), max_age_h=0))
+    assert any("too old" in p for p in ex.verify_generation(str(latest(tmp)), max_age_h=1))   # the clock says 2026-01
+    assert not any("too old" in p for p in ex.verify_generation(str(latest(tmp)), max_age_h=10 ** 6))
 
 
 def test_malformed_vcf_fails_module(world):
