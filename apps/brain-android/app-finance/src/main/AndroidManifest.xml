@@ -27,6 +27,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- «Accedi con <provider>» (SPEC §94.6): the provider sends the browser back to eri://oauth/callback/finance. One path per app, so
+                 two ERI apps never take each other's redirect. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="eri" android:host="oauth" android:path="/callback/finance" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

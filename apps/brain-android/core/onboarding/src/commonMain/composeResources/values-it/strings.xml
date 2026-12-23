@@ -150,6 +150,7 @@
     <string name="onboarding_qr_prompt">Inquadra il QR di «Collega l'app» (dashboard → Impostazioni)</string>
     <string name="onboarding_err_no_profile">Nessun profilo configurato.</string>
     <string name="onboarding_err_identity_unknown">Questo account non è collegato a nessun utente ERI. Chiedi all'amministratore del server di collegarlo.</string>
+    <string name="onboarding_err_auth_bad_request">Questo server non accetta ancora l'accesso da questa app (potrebbe servire un aggiornamento). Usa il QR di collegamento, oppure chiedi all'amministratore.</string>
     <string name="onboarding_err_group_denied">Questo account non è autorizzato a usare ERI su questo server.</string>
     <string name="onboarding_err_idp_invalid">Accesso non valido o scaduto: riprova.</string>
     <string name="onboarding_err_provider_unknown">Il server non offre più questo accesso: aggiorna e riprova.</string>
