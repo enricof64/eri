@@ -71,8 +71,8 @@ test('the link is the base plus the producer path, and nothing in it can break o
   // the server's own base wins over the stored one
   assert.equal(L.linkUrl('https://old.example', link({ share_base: 'https://share.example' })), 'https://share.example/files/abc_DEF-123');
   assert.equal(L.createdUrl(null, { url_path: '/files/abc', share_base: 'https://share.example' }), 'https://share.example/files/abc');
-  assert.equal(L.extendNoteKey({ mine: true }), 'tab.files.link_extend_note_mine');
-  assert.equal(L.extendNoteKey({ mine: false }), 'tab.files.link_extend_note_other');
+  assert.equal(L.extendNoteKey({ mine: true }), 'tab.files.link_extend_note_untold');
+  assert.equal(L.extendNoteKey({ mine: false }), 'tab.files.link_extend_note_told');
   assert.equal(L.extendNoteKey({}), 'tab.files.link_extend_note');
   assert.equal(L.createdUrl('https://share.example', { url_path: '/files/a?b' }), null);
 });

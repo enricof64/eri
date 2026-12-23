@@ -381,7 +381,7 @@ private fun ExtendDialog(link: ShareLink, nowSec: Long, onDismiss: () -> Unit, o
                 Text(stringResource(Res.string.link_extend_to, daysText, FilesFormat.date(nowSec + d * ShareRules.DAY_SEC)), style = MaterialTheme.typography.titleSmall)
                 if (min < ShareRules.MAX_DAYS) Slider(value, { value = it }, valueRange = min.toFloat()..ShareRules.MAX_DAYS.toFloat(), steps = (ShareRules.MAX_DAYS - min - 1).coerceAtLeast(0),
                     modifier = Modifier.semantics { contentDescription = label; stateDescription = daysText })
-                Text(stringResource(when (link.mine) { true -> Res.string.link_extend_note_mine; false -> Res.string.link_extend_note_other; null -> Res.string.link_extend_note }), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(when (link.mine) { true -> Res.string.link_extend_note_untold; false -> Res.string.link_extend_note_told; null -> Res.string.link_extend_note }), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton({ onOk(d) }) { Text(stringResource(Res.string.link_extend)) } },

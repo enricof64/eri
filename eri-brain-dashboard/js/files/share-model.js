@@ -82,8 +82,8 @@ export function linkUrl(base, link) {
 
 /** Which note the extend dialog shows: the server says whether the caller made the link (`mine`); an older server does not. */
 export function extendNoteKey(link) {
-  if (link?.mine === true) return 'tab.files.link_extend_note_mine';
-  if (link?.mine === false) return 'tab.files.link_extend_note_other';
+  if (link?.mine === true) return 'tab.files.link_extend_note_untold';
+  if (link?.mine === false) return 'tab.files.link_extend_note_told';
   return 'tab.files.link_extend_note';
 }
 
