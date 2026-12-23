@@ -94,6 +94,30 @@ def test_a_session_that_points_to_another_host_is_refused(fake):
     assert e.value.code == "mail.provider" and fake.calls == []
 
 
+def test_a_relative_session_and_a_well_known_redirect_are_followed_on_the_same_origin(fake):
+    """What a real server (Stalwart) does: `/.well-known/jmap` answers 307 and the session carries relative URLs."""
+    fake.relative, fake.wellknown_redirect = True, "/jmap/session"
+    got = asyncio.run(adapter(fake).folders())
+    assert "inbox" in [f.role for f in got] and ("GET", "/jmap/session") in fake.http and ("POST", "/api") in fake.http
+
+
+def test_a_redirect_to_another_origin_is_not_followed_and_the_token_stays_home(fake):
+    fake.wellknown_redirect = "http://169.254.169.254/jmap/session"
+    with pytest.raises(B.MailError) as e:
+        asyncio.run(adapter(fake).folders())
+    assert e.value.code == "mail.provider" and fake.calls == []
+    fake.wellknown_redirect = "/.well-known/jmap"                              # a loop is bounded
+    with pytest.raises(B.MailError) as e:
+        asyncio.run(adapter(fake).folders())
+    assert e.value.code == "mail.provider"
+
+
+def test_a_state_the_server_cannot_read_is_a_resync_not_an_error(fake):
+    """Real Stalwart answers `invalidArguments` (not `cannotCalculateChanges`) to a `sinceState` it never issued."""
+    c = asyncio.run(adapter(fake).changes('{"j":"garbage"}'))
+    assert c.reset is True and c.cursor
+
+
 def test_the_method_guard_refuses_a_write_before_the_request(fake):
     ad = adapter(fake)
 

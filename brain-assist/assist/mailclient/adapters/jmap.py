@@ -16,7 +16,7 @@ import json
 import re
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 
@@ -44,6 +44,10 @@ class JmapConfig:
     own: str = ""
     allow_http: bool = False                  # tests on loopback only
     timeout: float = 20.0
+
+
+def name_of(calls: List[List[Any]], cid: str) -> str:
+    return next((str(c[0]) for c in calls if c[2] == cid), "")
 
 
 class _Stale(Exception):
@@ -102,8 +106,18 @@ class JmapAdapter:
         u = self.cfg.session_url
         if _origin(u)[0] != "https" and not self.cfg.allow_http:
             raise B.MailError("mail.tls_required", "a JMAP server must be reached over https")
+        base = u
         try:
-            r = await c.get(u)
+            for _hop in range(4):                      # RFC 8620 §2.2: `/.well-known/jmap` redirects to the session resource
+                r = await c.get(base)
+                if r.status_code not in (301, 302, 303, 307, 308):
+                    break
+                nxt = urljoin(base, r.headers.get("location") or "")
+                if _origin(nxt) != _origin(u):          # only on the same origin: the token never follows a redirect elsewhere
+                    raise B.MailError("mail.provider", "the server's session resource is not usable")
+                base = nxt
+            else:
+                raise B.MailError("mail.provider", "the server's session resource is not usable")
         except httpx.HTTPError:
             raise B.MailError("mail.unreachable", "the JMAP server did not answer") from None
         if r.status_code != 200:
@@ -113,7 +127,10 @@ class JmapAdapter:
             caps = s["capabilities"]
             acc = s["primaryAccounts"][MAIL]
             for k in ("apiUrl", "downloadUrl", "eventSourceUrl"):
-                if _origin(str(s.get(k) or "")) != _origin(u):          # a session may not send us to another host
+                if not s.get(k):
+                    raise ValueError(k)
+                s[k] = urljoin(base, str(s[k]))                # a server may answer a relative URL (Stalwart does in some modes)
+                if _origin(s[k]) != _origin(u):                # a session may not send us to another host
                     raise ValueError(k)
         except (ValueError, KeyError, TypeError):
             raise B.MailError("mail.provider", "the server's session resource is not usable") from None
@@ -144,7 +161,9 @@ class JmapAdapter:
             for name, args, cid in resp:
                 if name == "error":
                     t = str(args.get("type") or "")
-                    if t == "cannotCalculateChanges":
+                    # `invalidArguments` on a `*/changes` call is a state string the server cannot read (Stalwart answers that for
+                    # a state it never issued): a resync is always right, so it is the same as `cannotCalculateChanges`
+                    if t == "cannotCalculateChanges" or (t == "invalidArguments" and name_of(calls, cid).endswith("/changes")):
                         raise _Stale()
                     raise B.MailError("mail.not_found" if t in ("notFound", "invalidArguments") else "mail.provider",
                                       "the JMAP server refused a method")

@@ -44,7 +44,7 @@ On `main`, require exactly these status checks (the names the workflows write):
 - `Privacy guard` (`privacy.yml`).
 
 Do NOT require `Full CI` (a commit status that a fork PR cannot write), nor the
-path-scoped workflows (`Install smoke`, `iOS compile (Linux)`, `migrations`,
+path-scoped workflows (`Install smoke`, `Mail JMAP (real Stalwart)`, `iOS compile (Linux)`, `migrations`,
 `providers`, `dependency-audit`): with path filters they are simply absent when
 the PR does not touch their paths, and a missing required check blocks the merge
 forever. Optionally also require "branches up to date" and keep "Do not allow
@@ -219,7 +219,7 @@ concurrency group and every job is skipped, so they cannot cancel a full run.
 event may not arrive when the merge or the branch deletion is done with a bot
 token, and after a squash merge the merge ref of the retargeted PR can conflict
 and the checkout fail: in both cases rebase and push. The path-scoped workflows
-outside "Checks result" (`install-smoke`, `ios-compile-linux`, `privacy`,
+outside "Checks result" (`install-smoke`, `mail-jmap-real`, `ios-compile-linux`, `privacy`,
 `migrations`) are not retriggered by a retarget; a push does it.
 
 ## Gradle cache
