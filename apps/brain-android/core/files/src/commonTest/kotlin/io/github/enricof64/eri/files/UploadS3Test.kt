@@ -60,6 +60,7 @@ class UploadS3Test {
     @Test fun aDrainCancelledInsideACommitLeavesThatJobAskingFirstAndTouchesNoOther() = runTest {
         mgr.start()
         mgr.enqueue("alice", "Notes", "one.bin", 300, "r1")
+        now += 1_000                                    // the drain runs the OLDEST job first: equal times fall back to a random id, so one.bin was not always first
         mgr.enqueue("alice", "Notes", "two.bin", 300, "r2")
         // a third job that another worker has in flight: it must not be reset by this one being stopped
         val other = UploadJob("zz", "alice", UploadRequest(OpIds.newId(), "Notes/three.bin", 300, createOnly = true), "r3", 9_999_999_999_999L, state = UploadState.UPLOADING, uploadId = "u3", offset = 128, offsetVerified = true)
