@@ -152,4 +152,24 @@
     <string name="server_bad_address">Questo non è un indirizzo valido.</string>
     <string name="server_http_lan">http:// in chiaro è ammesso solo su rete di casa o VPN. Usa https://.</string>
     <string name="wrong_host_hint">Questo indirizzo non sembra un server ERI Files.</string>
+    <!-- condivisione con risposta e i miei dispositivi -->
+    <string name="invitations_open">Inviti</string>
+    <string name="invitations_open_n">Inviti (%1$d)</string>
+    <string name="invitations_title">Inviti</string>
+    <string name="invitations_none">Nessun invito in attesa.</string>
+    <string name="invitations_from">Da %1$s · %2$s</string>
+    <string name="invitations_accept">Accetta</string>
+    <string name="invitations_decline">Rifiuta</string>
+    <string name="invitations_accepted">Ora hai “%1$s”.</string>
+    <string name="invitations_declined">Hai rifiutato “%1$s”.</string>
+    <string name="invitations_sent">In attesa di risposta</string>
+    <string name="invitations_waiting_for">%1$s · %2$s</string>
+    <string name="invitations_withdraw">Ritira</string>
+    <string name="share_folder_offered">Invito inviato. La persona avrà accesso quando accetta.</string>
+    <string name="devices_open">I miei dispositivi</string>
+    <string name="devices_title">I miei dispositivi</string>
+    <string name="devices_note">I dispositivi che possono aprire i tuoi file. Revoca uno che non usi più o che hai perso: smette di funzionare subito.</string>
+    <string name="devices_none">Nessun dispositivo.</string>
+    <string name="devices_readonly">Solo lettura</string>
+    <string name="devices_revoke">Revoca</string>
 </resources>

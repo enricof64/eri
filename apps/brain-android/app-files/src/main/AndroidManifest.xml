@@ -30,6 +30,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- brain://files/invitations: the notification of a share offered to the person. Explicit package from ERI Brain, or a tap. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="files" />
+            </intent-filter>
             <!-- "Send to ERI Files" in the share sheet: one file or many, any type. The files are copied before anything is queued. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

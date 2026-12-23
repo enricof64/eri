@@ -44,8 +44,16 @@ class NativeBackend(
     /** SHARE_FOLDER is learned, not assumed: the server has the folder routes only when its switch is on ([refreshCapabilities]). */
     @kotlin.concurrent.Volatile private var folderSharing = false
 
+    /** INVITATIONS is learned the same way: a server older than schema v8 has no `/invitations`. */
+    @kotlin.concurrent.Volatile private var invitationsRoute = false
+
     override val capabilities: Capabilities
-        get() = if (folderSharing) Capabilities(WRITE_PATH.supported + Capability.SHARE_FOLDER, WRITE_PATH.limits) else WRITE_PATH
+        get() {
+            var set = WRITE_PATH.supported
+            if (folderSharing) set = set + Capability.SHARE_FOLDER
+            if (invitationsRoute) set = set + Capability.INVITATIONS
+            return if (set == WRITE_PATH.supported) WRITE_PATH else Capabilities(set, WRITE_PATH.limits)
+        }
 
     // ---- browse ----
     override suspend fun spaces(): List<Space> =
@@ -184,8 +192,46 @@ class NativeBackend(
      * (no network, 5xx, 401) says nothing and leaves the last answer as it was, so a bad moment never hides or invents the feature.
      */
     override suspend fun refreshCapabilities() {
+        // the inbox route: 200 = this server has offers (and per-person devices); 404 = an older one. Anything else says nothing.
+        val inv = try { get("$base/invitations").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
+        when (inv) { 200 -> invitationsRoute = true; 404 -> invitationsRoute = false }
         val code = try { get("$base/shared").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         when (code) { 200 -> folderSharing = true; 404 -> folderSharing = false }
+    }
+
+    // ---- sharing with an answer, and the person's devices ----
+    override suspend fun invitations(): InvitationsResponse =
+        decode(get("$base/invitations"), InvitationsResponse.serializer())
+
+    override suspend fun offerShare(space: String, member: String, role: SpaceRole, folderId: String?) {
+        require(role == SpaceRole.READ || role == SpaceRole.WRITE) { "an offer is read or write" }
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("member", kotlinx.serialization.json.JsonPrimitive(member))
+            put("role", kotlinx.serialization.json.JsonPrimitive(role.wire))
+            if (folderId != null) put("item", kotlinx.serialization.json.JsonPrimitive(folderId))
+        }
+        val r = post("$base/${seg(space)}/invitations", body)
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    override suspend fun answerInvitation(id: Long, accept: Boolean) {
+        val r = post("$base/invitations/$id/${if (accept) "accept" else "decline"}", null)
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    override suspend fun withdrawInvitation(id: Long) {
+        val t = token()
+        val r = call { http.delete("$base/invitations/$id") { bearerAuth(t) } }
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    override suspend fun devices(): List<DeviceInfo> =
+        decode(get("$base/devices"), DevicesResponse.serializer()).devices
+
+    override suspend fun revokeDevice(id: Long) {
+        val t = token()
+        val r = call { http.delete("$base/devices/$id") { bearerAuth(t) } }
+        if (!r.status.isSuccess()) throw fail(r)
     }
 
     override suspend fun sharedWithMe(): List<SharedFolder> =

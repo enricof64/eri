@@ -116,6 +116,19 @@ interface FilesBackend {
     suspend fun folderMembers(space: String, folderId: String): FolderMembers = throw FilesError.Unsupported("folder sharing")
     suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole): Unit = throw FilesError.Unsupported("folder sharing")
     suspend fun removeFolderMember(space: String, folderId: String, member: String): Unit = throw FilesError.Unsupported("folder sharing")
+
+    // ---- sharing with an answer, and the person's devices (INVITATIONS) ----
+    /** `GET /v1/files/invitations`: the offers waiting for the caller's answer and the ones the caller made. */
+    suspend fun invitations(): InvitationsResponse = throw FilesError.Unsupported("invitations")
+    /** `POST /v1/files/{space}/invitations`: offer the space (or the folder [folderId]) to [member]. Nothing is granted until they accept. */
+    suspend fun offerShare(space: String, member: String, role: SpaceRole, folderId: String? = null): Unit = throw FilesError.Unsupported("invitations")
+    /** Answer an offer made to the caller: accept or decline. A 404 means it is already answered, withdrawn or expired. */
+    suspend fun answerInvitation(id: Long, accept: Boolean): Unit = throw FilesError.Unsupported("invitations")
+    /** Withdraw an offer nobody has answered yet. */
+    suspend fun withdrawInvitation(id: Long): Unit = throw FilesError.Unsupported("invitations")
+    /** `GET /v1/files/devices`: the caller's own devices. */
+    suspend fun devices(): List<DeviceInfo> = throw FilesError.Unsupported("devices")
+    suspend fun revokeDevice(id: Long): Unit = throw FilesError.Unsupported("devices")
 }
 
 /**
@@ -164,4 +177,10 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun folderMembers(space: String, folderId: String): FolderMembers { need(Capability.SHARE_FOLDER); return inner.folderMembers(space, folderId) }
     override suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole) { need(Capability.SHARE_FOLDER); inner.setFolderMember(space, folderId, member, role) }
     override suspend fun removeFolderMember(space: String, folderId: String, member: String) { need(Capability.SHARE_FOLDER); inner.removeFolderMember(space, folderId, member) }
+    override suspend fun invitations(): InvitationsResponse { need(Capability.INVITATIONS); return inner.invitations() }
+    override suspend fun offerShare(space: String, member: String, role: SpaceRole, folderId: String?) { need(Capability.INVITATIONS); inner.offerShare(space, member, role, folderId) }
+    override suspend fun answerInvitation(id: Long, accept: Boolean) { need(Capability.INVITATIONS); inner.answerInvitation(id, accept) }
+    override suspend fun withdrawInvitation(id: Long) { need(Capability.INVITATIONS); inner.withdrawInvitation(id) }
+    override suspend fun devices(): List<DeviceInfo> { need(Capability.INVITATIONS); return inner.devices() }
+    override suspend fun revokeDevice(id: Long) { need(Capability.INVITATIONS); inner.revokeDevice(id) }
 }

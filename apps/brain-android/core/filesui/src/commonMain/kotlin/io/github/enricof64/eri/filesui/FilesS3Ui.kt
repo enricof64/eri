@@ -225,6 +225,8 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
     LaunchedEffect(ctl, reload) { sheet = ctl.load() }
     val noEffect = stringResource(Res.string.share_folder_no_effect, who.trim().lowercase())
     val invalid = stringResource(Res.string.share_folder_invalid)
+    val offered = stringResource(Res.string.share_folder_offered)
+    var note by remember { mutableStateOf<String?>(null) }
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
@@ -248,6 +250,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
                     })
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+                note?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
                 failure?.let { Text(stringResource(errorTextResource(it)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
                 val ready = (sheet as? FolderSharingController.Sheet.Ready)?.members
                 if (ready != null) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,9 +261,10 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
                     }
                     Button({
                         scope.launch {
-                            message = null; failure = null
+                            message = null; failure = null; note = null
                             when (val o = ctl.grant(ready, who, role)) {
                                 FolderSharingController.Outcome.Done -> { who = ""; reload++ }
+                                FolderSharingController.Outcome.Offered -> { who = ""; reload++; note = offered }
                                 is FolderSharingController.Outcome.NoEffect -> message = noEffect
                                 is FolderSharingController.Outcome.Invalid -> message = invalid
                                 is FolderSharingController.Outcome.Failed -> failure = o.error

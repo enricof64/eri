@@ -106,8 +106,11 @@ private enum class Tab { FILES, SEARCH, SHARED }
 
 /** ERI Files: File · Cerca · Condivisi (boards 1, 3, 4 of the F5 plan). "Add" is not a tab: it is the "+" of a folder, shown to a person who may write there (S2). */
 @Composable
-fun FilesRoot(env: FilesEnv, openAt: String? = null) {
-    var tab by remember { mutableStateOf(Tab.FILES) }
+fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = false) {
+    // a tapped invitation notification opens the inbox on the Shared tab
+    var tab by remember { mutableStateOf(if (openInvitations) Tab.SHARED else Tab.FILES) }
+    var inbox by remember(env, openInvitations) { mutableStateOf(openInvitations) }
+    var devices by remember(env) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     // reset with the environment: a saved address rebuilds it, and the screen closes by itself
     var settings by remember(env) { mutableStateOf(false) }
@@ -130,12 +133,14 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null) {
                 when (tab) {
                     Tab.FILES -> FilesTab(env, ctl, { settings = true }) { preview = it }
                     Tab.SEARCH -> SearchTab(env) { preview = it }
-                    Tab.SHARED -> SharedTab(env, { space -> tab = Tab.FILES; ctl.pendingSpace = space }) { f -> tab = Tab.FILES; ctl.pendingShared = f }
+                    Tab.SHARED -> SharedTab(env, { space -> tab = Tab.FILES; ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> tab = Tab.FILES; ctl.pendingShared = f }
                 }
             }
         }
         preview?.let { PreviewScreen(env, it) { preview = null } }
         if (settings) FilesServerScreen(env) { settings = false }
+        if (inbox) InvitationsScreen(env) { inbox = false }
+        if (devices) DevicesScreen(env) { devices = false }
     }
 }
 
@@ -393,7 +398,7 @@ private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (()
 // ---------------------------------------------------------------------------------------------- shared
 
 @Composable
-private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openFolder: (SharedFolder) -> Unit) {
+private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () -> Unit, openDevices: () -> Unit, openFolder: (SharedFolder) -> Unit) {
     val spaces by produceState<FilesLoad<List<Space>>?>(null, env) { value = env.repo.spaces() }
     when (val s = spaces) {
         null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -401,6 +406,7 @@ private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openFolder: (S
         is FilesLoad.Ready -> {
             val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER && !it.folderOnly }
             Column {
+                InvitationsDoors(env, openInbox, openDevices)
                 Text(stringResource(Res.string.shared_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (shared.isEmpty()) Text(stringResource(Res.string.shared_empty), Modifier.padding(horizontal = 16.dp))
                 LazyColumn {

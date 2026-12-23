@@ -65,6 +65,8 @@ sealed interface BrainRoute {
     /** A native wiki page (`brain://wiki/<page id>`, SPEC §806): opened by ERI Note's Wiki section. */
     /** brain-assist SPEC §854: `brain://crews[/<crew id>/runs/<job>]` (the push of a human gate): the Crew page, and a run when named. */
     data class Crews(val crewId: String? = null, val job: String? = null) : BrainRoute
+    /** `brain://files/invitations[?id=<n>]`: a share offered to the person in ERI Files, answered in its inbox. Only a numeric id travels. */
+    data class FilesInvitations(val id: String? = null) : BrainRoute
     data class Wiki(val pageId: String) : BrainRoute
     data class AddProfile(val parse: InviteParse) : BrainRoute
     data class Unknown(val raw: String) : BrainRoute
@@ -142,6 +144,9 @@ sealed interface BrainRoute {
                     val job = seg.getOrNull(2)?.takeIf(JOB_ID::matches)
                     if (crew != null && seg.getOrNull(1) == "runs" && job != null) Crews(crew, job) else Crews()
                 }
+                "files" -> if (u.pathSegments.firstOrNull() == "invitations") {
+                    FilesInvitations(u.query["id"]?.takeIf { it.isNotEmpty() && it.length <= 18 && it.all(Char::isDigit) })
+                } else Unknown(raw)
                 "wiki" -> u.pathSegments.firstOrNull()?.takeIf(WIKI_PAGE_ID::matches)?.let { Wiki(it) } ?: Unknown(raw)
                 "add-profile" -> AddProfile(ProfileInvites.parse(raw))
                 else -> Unknown(raw)

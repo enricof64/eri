@@ -152,4 +152,24 @@
     <string name="server_bad_address">This is not a valid address.</string>
     <string name="server_http_lan">Plain http:// is allowed only on a home network or VPN. Use https://.</string>
     <string name="wrong_host_hint">This address does not look like an ERI Files server.</string>
+    <!-- sharing with an answer, and my devices -->
+    <string name="invitations_open">Invitations</string>
+    <string name="invitations_open_n">Invitations (%1$d)</string>
+    <string name="invitations_title">Invitations</string>
+    <string name="invitations_none">No invitation is waiting for you.</string>
+    <string name="invitations_from">From %1$s · %2$s</string>
+    <string name="invitations_accept">Accept</string>
+    <string name="invitations_decline">Decline</string>
+    <string name="invitations_accepted">You now have “%1$s”.</string>
+    <string name="invitations_declined">You declined “%1$s”.</string>
+    <string name="invitations_sent">Waiting for an answer</string>
+    <string name="invitations_waiting_for">%1$s · %2$s</string>
+    <string name="invitations_withdraw">Withdraw</string>
+    <string name="share_folder_offered">Invitation sent. The person gets access when they accept.</string>
+    <string name="devices_open">My devices</string>
+    <string name="devices_title">My devices</string>
+    <string name="devices_note">The devices that can open your files. Revoke one you no longer use or have lost: it stops working at once.</string>
+    <string name="devices_none">No device.</string>
+    <string name="devices_readonly">Read only</string>
+    <string name="devices_revoke">Revoke</string>
 </resources>
