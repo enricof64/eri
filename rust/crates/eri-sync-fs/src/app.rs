@@ -112,6 +112,90 @@ pub struct Outcome {
     pub last: RoundReport,
 }
 
+/// What the shell shows, written to `.eri-sync/status.json` (atomically) before and after every sync pass. The shell
+/// never reads the database: this file is the contract between the engine and any UI (`eri-sync status --json` prints it).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatusFile {
+    pub version: u32,
+    /// `never`, `syncing`, `idle` (in step), `waiting` (work left, nothing wrong), `offline` (server unreachable: work is
+    /// kept and retried with the same operation ids), `revoked`, `root_missing`, `needs_confirmation` (mass delete),
+    /// `disk_full`.
+    pub state: String,
+    /// Unix seconds of the last write.
+    pub updated: i64,
+    /// Unix seconds of the last pass that ended in step.
+    pub last_in_step: Option<i64>,
+    pub space: String,
+    pub device: String,
+    pub rounds: u32,
+    /// Files waiting for a person (`eri-sync release`): path -> why.
+    pub quarantined: Vec<StatusPath>,
+    /// Files the engine will not touch (a name that cannot exist here, a case collision): path -> why.
+    pub blocked: Vec<StatusPath>,
+    /// Operations whose answer was lost and are asked about first thing next pass.
+    pub pending_ops: usize,
+    /// Operations given up on for this device.
+    pub parked: usize,
+    /// The guard's sentence when a mass delete waits for a yes.
+    pub message: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatusPath {
+    pub path: String,
+    pub why: String,
+}
+
+pub fn status_path(dir: &Path) -> PathBuf {
+    dir.join(AREA).join("status.json")
+}
+
+pub fn read_status(dir: &Path) -> Option<StatusFile> {
+    serde_json::from_slice(&std::fs::read(status_path(dir)).ok()?).ok()
+}
+
+fn write_status(dir: &Path, s: &StatusFile) {
+    let p = status_path(dir);
+    let tmp = p.with_extension("json.tmp");
+    if let Ok(b) = serde_json::to_vec_pretty(s)
+        && std::fs::write(&tmp, b).is_ok()
+    {
+        let _ = std::fs::rename(tmp, p); // a status that cannot be written never stops a sync
+    }
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// One pass of the engine at a time per folder, across processes: the engine assumes a single writer of `.eri-sync/state.sqlite`
+/// (two would plan from the same state and send the same operations twice). The lock is a file held for the length of a pass (or
+/// of a `release`), taken with the system's advisory lock, so a killed process never leaves it behind.
+pub fn pass_lock(dir: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(dir.join(AREA)).map_err(|e| e.to_string())?;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(AREA).join("lock"))
+        .map_err(|e| e.to_string())?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "another eri-sync is already working on {}",
+            dir.display()
+        )),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
+    }
+}
+
+/// Written by `release` so that a running `watch` reads the new state before its next pass.
+fn reopen_marker(dir: &Path) -> PathBuf {
+    dir.join(AREA).join("reopen")
+}
+
 pub struct Session {
     pub dir: PathBuf,
     pub fs: DirFs,
@@ -143,7 +227,12 @@ impl Session {
             dir: dir.to_owned(),
             fs: DirFs::new(dir),
             store,
-            tr: HttpTransport::new(&c.url, &c.space, &c.token)?,
+            tr: {
+                let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;
+                // a cut upload continues from the byte the server holds, also after a restart of this process
+                t.resume_dir = Some(dir.join(AREA).join("uploads"));
+                t
+            },
             engine,
         })
     }
@@ -151,6 +240,84 @@ impl Session {
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
     /// attempt (the caller retries later with the same operation ids).
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
+        let _pass = pass_lock(&self.dir)?;
+        self.publish("syncing", None, &Outcome::default());
+        let out = self.sync_rounds(max_rounds);
+        match &out {
+            Ok(o) => {
+                let r = &o.last;
+                let state = if r.root_missing {
+                    "root_missing"
+                } else if r.revoked {
+                    "revoked"
+                } else if r.guard.is_some() {
+                    "needs_confirmation"
+                } else if r.net_error {
+                    "offline"
+                } else if r.disk_full {
+                    "disk_full"
+                } else if o.converged {
+                    "idle"
+                } else {
+                    "waiting"
+                };
+                self.publish(state, r.guard.clone(), o);
+            }
+            Err(e) => self.publish("waiting", Some(e.clone()), &Outcome::default()),
+        }
+        out
+    }
+
+    fn publish(&self, state: &str, message: Option<String>, o: &Outcome) {
+        let prev = read_status(&self.dir);
+        let c = load_config(&self.dir).ok();
+        let st = &self.engine.st;
+        let blocked = o
+            .last
+            .blocked
+            .iter()
+            .map(|(p, w)| StatusPath {
+                path: p.clone(),
+                why: w.clone(),
+            })
+            .collect::<Vec<_>>();
+        let done = state == "idle";
+        write_status(
+            &self.dir,
+            &StatusFile {
+                version: 1,
+                state: state.to_owned(),
+                updated: now(),
+                last_in_step: if done {
+                    Some(now())
+                } else {
+                    prev.as_ref().and_then(|p| p.last_in_step)
+                },
+                space: c.as_ref().map(|c| c.space.clone()).unwrap_or_default(),
+                device: c.map(|c| c.device).unwrap_or_default(),
+                rounds: o.rounds,
+                quarantined: st
+                    .quarantine
+                    .iter()
+                    .map(|(p, q)| StatusPath {
+                        path: p.clone(),
+                        why: q.why.clone(),
+                    })
+                    .collect(),
+                // while a pass is running, the last known list of blocked paths stays
+                blocked: if state == "syncing" {
+                    prev.map(|p| p.blocked).unwrap_or_default()
+                } else {
+                    blocked
+                },
+                pending_ops: st.pending_ops.len(),
+                parked: st.parked.len(),
+                message,
+            },
+        );
+    }
+
+    fn sync_rounds(&mut self, max_rounds: u32) -> Result<Outcome, String> {
         let mut out = Outcome::default();
         for _ in 0..max_rounds {
             let r = self
@@ -195,6 +362,7 @@ impl Session {
     /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
+        let _pass = pass_lock(&self.dir)?; // not in the middle of a pass of another process
         let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
         };
@@ -207,7 +375,14 @@ impl Session {
         );
         self.store.commit(std::slice::from_ref(&d))?;
         self.engine.st.apply(&d);
+        let _ = std::fs::write(reopen_marker(&self.dir), b"1"); // a running `watch` picks the decision up
         Ok(true)
+    }
+
+    /// True once (and the marker is gone) when another process decided something (`release`): the caller opens the folder
+    /// again, so the engine plans from the state on disk.
+    pub fn take_reopen(&self) -> bool {
+        std::fs::remove_file(reopen_marker(&self.dir)).is_ok()
     }
 }
 

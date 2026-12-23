@@ -7,9 +7,26 @@ use eri_sync_core::transport::{Changes, Head, OpAnswer, Page, PutBase, TErr, TRe
 use eri_sync_core::types::{Hash, RItem, Rid};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
 use std::time::Duration;
+
+/// Files at least this big go through the resumable `/uploads` route (8 MiB): a cut transfer continues from the
+/// byte the server holds instead of restarting. Smaller ones are one `PUT /content`.
+pub const RESUME_THRESHOLD: u64 = 8 << 20;
+/// Bytes per `PATCH` (4 MiB): the most a cut connection can cost to send again.
+pub const RESUME_CHUNK: u64 = 4 << 20;
+
+/// An upload session the server holds for one operation id: the bytes it already has are not sent again.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+struct UpSession {
+    id: String,
+    path: String,
+    hash: String,
+    size: u64,
+}
 
 pub struct HttpTransport {
     host: String,
@@ -17,6 +34,12 @@ pub struct HttpTransport {
     space: String,
     token: String,
     pub timeout: Duration,
+    /// `put` of at least this many bytes is resumable (`u64::MAX`: never).
+    pub resume_threshold: u64,
+    pub resume_chunk: u64,
+    /// Where sessions survive a restart of the client (`<dir>/<operation id>.json`); `None`: in memory only.
+    pub resume_dir: Option<PathBuf>,
+    sessions: HashMap<String, UpSession>,
 }
 
 struct Resp {
@@ -73,6 +96,10 @@ impl HttpTransport {
             space: space.to_owned(),
             token: token.to_owned(),
             timeout: Duration::from_secs(30),
+            resume_threshold: RESUME_THRESHOLD,
+            resume_chunk: RESUME_CHUNK,
+            resume_dir: None,
+            sessions: HashMap::new(),
         })
     }
 
@@ -374,6 +401,9 @@ impl Transport for HttpTransport {
         size: u64,
         body: &mut dyn Read,
     ) -> TResult<RItem> {
+        if size >= self.resume_threshold {
+            return self.put_resumable(op, path, base, hash, size, body);
+        }
         let target = format!(
             "/v1/files/{}/content?path={}",
             self.sp(),
@@ -436,5 +466,220 @@ impl HttpTransport {
         }
         let status = r["status"].as_u64().unwrap_or(500) as u16;
         Err(refusal(status, &json!({ "error": r["error"] })))
+    }
+}
+
+/// `{content_rev}-{hash16}` -> `content_rev` (the etag the server hands out for a file).
+fn rev_of_etag(etag: &str) -> Option<i64> {
+    etag.split('-').next().and_then(|r| r.parse().ok())
+}
+
+fn session_file(dir: &std::path::Path, op: &str) -> Option<PathBuf> {
+    // an operation id is a UUID; anything else never becomes a file name
+    op.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        .then(|| dir.join(format!("{op}.json")))
+}
+
+impl HttpTransport {
+    fn load_session(&mut self, op: &str, want: &UpSession) -> Option<UpSession> {
+        let found = self.sessions.get(op).cloned().or_else(|| {
+            let f = session_file(self.resume_dir.as_deref()?, op)?;
+            serde_json::from_slice::<UpSession>(&std::fs::read(f).ok()?).ok()
+        })?;
+        // the same bytes for the same path, or it is somebody else's story: start again
+        (found.hash == want.hash && found.size == want.size && found.path == want.path)
+            .then_some(found)
+    }
+
+    fn store_session(&mut self, op: &str, s: &UpSession) {
+        self.sessions.insert(op.to_owned(), s.clone());
+        if let Some(f) = self
+            .resume_dir
+            .as_deref()
+            .and_then(|d| std::fs::create_dir_all(d).ok().and(session_file(d, op)))
+        {
+            let tmp = f.with_extension("tmp");
+            if std::fs::write(&tmp, serde_json::to_vec(s).unwrap_or_default()).is_ok() {
+                let _ = std::fs::rename(tmp, f);
+            }
+        }
+    }
+
+    fn forget_session(&mut self, op: &str) {
+        self.sessions.remove(op);
+        if let Some(f) = self.resume_dir.as_deref().and_then(|d| session_file(d, op)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    /// How many bytes the server holds of upload `id` (`None`: it does not know it any more).
+    fn upload_offset(&self, id: &str) -> TResult<Option<u64>> {
+        let t = format!("/v1/files/{}/uploads/{id}", self.sp());
+        let r = self.send("HEAD", &t, &[], None, &mut std::io::empty())?;
+        match r.status {
+            204 | 200 => Ok(Some(
+                r.header("upload-offset")
+                    .and_then(|v| v.parse().ok())
+                    .ok_or_else(|| net("no Upload-Offset"))?,
+            )),
+            404 => Ok(None),
+            st => Err(refusal(st, &Value::Null)),
+        }
+    }
+
+    /// The offset of an upload that a cut connection may have left a PATCH in flight on: the server keeps appending what it
+    /// already received for a moment, so ask until two answers in a row agree (at most about a second).
+    fn settled_offset(&self, id: &str) -> TResult<Option<u64>> {
+        let mut last = self.upload_offset(id)?;
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(50));
+            let now = self.upload_offset(id)?;
+            if now == last {
+                break;
+            }
+            last = now;
+        }
+        Ok(last)
+    }
+
+    /// `POST /uploads`, `HEAD`, `PATCH` from the held offset, `POST commit`. A dropped connection leaves the session
+    /// (and its file) for the next call with the same operation id; a definite refusal discards it.
+    fn put_resumable(
+        &mut self,
+        op: &str,
+        path: &str,
+        base: &PutBase,
+        hash: &Hash,
+        size: u64,
+        body: &mut dyn Read,
+    ) -> TResult<RItem> {
+        let want = UpSession {
+            id: String::new(),
+            path: path.to_owned(),
+            hash: hash.hex(),
+            size,
+        };
+        let mut offset = 0;
+        let mut sess = None;
+        if let Some(s) = self.load_session(op, &want) {
+            match self.settled_offset(&s.id)? {
+                Some(o) if o <= size => {
+                    offset = o;
+                    sess = Some(s);
+                }
+                _ => self.forget_session(op), // the server dropped it: from the start
+            }
+        }
+        let sess = match sess {
+            Some(s) => s,
+            None => {
+                let mut b = json!({"path": path, "size": size, "hash": hash.hex(), "op_id": op});
+                match base {
+                    PutBase::Create => b["create_only"] = json!(true),
+                    PutBase::Etag(e) => {
+                        b["base_content_rev"] = json!(rev_of_etag(e).ok_or_else(|| {
+                            TErr::Other(format!("an etag without a revision: {e}"))
+                        })?)
+                    }
+                }
+                let (st, v) = self.json("POST", &format!("/{}/uploads", self.sp()), Some(b))?;
+                if st != 201 {
+                    return Err(refusal(st, &v));
+                }
+                let s = UpSession {
+                    id: v["id"]
+                        .as_str()
+                        .ok_or_else(|| TErr::Other("no upload id".into()))?
+                        .to_owned(),
+                    ..want
+                };
+                self.store_session(op, &s);
+                s
+            }
+        };
+        // `at`: how far `body` has been read. The bytes the server already holds are skipped on the way in.
+        let mut at = 0u64;
+        let mut offset_races = 0;
+        while offset < size {
+            if offset > at {
+                let n = std::io::copy(&mut (&mut *body).take(offset - at), &mut std::io::sink())
+                    .map_err(net)?;
+                if n != offset - at {
+                    return Err(net("the file is shorter than the part already sent"));
+                }
+                at = offset;
+            } else if offset < at {
+                // the server holds less than this reader has handed out: the next attempt reads the file again
+                return Err(net("the server holds less than was sent"));
+            }
+            let n = (size - offset).min(self.resume_chunk.max(1));
+            let t = format!("/v1/files/{}/uploads/{}", self.sp(), sess.id);
+            let r = self.send(
+                "PATCH",
+                &t,
+                &[
+                    ("Upload-Offset", offset.to_string()),
+                    ("Content-Type", "application/octet-stream".into()),
+                ],
+                Some(n),
+                body,
+            )?;
+            at += n;
+            match r.status {
+                204 | 200 => {
+                    offset = r
+                        .header("upload-offset")
+                        .and_then(|v| v.parse().ok())
+                        .ok_or_else(|| net("no Upload-Offset"))?;
+                }
+                st => {
+                    let v: Value =
+                        serde_json::from_slice(&r.body().map_err(net)?).unwrap_or(Value::Null);
+                    // 409 offset: the server was still taking in the end of a cut PATCH when this one arrived; ask again where it is
+                    if st == 409 && v["error"]["code"] == "offset" && offset_races < 5 {
+                        offset_races += 1;
+                        match self.upload_offset(&sess.id)? {
+                            Some(o) if o <= size => {
+                                offset = o;
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
+                    let e = refusal(st, &v);
+                    if !matches!(e, TErr::Net(_)) {
+                        self.discard_upload(op, &sess.id);
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        let (st, v) = self.json(
+            "POST",
+            &format!("/{}/uploads/{}/commit", self.sp(), sess.id),
+            None,
+        )?;
+        if st == 200 {
+            self.forget_session(op);
+            return item_of(&v).ok_or_else(|| TErr::Other("unreadable item".into()));
+        }
+        let e = refusal(st, &v);
+        if !matches!(e, TErr::Net(_)) {
+            // the server kept the upload when it could not commit it; the answer is final for THIS attempt
+            self.discard_upload(op, &sess.id);
+        }
+        Err(e)
+    }
+
+    fn discard_upload(&mut self, op: &str, id: &str) {
+        let _ = self.send(
+            "DELETE",
+            &format!("/v1/files/{}/uploads/{id}", self.sp()),
+            &[],
+            None,
+            &mut std::io::empty(),
+        );
+        self.forget_session(op);
     }
 }

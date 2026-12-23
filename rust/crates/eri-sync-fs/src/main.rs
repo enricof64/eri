@@ -3,15 +3,17 @@
 //!
 //!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive]
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
-//!     eri-sync watch  --dir D [--interval 10]                            sync forever (a scan every INTERVAL s)
-//!     eri-sync status --dir D                                            quarantined files and the journal position
+//!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
+//!                                                                        system reports a change (FSEvents on macOS)
+//!     eri-sync status --dir D [--json]                                   quarantined files and the journal position; `--json`
+//!                                                                        prints `.eri-sync/status.json` (the shell's contract)
 //!     eri-sync release --dir D PATH                                      let a quarantined file be uploaded
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
 //! `--confirm-mass-delete`.
 
-use eri_sync_fs::app::{Config, Session, init, load_config, wait};
+use eri_sync_fs::app::{Config, Session, init, load_config, read_status, wait};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -69,7 +71,19 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 let every = arg(a, "interval")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(10);
+                let (tx, rx) = std::sync::mpsc::channel();
+                // an accelerator only: without it (or after it fails) the interval is the whole story
+                let _events = if flag(a, "no-events") {
+                    None
+                } else {
+                    eri_sync_watch::watch(&d, eri_sync_fs::dirfs::AREA, tx)
+                        .map_err(|e| eprintln!("eri-sync: {e}"))
+                        .ok()
+                };
                 loop {
+                    if s.take_reopen() {
+                        s = Session::open(&d, flag(a, "confirm-mass-delete"))?;
+                    }
                     match s.sync_once(rounds) {
                         Ok(o) if o.last.net_error => {
                             eprintln!("eri-sync: the server is not reachable, trying again")
@@ -87,7 +101,15 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                         Ok(_) => {}
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
-                    wait(every);
+                    if _events.is_some() {
+                        // a burst of writes (a copy, a save) is let to settle, then the folder is looked at
+                        if let Ok(()) = rx.recv_timeout(std::time::Duration::from_secs(every)) {
+                            wait(1);
+                            while rx.try_recv().is_ok() {}
+                        }
+                    } else {
+                        wait(every);
+                    }
                 }
             }
             let o = s.sync_once(rounds)?;
@@ -115,6 +137,21 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             } else {
                 2
             }))
+        }
+        "status" if flag(a, "json") => {
+            let d = dir(a)?;
+            let st = read_status(&d).unwrap_or_default();
+            let st = if st.version == 0 {
+                eri_sync_fs::app::StatusFile {
+                    version: 1,
+                    state: "never".into(),
+                    ..st
+                }
+            } else {
+                st
+            };
+            println!("{}", serde_json::to_string(&st).map_err(|e| e.to_string())?);
+            Ok(ExitCode::SUCCESS)
         }
         "status" => {
             let d = dir(a)?;

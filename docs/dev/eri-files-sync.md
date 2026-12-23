@@ -9,6 +9,7 @@ Crates (`rust/crates/`):
 | Crate | What it is |
 |---|---|
 | `eri-sync-core` | the **pure planner** (`plan.rs`), the **engine** (`engine.rs`: one round over three seams), the seams (`transport.rs`: `Transport` = the server, `LocalFs` = the folder; `state.rs`: `StateStore` = the client database) and the **simulation** (`sim/`: model server, in-memory folder with faults, scenario driver, invariants). std + serde + blake3 + unicode-normalization only, no async runtime |
+| `eri-sync-watch` | a wake-up from the system's file events (FSEvents on macOS; `Err` elsewhere, so the caller polls). The only crate of the sync client with `unsafe` |
 | `eri-sync-fs` | the real seams: `DirFs` (a directory), `SqliteState` (the database), `HttpTransport` (the `/v1/files` API, std TCP) and the `eri-sync` command |
 
 ## Invariants (the contract every change is judged against)
@@ -261,8 +262,6 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
 ## Not done in this phase
 
 * The Tauri/`eri-desktop` UI, UniFFI/Swift/Kotlin, File Provider (F5) and the migration (F3), as agreed.
-* Resumable chunked uploads (`/uploads` + `PATCH`): the client uses `PUT /content`, which the server stages and commits
-  atomically; a cut upload restarts. The state machine has no `Uploading(offset)` yet.
 * TLS (`https://`): the client speaks plain HTTP like `eri_files_core::httpc`; see the Mac checklist.
 * A real full-disk test (`mount -t tmpfs -o size=64k`) needs CAP_SYS_ADMIN; the dev container has none. `tests/dirfs.rs`
   injects ENOSPC and the simulation fills the disk; the tmpfs test is item 9 of the Mac checklist (it also runs on any
@@ -272,11 +271,42 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
 * Clock skew and sleep are not simulated: the engine never compares clocks for correctness (revisions and hashes decide);
   the only clocks are "settled for 2 s" and the stamp in a conflict name.
 
+## The Mac client contract (2026-12-23)
+
+What a UI (the Mac shell, or any other) may rely on. All of it is verified on an Apple M3 (macOS 26): the whole Rust suite of
+`eri-sync-core`, `eri-sync-fs` and `eri-files-sync` is green there (APFS, the real server binary built for `aarch64-apple-darwin`).
+
+* **The folder is the primary.** The watched local folder tree is the truth of what the person has; the database in `.eri-sync/`
+  is an index that can be lost (a lost index is a resync that quarantines instead of guessing: see "model in one page").
+* **`.eri-sync/status.json`** (`eri-sync status --dir D --json` prints it; `state: "never"` before the first pass). The shell reads
+  this file, never the database. Written atomically before and after every pass. Fields: `version` (1), `state`, `updated`,
+  `last_in_step`, `space`, `device`, `rounds`, `quarantined[{path,why}]`, `blocked[{path,why}]`, `pending_ops`, `parked`, `message`.
+  `state` is one of `never`, `syncing`, `idle` (in step), `waiting` (work left), `offline` (server unreachable: nothing is lost,
+  the same operation ids are retried), `revoked`, `root_missing`, `needs_confirmation` (a mass delete waits for
+  `--confirm-mass-delete`), `disk_full`. Adding a field is compatible; removing or renaming one raises `version`.
+* **Offline** is a state, not an error: a pass that cannot reach the server ends `offline`, the folder keeps being edited,
+  `last_in_step` keeps the last good time, and the next pass finishes the same work (test
+  `the_status_file_tells_the_shell_what_is_going_on_and_offline_work_is_kept`).
+* **Resumable uploads.** A file of 8 MiB or more goes through `POST /uploads`, `PATCH` in 4 MiB pieces (`Upload-Offset`), `POST commit`.
+  The session (upload id, path, hash, size) is kept per operation id in `.eri-sync/uploads/<op>.json`: after a cut, a retry (even
+  from a restarted process) asks the server for the offset it holds and sends only the rest. Other bytes under the same operation
+  id start a new upload. A refusal (412/409/400) discards the session. Conditional writes keep working: an etag becomes
+  `base_content_rev` (the etag's first part IS the content revision), `create_only` stays `create_only`.
+* **File events as an accelerator.** `eri-sync watch` wakes on FSEvents (changes outside `.eri-sync/`, one second to settle) and
+  still scans every `--interval` seconds; `--no-events` turns it off. A lost event costs one interval, never a file.
+* **One pass at a time per folder, across processes.** A pass (and `release`) holds an advisory lock on `.eri-sync/lock`; a second
+  `eri-sync` on the same folder (a leftover child after a force quit, a hand-run command) is refused with "another eri-sync is already
+  working on ..." and `watch` tries again at its next turn. The lock is the file's, so a killed owner frees it. `release` writes
+  `.eri-sync/reopen` so that a running `watch` reads the decision before its next pass.
+* **Not in the client yet:** TLS (below), packages as opaque units, Finder tags, Keychain for the token (it sits in
+  `.eri-sync/config.json`, mode 0600), a LaunchAgent. The Mac shell starts and stops
+  `eri-sync` as a child process.
+
 ## The Mac checklist (what needs the owner's Mac, in order)
 
 `DirFs` uses only POSIX calls (`std::os::unix`), so it should build on macOS, but that was **not** checked here (no Darwin target in the dev image): item 1 is the first thing to do. What follows is behaviour only a real Mac shows.
 
-1. **Build and run the Linux suites on the Mac** (`cargo test -p eri-sync-core -p eri-sync-fs`): the CLI tests start the
+1. **(done 2026-12-23, green)** **Build and run the Linux suites on the Mac** (`cargo test -p eri-sync-core -p eri-sync-fs`): the CLI tests start the
    server binary, so build `eri-files-server` for `aarch64-apple-darwin` first. Expect failures only in the items below.
 2. **APFS case-insensitivity** (`case_insensitive: true` is the default on macOS in `eri-sync init`): `a.txt` -> `A.txt` is
    a rename of the same inode (`DirFs::rename` allows it by comparing dev/ino); two server names with one key must show up
@@ -286,7 +316,7 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
    upload/delete loop.
 4. **File ids**: `st_ino` on APFS is stable across renames and **reused after delete**; confirm a delete-then-create does not
    make the planner see a move+edit (it is safe, but check the op log).
-5. **FSEvents** as an accelerator only: wake `once` when a scan is due; the periodic scan stays the truth (do not add the
+5. **(done 2026-12-23: `eri-sync-watch`, test on the Mac)** **FSEvents** as an accelerator only: wake `once` when a scan is due; the periodic scan stays the truth (do not add the
    `notify` crate; a 20-line `FSEventStreamCreate` binding behind `cfg(target_os = "macos")` is enough).
 6. **Packages and bundles** (`.app`, `.pages`, `.numbers`, `.key`, `.photoslibrary`): they are folders that apps rewrite
    non-atomically and in place. Decide: sync them as opaque units (scan a package as one entry whose hash is the tree hash,
