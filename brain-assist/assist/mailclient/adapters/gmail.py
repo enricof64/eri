@@ -8,14 +8,13 @@ Ids: message `g:<gmail id>`, thread `<gmail threadId>`. Labels are `Folder(kind=
 """
 from __future__ import annotations
 
-import base64
 import re
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from .. import backend as B
 from .. import query as Q
 from . import mime as M
-from ... import gmail_api, gmail_errors, mail_text, mail_triage
+from ... import gmail_api, gmail_errors, mail_text
 
 _ROLE = {"INBOX": "inbox", "SENT": "sent", "DRAFT": "drafts", "TRASH": "trash", "SPAM": "spam", "STARRED": "starred",
          "IMPORTANT": "important"}
@@ -207,6 +206,8 @@ class GmailAdapter:
         try:
             if not since:
                 return B.Changes(cursor=await self.be.current_history_id())
+            if not re.fullmatch(r"\d{1,20}", str(since)):         # a cursor of another transport (Gmail over IMAP): start over
+                return B.Changes(cursor=await self.be.current_history_id(), reset=True)
             c = await self.be.changes(since)
         except gmail_errors.HistoryGone:
             try:

@@ -24,6 +24,7 @@ from . import backend as B
 from . import crypto, store as S
 from . import settings as cfg
 from .adapters.gmail import GmailAdapter
+from .adapters import gmail_imap
 from .adapters.imap import ImapAdapter, ImapConfig
 
 log = logging.getLogger("brain-assist.mailclient")
@@ -147,7 +148,12 @@ def backend_for(box: Box) -> Any:
         _BACKENDS[key] = (now, hit[1])
         return hit[1]
     if box.acc.source == "google":
-        be: Any = GmailAdapter(box.user, box.acc.ref, email=box.acc.email)
+        if gmail_imap.wanted(box.user, box.id):                 # opt-in per mailbox (MAIL_GMAIL_IMAP_MAILBOXES), off by default
+            be: Any = gmail_imap.GmailImapOrRest(
+                gmail_imap.GmailImapAdapter(box.user, box.acc.ref, email=box.acc.email, rate_per_s=gmail_imap.rate_from_env()),
+                GmailAdapter(box.user, box.acc.ref, email=box.acc.email))
+        else:
+            be = GmailAdapter(box.user, box.acc.ref, email=box.acc.email)
     else:
         c = box.row
         sec = str(c.get("imap_security") or "tls")

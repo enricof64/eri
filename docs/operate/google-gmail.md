@@ -11,9 +11,9 @@ What it is, and what it is not:
 - **One consent, read-only in practice (until you release more).** The consent screen asks ONCE for every Gmail
   capability the owner approved, so the OAuth step is never repeated: `gmail.readonly` (read), `gmail.modify`
   (labels, archive, read/unread, trash and restore), `gmail.compose` (drafts), `gmail.send` (send) and
-  `gmail.settings.basic` (filters and label settings). ERI never asks for the full `https://mail.google.com/` scope:
-  it adds permanent delete and IMAP, and the Gmail trash is recoverable for 30 days; if you ever need it, add it as one
-  more feature. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
+  `gmail.settings.basic` (filters and label settings). ERI never asks for the full `https://mail.google.com/` scope
+  in this consent (it adds permanent delete and IMAP; the Gmail trash is recoverable for 30 days). Since 2026-12-23 that scope
+  exists in ONE place only, the separate opt-in feature `gmail_imap` below. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
   six read endpoints (`messages.list`, `messages.get`, `messages.attachments.get`, `history.list`, `labels.list`, `getProfile`) and refuses
   everything else before the network; each write capability is OFF in the server until the operator releases it with
   `GMAIL_WRITE_FEATURES` (comma list of `gmail_modify`, `gmail_compose`, `gmail_send`, `gmail_settings`; default empty)
@@ -38,6 +38,22 @@ What it is, and what it is not:
 - **Attachments.** `mail_save_attachments` works on a Google mailbox exactly as on an IMAP one (dry run, your yes, every file through the
   attachment gate, never overwriting). It uses `messages.attachments.get`, which the `gmail.readonly` scope already covers: nothing to
   add on the consent screen and nobody has to reconnect.
+
+## Reading Gmail over IMAP with OAuth (`gmail_imap`, separate opt-in, off by default)
+
+Owner decision of 2026-12-23, overriding the old «never the full scope» rule: Gmail's IMAP accepts OAuth (XOAUTH2) only with `https://mail.google.com/`, and the owner prefers a revocable, hour-long token to an app password while the REST API is rate limited.
+The scope is as broad as an app password (read, send, **permanently delete**) and *restricted* in Google's terms, so it is kept apart:
+
+- **Its own feature, asked alone.** `POST /v1/users/{u}/google/connect {"features":["gmail_imap"], "account_id":"...", "acknowledge":true}`. Refused unless: the operator released it (`GMAIL_IMAP_FEATURES=gmail_imap`), the account already has `gmail_readonly`
+  (no new account), nothing else is asked with it (`google.imap_alone`) and the body acknowledges the notice (`google.imap_ack`; the text is `imap.notice` in the account view: it says it can read, send and permanently delete). It is incremental
+  (`include_granted_scopes=true`), is never part of the five-feature Gmail consent, is never re-asked by a plain *Reconnect*, and is not listed in `GET /v1/google/setup` scopes unless released (so the admin checklist for the Cloud console does not mention it by default).
+- **Three gates for a token**, checked at every request: the operator flag, the feature enabled for THIS account, and the scope recorded as granted by Google. `POST /v1/internal/google/mail/{user}/{account}/imap-token` (service token, internal) returns an access token of about an hour,
+  requested with exactly that scope, cached in memory under its own key, `Cache-Control: no-store`, never logged, **no fallback** to an unscoped token (`google.scope_missing`). `GET /v1/internal/google/mail/imap-accounts` lists account ids (no address, no token) for which it may be minted now.
+  This is the `use=imap` of the design, deliberately a separate route so the REST read and write tokens can never be confused with it.
+- **Stop.** `DELETE /v1/users/{u}/google/accounts/{a}/mail/imap` (and «Stop mail access») switch the feature off and drop the cached token at once. Google keeps the permission until the person removes ERI in their Google account; the reply says
+  `permission_remains_at_google`. Meanwhile ERI refuses to fall back to an unscoped token for Gmail (an unscoped token would carry the full scope).
+- **Cloud console.** Add `https://mail.google.com/` to *Data Access* only if you release this. Restricted scope: for an app other people use, Google requires verification and a security assessment; a household client in *Testing* or internal is your own call.
+- **What ERI does with it.** Read-only IMAP, see [mail-client.md](mail-client.md#gmail-over-imap-with-oauth-read-only-off-by-default). Organising and replying stay on the REST API and its own scopes.
 
 ## Reading Gmail through Google's MCP server (SPEC §866)
 

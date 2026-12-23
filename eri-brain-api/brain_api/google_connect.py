@@ -11,7 +11,7 @@ Nothing here returns a token, a code, a verifier or a sealed value.
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from brain_core.auth.actor import VIA_OIDC
 from brain_core.auth.deps import require_actor
@@ -84,6 +84,24 @@ def mail_state(acc: Dict[str, Any]) -> Dict[str, Any]:
     return {"enabled": enabled, "granted": granted, "allowed": enabled and gapi.GMAIL_READ in (scopes or "").split()}
 
 
+IMAP_NOTICE = ("Read my Gmail over IMAP. Google only offers IMAP with the FULL-mailbox permission: ERI would be able to "
+               "read, send and permanently delete every message in this Gmail, exactly like an app password would, but "
+               "the access can be revoked and each token lives about an hour. ERI itself only reads through it. "
+               "Turn this on only if you accept that.")
+
+
+def imap_state(acc: Dict[str, Any]) -> Dict[str, Any]:
+    """«Read my Gmail over IMAP» for one account. `released`: the operator switch (GMAIL_IMAP_FEATURES); `enabled`: the
+    person's feature; `granted`: Google's grant holds the full-mailbox scope at all (it stays after «Stop», until the
+    person removes ERI at Google); `allowed`: all three. `notice` is the text the screen must show BEFORE asking."""
+    scopes = gst.feature_scopes(acc["id"]).get("gmail_imap")
+    enabled = scopes is not None
+    granted = gapi.GMAIL_FULL in (acc["scopes"] or "").split()
+    released = gapi.imap_enabled()
+    return {"released": released, "enabled": enabled, "granted": granted,
+            "allowed": released and enabled and gapi.GMAIL_FULL in (scopes or "").split(), "notice": IMAP_NOTICE}
+
+
 def drive_state(acc: Dict[str, Any]) -> Dict[str, Any]:
     """«Read my Google Drive» for one account (same three flags as `mail_state`) plus the folders linked."""
     scopes = gst.feature_scopes(acc["id"]).get("drive_readonly")
@@ -115,7 +133,7 @@ def _view(uid: str, acc: Dict[str, Any], ring) -> Dict[str, Any]:
         c["can_apply"] = c["pair"] in ("preview", "needs_review") and bool(c.get("last_plan"))
     return {"id": acc["id"], "email": sec.get("email_secret", ""), "features": gst.features_of(acc["id"]),
             "scopes": acc["scopes"].split(), "needs_reauth": acc["needs_reauth"],
-            "reauth_reason": acc["reauth_reason"], "twoway": tw, "mail": mail_state(acc), "drive": drive_state(acc),
+            "reauth_reason": acc["reauth_reason"], "twoway": tw, "mail": mail_state(acc), "imap": imap_state(acc), "drive": drive_state(acc),
             "drive_folders": gst.drive_folders(uid, acc["id"]), "calendars": cals,
             "calendar_on": "calendar_mirror" in gst.features_of(acc["id"])}
 
@@ -162,7 +180,7 @@ def google_connect(user_id: str, body: Dict[str, Any] = Body(default={}), act=De
         # «Reconnect» asks again for what the account already had (a Gmail-only account must not be
         # sent to a calendar consent screen); calendar changes are a separate, explicit opt-in.
         have = gst.features_of(account_id) if gst.account(uid, account_id) else []
-        asked = [f for f in have if f in gapi.FEATURES and f != "calendar_twoway"] or ["calendar_mirror"]
+        asked = [f for f in have if f in gapi.FEATURES and f not in ("calendar_twoway", "gmail_imap")] or ["calendar_mirror"]
     features = [str(f) for f in (asked or ["calendar_mirror"])]
     if not features or any(f not in gapi.FEATURES for f in features):
         raise _err(422, "google.bad_feature", "unknown feature")
@@ -174,6 +192,17 @@ def google_connect(user_id: str, body: Dict[str, Any] = Body(default={}), act=De
             raise _err(422, "google.account_required", "allowing changes is done on an account that is already linked")
         if not gtw.write_globally_enabled():
             raise _err(409, "google.write_disabled", "this install does not allow changing Google calendars")
+    if "gmail_imap" in features:
+        # The full-mailbox scope (it adds permanent delete + IMAP): never bundled, never on a new account, only on
+        # one that already reads mail, only when the operator released it and the person acknowledged the notice.
+        if features != ["gmail_imap"]:
+            raise _err(422, "google.imap_alone", "the IMAP permission is asked on its own, never together with other access")
+        if not gapi.imap_enabled():
+            raise _err(409, "google.imap_disabled", "this install does not allow reading Gmail over IMAP")
+        if not account_id or "gmail_readonly" not in (gst.features_of(account_id) if gst.account(uid, account_id) else []):
+            raise _err(422, "google.account_required", "IMAP is added to a Gmail account that already reads mail")
+        if body.get("acknowledge") is not True:
+            raise _err(422, "google.imap_ack", "confirm that you understand this permission can read, send and permanently delete mail")
     if account_id:
         acc = gst.account(uid, account_id)
         if not acc:
@@ -221,6 +250,10 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
             raise _err(409, "google.gmail_not_granted",
                        "Google did not give ERI permission to read your Gmail: tick «View your email messages "
                        "and settings» on Google's screen and try again")
+        if gapi.GMAIL_FULL in missing:
+            raise _err(409, "google.gmail_imap_not_granted",
+                       "Google did not give ERI the full mailbox permission: tick it on Google's screen and try again; "
+                       "your Gmail keeps working as before")
         if gapi.DRIVE_READ in missing:
             raise _err(409, "google.drive_not_granted",
                        "Google did not give ERI permission to read your Drive: tick «See and download all your "
@@ -337,7 +370,23 @@ def google_stop_mail(user_id: str, account_id: str, act=Depends(require_actor)):
     ring = _ring()
     acc = _own_account(uid, account_id)
     gst.disable_feature(uid, acc["id"], "gmail_readonly")
+    gst.disable_feature(uid, acc["id"], "gmail_imap")      # the broader permission never outlives the read feature
+    gapi.forget_access(acc["id"])
     log.info("google: %s stopped mail access (%s)", uid, acc["id"])
+    return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
+
+
+@router.delete("/v1/users/{user_id}/google/accounts/{account_id}/mail/imap")
+def google_stop_imap(user_id: str, account_id: str, act=Depends(require_actor)):
+    """«Stop reading over IMAP»: the full-mailbox feature goes off at once and its cached token is dropped. Mail reading
+    over the REST API is untouched. Google keeps the full-mailbox permission until the person removes ERI in their
+    Google account (the reply says so): that is the only way to take it back."""
+    uid = _person(user_id, act)
+    ring = _ring()
+    acc = _own_account(uid, account_id)
+    gst.disable_feature(uid, acc["id"], "gmail_imap")
+    gapi.forget_access(acc["id"])
+    log.info("google: %s stopped IMAP access (%s)", uid, acc["id"])
     return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
 
 
