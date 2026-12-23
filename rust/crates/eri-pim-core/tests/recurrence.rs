@@ -284,6 +284,33 @@ fn free_busy_merges_and_skips_transparent_and_cancelled() {
 }
 
 #[test]
+fn all_day_events_are_free_unless_explicitly_opaque() {
+    let ev = |extra: &str| {
+        cal(&format!(
+            "BEGIN:VEVENT\r\nUID:d\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261225\r\n{extra}END:VEVENT\r\n"
+        ))
+    };
+    let from = utc(2026, 12, 24, 0, 0);
+    let to = utc(2026, 12, 26, 0, 0);
+    let one = |c: &ical::Calendar| busy(&[c], from, to, ROME).unwrap();
+    assert!(one(&ev("")).is_empty(), "no TRANSP: free");
+    assert!(one(&ev("TRANSP:TRANSPARENT\r\n")).is_empty());
+    assert!(
+        !one(&ev("TRANSP:OPAQUE\r\n")).is_empty(),
+        "explicit OPAQUE: busy"
+    );
+    assert!(
+        one(&ev("TRANSP:OPAQUE\r\nX-ERI-DERIVED:special-dates\r\n")).is_empty(),
+        "derived is always free"
+    );
+    // a timed event without TRANSP stays busy
+    let t = cal(
+        "BEGIN:VEVENT\r\nUID:t\r\nDTSTART:20261224T090000Z\r\nDTEND:20261224T100000Z\r\nEND:VEVENT\r\n",
+    );
+    assert_eq!(one(&t).len(), 1);
+}
+
+#[test]
 fn hostile_rules_never_panic_or_run_away() {
     for rule in [
         "FREQ=SECONDLY",

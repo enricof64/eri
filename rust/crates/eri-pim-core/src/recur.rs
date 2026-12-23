@@ -153,6 +153,10 @@ pub struct Instance {
     /// `Some(original start)` for an occurrence that a `RECURRENCE-ID` component replaced
     pub overridden_from: Option<DateTime<Utc>>,
     pub transparent: bool,
+    /// `TRANSP:OPAQUE` written explicitly (the only way an all-day event counts as busy)
+    pub opaque: bool,
+    /// a derived event (birthdays, special dates): a fact about a contact, never busy, whatever `TRANSP` says
+    pub derived: bool,
     pub summary: String,
     pub location: String,
     pub description: String,
@@ -322,6 +326,12 @@ fn instance(
         transparent: c
             .prop("TRANSP")
             .is_some_and(|l| l.value.trim().eq_ignore_ascii_case("TRANSPARENT")),
+        opaque: c
+            .prop("TRANSP")
+            .is_some_and(|l| l.value.trim().eq_ignore_ascii_case("OPAQUE")),
+        derived: c.prop("X-ERI-DERIVED").is_some()
+            || c.prop("X-ERI-NO-SCHEDULING")
+                .is_some_and(|l| l.value.trim().eq_ignore_ascii_case("TRUE")),
         summary: text(c, "SUMMARY"),
         location: text(c, "LOCATION"),
         description: text(c, "DESCRIPTION"),
@@ -463,11 +473,24 @@ pub fn instances(
     Ok(out)
 }
 
-/// The busy periods (start, end) of some objects inside a window, merged: what a `free-busy-query` answers. Transparent and
-/// cancelled occurrences do not count.
+impl Instance {
+    /// Does this occurrence count as busy? Transparent and derived (birthday) occurrences never do. An all-day occurrence is
+    /// free unless it says `TRANSP:OPAQUE` explicitly (a holiday or a "Mario is away" banner must not block the day); a timed one
+    /// is busy unless transparent.
+    pub fn is_busy(&self) -> bool {
+        if self.transparent || self.derived {
+            return false;
+        }
+        !self.all_day || self.opaque
+    }
+}
+
 /// A busy period: start and end.
 pub type Period = (DateTime<Utc>, DateTime<Utc>);
 
+/// The busy periods (start, end) of some objects inside a window, merged: what a `free-busy-query` answers. Transparent,
+/// derived and cancelled occurrences do not count, and neither does an all-day one unless it is explicitly `TRANSP:OPAQUE`
+/// (see [`Instance::is_busy`]).
 pub fn busy(
     cals: &[&Calendar],
     from: DateTime<Utc>,
@@ -485,7 +508,7 @@ pub fn busy(
             continue;
         }
         for i in instances(c, from, to, local, 5000)? {
-            if !i.transparent {
+            if i.is_busy() {
                 spans.push((
                     i.start_utc.max(from),
                     i.end_utc.min(to).max(i.start_utc.max(from)),
