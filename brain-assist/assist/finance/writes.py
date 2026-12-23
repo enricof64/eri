@@ -319,7 +319,8 @@ async def plan_write(body: PlanIn, p: Principal = Depends(require_principal)):
 # The books (docs/dev/eri-finance-settings.md): the person's own accounts, securities, categories and attribution. Screens only, never a card:
 # the proxy knows the operations by name (an unknown one is refused here, before the finance service), per person, through the caller's identity.
 BOOKS_OPS = ("account_create", "account_update", "account_archive", "account_restore", "security_create", "security_map", "security_link",
-             "security_unlink", "security_reject")
+             "security_unlink", "security_reject", "category_create", "category_move", "category_archive", "classify_run", "suggestion_accept",
+             "suggestion_reject")
 
 
 @router.post("/books/prepare")
