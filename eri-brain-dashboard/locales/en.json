@@ -11451,6 +11451,14 @@
         },
         "legacy": {
           "body": "The classic Posta is not available here."
+        },
+        "signatures": {
+          "title": "Signatures arrive with writing",
+          "body": "A signature per account will be set here once you can write from this client."
+        },
+        "vacation": {
+          "title": "Vacation reply is not here yet",
+          "body": "It needs the provider's own setting (Gmail vacation, JMAP) or a rule of ERI for plain IMAP. The server does not offer it yet."
         }
       },
       "scan": {
@@ -11481,6 +11489,158 @@
         "copy": "Copy address",
         "cancel": "Cancel",
         "copied": "Address copied."
+      },
+      "cancel": "Cancel",
+      "set": {
+        "title": "Mail settings",
+        "nav": {
+          "accounts": "Accounts and sync",
+          "rules": "Rules and filters",
+          "labels": "Labels",
+          "signatures": "Signatures",
+          "vacation": "Vacation reply",
+          "appearance": "Appearance"
+        },
+        "accounts_intro": "Each account is kept live, indexed or copied in full. ERI does only what you allow on each one.",
+        "add_account": "Add an account",
+        "reconnect": "Reconnect",
+        "copy_tools": "Export and delete the copy, limits and the plan before changing the mode are in the",
+        "sync_mode": "How this account is kept",
+        "mode_live": "Read from the provider when needed. Nothing is stored here.",
+        "mode_index": "A searchable index and the text of recent mail are kept on your server.",
+        "mode_full": "A full copy of the mail, with attachments, on your server.",
+        "mode_down": "Going back to a lighter mode deletes the copy and needs a plan and a confirmation: use the",
+        "mode_saved": "Mode changed. The copy starts filling in the background.",
+        "backfill": "Copy progress",
+        "backfill_line": "{done} of {total} messages ({pct}%) · {state}",
+        "job": {
+          "queued": "waiting",
+          "running": "running",
+          "throttled": "slowed to respect the provider's quota",
+          "paused": "paused",
+          "canceling": "stopping",
+          "done": "done",
+          "done_with_gaps": "done, with gaps",
+          "failed": "failed",
+          "canceled": "cancelled",
+          "other": "unknown"
+        },
+        "pause": "Pause",
+        "resume": "Resume",
+        "used": "{size} used on the server",
+        "perms": "What ERI may do on this account",
+        "perm": {
+          "organise": "Organise (archive, trash, star, read)",
+          "send": "Send",
+          "ai_cloud": "Cloud AI"
+        },
+        "perm_on": "Allowed",
+        "perm_send_soon": "Arrives with writing. ERI never sends on its own.",
+        "perm_ai_off": "Off. The model runs on your server.",
+        "kind": {
+          "gmail": "Gmail",
+          "microsoft": "Microsoft",
+          "shared": "Shared mailbox",
+          "imap": "IMAP"
+        },
+        "depth": {
+          "connect": "Read only",
+          "organize": "Can organise"
+        },
+        "agent": "Agent",
+        "rules_off_title": "Rules are not available for this account",
+        "rules_off_body": "The server did not offer rules here. The classic Posta may still have them.",
+        "density_note": "Row height of the list.",
+        "split_note": "Where the conversation opens.",
+        "theme": "Theme",
+        "theme_note": "Follow the system or choose light or dark.",
+        "keys_note": "Letter shortcuts such as j, k, e. Turn them off if they get in the way.",
+        "hide_note": "Masks senders and subjects until you close the tab, for a shared screen.",
+        "on": "On",
+        "prefs_where": "These choices are saved in this browser only, as plain words. No mail text is ever saved here."
+      },
+      "rule": {
+        "intro": "If a message matches the conditions, ERI applies the actions. Every rule is previewed before it can be turned on, and no rule can delete mail.",
+        "account": "Mailbox",
+        "none": "No rules yet.",
+        "new": "New rule",
+        "if": "If",
+        "then": "then",
+        "stop": "stop here",
+        "stop_label": "Stop: do not apply later rules to a message that matched",
+        "on": "on",
+        "off": "off",
+        "target": {
+          "eri": "runs in ERI",
+          "provider": "runs at the provider"
+        },
+        "preview": "Preview",
+        "enable": "Turn on",
+        "disable": "Turn off",
+        "edit": "Edit",
+        "delete": "Delete rule",
+        "delete_confirm": "Delete this rule? Mail it already handled is not touched.",
+        "preview_first": "Run the preview first: a rule is turned on only after you have seen what it would touch.",
+        "preview_line": "Would touch {touch} of {checked} recent messages",
+        "new_title": "New rule",
+        "edit_title": "Edit rule",
+        "name": "Name",
+        "value": "Value",
+        "target_value": "Label, folder or days",
+        "add_condition": "Add a condition",
+        "add_action": "Add an action",
+        "remove_condition": "Remove this condition",
+        "remove_action": "Remove this action",
+        "no_delete": "Rules can label, archive, mark read, star, move or snooze. They cannot delete, forward or reply.",
+        "save": "Save rule",
+        "saved": "Rule saved. Preview it before turning it on.",
+        "incomplete": "Give the rule a name and at least one action.",
+        "nested": "This rule has nested conditions. It is shown here but edited in the classic Posta.",
+        "join": {
+          "all": "and",
+          "any": "or"
+        },
+        "join_label": {
+          "all": "all of these",
+          "any": "any of these"
+        },
+        "bool": {
+          "true": "yes",
+          "false": "no"
+        },
+        "field": {
+          "sender": "sender",
+          "sender_domain": "sender domain",
+          "sender_name": "sender name",
+          "recipient": "recipient",
+          "list_id": "mailing list",
+          "subject": "subject",
+          "snippet": "preview text",
+          "attachment_name": "attachment name",
+          "container": "folder",
+          "size": "size (bytes)",
+          "attachments": "number of attachments",
+          "age_days": "age (days)",
+          "triage": "kind of mail",
+          "read": "is read",
+          "starred": "is starred"
+        },
+        "op": {
+          "is": "is",
+          "contains": "contains",
+          "starts": "starts with",
+          "glob": "matches pattern",
+          "gt": "is more than",
+          "lt": "is less than"
+        },
+        "action": {
+          "label": "add label",
+          "snooze": "snooze (days)",
+          "archive": "archive",
+          "mark_read": "mark read",
+          "star": "star",
+          "move": "move to"
+        }
       }
     }
   }

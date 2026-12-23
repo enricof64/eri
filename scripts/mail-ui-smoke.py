@@ -26,7 +26,7 @@ import threading
 
 from playwright.sync_api import sync_playwright
 
-ROUTES = ['inbox', 'inbox/demo-gmail/t1', 'starred', 'search', 'settings/accounts', 'agents', 'new-senders']
+ROUTES = ['inbox', 'inbox/demo-gmail/t1', 'starred', 'search', 'settings/accounts', 'settings/rules', 'settings/appearance', 'agents', 'new-senders']
 VIEWPORTS = {'web': (1440, 900), 'phone': (390, 844)}
 
 
@@ -218,6 +218,36 @@ def main():
         page.wait_for_timeout(500)
         check('#/inbox/' in page.url, f'search: opening a result must go to the thread ({page.url})')
         check(not errs, f'search: console errors {errs[:3]}')
+        page.context.close()
+
+        # settings: account cards and a mode change with its progress, rules (preview before enable, editor), appearance
+        page, errs = fresh(browser)
+        ready(page, 'settings/accounts')
+        check(page.locator('.ma-acc').count() == 5, 'settings: expected 5 account cards')
+        check(page.locator('.ma-prog').count() >= 2, 'settings: backfill progress missing')
+        page.screenshot(path=f'{args.out}/web-dark-settings-accounts.png')
+        page.check('input[name="mode-demo-gmail"][value="index"]')
+        page.wait_for_selector('[data-account-card="demo-gmail"] .ma-prog', timeout=3000)
+        page.goto(base + '#/settings/rules')
+        page.wait_for_selector('.ma-rule', timeout=3000)
+        page.click('[data-rule-id="r2"] [data-rule="enable"]', force=True)
+        page.click('[data-rule-id="r2"] [data-rule="preview"]')
+        page.wait_for_selector('[data-rule-id="r2"] .ma-preview', timeout=3000)
+        page.click('[data-rule-id="r2"] [data-rule="enable"]')
+        page.wait_for_selector('[data-rule-id="r2"].ma-rule-on', timeout=3000)
+        page.click('[data-rule="new"]')
+        page.fill('[data-f="name"]', 'Smoke rule')
+        page.fill('[data-f="cvalue"]', 'docs.example')
+        page.screenshot(path=f'{args.out}/web-dark-settings-rules.png')
+        page.click('button[type="submit"]')
+        page.wait_for_selector('.ma-rule:has-text("Smoke rule")', timeout=3000)
+        check('delete' not in page.inner_html('[data-rule-form]') if page.locator('[data-rule-form]').count() else True, 'rules: no destructive action may be offered')
+        page.goto(base + '#/settings/appearance')
+        page.click('[data-pref="density"][data-value="compact"]')
+        check(page.get_attribute('[data-pref="density"][data-value="compact"]', 'aria-pressed') == 'true', 'appearance: density did not change')
+        page.goto(base + '#/settings/vacation')
+        check(page.locator('.ma-msg-soon').count() == 1, 'settings: vacation must say it is coming')
+        check(not errs, f'settings: console errors {errs[:3]}')
         page.context.close()
 
         browser.close()

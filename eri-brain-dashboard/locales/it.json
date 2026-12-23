@@ -11567,6 +11567,14 @@
         },
         "legacy": {
           "body": "La Posta classica non è disponibile qui."
+        },
+        "signatures": {
+          "title": "Le firme arrivano con la scrittura",
+          "body": "Qui si imposterà una firma per account quando potrai scrivere da questo client."
+        },
+        "vacation": {
+          "title": "La risposta automatica non c'è ancora",
+          "body": "Richiede l'impostazione del provider (assenza di Gmail, JMAP) o una regola di ERI per l'IMAP semplice. Il server non la offre ancora."
         }
       },
       "scan": {
@@ -11597,6 +11605,158 @@
         "copy": "Copia l'indirizzo",
         "cancel": "Annulla",
         "copied": "Indirizzo copiato."
+      },
+      "cancel": "Annulla",
+      "set": {
+        "title": "Impostazioni della posta",
+        "nav": {
+          "accounts": "Account e sincronizzazione",
+          "rules": "Regole e filtri",
+          "labels": "Etichette",
+          "signatures": "Firme",
+          "vacation": "Risposta automatica",
+          "appearance": "Aspetto"
+        },
+        "accounts_intro": "Ogni account è tenuto in diretta, indicizzato o copiato per intero. ERI fa solo ciò che consenti su ciascuno.",
+        "add_account": "Aggiungi un account",
+        "reconnect": "Ricollega",
+        "copy_tools": "Esporta ed elimina la copia, i limiti e il piano prima di cambiare modalità sono nella",
+        "sync_mode": "Come viene tenuto questo account",
+        "mode_live": "Letta dal provider quando serve. Qui non si conserva nulla.",
+        "mode_index": "Sul tuo server si tengono un indice di ricerca e il testo della posta recente.",
+        "mode_full": "Una copia completa della posta, con gli allegati, sul tuo server.",
+        "mode_down": "Tornare a una modalità più leggera cancella la copia e richiede un piano e una conferma: usa la",
+        "mode_saved": "Modalità cambiata. La copia comincia a riempirsi in background.",
+        "backfill": "Avanzamento della copia",
+        "backfill_line": "{done} messaggi su {total} ({pct}%) · {state}",
+        "job": {
+          "queued": "in attesa",
+          "running": "in corso",
+          "throttled": "rallentata per rispettare la quota del provider",
+          "paused": "in pausa",
+          "canceling": "in arresto",
+          "done": "completata",
+          "done_with_gaps": "completata, con lacune",
+          "failed": "non riuscita",
+          "canceled": "annullata",
+          "other": "sconosciuto"
+        },
+        "pause": "Metti in pausa",
+        "resume": "Riprendi",
+        "used": "{size} usati sul server",
+        "perms": "Cosa può fare ERI su questo account",
+        "perm": {
+          "organise": "Organizzare (archivia, cestina, stella, letta)",
+          "send": "Inviare",
+          "ai_cloud": "IA in cloud"
+        },
+        "perm_on": "Consentito",
+        "perm_send_soon": "Arriva con la scrittura. ERI non invia mai da sola.",
+        "perm_ai_off": "Spenta. Il modello gira sul tuo server.",
+        "kind": {
+          "gmail": "Gmail",
+          "microsoft": "Microsoft",
+          "shared": "Casella condivisa",
+          "imap": "IMAP"
+        },
+        "depth": {
+          "connect": "Sola lettura",
+          "organize": "Può organizzare"
+        },
+        "agent": "Agente",
+        "rules_off_title": "Le regole non sono disponibili per questo account",
+        "rules_off_body": "Il server non offre regole qui. La Posta classica potrebbe averle.",
+        "density_note": "Altezza delle righe dell'elenco.",
+        "split_note": "Dove si apre la conversazione.",
+        "theme": "Tema",
+        "theme_note": "Segui il sistema oppure scegli chiaro o scuro.",
+        "keys_note": "Scorciatoie a lettera come j, k, e. Spegnile se danno fastidio.",
+        "hide_note": "Maschera mittenti e oggetti finché non chiudi la scheda, per uno schermo condiviso.",
+        "on": "Attivo",
+        "prefs_where": "Queste scelte si salvano solo in questo browser, come semplici parole. Qui non si salva mai testo di posta."
+      },
+      "rule": {
+        "intro": "Se un messaggio corrisponde alle condizioni, ERI applica le azioni. Ogni regola si prova in anteprima prima di attivarla e nessuna regola può eliminare posta.",
+        "account": "Casella",
+        "none": "Ancora nessuna regola.",
+        "new": "Nuova regola",
+        "if": "Se",
+        "then": "allora",
+        "stop": "fermati qui",
+        "stop_label": "Ferma: non applicare le regole successive a un messaggio che corrisponde",
+        "on": "attiva",
+        "off": "spenta",
+        "target": {
+          "eri": "gira in ERI",
+          "provider": "gira dal provider"
+        },
+        "preview": "Anteprima",
+        "enable": "Attiva",
+        "disable": "Spegni",
+        "edit": "Modifica",
+        "delete": "Elimina la regola",
+        "delete_confirm": "Eliminare questa regola? La posta che ha già gestito non viene toccata.",
+        "preview_first": "Fai prima l'anteprima: una regola si attiva solo dopo aver visto cosa toccherebbe.",
+        "preview_line": "Toccherebbe {touch} dei {checked} messaggi recenti",
+        "new_title": "Nuova regola",
+        "edit_title": "Modifica regola",
+        "name": "Nome",
+        "value": "Valore",
+        "target_value": "Etichetta, cartella o giorni",
+        "add_condition": "Aggiungi una condizione",
+        "add_action": "Aggiungi un'azione",
+        "remove_condition": "Rimuovi questa condizione",
+        "remove_action": "Rimuovi questa azione",
+        "no_delete": "Le regole possono etichettare, archiviare, segnare come lette, mettere la stella, spostare o posticipare. Non possono eliminare, inoltrare o rispondere.",
+        "save": "Salva la regola",
+        "saved": "Regola salvata. Fai l'anteprima prima di attivarla.",
+        "incomplete": "Dai un nome alla regola e almeno un'azione.",
+        "nested": "Questa regola ha condizioni annidate. Qui si vede ma si modifica nella Posta classica.",
+        "join": {
+          "all": "e",
+          "any": "oppure"
+        },
+        "join_label": {
+          "all": "tutte queste",
+          "any": "una qualsiasi di queste"
+        },
+        "bool": {
+          "true": "sì",
+          "false": "no"
+        },
+        "field": {
+          "sender": "mittente",
+          "sender_domain": "dominio del mittente",
+          "sender_name": "nome del mittente",
+          "recipient": "destinatario",
+          "list_id": "lista di distribuzione",
+          "subject": "oggetto",
+          "snippet": "testo di anteprima",
+          "attachment_name": "nome dell'allegato",
+          "container": "cartella",
+          "size": "dimensione (byte)",
+          "attachments": "numero di allegati",
+          "age_days": "età (giorni)",
+          "triage": "tipo di posta",
+          "read": "è letta",
+          "starred": "ha la stella"
+        },
+        "op": {
+          "is": "è",
+          "contains": "contiene",
+          "starts": "inizia con",
+          "glob": "corrisponde al modello",
+          "gt": "è maggiore di",
+          "lt": "è minore di"
+        },
+        "action": {
+          "label": "aggiungi etichetta",
+          "snooze": "posticipa (giorni)",
+          "archive": "archivia",
+          "mark_read": "segna come letta",
+          "star": "metti la stella",
+          "move": "sposta in"
+        }
       }
     }
   }
