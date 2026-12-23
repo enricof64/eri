@@ -8,6 +8,7 @@ from ..plan.opsbase import Op
 
 FACTORIES: Dict[str, Callable[[str], object]] = {}
 OPS: Dict[str, Op] = {}
+SHEETS: Dict[str, Callable] = {}          # op name -> async (ctx, person, clean args) -> the confirmation sheet returned beside the preview
 
 
 def register_store(name: str, factory: Callable[[str], object]) -> None:

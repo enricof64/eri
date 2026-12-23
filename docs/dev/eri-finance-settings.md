@@ -14,7 +14,7 @@ What is new is written as new; what exists is mapped by name so the screens know
 | Add an account | `POST /accounts` (manual account, statement import) and the bank link flow | exists; **slice A** adds rename, kind, card flag, liquidity role, archive and restore, in one op family |
 | Add a new security | `native/portfolio/instruments.create_instrument`, `finance_activity_create` | exists as library and card op; **slice A** adds the screen-facing op `security_create` and the list |
 | Link securities | `instruments.map_identifier` (an identifier is an alias of one instrument) | exists as library; **slice A** adds op `security_map` |
-| Link a new security purchase to an outflow of an account | nothing (SPEC 877 does it inside the wrapper's provider; the native side has the one-sided `transfer_link` kind `investment` but nothing ties it to a BUY) | **new, slice A**: `security_link` |
+| Link a new security purchase to an outflow of an account | nothing (SPEC 877 does it inside the wrapper's provider) | **new, slice A**: `security_link`, a manually confirmed, partial **allocation** of an amount of an outflow to a purchase |
 | Reconciliation of transactions (outflow and inflow, equal, within a window) | `finance.transfer_link`, `transfer_rule`, ops `transfer_link / transfer_unlink / transfer_reject / transfer_confirm_queue / transfer_mark_external / transfer_rule_set / transfer_auto_set`, `GET /transfers` | **exists** (SPEC 943.5). Nothing new; section 5 maps the names |
 | Subscription management and automatic recognition | `finance.recurring_item`, `merchant_profile`, `merchant_alias`, ops `subscription_set / merchant_define / merchant_alias_delete`, `GET /subscriptions`, `POST /merchants/lookup` | **exists** (SPEC 943.8). Nothing new; section 6 maps the names |
 | Budgeting | `finance.envelope`, `envelope_period`, ops `limit_set / limit_archive / rollover_set / limits_apply_suggested`, `GET /envelopes`, `/budget` | **exists** (SPEC 943.7). Slice C only makes the *amounts* attribution-aware (section 8) |
@@ -41,9 +41,9 @@ account (exists) ──< transaction (exists, facts)
    │
    ├─ portfolio_account ──< activity (BUY..) ──< lot, disposal (DERIVED: rebuilt by recompute, never written)
    │                             │
-   │                  security_link (NEW A) >── out_tx (a bank outflow, the 12-hex id the screens show)
-   │                             │                 │
-   │                             └── transfer_link (exists) kind 'investment', one-sided: keeps the outflow out of spend
+   │                  security_allocation (NEW A) >── out_tx (a bank outflow, the 12-hex id the screens show): amount, currency, lot
+   │                             │                 many allocations per outflow, many per purchase; sums capped by the store
+   │                             └── plan/filters.exclude_invested: the allocated part is «invested», the rest stays spending
    │
 instrument (exists) ──< instrument_alias (exists; `security_map` adds one)
 
@@ -64,30 +64,30 @@ envelope / envelope_period (exists) read amounts through `attribute` (C)
 - `kind` of a feed account is editable only between `bank | savings | cash | other`; `investment` and `loan` change the portfolio and the plan and are set at creation. `currency` is immutable.
 - Account ids are the native ids of the person; another person's id answers `404`.
 
-### 3.2 Security and the link to an outflow (slice A)
+### 3.2 Security and the allocation of an outflow to a purchase (slice A)
 
-A **security** is the existing `instrument` (isin, ticker, listing, aliases). `security_create` wraps `create_instrument` (idempotent on its derived id); `security_map` wraps `map_identifier` (an identifier is added as an alias of an instrument; an alias already owned by another instrument of the same person is refused, never moved).
+A **security** is the existing `instrument` (isin, ticker, listing, aliases). `security_create` wraps `create_instrument` (idempotent on its derived id); `security_map` wraps `map_identifier` (an alias already owned by another instrument of the same person is refused, never moved).
 
-**Security link** = «this BUY in my broker account was paid by this outflow of my bank account». It exists because the two sides arrive independently (a statement or feed for the bank, a typed or imported BUY for the broker) and, unlinked, the outflow is counted as spend (the incident behind SPEC 877).
+**Allocation** = «`amount` of this bank outflow paid for this purchase». The two sides arrive independently (a statement or feed for the bank, a typed or imported BUY for the broker) and, unlinked, the outflow is counted as spend (the incident behind SPEC 877). It is **partial by design**: one outflow of 50,000 can be split across five securities of 10,000 each, and one purchase can be funded by several outflows.
 
-`finance.security_link`: `id, person, activity_id, broker_account, out_tx, out_account, out_day, amount_cents, gross_cents, fee_before_cents, fee_after_cents, transfer_link_id, state, decided_by, created_at, decided_at`.
-Unique indexes: one **confirmed** link per `(person, out_tx)` and per `(person, activity_id)`; a rejected or undone pair is remembered by `(person, activity_id, out_tx)`.
+`finance.security_allocation`: `id, person, activity_id` (the BUY as the person first knew it), `lot_activity_id` (the effective activity, the origin of the lot it feeds, found again through `lots.origin_activity_id`), `broker_account, out_tx, out_account, out_day, currency, amount_cents` (in the **outflow's currency**), `outflow_cents` (|outflow| when allocated), `state`, `decided_by` (a CHECK: only `person`), timestamps. One row per purchase/outflow pair; the rows of a pair are revived, never duplicated.
 
-Rules (all must hold; otherwise `prepare` refuses with a sentence, nothing is written):
-1. the activity is a **BUY**, not voided, of an investment account of the person; the outflow is a **negative** movement of a **different own** account of the person, same currency;
-2. `amount >= gross` (quantity x unit price, cash would go negative otherwise) and `amount - gross <= max(5.00, 2% of gross)` (wider than the 943.5.5 transfer-fee tolerance on purpose: a purchase carries the broker's fee, taxes and accrued interest, SPEC 877; every link is confirmed by hand), measured in integer cents;
-3. neither side is in another live link; the outflow is not already a live `transfer_link`.
+**Invariants**, enforced by the store in **one transaction under advisory locks on the outflow and on the purchase** (always taken in the same order, so two concurrent allocations cannot both pass):
+1. the live allocations of an outflow sum to **at most its amount**; what is left (the **unallocated remainder**) stays visible and keeps counting as spending;
+2. the live allocations of a purchase sum to **at most its cost plus the usual tolerance** (max(5.00, 2% of the gross), wider than the 943.5.5 transfer-fee tolerance on purpose: a purchase carries the broker's fee, taxes and accrued interest, SPEC 877);
+3. both sides are in the same currency (no conversion is done: the allocation is in the outflow's currency), the outflow is a negative movement of a **different own** account, and it is not part of a transfer between own accounts.
 
-Effects of **confirm** (one unit, undoable):
-1. a one-sided `transfer_link` (kind `investment`, `counterpart_account` = the broker account, status `confirmed`) so every aggregate treats the outflow as «invested», not spent (`exclude_transfers`, 943.5.8). **The filter runs only while the plan's transfers feature is on for the person** (master flag, `FINANCE_PLAN_TRANSFERS` and their switch): with it off the link is kept and the preview says plainly that the outflow keeps counting as spending until it is turned on. The filter **re-tags** the movement (`investimento`), it does not remove it, so a replay still finds it;
-2. the BUY's **fee closes the gap** (`fee = outflow - gross`, the SPEC 877 model): done as a **supersede** of the activity through `entry.supersede_activity` (a correction is a new row with `supersedes`), which marks the account dirty; the next recompute rebuilds lots and the **cost basis becomes the outflow** to the cent. **Lots are derived and are never written by this code.** When the gap is already within the activity's fee, no supersede happens;
-3. the `security_link` row (`confirmed`) holding `fee_before_cents` for the undo.
+**Effects**:
+- *Spending*: the single filter (`plan/filters.exclude_invested`, called by the same overlay as the transfer links) retags the movement «invested» **keeping its id**; for a partial allocation it adds two derived rows (+remainder invested, −remainder in the movement's own category), so invested is exactly the allocated amount, spending exactly the remainder and the total is unchanged (golden tests: nothing double counted). The filter runs only while the plan's transfers feature is on for the person; the sheet and the message say so plainly when it is off. The books' own reads use the **raw** movements (`_load_txs(..., overlay=False)`) so an overlay never changes what an op can find.
+- *Cost basis*: the purchase's fee is **derived from its live allocations**: while they are below the declared cost it stays the declared fee; once they cover it, the fee is `allocated − gross`, applied as a **correction row** (`supersedes`) through `entry.supersede_activity`. The next recompute rebuilds the lot with that cost. **Lots are derived and never written here.** The derivation is idempotent (`sync_fee`), so replaying an allocation that crashed after its row finishes it.
 
-**Undo** (`security_unlink`): the transfer link goes `undone`, the activity is superseded back to `fee_before_cents`, the link row goes `undone`; both sides return to their previous state and the pair is remembered, never proposed again. Replaying an already applied op is a no-op (`«Already linked»`).
+**State machine**: `proposed (derived, not stored) → confirmed | rejected`; `confirmed → undone`; `rejected → confirmed` and `undone → confirmed` only by the explicit op. Undo removes the row's effect and re-derives the fee from the allocations that remain (undoing one of two leaves the other).
 
-**State machine**: `proposed -> confirmed | rejected`; `confirmed -> undone`; `rejected -> confirmed` (the person changes their mind, through the explicit op), `undone -> confirmed` likewise. `proposed` is **computed, not stored** (the list of candidates is derived on read from BUYs without a live link and outflows within the window), so nothing needs cleaning up. Only the person confirms; **nothing is linked automatically** in this version (open decision 4).
+**Confirmation is manual, always.** No allocation is made automatically, and the **agent may only propose**: `security_link`, `security_unlink` and `security_reject` refuse `via: card` and are not in any card path; the database refuses `decided_by <> 'person'`. `prepare` returns, with the preview, a **sheet** with the exact effect: the purchase (gross, declared fee, cost, already allocated), the outflow (amount, allocated before and after, unallocated after), the allocation, the effect (invested and still-spending cents, fee and **cost basis before and after**, `lots_created: 0`, the lots fed), the funding state, and a list of **checks** (`ok` or `warn`): currency, date (an outflow more than 3 days after, or 10 days before, the purchase), partial funding of the purchase, a fee correction because the allocations exceed the declared cost, a movement text that points at neither the security nor the broker. `write` needs the revision of that sheet **and the list of warning codes the person acknowledged** (`ack`); a missing revision, a stale one or an unacknowledged warning refuses the write. Every write is audited by operation name only.
 
-**Proposals** (read): for each unlinked BUY the list shows up to 3 candidate outflows within 7 days, same currency, within the tolerance, never an outflow already in a live link, ranked by closeness of amount then date. Ambiguity (two candidates equally close) is shown as such and never resolved by the server.
+**Suggestions** (derived on read, the person chooses). For each BUY not fully funded the read lists up to three candidate outflows, ranked by `books/ranker.py` (a protocol with a Python implementation; `eri-finance-match` v1 has no allocation-ranking op, only `reconcile`, `classify`, `subscriptions` and `attribute`, so when it gets one only that module changes): date proximity (0.40), amount on the **remaining** amounts, partial included (0.35), hints in the movement's text: ISIN, ticker, a word of the security's name or of the broker's (0.25). Each candidate carries its score, a `suggested_amount_cents` (never applied) and plain reasons; ambiguity is shown, never resolved by the server. A pair the person rejected is not proposed again.
+
+**Wrapper mode**: the allocation needs the native portfolio; without it every securities op and read answers `409` with a sentence saying the wrapper keeps its own books.
 
 ### 3.3 Category tree and classification (slice B)
 
@@ -171,7 +171,7 @@ Reads are added to `PATH_RX` as explicit paths (`books/accounts`, `books/securit
 | `GET books/attribution` | the caller's rows, history, the effective value per joint account and whether it is the default |
 | `POST books/prepare`, `POST books/write` | `{operation, args, via: "screen"}` -> `{rev, preview}` / `{ok, message}` |
 
-Ops: `account_create, account_update, account_archive, account_restore, security_create, security_map, security_link, security_unlink, security_reject, category_create, category_move, category_archive, classify_run, attribution_set, attribution_reset`.
+Ops: `account_create, account_update, account_archive, account_restore, security_create, security_map, security_link {activity_id, out_tx, amount?, ack}, security_unlink, security_reject, category_create, category_move, category_archive, classify_run, attribution_set, attribution_reset`.
 
 ## 13. Tests that pin this
 

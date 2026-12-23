@@ -81,7 +81,15 @@ async def prepare(body: OpIn, request: Request, who: Caller = Depends(_caller)) 
         raise HTTPException(422, str(e)[:200])
     except StaleRequest as e:
         raise HTTPException(409, str(e)[:200])
-    return {"operation": op.name, "args": clean, "rev": prep.rev, "preview": prep.preview}
+    out = {"operation": op.name, "args": clean, "rev": prep.rev, "preview": prep.preview}
+    if op.name in registry.SHEETS:                                   # the confirmation sheet: the exact effect, before anything is written
+        try:
+            out["sheet"] = await registry.SHEETS[op.name](ctx, who.user.lower(), clean)
+        except OpError as e:
+            raise HTTPException(422, str(e)[:200])
+        except StaleRequest as e:
+            raise HTTPException(409, str(e)[:200])
+    return out
 
 
 @router.post("/write", dependencies=[Depends(_on)])

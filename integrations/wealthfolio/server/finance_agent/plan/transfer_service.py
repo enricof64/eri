@@ -92,10 +92,12 @@ async def match(person: str, txs: Sequence[Tx], accounts: Mapping[str, PlanAccou
     return res
 
 
-async def overlay(store: LinkStore, person: str, txs: List[Tx]) -> List[Tx]:
-    """The single filter, fed from the store: what `_load_txs` returns when the transfers feature is on for this person."""
+async def overlay(store: LinkStore, person: str, txs: List[Tx], allocated: Optional[Dict[str, int]] = None) -> List[Tx]:
+    """The single filter, fed from the store: what `_load_txs` returns when the transfers feature is on for this person. `allocated` is the books'
+    allocation of outflows to securities purchases ({movement id: cents}), applied by the same filter module after the links."""
     links = await store.links(person, ("auto", "confirmed"))
-    return filters.exclude_transfers(txs, links)
+    ids = tx_ids(txs)
+    return filters.exclude_invested(filters.exclude_transfers(txs, links, ids), allocated or {}, ids)
 
 
 async def undo_effects(store: LinkStore, person: str, link: Link, today: date) -> None:

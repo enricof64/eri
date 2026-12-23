@@ -116,3 +116,23 @@ def test_require_cards_refuses_a_screen_write_but_not_a_card(books):
     assert c.post(P + "/write", json=body).status_code == 403
     assert c.post(P + "/prepare", json=body).status_code == 200                       # asking what it would do is not a change
     assert c.post(P + "/write", json={**body, "via": "card"}).status_code == 200
+
+
+def test_prepare_returns_the_confirmation_sheet_and_the_agent_cannot_confirm(books, monkeypatch):
+    from datetime import date
+    from books_support import World
+    from finance_agent.view import books_routes as B
+    c, st = books
+    w = World()
+    act = w.buy()
+    tx = w.add_tx("alice", "a-bank", date(2026, 12, 9), -502.5, "TRANSFER TO BROKER WORLD")
+    monkeypatch.setattr(B, "_ctx", lambda request, actor="person": w.ctx("alice", actor))
+    args = {"activity_id": act, "out_tx": tx}
+    pr = c.post(P + "/prepare", json={"operation": "security_link", "args": args})
+    assert pr.status_code == 200 and pr.json()["sheet"]["effect"]["cost_basis_after_cents"] == 50250 and pr.json()["sheet"]["effect"]["lots_created"] == 0
+    warn = [x["code"] for x in pr.json()["sheet"]["checks"] if x["level"] == "warn"]
+    assert c.post(P + "/write", json={"operation": "security_link", "args": {**args, "rev": pr.json()["rev"]}}).status_code == 422 if warn else True
+    ok = c.post(P + "/write", json={"operation": "security_link", "args": {**args, "ack": warn, "rev": pr.json()["rev"]}})
+    assert ok.status_code == 200 and "saved" in ok.json()["message"]
+    assert c.post(P + "/prepare", json={"operation": "security_link", "args": args, "via": "card"}).status_code == 422       # the agent may only propose
+    assert c.post(P + "/write", json={"operation": "security_unlink", "args": {"link_id": 1}, "via": "card"}).status_code == 422

@@ -43,11 +43,24 @@ async def securities_view(ctx: BooksCtx, person: str) -> Dict[str, Any]:
 
 async def links_view(ctx: BooksCtx, person: str) -> Dict[str, Any]:
     sec = await ctx.get("security")
+    ps = await S._ps(ctx)
     ls = await sec.links(person)
-    rows = [{"id": l.id, "activity_id": l.activity_id, "broker_account": l.broker_account, "out_tx": l.out_tx, "out_account": l.out_account,
-             "out_day": l.out_day.isoformat() if l.out_day else None, "amount_cents": l.amount_cents, "gross_cents": l.gross_cents,
-             "fee_cents": l.fee_after_cents, "state": l.state, "decided_at": l.decided_at}
-            for l in ls if l.state == "confirmed"]
-    return {"linked": rows, "proposals": await S.proposals(ctx, person), "rejected": sum(1 for l in ls if l.state == "rejected"),
-            "basis": "A purchase is linked to the outflow that paid it by you, never automatically: the outflow then counts as invested, not spent, "
-                     "and the purchase's cost equals what you paid. Undo restores both."}
+    live = [l for l in ls if l.live]
+    lots = {}
+    for acct in {l.broker_account for l in live}:
+        for lot in await ps.lots(person, acct):
+            lots.setdefault(lot.origin_activity_id, lot.id)
+    rows = [{"id": l.id, "activity_id": l.activity_id, "lot_id": lots.get(l.lot_activity_id), "broker_account": l.broker_account, "out_tx": l.out_tx,
+             "out_account": l.out_account, "out_day": l.out_day.isoformat() if l.out_day else None, "currency": l.currency,
+             "amount_cents": l.amount_cents, "decided_at": l.decided_at} for l in live]
+    by_out: Dict[str, Dict[str, Any]] = {}
+    for l in live:
+        o = by_out.setdefault(l.out_tx, {"out_tx": l.out_tx, "currency": l.currency, "outflow_cents": l.outflow_cents, "allocated_cents": 0})
+        o["allocated_cents"] += l.amount_cents
+    for o in by_out.values():
+        o["unallocated_cents"] = max(0, o["outflow_cents"] - o["allocated_cents"])
+    return {"allocations": rows, "outflows": sorted(by_out.values(), key=lambda o: o["out_tx"]), "proposals": await S.proposals(ctx, person),
+            "rejected": sum(1 for l in ls if l.state == "rejected"),
+            "basis": "An outflow can fund several purchases and a purchase can be funded by several outflows: you allocate an amount, never the whole "
+                     "by default. The allocated part counts as invested, the rest stays spending and stays visible. Nothing is allocated automatically "
+                     "and the agent can only propose: you confirm each allocation on a sheet that shows its exact effect. Undo restores both sides."}

@@ -14,7 +14,7 @@ No per-person switch: these are the person's own settings. With the flag off eve
 
 ## What the screens call (all `GET`/`POST` under `/v1/finance/view/books/...` in brain-assist, forwarded as the caller)
 
-`GET accounts`, `GET securities`, `GET security-links`; `POST prepare` and `POST write` with `{operation, args}` (always `via: screen`; the proxy refuses an
+`GET accounts`, `GET securities`, `GET security-links` (allocations, per-outflow remainders, ranked proposals); `POST prepare` and `POST write` with `{operation, args}` (always `via: screen`; the proxy refuses an
 operation it does not know by name). `prepare` returns the current `rev` and a preview and writes nothing; `write` with that `rev` is refused with `409` when the
 data moved, and replaying the same call changes nothing.
 
@@ -26,19 +26,16 @@ data moved, and replaying the same call changes nothing.
 ## Schema and rollback
 
 `schema_books_a.sql` (version 970) is applied by the books store at first use, after the base and plan-B1 files (it needs the account flags). It only adds
-`finance.security_link`. Rollback: `schema_books_a_rollback.sql`. **Undo the links from the app first**: each confirmed link also has a one-sided transfer link
-that keeps the outflow out of spending, and the purchase's fee was corrected to close the gap; unlinking restores both.
+`finance.security_allocation`. Rollback: `schema_books_a_rollback.sql`. **Undo the allocations from the app first**: each one corrected the fee of its purchase and unlinking restores it; without them the outflows count as spending again.
 
-## The purchase-to-outflow link in one paragraph
+## Allocating an outflow to purchases
 
-A BUY in the broker account is linked, by the person and never automatically, to the outflow of another own account that paid it (same currency, the outflow
-covers the cost and exceeds it by at most max(5.00, 2%)). The outflow then counts as invested, not spent, and the purchase's fee is corrected (a new activity row,
-the old one stays) so that the cost basis equals what was paid; lots are derived and are never written. Undo restores the fee and the spending. A crash in the middle
-is completed by running the same op again.
+The person allocates an **amount** of a bank outflow of one own account to a BUY of the broker account (same currency): one outflow can fund several purchases, one purchase can be funded by several outflows, the allocations of an outflow never exceed it and those of a purchase never exceed its cost plus max(5.00, 2%). The allocated part counts as invested, the rest stays spending and stays visible; once a purchase is fully funded its fee is corrected (a new activity row, the old one stays) so the cost basis equals what was paid; lots are derived and never written. **Only the person confirms**: `prepare` returns a sheet (exact effect, checks) and `write` needs its revision plus the warning codes acknowledged; the agent is refused. Undo restores both sides. A crash in the middle is completed by running the same op again. Candidate outflows are proposed, ranked, never applied.
 
 ## Operating notes
 
 - A joint account is declared by the operator in the scope file (SPEC 917). The books never create or edit one.
+- Everything about allocations needs the native portfolio; in wrapper mode the securities routes answer 409.
 - Audit lines are `books:<operation>` and carry no name, amount or label.
 - Run the real-Postgres test against a scratch container, then remove it: `BOOKS_TEST_PG_DSN=postgresql://owner:pw@127.0.0.1:PORT/db python -m pytest tests/test_books_a_live_pg.py`
   (the role must not be a superuser).
