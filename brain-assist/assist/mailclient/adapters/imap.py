@@ -21,6 +21,7 @@ import imaplib
 import re
 import ssl
 import threading
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
@@ -202,13 +203,29 @@ def _snippet(header: bytes, text: bytes) -> str:
         return ""
 
 
+# What the provider says when it is protecting the account (RFC 5530 response codes and the usual wording): keep away for a
+# while, longer each time, instead of retrying into a lock that would also cut the person's phone off.
+_PROTECT = re.compile(r"\[(?:ALERT|THROTTLED|LIMIT|OVERQUOTA|UNAVAILABLE)\]|too many (?:connections|requests|login)|"
+                      r"bandwidth limit|download limit|overquota", re.I)
+BACKOFF_S = (3600.0, 7200.0, 14400.0, 28800.0, 43200.0)       # 1 h, 2 h, 4 h, 8 h, then 12 h
+LOGIN_PAUSE_S = 1800.0                                         # a refused login: do not hammer it with the same password
+
+
 class ImapAdapter:
     kind = "imap"
     caps = B.CAPS_READ | {"meta_by_id", "id_listing"}
+    _backoff_until = 0.0                             # class defaults: the Gmail subclass does not run this __init__
+    _backoff_n = 0
+    _login_until = 0.0
 
-    def __init__(self, cfg: ImapConfig, *, connect: Optional[Callable[[ImapConfig], Any]] = None):
+    def __init__(self, cfg: ImapConfig, *, connect: Optional[Callable[[ImapConfig], Any]] = None,
+                 clock: Callable[[], float] = time.monotonic):
         self.cfg = cfg
         self._connect = connect or default_connect
+        self._clock = clock
+        self._backoff_until = 0.0                    # the provider asked us to slow down until then (monotonic)
+        self._backoff_n = 0                          # consecutive protective answers: 0 = none
+        self._login_until = 0.0
         self._g: Optional[ReadGuard] = None
         self._lock = threading.Lock()
         self._folders: Optional[List[Tuple[str, str, List[str]]]] = None
@@ -218,7 +235,11 @@ class ImapAdapter:
         if self._g is None:
             try:
                 self._g = ReadGuard(self._connect(self.cfg))
-            except imaplib.IMAP4.error:
+            except imaplib.IMAP4.error as e:
+                if _PROTECT.search(str(e)):
+                    self._protect()
+                    raise B.MailError("mail.rate_limited", "the mail server asked us to slow down") from None
+                self._login_until = self._clock() + LOGIN_PAUSE_S
                 raise B.MailError("mail.login_failed", "the mail server refused the login") from None
             except (OSError, ssl.SSLError):
                 raise B.MailError("mail.unreachable", "the mail server could not be reached") from None
@@ -227,14 +248,32 @@ class ImapAdapter:
     async def _run(self, fn: Callable[[ReadGuard], Any]) -> Any:
         def go() -> Any:
             with self._lock:
+                self._gate()
                 try:
-                    return fn(self._conn())
+                    out = fn(self._conn())
+                    self._backoff_n = 0            # a good answer ends the slow-down series
+                    return out
                 except (imaplib.IMAP4.error, OSError, ssl.SSLError, EOFError) as e:
                     self._g = None                 # the next call reconnects
                     if isinstance(e, B.MailError):
                         raise
+                    if _PROTECT.search(str(e)):
+                        self._protect()
+                        raise B.MailError("mail.rate_limited", "the mail server asked us to slow down") from None
                     raise B.MailError("mail.provider", "the mail server did not answer correctly") from None
         return await asyncio.to_thread(go)
+
+    def _protect(self) -> None:
+        self._backoff_until = self._clock() + BACKOFF_S[min(self._backoff_n, len(BACKOFF_S) - 1)]
+        self._backoff_n += 1
+
+    def _gate(self) -> None:
+        """While the provider's slow-down or the login pause lasts nothing is sent: the answer is the stable code."""
+        now = self._clock()
+        if now < self._backoff_until:
+            raise B.MailError("mail.rate_limited", "waiting after the mail server asked us to slow down")
+        if now < self._login_until and self._g is None:
+            raise B.MailError("mail.login_failed", "the login was refused a moment ago; not trying again yet")
 
     def close(self) -> None:
         g, self._g = self._g, None
