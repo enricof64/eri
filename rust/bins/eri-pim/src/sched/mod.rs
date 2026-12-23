@@ -192,10 +192,9 @@ impl Sched {
         {
             Ok(o) => o,
             Err(e) => {
-                eri_obs::tracing::warn!(
-                    error = e.as_str(),
-                    "scheduling failed; nothing was sent for this write"
-                );
+                // the error text may carry what a database says about a row: only the fact is logged
+                let _ = e;
+                eri_obs::tracing::warn!("scheduling failed; nothing was sent for this write");
                 Outcome::default()
             }
         }

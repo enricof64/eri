@@ -385,6 +385,10 @@ impl Store {
         if let Some(r) = tx.query_opt("SELECT href FROM pim.cal_object WHERE calendar_id = $1 AND uid = $2 AND href <> $3", &[&cal, &ix.uid, &href]).await? {
             return Ok(ObjPut::UidConflict(r.get(0)));
         }
+        // the same bytes again: no change, no log entry, nobody is told to download it again
+        if cur.as_deref() == Some(new_etag.as_str()) {
+            return Ok(ObjPut::Updated(new_etag));
+        }
         let created = cur.is_none();
         tx.execute(
             "INSERT INTO pim.cal_object (calendar_id, uid, href, raw, etag, component, classification, has_attendees, dtstart_utc, dtend_utc, last_occurrence_utc, unbounded, tzid, all_day, has_rrule)
