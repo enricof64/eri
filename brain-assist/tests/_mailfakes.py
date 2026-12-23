@@ -185,11 +185,18 @@ class FakeImap:
         # "malice knobs": every one is off by default, and a test turns on exactly what it wants to see survived
         self.fail_uids = {}             # uid -> "NO" (tagged NO answer) | "BAD" (raises, as imaplib does on a tagged BAD)
         self.drop_on_fetch = 0          # the Nth FETCH (1-based) loses the connection (imaplib.IMAP4.abort)
+        self.truncate_literals = False  # literals come back shorter than announced
+        self.uv_bump_after_status = 0   # after N STATUS calls the folder's UIDVALIDITY changes (renumbered)
+        self.slow_s = 0.0               # seconds each FETCH takes
         self.fetches = []               # the uid set of every FETCH, to count round trips
         self._n_fetch = self._n_status = 0
 
     def add(self, folder, uid, raw, flags=("\\Seen",)):
         self.folders[folder]["msgs"][uid] = (raw, list(flags))
+
+    def add_duplicate(self, folder, uid, of_uid, other_folder=None):
+        """The same Message-ID again (a copy in another folder, or a second delivery): the raw bytes are shared."""
+        self.folders[folder]["msgs"][uid] = (self.folders[other_folder or folder]["msgs"][of_uid][0], ["\\Seen"])
 
     def login(self, u, p):
         self.log.append("LOGIN")
@@ -218,6 +225,10 @@ class FakeImap:
     def status(self, name, items):
         self.log.append("STATUS")
         f = self.folders[name.strip('"')]
+        self._n_status += 1
+        if self.uv_bump_after_status and self._n_status > self.uv_bump_after_status:
+            f["uv"] += 1
+            self.uv_bump_after_status = 0
         n = len(f["msgs"])
         un = sum(1 for _r, fl in f["msgs"].values() if "\\Seen" not in fl)
         nxt = (max(f["msgs"]) + 1) if f["msgs"] else 1
@@ -291,6 +302,9 @@ class FakeImap:
             spec = str(args[1])
             self.fetches.append(list(uids))
             self._n_fetch += 1
+            if self.slow_s:
+                import time as _t
+                _t.sleep(self.slow_s)
             if self.drop_on_fetch and self._n_fetch == self.drop_on_fetch:
                 import imaplib
                 raise imaplib.IMAP4.abort("socket error: EOF")
@@ -324,6 +338,8 @@ class FakeImap:
                     full = raw[: int(m.group(1))] if m else raw
                     out.append((f"{n} ({attrs} BODY[]<0> {{{len(full)}}}".encode(), full))
                     out.append(b")")
+            if self.truncate_literals:
+                out = [(it[0], it[1][: max(1, len(it[1]) // 2)]) if isinstance(it, tuple) else it for it in out]
             return "OK", out
         raise AssertionError("unexpected UID verb " + cmd)
 

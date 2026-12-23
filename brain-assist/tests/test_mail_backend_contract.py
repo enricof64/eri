@@ -331,3 +331,14 @@ def test_writes_are_reachable_only_through_the_actions_module():
     # the read adapters never import the writers, and the writers never import the read connection's guard
     for rel in ("adapters/gmail.py", "adapters/imap.py", "adapters/mime.py", "backend.py", "store.py"):
         assert "write" not in re.findall(r"^from \.+ import (\w+)", open(os.path.join(root, rel)).read(), re.M), rel
+
+
+def test_a_message_the_server_cannot_read_is_counted_not_silently_dropped(kit):
+    """Conformance with the fake servers' malice knobs (see `_mailfakes.FakeImap`; the Gmail and JMAP fakes have their own in
+    `_gmailimapfake.py` and `_jmapfake.py`): a message that fails must cost only itself and must show up in the error counters."""
+    if kit.kind != "imap":
+        pytest.skip("the NO/BAD knob exists on the IMAP fake; the REST adapters answer per message already (`gaps`)")
+    kit.fake.fail_uids = {3: "NO"}
+    page = first_page(kit)
+    assert sorted(e.subject for e in page.items) == ["Project kickoff", "Re: Project kickoff", "Weekly newsletter"]
+    assert [c["count"] for c in kit.adapter.error_counters()] == [1]
