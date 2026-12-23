@@ -158,6 +158,8 @@ async def compose(mailbox: str, req: ComposeIn, p: Principal = Depends(require_p
     uid = _person(p)
     _rate(uid, "compose", 30)
     box = await _box(uid, mailbox)
+    if box.is_file:
+        raise ApiError(409, "mail.file_readonly", "an archive from a file has no address to write from")
     try:
         return await _guard(C.build(uid, box, req.mode, req.message_id, prefill_body=req.body, prefill_subject=req.subject))
     except C.ComposeError as e:

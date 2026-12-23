@@ -203,6 +203,8 @@ async def delete_data(mailbox: str, req: DeleteIn, p: Principal = Depends(requir
     uid = _person(p)
     _rate(uid, "settings", 30)
     box = await _box(uid, mailbox)
+    if box.is_file and filemail.busy_on(uid, box.id):
+        raise ApiError(409, "import.busy", "an import is writing to this archive: stop it first")
     got = await _run(manage.delete_data(box, req.confirm))
     if box.is_file:                                  # the archive is gone: it leaves the list too
         await asyncio.to_thread(filemail.forget_box, uid, box.id)

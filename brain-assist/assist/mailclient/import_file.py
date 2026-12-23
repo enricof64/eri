@@ -379,8 +379,6 @@ def run_import(st: S.MailStore, path: str, *, dry_run: bool = True, keep_raw: bo
             if not rep.stopped:
                 flush()
             st.set_state(import_last=str(rep.new))
-            if not rep.stopped:
-                st.set_state(archive_done="1")          # the whole file was read: search coverage is complete for this archive
             st.audit("import.done", rep.new)
     finally:
         rep.labels_distinct = len(labels)

@@ -455,3 +455,85 @@ def test_no_subject_address_name_or_path_in_any_response_error_or_log(env, caplo
         assert canary not in blob, canary
     meta = open(next(os.path.join(d, f) for d, _s, fs in os.walk(tmp_path / "store") for f in fs if f == "meta.json")).read()
     assert "ZEBRA" not in meta
+
+
+# ── what a fast test cannot see: time, resume without saying the archive, a delete mid-run, a real chunk, a full disk ──
+
+def test_an_archive_never_goes_stale_however_long_ago_it_was_imported(env):
+    _u, j = run_import(env, ARCHIVE)
+    st = V._STORES[("erin", j["mailbox"])]
+    assert V.status_of(st, now=time.time() + 400 * 86400)["health"] == {"level": "ok", "code": "ok"}
+    got = call(env, "get", f"/mailboxes/{j['mailbox']}/changes").json()
+    assert got["status"]["health"]["code"] == "ok" and got["status"]["state"] == "idle"
+
+
+def test_resuming_a_canceled_import_without_naming_the_archive_goes_on_into_the_same_one(env, monkeypatch):
+    monkeypatch.setattr(I, "BATCH", 2)
+    data = mbox(*[raw(f"r{i}", f"Subject {i}", day(i)) for i in range(8)])
+    uid = upload(env, data)
+    call(env, "post", f"/import/uploads/{uid}/plan", json={})
+    j = wait_phase(env, uid, "planned")
+    real, calls = V.verdict_of, []
+
+    def verdict(e, box):
+        if not calls:
+            calls.append(1)
+            call(env, "post", f"/import/uploads/{uid}/cancel")
+        return real(e, box)
+    monkeypatch.setattr(V, "verdict_of", verdict)
+    call(env, "post", f"/import/uploads/{uid}/start", json={"confirm_token": j["confirm_token"], "label": "Eight"})
+    c = wait_phase(env, uid, "canceled")
+    box, stored = c["mailbox"], c["report"]["new"]
+    monkeypatch.setattr(V, "verdict_of", real)
+    call(env, "post", f"/import/uploads/{uid}/plan", json={})              # the web client does NOT name the archive again
+    j = wait_phase(env, uid, "planned")
+    assert j["mailbox"] == box and j["report"]["duplicate_in_store"] == stored and j["report"]["new"] == 8 - stored
+    call(env, "post", f"/import/uploads/{uid}/start", json={"confirm_token": j["confirm_token"]})
+    assert wait_phase(env, uid, "done")["mailbox"] == box
+    assert [b["id"] for b in call(env, "get", "/mailboxes").json()["mailboxes"]] == [box]
+
+
+def test_an_archive_cannot_be_deleted_while_an_import_writes_to_it(env):
+    import threading
+    _u, first = run_import(env, ARCHIVE)
+    box = first["mailbox"]
+    uid = upload(env, ARCHIVE)
+    call(env, "post", f"/import/uploads/{uid}/plan", json={"mailbox": box})
+    wait_phase(env, uid, "planned")
+    F._LIVE[("erin", uid)] = threading.Event()                              # a check or import of this job is running
+    r = env.request("DELETE", f"/v1/mail/mailboxes/{box}/data", headers=bearer("sbmcp_erin"), json={"confirm": "Old mail"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "import.busy"
+    F._LIVE.pop(("erin", uid))
+    r = env.request("DELETE", f"/v1/mail/mailboxes/{box}/data", headers=bearer("sbmcp_erin"), json={"confirm": "Old mail"})
+    assert r.status_code == 200
+
+
+def test_a_real_8_mib_chunk_goes_through_the_app(env):
+    size = 8 * 1024 * 1024
+    r = call(env, "post", "/import/uploads", json={"filename": "big.mbox", "size": size + 10}).json()
+    assert r["chunk_bytes"] == size
+    body = b"x" * size
+    got = call(env, "put", f"/import/uploads/{r['id']}/chunk?offset=0", content=body)
+    assert got.status_code == 200 and got.json()["offset"] == size
+    assert call(env, "put", f"/import/uploads/{r['id']}/chunk?offset={size}", content=b"y" * 10).json()["phase"] == "uploaded"
+
+
+def test_the_disk_guard_also_holds_while_the_file_arrives(env, monkeypatch):
+    import shutil
+    uid = call(env, "post", "/import/uploads", json={"filename": "a.mbox", "size": 5000}).json()["id"]
+    assert call(env, "put", f"/import/uploads/{uid}/chunk?offset=0", content=b"x" * 1000).status_code == 200
+    real = shutil.disk_usage
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: real(p)._replace(free=500))
+    monkeypatch.setenv("MAIL_STORE_MIN_FREE_GB", "0")
+    r = call(env, "put", f"/import/uploads/{uid}/chunk?offset=1000", content=b"x" * 1000)
+    assert r.status_code == 507 and r.json()["error"]["code"] == "import.no_space"
+    r = call(env, "post", "/import/uploads", json={"filename": "b.mbox", "size": 10_000})
+    assert r.status_code == 507 and r.json()["error"]["code"] == "import.no_space"
+
+
+def test_an_archive_has_no_address_to_compose_from(env):
+    _u, j = run_import(env, ARCHIVE)
+    box = j["mailbox"]
+    mid = call(env, "get", f"/mailboxes/{box}/messages").json()["items"][0]["id"]
+    r = call(env, "post", f"/mailboxes/{box}/compose", json={"mode": "reply", "message_id": mid})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "mail.file_readonly"

@@ -187,10 +187,13 @@ class NullBackend:
 NULL = NullBackend()
 
 
-def mark_ready(st: S.MailStore) -> None:
-    """A file mailbox is «synced» from its first message on: reads come from the store, nothing asks a provider."""
+def mark_ready(st: S.MailStore, complete: bool = False) -> None:
+    """A file mailbox is «synced» from its first message on: reads come from the store, nothing asks a provider (and `status_of` never
+    calls it stale). `complete` (the whole file was read) is what tells search its coverage of this archive is complete."""
     now = str(int(time.time()))
     st.set_state(cursor="file", state="idle", last_sync=now, last_ok=now)
+    if complete:
+        st.set_state(archive_done="1")
 
 
 # ── an upload and its job: `meta.json` next to the staged file ───────────────
@@ -313,6 +316,8 @@ def append_chunk(person: str, uid: str, offset: int, data: bytes) -> Dict[str, A
         if m["phase"] != "uploading":
             raise ImportErr(409, "import.not_uploading", "this upload is already complete")
         have = _have(person, uid, m)
+        if data and shutil.disk_usage(S.store_dir()).free - len(data) < S._min_free_gb() * 1024 ** 3:
+            raise ImportErr(507, "import.no_space", "there is not enough free space on the server for this file")
         if offset != have:
             raise ImportErr(409, "import.bad_offset", "the server has a different number of bytes: continue from there", offset=have)
         if have + len(data) > m["size"]:
@@ -463,9 +468,9 @@ def plan(person: str, uid: str, mailbox: Optional[str], raw_options: Dict[str, A
         m = get(person, uid)
         if m["phase"] not in ("uploaded", "planned", "plan_failed", "interrupted", "stopped", "canceled", "failed") or _have(person, uid, m) != m["size"]:
             raise ImportErr(409, "import.not_uploaded", "the upload is not complete yet")
-        _target_box(person, mailbox)
+        _target_box(person, mailbox or m.get("mailbox") or None)           # a job that already has an archive goes on into it, not into a second one
         ev = _claim(person, uid)
-        m.update(phase="planning", options=_options(raw_options), mailbox=mailbox or "", report=None, progress=None, error="", token="")
+        m.update(phase="planning", options=_options(raw_options), mailbox=mailbox or m.get("mailbox") or "", report=None, progress=None, error="", token="")
         _save(person, uid, m)
 
     def work() -> None:
@@ -545,7 +550,7 @@ def start(person: str, uid: str, token: str, label: str = "") -> Dict[str, Any]:
             rep = I.run_import(st, _data_path(person, uid, m["ext"]), dry_run=False, keep_raw=o["keep_raw"], include_junk=o["include_junk"],
                                max_message_mb=o["max_message_mb"], verdict=lambda e: V.verdict_of(e, box), should_stop=ev.is_set,
                                on_progress=_progress_cb(person, uid))
-            mark_ready(st)
+            mark_ready(st, complete=not rep.stopped)
             with _LOCK:
                 cur = _read(person, uid)
                 cur["report"] = rep.as_dict()
@@ -588,6 +593,19 @@ def cancel(person: str, uid: str) -> Dict[str, Any]:
             raise ImportErr(409, "import.not_running", "nothing is running for this import")
         ev.set()
         return m
+
+
+def busy_on(person: str, box_id: str) -> bool:
+    """Is a check or an import of this person writing to this archive right now?"""
+    with _LOCK:
+        for p, u in list(_LIVE):
+            if p == person:
+                try:
+                    if _read(person, u).get("mailbox") == box_id:
+                        return True
+                except ImportErr:
+                    pass
+    return False
 
 
 def reset() -> None:

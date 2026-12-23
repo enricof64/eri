@@ -85,7 +85,7 @@ export function createImporter({ st, source, paint, h, win, reloadAccounts, acco
     if (!j) return;
     s.busy[id] = true; s.message = ''; paint();
     try {
-      if (kind === 'plan') upsert(await safe(() => api().plan(id, { mailbox: s.form.mailbox || null, include_junk: s.form.include_junk, keep_raw: s.form.keep_raw })) || j);
+      if (kind === 'plan') upsert(await safe(() => api().plan(id, { mailbox: s.form.mailbox || j.mailbox || null, include_junk: s.form.include_junk, keep_raw: s.form.keep_raw })) || j);
       else if (kind === 'start') {
         if (!win.confirm(h.t('mail.app.import.confirm_dialog'))) return;
         upsert(await safe(() => api().start(id, j.confirm_token, s.form.label)) || j);

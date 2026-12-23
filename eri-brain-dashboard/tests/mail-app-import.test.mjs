@@ -254,3 +254,15 @@ test('controller: off on the server, discard, and a file of another size is not 
   assert.equal(t.st.import.imports.length, 0);
   t.ctl.destroy();
 });
+
+test('controller: checking again a job that already has an archive goes on into that archive; too_many has its own words', async () => {
+  const t = harness();
+  await t.ctl.load();
+  t.store.jobs.push(job({ phase: 'canceled', mailbox: 'file-0123456789', report: REPORT }));
+  await t.ctl.load();
+  t.ctl.click({ dataset: { import: 'plan', id: t.store.jobs[0].id } });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(t.log.find(l => l[0] === 'plan')[1].mailbox, 'file-0123456789');
+  assert.equal(errMessage({ code: 'import.too_many' }), 'pending');
+  for (const lang of ['en', 'it']) assert.ok(importPageHtml(makeH(lang), { ...blankState(), enabled: true, message: 'pending' }).includes('role="alert"'));
+});

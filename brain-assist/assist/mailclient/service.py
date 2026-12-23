@@ -544,7 +544,8 @@ def status_of(st: S.MailStore, now: Optional[float] = None) -> Dict[str, Any]:
     ls = st.get_state("last_sync")
     ok = st.get_state("last_ok")
     gaps = int(st.get_state("sync_gaps", "0") or 0)
-    health = health_of(st.get_state("state", "idle") or "idle", st.get_state("error") or "", float(ok) if ok else 0.0, gaps,
+    file_archive = st.get_state("cursor") == "file"                  # an archive from a file is never «stale»: nothing is waiting to sync
+    health = health_of(st.get_state("state", "idle") or "idle", st.get_state("error") or "", float(ok) if ok and not file_archive else 0.0, gaps,
                        time.time() if now is None else now)
     return {"health": health, "state": st.get_state("state", "idle") or "idle", "last_sync": int(ls) if ls else None,
             "error": st.get_state("error") or None, "window_filled": st.get_state("window_filled") == "1",
