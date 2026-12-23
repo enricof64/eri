@@ -308,3 +308,6 @@ The addresses people outside open are on the gateway, one public host with the p
   unreachable" cannot happen in the app: the app talks to the Files server only, so the text is "the server cannot be reached".
 * **Gaps of the server contract.** No public base in any answer; no `owner`/`mine` field in a row (the extend dialog cannot say whether
   the creator will be told); the page documents `scanned` and `/s/<id>` while the code returns `scan` and `/files/<id>`.
+
+Reference screenshots of the three screens (invented data, light theme, en and it) are in `docs/design/assets/files-share-links/`; they come from
+`./gradlew :app-files:recordParityShots -Pparity.out=/abs/dir` (same harness as the other apps; `app-files/src/testDebug/.../parity`).

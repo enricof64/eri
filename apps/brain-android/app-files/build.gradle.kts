@@ -78,3 +78,16 @@ dependencies {
 
     testImplementation(kotlin("test"))
 }
+
+// Robolectric needs the merged resources and manifest (Android reference screenshots, src/testDebug/.../parity).
+apply(from = "../gradle/parity.gradle.kts")
+// the only tests of this module are the reference screenshots, which a normal run excludes: that is not a misconfiguration
+tasks.withType<Test>().configureEach { failOnNoDiscoveredTests = false }
+
+dependencies {
+    // Reference screenshots on the JVM (see src/testDebug/.../parity); only run by ./gradlew :app-files:recordParityShots.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
+}

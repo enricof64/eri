@@ -92,7 +92,7 @@
     <string name="error_files_lifetime_cap">Questo link ha già la durata massima consentita. Creane uno nuovo.</string>
     <string name="error_files_not_active">Questo link è terminato (scaduto o revocato) e non si può modificare. Creane uno nuovo.</string>
     <string name="error_files_changed">Un file è cambiato mentre il link veniva creato. Riprova.</string>
-    <string name="error_files_blocked">L\'antivirus ha rifiutato un file, quindi il link non è stato creato.</string>
+    <string name="error_files_blocked">L’antivirus ha rifiutato un file, quindi il link non è stato creato.</string>
     <string name="error_files_too_many_files">La selezione contiene troppi file per un solo link.</string>
     <string name="error_files_bad_name">Il nome di un file o di una cartella non può stare in un link condiviso. Rinominalo e riprova.</string>
     <string name="error_files_unknown">Qualcosa è andato storto con questa azione sul file. Riprova e, se si ripete, segnalalo.</string>
@@ -205,24 +205,24 @@
     <string name="link_copy_link">Copia il link</string>
     <string name="link_copy_password">Copia la password</string>
     <string name="link_copied">Copiato</string>
-    <string name="link_no_base">L\'indirizzo pubblico della pagina di condivisione non è impostato, quindi il link non si può costruire. Inseriscilo una volta (per esempio https://share.example).</string>
+    <string name="link_no_base">L’indirizzo pubblico della pagina di condivisione non è impostato, quindi il link non si può costruire. Inseriscilo una volta (per esempio https://share.example).</string>
     <string name="link_base_label">Indirizzo pubblico</string>
     <string name="link_base_save">Salva indirizzo</string>
     <string name="link_base_invalid">Indirizzo non utilizzabile: serve https:// e un nome host, senza nulla dopo.</string>
-    <string name="link_scan_clean">Controllato dall\'antivirus: pulito</string>
-    <string name="link_unscanned">Non controllato dall\'antivirus</string>
-    <string name="link_unscanned_explain">L\'antivirus non era disponibile, quindi il link è stato creato senza controllo. Anche chi apre il link vede questa etichetta.</string>
+    <string name="link_scan_clean">Controllato dall’antivirus: pulito</string>
+    <string name="link_unscanned">Non controllato dall’antivirus</string>
+    <string name="link_unscanned_explain">L’antivirus non era disponibile, quindi il link è stato creato senza controllo. Anche chi apre il link vede questa etichetta.</string>
     <string name="link_state_active">Attivo</string>
     <string name="link_state_expired">Scaduto</string>
     <string name="link_state_revoked">Revocato</string>
     <string name="link_expires_in">Scade fra %1$s (%2$s)</string>
     <string name="link_ended_on">Terminato il %1$s</string>
-    <string name="link_stats">%1$d download · %2$d password errate · %3$d file, %4$s</string>
+    <string name="link_stats">Download: %1$d · password errate: %2$d · %3$d file, %4$s</string>
     <string name="link_from_space">Da %1$s</string>
     <string name="link_extend">Prolunga</string>
     <string name="link_extend_title">Prolunga “%1$s”</string>
     <string name="link_extend_to">Nuova scadenza: %1$s da oggi (%2$s)</string>
-    <string name="link_extend_note">Conta da oggi, fino a 30 giorni, mai oltre la durata totale massima di un link. Se il link l\'ha creato un\'altra persona, viene avvisata.</string>
+    <string name="link_extend_note">Conta da oggi, fino a 30 giorni, mai oltre la durata totale massima di un link. Se il link l’ha creato un’altra persona, viene avvisata.</string>
     <string name="link_extend_none">Questo link non si può prolungare oltre. Creane uno nuovo.</string>
     <string name="link_regenerate">Nuova password</string>
     <string name="link_regenerate_confirm">Creare una nuova password? Quella vecchia smette di funzionare subito e chi è sulla pagina viene disconnesso.</string>
@@ -232,6 +232,6 @@
     <string name="link_err_not_found">Questo spazio o questo link non è disponibile per te.</string>
     <string name="link_err_quota">Ci sono troppi link attivi o troppi dati nei link. Revocane uno e riprova.</string>
     <string name="link_err_unreachable">Il server non è raggiungibile. I link pubblici richiedono la connessione: riprova quando sei online.</string>
-    <string name="link_list_failed">Non è stato possibile caricare l\'elenco dei link.</string>
+    <string name="link_list_failed">Non è stato possibile caricare l’elenco dei link.</string>
     <string name="link_valid_until">Valido fino al %1$s</string>
 </resources>

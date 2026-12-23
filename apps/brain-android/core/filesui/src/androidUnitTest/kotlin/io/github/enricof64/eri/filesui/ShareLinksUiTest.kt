@@ -230,6 +230,19 @@ class ShareLinksUiTest {
         waitText("Regen-Pass-Fake-", partial = true)
     }
 
+    // a phone-sized window: the default test screen is too short to show the form and a row of the list together
+    @Config(sdk = [34], qualifiers = "w400dp-h900dp")
+    @Test fun theListAsksForThePublicAddressWhenNoneIsKnown() {
+        val (e, _) = env(withLinks, base = null)
+        rule.setContent { BrainTheme { MyLinksScreen(e) {} } }
+        waitText("Tax papers 2026")
+        waitText("Public address")
+        rule.onNodeWithText("Public address").performTextInput("https://share.example")
+        rule.onNodeWithText("Save address").performClick()
+        rule.waitUntil(5_000) { e.shareBase.value == "https://share.example" }
+        gone("Save address")
+    }
+
     @Test fun anUnreachableServerShowsAnErrorWithRetry() {
         val (e, fake) = env(withLinks)
         fake.failures.add(FilesError.Timeout("slow"))

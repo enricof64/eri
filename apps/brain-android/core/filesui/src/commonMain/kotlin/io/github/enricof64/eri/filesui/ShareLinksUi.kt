@@ -294,6 +294,8 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
                     }
                     is ShareLinksController.Listing.Ready -> {
                         if (l.links.isEmpty()) Text(stringResource(Res.string.links_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // with no public address nothing can be copied: ask for it here too, not only after a creation
+                        if (base == null && l.links.any { it.isActive }) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { ShareBaseForm(env) }
                         LazyColumn(Modifier.weight(1f)) {
                             items(l.links, key = { it.id }) { link ->
                                 LinkRow(link, nowSec, ShareUrl.build(base, link.urlPath), onCopied = { copied = it },
