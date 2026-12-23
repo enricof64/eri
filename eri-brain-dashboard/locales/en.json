@@ -10956,7 +10956,59 @@
         "light": "light",
         "dark": "dark"
       },
-      "theme_label": "Theme: {mode}"
+      "theme_label": "Theme: {mode}",
+      "up": "up",
+      "down": "down",
+      "flat": "unchanged",
+      "amount_hidden": "amount hidden",
+      "table": "Show as a table",
+      "other": "Other",
+      "ov": {
+        "nonetworth": "The provider returned no net worth figure.",
+        "over": "over the {period}",
+        "assets_debts": "Assets {assets}, debts {debts}",
+        "changed": "What changed",
+        "nochange": "Nothing worth pointing out yet: more history is needed.",
+        "noalloc": "No allocation available from this provider.",
+        "cash": "Cash flow",
+        "nocash": "No bank cash flow available: link a bank account or import a statement.",
+        "income": "Income",
+        "expenses": "Expenses",
+        "rate": "Savings rate",
+        "rate_avg": "average {avg}",
+        "returns": "Returns",
+        "noreturns": "No investment returns available.",
+        "nobench": "Performance against a benchmark is not available yet: the server has no route for it.",
+        "realised": "Realised gain",
+        "dividends": "Dividends",
+        "fees": "Fees",
+        "twr": "Time-weighted, per year",
+        "mwr": "Money-weighted, per year",
+        "all_accounts": "All accounts",
+        "noaccounts": "No accounts available.",
+        "nogoals": "No goals set."
+      },
+      "chg": {
+        "networth": "Net worth, {period}",
+        "saving": "Savings rate this month",
+        "saving_text": "{rate} of income saved",
+        "saving_vs": "{delta} against the earlier months",
+        "category": "{category} is up",
+        "category_ev": "last month {previous}",
+        "best": "Best: {name}",
+        "worst": "Weakest: {name}",
+        "stale_one": "{count} price is out of date",
+        "stale_other": "{count} prices are out of date",
+        "stale_text": "the oldest is {days} days old",
+        "stale_many": "{count} prices are out of date"
+      },
+      "fam": {
+        "not_sharing": "Does not share their totals with the family. Nothing is counted for them, and it is not zero.",
+        "joint_wait": "(counted once every holder shares)",
+        "privacy": "Only totals are shared: nobody sees another adult's accounts, spending or categories.",
+        "members": "Who shares",
+        "joint": "Joint accounts"
+      }
     }
   },
   "booking": {
