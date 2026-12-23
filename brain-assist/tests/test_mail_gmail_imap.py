@@ -360,6 +360,22 @@ def test_without_condstore_everything_still_works(srv):
     srv.state.no_condstore = True
     ad = adapter(srv)
     assert len(run(ad.list(B.Scope(), None, 10)).items) == 4
+    # the server does not announce CONDSTORE: no ENABLE is sent, and no HIGHESTMODSEQ is asked for
+    assert "ENABLE" not in srv.state.log and ad._condstore is False
+    assert not any("HIGHESTMODSEQ" in x for x in srv.state.log)
+
+
+def test_condstore_is_enabled_only_after_the_server_announces_it(srv):
+    ad = adapter(srv)
+    run(ad.list(B.Scope(), None, 10))
+    log = srv.state.log
+    assert ad._condstore is True and "ENABLE" in log and log.index("CAPABILITY") < log.index("ENABLE")
+
+
+def test_a_server_that_announces_it_and_then_refuses_still_works(srv):
+    srv.state.enable_refused = True
+    ad = adapter(srv)
+    assert len(run(ad.list(B.Scope(), None, 10)).items) == 4 and ad._condstore is False
 
 
 # ── limits ───────────────────────────────────────────────────────────────────

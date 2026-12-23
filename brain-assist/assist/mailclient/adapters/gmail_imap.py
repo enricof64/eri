@@ -109,6 +109,18 @@ class GmailReadGuard(ReadGuard):
         return self._c.enable("CONDSTORE")
 
 
+def _announces(g: ReadGuard, cap: str) -> bool:
+    """Does the server's CAPABILITY list `cap`? Any failure to ask counts as «no»."""
+    try:
+        typ, data = g.capability()
+    except (imaplib.IMAP4.error, OSError, AttributeError):
+        return False
+    words: List[str] = []
+    for x in data or []:
+        words += (x.decode("ascii", "replace") if isinstance(x, bytes) else str(x)).upper().split()
+    return typ == "OK" and cap.upper() in words
+
+
 # ── the wire ────────────────────────────────────────────────────────────────
 
 class _Bounded:
@@ -407,6 +419,7 @@ class GmailImapAdapter(ImapAdapter):
         self.rate = max(1.0, min(50.0, float(rate_per_s)))
         self._clock, self._sleep = clock, sleep
         self._bucket, self._stamp = float(BURST), clock()
+        self._condstore = False                      # set at connect, from CAPABILITY
 
     # ── connection ──────────────────────────────────────────────────────────
     def _count(self, delta: int) -> None:
@@ -445,10 +458,14 @@ class GmailImapAdapter(ImapAdapter):
             except imaplib.IMAP4.error as e:
                 raise AuthRefused(busy="simultaneous" in str(e).lower() or "too many" in str(e).lower()) from None
             g = GmailReadGuard(c)
-            try:
-                g.enable("CONDSTORE")
-            except (imaplib.IMAP4.error, AttributeError):
-                pass                                          # an older server: no MODSEQ, the id listing still diffs
+            # CONDSTORE (ENABLE, HIGHESTMODSEQ, CHANGEDSINCE) only when the server ANNOUNCES it: a server (or a bridge in front of
+            # one) that does not know it answers BAD to ENABLE, or ignores the modifier, and the sync would misread that
+            self._condstore = _announces(g, "CONDSTORE") and _announces(g, "ENABLE")
+            if self._condstore:
+                try:
+                    g.enable("CONDSTORE")
+                except (imaplib.IMAP4.error, AttributeError):
+                    self._condstore = False                   # it said so and refused: no MODSEQ, the id listing still diffs
             self._g = g
             self._folders = None
             return g
@@ -542,7 +559,7 @@ class GmailImapAdapter(ImapAdapter):
         return self._all_mail(g), ["X-GM-LABELS", _q(c)]
 
     def _gstatus(self, g: ReadGuard, name: str) -> Dict[str, int]:
-        typ, data = g.status(_q(name), "(MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)")
+        typ, data = g.status(_q(name), "(MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)" if self._condstore else "(MESSAGES UIDNEXT UIDVALIDITY)")
         t = " ".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x) for x in (data or []))
         got = {k.lower(): int(v) for k, v in re.findall(r"(MESSAGES|UIDNEXT|UIDVALIDITY|HIGHESTMODSEQ) (\d{1,20})", t)} \
             if typ == "OK" else {}

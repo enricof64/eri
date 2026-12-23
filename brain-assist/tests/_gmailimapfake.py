@@ -57,6 +57,7 @@ class State:
         self.busy = False
         self.hostile: Optional[str] = None           # huge_literal | drop_mid | bad_fetch | bye | bad_encoding | bad_challenge
         self.no_condstore = False
+        self.enable_refused = False                   # announces CONDSTORE but answers BAD to ENABLE
         self.omit_selected = False
         self.all_name = "[Gmail]/All Mail"
 
@@ -152,7 +153,7 @@ class _H(socketserver.StreamRequestHandler):
                 elif not authed:
                     self.send(f"{tag} BAD not authenticated")
                 elif v == "ENABLE":
-                    if st.no_condstore:
+                    if st.no_condstore or st.enable_refused:
                         self.send(f"{tag} BAD unknown command")
                     else:
                         self.send("* ENABLED CONDSTORE")
