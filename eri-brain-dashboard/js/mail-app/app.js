@@ -13,7 +13,8 @@ import { toRows, filterRows, groupByDay, emptySel, selToggle, selRange, selAll, 
 import { keyAction, WRITE_ACTIONS } from './keys.js';
 import { shellHtml, toolsHtml, mountPalette } from './shell.js';
 import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
-import { emptyReadingHtml, readingHtml } from './reading.js';
+import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
+import { linkInfo, siteOf, addrHost } from './links.js';
 import { skeletonHtml, errorHtml, errorKind, messageHtml, soonHtml } from './states.js';
 import { FOLDERS } from './router.js';
 import { escHtml } from '../finance/esc.js';
@@ -41,7 +42,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   };
 
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(win.location.hash), account: '', view: 'all', unread: false,
-    sel: emptySel(), active: '', thread: null, open: new Set(), loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
+    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
   root.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed });
@@ -129,7 +130,11 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (!S.route.id) { read.innerHTML = emptyReadingHtml(h); return; }
     if (S.thread === 'loading') { read.innerHTML = skeletonHtml(h, 5); return; }
     if (S.thread && S.thread.error) { read.innerHTML = errorHtml(h, S.thread.error); return; }
-    if (S.thread) read.innerHTML = readingHtml(h, S.thread, { open: S.open, hidden: hidden(), lang, now: new Date() });
+    if (S.thread) {
+      const keep = read.scrollTop;
+      read.innerHTML = readingHtml(h, S.thread, { open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, htmlUrl: (m, id) => source.htmlUrl(m, id) });
+      read.scrollTop = keep;
+    }
   }
 
   function paintMain() {
@@ -152,6 +157,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       if (append) { const have = new Set(S.rows.map(r => r.key)); S.rows = [...S.rows, ...fresh.filter(r => !have.has(r.key))].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)); }
       else S.rows = fresh;
       S.next = d.next || null; S.failed = d.failed || [];
+      for (const r of S.rows) { const s = siteOf(addrHost(r.from && r.from.addr)); if (s) S.seen.add(s); }
     } catch (e) {
       if (e && e.name === 'AbortError') return false;
       S.error = errorKind(e);
@@ -176,6 +182,33 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     }
     paintReading(); paintList();
   }
+
+  async function expand(mid) {
+    S.open = new Set(S.open); S.open.add(mid);
+    const m = S.thread && S.thread.messages && S.thread.messages.find(x => x.id === mid);
+    if (m && typeof m.text !== 'string') {
+      try { Object.assign(m, await source.message(S.thread.mailbox, mid, {}, { signal: abort && abort.signal })); } catch { m.text = ''; }
+    }
+    paintReading();
+  }
+
+  async function showQuotes() {
+    if (!S.thread || S.thread.error || S.thread === 'loading') return;
+    try { const th = await source.thread(S.thread.mailbox, S.thread.id, { quotes: true }, { signal: abort && abort.signal }); S.thread = th; paintReading(); }
+    catch { toast(t('mail.app.act_failed')); }
+  }
+
+  function openLinkPop(url, from) {
+    const info = linkInfo(url, from, S.seen);
+    if (!info) return;
+    S.pendingLink = info;
+    const pop = $('ma-linkpop');
+    pop._opener = doc.activeElement;
+    pop.innerHTML = linkPopHtml(h, info);
+    pop.hidden = false;
+    pop.querySelector('[role=dialog]').focus();
+  }
+  function closeLinkPop() { const pop = $('ma-linkpop'); if (pop.hidden) return false; pop.hidden = true; pop.innerHTML = ''; S.pendingLink = null; if (pop._opener && pop._opener.focus) pop._opener.focus(); return true; }
 
   async function show({ focus = true } = {}) {
     const mine = ++seq;
@@ -287,6 +320,34 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (!el) return;
     const rowEl = el.closest('[data-key]');
     const key = rowEl && rowEl.dataset.key;
+    const lk = e.target.closest('[data-link]');
+    if (lk) { e.preventDefault(); openLinkPop(lk.dataset.link, lk.dataset.from); return; }
+    if (el.dataset.linkDo) {
+      const info = S.pendingLink;
+      if (el.dataset.linkDo === 'open' && info) { S.seen.add(siteOf(info.host)); win.open(info.url, '_blank', 'noopener,noreferrer'); }
+      else if (el.dataset.linkDo === 'copy' && info) { safe(() => win.navigator.clipboard.writeText(info.url)); toast(t('mail.app.link.copied')); }
+      closeLinkPop(); return;
+    }
+    const risky = el.closest('[data-risky]');
+    if (risky) { if (!win.confirm(t('mail.app.read.risky_confirm', { name: risky.dataset.risky }))) { e.preventDefault(); return; } risky.setAttribute('href', `${risky.getAttribute('href')}${risky.getAttribute('href').includes('?') ? '&' : '?'}confirm=true`); return; }
+    if (el.dataset.expand) { if (S.open.has(el.dataset.expand) && el.getAttribute('aria-expanded') === 'true') { S.open = new Set([...S.open].filter(x => x !== el.dataset.expand)); paintReading(); } else expand(el.dataset.expand); return; }
+    if (el.dataset.quotes) { showQuotes(); return; }
+    if (el.dataset.viewmode) { S.viewMode = { ...S.viewMode, [el.dataset.mid]: el.dataset.viewmode }; paintReading(); return; }
+    if (el.dataset.remote) {
+      if (el.getAttribute('aria-disabled') === 'true') { toast(t('mail.app.remote.no_proxy')); return; }
+      const m = S.thread && S.thread.messages.find(x => x.id === el.dataset.mid);
+      const site = siteOf(addrHost(m && m.from && m.from.addr));
+      if (el.dataset.remote === 'once') S.remote.once.add(el.dataset.mid);
+      else if (el.dataset.remote === 'always') S.remote.always.add(site);
+      else { S.remote.once.delete(el.dataset.mid); S.remote.always.delete(site); }
+      paintReading(); return;
+    }
+    if (el.dataset.readAct) {
+      const a = el.dataset.readAct;
+      if (el.getAttribute('aria-disabled') === 'true') { toast(t(a === 'ask' ? 'mail.app.read.ask_soon' : 'mail.app.soon.compose.title')); return; }
+      act(a, targetRows()); return;
+    }
+    if (el.dataset.extract) { toast(t('mail.app.read.extract_soon')); return; }
     if (el.matches('[data-open]') && key) { const r = S.rows.find(x => x.key === key); if (r) { S.active = key; win.location.hash = routeHref(S.route.name, r.mailbox, r.thread_id || r.id); } return; }
     if (el.matches('[data-select]') && key) { S.sel = e.shiftKey ? selRange(S.sel, order(), key) : selToggle(S.sel, key); paintList(); return; }
     if (el.dataset.rowAct && key) { const r = S.rows.find(x => x.key === key); if (el.dataset.rowAct === 'snooze') toast(t('mail.app.soon.snooze.title')); else if (r) act(el.dataset.rowAct, [r]); return; }
@@ -305,6 +366,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     else if (a === 'back') win.location.hash = routeHref(S.route.name);
     else if (a === 'compose') toast(t('mail.app.soon.compose.title'));
   });
+  on($('ma-linkpop'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkPop(); } });
+  on($('ma-linkpop'), 'mousedown', e => { if (e.target === $('ma-linkpop')) closeLinkPop(); });
   on($('ma-help'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeHelp(); } });
   on(root, 'change', e => { if (e.target.matches('[data-pref-keys]')) setPref('keys', e.target.checked); });
   on(root, 'submit', e => {
@@ -322,7 +385,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     gseq = s2;
     if (!action) return;
     if (action === 'palette') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); return; }
-    if (palette.isOpen()) return;
+    if (palette.isOpen() || !$('ma-linkpop').hidden) return;
     if (!$('ma-help').hidden) { if (action === 'back' || action === 'help') { e.preventDefault(); closeHelp(); } return; }
     const rows = visible();
     const ord = rows.map(r => r.key);

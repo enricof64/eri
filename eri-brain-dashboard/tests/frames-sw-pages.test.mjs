@@ -38,6 +38,10 @@ test('every iframe is either a sandboxed artifact/diagram frame (no allow-same-o
       assert.match(read(f), /sandbox: ''/); assert.ok(!/allow-/.test(read(f).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), f);
       continue;
     }
+    if (f === 'js/mail-app/reading.js') {                     // SPEC §941, new web client: the same formatted view of a mail, same rules (`src` of the server's sanitised document, sandbox="", no allow-*, never srcdoc)
+      assert.match(tag, /sandbox=""/); assert.ok(!/allow-|srcdoc/.test(tag), f);
+      continue;
+    }
     if (f === 'js/chat/share-card-ui.js') continue;           // SPEC §863: a staged PDF, served by brain-assist with its own CSP (no sandbox: the PDF viewer needs none)
     if (tag === 'createElement') {
       assert.ok(f.endsWith('artifacts-panel.js'), f);

@@ -68,7 +68,7 @@ export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false,
     `<div class="ma-offline" id="ma-offline" role="status" hidden>${escHtml(h.t('mail.app.offline_bar'))}</div>` +
     `<main id="ma-main" tabindex="-1" data-split="${escHtml(prefs.split)}" data-density="${escHtml(prefs.density)}"></main></div>` +
     `<nav class="ma-tabbar" aria-label="${escHtml(h.t('mail.app.nav.label'))}">${tabsBarHtml}</nav></div>` +
-    `<div class="ma-toast" id="ma-toast" role="status" aria-live="polite"></div>` + helpHtml(h, prefs) +
+    `<div class="ma-toast" id="ma-toast" role="status" aria-live="polite"></div>` + helpHtml(h, prefs) + `<div class="ma-modal" id="ma-linkpop" hidden></div>` +
     `<div class="ma-modal ma-pal" id="ma-pal" hidden><div class="ma-modal-box ma-pal-box" role="dialog" aria-modal="true" aria-label="${escHtml(h.t('mail.app.palette.title'))}">` +
     `<input id="ma-pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="ma-pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${escHtml(h.t('mail.app.palette.placeholder'))}" aria-label="${escHtml(h.t('mail.app.palette.placeholder'))}">` +
     `<ul id="ma-pal-list" role="listbox"></ul><p class="ma-muted ma-pal-hint">${escHtml(h.t('mail.app.palette.hint'))}</p></div></div>`;
