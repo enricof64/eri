@@ -262,7 +262,6 @@ The authority is "Failure clusters" above and the lists in `rust/crates/eri-sync
 ## Not done in this phase
 
 * The Tauri/`eri-desktop` UI, UniFFI/Swift/Kotlin, File Provider (F5) and the migration (F3), as agreed.
-* TLS (`https://`): the client speaks plain HTTP like `eri_files_core::httpc`; see the Mac checklist.
 * A real full-disk test (`mount -t tmpfs -o size=64k`) needs CAP_SYS_ADMIN; the dev container has none. `tests/dirfs.rs`
   injects ENOSPC and the simulation fills the disk; the tmpfs test is item 9 of the Mac checklist (it also runs on any
   Linux box with root).
@@ -298,7 +297,13 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   `eri-sync` on the same folder (a leftover child after a force quit, a hand-run command) is refused with "another eri-sync is already
   working on ..." and `watch` tries again at its next turn. The lock is the file's, so a killed owner frees it. `release` writes
   `.eri-sync/reopen` so that a running `watch` reads the decision before its next pass.
-* **Not in the client yet:** TLS (below), packages as opaque units, Finder tags, Keychain for the token (it sits in
+* **TLS.** `https://` addresses work (rustls with the `ring` provider, the Mozilla roots built in, no system OpenSSL; the name in the
+  certificate is always checked). A server behind a private authority: `eri-sync init ... --ca-file ca.pem` (a PEM with one or more
+  certificates, read at each start; an unreadable file is an error, never a silent fallback). Tests: the real server behind a TLS front
+  with a throwaway certificate: a trusted private authority works (listing, download, resumable upload); an unknown authority and a
+  certificate for another name are refused at the handshake. The macOS Keychain's own trust (a root added in Keychain Access) is NOT
+  read: use `--ca-file`.
+* **Not in the client yet:** packages as opaque units, Finder tags, Keychain for the token (it sits in
   `.eri-sync/config.json`, mode 0600), a LaunchAgent. The Mac shell starts and stops
   `eri-sync` as a child process.
 
@@ -332,7 +337,7 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
     the retry must reuse the operation id (`state.sqlite`, table `kv`, kind `opid`) and end quiet with nothing doubled.
 11. **Gatekeeper / notarisation / launchd**: signing the binary, a LaunchAgent plist, Keychain for the device token (today
     the token sits in `.eri-sync/config.json`, mode 0600).
-12. **TLS**: `https://` (rustls or `NSURLSession` behind the same `Transport` trait); the server sits behind Caddy.
+12. **(implemented 2026-12-23: rustls, `--ca-file`; still to try)** **TLS**: check against the real server behind Caddy with its real certificate (a public one needs nothing; a private one needs `--ca-file`).
 13. **Time Machine / iCloud Drive / Spotlight**: exclude `.eri-sync/` from Spotlight (`.metadata_never_index`), decide about
     Time Machine; do not put the synced folder inside iCloud Drive.
 14. **Five days of real use** (plan F2 (g)) on one real folder, then decide 10,000-file timings (plan F2 (d)): a first scan

@@ -22,6 +22,9 @@ pub struct Config {
     pub first_sync: bool,
     /// The volume folds case/normalization (APFS default, NTFS).
     pub case_insensitive: bool,
+    /// A PEM file with the certificate authority of a server whose certificate is not from a public one (`https://`).
+    #[serde(default)]
+    pub ca_file: Option<String>,
 }
 
 pub fn config_path(dir: &Path) -> PathBuf {
@@ -229,6 +232,9 @@ impl Session {
             store,
             tr: {
                 let mut t = HttpTransport::new(&c.url, &c.space, &c.token)?;
+                if let Some(ca) = &c.ca_file {
+                    t = t.with_ca_pem(&std::fs::read(ca).map_err(|e| format!("{ca}: {e}"))?)?;
+                }
                 // a cut upload continues from the byte the server holds, also after a restart of this process
                 t.resume_dir = Some(dir.join(AREA).join("uploads"));
                 t
