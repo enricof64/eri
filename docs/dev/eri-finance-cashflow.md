@@ -1,0 +1,613 @@
+# ERI Finance: smart personal cash flow (design, 2026-12-23)
+
+Status: **design only**. No code, no schema file, no contract file, no golden vector, no flag and no deployment is touched by this document. Slices are named `CF0` to `CF13` (the
+other lettered series of the plan are taken). Every figure and name below is invented (`alice`, `bob`, round amounts). External services are described by role, never by name, and paths
+are given as `integrations/*/server/finance_agent/` (the folder carries a provider name; see the open question in `eri-finance-plan.md`).
+
+**Where it lives (owner direction of 2026-12-23).** The cash-flow layer is part of the **Budget / personal-spending zone** of ERI Finance (the «Flussi e budget» section on the web, the Budget tab on the phone), as sub-views of Budget, **not** a new top-level area (0.1). Priorities, in the owner's order: (a) *spendable*, (b) cash-flow preview, (c) reserves for annual and irregular costs, (d) regularity of recurring costs, (e) year view of big expenses, (f) trend alerts, (g) distributing the spendable across envelopes; goal and debt what-ifs are a small low-priority appendix. Quick add is **dropped**; wallets and envelope moves are only reviewed (13).
+
+It extends, and does not redefine, SPEC §943 (budget, transfers, subscriptions, «can I afford it?»), §920 (household split), `eri-finance-engine.md` (`eri.finance.engine/1`),
+`eri-finance-match.md` (`eri.finance.match/v1`), `eri-finance-shared-ownership.md` and the Beni/Passività records of §922. Where this document says «as §943.x», the rule is reused unchanged.
+
+## 0. The goal in one paragraph
+
+Answer, for one person, with the basis shown: **how much can I spend today without breaking anything that is coming**, **what is coming** (including the costs that come once a year or
+irregularly), **what should I be setting aside for them**, **what will my money look like in 30, 60 and 90 days and where is the lowest day**, and **did what I expected to pay
+actually get paid**. All of it is arithmetic over the person's own transactions; nothing leaves the household; every forecast is an estimate and says so.
+
+### 0.1 Placement in the product: one zone, two tabs
+
+The cash-flow layer is **part of the existing Budget zone** (web: the «Flussi e budget» section; phone: the Budget tab of the five-slot bar Today, Accounts, Budget, Plans, Analysis). It is **not** a new top-level area: a separate zone would cost a tab-bar slot, and budget and cash flow read the same recurring items, reserves and envelopes. The zone is called **Budget and cash** («Budget e cassa») and has two tabs plus the view that already exists:
+
+| Tab / view | Question it answers | Sub-views | Priority |
+|---|---|---|---|
+| **This month** («Questo mese») | *How do I split this month?* | **Spendable this month** («Spendibile nel mese», with the *available until payday* beside it and why they differ); **Allocation** («Ripartizione»): the distribution across envelopes (12); **Regularity** («Regolarità»): what is regular, drifting, late, missing (5.8, 8) | a, g, d |
+| **Cash and year** («Cassa e anno») | *Will I have the cash when the big expense arrives?* | **Projected cash** («Cassa prevista»): 30/60/90 days with bands, lowest day, coming-up list (9); **Reserves** («Riserve») (6); **Year** («Anno») with the trend alerts (9.4, 9.5) | b, c, e, f |
+| **Flows** («Flussi», existing) | *Where did the money go?* (backward-looking) | the current flow, categories and Sankey views, unchanged | - |
+
+Rules that keep it one coherent zone:
+
+- **Two figures, two names, each computed once.** **«Spendibile nel mese»** (spendable this month, 3.8, income-based) is the pool the Allocation spends from; **«Disponibile fino alla paga»** (available until payday, 3.2, cash-based) carries the daily allowance. Both come from `cashflow_spendable` on the cash-flow side and are never recomputed elsewhere. This month **consumes** the first: the Allocation spends from it and shows reserves, goals and debts as **locked lines** (never as free money, never an envelope to take from). No two screens show different numbers under the same name; a test asserts the Allocation's pool equals `spendable_month`.
+- **Naming.** The forward-looking part is called *Spendable*, *Projected cash* and *Year*; «Flows» keeps its backward-looking meaning, and «Previsione/Previsioni» stays reserved for the portfolio forecast under Plans. The sub-view «Ripartizione» is not called «Piano», which is the tab-bar item «Piani».
+- **Finance home** (Today) shows only the **available until payday** figure and the next alert (one line each), linking into the zone.
+- **One editor for the month's amounts.** The Allocation is the only place to set a month's envelope targets. The existing management screen «Budget e buste» keeps the envelope **definitions** (categories, rollover, protect, and wallets if they are ever built) and shows this month's amounts read-only with a link to the Allocation.
+- **Phone.** Each tab is **one scroll of sections** (no nested tabs at 390 px): *This month* = available card, Allocation, Regularity summary; *Cash and year* = projected cash, reserves, year strip and alert. The web lays the same sections out as a grid. The zone's screen title is «Budget e cassa»; the tab-bar label keeps the existing one (one mockup's bar is Today, Accounts, Budget, Plans, Analysis; the mobile mockup's bar is Today, Accounts, orb, Flows, Plans). The design takes **a slot in either bar and adds none**, which is why a separate zone was rejected. Renaming the web section «Flussi e budget» to «Budget e cassa» changes an existing menu label and removes nothing.
+- A person who wants the forecast as its own entry point (opening it many times a day) is the one reason to split into two zones; it is an owner decision (22).
+
+The goal and debt what-ifs (Appendix A) stay where goals already live (Plans) and are reached from a card in the available-until-payday view. The monthly report with «best month» is a view of the existing monthly analysis (17).
+
+## 1. What exists and what this adds
+
+| Need | Already in the repository | This document adds |
+|---|---|---|
+| A «free to spend until the next income» number | `plan/afford.py`: `safe_to_spend = L + I − B − R − E − V − C`, `horizon()` = next expected income, else month end, minimum 7 days (§943.9) | goals `G`, debt minimums `D`, reserve set-aside `S`; the daily allowance; the pay-period model; the no-double-count rule (3.4) |
+| Recurring and subscriptions | `plan/subscriptions.py` and the match crate's `subscriptions` op: weekly to annual, annual needs ≥2 hits at the **same** amount (§943.8.2) | an annual and irregular detector that tolerates a drifting amount and 24-36 months of history (5) |
+| Sinking fund | `rollover='cap'` envelope (§943.7) is described as one, but nothing computes a set-aside | the reserve: an envelope of a new `kind`, its monthly set-aside, funding and nudges (6) |
+| Upcoming bills | `recurring_item.next_due` | the occurrence calendar with amount ranges and uncertainty (7) |
+| Paid versus expected | late/missed/price-change events (§943.8.3) on streams | per-occurrence reconciliation, mark-as-paid overlay, changed-amount alert (8) |
+| Forecast | engine ops for portfolio (`forecast`, `projection`, `whatif`, `fire`) | a **cash** forecast with bands, lowest day and warning (9) |
+| Goals and debts (Appendix A, low priority) | `finance.goal` (model only); `finance.liability_terms` (§922) holds terms | goal contributions and debt minimums feed `G` and `D`; what-ifs in the appendix |
+| Budgets | envelopes and limits (§943.7) | distributing the spendable month (12), a review of wallets and moves (13), the monthly report (17) |
+| Year ahead, early warning | nothing | year view and reserve-coverage trend alerts (9.4, 9.5) |
+| Regularity | price-change and late events per stream (§943.8.3) | a regularity class per recurring item (5.8) |
+
+## 2. Principles (additions to §943.2, which all still hold)
+
+1. **Facts are never rewritten.** Everything here is derived or an overlay row pointing at transactions. Dropping the cash-flow tables restores today's numbers (tested, 19).
+2. **One filter.** Every aggregate takes its transactions through `plan/filters.exclude_transfers`. The forecast, the calendar and the report never filter on their own.
+3. **Person scope first.** All numbers are computed for one person from that person's visible accounts and attributed shares (15). Nothing is summed across people except through
+   the posted common expenses of §920.
+4. **Estimates are labelled.** Every engine answer about the future carries `"estimate": true`, the assumptions and an as-of date. A figure from a stale feed (older than
+   `FINANCE_PLAN_STALE_DAYS`) is shown with that date before the number.
+5. **Deterministic and seeded.** Same request, same bytes. Randomness only from the engine's per-path streams `(seed, path)` (`rng.rs`); the seed is stored with a cached result.
+6. **Candidates never move money-facing numbers.** A detected stream in the «maybe» tier, an unconfirmed annual candidate and an unconfirmed income schedule are **listed but not
+   subtracted**, exactly like «maybe» subscriptions in §943.9. The person confirms; then they count.
+7. **ERI never moves money.** A reserve is an earmark in ERI's books. Funding it in a real account is the person's act (6.4).
+8. **Writes.** On screen the person's own tap writes directly (budget and reserve settings, a mark-as-paid, the month plan). The agent only proposes a card (§943.11,
+   §919). Auto-links of the engine under the person's opt-in stay derived and undoable.
+9. **Off by default, per person** (14.1).
+
+## 3. Definitions
+
+All money is **integer cents** in the person's base currency (other currencies converted at the day rate and flagged, as §943.9). `today` is the server's day.
+
+### 3.1 Pay period
+
+A **pay period** is the span from the last primary income to the next expected primary income. The detection is in 4. Fields: `start`, `end` (the next expected payday, or the fallback of
+4.4), `days_total`, `days_elapsed`, `days_left` (inclusive of today, at least 1), `confidence`, `basis` (`schedule` | `manual` | `fallback`).
+
+### 3.2 Available until the next payday («Disponibile fino alla paga»)
+
+`safe_to_spend = L − R − E − S − G − D − C − P`, with the §943.9 terms unchanged except that **the buffer is not in the headline**:
+
+- `L` liquidity: balances of `spendable` accounts (attributed share for joint accounts) at their last booked day. `C` pending card lump (§943.5.5). `B` buffer (§943.9): **not subtracted** from the spendable (it would push most people to zero just before payday); it is shown **separately** as `above_buffer = safe_to_spend − B`, and it is the reference of the lowest-day warning (3.5) and of the trend alerts (9.5). §943.9's «can I afford X?» still subtracts it, as it does today.
+- `R` recurring items **due inside the period** (confirmed and active, not yet matched to a booked transaction; amount = the **expected** amount; «maybe» listed, not subtracted).
+- `E` protected or fixed envelopes' unspent part, excluding what an item in `R` already covers (§943.9).
+- `S` **earmarked so far** (6.3): the cumulative amount that, by the end of the period, should already be set aside so every reserve is on its schedule, minus what is already funded. It is a **stock**, not a flow. The flow, **set-aside this payday**, is what the person has to put aside this period (the difference from the previous period's stock) and is shown beside it; the monthly view (3.8) uses the flow.
+- `G` goal contributions due inside the period (per `goal.contribution_cents` and the contribution dates of the goal, Appendix A.1; the columns exist from CF5). `D` debt minimums due inside the period (from linked recurring items or the
+  liability terms of §922, Appendix A.2; the source of the minimums exists from CF5), excluding any already in `R`.
+- `P` manual-paid bills not yet booked (8.4).
+- `V` (expected variable spend) is **not** subtracted: the number is the money that is free for the variable spend. §943.9's «can I afford X?» is this number minus `V` minus `X`; the
+  two are consistent by construction, and a test asserts `afford(X=0, include_variable=false, buffer=0, G=D=S=0) == safe_to_spend`.
+
+`safe_to_spend` can be negative; it is then shown as a shortfall with the terms that cause it, never clamped to zero in the figure (the daily allowance is clamped).
+
+Shown with it: **`period_used_pct`** (`days_elapsed / days_total`) and **`spend_used_pct`** (variable spend since the period start divided by itself plus the safe amount at the start; it needs
+the opening value stored in the cache row, 14.2), and a one-line **pace check**: the median daily variable spend (definition in 9.1) of the last three full months times `days_left`, compared with the safe
+amount («at your usual pace you would end the period with X left / Y short»).
+
+### 3.3 Daily allowance
+
+`daily_allowance = max(0, safe_to_spend) / days_left` (floor division to the cent; the remainder is shown on the last day). It is a **budget for variable spending**, so it must not
+also subtract `V`. If `days_left` is 1 it equals the safe amount.
+
+### 3.4 No double count (the rule)
+
+Every committed amount is counted once. For an item `i` with expected amount `A_i` and funded earmark `F_i` (cents the person earmarked for it **in a reserve-role account**, 6.4):
+
+- **due inside the period**: it counts in `R` as `max(0, A_i − F_i)`; the accrued earmark is released (reserve cash is outside `L`, so it is not added to `L` either);
+- **not due inside the period** and a reserve exists: it counts in `S` as `max(0, accrued_target_i − F_i)`, where `accrued_target_i` is the amount the schedule of 6.2 says should be earmarked by the
+  period end;
+- an envelope backed by a recurring item counts once (§943.9);
+- a goal contribution that is also a recurring item (a standing order to a savings account) counts once, in `G`, not in `R`;
+- an item with an **accepted reserve** contributes to the **month** view only its monthly set-aside, never also its full amount in its due month (3.8); in the cash view it counts in `R` (full, minus funded) once it falls inside the period, and in `S` before that;
+- a **manual-paid** bill counts in `P` until the booked transaction is matched, then it leaves `P` (8.4).
+
+### 3.5 Lowest day
+
+From the cash forecast (9): the **minimum projected balance** of the spendable accounts over `min(period end, 90 days)`, with its **date**, and the same over the full horizon.
+Reported as `{date, p50_cents, p10_cents}`. Warnings (words and colour, never colour alone):
+
+- `p10 < buffer` on any day: «your lowest day may dip below your buffer on <date>»; `p50 < buffer`: stronger wording; `p50 < 0`: «may go below zero on <date>».
+- It is a statement about the forecast, with its assumptions listed. It does not say what to do.
+
+### 3.6 Reserve (sinking fund)
+
+An earmark, accrued month by month toward an expected costly date, so the cost never arrives as a shock. Defined in 6.
+
+### 3.7 Occurrence
+
+One expected instance of a recurring item on a date window with an amount range: `{item, due_date, window_from, window_to, low, expected, high, state}` (7).
+
+### 3.8 Spendable this month («Spendibile nel mese»)
+
+The planning view of the same idea, for a calendar month (or the pay-period-aligned month): 
+`spendable_month = income_expected − fixed_recurring − reserve_set_aside − goals − debt_minimums`, where `income_expected` is the confirmed income schedules' expected amounts landing in the month (the person's attributed share), `fixed_recurring` is every confirmed recurring item due in the month **that has no accepted reserve** (already paid or not: it is a plan), `reserve_set_aside` is the sum of the monthly equivalents of 6.2 for accepted reserves (an item with a reserve is therefore counted **only** through its set-aside, in every month including its due month), and goals and debts are as in 3.2. It is a **plan**, income-based, computed by the same function as 3.2 and consumed (not recomputed) by the Allocation, and does not look at today's balance. The screen shows both numbers and **why they differ** («until payday» is cash-based: it also reflects what you already spent this month and today's balance). The month figure is what the distribution of 12 spends from; the until-payday figure is what the daily allowance uses.
+Per-month rows (the **monthly analysis of fixed and recurring costs**): income, each fixed group (subscriptions, utilities, insurance, loans), reserves, goals, debts, **spendable**, and the actual variable spend so far, with the last 6 months for trend.
+
+## 4. Pay period detection
+
+### 4.1 Income streams
+
+Recurring **inflows** are detected by the same detector as outflows (`direction=in`, §943.8.2), after `exclude_transfers`. An inflow stream is an **income** candidate when it is not
+a refund (opposite sign of a spend from the same payee within 30 days), not a transfer between the person's accounts, and recurs with a cadence. Attributed share applies for
+a joint account (15).
+
+### 4.2 Schedule rules
+
+For each income stream the detector fits the first rule that explains ≥80% of the last up to 12 occurrences, within the stated tolerance:
+
+| Rule | Example | Tolerance |
+|---|---|---|
+| `day_of_month` (with month-end clamping) | the 27th | ±1 business day |
+| `last_business_day` | last working day | exact |
+| `nth_weekday` | second Friday | exact |
+| `every_n_weeks` (7, 14, 28) | every 14 days | ±1 day |
+| `shifted` | the 25th, or the previous business day when weekend or listed holiday (`FINANCE_HOLIDAYS`) | exact after shift |
+| `irregular` | self-employed, variable dates | the observed spread: window = [p10, p90] of the gaps |
+
+The result has `confidence` (share explained, count factor, amount stability, as §943.8.2) and a **window** `±jitter_days`. A late payment is not a new rule: it is a late occurrence (8).
+
+### 4.3 Multiple incomes
+
+- One stream is the **primary**: the one with the largest typical amount times confidence, or the one the person picks (`plan_setting.payday_item_id`). It defines the period boundary.
+- The others are **secondary**: they enter the forecast (9) and the report as scheduled inflows with their own window and probability, and **do not** move the period boundary and are
+  **not** added to `safe_to_spend` (§943.9: expected income is not counted until it lands).
+- A household with two incomes: each person's period is their own; a joint-account income is attributed by share (15).
+- `plan_setting.period_mode`: `auto` (default), `manual_day` (the person states a day of month), `calendar_month`. A manual choice always wins.
+
+### 4.4 Fallback
+
+No stream above the confidence threshold (0.6), or the primary is `irregular`: the period ends at `min(next window end, today + 31 days)`, `basis = fallback`, and the screen says
+«no regular payday found, using <date>». If the expected payday is **late** (today past the window end), the period is extended day by day up to 14 days with a «payday not seen yet» notice;
+after that it falls back as above. The next income landing closes the period; the new one starts that day (the booking day).
+
+## 5. Recurring costs: the annual and irregular detector
+
+### 5.1 Why a new tier
+
+§943.8.2 needs ≥2 occurrences with the **same** amount for semiannual and annual. A yearly premium drifts, and 24-36 months of history give only two or three hits. The detector
+**extends** `plan/subscriptions.detect` and the match crate's `subscriptions` op (additive parameters, one detector, no fork). Monthly to quarterly behave exactly as today.
+
+### 5.2 Input
+
+The person's transactions of the last 36 months (24 minimum for a candidate), after `exclude_transfers`, with the merchant key of §943.8.1, grouped by `(key, account)`, amounts clustered
+(8% band) as today, one charge per day. A history shorter than 13 months produces no annual candidate except one the person defines.
+
+### 5.3 Annual and semiannual with drift and seasonality
+
+A cluster is an **annual** candidate when at least two occurrences satisfy:
+
+1. **Calendar anchor**: the same calendar month ±1 and day-of-month ±10, in consecutive years (a renewal that moves a few weeks counts); or the gap is 365±21 days.
+2. **Amount band**: each amount within ±35% of the previous one (a trend is allowed; the detector fits `drift_bp` = the median year-on-year change, clipped to [−5%, +10%]).
+3. **Not explained by another class**: not a monthly stream with a missing month, not a one-off (6.5 below).
+
+`confidence = 0.30·anchor + 0.25·amount_band + 0.20·merchant_kind + 0.15·count + 0.10·descriptor_stability`, where `anchor` is 1 for the same month and ±3 days, falling to 0.4 at the edge
+of the tolerance; `merchant_kind` is 1 for a known kind that is annual by nature (insurance, vehicle tax, a membership, a licence, a property or local tax; from the person's own
+profile, §943.8.4, never a built-in merchant list), 0.5 for a known profile of another kind, 0 unknown; `count` is 0.5 for two occurrences, 0.85 for three, 1 for four or more.
+Semiannual and quarterly with a calendar anchor (the same two months every year) use the same formula and the 182/91-day classes.
+
+### 5.4 Expected amount and range
+
+`expected = last_amount · (1 + drift_bp/10000)` rounded to the cent; `low = min(last two amounts) · 0.95`; `high = max(last two amounts, expected) · 1.10`. With one prior value there is no drift
+(`drift_bp = 0`) and the band is ±15%. The range is what the calendar and the forecast use (7, 9). The reserve plans on `planned = max(expected, 0.5·(expected + high))` so a modest increase
+does not leave a shortfall.
+
+### 5.5 Irregular recurring costs (an annualised bucket)
+
+Costs without a fixed date but a stable yearly weight (servicing, tyres, vet, small repairs). A merchant or merchant group (the person's `service_group`, §943.4) is an **irregular**
+candidate when over the history there are ≥3 occurrences in 36 months with the gaps' coefficient of variation > 0.5, or 2 occurrences plus a merchant-kind signal. It has **no due date**:
+`annualised_cents = sum of the occurrences in the last 36 months / 3` (24 months: /2), `reserve_mode = smoothed`. Its confidence is capped at 0.60; it is shown in the «maybe» tier until
+accepted. A cap protects against runaway: the total of all irregular set-asides never exceeds `irregular_cap_ratio` (default 15%) of the person's average monthly discretionary spend; above
+it the largest are shown with «not reserved: over your cap».
+
+### 5.6 False-positive controls
+
+- A candidate is never created from **one** occurrence, except by the person.
+- **One-off or seasonal shopping**: a single large charge (≥5 times the person's median monthly spend of that category) is not recurring; retail, food and travel merchant kinds need the
+  person's confirmation even when the anchor fits; variable-amount streams (coefficient of variation > 0.6) are at most irregular.
+- **Person-to-person transfers** and anything without a merchant are never candidates (§943.8.1).
+- **Refunds and reversals** are removed before clustering (same key, opposite sign, within 45 days).
+- **Stopped streams**: last seen older than 1.5 cycles for the cadence: `state=ended` candidate «seems stopped»; no reserve is created from it (§943.8.3).
+- **Instalments**: several equal charges per year at fixed gaps are classified by gap (quarterly/semiannual), not as one annual cost.
+- A candidate is **never subtracted** (principle 6) and never creates a reserve until the person accepts it (token «accept», «ignore», «edit amount or month»). An ignored candidate is
+  remembered per key and cluster, so it is not offered again unless the amount or month changes materially.
+- Scoring against labelled invented fixtures decides the thresholds (19); the numbers above are defaults, installer-tunable.
+
+### 5.7 Review surface
+
+A queue «Detected recurring costs» with: merchant (display), cadence, month and day, last amounts with the drift, the expected range, the confidence in words, the reason (the occurrences,
+dated), and three actions: **Accept** (creates or updates the `recurring_item`, state `active`), **Ignore**, **Edit** (amount, month, label, cadence). Accepting an annual item offers the
+reserve (6.1) in the same step.
+
+### 5.8 Regularity analysis of recurring costs
+
+For every active recurring item the detector (match crate, `subscriptions` op, additive fields) also returns a **regularity profile** over the last 12 occurrences (fewer for annual): `date_spread_days` (standard deviation of the offset from the schedule), `amount_cv`, `drift_bp` (year-on-year), `late_n` and `missing_n` (from the occurrence states of 8), and a class:
+
+| Class | Rule (defaults, tunable) |
+|---|---|
+| `regular` | date spread ≤ 2 days, amount cv ≤ 2%, no late or missing in the window |
+| `drifting` | amount change ≥ 3% a year or three consecutive rises (shown with the trend and what it adds per year) |
+| `irregular_timing` | date spread > 5 days or ≥ 3 late occurrences in 12 |
+| `at_risk` | one missing in the window, or the last occurrence late beyond grace |
+| `new` / `stopped` | fewer than 3 occurrences / not seen for 1.5 cycles |
+
+The **Regolarità** view lists items grouped by class with the evidence (the dated occurrences), the yearly cost of the drift, and the actions (confirm, ignore, edit). It states facts; it never says to cancel.
+
+## 6. Reserves (sinking funds)
+
+### 6.1 Model
+
+A reserve is an **envelope of `kind='reserve'`** (additive CHECK change on `finance.envelope`, §943.4) linked to one `recurring_item` (`envelope.recurring_item_id`) or to an irregular bucket.
+It reuses the envelope machinery of §943.7: `rollover='cap'` with `cap_amount = planned`, `protect = true`, `position`. A reserve is created on acceptance of an annual, semiannual,
+quarterly or irregular item, or by the person by hand («I want a fund for the roof, 1,200 by October»). A reserve is **off** until accepted: no reserve from a candidate.
+
+### 6.2 The set-aside schedule
+
+For a dated item with planned amount `A`, next due date `d`, `today`, funded earmark `F`: remaining periods `n` = the number of **paydays** (period boundaries of 4) from today up to
+and including the one before `d`, at least 1. `need = max(0, A − F)`, `per_period = ceil(need / n)`, with the last period taking the exact remainder so the sum is `need` to the cent
+(largest-remainder, deterministic). Monthly equivalent shown: `per_month = ceil(need / months_left)`.
+
+- `accrued_target` at a period end = `A − remaining_need_after_that_period`.
+- **Catch-up**: when a newly accepted item is due in less than `min_runway_periods` (default 3), the set-aside is spread over at least that many periods, **never** past the due date; the
+  item is flagged `catch_up` («due soon: you are behind the plan») and the shortfall at the due date is shown, not hidden.
+- **Confidence weighting**: an accepted item is planned in full (confidence is 1 once the person accepted). An irregular bucket sets aside `annualised/12` per month, scaled by its
+  confidence only in the display («estimate»), never in the money.
+- **After the due date**: the occurrence is matched (8); the earmark is spent; the reserve is rolled to the next due date with `A` updated to the paid amount and drift, and
+  the schedule restarts. A paid amount much above `planned` raises a changed-amount alert (8.3) and the shortfall is absorbed by the reserve (it goes negative; negative carry is allowed as
+  in §943.7).
+- **Irregular bucket**: no `d`: `per_month = ceil(annualised/12)`; spending in the bucket draws the envelope down; the cap is the annualised amount.
+
+### 6.3 Earmarked so far (`S`) and set-aside this payday
+
+`S = Σ over reserves not due in the period of max(0, accrued_target_at_period_end − F)` is the **cumulative** target (the stock). The **set-aside this payday** is `schedule[this payday]` of 10.4 (the flow). The reserve section shows each reserve with: due date, planned amount, **earmarked so far**, funded, **set-aside this payday**, `on_track | behind | ahead`; the screens label the two numbers exactly so.
+
+### 6.4 Funded versus earmarked
+
+- **Virtual** (default): the cash stays in a spendable account; `F` is 0; `S` is subtracted from the safe amount so the money is not spent by accident. ERI only does arithmetic.
+- **Earmarked in a reserve-role account**: the person declares `reserve_earmark {account, reserve, amount}` for a savings account (`liquidity_role='reserve'`). Funded cents are
+  never counted in `L` (as §943.9), count as `F`, and make `S` smaller. ERI never moves the money; a standing order the person sets up is detected like any recurring transfer
+  (§943.5.5 sweep) and the amounts reconcile: an earmark larger than the account's balance is shown as «not fully covered».
+
+### 6.5 «Ricordati» nudges
+
+The «remember this reserve» nudge is **one kind of the trend alerts of 9.5** (the status `behind` of a reserve when its due date is within `reserve_lead_days`, default 60): same `alert_state`, same daily cap, same quiet hours. There is no second notification pipeline. Example text: «Car insurance is due in October (about 640): you are 120 behind the plan».
+
+## 7. Upcoming bills calendar and its uncertainty
+
+A **derived** list for the next 90 days (configurable to 120), per person, built from active and confirmed recurring items plus accepted reserves, plus scheduled transfers (sweeps), goal
+contributions and debt payments:
+
+- each row: date window, display, expected amount with `low` and `high`, state (`expected | paid | late | due_today | manual_paid`), the source (`detected | person`), the confidence word,
+  and whether it is in `R`, `S`, `G` or `D`;
+- **date uncertainty**: day-of-month anchored items have a window of ±jitter days (observed); annual items ±10 days; irregular buckets have no row but a monthly «set-aside» row;
+- **amount uncertainty**: the range of 5.4 or, for a monthly item, `[min, max]` of the last six amounts when they vary, else a point;
+- **probability** `p` an occurrence happens (1.0 for confirmed; confirmed-but-quiet < 1; candidates not shown as bills but as a note);
+- grouped by week with the running **balance after** (p50), used by the lowest-day line.
+
+The calendar and the forecast read the same occurrence list, so they cannot disagree.
+
+## 8. Reconciliation: paid versus expected
+
+### 8.1 Expected occurrences
+
+For each live recurring item the system materialises the occurrences inside `[today − 45 days, today + 120 days]` into `expected_occurrence`. The table is a **cache plus a state**: dropping
+it and rebuilding yields the same expected rows; the states are the person's and the matcher's decisions and are kept.
+
+### 8.2 Matching
+
+For each booked, unlinked outflow (and inflow for income items) and each open occurrence of the person, a candidate if the merchant key (or the item's account for an anonymous
+standing order) matches, the booking date is within `[window_from − 3, window_to + grace]` and the sign agrees. Score `0.40·key + 0.30·amount + 0.20·date + 0.10·account`:
+
+- `amount`: 1 inside `[low, high]` (1.0 at `expected`, 0.85 elsewhere inside), decaying to 0 at ±50% outside;
+- `date`: 1 inside the window, decaying over `grace` (`max(3 days, 10% of the cadence)`, §943.8.3);
+- `account`: 1 when equal to the item's account.
+
+One-to-one assignment as §943.5.4 (the crate's Hungarian solver), ties to review. `≥ 0.85` → **paid** (auto under the same opt-in as transfers, else a suggestion); `0.6 ≤ score < 0.85` → review;
+below → no match.
+
+### 8.3 States and alerts
+
+| State | Condition | Alert (derived cards; notification only if the person turned it on) |
+|---|---|---|
+| `paid` | matched, amount inside the range | none (the row ticks off) |
+| `changed` | matched, amount outside the range | «Premium paid 640, expected about 590 (+8%)»; updates `price_history` and `drift_bp` |
+| `late` | today > window end + grace, no match | «expected on the 12th, not seen» |
+| `missing` | today > due + 1.6 × cadence (annual: due + 45 days) | «seems stopped?»: asks, never assumes cancellation |
+| `early` | matched before the window start | informational |
+| `duplicate` | two matches inside one cycle | «charged twice in this cycle» |
+| `skipped` | the person says «not this time» | row removed from `R` for that occurrence only |
+
+### 8.4 Mark a bill as paid
+
+`mark_paid(occurrence, paid_on?, amount?)`: a **person** write on screen (one tap, then optional amount), an agent card otherwise. It sets `state='manual_paid'` and:
+
+- removes the occurrence from `R` immediately (the list says «paid by you, not yet in the bank»);
+- adds the amount to `P` (pending) so the cash balance, which does not yet reflect it, is not overstated;
+- **is superseded automatically** when the booked transaction is matched (8.2): state `paid`, `tx_id` set, `P` released, `manual_paid_at` kept. The amount is therefore counted once;
+- expires after `grace + 7 days` without a match: it returns to `late` with a question, never silently to unpaid.
+
+Undo is one tap while the state is `manual_paid` (and audited).
+
+## 9. Short-term cash-flow forecast (30/60/90 days) with bands
+
+### 9.1 What is forecast
+
+The daily balance of the person's spendable accounts, from `today` to `today + horizon` (30, 60 or 90, up to 120), with three series: **p10, p50, p90**. Components:
+
+- the starting balance `L` (as the safe-to-spend, stale flagged);
+- **scheduled inflows**: income streams (primary and secondary) as occurrences with a window and probability; **not** counted in `safe_to_spend`, but counted in the forecast (it is the whole point
+  of a forecast), each with its own date and amount range;
+- **scheduled outflows**: the occurrences of 7 (with ranges), scheduled sweeps, goal contributions and debt payments;
+- **reserve set-asides** are earmarks, **not** cash outflows: they do not reduce the balance; they appear as a separate line «earmarked» so the chart can show «balance» and «balance after earmarks»;
+- **variable spending**: **outflows after `exclude_transfers` that are not matched to a recurring item or a reserve**, per day, over the last 12 months, **independent of envelopes** (a person with no envelopes still gets a realistic forecast); bootstrap weekday-aware (resample from the same weekday class), seeded. The same definition feeds the pace check (3.2) and `cf_coverage` (10.7).
+
+### 9.2 Method (engine, `cf_forecast`, 10)
+
+`paths` (default 2000) simulated with independent streams `(seed, path)`: for each occurrence draw presence (Bernoulli `p`), a date offset in the window (triangular centred on the expected day),
+an amount (triangular `low, expected, high`); add a bootstrapped sample of variable spend for each day. The percentiles per day over the paths are p10, p50, p90. It is **not** the portfolio
+Monte Carlo: no returns, no correlation. With `paths=0` or all ranges degenerate the result is the single deterministic line (p10 = p50 = p90), which is the golden-testable core.
+
+### 9.3 Outputs
+
+`series[{date, p10, p50, p90}]` in cents, `lowest_day` (3.5), `first_below_buffer {date, probability}` (share of paths below the buffer on that day), `end_balance`, the **assumptions** (`income
+counted`, `variable history months`, `paths`, `seed`), `estimate: true`, `as_of`, and `data_gaps` (accounts without a feed, a card not connected).
+
+### 9.4 Year view of the big expenses
+
+A derived timeline of the next **12 months** (up to 18): every accepted reserve and every irregular bucket, plus any confirmed recurring item above `big_expense_ratio` (default 50% of the person's monthly spendable) or above a fixed amount the person sets. Per row: date window, expected amount with `low`/`high`, probability, the planned reserve, the **funded or projected cash at that date**, the status (`covered`, `watch`, `short`) and the monthly set-aside it needs. A month strip shows the total of big expenses per month, so the heavy months are visible months ahead. The list and the totals come from the same occurrences as the calendar (7). Engine: `cf_coverage` (10.7), monthly steps.
+
+### 9.5 Trend alerts: «if you keep this trend, you will not have the cash»
+
+The **only** notification pipeline of this layer (it also carries the reserve nudges of 6.5). A **forward check** per upcoming big expense, run nightly and after every sync:
+
+1. `projected_cash_before(i)` = the p50 and p10 of the person's spendable cash (plus funded earmarks, minus the bills due earlier, minus buffer) on the day before expense `i`, projected with the **observed trend**: income schedules as they are; fixed items as they are; variable spend as the last three full months' median **with its linear trend** (slope per month, damped by 50% beyond three months so the line does not run away).
+2. `margin(i) = projected_cash_before(i) − high_i`, computed for the p50 and the p10 series.
+3. Status: `short` if p50 margin < 0; `watch` if p50 margin < 20% of `high_i` or p10 margin < 0; else `covered`.
+4. **Explanation** (numbers from code, never invented by a model): why (the dominant driver: a rising variable-spend trend (the definition of 9.1) of +x per month; an earlier big expense; income lower than planned; a late payday), how much short (p50 and p10, in cents), what would change it, as **options with their arithmetic**: raise the set-aside to X per payday, hold the variable spend to Y per day, or note that moving the date by Z days would cover it. ERI does not recommend; it shows the three levers.
+5. **Early warning thresholds** (defaults, per person): first notice when a `short` item is within **180 days**, a `watch` within **90 days**, a final notice at **30 days** for any not `covered`, and **3 days** for a `short` item. A notice repeats only when the status worsens, a threshold is crossed, or **14 days** pass with the item still not covered; a recovered item sends one «back on track» only if a notice was sent before.
+6. **Delivery**: derived cards in Anno and Spendibile always; a notification (`notify()`) only if the person turned it on, carrying the item and the numbers (never the account). **Quiet hours**: `plan_setting.quiet_from`/`quiet_to`/`tz` (default 21:00-08:00 local); a notification due in quiet hours is deferred to the end of the window and merged with others into one digest; nothing is sent in quiet hours, **including** the 3-day notice (it is still shown on screen). A daily cap of 2 cash-flow notifications.
+
+State: `finance.alert_state` (14.2) keeps the last status and send time per item so the rules above are idempotent. Alerts are read-only facts about a projection and carry the «estimate» label and the assumptions.
+
+## 10. Engine operations
+
+### 10.1 Placement rule
+
+One principle: **facts are found in the match crate; the future is computed in the engine crate; orchestration, persistence and AI stay in Python.**
+
+| Operation | Crate | Contract | Why |
+|---|---|---|---|
+| `recurring` extension (annual drift, irregular, seasonality, regularity profile), `pay_period`, `expected_match` | `eri-finance-match` | `eri.finance.match/v1`, integer cents already | Detection and matching are facts about the past, share the merchant key and the Hungarian solver, and must not have a second detector |
+| `cf_forecast`, `cf_reserve_plan`, `cf_coverage`; Appendix A: `cf_goal_eta`, `cf_debt_payoff` | `eri-finance-engine` | `eri.finance.engine/1`, new ops, **additive** | The future; seeded; `estimate: true` |
+| Safe-to-spend arithmetic | Python (`plan/afford.py` extended) | n/a | Simple sums already held to the spec; a parity golden may move it later (not now) |
+| Monthly report aggregation, distribution of the spendable (12) | Python | n/a | Sums and one deterministic proportional reduction, held to a golden |
+
+Adding ops does not change `eri.finance.engine/1`: an older engine answers `unknown_op` and the Python side degrades to «forecast not available» (it does not fall back to f64 maths).
+
+### 10.2 Money unit
+
+The existing engine ops use `f64` money. **The new `cf_*` ops take and return integer cents** (`*_cents` fields, `i64`), because a cash-flow answer must reconcile to the cent with the
+ledger. Rates are basis points (`*_bp`, integers). Dates are ISO `YYYY-MM-DD`. Rounding is **half away from zero** on the cent, applied where this document says so and nowhere else.
+The engine converts to `f64` internally only for percentiles of a sampled series and returns cents rounded.
+
+### 10.3 `cf_forecast`
+
+```json
+{ "schema": "eri.finance.engine/1", "op": "cf_forecast", "params": {
+  "today": "2027-01-10", "horizon_days": 90, "seed": 7, "paths": 2000,
+  "start_balance_cents": 184000, "buffer_cents": 60000,
+  "items": [
+    {"id": "i1", "kind": "income", "window": ["2027-01-26", "2027-01-28"], "low_cents": 240000, "expected_cents": 240000, "high_cents": 240000, "p": 0.98, "repeat": {"every_months": 1}},
+    {"id": "i2", "kind": "bill",   "window": ["2027-01-12", "2027-01-14"], "low_cents": 4200,   "expected_cents": 4200,   "high_cents": 4200,   "p": 1.0,  "repeat": {"every_months": 1}},
+    {"id": "i3", "kind": "bill",   "window": ["2027-10-01", "2027-10-20"], "low_cents": 56000,  "expected_cents": 61000,  "high_cents": 66000,  "p": 0.97}
+  ],
+  "variable": { "daily_history_cents": [[1200, 0, 3400, "..."]], "weekday_aware": true, "dates_from": "2026-01-10" } } }
+```
+Result: `{ "series": [{"date","p10_cents","p50_cents","p90_cents"}], "lowest_day": {"date","p50_cents","p10_cents"}, "first_below_buffer": {"date","probability"}|null, "end": {...}, "assumptions": {...}, "estimate": true }`.
+Errors: `invalid_input` with the field path (a window that ends before it starts, `low > expected`, negative `p`), `limit_exceeded` (items ≤ 2000, `horizon_days` ≤ 120, `paths × horizon` ≤ 2,000,000 cells).
+
+### 10.4 `cf_reserve_plan`
+
+Params: `today`, `paydays[]` (ISO list of upcoming period boundaries), `reserves[{id, planned_cents, due, funded_cents, min_runway_periods}]` and `buckets[{id, annualised_cents}]`. Result per reserve:
+`schedule[{payday, set_aside_cents}]` summing to `max(0, planned − funded)` exactly, `per_month_cents`, `accrued_target_by_period[]`, `status`, `catch_up`. Deterministic. The response is marked `estimate: true` because `planned` and the paydays are projections supplied by the caller.
+
+### 10.5-10.6 (moved)
+
+The goal and debt operations moved to Appendix A (A.1 and A.2); the numbers are kept so references stay valid.
+
+### 10.7 `cf_coverage`
+
+Params: `today`, `months` (≤ 18), `seed`, `paths` (default 1000), `start_balance_cents`, `earmarks[{reserve, funded_cents}]`, `buffer_cents`, `incomes[{window, expected_cents, p, repeat}]`, `fixed[...]` (the occurrences of 7, monthly buckets), `big[{id, window, low_cents, expected_cents, high_cents, p}]`, `variable {monthly_history_cents[12+], trend: "linear_damped"|"flat"}`. Monthly steps (each month's cash is the sum of the days' flows; intra-month timing within a month uses the windows' mid-points, because the daily line is the job of `cf_forecast` over 120 days). Result per big expense: `cash_before_p50_cents`, `cash_before_p10_cents`, `margin_p50_cents`, `margin_p10_cents`, `status`, `first_short_month`, `drivers[{kind, cents_per_month}]`, `levers {extra_per_payday_cents, max_variable_per_day_cents, shift_days}`; plus the monthly series with bands and `estimate: true`. Deterministic for a seed; with degenerate ranges and `trend: flat` it is the plain arithmetic, hand-checkable.
+
+### 10.8 Match-crate extensions (`eri.finance.match/v1`, additive; `v` stays 1)
+
+- `subscriptions` gains params `annual_mode` (`strict` default = today, `drift`), `history_months`, `drift_band_bp` (3500), `anchor_days` (10), `irregular` (bool), and returns for each stream `season {month, day, anchor_confidence}`,
+  `range {low_cents, expected_cents, high_cents}`, `drift_bp`, `annualised_cents` (irregular), `reasons[]`, `regularity {date_spread_days, amount_cv, drift_bp, late_n, missing_n, class}`. Unknown fields are ignored by an old crate; strict mode is byte-identical to today (golden).
+- `pay_period`: in `txs[]`, `accounts[]`, `today`, `params{holidays[], mode, primary?}`; out `streams[{id, rule, anchor, jitter_days, confidence, primary}]`, `period {start,end,basis,confidence}`.
+- `expected_match`: in `occurrences[{id, item, window, low_cents, expected_cents, high_cents, key, account}]`, `txs[]`, `today`, `params{grace_days, auto}`; out `matches[{occ, tx, score, state}]`, `unmatched_occurrences[{occ, state}]`, `unmatched_txs[]`.
+
+## 11. (moved)
+
+The debt section moved to Appendix A.2; the number is kept so references stay valid.
+
+## 12. Allocation («Ripartizione»): distributing the spendable month
+
+Simple on purpose, and **inside the existing envelopes** of §943.7 (no new entity).
+
+- The pool is `spendable_month` (3.8). Reserves, fixed items, goals and debts are **already deducted** from it, so they are not envelopes the person can take from.
+- The person assigns an amount to each **flexible** envelope for the month (example: a spendable of 600, dining out 200, gifts 50, and so on). The assignment **is** `envelope_period.target` for that month: one source of truth, no second table.
+- The screen shows the **remainder** `spendable_month − Σ targets of flexible envelopes` live, never forced to zero (a positive remainder is «unassigned»; the person may leave it).
+- **Consistency with reserves.** When the pool changes (a reserve is accepted or its plan changes, a goal or debt payment is added, an income moves), the plan is recomputed and, if `Σ targets > spendable_month`, a banner says «your allocation is X above your spendable month» with two one-tap choices: **reduce proportionally** (largest-remainder, deterministic, never below what is already spent in the month) or **edit by hand**. Nothing changes silently. The set-aside of a reserve is never taken from an envelope to make the plan fit.
+- Suggested starting split: the last three months' median spend per flexible envelope (§943.7 «suggested limits»), scaled to the pool; a suggestion, not applied.
+- Rollover of unspent amounts is the envelope's own rule (§943.7).
+- **Single editor.** This is the only screen that edits a month's targets; «Budget e buste» in management keeps the definitions and shows the amounts read-only (0.1).
+
+## 13. Wallets and envelope moves: a review (not designed in depth)
+
+The owner places **wallets** («portafogli») and **moving money between envelopes** in the budgeting planner and asked for a short proposal and the open questions, not a design.
+
+**Proposal.**
+- A *wallet* is a **named group of envelopes** (for example «Daily life», «Leisure», «Home») with an optional shared month total, not a new kind of money. It maps to one nullable column `envelope.group_label` plus a per-month group total that is the sum of its envelopes' targets. It adds a level to the Piano view (12) and to the monthly report, and nothing to the accounting.
+- A *move* between envelopes is an **edit of two targets of the same month** done as one audited, undoable action (a small `envelope_move` row, `{person, month, from, to, amount_cents, undone_at}`); the effective target is `target + moves in − moves out`. Refused when the source would go below what is already spent; asks for confirmation for a reserve or a `protect` envelope; never touches a transaction. The agent only proposes it as a card.
+- A move between **wallets** is the same operation over any two envelopes of the two wallets.
+- Reserves, goals and debts are **not** wallets and cannot be a source of a move.
+
+**Open questions for the owner.** (1) Is a wallet only a grouping, or should it be able to hold real money (an earmark on a savings account)? Recommendation: grouping only for now. (2) Should unspent money move **between** wallets at month end, or only inside the envelope's rollover rule? Recommendation: the rollover rule only. (3) Are wallets personal, or can a household wallet exist? Recommendation: personal; household sharing follows §920. (4) Should a move change future months or only the current one? Recommendation: only the current one, with «repeat next month» as an option. (5) Does the wallet total appear in the safe-to-spend? Recommendation: no, it is a plan, the cash number stays as in 3.2.
+
+## 14. Data model (additive, behind flags, all `person`-scoped)
+
+New files `native/schema_plan_cf1.sql` … with `_rollback` twins, idempotent (`CREATE … IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`), applied by `PgStore.ensure_schema()` like the B-slices, bound parameters only. Each slice
+adds only what it needs.
+
+### 14.1 Flags
+
+`FINANCE_PLAN_CASHFLOW` (a new feature in `plan/flags.FEATURES`) with sub-flags `FINANCE_PLAN_CASHFLOW_{RESERVES,FORECAST,YEAR,ALERTS,PLAN,APPENDIX}`; all **off**. The master is `FINANCE_PLAN_ENABLED` and the per-person
+switch is `plan_setting.cashflow_enabled`. A flag off means: no route, no tool, no table written, no change to any existing number.
+
+### 14.2 Tables and columns
+
+- `finance.plan_setting` gains `cashflow_enabled boolean DEFAULT false`, `period_mode text DEFAULT 'auto' CHECK in ('auto','manual_day','calendar_month')`, `period_day smallint NULL`, `payday_item_id bigint NULL`,
+  `forecast_horizon_days smallint DEFAULT 90`, `reserve_lead_days smallint DEFAULT 60`, `min_runway_periods smallint DEFAULT 3`, `irregular_cap_bp smallint DEFAULT 1500`, `notify_reserve boolean DEFAULT false`, `notify_trend boolean DEFAULT false`, `quiet_from time DEFAULT '21:00'`, `quiet_to time DEFAULT '08:00'`, `tz text`, `big_expense_ratio_bp smallint DEFAULT 5000`.
+- `finance.recurring_item` gains `cadence` values `annual_drift`, `irregular` (CHECK extended), `amount_low`, `amount_high` (cents-scale numeric), `season_month smallint`, `season_day smallint`, `drift_bp integer`, `annualised numeric`, `reserve_mode text` (`none|sinking|smoothed`), `kind_signal text`.
+- `finance.income_schedule {id, person, recurring_item_id, rule_kind, anchor jsonb, jitter_days, confidence, is_primary, origin (detected|person), created_at}`.
+- `finance.envelope` CHECK `kind IN ('fixed','flexible','reserve')`; columns `recurring_item_id NULL`, `due_on date NULL`, `planned_cents bigint NULL`.
+- `finance.reserve_earmark {id, person, envelope_id, account_id, amount_cents, updated_at}`.
+- `finance.expected_occurrence {id, person, item_id, due_date, window_from, window_to, low_cents, expected_cents, high_cents, state (expected|paid|changed|late|missing|early|duplicate|skipped|manual_paid), tx_id NULL, score numeric(4,3), delta_cents, manual_paid_at NULL, decided_by (engine|person|agent_card), created_at, decided_at}` with a unique `(person, item_id, due_date)` and a partial unique index on `tx_id` where state in a live set.
+- `finance.envelope.group_label text NULL` and `finance.envelope_move`: **proposed only** (13), not part of the first slices.
+- `finance.alert_state {person, item_ref, last_status, last_sent_at, last_margin_cents}`: idempotence of the trend alerts (9.5).
+- `finance.goal` gains `contribution_cents bigint`, `contribution_kind (per_payday|per_month)`, `linked_envelope_id NULL`.
+- `finance.debt_terms {id, person, label, kind, apr_bp, min_payment_cents, due_day, balance_cents, liability_id NULL, state}` and `finance.debt_plan {person PK, strategy, extra_cents}`.
+- `finance.cf_cache {person, kind, input_hash, seed, computed_at, expires_at, result jsonb, opening_safe_cents NULL}`: derived, droppable; holds no fact.
+- `finance.audit` records every overlay change as for the B-slices; the agent's writes register in `undo_log`.
+
+## 15. Household, attribution and privacy
+
+- **Per-person scope.** Every query adds `person = $1` and the accounts the person is a holder of (§917). Safe-to-spend, reserves, calendar, forecast and the report are **that person's** numbers.
+- **Joint accounts and shared costs.** The agreed/private split of the design-only `account_attribution` (DESIGN-NOTES §8b: `kind agreed|private`, shares per category) is a **dependency** of CF1+ for joint accounts: `agreed` shares are
+  visible to both adults and applied equally; `private` shares are mine only and never appear in any route of another person. Until it ships, a joint account counts at the equal-split default of §920 and the screens say «assumed 50%».
+  Common expenses already posted for the household (§920.1) enter the person's calendar only as the person's own share of the open balance, never as the other adult's items.
+- **D4 holds.** No screen, tool or payload shows another adult's categories, merchants or accounts; a household view shows only the posted common expenses and each person's own totals.
+- **No external calls.** The engine and the match crate run on loopback with no network, no file access and no body logging. The cash-flow layer makes **no web lookup** (the optional merchant lookup of §943.8.4 is a separate flag and not called here).
+  **No language model is used** by this layer: every number and every explanation is produced by code. Notifications carry the amount and the item, never the account.
+- **Privacy guard.** Fixtures and docs use invented data; the repository's privacy gate applies to all new files.
+
+## 16. Python stays
+
+Orchestration and loading (`plan/loaders`), the store, the routes under `view/`, the agent tools, the notification jobs with quiet hours, the safe-to-spend and distribution arithmetic (extended `afford`), the monthly report sums. The existing AI categoriser of §943.6 is untouched and not used here.
+The Python path remains the fallback for the same operation until the Rust path passes its parity golden, as the match crate does today (`plan` wiring to the loopback endpoint with Python fallback).
+
+## 17. Monthly report: «best month»
+
+Month by month, per person, after `exclude_transfers`: **in** (income), **bills** (recurring items matched in the month), **spending** (variable), **set aside** (reserves, shown separately), **kept** = `in − bills − spending`
+(set-asides are earmarks, not spending, and are reported on their own line). **Best month** = the month with the highest `kept` over the shown window, ties to the latest. A donut of where money went (by envelope, uncategorised first). A
+trend line of `kept` and of recurring cost share. Every number is a sum of cents; the same function backs the screen and the agent.
+
+## 18. Interfaces
+
+- Routes (read, behind `FINANCE_PLAN_CASHFLOW`, shown under Budget): `GET …/cashflow/spendable` (month and until payday, allowance, terms), `…/allocation` (distribution), `…/forecast?days=`, `…/calendar`, `…/reserves`, `…/year`, `…/regularity`, `…/report`, `…/recurring/review`, `…/reconcile/expected`; appendix: `…/goals/{id}/whatif`, `…/debts/whatif`. Contract models added to `view/contract.py` additively and `schema.json` regenerated in the slice that adds them.
+- Writes (person on screen, or an agent card): `…/reserves` (create, accept, edit), `…/occurrences/{id}/mark-paid`, `…/allocation` (targets of the month, reduce proportionally), `…/recurring/{id}/decision`, alert settings (quiet hours, thresholds); appendix: `…/goals`, `…/debts/terms`.
+- Agent tools (read): `cashflow_spendable`, `cashflow_forecast`, `cashflow_upcoming`, `cashflow_reserves`, `cashflow_year`, `cashflow_regularity`, `cashflow_report`; proposals as cards for every write above. The instruction budget of the agent definition (§943.0) is respected by registering the tools as one family.
+
+## 19. Tests
+
+All with **invented data**; a golden fixture is regenerated from the Python reference by `gen.py` and checked by `cargo test` (`--check` fails when stale), as the existing goldens.
+
+- **Pay period**: each rule with a month-end clamp, a weekend shift, a listed holiday, a 14-day cycle, an irregular income, two incomes, a late payday (extension up to 14 days, then fallback).
+- **Annual detector**: a 36-month fixture with (a) an insurance with +4% a year and a one-month shift, (b) a vehicle tax with an exact amount, (c) an irregular service bucket, and **decoys**: a one-off large purchase, seasonal shopping every December with variable amounts, an annual refund, two instalments a year, a stopped subscription, a transfer to a person. Assertions: the three real ones found with ranges and expected months; **no decoy** produces a reserve; precision and recall on the fixture are reported and the thresholds are locked.
+- **Reserves**: exact sums (largest remainder), catch-up, paid-above-plan, funded earmark, irregular cap, the no-double-count rule (3.4) with an item that moves from `S` to `R` when it enters the period.
+- **Safe to spend**: `afford(X=0)` parity; `G`, `D`, `S` each alone; negative result; allowance on the last day; a manual-paid bill counted once.
+- **Forecast**: with ranges degenerate, p10=p50=p90 and equals a hand-computed line; same seed same bytes at 1, 3 and 8 threads; percentile monotonicity; lowest-day date; a `first_below_buffer` fixture; limits.
+- **Reconciliation**: paid, changed, late, missing, duplicate; mark-paid then the booked transaction arrives (counted once); a rejected match is remembered.
+- **Goals and debts**: hand-checkable cases (a goal of 1,200 at 100 per payday on four irregular dates; one debt of 1,000.00 at 12% with a minimum of 110.00 per month: month 1 interest 10.00, principal 100.00, and so on to a closed form), snowball against avalanche on a fixture where they differ, `never_amortises`, rounding at the cent.
+- **Households**: person A never sees person B's items in any payload (a planted marker string must not appear in any response, log or notification); an agreed share applies to both, a private share to one.
+- **Month view**: an item with an accepted reserve is counted only through its set-aside in every month, including its due month; the Allocation's pool equals `spendable_month` (3.8); the buffer is not in the headline and `above_buffer` is.
+- **Overlay off**: with every cash-flow table dropped, all §943 numbers are identical.
+- **Regularity**: a fixture with a regular, a drifting, a late-prone, a missing and a new item gets the right class.
+- **Year view and trend alerts**: a big expense that is covered, one `watch`, one `short` because of a rising variable-spend trend; thresholds at 180/90/30/3 days; repeat only on worsening or after 14 days; **quiet hours** defer and merge, including the 3-day notice; the daily cap; one «back on track»; the explanation numbers equal the engine's drivers; a seeded result is byte-identical.
+- **Distribution**: the remainder is exact; a new reserve makes the plan exceed the spendable and the banner appears; proportional reduction sums exactly and never goes below spent; reserves cannot be taken from.
+
+## 20. Implementation plan: small PRs
+
+Each slice is one branch, one PR, flag off, contract regenerated where it changes, invented-data tests, CI green. Hours include tests and docs. Order below is dependency order; slices in the same row are parallel.
+
+| Slice | Content | Hours | Depends |
+|---|---|---|---|
+| CF0 | flags, `plan_setting` columns, `cf_cache`, `alert_state`, empty routes (`capability off`), contract skeleton | 6 | - |
+| CF1 | `pay_period` op in the match crate, income schedule, Python wiring, goldens | 14 | CF0 |
+| CF2 | detector extension (annual drift, irregular, seasonality, ranges) **and the regularity profile**, review queue backend, decoy fixtures, threshold report | 26 | CF0 |
+| CF3 | `expected_occurrence`, `expected_match`, mark-as-paid overlay, late/missing/changed states | 20 | CF1, CF2 |
+| CF4 | reserve envelope kind, `cf_reserve_plan`, earmarks, «ricordati» nudges | 20 | CF2 |
+| CF5 | **spendable** (computed once, consumed by the Allocation): month and until payday, `G`, `D`, `S`, `P`, daily allowance, `goal.contribution_cents` and debt minimum source (`debt_terms`), route and agent tool | 20 | CF1, CF3, CF4 |
+| CF6 | `cf_forecast`, calendar, lowest day and warning | 26 | CF1, CF3 |
+| CF7 | `cf_coverage`, year view, trend alerts, thresholds, quiet-hours delivery | 30 | CF4, CF6 |
+| CF8 | distributing the spendable month (Ripartizione), banner and proportional reduction | 12 | CF5 |
+| CF9 | monthly report, best month, trend | 10 | CF3 |
+| CF10 | web screens inside Budget and cash: the two tabs (This month: Spendable, Allocation, Regularity; Cash and year: Projected cash, Reserves, Year) and the one-line spendable on Today | 36 | CF5-CF9 |
+| CF11 | app screens (shared Kotlin core), localised strings | 28 | CF5-CF9 |
+| CF12 | agent surface (cards, tools), notifications, instruction budget | 8 | CF5-CF8 |
+| CF13 | Appendix A: goal what-if (`cf_goal_eta`) and debt payoff (`cf_debt_payoff`), low priority | 20 | CF5 |
+| **Total** | | **276** | |
+
+Wallets, envelope moves and quick add are **not** in the plan (13; quick add dropped).
+
+Suggested first release: CF0 to CF7 and the web screens Spendable, Projected cash, Reserves and Year (about 170 hours): spendable, preview, reserves and the year view with alerts are the owner's priorities; Piano, Regolarità, the report and the appendix follow.
+
+## 21. Not done on purpose
+
+ERI does not move money, open accounts, pay a bill, cancel anything, advise on investments or taxes, or run a zero-based budget. No forecast is a promise. No external service is called by this layer. Currency conversion beyond the day rate, bank-specific date
+rules (cut-off times) and a «what if I buy X» in the forecast are later.
+
+## 22. Decisions for the owner (max 5, each with a recommendation)
+
+1. **One zone or two?** Recommend **one zone («Budget e cassa») with two tabs (This month, Cash and year) and the existing Flows view**, renaming the web section «Flussi e budget» (nothing removed); split into two zones only if you want the cash forecast as its own entry point that you open many times a day (it would cost a tab-bar slot).
+2. **Reserves: virtual earmark or a real savings account?** Recommend **virtual by default**, with an optional per-reserve earmark on a reserve-role account; ERI never moves money. The reserve set-aside **is** subtracted from the spendable (switchable); the buffer is **not**, it is shown separately.
+3. **Wallets.** Recommend **grouping of envelopes only** for now (13), no real money in a wallet; confirm before any design.
+4. **Trend alert defaults** (9.5): first notice 180 days before for `short`, 90 for `watch`, final at 30 and 3 days, at most 2 a day, quiet hours 21:00-08:00 with nothing sent inside them. Recommend accepting them, off until you turn them on.
+5. **Delivery order.** Recommend **CF0-CF7 first** (spendable, preview, reserves, year view and alerts: about 170 hours with the web screens), then Allocation and Regularity, then Appendix A.
+
+## Appendix A: goal and debt what-ifs (small, low priority)
+
+The ideas of «save more per payday, reach the goal sooner» and «pay more, be debt free sooner». They are **not** part of the first release, live in Plans (not in Budget and cash), and never write. `goal.contribution_cents` and the source of debt minimums are created in **CF5** because `G` and `D` of the spendable need them; the what-if operations are CF13.
+
+### A.1 Goals: `cf_goal_eta`
+
+Params: `today`, `target_cents`, `current_cents`, `contribution_cents`, `paydays[]` (the **future contribution dates**, so irregular pay dates and several incomes are handled), optional
+`annual_rate_bp` (default 0, daily compounding on actual days /365), optional `target_date`, and a list of `what_if[{extra_cents}]`. Result: `eta` (date or `null` if not reached within the list), `periods`,
+`final_cents`, per what-if: `eta`, `days_saved`, `required_per_payday_cents` to reach `target_date` (closed form, rounded up). Reuse: the monthly `projection` op is for portfolio contributions by month
+with returns; it is not reused because pay dates are irregular and the figures must be exact cents. The compounding convention is the one of `projection` (nominal annual rate, no costs) so a zero-rate result equals the sum of contributions.
+
+### A.2 Debts: `cf_debt_payoff`
+
+Params: `start` (month), `debts[{id, balance_cents, apr_bp, min_payment_cents, due_day}]`, `strategy` (`snowball` smallest balance first, `avalanche` highest rate first, `custom` with `order[]`), `extra_cents` per month,
+`roll_freed_minimums` (default true), `max_months` (600). **Interest convention**: monthly interest = `round(balance × apr_bp / 120000)` half away from zero, added before the payment, on the opening
+balance of the month. **Payment order**: each debt's minimum (capped at its balance plus interest) is paid first, then the extra plus freed minimums go to the first debt of the strategy still open;
+ties broken by the smaller `id`. A minimum below the monthly interest on a balance that never falls is reported as `never_amortises` for that debt (not an error for the others).
+Result: per debt `payoff_month`, `interest_cents`; totals `months`, `interest_cents`; the **baseline** (no extra, no rolling) and the deltas `months_saved`, `interest_saved_cents`; a `schedule` capped at 600 rows;
+`estimate: true` (rates may change, payments are assumed made).
+
+Illustrative figures from a reference calculation (the golden file is authoritative): three debts of 800.00 at 6% (min 25.00), 2,500.00 at 22% (min 60.00) and 6,000.00 at 4% (min 120.00); baseline
+(minimums only, no rolling) 80 months and 2,915.82 of interest; with an extra 100.00 per month, snowball 35 months and 1,117.29, avalanche 34 months and 967.79.
+
+
+#### A.2.1 Source
+
+Balances and terms come from §922's `finance.liability_terms` (balance, rate, instalment) and from a person's manual entry (`debt_terms`: `label, kind, apr_bp, min_payment_cents, due_day` when no liability record exists, e.g. a card).
+A debt's minimum counts in `D` once (not also in `R`) when linked to a recurring item. A debt owned jointly counts at the person's attributed share (15); a private share is never shown to another person.
+
+#### A.2.2 What-if
+
+A slider **extra payment per month** and a strategy toggle (snowball/avalanche); output as A.2: payoff dates, interest saved, months saved, the order of closure, a chart of balance by debt. The what-if never writes. Saving
+the plan (`debt_plan {person, strategy, extra_cents}`) is a person write; `D` only ever contains the **minimums**, the extra is shown as a goal-like contribution and counted in `G` if the person sets it as a standing payment.
+
+
