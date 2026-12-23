@@ -73,17 +73,17 @@ export async function mountHeat(host, { id, detail, user, isCurrent = () => true
 
   function yearHtml() {
     const g = M.yearGrid(st.year, st.data.days);
-    const monthRow = g.months.map((m) => `<span class="cr-heat-month" style="grid-column:${m.week + 1}">${
+    const monthHtml = g.months.map((m) => `<span class="cr-heat-month" style="grid-column:${String(m.week + 1)}">${
       escHtml(fmt(`${st.year}-${String(m.month + 1).padStart(2, '0')}-01`, { month: 'short' }))}</span>`).join('');
-    const cols = g.weeks.map((col) => `<div class="cr-heat-col" role="row">${col.map((c) => {
+    const colsHtml = g.weeks.map((col) => `<div class="cr-heat-col" role="row">${col.map((c) => {
       if (!c) return '<span class="cr-heat-gap"></span>';
       const on = c.day === st.focus;
-      return `<button type="button" class="cr-heat-c" role="gridcell" data-l="${c.level}" data-day="${c.day}"
+      return `<button type="button" class="cr-heat-c" role="gridcell" data-l="${c.level}" data-day="${escHtml(c.day)}"
         tabindex="${on ? 0 : -1}" aria-label="${escHtml(cellLabel(c))}"></button>`;
     }).join('')}</div>`).join('');
     return `<div class="cr-heat-scroll">
-      <div class="cr-heat-months" style="grid-template-columns:repeat(${g.weeks.length},14px)" aria-hidden="true">${monthRow}</div>
-      <div class="cr-heat-grid" role="grid" aria-label="${escHtml(t('tab.crm.heat_grid', { year: st.year }))}">${cols}</div></div>`;
+      <div class="cr-heat-months" style="grid-template-columns:repeat(${String(g.weeks.length)},14px)" aria-hidden="true">${monthHtml}</div>
+      <div class="cr-heat-grid" role="grid" aria-label="${escHtml(t('tab.crm.heat_grid', { year: st.year }))}">${colsHtml}</div></div>`;
   }
 
   function filterHtml() {
@@ -93,17 +93,18 @@ export async function mountHeat(host, { id, detail, user, isCurrent = () => true
 
   function calendarHtml() {
     const sp = M.specialDates(detail, st.year);
+    const dayHtml = dayListHtml(sp);
     const rows = M.monthGrid(st.year, st.month, st.data.days, sp);
-    const wk = [0, 1, 2, 3, 4, 5, 6].map((i) =>
+    const wkHtml = [0, 1, 2, 3, 4, 5, 6].map((i) =>
       `<span class="cr-mc-wd" aria-hidden="true">${escHtml(fmt(`2024-01-0${i + 1}`, { weekday: 'narrow' }))}</span>`).join('');
-    const body = rows.flat().map((c) => {
+    const bodyHtml = rows.flat().map((c) => {
       if (!c.inMonth) return '<span class="cr-mc-c cr-mc-out"></span>';
       const dots = [c.dots.event && 'event', c.dots.interaction && 'interaction', c.dots.special && 'special'].filter(Boolean);
       const lbl = fmt(c.day, { dateStyle: 'long' }) + (dots.length
         ? ` (${dots.map((x) => t(`tab.crm.heat_dot_${x}`)).join(', ')})` : '');
       return `<button type="button" class="cr-mc-c${c.day === st.todayIso ? ' is-today' : ''}${c.day === st.picked ? ' is-picked' : ''}"
-        data-mday="${c.day}" aria-pressed="${c.day === st.picked}" aria-label="${escHtml(lbl)}">
-        <span>${c.date}</span><span class="cr-mc-dots" aria-hidden="true">${dots.map((x) => `<i class="cr-mc-dot cr-mc-dot--${x}"></i>`).join('')}</span></button>`;
+        data-mday="${escHtml(c.day)}" aria-pressed="${c.day === st.picked}" aria-label="${escHtml(lbl)}">
+        <span>${String(c.date)}</span><span class="cr-mc-dots" aria-hidden="true">${dots.map((x) => `<i class="cr-mc-dot cr-mc-dot--${x}"></i>`).join('')}</span></button>`;
     }).join('');
     const title = fmt(`${st.year}-${String(st.month + 1).padStart(2, '0')}-01`, { month: 'long', year: 'numeric' });
     return `<div class="cr-mc">
@@ -112,10 +113,10 @@ export async function mountHeat(host, { id, detail, user, isCurrent = () => true
         <strong class="cr-mc-title" aria-live="polite">${escHtml(title)}</strong>
         <button type="button" class="icon-btn" data-heat="next" aria-label="${escHtml(t('tab.crm.heat_next'))}">›</button>
       </div>
-      <div class="cr-mc-grid">${wk}${body}</div>
+      <div class="cr-mc-grid">${wkHtml}${bodyHtml}</div>
       <div class="cr-mc-key" aria-hidden="true">
         ${['event', 'interaction', 'special'].map((x) => `<span><i class="cr-mc-dot cr-mc-dot--${x}"></i>${escHtml(t(`tab.crm.heat_dot_${x}`))}</span>`).join('')}</div>
-      <div class="cr-mc-day" role="status">${dayListHtml(sp)}</div></div>`;
+      <div class="cr-mc-day" role="status">${dayHtml}</div></div>`;
   }
 
   function dayListHtml(sp) {
@@ -128,15 +129,16 @@ export async function mountHeat(host, { id, detail, user, isCurrent = () => true
   }
 
   function draw() {
+    const sumHtml = summaryHtml(st.data.summary);
     const keep = host.querySelector('[data-day]:focus') ? st.focus : null;
     host.innerHTML = `<div class="cr-heat-head">
         <h3 class="cr-label" id="cr-heat-h">${escHtml(t('tab.crm.sec_heat'))}</h3>
         <div class="cr-heat-year">
           <button type="button" class="icon-btn" data-heat="py" aria-label="${escHtml(t('tab.crm.heat_prev_year'))}">‹</button>
-          <strong>${st.year}</strong>
+          <strong>${String(st.year)}</strong>
           <button type="button" class="icon-btn" data-heat="ny" aria-label="${escHtml(t('tab.crm.heat_next_year'))}">›</button>
         </div></div>
-      ${summaryHtml(st.data.summary)}
+      ${sumHtml}
       ${filterHtml()}
       ${yearHtml()}
       <div class="cr-heat-foot">${legendHtml()}<span class="cr-heat-tip" role="status" aria-live="polite"></span></div>
