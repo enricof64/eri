@@ -8,8 +8,9 @@
 # The image is pinned by digest in brain-assist/tests/jmap_real/stalwart.sh (bump tag and digest together,
 # checked with `docker buildx imagetools inspect`). Domain, account and API key are invented and generated in the job.
 #
-# NOT REQUIRED (yet): like install-smoke and realdb it is not in the "Checks result" gate of pr.yml, so a
-# slow or flaky image cannot block a merge. Make it a required check only after two green runs in a row on main.
+# NOT REQUIRED: like install-smoke and realdb it is not in the "Checks result" gate of pr.yml, so a
+# slow or flaky image cannot block a merge. It was green twice in a row before this PR merged; make it a required
+# check only after it has also been green on main.
 #
 # When: PRs that touch the JMAP adapter, the shared suite or these files, and by hand.
 name: Mail JMAP (real Stalwart)
@@ -45,9 +46,9 @@ jobs:
       !github.event.pull_request.draft
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
-    # Non-blocking at first: flip to false once the job has been stable twice in a row (judge it from the step results
-    # and the latency line of the summary, not from the colour of the check, which this key keeps green).
-    continue-on-error: true
+    # Stable twice in a row (2026-12-23, two runs on GitHub-hosted runners): the job now fails when a test fails. It is still
+    # outside the "Checks result" gate, so it informs and does not block a merge.
+    continue-on-error: false
     env:
       JMAP_PUBLISH: "1"
       JMAP_NAME: eri-jmaptest-${{ github.run_id }}
