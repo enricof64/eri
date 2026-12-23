@@ -208,6 +208,7 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 | `RAG_TARGET_CMD` | uvicorn on `eri-rag-api/server.py` | Test only: the command `RAG_TARGET=spawn` starts for each test, `{port}` replaced by a free port. It gets `POSTGRES_*`, `EMBED_BASE_URL` (a fake embedder), `RERANK_URL=` and `ERI_AUTH_CACHE_TTL_S=0`. |
 | `RAG_TARGET_DSN` | unset | Test only: the database of the server named by `RAG_TARGET=http://…`, already migrated. Its tables are EMPTIED before each test: never point it at real data. |
 | `FINANCE_RAW_PG_TEST_DSN` | unset (live tests skipped) | Test only: throwaway Postgres for the raw-ledger schema tests (`integrations/wealthfolio/server/tests/test_raw_schema.py`). Never a real database. |
+| `ERI_TEST_FINANCE_PG_ADMIN_DSN` | unset (test skipped) | Test only: admin connection of a SCRATCH Postgres (a disposable container) for `integrations/wealthfolio/server/tests/test_raw_pg_real.py`. Never a real server. |
 | `RAG_MIGRATION_PG_DSN` | unset (live checks skipped) | Test only: scratch Postgres with pgvector for the RAG table-rename migration test (`packages/brain_core/db/test_rag_rename_migration.py`). Never a real database. |
 | `MAIL_FAKE_DIR` | required by the fake | Test only: folder with `mailbox.json` that the fake mail client (`brain-assist/tests/fake_himalaya.py`) reads, and where it writes the calls and sent mail. |
 | `MAIL_FAKE_FAIL_ACCOUNT` | unset | Test only: name of the account for which the fake mail client fails every call. |
