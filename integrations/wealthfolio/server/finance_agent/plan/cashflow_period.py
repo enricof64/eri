@@ -361,8 +361,113 @@ def account_roles(accounts: Sequence[PlanAccount], txs: Sequence[PlanTx], stream
     if rest:
         top = min(rest, key=lambda a: (-small[a.id], a.id))
         out[top.id] = _sug(top.id, "spending", min(9000, 5000 + 100 * small[top.id]), [f"most everyday debits ({small[top.id]} in {SMALL_DEBIT_DAYS} days)"])
+    for k, v in out.items():                       # CF1b (24.5): an account may carry several tags; `role` stays the primary one, `roles` lists them all
+        if v["role"] in ("income", "side_activity") and small[k] >= SMALL_DEBIT_MIN:
+            v["roles"].append(_tag("spending", min(9000, 5000 + 100 * small[k]), [f"also carries everyday spending ({small[k]} debits in {SMALL_DEBIT_DAYS} days)"]))
     return [out[k] for k in sorted(out)]
 
 
+def _tag(role: str, bp: int, reasons: List[str]) -> Dict[str, Any]:
+    return {"role": role, "confidence_bp": bp, "confidence": round(bp / 10000, 4), "reasons": reasons}
+
+
 def _sug(account: str, role: str, bp: int, reasons: List[str]) -> Dict[str, Any]:
-    return {"account": account, "role": role, "confidence_bp": bp, "confidence": round(bp / 10000, 4), "reasons": reasons}
+    return {"account": account, "role": role, "confidence_bp": bp, "confidence": round(bp / 10000, 4), "reasons": reasons, "roles": [_tag(role, bp, list(reasons))]}
+
+
+# ── several roles on one account, resolved at read time (3.9, 24.5, 24.5a) ───────────────────────────────
+
+POOL_OF = {"income": "personal", "spending": "personal", "shared_household": "household", "side_activity": "activity", "savings": "savings"}
+LIQ_OF = {"income": "spendable", "spending": "spendable", "shared_household": "share", "savings": "reserve", "side_activity": "excluded", "other": "excluded"}
+LIQ_ORDER = ("spendable", "reserve", "share", "excluded")      # the most conservative class wins: `excluded` beats `spendable`
+
+
+def resolve_roles(rows: Iterable[Tuple[str, str, Optional[int]]]) -> Dict[str, Dict[str, Any]]:
+    """`rows` are (account, role, activity id or None). Per account: the sorted `roles`, the `pools` (the UNION of the tags' pools), the
+    `liquidity` class (the most conservative of the tags') and `activity_bound` (ids of side-activity tags bound to an activity). A bound tag does
+    NOT take the account out of the personal pool when the account has another tag: only the transactions assigned to that activity leave it
+    (the pool then lists `activity:<id>`). A bound tag alone is a plain side-activity account (excluded). Nothing is written back."""
+    by: Dict[str, List[Tuple[str, Optional[int]]]] = defaultdict(list)
+    for a, r, act in rows:
+        if r in LIQ_OF:
+            by[a].append((r, act))
+    out: Dict[str, Dict[str, Any]] = {}
+    for a in sorted(by):
+        tags = sorted(set(by[a]), key=lambda x: (x[0], x[1] or 0))
+        bound = [(r, act) for r, act in tags if r == "side_activity" and act is not None]
+        plain = [(r, act) for r, act in tags if (r, act) not in bound]
+        eff = plain or tags
+        pools = sorted({POOL_OF[r] for r, _ in eff if r in POOL_OF} | ({f"activity:{act}" for _, act in bound} if plain else set()))
+        liq = max((LIQ_OF[r] for r, _ in eff), key=LIQ_ORDER.index)
+        out[a] = {"roles": sorted({r for r, _ in tags}), "pools": pools, "liquidity": liq, "activity_bound": sorted({act for _, act in bound})}
+    return out
+
+
+# ── own-to-own transfers (24.1): the pairing proposal ────────────────────────────────────────────────────────
+
+PAIR_WINDOW_DAYS = 3
+PAIR_MAX_WINDOW = 10
+PAIR_MAX_OPTIONS = 100
+PAIR_SKIP_TIPO = ("trasferimento", "investimento")
+
+
+def _pairing_class(roles: Mapping[str, Sequence[str]], a: str, b: str) -> str:
+    pa = {POOL_OF[r] for r in roles.get(a, ()) if r in POOL_OF}
+    pb = {POOL_OF[r] for r in roles.get(b, ()) if r in POOL_OF}
+    return "pool_flow" if pa and pb and not (pa & pb) else "internal"
+
+
+def own_pairs(txs: Sequence[PlanTx], accounts: Sequence[PlanAccount], today: date, *, window_days: int = PAIR_WINDOW_DAYS, own: Iterable[str] = (),
+              linked: Iterable[str] = (), rejected: Iterable[Tuple[str, str]] = (), roles: Optional[Mapping[str, Sequence[str]]] = None) -> Dict[str, Any]:
+    """Proposals only. A movement out of one of the person's own accounts and a movement into another one are a pair when the amount is the same
+    (integer cents, same currency), the signs are opposite and the booking days are at most `window_days` apart. A pair whose two movements have no
+    other candidate is `pairs[]` (state `auto`: both legs are neutral, `neutral[]`); any other candidate set is a connected component in `queue[]`
+    with every option and NOTHING chosen: the person confirms. Pending movements, movements the feed already calls a transfer or an investment,
+    ones the person marked as real spend, ones in `linked` (a live link) and the `rejected` pairs are not considered."""
+    if not isinstance(window_days, int) or isinstance(window_days, bool) or not 0 <= window_days <= PAIR_MAX_WINDOW:
+        raise ValueError(f"window_days is 0 to {PAIR_MAX_WINDOW}")
+    mine = frozenset(own) or frozenset(a.id for a in accounts) or None      # no list at all: every account in the request is the person's own
+    skip, rej, rl = frozenset(linked), frozenset((o, i) for o, i in rejected), dict(roles or {})
+    el = [t for t in txs if (mine is None or t.account in mine) and not t.pending and t.day <= today and t.tipo not in PAIR_SKIP_TIPO and not t.manual_spend
+          and t.id not in skip and t.cents != 0]
+    ins: Dict[Tuple[str, int], List[PlanTx]] = defaultdict(list)
+    for t in el:
+        if t.cents > 0:
+            ins[(t.currency, t.cents)].append(t)
+    byid = {t.id: t for t in el}
+    edges: List[Tuple[str, str]] = []
+    for o in sorted((t for t in el if t.cents < 0), key=lambda t: t.id):
+        for i in sorted(ins.get((o.currency, -o.cents), ()), key=lambda t: t.id):
+            if i.account != o.account and abs((i.day - o.day).days) <= window_days and (o.id, i.id) not in rej:
+                edges.append((o.id, i.id))
+    parent: Dict[str, str] = {}
+
+    def find(x: str) -> str:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for o, i in edges:
+        parent[find(o)] = find(i)
+    comps: Dict[str, List[Tuple[str, str]]] = defaultdict(list)
+    for e in edges:
+        comps[find(e[0])].append(e)
+    pairs: List[Dict[str, Any]] = []
+    queue: List[Dict[str, Any]] = []
+    for es in comps.values():
+        outs, inn = sorted({e[0] for e in es}), sorted({e[1] for e in es})
+        if len(outs) == 1 and len(inn) == 1:
+            o, i = byid[outs[0]], byid[inn[0]]
+            days = abs((i.day - o.day).days)
+            sweep = "side_activity" in rl.get(o.account, ()) and "side_activity" not in rl.get(i.account, ())
+            pairs.append({"out": o.id, "in": i.id, "amount_cents": -o.cents, "out_account": o.account, "in_account": i.account, "out_day": o.day.isoformat(),
+                          "in_day": i.day.isoformat(), "days": days, "class": _pairing_class(rl, o.account, i.account), "kind": "sweep" if sweep else "internal",
+                          "state": "auto", "reasons": ["same amount, opposite sign", "both your own accounts", f"{days} day(s) apart"]})
+        else:
+            opts = [{"out": o, "in": i, "days": abs((byid[i].day - byid[o].day).days)} for o, i in sorted(es)]
+            queue.append({"outs": outs, "ins": inn, "amount_cents": -byid[outs[0]].cents, "options": opts[:PAIR_MAX_OPTIONS], "truncated": len(opts) > PAIR_MAX_OPTIONS})
+    pairs.sort(key=lambda p: (p["out"], p["in"]))
+    queue.sort(key=lambda q: (q["outs"][0], q["ins"][0]))
+    return {"pairs": pairs, "queue": queue, "neutral": sorted({x for p in pairs for x in (p["out"], p["in"])}), "window_days": window_days}

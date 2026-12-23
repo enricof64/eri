@@ -37,7 +37,7 @@ and `Account {id, name?, kind="bank", mask?, currency, is_card?, holders?[], per
 last four characters at most).
 
 Ops: `describe` (contract, ops and limits), `reconcile`, `subscriptions`, `classify`, `explain`, `rule_test`,
-`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (the last two: cash-flow layer, slice CF1).
+`validate_rule`, `normalise`, `attribute`, `family_view`, `pay_period`, `account_roles` (cash-flow layer, slice CF1), `own_pairs` (slice CF1b; the contract lists 13 ops).
 
 ### `reconcile`
 
@@ -149,9 +149,27 @@ is the declared fallback (`note = no_regular_payday`, end = the following expect
 
 `account_roles` in: `today`, `txs[]`, `accounts[]`, `streams[]` (from `pay_period`: only `account`, `rule`, `confidence_bp` are read),
 `params{side_activity[] (the person's own flag), joint[]}`. Out: `suggestions[{account, role, confidence_bp, confidence, reasons[]}]` sorted by
-account, one role per account, **never applied** (the caller asks the person). Signals: a savings kind; the person's flag; regular credits on a
+account, one primary `role` per account, **never applied** (the caller asks the person). CF1b adds, next to `role`, `roles[{role, confidence_bp,
+confidence, reasons[]}]`: every tag the account may carry, the primary first with the same values as the scalar fields (an income or side-activity
+account that also carries everyday spending gets a second `spending` tag with its own confidence). `v` stays 1; an old reader ignores `roles`. Signals: a savings kind; the person's flag; regular credits on a
 schedule; a joint account or more than one holder; the bank or cash account with the most everyday debits (at most 200.00 each, at least five in
 90 days). Cards, investments and loans get none.
+
+### `own_pairs` (cash-flow layer, CF1b)
+
+Transfers between the person's OWN accounts (`docs/dev/eri-finance-cashflow.md` 24.1). Python reference: `own_pairs` in `plan/cashflow_period.py`; Rust:
+`src/pairs.rs`; golden kind `own_pairs`. Integer cents only, no scores, and **proposals only**: the crate never decides for the person. In:
+`today`, `txs[]`, `accounts[]`, `params{window_days (0-10, default 3, calendar days), own_accounts[] (default: every account of the request),
+linked[] (tx ids already in a live link), rejected[[out, in]] (pairs the person refused or undid), roles{account: [role]}}`. A pair is a movement out
+(negative) of one own account and a movement in (positive) of another one with the same amount (same currency) and booking days at most
+`window_days` apart; pending movements, ones the feed already calls a transfer or an investment, ones marked real spend, `linked` ones and `rejected`
+pairs are not considered. Out: `pairs[{out, in, amount_cents, out_account, in_account, out_day, in_day, days, class, kind, state = "auto", reasons[]}]`
+for the pairs whose two movements have **no other candidate** (both legs are neutral: `neutral[]`, sorted ids); `queue[{outs[], ins[], amount_cents,
+options[{out, in, days}], truncated}]` for every other connected set of candidates, with all options and **nothing chosen** (the person confirms one
+with the approved write `pair_confirm`; at most 100 options are listed); `window_days`. `class` is `pool_flow` when `roles` give both accounts a pool and
+the pools are disjoint (personal, household, activity, savings), else `internal`: both are excluded from category spend and income, a pool flow stays
+visible as a flow between pools (3.9). `kind` is `sweep` when only the outflow account carries the `side_activity` tag, else `internal`. Output is
+sorted by ids, so the same input gives the same bytes. A bad window is `bad_request`.
 
 ### `classify`, `explain`, `rule_test`, `validate_rule`, `normalise`
 

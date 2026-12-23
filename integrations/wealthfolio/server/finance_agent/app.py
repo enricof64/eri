@@ -214,7 +214,7 @@ def _conti(who: Caller) -> Tuple[scopes.Scopes, List[scopes.Conto]]:
     return sc, mine
 
 
-async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay: bool = True) -> Tuple[List[Tx], Dict[str, int], Dict]:
+async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay: bool = True, pairs: bool = True) -> Tuple[List[Tx], Dict[str, int], Dict]:
     sc, mine = _conti(who)
     conti = {c.id: c for c in mine}
     rows = await _source(request).transactions(list(conti), dal, al)
@@ -229,6 +229,8 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay:
             stats["trasferimenti_abbinati"] = sum(1 for t in txs if t.categoria == cashflow.TRANSFER_CAT) // 2
         except native_store_error:                      # the overlay store is down: fall back to the greedy pairing, never a broken screen
             txs, stats["trasferimenti_abbinati"] = cashflow.pair_transfers(txs)
+    if overlay and pairs and await plan_runtime.cashflow_on(request, who.user, "ROLES"):      # CF1b (cashflow 24.1): own-to-own transfers are neither spend nor income
+        txs = await _own_pairs_overlay(request, who, txs, dal, al, plan_on)
     if await plan_runtime.is_on(request, who.user, "RULES"):          # SPEC 943.6: own category > rules > merchant definition
         from .plan import category_overlay, ops_rules, registry
         try:
@@ -238,6 +240,27 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay:
         except native_store_error:
             pass                                          # the rule store is down: the feed's own categories, never a broken screen
     return txs, stats, conti
+
+
+async def _own_pairs_overlay(request: Request, who: Caller, txs: List[Tx], dal: date, al: date, links_applied: bool) -> List[Tx]:
+    """With the cash-flow layer on: the person's CONFIRMED links reach every number even while the transfers feature is off (the one filter), and the
+    unambiguous own-to-own pairs are retagged the same way. The pairs are proposed on a WIDER raw range (the other leg and any competitor are a few days
+    away, maybe in the next month), so a pair is neutral in every window that shows one of its legs and a candidate set is ambiguous the same way in a
+    month view and in a year view. A store that is down leaves the rows as they are, never a broken screen."""
+    from datetime import timedelta
+    from .plan import cashflow_pairs, loaders, registry, runtime
+    from .plan.cashflow_period import PAIR_MAX_WINDOW
+    from .plan.types import tx_ids
+    try:
+        links, roles = await loaders.link_store(request), await runtime.store(request, "roles", registry.FACTORIES["roles"])
+        if not links_applied:
+            from .plan import filters
+            txs = filters.exclude_transfers(txs, await links.links(who.user, ("auto", "confirmed")), tx_ids(txs))
+        pad = timedelta(days=2 * PAIR_MAX_WINDOW)
+        wide, _s, _c = await _load_txs(request, who, dal - pad, al + pad, overlay=False)
+        return await cashflow_pairs.overlay(links, roles, who.user, txs, await loaders.accounts_of(request, who.user), oggi(), wide=wide)
+    except native_store_error:
+        return txs
 
 
 def _month_start(d: date, back: int = 0) -> date:

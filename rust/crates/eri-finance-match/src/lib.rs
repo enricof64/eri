@@ -6,6 +6,7 @@
 //! * [`subs`]: recurring payments and subscriptions with their events.
 //! * [`rules`]: the transaction classification rule engine, with explanations and conflicts.
 //! * [`period`]: the pay period derived from the income account and the account-role suggestions (cash-flow layer).
+//! * [`pairs`]: the pairing of transfers between the person's own accounts (cash-flow layer, CF1b).
 //! * [`annual`]: annual and irregular recurring costs and the regularity profile (the `drift` mode of `subs`, cash-flow layer).
 //! * [`attrib`]: attribution of joint-account spending, shares in basis points that always add up.
 //! * [`contract`]: the versioned JSON contract `eri.finance.match/v1` over all of them.
@@ -21,6 +22,7 @@ pub mod contract;
 pub mod date;
 pub mod hungarian;
 pub mod model;
+pub mod pairs;
 pub mod period;
 pub mod rules;
 pub mod sha1;

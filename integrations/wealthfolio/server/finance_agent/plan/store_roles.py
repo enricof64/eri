@@ -8,7 +8,7 @@ from __future__ import annotations
 import abc
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import registry
 from .cashflow_period import ROLES
@@ -23,6 +23,7 @@ class RoleRow:
     role: str
     origin: str = "person"               # detected | person
     confidence_bp: Optional[int] = None
+    activity_id: Optional[int] = None    # a side-activity tag bound to an activity (24.5a); None: the plain tag
 
 
 @dataclass(frozen=True)
@@ -46,10 +47,15 @@ class RoleStore(abc.ABC):
 
     @abc.abstractmethod
     async def set_role(self, person: str, row: RoleRow) -> None:
-        """One role per account per person: the second write replaces the first."""
+        """Adds ONE tag to the account (CF1b, 24.5: an account may carry several roles); the same (account, role) again updates it."""
 
     @abc.abstractmethod
-    async def clear_role(self, person: str, account_id: str) -> bool: ...
+    async def replace_roles(self, person: str, account_id: str, rows: List[RoleRow]) -> None:
+        """The account's tags become exactly `rows` (their `account_id` must be this one), in one step; an empty list removes them all."""
+
+    @abc.abstractmethod
+    async def clear_role(self, person: str, account_id: str, role: Optional[str] = None) -> bool:
+        """Removes one tag, or every tag of the account when `role` is None. True when something was removed."""
 
     @abc.abstractmethod
     async def schedules(self, person: str) -> List[Schedule]: ...
@@ -64,20 +70,31 @@ class RoleStore(abc.ABC):
 
 class MemoryRoles(RoleStore):
     def __init__(self) -> None:
-        self.r: Dict[str, Dict[str, RoleRow]] = {}
+        self.r: Dict[str, Dict[Tuple[str, str], RoleRow]] = {}
         self.s: Dict[str, Dict[str, Schedule]] = {}
 
     async def ensure_schema(self) -> None:
         return None
 
     async def roles(self, person):
-        return sorted(self.r.get(person, {}).values(), key=lambda x: x.account_id)
+        return sorted(self.r.get(person, {}).values(), key=lambda x: (x.account_id, x.role))
 
     async def set_role(self, person, row):
-        self.r.setdefault(person, {})[row.account_id] = row
+        self.r.setdefault(person, {})[(row.account_id, row.role)] = row
 
-    async def clear_role(self, person, account_id):
-        return self.r.get(person, {}).pop(account_id, None) is not None
+    async def replace_roles(self, person, account_id, rows):
+        mine = self.r.setdefault(person, {})
+        for k in [k for k in mine if k[0] == account_id]:
+            del mine[k]
+        for row in rows:
+            mine[(account_id, row.role)] = row
+
+    async def clear_role(self, person, account_id, role=None):
+        mine = self.r.get(person, {})
+        gone = [k for k in mine if k[0] == account_id and (role is None or k[1] == role)]
+        for k in gone:
+            del mine[k]
+        return bool(gone)
 
     async def schedules(self, person):
         return sorted(self.s.get(person, {}).values(), key=lambda x: x.stream_id)
@@ -94,11 +111,14 @@ class MemoryRoles(RoleStore):
         return self.s.get(person, {}).pop(stream_id, None) is not None
 
 
-SQL_ROLES = stmt("SELECT account_id, role, origin, (confidence * 10000)::int AS confidence_bp FROM finance.account_role WHERE person = %(person)s ORDER BY account_id")
-SQL_SET_ROLE = stmt("INSERT INTO finance.account_role (person, account_id, role, origin, confidence) VALUES (%(person)s, %(account_id)s, %(role)s, "
-                    "%(origin)s, %(confidence)s) ON CONFLICT (person, account_id) DO UPDATE SET role = EXCLUDED.role, origin = EXCLUDED.origin, "
-                    "confidence = EXCLUDED.confidence, updated_at = now()")
-SQL_CLEAR_ROLE = stmt("DELETE FROM finance.account_role WHERE person = %(person)s AND account_id = %(account_id)s RETURNING account_id")
+SQL_ROLES = stmt("SELECT account_id, role, origin, (confidence * 10000)::int AS confidence_bp, activity_id FROM finance.account_role "
+                 "WHERE person = %(person)s ORDER BY account_id, role")
+SQL_SET_ROLE = stmt("INSERT INTO finance.account_role (person, account_id, role, origin, confidence, activity_id) VALUES (%(person)s, %(account_id)s, %(role)s, "
+                    "%(origin)s, %(confidence)s, %(activity_id)s) ON CONFLICT (person, account_id, role) DO UPDATE SET origin = EXCLUDED.origin, "
+                    "confidence = EXCLUDED.confidence, activity_id = EXCLUDED.activity_id, updated_at = now()")
+SQL_CLEAR_ROLE = stmt("DELETE FROM finance.account_role WHERE person = %(person)s AND account_id = %(account_id)s AND role = %(role)s RETURNING account_id")
+SQL_CLEAR_ROLES = stmt("DELETE FROM finance.account_role WHERE person = %(person)s AND account_id = %(account_id)s RETURNING account_id")
+SQL_KEEP_ROLES = stmt("DELETE FROM finance.account_role WHERE person = %(person)s AND account_id = %(account_id)s AND NOT (role = ANY(%(keep)s)) RETURNING account_id")
 SQL_SCHEDULES = stmt("SELECT stream_id, account_id, rule_kind, anchor, jitter_days, confidence_bp, is_primary, origin FROM finance.income_schedule "
                      "WHERE person = %(person)s ORDER BY stream_id")
 SQL_DEMOTE = stmt("UPDATE finance.income_schedule SET is_primary = false WHERE person = %(person)s AND is_primary AND stream_id <> %(stream_id)s")
@@ -111,18 +131,28 @@ SQL_CLEAR_SCHEDULE = stmt("DELETE FROM finance.income_schedule WHERE person = %(
 
 
 class PgRoles(PgBase, RoleStore):
-    schema_files = ("schema_plan_b1.sql", "schema_plan_cf0.sql", "schema_plan_cf1.sql")
+    schema_files = ("schema_plan_b1.sql", "schema_plan_cf0.sql", "schema_plan_cf1.sql", "schema_plan_cf1b.sql")
 
     async def roles(self, person):
         rows = await self._run([(SQL_ROLES, {"person": person})], fetch=True)
-        return [RoleRow(r["account_id"], r["role"], r["origin"], r["confidence_bp"]) for r in rows]
+        return [RoleRow(r["account_id"], r["role"], r["origin"], r["confidence_bp"], r.get("activity_id")) for r in rows]
+
+    @staticmethod
+    def _set(person: str, row: RoleRow):
+        return (SQL_SET_ROLE, {"person": person, "account_id": row.account_id, "role": row.role, "origin": row.origin, "activity_id": row.activity_id,
+                               "confidence": None if row.confidence_bp is None else row.confidence_bp / 10000})
 
     async def set_role(self, person, row):
-        await self._run([(SQL_SET_ROLE, {"person": person, "account_id": row.account_id, "role": row.role, "origin": row.origin,
-                                         "confidence": None if row.confidence_bp is None else row.confidence_bp / 10000})])
+        await self._run([self._set(person, row)])
 
-    async def clear_role(self, person, account_id):
-        return bool(await self._run([(SQL_CLEAR_ROLE, {"person": person, "account_id": account_id})], fetch=True))
+    async def replace_roles(self, person, account_id, rows):
+        steps = [(SQL_KEEP_ROLES, {"person": person, "account_id": account_id, "keep": [r.role for r in rows]})]
+        await self._run(steps + [self._set(person, r) for r in rows])
+
+    async def clear_role(self, person, account_id, role=None):
+        if role is None:
+            return bool(await self._run([(SQL_CLEAR_ROLES, {"person": person, "account_id": account_id})], fetch=True))
+        return bool(await self._run([(SQL_CLEAR_ROLE, {"person": person, "account_id": account_id, "role": role})], fetch=True))
 
     async def schedules(self, person):
         rows = await self._run([(SQL_SCHEDULES, {"person": person})], fetch=True)

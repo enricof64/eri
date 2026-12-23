@@ -12,9 +12,10 @@ import re
 from datetime import date
 from typing import Any, Dict, Optional
 
-from . import cashflow_match, cashflow_recurring, registry, store_roles, store_subs  # noqa: F401  (register the `roles` and `subs` stores)
+from . import cashflow_match, cashflow_pairs, cashflow_recurring, ops_transfers as OT, registry, store_roles, store_subs, transfers as T  # noqa: F401  (register the `roles`, `subs` and `links` stores)
 from .cashflow_period import ROLES
 from .opsbase import Ctx, Op, OpError, Prepared, StaleRequest
+from .types import Link
 from .store_roles import RoleRow, Schedule
 from .store_subs import Item
 from .types import to_plan_txs
@@ -72,58 +73,89 @@ async def _scope(ctx: Ctx, person: str, account: str):
     return accts[account], accts
 
 
-# ── roles ───────────────────────────────────────────────────────────────────
+# ── roles (an account may carry several: CF1b, 24.5) ─────────────────────────────────────────────────────────
+
+def _want(a: Dict[str, Any]) -> list:
+    """The role SET the person asks for: `roles: [...]`, or the old `role: x` (a one-element set). It REPLACES the account's tags."""
+    if "roles" in a and "role" in a:
+        raise OpError("give role or roles, not both")
+    got = a.get("roles") if "roles" in a else [a.get("role")]
+    if not isinstance(got, list) or not 1 <= len(got) <= len(ROLES) or any(r not in ROLES for r in got) or len(set(got)) != len(got):
+        raise OpError("role is one of " + ", ".join(ROLES) + "; roles is a list of them, each once")
+    return sorted(got, key=ROLES.index)
+
 
 def v_role_set(a):
-    a = _base(dict(a), ("account", "role"))
-    if a.get("role") not in ROLES:
-        raise OpError("role is one of " + ", ".join(ROLES))
-    return {"account": _account(a), "role": a["role"]}
+    a = _base(dict(a), ("account", "role", "roles"))
+    return {"account": _account(a), "roles": _want(a)}
+
+
+def _show(roles) -> str:
+    return "+".join(roles) if roles else "none"
+
+
+async def _now(ctx: Ctx, person: str, account: str):
+    return [r for r in await (await ctx.get("roles")).roles(person) if r.account_id == account]
+
+
+def _sorted(rows) -> list:
+    return sorted((r.role for r in rows), key=ROLES.index)
 
 
 async def p_role_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     acc, _ = await _scope(ctx, person, a["account"])
-    cur = next((r for r in await (await ctx.get("roles")).roles(person) if r.account_id == a["account"]), None)
-    now = cur.role if cur else "none"
+    now = _sorted(await _now(ctx, person, a["account"]))
     name = acc.name or "this account"
-    return Prepared(_rev(a["account"], now), f"{name}: {now} -> {a['role']}. {a['role'].replace('_', ' ').capitalize()}: {MEANING[a['role']]}. "
+    what = "; ".join(f"{r.replace('_', ' ').capitalize()}: {MEANING[r]}" for r in a["roles"])
+    more = " With several roles the account counts in every pool of its roles and the most cautious cash class wins." if len(a["roles"]) > 1 else ""
+    return Prepared(_rev(a["account"], now), f"{name}: {_show(now)} -> {_show(a['roles'])}. {what}.{more} "
                     "Only the way your numbers read this account changes; no transaction and no balance is touched, and you can change it back.")
 
 
 async def e_role_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     st = await ctx.get("roles")
     await _scope(ctx, person, a["account"])
-    cur = next((r for r in await st.roles(person) if r.account_id == a["account"]), None)
-    if cur is not None and cur.role == a["role"] and cur.origin == "person":
-        return "That role is already set."
-    if a.get("rev") and a["rev"] != _rev(a["account"], cur.role if cur else "none"):
+    rows = await _now(ctx, person, a["account"])
+    now = _sorted(rows)
+    if now == a["roles"] and all(r.origin == "person" for r in rows):
+        return "That role is already set." if len(a["roles"]) == 1 else "Those roles are already set."
+    if a.get("rev") and a["rev"] != _rev(a["account"], now):
         raise StaleRequest("the account's role changed")
-    await st.set_role(person, RoleRow(a["account"], a["role"], "person", None))
-    await _audit(ctx, person, f"role_set:{a['role']}")
-    return f"Done: the role is {a['role'].replace('_', ' ')}."
+    keep = {r.role: r for r in rows}
+    await st.replace_roles(person, a["account"], [RoleRow(a["account"], r, "person", None, keep[r].activity_id if r in keep else None) for r in a["roles"]])
+    await _audit(ctx, person, f"role_set:{'+'.join(a['roles'])}")
+    return f"Done: the role is {_show(a['roles']).replace('_', ' ')}." if len(a["roles"]) == 1 else f"Done: the roles are {' and '.join(r.replace('_', ' ') for r in a['roles'])}."
 
 
 def v_role_clear(a):
-    return {"account": _account(_base(dict(a), ("account",)))}
+    a = _base(dict(a), ("account", "role"))
+    out = {"account": _account(a)}
+    if "role" in a:
+        if a["role"] not in ROLES:
+            raise OpError("role is one of " + ", ".join(ROLES))
+        out["role"] = a["role"]
+    return out
 
 
 async def p_role_clear(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     acc, _ = await _scope(ctx, person, a["account"])
-    cur = next((r for r in await (await ctx.get("roles")).roles(person) if r.account_id == a["account"]), None)
-    return Prepared(_rev(a["account"], cur.role if cur else "none"),
-                    f"{acc.name or 'This account'}: remove the role ({cur.role if cur else 'none'}). Your numbers read it as before roles existed.")
+    now = _sorted(await _now(ctx, person, a["account"]))
+    gone = [a["role"]] if "role" in a else now
+    return Prepared(_rev(a["account"], now), f"{acc.name or 'This account'}: remove the role ({_show([r for r in gone if r in now])}). "
+                    "Your numbers read it as before roles existed." if "role" not in a or len(now) <= 1 else
+                    f"{acc.name or 'This account'}: remove the role {a['role']} and keep the others ({_show([r for r in now if r != a['role']])}).")
 
 
 async def e_role_clear(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     st = await ctx.get("roles")
     await _scope(ctx, person, a["account"])
-    cur = next((r for r in await st.roles(person) if r.account_id == a["account"]), None)
-    if cur is None:
+    now = _sorted(await _now(ctx, person, a["account"]))
+    if not now or ("role" in a and a["role"] not in now):
         return "There was no role to remove."
-    if a.get("rev") and a["rev"] != _rev(a["account"], cur.role):
+    if a.get("rev") and a["rev"] != _rev(a["account"], now):
         raise StaleRequest("the account's role changed")
-    await st.clear_role(person, a["account"])
-    await _audit(ctx, person, "role_clear")
+    await st.clear_role(person, a["account"], a.get("role"))
+    await _audit(ctx, person, f"role_clear:{a['role']}" if "role" in a else "role_clear")
     return "Done: the role is removed."
 
 
@@ -266,6 +298,96 @@ async def e_recurring_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     await _audit(ctx, person, f"recurring_set:{a['action']}")
     return {"accept": "Done: accepted.", "ignore": "Done: ignored.", "edit": "Done: accepted with your changes."}[a["action"]]
 
+
+# ── own-to-own transfers: confirm or refuse a proposed pair (CF1b, 24.1) ─────────────────────────────────────
+
+def _v_pair(a):
+    return OT._pair(_base(dict(a), ("out_tx", "in_tx")))
+
+
+async def _proposal(ctx: Ctx, person: str, a: Dict[str, str]):
+    """(the pair's proposal, the answer): the pair must be one the matcher proposes, alone or among the options of a queue entry. Nothing is invented."""
+    accts = await ctx.accounts(person)
+    res = await cashflow_pairs.propose(await ctx.get("links"), await ctx.get("roles"), person, await ctx.txs(person, cashflow_pairs.HISTORY_DAYS, pairs=False), accts, _today(ctx))
+    found = next((p for p in res["pairs"] if (p["out"], p["in"]) == (a["out_tx"], a["in_tx"])), None)
+    if found is None:
+        opt = next((o for q in res["queue"] for o in q["options"] if (o["out"], o["in"]) == (a["out_tx"], a["in_tx"])), None)
+        if opt is None:
+            return None, res
+        found = {"kind": "internal", "days": opt["days"], "class": "internal"}
+    return found, res
+
+
+async def _stored(store, person: str, a: Dict[str, str]):
+    return next((l for l in await store.links(person) if (l.out_tx, l.in_tx) == (a["out_tx"], a["in_tx"]) and l.live), None)
+
+
+async def p_pair_confirm(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    store = await ctx.get("links")
+    o, i, accts = await OT._pair_check(ctx, person, a)
+    found = None
+    if await _stored(store, person, a) is None:
+        if {o.id, i.id} & await OT._live(store, person):
+            raise StaleRequest("one of the movements is already in a transfer")
+        found = (await _proposal(ctx, person, a))[0]
+        if found is None:
+            raise OpError("these two movements are not a pair ERI proposes: same amount, opposite signs, two of your accounts, a few days apart")
+    flow = " It moves money between two of your pools, so it stays visible as a flow between them." if found and found.get("class") == "pool_flow" else ""
+    return Prepared(await store.rev(person, txs=[a["out_tx"], a["in_tx"]]),
+                    f"Pair the {OT._money(o.cents)} that left {accts[o.account].name or 'one of your accounts'} ({o.day.isoformat()}) with the {OT._money(i.cents)} that "
+                    f"arrived in {accts[i.account].name or 'another one'} ({i.day.isoformat()}). {OT._effect(o, i)} Nothing at the bank changes.{flow}")
+
+
+async def e_pair_confirm(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    store = await ctx.get("links")
+    if await _stored(store, person, a) is not None:
+        return "Already paired: nothing changed."
+    if a.get("rev") and a["rev"] != await store.rev(person, txs=[a["out_tx"], a["in_tx"]]):
+        raise StaleRequest("the transfers changed since the request")
+    o, i, accts = await OT._pair_check(ctx, person, a)
+    if {o.id, i.id} & await OT._live(store, person):
+        raise StaleRequest("one of the movements is already in a transfer")
+    found, _ = await _proposal(ctx, person, a)
+    if found is None:
+        raise StaleRequest("these two movements are not a proposed pair any more")
+    kind = found["kind"] if found["kind"] == "sweep" else T._kind(accts[o.account], accts[i.account], None)
+    await store.save_link(person, Link(0, person, o.id, i.id, None, kind, "confirmed", 1.0, ("person", "cashflow_pair"), -o.cents, o.account, i.account,
+                                       o.day, i.day, 0, None, 0, OT._decider(ctx)))
+    await _audit(ctx, person, "pair_confirm")
+    return "The two movements are paired: neither counts as spending or as income any more."
+
+
+async def p_pair_clear(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    store = await ctx.get("links")
+    rev = await store.rev(person, txs=[a["out_tx"], a["in_tx"]])
+    if await _stored(store, person, a) is not None:
+        return Prepared(rev, "Undo this pairing: both movements count again as ordinary spending and income. The pair is remembered and not proposed again.")
+    if (await _proposal(ctx, person, a))[0] is None:
+        raise OpError("there is no pairing to clear for these two movements")
+    return Prepared(rev, "Refuse this proposed pairing: the two movements stay ordinary spending and income, and the pair is not proposed again.")
+
+
+async def e_pair_clear(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    store = await ctx.get("links")
+    if a.get("rev") and a["rev"] != await store.rev(person, txs=[a["out_tx"], a["in_tx"]]):
+        if any((l.out_tx, l.in_tx) == (a["out_tx"], a["in_tx"]) and l.status in ("rejected", "undone") for l in await store.links(person)):
+            return "Already cleared: nothing changed."
+        raise StaleRequest("the transfers changed since the request")
+    live = await _stored(store, person, a)
+    if live is not None:
+        await store.set_status(person, live.id, "undone", OT._decider(ctx))
+    else:
+        o, i, accts = await OT._pair_check(ctx, person, a)
+        if (await _proposal(ctx, person, a))[0] is None:
+            raise StaleRequest("these two movements are not a proposed pair any more")
+        await store.save_link(person, Link(0, person, o.id, i.id, None, "internal", "rejected", 0.0, ("person", "cashflow_pair"), -o.cents, o.account, i.account,
+                                           o.day, i.day, 0, None, 0, OT._decider(ctx)))
+    await _audit(ctx, person, "pair_clear")
+    return "Done: the two movements count as ordinary spending and income, and the pair is not proposed again."
+
+
+for _op in (Op("pair_confirm", _v_pair, p_pair_confirm, e_pair_confirm), Op("pair_clear", _v_pair, p_pair_clear, e_pair_clear)):
+    registry.register_op(_op)
 
 for _op in (Op("recurring_set", v_recurring_set, p_recurring_set, e_recurring_set), Op("role_set", v_role_set, p_role_set, e_role_set), Op("role_clear", v_role_clear, p_role_clear, e_role_clear),
             Op("income_confirm", v_income_confirm, p_income_confirm, e_income_confirm), Op("income_clear", v_income_clear, p_income_clear, e_income_clear)):

@@ -596,8 +596,14 @@ pub fn pay_period(r: &PayRequest) -> Result<Value, String> {
     )
 }
 
+fn tag(role: &str, bp: i64, reasons: &[String]) -> Value {
+    json!({"role": role, "confidence_bp": bp, "confidence": bp as f64 / 10000.0, "reasons": reasons})
+}
+
+/// `role` is the primary tag; `roles` lists every tag of the account (CF1b, 24.5), the primary first.
 fn sug(account: &str, role: &str, bp: i64, reasons: Vec<String>) -> Value {
-    json!({"account": account, "role": role, "confidence_bp": bp, "confidence": bp as f64 / 10000.0, "reasons": reasons})
+    json!({"account": account, "role": role, "confidence_bp": bp, "confidence": bp as f64 / 10000.0, "reasons": reasons.clone(),
+           "roles": [tag(role, bp, &reasons)]})
 }
 
 pub fn account_roles(r: &RolesRequest) -> Value {
@@ -690,6 +696,21 @@ pub fn account_roles(r: &RolesRequest) -> Value {
                 )],
             ),
         );
+    }
+    for (id, v) in out.iter_mut() {
+        let c = n_small(id);
+        if matches!(v["role"].as_str(), Some("income" | "side_activity")) && c >= SMALL_DEBIT_MIN {
+            let t = tag(
+                "spending",
+                9000.min(5000 + 100 * c),
+                &[format!(
+                    "also carries everyday spending ({c} debits in {SMALL_DEBIT_DAYS} days)"
+                )],
+            );
+            if let Some(a) = v["roles"].as_array_mut() {
+                a.push(t);
+            }
+        }
     }
     json!({"suggestions": out.into_values().collect::<Vec<_>>()})
 }

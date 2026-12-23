@@ -406,9 +406,32 @@ def test_live_the_role_and_schedule_statements_run():
         await s.ensure_schema()
         await s.set_role("alice", RoleRow("cur", "income", "person", 9800))
         await s.set_role("alice", RoleRow("cur", "spending", "person", None))
-        assert [(r.account_id, r.role) for r in await s.roles("alice")] == [("cur", "spending")] and await s.roles("bob") == []
+        assert [(r.account_id, r.role) for r in await s.roles("alice")] == [("cur", "income"), ("cur", "spending")] and await s.roles("bob") == []     # CF1b: one row per tag
+        await s.replace_roles("alice", "cur", [RoleRow("cur", "spending", "person", None, 3), RoleRow("cur", "savings")])
+        assert [(r.role, r.activity_id) for r in await s.roles("alice")] == [("savings", None), ("spending", 3)]
+        assert await s.clear_role("alice", "cur", "savings") and [r.role for r in await s.roles("alice")] == ["spending"]
         await s.set_schedule("alice", Schedule("aaaaaaaaaaaa", "cur", "shifted", {"day": 27}, 0, 9800, True, "person"))
         await s.set_schedule("alice", Schedule("bbbbbbbbbbbb", "cur", "day_of_month", {"day": 5}, 1, 9000, True, "person"))
         assert [(x.stream_id, x.is_primary) for x in await s.schedules("alice")] == [("aaaaaaaaaaaa", False), ("bbbbbbbbbbbb", True)]
         assert await s.clear_schedule("alice", "aaaaaaaaaaaa") and await s.clear_role("alice", "cur")
+        # §24.5a: the rollback of CF1b restores one role per account (the FIRST tag set survives) and the narrower unique constraint
+        await s.set_role("alice", RoleRow("two", "income"))
+        await s.set_role("alice", RoleRow("two", "spending"))
+        conn = await s._connect(True)
+        try:
+            async with conn.cursor() as cur:
+                await cur.execute((NATIVE / "schema_plan_cf1b_rollback.sql").read_text())
+                await cur.execute("SELECT role FROM finance.account_role WHERE person = 'alice' AND account_id = 'two'")
+                assert [r["role"] for r in await cur.fetchall()] == ["income"]
+                await cur.execute("INSERT INTO finance.account_role (person, account_id, role) VALUES ('alice', 'two', 'savings')")
+        except Exception as e:  # noqa: BLE001
+            assert "unique" in str(e).lower() or "duplicate" in str(e).lower()          # the two-column unique is back: a second tag is refused
+        else:
+            raise AssertionError("the rollback must bring UNIQUE (person, account_id) back")
+        finally:
+            await conn.rollback()
+            await conn.close()
+        await s.ensure_schema()                                                           # and the migration applies again
+        await s.set_role("alice", RoleRow("two", "spending"))
+        assert await s.clear_role("alice", "two")
     asyncio.run(go())

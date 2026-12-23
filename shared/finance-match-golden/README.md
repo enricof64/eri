@@ -19,8 +19,10 @@ is invented (card noise, weekends, fees, price steps, trials).
 | `subs` | transactions and `today`, the streams and events | key, cadence, dates, tier, `sid`; confidence to a thousandth; cents within one |
 | `rules` | rule trees and movements, category, source and rule id | exact |
 | `pay_period` | income credits (month-end clamp, weekend shift, holiday, 14-day cycle, irregular, two incomes, late payday, decoys), the streams and the period | exact (confidence in basis points) |
-| `account_roles` | accounts, movements and streams, the role suggestions with reasons | exact |
+| `account_roles` | accounts, movements and streams, the role suggestions with reasons and (CF1b) the `roles[]` tags of each account | exact |
 | `subs_drift` | a request in `annual_mode: drift` (three real recurring costs among decoys, a short history, a narrow band, a January date, a monthly item with a yearly fee, a falling price, one item per regularity class) and the `annual` block | exact (the spec-named floats within a thousandth) |
+
+| `own_pairs` | transfers between the person's own accounts (CF1b): a lone pair, two candidates, a 2x2 set, the window, the exclusions (same account, pending, already a transfer, real spend, another currency, linked, rejected), the pool class and the sweep kind from the roles | exact |
 
 Who runs it:
 
