@@ -69,7 +69,7 @@ async def internal_imap_token(user_id: str, account_id: str, response: Response,
     if acc["needs_reauth"]:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     from .google_mail import flag_reauth, mail_refresh
-    refresh, profile = mail_refresh(gst.open_secrets(acc, ring))
+    refresh, profile = mail_refresh(gst.open_secrets(acc, ring), gapi.GMAIL_FULL)
     if not refresh:
         raise _err(409, "google.needs_reauth", "reconnect this Google account")
     try:

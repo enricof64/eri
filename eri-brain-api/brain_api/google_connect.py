@@ -309,12 +309,16 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
     acc_id = existing["id"] if existing else gst.new_account_id()
     scopes = " ".join(sorted(set(tok["scope"].split()) | set((existing or {}).get("scopes", "").split())))
     # the other client's grant stays as it is: both refresh tokens live in the same sealed record
-    plain = {k: v for k, v in old_secrets.items() if k in ("refresh_token", "refresh_token_mail")}
+    plain = {k: v for k, v in old_secrets.items() if k in ("refresh_token", "refresh_token_mail", "scope_mail")}
     plain.update({skey: refresh, "email_secret": tok["email"]})
+    if profile == gapi.MAIL_PROFILE:
+        plain["scope_mail"] = tok["scope"]                 # what the mail client's grant holds (Google merges earlier grants in)
     gst.upsert_account(uid, acc_id, tok["sub"], gst.sealed_for(uid, acc_id, plain, ring),
                        scopes, features, {f: tok["scope"] for f in features})
     # every enabled feature of THIS client: what Google grants NOW (with two clients, never the other client's features)
-    mine = None if not gapi.mail_client_configured() else [f for f in gapi.FEATURES if (f in gapi.MAIL_FEATURE_SET) == (profile == gapi.MAIL_PROFILE)]
+    # a first consent on the mail client holds ONLY what it asked: never write its scope set over the features that another
+    # grant (the default client's) still carries, only over the ones this consent was for
+    mine = None if not gapi.mail_client_configured() else list(features)
     gst.set_feature_scopes(acc_id, tok["scope"], mine)
     gapi.forget_access(acc_id)
     if "calendar_mirror" in gst.features_of(acc_id):       # a Gmail-only account has no calendar scope: do not ask
