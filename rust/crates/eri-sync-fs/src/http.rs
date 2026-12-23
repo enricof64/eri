@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The `/v1/files` API of eri-files-server over plain HTTP/1.1, `Connection: close`, std only (the same
-//! choice as `eri_files_core::httpc`: no async runtime and no TLS stack in the sync engine; `https://`
-//! needs the Mac checklist's item "TLS": rustls or the system's NSURLSession).
+//! The `/v1/files` API of eri-files-server over HTTP/1.1, `Connection: close`, blocking sockets (no async runtime in the sync
+//! engine). `https://` goes through rustls (the `ring` provider) with the Mozilla roots built in and, for a server behind a private
+//! certificate authority, extra roots from a PEM file (`HttpTransport::with_ca_pem`). The name in the certificate is always checked.
 
 use eri_sync_core::transport::{Changes, Head, OpAnswer, Page, PutBase, TErr, TResult, Transport};
 use eri_sync_core::types::{Hash, RItem, Rid};
@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Files at least this big go through the resumable `/uploads` route (8 MiB): a cut transfer continues from the
@@ -31,6 +32,8 @@ struct UpSession {
 pub struct HttpTransport {
     host: String,
     port: u16,
+    /// `Some` for `https://`.
+    tls: Option<Arc<rustls::ClientConfig>>,
     space: String,
     token: String,
     pub timeout: Duration,
@@ -45,8 +48,12 @@ pub struct HttpTransport {
 struct Resp {
     status: u16,
     headers: Vec<(String, String)>,
-    reader: BufReader<TcpStream>,
+    reader: BufReader<Box<dyn Read>>,
 }
+
+/// The TCP stream, or the TCP stream under TLS: what a request is written to and its answer read from.
+trait Wire: Read + Write {}
+impl<T: Read + Write> Wire for T {}
 
 impl Resp {
     fn header(&self, k: &str) -> Option<&str> {
@@ -68,11 +75,52 @@ impl Resp {
                 }
             }
             None => {
-                self.reader.read_to_end(&mut b)?;
+                // no length: the end of the connection is the end of the body. Under TLS a server that just closes ends with
+                // "no close_notify" (UnexpectedEof): that is the end here too (a cut body would not parse as what it claims to be)
+                match self.reader.read_to_end(&mut b) {
+                    Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => return Err(e),
+                    _ => {}
+                }
             }
         }
         Ok(b)
     }
+}
+
+/// The reading side of a [`Wire`] (the request is written; from here on only the answer is read).
+struct ReadHalf(Box<dyn Wire>);
+impl Read for ReadHalf {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+/// The client configuration: the Mozilla roots plus the certificates of [`pem`] (a private authority).
+fn tls_config(pem: &[u8]) -> Result<Arc<rustls::ClientConfig>, String> {
+    let mut roots =
+        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    if !pem.is_empty() {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
+        let mut n = 0;
+        for c in CertificateDer::pem_slice_iter(pem) {
+            roots
+                .add(c.map_err(|e| format!("unreadable certificate: {e}"))?)
+                .map_err(|e| format!("unusable certificate: {e}"))?;
+            n += 1;
+        }
+        if n == 0 {
+            return Err("no certificate in the CA file".into());
+        }
+    }
+    // deprecated only for "no post-quantum key exchange": the sync client needs none, and `ring` is the provider this workspace allows
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(cfg))
 }
 
 fn net(e: impl std::fmt::Display) -> TErr {
@@ -82,17 +130,20 @@ fn net(e: impl std::fmt::Display) -> TErr {
 impl HttpTransport {
     /// `base`: `http://host:port`.
     pub fn new(base: &str, space: &str, token: &str) -> Result<HttpTransport, String> {
-        let rest = base
-            .strip_prefix("http://")
-            .ok_or("only http:// is supported (TLS: see the Mac checklist)")?;
+        let (secure, rest) = match (base.strip_prefix("http://"), base.strip_prefix("https://")) {
+            (Some(r), _) => (false, r),
+            (_, Some(r)) => (true, r),
+            _ => return Err("the address must start with http:// or https://".into()),
+        };
         let hp = rest.trim_end_matches('/');
         let (host, port) = match hp.rsplit_once(':') {
             Some((h, p)) => (h.to_owned(), p.parse::<u16>().map_err(|_| "bad port")?),
-            None => (hp.to_owned(), 80),
+            None => (hp.to_owned(), if secure { 443 } else { 80 }),
         };
         Ok(HttpTransport {
             host,
             port,
+            tls: if secure { Some(tls_config(&[])?) } else { None },
             space: space.to_owned(),
             token: token.to_owned(),
             timeout: Duration::from_secs(30),
@@ -103,6 +154,15 @@ impl HttpTransport {
         })
     }
 
+    /// Trust these roots as well as the built-in ones (a private certificate authority: PEM, one or more certificates).
+    /// No effect on a plain `http://` address.
+    pub fn with_ca_pem(mut self, pem: &[u8]) -> Result<HttpTransport, String> {
+        if self.tls.is_some() {
+            self.tls = Some(tls_config(pem)?);
+        }
+        Ok(self)
+    }
+
     fn send(
         &self,
         method: &str,
@@ -111,12 +171,22 @@ impl HttpTransport {
         len: Option<u64>,
         body: &mut dyn Read,
     ) -> TResult<Resp> {
-        let addr = (self.host.as_str(), self.port)
+        // every address of the name in turn ("localhost" is ::1 and 127.0.0.1): the first that answers
+        let mut last = net("no address");
+        let mut connected = None;
+        for addr in (self.host.as_str(), self.port)
             .to_socket_addrs()
             .map_err(net)?
-            .next()
-            .ok_or_else(|| net("no address"))?;
-        let mut s = TcpStream::connect_timeout(&addr, self.timeout).map_err(net)?;
+        {
+            match TcpStream::connect_timeout(&addr, self.timeout) {
+                Ok(c) => {
+                    connected = Some(c);
+                    break;
+                }
+                Err(e) => last = net(e),
+            }
+        }
+        let s = connected.ok_or(last)?;
         s.set_read_timeout(Some(self.timeout)).map_err(net)?;
         s.set_write_timeout(Some(self.timeout)).map_err(net)?;
         let mut head = format!(
@@ -130,6 +200,15 @@ impl HttpTransport {
             head.push_str(&format!("Content-Length: {n}\r\n"));
         }
         head.push_str("\r\n");
+        let mut s: Box<dyn Wire> = match &self.tls {
+            None => Box::new(s),
+            Some(cfg) => {
+                let name = rustls::pki_types::ServerName::try_from(self.host.clone())
+                    .map_err(|_| net(format!("{} is not a valid server name", self.host)))?;
+                let conn = rustls::ClientConnection::new(cfg.clone(), name).map_err(net)?;
+                Box::new(rustls::StreamOwned::new(conn, s))
+            }
+        };
         s.write_all(head.as_bytes()).map_err(net)?;
         if let Some(n) = len {
             let sent = std::io::copy(&mut body.take(n), &mut s).map_err(net)?;
@@ -138,7 +217,7 @@ impl HttpTransport {
             }
         }
         s.flush().map_err(net)?;
-        let mut r = BufReader::new(s);
+        let mut r = BufReader::new(Box::new(ReadHalf(s)) as Box<dyn Read>);
         let mut line = String::new();
         r.read_line(&mut line).map_err(net)?;
         let status: u16 = line

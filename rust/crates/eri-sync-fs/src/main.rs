@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! `eri-sync`: keep ONE local folder in step with a space of a running eri-files-server.
 //!
-//!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive]
+//!     eri-sync init   --dir D --url http://host:8795 --space NAME --token-file F [--device NAME] [--adopt] [--case-insensitive] [--ca-file PEM]
 //!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
 //!                                                                        system reports a change (FSEvents on macOS)
@@ -54,6 +54,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 device,
                 first_sync: flag(a, "adopt"),
                 case_insensitive: flag(a, "case-insensitive") || cfg!(target_os = "macos"),
+                ca_file: arg(a, "ca-file"),
             };
             init(&d, &c)?;
             println!(

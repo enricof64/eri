@@ -25,6 +25,8 @@ eri-files-server = { path = "../../bins/eri-files-server" }
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 axum.workspace = true
 serde_json.workspace = true
+rustls.workspace = true
+rcgen.workspace = true
 
 [lints]
 workspace = true
