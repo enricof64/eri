@@ -22,6 +22,7 @@ pub mod dav;
 pub mod import_cmd;
 pub mod mirror_writer;
 pub mod profile;
+pub mod relations;
 pub mod sched;
 
 pub use actorauth::{Actor, Verified};
@@ -112,6 +113,7 @@ pub fn router(app: App) -> Router {
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
         .merge(calapi::routes())
+        .merge(relations::routes())
         .merge(sched::routes::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
     Router::new()

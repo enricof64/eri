@@ -1,6 +1,7 @@
 {
   "locale": "it",
   "stop_words": ["il", "lo", "la", "i", "gli", "le", "mia", "mio", "miei", "mie", "un", "una", "di", "del", "della", "a"],
+  "verbs": ["chiama", "chiamare", "telefona", "telefonare", "scrivi", "scrivere", "manda", "mandare", "messaggio", "cerca", "cercare", "contatta"],
   "terms": [
     {"term": "nonna", "relation": "grandparent", "gender": "f"},
     {"term": "nonno", "relation": "grandparent", "gender": "m"},

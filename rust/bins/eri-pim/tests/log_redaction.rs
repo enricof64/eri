@@ -28,6 +28,7 @@ const BODY_CANARY: &str = "CANARY-BODY-9d2f41";
 const PATH_CANARY: &str = "canary-path-7c1e";
 const MAIL_CANARY: &str = "canary-mail-3b8a@example.test";
 const QUERY_CANARY: &str = "canary-query-5a60";
+const ALIAS_CANARY: &str = "canary-alias-8e44";
 
 fn b64(s: &str) -> String {
     // the same encoder the tests use for Basic: the encoded form is a canary too
@@ -152,6 +153,79 @@ async fn nothing_a_request_carried_reaches_a_log_line() {
     )
     .await;
 
+    // phase C1: relations and aliases. A person, an alias, a question and a refused type each carry a canary.
+    db.admin
+        .execute(
+            "UPDATE brain_settings SET value = '{\"enabled\": true}'::jsonb WHERE key = 'pim.relations'",
+            &[],
+        )
+        .await
+        .unwrap();
+    let ego: i64 = db
+        .admin
+        .query_one(
+            "INSERT INTO pim.person (owner_scope, kind) VALUES ('alice', 'self') RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let other: i64 = db
+        .admin
+        .query_one(
+            "INSERT INTO pim.person (owner_scope, kind) VALUES ('alice', 'external') RETURNING id",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    let who = [("x-eri-person", "alice"), ("x-eri-via", "oidc")];
+    for (m, path, body) in [
+        (
+            "POST",
+            format!("/v1/pim/people/{other}/aliases"),
+            json!({"alias": ALIAS_CANARY, "kind": "nickname"}),
+        ),
+        (
+            "POST",
+            format!("/v1/pim/people/{other}/aliases"),
+            json!({"alias": format!("{ALIAS_CANARY} {BODY_CANARY}"), "kind": "bogus"}),
+        ),
+        (
+            "POST",
+            "/v1/pim/relations".to_string(),
+            json!({"person_id": other, "other_id": ego, "type": BODY_CANARY}),
+        ),
+        (
+            "POST",
+            "/v1/pim/relations".to_string(),
+            json!({"person_id": other, "other_id": ego, "type": "grandparent", "side": "maternal"}),
+        ),
+        (
+            "POST",
+            "/v1/pim/relations/resolve/choose".to_string(),
+            json!({"answer": ALIAS_CANARY, "choices": [other]}),
+        ),
+    ] {
+        json_http(api.addr, m, &path, &who, Some(&body)).await;
+    }
+    json_http(
+        api.addr,
+        "GET",
+        &format!("/v1/pim/relations/resolve?q={ALIAS_CANARY}%20{QUERY_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
+    json_http(
+        api.addr,
+        "GET",
+        &format!("/v1/pim/relations/resolve?q=x&lang={QUERY_CANARY}"),
+        &who,
+        None,
+    )
+    .await;
+
     let logs = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
     assert!(
         logs.contains("\"msg\":\"dav\"") || logs.contains("dav refused"),
@@ -167,6 +241,8 @@ async fn nothing_a_request_carried_reaches_a_log_line() {
         ("path", PATH_CANARY),
         ("e-mail address", MAIL_CANARY),
         ("query", QUERY_CANARY),
+        ("alias", ALIAS_CANARY),
+        ("alias, normalised", "canary alias 8e44"),
         ("Basic scheme with a credential", "Basic "),
         ("person name in a log", "\"alice\""),
     ] {

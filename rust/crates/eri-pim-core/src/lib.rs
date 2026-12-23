@@ -20,6 +20,7 @@ pub mod model;
 pub mod phone;
 pub mod recur;
 pub mod relations;
+pub mod relations_ops;
 pub mod vcard;
 pub mod vtz;
 pub mod winzones;
