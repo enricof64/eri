@@ -988,20 +988,23 @@ class MailStore:
 
 
     # ── conversations (ERI Mail M2a): one row per conversation, newest first ──────────────────────────
-    def index_state(self) -> Dict[str, Any]:
+    def index_state(self, detail: bool = False) -> Dict[str, Any]:
         """What the search index is doing, for the status view (never silent). `state`: `off` (no index file or no FTS5),
-        `rebuilding` (the index predates the current schema: `to:` is answered by the provider until `reindex` ran),
-        `behind` (some messages have no search row yet), `ready`. `schema` is the version this code writes."""
+        `rebuilding` (the index predates the current schema: `to:` is answered by the provider until `reindex` ran), `ready`;
+        with `detail` also `behind` (some messages have no search row yet) and `missing`. The plain form reads one state key
+        (the status is polled on every list); the counts walk both databases, so only the archive view asks for them.
+        `schema` is the version this code writes."""
         if self.fts is None:
-            return {"state": "off", "schema": FTS_SCHEMA, "missing": None}
+            return {"state": "off", "schema": FTS_SCHEMA}
+        state = "rebuilding" if self.get_state("fts_rcpt") != "1" else "ready"   # `fts_rcpt` = 1: built at schema 2 or later
+        if not detail:
+            return {"state": state, "schema": FTS_SCHEMA}
         try:
             missing = max(0, int(self.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])
                           - int(self.fts.execute("SELECT COUNT(*) FROM fts_docsize").fetchone()[0]))
         except sqlite3.Error:
-            missing = None
-        if self.get_state("fts_rcpt") != "1":                  # `fts_rcpt` = 1 is «built at schema 2 or later»; `fts_schema` records it from now on
-            return {"state": "rebuilding", "schema": FTS_SCHEMA, "missing": missing}
-        return {"state": "behind" if missing else "ready", "schema": FTS_SCHEMA, "missing": missing}
+            return {"state": state, "schema": FTS_SCHEMA, "missing": None}
+        return {"state": "behind" if (missing and state == "ready") else state, "schema": FTS_SCHEMA, "missing": missing}
 
     def to_indexed(self) -> bool:
         """`to:` can be answered by the index (an index from before M2a has no recipients column until `reindex`)."""
