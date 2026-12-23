@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * ERI Mail (new web client), the data SOURCE: the one interface the screens call, with two backends.
+ *
+ *   · live: the HTTP contract of brain-assist under `/assist/v1/mail/…` through `js/mail/client.js`. Today that is one call
+ *     per mailbox, so the unified inbox is a client-side fan-out with a composite cursor (`{ [mailbox]: cursor }`). When the
+ *     mail core publishes a cross-mailbox list/search route (docs/dev/eri-mail-core-contract.md) only `list` and `search` of
+ *     this file change: the screens do not know.
+ *   · demo: invented fixtures, in memory, only on localhost with `?mail-demo=1` (never in production).
+ *
+ * Methods (all async, all take an optional AbortSignal in `opts.signal`):
+ *   capabilities() · accounts() · list({folder, account, cursor, unread}) · thread(mailbox, id, {quotes}) · act(mailbox, ops)
+ *   · undo(mailbox, undoId) · search(parsed, {cursor}) — a later PR.
+ */
+import { items as demoItems, thread as demoThread, ACCOUNTS } from './fixtures.js';
+import { createClient } from '../mail/client.js';
+
+export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
+  if (!loc) return false;
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(loc.hostname);
+  return local && /[?&]mail-demo=1\b/.test(loc.search || '');
+}
+
+const CONTAINER = { inbox: 'INBOX', sent: 'SENT', drafts: 'DRAFT', archive: 'ARCHIVE', spam: 'SPAM', trash: 'TRASH' };
+const LIMIT = 30;
+
+function liveSource(client) {
+  const norm = (m, it) => ({ ...it, mailbox: m });
+  return {
+    mode: 'live',
+    capabilities: () => ({ unified: false, snooze: false, remoteProxy: false, savedSearches: false, compose: false, ai: false }),
+    async accounts(opts) {
+      const d = await client.mailboxes(opts);
+      return (d.mailboxes || []).filter(m => m.supported !== false).map((m, i) => ({
+        id: m.id, label: m.label || m.address || m.id, letter: String(m.label || m.address || '?').slice(0, 1).toUpperCase(), color: (i % 4) + 1,
+        kind: m.kind || m.provider || 'imap', address: m.address || '', mode: m.mode || 'live', unread: m.unread || 0, state: m.state || 'ok',
+        owner_kind: m.owner_kind, write: m.write || {}, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
+        audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note }));
+    },
+    async list({ folder = 'inbox', account = '', cursor = null, unread = false, accounts = [] } = {}, opts) {
+      const targets = (account ? accounts.filter(a => a.id === account) : accounts.filter(a => a.owner_kind !== 'agent')).filter(a => !cursor || cursor[a.id] !== undefined);
+      const results = await Promise.allSettled(targets.map(a => client.messages(a.id, {
+        container: CONTAINER[folder] || 'INBOX', q: folder === 'starred' ? 'is:starred' : folder === 'attachments' ? 'has:attachment' : undefined,
+        unread, cursor: cursor ? cursor[a.id] : undefined, limit: LIMIT }, opts).then(d => ({ a, d }))));
+      const out = [], next = {}, failed = [];
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') { out.push(...(r.value.d.items || []).map(it => norm(r.value.a.id, it))); if (r.value.d.next) next[r.value.a.id] = r.value.d.next; }
+        else failed.push(targets[i].id);
+      });
+      if (failed.length === targets.length && targets.length) throw (results[0].reason || new Error('list'));
+      return { items: out, next: Object.keys(next).length ? next : null, failed };
+    },
+    async thread(mailbox, id, { quotes = false } = {}, opts) {
+      const d = await client.thread(mailbox, id, [], opts);
+      return { id, mailbox, subject: d.subject || ((d.messages || [])[0] || {}).subject || '', messages: d.messages || [], extractions: d.extractions || [], quotes };
+    },
+    async act(mailbox, ops, key, opts) { const r = await client.actions(mailbox, ops, key, opts); return { applied: r.applied || [], failed: r.failed || [], undo: r.undo_id || '' }; },
+    undo: (mailbox, undoId, opts) => client.undo(mailbox, undoId, opts),
+  };
+}
+
+function demoSource() {
+  const now = Date.now();
+  let rows = demoItems(now);
+  let n = 0;
+  const snaps = new Map();
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  return {
+    mode: 'demo',
+    capabilities: () => ({ unified: true, snooze: false, remoteProxy: false, savedSearches: false, compose: false, ai: false }),
+    async accounts() { await wait(30); return ACCOUNTS.map(a => ({ ...a, unread: rows.filter(r => r.mailbox === a.id && !r.flags.includes('seen')).length })); },
+    async list({ folder = 'inbox', account = '', unread = false } = {}) {
+      await wait(40);
+      let r = rows.filter(x => !x.gone);
+      if (folder === 'starred') r = r.filter(x => x.flags.includes('flagged'));
+      else if (folder === 'attachments') r = r.filter(x => x.has_att);
+      else if (folder !== 'inbox') r = [];
+      if (account) r = r.filter(x => x.mailbox === account);
+      if (unread) r = r.filter(x => !x.flags.includes('seen'));
+      return { items: r.map(x => ({ ...x })), next: null, failed: [] };
+    },
+    async thread(mailbox, id, { quotes = false } = {}) {
+      await wait(40);
+      const t = demoThread(mailbox, id, now);
+      if (!t) { const e = new Error('not_found'); e.kind = 'not_found'; throw e; }
+      if (quotes) t.messages = t.messages.map(m => (m.text_full ? { ...m, text: m.text_full } : m));
+      return t;
+    },
+    async act(mailbox, ops) {
+      await wait(30);
+      const snap = JSON.stringify(rows);
+      const applied = [];
+      for (const { op, message_ids } of ops) for (const id of message_ids) {
+        const r = rows.find(x => x.id === id && x.mailbox === mailbox);
+        if (!r) continue;
+        const f = new Set(r.flags);
+        if (op === 'read') f.add('seen'); else if (op === 'unread') f.delete('seen');
+        else if (op === 'star') f.add('flagged'); else if (op === 'unstar') f.delete('flagged');
+        else r.gone = true;
+        r.flags = [...f]; applied.push(id);
+      }
+      const undo = `u${String(++n).padStart(16, '0')}`;
+      snaps.set(undo, snap);
+      return { applied, failed: [], undo };
+    },
+    async undo(_m, undoId) { await wait(10); if (snaps.has(undoId)) rows = JSON.parse(snaps.get(undoId)); return {}; },
+  };
+}
+
+export function createSource({ demo = demoAllowed(), client } = {}) {
+  return demo ? demoSource() : liveSource(client || createClient());
+}

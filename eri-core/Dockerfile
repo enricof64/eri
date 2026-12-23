@@ -62,6 +62,8 @@ COPY eri-brain-dashboard/start.sh /etc/nginx/start.sh
 COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
 # ERI Finance, the new web UI: without this line /finance.html falls back to index.html (try_files)
 COPY eri-brain-dashboard/finance.html /usr/share/nginx/html/finance.html
+# ERI Mail, the new web client: without this line /mail.html falls back to index.html (try_files)
+COPY eri-brain-dashboard/mail.html /usr/share/nginx/html/mail.html
 COPY eri-brain-dashboard/index.html /usr/share/nginx/html/index.html
 COPY eri-brain-dashboard/manifest.json /usr/share/nginx/html/manifest.json
 COPY eri-brain-dashboard/sw.js /usr/share/nginx/html/sw.js

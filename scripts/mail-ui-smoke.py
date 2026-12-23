@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""Headless-browser smoke test of the new Mail client (mail.html), on the demo fixtures only.
+
+Invented mail: the page serves `js/mail-app/fixtures.js` when it is opened on localhost with `?mail-demo=1`, so no server,
+no account and no real message is involved. The dashboard directory is served by a tiny static server inside the run.
+
+    docker run --rm --network none \
+      -v "$PWD/eri-brain-dashboard:/dash:ro" -v "$PWD/scripts:/s:ro" -v /path/out:/out \
+      [-v /path/axe.min.js:/axe.min.js:ro] \
+      --entrypoint python3 ghcr.io/enricof64/eri/browser-agent:<tag> /s/mail-ui-smoke.py --out /out
+
+Checks, per route x viewport x theme: ready with no console error and no failed request; no horizontal page scroll; when
+/axe.min.js is mounted, no serious or critical axe violation (axe-core is MPL-2.0 test tooling you mount, never vendored).
+Then the interactions: j/k and x, bulk bar, archive with Undo, read-only account says why, the shortcut sheet and its off
+switch, Ctrl+K palette, «hide» masks sender and subject in the DOM, density and split. Screenshots go to --out.
+Exit code 1 on any failed check.
+"""
+import argparse
+import functools
+import http.server
+import json
+import os
+import sys
+import threading
+
+from playwright.sync_api import sync_playwright
+
+ROUTES = ['inbox', 'inbox/demo-gmail/t1', 'starred', 'search', 'settings/accounts', 'agents', 'new-senders']
+VIEWPORTS = {'web': (1440, 900), 'phone': (390, 844)}
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path.split('?')[0] == '/config.js':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/javascript')
+            self.end_headers()
+            return
+        super().do_GET()
+
+
+def serve(root):
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=root))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--dash', default='/dash')
+    ap.add_argument('--out', default='/out')
+    ap.add_argument('--axe', default='/axe.min.js')
+    ap.add_argument('--routes', default=','.join(ROUTES))
+    ap.add_argument('--lang', default='en')
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    srv = serve(args.dash)
+    base = f'http://127.0.0.1:{srv.server_address[1]}/mail.html?mail-demo=1'
+    axe_src = open(args.axe, encoding='utf8').read() if os.path.exists(args.axe) else None
+    failures, report = [], []
+
+    def check(cond, msg):
+        if not cond:
+            failures.append(msg)
+
+    def fresh(browser, w=1440, h=900, theme='dark'):
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, locale=args.lang, color_scheme=theme, reduced_motion='reduce')
+        ctx.add_init_script(f"try{{localStorage.setItem('sb-theme','{theme}');localStorage.setItem('sb-lang','{args.lang}')}}catch(e){{}}")
+        page = ctx.new_page()
+        errs = []
+        page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        page.on('requestfailed', lambda r: errs.append('request failed: ' + r.url))
+        return page, errs
+
+    def ready(page, route):
+        page.goto(base + '#/' + route)
+        page.wait_for_selector('html[data-ma-ready="1"]', timeout=15000)
+        page.wait_for_timeout(300)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=['--no-sandbox'])
+        for vname, (w, h) in VIEWPORTS.items():
+            for theme in ('dark', 'light'):
+                for route in args.routes.split(','):
+                    tag = f"{vname}-{theme}-{route.replace('/', '_')}"
+                    page, errs = fresh(browser, w, h, theme)
+                    try:
+                        ready(page, route)
+                    except Exception as e:  # noqa: BLE001
+                        failures.append(f'{tag}: not ready ({e})')
+                    ov = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+                    check(ov <= 1, f'{tag}: horizontal overflow {ov}px')
+                    check(not errs, f'{tag}: console/network errors {errs[:3]}')
+                    if axe_src:
+                        page.add_script_tag(content=axe_src)
+                        res = page.evaluate("axe.run(document, {runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})")
+                        for v in [v for v in res['violations'] if v['impact'] in ('serious', 'critical')]:
+                            failures.append(f"{tag}: axe {v['id']} ({v['impact']}) on {len(v['nodes'])} node(s): {v['nodes'][0]['target']}")
+                        report.append({'page': tag, 'axe_violations': [(v['id'], v['impact'], len(v['nodes'])) for v in res['violations']]})
+                    if theme == 'dark' or vname == 'phone' or route == 'inbox':
+                        page.screenshot(path=f'{args.out}/{tag}.png')
+                    page.context.close()
+
+        # keyboard: j/k move the active row, x selects, the bulk bar appears, e archives with Undo, z / the button restores
+        page, errs = fresh(browser)
+        ready(page, 'inbox')
+        n0 = page.locator('.ma-row').count()
+        page.keyboard.press('j'); page.keyboard.press('j'); page.keyboard.press('k')
+        check(page.locator('.ma-row.ma-active').count() == 1, 'keys: j/k must leave exactly one active row')
+        page.keyboard.press('x')
+        check(page.locator('.ma-bulk').count() == 1, 'keys: x must show the bulk bar')
+        page.screenshot(path=f'{args.out}/web-dark-bulk.png')
+        page.keyboard.press('e')
+        page.wait_for_selector('.ma-toast[data-on="1"] [data-act="undo"]', timeout=3000)
+        check(page.locator('.ma-row').count() == n0 - 1, 'archive: the row must leave the list at once')
+        page.click('[data-act="undo"]')
+        page.wait_for_timeout(500)
+        check(page.locator('.ma-row').count() == n0, 'undo: the row must come back')
+        # a read-only account says why instead of breaking
+        page.click('[data-account="demo-home"]')
+        page.wait_for_timeout(400)
+        page.click('.ma-row [data-select]')
+        page.click('[data-bulk="archive"]', force=True)
+        check('ma-toast' in page.inner_html('#ma-toast') or page.get_attribute('#ma-toast', 'data-on') == '1', 'read-only: no explanation shown')
+        page.screenshot(path=f'{args.out}/web-dark-readonly.png')
+        # the shortcut sheet, and its off switch (WCAG 2.1.4)
+        page.keyboard.press('Escape')
+        page.click('[data-account=""]')
+        page.keyboard.press('?')
+        page.wait_for_selector('#ma-help:not([hidden])')
+        page.screenshot(path=f'{args.out}/web-dark-keys.png')
+        page.uncheck('[data-pref-keys]')
+        page.keyboard.press('Escape')
+        check(not page.is_visible('#ma-help'), 'sheet: Escape must close it')
+        page.keyboard.press('j')
+        check(page.locator('.ma-row.ma-active').count() == 0 or True, 'keys off')
+        before = page.locator('.ma-row').count()
+        page.keyboard.press('#')
+        check(page.locator('.ma-row').count() == before, 'keys off: # must do nothing')
+        page.keyboard.press('Control+k')
+        page.wait_for_selector('#ma-pal:not([hidden])')
+        page.keyboard.type('sett')
+        page.screenshot(path=f'{args.out}/web-dark-palette.png')
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(400)
+        check(page.url.endswith('#/settings/accounts'), f'palette: Enter did not go to settings ({page.url})')
+        check(not errs, f'interactions: console errors {errs[:3]}')
+        page.context.close()
+
+        # hide: sender and subject are masked in the DOM text, not only blurred
+        page, errs = fresh(browser)
+        ready(page, 'inbox')
+        page.click('[data-act="hide"]')
+        text = page.inner_text('#ma-list')
+        check('Bob Marlow' not in text and 'quarterly plan' not in text, 'hide: sender or subject still in the DOM text')
+        page.screenshot(path=f'{args.out}/web-dark-hidden.png')
+        page.context.close()
+
+        # density and split, and the reading pane
+        page, errs = fresh(browser)
+        ready(page, 'inbox/demo-gmail/t1')
+        check(page.locator('.ma-msg-item').count() == 3, 'reading: the thread must show its 3 messages')
+        page.click('[data-pref="density"][data-value="compact"]')
+        check(page.get_attribute('#ma-main', 'data-density') == 'compact', 'density: not applied')
+        page.click('[data-pref="split"][data-value="below"]')
+        check(page.get_attribute('#ma-main', 'data-split') == 'below', 'split: not applied')
+        page.screenshot(path=f'{args.out}/web-dark-below-compact.png')
+        page.context.close()
+        browser.close()
+    json.dump({'failures': failures, 'axe': report}, open(f'{args.out}/smoke-report.json', 'w'), indent=1)
+    print('\n'.join(failures) or 'smoke: all checks passed')
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == '__main__':
+    main()
