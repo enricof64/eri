@@ -140,6 +140,72 @@ pub struct SpecialDate {
     pub yearly: bool,
 }
 
+/// What phase 8 adds to a relationship row, keyed by its id (a sidecar: the base row, and the golden that prints it, stay as they were).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelationMeta {
+    pub relationship_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term_gender: Option<String>,
+    pub source: String,
+}
+
+/// What phase 8 adds to an interaction: where it came from. A pointer into the source, never its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InteractionMeta {
+    pub interaction_id: i64,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurred_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_ref: Option<String>,
+    pub recording_consent: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonAlias {
+    pub id: i64,
+    pub person_id: i64,
+    pub alias: String,
+    pub alias_norm: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by_person_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Commitment {
+    pub id: i64,
+    pub person_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interaction_id: Option<i64>,
+    pub text: String,
+    pub direction: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+    pub status: String,
+    pub proposed_by: String,
+}
+
+/// The link to a person a photo service recognised. The link only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhotoLink {
+    pub id: i64,
+    pub person_id: i64,
+    pub provider: String,
+    pub provider_account: String,
+    pub provider_person_id: String,
+    pub linked_by: String,
+}
+
 /// Everything the Brain keeps about the people of one scope (one `brain-data/<scope>.json` file).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -159,4 +225,15 @@ pub struct BrainData {
     pub relationships: Vec<Relationship>,
     #[serde(default)]
     pub special_dates: Vec<SpecialDate>,
+    // phase 8 (migration 0036): absent from a file that has none of it, so a mirror written before it stays what it was
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relation_meta: Vec<RelationMeta>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interaction_meta: Vec<InteractionMeta>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PersonAlias>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commitments: Vec<Commitment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub photo_links: Vec<PhotoLink>,
 }

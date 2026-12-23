@@ -41,6 +41,12 @@ impl Kind {
     }
 }
 
+/// The private property that links an event to a person WITHOUT inviting them (docs/dev/eri-pim-roadmap.md, "Linked people"). Its
+/// value is `urn:eri:person:<uid of the person's card>`: not an address, not an `ATTENDEE`, never read by the scheduling code and never
+/// put into a message.
+pub const LINKED_PERSON: &str = "X-ERI-LINKED-PERSON";
+pub const LINKED_PERSON_PREFIX: &str = "urn:eri:person:";
+
 /// What the service indexes (derived from the raw bytes; rebuildable). Recurrences are NOT expanded here: when the
 /// last occurrence cannot be known without expanding, `needs_expansion` says so and `last_occurrence_utc` is `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +69,8 @@ pub struct ObjectIndex {
     pub exdates: usize,
     pub overrides: usize,
     pub attendees: usize,
+    /// card uids of the people the event is linked to (not invited): `X-ERI-LINKED-PERSON`, once each, in file order
+    pub linked_persons: Vec<String>,
     pub has_organizer: bool,
     pub alarms: usize,
     pub classification: String,
@@ -303,6 +311,25 @@ impl Calendar {
             has_rrule,
             exdates,
             overrides,
+            linked_persons: {
+                let mut v: Vec<String> = Vec::new();
+                for l in items
+                    .iter()
+                    .flat_map(|c| c.props.iter())
+                    .filter(|l| l.name == LINKED_PERSON)
+                {
+                    if let Some(u) = l
+                        .value
+                        .trim()
+                        .strip_prefix(LINKED_PERSON_PREFIX)
+                        .filter(|u| !u.is_empty())
+                        && !v.iter().any(|x| x == u)
+                    {
+                        v.push(u.to_string());
+                    }
+                }
+                v
+            },
             attendees: items
                 .iter()
                 .map(|c| c.props.iter().filter(|l| l.name == "ATTENDEE").count())

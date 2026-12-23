@@ -1,0 +1,15 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Fixture//EN
+BEGIN:VEVENT
+UID:linked-person-1
+DTSTAMP:20261201T000000Z
+DTSTART:20270301T120000Z
+DTEND:20270301T133000Z
+SUMMARY:Lunch with a friend
+X-ERI-LINKED-PERSON:urn:eri:person:card-dora
+X-ERI-LINKED-PERSON:urn:eri:person:card-edith
+X-ERI-LINKED-PERSON:urn:eri:person:card-dora
+X-ERI-LINKED-PERSON;X-NOTE=ignored:mailto:somebody@example.test
+END:VEVENT
+END:VCALENDAR

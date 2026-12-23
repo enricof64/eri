@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..identity import Caller
 from ..native.store import StoreError
 from ..plan import loaders, read_transfers, registry, runtime, transfer_service as S
-from ..plan import ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
+from ..plan import ops_cashflow, ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
 from ..plan.opsbase import Ctx, OpError, StaleRequest
 from . import routes as R
 
@@ -54,7 +54,7 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS"}
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW"}
 
 
 def _op(body: OpIn):
@@ -71,7 +71,12 @@ async def _gate(request: Request, person: str, feature: str):
         if not flags.master():
             raise HTTPException(404, "the plan is not enabled on this server (FINANCE_PLAN_ENABLED)")
         return await runtime.person_setting(request, person)
-    return await runtime.gate(request, person, feature)
+    s = await runtime.gate(request, person, feature)
+    if feature == "CASHFLOW":                       # the cash-flow writes need the person's own switch and the ROLES part as well
+        from ..plan import flags
+        if not (s.cashflow_enabled and flags.cashflow_part("ROLES")):
+            raise HTTPException(404, "the cash-flow layer is not turned on for this person")
+    return s
 
 
 def _split_rev(args: Dict[str, Any]):
@@ -125,6 +130,7 @@ class SettingIn(BaseModel):
     cashflow_enabled: bool = None   # type: ignore[assignment]   # docs/dev/eri-finance-cashflow.md CF0: the person's own cash-flow switch and knobs
     notify_trend: bool = None       # type: ignore[assignment]
     period_mode: str = None         # type: ignore[assignment]
+    period_day: int = None          # type: ignore[assignment]   # CF1: the day of month of the manual period
     quiet_from: str = None          # type: ignore[assignment]
     quiet_to: str = None            # type: ignore[assignment]
 

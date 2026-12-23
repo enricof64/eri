@@ -13,6 +13,7 @@
 pub mod cal;
 pub mod dav;
 pub mod import;
+pub mod links;
 pub mod mirror;
 pub mod people;
 pub mod sched;

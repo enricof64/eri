@@ -5,7 +5,8 @@
 use crate::{Result, Store, StoreError, TS};
 use eri_pim_core::mirror::{CollKind, Collection, Item, Tree};
 use eri_pim_core::model::{
-    Acl, BrainData, Interaction, Person, PersonNote, PersonTag, Relationship, Reminder, SpecialDate,
+    Acl, BrainData, Commitment, Interaction, InteractionMeta, Person, PersonAlias, PersonNote,
+    PersonTag, PhotoLink, RelationMeta, Relationship, Reminder, SpecialDate,
 };
 use eri_pim_core::{etag, ical, vcard};
 use serde::de::DeserializeOwned;
@@ -226,6 +227,27 @@ impl Store {
         for r in c.query("SELECT s.id, s.person_id, s.label, s.on_date::text, s.yearly FROM pim.special_date s JOIN pim.person p ON p.id = s.person_id WHERE p.owner_scope = $1 ORDER BY s.id", &[&scope]).await? {
             b.special_dates.push(SpecialDate { id: r.get(0), person_id: r.get(1), label: r.get(2), on_date: r.get(3), yearly: r.get(4) });
         }
+        // phase 8 (migration 0036): only when it is applied; a database without it exports what it always did
+        if c.query_one("SELECT to_regclass('pim.person_alias') IS NOT NULL", &[])
+            .await?
+            .get::<_, bool>(0)
+        {
+            for r in c.query("SELECT r.id, r.type_code, r.side, r.term_gender, r.source FROM pim.relationship r JOIN pim.person p ON p.id = r.person_id WHERE p.owner_scope = $1 AND (r.type_code IS NOT NULL OR r.side IS NOT NULL OR r.term_gender IS NOT NULL OR r.source <> 'manual') ORDER BY r.id", &[&scope]).await? {
+                b.relation_meta.push(RelationMeta { relationship_id: r.get(0), type_code: r.get(1), side: r.get(2), term_gender: r.get(3), source: r.get(4) });
+            }
+            for r in c.query("SELECT i.id, i.source, i.occurred_at::text, i.external_ref, i.recording_consent FROM pim.interaction i JOIN pim.person p ON p.id = i.person_id WHERE p.owner_scope = $1 AND (i.source <> 'manual' OR i.occurred_at IS NOT NULL OR i.external_ref IS NOT NULL OR i.recording_consent <> 'none') ORDER BY i.id", &[&scope]).await? {
+                b.interaction_meta.push(InteractionMeta { interaction_id: r.get(0), source: r.get(1), occurred_at: r.get(2), external_ref: r.get(3), recording_consent: r.get(4) });
+            }
+            for r in c.query("SELECT a.id, a.person_id, a.alias, a.alias_norm, a.kind, a.seen_by_person_id FROM pim.person_alias a JOIN pim.person p ON p.id = a.person_id WHERE p.owner_scope = $1 ORDER BY a.id", &[&scope]).await? {
+                b.aliases.push(PersonAlias { id: r.get(0), person_id: r.get(1), alias: r.get(2), alias_norm: r.get(3), kind: r.get(4), seen_by_person_id: r.get(5) });
+            }
+            for r in c.query("SELECT m.id, m.person_id, m.interaction_id, m.text, m.direction, m.due::text, m.status, m.proposed_by FROM pim.commitment m JOIN pim.person p ON p.id = m.person_id WHERE p.owner_scope = $1 ORDER BY m.id", &[&scope]).await? {
+                b.commitments.push(Commitment { id: r.get(0), person_id: r.get(1), interaction_id: r.get(2), text: r.get(3), direction: r.get(4), due: r.get(5), status: r.get(6), proposed_by: r.get(7) });
+            }
+            for r in c.query("SELECT l.id, l.person_id, l.provider, l.provider_account, l.provider_person_id, l.linked_by FROM pim.photo_link l JOIN pim.person p ON p.id = l.person_id WHERE p.owner_scope = $1 ORDER BY l.id", &[&scope]).await? {
+                b.photo_links.push(PhotoLink { id: r.get(0), person_id: r.get(1), provider: r.get(2), provider_account: r.get(3), provider_person_id: r.get(4), linked_by: r.get(5) });
+            }
+        }
         Ok(b)
     }
 
@@ -343,6 +365,34 @@ impl Store {
             for s in &b.special_dates {
                 tx.execute("INSERT INTO pim.special_date (id, person_id, label, on_date, yearly) VALUES ($1, $2, $3, $4::text::date, $5)", &[&s.id, &s.person_id, &s.label, &s.on_date, &s.yearly]).await?;
             }
+            let has_p8 = tx
+                .query_one("SELECT to_regclass('pim.person_alias') IS NOT NULL", &[])
+                .await?
+                .get::<_, bool>(0);
+            let any_p8 = !(b.relation_meta.is_empty()
+                && b.interaction_meta.is_empty()
+                && b.aliases.is_empty()
+                && b.commitments.is_empty()
+                && b.photo_links.is_empty());
+            if any_p8 && !has_p8 {
+                // a mirror from a newer schema into an older one: refuse, never drop the family tree silently
+                return Err(StoreError::Schema("the mirror carries phase 8 data (migration 0036) and this database does not have it".into()));
+            }
+            for m in &b.relation_meta {
+                tx.execute("UPDATE pim.relationship SET type_code = $2, side = $3, term_gender = $4, source = $5 WHERE id = $1", &[&m.relationship_id, &m.type_code, &m.side, &m.term_gender, &m.source]).await?;
+            }
+            for m in &b.interaction_meta {
+                tx.execute("UPDATE pim.interaction SET source = $2, occurred_at = $3::text::timestamptz, external_ref = $4, recording_consent = $5 WHERE id = $1", &[&m.interaction_id, &m.source, &m.occurred_at, &m.external_ref, &m.recording_consent]).await?;
+            }
+            for a in &b.aliases {
+                tx.execute("INSERT INTO pim.person_alias (id, person_id, alias, alias_norm, kind, seen_by_person_id) VALUES ($1, $2, $3, $4, $5, $6)", &[&a.id, &a.person_id, &a.alias, &a.alias_norm, &a.kind, &a.seen_by_person_id]).await?;
+            }
+            for m in &b.commitments {
+                tx.execute("INSERT INTO pim.commitment (id, person_id, interaction_id, text, direction, due, status, proposed_by) VALUES ($1, $2, $3, $4, $5, $6::text::date, $7, $8)", &[&m.id, &m.person_id, &m.interaction_id, &m.text, &m.direction, &m.due, &m.status, &m.proposed_by]).await?;
+            }
+            for l in &b.photo_links {
+                tx.execute("INSERT INTO pim.photo_link (id, person_id, provider, provider_account, provider_person_id, linked_by) VALUES ($1, $2, $3, $4, $5, $6)", &[&l.id, &l.person_id, &l.provider, &l.provider_account, &l.provider_person_id, &l.linked_by]).await?;
+            }
         }
         // identities: above the maximum, so the next row never reuses a restored id
         for t in [
@@ -355,6 +405,17 @@ impl Store {
         ] {
             tx.execute(&format!("SELECT setval(pg_get_serial_sequence('pim.{t}', 'id'), greatest(coalesce((SELECT max(id) FROM pim.{t}), 0), 1), (SELECT count(*) > 0 FROM pim.{t}))"), &[]).await?;
         }
+        if tx
+            .query_one("SELECT to_regclass('pim.person_alias') IS NOT NULL", &[])
+            .await?
+            .get::<_, bool>(0)
+        {
+            for t in ["person_alias", "commitment", "photo_link"] {
+                tx.execute(&format!("SELECT setval(pg_get_serial_sequence('pim.{t}', 'id'), greatest(coalesce((SELECT max(id) FROM pim.{t}), 0), 1), (SELECT count(*) > 0 FROM pim.{t}))"), &[]).await?;
+            }
+        }
+        // the links of events to people are derived from the events' bytes: made again here, after the cards and the events are in
+        crate::links::reindex_all(&tx).await?;
         tx.commit().await?;
         Ok(st)
     }

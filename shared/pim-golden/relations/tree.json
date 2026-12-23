@@ -1,0 +1,402 @@
+{
+ "note": "invented people. ego is the caller's own `self` person; an edge reads 'from is <code> of to'",
+ "people": [
+  {
+   "id": 1,
+   "names": [
+    "Alice Fixture"
+   ]
+  },
+  {
+   "id": 2,
+   "names": [
+    "Bob Fixture"
+   ]
+  },
+  {
+   "id": 3,
+   "names": [
+    "Dora Fixture"
+   ]
+  },
+  {
+   "id": 4,
+   "names": [
+    "Edith Fixture"
+   ]
+  },
+  {
+   "id": 5,
+   "names": [
+    "Frank Fixture"
+   ]
+  },
+  {
+   "id": 6,
+   "names": [
+    "Gus Fixture"
+   ]
+  },
+  {
+   "id": 7,
+   "names": [
+    "Hana Fixture"
+   ]
+  },
+  {
+   "id": 8,
+   "names": [
+    "Ivo Fixture"
+   ]
+  },
+  {
+   "id": 10,
+   "names": [
+    "Cleo Fixture"
+   ]
+  },
+  {
+   "id": 12,
+   "names": [
+    "Kay Fixture"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": 3,
+   "to": 1,
+   "code": "grandparent",
+   "side": "maternal",
+   "term_gender": "f"
+  },
+  {
+   "from": 4,
+   "to": 1,
+   "code": "grandparent",
+   "side": "paternal",
+   "term_gender": "f"
+  },
+  {
+   "from": 5,
+   "to": 1,
+   "code": "grandparent",
+   "side": "paternal",
+   "term_gender": "m"
+  },
+  {
+   "from": 1,
+   "to": 6,
+   "code": "grandchild",
+   "side": "paternal"
+  },
+  {
+   "from": 7,
+   "to": 1,
+   "code": "uncle_aunt",
+   "side": "paternal",
+   "term_gender": "f"
+  },
+  {
+   "from": 1,
+   "to": 8,
+   "code": "cousin",
+   "side": "maternal"
+  },
+  {
+   "from": 10,
+   "to": 1,
+   "code": "colleague"
+  },
+  {
+   "from": 2,
+   "to": 1,
+   "code": "spouse"
+  },
+  {
+   "from": 12,
+   "to": 2,
+   "code": "grandparent",
+   "side": "maternal",
+   "term_gender": "f"
+  }
+ ],
+ "aliases": [
+  {
+   "person_id": 8,
+   "alias": "Teo",
+   "seen_by": null
+  },
+  {
+   "person_id": 4,
+   "alias": "nonna Edith",
+   "seen_by": 1
+  },
+  {
+   "person_id": 12,
+   "alias": "nonna Kay",
+   "seen_by": 2
+  }
+ ],
+ "cases": [
+  {
+   "name": "grandma_asks_which_one",
+   "ego": 1,
+   "query": "nonna",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "ask": [
+     3,
+     4,
+     6
+    ]
+   },
+   "note": "two with a feminine term, and one whose edge has no gender: it fits either word, so it is a choice too"
+  },
+  {
+   "name": "grandpa_is_not_grandma",
+   "ego": 1,
+   "query": "nonno",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "ask": [
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "the_same_in_english",
+   "ego": 1,
+   "query": "grandma",
+   "langs": [
+    "en"
+   ],
+   "expect": {
+    "ask": [
+     3,
+     4,
+     6
+    ]
+   }
+  },
+  {
+   "name": "a_side_narrows",
+   "ego": 1,
+   "query": "nonna materna",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 3
+   }
+  },
+  {
+   "name": "a_side_and_an_edge_without_gender",
+   "ego": 1,
+   "query": "nonna paterna",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "ask": [
+     4,
+     6
+    ]
+   }
+  },
+  {
+   "name": "a_name_after_the_word",
+   "ego": 1,
+   "query": "nonna Dora",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 3
+   }
+  },
+  {
+   "name": "an_article_and_an_accent_do_not_matter",
+   "ego": 1,
+   "query": "la mia Nonna  Dóra",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 3
+   }
+  },
+  {
+   "name": "an_alias_the_caller_uses",
+   "ego": 1,
+   "query": "nonna edith",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 4
+   }
+  },
+  {
+   "name": "the_same_alias_is_not_anybody_elses",
+   "ego": 2,
+   "query": "nonna edith",
+   "langs": [
+    "it"
+   ],
+   "expect": "not_found"
+  },
+  {
+   "name": "a_nickname_anyone_would_use",
+   "ego": 1,
+   "query": "teo",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 8
+   }
+  },
+  {
+   "name": "kinship_is_relative_to_the_caller",
+   "ego": 2,
+   "query": "nonna",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 12
+   },
+   "note": "in a shared scope, one person's grandmother is another's nobody"
+  },
+  {
+   "name": "and_the_other_way",
+   "ego": 1,
+   "query": "nonna kay",
+   "langs": [
+    "it"
+   ],
+   "expect": "not_found"
+  },
+  {
+   "name": "a_gendered_word_excludes_the_other_gender",
+   "ego": 1,
+   "query": "zio",
+   "langs": [
+    "it"
+   ],
+   "expect": "not_found"
+  },
+  {
+   "name": "and_the_right_one_finds_her",
+   "ego": 1,
+   "query": "zia",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 7
+   }
+  },
+  {
+   "name": "a_symmetric_edge_is_read_from_either_end",
+   "ego": 1,
+   "query": "cugino",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 8
+   }
+  },
+  {
+   "name": "a_plain_name",
+   "ego": 1,
+   "query": "cleo",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 10
+   }
+  },
+  {
+   "name": "nobody_by_that_name",
+   "ego": 1,
+   "query": "zorro",
+   "langs": [
+    "it"
+   ],
+   "expect": "not_found"
+  }
+ ],
+ "follow_ups": [
+  {
+   "name": "which_one_answered_with_the_word_and_a_name",
+   "ego": 1,
+   "choices": [
+    3,
+    4,
+    6
+   ],
+   "answer": "grandma Dora",
+   "langs": [
+    "en"
+   ],
+   "expect": {
+    "unique": 3
+   }
+  },
+  {
+   "name": "answered_with_a_name_only",
+   "ego": 1,
+   "choices": [
+    3,
+    4,
+    6
+   ],
+   "answer": "Edith",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 4
+   }
+  },
+  {
+   "name": "answered_with_an_alias",
+   "ego": 1,
+   "choices": [
+    3,
+    4,
+    6
+   ],
+   "answer": "nonna edith",
+   "langs": [
+    "it"
+   ],
+   "expect": {
+    "unique": 4
+   }
+  },
+  {
+   "name": "answered_with_nothing_that_helps",
+   "ego": 1,
+   "choices": [
+    3,
+    4,
+    6
+   ],
+   "answer": "the other one",
+   "langs": [
+    "en"
+   ],
+   "expect": "not_found"
+  }
+ ]
+}

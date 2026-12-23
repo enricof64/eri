@@ -32,6 +32,7 @@ class PlanSetting:
     require_cards: bool = False
     cashflow_enabled: bool = False        # docs/dev/eri-finance-cashflow.md 14.2: the person's own switch for the cash-flow layer
     period_mode: str = "auto"
+    period_day: Optional[int] = None      # the day of month of `manual_day`
     notify_trend: bool = False            # trend alerts are OFF until the person turns them on (decided 2026-12-23)
     quiet_from: str = "21:00"
     quiet_to: str = "08:00"
@@ -62,6 +63,10 @@ def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
             if not 0 <= f <= 1_000_000:
                 raise ValueError("buffer_value is between 0 and 1,000,000")
             out[k] = f
+        elif k == "period_day":
+            if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 31):
+                raise ValueError("period_day is a day of the month, 1 to 31")
+            out[k] = v
         elif k == "period_mode":
             if v not in PERIOD_MODES:
                 raise ValueError("period_mode is auto, manual_day or calendar_month")
@@ -120,16 +125,16 @@ class MemorySettings(SettingsStore):
 
 
 SQL_GET = stmt("SELECT person, enabled, transfers_auto, buffer_mode, buffer_value::float8 AS buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, notify_trend, "
+               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, "
                "quiet_from, quiet_to FROM finance.plan_setting WHERE person = %(person)s")
 SQL_PUT = stmt("INSERT INTO finance.plan_setting (person, enabled, transfers_auto, buffer_mode, buffer_value, afford_include_variable, "
-               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, notify_trend, quiet_from, quiet_to) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
+               "afford_include_reserve, week_start, lookup_allowed, require_cards, cashflow_enabled, period_mode, period_day, notify_trend, quiet_from, quiet_to) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
                "%(buffer_mode)s, %(buffer_value)s, %(afford_include_variable)s, %(afford_include_reserve)s, %(week_start)s, "
-               "%(lookup_allowed)s, %(require_cards)s, %(cashflow_enabled)s, %(period_mode)s, %(notify_trend)s, %(quiet_from)s, %(quiet_to)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
+               "%(lookup_allowed)s, %(require_cards)s, %(cashflow_enabled)s, %(period_mode)s, %(period_day)s, %(notify_trend)s, %(quiet_from)s, %(quiet_to)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
                "transfers_auto = EXCLUDED.transfers_auto, buffer_mode = EXCLUDED.buffer_mode, buffer_value = EXCLUDED.buffer_value, "
                "afford_include_variable = EXCLUDED.afford_include_variable, afford_include_reserve = EXCLUDED.afford_include_reserve, "
                "week_start = EXCLUDED.week_start, lookup_allowed = EXCLUDED.lookup_allowed, require_cards = EXCLUDED.require_cards, "
-               "cashflow_enabled = EXCLUDED.cashflow_enabled, period_mode = EXCLUDED.period_mode, notify_trend = EXCLUDED.notify_trend, "
+               "cashflow_enabled = EXCLUDED.cashflow_enabled, period_mode = EXCLUDED.period_mode, period_day = EXCLUDED.period_day, notify_trend = EXCLUDED.notify_trend, "
                "quiet_from = EXCLUDED.quiet_from, quiet_to = EXCLUDED.quiet_to, updated_at = now()")
 SQL_ENABLED = stmt("SELECT person FROM finance.plan_setting WHERE enabled ORDER BY person")
 SQL_AUDIT = stmt("INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)")
