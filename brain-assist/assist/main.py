@@ -236,6 +236,8 @@ async def _lifespan(_app):
     agent_studio.startup_reconcile()      # B1/B2: links of the agents/servers made before the Studio
     from . import work_folders
     work_folders.start()                  # SPEC §98: one-time reconciliation of the work folders
+    from .mailclient import resume as _mail_resume
+    _mail_resume.start()                  # ERI Mail: a backfill that was running when the process died is taken again
     # ERI Code (SPEC §25): follow again the sessions that were running
     try:
         n = code_mod.service.recover()
@@ -289,6 +291,8 @@ async def _lifespan(_app):
             await schedules.stop()
             await code_mod.scheduled.stop()
             await work_folders.stop()
+            from .mailclient import resume as _mail_resume
+            await _mail_resume.stop()
             await code_mod.service.stop_watchers()
             await lifecycle.stop_lag_monitor()
             # the history store's queued writes, after every worker that could still write one (at least 2 s even

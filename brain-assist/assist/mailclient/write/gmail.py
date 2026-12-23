@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from ... import gmail_api, gmail_token
+from ... import gmail_api, gmail_errors, gmail_token
 from .. import backend as B
 
 API = gmail_api.API
@@ -36,7 +36,16 @@ class GmailWriter:
             raise B.MailError("mail.provider", "refused: not an organising endpoint")
         refreshed = False
         for _ in range(3):
-            tok = await gmail_token.fetch_token(self.user, self.account_id, fresh=refreshed)
+            try:
+                tok = await gmail_token.fetch_token(self.user, self.account_id, fresh=refreshed, use="modify")
+            except gmail_errors.NeedsReauth:
+                raise B.MailError("mail.needs_reauth", "Google no longer accepts this connection") from None
+            except gmail_errors.ScopeMissing:
+                raise B.MailError("mail.scope_needed", "Google did not grant permission to organise mail") from None
+            except gmail_errors.RateLimited:
+                raise B.MailError("mail.rate_limited", "Google asked to slow down") from None
+            except gmail_errors.GmailError:
+                raise B.MailError("mail.provider", "Google could not be reached") from None
             try:
                 async with gmail_api.http_client() as cl:
                     r = await cl.post(API + path, json=body or {}, headers={"Authorization": f"Bearer {tok}"})
@@ -45,7 +54,7 @@ class GmailWriter:
             if r.status_code == 200:
                 return
             if r.status_code == 401 and not refreshed:
-                gmail_token.forget_token(self.user, self.account_id)
+                gmail_token.forget_token(self.user, self.account_id, "modify")
                 refreshed = True
                 continue
             reason = gmail_api._reason(r)

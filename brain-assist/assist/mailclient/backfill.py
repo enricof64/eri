@@ -29,6 +29,7 @@ log = logging.getLogger("brain-assist.mailclient.backfill")
 
 PAGE = 50
 MSG_TRIES = 3
+LIST_TRIES = 8
 THROTTLE_S = 600.0
 SKIP_ROLES = ("spam", "trash")
 Verdict = Callable[[B.Envelope], Tuple[str, float, str, int]]
@@ -73,6 +74,8 @@ class Runner:
         self.base_rate = self.rate
         self.throttle_until = 0.0
         self.p: Dict[str, Any] = {}
+        # a provider that charges quota per read (Gmail API); IMAP's listing is one cheap command per page
+        self.rate_limited_provider = getattr(be, "kind", "") == "gmail_api"
 
     # ── helpers ────────────────────────────────────────────────────────────
     def limits(self) -> Dict[str, Any]:
@@ -146,6 +149,25 @@ class Runner:
         jobs.note_error(self.st, self.jid, mid, last or "mail.provider")
         return "failed"
 
+    async def _list(self, scope: B.Scope, cursor: Optional[str]) -> B.Page:
+        """One page of the listing. A rate-limit answer (the listing reads each message's metadata, which is what costs Gmail
+        quota in `index` mode) halves the pace for ten minutes and retries THE SAME page after a growing wait; only after
+        `LIST_TRIES` failures does the job pause (`rate_limited`, taken again by the worker sweep after a quarter of an hour)."""
+        last: Optional[B.MailError] = None
+        for attempt in range(LIST_TRIES):
+            try:
+                return await self.be.list(scope, cursor, PAGE)
+            except B.MailError as e:
+                if e.code != "mail.rate_limited":
+                    raise
+                last = e
+                self.rate = max(1.0, self.rate / 2)
+                self.throttle_until = self.clock() + THROTTLE_S
+                self._save(throttle={"rate": self.rate, "reason": "rate_limited", "until": int(self.throttle_until)})
+                jobs._set(self.st, self.jid, state="throttled", reason="rate_limited")
+                await self.sleep(min(15.0 * 2 ** attempt, 300.0))
+        raise jobs.JobError("rate_limited") from last
+
     def _guard(self, lim: Dict[str, Any]) -> None:
         try:
             self.check_space()
@@ -187,8 +209,9 @@ class Runner:
                     lim = self.limits()
                     self._guard(lim)
                     scope = B.Scope(container=c or None, since=self._window(lim), until=start_until)
-                    page = await self.be.list(scope, cursor, PAGE)
+                    page = await self._list(scope, cursor)
                     self._save(phase="downloading" if self.full else "indexing", container=c)
+                    page_skipped = 0
                     for env in page.items:
                         out = await self._one(env, lim, retry)
                         if out == "done":
@@ -196,6 +219,11 @@ class Runner:
                             await self._pace()
                         elif out == "skipped":
                             self.p["skipped"] = int(self.p.get("skipped") or 0) + 1
+                            page_skipped += 1
+                    if page_skipped and self.rate_limited_provider:
+                        # The listing already paid the provider's quota for these (a metadata read each), so a RESUME over
+                        # a stored region is paced like fresh work instead of burning a minute's quota in seconds.
+                        await self.sleep(page_skipped / max(self.rate, 0.1))
                     if page.items:
                         oldest = min((e.date for e in page.items if e.date), default="")
                         if oldest:
@@ -210,6 +238,9 @@ class Runner:
                 untils.pop(c, None)
                 self._save(done_containers=sorted(done_c), until=untils)
             gaps = len(jobs.errors_of(st, jid))
+            if not retry and not lim.get("since") and not (lim.get("containers") or {}).get("include"):
+                # only a run over the WHOLE mailbox says so (not a retry of the failed ones, not a date or folder limit)
+                st.set_state(archive_done="1", archive_gaps=str(gaps), archive_done_at=str(int(self.clock())))
             self._save(phase="finished")
             jobs.release(st, jid, "done_with_gaps" if gaps else "done", reason="gaps" if gaps else "")
             st.audit("job.done", int(self.p.get("done") or 0))

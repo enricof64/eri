@@ -127,8 +127,17 @@ rule of §824.1 for the *consent*; it does **not** change behaviour:
 - only `gmail_readonly` is required: write features are in `OPTIONAL_FEATURES` and a person may leave them unticked
   (granular consent); ERI stores exactly the features whose scope Google granted;
 - every write capability is OFF in the server until released: `GMAIL_WRITE_FEATURES` (comma list, default empty,
-  `google_api.write_enabled(feature)`); no code path calls a Gmail write endpoint today and the Gmail client keeps only
-  read methods; send will always sit behind the e-mail confirmation card (`SendAuthority`);
+  `google_api.write_enabled(feature)`); the Gmail READ client keeps only read methods; the only write path is ERI Mail's
+  organiser (`mailclient/write/gmail.py`: `messages.modify|trash|untrash`, SPEC §941.7); send will always sit behind the
+  e-mail confirmation card (`SendAuthority`);
+- **(ERI Mail M0, 2026-12-23) the release is enforced where the token is minted.** `POST /v1/internal/google/mail/{user}/{account}/token`
+  takes `{"use": "read" | "modify" | "compose" | "send"}` (default `read`). A write token exists only when the operator released the
+  feature (`google.write_not_released`), the person's feature is on and Google granted the scope (`google.write_not_granted`); it
+  is narrowed to that one scope and cached apart from the read token (in eri-brain-api and in brain-assist). One OAuth client and one
+  grant per person serve Calendar, Drive, Gmail read and Gmail organise: no second client. `GET /v1/users/{id}/google` shows
+  `mail.write.<feature> = {released, enabled, granted, allowed}`; an incremental consent that leaves every new box unticked answers
+  `google.write_not_granted` and changes nothing. Not verified against a real Google: whether Google honours a `scope=` subset on a
+  refresh (the code falls back to the normal token on `invalid_scope`);
 - tests pin the exact approved scope set, the forbidden ones (full mailbox, insert, labels-only, add-ons), the
   default-off gate and the unticked-write-scope behaviour;
 - risk: a leaked refresh token holding modify+send could act on the mailbox. Mitigation unchanged: sealed in mem0-api,

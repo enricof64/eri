@@ -51,7 +51,7 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `MAIL_CLIENT_ENABLED` | `1` turns the Mail tab and routes on (default off) |
 | `MAIL_STORE_DIR` | host directory for `index`/`full` data: on your array or cache, **never** inside the docker image or a docker-managed volume. The store refuses to start on the container's root device and below `MAIL_STORE_MIN_FREE_GB` (default 5) |
 | `MAIL_STORE_KEY_FILE` | host file (one line of base64, at least 32 bytes, mode 0600) that protects bodies, attachments, subjects, addresses and snippets. **Part of your backup set**; without it the store will not start. Same pattern as `FINANCE_RAW_KEY_FILE` |
-| `GMAIL_WRITE_FEATURES` | already exists (SPEC §824.9): release `gmail_modify` / `gmail_send` only if you want ERI Mail to organise or reply in Gmail; each person must also tick the permission and switch on `write_enabled` for the mailbox |
+| `GMAIL_WRITE_FEATURES` | on **eri-brain-api** (SPEC §824.9). Release `gmail_modify` to let ERI Mail organise Gmail (archive, star, read, trash, labels). Since M0 this is enforced where the token is minted: without the release no write-capable token exists, whatever a person ticks. `gmail_send` / `gmail_compose` stay unused until the send slice. Each person must also have granted the permission at Google and switch on `write_enabled` for the mailbox |\n| `MAIL_RESUME_SWEEP_S` | how often the chat process looks for a backfill job that is due (default 120, 5 to 3600) |
 | `MAIL_STORE_ALLOW_ROOTFS` | `1` lets the store sit on the container's root filesystem. **For tests only**: in production the directory is a host bind mount |
 | `MAIL_STORE_MIN_FREE_GB` | the store refuses to open (live keeps working) below this much free space; default 5 |
 | `MAIL_SYNC_FIRST_N` | how many of the newest INBOX messages the first fill of an `index` mailbox reads (default 300, 20 to 5000); older mail is filled in by the backfill you start yourself (Storage and copy), and is reachable meanwhile through «search the provider too» |
@@ -116,6 +116,42 @@ label and snooze **inside ERI**; the other actions wait for writes. «At the pro
 every answer says which model wrote it and whether it runs on your server.
 
 **Not built, to be clear.** The mobile apps; sending from a Gmail-API mailbox; installing rules at a provider; the `host` depth; JMAP; IMAP IDLE; Microsoft sign-in. **Not verified:** all of it against a real Gmail, IMAP or Stalwart server.
+
+## Whole-archive search, the archive view and long backfills (M0)
+
+**Search covers everything stored.** A search in an `index` or `full` mailbox is answered by the store in one statement over **every stored message**, newest first, paged without a cap (the first version
+kept the first 2 000 matches only). The answer carries `coverage: {complete, stored, oldest, gaps}`: `complete` is true once a backfill over the whole mailbox (no date limit, no folder limit) has finished. Until
+then the screen should say «searched N messages back to <date>» and offer «search the provider too». A phone keeps only a window offline and sends the same query to the server for the rest.
+Design and the body/semantic index plans: [design/2026-12-eri-mail-archive-search.md](../design/2026-12-eri-mail-archive-search.md).
+
+Measured on a synthetic 200 000-message mailbox (ten years, invented words; `python3 scripts/bench_mail_archive.py --n 200000` in `brain-assist/`; one process, a busy shared host, SQLite on NVMe):
+
+| Query (first page of 50, newest first) | p50 | p95 |
+|---|---|---|
+| a word nobody used (20 hits) | 10 ms | 14 ms |
+| a word in 2 % of the mailbox | 3 ms | 3 ms |
+| a word in half of the mailbox | 12 ms | 15 ms |
+| two words, a `from:` term | 5 ms, 18 ms | 6 ms, 21 ms |
+| a 5-character prefix that matches most of the mailbox | 74 ms | 94 ms |
+| twenty pages of the half-mailbox word | 318 ms in total | |
+| Inbox list, first page | 30 ms (first call after a cold start up to 1.5 s) | 46 ms |
+
+Cost on disk: about 14 MB per 10 000 messages for `index` with short invented snippets (metadata 11 MB, search index 2.4 MB). Plan **25-40 MB per 10 000** for real mail (longer snippets, attachment names).
+Writing: one commit per message (what a paced backfill does) 170-200 messages/s; batched with `MailStore.bulk()` 2 400-2 700 messages/s (a page of the sync now uses it).
+
+**`GET /v1/mail/mailboxes/{id}/archive`** (the person's own session) is the progress and health view: stored messages, oldest and newest date, search-index rows and how many are missing, the
+coverage above, and the latest job: state, percent, done/skipped/failed, pace, ETA and, for Gmail, the **estimated API quota units spent** and the units per minute at the current pace against Google's
+6 000 per user per minute. Counts and dates only; never a subject or an address. (The unit prices are constants in `manage.py`, read from Google's quota page on 2026-12-22: `messages.list` 5, `messages.get` 20,
+60 for a raw read; re-check them on the page, they decide the safe pace.)
+
+**Pace.** A Gmail metadata read costs 20 units: 3 messages per second use 3 600 of the 6 000 units a minute (room for your own use of the mailbox), 4 per second 4 800. At 3 per second 10 000 messages take
+55 minutes and 100 000 take 9.3 hours. The runner halves its pace for ten minutes on a rate-limit answer and, since M0, **paces messages it skips** too (a resume over stored mail used to read the listing at full speed).
+The default pace of 10 per second is too fast for Gmail; set the mailbox's `limits.rate_per_s` (3) before the first backfill.
+
+**A restart does not lose a backfill.** With `MAIL_WORKER` unset the chat process now runs the worker sweep itself (every `MAIL_RESUME_SWEEP_S` seconds, default 120): a job that was `running` when the process stopped is
+taken again, a `paused` job is not. With `MAIL_WORKER=external` the separate worker does it and this loop does not start.
+
+**Repair.** If the archive view shows missing search rows (a crash between the two commits), `MailStore.reindex()` rebuilds them from the stored fields; it never changes a message.
 
 ## The agents' mailboxes (read only)
 

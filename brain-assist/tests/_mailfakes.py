@@ -159,7 +159,8 @@ class FakeGmail:
 def install_gmail(monkeypatch, fake):
     from assist import gmail_api, gmail_token
 
-    async def tok(user, account, fresh=False):
+    async def tok(user, account, fresh=False, use="read"):
+        fake.token_uses = getattr(fake, "token_uses", []) + [use]
         return "test-access-token"
     monkeypatch.setattr(gmail_token, "fetch_token", tok)
     monkeypatch.setattr(gmail_api, "http_client",
