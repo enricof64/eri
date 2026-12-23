@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-actorsig"
+description = "The signed actor between services and the shadow digest (HMAC-SHA256 + window, canonical JSON), held to the Python reference by shared/authz-golden/actorsig.jsonl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+eri-authz = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+
+[lints]
+workspace = true

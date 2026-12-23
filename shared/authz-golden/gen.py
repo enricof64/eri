@@ -203,9 +203,11 @@ def _render(rows):
 def files():
     import authz_harness as harness
     import authz_matrix as matrix
+    import actorsig_gen
     out = {"verdicts.jsonl": _render(verdict_cases()), "actors.jsonl": _render(actor_cases())}
     # §7.1 matrix (authz_matrix.py): one file per layer, every answer produced by harness.run_case()
     world, cases = matrix.extra_files(registry(), ROWS, no_primary(registry()))
+    out["actorsig.jsonl"] = actorsig_gen.render()
     out["registries.json"] = json.dumps(world, sort_keys=True, ensure_ascii=False, indent=1) + "\n"
     for name, rows in cases.items():
         out[name] = _render([{**c, **harness.run_case(world, c)} for c in rows])
