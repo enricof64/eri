@@ -103,3 +103,12 @@ rule of `rust.md`.
 
 - A search index (`fts.db`) from before M2a has no `rcpt` column. The oracle drops and rebuilds it on open; the Rust writer refuses it (`Writer::create` errors) and nothing migrates `fts.db` yet. The reader reports `recipients_not_indexed` for it.
 - `threads.py`'s module docstring says the conversation with the older first message keeps its key on a merge; the code (and contract §3) keep the smallest key. The Rust port follows the code.
+
+## JMAP (M8, first part)
+
+The read adapter and the submission sender exist as library code and are **not wired to any mailbox** (no flag, no config reads them).
+
+- Read: `brain-assist/assist/mailclient/adapters/jmap.py`, a `MailBackend` like the Gmail and IMAP adapters, and a third kit of the shared suite (`tests/test_mail_backend_contract.py`). It only issues `Mailbox|Email|Thread|Identity` `get`, `query`, `changes`; any other method name raises before the request leaves. The server's URLs must share the origin of the session URL, redirects are not followed, plain HTTP needs `allow_http` (loopback tests).
+- Push: `JmapAdapter.watch()` reads the EventSource stream and yields the changed states; the caller then runs `changes()`. Measured on the in-repo server (`tests/_jmapfake.py`, real HTTP on loopback): a few milliseconds from the change to the adapter; the acceptance bound is 5 s. That says nothing about a real server or network.
+- Submission: `crates/eri-mail-send/src/jmap.rs`, a `Sender` (`kind "jmap"`) behind an HTTP trait, fake-tested like the Gmail sender: upload, `Email/import` into Drafts, `EmailSubmission/set` with the identity that matches the From address, then out of Drafts into Sent. A lost answer on the last request is `unknown`. A failed submission leaves its draft in Drafts.
+- Not built: `Email/set` (flags, moves), the real HTTP client for the Rust sender, the CI container run, the mailbox switch, `host`.
