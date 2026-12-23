@@ -29,6 +29,7 @@ rust/                      the one workspace (MPL-2.0), Cargo.lock committed
     eri-share-core         ERI Share contract: the bundle manifest, the access-event line, ids, argon2id passwords, names; the Files server writes it, the public gateway reads it (docs/dev/eri-files-share-links.md)
     eri-pim-store          ERI PIM: the Postgres access to schema pim (the single writer's SQL, the mirror's reads, the restore); never DDL (docs/dev/eri-pim.md)
     eri-pim-core           ERI PIM (native contacts and calendar): vCard/iCalendar codecs, derived indexes, the plain-file mirror; no network, no database, no send path (docs/dev/eri-pim.md)
+    eri-mail-core          ERI Mail: the per-mailbox encrypted store (read side), conversations, unified inbox (see eri-mail.md)
     eri-netguard           the network exit guard: outbound, browser and mail profiles (shared/netguard-golden)
     eri-finance-match      ERI Finance matching cores: own-account transfer reconciliation, recurring payments, rules, joint-account attribution (eri-finance-match.md, shared/finance-match-golden)
     eri-finance-engine     ERI Finance numeric engine: performance (TWR, XIRR, attribution) and Monte Carlo forecasting, pure and seeded (eri-finance-engine.md)
@@ -46,9 +47,12 @@ apps/eri-desktop/src-tauri NOT a member: its own Cargo.lock and targets
   does not run stays out of it, through crate boundaries and cargo features.
 - **No empty crates.** A shared crate (for example a protocol crate) appears
   when a second Rust consumer of the same contract exists, not before.
-- **Rust never runs DDL.** The database schema belongs to the Python migration
+- **Rust never runs DDL, with one exception.** The database schema belongs to the Python migration
   runner. A Rust service refuses to start under the minimum schema version it
-  needs.
+  needs. The exception, approved 2026-12-23, is the per-mailbox SQLite stores of ERI Mail
+  (`eri-mail`): their schema and versioned, one-way migrations belong to the Rust core, with a backup
+  before any migration of a real store. Postgres and every other database stay DDL-free. Limits in
+  [eri-mail.md](eri-mail.md).
 
 ## Services in Rust
 
@@ -77,6 +81,7 @@ Default listen ports of the Rust services. A new service takes the next free one
 | 8800 | eri-pim API (eri-share also defaults to 8800 on its own network) | loopback |
 | 8801 | eri-pim CardDAV | loopback |
 | 8802 | eri-finance-engine | loopback |
+| `eri-mail` (`rust/bins/eri-mail`, crate `eri-mail-core`) | the engine of `brain-assist/assist/mailclient/` (store, `/v1/mail`), by strangler; AI stays in Python | T4: talks to mail providers and parses hostile mail; owns the per-mailbox stores, no Postgres | [eri-mail.md](eri-mail.md), `eri-mail-core-contract.md`, `shared/mail-golden/` | first slice: read-only inbox, conversation, counts on stores written by the Python oracle; search and the writer are next; not deployed |
 
 ## Toolchain
 

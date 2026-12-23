@@ -33,6 +33,7 @@ eri-pim-store = { path = "crates/eri-pim-store" }
 eri-finance-engine = { path = "crates/eri-finance-engine", default-features = false }
 eri-pim-import = { path = "crates/eri-pim-import" }
 eri-connect-http = { path = "crates/eri-connect-http" }
+eri-mail-core = { path = "crates/eri-mail-core" }
 # dav-server 0.12.1 + ERI patches, vendored OUTSIDE rust/ (third-party/dav-server/PATCHES.md): not a workspace member,
 # so fmt/clippy skip it and licence-check.py does not read it as ERI code. Apache-2.0, see its NOTICE.
 dav-server = { path = "../third-party/dav-server", default-features = false, features = ["proppatch"] }
@@ -51,6 +52,11 @@ rustls = { version = "=0.23.49", default-features = false, features = ["ring", "
 webpki-roots = "=1.0.12"
 # a throwaway certificate for the TLS tests (dev only)
 rcgen = { version = "=0.14.12", default-features = false, features = ["ring", "pem"] }
+# ERI Mail store format (docs/dev/eri-mail.md): AES-256-GCM rows, HKDF wrap key, HMAC hashes and directory names
+aes-gcm = { version = "=0.10.3", default-features = false, features = ["aes", "alloc"] }
+hkdf = "=0.12.4"
+hmac = "=0.12.1"
+base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "query", "json"] }
 bytes = "=1.12.2"
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
