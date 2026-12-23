@@ -139,3 +139,155 @@ def test_the_migration_hand_off_on_real_postgres(pg):
     run(sink.append(PERSON, BatchSpec("migration:legacy_feed", "migration"), mig))
     assert run(sink.feed_window(PERSON, ref, "enable_banking", date(2026, 12, 20))) == date(2026, 10, 4) - timedelta(days=7)
 
+
+# -- the migration of the workflow's table, read through a SELECT-only role, on real Postgres ------------------------------------
+
+LEGACY_DDL = """
+CREATE TABLE public.raw_transactions (
+  id serial PRIMARY KEY, provider text, enable_banking_acct_id text, wealthfolio_account_id text, transaction_id text,
+  date date, amount numeric(14,2), currency text, description text, raw_json jsonb, imported_at timestamptz DEFAULT now());
+"""
+
+
+def _legacy_rows():
+    """Invented: two accounts, two sources, signed amounts and unsigned ones with an activity type, twins, a zero trade, a null raw_json."""
+    import random
+    rng = random.Random(7)
+    rows = []
+    for i in range(70):
+        acc = rng.choice(["w-1", "w-2"])
+        day = date(2026, 1, 1) + timedelta(days=rng.randrange(0, 200))
+        prov = rng.choice(["enable_banking", "wealthfolio_backfill"])
+        amt = rng.choice([12.5, 12.5, 40.0, 99.99, 150.0])
+        kind = rng.choice(["", "DEPOSIT", "WITHDRAWAL", "FEE"])
+        raw = None if rng.random() < 0.1 else {"activity_type": kind, "i": i, "free": MARK}
+        rows.append((prov, f"bank-{acc}" if prov == "enable_banking" else None, acc, f"t{i}" if i % 3 else None, day, amt, "EUR",
+                     rng.choice(["bakery", "rent", "fuel", "train"]) + " card", raw))
+    rows.append(("wealthfolio_backfill", None, "w-1", "trade-1", date(2026, 2, 3), 0, "EUR", "buy", {"activity_type": "BUY"}))
+    rows.append(("enable_banking", "bank-w-1", "w-1", "DUP", date(2026, 3, 3), 7.0, "EUR", "dup one", {"activity_type": ""}))
+    rows.append(("enable_banking", "bank-w-1", "w-1", "DUP", date(2026, 3, 9), 8.0, "EUR", "dup two", {"activity_type": ""}))
+    return rows
+
+
+@pytest.fixture(scope="module")
+def legacy(pg):
+    import json as _json
+    c = pg["admin_db"]
+    c.execute(LEGACY_DDL)
+    rows = _legacy_rows()
+    for r in rows:
+        c.execute("INSERT INTO public.raw_transactions (provider, enable_banking_acct_id, wealthfolio_account_id, transaction_id, date, amount, "
+                  "currency, description, raw_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (*r[:8], _json.dumps(r[8]) if r[8] is not None else None))
+    c.execute(f'GRANT SELECT ON public.raw_transactions TO "{pg["reader"]}"')
+    return rows
+
+
+def test_the_source_role_check_refuses_a_role_that_can_write_and_accepts_the_select_only_one(pg, legacy):
+    from finance_agent.native.rawdb import SourceError
+    from finance_agent.native.rawmigrate import PgMigrationSource
+    run(PgMigrationSource(pg["reader_dsn"]).check())
+    pg["admin_db"].execute(f'GRANT INSERT ON public.raw_transactions TO "{pg["reader"]}"')
+    try:
+        with pytest.raises(SourceError):
+            run(PgMigrationSource(pg["reader_dsn"]).check())
+    finally:
+        pg["admin_db"].execute(f'REVOKE INSERT ON public.raw_transactions FROM "{pg["reader"]}"')
+
+
+def test_migration_and_parity_on_real_postgres_match_the_memory_reference(pg, legacy, tmp_path):
+    from finance_agent.native.rawmigrate import AccountSpec, Cursor, MemoryMigrationSource, Plan, parity, run as mig_run
+    from finance_agent.native.rawmigrate import PgMigrationSource
+    person = "dave"
+    plan = Plan(person, (AccountSpec("w-1"), AccountSpec("w-2")))
+    sink = sink_of(pg)
+    src = PgMigrationSource(pg["reader_dsn"])
+    cur = str(tmp_path / "cur.json")
+    dry = run(mig_run(sink, src, plan, dry_run=True))
+    assert dry.new > 0 and q(pg, "SELECT count(*) FROM finance.raw_transaction WHERE person = %s", (person,))[0][0] == 0
+    rep = run(mig_run(sink, src, plan, cursor=Cursor(cur, plan.sha()), dry_run=False))
+    assert not rep.halted and rep.non_cash == 1 and rep.id_collisions == 2
+    par = run(parity(sink, src, plan))
+    assert par.passed, par.as_dict()
+    # idempotent: again and again
+    n = q(pg, "SELECT count(*) FROM finance.raw_source WHERE person = %s", (person,))[0][0]
+    again = run(mig_run(sink, src, plan, dry_run=False))
+    assert again.new == 0 and q(pg, "SELECT count(*) FROM finance.raw_source WHERE person = %s", (person,))[0][0] == n
+    # the SQL aggregates and the in-process ones are the same function of the same rows
+    mem = MemoryMigrationSource([r for r in run(src.all_rows())])
+    assert run(src.aggregates()) == run(mem.aggregates())
+    # the payload is encrypted at rest and the original is recoverable by the owner
+    assert all(MARK.encode() not in bytes(p[0]) for p in q(pg, "SELECT payload FROM finance.raw_source WHERE payload IS NOT NULL"))
+    # a source row changed after the migration is caught by parity (the ledger is append-only; the source is not)
+    pg["admin_db"].execute("UPDATE public.raw_transactions SET amount = amount + 1 WHERE id = (SELECT min(id) FROM public.raw_transactions WHERE amount <> 0)")
+    try:
+        assert not run(parity(sink, src, plan)).passed
+    finally:
+        pg["admin_db"].execute("UPDATE public.raw_transactions SET amount = amount - 1 WHERE id = (SELECT min(id) FROM public.raw_transactions WHERE amount <> 0)")
+    assert run(parity(sink, src, plan)).passed
+
+
+KILL_SCRIPT = """
+import asyncio, sys, time
+from datetime import date
+from finance_agent.native import rawcrypto
+from finance_agent.native.rawledger import PgRawStore, RawSink
+from finance_agent.native.rawmigrate import AccountSpec, Cursor, Plan, PgMigrationSource, run
+
+class Slow(PgMigrationSource):
+    async def mig_rows(self, account, dal, until):
+        time.sleep(0.5)                       # a window takes a moment: the parent kills the process in between
+        return await super().mig_rows(account, dal, until)
+
+async def main(legacy, native, cursor):
+    plan = Plan("erin", (AccountSpec("w-1"), AccountSpec("w-2")))
+    sink = RawSink(PgRawStore(native))
+    await run(sink, Slow(legacy), plan, cursor=Cursor(cursor, plan.sha()), dry_run=False)
+
+asyncio.run(main(sys.argv[1], sys.argv[2], sys.argv[3]))
+"""
+
+
+def test_a_killed_migration_resumes_to_the_same_ledger_as_an_uninterrupted_one(pg, legacy, tmp_path):
+    import json as _json
+    import subprocess
+    import sys
+    import time
+    from pathlib import Path
+    from finance_agent.native.rawmigrate import AccountSpec, Cursor, Plan, PgMigrationSource, parity, run as mig_run
+    sink = sink_of(pg)
+    src = PgMigrationSource(pg["reader_dsn"])
+    cur = tmp_path / "kill-cursor.json"
+    script = tmp_path / "kill_script.py"
+    script.write_text(KILL_SCRIPT)
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1]), **{rawcrypto.KEY_FILE_ENV: os.environ.get(rawcrypto.KEY_FILE_ENV, "")})
+    key = Path(tmp_path / "kk.key")
+    rawcrypto.genkey(str(key))
+    env[rawcrypto.KEY_FILE_ENV] = str(key)
+    # the child needs the SAME master key as the parent's sink to read the person's wrapped key; here the person is new, so a second key is fine
+    # as long as the resumed run uses it too: both runs of this test use `key`.
+    p = subprocess.Popen([sys.executable, str(script), pg["reader_dsn"], pg["dsn"], str(cur)], env=env,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    deadline = time.time() + 60
+    while time.time() < deadline and p.poll() is None:
+        if cur.exists() and len(_json.loads(cur.read_text())["done"]) >= 2:
+            break
+        time.sleep(0.1)
+    assert p.poll() is None, f"the child ended early: {p.stderr.read().decode()[-600:]}"
+    p.kill()                                                    # SIGKILL: no cleanup, possibly mid-transaction
+    p.wait()
+    done = len(_json.loads(cur.read_text())["done"])
+    assert 2 <= done
+    assert q(pg, "SELECT count(*) FROM finance.raw_batch WHERE person = 'erin' AND state = 'running'")[0][0] in (0, 1)
+    rawcrypto_env = {rawcrypto.KEY_FILE_ENV: str(key)}
+    sink2 = RawSink(pg["store"], master=lambda: rawcrypto.load_master(rawcrypto_env))
+    plan = Plan("erin", (AccountSpec("w-1"), AccountSpec("w-2")))
+    rep = run(mig_run(sink2, src, plan, cursor=Cursor(str(cur), plan.sha()), dry_run=False))
+    assert not rep.halted and rep.windows_skipped == done
+    assert run(parity(sink2, src, plan)).passed
+    # same ledger as an uninterrupted run (another person, same rows): record and sighting counts and sums
+    plan2 = Plan("frank", (AccountSpec("w-1"), AccountSpec("w-2")))
+    run(mig_run(sink_of(pg), src, plan2, dry_run=False))
+    a = q(pg, "SELECT count(*), sum(amount) FROM finance.raw_transaction WHERE person = 'erin'")
+    b = q(pg, "SELECT count(*), sum(amount) FROM finance.raw_transaction WHERE person = 'frank'")
+    assert a == b and a[0][0] > 0
+    assert q(pg, "SELECT count(*) FROM finance.raw_source WHERE person = 'erin'") == q(pg, "SELECT count(*) FROM finance.raw_source WHERE person = 'frank'")

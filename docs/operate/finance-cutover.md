@@ -28,6 +28,8 @@ Native store only, nobody native. Check: wrapper views unchanged (before/after c
 ## Phase 2: history and shadow
 History import for ONE pilot account (not the one-fetch bank), strictly before the boundary date (slice C). Check: counts equal between preview and commit, re-run adds 0, parity passes. Rollback: per-account purge of the imported rows after a dump.
 
+Raw ledger (SPEC §925): the same history also goes into the encrypted ledger with `finance-migration-from-workflow.md` (migration and parity), before phase 3. Changing provider later: `finance-provider-switch.md`.
+
 ## Phase 3: adopt, shadow
 `python -m finance_agent.native.adopt --person P --session-id S [--one-fetch-per-day] [--one-session-per-user]` (or the card of the link routes). One counted `GET /sessions/{id}`; the connection starts with
 `external_consumer` on, so ERI's allowance is 0 and it makes **no bank call**. Check: the account uids equal the workflow's, the workflow ran today. If the answer is `different_application`: STOP. A new consent

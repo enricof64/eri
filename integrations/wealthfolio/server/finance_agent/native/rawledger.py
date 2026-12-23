@@ -447,6 +447,17 @@ STATEMENTS = (SQL_LOCK, SQL_KEY_GET, SQL_KEY_PUT, SQL_RECORDS, SQL_SIGHTINGS, SQ
               SQL_MAP_GET, SQL_MAP_PUT, SQL_MAP_LIST, SQL_ACCOUNT_REFS, SQL_OVERLAP)
 
 
+# read-only statements other modules (the migration's parity) vet and register: SELECTs only, enforced here
+EXTRA_READ_STATEMENTS: set = set()
+
+
+def register_read_statements(*statements: str) -> None:
+    for sql in statements:
+        if not sql.lstrip().upper().startswith("SELECT"):
+            raise ValueError("only SELECT statements can be registered")
+        EXTRA_READ_STATEMENTS.add(sql)
+
+
 class PgRawStore(RawStore):
     """Postgres through psycopg 3 (imported lazily). The application statements are the fixed list above: none updates or
     deletes a ledger row (the only UPDATE is on `raw_batch`, the bookkeeping table), and the triggers refuse it anyway."""
@@ -505,7 +516,7 @@ class PgSession(RawSession):
         self.conn, self.person = conn, person
 
     async def run(self, sql: str, params: Mapping[str, Any], fetch: bool = True) -> List[Dict[str, Any]]:
-        if sql not in STATEMENTS:
+        if sql not in STATEMENTS and sql not in EXTRA_READ_STATEMENTS:
             raise StoreError("statement not allowed")
         try:
             async with self.conn.cursor() as cur:
