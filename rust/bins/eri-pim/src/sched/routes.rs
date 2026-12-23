@@ -12,10 +12,11 @@ use axum::routing::{get, post};
 use eri_pim_core::ical;
 use eri_pim_sched::gate::{self, Who};
 use eri_pim_sched::intent::{self, Intent, Method};
-use eri_pim_sched::itip;
+use eri_pim_sched::{imip, itip};
 use eri_pim_store::cal::ObjPut;
 use eri_pim_store::dav::Cond;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 pub fn routes() -> Router<App> {
     Router::new()
@@ -24,6 +25,9 @@ pub fn routes() -> Router<App> {
         .route("/v1/pim/sched/enable", post(enable))
         .route("/v1/pim/sched/proposals/{id}/approve", post(approve))
         .route("/v1/pim/sched/inbound", post(inbound))
+        .route("/v1/pim/sched/inbox", get(inbox))
+        .route("/v1/pim/sched/inbox/{id}/accept", post(accept))
+        .route("/v1/pim/sched/inbox/{id}/dismiss", post(dismiss))
 }
 
 fn writer(v: &Verified) -> Result<(Writer, bool), Response> {
@@ -226,16 +230,35 @@ async fn inbound(State(app): State<App>, h: Extension<Verified>, b: Bytes) -> Re
         Ok(m) => m,
         Err(r) => return r,
     };
-    let (Some(user), Some(sender), Some(ics)) = (
+    let (Some(user), Some(sender)) = (
         m.get("user_id")
             .and_then(|v| v.as_str())
             .map(|s| s.trim().to_ascii_lowercase()),
         m.get("sender")
             .and_then(|v| v.as_str())
             .map(|s| s.trim().to_ascii_lowercase()),
-        m.get("ics").and_then(|v| v.as_str()),
     ) else {
-        return detail(422, "user_id, sender and ics are required");
+        return detail(422, "user_id, sender and ics (or mime) are required");
+    };
+    // the calendar part, either handed over already (`ics`) or found in the whole mail (`mime`, RFC 5322 text)
+    let ics_owned: String;
+    let ics: &str = if let Some(i) = m.get("ics").and_then(|v| v.as_str()) {
+        i
+    } else if let Some(raw) = m.get("mime").and_then(|v| v.as_str()) {
+        let Some(found) = imip::extract(raw.as_bytes()) else {
+            return detail(422, "no calendar part in the mail");
+        };
+        ics_owned = String::from_utf8_lossy(&found.ics).into_owned();
+        // what the part announces must be what the calendar says: a mismatch is a message built to be read two ways
+        let said = itip::parse(ics_owned.as_bytes())
+            .map(|x| x.method)
+            .unwrap_or_default();
+        if !found.announced_method.is_empty() && found.announced_method != said {
+            return detail(422, "the announced method and the calendar's method differ");
+        }
+        &ics_owned
+    } else {
+        return detail(422, "user_id, sender and ics (or mime) are required");
     };
     let Ok(msg) = itip::parse(ics.as_bytes()) else {
         return detail(422, "not a scheduling message");
@@ -271,12 +294,198 @@ async fn inbound(State(app): State<App>, h: Extension<Verified>, b: Bytes) -> Re
             return ok(json!({"applied": true}));
         }
     }
+    // the same mail delivered twice is one item
+    if let Ok(Some(id)) = s
+        .store
+        .inbox_seen(&user, &sender, &msg.method, ics.as_bytes())
+        .await
+    {
+        return ok(json!({"applied": false, "inbox": id, "duplicate": true}));
+    }
     match s
         .store
         .inbox_insert(&user, &uid, &msg.method, &sender, ics.as_bytes())
         .await
     {
         Ok(id) => ok(json!({"applied": false, "inbox": id})),
+        Err(_) => detail(500, "pim.database"),
+    }
+}
+
+/// What the person sees of the inbox: who sent it, what it asks, and whether the sender is the organizer it names (an invitation whose
+/// organizer is somebody else cannot be accepted).
+async fn inbox(State(app): State<App>, h: Extension<Verified>) -> Response {
+    if !app.enabled {
+        return detail(404, "pim.disabled");
+    }
+    let w = match person(&h.0) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    match app.sched.store.inbox_list(&w.person, 100).await {
+        Ok(rows) => ok(json!({"items": rows.iter().map(|r| {
+            let m = itip::parse(&r.raw).ok();
+            let org = m.as_ref().and_then(|m| intent::organizer(&m.cal));
+            let first = m.as_ref().and_then(|m| m.cal.items().first().map(|c| {
+                let t = |n: &str| c.prop(n).map(|l| eri_pim_core::content::unescape_text(&l.value)).unwrap_or_default();
+                (c.name.clone(), t("SUMMARY"), c.prop("DTSTART").map(|l| l.value.clone()).unwrap_or_default())
+            }));
+            json!({"id": r.id, "uid": r.uid, "method": r.method, "sender": r.sender, "status": r.status, "received_at": r.received_at,
+                "organizer_is_sender": org.as_deref() == Some(r.sender.as_str()),
+                "component": first.as_ref().map(|f| f.0.clone()), "title": first.as_ref().map(|f| f.1.clone()), "start": first.as_ref().map(|f| f.2.clone())})
+        }).collect::<Vec<_>>()})),
+        Err(_) => detail(500, "pim.database"),
+    }
+}
+
+async fn dismiss(State(app): State<App>, h: Extension<Verified>, Path(id): Path<i64>) -> Response {
+    if !app.enabled {
+        return detail(404, "pim.disabled");
+    }
+    let w = match person(&h.0) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    match app
+        .sched
+        .store
+        .inbox_close(&w.person, id, "dismissed")
+        .await
+    {
+        Ok(true) => ok(json!({"dismissed": id})),
+        Ok(false) => detail(409, "the item is not new"),
+        Err(_) => detail(500, "pim.database"),
+    }
+}
+
+/// A person accepts what arrived by mail: an invitation becomes an event in their calendar, an update replaces the one they have (only
+/// a higher `SEQUENCE`, only from the organizer), a cancellation marks it cancelled. It is written through the data path, never the
+/// scheduling one: it marks nothing for invitations and **sends nothing**, not even an answer to the organizer (that is a message of
+/// its own, a separate step).
+async fn accept(State(app): State<App>, h: Extension<Verified>, Path(id): Path<i64>) -> Response {
+    if !app.enabled {
+        return detail(404, "pim.disabled");
+    }
+    let w = match person(&h.0) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let s = &app.sched;
+    let Ok(Some(row)) = s.store.inbox_get(&w.person, id).await else {
+        return detail(404, "inbox item not found");
+    };
+    if row.status != "new" {
+        return detail(409, "the item is not new");
+    }
+    let Ok(msg) = itip::parse(&row.raw) else {
+        return detail(409, "the item cannot be read");
+    };
+    if !matches!(msg.method.as_str(), "REQUEST" | "CANCEL") {
+        return detail(422, "pim.not_acceptable");
+    }
+    // the mail layer verified `sender`; an invitation must come from the organizer it names
+    if intent::organizer(&msg.cal).as_deref() != Some(row.sender.as_str()) {
+        return detail(409, "pim.organizer_mismatch");
+    }
+    let mut stored = msg.cal.clone();
+    stored.root.props.retain(|l| l.name != "METHOD");
+    for c in &mut stored.root.children {
+        // what an outsider writes is data: our own private extensions are never taken from it
+        c.props.retain(|l| !l.name.starts_with("X-ERI-"));
+    }
+    if stored.items().first().is_none_or(|c| c.name != "VEVENT") {
+        return detail(422, "only events are accepted by mail");
+    }
+    let existing = find(s, &w.person, &row.uid).await;
+    let (cal, href, cond, bytes) = match (msg.method.as_str(), existing) {
+        ("REQUEST", None) => {
+            let Ok(Some(c)) = s.store.calendar_at(&w.person, &w.person, "calendar").await else {
+                return detail(409, "no calendar to put it in");
+            };
+            let digest = Sha256::digest(row.uid.as_bytes());
+            let href = format!(
+                "{}.ics",
+                digest
+                    .iter()
+                    .take(12)
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+            );
+            (
+                c.id,
+                href,
+                Cond {
+                    if_none_match_star: true,
+                    ..Cond::default()
+                },
+                stored.to_string_canonical().into_bytes(),
+            )
+        }
+        ("REQUEST", Some((cal, o))) => {
+            let Ok(old) = ical::parse(&o.raw) else {
+                return detail(409, "the event cannot be read");
+            };
+            if intent::organizer(&old).as_deref() != Some(row.sender.as_str()) {
+                return detail(409, "pim.organizer_mismatch");
+            }
+            if itip::sequence(&stored) <= itip::sequence(&old) {
+                return detail(409, "pim.stale_update");
+            }
+            (
+                cal,
+                o.href.clone(),
+                Cond {
+                    if_match: Some(o.etag.clone()),
+                    ..Cond::default()
+                },
+                stored.to_string_canonical().into_bytes(),
+            )
+        }
+        ("CANCEL", Some((cal, o))) => {
+            let Ok(old) = ical::parse(&o.raw) else {
+                return detail(409, "the event cannot be read");
+            };
+            if intent::organizer(&old).as_deref() != Some(row.sender.as_str()) {
+                return detail(409, "pim.organizer_mismatch");
+            }
+            let seq = itip::sequence(&msg.cal)
+                .max(itip::sequence(&old))
+                .to_string();
+            let mut out = old.clone();
+            for c in out.root.children.iter_mut().filter(|c| c.name == "VEVENT") {
+                c.props
+                    .retain(|l| l.name != "STATUS" && l.name != "SEQUENCE");
+                c.props
+                    .push(eri_pim_core::content::Line::new("STATUS", "CANCELLED"));
+                c.props
+                    .push(eri_pim_core::content::Line::new("SEQUENCE", &seq));
+            }
+            (
+                cal,
+                o.href.clone(),
+                Cond {
+                    if_match: Some(o.etag.clone()),
+                    ..Cond::default()
+                },
+                out.to_string_canonical().into_bytes(),
+            )
+        }
+        ("CANCEL", None) => return detail(404, "the event is not in your calendars"),
+        _ => return detail(422, "pim.not_acceptable"),
+    };
+    let put = s
+        .store
+        .put_object(cal, &href, &bytes, &cond, &format!("itip:{}", row.sender))
+        .await;
+    match put {
+        Ok(ObjPut::Created(_) | ObjPut::Updated(_)) => {
+            let _ = s.store.inbox_close(&w.person, id, "applied").await;
+            app.mirror.touch();
+            ok(json!({"applied": true, "uid": row.uid, "method": msg.method}))
+        }
+        Ok(ObjPut::PreconditionFailed) => detail(409, "the event changed meanwhile: try again"),
+        Ok(ObjPut::UidConflict(_)) => detail(409, "another event has this uid"),
+        Ok(ObjPut::WrongComponent) => detail(422, "the calendar does not take this"),
         Err(_) => detail(500, "pim.database"),
     }
 }

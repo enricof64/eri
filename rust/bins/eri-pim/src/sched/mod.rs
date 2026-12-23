@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use eri_pim_core::ical::{self, Calendar};
 use eri_pim_sched::gate::{self, Ask, Facts, Mode, Policy, Verdict, Who};
 use eri_pim_sched::intent::{self, Intent};
-use eri_pim_sched::outbound::{NoSender, OutMessage, Outbound};
+use eri_pim_sched::outbound::{NoSender, OutMessage, Outbound, SendError};
 use eri_pim_sched::{imip, itip};
 use eri_pim_store::Store;
 use eri_pim_store::sched::NewLedger;
@@ -112,15 +112,29 @@ impl Sched {
         self.mode == Mode::Off
     }
 
-    /// From the environment: off unless `ERI_PIM_SCHED_MODE` says `dry_run` or `live`. There is no mail sender yet (the Outbound is
-    /// a refusing stand-in until ERI Mail's Rust sender exists), so `live` does not start: nothing is ever sent by accident.
+    /// From the environment: off unless `ERI_PIM_SCHED_MODE` says `dry_run` or `live`, with no mail sender: `live` does not start,
+    /// nothing is ever sent by accident. The process that hosts the mail layer calls [`Sched::from_env_with`] with its sender.
     pub fn from_env(store: Store) -> Result<Sched, String> {
+        Sched::from_env_with(store, None)
+    }
+
+    /// As [`Sched::from_env`], with the sender the host process wired in. `live` starts only when there is one.
+    pub fn from_env_with(
+        store: Store,
+        outbound: Option<Arc<dyn Outbound>>,
+    ) -> Result<Sched, String> {
         use eri_config::Env;
         let mode = Mode::parse(&eri_config::get_or(&Env, "ERI_PIM_SCHED_MODE", "off"));
-        if mode == Mode::Live {
-            return Err("ERI_PIM_SCHED_MODE=live needs a mail sender, and none is wired in yet: use dry_run".into());
+        if mode == Mode::Live && outbound.is_none() {
+            return Err(
+                "ERI_PIM_SCHED_MODE=live needs a mail sender, and none is wired in: use dry_run"
+                    .into(),
+            );
         }
         let mut s = Sched::off(store);
+        if let Some(o) = outbound {
+            s.outbound = o;
+        }
         s.mode = mode;
         s.kill = eri_config::flag(&Env, "ERI_PIM_SCHED_KILL").into();
         s.hosted_domains = eri_config::list(&Env, "ERI_PIM_SCHED_DOMAINS");
@@ -352,6 +366,8 @@ impl Sched {
                         continue;
                     }
                     let msg = OutMessage {
+                        person: w.person.clone(),
+                        mailbox: mail.clone(),
                         idempotency_key: key.clone(),
                         envelope_from: mail,
                         envelope_to: vec![i.attendee.clone()],
@@ -362,9 +378,32 @@ impl Sched {
                             self.store.ledger_set(key, "sent", "").await.map_err(db)?;
                             out.sent += 1;
                         }
-                        Err(e) => {
+                        Err(SendError::Held(why)) => {
                             self.store
-                                .ledger_set(key, "failed", &format!("{e:?}"))
+                                .ledger_set(key, "suppressed", &why)
+                                .await
+                                .map_err(db)?;
+                            out.suppressed += 1;
+                        }
+                        Err(SendError::Unknown(why)) => {
+                            // it may have left: shown as failed with the reason, never resent by anything
+                            self.store
+                                .ledger_set(
+                                    key,
+                                    "failed",
+                                    &format!("outcome unknown, do not resend: {why}"),
+                                )
+                                .await
+                                .map_err(db)?;
+                        }
+                        Err(e) => {
+                            let why = match e {
+                                SendError::Refused(c) => format!("refused: {c}"),
+                                SendError::Transient(c) => format!("transient: {c}"),
+                                _ => String::new(),
+                            };
+                            self.store
+                                .ledger_set(key, "failed", &why)
                                 .await
                                 .map_err(db)?;
                         }

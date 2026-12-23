@@ -10,6 +10,10 @@ use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutMessage {
+    /// the person whose invitation this is (the mail layer decides with whose mailbox and limits it leaves)
+    pub person: String,
+    /// the mailbox it leaves from: the organizer's own address, which this installation hosts
+    pub mailbox: String,
     pub idempotency_key: String,
     pub envelope_from: String,
     pub envelope_to: Vec<String>,
@@ -23,6 +27,10 @@ pub enum SendError {
     Refused(String),
     /// try again later (the ledger keeps the row; nothing retries by itself)
     Transient(String),
+    /// the mail layer cannot say whether it left: the ledger keeps it as failed with that reason and nothing ever resends it
+    Unknown(String),
+    /// the mail layer took it but did not send it (its own dry run or kill switch): not a delivery, recorded as suppressed
+    Held(String),
 }
 
 pub type SendFuture<'a> = Pin<Box<dyn Future<Output = Result<(), SendError>> + Send + 'a>>;

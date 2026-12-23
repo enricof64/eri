@@ -966,6 +966,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-imip-bridge"
+version = "0.1.0"
+dependencies = [
+ "eri-mail-send",
+ "eri-pim-core",
+ "eri-pim-sched",
+ "tokio",
+]
+
+[[package]]
 name = "eri-import-fetch"
 version = "0.1.0"
 dependencies = [

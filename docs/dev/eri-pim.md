@@ -518,10 +518,39 @@ live calendar. Import only events that end within the last 30 days and everythin
 future); older ones stay as a **read-only archive** in the plain-file export (`.ics` under `archive/`, which `rebuild` ignores), never
 in the live calendar, so nothing old can ever invite. Imported events are stored with `sched_mode = 'none'` by construction.
 
-**The sender.** There is no mail sender in this repository: the `docs/dev/eri-mail-send-contract.md` that the plan names is not in the
-tree, so `eri_pim_sched::outbound::Outbound` is kept minimal (the whole message, an envelope, an idempotency key) and has a recording
-double and a refusing stand-in. The service wires the refusing one: `ERI_PIM_SCHED_MODE=live` therefore refuses to start, and nothing can
-leave until ERI Mail's Rust sender exists and is wired in (a later change, with its own review).
+**The sender.** `eri_pim_sched::outbound::Outbound` stays minimal (person, mailbox, the whole message, an envelope, an idempotency key). The
+real one is `eri-imip-bridge::EngineOutbound`, a crate of its own that no `eri-pim*` package depends on (so the data path still cannot
+reach a sender, and `no_send_paths.rs` is untouched): it hands the message to ERI Mail's `Engine::send_prepared` (the internal interface of
+`docs/dev/eri-mail-send-contract.md`). The process that hosts the mail layer owns the `Engine`; it builds the adapter and calls
+`Sched::from_env_with(store, Some(outbound))`. Without one, `ERI_PIM_SCHED_MODE=live` still refuses to start. What the mail layer adds on its
+own: the person's per-mailbox `send_enabled`, its kill switch, its limits, the audit and its own idempotency claim (a replay is one send).
+What the adapter adds: only an iMIP message leaves (a `text/calendar` part with `method` REQUEST, CANCEL or REPLY), recipients are the
+attendees the scheduling code planned (a smuggled Bcc is refused by the mail layer), and the outcomes map as follows:
+
+| mail layer | adapter | ledger |
+|---|---|---|
+| sent (or a replay) | `Ok` | `sent` |
+| its dry run, its kill switch, the person's send switch off | `Held` | `suppressed` (a dry run is never a delivery) |
+| rate limited, unreachable | `Transient` | `failed`, reason `transient: ...` (nothing retries by itself) |
+| rejected, unknown mailbox, not an iMIP message | `Refused` | `failed`, reason `refused: ...` |
+| outcome unknown (may have left) | `Unknown` | `failed`, reason `outcome unknown, do not resend` |
+
+In this repository the adapter is tested against the real `Engine` with a scripted provider; `eri-mail` (the host) does not call it yet,
+and the PIM service and the mail service are separate processes, so the cross-process path (an HTTP call into the mail layer) is the open
+step before `live` can be used.
+
+**Mail that arrives (phase 6b).** The mail layer hands over `{user_id, sender, mime}` (the whole mail, RFC 5322) or `{user_id, sender, ics}`
+to `POST /v1/pim/sched/inbound` (service credential only). `imip::extract` finds the first calendar part (a `text/calendar` part or an
+`.ics` attachment, nested multipart, base64 or quoted-printable; bounded: 4 MiB, 6 levels, 64 parts); the `method` the part announces must
+equal the calendar's own `METHOD`. An answer (REPLY) whose `ATTENDEE` is the verified sender is recorded on the organizer's event
+(`PARTSTAT`), sends nothing; everything else becomes an inbox item. A mail delivered twice is one item. The person reads
+`GET /v1/pim/sched/inbox` (sender, title, start, and whether the sender is the organizer the calendar names) and
+`POST /v1/pim/sched/inbox/{id}/accept` or `/dismiss` (a person only: an agent or a service gets 403). Accepting a REQUEST creates the event
+in the person's own calendar, or replaces it if the sequence is higher and the organizer is the same; a CANCEL marks the event
+`CANCELLED`; an invitation whose organizer is not the verified sender, a stale update and a counter-proposal are refused. The accepted
+event is written through the data path: `METHOD` and any `X-ERI-*` property the outsider wrote are dropped, `sched_mode` stays `none`,
+**nothing is sent, not even an answer to the organizer** (the answer is a message of its own and a later step). Tests:
+`tests/sched_imip.rs`, `crates/eri-pim-sched/tests/imip_extract.rs`.
 
 **Interoperability (reconstructed from documented behaviour, not tested on devices).**
 - *Apple (Calendar on iOS and macOS):* a client that sees `calendar-auto-schedule` stops sending iMIP itself and relies on the server.
@@ -535,8 +564,7 @@ leave until ERI Mail's Rust sender exists and is wired in (a later change, with 
 
 **Not done in this phase (and said so).** The CalDAV scheduling collections (`schedule-inbox`, `schedule-outbox`, `calendar-auto-schedule`,
 `schedule-tag`, the free-busy `POST`) and `SCHEDULE-STATUS` on the attendees; attendees on `/v1/calendar` writes (an event is invited
-from a device's CalDAV write today); the mail layer's call to `/v1/pim/sched/inbound` (the endpoint exists and is held by tests); a real
-sender; releasing pending messages by themselves after a confirmation (a person saves again).
+from a device's CalDAV write today); the mail layer's call to `/v1/pim/sched/inbound` (the endpoint exists and is held by tests); the answer (RSVP) an attendee sends from ERI; the cross-process call from the PIM service to the mail host; releasing pending messages by themselves after a confirmation (a person saves again).
 
 ## Phase 7: hardening
 

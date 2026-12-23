@@ -28,6 +28,17 @@ pub struct LedgerRow {
     pub created_at: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct InboxRow {
+    pub id: i64,
+    pub uid: String,
+    pub method: String,
+    pub sender: String,
+    pub status: String,
+    pub received_at: String,
+    pub raw: Vec<u8>,
+}
+
 pub struct NewLedger<'a> {
     pub idem_key: &'a str,
     pub person: &'a str,
@@ -245,5 +256,74 @@ impl Store {
             )
             .await?
             .get(0))
+    }
+
+    /// What waits in a person's inbox (newest first). Never another person's.
+    pub async fn inbox_list(&self, person: &str, limit: i64) -> Result<Vec<InboxRow>> {
+        let c = self.conn().await?;
+        Ok(c
+            .query(
+                "SELECT id, uid, method, sender, status, received_at::text, raw FROM pim.sched_inbox WHERE person = $1 ORDER BY id DESC LIMIT $2",
+                &[&person, &limit],
+            )
+            .await?
+            .iter()
+            .map(|r| InboxRow {
+                id: r.get(0),
+                uid: r.get(1),
+                method: r.get(2),
+                sender: r.get(3),
+                status: r.get(4),
+                received_at: r.get(5),
+                raw: r.get(6),
+            })
+            .collect())
+    }
+
+    pub async fn inbox_get(&self, person: &str, id: i64) -> Result<Option<InboxRow>> {
+        let c = self.conn().await?;
+        Ok(c
+            .query_opt(
+                "SELECT id, uid, method, sender, status, received_at::text, raw FROM pim.sched_inbox WHERE person = $1 AND id = $2",
+                &[&person, &id],
+            )
+            .await?
+            .map(|r| InboxRow {
+                id: r.get(0),
+                uid: r.get(1),
+                method: r.get(2),
+                sender: r.get(3),
+                status: r.get(4),
+                received_at: r.get(5),
+                raw: r.get(6),
+            }))
+    }
+
+    /// `new` -> `applied` or `dismissed`, once: false when it was not `new` any more (two clicks do one thing).
+    pub async fn inbox_close(&self, person: &str, id: i64, status: &str) -> Result<bool> {
+        let c = self.conn().await?;
+        Ok(c.execute(
+            "UPDATE pim.sched_inbox SET status = $3 WHERE person = $1 AND id = $2 AND status = 'new'",
+            &[&person, &id, &status],
+        )
+        .await?
+            == 1)
+    }
+
+    /// Whether this exact message (same sender, method, bytes) is already waiting or was handled: a mail delivered twice is one item.
+    pub async fn inbox_seen(
+        &self,
+        person: &str,
+        sender: &str,
+        method: &str,
+        raw: &[u8],
+    ) -> Result<Option<i64>> {
+        let c = self.conn().await?;
+        Ok(c.query_opt(
+            "SELECT id FROM pim.sched_inbox WHERE person = $1 AND sender = $2 AND method = $3 AND raw = $4 LIMIT 1",
+            &[&person, &sender, &method, &raw],
+        )
+        .await?
+        .map(|r| r.get(0)))
     }
 }
