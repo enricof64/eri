@@ -22,6 +22,7 @@ import re
 import ssl
 import threading
 import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
@@ -169,6 +170,11 @@ def parse_fetch(data: Any) -> List[Dict[str, Any]]:
     return [m for m in msgs if m["uid"]]
 
 
+def _gmail_gaps() -> Any:
+    from ... import gmail_api                      # the one `Gaps` type the service already knows (counts per code + capped ids)
+    return gmail_api.Gaps()
+
+
 def _internal_iso(s: str) -> str:
     try:
         return datetime.strptime(s, "%d-%b-%Y %H:%M:%S %z").astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
@@ -211,6 +217,48 @@ BACKOFF_S = (3600.0, 7200.0, 14400.0, 28800.0, 43200.0)       # 1 h, 2 h, 4 h, 8
 LOGIN_PAUSE_S = 1800.0                                         # a refused login: do not hammer it with the same password
 
 
+MAX_SINGLE_FAILURES = 8        # per call: past this the server is broadly unwell, the rest is counted without more round trips
+
+
+def fetch_resilient(g: "ReadGuard", uids: List[str], spec: str, note: Callable[[str, str], None],
+                    pace: Optional[Callable[[int], None]] = None) -> List[Any]:
+    """FETCH `uids`; a batch the server answers with NO/BAD (or a tagged error) is split in halves and retried, down to one
+    message, so ONE unreadable message costs only itself and never the 49 next to it. The ones that still fail are
+    reported to `note(uid, status)` (a visible counter, see `error_counters`), never dropped silently. A broken connection
+    (`abort`, EOF, a socket error) still propagates: that is the caller's reconnect path, not a bad message."""
+    out: List[Any] = []
+    todo: List[List[str]] = [uids[i:i + BATCH] for i in range(0, len(uids), BATCH)]
+    failures = 0
+    while todo:
+        part = todo.pop(0)
+        if failures >= MAX_SINGLE_FAILURES:
+            for u in part:
+                note(u, "SKIPPED")
+            continue
+        if pace is not None:
+            pace(len(part))
+        try:
+            typ, data = g.uid("FETCH", ",".join(part), spec)
+        except imaplib.IMAP4.abort:
+            raise
+        except imaplib.IMAP4.error as e:                 # imaplib raises on a tagged BAD
+            if _PROTECT.search(str(e)):
+                raise                                    # the provider is protecting the account: that is a pause, not a bad message
+            typ, data = "BAD", None
+        if typ == "OK":
+            out.append(data)
+            continue
+        if _PROTECT.search(" ".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x) for x in (data or []))):
+            raise imaplib.IMAP4.error(" ".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else str(x) for x in (data or [])))
+        if len(part) == 1:
+            failures += 1
+            note(part[0], str(typ)[:12] or "NO")
+            continue
+        half = len(part) // 2
+        todo[0:0] = [part[:half], part[half:]]
+    return out
+
+
 class ImapAdapter:
     kind = "imap"
     caps = B.CAPS_READ | {"meta_by_id", "id_listing"}
@@ -229,6 +277,19 @@ class ImapAdapter:
         self._g: Optional[ReadGuard] = None
         self._lock = threading.Lock()
         self._folders: Optional[List[Tuple[str, str, List[str]]]] = None
+        self.gaps = _gmail_gaps()                    # messages a read could not get: the sync keeps their ids and retries them
+        self._errs: Counter = Counter()              # (op, status, reason) -> answers that were not OK, for `last_errors`
+        self._fetch_ctx = ("", 0)                    # (folder hash, uidvalidity) of the fetch in progress, for the gap ids
+
+    def error_counters(self) -> List[Dict[str, Any]]:
+        """Failed answers per (operation, IMAP status, reason) since this adapter was made: counts only, nothing from the mail."""
+        return [{"op": op, "status": st, "reason": rs, "count": n} for (op, st, rs), n in sorted(self._errs.items())]
+
+    def _note_unreadable(self, uid: str, status: str) -> None:
+        self._errs[("fetch", status, "unreadable_message")] += 1
+        fh, uv = self._fetch_ctx
+        if fh:
+            self.gaps.note(f"i:{fh}.{uv}.{uid}", "mail.unreadable")
 
     # ── the single guarded connection (blocking; always called through a thread) ──
     def _conn(self) -> ReadGuard:
@@ -320,10 +381,8 @@ class ImapAdapter:
         fh, out = _fh(name), []
         spec = (f"(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS ({HDR_FIELDS})] "
                 f"BODY.PEEK[TEXT]<0.{SNIPPET_BYTES}>)")
-        for i in range(0, len(uids), BATCH):
-            typ, data = g.uid("FETCH", ",".join(uids[i:i + BATCH]), spec)
-            if typ != "OK":
-                continue
+        self._fetch_ctx = (fh, uv)
+        for data in fetch_resilient(g, uids, spec, self._note_unreadable):
             for m in parse_fetch(data):
                 out.append(self._envelope(fh, name, uv, m))
         return out
