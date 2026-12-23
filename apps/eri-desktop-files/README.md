@@ -7,7 +7,7 @@ the files address) plus **Folders on this Mac**, which keeps ordinary folders in
 It is **its own Gradle build** (`settings.gradle.kts` here). It compiles the `commonMain` sources of `:core:model`, `:core:network`,
 `:core:store`, `:core:designsystem`, `:core:files` and `:core:filesui` by path, so the Android and iOS builds, their module graph and
 their dependency verification are untouched. What the shared code asks of the platform is in `src/jvmMain/.../Platform*.kt`.
-Not in CI: a Mac builds it (`dependency verification` of this build is a follow-up before CI takes it over).
+Not in CI yet: a Mac builds it. Its dependencies are checked against `gradle/verification-metadata.xml`.
 
 ```bash
 # a Mac, JDK 17, the Rust toolchain of rust/rust-toolchain.toml

@@ -12,6 +12,7 @@ class MacTexts(
     val caFile: String, val needsDeviceToken: String,
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
+    val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -32,6 +33,8 @@ class MacTexts(
                 "disk_full" to "The disk is full",
             ),
             "Last in step", "never", "Needs you", "Not synced", "Waiting for a decision", "Upload it",
+            "Keep in step when the app is closed", "A login item of yours: it starts at login and runs eri-sync for this folder. Turn it off to stop it.",
+            "Show in Finder", "The login item could not be changed.",
         )
 
         val ITALIAN = MacTexts(
@@ -50,6 +53,8 @@ class MacTexts(
                 "disk_full" to "Il disco è pieno",
             ),
             "Ultima volta allineata", "mai", "Serve te", "Non sincronizzati", "In attesa di una decisione", "Caricalo",
+            "Tieni allineata anche ad app chiusa", "Un elemento di login tuo: parte all'accesso ed esegue eri-sync per questa cartella. Spegnilo per fermarlo.",
+            "Mostra nel Finder", "Non è stato possibile cambiare l'elemento di login.",
         )
     }
 }

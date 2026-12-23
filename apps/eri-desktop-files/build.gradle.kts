@@ -56,6 +56,17 @@ kotlin {
     }
 }
 
+// Never used to build: resolving it (gradle/verification/resolve-all.init.gradle) lists the native runtime of every machine the app is
+// built or tested on in the dependency verification, whichever of them regenerates it.
+val allDesktopOs by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    allDesktopOs(compose.desktop.macos_arm64)
+    allDesktopOs(compose.desktop.linux_x64)
+}
+
 compose.resources {
     packageOfResClass = "io.github.enricof64.eri.filesui.resources"
     publicResClass = true

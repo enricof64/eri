@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MPL-2.0
+// Init script for regenerating gradle/verification-metadata.xml of the Mac app (docs/dev/eri-files-mac.md, section 14):
+// adds the task `resolveAll`, which resolves every resolvable configuration of the build and every buildscript classpath, so the
+// checksums cover what no single build task happens to touch (the `allDesktopOs` configuration of build.gradle.kts brings the native
+// runtimes of macOS arm64 and Linux x86_64, so either machine writes both).
+gradle.rootProject { root ->
+    root.tasks.register("resolveAll") {
+        doLast {
+            root.allprojects.each { p ->
+                (p.configurations.toList() + p.buildscript.configurations.toList()).each { c ->
+                    if (!c.canBeResolved) return
+                    try {
+                        c.incoming.artifactView { v -> v.lenient = true }.files.files
+                    } catch (Throwable t) {
+                        println "resolveAll: skip ${p.path}:${c.name}: ${t.class.simpleName}"
+                    }
+                }
+            }
+        }
+    }
+}
