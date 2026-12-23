@@ -24,6 +24,8 @@ pub struct App {
     pub service: Arc<Service>,
     /// Feature flag: off = every `/v1/mail` route answers `404 mail.disabled`.
     pub enabled: bool,
+    /// `ERI_MAIL_PIN_WRITES`: off = `PUT /senders/categories` answers `403 mail.writes_disabled` and the store is never written.
+    pub pin_writes: bool,
 }
 
 fn err(e: &MailError) -> Response {
@@ -157,6 +159,9 @@ async fn senders(State(app): State<App>, h: HeaderMap, method: Method, body: Byt
     };
     let svc = app.service.clone();
     if method == Method::PUT {
+        if !app.pin_writes {
+            return err(&MailError::new(403, "mail.writes_disabled"));
+        }
         let Ok(b) = serde_json::from_slice::<Value>(&body) else {
             return err(&MailError::new(422, "mail.bad_body"));
         };

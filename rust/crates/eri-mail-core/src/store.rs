@@ -583,9 +583,9 @@ impl ReadStore {
         cursor: Option<(i64, i64)>,
         limit: usize,
         pool: usize,
-    ) -> Option<Vec<Hit>> {
+    ) -> Result<Option<Vec<Hit>>, rusqlite::Error> {
         if !self.fts_present || (!s.to.is_empty() && !self.to_indexed()) {
-            return None;
+            return Ok(None);
         }
         let fold = |v: &str| v.replace('"', " ").trim().to_string();
         let mut parts: Vec<String> = vec![];
@@ -617,7 +617,7 @@ impl ReadStore {
                 .map(|w| format!("rcpt : \"{w}\"*")),
         );
         if parts.is_empty() {
-            return None;
+            return Ok(None);
         }
         let matchq = parts.join(" AND ");
         let (mut w, mut a) = (vec![], vec![]);
@@ -701,8 +701,21 @@ impl ReadStore {
             })?;
             rows.collect()
         };
-        // an FTS syntax problem answers no hits, as the oracle does
-        Some(run().unwrap_or_default())
+        // only an FTS syntax problem answers no hits (the oracle's rule); a locked or broken database is an error, never "no results"
+        match run() {
+            Ok(v) => Ok(Some(v)),
+            Err(e) => {
+                let m = e.to_string().to_lowercase();
+                if ["fts5", "syntax", "no such column"]
+                    .iter()
+                    .any(|k| m.contains(k))
+                {
+                    Ok(Some(vec![]))
+                } else {
+                    Err(e)
+                }
+            }
+        }
     }
 
     fn msg_where(a: &str, s: &SearchFilter, w: &mut Vec<String>, args: &mut Vec<Sql>) {

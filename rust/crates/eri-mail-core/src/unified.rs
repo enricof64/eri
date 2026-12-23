@@ -620,6 +620,7 @@ impl Service {
                         300,
                     )
                 };
+                let hits = hits.map_err(|_| MailError::new(500, "mail.store_unavailable"))?;
                 got.extend(hits.unwrap_or_default().into_iter().map(|h| (*m, h)));
             }
             let page: Vec<(&Mbx, Hit)>;

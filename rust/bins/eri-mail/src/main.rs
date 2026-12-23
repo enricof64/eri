@@ -2,6 +2,7 @@
 //! `eri-mail serve`: the ERI Mail core service. Port 8799 by default (see docs/dev/eri-mail.md for the port table).
 //!
 //! Variables: `ERI_MAIL_LISTEN` (default `127.0.0.1:8799`), `ERI_MAIL_ENABLED` (flag; off = `404 mail.disabled`),
+//! `ERI_MAIL_PIN_WRITES` (flag, off by default: the only write of this slice, the sender pin),
 //! `ERI_MAIL_STORE_DIR`, `ERI_MAIL_KEY_FILE` (the key file of the Python store, mode 0600), `ERI_MAIL_MAILBOXES_FILE`
 //! (`mailboxes.json`: person -> mailbox chips; until the Brain API provides them).
 
@@ -38,6 +39,7 @@ fn run() -> Result<(), String> {
     let app = App {
         service: Arc::new(service),
         enabled,
+        pin_writes: eri_config::flag(&env, "ERI_MAIL_PIN_WRITES"),
     };
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)

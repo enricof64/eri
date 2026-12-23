@@ -3,7 +3,7 @@
 The owner chose option B (2026-12-23): Rust owns the mail store and `/v1/mail`; Python stays for the AI only (triage, summaries, drafts,
 agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_plans/audit-20261219/eri-mail-rust-eval-20261223.md`,
 `eri-mail-rust-g1-20261223.md`. The HTTP contract and the golden fixtures are `docs/dev/eri-mail-core-contract.md` and
-`shared/mail-golden/` (written by the M2a work; this PR does not contain them: the golden test skips until they land, and `materialise.py` needs the M2a oracle).
+`shared/mail-golden/` (written by the M2a work; this PR is stacked on #248, and `materialise.py` needs the M2a oracle).
 
 ## State of this slice
 
@@ -14,7 +14,7 @@ agent tools), reading and writing through HTTP. Evaluation and the G1 gate: `_pl
 | not yet | the writer (ckey grouping, `conv` maintenance, migrations, sync adapters, outbox), semantic search, `live` mailbox mode, rate limits |
 | golden | `bins/eri-mail/tests/golden.rs` replays all 55 steps of `shared/mail-golden/expected.json` over HTTP: 55 pass. It works on a copy of the fixture stores because the pin steps write. |
 
-The only write is the sender pin: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
+The only write is the sender pin, behind `ERI_MAIL_PIN_WRITES` (off by default; off answers `403 mail.writes_disabled`). Python writes the same store, so turn it on only when Python no longer pins: one DML statement (`INSERT ... ON CONFLICT` / `DELETE`) on the existing `sender_pref` table through a
 separate read-write connection. There is no DDL anywhere in this slice; the stores are otherwise opened `SQLITE_OPEN_READ_ONLY`
 and `fts.db` is attached `mode=ro`.
 
@@ -26,7 +26,7 @@ rust/crates/eri-mail-core/tests/materialise.sh /tmp/mailfix
 cd rust && ERI_MAIL_GOLDEN_STORE=/tmp/mailfix cargo test -p eri-mail-server --test golden -- --nocapture
 ```
 
-Without `ERI_MAIL_GOLDEN_STORE` the golden test skips and says so. `cases.json` has one case, `inbox_page4_last`, that asks for the
+Without `ERI_MAIL_GOLDEN_STORE` the golden test skips and says so, and it is NOT wired into CI yet (the Rust job of `tests.yml` has no oracle image step), so the 55/55 is verified locally only. `cases.json` has one case, `inbox_page4_last`, that asks for the
 page after the last one (the cursor is null, so the oracle replays page 1); the harness mirrors that, the case should be fixed on the M2a side.
 
 ## Port

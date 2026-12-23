@@ -29,6 +29,7 @@ fn serve(dir: &std::path::Path, enabled: bool) -> SocketAddr {
     let app = App {
         service: Arc::new(svc),
         enabled,
+        pin_writes: true,
     };
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     l.set_nonblocking(true).unwrap();
@@ -172,7 +173,7 @@ fn replays_the_golden_steps_it_implements() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../shared/mail-golden/expected.json");
     let Ok(text) = std::fs::read_to_string(&golden) else {
         eprintln!(
-            "SKIPPED: shared/mail-golden/expected.json is not in this tree yet (it lands with the M2a contract PR)"
+            "SKIPPED: shared/mail-golden/expected.json is not in this tree yet (it comes with the M2a contract PR #248 this branch is stacked on)"
         );
         return;
     };
