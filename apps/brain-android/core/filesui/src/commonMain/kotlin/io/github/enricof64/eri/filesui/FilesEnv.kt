@@ -23,6 +23,9 @@ interface LocalFileHost {
 
     fun canShow(kind: PreviewKind): Boolean
 
+    /** Whether the local copy [handle] can really be drawn (a damaged or password PDF cannot): false = the details card. Cheap; default yes. */
+    fun canRender(kind: PreviewKind, handle: String): Boolean = true
+
     @Composable
     fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier)
 

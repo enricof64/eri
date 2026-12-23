@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.github.enricof64.eri.files.UploadSource
 import java.io.FileInputStream
 import android.os.ParcelFileDescriptor
+import java.util.concurrent.atomic.AtomicBoolean
 import android.webkit.MimeTypeMap
 import android.widget.MediaController
 import android.widget.VideoView
@@ -44,34 +45,62 @@ import io.github.enricof64.eri.filesui.resources.archive_entries
 import io.github.enricof64.eri.filesui.resources.preview_cannot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
 
-/** The platform renderer of S1: Android's own `PdfRenderer` (no dependency). One page open at a time, as the class requires. */
+/**
+ * The platform renderer of S1: Android's own `PdfRenderer` (no dependency). It allows one open page at a time, so renders queue on
+ * a lock. [PdfDocument.close] may come from the screen while a page is being drawn: it then waits for that page (no use after close).
+ */
 object PlatformPdfEngine : PdfEngine {
-    override fun open(path: String): PdfDocument? = runCatching {
-        val pfd = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
-        val r = PdfRenderer(pfd)
-        object : PdfDocument {
+    override fun open(path: String): PdfOpenResult {
+        val pfd = try { ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY) } catch (e: Exception) { return PdfOpenResult.Failed(PdfFailure.DAMAGED) }
+        val r = try {
+            PdfRenderer(pfd)
+        } catch (e: SecurityException) {
+            runCatching { pfd.close() }; return PdfOpenResult.Failed(PdfFailure.PASSWORD)
+        } catch (e: Exception) {
+            runCatching { pfd.close() }; return PdfOpenResult.Failed(PdfFailure.DAMAGED)
+        }
+        return PdfOpenResult.Opened(object : PdfDocument {
             private val lock = Mutex()
-            override val pageCount get() = r.pageCount
-            override suspend fun render(index: Int, widthPx: Int): ImageBitmap = lock.withLock {
-                withContext(Dispatchers.Default) {
-                    r.openPage(index).use { p ->
-                        val h = (widthPx.toFloat() * p.height / p.width).toInt().coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
-                        p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        bmp.asImageBitmap()
+            private val closing = AtomicBoolean(false)
+            private val closed = AtomicBoolean(false)
+            override val pageCount = r.pageCount
+
+            private fun finish() {
+                if (closed.compareAndSet(false, true)) { runCatching { r.close() }; runCatching { pfd.close() } }
+            }
+
+            override suspend fun render(index: Int, widthPx: Int): ImageBitmap {
+                lock.lock()
+                try {
+                    check(!closing.get()) { "the document is closed" }
+                    return withContext(Dispatchers.Default) {
+                        r.openPage(index).use { p ->
+                            val h = (widthPx.toFloat() * p.height / p.width).toInt().coerceAtLeast(1)
+                            val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
+                            p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bmp.asImageBitmap()
+                        }
                     }
+                } finally {
+                    lock.unlock()
+                    // close() may have come while the page was drawn (its tryLock failed): the last one out closes, after the lock is free
+                    if (closing.get() && lock.tryLock()) { try { finish() } finally { lock.unlock() } }
                 }
             }
-            override fun close() { runCatching { r.close() }; runCatching { pfd.close() } }
-        }
-    }.getOrNull()
+
+            override fun close() {
+                closing.set(true)
+                // a page is being drawn: the render closes the document when it ends; otherwise close it now
+                if (lock.tryLock()) { try { finish() } finally { lock.unlock() } }
+            }
+        })
+    }
 }
 
 /**
@@ -161,6 +190,10 @@ class AndroidLocalFileHost(
         val base = "${space}_${item.id}_${item.etag}".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
         return if (ext.isEmpty()) base else "$base.$ext"
     }
+
+    /** A PDF the engine cannot open (damaged, password, no pages) is answered with the details card, not a blank viewer. */
+    override fun canRender(kind: PreviewKind, handle: String): Boolean =
+        kind != PreviewKind.PDF || pdf.canDraw(handle)
 
     override fun canShow(kind: PreviewKind) =
         kind == PreviewKind.PDF || kind == PreviewKind.IMAGE || kind == PreviewKind.AUDIO || kind == PreviewKind.VIDEO || kind == PreviewKind.ARCHIVE

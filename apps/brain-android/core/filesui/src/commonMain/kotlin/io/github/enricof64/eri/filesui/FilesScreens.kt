@@ -91,7 +91,9 @@ import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
 import io.github.enricof64.eri.ui.components.MarkdownText
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -136,7 +138,7 @@ fun FilesRoot(env: FilesEnv) {
 }
 
 @Composable
-private fun Banner(text: String) {
+internal fun Banner(text: String) {
     Text(
         text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -144,7 +146,7 @@ private fun Banner(text: String) {
 }
 
 @Composable
-private fun offlineText(o: FilesOffline): String {
+internal fun offlineText(o: FilesOffline): String {
     val a = FilesFormat.age(o.ageMs)
     val age = when (a.unit) {
         FilesFormat.Unit.NOW -> stringResource(Res.string.age_now)
@@ -371,44 +373,7 @@ private fun EntryRow(e: Entry, pinned: Boolean, canWrite: Boolean, onRename: (()
     )
 }
 
-// ---------------------------------------------------------------------------------------------- board 3: search
-
-@Composable
-private fun SearchTab(env: FilesEnv, open: (PreviewRequest) -> Unit) {
-    var q by remember { mutableStateOf("") }
-    val result by produceState<FilesLoad<List<Entry>>?>(null, q, env) {
-        if (q.isBlank()) { value = null; return@produceState }
-        delay(300)
-        value = env.repo.search(q)
-    }
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            q, { q = it }, singleLine = true, label = { Text(stringResource(Res.string.search_hint)) },
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-        )
-        when (val r = result) {
-            null -> if (q.isBlank()) Text(stringResource(Res.string.search_start), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            is FilesLoad.Failed -> ErrorBox(r.error, null)
-            is FilesLoad.Ready -> {
-                r.offline?.let { Banner(offlineText(it)) }
-                if (r.data.isEmpty()) Text(stringResource(Res.string.search_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn {
-                    items(r.data, key = { (it.item.space ?: "") + "/" + it.item.id }) { e ->
-                        ListItem(
-                            headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(e.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingContent = { Icon(if (e.item.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
-                            modifier = Modifier.clickable(enabled = !e.item.isDir) {
-                                val files = r.data.filter { !it.item.isDir && it.item.space == e.item.space }
-                                open(PreviewRequest(e.item.space.orEmpty(), files, files.indexOfFirst { it.item.id == e.item.id }.coerceAtLeast(0)))
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
+// board 3 (search): SearchUi.kt
 
 // ---------------------------------------------------------------------------------------------- shared
 
@@ -526,6 +491,7 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry) {
 private suspend fun localOrDetails(env: FilesEnv, space: String, item: FileItem, kind: PreviewKind, progress: (Float) -> Unit): PageState {
     if (!env.local.canShow(kind)) return PageState.Details(kind, null)
     val handle = try { env.local.fetch(env.backend, space, item, progress) } catch (e: FilesError.Unsupported) { return PageState.Details(kind, null) }
+    if (!withContext(Dispatchers.Default) { env.local.canRender(kind, handle) }) return PageState.Details(kind, handle)
     return PageState.Local(kind, handle)
 }
 

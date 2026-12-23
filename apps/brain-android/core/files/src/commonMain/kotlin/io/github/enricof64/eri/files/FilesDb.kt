@@ -56,6 +56,14 @@ class SqlFilesCache(private val db: SqlDb) : FilesCache {
 
     override fun remove(key: String) = db.execute("DELETE FROM cache WHERE key = ?", key)
 
+    override fun scan(prefix: String): List<Pair<String, CachedEntry>> {
+        // a key may hold % or _ (a user name, a space name): they must not act as wildcards
+        val like = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        return db.query("SELECT key, json, saved_at FROM cache WHERE key LIKE ? ESCAPE '\\'", listOf(like)) {
+            it.string("key") to CachedEntry(it.string("json"), it.long("saved_at"))
+        }
+    }
+
     override fun clear() = db.execute("DELETE FROM cache")
 }
 

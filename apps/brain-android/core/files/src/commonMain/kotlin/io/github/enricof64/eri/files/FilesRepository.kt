@@ -14,11 +14,14 @@ interface FilesCache {
     fun put(key: String, entry: CachedEntry)
     fun remove(key: String)
     fun clear()
+    /** Every entry whose key starts with [prefix] (the offline search reads the cached folders this way). Default: none. */
+    fun scan(prefix: String): List<Pair<String, CachedEntry>> = emptyList()
 }
 
 class MemoryFilesCache : FilesCache {
     private val map = HashMap<String, CachedEntry>()
     override fun get(key: String) = map[key]
+    override fun scan(prefix: String) = map.entries.filter { it.key.startsWith(prefix) }.map { it.key to it.value }
     override fun put(key: String, entry: CachedEntry) { map[key] = entry }
     override fun remove(key: String) { map.remove(key) }
     override fun clear() = map.clear()
@@ -57,10 +60,15 @@ class FilesRepository(
     /** One page of a folder. [path] is the folder's own path (empty for the space root); [after] is the previous page's `next`. */
     suspend fun folder(space: String, parentId: String?, path: String, after: String? = null, limit: Int = 500): FilesLoad<Folder> {
         val k = key("folder", space, parentId.orEmpty(), after.orEmpty())
-        return when (val r = read(k, FolderPage.serializer()) { backend.listFolder(space, parentId, after, limit) }) {
+        // The cached page carries each item's path and space, so the offline search can name a place without the folder stack.
+        val fetch: suspend () -> FolderPage = {
+            val page = backend.listFolder(space, parentId, after, limit)
+            page.copy(items = page.items.map { it.copy(path = FilePath.child(path, it.name), space = space) })
+        }
+        return when (val r = read(k, FolderPage.serializer(), fetch)) {
             is FilesLoad.Failed -> r
             is FilesLoad.Ready -> FilesLoad.Ready(
-                Folder(space, parentId, path, r.data.items.map { Entry(it, FilePath.child(path, it.name)) }, r.data.etag, r.data.next),
+                Folder(space, parentId, path, r.data.items.map { Entry(it, it.path ?: FilePath.child(path, it.name)) }, r.data.etag, r.data.next),
                 r.offline,
             )
         }
@@ -83,6 +91,25 @@ class FilesRepository(
             is FilesLoad.Failed -> r
             is FilesLoad.Ready -> FilesLoad.Ready(SharedFolders.order(r.data), r.offline)
         }
+
+    /**
+     * What this phone already knows of the tree: every item of every folder page read before (and kept in the cache), for the
+     * offline search. Built once per screen, not per keystroke. Items with no known path (an entry cached by an older build) are skipped.
+     */
+    fun localIndex(): LocalSearchIndex {
+        val seen = HashSet<String>()
+        val entries = ArrayList<Entry>()
+        val prefix = key("folder") + "|"
+        for ((k, c) in cache.scan(prefix)) {
+            if (!k.startsWith(prefix)) continue // a store may match without regard to case: the owner is never another person's
+            val page = runCatching { FilesJson.decodeFromString(FolderPage.serializer(), c.json) }.getOrNull() ?: continue
+            for (it in page.items) {
+                val p = it.path ?: continue
+                if (seen.add((it.space ?: "") + "/" + it.id)) entries.add(Entry(it, p))
+            }
+        }
+        return LocalSearchIndex(entries)
+    }
 
     fun forget() = cache.clear()
 
