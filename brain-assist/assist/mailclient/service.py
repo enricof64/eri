@@ -82,7 +82,7 @@ class Box:
         self.label = acc.label or acc.email or acc.name
         self.kind = str(row.get("kind") or "personal") if str(row.get("kind") or "personal") in ("personal", "work", "shared") else "personal"
         self.is_agent = himalaya.is_autoreply(acc)
-        self.supported = acc.source in ("google", "connector")
+        self.supported = acc.source in ("google", "connector", "microsoft")
 
     @property
     def is_file(self) -> bool:
@@ -100,7 +100,7 @@ class Box:
     def provider(self) -> str:
         if self.is_file:
             return "file"
-        return "gmail_api" if self.acc.source == "google" else "jmap" if self.jmap else "imap"
+        return "gmail_api" if self.acc.source == "google" else "microsoft_imap" if self.acc.source == "microsoft" else "jmap" if self.jmap else "imap"
 
     @property
     def window_days(self) -> Optional[int]:
@@ -147,7 +147,7 @@ def mode_of(box: Box) -> Tuple[str, Optional[str]]:
 async def boxes_of(user: str) -> List[Box]:
     rows = await mailboxes._connector_rows(user)
     out = []
-    for acc in await mailboxes.for_user(user):
+    for acc in await mailboxes.for_user(user, microsoft=True):
         out.append(Box(user, acc, dict(rows.get(acc.name) or {})))
     if filemail.enabled():
         for entry in await asyncio.to_thread(filemail.list_boxes, user):
@@ -179,6 +179,9 @@ def backend_for(box: Box) -> Any:
                 GmailAdapter(box.user, box.acc.ref, email=box.acc.email))
         else:
             be = GmailAdapter(box.user, box.acc.ref, email=box.acc.email)
+    elif box.acc.source == "microsoft":
+        from .adapters.microsoft_imap import MicrosoftImapAdapter
+        be = MicrosoftImapAdapter(box.user, box.acc.ref, email=box.acc.email)
     elif box.jmap:
         c = box.row
         be = JmapAdapter(JmapConfig(session_url=str(c.get("jmap_url") or ""), token=str(c.get("jmap_token") or mailboxes.credential_for(c)),
@@ -206,7 +209,7 @@ def writer_for(box: Box) -> Any:
     """The provider's write half, or None (a live agent mailbox, an unsupported source). Reached only by `write/actions.py`."""
     if writer_factory is not None:
         return writer_factory(box.user, box.acc, box.row)
-    if not box.supported or box.jmap:                      # JMAP is read only until `Email/set` is built
+    if not box.supported or box.jmap or box.acc.source == "microsoft":   # JMAP is read only until `Email/set` is built; Microsoft too, for now
         return None
     key = (box.user, box.id)
     w = _WRITERS.get(key)

@@ -22,6 +22,14 @@ def gmail_send_allowed(person: str, acc: himalaya.Account) -> bool:
     return bool(acc.source == "google" and W.operator_released() and cfg.get(person, acc.name)["send_enabled"])
 
 
+def may_send_from(person: str, acc: himalaya.Account) -> bool:
+    """Whether the ERI Mail client may offer sending from this mailbox: Gmail-API needs the release and the switch, Microsoft
+    sends in a later slice of M7 (never offered before), anything else is as before."""
+    if acc.source == "microsoft":
+        return False
+    return acc.source != "google" or gmail_send_allowed(person, acc)
+
+
 def sender_for(person: str, acc: himalaya.Account) -> Any:
     if sender_factory is not None:
         return sender_factory(person, acc)
