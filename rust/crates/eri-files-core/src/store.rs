@@ -103,6 +103,12 @@ pub struct Store {
     pub(crate) faults: Mutex<Vec<(crate::intent::Point, crate::intent::Fault)>>,
 }
 
+impl Drop for Store {
+    fn drop(&mut self) {
+        let _ = self.checkpoint_truncate();
+    }
+}
+
 impl Store {
     /// Open (and create) the store. `volumes`: (name, directory); the first is the primary one and
     /// holds `.eri/meta.sqlite`. Refuses a volume that cannot do `RENAME_NOREPLACE` (shfs).
@@ -162,6 +168,19 @@ impl Store {
         // rows that predate migration v3 (or a newer folding) get their search key; a no-op afterwards
         s.reindex_names()?;
         Ok(s)
+    }
+
+    /// Leave the database as ONE file: close the pooled readers first (a reader still open when the
+    /// writer closes makes SQLite skip its close-time checkpoint, and a read-only connection can never
+    /// remove the WAL), then fold the WAL into `meta.sqlite` and truncate it. Called on drop, so a clean
+    /// stop (SIGTERM) and every one-shot CLI command (`snapshot`, ...) end with an empty `-wal`.
+    pub fn checkpoint_truncate(&self) -> Result<()> {
+        if let Ok(mut v) = self.readers.lock() {
+            v.clear();
+        }
+        let c = self.writer()?;
+        c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
     }
 
     // ---- volumes and spaces -------------------------------------------------------------
@@ -987,5 +1006,27 @@ impl Store {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod wal_tests {
+    use super::*;
+
+    #[test]
+    fn drop_after_a_read_leaves_no_wal() {
+        let base = crate::testutil::tmpdir("wal-clean");
+        let db = base.join(".eri").join("meta.sqlite");
+        let s = Store::open(vec![("main".into(), base.clone())], StoreConfig::default()).unwrap();
+        s.add_space("personal-alice", "personal", "alice", "main", None)
+            .unwrap();
+        s.read(|c| Ok(c.query_row("SELECT count(*) FROM space", [], |r| r.get::<_, i64>(0))?))
+            .unwrap();
+        drop(s);
+        let wal = db.with_extension("sqlite-wal");
+        assert!(
+            !wal.exists() || std::fs::metadata(&wal).unwrap().len() == 0,
+            "WAL left behind"
+        );
     }
 }
