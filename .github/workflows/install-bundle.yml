@@ -27,6 +27,7 @@ on:
       - scripts/make-install-bundle.sh
       - scripts/verify-install-images.sh
       - scripts/demo-seed.py
+      - scripts/demo_world.py
       - .env.essential
       - .env.example
       - .github/workflows/install-bundle.yml
@@ -42,6 +43,7 @@ on:
       - models/**
       - scripts/make-install-bundle.sh
       - scripts/demo-seed.py
+      - scripts/demo_world.py
       - .env.essential
       - .env.example
   workflow_dispatch:
