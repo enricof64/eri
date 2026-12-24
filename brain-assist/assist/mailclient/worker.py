@@ -73,12 +73,21 @@ async def main(sleep_s: float = 30.0, users: Optional[Callable[[], Iterable[str]
     if not mailclient.enabled():
         log.warning("MAIL_CLIENT_ENABLED is off: the worker has nothing to do")
         return
-    while not (stop and stop()):
-        try:
-            await run_pass(list((users or mailboxes.known_users)()))
-        except Exception as e:  # noqa: BLE001 - the loop outlives any one failure
-            log.warning("mail worker sweep failed (%s)", type(e).__name__)
-        await asyncio.sleep(sleep_s)
+    from . import watch
+    watcher = None
+    if watch.enabled():                                    # real time: IDLE or polling per mailbox, off unless MAIL_WATCH_ENABLED
+        watcher = asyncio.ensure_future(watch.run(users or mailboxes.known_users, stop=lambda: bool(stop and stop())))
+    try:
+        while not (stop and stop()):
+            try:
+                await run_pass(list((users or mailboxes.known_users)()))
+            except Exception as e:  # noqa: BLE001 - the loop outlives any one failure
+                log.warning("mail worker sweep failed (%s)", type(e).__name__)
+            await asyncio.sleep(sleep_s)
+    finally:
+        if watcher is not None:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
 
 
 if __name__ == "__main__":

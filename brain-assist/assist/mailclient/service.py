@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import himalaya, mail_triage, mailboxes
 from . import audience as A
 from . import backend as B
-from . import crypto, filemail, store as S
+from . import crypto, events, filemail, store as S
 from . import settings as cfg
 from .adapters.gmail import GmailAdapter
 from .adapters import gmail_imap
@@ -274,16 +274,20 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
         gaps = getattr(be, "gaps", None)
         if gaps is not None:
             gaps.take()                                            # what an earlier backfill or listing skipped is not this sync's
+        was = st.get_state("error")                                  # the error of the PREVIOUS pass: a reauth event is once per transition
         st.set_state(state="syncing", error="", sync_at=str(int(time.time())))
         counters = getattr(be, "error_counters", None)
         before = {(c["op"], c["status"], c["reason"]): c["count"] for c in counters()} if counters else {}
         be.errors_before = before                                  # `last_errors` of this sync = what happened since now
         old_gaps = await asyncio.to_thread(_gap_rows, st)
         retried: List[str] = []
+        version0 = st.get_state("version", "0")
         try:
             await _sync_inbox(box, be, st, retried=retried)
             await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
             st.set_state(state="idle", error="", last_sync=str(int(time.time())), last_ok=str(int(time.time())))
+            if events.enabled() and st.get_state("version", "0") != version0:
+                await asyncio.to_thread(events.record, st, "changed", int(st.get_state("version", "0") or 0))
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
                 from . import rules_run
                 await rules_run.run_new(box, st)
@@ -292,6 +296,8 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
         except B.MailError as e:
             await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
             st.set_state(state="error", error=e.code, last_sync=str(int(time.time())), error_at=str(int(time.time())))
+            if events.enabled() and e.code in REAUTH_CODES and was not in REAUTH_CODES:       # once per transition, not on every retry
+                await asyncio.to_thread(events.record, st, "needs_reauth", 0)
             log.info("mail client: sync of a mailbox failed (%s)", e.code)
         except Exception as e:  # noqa: BLE001
             await asyncio.to_thread(_finish_gaps, st, be, old_gaps, retried)
@@ -437,6 +443,12 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore, retried: Optional[List
     st.set_state(cursor=ch.cursor)
     if changed:
         st.set_state(version=str(int(st.get_state("version", "0") or 0) + 1))
+    if ch.added or st.get_state("new_mail_held", "0") not in ("", "0"):
+        # only an INCREMENTAL pass announces new mail (never a first fill or a reset)
+        try:
+            await events.announce(box, st, ch.added)
+        except Exception as e:  # noqa: BLE001 - an announcement problem never fails a sync
+            log.info("mail client: new-mail announcement skipped (%s)", type(e).__name__)
 
 
 def _archive_wanted(st: S.MailStore) -> bool:
