@@ -113,3 +113,18 @@ def test_background_mode_and_forbidden_key(tmp_path):
 def test_beta_wording_rejected(tmp_path):
     gen = GEN.replace("listens when you dictate a note.", "listens in this beta build today.")
     assert "placeholder/beta wording" in run(tree(tmp_path, gen=gen))
+
+
+def test_metadata_limits_and_names(tmp_path):
+    tree(tmp_path)
+    d = tmp_path / "docs/release/app-review/metadata/demo"
+    d.mkdir(parents=True)
+    good = "# x\n\n## Name\nERI Demo\n\n## Subtitle\nShort\n\n## Promotional text\nPromo\n\n## Description\nText\n\n## Keywords\na,b,c\n\n## What's new\nNew\n"
+    for lang in ("en", "it", "fr"):
+        (d / f"{lang}.md").write_text(good)
+    assert run(tmp_path) == ""
+    (d / "it.md").write_text(good.replace("Short", "x" * 31).replace("a,b,c", "a, b,c"))
+    (d / "fr.md").write_text(good.replace("ERI Demo", "Other").replace("New", "beta build"))
+    out = run(tmp_path)
+    assert "'Subtitle' is 31 characters" in out and "without spaces" in out
+    assert "differs from the app's display name" in out and "placeholder or beta wording" in out
