@@ -12,13 +12,13 @@ import kotlinx.serialization.Serializable
  *
  * Rules the screens rely on (all enforced by the server; the client only avoids sending what it knows will fail):
  * only a person who MANAGES the space creates (403 for editors and readers, 404 for a person who sees one folder); 7 days by
- * default and at most 30 at creation; extending sets the expiry to now + n days (n up to 30) and never past the total life cap
+ * default and at most 90 at creation (the installation may set it lower: the server answers 400 then); extending sets the expiry to now + n days (n up to 90) and never past the total life cap
  * (409 `lifetime_cap`, terminal); an ended link never comes back (409 `not_active`).
  */
 object ShareRules {
     const val DEFAULT_DAYS = 7
     const val MIN_DAYS = 1
-    const val MAX_DAYS = 30
+    const val MAX_DAYS = 90
     const val MIN_PASSWORD = 12
     const val MAX_NOTE = 500
     const val MAX_ITEMS = 50
@@ -45,7 +45,7 @@ data class ShareLink(
     val entries: Int = 0,
     @SerialName("max_downloads") val maxDownloads: Int? = null,
     val mode: String = "download",
-    /** `clean` or `unscanned` (the attachment gate was down, off, or the file too big). Older answers have none: treated as unknown. */
+    /** `clean` or `unscanned` (only an installation with the virus scan switched off, `ERI_FILES_SHARE_SCAN=0`, makes one: otherwise the server refuses, 503 `scan_unavailable` / 422 `unscanned`). Older answers have none: treated as unknown. */
     val scan: String = "",
     /** The NAME of the space the link came from. */
     val space: String? = null,
