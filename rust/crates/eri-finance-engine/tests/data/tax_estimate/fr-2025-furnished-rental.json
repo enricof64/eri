@@ -1,0 +1,39 @@
+{
+  "name": "FR 2025: a single person with a furnished rental under the micro regime (selected by the threshold) and its social levy",
+  "params": {
+    "packs": [
+      "@tax-packs/FR/2025-v1.json"
+    ],
+    "country": "FR",
+    "tax_year": 2025,
+    "today": "2026-12-24",
+    "household": {
+      "situation": "single"
+    },
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 3000000
+      },
+      {
+        "kind": "rental_furnished",
+        "gross_cents": 1500000
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": 484899,
+    "/regimes": [
+      {
+        "kind": "employment",
+        "regime": "ordinary",
+        "reason": "default"
+      },
+      {
+        "kind": "rental_furnished",
+        "regime": "micro_bic",
+        "reason": "selection"
+      }
+    ]
+  }
+}

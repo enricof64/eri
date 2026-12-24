@@ -1,0 +1,59 @@
+{
+  "name": "IT: employment plus a rental taxed at the flat rate (outside the pool), instalments paid, a balance owed and its reserve",
+  "params": {
+    "packs": [
+      "@tax-packs/IT/2026-v1.json"
+    ],
+    "country": "IT",
+    "tax_year": 2026,
+    "today": "2026-12-24",
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 3000000
+      },
+      {
+        "kind": "rental",
+        "gross_cents": 1200000,
+        "regime": "cedolare_secca"
+      }
+    ],
+    "payments": [
+      {
+        "date": "2026-06-30",
+        "kind": "instalment",
+        "cents": 300000
+      },
+      {
+        "date": "2026-11-30",
+        "kind": "instalment",
+        "cents": 200000
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": 962000,
+    "/advance_vs_due/paid_cents": 500000,
+    "/balance_cents/expected": 462000,
+    "/advance_vs_due/direction": "owed",
+    "/reserve/planned_cents": 462000,
+    "/reserve/due_by": "2027-06-30",
+    "/reserve/months_left": 6,
+    "/reserve/monthly_cents": 77000,
+    "/regimes": [
+      {
+        "kind": "employment",
+        "regime": "ordinary",
+        "reason": "default"
+      },
+      {
+        "kind": "rental",
+        "regime": "cedolare_secca",
+        "reason": "input"
+      }
+    ],
+    "/warnings": [
+      "`municipal_surcharge`: no municipality given, so no local surcharge is computed"
+    ]
+  }
+}

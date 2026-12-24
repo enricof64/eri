@@ -60,6 +60,7 @@ Rules that never change inside `/1`:
 | `projection` | The deterministic projection at the expected net return. |
 | `whatif` | Two forecasts on the same random numbers, with the paired difference. |
 | `fire` | Years to financial independence, optionally the retirement-phase Monte Carlo and a sequence-of-returns stress. |
+| `tax_estimate` | ERI Fiscale: the estimated tax of the whole personal income pool from a parameter pack, the reserve, and the tax advanced against the tax due. See below. |
 
 ### Error codes
 
@@ -70,7 +71,7 @@ Rules that never change inside `/1`:
 `internal`. The HTTP wrapper adds `busy`. The parameter-pack loader (below)
 adds `unknown_primitive`, `duplicate_pack`, `no_pack` and `pack_version_not_found`.
 
-### Tax parameter packs (`eri_finance_engine::tax`, no op yet)
+### Tax parameter packs (`eri_finance_engine::tax`) and `tax_estimate`
 
 A pack is a versioned JSON set of tax parameters for one country and one tax
 year (`eri.fiscale.pack/1`; shape in
@@ -102,6 +103,40 @@ and receives the pack as data in the request.
 - **`situation`** (optional, on the household table and the taper) lets a pack
   keep one table per household situation; **`gaps`** lists what the vocabulary
   could not express, which the estimate prints as «not modelled».
+
+#### `tax_estimate`
+
+The calculation behind `FINANCE_PLAN_CASHFLOW_TAX` (off by default). **An estimate, never advice, and it only proposes: it files nothing and writes nothing.**
+Every result says `estimate: true` and carries «estimate, not tax advice».
+
+`params`: `packs` (the parameter sets available, shipped and custom, as documents: the engine reads no file), `country`, `tax_year` (the year the
+income is earned), optional `pin` (a version), `custom_owner` and `use_custom` (the override layer), `household {situation, members}`,
+`residence {region, municipality, zone}`, `incomes [{kind, gross_cents, gross_low_cents, gross_high_cents, costs_cents, withheld_cents, regime}]`,
+`declared [{kind, base_cents, date, state}]` (only `state: "confirmed"` counts: the others come back as `proposals_ignored`),
+`payments [{date, kind (withholding|instalment|balance|refund), cents}]`, `today`.
+
+The order: incomes (the regime of each: given, or selected by the pack's threshold, or ordinary) -> the personal pool (activity income joins it
+unless its regime is a flat tax) -> deductions from the base -> brackets (with the household divisor and its capped benefit) -> tapers and
+reductions of the tax, never below zero (what is lost is reported) -> flat taxes of separate regimes -> local surcharges (a threshold is a cliff)
+-> levies -> refundable credits (inside their group ceilings). A ceiling is **on the base**, a group ceiling on the **benefits**; a dated ceiling is
+read at the date of each item, as a running total. Rounding is half up, integers only; the same request gives the same bytes.
+
+`result`: `liability_cents` and `balance_cents` as `{low, expected, high}` (the range comes from the incomes' `gross_low/high`; balance positive =
+owed, negative = refund), `advance_vs_due` (informational: withheld, paid, due, the difference and its direction), `reserve` (the planned amount
+`max(expected, 0.5 * (expected + high))` of a positive balance, the date to pay by taken from the pack's calendar, the months left and the
+monthly amount rounded up), `breakdown`, `deductions_applied`, `credits` (with `lost_cents`), `regimes`, `schedule` (the pack's calendar
+for the year, with the balance on the balance window), `carry_forward`, `pack {country, tax_year, version, as_of, origin, label, used}`,
+`lowest_confidence`, `at_risk_rules` (rules on a law not yet in force that contributed), `skipped_unknown` (rules of confidence `unknown` are
+**not applied**), `not_modelled` (the pack's `gaps`, printed back) and `warnings`.
+
+**A missing pack is never guessed.** No shipped pack for the country and year: the person's custom set is used when `custom_owner` has one
+(`pack.used: "custom_fallback"`, labelled «custom, unverified»; the flat-tax mode is one rate on the pool after an allowance); otherwise the error is
+`no_pack`. `use_custom: true` makes the person's set replace the shipped one.
+
+Tests: `tests/tax_estimate.rs` with golden cases in `tests/data/tax_estimate/` (invented taxpayers on the shipped Italian and French packs, and on an
+invented pack for each primitive), worked out by hand and re-derived independently. There is no Python port: the calculation is Rust only, as the spec
+says (27.5); the Python side keeps orchestration, storage, documents and the profile.
+
 
 ## 2. Performance (`performance`, `performance_series`)
 
