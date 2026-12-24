@@ -48,6 +48,7 @@ pages assume you have read it.
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
 | [eri-pim.md](eri-pim.md) | native contacts and calendar (P0): architecture, schema `pim`, codecs, plain-file mirror, invitations only through a gate, never from data movement |
 | [eri-pim-contract.md](eri-pim-contract.md) | what `/v1/crm` and `/v1/calendar` must keep giving, consumer by consumer, with the golden files in `shared/pim-golden/` |
+| [native-vs-connectors.md](native-vs-connectors.md) | check that choosing the native module is a choice: per module, the selector, the states, the defaults, and the test that proves the external path still works |
 | [eri-export.md](eri-export.md) | export every module as plain files with a manifest: the exporter kinds, `verify`, the restore hook contract |
 | [eri-pim-twoway-sync.md](eri-pim-twoway-sync.md) | two-way sync of the native calendar with external calendars (CalDAV, Google Calendar API, Microsoft Graph): engine contract, write grant, conflict policy, invitation safeguards, adapter interface |
 | [eri-pim-roadmap.md](eri-pim-roadmap.md) | the people side of Contacts: relationships and a family tree, interactions and commitments, proactive proposals, the photo link, approved outbound messaging; with the data model that is ready for the first of them |
