@@ -150,7 +150,7 @@ async def features(p: Principal = Depends(require_principal)):
     """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
     uid = _person(p)
     _rate(uid, "features", 60)
-    return {"invites": V.invites_enabled()}
+    return {"invites": V.invites_enabled(), "invite_answers": V.invite_answers_enabled()}
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/invite")

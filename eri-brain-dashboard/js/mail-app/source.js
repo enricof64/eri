@@ -118,7 +118,14 @@ function liveSource(client) {
       return f;
     },
     /** The M9 pieces the server has switched on (separate from `features`, which the AI screens own). Any failure means «none». */
-    async flags(opts) { try { return { invites: (await client.features(opts)).invites === true }; } catch { return { invites: false }; } },
+    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true }; } catch { return { invites: false, inviteAnswers: false }; } },
+    /** Answering an invitation (M9 1b): `prepare` makes a draft card, `send` is the person's own click on it, `undo` stops it inside the window. */
+    inviteAnswer: {
+      prepare: (mailbox, mid, response, opts) => client.inviteAnswer(mailbox, mid, response, opts),
+      send: (card, opts) => client.cardSend(card.id, { nonce: card.nonce, mode: 'now', account: card.account, fields: { to: card.to, cc: card.cc || [], subject: card.subject, body: card.body } }, opts),
+      undo: (card, opts) => client.cardUndo(card.id, card.nonce, opts),
+      discard: (card, opts) => client.cardDiscard(card.id, card.nonce, opts),
+    },
     /** The calendar invitation a message carries, for display (M9). `null` when there is none. */
     async invite(mailbox, mid, opts) { const d = await client.invite(mailbox, mid, opts); return d && d.invite ? d.invite : null; },
     /** Attachment text in the search index, per mailbox (off by default on the server and for the person). */
@@ -194,7 +201,13 @@ function demoSource() {
     importer: demoImporter(wait),
     deleteArchive: async () => ({ deleted_messages: 0 }),
     async features() { return { agentsPage: true, explain: true, filing: true }; },
-    async flags() { return { invites: true }; },
+    async flags() { return { invites: true, inviteAnswers: true }; },
+    inviteAnswer: {
+      prepare: async (_m, _mid, response) => { await wait(20); return { card_id: 'mc_demo', nonce: 'demo-nonce-1', card: { id: 'mc_demo', account: 'demo-gmail', state: 'draft', to: ['ada@example.org'], cc: [], subject: `${{ accept: 'Accepted', decline: 'Declined', tentative: 'Tentative' }[response]}: Planning Q1`, body: `${response}\n`, window_s: 10 } }; },
+      send: async card => { await wait(20); return { card: { ...card, state: 'sending', window_s: 10 } }; },
+      undo: async card => { await wait(10); return { card: { ...card, state: 'draft' } }; },
+      discard: async () => { await wait(10); return {}; },
+    },
     async invite(_mailbox, mid) { await wait(20); return mid === 'm1' ? DEMO_INVITE : null; },
     attText: {
       get: async mailbox => { await wait(20); return { ...dAtt(mailbox) }; },

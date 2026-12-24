@@ -45,6 +45,11 @@ export function createClient({ transport } = {}) {
     /** `quotes: true` keeps the quoted chain the cleaner folds by default («show quoted text»). */
     features: opts => call('/features', opts),
     invite: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/invite`, opts),
+    /** M9 1b: a DRAFT card that answers the invitation (accept | decline | tentative). Sends nothing; `cardSend` is the person's click. */
+    inviteAnswer: (id, mid, response, opts) => call(`${box(id)}/messages/${enc(mid)}/invite/answer`, { method: 'POST', body: { response }, ...opts }),
+    cardSend: (cardId, body, opts) => call(`/cards/${enc(cardId)}/send`, { method: 'POST', body, ...opts }),
+    cardUndo: (cardId, nonce, opts) => call(`/cards/${enc(cardId)}/undo`, { method: 'POST', body: { nonce }, ...opts }),
+    cardDiscard: (cardId, nonce, opts) => call(`/cards/${enc(cardId)}/discard`, { method: 'POST', body: { nonce }, ...opts }),
     message: (id, mid, params, opts) => call(`${box(id)}/messages/${enc(mid)}${qs(params)}`, opts),
     source: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/source`, opts),
     sync: (id, opts) => call(`${box(id)}/sync`, { method: 'POST', body: { force: true }, ...opts }),

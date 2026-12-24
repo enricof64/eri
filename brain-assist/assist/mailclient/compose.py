@@ -122,3 +122,36 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
     card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc, thread_id=thread, from_addr=from_addr)
     return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
             "from_identity": {"mailbox": box.id, "address": from_addr or box.acc.email, "via": via}}
+
+
+async def invite_answer(person: str, box: V.Box, message_id: str, response: str) -> Dict[str, Any]:
+    """A DRAFT card that answers the calendar invitation of one message (M9 1b): accept, decline or tentative. Nothing leaves here:
+    the person reads the card (to the organiser, a one-line text, the calendar answer riding on it) and sends it with the same click
+    as any message, `/v1/mail/cards/<id>/send`. The answer is built from the message's own calendar part; the free text of the event
+    and the other guests never go into it."""
+    from . import invite as I
+    if not V.invite_answers_enabled():
+        raise ComposeError(404, "mail.invites_disabled", "answering calendar invitations is not enabled on this server")
+    if not _can_send_from(person, box) or box.is_file:
+        raise ComposeError(409, "mail.reply_not_enabled", "this mailbox cannot send an answer from here")
+    try:
+        m, parts = await V._invite_parts(box, message_id)
+    except B.MailError as e:
+        raise ComposeError(404, e.code, "message not found") from None
+    mine = [a for a in {_addr(box.address)} | ({_addr(box.acc.twin.email)} if box.acc.twin is not None else set()) if a]
+    last: Optional[I.ReplyRefused] = None
+    for data in parts:
+        try:
+            ans = I.reply(data, response, mine)
+        except I.ReplyRefused as e:
+            last = e
+            continue
+        e = m.envelope
+        irt = (e.message_id or "")[:300]
+        refs = " ".join(x for x in (m.headers.get("references", ""), e.message_id) if x)[-600:]
+        thread = str(getattr(m, "thread_id", "") or getattr(e, "thread_id", "") or "")[:64]
+        card = mail_card.create(person, "", box.acc, [ans["to"]], ans["subject"], ans["body"], in_reply_to=irt, refs=refs, thread_id=thread,
+                                ical=ans["ical"])
+        return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
+                "answer": {"response": response, "to": ans["to"], "title": ans["title"]}}
+    raise ComposeError(409 if last else 404, last.code if last else "mail.invite_none", str(last) if last else "this message has no invitation")
