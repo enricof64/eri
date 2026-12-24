@@ -14,12 +14,14 @@ import { badges } from '../mail/model.js';
 import { canOrganise, organiseWhy } from '../mail/organise-model.js';
 import { FIELDS, ACTIONS, TRIAGE, describe, previewFacts, canEnable, targetBadge } from '../mail/rules-model.js';
 import { DENSITIES, SPLITS } from './prefs.js';
+import { importPageHtml, blankState } from './import.js';
 
 const MASK = '••••••';
 const MODE_RANK = { live: 0, index: 1, full: 2 };
 
-export function settingsNavHtml(h, section) {
-  const itemsHtml = SETTINGS.map(s => `<li><a class="ma-nav-link" href="${escHtml(h.href('settings', s))}"${s === section ? ' aria-current="page"' : ''}><span>${escHtml(h.t(`mail.app.set.nav.${s}`))}</span></a></li>`).join('');
+export function settingsNavHtml(h, section, importOn = false) {
+  // «Import from a file» is off by default on the server: its entry shows only when the server says it is on (or you are on its page)
+  const itemsHtml = SETTINGS.filter(s => s !== 'import' || importOn || s === section).map(s => `<li><a class="ma-nav-link" href="${escHtml(h.href('settings', s))}"${s === section ? ' aria-current="page"' : ''}><span>${escHtml(h.t(`mail.app.set.nav.${s}`))}</span></a></li>`).join('');
   return `<nav class="ma-setnav" aria-label="${escHtml(h.t('mail.app.set.title'))}"><ul class="ma-nav">${itemsHtml}</ul></nav>`;
 }
 
@@ -30,7 +32,18 @@ function progressHtml(h, f) {
     `<p class="ma-muted">${escHtml(h.t('mail.app.set.backfill_line', { done: f.handled, total: f.total, pct: f.pct, state: words }))}</p></div>`;
 }
 
+/** An archive imported from a file: read only, no provider, no mode, nothing to reconnect. Says so, shows what it holds, offers to delete it. */
+function fileCardHtml(h, a, ctx) {
+  const name = ctx.hidden ? MASK : a.label;
+  const usageHtml = a.usedBytes ? `<span class="ma-muted">${escHtml(h.t('mail.app.set.used', { size: bigSize(a.usedBytes) }))}</span>` : '';
+  const chipFileHtml = chipHtml(h, a);
+  return `<article class="ma-card ma-acc ma-acc-file" data-account-card="${escHtml(a.id)}"><header>${chipFileHtml}<div><h3>${escHtml(name)}</h3><p class="ma-muted">${escHtml(h.t('mail.app.set.kind.file'))}</p></div>` +
+    `<span class="ma-tag">${escHtml(h.t('mail.app.set.depth.connect'))}</span></header><p class="ma-muted">${escHtml(h.t('mail.app.set.file_note'))}</p>` +
+    `<div class="ma-card-btns"><button type="button" class="ma-btn ma-ghost" data-file-delete="${escHtml(a.id)}">${escHtml(h.t('mail.app.set.file_delete'))}</button>${usageHtml}</div></article>`;
+}
+
 export function accountCardHtml(h, a, ctx) {
+  if (a.kind === 'file') return fileCardHtml(h, a, ctx);
   const b = badges(a);
   const reauth = a.state && a.state !== 'ok';
   const name = ctx.hidden ? MASK : a.label;
@@ -154,7 +167,8 @@ export function settingsPageHtml(h, st) {
   if (st.section === 'accounts') contentHtml = st.loading ? skeletonHtml(h, 4) : (st.error ? errorHtml(h, st.error) : accountsPageHtml(h, st.accounts, st));
   else if (st.section === 'rules') contentHtml = rulesPageHtml(h, st.rules);
   else if (st.section === 'appearance') contentHtml = appearancePageHtml(h, st.prefs, st.themeChoice);
+  else if (st.section === 'import') contentHtml = importPageHtml(h, st.import || blankState());
   else contentHtml = `<div class="ma-set-head"><h2>${escHtml(h.t(`mail.app.set.nav.${st.section}`))}</h2></div>${soonHtml(h, st.section === 'labels' ? 'labels' : st.section)}`;
-  const navHtml = settingsNavHtml(h, st.section);
+  const navHtml = settingsNavHtml(h, st.section, !!(st.import && st.import.enabled));
   return `<div class="ma-settings">${navHtml}<div class="ma-set-body">${contentHtml}</div></div>`;
 }

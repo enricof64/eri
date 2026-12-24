@@ -58,6 +58,15 @@ export function createClient({ transport } = {}) {
     jobLimits: (id, jid, limits, opts) => call(`${box(id)}/jobs/${enc(jid)}`, { method: 'PATCH', body: { limits }, ...opts }),
     exportCopy: (id, format, opts) => call(`${box(id)}/export`, { method: 'POST', body: { format }, ...opts }),
     deleteData: (id, confirm, opts) => call(`${box(id)}/data`, { method: 'DELETE', body: { confirm }, ...opts }),
+    // mail from a file (docs/dev/eri-mail-import.md): a resumable chunked upload, the check (dry run), the confirmation, cancel. Off unless the server says so.
+    importOverview: opts => call('/import', opts),
+    importCreate: (filename, size, opts) => call('/import/uploads', { method: 'POST', body: { filename, size }, ...opts }),
+    importGet: (id, opts) => call(`/import/uploads/${enc(id)}`, opts),
+    importChunk: (id, offset, blob, opts) => call(`/import/uploads/${enc(id)}/chunk${qs({ offset: Number(offset) || 0 })}`, { method: 'PUT', body: blob, ...opts }),
+    importPlan: (id, body, opts) => call(`/import/uploads/${enc(id)}/plan`, { method: 'POST', body, ...opts }),
+    importStart: (id, token, label, opts) => call(`/import/uploads/${enc(id)}/start`, { method: 'POST', body: { confirm_token: token, label: label || '' }, ...opts }),
+    importCancel: (id, opts) => call(`/import/uploads/${enc(id)}/cancel`, { method: 'POST', ...opts }),
+    importDiscard: (id, opts) => call(`/import/uploads/${enc(id)}`, { method: 'DELETE', ...opts }),
     // slice 3: organise, compose, assist
     actions: (id, ops, key, opts) => call(`${box(id)}/actions`, { method: 'POST', body: { ops, idempotency_key: key || undefined }, ...opts }),
     undo: (id, undoId, opts) => call(`${box(id)}/actions/${enc(undoId)}/undo`, { method: 'POST', ...opts }),

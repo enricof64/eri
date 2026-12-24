@@ -42,6 +42,8 @@ _RISKY = {"exe", "scr", "bat", "cmd", "com", "msi", "js", "jse", "vbs", "vbe", "
 
 def copy_modes(box: V.Box) -> List[str]:
     """The copy modes this mailbox can be switched to now: only a personal mailbox connected in Settings, and only with a usable store."""
+    if box.is_file:
+        return ["full"]
     if not box.supported or box.kind != "personal" or box.is_agent or V.store_ready() is not None:
         return ["live"]
     return ["live", "index", "full"]
@@ -54,10 +56,10 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
           "available": bool(W.operator_released() and box.supported and not box.is_agent)}
     send = {"operator": W.operator_released(), "enabled": sett["send_enabled"], "mode": _sw.mode(box.acc),
             "signature": sett["signature"], "aliases": sett["aliases"], "undo_s": sett["undo_s"],
-            "available": bool(box.acc.source != "google" or (W.operator_released() and sett["send_enabled"])) and not box.is_agent}
+            "available": bool(box.acc.source != "google" or (W.operator_released() and sett["send_enabled"])) and not box.is_agent and not box.is_file}
     aud = box.audience
     out: Dict[str, Any] = {
-        "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": box.kind,
+        "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": "file" if box.is_file else box.kind,
         "owner_kind": "agent" if box.is_agent else "person", "mode": mode, "mode_note": why,
         "depth": "organize" if wr["available"] and wr["enabled"] else "connect",
         "host_variant": None, "caps": sorted(B.CAPS_READ | ({"labels"} if box.provider == "gmail_api" else set())
@@ -65,7 +67,7 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
         "write_enabled": wr["enabled"], "write": wr, "send": send, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,
         "audience": {"chat": aud["chat"], "agents": sorted(aud["agents"]), "ai_cloud": aud["ai_cloud"], "legacy": aud["legacy"],
                      "label": A.label_key(box.acc.audience)},
-        "consent": None, "supported": box.supported, "status": {"state": "live" if mode == "live" else "idle"},
+        "consent": None, "supported": box.supported or box.is_file, "status": {"state": "live" if mode == "live" else "idle"},
         "usage": {"messages": 0}}
     if box.is_agent:
         out["agent"] = {"label": box.label}
@@ -250,12 +252,13 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_rules, routes_unified, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_import, routes_rules, routes_unified, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
 router.include_router(routes_atext.router)       # attachment text in the search index (opt-in, SPEC §941.3.6)
 router.include_router(routes_write.router)
 router.include_router(routes_unified.router)      # M2a: unified inbox, global search
+router.include_router(routes_import.router)       # mail from a file: upload, check, confirm, run (off unless MAIL_IMPORT_ENABLED)
 router.include_router(routes_rules.router)
 router.include_router(routes_ai.router)         # M6: proposals only (docs/dev/eri-mail-ai-api.md)
 router.include_router(routes_ai_agents.router)  # M6: the agents page and Explain, both behind switches that are off by default

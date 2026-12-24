@@ -51,7 +51,8 @@ function liveSource(client) {
         audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note }));
     },
     async list({ folder = 'inbox', account = '', cursor = null, unread = false, accounts = [] } = {}, opts) {
-      const targets = (account ? accounts.filter(a => a.id === account) : accounts.filter(a => a.owner_kind !== 'agent')).filter(a => !cursor || cursor[a.id] !== undefined);
+      // an archive imported from a file (kind `file`) is looked at on purpose, by picking it: years of old mail never bury today's in the all-accounts list
+      const targets = (account ? accounts.filter(a => a.id === account) : accounts.filter(a => a.owner_kind !== 'agent' && a.kind !== 'file')).filter(a => !cursor || cursor[a.id] !== undefined);
       const results = await Promise.allSettled(targets.map(async a => {
         const c = await container(a.id, folder, opts);
         if (!c) return { a, d: { items: [] } };
@@ -84,6 +85,19 @@ function liveSource(client) {
       if (targets.length && res.every(r => r.status === 'rejected')) throw res[0].reason;
       return { rows: toRows(out).filter(r => local.ops.length === 0 || matches(r, local)), next: Object.keys(next).length ? next : null, ms: Date.now() - t0 };
     },
+    /** Mail from a file: one call per step of the contract (docs/dev/eri-mail-import.md). `overview` answers 404 `import.disabled` while the server has it off. */
+    importer: {
+      overview: opts => client.importOverview(opts),
+      create: (filename, size, opts) => client.importCreate(filename, size, opts),
+      get: (id, opts) => client.importGet(id, opts),
+      chunk: (id, offset, blob, opts) => client.importChunk(id, offset, blob, opts),
+      plan: (id, body, opts) => client.importPlan(id, body, opts),
+      start: (id, token, label, opts) => client.importStart(id, token, label, opts),
+      cancel: (id, opts) => client.importCancel(id, opts),
+      discard: (id, opts) => client.importDiscard(id, opts),
+    },
+    /** Delete an archive from a file (the server asks for its name as the confirmation). */
+    deleteArchive: (mailbox, label, opts) => client.deleteData(mailbox, label, opts),
     async setMode(mailbox, mode, opts) { return client.settings(mailbox, { mode }, opts); },
     async accountJob(mailbox, opts) { const d = await client.latestJob(mailbox, opts); return (d && (d.job || (d.state ? d : null))) || null; },
     async jobAction(mailbox, jid, action, opts) { return client.jobAction(mailbox, jid, action, {}, opts); },
@@ -142,6 +156,8 @@ function demoSource() {
     reply_text: 'Hello, thank you for your message. We will look into it and come back to you tomorrow.', can_decide: true, message: { available: true, text: 'Hello, the export button does nothing for me. Can you help?' } });
   return {
     mode: 'demo',
+    importer: demoImporter(wait),
+    deleteArchive: async () => ({ deleted_messages: 0 }),
     async features() { return { agentsPage: true, explain: true }; },
     ai: {
       proposals: async () => { await wait(30); return { triage: dTri.map(x => ({ ...x })), screens: dScr.map(x => ({ ...x })), kept: true, scanned: 5 }; },
@@ -242,6 +258,36 @@ function demoSource() {
       return { applied, failed: [], undo };
     },
     async undo(_m, undoId) { await wait(10); if (snaps.has(undoId)) rows = JSON.parse(snaps.get(undoId)); return {}; },
+  };
+}
+
+/** Invented, in memory: an upload that takes the bytes it is given, a check with made-up counts, an import that is done at once. */
+function demoImporter(wait) {
+  const jobs = new Map();
+  let n = 0;
+  const view = j => ({ ...j, report: j.report ? { ...j.report } : null });
+  return {
+    overview: async () => { await wait(10); return { enabled: true, limits: { max_bytes: 30 * 1024 ** 3, chunk_bytes: 1024 * 1024, types: ['mbox', 'zip', 'eml'], pst: 'unsupported' }, imports: [...jobs.values()].map(view) }; },
+    create: async (filename, size) => {
+      await wait(10);
+      if (/\.(pst|ost)$/i.test(filename)) throw Object.assign(new Error('pst'), { status: 415, code: 'import.pst_unsupported' });
+      const j = { id: 'u' + String(++n).padStart(16, '0'), type: 'mbox', size, received: 0, phase: 'uploading', created: 0, updated: 0, report: null, progress: null, mailbox: null, error: null, resumable: true, confirm_token: null };
+      jobs.set(j.id, j);
+      return { ...view(j), chunk_bytes: 1024 * 1024, offset: 0 };
+    },
+    get: async id => { await wait(5); return view(jobs.get(id)); },
+    chunk: async (id, offset, blob) => {
+      await wait(5);
+      const j = jobs.get(id);
+      if (offset !== j.received) throw Object.assign(new Error('offset'), { status: 409, code: 'import.bad_offset', data: { offset: j.received } });
+      j.received = Math.min(j.size, j.received + (blob.size || 0));
+      if (j.received === j.size) j.phase = 'uploaded';
+      return { ...view(j), offset: j.received };
+    },
+    plan: async id => { await wait(20); const j = jobs.get(id); j.phase = 'planned'; j.confirm_token = 'demo.token'; j.report = { dry_run: true, messages: 1280, new: 1240, duplicate_in_store: 0, duplicate_in_file: 40, skipped_junk: 12, too_large: 0, unreadable: 1, bytes_new: 412 * 1024 * 1024, labels_distinct: 9, oldest: '2014-03-02', newest: '2026-11-30', stopped: '' }; return view(j); },
+    start: async id => { await wait(20); const j = jobs.get(id); j.phase = 'done'; j.mailbox = 'file-demo000001'; j.confirm_token = null; j.report = { ...j.report, dry_run: false }; return view(j); },
+    cancel: async id => view(jobs.get(id)),
+    discard: async id => { jobs.delete(id); return { deleted: true }; },
   };
 }
 

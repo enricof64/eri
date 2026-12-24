@@ -67,6 +67,10 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `MAIL_AGENT_LEDGER` | file of the agents' mailboxes view (default `/data/mail_agent_ledger.sqlite`): one row per mail an agent address handled, codes and counts only. With no `MAIL_STORE_KEY_FILE` the agent's summary and reply texts are not kept |
 | `MAIL_AGENT_LEDGER_MAX` | most rows the ledger keeps (default 5000, 30 days) |
 | `MAIL_CLIENT_WRITES` | `1` lets a person turn on organising for a mailbox (archive, star, read, trash, spam, rule actions that move or flag). Default off: with it off no route can change a mailbox, whatever a person ticks |
+| `MAIL_IMPORT_ENABLED` | `1` turns on «import from a file» (upload an mbox, a Google Takeout zip or an `.eml`, check it, confirm; the result is a read-only archive mailbox). Default off: its routes answer 404 and archives already imported are hidden. See [eri-mail-import](../dev/eri-mail-import.md) |
+| `MAIL_IMPORT_MAX_GB` | largest file one import accepts (default 30, 1 to 2000). The server also needs twice that free, plus `MAIL_STORE_MIN_FREE_GB` |
+| `MAIL_IMPORT_MAX_JOBS` | imports running at once on the server (default 2, 1 to 8); one per person |
+| `MAIL_IMPORT_TTL_H` | hours before an untouched upload (and its staged file) is removed (default 48) |
 | `MAIL_ASSIST_MODEL` | the model of the writing assistant (default `MAIL_MODEL`, else the batch model). A model counts as **local** only if the model registry says it is not a paid one, or it starts with `local`, or it is listed in `MAIL_ASSIST_LOCAL_MODELS`; anything else (an unknown alias too) is treated as cloud and is used only for a mailbox whose audience allows `ai_cloud` |
 | `MAIL_ASSIST_LOCAL_MODELS` | comma-separated model names to treat as local for the assistant (an alias of a model that runs on your own server) |
 

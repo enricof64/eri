@@ -65,14 +65,23 @@ class Mbx:
         return self.box.id
 
     def chip(self) -> Dict[str, Any]:
-        return {"id": self.box.id, "label": self.box.label, "address": self.box.address, "provider": self.box.provider}
+        out = {"id": self.box.id, "label": self.box.label, "address": self.box.address, "provider": self.box.provider}
+        if getattr(self.box, "is_file", False):
+            out["kind"] = "file"                                  # only an archive says so: the answers of every other mailbox stay as they were
+        return out
+
+    def container(self, wanted: Optional[str]) -> Optional[str]:
+        """The container to ask THIS mailbox's store for. An archive from a file keeps its mail in `import`, not `INBOX`: «Inbox» means
+        its whole archive when the person picks it, and `live_for` keeps it out of the all-accounts inbox (years of old mail would
+        bury today's)."""
+        return "import" if getattr(self.box, "is_file", False) and wanted == "INBOX" else wanted
 
 
 async def mailboxes_of(uid: str, only: Sequence[str] = ()) -> List[Mbx]:
     """The person's mailboxes with their stores. `only` restricts to those ids (unknown ids are the caller's 404)."""
     out: List[Mbx] = []
     for box in await V.boxes_of(uid):
-        if box.is_agent or not box.supported or (only and box.id not in only):
+        if box.is_agent or not (box.supported or getattr(box, "is_file", False)) or (only and box.id not in only):
             continue
         mode = V.mode_of(box)[0]
         if mode not in ("index", "full"):
@@ -86,6 +95,12 @@ async def mailboxes_of(uid: str, only: Sequence[str] = ()) -> List[Mbx]:
         except crypto.StoreUnavailable:
             out.append(Mbx(box, None, "store_unavailable"))
     return out
+
+
+def live_for(ms: Sequence[Mbx], container: Optional[str], picked: Sequence[str]) -> List[Mbx]:
+    """The mailboxes with a store that a list over `container` reads. The all-accounts Inbox leaves the archives out unless the person
+    picked one (its chip) or looks at «all mail» / searches."""
+    return [m for m in ms if m.st is not None and not (getattr(m.box, "is_file", False) and container == "INBOX" and not picked)]
 
 
 def _cursor_state(cursor: Optional[str], key: str) -> Dict[str, Any]:
@@ -149,7 +164,7 @@ async def list_inbox(uid: str, *, accounts: Sequence[str] = (), container: Optio
                      cursor: Optional[str] = None, limit: int = 50, counts: bool = False) -> Dict[str, Any]:
     limit = max(1, min(int(limit), MAX_LIMIT))
     ms = await mailboxes_of(uid, accounts)
-    live = [m for m in ms if m.st is not None]
+    live = live_for(ms, container, accounts)
     key = "unified|" + json.dumps([sorted(m.id for m in live), container, sorted(labels), unread, starred, has_att, after, before, view, snoozed],
                                   separators=(",", ":"))
     state = _cursor_state(cursor, key)
@@ -158,7 +173,7 @@ async def list_inbox(uid: str, *, accounts: Sequence[str] = (), container: Optio
 
     async def one(m: Mbx) -> List[Dict[str, Any]]:
         pos = _pos(state.get(m.id)) if m.id in state else None
-        rows = await asyncio.to_thread(lambda: m.st.list_threads(cursor=pos, limit=limit + 1, **kw))
+        rows = await asyncio.to_thread(lambda: m.st.list_threads(cursor=pos, limit=limit + 1, **dict(kw, container=m.container(kw["container"]))))
         return [dict(r, _box=m.id) for r in rows]
     got = await asyncio.gather(*[one(m) for m in live])
     merged = sorted((r for rows in got for r in rows), key=lambda r: (-r["last_date"], r["_box"], -r["crow"]))
@@ -184,8 +199,8 @@ async def list_inbox(uid: str, *, accounts: Sequence[str] = (), container: Optio
 
 async def counts_of(uid: str, accounts: Sequence[str] = (), *, container: Optional[str] = "INBOX", ms: Optional[Sequence[Mbx]] = None) -> Dict[str, Any]:
     ms = ms if ms is not None else await mailboxes_of(uid, accounts)
-    live = [m for m in ms if m.st is not None]
-    per = await asyncio.gather(*[asyncio.to_thread(lambda m=m: m.st.thread_counts(container or None)) for m in live])
+    live = live_for(ms, container, accounts)
+    per = await asyncio.gather(*[asyncio.to_thread(lambda m=m: m.st.thread_counts(m.container(container or None))) for m in live])
     total: Dict[str, Any] = {"conversations": 0, "unread": 0, "starred": 0, "snoozed": 0, "views": {}}
     for c in per:
         for k in ("conversations", "unread", "starred", "snoozed"):

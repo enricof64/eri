@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import backend as B
-from . import crypto, manage, settings as cfg, service as V
+from . import crypto, filemail, manage, settings as cfg, service as V
 from .routes_common import _box, _guard, _person, _rate, with_extra
 
 router = APIRouter()
@@ -57,6 +57,8 @@ async def patch_mailbox(mailbox: str, req: SettingsIn, p: Principal = Depends(re
     uid = _person(p)
     _rate(uid, "settings", 30)
     box = await _box(uid, mailbox)
+    if box.is_file and (req.mode is not None or req.write_enabled or req.send_enabled or req.signature is not None or req.aliases is not None or req.limits is not None):
+        raise ApiError(409, "mail.file_readonly", "an archive from a file is read only: it has no mode, no writing and no sending to set")
     out: Dict[str, Any] = {}
     try:
         if req.mode is not None:
@@ -108,6 +110,8 @@ async def create_backfill(mailbox: str, req: BackfillIn, p: Principal = Depends(
     uid = _person(p)
     _rate(uid, "backfill", 20)
     box = await _box(uid, mailbox)
+    if box.is_file:
+        raise ApiError(409, "mail.file_readonly", "an archive from a file has no provider to download from")
     try:
         return await manage.create_job(box, since=req.since, rate_per_s=req.rate_per_s, max_bytes=req.max_bytes, start=req.start)
     except manage.ManageError as e:
@@ -198,4 +202,10 @@ async def delete_data(mailbox: str, req: DeleteIn, p: Principal = Depends(requir
     """Delete everything ERI stored for this mailbox (rows, index, blobs, the key). The provider's mail is not touched."""
     uid = _person(p)
     _rate(uid, "settings", 30)
-    return await _run(manage.delete_data(await _box(uid, mailbox), req.confirm))
+    box = await _box(uid, mailbox)
+    if box.is_file and filemail.busy_on(uid, box.id):
+        raise ApiError(409, "import.busy", "an import is writing to this archive: stop it first")
+    got = await _run(manage.delete_data(box, req.confirm))
+    if box.is_file:                                  # the archive is gone: it leaves the list too
+        await asyncio.to_thread(filemail.forget_box, uid, box.id)
+    return got

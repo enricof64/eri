@@ -48,7 +48,7 @@ def inline_worker() -> bool:
 def _store(box: V.Box) -> S.MailStore:
     if V.store_ready() is not None:
         raise ManageError(503, "mail.store_unavailable", "the mail store is not available")
-    if not box.supported or box.kind != "personal":
+    if not (box.supported or box.is_file) or box.kind != "personal":
         raise ManageError(409, "mail.unsupported", "a copy is kept only for your personal mailboxes connected in Settings")
     return V.store_for(box)
 

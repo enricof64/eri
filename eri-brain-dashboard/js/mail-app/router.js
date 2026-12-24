@@ -21,7 +21,7 @@ export const FOLDERS = [
 /** Destinations that show a list of conversations (the others are pages of their own). */
 export const LIST_FOLDERS = FOLDERS.map(f => f.id).filter(id => id !== 'new-senders');
 export const PAGES = ['search', 'settings', 'agents', 'new-senders', 'legacy'];
-export const SETTINGS = ['accounts', 'rules', 'labels', 'signatures', 'vacation', 'appearance'];
+export const SETTINGS = ['accounts', 'rules', 'labels', 'signatures', 'vacation', 'appearance', 'import'];
 
 const SAFE = /^[\w.:~-]{1,120}$/;
 const okId = s => SAFE.test(String(s || ''));
