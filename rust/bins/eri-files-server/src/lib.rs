@@ -196,8 +196,63 @@ async fn authenticate(
         let a = app.auth.clone();
         tokio::task::spawn_blocking(move || a.touch_device(&t));
     }
+    if let Some(f) = &p.filer
+        && let Err(why) = delegated_route_ok(req.method(), req.uri().path(), f)
+    {
+        eri_obs::tracing::debug!(event = "delegated_refused", why);
+        return (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({"error": {"code": "forbidden", "message": "this delegated session may not do that"}})),
+        )
+            .into_response();
+    }
     req.extensions_mut().insert(Arc::new(p));
     next.run(req).await
+}
+
+/// The routes a delegated filing session may call at all, and the space it addresses (SPEC §999.7). Everything else is refused here,
+/// before a handler runs: WebDAV, members, devices, invitations, share links, search across spaces, `docs` writes, versions, scan.
+/// The handlers then check the operation itself (`ops`, uploads, trash).
+pub fn delegated_route_ok(
+    method: &axum::http::Method,
+    path: &str,
+    f: &auth::Filer,
+) -> Result<(), &'static str> {
+    use axum::http::Method;
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let (Some(&"v1"), Some(&"files")) = (seg.first(), seg.get(1)) else {
+        return Err("not_files_api");
+    };
+    if seg.len() == 3 && seg[2] == "spaces" {
+        return if method == Method::GET {
+            Ok(())
+        } else {
+            Err("method")
+        };
+    }
+    let Some(space) = seg.get(2) else {
+        return Err("no_space");
+    };
+    if !f.in_space(space) {
+        return Err("space");
+    }
+    let tail = &seg[3..];
+    let read = method == Method::GET || method == Method::HEAD;
+    let need = |op: &str| if f.may(op) { Ok(()) } else { Err("op") };
+    match (read, tail) {
+        (true, ["tree" | "changes" | "docs" | "content" | "trash" | "search"]) => need("read"),
+        (true, ["uploads", _]) => need("put_create_only"),
+        (
+            true,
+            ["items", _] | ["items", _, "content" | "thumb" | "preview"] | ["docs", _] | ["ops", _],
+        ) => need("read"),
+        (false, ["ops"]) if method == Method::POST => Ok(()), // each operation is judged by the handler
+        (false, ["content"]) if method == Method::PUT => need("put_create_only"),
+        (false, ["uploads"]) if method == Method::POST => need("put_create_only"),
+        (false, ["uploads", _, ..]) => need("put_create_only"),
+        (false, ["trash", _, "restore"]) if method == Method::POST => need("trash_own"),
+        _ => Err("route"),
+    }
 }
 
 /// Everything that is not the JSON API is WebDAV.

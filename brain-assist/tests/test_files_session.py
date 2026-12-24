@@ -115,3 +115,58 @@ def test_the_audit_line_has_no_secret(client, fake, caplog):
     client.post("/v1/files/session", headers=_tok(fake))
     text = "\n".join(r.getMessage() for r in caplog.records)
     assert "sub=ada" in text and TOK not in text and "eyJ" not in text
+
+
+# ── the delegated session of the filing assistant (SPEC §999.7) ─────────────
+
+def _delegated_world(fake, tmp_path, monkeypatch, enabled=True):
+    from assist.filing import store as F
+    monkeypatch.setenv("FILING_SETTINGS_STORE", str(tmp_path / "filing.json"))
+    monkeypatch.setenv("FILING_MODE", "propose")
+    fake.users = [{"user_id": "ada", "display_name": "Ada", "kind": "human", "memberships": ["family"]}]
+    from assist import brain
+    brain.reset_cache()
+    if enabled:
+        import asyncio
+        asyncio.run(F.put("ada", {"enabled": True, "spaces": {"personal-ada": {"allow": True}, "family-space": {"allow": True}, "closed": {"allow": False}}}, "app"))
+
+
+def test_a_delegated_session_is_the_persons_scopes_narrowed_and_only_with_consent(fake, tmp_path, monkeypatch):
+    import time
+    _delegated_world(fake, tmp_path, monkeypatch)
+    out = files_session.mint_delegated("ada", ["family-space", "personal-ada"], time.time())
+    c = _claims(out["token"])
+    assert c["sub"] == "ada" and c["agt"] == "filing" and c["sp"] == ["family-space", "personal-ada"] and set(c["ops"]) == set(files_session.DELEGATED_OPS)
+    assert c["exp"] - c["iat"] == 300 and "ada" in c["wr"] and c["dev"].startswith("filing-")
+    spec.verify(out["token"], keys=_keys(), now=time.time())            # the reference verifier still accepts it as a session
+    read_only = files_session.mint_delegated("ada", ["personal-ada"], time.time(), ops=["read"])
+    assert _claims(read_only["token"])["ops"] == ["read"]
+
+
+@pytest.mark.parametrize("spaces,ops,status,code", [
+    (["closed"], None, 403, "filing.space_not_allowed"), (["unknown"], None, 403, "filing.space_not_allowed"), ([], None, 403, "filing.space_not_allowed"),
+    (["Personal-Ada"], None, 403, "filing.space_not_allowed"), (["personal-ada"], ["delete_everything"], 422, "files_session.ops"), (["personal-ada"], [], 422, "files_session.ops"),
+])
+def test_a_delegated_session_never_covers_a_space_the_person_did_not_allow_or_an_operation_that_does_not_exist(fake, tmp_path, monkeypatch, spaces, ops, status, code):
+    import time
+    from assist.errors import ApiError
+    _delegated_world(fake, tmp_path, monkeypatch)
+    with pytest.raises(ApiError) as e:
+        files_session.mint_delegated("ada", spaces, time.time(), **({} if ops is None else {"ops": ops}))
+    assert e.value.status_code == status and e.value.code == code
+
+
+def test_no_consent_no_session_and_off_means_off(fake, tmp_path, monkeypatch):
+    import time
+    from assist.errors import ApiError
+    _delegated_world(fake, tmp_path, monkeypatch, enabled=False)
+    with pytest.raises(ApiError) as e:
+        files_session.mint_delegated("ada", ["personal-ada"], time.time())
+    assert e.value.code == "filing.not_enabled"
+    monkeypatch.setenv("FILING_MODE", "off")
+    with pytest.raises(ApiError) as e:
+        files_session.mint_delegated("ada", ["personal-ada"], time.time())
+    assert e.value.code == "filing.off"
+    with pytest.raises(ApiError) as e:
+        files_session.mint_delegated("ada", ["personal-ada"], time.time(), purpose="other")
+    assert e.value.code == "files_session.purpose"

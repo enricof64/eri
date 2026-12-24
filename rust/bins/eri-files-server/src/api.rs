@@ -24,6 +24,20 @@ use tokio::io::AsyncWriteExt;
 
 type A = State<Arc<App>>;
 type Pr = axum::Extension<Arc<Principal>>;
+
+/// The journal actor of a request: `api`, or `filing:<person>` for a delegated filing session (SPEC §999.7), so a human move is
+/// distinguishable from a filer move (correction detection and the loop guard depend on it).
+fn actor_for(pr: &Principal) -> Actor {
+    Actor(
+        pr.filer
+            .as_ref()
+            .map_or_else(|| "api".to_owned(), crate::auth::Filer::actor),
+    )
+}
+
+fn forbidden(why: &str) -> ApiErr {
+    err(StatusCode::FORBIDDEN, "forbidden", why)
+}
 type Q = Query<HashMap<String, String>>;
 type R = Result<Response, ApiErr>;
 
@@ -325,6 +339,9 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
     let v = blocking!(app, |s| {
         let mut out = Vec::new();
         for sp in s.spaces() {
+            if pr.filer.as_ref().is_some_and(|f| !f.in_space(&sp.name)) {
+                continue; // a delegated session sees only the spaces it was narrowed to
+            }
             let acc = pr.access(&s, &sp);
             let grants = if acc.read && acc.write {
                 Vec::new()
@@ -978,6 +995,11 @@ async fn path_put(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_hex);
     let base = base_from(&headers);
+    if pr.filer.is_some() && !matches!(base, Base::IfNoneMatch) {
+        return Err(forbidden(
+            "a delegated session only creates: send If-None-Match: *",
+        )); // never overwrites
+    }
     let op = op_ctx(
         headers.get("x-op-id").and_then(|v| v.to_str().ok()),
         format!(
@@ -1005,8 +1027,9 @@ async fn path_put(
     .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "quota"))?
     .map_err(|e| sc.scrub(from_core(e, &app.store), &app.store))?;
     let staged = stage_body(&app, &sp, body, app.cfg.max_upload, headroom).await?;
+    let actor = actor_for(&pr);
     let m = blocking!(app, |s| {
-        let a = Actor::new("api");
+        let a = actor;
         let mut o = Put::new(&base, &a);
         o.expected_size = declared;
         o.expected_hash = want_hash.as_deref();
@@ -1016,6 +1039,82 @@ async fn path_put(
             .map(|m| sc.out(&s, &m))
     })?;
     Ok((StatusCode::OK, Json(m)).into_response())
+}
+
+/// What one entry of `ops` may do for a delegated session (SPEC §999.7): `mkdir` and `move` as granted, never a replacing move; a
+/// `delete` or a trash `restore` only of what the session itself created (and last wrote), or (the source of a verified cross-space copy) of an item
+/// whose identical copy, made by this session, exists in another space it may use. Anything else is a 403.
+fn delegated_op_ok(
+    s: &eri_files_core::Store,
+    sp: &eri_files_core::SpaceInfo,
+    f: &crate::auth::Filer,
+    op: &str,
+    o: &Value,
+) -> Result<(), ApiErr> {
+    let mine = Some(f.actor());
+    match op {
+        "mkdir" if f.may("mkdir") => Ok(()),
+        "move" if f.may("move") && o["replace"].as_bool() != Some(true) => Ok(()),
+        "restore" if f.may("trash_own") => {
+            let id = o["trash_id"].as_i64().unwrap_or(-1);
+            if s.last_actor_of_trash(sp.id, id).ok().flatten() == mine {
+                Ok(())
+            } else {
+                Err(forbidden(
+                    "a delegated session restores only what it deleted itself",
+                ))
+            }
+        }
+        "delete" if f.may("trash_own") => {
+            let uid = o["expected_item"]
+                .as_str()
+                .and_then(uid_of)
+                .ok_or_else(|| {
+                    forbidden("a delegated delete names the item it expects (expected_item)")
+                })?;
+            // «its own»: the session CREATED the item and the newest act on it is its own (a file it merely moved is not its to delete)
+            if s.last_actor_of_uid(sp.id, &uid).ok().flatten() == mine
+                && s.creator_of_uid(sp.id, &uid).ok().flatten() == mine
+            {
+                return Ok(());
+            }
+            // the source of a cross-space copy: an identical item written by this session must exist in another allowed space
+            let proof = &o["copy_verified"];
+            let (Some(other), Some(copy_uid)) = (
+                proof["space"].as_str(),
+                proof["item"].as_str().and_then(uid_of),
+            ) else {
+                return Err(forbidden(
+                    "a delegated session deletes only what it wrote itself, or a verified copy's source",
+                ));
+            };
+            let osp = s
+                .space(other)
+                .filter(|x| x.id != sp.id && f.in_space(&x.name));
+            let (src, dst) = (
+                s.get_uid(&uid).ok().flatten(),
+                s.get_uid(&copy_uid).ok().flatten(),
+            );
+            match (osp, src, dst) {
+                (Some(osp), Some(src), Some(dst))
+                    if dst.space == osp.id
+                        && !src.is_dir
+                        && src.hash.is_some()
+                        && src.hash == dst.hash
+                        && src.size == dst.size
+                        && s.last_actor_of_uid(osp.id, &copy_uid).ok().flatten() == mine =>
+                {
+                    Ok(())
+                }
+                _ => Err(forbidden(
+                    "the copy that justifies this delete was not found or does not match",
+                )),
+            }
+        }
+        _ => Err(forbidden(
+            "this delegated session may not do that operation",
+        )),
+    }
 }
 
 async fn ops(
@@ -1035,11 +1134,18 @@ async fn ops(
             "ops: 1 to 200 operations",
         ));
     }
+    let (actor, filer) = (actor_for(&pr), pr.filer.clone());
     let out = blocking!(app, |s| {
-        let a = Actor::new("api");
+        let a = actor;
         let mut results = Vec::new();
         for o in &list {
             let op = o["op"].as_str().unwrap_or("");
+            if let Some(f) = &filer
+                && let Err(e) = delegated_op_ok(&s, &sp, f, op, o)
+            {
+                results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                continue;
+            }
             // paths of a person who sees one folder are relative to a granted folder, named by `root` (per operation or per batch)
             let root = o["root"].as_str().or(b["root"].as_str());
             let prep = (|| -> Result<(Vec<String>, Vec<String>), ApiErr> {
@@ -1327,6 +1433,11 @@ async fn upload_open(
     let size = b["size"]
         .as_u64()
         .ok_or_else(|| err(StatusCode::BAD_REQUEST, "bad_request", "size is required"))?;
+    if pr.filer.is_some() && b["create_only"].as_bool() != Some(true) {
+        return Err(forbidden(
+            "a delegated session only creates: open the upload with create_only",
+        ));
+    }
     if size > app.cfg.max_upload {
         return Err(err(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -1568,8 +1679,9 @@ async fn upload_commit(
         ),
     )?;
     let mtime_ns = doc["mtime_ns"].as_i64();
+    let actor = actor_for(&pr);
     let m = blocking!(app, |s| {
-        let a = Actor::new("api");
+        let a = actor;
         let mut o = Put::new(&base, &a);
         o.expected_size = Some(size);
         o.expected_hash = hash.as_deref();
@@ -1647,9 +1759,18 @@ async fn trash_restore(
     let sc = scope_for(&app, &pr, &space)?;
     sc.write_gate()?;
     let sp = sc.sp.clone();
+    let (actor, filer) = (actor_for(&pr), pr.filer.clone());
     let v = blocking!(app, |s| {
+        if let Some(f) = &filer
+            && s.last_actor_of_trash(sp.id, id).ok().flatten().as_deref()
+                != Some(f.actor().as_str())
+        {
+            return Err(forbidden(
+                "a delegated session restores only what it deleted itself",
+            ));
+        }
         sc.restore_ok(&s, id)?;
-        s.restore_trash(&sp, id, &Actor::new("api"))
+        s.restore_trash(&sp, id, &actor)
             .map_err(|e| sc.err(e, &s))
             .map(|m| sc.out(&s, &m))
     })?;

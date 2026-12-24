@@ -375,8 +375,11 @@ items elsewhere move only through an approved audit batch. So two assistants on 
   claims `agt: "filing"`, `sp: [allowed space ids]`, `ops: ["read", "mkdir", "move", "put_create_only", "trash_own"]`,
   TTL 300 s, one audit line per mint. The Files server (slice 2) enforces `sp` and `ops` on every route and stamps the
   journal actor `filing:<person>` instead of today's generic `api`, so a human move is distinguishable from a filer move
-  (correction detection and the loop guard need it). `trash_own` = `delete` only with an `expected_item` whose last
-  journal actor is this filer (the two deletes of §999.6, nothing else).
+  (correction detection and the loop guard need it). `trash_own` = `delete` only with an `expected_item` the session itself
+  **created** and last wrote (a file it merely moved is not its to delete), or the source of a cross-space copy the session made: the delete then carries
+  `copy_verified: {space, item}` and the server checks that the item exists in another space of the session, with the same hash and size, written by
+  this session (the two deletes of §999.6, nothing else). A trash `restore` is allowed only for what the session itself deleted. A session never
+  overwrites: content `PUT` and uploads are create-only, a move never replaces, `.eri-*` names are never its to write, and it never manages a space.
 - **Per-space allow-list.** `settings.spaces.<id>.allow` (default false for every space; the setup offers the person's
   own spaces) **and**, for a space with other members, the space policy's `filers` must list the person. Both partners
   agree before either assistant files into a shared space.
@@ -561,3 +564,27 @@ moves or reads a document yet.
 - **Web**: Files > Organisation (`js/files/organisation.js`, `organisation-model.js`): folders with the `about` line, the rules in plain
   words (remove), «ERI may file in this space» and the mode per source. `auto`/`silent` are listed and disabled until the gate opens.
   nginx forwards `/assist/v1/app/settings/filing` and `/assist/v1/filing/policy/<space>`.
+
+### 999.16 Slice 2 as built: rules engine, executor, move log, undo, delegated session (2026-12-24, branch `feat/filing-executor`)
+
+`FILING_MODE` still defaults to `off`; `propose` (the first thing to turn on) executes nothing a person did not approve. No model is involved yet.
+
+- **`assist/filing/decide.py`** (layers 0-1, pure): features, sensitivity (`doc_type` classes + a short word list, a model may only raise it), the six
+  signals of §999.4 with their evidence codes, rule conflicts decide nothing, the filters that run before scoring (space not allowed, `filers`, roles
+  are never destinations), a folder that has sub-folders counts its words half (a document belongs in the most specific folder that fits), the code-built
+  reason line, `must_ask` reasons (cross-space, new folder, `.nobrain` exit, first use of a folder, shadow, sensitive into a shared space, rule conflict)
+  and the mode table. A `legal` document into a shared space always carries the warning.
+- **`assist/filing/log.py`**: `filing_log.sqlite` (`FILING_LOG_DIR`, WAL, 0600). Ids, hashes, evidence codes; the two names a row needs are sealed with the
+  mail store's key (no key = nothing is done: an act that cannot be undone is not done). Habits live here (a correction zeroes one for 90 days).
+- **`assist/filing/executor.py`**: moves by item uid with a deterministic `op_id` (a retry is the same operation; a lost answer is settled by asking
+  Files «was it applied?»), a taken name becomes `name (2).ext`, an identical file already in the folder is «already there» and nothing moves, the loop
+  guard (30 days), per-person limits, and across spaces copy → read back and compare → source to the trash with the proof attached, always with the person's
+  tap. Undo returns the item to where it was with its original name, or to the inbox when that folder is gone; after a human moved it, it does nothing.
+  `_trash_own` is the only delete in the module, called from exactly two places (a test pins it).
+- **Delegated session** `files_session.mint_delegated(person, spaces)`: the person's scopes plus `agt: "filing"`, `sp`, `ops`, TTL 300 s, only while
+  `enabled` and only for allowed spaces. Rust: the claims are parsed (all three or none), a route allowlist runs before any handler (no WebDAV, members,
+  devices, share links, cross-space search, docs writes), the spaces listing and every route are narrowed to `sp`, every act is stamped `filing:<person>`,
+  a signed session may be up to 4096 bytes (it was 512).
+- **Routes**: `GET /v1/filing/log` (own rows, no names), `POST /v1/filing/log/{id}/undo`, `GET /v1/filing/status`.
+- **Not in this slice**: the model, the sources and their cards (slice 3), the digest and the weekly session (slice 4). The project agent's read of a
+  space's filing log (decision 9) comes with the custodian.

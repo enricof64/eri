@@ -601,6 +601,43 @@ impl Store {
 
     // ---- journal --------------------------------------------------------------------------
 
+    /// Who wrote the newest journal entry of the item with this uid (`api`, `webdav`, `filing:<person>`…), or None when it has none.
+    /// What lets the filing assistant delete or restore only what ITS OWN last act produced (SPEC §999.7 `trash_own`).
+    pub fn last_actor_of_uid(&self, space: i64, uid: &[u8; 16]) -> Result<Option<String>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT actor FROM journal WHERE space=?1 AND item=(SELECT id FROM item WHERE space=?1 AND uid=?2) ORDER BY seq DESC LIMIT 1",
+                params![space, uid.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+    }
+
+    /// Who wrote the `create` entry of the item with this uid (None when the journal no longer holds it: the caller fails closed).
+    pub fn creator_of_uid(&self, space: i64, uid: &[u8; 16]) -> Result<Option<String>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT actor FROM journal WHERE space=?1 AND op='create' AND item=(SELECT id FROM item WHERE space=?1 AND uid=?2) ORDER BY seq LIMIT 1",
+                params![space, uid.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+    }
+
+    /// The same for the item behind a trash entry.
+    pub fn last_actor_of_trash(&self, space: i64, trash_id: i64) -> Result<Option<String>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT actor FROM journal WHERE space=?1 AND item=(SELECT item FROM trash WHERE id=?2 AND space=?1) ORDER BY seq DESC LIMIT 1",
+                params![space, trash_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+    }
+
     /// The newest `seq` of a space, never below the floor: after a compaction emptied the journal the
     /// horizon IS the head.
     pub(crate) fn head_in(c: &Connection, space: i64) -> Result<i64> {

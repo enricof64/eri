@@ -32,6 +32,30 @@ pub struct Principal {
     pub writable: Vec<String>,
     /// The installation's owner credential (`all`).
     pub admin: bool,
+    /// A delegated session (SPEC §999.7): the person's access narrowed to some spaces and operations, stamped `filing:<person>`.
+    pub filer: Option<Filer>,
+}
+
+/// What a delegated filing session may do (its signed claims `agt`, `sp`, `ops`). Checked on every request by `lib::authenticate`
+/// (a route allowlist and the space) and by the handlers that name an operation (`ops`, uploads, trash).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Filer {
+    pub person: String,
+    pub spaces: Vec<String>,
+    pub ops: Vec<String>,
+}
+
+impl Filer {
+    /// The actor written in the journal for everything this session does.
+    pub fn actor(&self) -> String {
+        format!("filing:{}", self.person)
+    }
+    pub fn may(&self, op: &str) -> bool {
+        self.ops.iter().any(|o| o == op)
+    }
+    pub fn in_space(&self, name: &str) -> bool {
+        self.spaces.iter().any(|s| s == name)
+    }
 }
 
 /// What a principal may do in one space (spec 992.13).
@@ -46,6 +70,14 @@ pub struct Access {
 impl Principal {
     /// Access to a space: the owning scope first (no query), then the membership table, read live (never cached).
     pub fn access(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
+        let mut a = self.access_raw(store, sp);
+        if self.filer.is_some() {
+            a.manage = false; // a delegated session never manages a space: no `.eri-*` writes, no members
+        }
+        a
+    }
+
+    fn access_raw(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
         let (own_r, own_w) = (self.can_read(&sp.scope), self.can_write(&sp.scope));
         if self.admin || (own_r && own_w) {
             return Access {
@@ -318,10 +350,17 @@ impl Auth {
                     readable: scopes.clone(),
                     writable: scopes,
                     admin: false,
+                    filer: None,
                 })
             }
             Cred::Token(t) => {
-                if t.is_empty() || t.len() > MAX_TOKEN_LEN {
+                // a signed session carries scopes (and, delegated, spaces and operations), so it has its own, larger bound
+                let limit = if crate::session::looks_like_session(&t) {
+                    crate::session::MAX_TOKEN
+                } else {
+                    MAX_TOKEN_LEN
+                };
+                if t.is_empty() || t.len() > limit {
                     return Outcome::Denied;
                 }
                 // three credential families, told apart by shape and never tried one as another:
@@ -348,13 +387,21 @@ impl Auth {
             return None;
         }
         match self.session.check(token, eri_files_core::time::now_secs()) {
-            Ok(c) => Some(Principal {
-                name: "session".into(),
-                subject: c.sub,
-                readable: c.rd,
-                writable: c.wr,
-                admin: false,
-            }),
+            Ok(c) => {
+                let person = c.sub.clone();
+                Some(Principal {
+                    name: "session".into(),
+                    subject: c.sub,
+                    readable: c.rd,
+                    writable: c.wr,
+                    admin: false,
+                    filer: c.delegation.map(|d| Filer {
+                        person,
+                        spaces: d.spaces,
+                        ops: d.ops,
+                    }),
+                })
+            }
             Err(code) => {
                 eri_obs::tracing::debug!(event = "session_refused", code);
                 None
@@ -397,6 +444,7 @@ impl Auth {
                     readable: scopes.clone(),
                     writable: if readonly { Vec::new() } else { scopes },
                     admin,
+                    filer: None,
                 }
             })
     }
@@ -557,6 +605,7 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
         readable,
         writable,
         admin,
+        filer: None,
     })
 }
 
@@ -610,6 +659,7 @@ mod tests {
             readable: vec!["alice".into()],
             writable: vec![],
             admin: false,
+            filer: None,
         };
         for k in ["aa", "bb"] {
             a.grants
@@ -654,6 +704,7 @@ mod tests {
             readable: vec!["bob".into()],
             writable: vec!["bob".into()],
             admin: false,
+            filer: None,
         };
         let ro = Principal {
             name: "t".into(),
@@ -661,6 +712,7 @@ mod tests {
             readable: vec!["bob".into()],
             writable: vec![],
             admin: false,
+            filer: None,
         };
         let other = Principal {
             name: "t".into(),
@@ -668,6 +720,7 @@ mod tests {
             readable: vec!["carol".into()],
             writable: vec!["carol".into()],
             admin: false,
+            filer: None,
         };
         assert_eq!(
             rw.access(&a.store, &sp),
@@ -699,6 +752,7 @@ mod tests {
             readable: vec!["alice".into()],
             writable: vec!["alice".into()],
             admin: false,
+            filer: None,
         };
         assert!(owner.access(&a.store, &sp).manage);
         let _ = std::fs::remove_dir_all(d);

@@ -23,7 +23,7 @@ pub const ISSUER: &str = "second-brain";
 pub const DEFAULT_AUDIENCE: &str = "eri-files";
 pub const DEFAULT_MAX_TTL: i64 = 900;
 pub const LEEWAY: i64 = 30;
-const MAX_TOKEN: usize = 4096;
+pub const MAX_TOKEN: usize = 4096;
 const MAX_SCOPES: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,7 +34,22 @@ pub struct Claims {
     pub rd: Vec<String>,
     pub wr: Vec<String>,
     pub exp: i64,
+    /// A delegated session (SPEC §999.7): the person's own access, narrowed to some spaces and some operations, stamped in the journal.
+    pub delegation: Option<Delegation>,
 }
+
+/// What a delegated session may do. Absent claims (`agt`, `sp`, `ops`) = an ordinary session; present, all three must be well formed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delegation {
+    /// Today only `filing`: the actor in the journal is `filing:<sub>`.
+    pub agent: String,
+    pub spaces: Vec<String>,
+    pub ops: Vec<String>,
+}
+
+/// The operations a delegated session can name. `trash_own` = delete or restore only an item whose newest journal entry is this agent's.
+pub const DELEGATED_OPS: [&str; 5] = ["read", "mkdir", "move", "put_create_only", "trash_own"];
+pub const DELEGATED_AGENTS: [&str; 1] = ["filing"];
 
 fn unb64(s: &str) -> Option<Vec<u8>> {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -135,6 +150,22 @@ pub fn verify(
     if rd.is_empty() || wr.iter().any(|s| !rd.contains(s)) {
         return Err("claims");
     }
+    let delegation = match (claims.get("agt"), claims.get("sp"), claims.get("ops")) {
+        (None, None, None) => None,
+        (Some(a), Some(sp), Some(ops)) => {
+            let agent = a
+                .as_str()
+                .filter(|a| DELEGATED_AGENTS.contains(a))
+                .ok_or("claims")?
+                .to_owned();
+            let spaces = scopes(sp).filter(|v| !v.is_empty()).ok_or("claims")?;
+            let ops = scopes(ops)
+                .filter(|v| !v.is_empty() && v.iter().all(|o| DELEGATED_OPS.contains(&o.as_str())))
+                .ok_or("claims")?;
+            Some(Delegation { agent, spaces, ops })
+        }
+        _ => return Err("claims"), // a half-delegated token is refused, never read as a full session
+    };
     Ok(Claims {
         sub,
         dev,
@@ -142,6 +173,7 @@ pub fn verify(
         rd,
         wr,
         exp,
+        delegation,
     })
 }
 
