@@ -61,7 +61,7 @@ and updates the notes: a review in progress loses its sign-in when the token is 
 
 The demo seeds every module whose backend the stack runs, and says plainly when it does not ([runbook, section 6](../../operate/demo-server.md)).
 Before pasting a page into a form, run `scripts/demo-smoke.sh` and **delete the lines of the five-minute paths whose module it reports as skipped**
-(contacts, calendar, Files, Finance, the Matrix chat of ERI Message). A reviewer who finds a screen empty on the demo asks about it;
+(tasks, contacts, calendar, Files, Finance, the Matrix chat of ERI Message: on a fresh demo only the Brain, notes, chat and mail answer with data). A reviewer who finds a screen empty on the demo asks about it;
 a path that never promised it does not. The person in the data is a fictional household whose first member is called Alice: the review
 account is her twin, so memories and documents mention that name.
 

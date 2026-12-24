@@ -215,7 +215,7 @@ class Me:
 
 
 def _rows(body, key):
-    rows = body.get(key) if isinstance(body, dict) else body
+    rows = (body.get(key) or body.get("results") or body.get("items")) if isinstance(body, dict) else body
     return [r for r in (rows or []) if isinstance(r, dict)]
 
 

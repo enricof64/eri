@@ -46,13 +46,19 @@ def test_nothing_of_the_host_is_mounted_and_nothing_privileged(demo):
     for name, s in demo["services"].items():
         for v in s.get("volumes") or []:
             src = v.split(":")[0] if isinstance(v, str) else v.get("source", "")
+            if v == "./demo-secrets/mail-store.key:/run/secrets/mail-store.key:ro":
+                assert name == "brain-assist"      # the generated key of the demo mail store: invented data only
+                continue
+            if v == "./demo/Caddyfile:/etc/caddy/Caddyfile:ro":
+                assert name == "demo-edge" and (ROOT / "demo" / "Caddyfile").is_file()      # the one tracked file of the repository
+                continue
             assert not src.startswith(("/", ".", "~", "$")), f"{name} mounts the host: {v}"
         assert not s.get("privileged") and s.get("network_mode") != "host" and s.get("pid") != "host"
         assert "/var/run/docker.sock" not in str(s)
 
 
 def test_edge_exposes_only_what_the_apps_use():
-    text = (ROOT / "docker-compose.demo.yml").read_text(encoding="utf-8")
+    text = (ROOT / "demo" / "Caddyfile").read_text(encoding="utf-8")
     assert "@internal path /v1/internal/*" in text and "respond 404" in text
     assert "@api path /v1/* /health" in text and "max_size" in text
 
@@ -61,7 +67,7 @@ def test_dangerous_features_are_off_and_limits_are_on(demo):
     env = demo["services"]["brain-assist"]["environment"]
     assert env["WEB_SEARCH_PROVIDER"] == "" and env["SEARXNG_URL"] == "" and env["MODEL_BYOK"] == "off"
     assert env["CODE_OWNERS"] == "" and env["CLOUD_MODELS"] == "" and env["ASSIST_LAN_IDENTITY"] == "0"
-    assert env["MAIL_CLIENT_ENABLED"] == "1" and env["MAIL_IMPORT_ENABLED"] == "1"
+    assert env["MAIL_CLIENT_ENABLED"] == "1" and env["MAIL_IMPORT_ENABLED"] == "1" and env["MAIL_STORE_KEY_FILE"]
     assert all(k in env for k in ("ASSIST_RATE_USER", "ASSIST_RATE_EXPENSIVE", "ASSIST_RATE_IP", "ASSIST_TRUSTED_PROXIES", "NOTES_QUOTA_MB"))
     assert demo["services"]["eri-brain-ingest"]["profiles"] == ["off"]
     assert demo["services"]["eri-core"]["environment"]["REST_AUTH_MODE"] == "enforce"

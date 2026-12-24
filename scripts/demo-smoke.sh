@@ -46,6 +46,10 @@ cleanup() {
     echo "kept: cd $stack && docker compose down -v --remove-orphans && rm -rf $tmp"
     return
   fi
+  if [ "${ok:-0}" != 1 ]; then      # a failed boot: the last lines of the two services that matter, before they are removed
+    echo "==> the stack's logs (last lines), because the run failed:" >&2
+    dc logs --no-color --tail 40 eri-core brain-assist 2>&1 | grep -iv 'token\|secret\|password\|authorization' | sed 's/^/    log: /' >&2 || true
+  fi
   dc down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
@@ -54,7 +58,13 @@ trap cleanup EXIT INT TERM
 git -C "$root" ls-files -z | tar -C "$root" --null -T - -cf - | tar -C "$stack" -xf -
 port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 pub=$(port); adm=$(port); fpub=$(port)
-oct=$(( ($$ % 100) + 100 ))
+# a free /24 of the 172.29 range: a subnet another network already holds would make the boot fail or, worse, overlap
+used=$(docker network inspect $(docker network ls -q) -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null || true)
+oct=
+for c in $(seq 200 249); do
+  case " $used " in *" 172.29.$c.0/24 "*) ;; *) oct=$c; break ;; esac
+done
+[ -n "$oct" ] || { echo "demo-smoke: no free 172.29.x.0/24 subnet" >&2; exit 2; }
 {
   sed -e "s|^COMPOSE_PROJECT_NAME=.*|COMPOSE_PROJECT_NAME=$proj|" -e "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=calendar$profiles|" \
       -e "s|^DEMO_PUBLIC_BIND=.*|DEMO_PUBLIC_BIND=127.0.0.1:$pub|" -e "s|^#\{0,1\}DEMO_FILES_BIND=.*|DEMO_FILES_BIND=127.0.0.1:$fpub|" -e "s|^DEMO_ADMIN_PORT=.*|DEMO_ADMIN_PORT=$adm|" "$stack/demo/env.demo.example"
@@ -67,8 +77,14 @@ umask 077
 for n in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN LLM_API_KEY; do
   sed -i "s|^$n=\$|$n=$(openssl rand -hex 32)|" "$stack/.env"
 done
+mkdir -p "$stack/demo-secrets"
+( umask 077; openssl rand -base64 32 > "$stack/demo-secrets/mail-store.key" )
 echo "==> boot ($proj, 127.0.0.1:$pub): building and starting"
 dc up -d --build --wait
+# A new database needs the versioned migrations (the registry's grants table among them) and one restart: what install.sh does.
+dc exec -T eri-core python /app/packages/brain_core/db/migrate.py >/dev/null    # nothing runs the versioned migrations by itself (install.sh does)
+dc restart eri-core brain-assist >/dev/null
+dc up -d --wait
 core() { dc exec -T eri-core "$@"; }
 echo "==> seed the invented household"
 { cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed --modules all
@@ -76,6 +92,13 @@ echo "==> review account"
 core python - create --server "http://127.0.0.1:$pub" < "$stack/scripts/demo-reviewer.py" > "$tmp/credentials" 2>/dev/null
 echo "==> seed again for the review account's twin (and prove it is idempotent)"
 { cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed --modules all
+echo "==> idempotence: a third seed must add nothing"
+third=$({ cat "$stack/scripts/demo_world.py"; cat "$stack/scripts/demo-seed.py"; } | core python - seed --modules all)
+if printf '%s\n' "$third" | grep -E '^    (notes|chats|mail|tasks|contacts|calendar): [1-9][0-9]* new' >/dev/null; then
+  printf '%s\n' "$third" | grep -E '(notes|chats|mail|tasks|contacts|calendar): ' >&2
+  echo "FAIL a third seed added rows: the nightly seed is not idempotent" >&2; exit 1
+fi
+echo "  pass idempotent  a third seed adds nothing"
 echo "==> the isolation promises, on the running stack"
 code=$(python3 - "$pub" <<'PY'
 import sys, urllib.request, urllib.error
@@ -88,9 +111,19 @@ def st(path):
 print(st("/health"), st("/v1/internal/anything"), st("/dashboard"), st("/"))
 PY
 )
+dash=$(python3 - "$adm" <<'PY'
+import sys, urllib.request, urllib.error
+try:
+    print(urllib.request.urlopen("http://127.0.0.1:%s/" % sys.argv[1], timeout=10).status)
+except urllib.error.HTTPError as e:
+    print(e.code)
+PY
+)
 set -- $code
 [ "$1" = 200 ] && [ "$2" = 404 ] && [ "$3" = 404 ] && [ "$4" = 404 ] || { echo "FAIL the door lets through more than /v1 and /health: $code" >&2; exit 1; }
 echo "  pass door   /health 200; /v1/internal, /dashboard and / are 404"
+[ "$dash" = 200 ] || { echo "FAIL the dashboard does not answer on the operator loopback port (HTTP $dash)" >&2; exit 1; }
+echo "  pass admin  the dashboard answers on the operator loopback port, through the door"
 if core python -c 'import urllib.request; urllib.request.urlopen("https://example.com", timeout=5)' >/dev/null 2>&1; then
   echo "FAIL a container of the stack reached the Internet" >&2; exit 1
 fi
@@ -99,9 +132,9 @@ published=$(dc ps --format '{{.Ports}}' | grep -o '[0-9.]*:[0-9]*->' | grep -vc 
 [ "$published" = 0 ] || { echo "FAIL a port is published beyond 127.0.0.1" >&2; exit 1; }
 echo "  pass ports  every published port is on 127.0.0.1"
 echo "==> the key read route of each module, as the review account"
-# What this boot enables MUST answer: a skip here would hide a broken module. Contacts, calendar, Finance need backends the boot
-# does not start (see the runbook): they stay skips. Files is required only when the files profile was asked for.
-must="identity,brain,tasks,notes,chat,mail${require:+,$require}"
+# What this boot enables MUST answer: a skip here would hide a broken module. Tasks need a task connector per person, contacts a
+# contacts backend, the calendar a provisioned CalDAV account, Finance its native store (see the runbook): they stay skips. Files is required only when the files profile was asked for.
+must="identity,brain,notes,chat,mail${require:+,$require}"
 case "$profiles" in *files*) must="$must,files"; filesarg="--files-url http://127.0.0.1:$fpub" ;; *) filesarg="" ;; esac
 python3 "$here/demo_smoke_check.py" --url "http://127.0.0.1:$pub" --token-file "$tmp/credentials" --require "$must" $filesarg
 ok=1

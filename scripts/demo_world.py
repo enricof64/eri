@@ -248,8 +248,8 @@ def _events(rng, anchor, contacts):
     # the weekly rhythm: family dinner (Sunday 13:00) and bins (Wednesday 20:00), recurring
     sunday = anchor + dt.timedelta(days=(6 - anchor.weekday()) % 7)
     wednesday = anchor + dt.timedelta(days=(2 - anchor.weekday()) % 7)
-    add(FAMILY, "Family dinner", sunday, 13, 0, 3, "Home", "The Sunday dinner.", "FREQ=WEEKLY;BYDAY=SU", alarm=60)
-    add(FAMILY, "Recycling bins out", wednesday, 20, 0, 1, "", "", "FREQ=WEEKLY;BYDAY=WE")
+    add(FAMILY, "Family dinner", sunday, 13, 0, 3, "Home", "The Sunday dinner.", "FREQ=WEEKLY", alarm=60)
+    add(FAMILY, "Recycling bins out", wednesday, 20, 0, 1, "", "", "FREQ=WEEKLY")
     # birthdays: all-day, yearly
     for c in contacts:
         add(c["owner"], f"Birthday: {c['first_name']} {c['last_name']}", _next_birthday(anchor, c["birthdate"][5:]), 0, 0, 0,

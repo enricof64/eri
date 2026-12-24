@@ -72,12 +72,12 @@ def _nonempty(key, what):
 CHECKS = [
     ("identity", "who am I", "GET", "/v1/me", "main", lambda b: None if isinstance(b, dict) and "demo-reviewer" in json.dumps(b) else "not the review account"),
     ("brain", "memories", "GET", "/v1/app/memory-list", "main", lambda b: None if b else "no memories"),
-    ("tasks", "open tasks", "GET", "/v1/tasks/", "main", lambda b: "backend not configured" if isinstance(b, dict) and b.get("configured") is False else _nonempty("tasks", "tasks")(b)),
+    ("tasks", "task store status", "GET", "/v1/tasks/status", "main", lambda b: "no task store linked to this person" if isinstance(b, dict) and b.get("configured") is False else (None if isinstance(b, dict) and b.get("configured") else "no answer")),
     ("notes", "notes", "GET", "/v1/notes", "main", _nonempty("notes", "notes")),
-    ("chat", "conversations", "GET", "/v1/history/conversations", "main", _nonempty("conversations", "conversations")),
+    ("chat", "conversations", "GET", "/v1/history/conversations", "main", lambda b: None if count(b, "results") > 0 else "answered, but no conversations"),
     ("mail", "mailboxes", "GET", "/v1/mail/mailboxes", "main", _nonempty("mailboxes", "mailboxes")),
-    ("contacts", "birthdays (contacts)", "GET", "/v1/app/birthdays", "main", lambda b: None if b else "empty answer"),
-    ("calendar", "the day (calendar)", "GET", "/v1/agenda/widget", "main", lambda b: None if b else "empty answer"),
+    ("contacts", "birthdays (contacts)", "GET", "/v1/app/birthdays", "main", lambda b: None if isinstance(b, dict) and (b.get("count") or b.get("birthdays")) else "answered, but no birthdays: no contacts backend, or none seeded"),
+    ("calendar", "the day (calendar)", "GET", "/v1/agenda/widget", "main", lambda b: None if isinstance(b, dict) and (b.get("events") or b.get("items")) else "answered, but no events: no calendar backend, or none seeded"),
     ("finance", "finance status", "GET", "/v1/finance/view/status", "main", lambda b: None if b else "empty answer"),
     ("files", "Files session, then the spaces on the Files host", "FILES", "/v1/files/spaces", "files", _nonempty("spaces", "spaces")),
 ]

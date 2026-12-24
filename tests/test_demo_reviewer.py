@@ -34,7 +34,7 @@ class Fake:
                 self.notes.remove(p.rsplit("/", 1)[1])
                 return 204, None
             if p == "/v1/history/conversations" and method == "GET":
-                return 200, {"conversations": [{"id": c} for c in self.chats]}
+                return 200, {"results": [{"id": c} for c in self.chats]}
             if p.startswith("/v1/history/conversations/"):
                 self.chats.remove(p.rsplit("/", 1)[1])
                 return 200, {}

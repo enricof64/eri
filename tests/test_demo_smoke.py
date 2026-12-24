@@ -22,9 +22,9 @@ _s.loader.exec_module(chk)
 GOOD = {
     "/v1/me": {"user_id": "demo-reviewer"},
     "/v1/app/memory-list": {"memories": [{"memory": "Alice lives in Lindenmoor. Contact carla.verdana@example.org"}]},
-    "/v1/tasks/": {"configured": True, "tasks": [{"title": "Call Aerolux"}]},
+    "/v1/tasks/status": {"configured": True, "backend": "caldav"},
     "/v1/notes": {"notes": [{"title": "Gift ideas"}]},
-    "/v1/history/conversations": {"conversations": [{"title": "Summarise my week"}]},
+    "/v1/history/conversations": {"results": [{"title": "Summarise my week"}]},
     "/v1/mail/mailboxes": {"mailboxes": [{"id": "file-1"}]},
     "/v1/app/birthdays": {"count": 1, "birthdays": [{"name": "Carla Verdana"}]},
     "/v1/agenda/widget": {"events": [{"title": "Family dinner"}]},
@@ -78,7 +78,7 @@ def test_all_modules_answering_is_a_pass(server):
 def test_a_missing_backend_is_a_skip_unless_required(server):
     h, url = server
     h.status["/v1/mail/mailboxes"] = 404
-    h.routes["/v1/tasks/"] = {"configured": False, "tasks": []}
+    h.routes["/v1/tasks/status"] = {"configured": False}
     fails, out = check(url)
     assert fails == 0 and "2 skipped" in out[-1]
     fails, out = check(url, require=["mail", "tasks"])
@@ -135,7 +135,7 @@ def test_script_syntax_and_opt_in_notice():
     assert subprocess.run(["sh", "-n", str(sh)]).returncode == 0
     text = sh.read_text(encoding="utf-8")
     assert "OPT-IN" in text and "HEAVY_LOCK" in text and "trap cleanup EXIT" in text
-    assert "must=\"identity,brain,tasks,notes,chat,mail" in text, "what the boot enables must pass, not skip"
+    assert "must=\"identity,brain,notes,chat,mail" in text, "what the boot enables must pass, not skip"
     assert "docker compose down -v" in text, "the throwaway stack is always removed"
 
 

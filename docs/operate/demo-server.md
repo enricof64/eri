@@ -59,7 +59,7 @@ updates, SSH by key only.
    scripts/demo-server.sh init          # generates the empty secrets into .env, mode 600, prints nothing secret
    ```
    `COMPOSE_PROJECT_NAME=eri_demo` must stay (the script checks it). Do not put a real key anywhere in this file.
-4. **Start.** `scripts/demo-server.sh up` builds the images (the first time takes a while) and waits for health.
+4. **Start.** `scripts/demo-server.sh up` builds the images (the first time takes a while), waits for health, applies the database migrations of a new database and restarts the two application containers once: what `install.sh` does, because nothing else runs the versioned migrations.
 5. **TLS and the domain.** In your usual reverse proxy, route `demo.example` to `127.0.0.1:8443` (the apps) and, for the
    Files app, `demo-files.example` to `127.0.0.1:8444`. Sample (Caddy):
    ```
@@ -114,17 +114,33 @@ backend is not part of the boot is reported as `skipped`, not as a pass.
 
 ## 6. What is verified and what is not
 
-Said plainly, so the review notes do not promise more than the server does:
+Said plainly, so the review notes do not promise more than the server does.
+
+**Verified by a real boot** (2026-12-24, `scripts/demo-smoke.sh`, a throwaway project on its own network, images built from this
+checkout; it found and fixed eight faults that no unit test could see: an inline config refused on a read-only service, a missing
+library in the seeding container, the shared scope the stack creates by itself, a first list on an empty memory store, the missing
+migrations, a recurrence the calendar route does not accept, the mail store's key and its permissions, and a list route that answers
+under another key):
+
+| Check | Result |
+|---|---|
+| the stack starts and every container is healthy; the migrations apply | passes |
+| the door answers `/health` and `/v1/*`, and returns 404 for `/v1/internal/*`, the dashboard path and `/` | passes |
+| a container of the stack cannot reach the Internet; every published port is on `127.0.0.1` | passes |
+| the seeder creates the accounts, ten documents and 21 memories and journal lines, eleven notes and six chats per person, and a mail archive per person (about 320 invented messages); a second and a third run add nothing | passes |
+| the review account reads its identity, memories, notes, chats and mailboxes (its own twin of Alice's data) | passes |
+
+**Not verified, or not available in this version** (the smoke test reports each as `skipped`, never as a pass):
 
 | Part | State |
 |---|---|
-| Generator, seeder, loaders, reviewer script | unit-tested against fakes of the routes (`tests/test_demo_world.py`, `tests/test_demo_reviewer.py`) |
-| The overlay | `docker compose config` resolves it; a test checks its isolation properties (internal network, one published port, no connector, flags) |
-| A full boot with every module | **not run in CI**; `scripts/demo-smoke.sh` is the means, run by the maintainer before each submission |
-| Contacts | need a contacts backend. The native contacts service is not deployable yet; a personal-CRM connector needs its own bootstrap and is not in this overlay. Without one the Contacts screens of the apps are empty and the seeder says `skipped` |
-| ERI Files | the `files` profile builds the server from source; **not exercised by CI**. The shared folder and the public link need the share gateway (`eri-share`), which this overlay does not include: that part of the data is listed in `shares.json` and not created |
-| Finance | needs the `finance` profile and its native store (`DEMO_FINANCE=1`, the database role of `finance-native-role.sql` under `integrations/`, the scopes file); `scripts/demo-seed-finance.py` loads the accounts and 18 months of movements through the statement import. Declared reserves, recurring items and a forecast have no write path: the engine derives recurrences from the movements |
+| Tasks | each person needs a task store linked (a task connector); none is linked on a fresh demo, so the seeder and the smoke test say `skipped`. The Tasks app shows an empty list until one is |
+| Contacts | need a contacts backend. The native contacts service is not deployable yet; a personal-CRM connector needs its own bootstrap and is not in this overlay |
+| Calendar | needs a CalDAV account for each demo person: the `calendar` profile starts the server but nothing here provisions the accounts (`install/calendar_provision.py` does, as on any install). The seeder answers `skipped` (HTTP 503) until then |
+| ERI Files | the `files` profile builds the server from source; **not booted**. The shared folder and the public link need the share gateway (`eri-share`), which this overlay does not include: that part of the data is listed in `shares.json` and not created |
+| Finance | needs the `finance` profile and its native store (`DEMO_FINANCE=1`, the database role of `finance-native-role.sql` under `integrations/`, the scopes file); `scripts/demo-seed-finance.py` loads the accounts and 18 months of movements through the statement import, **not run against a live store**. Declared reserves, recurring items and a forecast have no write path: the engine derives recurrences from the movements |
 | Phone, Message | the apps read the phone's own call log and messages, or a Matrix home server; there is no server-side store. See the review pack for the in-app demo modes and what a reviewer can and cannot see |
+| The mail store | normally sits on a host directory with a key file kept in the backup set. The demo keeps it in the service's own data volume (`MAIL_STORE_ALLOW_ROOTFS=1`, the documented test-only switch) with a key `scripts/demo-server.sh init` generates: acceptable for invented mail wiped every week, not for a real install |
 
 ## 7. Rollback and teardown
 

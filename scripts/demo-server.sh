@@ -45,11 +45,17 @@ case "${1:-}" in
     chmod 600 .env
     for n in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN; do setenv $n "$(gen)"; done
     setenv LLM_API_KEY "$(gen)"
+    mkdir -p demo-secrets
+    [ -f demo-secrets/mail-store.key ] || { umask 077; openssl rand -base64 32 > demo-secrets/mail-store.key; echo "  generated demo-secrets/mail-store.key (the demo mail store's key: invented mail only)"; }
     chmod 600 .env
     echo "ok: .env holds the secrets (mode 600). Next: $0 up"
     ;;
   up)
     dc up -d --build --wait
+    # a new database needs the versioned migrations and one restart: what install.sh does
+    dc exec -T eri-core python /app/packages/brain_core/db/migrate.py >/dev/null    # nothing runs the versioned migrations by itself (install.sh does)
+    dc restart eri-core brain-assist >/dev/null
+    dc up -d --wait
     echo "ok: the stack is up. The one door listens on $(sed -n 's/^DEMO_PUBLIC_BIND=//p' .env | tail -1); put your TLS proxy in front of it."
     ;;
   seed)
@@ -94,6 +100,9 @@ case "${1:-}" in
   hard-reset)
     dc down -v --remove-orphans
     dc up -d --build --wait
+    dc exec -T eri-core python /app/packages/brain_core/db/migrate.py >/dev/null    # nothing runs the versioned migrations by itself (install.sh does)
+    dc restart eri-core brain-assist >/dev/null
+    dc up -d --wait
     rc=0
     seed_stream seed --modules all || rc=$?
     "$0" reviewer rotate || rc=$?

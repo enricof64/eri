@@ -218,7 +218,7 @@ class ModFake(Fake):
             self.notes.append(body)
             return 201, {}
         if p == "/v1/history/conversations" and method == "GET":
-            return 200, {"conversations": [{"id": c["id"], "title": c["title"]} for c in self.convs]}
+            return 200, {"results": [{"id": c["id"], "title": c["title"]} for c in self.convs], "next_before": None}
         if p == "/v1/history/conversations":
             self.convs.append({"id": f"c{len(self.convs)}", "title": body["title"]})
             return 201, {"id": self.convs[-1]["id"]}
@@ -355,3 +355,12 @@ def test_finance_history_does_not_change_when_the_window_slides():
         lo = min(r.split(",")[0] for r in b[key].splitlines()[1:])
         old = [r for r in a[key].splitlines()[1:] if lo <= r.split(",")[0] < "2026-12-01"]
         assert old and all(r in b[key] for r in old), key
+
+
+def test_a_second_seed_is_not_refused_because_the_review_account_now_holds_data():
+    f = ModFake()
+    f.users["demo-reviewer"] = {"user_id": "demo-reviewer", "kind": "human", "active": True, "memberships": ["demo-family"],
+                                "emails": ["demo-reviewer@eri-demo.example"]}
+    assert run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0
+    assert any(m["user_id"] == "demo-reviewer" for m in f.mem.values())
+    assert run(f, "seed", "--modules", "all", "--anchor", ANCHOR.isoformat()) == 0, "the nightly seed must not stop on the review account's own rows"

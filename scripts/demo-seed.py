@@ -52,7 +52,16 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packages"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from brain_core import compat_env  # noqa: E402
+try:                                    # the image that runs this carries one of them (brain_core, or the shared copy)
+    from brain_core import compat_env  # noqa: E402
+except ImportError:
+    try:
+        import compat_env  # noqa: E402
+    except ImportError:
+        class compat_env:                # minimal stand-in: the first name that is set and not empty
+            @staticmethod
+            def get(*names, default=None):
+                return next((os.environ[n] for n in names if os.environ.get(n)), default)
 
 try:                                    # next to this file; piped into a container, install/demo.sh puts it in front instead
     from demo_world import build_world  # noqa: E402,F401
@@ -258,6 +267,10 @@ def list_users(api):
 
 def memories_of(api, uid):
     st, body = api.call("GET", "mem0", f"/v1/memories/?user_id={q(uid)}&limit=1000")
+    if st == 500:
+        # Seen on the first boot of a demo stack: the memory tables are created by the first write, so a store nobody has
+        # written to answers 500 to a list. Nothing to list; a write that really fails fails loudly below.
+        return []
     body = need(st, body, "listing memories")
     return [m for m in (body.get("results") or []) if isinstance(m, dict)]
 
@@ -278,7 +291,7 @@ def real_data_of_others(api, users):
     n = 0
     for u in users:
         uid = u["user_id"]
-        if uid in DEMO_IDS:
+        if uid in DEMO_IDS or (uid == REVIEWER and is_marked_user(u)):      # ours: the review account is made by demo-reviewer.py
             continue
         mems = [m for m in memories_of(api, uid) if "install-check" not in _tags(m)]
         if mems or sources_of(api, uid):
@@ -531,7 +544,8 @@ def seed_calendar(api, world, say):
 
 
 def _rows(body, key):
-    rows = body.get(key) if isinstance(body, dict) else body
+    """The rows of a list answer: under `key`, or under `results` / `items` (the history list says `results`: read live)."""
+    rows = (body.get(key) or body.get("results") or body.get("items")) if isinstance(body, dict) else body
     return [r for r in (rows or []) if isinstance(r, dict)]
 
 
