@@ -107,3 +107,14 @@ codegen-units = 1
 strip = true
 # A panic in one request must not take the whole server down: keep unwinding.
 panic = "unwind"
+
+# Money arithmetic must fail loudly, not wrap: the finance crates keep overflow checks in release builds
+# (inputs are bounded and the sums in i128, so this is a safety net, not a hot path).
+[profile.release.package.eri-finance-engine]
+overflow-checks = true
+[profile.release.package.eri-finance-match]
+overflow-checks = true
+[profile.release.package.eri-finance-engine-server]
+overflow-checks = true
+[profile.release.package.eri-finance-match-server]
+overflow-checks = true

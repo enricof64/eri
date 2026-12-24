@@ -11,6 +11,10 @@ This page covers the optional services that sit next to brain-assist: the financ
 | Variable | Default | What it does |
 |---|---|---|
 | `FINANCE_API_KEY` | unset: no bearer check | Service key. When set, every request must carry `Authorization: Bearer <key>`. Read from `FINANCE_API_KEY_FILE` when that is set (the compose file mounts `/run/secrets/finance/api_key`). If the file is set but unreadable the key is treated as empty and the check is skipped, so keep the mount in place. The registration script sends the same key as the tool server's auth header. |
+| `FINANCE_ASSETS_PAPERLESS_AMOUNT_FIELD` | `amount` | Name of the document-store custom field read as the amount of an asset document (only when `FINANCE_ASSETS_PAPERLESS_URL` is set). |
+| `FINANCE_ASSETS_PAPERLESS_DUE_FIELD` | `due_date` | Name of the custom field read as a document's due date. |
+| `FINANCE_EB_BASE_URL` | the provider's public API | Base URL of the open-banking provider; change it only to point the service at a test double. |
+| `FINANCE_PG_DSN` | unset | DSN (a URL) of the read-only role on the legacy bank-feed table; `FINANCE_PG_DSN_FILE` is the usual way and wins when both are set. Unset = the wrapper's bank feed is unavailable. |
 | `FINANCE_URL` | required by the registration script | Base URL of finance-agent as brain-assist sees it, for example `http://finance-agent:8000`. Read only by `integrations/wealthfolio/scripts/register.py`, not by the service. Add exactly the same URL to `MCP_BROKER_TRUSTED` in brain-assist. |
 | `FINANCE_BROKER_JWKS` | `http://brain-assist:8000/v1/broker/jwks` (compose) \| unset in the code | Where the service gets the public keys that verify the signed identity: a URL, or an inline JSON key set (a value starting with `{`). Unset: every request is refused with 503 unless `FINANCE_ALLOW_UNSIGNED_IDENTITY` is true. |
 | `FINANCE_BROKER_AUDIENCE` | `http://finance-agent:8000` | Audience the identity token must name. Comma-separated list accepted. Change it only if the service is reached under another internal URL. |
