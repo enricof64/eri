@@ -19,6 +19,7 @@ Off unless `FINANCE_WRITES_ENABLED` (and the screens, `FINANCE_VIEW_ENABLED`) ar
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -138,13 +139,37 @@ def _fail_text(r: httpx.Response) -> str:
     return (str(d)[:200] if isinstance(d, str) and d else f"HTTP {r.status_code}")
 
 
+def _card_secret() -> bytes:
+    path = os.environ.get("FINANCE_CARD_SECRET_FILE", "").strip()
+    if path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                return fh.read().strip().encode()
+        except OSError:
+            return b""
+    return os.environ.get("FINANCE_CARD_SECRET", "").strip().encode()
+
+
+def card_proof(owner: str, operation: str, args: Dict[str, Any]) -> str:
+    """The proof, for the finance service, that this write is an APPROVED card of `owner` (HMAC over the person, the operation and the frozen
+    arguments, key `FINANCE_CARD_SECRET`; the same recipe as the service's `plan/cardproof.py`). Empty without a key: the service then
+    refuses the write as a card instead of trusting `via: card`."""
+    key = _card_secret()
+    if not key:
+        return ""
+    ts = int(time.time())
+    body = json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str)
+    msg = f"v1\n{owner}\n{operation}\n{ts}\n{body}".encode()
+    return f"{ts}.{hmac.new(key, msg, hashlib.sha256).hexdigest()}"
+
+
 async def _send(owner: str, path: str, *, params: Optional[Dict[str, str]] = None, json_body: Optional[Dict[str, Any]] = None,
-                content: Optional[bytes] = None) -> Dict[str, Any]:
+                content: Optional[bytes] = None, proof: str = "") -> Dict[str, Any]:
     """One call to the finance service with `owner`'s identity. Raises ApiError (requests) or `_Refused` via the caller."""
     base, headers = await finance_view.target_for(owner)
     try:
         r = await http.client().request("POST", base + UPSTREAM + path, params=params, json=json_body, content=content,
-                                        headers={"Accept": "application/json", **headers}, timeout=60.0)
+                                        headers={"Accept": "application/json", **headers, **({"X-Finance-Card-Proof": proof} if proof else {})}, timeout=60.0)
     except httpx.TimeoutException:
         raise ApiError(504, "finance.timeout", "ERI Finance did not answer in time")
     except httpx.HTTPError as e:
@@ -445,7 +470,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
             args = pl.get("args")
             if not isinstance(args, dict):
                 return False, f"Not done: {label}", "the request is unreadable"
-            r = await _send(owner, "/plan/write", json_body={"operation": op, "args": args, "via": "card"})
+            r = await _send(owner, "/plan/write", json_body={"operation": op, "args": args, "via": "card"}, proof=card_proof(owner, op, args))
             return True, f"Done: {label}", str(r.get("message") or "Done.")[:200]
         if op == "import_statement":
             path = _stage_path(str(pl.get("staged") or ""))

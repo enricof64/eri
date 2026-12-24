@@ -30,6 +30,14 @@ a movement, and dropping the overlay (the rollback file of each slice) restores 
 
 `FINANCE_WRITES_ENABLED` (brain-assist) lets the agent ask for the writes below as phone cards.
 
+**Card proof.** `via: card` in the body of `native/plan/write` is only a claim. The service takes a write as an approved card only with the header
+`X-Finance-Card-Proof`: an HMAC that brain-assist makes after the person approved on the phone, over the person, the operation and the frozen
+arguments (with their `rev`), good for ten minutes. Set the **same** secret on both sides: `FINANCE_CARD_SECRET` (or `FINANCE_CARD_SECRET_FILE`)
+on brain-assist and on the finance service. Without it on the service no write counts as a card (the cards fail, the person's own screens keep
+working); a `via: card` without a valid proof is refused (403) and never skips `require_cards`. Every write also needs the `rev` returned by
+`prepare` (422 without it). `plan_setting_set` changes the plan knobs only: the person's own switches (`enabled`, `require_cards`, `cashflow_enabled`,
+`lookup_allowed`, `transfers_auto`) are changed on their setup screen (`PUT native/plan/setting`), never by a card.
+
 **Host setting.** With `FINANCE_PLAN_ENABLED` on, the finance service lists five more read-only operations in its OpenAPI document (`native_transfers_review`, `native_budget_status`, `native_can_i_afford`, `native_subscriptions`, `native_merchant_lookup`), which the finance agent admits through its `native_*` family. They count against the MCP tool cap: set `MCP_MAX_TOOLS` to **106** (101 without the plan) *before* you turn the plan on, or the cap silently drops a tool. With the plan off the document, the tools and the agent are exactly as before.
 
 1. **Per person.** After the flags, each person turns the plan on from their own Finance setup screen (`PUT native/plan/setting`, `enabled`). Until then every
