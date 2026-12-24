@@ -122,12 +122,12 @@
       }
     },
     {
-      "id": "crypto_gains_levy",
+      "id": "crypto_gains_flat_tax",
       "confidence": "verified",
       "source": "camera_dossier_lb2026",
       "rule": {
-        "primitive": "flat_rate",
-        "base": "crypto_gains",
+        "primitive": "regime_flat_tax",
+        "regime": "crypto_flat_tax",
         "rate_bp": 3300
       }
     },

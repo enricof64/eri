@@ -8,7 +8,7 @@ Sources are official where possible: the tax agency's form instructions and circ
 
 ## What is modelled
 
-Income tax brackets; the flat tax on rents (standard, agreed-rent contracts, short lets on a second unit) and the ordinary-regime flat abatement; the flat levy on crypto-asset gains; three municipal surcharges as examples (flat rate with an exemption threshold that works as a cliff); deductions from the taxable base (mandatory and supplementary pension contributions); 19% to 35% reductions of the tax (health, mortgage interest, funeral, school, agent fees, student rent, insurance, veterinary, donations); the payment and declaration calendar, estimated.
+Income tax brackets; the flat tax on rents (standard, agreed-rent contracts, short lets on a second unit) and the ordinary-regime flat abatement; the flat tax on crypto-asset gains (a regime); three municipal surcharges as examples (flat rate with an exemption threshold that works as a cliff); deductions from the taxable base (mandatory and supplementary pension contributions); 19% to 35% reductions of the tax (health, mortgage interest, funeral, school, agent fees, student rent, insurance, veterinary, donations); the payment and declaration calendar, estimated.
 
 ## What is not modelled
 

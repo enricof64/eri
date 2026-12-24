@@ -43,6 +43,8 @@ A rule's `base` is a name. The estimate resolves it like this:
 * The `kind` of an income (`employment`, `rental_unfurnished`, `rental_furnished`, `capital_income`, `crypto_gains`...): its net amount after its regime.
 * The `kind` of a declared item (`health_expenses`, `donations`, `mortgage_interest`...): the sum of the confirmed items of that kind.
 
+The `regime` of an income names one of the pack's regimes (`cedolare_secca`, `micro_bic`, `pfu`...). A flat-tax regime takes the income out of the personal pool and taxes it at its own rate; an income with no regime goes to the pool (after the pack's threshold, where a regime selection exists).
+
 A household `situation` (`single`, `couple`) picks the household table and the decote. Residence zones and municipality codes pick calendar windows and local surcharges.
 
 ## Your own values

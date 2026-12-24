@@ -10,7 +10,7 @@ Sources are official where possible (the public-service portal, the tax simulato
 
 ## What is modelled
 
-The income tax scale per part and the household tables for a couple and for a single person (parts by number of members); the decote (as a linear taper of the gross tax, per situation); the 10% allowance for professional expenses (to its maximum); social levies on property, furnished-rental and capital income; the regimes for unfurnished (micro-foncier / real) and furnished rentals (micro-BIC / real) with the threshold that selects them; donations (the 75% band with its dated ceiling and the overflow into the 66% band, five-year carry-forward recorded); political donations; the home-employment and childcare credits inside the overall 10000 euro cap on tax advantages; the compensatory allowance, dependants' housing and adult-child support; the declaration calendar by zone.
+The income tax scale per part and the household tables for a couple and for a single person (parts by number of members); the decote (as a linear taper of the gross tax, per situation); the 10% allowance for professional expenses (to its maximum); social levies on property, furnished-rental and capital income, and the flat tax on capital income (a regime); the regimes for unfurnished (micro-foncier / real) and furnished rentals (micro-BIC / real) with the threshold that selects them; donations (the 75% band with its dated ceiling and the overflow into the 66% band, five-year carry-forward recorded); political donations; the home-employment and childcare credits inside the overall 10000 euro cap on tax advantages; the compensatory allowance, dependants' housing and adult-child support; the declaration calendar by zone.
 
 ## What is not modelled
 

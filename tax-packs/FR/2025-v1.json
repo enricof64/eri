@@ -243,8 +243,8 @@
       "id": "capital_income_flat_tax",
       "confidence": "unverified",
       "rule": {
-        "primitive": "flat_rate",
-        "base": "capital_income",
+        "primitive": "regime_flat_tax",
+        "regime": "pfu",
         "rate_bp": 1280
       }
     },
