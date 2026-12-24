@@ -810,6 +810,54 @@ services:
     # healthcheck: in the Dockerfile (python, the slim image has no curl).
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  mail-worker: ERI Mail's backfill and real-time sync, a second process (profile `mail-worker`), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # The SAME image as brain-assist running `python -m assist.mailclient.worker`: it takes due backfill jobs, retries a mailbox left
+  # in `error`, and with MAIL_WATCH_ENABLED (on here) keeps each synced Inbox current by IMAP IDLE or by polling
+  # (docs/operate/mail-client.md, «The mail worker»). Off unless you ask for it:
+  #   COMPOSE_PROFILES=mail-worker  in .env      and      MAIL_WORKER=external  in brain-assist.env
+  # (the second line stops the chat process running backfills itself; without it both do, which is harmless but wasteful).
+  # It reads brain-assist.env, so it sees the same MAIL_* settings, and it must see the SAME mail store and key file as
+  # brain-assist: whatever your overlay mounts for MAIL_STORE_DIR / MAIL_STORE_KEY_FILE on brain-assist, mount here too.
+  # No port is published and nothing calls it: the job table in each mailbox's own store is its whole contract.
+  mail-worker:
+    logging: *default-logging
+    profiles: ["mail-worker"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/brain-assist:${SB_TAG:-latest}
+    pull_policy: missing
+    command: ["python", "-m", "assist.mailclient.worker"]
+    restart: ${SB_RESTART_POLICY:-unless-stopped}
+    mem_limit: ${SB_MAIL_WORKER_MEM_LIMIT:-1g}
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    depends_on:
+      brain-assist:
+        condition: service_healthy
+    env_file:
+      - path: ${BRAIN_ASSIST_ENV:-./brain-assist.env}
+        required: false
+    environment:
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050
+      RAG_API_URL: http://eri-rag-api:8771
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      ERI_MODULES: ${ERI_MODULES:-}
+      OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}}
+      # The worker is the real-time half: IDLE/polling and the event log are its job. Both stay off in the chat process unless you set them there.
+      MAIL_WATCH_ENABLED: ${MAIL_WATCH_ENABLED:-1}
+      MAIL_EVENTS_ENABLED: ${MAIL_EVENTS_ENABLED:-1}
+      MAIL_WORKER_HEARTBEAT: /tmp/mail-worker.heartbeat
+    volumes:
+      - brain-assist-data:/data
+    # Healthy while the worker's loop is turning: it touches the heartbeat file every sweep and every watcher round (python, no curl in the slim image).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; p=os.getenv('MAIL_WORKER_HEARTBEAT','/tmp/mail-worker.heartbeat'); sys.exit(0 if time.time()-os.path.getmtime(p) < 180 else 1)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  eri-brain-dashboard: web interface and reverse proxy in front of the APIs
   # ───────────────────────────────────────────────────────────────────────────
   eri-brain-dashboard:
