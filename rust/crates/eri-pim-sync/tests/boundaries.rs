@@ -113,8 +113,8 @@ fn only_the_transport_depends_on_the_sync_crate_and_the_importers_cannot_reach_i
         .collect();
     assert_eq!(
         dependents,
-        vec!["eri-connect-http"],
-        "who names eri-pim-sync"
+        vec!["eri-connect-http", "eri-pim-sync-run"],
+        "who names eri-pim-sync (the transport, and the runner that holds both sides)"
     );
     for root in [
         "eri-pim-import",

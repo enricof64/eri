@@ -9,11 +9,16 @@ license = "MPL-2.0"
 publish.workspace = true
 repository.workspace = true
 
-# Standard library sockets only: no HTTP client crate, no TLS stack, no mail crate (tests/boundaries.rs of eri-pim-import
-# checks the lock file and this manifest). It is NOT a dependency of any crate that writes schema pim.
+# Standard library sockets, and rustls (ring provider) for https: no HTTP client crate, no mail crate (tests/boundaries.rs of
+# eri-pim-import checks the lock file and this manifest). It is NOT a dependency of any crate that writes schema pim.
 [dependencies]
 eri-pim-import.workspace = true
 eri-pim-sync.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
 
 [lints]
 workspace = true

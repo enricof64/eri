@@ -87,6 +87,11 @@ impl Db {
             )
             .unwrap();
             a.batch_execute(&rel).await.unwrap();
+            let sync = std::fs::read_to_string(
+                repo_root().join("packages/brain_core/db/migrations/0038_pim_sync.sql"),
+            )
+            .unwrap();
+            a.batch_execute(&sync).await.unwrap();
             a.batch_execute("INSERT INTO schema_migrations (version) VALUES ('0033_pim_schema')")
                 .await
                 .unwrap();

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-pim-sync-run"
+description = "The runner of ERI Calendar two-way sync: the one process that holds both sides (the native calendar through the eri-pim API with a signed actor, the remote through eri-connect-http). No database driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+name = "eri_pim_sync_run"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eri-pim-sync-run"
+path = "src/main.rs"
+
+# Option A of docs/dev/eri-pim-twoway-sync.md: the native side is reached only through the eri-pim HTTP API, so this manifest has no
+# database driver and does not name eri-pim-store (tests/boundaries.rs keeps it so).
+[dependencies]
+eri-config.workspace = true
+eri-actorsig.workspace = true
+eri-connect-http.workspace = true
+eri-pim-sync.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

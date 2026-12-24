@@ -76,20 +76,12 @@ fn it_sends_the_given_verb_and_decodes_both_framings() {
 }
 
 #[test]
-fn it_refuses_tls_redirects_encoded_bodies_and_header_injection() {
+fn it_refuses_redirects_encoded_bodies_and_header_injection() {
     let t = HttpTransport {
         timeout: Duration::from_secs(5),
+        ..HttpTransport::default()
     };
     let e = |r: Request| t.send(&r).unwrap_err().0;
-    assert_eq!(
-        e(Request {
-            method: Method::Get,
-            url: "https://dav.example.test/".into(),
-            headers: vec![],
-            body: vec![]
-        }),
-        "tls_not_supported"
-    );
     assert_eq!(
         e(Request {
             method: Method::Get,
