@@ -17,6 +17,9 @@
 #     extract    ingest_extract_bench    PDF text extraction on the repo fixtures (no network)
 #     ingest_cycle ingest_cycle.py       duration of the last nightly ingest cycle, from the log of eri-brain-ingest (read only).
 #                                        Reads history: both rounds read the SAME cycle (one measurement, not two)
+#     rustpy     rust_vs_python.py       the two Rust finance services (match, engine) against their Python originals on the invented golden cases,
+#                                        with a markdown report. Needs BENCH_MATCH_BIN and BENCH_ENGINE_BIN (release binaries; build: docs/dev/rust.md,
+#                                        "Night benchmark"), else skipped loudly. Refuses to measure above BENCH_RVP_MAX_LOAD (default 2.0).
 #     shadow     shadow/shadow_up.sh + seed_corpus.py + cg_sampler.py + shadow_load.py + chat_only.py: the essential profile on an
 #                isolated network with a model stub (TCP_NODELAY, like production), images pinned to BENCH_SB_TAG, a synthetic
 #                corpus of BENCH_SEED_CHUNKS chunks (default 50000; 0 = empty database): RAM at rest, scenarios, RAM after, torn down
@@ -35,7 +38,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 TAG=${1:-$(date +%Y%m%d-%H%M)}; shift || true
-STEPS=${*:-ram imports floor turns caddy app rag mcp litellm extract ingest_cycle shadow}
+STEPS=${*:-ram imports floor turns caddy app rag mcp litellm extract ingest_cycle rustpy shadow}
 [ -n "${BENCH_CONF:-}" ] && [ -f "$BENCH_CONF" ] && . "$BENCH_CONF"
 R=${BENCH_RESULTS:-$PWD/results}; mkdir -p "$R"
 BENCH_LAN=${BENCH_LAN:-http://localhost}
@@ -110,6 +113,9 @@ for s in $STEPS; do
     extract) nice docker run --rm --network none --cpus 1 --memory 1g -v "$REPO/eri-brain-ingest/fixtures:/fx:ro" -v "$PWD:/bench:ro" \
                --entrypoint python "$(img eri-brain-ingest)" /bench/ingest_extract_bench.py 10 2>/dev/null \
                | python3 -c "import sys;s=sys.stdin.read();print(s[s.index('{'):])" > "$R/ingest-extract-$TAG.json" ;;
+    rustpy)  [ -n "${BENCH_MATCH_BIN:-}" ] && [ -n "${BENCH_ENGINE_BIN:-}" ] || { skip "BENCH_MATCH_BIN and BENCH_ENGINE_BIN"; continue; }
+             nice python3 rust_vs_python.py --match-bin "$BENCH_MATCH_BIN" --engine-bin "$BENCH_ENGINE_BIN" --rounds 5 \
+               --max-load "${BENCH_RVP_MAX_LOAD:-2.0}" --out "$R/rust-vs-python-$TAG.md" --json "$R/rust-vs-python-$TAG.json" >/dev/null ;;
     ingest_cycle) python3 ingest_cycle.py --since "${BENCH_INGEST_SINCE:-30h}" --json "$R/ingest-cycle-$TAG.json" >/dev/null ;;
     shadow)  DCB=(bash shadow/shadow_up.sh dc)   # the SAME project / files / SB_TAG as `up`, including the no-Nagle stub
              # anon peak (not page cache) during start-up + the first scenarios: cg_sampler in the background
