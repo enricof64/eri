@@ -1,0 +1,56 @@
+{
+  "name": "FR 2025: a couple with two children, the household divisor, the decote, the 75/66 donation bands with overflow, a refundable credit (invented taxpayers)",
+  "params": {
+    "packs": [
+      "@tax-packs/FR/2025-v1.json"
+    ],
+    "country": "FR",
+    "tax_year": 2025,
+    "today": "2026-12-24",
+    "household": {
+      "situation": "couple",
+      "members": 4
+    },
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 6000000,
+        "withheld_cents": 600000
+      }
+    ],
+    "declared": [
+      {
+        "kind": "donations_aid_people",
+        "base_cents": 150000,
+        "state": "confirmed",
+        "date": "2025-03-01"
+      },
+      {
+        "kind": "donations",
+        "base_cents": 20000,
+        "state": "confirmed",
+        "date": "2025-06-01"
+      },
+      {
+        "kind": "home_employment_expenses",
+        "base_cents": 200000,
+        "state": "confirmed",
+        "date": "2025-09-01"
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": -62732,
+    "/balance_cents/expected": -662732,
+    "/advance_vs_due/direction": "refund",
+    "/at_risk_rules": [],
+    "/pack/tax_year": 2025,
+    "/schedule/0": {
+      "kind": "declaration",
+      "from": "2026-04-09",
+      "to": "2026-05-21",
+      "estimated": false,
+      "zone": "zone1"
+    }
+  }
+}

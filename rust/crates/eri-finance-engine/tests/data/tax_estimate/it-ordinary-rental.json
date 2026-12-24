@@ -1,0 +1,22 @@
+{
+  "name": "IT: a rental in the ordinary regime with the flat abatement; the weakest rule used is named",
+  "params": {
+    "packs": [
+      "@tax-packs/IT/2026-v1.json"
+    ],
+    "country": "IT",
+    "tax_year": 2026,
+    "today": "2026-12-24",
+    "incomes": [
+      {
+        "kind": "rental",
+        "gross_cents": 1000000,
+        "regime": "rental_ordinary"
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": 218500,
+    "/lowest_confidence": "unverified"
+  }
+}

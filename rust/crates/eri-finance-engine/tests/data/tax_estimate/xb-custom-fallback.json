@@ -1,0 +1,31 @@
+{
+  "name": "No shipped pack for the country: the person's custom flat-tax set is used, labelled, never a guess",
+  "params": {
+    "packs": [
+      "@tests/data/tax/xa-2026-v1.json",
+      "@tests/data/tax/xb-custom-flat.json"
+    ],
+    "country": "XB",
+    "tax_year": 2026,
+    "today": "2026-12-24",
+    "custom_owner": "person-a",
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 4000000,
+        "withheld_cents": 500000
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": 600000,
+    "/pack/used": "custom_fallback",
+    "/pack/label": "custom, unverified",
+    "/pack/origin": "custom",
+    "/balance_cents/expected": 100000,
+    "/warnings": [
+      "custom, unverified: the person's own parameters, not reviewed",
+      "no shipped parameter set for this country and year: the person's custom set is used"
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "name": "IT: an invented employee, deductions and reductions, a surcharge cliff, a refund (invented taxpayer)",
+  "params": {
+    "packs": [
+      "@tax-packs/IT/2026-v1.json"
+    ],
+    "country": "IT",
+    "tax_year": 2026,
+    "today": "2026-12-24",
+    "residence": {
+      "municipality": "H501"
+    },
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 3500000,
+        "gross_low_cents": 3300000,
+        "gross_high_cents": 3700000,
+        "withheld_cents": 650000
+      }
+    ],
+    "declared": [
+      {
+        "kind": "health_expenses",
+        "base_cents": 112911,
+        "state": "confirmed",
+        "date": "2026-03-10"
+      },
+      {
+        "kind": "mortgage_interest",
+        "base_cents": 500000,
+        "state": "confirmed"
+      },
+      {
+        "kind": "pension_contributions",
+        "base_cents": 300000,
+        "state": "confirmed"
+      },
+      {
+        "kind": "mandatory_contributions",
+        "base_cents": 200000,
+        "state": "confirmed"
+      },
+      {
+        "kind": "transit_pass",
+        "base_cents": 20000,
+        "state": "confirmed"
+      },
+      {
+        "kind": "donation_third_sector",
+        "base_cents": 50000,
+        "state": "proposed"
+      }
+    ]
+  },
+  "expect": {
+    "/estimate": true,
+    "/disclaimer": "estimate, not tax advice",
+    "/proposals_only": true,
+    "/pack/used": "pack",
+    "/pack/country": "IT",
+    "/pack/version": 1,
+    "/liability_cents": {
+      "low": 574200,
+      "expected": 642000,
+      "high": 709800
+    },
+    "/balance_cents": {
+      "low": -75800,
+      "expected": -8000,
+      "high": 59800
+    },
+    "/advance_vs_due/direction": "refund",
+    "/advance_vs_due/difference_cents": -8000,
+    "/advance_vs_due/withheld_cents": 650000,
+    "/reserve/planned_cents": 0,
+    "/skipped_unknown": [
+      "relief_transit_pass"
+    ],
+    "/at_risk_rules": [],
+    "/lowest_confidence": "secondary",
+    "/proposals_ignored": [
+      {
+        "kind": "donation_third_sector",
+        "base_cents": 50000,
+        "state": "proposed"
+      }
+    ],
+    "/warnings": []
+  }
+}

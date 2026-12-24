@@ -1,0 +1,60 @@
+{
+  "name": "XA (invented pack): regime by threshold, deduction with ceiling, household divisor with a capped benefit, group ceiling, overflow, dated ceiling, refundable credit, tax never below zero",
+  "params": {
+    "packs": [
+      "@tests/data/tax/xa-2026-v1.json"
+    ],
+    "country": "XA",
+    "tax_year": 2026,
+    "today": "2026-12-24",
+    "household": {
+      "members": 2
+    },
+    "incomes": [
+      {
+        "kind": "employment",
+        "gross_cents": 5000000
+      },
+      {
+        "kind": "side_activity_gross",
+        "gross_cents": 5000000
+      }
+    ],
+    "declared": [
+      {
+        "kind": "pension_contributions",
+        "base_cents": 800000,
+        "state": "confirmed"
+      },
+      {
+        "kind": "donations",
+        "base_cents": 2500000,
+        "state": "confirmed",
+        "date": "2026-05-01"
+      },
+      {
+        "kind": "childcare",
+        "base_cents": 400000,
+        "state": "confirmed",
+        "date": "2026-03-01"
+      },
+      {
+        "kind": "childcare",
+        "base_cents": 100000,
+        "state": "confirmed",
+        "date": "2026-08-01"
+      }
+    ]
+  },
+  "expect": {
+    "/liability_cents/expected": 90000,
+    "/skipped_unknown": [
+      "regional_surcharge"
+    ],
+    "/regimes/1": {
+      "kind": "side_activity_gross",
+      "regime": "simplified",
+      "reason": "selection"
+    }
+  }
+}
