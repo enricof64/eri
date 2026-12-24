@@ -47,6 +47,10 @@ The `regime` of an income names one of the pack's regimes (`cedolare_secca`, `mi
 
 A household `situation` (`single`, `couple`) picks the household table and the decote. Residence zones and municipality codes pick calendar windows and local surcharges.
 
+## How a relief reads
+
+`rate_bp` applies to the **eligible base**: the amount spent or paid, after the `floor_cents` (a franchise: the first part of the base that gives nothing) and up to the `ceiling_cents` (a ceiling **on the base**, not on the benefit; a ceiling that is the largest benefit is written as that amount divided by the rate). A `group` has an aggregate ceiling on the **benefits** of its members. What is above a ceiling goes to `overflow_to`, if there is one. A ceiling that changes on a date is a list of periods, read at the date each expense was paid.
+
 ## Your own values
 
 A pack can be adjusted without touching the shipped file: a person's **custom set** (same format, `origin: custom`, labelled «custom, unverified») overrides or replaces it for that person, and serves any country with no shipped pack. A country with no pack is never guessed: the estimate falls back to the custom mode.

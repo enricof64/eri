@@ -226,7 +226,7 @@
         "relief": "deduction_from_base",
         "base": "employment",
         "rate_bp": 1000,
-        "ceiling_cents": 1455500
+        "ceiling_cents": 14555000
       }
     },
     {
@@ -495,7 +495,7 @@
     },
     {
       "id": "employment_allowance_minimum",
-      "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at the maximum.",
+      "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at its maximum (14555 euro, that is 10% of 145550 euro of salary).",
       "source": "service_public_f1989"
     },
     {
