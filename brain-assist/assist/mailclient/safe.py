@@ -23,7 +23,7 @@ from typing import Any, Dict, List
 
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 # characters that are not `Cf` but are invisible or reorder text, plus the Unicode tag block
-_EXTRA = re.compile("[؜᠎⠀ㅤﾠ\U000e0000-\U000e007f]")
+_EXTRA = re.compile("[\u061c\u180e\u2800\u3164\uffa0\U000e0000-\U000e007f]")
 
 
 def neutralise(s: Any, *, keep_newlines: bool = True) -> str:
