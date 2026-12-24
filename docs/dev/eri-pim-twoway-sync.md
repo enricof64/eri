@@ -206,7 +206,7 @@ value from the runner; `Debug` never prints them and no error code carries one.
 |---|---|---|---|
 | **CalDAV** (done) | sync-token (`sync-collection`) when the server has one, else ctag then an ETag listing | `ETag` | `If-None-Match: *` on create, `If-Match` on replace and delete; `PUT`/`DELETE` only through a grant. Cannot suppress notifications: attendee writes follow rule 6 |
 | **Google Calendar API** (done) | `syncToken` (410 -> full read) | event `etag` | instances are separate events: group by `recurringEventId`; `sendUpdates=none` for `Suppress`; `If-Match` on update/patch; reuse the account's OAuth client and sealed tokens |
-| **Microsoft Graph** (after) | delta link | `@odata.etag` | same grouping; no suppression switch for organiser updates, so rule 6 applies unless the link opts in |
+| **Microsoft Graph** (done) | `calendarView` delta link | `@odata.etag` | same grouping; no suppression switch, so rule 6 applies unless the link opts in; see "The Graph adapter" |
 
 ## Slices
 
@@ -218,7 +218,8 @@ value from the runner; `Debug` never prints them and no error code carries one.
 4. **Done**: the eri-pim side of the local port (a change journal with origin on the calendar tables, links, state, audit), the runner, the TLS
    transport. See "The runner and the native side" below.
 5. **Done**: the CalDAV connector credentials wired to the runner, with discovery (see "CalDAV in the runner").
-6. **Next**: the Microsoft Graph adapter; the web screens for links (the routes exist).
+6. **Done**: the Microsoft Graph adapter (`eri-pim-sync/src/graph`), see "The Graph adapter" below.
+7. **Next**: the web screens for links (the routes exist); wiring the Graph adapter into the runner once the Microsoft token route is merged (a link kind and a `TokenSource` over it).
 
 ## The Google adapter
 
@@ -301,6 +302,53 @@ a `patch` with identical values bumps the `etag`.
   through `join`, so a home on another host is refused. The link's `remote_ref` must be one of those calendars (`calendar_not_found`), checked
   once per process and link. The list is what a screen offers when a person adds a link (the screen is the next slice).
 * **TLS** is the runner's `HttpTransport` (rustls, `ERI_PIM_SYNC_CA_FILE` for a private authority), the same for CalDAV and Google.
+
+## The Graph adapter
+
+`GraphAdapter` (v1.0, over `SyncTransport`, so no socket either) keeps the rules above. It takes a [`TokenSource`] (the same trait the Google
+adapter uses): the access token comes from whoever holds the sealed refresh token, and the adapter holds it in memory only.
+
+* **Calendar and window.** `remote_ref` is the calendar id (`GET /me/calendars` lists them; `canEdit` decides whether a write is allowed at
+  all). The read window is the last 30 days to two years ahead, because `calendarView` needs both ends. A delta link keeps its window, so the
+  cursor is `delta:<last day of the window>:<deltaLink>`; when that day is less than a year away the next read is a full read with a new
+  window. Times are asked in UTC (`Prefer: outlook.timezone="UTC"`); the zone an event was written in travels in a private extended property
+  (`eriTz`), else Graph's `originalStartTimeZone` (a Windows name, mapped).
+* **Cursor.** The delta query lists occurrences expanded, singles, exceptions and `@removed` ids. The adapter turns them into the groups
+  they belong to (the series master, found by `seriesMasterId`), reads each changed group whole (master, its exceptions) and compares its
+  version with the one known. A removed id the engine does not know (an occurrence, an exception) does not say which series it came from, so
+  that is a full read. `410` (the delta state is gone) is a full read too.
+* **Unit and version.** `RemoteId` is the master's event id; `RemoteVersion` is the sorted JSON of `id -> @odata.etag` of the master and its
+  exceptions, plus a digest of the cancelled occurrences. A write sends each event its own `If-Match`; `412` (and `409`) is a failed
+  precondition and the engine resolves it on the next run.
+* **Series.** A recurrence is a pattern in Graph: daily, weekly (days), absolute and relative monthly and yearly, with `noEnd`, `endDate` or
+  `numbered`. `RRULE` maps to it and back for those. What the pattern cannot say (an `RDATE`, hourly rules, several weekdays in a monthly
+  rule, a `BYSETPOS` outside "n-th weekday", a rule with both `COUNT` and `UNTIL`) is `recurrence_unmappable`: nothing is sent and the object
+  stays as it is on both sides. Graph does not list cancelled occurrences, so the adapter expands the series' own rule over the window and
+  calls every occurrence Graph no longer has an `EXDATE`; beyond the window nothing is known and nothing is written. A cancelled occurrence
+  is written by deleting that instance; an exception is a `PATCH` of that instance. Turning an exception or a cancellation back into a plain
+  occurrence cannot be done through the API: `exception_revert_unsupported` / `exdate_revert_unsupported`, nothing written.
+* **All-day and timed.** `isAllDay` events are dates (the end is the exclusive next day, as in iCalendar); timed ones are instants shown in
+  the zone they were written in.
+* **Untouched what ERI does not own.** A write is a `PATCH` of the top-level fields that differ from what Graph has now (not a replacement).
+  `isOnlineMeeting`, `onlineMeeting`, reminders, `organizer`, categories and the guests' answers (`status`) are in no body; the join link is
+  shown as `X-GRAPH-CONFERENCE`, read only. What Graph has no field for (alarms, categories, `X-` properties) travels in `eriX`. A plain-text
+  description is written; an HTML one is read as its text and left alone unless the person changes it. An event that somebody else organises
+  and that has guests is read-only (`read_only_event`).
+* **Invitations: the limitation.** Graph has no equivalent of Google's `sendUpdates=none`: it sends the invitations, updates and
+  cancellations of an event that has guests as part of the write, and nothing in the request can prevent it. So the adapter declares
+  `can_suppress_notifications: false` and the engine's rule 6 applies exactly as for plain CalDAV: an event with guests is written only for
+  a change made by a person, and is **held** (`held_invited`) until the person confirms that very change, or the link says
+  `remote_schedules` / `pass_through`; deleting an event that had guests is held the same way. Events without guests are written without a
+  notification. ERI never asks Graph to notify anybody and never sets a guest's answer.
+* **Create.** `POST /me/calendars/{id}/events` with a `transactionId` derived from the UID, so a retried create lands on the event Graph
+  already made (Graph chooses the id; the answer gives it). The event carries `eriUid`, so the next read links it to the local object instead
+  of pulling a second one.
+* **Rate limits.** `429`, `503` and `504` carry `Retry-After` into the engine's pause. A `401` asks the token source for a fresh token once,
+  then the link stops (`auth`). A `403` is `forbidden` (no retry). Links the server sends (next page, delta) are followed only on the origin
+  of the configured base.
+* **Not verified against the real service.** Which of `409`/`412` Graph answers for a failed `If-Match`, whether `$expand` of an extended
+  property is honoured on every read, the real shape of `originalStart` on exceptions and the exact limits are modelled by the fake server
+  in the tests, not observed. The first real link is the test (dry run, a throwaway calendar).
 
 ## Known limits of this slice
 
