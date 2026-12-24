@@ -29,7 +29,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from brain_core import sqlite_migrate as _sqlite_migrate
 from . import atext as AT
 from . import backend as B
-from . import crypto
+from . import crypto, safe
 from . import threads as T
 from .crypto import StoreUnavailable
 
@@ -859,7 +859,7 @@ class MailStore:
     def _item(self, r: sqlite3.Row) -> Dict[str, Any]:
         e = self._open(r["mid"], r["enc"])
         flags = (["seen"] if r["seen"] else []) + (["flagged"] if r["flagged"] else [])
-        return {"id": r["mid"], "thread_id": r["thread"], "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")},
+        return safe.row({"id": r["mid"], "thread_id": r["thread"], "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")},
                 "to": e.get("to", []), "cc": e.get("cc", []), "subject": e.get("s", ""), "snippet": e.get("sn", ""),
                 "date": _ts_iso(r["date"]), "flags": flags, "has_att": bool(r["has_att"]), "size": r["size"],
                 "attachments": [{"id": a["id"], "name": a["n"], "size": a["z"], "mime": a["m"]} for a in e.get("at", [])],
@@ -867,7 +867,7 @@ class MailStore:
                                self.meta.execute("SELECT container FROM membership WHERE row=?", (r["row"],))],
                 "triage": {"label": r["label"], "reason": r["reason"], "layer": r["layer"]},
                 "message_id": e.get("mi", ""), "in_reply_to": e.get("ir", ""), "list_id": e.get("li", ""),
-                "tags": [t["tag"] for t in self.meta.execute("SELECT tag FROM local_tag WHERE row=?", (r["row"],))]}
+                "tags": [t["tag"] for t in self.meta.execute("SELECT tag FROM local_tag WHERE row=?", (r["row"],))]})
 
     def get(self, mid: str) -> Optional[Dict[str, Any]]:
         r = self.meta.execute("SELECT * FROM message WHERE mid=?", (mid,)).fetchone()
@@ -1150,14 +1150,14 @@ class MailStore:
             cats = self.meta.execute("SELECT category FROM sender_pref WHERE sender_hash=?", (r["last_sender_hash"],)).fetchone()
             category = cats["category"] if cats else r["last_label"]
             ctr = [x[0] for x in self.meta.execute("SELECT container FROM conv_ctr WHERE crow=? ORDER BY container", (r["crow"],))]
-            out.append({"cid": r["ckey"], "last_id": msgs[0]["mid"], "thread_id": msgs[0]["thread"], "subject": e0.get("s", ""),
+            out.append(safe.row({"cid": r["ckey"], "last_id": msgs[0]["mid"], "thread_id": msgs[0]["thread"], "subject": e0.get("s", ""),
                         "snippet": e0.get("sn", ""), "from": {"name": e0.get("fn", ""), "addr": e0.get("fa", "")},
                         "participants": who[:3], "date": _ts_iso(r["last_date"]), "first_date": _ts_iso(r["first_date"]),
                         "count": r["n"], "unread": r["unread"], "starred": r["flagged"] > 0, "has_att": r["att"] > 0,
                         "labels": ctr, "_mid": e0.get("mi", ""), "category": category, "pinned_category": cats is not None,
                         "needs_reply": category == "people" and not r["own_last"],
                         "snoozed_until": _ts_iso(r["snooze_until"]) if r["snooze_until"] else None,
-                        "_pos": {"d": r["last_date"], "r": r["crow"]}})
+                        "_pos": {"d": r["last_date"], "r": r["crow"]}}))
         return out
 
     def thread_counts(self, container: Optional[str] = None, now: Optional[int] = None) -> Dict[str, Any]:
@@ -1365,8 +1365,8 @@ class MailStore:
                 continue
             it = item[0]
             e = self._open(m["mid"], m["enc"])
-            it["match"] = {"id": m["mid"], "subject": e.get("s", ""), "snippet": e.get("sn", ""),
-                           "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")}, "date": _ts_iso(m["date"])}
+            it["match"] = safe.row({"id": m["mid"], "subject": e.get("s", ""), "snippet": e.get("sn", ""),
+                                    "from": {"name": e.get("fn", ""), "addr": e.get("fa", "")}, "date": _ts_iso(m["date"])})
             it["_pos"] = {"d": h["date"], "r": h["row"]}
             if "score" in h:
                 it["score"] = round(h["score"], 12)
