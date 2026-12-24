@@ -22,6 +22,9 @@ fn shipped() -> Vec<(String, String, String)> {
             continue;
         }
         let country = c.file_name().into_string().unwrap();
+        if country == "agents" {
+            continue; // the tax agents' catalogues (`tax-packs/agents/<CC>/`): not parameter packs, checked by tests/test_tax_agent_packs.py
+        }
         for f in std::fs::read_dir(c.path()).unwrap() {
             let f = f.unwrap();
             let name = f.file_name().into_string().unwrap();
