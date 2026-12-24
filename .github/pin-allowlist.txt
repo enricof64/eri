@@ -10,6 +10,7 @@
 # install that restarts on its own; `latest` is only the try-it-out default.
 docker-compose.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
 docker-compose.code.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
+docker-compose.demo.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images of the demo server: release selector SB_TAG, built locally by `scripts/demo-server.sh up`
 docker-compose.contacts.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
 docker-compose.matrix.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
 docker-compose.core.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)

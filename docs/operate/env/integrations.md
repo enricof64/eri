@@ -175,3 +175,22 @@ The bridge alerts ntfy directly when WhatsApp gets unlinked, even if brain-assis
 | Variable | Default | What it does |
 |---|---|---|
 | `MEALIE_TOKEN_FILE` | none | No reader in the code except a start-up warning. `chef-agent` only logs a warning at start when it or `MEALIE_TOKEN` is set, because the single shared Mealie token was replaced by per-person tokens from brain-assist. |
+
+## Demo server (docker-compose.demo.yml)
+
+The isolated stack for store review ([../demo-server.md](../demo-server.md)). All of these are read by the compose overlay or by the model stub; none of them exists on a normal install.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DEMO_PUBLIC_BIND` | `127.0.0.1:8443` | Host address and port of the one published door (the apps' API). Put your TLS proxy in front; never publish it on all interfaces without one. |
+| `DEMO_FILES_BIND` | `127.0.0.1:8444` | Host address and port of the Files host listener (profile `files`). |
+| `DEMO_ADMIN_PORT` | `18769` | Loopback port of the dashboard for the operator (SSH tunnel). |
+| `DEMO_CORE_MEM`, `DEMO_ASSIST_MEM`, `DEMO_PG_MEM`, `DEMO_FILES_MEM` | `2g`, `768m`, `768m`, `384m` | Memory limit of eri-core, brain-assist, postgres and the Files server in the demo stack. |
+| `DEMO_RATE_USER`, `DEMO_RATE_EXPENSIVE`, `DEMO_RATE_IP` | `120`, `6`, `240` | Requests per minute per person, per person on the expensive routes, and per client address (they feed `ASSIST_RATE_USER`, `ASSIST_RATE_EXPENSIVE`, `ASSIST_RATE_IP`). |
+| `DEMO_FINANCE` | `0` | `1` turns the Finance screens on in the demo (needs the `finance` profile and its native store). |
+| `DEMO_LLM_KEY` | none: the stub refuses to start | Key the model stub requires; the compose file passes `LLM_API_KEY`. 16 characters or more. |
+| `DEMO_LLM_CHAT_MODEL`, `DEMO_LLM_EMBED_MODEL` | `demo-chat`, `demo-embed` | Names the stub answers to (the compose file passes `LLM_MODEL` and `EMBED_MODEL`). |
+| `DEMO_PUBLIC_URL` | unset | Public address printed in the review credentials by `scripts/demo-reviewer.py` (or pass `--server`). |
+
+The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
+
