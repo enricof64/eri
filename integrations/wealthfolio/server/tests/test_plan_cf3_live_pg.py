@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """Slice CF3 on a REAL Postgres: the decisions table applies twice, a `state` decision replaces the other one of the same occurrence, a movement confirms at most
-one occurrence, a refused movement is remembered, one person never reads another's rows, and the rollback drops the table. Skipped unless `FINANCE_TEST_PG_DSN`
+one occurrence, a refused movement is remembered, one person never reads another's rows, and the rollback drops the table. Skipped unless `FINANCE_PLAN_PG_TEST_DSN`
 points at a throw-away database (never a real one). No CI job provides a database: NOT repeated in CI."""
 import asyncio
 import os
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-DSN = os.environ.get("FINANCE_TEST_PG_DSN", "")
-pytestmark = pytest.mark.skipif(not DSN, reason="FINANCE_TEST_PG_DSN is not set (a throw-away Postgres)")
+DSN = os.environ.get("FINANCE_PLAN_PG_TEST_DSN", "")
+pytestmark = pytest.mark.skipif(not DSN, reason="FINANCE_PLAN_PG_TEST_DSN is not set (a throw-away Postgres)")
 psycopg = pytest.importorskip("psycopg") if DSN else None
 
 
