@@ -31,7 +31,7 @@ repository is finished: that is *partial*, not a failure, and the next night res
 | `GRAPHIFY_REPO_CALL_SHARE` / `GRAPHIFY_FILE_CALL_SHARE` | 80 / 60 | Percent of the night's call budget one repository / one file may use |
 | `GRAPHIFY_STALE_DAYS` | 14 | A partial run is an error only when the published graph is older than this |
 | `GRAPHIFY_ONLY` | (empty) | Space-separated repository names: manual runs only |
-| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | (empty) / `eri-mcp eri-coding-mcp` | Exact image, or the image of the first running container listed; neither = the job fails |
+| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | (empty) / `eri-mcp-coding eri-mcp eri-coding-mcp` | Exact image, or the image of the first running container listed; neither = the job fails |
 | `GRAPHIFY_LLM_BASE_URL` / `GRAPHIFY_MODEL` | `LLM_BASE_URL`, else `http://host.docker.internal:8083/v1` / `local-nothink` | Endpoint as the container sees it, and model alias |
 | `SB_IO_REMAP_FROM` / `SB_IO_REMAP_TO` | (empty) | Read and write under TO while the container still sees FROM paths |
 | `GRAPHIFY_SLICE_CHARS` | 6000 | Maximum document fragment length |
