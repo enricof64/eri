@@ -151,12 +151,12 @@ def test_the_invite_route_shows_the_event_of_an_ics_attachment_and_of_an_inline_
     assert get(client, f"/mailboxes/{GM.name}/messages/g:i1/invite").json() == {"invite": None}
     assert get(client, f"/mailboxes/{GM.name}/messages/g:m1/invite").json() == {"invite": None}              # a plain mail: no invite
     f = get(client, "/features").json()
-    assert f["invites"] is True and f["invite_answers"] is False and f["contacts"] is False and f["unsubscribe"] is False and f["signals"] is False
+    assert f["invites"] is True and all(v is False for k, v in f.items() if k != "invites")      # every other piece is off by default
 
 
 def test_the_features_route_says_off_by_default_and_is_the_persons_own(client, env):  # noqa: F811
     f = get(client, "/features").json()
-    assert f["invites"] is False and f["invite_answers"] is False and f["contacts"] is False and f["unsubscribe"] is False and f["signals"] is False
+    assert all(v is False for v in f.values())
     assert get(client, "/features", "sbmcp_all").status_code == 403
 
 

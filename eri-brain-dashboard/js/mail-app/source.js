@@ -142,6 +142,8 @@ function liveSource(client) {
     /** What the person's own address book says about a sender (M9 2), and recipient suggestions from it (M9 3, for the composer to come). */
     senderCard: address => client.senderCard(address),
     suggestContacts: q => client.suggestContacts(q).then(d => (d && d.contacts) || []),
+    /** Reply templates (M9 5): the list answers 404 while the server has them off. */
+    templates: { list: opts => client.templates(opts), save: (body, id, opts) => client.templateSave(body, id, opts), remove: (id, opts) => client.templateDelete(id, opts) },
     /** The safety signals of a message (M9 6): facts with stable codes, `[]` when there is nothing to say. */
     async signals(mailbox, mid) { const d = await client.signals(mailbox, mid); return (d && d.signals) || []; },
     /** The calendar invitation a message carries, for display (M9). `null` when there is none. */

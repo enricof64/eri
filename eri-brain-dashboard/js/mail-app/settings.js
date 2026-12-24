@@ -16,15 +16,16 @@ import { canOrganise, organiseWhy } from '../mail/organise-model.js';
 import { FIELDS, ACTIONS, TRIAGE, describe, previewFacts, canEnable, targetBadge } from '../mail/rules-model.js';
 import { DENSITIES, SPLITS } from './prefs.js';
 import { importPageHtml, blankState } from './import.js';
+import { templatesPageHtml, blankTemplates } from './templates-ui.js';
 import { attFacts, pathLabel } from '../mail/filing-model.js';
 import { microsoftBlockHtml } from './microsoft-connect.js';
 
 const MASK = '••••••';
 const MODE_RANK = { live: 0, index: 1, full: 2 };
 
-export function settingsNavHtml(h, section, importOn = false) {
+export function settingsNavHtml(h, section, importOn = false, templatesOn = false) {
   // «Import from a file» is off by default on the server: its entry shows only when the server says it is on (or you are on its page)
-  const itemsHtml = SETTINGS.filter(s => s !== 'import' || importOn || s === section).map(s => `<li><a class="ma-nav-link" href="${escHtml(h.href('settings', s))}"${s === section ? ' aria-current="page"' : ''}><span>${escHtml(h.t(`mail.app.set.nav.${s}`))}</span></a></li>`).join('');
+  const itemsHtml = SETTINGS.filter(s => (s !== 'import' || importOn || s === section) && (s !== 'templates' || templatesOn || s === section)).map(s => `<li><a class="ma-nav-link" href="${escHtml(h.href('settings', s))}"${s === section ? ' aria-current="page"' : ''}><span>${escHtml(h.t(`mail.app.set.nav.${s}`))}</span></a></li>`).join('');
   return `<nav class="ma-setnav" aria-label="${escHtml(h.t('mail.app.set.title'))}"><ul class="ma-nav">${itemsHtml}</ul></nav>`;
 }
 
@@ -214,7 +215,8 @@ export function settingsPageHtml(h, st) {
   else if (st.section === 'attachments') contentHtml = attachmentsPageHtml(h, st.att || {}, st);
   else if (st.section === 'appearance') contentHtml = appearancePageHtml(h, st.prefs, st.themeChoice);
   else if (st.section === 'import') contentHtml = importPageHtml(h, st.import || blankState());
+  else if (st.section === 'templates') contentHtml = templatesPageHtml(h, st.templates || blankTemplates());
   else contentHtml = `<div class="ma-set-head"><h2>${escHtml(h.t(`mail.app.set.nav.${st.section}`))}</h2></div>${soonHtml(h, st.section === 'labels' ? 'labels' : st.section)}`;
-  const navHtml = settingsNavHtml(h, st.section, !!(st.import && st.import.enabled));
+  const navHtml = settingsNavHtml(h, st.section, !!(st.import && st.import.enabled), !!(st.templates && st.templates.enabled));
   return `<div class="ma-settings">${navHtml}<div class="ma-set-body">${contentHtml}</div></div>`;
 }
