@@ -12273,6 +12273,38 @@
         "unknown": "Not in your contacts.",
         "last": "last contact {date}",
         "notes": "{n} notes"
+      },
+      "unsub": {
+        "open": "Stop these emails",
+        "close": "Close",
+        "working": "Working...",
+        "do_one_click": "Unsubscribe now ({host})",
+        "one_click_note": "ERI tells that site to remove you, with one request. Nothing from this message is sent.",
+        "do_mailto": "Write to {to}",
+        "mailto_note": "ERI prepares a message for you to read and send.",
+        "link_only": "The sender only offers a web page ({host}). ERI does not open it for you.",
+        "none": "This message offers no way to unsubscribe that ERI can use.",
+        "result_done": "Done: {host} accepted the request. It may take a few days to stop.",
+        "result_redirect": "{host} did not confirm: it answered with a redirect. Nothing else was done.",
+        "result_refused": "{host} refused the request. You may need to use the sender's own page.",
+        "result_error": "{host} did not answer correctly. Try again later.",
+        "draft_to": "The message will go to {to}. Nothing is sent until you press Send.",
+        "send": "Send",
+        "cancel": "Cancel",
+        "sent": "Message sent to {to}.",
+        "undo": "Undo",
+        "undone": "The message was stopped before it left.",
+        "undo_late": "It is too late to undo.",
+        "err": {
+          "generic": "This could not be done: try again.",
+          "unsubscribe_unavailable": "This message does not offer that way to unsubscribe.",
+          "unsubscribe_blocked": "The address is not a public one, so nothing was sent.",
+          "unsubscribe_bad_url": "Only secure addresses are used, so nothing was sent.",
+          "unsubscribe_disabled": "The unsubscribe assistant is not switched on on this server.",
+          "reply_not_enabled": "Sending from this mailbox is not switched on.",
+          "send_off": "Sending is switched off on this server.",
+          "rate": "Too many requests: try again later."
+        }
       }
     }
   },
