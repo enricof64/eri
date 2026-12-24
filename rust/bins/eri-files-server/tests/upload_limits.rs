@@ -81,6 +81,17 @@ fn start(extra: &[(&str, &str)], quota: Option<u64>) -> Srv {
 }
 
 fn call(s: &Srv, method: &str, path: &str, hdr: &[(&str, &str)], body: &[u8]) -> (u16, Value) {
+    try_call(s, method, path, hdr, body).unwrap()
+}
+
+/// `Err` when the transport failed (a server that refuses early may close while a big body is still being sent).
+fn try_call(
+    s: &Srv,
+    method: &str,
+    path: &str,
+    hdr: &[(&str, &str)],
+    body: &[u8],
+) -> Result<(u16, Value), String> {
     let auth = format!("Bearer {}", s.tok);
     let mut h = vec![("Authorization", auth.as_str())];
     h.extend_from_slice(hdr);
@@ -91,12 +102,11 @@ fn call(s: &Srv, method: &str, path: &str, hdr: &[(&str, &str)], body: &[u8]) ->
         body,
         Duration::from_secs(30),
         1 << 20,
-    )
-    .unwrap();
-    (
+    )?;
+    Ok((
         r.status,
         serde_json::from_slice(&r.body).unwrap_or(Value::Null),
-    )
+    ))
 }
 
 fn open(s: &Srv, name: &str, size: u64) -> (u16, Value) {
@@ -208,7 +218,11 @@ fn two_patches_at_the_same_offset_never_interleave() {
         let hs: Vec<_> = (0..2)
             .map(|_| {
                 let (s, id, chunk) = (&s, &id, &chunk);
-                sc.spawn(move || call(s, "PATCH", &up(id), &[("Upload-Offset", "0")], chunk).0)
+                sc.spawn(move || {
+                    // the loser may be refused while its body is still being sent: a closed connection is a refusal too
+                    try_call(s, "PATCH", &up(id), &[("Upload-Offset", "0")], chunk)
+                        .map_or(409, |r| r.0)
+                })
             })
             .collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
