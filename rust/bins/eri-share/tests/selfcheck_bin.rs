@@ -4,7 +4,13 @@
 use std::process::{Command, Output};
 
 fn run(extra: &[(&str, &str)]) -> Output {
-    let dir = std::env::temp_dir().join(format!("erish-sc-{}", std::process::id()));
+    // one directory per call: the tests run in parallel and the writability probe creates a file in it
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "erish-sc-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    ));
     std::fs::create_dir_all(dir.join("bundles")).unwrap();
     std::fs::create_dir_all(dir.join("state")).unwrap();
     let mut c = Command::new(env!("CARGO_BIN_EXE_eri-share"));
