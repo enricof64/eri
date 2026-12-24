@@ -160,7 +160,10 @@ now also **separately revocable and expiring**, and the usage of each MCP is vis
   name resolves to the service token's Actor. The verdict, the golden vectors and the Rust mirror are untouched.
 * `brain_api/preset_tokens.py` and `scripts/eri-admin mint-token | revoke-token | token-status`; the public minting route
   refuses the reserved names.
-* Compose: `BRAIN_REST_TOKEN_MCP_BRAIN` / `_CODING` / `_COMBINED`, each falling back to `BRAIN_REST_TOKEN` (unset = unchanged).
+* Compose: `BRAIN_REST_TOKEN_MCP_BRAIN` / `_CODING` in `docker-compose.mcp-split.yml` and `BRAIN_REST_TOKEN_MCP_COMBINED` in
+  `docker-compose.core-mcp.yml`, each falling back to `BRAIN_REST_TOKEN` (unset = unchanged). The base `docker-compose.yml`
+  `eri-mcp` is left alone on purpose: the core overlay replaces it with `eri-core` and a test keeps their variables identical,
+  and inside `eri-core` the MCP shares the API's process, so a dedicated token there protects nothing.
 * Tests: the routes of each tool, a forbidden set per preset, the exactness of the allowlist, cache and `log`-mode behaviour,
   the real app with the real resolver (same answers as the bare service token on the allowed routes, 403 elsewhere), the CLI
   (value once, hash only, slots, 0600), and a drift guard that reads the MCP sources.

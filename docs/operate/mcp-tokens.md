@@ -17,9 +17,12 @@ settings, the ingest routes.
 |---|---|---|
 | `brain` | the Brain MCP (`MCP_ENDPOINTS=brain`, the split setup) | `BRAIN_REST_TOKEN_MCP_BRAIN` |
 | `coding` | the Coding MCP (`MCP_ENDPOINTS=coding`, the split setup) | `BRAIN_REST_TOKEN_MCP_CODING` |
-| `combined` | one `eri-mcp` holding both (`brain,coding`, the default without the split overlay) | `BRAIN_REST_TOKEN_MCP_COMBINED` |
+| `combined` | one MCP-only container holding both (`brain,coding`): `eri-core-mcp` of `docker-compose.core-mcp.yml` | `BRAIN_REST_TOKEN_MCP_COMBINED` |
 
-Prefer the split (`docker-compose.mcp-split.yml`): each process then holds the smaller set. The MCP code reads the value from
+Prefer the split (`docker-compose.mcp-split.yml`): each process then holds the smaller set. Where the MCP runs *inside* the core
+container (`eri-core`, the default core topology) or as the plain `eri-mcp` of `docker-compose.yml`, nothing is wired: in the
+core container the MCP shares the API's process, so a dedicated token would protect nothing; use the split overlay or
+`docker-compose.core-mcp.yml` to expose the MCP separately. The MCP code reads the value from
 `BRAIN_REST_TOKEN` in its own container, as before; the compose files map the dedicated variable onto it and fall back to the
 stack token when it is unset.
 
