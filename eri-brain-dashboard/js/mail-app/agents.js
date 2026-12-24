@@ -89,11 +89,11 @@ export function agentsPageHtml(h, st, ctx = {}) {
     const draftRowsHtml = st.drafts.map(d => draftItemHtml(h, d, st, ctx)).join('');
     const triHtml = p.triage.length ? `<ul class="ma-props">${triRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.sug.none'))}</p>`;
     const scrHtml = p.screens.length ? `<ul class="ma-props">${scrRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.scr.none'))}</p>`;
-    const draftsHtml = st.draftsState === 'off' ? `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.unavailable'))}</p>`
+    const draftsHtml = st.draftsState === 'skip' ? '' : st.draftsState === 'off' ? `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.unavailable'))}</p>`
       : (st.drafts.length ? `<ul class="ma-props">${draftRowsHtml}</ul>` : `<p class="ma-muted">${escHtml(h.t('mail.app.agents.drafts.none'))}</p>`);
     bodyHtml = keptNote + `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.sug.title'))}</h3>${triHtml}</section>` +
       `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.scr.title'))}</h3>${scrHtml}</section>` +
-      `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.drafts.title'))}</h3>${draftsHtml}</section>` + auditHtml(h, st.audit, ctx);
+      (st.draftsState === 'skip' ? '' : `<section class="ma-card"><h3>${escHtml(h.t('mail.app.agents.drafts.title'))}</h3>${draftsHtml}</section>`) + auditHtml(h, st.audit, ctx);
   }
   return `<div class="ma-agents">${headHtml}<div class="ma-agents-bar">${pickHtml}</div>${noteHtml}${bodyHtml}</div>`;
 }
@@ -118,6 +118,7 @@ export function createAgents(host, d) {
 
   async function loadDrafts() {
     st.draftsState = 'loading'; st.drafts = [];
+    if (d.noDrafts) { st.draftsState = 'skip'; return; }       // the agents' mailboxes section above already carries the approval queue
     if (!source.agents) { st.draftsState = 'off'; return; }
     try {
       const list = (await source.agents.list()).agents || [];
