@@ -623,6 +623,8 @@ class MailStore:
             self.meta.execute("DELETE FROM message WHERE row=?", (r["row"],))
             if self._att is not None or AT.AttIndex(self.dir, self.key, self.mailbox, self.lock).exists():
                 self.att.forget_rows([r["row"]])             # its attachment text, words and links go with it
+            from . import filing as _filing
+            _filing.drop_for_messages(self.dir, [mid])      # and its ERI Files proposals
             if ck:
                 self._refresh_conv(ck)
             if self.fts is not None:

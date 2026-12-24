@@ -50,6 +50,7 @@ DELETE /v1/history/projects/{pid}/shares/{uid}
 DELETE /v1/history/trash
 DELETE /v1/history/trash/{cid}
 DELETE /v1/internal/tasks/{ref}
+DELETE /v1/mail/filing/rules/{rule}
 DELETE /v1/mail/mailboxes/{mailbox}/data
 DELETE /v1/mail/mailboxes/{mailbox}/rules/{rid}
 DELETE /v1/mail/profiles/{pid}
@@ -387,6 +388,9 @@ GET /v1/mail/agents/{agent_id}/entries/{entry_id}
 GET /v1/mail/agents/{agent_id}/timeline
 GET /v1/mail/cards/{card_id}
 GET /v1/mail/cards/{card_id}/attachments/{index}/{variant}
+GET /v1/mail/filing
+GET /v1/mail/filing/rules
+GET /v1/mail/filing/tree
 GET /v1/mail/mailboxes
 GET /v1/mail/mailboxes/{mailbox}/attachment-text
 GET /v1/mail/mailboxes/{mailbox}/changes
@@ -399,6 +403,7 @@ GET /v1/mail/mailboxes/{mailbox}/messages
 GET /v1/mail/mailboxes/{mailbox}/messages/{mid}
 GET /v1/mail/mailboxes/{mailbox}/messages/{mid}/attachments/{aid}/download
 GET /v1/mail/mailboxes/{mailbox}/messages/{mid}/attachments/{aid}/preview
+GET /v1/mail/mailboxes/{mailbox}/messages/{mid}/filing
 GET /v1/mail/mailboxes/{mailbox}/messages/{mid}/html
 GET /v1/mail/mailboxes/{mailbox}/messages/{mid}/source
 GET /v1/mail/mailboxes/{mailbox}/rules
@@ -772,7 +777,11 @@ POST /v1/mail/mailboxes/{mailbox}/attachment-text/run
 POST /v1/mail/mailboxes/{mailbox}/backfill
 POST /v1/mail/mailboxes/{mailbox}/compose
 POST /v1/mail/mailboxes/{mailbox}/export
+POST /v1/mail/mailboxes/{mailbox}/filing/{pid}/approve
+POST /v1/mail/mailboxes/{mailbox}/filing/{pid}/dismiss
+POST /v1/mail/mailboxes/{mailbox}/filing/{pid}/undo
 POST /v1/mail/mailboxes/{mailbox}/jobs/{jid}/{action}
+POST /v1/mail/mailboxes/{mailbox}/messages/{mid}/filing
 POST /v1/mail/mailboxes/{mailbox}/rules
 POST /v1/mail/mailboxes/{mailbox}/rules/import
 POST /v1/mail/mailboxes/{mailbox}/rules/order
@@ -926,6 +935,7 @@ PUT /v1/finance/view/household/{path}
 PUT /v1/finance/view/plan/setting
 PUT /v1/history/projects/{pid}/instructions
 PUT /v1/history/settings
+PUT /v1/mail/filing/hints/{folder}
 PUT /v1/mail/mailboxes/{mailbox}/attachment-text
 PUT /v1/mail/mailboxes/{mailbox}/rules/{rid}
 PUT /v1/mail/profiles-lists
