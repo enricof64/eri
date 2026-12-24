@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Books slice B on a REAL Postgres. Skipped unless `BOOKS_TEST_PG_DSN` points at a throw-away database owned by a NON-superuser role: the schema
 applies twice, the tree is per person with case-insensitive unique names, runs and the last application per movement round-trip and are replaced,
-one person never reads another's rows, and the rollback drops only this slice. No CI job provides a database."""
+one person never reads another's rows, and the rollback drops only this slice. CI runs it on a scratch Postgres (tests-realdb/run_finance_live.py)."""
 import asyncio
 import os
 from pathlib import Path

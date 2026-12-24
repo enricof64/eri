@@ -2,7 +2,7 @@
 """The manual lot matches of a sale (docs/dev/eri-finance-settings.md 3.2.1) on a REAL Postgres. Skipped unless `BOOKS_TEST_PG_DSN` points at a throw-away
 database owned by a NON-superuser role (never a real one): the schema applies twice, matches round-trip, a pair is revived not duplicated, the two caps
 hold under CONCURRENT matches (advisory locks plus the caps inside the one statement), one person never reads another's, the rollback drops only this
-table. No CI job provides a database."""
+table. CI runs it on a scratch Postgres (tests-realdb/run_finance_live.py)."""
 import asyncio
 import os
 from datetime import date

@@ -238,3 +238,43 @@ def test_household_over_the_real_store_never_shows_a_non_sharing_member_as_zero(
     assert c.put(P + "/household/consent", headers=H("dave"), json={"include": False}).status_code == 200
     gone = next(m for m in c.get(P + "/household", headers=H("carol")).json()["members"] if m["person"] == "dave")
     assert gone["shared"] is False and gone["total"] is None          # switching off deletes the figures: not a zero
+
+
+def _shape(dsn: str):
+    """Every column and constraint of the `finance` schema, as plain data."""
+    import psycopg
+    with psycopg.connect(dsn) as c:
+        cols = sorted(c.execute("SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'finance'").fetchall())
+        cons = sorted(c.execute("SELECT conrelid::regclass::text, conname, contype FROM pg_constraint WHERE connamespace = 'finance'::regnamespace").fetchall())
+    return cols, cons
+
+
+def test_the_plan_schema_applies_twice_and_its_rollbacks_return_to_the_same_shape(finance_db, monkeypatch):
+    """`FINANCE_PLAN_ENABLED` makes `ensure_schema` apply every plan file (b1-b4, cf0-cf5). Nothing else ever ran them on a real
+    Postgres: twice must be a no-op, and the rollbacks (newest first) followed by a new apply must come back to the same shape."""
+    from pathlib import Path
+
+    import psycopg
+    from finance_agent.native import store as nstore
+    from finance_agent.native.store import PgStore
+    for k in ("FINANCE_VIEW_ENABLED", "FINANCE_NATIVE_ENABLED", "FINANCE_PLAN_ENABLED"):
+        monkeypatch.setenv(k, "1")
+    files = nstore.plan_schema_files()
+    assert len(files) >= 10, files
+    run(PgStore(finance_db.owner_dsn).ensure_schema())
+    first = _shape(finance_db.owner_dsn)
+    run(PgStore(finance_db.owner_dsn).ensure_schema())
+    assert _shape(finance_db.owner_dsn) == first
+    tables = {r[0] for r in first[0]}
+    assert {"debt_terms", "goal"} <= tables or {"debt_terms"} <= tables            # the newest slice (cf5) is really there
+    base = Path(nstore.__file__).parent
+    with psycopg.connect(finance_db.owner_dsn) as c:
+        for f in reversed(files):
+            back = base / f.name.replace(".sql", "_rollback.sql")
+            if back.exists():
+                c.execute(back.read_text())
+                c.execute(back.read_text())                                         # a rollback is idempotent too
+    assert _shape(finance_db.owner_dsn) != first                                    # the rollbacks did something
+    run(PgStore(finance_db.owner_dsn).ensure_schema())
+    run(PgStore(finance_db.owner_dsn).ensure_schema())
+    assert _shape(finance_db.owner_dsn) == first

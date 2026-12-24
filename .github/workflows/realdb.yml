@@ -4,7 +4,7 @@
 #
 # The database is `pgserver` (a Postgres + pgvector inside a pip wheel): no Docker, no
 # service container, nothing that depends on the runner's Docker being local. It is a
-# scratch cluster in a temporary directory that dies with the job; no real database is touched.
+# scratch cluster (PostgreSQL 16, printed by run_finance_live.py) in a temporary directory that dies with the job; no real database is touched.
 #
 # When: PRs that touch the SQL or these tests, and by hand. Like migrations.yml it is NOT in
 # the "Checks result" gate of pr.yml: it is an extra signal, not a merge condition (make it
@@ -28,6 +28,7 @@ on:
       - eri-brain-api/brain_api/store.py
       - shared/rest_auth.py
       - integrations/wealthfolio/server/finance_agent/**
+      - integrations/wealthfolio/server/tests/**
       - .github/workflows/realdb.yml
   workflow_dispatch:
   workflow_call:
@@ -61,3 +62,8 @@ jobs:
         env:
           RAG_TARGET: spawn
         run: python -m pytest tests-realdb -q -ra --tb=short -k "rag or ingest or tokens"
+      # ERI Finance's whole test suite with the four test DSNs pointing at a scratch Postgres (a non-superuser owner role), so the
+      # `*_live_pg.py` files, the ops tests that repeat on Postgres and the raw-ledger tests run for real instead of being skipped.
+      # (The plan schema under FINANCE_PLAN_ENABLED, twice and through its rollbacks, is tests-realdb/test_finance_real.py above.)
+      - name: Test (ERI Finance, *_live_pg and the DSN-gated tests)
+        run: python tests-realdb/run_finance_live.py

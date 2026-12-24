@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Shared ownership on a REAL Postgres. Skipped unless `SHARES_TEST_PG_DSN` points at a throw-away database (never a real one): the schema applies twice,
 the store round-trips a whole item, a refused change leaves nothing behind, two concurrent proposals cannot both pass the 100% check (the row lock),
-a non-party reads nothing, departure and the rollback work. No CI job provides a database: NOT repeated in CI."""
+a non-party reads nothing, departure and the rollback work. CI runs it on a scratch Postgres (tests-realdb/run_finance_live.py)."""
 import asyncio
 import os
 from datetime import date
