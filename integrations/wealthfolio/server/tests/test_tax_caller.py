@@ -142,8 +142,24 @@ def test_a_custom_set_replaces_the_shipped_one_labelled_unverified_with_every_ch
     rule = {r["id"]: r for r in doc["rules"]}
     assert rule["relief_health_expenses"]["rule"]["rate_bp"] == 5000 and rule["irpef_brackets"]["rule"]["brackets"][0]["rate_bp"] == 2400
     assert not [r for r in doc["rules"] if r.get("confidence") in ("verified", "secondary")]                   # the engine refuses a custom set that claims better
-    assert any(r.get("confidence") == "unknown" for r in doc["rules"])                                         # and what was unknown stays unknown
+    assert any(r.get("confidence") == "unknown" for r in doc["rules"] if r["id"] not in {o.rule_id for o in ovs})       # what was unknown and not overridden stays unknown
     assert packs.custom_set(base, [], "", "alice", "IT", 2026, TODAY)[0] is None                               # nothing overridden: the shipped pack is used as it is
+
+
+def test_the_packs_folder_is_found_inside_the_image_layout_without_raising(tmp_path):
+    inside = Path("/app/finance_agent/tax/packs.py")                         # the image: only four parents, the checkout fallback must not be computed
+    assert len(inside.parents) <= 5
+    assert packs.packs_dir({}, here=inside) in (None, Path("/app/tax-packs"))
+    (tmp_path / "IT").mkdir()
+    assert packs.packs_dir({"FINANCE_TAX_PACKS_DIR": str(tmp_path)}, here=inside) == tmp_path
+
+
+def test_an_overridden_rule_the_pack_marked_unknown_is_applied_not_skipped():
+    base = packs.shipped("IT", 2026, {})[-1]
+    assert next(r for r in base["rules"] if r["id"] == "relief_transit_pass")["confidence"] == "unknown"
+    doc, report = packs.custom_set(base, [M.Override("IT", 2026, "relief_transit_pass", "rate_bp", 2000)], "", "alice", "IT", 2026, TODAY)
+    assert report == [{"rule": "relief_transit_pass", "field": "rate_bp", "applied": True}]
+    assert next(r for r in doc["rules"] if r["id"] == "relief_transit_pass")["confidence"] == "unverified"           # the engine skips `unknown`; the person's own number counts
 
 
 def test_a_country_without_a_pack_is_served_only_by_the_flat_tax_set_the_person_wrote():
@@ -482,3 +498,21 @@ def test_the_real_engine_accepts_the_request_and_only_confirmed_items_count(coun
     run(st.put_item("alice", M.Item("t2", year, second, 50000, date(year, 5, 2), "confirmed", "agent", confirmed_by="alice", confirmed_on=TODAY)))
     b = estimate(st)
     assert second in [d["kind"] for d in b["deductions_applied"]] and b["liability_cents"]["expected"] < a["liability_cents"]["expected"]
+
+
+@pytest.mark.skipif(not (ENGINE_BIN and shutil.which(ENGINE_BIN) or Path(ENGINE_BIN).is_file()), reason="ERI_FINANCE_ENGINE_BIN is not set")
+def test_the_real_engine_applies_an_overridden_unknown_rule_and_skips_it_otherwise():
+    def handler(req):
+        return httpx.Response(200, content=subprocess.run([ENGINE_BIN, "run"], input=req.content, capture_output=True, timeout=60).stdout)
+
+    def estimate(st):
+        return run(service.read(st, "alice", 2026, TODAY, env=ENV, transport=httpx.MockTransport(handler)))
+    st = MemoryTax()
+    run(st.set_profile(M.Profile("alice", "IT")))
+    run(st.put_income("alice", M.Income("i1", 2026, "employment", 3000000)))
+    run(st.put_item("alice", M.Item("t1", 2026, "transit_pass", 20000, date(2026, 5, 1), "confirmed", "person", confirmed_by="alice", confirmed_on=TODAY)))
+    a = estimate(st)
+    assert "relief_transit_pass" in a["skipped_unknown"] and not a["deductions_applied"]
+    run(st.put_override("alice", M.Override("IT", 2026, "relief_transit_pass", "rate_bp", 1900)))
+    b = estimate(st)
+    assert "relief_transit_pass" not in b["skipped_unknown"] and [d["kind"] for d in b["deductions_applied"]] == ["transit_pass"] and b["custom"]["used"] is True

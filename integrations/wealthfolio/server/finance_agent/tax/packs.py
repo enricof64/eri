@@ -24,11 +24,16 @@ _FILE = re.compile(r"^(\d{4})-v(\d{1,4})\.json$")
 MAX_PACK_BYTES = 1_000_000
 
 
-def packs_dir(env: Optional[Mapping[str, str]] = None) -> Optional[Path]:
-    """`FINANCE_TAX_PACKS_DIR`, else `/app/tax-packs` (the image), else the checkout's `tax-packs/` (a developer running the tests). None when there is none."""
+def packs_dir(env: Optional[Mapping[str, str]] = None, here: Optional[Path] = None) -> Optional[Path]:
+    """`FINANCE_TAX_PACKS_DIR`, else `/app/tax-packs` (the image), else the checkout's `tax-packs/` (a developer running the tests). None when there is none.
+    `here` is this file's path (injectable: in the image it is `/app/finance_agent/tax/packs.py`, which has no fifth parent, and a missing one must not raise)."""
     e = os.environ if env is None else env
     given = (e.get("FINANCE_TAX_PACKS_DIR") or "").strip()
-    cands = [Path(given)] if given else [Path("/app/tax-packs"), Path(__file__).resolve().parents[5] / "tax-packs"]
+    if given:
+        cands = [Path(given)]
+    else:
+        up = (here or Path(__file__)).resolve().parents
+        cands = [Path("/app/tax-packs")] + ([up[5] / "tax-packs"] if len(up) > 5 else [])
     return next((p for p in cands if p.is_dir()), None)
 
 
@@ -110,9 +115,10 @@ def custom_set(base: Optional[Mapping[str, Any]], overrides: Sequence[Override],
             r = by_id.get(o.rule_id)
             ok = bool(r) and _set(r["rule"], o.field, o.value)
             report.append({"rule": o.rule_id, "field": o.field, "applied": ok})
+        changed = {o.rule_id for o in rules}
         for r in doc.get("rules", []):
-            if r.get("confidence") in ("verified", "secondary"):
-                r["confidence"] = "unverified"           # a custom set claims nothing it has not been given a source for
+            if r.get("confidence") in ("verified", "secondary") or r["id"] in changed:
+                r["confidence"] = "unverified"           # a custom set claims nothing it has not been given a source for; a rule the person set is theirs: the engine skips an `unknown` one
         doc.update({"origin": "custom", "owner": owner_key(person), "as_of": today.isoformat()})
         doc["sources"] = doc.get("sources", [])
         return (doc if rules else None), report
