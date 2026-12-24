@@ -407,6 +407,22 @@ def test_10_an_alias_the_person_did_not_list_is_refused_and_a_listed_one_is_the_
     assert gm.raws()[0]["From"] == "alias.erin@example.com"
 
 
+def test_10_the_identity_the_compose_prefilled_survives_a_send_that_does_not_name_one(client, gm):
+    c = mail_card.create("erin", "c1", GBOX, ["mario@example.com"], "Cena", "Ci vediamo sabato.", from_addr="alias.erin@example.com")
+    assert _view(client, c)["from"] == "alias.erin@example.com"
+    assert _send(client, c).status_code == 200                                  # the web card never sends `from`
+    _wait(client, c, "sent")
+    assert gm.raws()[0]["From"] == "alias.erin@example.com"
+    c2 = mail_card.create("erin", "c2", GBOX, ["mario@example.com"], "Cena", "Ci vediamo sabato.", from_addr="gone@example.com")
+    assert _send(client, c2).status_code == 200                                 # an identity the mailbox no longer lists falls back, no error
+    _wait(client, c2, "sent")
+    assert gm.raws()[-1]["From"] != "gone@example.com"
+    c3 = mail_card.create("erin", "c3", GBOX, ["mario@example.com"], "Cena", "Ci vediamo sabato.", from_addr="alias.erin@example.com")
+    assert _send(client, c3, **{"from": ""}).status_code == 200                 # naming the mailbox's own address on purpose wins
+    _wait(client, c3, "sent")
+    assert gm.raws()[-1]["From"] != "alias.erin@example.com"
+
+
 def test_10_write_enabled_never_grants_sending(client, gm):
     gm.set.update(send_enabled=False, write_enabled=True)
     card = _gcard()

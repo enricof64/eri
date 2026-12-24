@@ -19,7 +19,8 @@ import unicodedata
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import backend as B
-from . import crypto, query as Q, semantic, service as V
+from . import crypto, query as Q, recipient as RC, semantic, service as V
+from . import settings as cfg
 from . import store as S
 
 MAX_LIMIT = 100
@@ -122,6 +123,20 @@ def _strip(item: Dict[str, Any], m: Mbx) -> Dict[str, Any]:
     return item
 
 
+def annotate_recipient(ms: Sequence[Mbx], rows: List[Tuple[str, Dict[str, Any]]]) -> None:
+    """Says which of the person's own identities each conversation was ADDRESSED to (`account`: a mailbox id), decided by its To and Cc
+    and not by who collected it (a work alias forwarded to a Gmail box belongs to the work identity). A conversation that names none of
+    them keeps the mailbox that holds it. The newest message decides; the delivery headers are not kept in the index. Only asked for
+    with `by_recipient`: the default answer keeps its shape."""
+    if not rows:
+        return
+    by = {m.id: m for m in ms}
+    ids = RC.identity_map([m.box for m in ms], lambda b: cfg.get(b.user, b.id)["aliases"])
+    for bid, it in rows:
+        msg = by[bid].st.get(it["last_id"]) if by[bid].st is not None else None
+        it["account"] = RC.account_by_recipient(RC.headers_of((msg or {}).get("to", []), (msg or {}).get("cc", [])), ids) or bid
+
+
 def _same_message(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     """The same message delivered to two of the person's OWN mailboxes (a forward to yourself, a Bcc, a send from A to B). A
     Message-ID alone proves nothing (anyone can send one that repeats it), so it must come with the same sender address and the
@@ -161,11 +176,13 @@ def _coverage(ms: Sequence[Mbx]) -> Dict[str, Any]:
 async def list_inbox(uid: str, *, accounts: Sequence[str] = (), container: Optional[str] = "INBOX", labels: Sequence[str] = (),
                      unread: bool = False, starred: bool = False, has_att: bool = False, after: Optional[str] = None,
                      before: Optional[str] = None, view: Optional[str] = None, snoozed: str = "hide",
-                     cursor: Optional[str] = None, limit: int = 50, counts: bool = False) -> Dict[str, Any]:
+                     cursor: Optional[str] = None, limit: int = 50, counts: bool = False, by_recipient: bool = False) -> Dict[str, Any]:
+    """`by_recipient`: `accounts` names the identities a conversation was ADDRESSED to (see `annotate_recipient`), wherever it was collected:
+    every mailbox is read and a page keeps the conversations of the picked identities, so a page can hold fewer than `limit` rows."""
     limit = max(1, min(int(limit), MAX_LIMIT))
-    ms = await mailboxes_of(uid, accounts)
+    ms = await mailboxes_of(uid, () if by_recipient else accounts)
     live = live_for(ms, container, accounts)
-    key = "unified|" + json.dumps([sorted(m.id for m in live), container, sorted(labels), unread, starred, has_att, after, before, view, snoozed],
+    key = "unified|" + json.dumps([sorted(m.id for m in live), container, sorted(labels), unread, starred, has_att, after, before, view, snoozed, bool(by_recipient)],
                                   separators=(",", ":"))
     state = _cursor_state(cursor, key)
     kw = dict(container=container or None, labels=labels, unread=unread, starred=starred, has_att=has_att, after=after,
@@ -188,6 +205,10 @@ async def list_inbox(uid: str, *, accounts: Sequence[str] = (), container: Optio
         for r, it in zip(rows, await asyncio.to_thread(by[bid].st.hydrate_threads, rows)):
             hyd[(bid, r["crow"])] = it
     shown = dedup_own([(r["_box"], dict(hyd[(r["_box"], r["crow"])])) for r in page if (r["_box"], r["crow"]) in hyd])
+    if by_recipient:
+        await asyncio.to_thread(annotate_recipient, ms, shown)
+        if accounts:
+            shown = [(bid, it) for bid, it in shown if it["account"] in accounts]
     items = [_strip(it, by[bid]) for bid, it in shown]
     out: Dict[str, Any] = {"items": items, "next_cursor": B.make_cursor(key, nxt) if more else None,
                            "accounts": [m.chip() | {"included": m.st is not None, "reason": m.reason or None} for m in ms],

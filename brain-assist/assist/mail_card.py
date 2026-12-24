@@ -322,7 +322,7 @@ def clean_fields(f: Dict[str, Any]) -> Dict[str, Any]:
     rev = f.get("rev")
     if rev is not None and (not isinstance(rev, int) or isinstance(rev, bool) or rev < 0):
         raise ApiError(422, "mail.draft_rev", "rev must be a whole number")
-    return {"to": to, "cc": cc, "subject": subject or "(senza oggetto)", "body": body, "attachments": keep, "from": frm.lower(),
+    return {"to": to, "cc": cc, "subject": subject or "(senza oggetto)", "body": body, "attachments": keep, "from": frm.lower() if "from" in f else None,
             "rev": rev}
 
 
@@ -423,7 +423,8 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
 
 def create(person: str, conversation: str, acc: himalaya.Account, to: List[str], subject: str, body: str,
            in_reply_to: str = "", refs: str = "", cc: Optional[List[str]] = None,
-           attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "", thread_id: str = "") -> Dict[str, Any]:
+           attachments: Optional[List[Dict[str, Any]]] = None, session_id: str = "", thread_id: str = "",
+           from_addr: str = "") -> Dict[str, Any]:
     """Store a draft card and return what the CLIENT gets (with the nonce). The
     model gets only the text of the tool result, never the nonce."""
     now = time.time()
@@ -432,11 +433,11 @@ def create(person: str, conversation: str, acc: himalaya.Account, to: List[str],
     try:
         c.execute("DELETE FROM mail_cards WHERE expires<?", (now,))
         c.execute("INSERT INTO mail_cards(id, person, conversation, nonce, account, to_json, cc_json, subject,"
-                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id)"
-                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  " body, in_reply_to, refs, state, created, updated, expires, attach_json, session_id, thread_id, from_addr)"
+                  " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (cid, person, conversation or "", nonce, acc.name, json.dumps(to), json.dumps(list(cc or [])), subject, body,
                    in_reply_to, refs, "draft", now, now, now + CARD_TTL_S,
-                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64]))
+                   mail_attachments.dump(list(attachments or [])), session_id or "", str(thread_id or "")[:64], str(from_addr or "")[:320]))
         r = c.execute("SELECT * FROM mail_cards WHERE id=?", (cid,)).fetchone()
     finally:
         c.close()
@@ -502,7 +503,13 @@ async def send(person: str, card_id: str, nonce: str, mode: str, fields: Dict[st
     # `confirm` is the only policy that exists: even a stored `auto` takes this path
     if effective_policy(person, acc.name) != "confirm":      # the hook for a future `auto`
         raise ApiError(403, "mail.policy", "this mailbox does not allow sending from here")
-    from_addr = _pick_from(person, acc, f.get("from"))
+    if f.get("from") is None:               # the client did not name one: keep the identity the compose pre-filled, if this mailbox still has it
+        try:
+            from_addr = _pick_from(person, acc, r["from_addr"])
+        except ApiError:
+            from_addr = ""
+    else:
+        from_addr = _pick_from(person, acc, f.get("from"))
     try:
         _switch.check(acc)                    # ERI_MAIL_SEND=off: nothing leaves, nothing is scheduled, nothing is synced
     except _switch.SendOff as e:

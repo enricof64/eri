@@ -389,3 +389,33 @@ def test_has_invite_finds_calendar_invitations_and_in_all_leaves_no_folder(w):
     assert Q.filename_terms(Q.parse("filename:budget has:invite")) == ["budget", "ics"]
     r = run(U.search("erin", "in:all old", sort="date", limit=10))
     assert [i["subject"] for i in r["items"]] == ["Old thread"]                                              # not limited to the Inbox
+
+
+# ── the account a message was ADDRESSED to (hardening A5) ────────────────────
+
+def test_a_forwarded_alias_belongs_to_the_identity_it_was_addressed_to_and_the_filter_can_follow_it(w):
+    h = w.st("erin", "home")
+    h.upsert(env_("i:f1", minutes=5, subject="Forwarded from work", to=("Erin <erin@work.example.test>",), frm="Boss <boss@example.test>"))
+    h.upsert(env_("i:f2", minutes=10, subject="Plain home mail", to=("erin+bills@example.test",), frm="Shop <shop@example.test>"))
+    h.upsert(env_("i:f3", minutes=15, subject="A list mail", to=("list@example.test",), frm="News <news@example.test>"))
+    assert "account" not in run(U.list_inbox("erin", container=None))["items"][0]                       # the default answer keeps its shape
+    r = run(U.list_inbox("erin", container=None, by_recipient=True))
+    acc = {i["subject"]: i["account"] for i in r["items"]}
+    assert acc == {"Forwarded from work": "work", "Plain home mail": "home", "A list mail": "home"}      # no identity named: the collector
+    assert {i["subject"]: i["mailbox"]["id"] for i in r["items"]}["Forwarded from work"] == "home"        # still collected by home
+    assert all("_to" not in i and "_cc" not in i for i in r["items"])
+    by_collector = run(U.list_inbox("erin", accounts=["home"], container=None))
+    assert "Forwarded from work" in subjects(by_collector)
+    work = run(U.list_inbox("erin", accounts=["work"], container=None, by_recipient=True))
+    assert subjects(work) == ["Forwarded from work"]
+    home = run(U.list_inbox("erin", accounts=["home"], container=None, by_recipient=True))
+    assert "Forwarded from work" not in subjects(home) and "Plain home mail" in subjects(home)
+
+
+def test_a_listed_send_as_alias_makes_the_message_belong_to_its_mailbox(w, monkeypatch):
+    from assist.mailclient import settings as cfg
+    real = cfg.get
+    monkeypatch.setattr(cfg, "get", lambda u, m: dict(real(u, m), aliases=["sales@shop.example.test"] if m == "work" else []))
+    w.st("erin", "home").upsert(env_("i:a1", minutes=5, subject="To the shop alias", to=("sales@shop.example.test",)))
+    r = run(U.list_inbox("erin", container=None, by_recipient=True))
+    assert r["items"][0]["account"] == "work"

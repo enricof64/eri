@@ -447,3 +447,29 @@ def test_the_assistant_fails_closed_for_a_model_it_cannot_prove_local(monkeypatc
     assert AI.is_cloud("local-nothink") is False and AI.is_cloud("some-neutral-alias") is True and AI.is_cloud("claude-sonnet-4-6") is True
     monkeypatch.setenv("MAIL_ASSIST_LOCAL_MODELS", "house-model")
     assert AI.is_cloud("house-model") is False
+
+
+# ── reply from the identity the message was addressed to (hardening A5) ─────────────
+
+def test_a_reply_defaults_to_the_identity_the_message_was_addressed_to(monkeypatch):
+    from types import SimpleNamespace as NS
+    from assist.mailclient import compose as C, service as V, settings as cfg
+    acc = lambda src: NS(source=src, twin=None)       # noqa: E731
+    home = NS(user="erin", id="home", address="erin@example.test", is_agent=False, is_file=False, supported=True, acc=acc("connector"))
+    work = NS(user="erin", id="work", address="erin@work.example.test", is_agent=False, is_file=False, supported=True, acc=acc("connector"))
+    shop = NS(user="erin", id="shop", address="erin@shop.example.test", is_agent=False, is_file=False, supported=False, acc=acc("connector"))
+
+    async def boxes_of(u):
+        return [home, work, shop]
+    monkeypatch.setattr(V, "boxes_of", boxes_of)
+    monkeypatch.setattr(cfg, "get", lambda u, m: {"aliases": ["sales@example.test"] if m == "home" else []})
+    e = lambda to, cc=(): NS(to=list(to), cc=list(cc))      # noqa: E731
+    msg = NS(headers={})
+    run = asyncio.run
+    assert run(C._addressed_identity("erin", home, e(["erin@work.example.test"]), msg)) == (work, "", "addressed_to")     # another own mailbox
+    assert run(C._addressed_identity("erin", home, e(["sales@example.test"]), msg)) == (home, "sales@example.test", "addressed_to")   # an alias of this one
+    assert run(C._addressed_identity("erin", home, e(["erin@example.test"]), msg)) == (home, "", "mailbox")
+    assert run(C._addressed_identity("erin", home, e(["list@example.net"]), msg)) == (home, "", "mailbox")                # names no identity
+    assert run(C._addressed_identity("erin", home, e(["erin@shop.example.test"]), msg)) == (home, "", "mailbox")          # cannot send: kept here
+    fwd = NS(headers={"X-Original-To": "erin@work.example.test"})
+    assert run(C._addressed_identity("erin", home, e(["info@public.example.net"]), fwd))[0] is work                        # delivery header
