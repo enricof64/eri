@@ -52,22 +52,32 @@ def _anchor(it: Item, long_cycle: bool) -> Optional[date]:
     return date(base.year, month, min(day, calendar.monthrange(base.year, month)[1]))
 
 
+def _edited_cents(it: Item) -> Optional[int]:
+    c = ((it.flags or {}).get("edit") or {}).get("amount_cents")
+    return int(c) if isinstance(c, int) and not isinstance(c, bool) and c > 0 else None
+
+
 def _cents(it: Item) -> int:
-    edit = (it.flags or {}).get("edit") or {}
-    c = edit.get("amount_cents")
-    return int(c) if isinstance(c, int) and c > 0 else int(round(it.last_amount * 100))
+    return _edited_cents(it) or int(round(it.last_amount * 100))
 
 
 def _range(it: Item, cadence_days: int, recent: Sequence[int] = ()):
+    """(low, expected, high) in cents. The person's EDITED amount wins over everything the detector or the history says: a point for a monthly-or-faster
+    item, plus or minus 15% for a longer one, with no detector range and no planned amount (they described the old amount)."""
     e = _cents(it)
     if e <= 0:
         return None
+    edited = _edited_cents(it) is not None
     if cadence_days < 180:
         last = [c for c in recent[-6:] if c > 0]
-        return (min(min(last), e), e, max(max(last), e)) if len(last) >= 2 else (e, e, e)
+        return (min(min(last), e), e, max(max(last), e)) if len(last) >= 2 and not edited else (e, e, e)
     low, high = (e * 85 + 50) // 100, (e * 115 + 50) // 100
+    if edited:
+        return low, e, high
+    if it.amount_low and it.amount_high:                       # the detector's own range (5.4), stored with the item since CF4
+        low, high = it.amount_low, it.amount_high
     planned = (it.flags or {}).get("planned_cents")
-    return low, e, max(high, planned if isinstance(planned, int) and planned > 0 else 0)
+    return min(low, e), e, max(high, e, planned if isinstance(planned, int) and planned > 0 else 0)
 
 
 def _reach(nominal: int, half: int) -> int:
@@ -97,6 +107,21 @@ def _dues(it: Item, cad: str, today: date, half: int) -> List[date]:
         if d >= lo and (first is None or d >= first) and (d >= near or last is None or d > last):
             out.append(d)
     return out
+
+
+def next_due(it: Item, today: date) -> Optional[date]:
+    """The next due date of a dated item on or after today (any distance: an annual item is more than 120 days away for most of the year)."""
+    if it.cadence not in _CAD:
+        return None
+    nominal, months, _per = _CAD[it.cadence]
+    a = _anchor(it, nominal >= 180)
+    if a is None:
+        return None
+    step = (lambda k: a + timedelta(days=7 * k)) if months == 0 else (lambda k: _add_months(a, months * k, a.day))
+    k = -MAX_PER_ITEM
+    while step(k) < today and k < MAX_PER_ITEM:
+        k += 1
+    return step(k)
 
 
 def derive(items: Iterable[Item], decisions: Sequence[Decision], today: date, history: Optional[Mapping[tuple, Sequence[int]]] = None) -> List[Dict[str, Any]]:

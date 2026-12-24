@@ -499,3 +499,41 @@ fn expected_match_matches_the_reference() {
         assert!(seen.contains(s), "no case reaches {s}");
     }
 }
+
+#[test]
+fn reserve_plan_matches_the_reference() {
+    let cs: Vec<Value> = cases()
+        .into_iter()
+        .filter(|c| c["kind"] == "reserve_plan")
+        .collect();
+    assert!(cs.len() >= 14);
+    let (mut catch, mut dropped, mut ahead) = (0, 0, 0);
+    for c in &cs {
+        let req = json!({"v": 1, "op": "cf_reserve_plan", "today": c["request"]["today"], "params": c["request"]["params"]});
+        let r = call(req);
+        let name = c["name"].as_str().unwrap();
+        assert_eq!(r, c["expect"], "{name}");
+        for x in r["reserves"].as_array().unwrap() {
+            catch += i32::from(x["catch_up"] == true);
+            ahead += i32::from(x["status"] == "ahead");
+            let sum: i64 = x["schedule"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["set_aside_cents"].as_i64().unwrap())
+                .sum();
+            assert_eq!(
+                sum,
+                x["need_cents"].as_i64().unwrap(),
+                "{name}: the schedule sums to the need"
+            );
+        }
+        dropped += r["buckets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["reserved"] == false)
+            .count();
+    }
+    assert!(catch >= 3 && dropped >= 3 && ahead >= 2);
+}

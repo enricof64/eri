@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_reserve as CR, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -477,9 +477,39 @@ def expected_cases() -> list[dict]:
     return out
 
 
+def reserve_cases() -> list[dict]:
+    """The reserve plan (docs/dev/eri-finance-cashflow.md 6, 10.4, CF4): the schedule by largest remainder, funded and fully funded reserves, a due date
+    nearer than the runway (catch up, behind), a past due date, no payday at all, the months left, irregular buckets under the cap, exactly at it and just
+    over it (the largest is dropped first, a tie by id), no discretionary figure (no cap) and a zero cap. Appended AFTER every other kind."""
+    pd = ["2027-01-25", "2027-02-25", "2027-03-25", "2027-04-25", "2027-05-25", "2027-06-25", "2027-07-25", "2027-08-25", "2027-09-25", "2027-10-25"]
+    res = lambda i, a, due, f=0: {"id": i, "planned_cents": a, "funded_cents": f, "due": due}   # noqa: E731
+    bk = lambda i, a: {"id": i, "annualised_cents": a}   # noqa: E731
+    sc = [
+        ("annual-by-largest-remainder", "2027-01-10", {"paydays": pd, "reserves": [res("insurance", 61418, "2027-10-14"), res("tax", 18900, "2027-06-01")]}),
+        ("hundred-over-three", "2027-01-10", {"paydays": pd[:3], "reserves": [res("a", 100, "2027-04-30")]}),
+        ("partly-funded-and-fully-funded", "2027-01-10", {"paydays": pd, "reserves": [res("a", 60000, "2027-10-14", 25000), res("b", 40000, "2027-06-01", 40000), res("c", 40000, "2027-06-01", 50000)]}),
+        ("catch-up-behind-the-runway", "2027-01-10", {"paydays": pd, "reserves": [res("soon", 30000, "2027-02-27"), res("next", 30000, "2027-04-02")]}),
+        ("a-payday-today-counts-and-the-due-day-does-not", "2027-01-25", {"paydays": pd, "reserves": [res("a", 5000, "2027-02-25")]}),
+        ("past-due-and-no-paydays", "2027-03-10", {"paydays": [], "reserves": [res("late", 9000, "2027-03-01"), res("nopay", 9000, "2027-12-01")]}),
+        ("months-left-edges", "2027-01-31", {"paydays": pd, "reserves": [res("a", 1000, "2027-02-28"), res("b", 1000, "2027-03-30"), res("c", 12345, "2028-01-31")]}),
+        ("runway-parameter", "2027-01-10", {"paydays": pd, "min_runway_periods": 6, "reserves": [res("a", 7000, "2027-05-30")]}),
+        ("buckets-under-the-cap", "2027-01-10", {"discretionary_monthly_cents": 200000, "buckets": [bk("tyres", 36000), bk("vet", 24000), bk("repairs", 12001)]}),
+        ("buckets-exactly-at-the-cap", "2027-01-10", {"discretionary_monthly_cents": 100000, "irregular_cap_bp": 1000, "buckets": [bk("a", 72000), bk("b", 48000)]}),
+        ("buckets-one-cent-over-the-cap", "2027-01-10", {"discretionary_monthly_cents": 99999, "irregular_cap_bp": 1000, "buckets": [bk("a", 72000), bk("b", 48000)]}),
+        ("buckets-drop-largest-first-ties-by-id", "2027-01-10", {"discretionary_monthly_cents": 45000, "irregular_cap_bp": 1000,
+                                                                "buckets": [bk("c", 24000), bk("a", 24000), bk("b", 24000), bk("d", 6000)]}),
+        ("buckets-no-figure-no-cap", "2027-01-10", {"buckets": [bk("a", 24000), bk("b", 1)]}),
+        ("buckets-zero-cap", "2027-01-10", {"discretionary_monthly_cents": 0, "buckets": [bk("a", 24000), bk("z", 0)]}),
+    ]
+    out = []
+    for name, today, p in sc:
+        out.append({"kind": "reserve_plan", "name": name, "request": {"today": today, "params": p}, "expect": CR.reserve_plan(date.fromisoformat(today), p)})
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

@@ -39,7 +39,7 @@ class Ctx:
         self.accounts_loader = accounts_loader  # tests inject `async (person) -> Dict[str, PlanAccount]`
         self.tx_loader = tx_loader              # tests inject `async (person, days) -> List[cashflow.Tx]`
 
-    async def txs(self, person: str, days: int = 400, pairs: bool = True) -> Any:
+    async def txs(self, person: str, days: int = 400, pairs: bool = True, force_pairs: bool = False) -> Any:
         """The person's bank-feed rows (`cashflow.Tx`, after the transfer filter when that flag is on) of the last `days` days, through the
         same path the screens use. For the dry-run counts of `prepare`."""
         if self.tx_loader is not None:
@@ -49,7 +49,7 @@ class Ctx:
         from ..view import routes as R
         A = R._A()
         t = A.oggi()
-        rows, _stats, _conti = await A._load_txs(self.request, Caller(user=person), t - timedelta(days=days), t, pairs=pairs)
+        rows, _stats, _conti = await A._load_txs(self.request, Caller(user=person), t - timedelta(days=days), t, pairs=pairs, **({"force_pairs": True} if force_pairs else {}))
         return rows
 
     async def get(self, name: str) -> Any:

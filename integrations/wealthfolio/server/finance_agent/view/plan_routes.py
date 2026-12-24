@@ -54,8 +54,8 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "pair": "CASHFLOW"}
-PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 def _op(body: OpIn):
@@ -134,6 +134,8 @@ class SettingIn(BaseModel):
     period_day: int = None          # type: ignore[assignment]   # CF1: the day of month of the manual period
     quiet_from: str = None          # type: ignore[assignment]
     quiet_to: str = None            # type: ignore[assignment]
+    min_runway_periods: int = None  # type: ignore[assignment]   # CF4: paydays a reserve needs not to be «catch up»
+    irregular_cap_bp: int = None    # type: ignore[assignment]   # CF4: the share of the monthly discretionary spend the irregular set-asides may take
 
 
 @router.get("/native/plan/setting", dependencies=[Depends(_on)])
