@@ -318,3 +318,18 @@ html[data-theme="light"] .ma-body, html[data-theme="light"] .ma-embed-host {
 .ma-hint-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 2fr) auto auto; gap: 8px; align-items: center; padding: 6px 0; }
 .ma-hint-row input[type="text"] { min-width: 0; }
 @media (max-width: 640px) { .ma-hint-row { grid-template-columns: 1fr; } }
+
+/* the agents' mailboxes: the agents on one side, what each did on the other (a record, not a mailbox) */
+.ma-agb-body { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 12px; }
+.ma-agb-side ul, .ma-agb-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ma-agb-agent, .ma-agb-ev { appearance: none; display: grid; gap: 4px; width: 100%; text-align: start; font: inherit; color: var(--t1); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s2); cursor: pointer; overflow-wrap: anywhere; }
+.ma-agb-agent[aria-pressed="true"], .ma-agb-ev[aria-expanded="true"] { border-color: var(--ma-lav); outline: 1px solid var(--ma-lav); }
+.ma-agb-name, .ma-agb-out { display: flex; align-items: center; gap: 6px; } .ma-agb-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ma-tag-warn { color: var(--ma-gold); border-color: var(--ma-gold); }
+.ma-agb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ma-agb-day { margin: 14px 0 6px; font-size: 13px; color: var(--t2); }
+.ma-agb-detail { margin: 6px 0 2px; padding: 12px; border: 1px solid var(--line2); border-radius: var(--r-card); background: var(--s1); overflow-wrap: anywhere; }
+.ma-agb-detail h4 { margin: 12px 0 4px; } .ma-agb-detail .ma-text { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ma-agb-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 8px 0; } .ma-agb-facts dt { color: var(--t2); } .ma-agb-facts dd { margin: 0; }
+.ma-agb-mail p { margin: 2px 0; }
+@media (max-width: 700px) { .ma-agb-body { grid-template-columns: minmax(0, 1fr); } }

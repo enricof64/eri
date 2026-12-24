@@ -16,6 +16,7 @@ import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
 import { healthBarHtml } from './health.js';
 import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
 import { createAgents } from './agents.js';
+import { createAgentBoxes } from './agent-boxes.js';
 import { linkInfo, siteOf, addrHost } from './links.js';
 import { parse, setOp, removeOp, serialize } from './query.js';
 import { searchPageHtml } from './search.js';
@@ -57,7 +58,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
     sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, invites: {}, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
-  let settingsCtl = null, agentsCtl = null, filingCtl = null;
+  let settingsCtl = null, agentsCtl = null, boxesCtl = null, filingCtl = null;
   S.explain = null;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
 
@@ -307,6 +308,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (legacy) { legacy.destroy(); legacy = null; }
     if (settingsCtl) { settingsCtl.destroy(); settingsCtl = null; }
     if (agentsCtl) { agentsCtl.destroy(); agentsCtl = null; }
+    if (boxesCtl) { boxesCtl.destroy(); boxesCtl = null; }
     S.route = parseRoute(nav.get());
     paintNav();
     main.dataset.page = isListRoute() ? '' : '1';
@@ -345,14 +347,24 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
         reloadAccounts: async () => { S.accounts = await source.accounts(); paintNav(); } });
       if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own error */ } }
       await settingsCtl.show(S.route.id || 'accounts');
-    } else if (r === 'agents' && (await featuresP).agentsPage) {
-      main.innerHTML = '<div class="ma-page ma-page-wide" id="ma-agentshost"></div>';
+    } else if (r === 'agents') {
+      // the agents' mailboxes need no switch (they read the existing agent routes); only the suggestions for the person's own mailboxes do
+      main.innerHTML = '<div class="ma-page ma-page-wide"><div id="ma-agentboxeshost"></div><div id="ma-agentshost"></div></div>';
       if (!S.accounts.length) { try { await loadAccounts(abort.signal); } catch { /* the page shows its own state */ } }
       if (mine !== seq) return;
-      agentsCtl = createAgents($('ma-agentshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast });
-      await agentsCtl.show();
-    } else if (r === 'agents' || r === 'new-senders' || r === 'snoozed') {
-      const key = r === 'new-senders' ? 'senders' : r === 'snoozed' ? 'snooze' : r;
+      const proposals = !!(await featuresP).agentsPage;
+      if (mine !== seq) return;
+      boxesCtl = createAgentBoxes($('ma-agentboxeshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast });
+      const boxesDone = boxesCtl.show();
+      if (proposals) {
+        agentsCtl = createAgents($('ma-agentshost'), { source, h, win, lang, accounts: () => S.accounts, hidden, toast, noDrafts: true });
+        await Promise.all([boxesDone, agentsCtl.show()]);
+      } else {
+        $('ma-agentshost').innerHTML = `<p class="ma-muted">${escHtml(t('mail.app.ag.proposals_off'))}</p>`;
+        await boxesDone;
+      }
+    } else if (r === 'new-senders' || r === 'snoozed') {
+      const key = r === 'new-senders' ? 'senders' : 'snooze';
       const soonBlockHtml = soonHtml(h, key);
       main.innerHTML = `<div class="ma-page">${soonBlockHtml}</div>`;
     }
@@ -579,5 +591,5 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   applyTheme();
   win.__maReady = show();
-  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (agentsCtl) agentsCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
+  return { show, refresh: () => { S.listSig = ''; return show({ focus: false }); }, palette, destroy() { listeners.forEach(f => f()); if (settingsCtl) settingsCtl.destroy(); if (agentsCtl) agentsCtl.destroy(); if (boxesCtl) boxesCtl.destroy(); if (legacy) legacy.destroy(); if (abort) abort.abort(); win.clearTimeout(toastTimer); root.innerHTML = ''; }, state: S };
 }

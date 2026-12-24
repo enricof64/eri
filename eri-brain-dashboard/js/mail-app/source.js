@@ -176,6 +176,7 @@ function liveSource(client) {
     agents: {
       list: opts => client.agents(opts),
       pending: (agentId, opts) => client.agentTimeline(agentId, { outcome: 'pending', limit: 20 }, opts),
+      timeline: (agentId, params, opts) => client.agentTimeline(agentId, params, opts),
       entry: (agentId, entryId, opts) => client.agentEntry(agentId, entryId, opts),
       decide: (draftId, action, opts) => client.draftAction(draftId, action, opts),
     },
@@ -214,8 +215,26 @@ function demoSource() {
     rule: { name: 'Screen news@promo.example', when: { field: 'sender', op: 'is', value: 'news@promo.example' }, then: [{ action: 'label', target: 'Screened' }, { action: 'archive' }], stop: false } }];
   const dAudit = [];
   let dDraft = true;
-  const dEntry = () => ({ id: 'a'.repeat(24), agent: 'profile:support', ts: now / 1000, outcome: 'drafted', drafted: true, from_domain: 'client.example', pending: dDraft, draft: { id: 'dabc123456789', state: dDraft ? 'pending' : 'sent' },
-    reply_text: 'Hello, thank you for your message. We will look into it and come back to you tomorrow.', can_decide: true, message: { available: true, text: 'Hello, the export button does nothing for me. Can you help?' } });
+  // the agents' ledger (demo only): a live agent with a reply waiting, and the assistant's own address running as a dry run
+  const dRows = [
+    { id: 'a'.repeat(24), agent: 'profile:support', ago: 0.2, outcome: 'drafted', draft: true, from_domain: 'client.example', category: 'support', from: 'Client Example <client@client.example>', subject: 'Export button',
+      text: 'Hello, the export button does nothing for me. Can you help?', reply: 'Hello, thank you for your message. We will look into it and come back to you tomorrow.' },
+    { id: 'b'.repeat(24), agent: 'profile:support', ago: 5, outcome: 'replied', replied: true, from_domain: 'shop.example', category: 'support', from: 'Shop Example <orders@shop.example>', subject: 'Where is my order?',
+      text: 'Hello, my order has not arrived yet.', reply: 'Hello, the parcel left yesterday and should arrive tomorrow.' },
+    { id: 'c'.repeat(24), agent: 'profile:support', ago: 20, outcome: 'filed', filed: { documents: 1 }, from_domain: 'northwind.example', category: 'invoice', from: 'Northwind Billing <billing@northwind.example>', subject: 'Invoice 2026-0412', text: 'Your invoice is attached.' },
+    { id: 'd'.repeat(24), agent: 'assistant:demo-agent', ago: 1, outcome: 'shadow', shadow: true, would: ['reply'], from_domain: 'friends.example', category: 'trigger', from: 'Alice Example <alice@friends.example>', subject: 'Lunch?', text: 'Are you free for lunch on Thursday?' },
+    { id: 'e'.repeat(24), agent: 'assistant:demo-agent', ago: 8, outcome: 'discarded', reason: 'looks like a newsletter', from_domain: 'promo.example', category: 'newsletter', from: 'Promo News <news@promo.example>', subject: 'Winter sale', text: 'Everything is 30% off.' },
+    { id: 'f'.repeat(24), agent: 'assistant:demo-agent', ago: 30, outcome: 'failed', error: 'timed out', from_domain: 'club.example', category: 'trigger', from: 'Dan Club <dan@club.example>', subject: 'Photos', text: 'Sending the photos tonight.' },
+  ];
+  const dPub = r => ({ id: r.id, agent: r.agent, ts: now / 1000 - r.ago * 3600, shadow: !!r.shadow, outcome: r.outcome, category: r.category || '', would: r.would || [], replied: !!r.replied, filed: r.filed || {}, reason: r.reason || '', error: r.error || '',
+    from_domain: r.from_domain, drafted: !!r.draft, pending: !!r.draft && dDraft, ...(r.draft ? { draft: { id: 'dabc123456789', state: dDraft ? 'pending' : 'sent' } } : {}) });
+  const dEntry = id => {
+    const r = dRows.find(x => x.id === id) || dRows[0];
+    return { ...dPub(r), reply_text: r.reply || '', summary: '', texts_kept: true, account: r.agent.startsWith('assistant') ? 'demo-agent' : '', can_decide: true,
+      message: { available: true, from: r.from, to: 'agent@home.example', subject: r.subject, date: '2026-12-24', text: r.text, attachments: [] } };
+  };
+  const dAgentRows = agent => dRows.filter(r => r.agent === agent);
+  const dCounts = agent => dAgentRows(agent).reduce((c, r) => { const k = r.shadow ? 'shadow' : r.outcome; c[k] = (c[k] || 0) + 1; return c; }, {});
   return {
     mode: 'demo',
     importer: demoImporter(wait),
@@ -267,9 +286,16 @@ function demoSource() {
       },
     },
     agents: {
-      list: async () => { await wait(20); return { agents: [{ id: 'profile:support', kind: 'profile', label: 'Support', pending: dDraft ? 1 : 0, mode: 'live', counts: {} }] }; },
-      pending: async () => { await wait(20); return { items: dDraft ? [dEntry()] : [] }; },
-      entry: async () => { await wait(20); return dEntry(); },
+      list: async () => { await wait(20); return { agents: [
+        { id: 'profile:support', kind: 'profile', label: 'Support', address: 'support@home.example', account: 'demo-support', pending: dDraft ? 1 : 0, mode: 'live', counts: dCounts('profile:support'), last_ts: now / 1000 - 720 },
+        { id: 'assistant:demo-agent', kind: 'assistant', label: 'Assistant', address: 'assistant@home.example', account: 'demo-agent', pending: 0, mode: 'dry_run', counts: dCounts('assistant:demo-agent'), last_ts: now / 1000 - 3600 }] }; },
+      pending: async agent => { await wait(20); return { items: dDraft ? dAgentRows(agent || 'profile:support').filter(r => r.draft).map(dPub) : [] }; },
+      timeline: async (agent, { outcome = '' } = {}) => {
+        await wait(20);
+        const items = dAgentRows(agent).filter(r => !outcome || (outcome === 'pending' ? r.draft && dDraft : outcome === 'shadow' ? r.shadow : !r.shadow && r.outcome === outcome)).map(dPub).sort((x, y) => y.ts - x.ts);
+        return { items, next_before: null };
+      },
+      entry: async (_agent, id) => { await wait(20); return dEntry(id); },
       decide: async () => { await wait(30); dDraft = false; return {}; },
     },
     htmlUrl: () => 'js/mail-app/demo/message.html',

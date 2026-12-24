@@ -70,7 +70,7 @@ produced by the seeded `scripts/mail_ai_bench/gen_corpus.py`, and `scripts/mail_
 ## The agents page and Explain (two switches, both off by default)
 
 `MAIL_AI_AGENTS_PAGE=1` and `MAIL_AI_EXPLAIN=1` (see `docs/operate/env/assist-tuning.md`). A route whose switch is off answers `404 mail.feature_off`;
-`GET /v1/mail/ai/features` says which are on (the web client shows its «coming soon» state otherwise). Person-only; another person's mailbox is a
+`GET /v1/mail/ai/features` says which are on. The agents' own mailboxes (`GET /v1/mail/agents`, its `timeline` and `entries`) are NOT behind the switch: the web client shows them always (404 `mail.no_agents` is its empty state) and only the suggestions block below them waits for `agents_page`. Person-only; another person's mailbox is a
 404. Nothing here sends, moves, deletes or marks mail: agents propose, the person decides.
 
 | Method and path | Purpose |

@@ -33,6 +33,17 @@ Boolean switches accept `1`, `true`, `yes`, `on`, case-insensitive; anything els
 | `MAIL_WATCH_GMAIL_S` | `45` | Seconds between history polls of a Gmail mailbox (30 to 3600). |
 | `MAIL_JMAP_ENABLED` | off | A connector mailbox whose row says `protocol: jmap` and has a `jmap_url` is read through JMAP (read only) instead of IMAP. The server host is checked like an IMAP host at every session. |
 
+## The agents' mailboxes page
+
+The page «Agent mailboxes» of the web client (the assistant's own address, the project agents, the mail profiles) needs **no switch**: it reads
+`GET /v1/mail/agents` and its timeline, which answer for every install and say 404 `mail.no_agents` when the person has no agent mailbox to see
+(the page then shows an empty state). Only the suggestions for the person's own mailboxes sit behind a switch.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAIL_AI_AGENTS_PAGE` | off | `1` adds, below the agents' mailboxes, the suggestions page for the person's own mailboxes: triage proposals, senders worth screening and the ids-only trail of what the person decided. Without it that block shows one line saying it is off; the agents' mailboxes, their timeline and the approval queue are unaffected. |
+| `MAIL_AI_EXPLAIN` | off | `1` adds the «Explain» panel (why a message got its label, why a screening rule is proposed). Local models only. |
+
 ## Where a mailbox may connect
 
 | Variable | Default | What it does |
