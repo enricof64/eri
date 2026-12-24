@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">I tuoi file</string>
+    <string name="home_places">Posti</string>
+    <string name="place_phone">Questo telefono</string>
+    <string name="place_sd">Scheda SD</string>
+    <string name="place_usb">Chiavetta USB</string>
+    <string name="place_other">Archivio %1$d</string>
+    <string name="place_free">%1$s liberi su %2$s</string>
+    <string name="place_not_ready">Non disponibile ora</string>
+    <string name="access_all">Accesso a tutti i file: attivo</string>
+    <string name="access_limited">Accesso a tutti i file: spento. Puoi comunque aggiungere le cartelle una per una.</string>
+    <string name="eri_files_title">ERI Files</string>
+    <string name="eri_files_not_connected">Non collegato. Tocca per collegare.</string>
+    <string name="eri_files_no_server">Hai fatto l\'accesso, ma il server dei file non è impostato. Tocca per sistemare.</string>
+    <string name="eri_files_connected">Collegato a %1$s</string>
+    <string name="connect_title">Collega ERI Files</string>
+    <string name="connect_back">Indietro</string>
+    <string name="connect_done">Fatto</string>
+    <string name="connect_sign_out">Scollega</string>
+    <string name="use_eri_profile">Usa il profilo di ERI Brain</string>
+    <string name="eri_profile_not_shared">Il profilo non è stato condiviso.</string>
+    <string name="paste_open">Incolla un token di ERI Files</string>
+    <string name="paste_intro">Per un server in proprio o un account di servizio. Chiedi a chi gestisce il server l\'indirizzo e un token di ERI Files (inizia con erif_). Il token va solo a quel server.</string>
+    <string name="paste_address">Indirizzo del server</string>
+    <string name="paste_token">Token (erif_…)</string>
+    <string name="paste_save">Prova e collega</string>
+    <string name="paste_bad_token">Questo non è un token di ERI Files. Inizia con erif_ e ha solo lettere e cifre.</string>
+    <string name="paste_bad_address">Questo non è un indirizzo di server.</string>
+    <string name="paste_http_lan">http semplice è ammesso solo sulla tua rete o VPN. Usa https.</string>
+    <string name="paste_rejected">Il server non ha accettato questo token.</string>
+    <string name="paste_unreachable">Il server non ha risposto.</string>
+    <string name="paste_wrong_host">Questo indirizzo non è un server ERI Files.</string>
+    <string name="paste_error">Il server ha risposto con un errore.</string>
+    <string name="connect_intro">Accedi con ERI, oppure incolla un token.</string>
+</resources>
