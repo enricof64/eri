@@ -173,6 +173,10 @@ ERI cannot enforce these alone; the operator does, and verifies with the script.
   name that those rules already cover, the same as the service (`--name NAME`, alias `--container-name`; the script refuses if a
   container with that name exists, and removes only its own, by exact name). Without `--name` the probe has a random name and may
   fall outside the rules, which shows up as **false FAILs**.
+  **Rules that are regenerated periodically** (say every minute) do not cover a just-created container yet, which gives false FAILs
+  even with the right name. Pass `--settle SECS` (env `PUBEXP_SETTLE`, default 0): the probe waits that long inside the throwaway
+  container before testing. Use **75-90** when the host rules are generated every minute. The self-test only checks the syntax of
+  the option, so it stays fast.
 * **In CI**, the image smoke test runs the gateway the way the profile says (read-only root, a read-only bundle mount, no capabilities,
   no-new-privileges, no test switch) so a change that needs more fails before it ships.
 

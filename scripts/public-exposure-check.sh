@@ -27,6 +27,10 @@
 #                              same as the service), else results may be false FAILs. Refuses if a container of that name exists
 #   --image IMAGE              probe image (default $PUBEXP_IMAGE or alpine:3.24; pin it by digest in production)
 #   --timeout SECS             per-connection timeout (default 3)
+#   --settle SECS              wait SECS seconds inside the throwaway container before testing (default 0, or $PUBEXP_SETTLE). Host
+#                              firewall rules that are per container name/address are regenerated periodically (e.g. every minute): a
+#                              just-created container is not covered yet and gives false FAILs. Use 75-90 when they are regenerated
+#                              every minute. The wait is inside the container, so it shows as a pause with no output
 #   --self-test                build two throwaway networks and prove that this script says PASS and FAIL where it should
 #
 # Exit status: 0 every target is closed and the control (if asked) is open; 1 at least one FAIL; 2 INCONCLUSIVE or a usage error.
@@ -36,6 +40,7 @@ set -euo pipefail
 IMAGE="${PUBEXP_IMAGE:-alpine:3.24}"
 NET="${PUBEXP_NETWORK:-}"
 TIMEOUT=3
+SETTLE="${PUBEXP_SETTLE:-0}"
 NAME=""
 CREATED=0
 NO_CONTROL=0
@@ -47,7 +52,7 @@ CONTAINERS=()
 GWPORTS=()
 
 die() { echo "public-exposure-check: $*" >&2; exit 2; }
-usage() { sed -n '5,30p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
+usage() { sed -n '5,33p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
 
 # environment forms of the list options (space separated)
 # shellcheck disable=SC2206
@@ -68,6 +73,7 @@ while [ $# -gt 0 ]; do
     --no-control) NO_CONTROL=1; shift ;;
     --image) IMAGE="${2:?--image needs a value}"; shift 2 ;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift 2 ;;
+    --settle) SETTLE="${2:?--settle needs seconds}"; shift 2 ;;
     --name|--container-name) NAME="${2:?--name needs a value}"; shift 2 ;;
     --self-test) SELF_TEST=1; shift ;;
     -h|--help) usage 0 ;;
@@ -75,11 +81,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+case "$SETTLE" in ''|*[!0-9]*) die "--settle (PUBEXP_SETTLE) must be a number of seconds" ;; esac
 command -v docker >/dev/null 2>&1 || die "docker is not installed or not in PATH"
 case "$TIMEOUT" in ''|*[!0-9]*) die "--timeout must be a number of seconds" ;; esac
 
 # The probe. It runs INSIDE the throwaway container: `OPEN t` or `CLOSED t` per target, all in parallel.
-PROBE='T=$1; shift
+PROBE='T=$1; S=$2; shift 2
+[ "$S" -gt 0 ] && sleep "$S"
 for t in "$@"; do
   ( h=${t%:*}; p=${t##*:}; h=${h#[}; h=${h%]}
     if nc -z -w "$T" "$h" "$p" >/dev/null 2>&1; then echo "OPEN $t"; else echo "CLOSED $t"; fi ) &
@@ -108,7 +116,7 @@ probe() {
     nameopt=(--name "$NAME"); CREATED=1
   fi # prints "OPEN t" / "CLOSED t" for each argument, from inside $NET
   docker run --rm ${nameopt[@]+"${nameopt[@]}"} --network "$NET" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-    --pids-limit 256 --memory 128m --cpus 1 --entrypoint sh "$IMAGE" -c "$PROBE" sh "$TIMEOUT" "$@"
+    --pids-limit 256 --memory 128m --cpus 1 --entrypoint sh "$IMAGE" -c "$PROBE" sh "$TIMEOUT" "$SETTLE" "$@"
 }
 
 run_check() {
@@ -144,7 +152,7 @@ run_check() {
   done
   [ $(( ${#TARGETS[@]} + ${#CONTROLS[@]} )) -gt 0 ] || die "nothing to test: give --target, --private-container, --internet or --expect-open"
 
-  echo "network: $NET   probe image: $IMAGE   timeout: ${TIMEOUT}s"
+  echo "network: $NET   probe image: $IMAGE   timeout: ${TIMEOUT}s   settle: ${SETTLE}s"
   local out
   out=$(probe ${TARGETS[@]+"${TARGETS[@]}"} ${CONTROLS[@]+"${CONTROLS[@]}"}) || die "the probe container did not run (is the image present or pullable?)"
 
@@ -209,6 +217,9 @@ self_test() {
   echo "== 4. a private container is probed by its own addresses and exposed ports (none here: the defaults are closed): expect PASS"
   if "$0" --network "$n_a" --image "$IMAGE" --timeout 2 --gateway-port 1 --private-container "$l_a" --expect-open "$ip_a:9000"; then rc=0; else rc=$?; fi
   [ "$rc" -eq 0 ] || { echo "SELF-TEST FAILED: expected exit 0, got $rc"; ok=0; }
+  echo "== 4b. --settle: syntax only (no sleep here, the self-test stays fast): a bad value is refused (exit 2)"
+  if "$0" --network "$n_a" --settle x --target "$ip_b:9000" >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  [ "$rc" -eq 2 ] || { echo "SELF-TEST FAILED: bad --settle, expected exit 2, got $rc"; ok=0; }
   echo "== 5. --name: refused when the name exists (and that container is left alone), accepted when free, bad names refused"
   if "$0" --network "$n_a" --image "$IMAGE" --timeout 2 --gateway-port 1 --name "$l_a" --target "$ip_b:9000" --expect-open "$ip_a:9000"; then rc=0; else rc=$?; fi
   [ "$rc" -eq 2 ] || { echo "SELF-TEST FAILED: existing name, expected exit 2, got $rc"; ok=0; }
