@@ -367,3 +367,53 @@ def test_slug_and_names():
     assert auth_exchange.slug("???") == "device"
     n = auth_exchange.token_name("erin", "cli", "x" * 200)
     assert n.startswith("app-erin-eri-cli-") and len(n) <= 60
+
+
+# ── second factor (docs/dev/auth-second-factor.md): the gate, default off ──────
+
+def _gate(fake, answer, seen=None):
+    def handler(req):
+        if seen is not None:
+            seen.append(json.loads(req.content))
+        return httpx.Response(200, json=answer)
+    fake.routes["POST mem0/v1/internal/2fa/gate"] = handler
+
+
+def test_gate_not_required_mints(client, idp, mint, fake):
+    seen = []
+    _gate(fake, {"allowed": True, "reason": "not_required", "enrolled": False}, seen)
+    r = exchange(client, sign(claims()))
+    assert r.status_code == 200 and seen[0]["idp_strong"] is False and seen[0]["user_id"] == "erin"
+
+
+def test_a_verified_strong_amr_is_passed_on_and_a_missing_claim_is_not(client, idp, mint, fake):
+    seen = []
+    _gate(fake, {"allowed": True, "reason": "idp_factor", "enrolled": False}, seen)
+    assert exchange(client, sign(claims(amr=["pwd", "hwk"]))).status_code == 200
+    assert seen[-1]["idp_strong"] is True
+    auth_exchange.reset()
+    assert exchange(client, sign(claims(amr=["pwd"]))).status_code == 200
+    assert seen[-1]["idp_strong"] is False
+
+
+def test_refused_when_enrolment_or_code_is_needed_and_nothing_is_minted(client, idp, mint, fake):
+    _gate(fake, {"allowed": False, "reason": "enrol_required", "enrolled": False})
+    r = exchange(client, sign(claims()))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "auth.second_factor_enrol" and not mint
+    auth_exchange.reset()
+    _gate(fake, {"allowed": False, "reason": "code_required", "enrolled": True})
+    r = exchange(client, sign(claims()))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "auth.second_factor_required" and not mint
+
+
+def test_the_code_is_forwarded_and_never_logged(client, idp, mint, fake, caplog):
+    seen = []
+    _gate(fake, {"allowed": True, "reason": "code", "enrolled": True}, seen)
+    with caplog.at_level("DEBUG"):
+        r = exchange(client, sign(claims()), second_factor="123456")
+    assert r.status_code == 200 and seen[0]["code"] == "123456" and "123456" not in caplog.text
+
+
+def test_lockout_is_429(client, idp, mint, fake):
+    _gate(fake, {"allowed": False, "reason": "locked", "enrolled": True})
+    assert exchange(client, sign(claims())).status_code == 429
