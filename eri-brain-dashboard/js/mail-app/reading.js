@@ -12,6 +12,7 @@ import { addrHost, siteOf } from './links.js';
 import { explainHtml } from './explain.js';
 import { filingSlotHtml } from './filing-ui.js';
 import { inviteHtml } from './invite.js';
+import { senderCardHtml, keyOf } from './sender-card.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -115,12 +116,13 @@ function messageHtml(h, m, open, ctx) {
   const to = ctx.hidden ? '' : (m.to || []).join(', ');
   const bannerHtml = remoteBannerHtml(h, m, ctx);
   const inviteCardHtml = ctx.hidden ? '' : inviteHtml(h, ctx.invites && ctx.invites[m.id], { ...ctx, mid: m.id, answer: ctx.answers && ctx.answers[m.id], answerOn: !!(ctx.caps && ctx.caps.inviteAnswers) });
+  const cardHtml = ctx.hidden ? '' : senderCardHtml(h, ctx.cards && ctx.cards[keyOf(m.from && m.from.addr)]);
   const verifyHtml = verifiedHtml(h, m);
   const recv = receivedNote(h, m, ctx);
   const recvHtml = recv ? `<span class="ma-muted" data-received>${escHtml(recv)}</span>` : '';
   return `<article class="ma-msg-item ma-open" data-mid="${escHtml(m.id)}">${headHtml}` +
     `<div class="ma-mmeta"><span class="ma-muted">${escHtml(h.t('mail.app.read.from_to', { from: addr, to }))}</span>${recvHtml}${verifyHtml}${toggleHtml}</div>` +
-    `<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div></article>`;
+    `${cardHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div></article>`;
 }
 
 const KIND_ICON = { task: 'task_alt', event: 'event', document: 'description', order: 'description' };

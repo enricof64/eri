@@ -10146,5 +10146,8 @@
   "mail.app.invite.err.reply_not_enabled": "L'invio da questa casella non è attivo.",
   "mail.app.invite.err.invites_disabled": "Rispondere agli inviti non è attivo su questo server.",
   "mail.app.invite.err.send_off": "L'invio è spento su questo server.",
-  "mail.app.invite.err.rate": "Troppi messaggi in poco tempo: riprova più tardi."
+  "mail.app.invite.err.rate": "Troppi messaggi in poco tempo: riprova più tardi.",
+  "mail.app.sender.unknown": "Non è nei tuoi contatti.",
+  "mail.app.sender.last": "ultimo contatto {date}",
+  "mail.app.sender.notes": "{n} note"
 }

@@ -12389,6 +12389,11 @@
         "work_note": "Account di lavoro o scuola? Se la tua organizzazione non ha ancora autorizzato ERI, Microsoft lo dirà e ERI ti dirà di chiedere all'amministratore di approvare l'app. Finché non lo fa non viene collegato nulla.",
         "err_generic": "Non è stato possibile completare l'accesso: riprova.",
         "open_by_name": "Apri microsoft.com/devicelogin su qualsiasi dispositivo."
+      },
+      "sender": {
+        "unknown": "Non è nei tuoi contatti.",
+        "last": "ultimo contatto {date}",
+        "notes": "{n} note"
       }
     }
   },

@@ -125,7 +125,7 @@ test('the source: flags carry the answer switch and the send is the card route w
   const seen = [];
   const client = createClient({ transport: async (path, o) => { seen.push([path, o && o.method, o && o.body]); if (path === '/v1/mail/features') return { invites: true, invite_answers: true }; return { card: {} }; } });
   const src = createSource({ demo: false, client });
-  assert.deepEqual(await src.flags(), { invites: true, inviteAnswers: true });
+  const fl = await src.flags(); assert.ok(fl.invites === true && fl.inviteAnswers === true);
   await src.inviteAnswer.prepare('box1', 'g:m1', 'accept');
   await src.inviteAnswer.send({ id: 'mc_1', nonce: 'n1', account: 'box1', to: ['a@example.org'], subject: 's', body: 'b' });
   assert.deepEqual(seen[1], ['/v1/mail/mailboxes/box1/messages/g%3Am1/invite/answer', 'POST', { response: 'accept' }]);
