@@ -70,6 +70,8 @@ COPY eri-brain-dashboard/sw.js /usr/share/nginx/html/sw.js
 COPY eri-brain-dashboard/push-sw.js /usr/share/nginx/html/push-sw.js
 COPY eri-brain-dashboard/chat.html /usr/share/nginx/html/chat.html
 COPY eri-brain-dashboard/desktop-login.html /usr/share/nginx/html/desktop-login.html
+# Second factor enrolment page (docs/operate/second-factor.md); without this line /second-factor.html falls back to index.html
+COPY eri-brain-dashboard/second-factor.html /usr/share/nginx/html/second-factor.html
 COPY eri-brain-dashboard/chat-manifest.json /usr/share/nginx/html/chat-manifest.json
 COPY eri-brain-dashboard/css/ /usr/share/nginx/html/css/
 COPY eri-brain-dashboard/js/ /usr/share/nginx/html/js/
