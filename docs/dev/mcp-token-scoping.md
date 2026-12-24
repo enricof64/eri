@@ -38,7 +38,7 @@ The goal: each MCP gets its own token that can reach only the routes its tools c
 "Dependency" is what the route enforces today. "Needs service" marks a route that a plain (non-service) `sbmcp_` token would
 get a 403 or a different answer on: those decide how the preset has to resolve (see "How the token resolves").
 
-### eri-brain-api (`MEM0_API_URL` / `ERI_BRAIN_API_URL`)
+### eri-brain-api (`ERI_BRAIN_API_URL`)
 
 | Route | Method | Called by | Dependency today | Plain `sbmcp_` all-token |
 |---|---|---|---|---|
