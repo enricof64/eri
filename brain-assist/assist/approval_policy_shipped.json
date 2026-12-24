@@ -14,6 +14,7 @@
   "host_unchecked",
   "host_write"
  ],
+ "allowlist_version": 1,
  "categories": [
   "local",
   "sandbox_risky",
@@ -166,7 +167,6 @@
   "full_auto:dependency": "deny"
  },
  "floor_non_admin": {
-  "host_exec": "ask",
   "host_unchecked": "ask"
  },
  "levels": [
@@ -185,6 +185,23 @@
   "local",
   "net_read",
   "sandbox_local"
+ ],
+ "non_admin_auto_modes": [
+  "semi_auto",
+  "full_auto"
+ ],
+ "non_admin_may_auto": [
+  "child_agent",
+  "forge_read",
+  "git_rewrite",
+  "host_own",
+  "host_own_rewrite",
+  "local",
+  "mcp_code_write",
+  "mcp_write",
+  "merge_other",
+  "net_read",
+  "push_branch"
  ],
  "rate": {
   "default": [

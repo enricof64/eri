@@ -157,6 +157,7 @@ def test_semi_auto_needs_confirmation_to_enter(env):
 
 
 @pipeline
+@pytest.mark.admin_default
 def test_full_auto_when_enabled_approves_every_sandbox_ask(env, monkeypatch):
     monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
     config.reset()

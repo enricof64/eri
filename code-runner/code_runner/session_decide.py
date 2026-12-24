@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from . import approval_policy, asklist, autorules, classic_params, netguard
+from . import allowlist, approval_policy, asklist, autorules, classic_params, netguard
 from . import engine as engines
 from . import modes, readonly, workspace
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision
@@ -259,10 +259,16 @@ class DecideMixin:
         # SPEC §855: what a sandbox command actually does decides, not the word that matched
         if d.reason in autorules.SANDBOX_LOCAL_REASONS:
             return asklist.SANDBOX_LOCAL, None
-        if tool == "bash" and d.reason in ("network tool", "network/package via python") \
-                and asklist.net_read_only(cmd, self._known_hosts(sess)):
-            return asklist.NET_READ, None
-        if tool == "bash" and d.reason == "forge CLI" and asklist.forge_read_only(cmd):
+        member = not approval_policy.current().admin
+        if tool == "bash" and d.reason in ("network tool", "network/package via python"):
+            if member:
+                # a member: ONE structured curl GET (exact flags, literal http(s) URLs to a host the owner knows), never wget
+                known = self._known_hosts(sess) + list(asklist.REGISTRIES) + list(asklist.FORGES)
+                if allowlist.curl_get(cmd, hosts_ok=lambda h: asklist.known_host(h, known), hardened=False):
+                    return asklist.NET_READ, None
+            elif asklist.net_read_only(cmd, self._known_hosts(sess)):
+                return asklist.NET_READ, None
+        if tool == "bash" and d.reason == "forge CLI" and (allowlist.gh_read(cmd) if member else asklist.forge_read_only(cmd)):
             return asklist.FORGE_READ, None
         return asklist.SANDBOX, None
 

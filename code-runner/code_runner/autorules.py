@@ -706,13 +706,20 @@ def host_own_file_write(cmd: str, cwd: str, own: Tuple[str, ...]) -> bool:
     return seen
 
 
-def host_own_write(path: str, own: Tuple[str, ...]) -> bool:
+def host_own_write(path: str, own: Tuple[str, ...], real: Optional[Callable[[str], str]] = None) -> bool:
     """A server file inside the session's own worktree, never inside `.git`, and not through a symlink that leads out of it
     (the path is resolved as the runner sees it; a path that does not exist yet is judged by its nearest existing parent)."""
     p = posixpath.normpath(str(path or ""))
     own = tuple(x for x in own if x)
     if not p.startswith("/") or "/.git/" in p + "/" or posixpath.basename(p) in (".env", ".git") or not _inside_own(p, "/", own):
         return False
+    if real is not None:
+        # a caller with its own resolver (code-hostd: the HOST's namespace, `hostops._resolve(strict=False)`: the part that exists
+        # resolved, the rest as written); the container's own file system is not the server's
+        try:
+            return _inside_own(posixpath.normpath(real(p)), "/", tuple(real(x) for x in own) + own)
+        except Exception:  # noqa: BLE001 - not resolvable: not provably inside
+            return False
     q = p
     while q != "/" and not os.path.lexists(q):
         q = posixpath.dirname(q)

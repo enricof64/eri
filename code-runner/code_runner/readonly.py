@@ -383,6 +383,7 @@ class Ctx:
     depth: int = 0                            # host: nesting of `$(…)`
     heredoc: Optional[str] = None             # host: the here-document body of the simple being checked
     skip_word: Optional["Word"] = None        # host: a word the denylist scan must not read (python's code)
+    strict: bool = False                      # the member's form (a): no `$(…)`/`$?`/here-document, no interpreter, no curl (see `allowlist`)
 
 
 def _long_hits(arg: str, forbidden: Iterable[str]) -> bool:
@@ -746,7 +747,9 @@ def _docker_exec(rest: List[str], c: Ctx) -> None:
         text = shlex.join(inner)
     if c.depth >= 2 or c.cwd is None:
         raise Unsafe("docker exec: nested too deep")
-    v = classify(text, host=True, cwd="/", untrusted=c.untrusted_raw, _depth=c.depth + 1)
+    if c.strict and inner[0] in ("sh", "bash", "ash", "dash"):
+        raise Unsafe("docker exec: a nested shell is not in a member's read-only form")
+    v = classify(text, host=True, cwd="/", untrusted=c.untrusted_raw, _depth=c.depth + 1, strict=c.strict)
     if not v.readonly or v.command != text:
         raise Unsafe("docker exec: the command inside is not a plain read" + (f" ({v.reason})" if v.reason else ""))
 
@@ -1398,20 +1401,28 @@ class Verdict:
         return self.readonly
 
 
+# the programs that are read-only only through a special form of their own (an inline interpreter, a request): never part of a
+# member's form (a); `curl` has its own form (c) in `allowlist`
+STRICT_REFUSED = frozenset({"python", "python3", "curl"})
+
+
 def classify(cmd: str, host: bool = False, cwd: Optional[str] = "/",
-             untrusted: Iterable[str] = (), _depth: int = 0) -> Verdict:
+             untrusted: Iterable[str] = (), _depth: int = 0, strict: bool = False) -> Verdict:
     """Is `cmd` read-only? `host=True`: a host_exec on the server (stricter;
-    `cwd` = its working directory, `untrusted` = sandbox-writable trees)."""
+    `cwd` = its working directory, `untrusted` = sandbox-writable trees).
+    `strict=True` (everyone who is not an administrator): the host extras that widen the grammar are off — no `$(…)` under
+    echo, no `$?`, no here-document, no inline interpreter, no curl — so only the plain structured reads remain."""
     cmd = cmd or ""
     if not cmd.strip():
         return Verdict(False, "empty command")
     if len(cmd) > 4000:
         return Verdict(False, "command too long")
     try:
-        cmds = tokenize(cmd, status_ok=host, heredoc_ok=host, subst_ok=host)
+        x = host and not strict
+        cmds = tokenize(cmd, status_ok=x, heredoc_ok=x, subst_ok=x)
         untrusted = tuple(untrusted)
         ctx = Ctx(host=host, cwd=_abs(cwd or "/", "/") if host else "/",
-                  untrusted=_untrusted_roots(untrusted), untrusted_raw=untrusted, depth=_depth)
+                  untrusted=_untrusted_roots(untrusted), untrusted_raw=untrusted, depth=_depth, strict=strict)
         for sc in cmds:
             _check_simple(sc, ctx)
     except Unsafe as e:
@@ -1430,7 +1441,7 @@ def _check_substs(sc: Simple, name: str, ctx: Ctx) -> None:
         raise Unsafe("shell expansion ($)")
     for w in sc.words:
         for inner in w.substs:
-            v = classify(inner, host=True, cwd=ctx.cwd, untrusted=ctx.untrusted_raw, _depth=ctx.depth + 1)
+            v = classify(inner, host=True, cwd=ctx.cwd, untrusted=ctx.untrusted_raw, _depth=ctx.depth + 1, strict=ctx.strict)
             if not v.readonly or v.command != inner:
                 raise Unsafe("command substitution that is not a plain read")
 
@@ -1445,6 +1456,8 @@ def _check_simple(sc: Simple, ctx: Ctx) -> None:
     if first.glob or "/" in name or not name:
         raise Unsafe("program given by path or pattern")
     prog = PROGRAMS.get(name)
+    if ctx.strict and name in STRICT_REFUSED:
+        raise Unsafe(f"{name}: not in a member's read-only form")
     if prog is None or (ctx.host and not prog.host) or (not ctx.host and not prog.sandbox):
         raise Unsafe(f"{name}: not a known read-only program")
     for w in sc.words[1:]:

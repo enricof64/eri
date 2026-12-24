@@ -85,6 +85,7 @@ def _verdict(out, calls, before):
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_mode_rule_matrix(full_env, monkeypatch):  # noqa: F811
     monkeypatch.setenv("CODE_PERMISSION_BYPASS", "1")
     config.reset()
@@ -135,6 +136,7 @@ def test_exfiltration_guard_is_armed_by_a_private_read(full_env, monkeypatch):  
 
 
 @requires_git
+@pytest.mark.admin_default
 def test_after_a_private_read_only_unknown_hosts_ask(full_env, monkeypatch):  # noqa: F811
     """The exfiltration guard (§83.2): Classic asks every outbound request
     after a private read; Semi-/Full-auto only towards a host the owner does
@@ -192,6 +194,7 @@ def test_snapshot_before_a_history_rewrite(full_env, monkeypatch):  # noqa: F811
     assert "snapshot refs/eri/snapshots/" in steps[-1].get("note", "")
 
 
+@pytest.mark.admin_default
 def test_ask_lists():
     from code_runner import asklist as A
     assert A.asks("full_auto") == [A.EXFIL_UNKNOWN, A.DEPENDENCY]      # dependency = block
@@ -280,6 +283,7 @@ def _host_session(m, mode):
     return sess
 
 
+@pytest.mark.admin_default
 def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
     """One capability set: the server tools are on in every mode; the ask
     list decides. Full-auto never touches ERI Code's own services."""
@@ -326,15 +330,15 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
     assert by["full_auto"] == []
     assert blocked == [("full_auto", "docker restart litellm")]
     assert [r for r in ran if r[0] != "classic"] == [
-        ("semi_auto", "/srv/app.conf", "semiauto"),
+        ("semi_auto", "/srv/app.conf", "semiauto-admin"),
         ("full_auto", "docker restart app", "fullauto-admin"), ("full_auto", "docker volume rm data", "fullauto-admin"),
         ("full_auto", "/srv/app.conf", "fullauto-admin"), ("full_auto", "/boot/config/go", "fullauto-admin")]
 
 
 def test_hostd_rechecks_the_mode_ids():
     from code_runner import hostd
-    for approval, req in (("semiauto:a", {"op": "exec", "command": "docker volume rm data"}),
-                          ("semiauto:a", {"op": "write", "path": "/boot/config/go", "content": "x"}),
+    for approval, req in (("semiauto-admin:a", {"op": "exec", "command": "docker volume rm data"}),
+                          ("semiauto-admin:a", {"op": "write", "path": "/boot/config/go", "content": "x"}),
                           ("fullauto:a", {"op": "exec", "command": "docker compose -p litellm down"})):
         r = _h({"action": "execute", "req": req, "meta": {"approval": approval}})
         assert r["ok"] is False and "refused by code-hostd" in r["error"], (approval, req)
@@ -616,6 +620,7 @@ def test_host_own_helpers(tmp_path):
         assert not w(bad), bad                               # outside, .git, a secret file, relative, or out through a symlink
 
 
+@pytest.mark.admin_default
 def test_classic_does_the_sessions_own_server_work_and_still_asks_for_the_rest(env, host, monkeypatch):  # noqa: F811
     (host / "srv").mkdir(exist_ok=True)
     m = Manager()
@@ -649,7 +654,7 @@ def test_classic_does_the_sessions_own_server_work_and_still_asks_for_the_rest(e
         return sess
     sess = asyncio.run(go())
     assert asked == ["pytest ../other", "python3 script.py", "/srv/app.conf", "docker restart app"]
-    assert ran == [("pytest -q", "semiauto"), ("npm run build", "semiauto"), (wt + "/src/a.py", "semiauto")]    # hostd re-checks the id
+    assert ran == [("pytest -q", "semiauto-admin"), ("npm run build", "semiauto-admin"), (wt + "/src/a.py", "semiauto-admin")]    # hostd re-checks the id
     assert not [r for r in sess.meta.get("risky_run", []) if r["category"] == "host_own"]                      # the session's own work is not news
 
 
@@ -720,6 +725,7 @@ def test_the_guard_arms_on_the_brain_but_not_on_the_code_graph(full_env, monkeyp
     assert not a.meta.get("private_read") and b.meta.get("private_read") is True
 
 
+@pytest.mark.admin_default
 def test_the_kill_switch_puts_classic_back(monkeypatch):
     from code_runner import asklist as A
     monkeypatch.setenv("CODE_CLASSIC_RELAXED", "0")

@@ -81,6 +81,23 @@ k = {"op": "exec", "command": "curl http://localhost:1/x", "cwd": "/"}          
 r = call("execute", k, hostd.sign(k, {**meta, "approval": "fullauto:abc"}))
 assert not r.get("ok") and "not hardened" in r.get("error", ""), r
 
+# the member's positive allowlist (SPEC §998.4, `allowlist`): not one of its forms = refused for a member's id, taken for an admin's
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "semiauto:abc"}))
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "semiauto-admin:abc"}))
+assert not r.get("ok") and "refused by code-hostd" in r.get("error", ""), r          # SPEC 998.2d: an unclassified command asks in Semi-auto, for an administrator too
+r = call("execute", e, hostd.sign(e, {**meta, "approval": "fullauto-admin:abc"}))
+assert r.get("ok") and "broker-ok" in r.get("output", ""), r
+lax = {"op": "exec", "command": "echo $(uname)", "cwd": "/"}                        # the unsigned read id is the strict classifier
+r = call("execute", lax, {**meta, "approval": "auto:readonly:x"})
+assert not r.get("ok") and "not a read-only command" in r.get("error", ""), r
+r = call("execute", lax, {**meta, "approval": "adminread:x"})                      # the administrator's wider read: signed
+assert not r.get("ok") and "not signed" in r.get("error", ""), r
+r = call("execute", lax, hostd.sign(lax, {**meta, "approval": "adminread:x"}))
+assert r.get("ok"), r
+from code_runner import allowlist  # noqa: E402
+assert allowlist.member_exec_category(asklist.HOST_EXEC, "echo x", "/", ())[0] == asklist.HOST_UNCHECKED
+
 loaded = sorted(m for m in sys.modules if m.startswith("code_runner"))
 print("hostd selftest ok:", " ".join(loaded))
 srv.shutdown()
