@@ -236,4 +236,26 @@
     <string name="link_err_unreachable">Il server non è raggiungibile. I link pubblici richiedono la connessione: riprova quando sei online.</string>
     <string name="link_list_failed">Non è stato possibile caricare l’elenco dei link.</string>
     <string name="link_valid_until">Valido fino al %1$s</string>
+    <!-- profile menu, settings, demo exit, token connect -->
+    <string name="profile_menu">Profilo e impostazioni</string>
+    <string name="profile_demo_name">Dati di prova</string>
+    <string name="profile_demo_detail">File inventati, nulla viene salvato</string>
+    <string name="profile_switch">Cambia profilo</string>
+    <string name="profile_add">Aggiungi un profilo</string>
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_open">Impostazioni</string>
+    <string name="settings_about">Informazioni</string>
+    <string name="about_version">ERI Files %1$s</string>
+    <string name="sign_out">Esci dall'account</string>
+    <string name="sign_out_confirm">Uscire da questo profilo? I file sul server restano dove sono.</string>
+    <string name="exit_demo">Esci dalla modalità prova</string>
+    <string name="demo_exit_hint">Per vedere i tuoi file, esci dalla modalità prova e collegati al tuo server.</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_files">File</string>
+    <string name="server_token">Token ERI Files (erif_…)</string>
+    <string name="server_token_hint">Facoltativo. Un token di dispositivo che ti dà il titolare del server: l'app tiene un profilo a parte per lui. Senza token si usa quello del profilo attuale.</string>
+    <string name="server_token_bad">Questo non è un token ERI Files. Inizia con erif_ e ha solo lettere e cifre.</string>
+    <string name="server_connect">Collega</string>
+    <string name="server_connected">Collegato</string>
+    <string name="server_need_token">Incolla il token per provare questo indirizzo.</string>
 </resources>

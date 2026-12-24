@@ -56,6 +56,33 @@ object NoLocalFiles : LocalFileHost {
     override fun share(handle: String, name: String) = Unit
 }
 
+/** One profile of the profile menu: who it is, and whether it is the one in use. */
+class FilesProfileEntry(val id: String, val name: String, val detail: String, val initials: String, val active: Boolean)
+
+/**
+ * The person's account as the profile menu shows it. Null in [FilesEnv.account] = a host without profiles (the menu then has only
+ * Settings and About). [onSignOut] is null in the demo (there is nothing to sign out of: the demo has [FilesEnv.onExitDemo]).
+ */
+class FilesAccount(
+    val name: String,
+    val detail: String,
+    val initials: String,
+    val profiles: List<FilesProfileEntry> = emptyList(),
+    val onSwitch: (String) -> Unit = {},
+    val onAddProfile: (() -> Unit)? = null,
+    val onSignOut: (() -> Unit)? = null,
+    val version: String = "",
+)
+
+/**
+ * "Connect with a device token": [check] asks the Files server at an address with the pasted `erif_` token and saves nothing;
+ * [connect] stores a Files-only profile for it and makes it the active one (called only after [check] said Ok).
+ */
+interface FilesConnect {
+    suspend fun check(address: String, token: String): io.github.enricof64.eri.files.FilesTokenSignIn.Result
+    suspend fun connect(url: String, token: String)
+}
+
 /** Everything the screens need; built once per profile by the app. [demo] marks invented data (a banner says so). */
 class FilesEnv(
     val backend: FilesBackend,
@@ -81,4 +108,10 @@ class FilesEnv(
      */
     val shareBase: kotlinx.coroutines.flow.MutableStateFlow<String?> = kotlinx.coroutines.flow.MutableStateFlow(null),
     val persistShareBase: (suspend (String) -> Unit)? = null,
+    /** Who is signed in, for the profile menu at the top right; null = the host has no profiles. */
+    val account: FilesAccount? = null,
+    /** Leaves the demo (a banner button and the menu offer it); set by the host whenever [demo] is true. */
+    val onExitDemo: (() -> Unit)? = null,
+    /** Connect with an address and a device token, from the "Files server" screen; null = the host cannot (the token field is then hidden). */
+    val connect: FilesConnect? = null,
 )

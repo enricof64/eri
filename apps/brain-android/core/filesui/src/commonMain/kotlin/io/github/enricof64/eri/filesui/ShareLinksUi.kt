@@ -133,7 +133,7 @@ internal fun ShareLinkDialog(env: FilesEnv, space: String, items: List<FileItem>
     val title = if (items.size == 1) stringResource(Res.string.link_create_title, items[0].name) else stringResource(Res.string.link_create_title_many, items.size)
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                     Text(if (phase is Phase.Ready) stringResource(Res.string.link_ready_title) else title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -275,7 +275,7 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
     }
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                     Text(stringResource(Res.string.links_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })

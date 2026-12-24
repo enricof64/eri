@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import io.github.enricof64.eri.shared.profile.Profile
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -84,18 +89,46 @@ class MainActivity : ComponentActivity() {
 private fun isInvitationLink(intent: Intent?): Boolean =
     intent?.action == Intent.ACTION_VIEW && io.github.enricof64.eri.shared.nav.BrainRoute.parse(intent.dataString) is io.github.enricof64.eri.shared.nav.BrainRoute.FilesInvitations
 
+/** What the app shows first. A pure function of what is known, so that "no profile is never demo" is a tested rule and not a habit of the `when`. */
+internal enum class Start { SEND, DEMO, SIGN_IN, CONNECT, FILES }
+
+internal object FilesStart {
+    /**
+     * Demo is something a person CHOOSES ([demo]); it is never what a missing or unusable profile falls back to. No profile = the sign-in
+     * screen, a profile whose files server cannot be worked out = the connect screen (token and address), neither of which traps the person in the demo.
+     */
+    fun route(hasShare: Boolean, demo: Boolean, active: Profile?): Start = when {
+        hasShare -> Start.SEND
+        demo -> Start.DEMO
+        active == null -> Start.SIGN_IN
+        FilesEndpoint.resolve(active) == null -> Start.CONNECT
+        else -> Start.FILES
+    }
+}
+
 @Composable
 private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, onShareDone: () -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
-    var demo by remember { mutableStateOf(false) }
+    // the demo is chosen on the sign-in screen and left from its banner or the menu; it is not stored, and a new profile ends it
+    var demo by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var connecting by rememberSaveable { mutableStateOf(false) }
     val active = profiles.active
-    when {
+    val scope = rememberCoroutineScope()
+    val seen = remember { mutableStateOf(active?.id) }
+    LaunchedEffect(active?.id) {
+        if (active?.id != seen.value) { seen.value = active?.id; if (active != null) { demo = false; adding = false; connecting = false } }
+    }
+    when (FilesStart.route(share != null, demo, active)) {
         // files sent from another app: copy them first, then choose where they go (needs a profile; the demo has no uploads)
-        share != null -> SendTo(app, share, active, onShareDone)
-        demo -> FilesRoot(remember { app.demoEnv() })
-        active == null -> Onboarding(app) { demo = true }
-        FilesEndpoint.resolve(active) == null -> Message(stringResource(R.string.not_configured)) { demo = true }
-        else -> FilesRoot(remember(active.id, active.serverUrl, active.filesUrl) { app.envFor(active)!! }, openInvitations = invitations)
+        Start.SEND -> SendTo(app, share!!, active, onShareDone)
+        Start.DEMO -> FilesRoot(remember { app.demoEnv { demo = false } })
+        Start.SIGN_IN -> Onboarding(app, firstProfile = true, back = null, tryDemo = { demo = true }, done = {})
+        Start.CONNECT -> if (connecting) PasteTokenScreen(app) { connecting = false } else Message(
+            stringResource(R.string.not_configured), { connecting = true }, { demo = true }, { active?.let { a -> scope.launch { app.signOut(a.id) } } },
+        )
+        Start.FILES -> if (adding) Onboarding(app, firstProfile = false, back = { adding = false }, tryDemo = null, done = { adding = false })
+            else FilesRoot(remember(active!!.id, active.serverUrl, active.filesUrl) { app.envFor(active) { adding = true }!! }, openInvitations = invitations)
     }
 }
 
@@ -103,7 +136,7 @@ private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, 
 private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enricof64.eri.shared.profile.Profile?, onDone: () -> Unit) {
     val env = remember(active?.id, active?.serverUrl, active?.filesUrl) { active?.let { app.envFor(it) } }
     if (env == null) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text(stringResource(R.string.share_sign_in), style = MaterialTheme.typography.bodyLarge)
             Button(onDone, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.share_close)) }
         }
@@ -115,7 +148,7 @@ private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enrico
 }
 
 @Composable
-private fun Onboarding(app: FilesContainer, tryDemo: () -> Unit) {
+private fun Onboarding(app: FilesContainer, firstProfile: Boolean, back: (() -> Unit)?, tryDemo: (() -> Unit)?, done: () -> Unit) {
     val ctx = LocalContext.current
     val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
@@ -133,9 +166,9 @@ private fun Onboarding(app: FilesContainer, tryDemo: () -> Unit) {
     }
     OnboardingScreen(
         vm = vm,
-        isFirstProfile = true,
-        onDone = { invite = null },
-        onBack = null,
+        isFirstProfile = firstProfile,
+        onDone = { invite = null; done() },
+        onBack = back,
         onScanQr = {},
         invite = invite,
         firstProfileTitle = stringResource(R.string.shell_title),
@@ -145,16 +178,19 @@ private fun Onboarding(app: FilesContainer, tryDemo: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 if (canImport) OutlinedButton({ importProfile.launch(Unit) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_eri_profile)) }
                 OutlinedButton({ paste = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.paste_open)) }
-                OutlinedButton(tryDemo, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
+                if (tryDemo != null) OutlinedButton(tryDemo, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
             }
         },
     )
 }
 
+/** A profile whose files server cannot be worked out: connect with a token, sign out of it, or look at the demo. Never only the demo. */
 @Composable
-private fun Message(text: String, tryDemo: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+private fun Message(text: String, connect: () -> Unit, tryDemo: () -> Unit, signOut: () -> Unit) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(text, style = MaterialTheme.typography.bodyLarge)
-        Button(tryDemo, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.use_demo)) }
+        Button(connect, Modifier.padding(top = 16.dp).fillMaxWidth()) { Text(stringResource(R.string.paste_open)) }
+        OutlinedButton(signOut, Modifier.padding(top = 8.dp).fillMaxWidth()) { Text(stringResource(R.string.files_sign_out)) }
+        OutlinedButton(tryDemo, Modifier.padding(top = 8.dp).fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
     }
 }
