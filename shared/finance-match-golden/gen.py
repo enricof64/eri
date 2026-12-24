@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_reserve as CR, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -507,9 +507,79 @@ def reserve_cases() -> list[dict]:
     return out
 
 
+def forecast_cases() -> list[dict]:
+    """The deterministic core of `cf_forecast` (docs/dev/eri-finance-cashflow.md 9, 10.3, 10.9, CF6): `paths: 0`, the one line with p10 = p50 = p90. A hand-checkable
+    month (salary, a bill, a variable-spend history), a probability exactly at one half, a window that straddles today and a past one, month-end clamping and
+    a two-month repeat, a weekday-class history with an empty class, pools with a standing transfer and a neutral one, the lowest day inside the period, the first day
+    below the buffer, and requests both engines must refuse. Appended AFTER every other kind."""
+    def it(i, kind, a, b, low, exp, high, **k):
+        return {"id": i, "kind": kind, "window": [a, b], "low_cents": low, "expected_cents": exp, "high_cents": high, **k}
+    hist = [1200, 0, 3400, 800, 0, 5000, 2500] * 4
+    base = {"today": "2027-01-10", "horizon_days": 30, "paths": 0, "seed": 7}
+    sc = [
+        ("a-month-by-hand", {**base, "start_balance_cents": 184000, "buffer_cents": 60000, "period_days": 16,
+                             "items": [it("salary", "income", "2027-01-26", "2027-01-28", 240000, 240000, 240000, p=0.98, repeat={"every_months": 1}),
+                                       it("phone", "bill", "2027-01-12", "2027-01-14", 4200, 4200, 4200, repeat={"every_months": 1}),
+                                       it("rent", "bill", "2027-02-01", "2027-02-01", 90000, 90000, 90000),
+                                       it("insurance", "bill", "2027-10-01", "2027-10-20", 56000, 61000, 66000, p=0.97)],
+                             "variable": {"daily_history_cents": hist, "dates_from": "2026-12-13", "weekday_aware": True}}),
+        ("not-weekday-aware", {**base, "start_balance_cents": 50000, "items": [], "variable": {"daily_history_cents": hist, "dates_from": "2026-12-13", "weekday_aware": False}}),
+        ("an-empty-weekday-class-takes-the-overall-mean", {**base, "horizon_days": 14, "start_balance_cents": 10000, "variable": {"daily_history_cents": [1000, 2001, 5], "dates_from": "2027-01-04"}}),
+        ("probability-at-one-half-counts", {**base, "horizon_days": 10, "start_balance_cents": 0, "items": [it("a", "income", "2027-01-12", "2027-01-12", 100, 100, 100, p=0.5),
+                                                                                                          it("b", "income", "2027-01-13", "2027-01-13", 200, 200, 200, p=0.49),
+                                                                                                          it("c", "bill", "2027-01-14", "2027-01-14", 50, 50, 50, p=0.0)]}),
+        ("straddling-today-and-past", {**base, "horizon_days": 10, "start_balance_cents": 1000, "items": [it("straddle", "bill", "2027-01-08", "2027-01-16", 300, 300, 300),
+                                                                                                          it("straddle-late-mid", "bill", "2027-01-05", "2027-01-11", 70, 70, 70),
+                                                                                                          it("past", "bill", "2027-01-01", "2027-01-09", 900, 900, 900),
+                                                                                                          it("today", "income", "2027-01-10", "2027-01-10", 25, 25, 25)]}),
+        ("month-end-clamp-and-two-month-repeat", {**base, "today": "2027-01-30", "horizon_days": 100, "start_balance_cents": 0,
+                                                  "items": [it("end-of-month", "bill", "2027-01-31", "2027-01-31", 100, 100, 100, repeat={"every_months": 1}),
+                                                            it("bimonthly", "income", "2027-02-27", "2027-03-01", 1000, 1000, 1000, repeat={"every_months": 2})]}),
+        ("first-day-below-the-buffer", {**base, "start_balance_cents": 30000, "buffer_cents": 20000, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 5000, 5000, 5000),
+                                                                                                               it("b", "bill", "2027-01-20", "2027-01-20", 8000, 8000, 8000)]}),
+        ("never-below-the-buffer", {**base, "start_balance_cents": 30000, "buffer_cents": 100, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 5000, 5000, 5000)]}),
+        ("negative-balance-and-the-lowest-day", {**base, "horizon_days": 20, "start_balance_cents": -500, "period_days": 5,
+                                                 "items": [it("up", "income", "2027-01-12", "2027-01-12", 400, 400, 400), it("down", "bill", "2027-01-14", "2027-01-14", 900, 900, 900),
+                                                           it("up2", "income", "2027-01-25", "2027-01-25", 5000, 5000, 5000)]}),
+        ("pools-with-a-standing-transfer", {**base, "pools": [{"id": "income", "kind": "personal", "start_balance_cents": 200000, "buffer_cents": 50000},
+                                                              {"id": "home", "kind": "household", "start_balance_cents": 10000, "buffer_cents": 20000},
+                                                              {"id": "put-by", "kind": "savings", "start_balance_cents": 500000}],
+                                           "items": [it("salary", "income", "2027-01-25", "2027-01-25", 300000, 300000, 300000, repeat={"every_months": 1}),
+                                                     it("rent", "bill", "2027-01-18", "2027-01-18", 90000, 90000, 90000, pool="home"),
+                                                     it("phone", "bill", "2027-01-15", "2027-01-15", 3000, 3000, 3000)],
+                                           "transfers": [{"id": "to-home", "from": "income", "to": "home", "window": ["2027-01-14", "2027-01-16"], "expected_cents": 80000, "repeat": {"every_months": 1}},
+                                                         {"id": "inside", "from": "income", "to": "income", "window": ["2027-01-12", "2027-01-12"], "expected_cents": 999},
+                                                         {"id": "save", "from": "income", "to": "put-by", "window": ["2027-01-26", "2027-01-26"], "expected_cents": 20000}],
+                                           "variable": {"daily_history_cents": hist, "dates_from": "2026-12-13", "pool": "income"}, "period_days": 20}),
+        ("a-lonely-income-over-the-horizon-edge", {**base, "horizon_days": 5, "start_balance_cents": 0, "items": [it("edge", "income", "2027-01-15", "2027-01-15", 10, 10, 10), it("out", "income", "2027-01-16", "2027-01-16", 10, 10, 10)]}),
+    ]
+    bad = [
+        ("refused-a-window-that-ends-before-it-starts", {**base, "items": [it("a", "bill", "2027-01-15", "2027-01-14", 1, 1, 1)]}),
+        ("refused-low-above-expected", {**base, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 5, 1, 9)]}),
+        ("refused-a-probability-above-one", {**base, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 1, 1, 1, p=1.5)]}),
+        ("refused-an-unknown-pool", {**base, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 1, 1, 1, pool="nope")]}),
+        ("refused-two-items-with-one-id", {**base, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 1, 1, 1), it("a", "income", "2027-01-15", "2027-01-15", 1, 1, 1)]}),
+        ("refused-a-horizon-above-120", {**base, "horizon_days": 121}),
+        ("refused-top-level-balance-with-pools", {**base, "start_balance_cents": 5, "pools": [{"id": "a", "kind": "personal", "start_balance_cents": 1}]}),
+        ("refused-too-many-cells", {**base, "paths": 20000, "horizon_days": 120}),
+        ("refused-a-repeat-of-zero-months", {**base, "items": [it("a", "bill", "2027-01-15", "2027-01-15", 1, 1, 1, repeat={"every_months": 0})]}),
+    ]
+    out = []
+    for name, p in sc:
+        out.append({"kind": "cf_forecast", "name": name, "request": {"params": p}, "expect": CF.forecast(p)})
+    for name, p in bad:
+        try:
+            CF.forecast(p)
+        except ValueError:
+            out.append({"kind": "cf_forecast", "name": name, "request": {"params": p}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 
