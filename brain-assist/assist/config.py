@@ -119,6 +119,7 @@ class Settings:
     # SPEC §931: providers tried in order when the primary gives nothing or fails; cap on their calls per month (0 = none).
     web_search_fallback: str = ""
     web_search_fallback_monthly_cap: int = 0
+    web_search_caps: str = ""   # SPEC §931: `brave:1000,tavily:900`, calls per month per provider
     brave_api_key: str = field(default="", repr=False)
     tavily_api_key: str = field(default="", repr=False)
     exa_api_key: str = field(default="", repr=False)
@@ -255,6 +256,7 @@ class Settings:
             web_search_provider=(e.get("WEB_SEARCH_PROVIDER") or "").strip().lower(),
             web_search_fallback=(e.get("WEB_SEARCH_FALLBACK") or "").strip().lower(),
             web_search_fallback_monthly_cap=max(0, _int(e.get("WEB_SEARCH_FALLBACK_MONTHLY_CAP"), 0)),
+            web_search_caps=(e.get("WEB_SEARCH_CAPS") or "").strip().lower(),
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
             exa_api_key=(e.get("EXA_API_KEY") or "").strip(),

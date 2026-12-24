@@ -9,8 +9,9 @@ With no new variable set, nothing changes.
 | Variable | Meaning |
 |---|---|
 | `WEB_SEARCH_FALLBACK` | Comma-separated provider names (`searxng`, `brave`, `tavily`, `exa`), tried in order. Empty = off. |
-| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | Max fallback calls per UTC calendar month, **counted per provider** (each fallback has its own budget). `0` = no cap. |
-| `WEB_SEARCH_FALLBACK_STORE` | Counter file, default `/data/web_search_fallback.json` (`{"month": "YYYY-MM", "counts": {"tavily": n, ...}}`, only written when the cap is > 0). |
+| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | Max fallback calls per UTC calendar month, **counted per provider** (each fallback has its own budget), the default for providers with no `WEB_SEARCH_CAPS` entry, and for fallbacks only. `0` = no cap. |
+| `WEB_SEARCH_CAPS` | `brave:1000,tavily:900,exa:900`: calls per UTC month **per provider**, the primary counted too. Overrides the default above; `searxng` is never capped; `0` = none. A capped primary is skipped (the fallbacks are tried; with none, the tool reports a budget message and no outage is assumed). Core in `assist/searchcore.py` (pure: no assistant imports, storage behind `Store`/`JsonFileStore`), wired by `websearch.py`. |
+| `WEB_SEARCH_FALLBACK_STORE` | Counter file, default `/data/web_search_fallback.json` (`{"month": "YYYY-MM", "counts": {"tavily": n, ...}}`, only written for providers with an effective cap). |
 
 **Where.** Inside `websearch.search()`, the one entry point of both the `web_search` tool and `research._search_once`. The response
 carries `provider`, the backend that actually answered; the tool reports it as the source and research returns it as `backend`
@@ -41,3 +42,7 @@ provider and kind. The query is not logged.
 no fallback on a primary with results or an auth error, primary error re-raised when the fallback fails, ordering of two
 fallbacks (`tavily,exa`), per-provider cap, the Exa request shape (checked against Exa's published `/search` reference: `x-api-key`, `numResults`, `type`, `contents.highlights`; no change needed), unknown/self/unconfigured entries, fallback alone is off, cap counting and month rollover, negative cache, per-turn guard,
 the tool and `research._search_once` both use it, no key or query in logs or errors. No real provider was called.
+
+### 931.3 Usage
+
+`GET /health/deep` carries `web_search: {month, providers: {name: {used, cap}}}`: names and numbers, no query, key or result, and it never changes `status`. Reaching a cap logs one line per provider and month.

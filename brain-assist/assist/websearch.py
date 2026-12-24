@@ -31,12 +31,11 @@ import logging
 import os
 import re
 import time
-from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 import httpx
 
-from . import http
+from . import http, searchcore
 
 log = logging.getLogger(__name__)
 
@@ -48,8 +47,10 @@ SEARXNG = "searxng"
 _PROVIDERS = {"searxng": "", "brave": "BRAVE_API_KEY", "tavily": "TAVILY_API_KEY", "exa": "EXA_API_KEY"}
 PROVIDERS = tuple(_PROVIDERS)
 
-# Error kinds. `unavailable` is the generic one (timeout, 5xx, bad body).
-NO_KEY, AUTH, RATE_LIMITED, QUOTA, UNAVAILABLE = "no_key", "auth", "rate_limited", "quota", "unavailable"
+NO_KEY, AUTH, RATE_LIMITED, QUOTA, UNAVAILABLE, CAP = (
+    searchcore.NO_KEY, searchcore.AUTH, searchcore.RATE_LIMITED, searchcore.QUOTA, searchcore.UNAVAILABLE,
+    searchcore.CAP)
+SearchError, SearchResponse = searchcore.SearchError, searchcore.SearchResponse
 
 MESSAGES = {
     NO_KEY: ("Web search is not set up: the provider has no API key on this installation. "
@@ -58,26 +59,11 @@ MESSAGES = {
            "Do not retry: answer from what you know and say that you could not search the web."),
     RATE_LIMITED: ("Web search is rate limited right now. Do not retry in this turn: answer from what "
                    "you know and say that you could not search the web."),
+    CAP: ("Web search has reached its monthly call budget on this installation. Do not retry: answer "
+          "from what you know and say that you could not search the web."),
     QUOTA: ("Web search has used up its quota or credit at the provider. Do not retry: answer from "
             "what you know and say that you could not search the web."),
 }
-
-
-class SearchError(Exception):
-    """A search that did not happen. `kind` is one of the constants above;
-    `str()` never carries the provider's body or any key."""
-
-    def __init__(self, kind: str, provider: str = ""):
-        super().__init__(f"{provider}:{kind}")
-        self.kind, self.provider = kind, provider
-
-
-@dataclass
-class SearchResponse:
-    results: List[Dict[str, str]] = field(default_factory=list)   # title, url, content
-    answers: List[str] = field(default_factory=list)
-    infoboxes: List[Dict[str, str]] = field(default_factory=list)  # infobox, content
-    provider: str = ""   # who actually answered (the primary, or a fallback of §931); a name, never a key
 
 
 def provider_name(s: Any = None) -> str:
@@ -281,35 +267,68 @@ def _store_path() -> str:
 
 
 def _month() -> str:
-    return time.strftime("%Y-%m", time.gmtime())
+    return searchcore.utc_month()
+
+
+def _tracker() -> "searchcore.CapTracker":
+    # `_month` is looked up on every call, so a test (or a clock) can move it
+    return searchcore.CapTracker(searchcore.JsonFileStore(_store_path()), lambda: _month())
 
 
 def _counts() -> Dict[str, int]:
-    """Fallback calls this month, per provider."""
-    try:
-        with open(_store_path(), encoding="utf-8") as f:
-            d = json.load(f)
-        if isinstance(d, dict) and d.get("month") == _month() and isinstance(d.get("counts"), dict):
-            return {str(k): int(v) for k, v in d["counts"].items()}
-    except (OSError, ValueError, TypeError):
-        pass
-    return {}
+    """Calls this month, per provider."""
+    return _tracker().store.counts(_month())
 
 
 def _count_call(name: str) -> None:
-    p = _store_path()
+    tr = _tracker()
+    tr.count(name)
+    if tr.write_failed and "store" not in _warned:
+        _warned.add("store")
+        log.warning("web_search fallback counter not writable: the monthly cap cannot be enforced")
+
+
+def caps(s: Any) -> Dict[str, int]:
+    """`WEB_SEARCH_CAPS` parsed: explicit calls per month per provider (0 = none)."""
+    raw = getattr(s, "web_search_caps", "") or ""
+    ok, bad = searchcore.parse_caps(raw, _PROVIDERS, SEARXNG)
+    for b in bad:
+        if ("caps", b) not in _warned:
+            _warned.add(("caps", b))
+            log.warning("WEB_SEARCH_CAPS entry ignored: %s", b)
+    return ok
+
+
+def cap_for(name: str, s: Any, role: str) -> int:
+    """Monthly cap of `name` in `role` ("primary" or "fallback"). The legacy
+    `WEB_SEARCH_FALLBACK_MONTHLY_CAP` is the default for fallbacks only; an entry of
+    `WEB_SEARCH_CAPS` applies to any role and counts the primary too."""
+    return searchcore.effective_cap(name, caps(s), int(getattr(s, "web_search_fallback_monthly_cap", 0) or 0),
+                                    role == "fallback", SEARXNG)
+
+
+def _cap_reached(name: str, cap: int) -> bool:
+    if not _tracker().reached(name, cap):
+        return False
+    if (name, _month()) not in _warned:
+        _warned.add((name, _month()))
+        log.warning("web_search %s: monthly cap reached (%d), skipped", name, cap)
+    return True
+
+
+def status(s: Any = None) -> Dict[str, Any]:
+    """Names and numbers for the health page: calls this month per provider and its cap.
+    Never raises, never carries a query, a key or a result."""
     try:
-        counts = _counts()
-        counts[name] = counts.get(name, 0) + 1
-        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"month": _month(), "counts": counts}, f)
-        os.replace(tmp, p)
-    except OSError:
-        if "store" not in _warned:
-            _warned.add("store")
-            log.warning("web_search fallback counter not writable: the monthly cap cannot be enforced")
+        from .config import settings
+        s = s or settings()
+        if not configured(s):
+            return {}
+        names = {n: cap_for(n, s, "primary" if n == provider_name(s) else "fallback") for n in PROVIDERS}
+        snap = _tracker().snapshot({n: c for n, c in names.items() if c})
+        return {"month": snap["month"], "providers": snap["providers"]}
+    except Exception:  # noqa: BLE001 - a status page must not fail on a counter
+        return {}
 
 
 def fallback_chain(s: Any, primary: str) -> List[str]:
@@ -333,16 +352,13 @@ def fallback_chain(s: Any, primary: str) -> List[str]:
 
 async def _fallback(q: str, lang: str, n: int, s: Any, primary: str, turn: str) -> Optional[SearchResponse]:
     """The first fallback that returns results, or None. Never raises."""
-    cap = int(getattr(s, "web_search_fallback_monthly_cap", 0) or 0)
     for name in fallback_chain(s, primary):
+        cap = cap_for(name, s, "fallback")
         if time.monotonic() < _down_until.get(name, 0.0):
             continue
         if turn and _turn_calls.get(turn, 0) >= FALLBACK_PER_TURN:
             return None
-        if cap > 0 and _counts().get(name, 0) >= cap:
-            if (name, _month()) not in _warned:
-                _warned.add((name, _month()))
-                log.warning("web_search fallback %s: monthly cap reached (%d), skipped", name, cap)
+        if _cap_reached(name, cap):
             continue   # the cap is per provider: the next one may still have budget
         if turn:
             if len(_turn_calls) > 256:
@@ -381,13 +397,18 @@ async def search(query: str, *, language: str = "", n: int = 6,
     q = " ".join((query or "").split())[:MAX_QUERY]
     lang = (language or "").strip().lower()[:8]
     err: Optional[SearchError] = None
+    pcap = cap_for(name, s, "primary")      # 0 unless WEB_SEARCH_CAPS names it (SPEC §931)
     try:
+        if _cap_reached(name, pcap):
+            raise SearchError(CAP, name)
+        if pcap > 0:
+            _count_call(name)
         resp = await _IMPL[name](q, lang, n, s)
         resp.provider = name
         if resp.results:
             return resp
     except SearchError as e:
-        if e.kind not in _RETRYABLE:
+        if e.kind not in _RETRYABLE and e.kind != CAP:
             raise
         err, resp = e, SearchResponse(provider=name)
     alt = await _fallback(q, lang, n, s, name, turn) if getattr(s, "web_search_fallback", "") else None
