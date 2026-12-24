@@ -47,7 +47,7 @@ function liveSource(client) {
       return (d.mailboxes || []).filter(m => m.supported !== false).map((m, i) => ({
         id: m.id, label: m.label || m.address || m.id, letter: String(m.label || m.address || '?').slice(0, 1).toUpperCase(), color: (i % 4) + 1,
         kind: m.kind || m.provider || 'imap', address: m.address || '', mode: m.mode || 'live', unread: m.unread || 0, state: m.state || 'ok',
-        owner_kind: m.owner_kind, write: m.write || {}, copy_modes: m.copy_modes, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
+        owner_kind: m.owner_kind, health: (m.status && m.status.health) || null, write: m.write || {}, copy_modes: m.copy_modes, usedBytes: m.used_bytes || 0, backfill: m.job ? { done: m.job.done || 0, total: m.job.total || 0, paused: m.job.state === 'paused' } : null,
         audience: m.audience, depth: m.depth, mode_note: m.mode_note, live_note: m.live_note }));
     },
     async list({ folder = 'inbox', account = '', cursor = null, unread = false, accounts = [] } = {}, opts) {

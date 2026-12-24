@@ -66,6 +66,10 @@ configuration, not in the repository.
 - **Links:** shown with their real host; a popover warns about another site, a site not seen this session and look-alike names, and removes tracking parameters.
 - **Shortcuts:** single-key shortcuts can be turned off (sheet `?` or Settings, Appearance); `Ctrl/Cmd K` (palette) and `Esc` always work; nothing fires while typing in a field.
 
+## The health banner
+
+Each mailbox that keeps a copy (index or full) reports `status.health = { level, code }`, derived from the store's own state. A mailbox that is not healthy gets one line under the account chips of the list and inside its card in Settings, Accounts: the saved access was refused or the sign-in failed (with a link to Accounts), no successful sync for six hours or more, messages that could not be read yet, or a failed last sync. Only stable codes cross the wire and the words live in the catalogs (en, it). The line goes away by itself at the first good sync; nothing is stored in the browser, and with «hide» on the mailbox name is masked. Agent mailboxes are not shown there.
+
 ## Trying it without a mailbox
 
 Open `mail.html?mail-demo=1` **on localhost**: the page serves invented messages from `js/mail-app/fixtures.js`. The flag does nothing on any other host.

@@ -8,6 +8,7 @@ import { escHtml } from '../finance/esc.js';
 import { icon } from '../icons.js';
 import { SETTINGS } from './router.js';
 import { chipHtml } from './list.js';
+import { healthLineHtml } from './health.js';
 import { messageHtml, skeletonHtml, errorHtml, soonHtml } from './states.js';
 import { modeChoices, jobFacts, bigSize } from '../mail/copy-model.js';
 import { badges } from '../mail/model.js';
@@ -67,10 +68,11 @@ export function accountCardHtml(h, a, ctx) {
     ['ai_cloud', 'off', h.t('mail.app.set.perm_ai_off')],
   ].map(([k, s, note]) => `<li class="ma-perm ma-perm-${escHtml(s)}">${icon(s === 'on' ? 'check_circle' : 'block')}<span><b>${escHtml(h.t(`mail.app.set.perm.${k}`))}</b><small>${escHtml(note)}</small></span></li>`).join('');
   const stateHtml = reauth ? `<p class="ma-banner" role="status">${icon('warning')}<span>${escHtml(h.t('mail.app.err.reauth.body'))}</span><a class="ma-btn" href="./">${escHtml(h.t('mail.app.set.reconnect'))}</a></p>` : '';
+  const healthHtml = reauth ? '' : healthLineHtml(h, a, { hidden: ctx.hidden });          // a reauth state already has its own reconnect banner
   const usageHtml = a.usedBytes ? `<span class="ma-muted">${escHtml(h.t('mail.app.set.used', { size: bigSize(a.usedBytes) }))}</span>` : '';
   const chipAccHtml = chipHtml(h, a);
   return `<article class="ma-card ma-acc" data-account-card="${escHtml(a.id)}"><header>${chipAccHtml}<div><h3>${escHtml(name)}</h3><p class="ma-muted">${escHtml(addr)} · ${escHtml(h.t(`mail.app.set.kind.${a.kind === 'gmail' || a.kind === 'microsoft' || a.kind === 'shared' ? a.kind : 'imap'}`))}</p></div>` +
-    `<span class="ma-tag">${escHtml(h.t(`mail.app.set.depth.${b.depth === 'organize' ? 'organize' : 'connect'}`))}</span>${b.agent ? `<span class="ma-tag">${escHtml(h.t('mail.app.set.agent'))}</span>` : ''}</header>${stateHtml}` +
+    `<span class="ma-tag">${escHtml(h.t(`mail.app.set.depth.${b.depth === 'organize' ? 'organize' : 'connect'}`))}</span>${b.agent ? `<span class="ma-tag">${escHtml(h.t('mail.app.set.agent'))}</span>` : ''}</header>${stateHtml}${healthHtml}` +
     `<fieldset class="ma-modes"><legend>${escHtml(h.t('mail.app.set.sync_mode'))}</legend>${modesHtml}</fieldset>${downNoteHtml}${jobHtml}<div class="ma-card-btns">${btnsHtml}${usageHtml}</div>` +
     `<ul class="ma-perms" aria-label="${escHtml(h.t('mail.app.set.perms'))}">${permsHtml}</ul></article>`;
 }

@@ -13,6 +13,7 @@ import { toRows, filterRows, groupByDay, emptySel, selToggle, selRange, selAll, 
 import { keyAction, WRITE_ACTIONS } from './keys.js';
 import { shellHtml, toolsHtml, mountPalette } from './shell.js';
 import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
+import { healthBarHtml } from './health.js';
 import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
 import { createAgents } from './agents.js';
 import { linkInfo, siteOf, addrHost } from './links.js';
@@ -118,7 +119,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     }
     const failedNote = S.failed.length ? `<p class="ma-note" role="status">${escHtml(t('mail.app.partial', { n: S.failed.length }))}</p>` : '';
     const moreHtml = S.next ? `<button type="button" class="ma-btn ma-more" data-act="more">${escHtml(t('mail.app.more'))}</button>` : '';
-    return accountBarHtml(h, S.accounts, S.account) + viewStripHtml(h, S.view, S.accounts) +
+    return accountBarHtml(h, S.accounts, S.account) + healthBarHtml(h, S.accounts, { hidden: hidden() }) + viewStripHtml(h, S.view, S.accounts) +
       `<div class="ma-listtools"><button type="button" class="ma-pill" data-act="unread" aria-pressed="${String(S.unread)}">${escHtml(t('mail.app.unread_only'))}</button></div>` +
       (S.sel.keys.size ? bulkHtml(h, S.sel.keys.size, why) : '') + failedNote + `<div class="ma-listbody" aria-busy="${String(S.loading)}">${bodyHtml}</div>${moreHtml}`;
   }
