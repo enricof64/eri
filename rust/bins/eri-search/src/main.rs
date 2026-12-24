@@ -71,7 +71,18 @@ fn serve(cfg: Config) -> Result<(), String> {
         let l = tokio::net::TcpListener::bind(&cfg.listen)
             .await
             .map_err(|e| format!("{}: {e}", cfg.listen))?;
-        let app = App::new(Engine::new(cfg, Clock::system()));
+        let per_day = cfg.probe_per_day;
+        let app = App::new(Engine::new(cfg, Clock::system())?);
+        if per_day > 0 {
+            let a = app.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                loop {
+                    a.engine.probe().await;
+                    tokio::time::sleep(Duration::from_secs(86_400 / u64::from(per_day))).await;
+                }
+            });
+        }
         eri_obs::tracing::info!("eri-search listening");
         eri_search::server::serve(l, app, shutdown_signal(), Duration::from_secs(10))
             .await

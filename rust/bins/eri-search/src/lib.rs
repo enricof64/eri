@@ -3,11 +3,15 @@
 //! provider, keeps the free tiers inside their caps and answers repeated questions from a cache. No query text is ever logged.
 
 pub mod app;
+pub mod cache;
 pub mod compat;
 pub mod config;
 pub mod engine;
 pub mod http;
+pub mod limits;
+pub mod metrics;
 pub mod providers;
 pub mod routing;
 pub mod server;
+pub mod store;
 pub mod time;

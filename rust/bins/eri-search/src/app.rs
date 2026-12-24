@@ -2,7 +2,7 @@
 //! The HTTP surface: `GET /search` (SearXNG-compatible), `POST /v1/search` (typed), `GET /health`.
 
 use crate::compat::searxng_json;
-use crate::engine::{Attempt, Engine, Outcome};
+use crate::engine::{Attempt, Engine, Outcome, Served};
 use crate::providers::{Freshness, Query};
 use crate::routing;
 use axum::extract::{DefaultBodyLimit, State};
@@ -17,6 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const MAX_BODY: usize = 16 * 1024;
+/// the metrics label of a caller until clients exist
+const CONSUMER: &str = "anonymous";
 
 pub struct App {
     pub engine: Engine,
@@ -46,6 +48,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/health", get(health))
         .route("/search", get(searxng_search))
         .route("/v1/search", post(native_search))
+        .route("/v1/usage", get(usage))
+        .route("/metrics", get(metrics))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(app)
 }
@@ -91,7 +95,7 @@ fn categories(s: &str) -> Option<String> {
     (!c.is_empty()).then(|| c.join(","))
 }
 
-async fn run(app: &Arc<App>, p: Params) -> Result<(crate::engine::Answered, Query), Response> {
+async fn run(app: &Arc<App>, p: Params) -> Result<(Served, Query), Response> {
     if app.killed() {
         return Err(err(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -125,7 +129,7 @@ async fn run(app: &Arc<App>, p: Params) -> Result<(crate::engine::Answered, Quer
         now: app.engine.clock.now(),
     };
     let to = Duration::from_millis(cfg.request_timeout_ms);
-    match tokio::time::timeout(to, app.engine.search(&q)).await {
+    match tokio::time::timeout(to, app.engine.search(&q, CONSUMER)).await {
         Err(_) => Err(err(
             StatusCode::GATEWAY_TIMEOUT,
             "timeout",
@@ -151,7 +155,7 @@ fn failure(attempts: &[Attempt]) -> Response {
                 json!({"provider": a.provider, "status": "empty", "reason": "no_results"})
             }
             Outcome::Degraded => {
-                json!({"provider": a.provider, "status": "degraded", "reason": "too_few_engines"})
+                json!({"provider": a.provider, "status": "degraded", "reason": "weak_answer"})
             }
             Outcome::Answered => {
                 json!({"provider": a.provider, "status": "answered", "reason": ""})
@@ -202,8 +206,15 @@ async fn searxng_search(
         categories: m.get("categories").and_then(|c| categories(c)),
     };
     match run(&app, p).await {
-        Ok((a, q)) => {
-            let cat = if routing::classify(&q.text, q.categories.as_deref()) == routing::QType::News
+        Ok((srv, q)) => {
+            let a = srv.answered;
+            let cat = if app
+                .engine
+                .cfg
+                .classifier
+                .classify(&q.text, q.categories.as_deref(), q.freshness)
+                .0
+                == routing::QType::News
             {
                 "news"
             } else {
@@ -264,16 +275,29 @@ async fn native_search(
         categories: r.categories.as_deref().and_then(categories),
     };
     match run(&app, p).await {
-        Ok((a, q)) => Json(json!({
+        Ok((srv, q)) => Json(json!({
             "query": q.text,
-            "provider": a.provider,
-            "cached": false,
-            "degraded": a.degraded,
-            "count": a.out.hits.len(),
-            "results": a.out.hits.iter().map(|h| json!({"title": h.title, "url": h.url, "content": h.content})).collect::<Vec<_>>(),
-            "answers": a.out.answers,
+            "provider": srv.answered.provider,
+            "cached": srv.cached,
+            "degraded": srv.answered.degraded,
+            "count": srv.answered.out.hits.len(),
+            "results": srv.answered.out.hits.iter().map(|h| json!({"title": h.title, "url": h.url, "content": h.content})).collect::<Vec<_>>(),
+            "answers": srv.answered.out.answers,
         }))
         .into_response(),
         Err(r) => r,
     }
+}
+
+async fn usage(State(app): State<Arc<App>>) -> Json<Value> {
+    Json(app.engine.usage())
+}
+
+async fn metrics(State(app): State<Arc<App>>) -> Response {
+    let _ = app.engine.usage(); // refreshes the gauges
+    (
+        [("content-type", "text/plain; version=0.0.4")],
+        app.engine.metrics.render(),
+    )
+        .into_response()
 }

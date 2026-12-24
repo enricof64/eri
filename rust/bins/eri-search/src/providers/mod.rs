@@ -3,10 +3,12 @@
 //! socket and never sees a URL from a client: the host comes from the operator's config (or the adapter's fixed default). Adding a
 //! provider is one struct implementing [`Adapter`] and one line in [`registry`].
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 mod brave;
 mod exa;
+mod kiwix;
 mod searxng;
 mod tavily;
 
@@ -32,11 +34,23 @@ impl ErrorKind {
     }
 }
 
-/// `free` providers cost nothing per call (an internal metasearch); `quota` ones spend a plan or a credit at a hosted API.
+/// `quota` providers spend a plan or a credit at a hosted API; `free` ones cost nothing per call (an internal metasearch);
+/// `local` ones search an offline library on this host (an encyclopedia): they lead only for lookup-type queries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
+    Local,
     Free,
     Quota,
+}
+
+impl Class {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Class::Local => "local",
+            Class::Free => "free",
+            Class::Quota => "quota",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +112,7 @@ impl Query {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hit {
     pub title: String,
     pub url: String,
@@ -107,7 +121,7 @@ pub struct Hit {
 }
 
 /// What a provider returned, in one shape.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ProviderOut {
     pub hits: Vec<Hit>,
     pub answers: Vec<String>,
@@ -117,6 +131,8 @@ pub struct ProviderOut {
     pub engines_ok: Option<usize>,
     /// SearXNG only: (engine, reason) of the engines that did not answer (CAPTCHA, access denied, too many requests, suspended...)
     pub unresponsive: Vec<(String, String)>,
+    /// local libraries: whether the top hit really is about the query (false = a weak answer, the next provider is asked first)
+    pub confident: Option<bool>,
 }
 
 /// A request to build, as data. `path` is relative to the provider's base URL.
@@ -139,17 +155,19 @@ pub trait Adapter: Send + Sync {
     fn max_page(&self) -> u32 {
         1
     }
-    fn request(&self, key: Option<&str>, q: &Query) -> HttpReq;
+    /// `opt` is the provider's `content` setting (for the offline library: the name of the book to search)
+    fn request(&self, key: Option<&str>, opt: &str, q: &Query) -> HttpReq;
     fn parse(&self, status: u16, body: &[u8], q: &Query) -> Result<ProviderOut, ErrorKind>;
 }
 
 /// Every adapter this build knows. One line per provider.
 pub fn registry() -> Vec<Box<dyn Adapter>> {
     vec![
-        Box::new(searxng::Searxng),
+        Box::new(kiwix::Kiwix),
         Box::new(brave::Brave),
         Box::new(tavily::Tavily),
         Box::new(exa::Exa),
+        Box::new(searxng::Searxng),
     ]
 }
 
