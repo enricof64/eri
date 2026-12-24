@@ -27,6 +27,7 @@ from email.utils import format_datetime
 
 SEED = 20261224
 ALICE, BOB, FAMILY = "demo-alice", "demo-bob", "demo-family"
+REVIEWER = "demo-reviewer"         # the throwaway account of the store reviewers (scripts/demo-reviewer.py)
 UID_DOMAIN = "eri-demo.example"          # event uids and message ids: not a real host, and our marker
 
 # ── people around the household (contacts) ────────────────────────────────────
@@ -517,13 +518,51 @@ def _brain_extra(anchor):
     return mem, journal
 
 
-def build_world(anchor: dt.date, seed: int = SEED) -> dict:
-    """The whole demo household as of `anchor` (a date), deterministic for (anchor, seed)."""
+def _add_reviewer(w: dict, anchor: dt.date, seed: int) -> None:
+    """The reviewer is Alice's twin: the same believable life under their own account, with their own ids, so that what
+    a reviewer adds or deletes never touches Alice's data and the nightly reset can wipe the reviewer alone."""
+    def twin(rows):
+        out = []
+        for r in rows:
+            if r.get("owner") == ALICE:
+                r = dict(r, owner=REVIEWER)
+                if "uid" in r:
+                    r["uid"] = r["uid"].replace("demo-ev-", "demo-rv-ev-")
+                if "contact" in r:
+                    r["contact"] = "rv-" + r["contact"]
+                if "key" in r:
+                    r["key"] = "rv-" + r["key"]
+                if "messages" in r:
+                    r["messages"] = [dict(m, client_id=m["client_id"].replace("demo-alice-", "demo-reviewer-")) for m in r["messages"]]
+                out.append(r)
+        return out
+    for k in ("tasks", "notes", "chats", "calendar"):
+        w[k] = w[k] + twin(w[k])
+    c = w["contacts"]
+    for k in ("people", "notes", "activities", "reminders"):
+        c[k] = c[k] + twin(c[k])
+    w["mail"][REVIEWER] = _mail(random.Random(seed + 8), anchor, REVIEWER)
+    w["files"]["spaces"][REVIEWER] = dict(w["files"]["spaces"][ALICE])
+    fin = w["finance"]
+    for a in [a for a in fin["accounts"] if a["person"] == ALICE]:
+        twin_a = dict(a, key=a["key"].replace("alice-", "reviewer-"), person=REVIEWER, titolari=[REVIEWER],
+                      name=a["name"].replace("Alice", "Reviewer"))
+        fin["accounts"].append(twin_a)
+        fin["csv"][twin_a["key"]] = fin["csv"][a["key"]]
+    mem, journal = w["brain"]["memories"], w["brain"]["journal"]
+    w["brain"] = {"memories": mem + [(REVIEWER,) + m[1:] for m in mem if m[0] == ALICE],
+                  "journal": journal + [(REVIEWER,) + j[1:] for j in journal if j[0] == ALICE]}
+    w["people"] = [ALICE, BOB, REVIEWER]
+
+
+def build_world(anchor: dt.date, seed: int = SEED, with_reviewer: bool = False) -> dict:
+    """The whole demo household as of `anchor` (a date), deterministic for (anchor, seed). With `with_reviewer` the
+    review account gets a twin of Alice's data (only when that account exists)."""
     rng = random.Random(seed)
     contacts = _contacts(anchor)
     notes_c, acts, reminders = _interactions(random.Random(seed + 1), anchor, contacts)
     mem, journal = _brain_extra(anchor)
-    return {
+    w = {
         "anchor": _iso(anchor), "seed": seed,
         "brain": {"memories": mem, "journal": journal},
         "tasks": _tasks(anchor),
@@ -535,7 +574,11 @@ def build_world(anchor: dt.date, seed: int = SEED) -> dict:
         "files": _files(random.Random(seed + 5), anchor),
         "finance": _finance(random.Random(seed + 6), anchor),
         "phone": _phone(random.Random(seed + 7), anchor),
+        "people": [ALICE, BOB],
     }
+    if with_reviewer:
+        _add_reviewer(w, anchor, seed)
+    return w
 
 
 def world_digest(world: dict) -> str:

@@ -318,3 +318,16 @@ def test_installer_puts_the_generator_in_front_of_the_seeder():
     assert "demo_world.py" in (ROOT / "install" / "demo.sh").read_text(encoding="utf-8")
     assert "__main__" not in (ROOT / "scripts" / "demo_world.py").read_text(encoding="utf-8"), \
         "the generator is concatenated with the seeder: it must not run on its own"
+
+
+def test_the_review_account_gets_a_twin_when_it_exists_and_is_ours():
+    f = ModFake()
+    f.users["demo-reviewer"] = {"user_id": "demo-reviewer", "kind": "human", "active": True, "memberships": ["demo-family"],
+                                "emails": ["demo-reviewer@eri-demo.example"]}
+    assert run(f, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert any(t["user"] == "demo-reviewer" for t in f.tasks) and any(c["user"] == "demo-reviewer" for c in f.contacts)
+    assert any(d["user_id"] == "demo-reviewer" for d in f.docs) and any(m["user_id"] == "demo-reviewer" for m in f.mem.values())
+    g = ModFake()
+    g.users["demo-reviewer"] = {"user_id": "demo-reviewer", "kind": "human", "active": True, "emails": ["x@example.com"]}
+    assert run(g, "seed", "--anchor", ANCHOR.isoformat()) == 0
+    assert not any(t["user"] == "demo-reviewer" for t in g.tasks), "a foreign account of that name gets nothing"
