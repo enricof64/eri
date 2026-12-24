@@ -1189,6 +1189,7 @@ name = "eri-pim-sync-run"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "eri-actorsig",
  "eri-config",
  "eri-connect-http",

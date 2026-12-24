@@ -28,5 +28,9 @@ chrono.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 
+# the tests share the engine's fake servers (crates/eri-pim-sync/tests/support), whose fake Graph expands series in their zone
+[dev-dependencies]
+chrono-tz.workspace = true
+
 [lints]
 workspace = true
