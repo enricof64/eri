@@ -23,9 +23,13 @@
     <string name="paste_bad_token">Questo non è un token di ERI Files. Inizia con erif_ e ha solo lettere e cifre.</string>
     <string name="paste_bad_address">Questo non è un indirizzo di server.</string>
     <string name="paste_http_lan">http semplice è ammesso solo sulla tua rete o VPN. Usa https.</string>
+    <string name="paste_http_blocked">Questo server richiede https: l\'app non invia http semplice. Usa l\'indirizzo https del server.</string>
     <string name="paste_rejected">Il server non ha accettato questo token.</string>
     <string name="paste_unreachable">Il server non ha risposto.</string>
     <string name="paste_wrong_host">Questo indirizzo non è un server ERI Files.</string>
     <string name="paste_error">Il server ha risposto con un errore.</string>
     <string name="files_sign_out">Esci dall\'account</string>
+    <string name="other_ways">Altri modi per accedere</string>
+    <string name="use_eri_profile_hint">Riusa l\'accesso di ERI Brain su questo telefono.</string>
+    <string name="paste_open_hint">Per un server in self-hosting o un account di servizio.</string>
 </resources>
