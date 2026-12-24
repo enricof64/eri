@@ -229,10 +229,16 @@ where
     let driver = tokio::spawn(async move {
         let _ = conn.await;
     });
-    let host = if (base.tls && base.port == 443) || (!base.tls && base.port == 80) {
-        base.host.clone()
+    // an IPv6 literal goes in brackets in a Host header
+    let name = if base.host.contains(':') {
+        format!("[{}]", base.host)
     } else {
-        format!("{}:{}", base.host, base.port)
+        base.host.clone()
+    };
+    let host = if (base.tls && base.port == 443) || (!base.tls && base.port == 80) {
+        name
+    } else {
+        format!("{name}:{}", base.port)
     };
     let mut b = Request::builder()
         .method(req.method)
