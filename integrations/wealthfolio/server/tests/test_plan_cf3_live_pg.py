@@ -26,7 +26,9 @@ def test_schema_twice_the_store_and_the_rollback():
     with psycopg.connect(DSN) as c:
         c.execute("TRUNCATE finance.expected_occurrence")
     d = date(2026, 12, 12)
-    run(st.put("alice", Decision("s1", d, "manual_paid", "", 4200, date(2026, 12, 18))))
+    run(st.put("alice", Decision("s1", d, "manual_paid", "", 4200, date(2026, 12, 18), "person", date(2026, 12, 1))))
+    first = run(st.decisions("alice"))[0]
+    assert (first.decided_on, first.paid_on, first.amount_cents) == (date(2026, 12, 18), date(2026, 12, 1), 4200)
     run(st.put("alice", Decision("s1", d, "skipped", decided_on=date(2026, 12, 19))))
     assert [x.decision for x in run(st.decisions("alice"))] == ["skipped"]
     run(st.put("alice", Decision("s1", d, "rejected", "t1", decided_on=date(2026, 12, 19))))

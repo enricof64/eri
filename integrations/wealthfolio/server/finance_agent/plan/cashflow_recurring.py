@@ -55,11 +55,11 @@ async def queue(store: SubsStore, person: str, txs: Sequence[PlanTx], today: dat
     items = {i.sid: i for i in await store.items(person)}
     reg = {r["sid"]: r for r in res["regularity"]}
     if occurrences is not None:
-        cad = {i.sid: (i.cadence, i.last_seen) for i in items.values()}
-        cad.update({c["sid"]: (c["cadence"], c["last_seen"]) for c in res["streams"]})
+        cad = {i.sid: i.cadence for i in items.values()}
+        cad.update({c["sid"]: c["cadence"] for c in res["streams"]})
         for sid_, r in list(reg.items()):
-            if sid_ in cad and cad[sid_][0] in cashflow_occurrence._CAD and cad[sid_][1]:
-                reg[sid_] = cashflow_occurrence.states_into_regularity(r, cad[sid_][0], cad[sid_][1], [o for o in occurrences if o["sid"] == sid_])
+            if cad.get(sid_) in cashflow_occurrence._CAD and any(o["sid"] == sid_ for o in occurrences):
+                reg[sid_] = cashflow_occurrence.states_into_regularity(r, cad[sid_], [o for o in occurrences if o["sid"] == sid_])
 
     def row(c: Dict[str, Any]) -> Dict[str, Any]:
         it = items.get(c["sid"])

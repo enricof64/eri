@@ -161,16 +161,109 @@ def profile(**k):
 
 def test_trailing_cycles_with_no_payment_are_added_to_what_the_dates_show():
     rows = [{"sid": "s", "due": "2026-12-12", "state": "late"}, {"sid": "s", "due": "2026-11-12", "state": "paid"}]
-    got = CO.states_into_regularity(profile(), "monthly", "2026-11-12", rows)
+    got = CO.states_into_regularity(profile(), "monthly", rows)
     assert (got["late_n"], got["missing_n"], got["class"], got["states"]) == (1, 0, "at_risk", {"late": 1, "missing": 0})
-    got = CO.states_into_regularity(profile(), "monthly", "2026-11-12", [{"sid": "s", "due": "2026-12-12", "state": "missing"}])
+    got = CO.states_into_regularity(profile(), "monthly", [{"sid": "s", "due": "2026-11-12", "state": "paid"}, {"sid": "s", "due": "2026-12-12", "state": "missing"}])
     assert (got["late_n"], got["missing_n"], got["class"]) == (0, 1, "at_risk")
-    same = CO.states_into_regularity(profile(), "monthly", "2026-12-12", rows)                      # a cycle at or before the last payment keeps the date-derived count
+    gap = [{"sid": "s", "due": "2026-10-12", "state": "late"}, {"sid": "s", "due": "2026-11-12", "state": "paid"}]
+    same = CO.states_into_regularity(profile(), "monthly", gap)                                     # a cycle before the last booked payment keeps the date-derived count
     assert {k: same[k] for k in ("late_n", "missing_n", "class")} == {"late_n": 0, "missing_n": 0, "class": "regular"}
     for cls in ("stopped", "new"):
-        assert CO.states_into_regularity(profile(**{"class": cls}), "monthly", "2026-11-12", rows)["class"] == cls
-    three = CO.states_into_regularity(profile(late_n=2, **{"class": "irregular_timing"}), "monthly", "2026-11-12", [rows[0]])
+        assert CO.states_into_regularity(profile(**{"class": cls}), "monthly", rows)["class"] == cls
+    three = CO.states_into_regularity(profile(late_n=2, **{"class": "irregular_timing"}), "monthly", [rows[0]])
     assert three["late_n"] == 3 and three["class"] == "at_risk"
+
+
+# ── the reach of the derived occurrences: missing and late must be REACHABLE (8.1 deviation), the edit, the range, paid_on ──
+
+def test_a_monthly_item_unpaid_for_fifty_days_is_missing_and_a_cycle_that_was_paid_is_not():
+    rows = [tx("p1", "2026-10-12", -4200), tx("p2", "2026-11-12", -4200)]
+    got = by_due(read([item(first_seen="2026-06-12", last_seen="2026-11-12", next_due="2026-11-12")], rows, today=date(2027, 2, 1)))
+    assert got["2026-12-12"]["state"] == "missing"                     # 8 days late is only `late`; 51 days with nothing is `missing`
+    assert "2026-10-12" not in got                                      # a payment before the last one keeps the 45 days of 8.1
+    assert by_due(read([item()], rows, today=date(2026, 12, 20)))["2026-12-12"]["state"] == "late"
+
+
+def test_an_annual_item_goes_to_missing_at_due_plus_45_days_and_never_shows_late_first():
+    it = item(cadence="annual", cents=610.0, first_seen="2024-01-20", last_seen="2026-01-20", next_due="2027-01-20")
+    assert by_due(read([it], [], today=date(2027, 3, 11)))["2027-01-20"]["state"] == "missing"               # due + 50
+    assert by_due(read([it], [], today=date(2027, 3, 1)))["2027-01-20"]["state"] == "expected"               # due + 40: window end + 36 days of grace is not over
+    # window end + grace = due + 46 and missing = due + 45: by the arithmetic of 8.3 an annual item has no `late` day; recorded in 19.2
+
+
+def test_a_semiannual_payment_made_200_days_ago_is_still_paid_inside_the_loaded_window():
+    it = item(cadence="semiannual", cents=300.0, first_seen="2025-05-01", last_seen="2025-12-01", next_due="2026-06-01")      # accepted before the June payment
+    paid = by_due(read([it], [tx("p1", "2026-06-02", -30000)], today=date(2026, 12, 20)))
+    assert paid["2026-06-01"]["state"] == "paid" and paid["2026-12-01"]["state"] in ("expected", "late") and CO.HISTORY_DAYS >= 330
+    assert by_due(read([it], [], today=date(2026, 12, 20)))["2026-06-01"]["state"] == "late"                  # 202 days: past the grace, not yet 1.6 cadences (291)
+    assert by_due(read([it], [], today=date(2027, 3, 25)))["2026-06-01"]["state"] == "missing"
+
+
+def test_the_persons_edited_month_and_day_move_the_anchor():
+    it = item(cadence="annual", cents=610.0, first_seen="2024-01-20", last_seen="2026-01-20", next_due="2027-01-20", flags={"edit": {"month": 3, "day": 5}})
+    assert [o["due"] for o in CO.derive([it], [], date(2026, 12, 20))] == ["2027-03-05"]
+    monthly = CO.derive([item(flags={"edit": {"day": 20, "month": 3}})], [], TODAY)
+    assert [o["due"][8:] for o in monthly] == ["20"] * len(monthly) and {o["due"][5:7] for o in monthly} != {"03"}      # a month edit does not apply to a monthly item
+    assert CO.derive([item(flags={"edit": {"amount_cents": 5000}})], [], TODAY)[0]["expected_cents"] == 5000
+
+
+def test_a_monthly_range_is_min_to_max_of_the_last_six_booked_amounts_when_they_vary():
+    rows = [tx(f"p{i}", f"2026-{m:02d}-12", -c) for i, (m, c) in enumerate(((7, 4000), (8, 4300), (9, 4100), (10, 4200), (11, 4200)))]
+    got = CO.derive([item()], [], TODAY, CO._history(rows))[0]
+    assert (got["low_cents"], got["expected_cents"], got["high_cents"]) == (4000, 4200, 4300)
+    flat = CO.derive([item()], [], TODAY, CO._history([tx("a", "2026-10-12", -4200), tx("b", "2026-11-12", -4200)]))[0]
+    assert (flat["low_cents"], flat["high_cents"]) == (4200, 4200)
+    assert by_due(read([item()], rows[:4] + [tx("p9", "2026-11-12", -4250)]))["2026-11-12"]["state"] == "paid"      # inside the range: not a «changed» alarm
+
+
+def test_paid_on_is_kept_apart_from_the_day_of_the_action_so_an_old_payment_does_not_expire_at_once():
+    ctx, occ = make_ctx([])
+    run(apply(ctx, {"sid": SID, "due": "2026-12-12", "action": "mark_paid", "paid_on": "2026-12-01"}))
+    d = run(occ.decisions("alice"))[0]
+    assert (d.decided_on, d.paid_on) == (TODAY, date(2026, 12, 1))
+    row = by_due(run(CO.read(run(ctx.get("subs")), occ, "alice", [], TODAY)))["2026-12-12"]
+    assert row["state"] == "manual_paid" and row["manual_paid_on"] == "2026-12-01"
+
+
+# ── against what the detectors really store, and the real own-transfer overlay ──────────────────────────
+
+def test_the_accepted_cf2_candidates_and_a_strict_subscription_have_paid_occurrences_in_the_past():
+    from finance_agent import cashflow
+    from finance_agent.plan import cashflow_recurring as CR, subscriptions as S
+    cases = {c["name"]: c for c in map(json.loads, GOLDEN.read_text().splitlines()) if c["kind"] == "subs_drift"}
+    r = cases["real-and-decoys"]["request"]
+    rows = [PlanTx(t["id"], date.fromisoformat(t["date"]), t["cents"], t["account"], t["desc"], tipo=t.get("tipo", "")) for t in r["txs"]]
+    store = MemorySubsStore()
+    for k, v in r["merchants"].items():
+        pid = run(store.add_profile("alice", {"name": v.get("name", k), "kind": v.get("kind", "other"), "service_group": v.get("service_group", "")}))
+        run(store.add_alias("alice", k, {}, pid))
+
+    async def loader(person, days=400):
+        return [cashflow.Tx(t.day, t.cents / 100, t.account, t.desc, "src", cashflow.merchant(t.desc), "", "uscita" if t.cents < 0 else "entrata") for t in rows]
+    ctx = Ctx({"subs": store, "occ": MemoryOcc(), "settings": MemorySettings()}, tx_loader=loader)
+    today = date(2026, 4, 20)
+    ctx.today = today
+    for key, cad in (("INSURANC", "annual"), ("VEHICLET", "annual")):
+        run(OPS["recurring_set"].execute(ctx, "alice", OPS["recurring_set"].validate({"sid": S.sid_of(key, "cur", "out", cad), "action": "accept"})))
+    got = run(CO.read(store, MemoryOcc(), "alice", [t for t in rows if t.day <= today], today, auto=True))
+    mine = {o["label"]: o for o in got["occurrences"] if o["state"] != "expected"}
+    assert any(o["state"] == "paid" and o["due"] == "2026-04-14" for o in got["occurrences"]), got["occurrences"]
+    assert mine and all(o["state"] in ("paid", "changed", "early") for o in mine.values())          # the stored anchor, key and range agree with the booked payments
+
+
+def test_a_pair_the_real_overlay_retags_never_pays_a_bill():
+    from finance_agent import cashflow
+    from finance_agent.plan import cashflow_pairs
+    from finance_agent.plan.store_links import MemoryLinks
+    from finance_agent.plan.store_roles import MemoryRoles
+    from finance_agent.plan.types import PlanAccount, to_plan_txs
+    raw = [cashflow.Tx(date(2026, 12, 12), -42.0, "cur", "VIR TO OWN", "src", "", "", "uscita"), cashflow.Tx(date(2026, 12, 12), 42.0, "spend", "VIR FROM OWN", "src", "", "", "entrata")]
+    accts = {"cur": PlanAccount("cur", "Salary"), "spend": PlanAccount("spend", "Everyday")}
+    anonymous = item(key="")                                                                      # a standing order with no merchant: matched by its account
+    plain = by_due(read([anonymous], to_plan_txs(raw), today=date(2026, 12, 20)))["2026-12-12"]
+    assert plain["state"] == "paid"                                                               # without the overlay the own transfer WOULD pay it
+    over = run(cashflow_pairs.overlay(MemoryLinks(), MemoryRoles(), "alice", raw, accts, date(2026, 12, 20)))
+    assert by_due(read([anonymous], to_plan_txs(over), today=date(2026, 12, 20)))["2026-12-12"]["state"] == "late"
 
 
 # ── the approved write ──────────────────────────────────────────────────────

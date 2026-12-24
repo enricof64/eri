@@ -28,11 +28,12 @@ class Decision:
     amount_cents: Optional[int] = None
     decided_on: Optional[date] = None
     decided_by: str = "person"
+    paid_on: Optional[date] = None          # a `manual_paid` decision: the day the person says they paid (`decided_on` stays the day of the action)
 
 
 def rev_of(rows: List[Decision]) -> str:
     """A short digest of the decisions of ONE occurrence: what `prepare` hands to `execute` to notice a change in between."""
-    return hashlib.sha1(json.dumps(sorted((r.decision, r.tx_id, r.amount_cents, str(r.decided_on)) for r in rows), default=str).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps(sorted((r.decision, r.tx_id, r.amount_cents, str(r.decided_on), str(r.paid_on)) for r in rows), default=str).encode()).hexdigest()[:16]
 
 
 class OccStore(abc.ABC):
@@ -79,15 +80,15 @@ class MemoryOcc(OccStore):
         return n
 
 
-SQL_LIST = stmt("SELECT item_sid, due_date::text AS due_date, decision, tx_id, amount_cents, decided_on::text AS decided_on, decided_by "
+SQL_LIST = stmt("SELECT item_sid, due_date::text AS due_date, decision, tx_id, amount_cents, decided_on::text AS decided_on, decided_by, paid_on::text AS paid_on "
                 "FROM finance.expected_occurrence WHERE person = %(person)s ORDER BY item_sid, due_date, decision, tx_id")
 SQL_DROP_STATE = stmt("DELETE FROM finance.expected_occurrence WHERE person = %(person)s AND item_sid = %(sid)s AND due_date = %(due)s::date "
                       "AND decision IN ('skipped', 'manual_paid', 'confirmed')")
 SQL_DROP_TX = stmt("DELETE FROM finance.expected_occurrence WHERE person = %(person)s AND decision = 'confirmed' AND tx_id = %(tx)s")
-SQL_PUT = stmt("INSERT INTO finance.expected_occurrence (person, item_sid, due_date, decision, tx_id, amount_cents, decided_on, decided_by) "
-               "VALUES (%(person)s, %(sid)s, %(due)s::date, %(decision)s, %(tx)s, %(amount)s, COALESCE(%(on)s::date, current_date), %(by)s) "
+SQL_PUT = stmt("INSERT INTO finance.expected_occurrence (person, item_sid, due_date, decision, tx_id, amount_cents, decided_on, decided_by, paid_on) "
+               "VALUES (%(person)s, %(sid)s, %(due)s::date, %(decision)s, %(tx)s, %(amount)s, COALESCE(%(on)s::date, current_date), %(by)s, %(paid)s::date) "
                "ON CONFLICT (person, item_sid, due_date, decision, tx_id) DO UPDATE SET amount_cents = EXCLUDED.amount_cents, "
-               "decided_on = EXCLUDED.decided_on, decided_by = EXCLUDED.decided_by")
+               "decided_on = EXCLUDED.decided_on, decided_by = EXCLUDED.decided_by, paid_on = EXCLUDED.paid_on")
 SQL_CLEAR_ALL = stmt("DELETE FROM finance.expected_occurrence WHERE person = %(person)s AND item_sid = %(sid)s AND due_date = %(due)s::date RETURNING id")
 SQL_CLEAR_ONE = stmt("DELETE FROM finance.expected_occurrence WHERE person = %(person)s AND item_sid = %(sid)s AND due_date = %(due)s::date "
                      "AND decision = %(decision)s RETURNING id")
@@ -99,7 +100,8 @@ class PgOcc(PgBase, OccStore):
     async def decisions(self, person):
         rows = await self._run([(SQL_LIST, {"person": person})], fetch=True)
         return [Decision(r["item_sid"], date.fromisoformat(r["due_date"]), r["decision"], r["tx_id"], r["amount_cents"],
-                         date.fromisoformat(r["decided_on"]) if r["decided_on"] else None, r["decided_by"]) for r in rows]
+                         date.fromisoformat(r["decided_on"]) if r["decided_on"] else None, r["decided_by"],
+                         date.fromisoformat(r["paid_on"]) if r["paid_on"] else None) for r in rows]
 
     async def put(self, person, d):
         base = {"person": person, "sid": d.sid, "due": d.due.isoformat()}
@@ -109,7 +111,8 @@ class PgOcc(PgBase, OccStore):
         if d.decision == "confirmed":
             steps.append((SQL_DROP_TX, {"person": person, "tx": d.tx_id}))
         steps.append((SQL_PUT, {**base, "decision": d.decision, "tx": d.tx_id, "amount": d.amount_cents, "on": d.decided_on.isoformat() if d.decided_on else None,
-                                "by": d.decided_by}))
+                                "by": d.decided_by,
+                                "paid": d.paid_on.isoformat() if d.paid_on else None}))
         await self._run(steps)
 
     async def clear(self, person, sid, due, decision=None):

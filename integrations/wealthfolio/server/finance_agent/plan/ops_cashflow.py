@@ -395,8 +395,8 @@ async def e_occurrence_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     elif act == "skip":
         dec = Decision(a["sid"], due, "skipped", "", None, today, by)
     else:
-        dec = Decision(a["sid"], due, "manual_paid", "", a.get("amount_cents"), date.fromisoformat(a["paid_on"]) if a.get("paid_on") else today, by)
-    if any((d.decision, d.tx_id, d.amount_cents, d.decided_on) == (dec.decision, dec.tx_id, dec.amount_cents, dec.decided_on) for d in mine):
+        dec = Decision(a["sid"], due, "manual_paid", "", a.get("amount_cents"), today, by, date.fromisoformat(a["paid_on"]) if a.get("paid_on") else None)
+    if any((d.decision, d.tx_id, d.amount_cents, d.decided_on, d.paid_on) == (dec.decision, dec.tx_id, dec.amount_cents, dec.decided_on, dec.paid_on) for d in mine):
         return "It was already like that."
     await occ.put(person, dec)
     await _audit(ctx, person, f"occurrence_set:{act}")

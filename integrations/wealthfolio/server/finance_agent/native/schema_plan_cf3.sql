@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS finance.expected_occurrence (
   tx_id         text NOT NULL DEFAULT '',
   amount_cents  bigint,
   decided_on    date NOT NULL DEFAULT current_date,
+  paid_on       date,
   decided_by    text NOT NULL DEFAULT 'person' CHECK (decided_by IN ('person', 'agent_card', 'engine')),
   created_at    timestamptz NOT NULL DEFAULT now(),
   CHECK ((decision IN ('confirmed', 'rejected')) = (tx_id <> '')),
