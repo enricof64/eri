@@ -61,6 +61,7 @@ Rules that never change inside `/1`:
 | `whatif` | Two forecasts on the same random numbers, with the paired difference. |
 | `fire` | Years to financial independence, optionally the retirement-phase Monte Carlo and a sequence-of-returns stress. |
 | `tax_estimate` | ERI Fiscale: the estimated tax of the whole personal income pool from a parameter pack, the reserve, and the tax advanced against the tax due. See below. |
+| `cf_forecast` | The short-term cash forecast of the cash-flow layer: the daily balance of each cash pool with bands (`p10`, `p50`, `p90`), the lowest day and the first day under the buffer. Integer cents, seeded. See below. |
 
 ### Error codes
 
@@ -136,6 +137,21 @@ for the year, with the balance on the balance window), `carry_forward`, `pack {c
 Tests: `tests/tax_estimate.rs` with golden cases in `tests/data/tax_estimate/` (invented taxpayers on the shipped Italian and French packs, and on an
 invented pack for each primitive), worked out by hand and re-derived independently. There is no Python port: the calculation is Rust only, as the spec
 says (27.5); the Python side keeps orchestration, storage, documents and the profile.
+
+
+#### `cf_forecast`
+
+The cash forecast behind `FINANCE_PLAN_CASHFLOW_FORECAST` (off by default; `docs/dev/eri-finance-cashflow.md` 9, 10.3, 10.9). **An estimate, never a promise**: the answer carries `estimate: true` and its assumptions. **Integer cents** (`*_cents`, `i64`), dates `YYYY-MM-DD`; `f64` appears only inside the triangular draws and the percentiles of a sampled series, and what leaves is rounded half away from zero.
+
+`params`: `today`, `horizon_days` (1-120), `seed` (default 0), `paths` (0-20000, default 2000), `start_balance_cents` and `buffer_cents` (one implicit pool) **or** `pools [{id, kind (personal|household|activity|savings), start_balance_cents, buffer_cents}]` (at most 8; not both), `items [{id, kind (income|bill), window [from, to], low_cents, expected_cents, high_cents, p, repeat {every_months}, pool}]`, `transfers [{id, from, to, window, expected_cents, p, repeat}]` (cash between pools; inside one pool it is neutral), `variable {daily_history_cents [..], dates_from, weekday_aware, pool}` (at most 800 days) and `period_days` (adds `lowest_day_period`, the lowest day inside `min(period, 90 days)`). At most 2000 items and transfers, 20000 occurrences, and `paths x (horizon_days + 1) x pools <= 2,000,000`.
+
+Timing: a flow lands at the **end** of its day; `start_balance_cents` is the balance at the start of `today`; a day-0 row is today; an item dated before today is past and ignored (a window that straddles today is cut at today); the variable spend counts from tomorrow. A repeat shifts both ends of the window by whole months with the day clamped to the month. Reserve set-asides are earmarks, not outflows: the caller shows them as their own line.
+
+- **`paths = 0`: the deterministic line** (`p10 = p50 = p90`). An item counts when `p >= 0.5`, on the middle day of its window, at its expected amount; the variable spend is the mean of the history of that weekday (half away from zero; the overall mean when the class is empty or `weekday_aware` is false). **The Python reference** (`plan/cashflow_forecast.py`) answers the same cases to the cent: golden kind `cf_forecast` in `shared/finance-match-golden` (the engine reads the file in `tests/cashflow.rs`, Python in `test_plan_cf6.py`; the same file also holds the requests both must refuse).
+- **`paths > 0`: seeded worlds.** For each path an item is present with probability `p`, lands on a day drawn triangularly over its window (mode: the middle), for an amount drawn triangularly over `low, expected, high`; the variable spend of each day is a bootstrap draw from the history of the same weekday. Every random number comes from the stream `(seed, path, stream id)` (`rng.rs`), so **the same request gives the same bytes at 1, 3 or 8 threads** (a test holds it). The percentiles per day over the paths are the bands. It is not the portfolio Monte Carlo: no returns, no correlation. With degenerate ranges, `p` of 0 or 1 and a flat history the bands collapse to the deterministic line (a test holds it). The seeded draws are **not** reproduced in Python.
+- **Result.** Without `pools`: `series [{date, p10_cents, p50_cents, p90_cents}]` (`horizon_days + 1` rows), `lowest_day {date, p50_cents, p10_cents}` (the first day of the lowest `p50`), `lowest_day_period` when asked, `first_below_buffer {date, probability_bp}` or `null` (the first day whose `p10` is under the buffer, with the share of the paths under it that day in basis points; the deterministic line has one path: 10000), `end` and `assumptions {paths, seed, horizon_days, weekday_aware, variable_history_days, income_items, bill_items, transfers, occurrences, timing}`. With `pools`: the same fields **per pool** in `pools [{id, kind, ...}]` and none at the top level.
+- Errors: `invalid_input` with the field path (a window that ends before it starts, `low > expected`, a probability outside 0-1, an unknown pool, a repeat of 0 or more than 24 months), `limit_exceeded`.
+- **Placement.** 10.1 puts the future in the engine, so the op is here, not in the match crate. Without the engine the Python door (`plan/cashflow_engine.py`, `FINANCE_ENGINE_URL`, loopback only) answers with the deterministic line and says so (`engine: python`, `bands: false`, `paths: 0`); an engine that does not know the op (`unknown_op`) is the same case.
 
 
 ## 2. Performance (`performance`, `performance_series`)
