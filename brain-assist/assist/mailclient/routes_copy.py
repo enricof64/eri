@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..auth import Principal, require_principal
@@ -209,8 +210,9 @@ async def get_export(mailbox: str, eid: str, p: Principal = Depends(require_prin
     box = await _box(uid, mailbox)
     path = await _run(asyncio.to_thread(manage.export_path, box, eid))
     if not path:
-        raise ApiError(404, "mail.not_found", "this export is gone (files are kept for 24 hours)")
+        raise ApiError(404, "mail.not_found", "this export is gone (a file is kept for an hour and is deleted once downloaded)")
     return FileResponse(path, media_type="application/octet-stream", filename=os.path.basename(path),
+                        background=BackgroundTask(manage.drop_export, path),         # a plaintext copy is downloaded once
                         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 

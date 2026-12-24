@@ -122,6 +122,7 @@ async def main(sleep_s: float = 30.0, users: Optional[Callable[[], Iterable[str]
         while not (stop and stop()):
             try:
                 await run_pass(list((users or mailboxes.known_users)()))
+                await asyncio.to_thread(manage.sweep_all_exports)
             except Exception as e:  # noqa: BLE001 - the loop outlives any one failure
                 log.warning("mail worker sweep failed (%s)", type(e).__name__)
             await asyncio.sleep(sleep_s)

@@ -8600,7 +8600,7 @@
         "save_limits": "Salva i limiti",
         "saved": "Salvato.",
         "export": "La tua copia come file",
-        "export_hint": "Un file solo per te, conservato 24 ore. La copia completa si esporta in mbox; l'indice esporta l'elenco in NDJSON.",
+        "export_hint": "Un file solo per te, conservato un'ora e cancellato dopo che lo hai scaricato. La copia completa si esporta in mbox; l'indice esporta l'elenco in NDJSON.",
         "export_format": "Formato",
         "fmt": {
           "mbox": "mbox (messaggi)",
@@ -12970,6 +12970,7 @@
           "generic": "Non è stato possibile preparare la risposta: riprova.",
           "invite_cancelled": "L'evento è stato annullato: non c'è nulla a cui rispondere.",
           "invite_not_invited": "Questa casella non è nell'elenco degli invitati (l'invito potrebbe esserti stato inoltrato), quindi non può rispondere.",
+          "invite_organizer_differs": "L'organizzatore di questo invito non è chi ha inviato il messaggio, quindi ERI non risponde da sola: rispondi dal tuo calendario.",
           "invite_occurrence": "Questa risposta varrebbe per una sola data di un evento che si ripete: rispondi dal tuo calendario.",
           "invite_not_request": "Questo messaggio non chiede una risposta.",
           "invite_no_organizer": "L'invito non indica a chi rispondere.",
