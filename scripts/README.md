@@ -81,4 +81,4 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 
 - `eval/`: the assistant's evaluation runner and cases.
 - `voice/`: build a cue pack (the assistant's short spoken phrases) with your own voice; `voice-eval/`: replay recorded audio to count turn-taking errors in a noisy room.
-- `demo-seed.py`: seed a running stack with a small synthetic household.
+- `demo-seed.py`: seed a running stack with a small synthetic household (every module); `demo_world.py` is its pure generator, `demo-seed-files.py` and `demo-seed-finance.py` the loaders for ERI Files and Finance.

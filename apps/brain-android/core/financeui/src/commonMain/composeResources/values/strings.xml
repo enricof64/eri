@@ -93,6 +93,14 @@
     <string name="privacy_idle_15m">15 min</string>
     <string name="privacy_idle_hint">How long the app may stay in the background before it locks again.</string>
     <string name="sign_out">Sign out</string>
+    <string name="profile_menu">Profile and settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="close">Close</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="demo_profile_name">Demo data</string>
+    <string name="demo_profile_detail">Invented figures</string>
     <string name="sign_out_hint">Removes this server and the saved figures from this phone.</string>
 
     <!-- number formats: the pattern decides symbol position, the separators follow the language -->

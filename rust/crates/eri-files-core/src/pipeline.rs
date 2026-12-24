@@ -16,7 +16,7 @@
 use crate::httpc;
 use crate::jobs::{Job, next_stage};
 use crate::model::{Error, Meta, Result, hex};
-use crate::store::{Store, hash_file};
+use crate::store::Store;
 use crate::time::{date, days_from_civil, now_secs, parse_date};
 use rusqlite::{OptionalExtension, params};
 use std::fs;
@@ -314,7 +314,9 @@ impl Pipeline {
             let space = store.space_by_id(item.space).ok_or("space gone")?;
             let path = store.path_of(item.id).map_err(|e| e.to_string())?;
             let p = store.phys(&space, &path).ok_or("bad path")?;
-            let (h, n) = hash_file(&p).map_err(|e| e.to_string())?;
+            let (h, n) = crate::fsops::open_under(&space.root, &p)
+                .and_then(|mut f| crate::store::hash_reader(&mut f))
+                .map_err(|e| e.to_string())?;
             let c = store.writer().map_err(|e| e.to_string())?;
             c.execute(
                 "UPDATE item SET hash=?1,size=?2 WHERE id=?3 AND hash IS NULL",
@@ -366,8 +368,17 @@ impl Pipeline {
             Kind::Text => {
                 let path = store.path_of(item.id).map_err(|e| e.to_string())?;
                 let p = store.phys(space, &path).ok_or("bad path")?;
-                let raw = fs::read(&p).map_err(|e| e.to_string())?;
-                let raw = &raw[..raw.len().min(4 * 1024 * 1024)];
+                // opened without following a link: a file swapped for one never sends host bytes to the index
+                let mut raw = Vec::new();
+                crate::fsops::open_under(&space.root, &p)
+                    .and_then(|f| {
+                        std::io::Read::read_to_end(
+                            &mut std::io::Read::take(f, 4 * 1024 * 1024),
+                            &mut raw,
+                        )
+                    })
+                    .map_err(|e| e.to_string())?;
+                let raw = &raw[..];
                 let text = String::from_utf8_lossy(raw).into_owned();
                 let text: String = text.chars().take(self.cfg.max_text_chars).collect();
                 if text.trim().chars().count() < 20 {
@@ -415,7 +426,21 @@ impl Pipeline {
         }
         let path = store.path_of(item.id).map_err(|e| e.to_string())?;
         let p = store.phys(space, &path).ok_or("bad path")?;
-        let bytes = fs::read(&p).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        crate::fsops::open_under(&space.root, &p)
+            .and_then(|f| {
+                std::io::Read::read_to_end(
+                    &mut std::io::Read::take(f, self.cfg.max_ocr_bytes.saturating_add(1)),
+                    &mut bytes,
+                )
+            })
+            .map_err(|e| e.to_string())?;
+        if bytes.len() as u64 > self.cfg.max_ocr_bytes {
+            store
+                .set_status(item.id, "too_large")
+                .map_err(|e| e.to_string())?;
+            return Ok(("skipped", None));
+        }
         let out = ocr.ocr(&item.name, &bytes)?;
         let text: String = out.text.chars().take(self.cfg.max_text_chars).collect();
         if text.trim().chars().count() < 40 {

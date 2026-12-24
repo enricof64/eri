@@ -1,5 +1,5 @@
 -- ERI Fiscale, caller side (docs/dev/eri-finance-cashflow.md 27.3), flag FINANCE_PLAN_CASHFLOW_TAX: what the person tells the tax module. Additive and idempotent,
--- applied by PgStore.ensure_schema() only with FINANCE_PLAN_ENABLED, after the CF4 file. Person-scoped (every row has `person` and every query filters on it).
+-- applied by the tax store itself (PgTax.ensure_schema(), the first time a tax route is used, so only with FINANCE_PLAN_ENABLED and FINANCE_PLAN_CASHFLOW_TAX on); it is NOT in plan_schema_files(), so the other slices' schema is untouched. Person-scoped (every row has `person` and every query filters on it).
 -- Generic fields only: a country, a household situation and count, kinds from a pack's own vocabulary, whole cents, dates, and OPAQUE references to a document or to
 -- an expense. No name, address, employer or text of a document. The parameter packs are NOT stored here: they are shipped data; only the person's own overrides are.
 -- A declared item counts only in state `confirmed`, and only a person moves it there (`confirmed_by` is set with it, the CHECK below keeps the two together).

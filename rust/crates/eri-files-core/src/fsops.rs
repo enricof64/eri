@@ -55,6 +55,26 @@ pub fn open_regular_beneath(root: &Path, rel: &[String]) -> io::Result<File> {
     Ok(f)
 }
 
+/// [`open_regular_beneath`] for a path that `Store::phys` built (`root` + validated components): the part under `root` is
+/// split into components and opened without following a link. A path that is not under `root` is refused.
+pub fn open_under(root: &Path, path: &Path) -> io::Result<File> {
+    let rest = path
+        .strip_prefix(root)
+        .map_err(|_| io::Error::other("path outside the root"))?;
+    let mut rel = Vec::new();
+    for c in rest.components() {
+        match c {
+            std::path::Component::Normal(n) => rel.push(
+                n.to_str()
+                    .ok_or_else(|| io::Error::other("bad path component"))?
+                    .to_owned(),
+            ),
+            _ => return Err(io::Error::other("bad path component")),
+        }
+    }
+    open_regular_beneath(root, &rel)
+}
+
 /// Like [`reflink_or_copy`], from a file that is already open (so the caller has checked THAT file).
 pub fn reflink_or_copy_file(s: &File, dst: &Path) -> io::Result<CloneKind> {
     let d = std::fs::OpenOptions::new()
@@ -203,6 +223,38 @@ pub fn probe(dir: &Path) -> io::Result<VolumeCaps> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_under_follows_no_link_and_a_swap_after_the_open_changes_nothing() {
+        let d = crate::testutil::tmpdir("fsops-under");
+        let root = d.join("root");
+        std::fs::create_dir_all(root.join("dir")).unwrap();
+        std::fs::create_dir_all(d.join("outside")).unwrap();
+        std::fs::write(root.join("dir/f.txt"), b"in").unwrap();
+        std::fs::write(d.join("outside/f.txt"), b"out").unwrap();
+        let read = |mut f: File| {
+            let mut s = String::new();
+            io::Read::read_to_string(&mut f, &mut s).unwrap();
+            s
+        };
+        let p = root.join("dir/f.txt");
+        // opened first, swapped for a link afterwards: the descriptor still reads the original file
+        let f = open_under(&root, &p).unwrap();
+        std::fs::remove_file(&p).unwrap();
+        std::os::unix::fs::symlink(d.join("outside/f.txt"), &p).unwrap();
+        assert_eq!(read(f), "in");
+        // opened after the swap: refused, the target is never read
+        assert!(open_under(&root, &p).is_err());
+        // a directory on the way swapped for a link
+        std::fs::remove_file(&p).unwrap();
+        std::fs::write(&p, b"in").unwrap();
+        std::fs::rename(root.join("dir"), d.join("moved")).unwrap();
+        std::os::unix::fs::symlink(d.join("outside"), root.join("dir")).unwrap();
+        assert!(open_under(&root, &p).is_err());
+        // a path outside the root or with `..`
+        assert!(open_under(&root, &d.join("outside/f.txt")).is_err());
+        assert!(open_under(&root, &root.join("dir/../x")).is_err());
+    }
 
     #[test]
     fn open_beneath_refuses_links_on_the_way_and_odd_files() {

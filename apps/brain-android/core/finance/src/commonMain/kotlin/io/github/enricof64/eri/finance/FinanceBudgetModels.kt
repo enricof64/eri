@@ -179,11 +179,24 @@ data class EnvelopeRow(
     @SerialName("remaining_ratio") val remainingRatio: Double? = null,
 )
 
+/** The pool the envelopes are allocated from (cash-flow layer, CF5), in CENTS: always the `spendable_month_cents` of `cashflow/spendable`, never recomputed. */
+@Serializable
+data class EnvelopeSpendable(
+    @SerialName("spendable_month_cents") val spendableMonthCents: Long = 0,
+    @SerialName("allocated_flexible_cents") val allocatedFlexibleCents: Long = 0,
+    /** Negative when the flexible envelopes add up to more than the pool. */
+    @SerialName("remainder_cents") val remainderCents: Long = 0,
+    val source: String = "",
+    val estimate: Boolean = true,
+)
+
 @Serializable
 data class EnvelopesStatus(
     val month: String,
     val envelopes: List<EnvelopeRow> = emptyList(),
     val basis: List<String> = emptyList(),
+    /** Only for the current month and only with the cash-flow layer on; absent otherwise (the body is unchanged). */
+    val spendable: EnvelopeSpendable? = null,
 )
 
 // ── repository reads ───────────────────────────────────────────────────────

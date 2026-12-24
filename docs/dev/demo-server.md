@@ -25,7 +25,33 @@ cp .env.essential .env     # then fill the model lines (section 5) and use a new
 ./install.sh -y --demo
 ```
 
-On a clean machine the installer's refusal on real data never fires. To reload the data every night see section 6.
+On a clean machine the installer's refusal on real data never fires. The same command seeds every module the apps use
+(next section). To reload the data every night see section 6.
+
+### What the seed covers
+
+`scripts/demo_world.py` is a pure generator (a function of an anchor day and a seed: the same household for the same
+day, no clock, no network); `scripts/demo-seed.py` writes it through the public routes, as each demo person. A module
+whose backend the install does not run is **skipped with its reason**, never faked.
+
+| Module | Seeded | Through | Needs |
+|---|---|---|---|
+| Brain | 10 documents, ~15 memories, journal lines | RAG + Brain API | core |
+| Tasks | ~25 tasks (one overdue on purpose) | `/v1/tasks` | a task store for the demo people |
+| Notes | 11 notes in folders | brain-assist `/v1/notes` | notes store |
+| Chat | 6 conversations (turns stored as written, no model call) | `/v1/history` | core |
+| Contacts | 12 contacts, notes, interactions, yearly birthday reminders. **No relations route exists**: the relation is written in the note | `/v1/crm` | a contacts backend (native contacts service or the CRM connector) |
+| Calendar | ~42 events: a weekly dinner and bins (recurring), yearly birthdays, one-offs, an invitation | `/v1/calendar` | a calendar backend |
+| Mail | ~320 messages in two read-only archives, with invitations and attachments | `/v1/mail/import` | `MAIL_CLIENT_ENABLED`, `MAIL_IMPORT_ENABLED` |
+| Files | 30 documents and images in three spaces (`scripts/demo-seed-files.py`, a folder tree) | folder + `eri-files scan` | the Files server |
+| Finance | 4 accounts (personal and joint), 18 months of movements, a payslip-like income each month (`scripts/demo-seed-finance.py`) | statement import of the native store | finance native mode |
+| Phone, Message | calls and threads, **export only** (`--export-dir`): no server-side store exists for them | n/a | the apps' demo modes, see the review pack |
+
+Not seeded because no write path exists: declared reserves, recurring items and a forecast in Finance (the statements
+contain the recurring movements, the engine derives from them), contact relations, a shared Files folder and a public
+link (the review-account script of the same series creates them). Reset: `--demo-reset` removes tasks, events, notes and
+chats by title; contacts, mail archives and Finance rows have no delete route, so the nightly job of the demo overlay
+wipes their volumes.
 
 ## 3. Demo login
 
@@ -41,7 +67,6 @@ On a clean machine the installer's refusal on real data never fires. To reload t
 
 - Do not link any connector (Nextcloud, mail, WhatsApp, Home Assistant...). Leave `COMPOSE_PROFILES` at the
   essential set: no `whatsapp`, `calendar`, `search` or `convert` profile unless you want those features shown.
-  Contacts, tasks and calendar events are not part of the seed.
 - Switch the tools that leave the server off in the demo person's settings and at the instance level: web
   search, reading web pages, e-mail sending, cloud models (BYOK) and ERI Code. The demo must not be able to
   contact anything of yours.

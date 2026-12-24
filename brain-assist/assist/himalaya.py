@@ -58,7 +58,7 @@ _ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("me
             ("folder", "list"), ("attachment", "download")}
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
-           "References", "List-Id", "List-Unsubscribe", "Precedence", "Auto-Submitted",
+           "References", "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Precedence", "Auto-Submitted",
            "X-Auto-Response-Suppress", "Return-Path", "Authentication-Results",
            "X-Spam-Flag", "X-Spam-Status", "Content-Type"]
 

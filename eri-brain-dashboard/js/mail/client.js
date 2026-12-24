@@ -44,6 +44,18 @@ export function createClient({ transport } = {}) {
     thread: (id, tid, open = [], opts) => call(`${box(id)}/threads/${enc(tid)}${qs({ open: open.join(',') })}`, opts),
     /** `quotes: true` keeps the quoted chain the cleaner folds by default («show quoted text»). */
     features: opts => call('/features', opts),
+    /** M9 2-3: what the person's own address book says about an address, and recipient suggestions from it (off unless the server says so). */
+    senderCard: (address, opts) => call(`/senders/card${qs({ address })}`, opts),
+    suggestContacts: (q, opts) => call(`/contacts/suggest${qs({ q })}`, opts),
+    /** M9 4: what the message's own headers offer for leaving the list, and the person's click on one method. */
+    unsubOffer: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/unsubscribe`, opts),
+    unsubRun: (id, mid, method, opts) => call(`${box(id)}/messages/${enc(mid)}/unsubscribe`, { method: 'POST', body: { method }, ...opts }),
+    /** M9 6: the deterministic safety signals of a message (off unless the server says so). */
+    signals: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/signals`, opts),
+    /** M9 5: reply templates (off unless the server says so): the list, save (create or replace), delete. */
+    templates: opts => call('/templates', opts),
+    templateSave: (body, id, opts) => (id ? call(`/templates/${enc(id)}`, { method: 'PUT', body, ...opts }) : call('/templates', { method: 'POST', body, ...opts })),
+    templateDelete: (id, opts) => call(`/templates/${enc(id)}`, { method: 'DELETE', ...opts }),
     invite: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/invite`, opts),
     /** M9 1b: a DRAFT card that answers the invitation (accept | decline | tentative). Sends nothing; `cardSend` is the person's click. */
     inviteAnswer: (id, mid, response, opts) => call(`${box(id)}/messages/${enc(mid)}/invite/answer`, { method: 'POST', body: { response }, ...opts }),

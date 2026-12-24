@@ -465,9 +465,8 @@ def test_the_schema_is_additive_person_scoped_and_the_rollback_drops_only_its_ow
         assert f"CREATE TABLE IF NOT EXISTS finance.{t} " in up and f"DROP TABLE IF EXISTS finance.{t};" in down
     assert up.count("person") >= 10 and "ALTER TABLE" not in up and "DROP" not in up
     assert "(state = 'confirmed') = (confirmed_by <> '')" in up                                                   # only a person confirms: the table says it too
-    assert "schema_plan_tax.sql" in (HERE / "finance_agent" / "native" / "store.py").read_text()
-    from finance_agent.native import store as nstore
-    assert any(p.name == "schema_plan_tax.sql" for p in nstore.plan_schema_files({"FINANCE_PLAN_ENABLED": "1", "FINANCE_NATIVE_ENABLED": "1", "FINANCE_VIEW_ENABLED": "1"}))
+    from finance_agent.tax.store import PgTax
+    assert PgTax.schema_files == ("schema_plan_tax.sql",) and (HERE / "finance_agent" / "native" / "schema_plan_tax.sql").is_file()       # applied by the tax store itself, on first use
 
 
 def test_the_image_carries_the_packs_and_rebuilds_when_one_changes():

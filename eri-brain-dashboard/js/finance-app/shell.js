@@ -9,11 +9,14 @@ import { icon } from '../icons.js';
 import { NAV, navFor } from './router.js';
 import { rank, move } from './palette.js';
 
-function navLinksHtml(h, route, cls) {
+/** `short`: the phone's tab bar uses the short label when a section has one (`finance.app.nav.<id>_short`: «Budget» for «Budget e cassa»). */
+const SHORT = new Set(['flows']);
+function navLinksHtml(h, route, cls, short = false) {
   const on = navFor(route);
   return NAV.map(n => {
     const cur = n.id === on;
-    return `<li><a class="${escHtml(cls)}" href="${escHtml(h.href(n.id))}"${cur ? ' aria-current="page"' : ''}>${icon(n.icon, { fill: cur })}<span>${escHtml(h.t(`finance.app.nav.${n.id}`))}</span></a></li>`;
+    const key = short && SHORT.has(n.id) ? `finance.app.nav.${n.id}_short` : `finance.app.nav.${n.id}`;
+    return `<li><a class="${escHtml(cls)}" href="${escHtml(h.href(n.id))}"${cur ? ' aria-current="page"' : ''}>${icon(n.icon, { fill: cur })}<span>${escHtml(h.t(key))}</span></a></li>`;
   }).join('');
 }
 
@@ -31,7 +34,7 @@ function toolsHtml(h, prefs, themeChoice) {
 /** The whole shell around an empty `<main id="fa-main">`. `demo` adds the "invented numbers" note. */
 export function shellHtml(h, route, prefs, { themeChoice = 'auto', demo = false } = {}) {
   const sideLinksHtml = navLinksHtml(h, route, 'fa-nav-link');
-  const tabLinksHtml = navLinksHtml(h, route, 'fa-tab-link');
+  const tabLinksHtml = navLinksHtml(h, route, 'fa-tab-link', true);
   const toolbarHtml = toolsHtml(h, prefs, themeChoice);
   return `<a class="fa-skip" href="#fa-main" data-skip>${escHtml(h.t('app.skip_to_content'))}</a>` +
     `<div class="fa-app">` +

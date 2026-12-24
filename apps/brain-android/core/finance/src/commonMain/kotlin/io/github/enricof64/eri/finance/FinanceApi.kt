@@ -8,6 +8,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -20,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 enum class FinanceFailure { DISABLED, NOT_LINKED, NO_BANK_ACCOUNTS, NOT_FOUND, INVALID, AUTH, UNREACHABLE, TIMEOUT, SERVER }
 
 /** A failed read. [code] is the server's stable error code (`finance.view_disabled`, ...) or `network`; [message] never carries amounts. */
-class FinanceException(val failure: FinanceFailure, val code: String, message: String, cause: Throwable? = null) : Exception(message, cause)
+class FinanceException(val failure: FinanceFailure, val code: String, message: String, cause: Throwable? = null, val status: Int = 0) : Exception(message, cause)
 
 /** Where the screens read from: the server ([FinanceApi]) or the invented demo numbers ([FinanceDemoSource]). Reads, and the person's own sharing switch. */
 interface FinanceSource {
@@ -32,6 +33,13 @@ interface FinanceSource {
      * client. The server answers with the new `Household` (the JSON body). A source that cannot write refuses.
      */
     suspend fun setHouseholdSharing(include: Boolean): String =
+        throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
+
+    /**
+     * The person's own edits of the cash-flow layer: `POST plan/prepare` (what would change, nothing written) and `POST plan/write` (with the
+     * revision of the prepare). [args] is exactly what [CashflowEdit.toArgs] built; [operation] must be one of [FinanceApi.CASHFLOW_OPS].
+     */
+    suspend fun planCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String =
         throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
 }
 
@@ -66,6 +74,22 @@ class FinanceApi(
         }
     }
 
+    /** The two plan calls. The body is exactly `{operation, args}` (the proxy refuses any other key) and the operation is checked here first. */
+    override suspend fun planCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String {
+        if (operation !in CASHFLOW_OPS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not a cash-flow operation")
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("operation", kotlinx.serialization.json.JsonPrimitive(operation))
+            put("args", args)
+        }
+        return answer {
+            http.post("$baseUrl/v1/finance/view/plan/${if (write) "write" else "prepare"}") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }
+    }
+
     private suspend fun answer(call: suspend () -> io.ktor.client.statement.HttpResponse): String {
         val resp = try {
             call()
@@ -82,12 +106,21 @@ class FinanceApi(
             throw FinanceException(FinanceFailure.UNREACHABLE, "network", e::class.simpleName ?: "network error", e)
         }
         if (resp.status.isSuccess()) return text
-        val code = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error?.code }.getOrNull().orEmpty()
-        throw FinanceException(failureOf(resp.status.value, code), code.ifBlank { "http_${resp.status.value}" }, "finance request failed (${resp.status.value})")
+        val err = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+        val code = err?.code.orEmpty()
+        // A 422 carries the validator's own words (field names, never a value): the edit screens show them. Every other message stays generic.
+        val message = if (resp.status.value == 422 && !err?.message.isNullOrBlank()) err?.message.orEmpty().take(200) else "finance request failed (${resp.status.value})"
+        throw FinanceException(failureOf(resp.status.value, code), code.ifBlank { "http_${resp.status.value}" }, message, status = resp.status.value)
     }
 
     companion object {
         const val HOUSEHOLD_CONSENT_PATH = "household/consent"
+
+        /** The cash-flow edits a screen may ask for: the same list as the proxy's `CASHFLOW_OPS` (it refuses anything else with 422). */
+        val CASHFLOW_OPS: Set<String> = setOf(
+            "role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set",
+            "reserve_set", "earmark_set", "goal_contribution_set", "debt_terms_set",
+        )
 
         /** True for a path of the contract; an account id made only of dots (`.`, `..`) is refused so it can never climb a level. */
         fun allowed(path: String): Boolean {
@@ -99,6 +132,7 @@ class FinanceApi(
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
             "^(status|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|" +
+                "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast)|" +
                 "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
         )
 

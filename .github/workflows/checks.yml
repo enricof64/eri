@@ -349,6 +349,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/spec-sections.py
 
+      # App Store readiness of the iOS apps (privacy manifest, effective Info.plist, usage strings vs the APIs the code uses,
+      # ATS, background modes). Here, not in `lint`: an iOS-only or docs-only PR skips that job. Standard library, seconds.
+      # Its tests (tests/test_ios_appstore_lint.py) run in the pytest job.
+      - name: ios-appstore-lint
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ios-appstore-lint.py
+
       # Literal model names in Kotlin, Rust, TypeScript and JSON (own baseline: .github/scripts/model-name-baseline.txt,
       # it only shrinks). Here, not in `lint`: a Kotlin-only PR skips the lint job, and that is where this rule matters.
       - name: model-name-check

@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.finance
+
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The «Budget» tab's data layer (docs/dev/eri-finance-cashflow.md): models over the demo and over server-shaped bodies, the allowlist, the edits and the controller. */
+class FinanceCashflowTest {
+    private val repo = FinanceDemoSource.repository { 0L }
+
+    private fun <T> ready(r: FinanceLoad<T>): T { assertIs<FinanceLoad.Ready<T>>(r); return r.data }
+
+    // ── the demo is consistent ──
+
+    @Test fun theDemoSpendableAddsUpToItsTerms() = runTest {
+        val s = ready(repo.spendable())
+        val t = s.terms
+        val u = s.untilPayday!!
+        assertEquals(t.l!! - t.r - t.e - t.s - t.g - t.d - t.c - t.p, u.safeToSpendCents)
+        assertEquals(69_000, u.safeToSpendCents)
+        assertEquals(u.safeToSpendCents / s.period.daysLeft, u.dailyAllowanceCents)
+        assertEquals(u.safeToSpendCents, u.dailyAllowanceCents!! * s.period.daysLeft + u.allowanceRemainderCents)
+        // every term is the sum of the lines behind it
+        assertEquals(t.r, s.lines.r.bills.sumOf { it.cents } + s.lines.r.household)
+        assertEquals(t.s, s.lines.s.reserves.sumOf { it.cents } + s.lines.s.irregular)
+        assertEquals(t.g, s.lines.g.sumOf { it.cents })
+        assertEquals(t.d, s.lines.d.sumOf { it.cents })
+        // the month is its own plan, built from its lines
+        val m = s.month!!
+        assertEquals(m.lines.pool(), m.spendableMonthCents)
+        assertEquals(60_000, m.spendableMonthCents)
+    }
+
+    @Test fun theDemoForecastBandsAreOrderedAndTheLowestDayIsTheMinimum() = runTest {
+        val f = ready(repo.forecast())
+        val pool = f.personal!!
+        assertEquals(61, pool.series.size)
+        assertTrue(f.bands)
+        assertTrue(pool.series.all { it.lowCents <= it.expectedCents && it.expectedCents <= it.highCents })
+        val min = pool.series.minByOrNull { it.expectedCents }!!
+        assertEquals(min.date, pool.lowestDay!!.date)
+        assertEquals(min.expectedCents, pool.lowestDay!!.p50Cents)
+        assertEquals("below_buffer", pool.warning.level)
+        assertEquals(pool.lowestDay!!.date, pool.warning.date)
+        // the calendar is the same items by week (Mondays), each week with the balance at its end
+        assertTrue(f.calendar.isNotEmpty() && f.calendar.all { it.balanceAfterCents != null })
+        assertEquals(setOf("income", "bill"), f.calendar.flatMap { it.items }.map { it.kind }.toSet())
+    }
+
+    @Test fun theDemoEnvelopesCarryTheSamePoolAsTheSpendable() = runTest {
+        val pool = ready(repo.envelopes("2026-12")).spendable!!
+        assertEquals(ready(repo.spendable()).month!!.spendableMonthCents, pool.spendableMonthCents)
+        assertEquals(pool.spendableMonthCents - pool.allocatedFlexibleCents, pool.remainderCents)
+        val flexible = ready(repo.envelopes("2026-12")).envelopes.filter { it.kind == "flexible" }.sumOf { it.target!! }
+        assertEquals(flexible, pool.allocatedFlexibleCents / 100.0, 0.001)
+    }
+
+    @Test fun theDemoReservesRecurringAndOccurrencesParse() = runTest {
+        val r = ready(repo.cashReserves())
+        assertEquals(3, r.reserves.size)
+        assertEquals(r.reserves.sumOf { it.setAsideThisPayday }, r.totals.setAsideThisPayday, 0.001)
+        assertEquals(r.reserves.sumOf { it.earmarkedSoFar }, r.totals.earmarkedSoFar, 0.001)
+        val q = ready(repo.recurringQueue())
+        assertEquals(mapOf("regular" to 14, "drifting" to 3, "at_risk" to 1), q.regularityCounts())
+        assertEquals(1, q.irregular.size)
+        val o = ready(repo.occurrences())
+        assertEquals(o.occurrences.size, o.counts.values.sum())
+        assertEquals(1, o.counts["late"])
+        assertTrue(o.occurrences.any { it.state == "suggested" && it.tx != null })
+    }
+
+    // ── bodies as the server sends them ──
+
+    @Test fun aSpendableWithoutABalanceHasNoHeadlineNotAZero() {
+        val body = """{"capability":"cashflow","unit":"cents","as_of":"2026-12-22","period":{"start":"2026-12-03","end":"2027-01-05","days_total":33,"days_elapsed":19,"days_left":14,"basis":"fallback"},
+            "until_payday":null,"terms":{"L":null,"R":100,"E":0,"S":0,"G":0,"D":0,"C":0,"P":0},"lines":{"R":{"bills":[],"household":0,"household_basis":"none"},"S":{"reserves":[],"irregular":0},"G":[],"D":[],"P":[]},
+            "set_aside_this_payday_cents":0,"notes":[],"stale":[],"missing":["no balance for the personal pool"],"estimate":true,"month":null}"""
+        val s = BrainJson.decodeFromString(Spendable.serializer(), body)
+        assertNull(s.untilPayday)
+        assertNull(s.terms.l)
+        assertNull(s.terms.safe())
+        assertNull(s.month)
+        assertEquals(listOf("no balance for the personal pool"), s.missing)
+    }
+
+    @Test fun aForecastWithoutBandsIsOneLineAndTheLowestDayKeepsTheEnginesKeys() {
+        val body = """{"capability":"cashflow","unit":"cents","as_of":"2026-12-22","engine":"python","bands":false,"estimate":true,"assumptions":{"paths":0},
+            "pools":[{"id":"personal","kind":"personal","series":[{"date":"2026-12-22","low_cents":5000,"expected_cents":5000,"high_cents":5000},{"date":"2026-12-23","low_cents":4000,"expected_cents":4000,"high_cents":4000}],
+            "lowest_day":{"date":"2026-12-23","p50_cents":4000,"p10_cents":4000},"lowest_day_period":null,"first_below_buffer":{"date":"2026-12-23","probability_bp":10000},"end":{"date":"2026-12-23","low_cents":4000,"expected_cents":4000,"high_cents":4000},
+            "warning":{"level":"below_buffer","date":"2026-12-23","text":"your lowest day is below your buffer on 2026-12-23"}}],
+            "calendar":[{"week_start":"2026-12-21","items":[{"date":"2026-12-23","label":"Rent","kind":"bill","pool":"personal","source":"occurrence","state":"expected","expected_cents":-1000,"low_cents":-1000,"high_cents":-1000,"probability_bp":10000}],"balance_after_cents":4000}],
+            "earmarked_cents":0,"stale":[],"data_gaps":[],"notes":[]}"""
+        val f = BrainJson.decodeFromString(Forecast.serializer(), body)
+        assertEquals(false, f.bands)
+        val p = f.personal!!
+        assertEquals(4000, p.lowestDay!!.p50Cents)
+        assertEquals(10000, p.firstBelowBuffer!!.probabilityBp)
+        assertTrue(p.series.all { it.lowCents == it.expectedCents && it.expectedCents == it.highCents })
+        assertEquals(-1000, f.calendar.single().items.single().expectedCents)
+    }
+
+    @Test fun reservesRecurringOccurrencesRolesAndTransfersParseAsTheServerSendsThem() {
+        val res = BrainJson.decodeFromString(Reserves.serializer(), """{"capability":"cashflow","as_of":"2026-12-22","engine":"rust","estimate":true,
+            "reserves":[{"sid":"abc123def456","label":"Car insurance","due":"2027-10-12","planned":660.0,"funded":0.0,"need":660.0,"set_aside_this_payday":55.0,"next_payday":"2027-01-05","earmarked_so_far":165.0,"per_month":55.0,"status":"on_track","catch_up":false,"runway_periods":9,"schedule":[{"payday":"2027-01-05","set_aside":55.0}]}],
+            "buckets":[{"sid":"x","label":"Service","annualised":396.0,"per_month":33.0,"reserved":33.0,"reason":"within_cap"}],
+            "totals":{"set_aside_this_payday":55.0,"earmarked_so_far":165.0,"irregular_per_month":33.0,"irregular_uncapped_per_month":33.0,"irregular_cap":120.0,"discretionary_monthly":800.0,"over_cap":false},"paydays":["2027-01-05"],"basis":"x"}""")
+        assertEquals("on_track", res.reserves.single().status)
+        assertEquals(120.0, res.totals.irregularCap)
+        val occ = BrainJson.decodeFromString(Occurrences.serializer(), """{"capability":"cashflow","as_of":"2026-12-22","engine":"rust","auto":false,
+            "occurrences":[{"occ":"o1","sid":"s1","label":"Streaming","due":"2026-12-24","window":{"from":"2026-12-23","to":"2026-12-25"},"expected":48.0,"low":48.0,"high":48.0,"direction":"out","state":"suggested","tx":"tx1","score":0.9,"delta":0.0,"days_late":0,"confirmed":false,"extra_txs":[]}],
+            "counts":{"suggested":1},"basis":"x"}""")
+        assertEquals("tx1", occ.occurrences.single().tx)
+        val rec = BrainJson.decodeFromString(RecurringQueue.serializer(), """{"capability":"cashflow","as_of":"2026-12-22","engine":"rust",
+            "candidates":[{"sid":"c1","cadence":"annual","n":3,"next_due":"2027-10-12","season":{"month":10,"day":12},"drift_bp":300,"range":{"low_cents":1,"expected_cents":2,"high_cents":3},"planned_cents":2,"confidence_bp":8800,"tier":"active","state":"candidate","accept_ready":true,"reasons":["a"],"occurrences":[],"accepted":false,"regularity":{"sid":"c1","class":"regular"}}],
+            "irregular":[],"regularity":[{"sid":"c1","class":"drifting","late_n":0,"missing_n":0,"states":{"late":1,"missing":0}}],"basis":"x"}""")
+        assertEquals(true, rec.candidates.single().acceptReady)
+        assertEquals("drifting", rec.regularity.single().kind)
+        val roles = BrainJson.decodeFromString(CashflowRoles.serializer(), """{"capability":"cashflow","as_of":"2026-12-22","engine":"rust",
+            "roles":[{"account":"a1","name":"Main","role":"income","roles":["income","spending"],"origin":"person","resolved":{"roles":["income","spending"],"pools":["personal"],"liquidity":"spendable"}}],
+            "suggestions":[{"account":"a2","name":"Home","role":"shared_household","roles":["shared_household"],"confidence":"high","reasons":["two_holders"]}],"unassigned":["a3"],"note":"x"}""")
+        assertEquals(listOf("income", "spending"), roles.roles.single().roles)
+        assertEquals(listOf("a3"), roles.unassigned)
+        val tr = BrainJson.decodeFromString(CashflowTransfers.serializer(), """{"capability":"cashflow","as_of":"2026-12-22",
+            "pairs":[{"out":"o","in":"i","out_account":"a1","in_account":"a2","amount_cents":30000,"out_day":"2026-12-05","in_day":"2026-12-05","days":0,"class":"pool_flow","kind":"internal","state":"auto","reasons":[],"out_name":"A","in_name":"B","amount":300.0}],
+            "queue":[{"outs":["o2"],"ins":["i2","i3"],"amount_cents":12000,"options":[{"out":"o2","in":"i2","days":1},{"out":"o2","in":"i3","days":3}],"truncated":false,"amount":120.0}],
+            "neutral":["o","i"],"window_days":3,"engine":"rust","confirmed":[{"out_tx":"a","in_tx":"b","kind":"internal","status":"confirmed","amount":200.0,"out_name":"A","in_name":"B","out_day":"2026-11-12","in_day":"2026-11-12"}]}""")
+        assertEquals("pool_flow", tr.pairs.single().kind)
+        assertEquals("i3", tr.queue.single().options[1].inTx)
+        assertEquals("a", tr.confirmed.single().outTx)
+    }
+
+    // ── what leaves the phone ──
+
+    @Test fun theCashflowReadsAreAllowedAndNothingElseOfTheLayerIs() {
+        for (p in listOf("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast")) assertTrue(FinanceApi.allowed("cashflow/$p"), p)
+        for (bad in listOf("cashflow/write", "cashflow/../x", "cashflow/spendable/x", "cashflow/roles/a1", "cashflow/tax", "cashflow/")) assertTrue(!FinanceApi.allowed(bad), bad)
+        assertTrue(FinanceApi.allowed("cashflow"))
+    }
+
+    private val seen = mutableListOf<HttpRequestData>()
+    private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+
+    private fun api(status: HttpStatusCode = HttpStatusCode.OK, body: String = """{"ok":true,"message":"done"}""") =
+        FinanceApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req -> seen += req; respond(body, status, jsonHeaders) }))
+
+    private fun bodyOf(r: HttpRequestData): JsonObject = Json.parseToJsonElement((r.body as TextContent).text).jsonObject
+
+    @Test fun anEditIsPostedAsExactlyOperationAndArgsWithTheCashflowAllowlist() = runTest {
+        api().planCall(false, "role_set", CashflowEdit.RoleSet("a1", listOf("spending")).toArgs())
+        api().planCall(true, "occurrence_set", CashflowEdit.OccurrenceSet("s1", "2026-12-24", "skip").toArgs())
+        assertEquals(listOf("/v1/finance/view/plan/prepare", "/v1/finance/view/plan/write"), seen.map { it.url.encodedPath })
+        assertTrue(seen.all { it.method == HttpMethod.Post && it.headers[HttpHeaders.Authorization] == "Bearer sbmcp_t" })
+        for (r in seen) assertEquals(setOf("operation", "args"), bodyOf(r).keys)
+        assertEquals("role_set", bodyOf(seen[0])["operation"]!!.jsonPrimitive.content)
+        seen.clear()
+        for (bad in listOf("limit_set", "category_set", "role_wipe", "")) assertFailsWith<FinanceException> { api().planCall(true, bad, JsonObject(emptyMap())) }
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test fun everyEditSendsExactlyTheKeysTheServersValidatorAccepts() {
+        fun keys(e: CashflowEdit) = e.toArgs().keys
+        assertEquals(setOf("account", "roles"), keys(CashflowEdit.RoleSet("a", listOf("income", "spending"))))
+        assertEquals(setOf("account"), keys(CashflowEdit.RoleClear("a")))
+        assertEquals(setOf("out_tx", "in_tx"), keys(CashflowEdit.PairConfirm("o", "i")))
+        assertEquals(setOf("out_tx", "in_tx"), keys(CashflowEdit.PairClear("o", "i")))
+        assertEquals(setOf("sid", "due", "action"), keys(CashflowEdit.OccurrenceSet("s", "2026-12-24", "skip", tx = "ignored", amountCents = 5)))
+        assertEquals(setOf("sid", "due", "action", "tx"), keys(CashflowEdit.OccurrenceSet("s", "2026-12-24", "confirm", tx = "t", amountCents = 5)))
+        assertEquals(setOf("sid", "due", "action", "amount_cents", "paid_on"), keys(CashflowEdit.OccurrenceSet("s", "2026-12-24", "mark_paid", amountCents = 4800, paidOn = "2026-12-24")))
+        assertEquals(setOf("sid", "action"), keys(CashflowEdit.RecurringSet("s", "accept", label = "x", amountCents = 1)))
+        assertEquals(setOf("sid", "action", "label", "amount_cents", "month", "day"), keys(CashflowEdit.RecurringSet("s", "edit", "x", 100, 10, 12)))
+        assertEquals(setOf("sid", "action"), keys(CashflowEdit.ReserveSet("s", "set")))
+        assertEquals(setOf("sid", "account", "amount_cents"), keys(CashflowEdit.EarmarkSet("s", "a", 0)))
+        assertEquals(setOf("goal", "amount_cents", "kind"), keys(CashflowEdit.GoalContributionSet("g", 14_000)))
+        assertEquals(setOf("goal", "amount_cents", "kind", "recurring_sid"), keys(CashflowEdit.GoalContributionSet("g", 14_000, "per_payday", "s")))
+        assertEquals(setOf("action", "id"), keys(CashflowEdit.DebtTermsSet(action = "close", id = "7")))
+        assertEquals(setOf("action", "label", "kind", "apr_bp", "min_payment_cents"), keys(CashflowEdit.DebtTermsSet(label = "Loan", kind = "loan", aprBp = 450, minPaymentCents = 10_000)))
+        assertEquals(setOf("action", "id", "label", "kind", "apr_bp", "min_payment_cents", "due_day", "balance_cents", "recurring_sid"),
+            keys(CashflowEdit.DebtTermsSet("set", "7", "Loan", "loan", 450, 10_000, 28, 500_000, "s")))
+        // the operation names are the ones of the proxy's allowlist
+        assertTrue(listOf(CashflowEdit.RoleSet("a", listOf("income")), CashflowEdit.PairConfirm("o", "i"), CashflowEdit.EarmarkSet("s", "a", 1)).all { it.operation in FinanceApi.CASHFLOW_OPS })
+    }
+
+    @Test fun centsGoOutAsIntegersNeverAsDecimals() {
+        val args = CashflowEdit.EarmarkSet("s", "a", 16_500).toArgs()
+        val p = args["amount_cents"] as JsonPrimitive
+        assertEquals("16500", p.content)
+        assertTrue(!p.isString)
+    }
+
+    // ── the repository maps what the proxy answers ──
+
+    @Test fun aWriteAnswerIsNeverAnAuthErrorAndAStaleOneAsksToPrepareAgain() = runTest {
+        val edit = CashflowEdit.OccurrenceSet("s", "2026-12-24", "skip")
+        fun repoFor(status: HttpStatusCode, body: String) = FinanceRepository(api(status, body), "o", nowMs = { 0L })
+        val prepared = PlanPrepared("occurrence_set", edit.toArgs(), JsonPrimitive("r1"), "p")
+        assertEquals(EditResult.Failed(EditFailure.Stale), repoFor(HttpStatusCode.Conflict, """{"error":{"code":"finance.stale","message":"m"}}""").writeEdit(prepared))
+        assertEquals(EditResult.Failed(EditFailure.NeedsCard), repoFor(HttpStatusCode.Forbidden, """{"error":{"code":"finance.personal_only","message":"m"}}""").writeEdit(prepared))
+        assertEquals(EditResult.Failed(EditFailure.Off), repoFor(HttpStatusCode.NotFound, """{"error":{"code":"finance.writes_disabled","message":"m"}}""").writeEdit(prepared))
+        val bad = repoFor(HttpStatusCode.UnprocessableEntity, """{"error":{"code":"finance.invalid","message":"only mark_paid takes an amount or a date"}}""").prepareEdit(edit)
+        assertEquals(EditResult.Failed(EditFailure.Invalid("only mark_paid takes an amount or a date")), bad)
+        assertIs<EditResult.Ok<PlanDone>>(repoFor(HttpStatusCode.OK, """{"ok":true,"message":"done"}""").writeEdit(prepared))
+    }
+
+    @Test fun theWriteCarriesTheRevisionOfItsPrepare() = runTest {
+        val r = FinanceRepository(api(), "o", nowMs = { 0L })
+        val prep = PlanPrepared("reserve_set", CashflowEdit.ReserveSet("s", "set").toArgs(), JsonPrimitive("abc123"), "p")
+        r.writeEdit(prep)
+        val args = bodyOf(seen.last())["args"]!!.jsonObject
+        assertEquals(setOf("sid", "action", "rev"), args.keys)
+        assertEquals("abc123", args["rev"]!!.jsonPrimitive.content)
+    }
+
+    // ── the controller ──
+
+    @Test fun theControllerReadsOnlyThePartsThatAreOn() = runTest {
+        val src = object : FinanceSource {
+            val asked = mutableListOf<String>()
+            override suspend fun fetch(path: String, query: Map<String, String>): String {
+                asked += path
+                if (path == "cashflow/status") return """{"capability":"cashflow","parts":{"plan":true,"forecast":false,"reserves":false,"roles":true}}"""
+                return FinanceDemoSource().fetch(path, query)
+            }
+        }
+        val c = CashflowController(FinanceRepository(src, "o", nowMs = { 0L }), this)
+        c.start(); advanceUntilIdle()
+        val s = c.state.value
+        assertIs<FinanceLoad.Ready<Spendable>>(s.spendable)
+        assertIs<FinanceLoad.Ready<CashflowRoles>>(s.roles)
+        assertTrue(s.forecast.isHidden() && s.reserves.isHidden() && s.recurring.isHidden() && s.occurrences.isHidden())
+        assertTrue("cashflow/forecast" !in src.asked && "cashflow/reserves" !in src.asked)
+        c.stop()
+    }
+
+    @Test fun aMissingStatusHidesEverythingSoTheTabFallsBackToFlussi() = runTest {
+        val src = object : FinanceSource {
+            override suspend fun fetch(path: String, query: Map<String, String>): String =
+                throw FinanceException(FinanceFailure.NOT_FOUND, "finance.not_found", "x")
+        }
+        val c = CashflowController(FinanceRepository(src, "o", nowMs = { 0L }), this)
+        c.start(); advanceUntilIdle()
+        val s = c.state.value
+        assertTrue(s.status.isHidden() && s.spendable.isHidden() && s.forecast.isHidden() && s.roles.isHidden())
+        c.stop()
+    }
+
+    @Test fun anEditIsPreparedThenConfirmedThenEverythingIsReadAgain() = runTest {
+        val c = CashflowController(repo, this)
+        c.start(); advanceUntilIdle()
+        assertEquals(1, ready(c.state.value.roles).suggestions.size)
+        c.propose(CashflowEdit.RoleSet("a-home", listOf("shared_household"))); advanceUntilIdle()
+        val pending = c.state.value.pending!!
+        assertTrue(pending.prepared.preview.isNotBlank())
+        // nothing changed yet: a prepare writes nothing
+        assertEquals(1, ready(c.state.value.roles).suggestions.size)
+        c.confirm(); advanceUntilIdle()
+        assertNull(c.state.value.pending)
+        assertEquals(1, c.state.value.saved)
+        val roles = ready(c.state.value.roles)
+        assertTrue(roles.suggestions.isEmpty())
+        assertEquals(listOf("shared_household"), roles.roles.single { it.account == "a-home" }.roles)
+        c.stop()
+    }
+
+    @Test fun cancellingAPendingEditChangesNothing() = runTest {
+        val c = CashflowController(repo, this)
+        c.start(); advanceUntilIdle()
+        c.propose(CashflowEdit.OccurrenceSet("s-stream", "2026-12-24", "mark_paid")); advanceUntilIdle()
+        c.cancel()
+        assertNull(c.state.value.pending)
+        assertEquals("expected", ready(c.state.value.occurrences).occurrences.single { it.sid == "s-stream" }.state)
+        c.stop()
+    }
+
+    @Test fun markingABillAsPaidShowsUpOnTheNextRead() = runTest {
+        val c = CashflowController(repo, this)
+        c.start(); advanceUntilIdle()
+        c.propose(CashflowEdit.OccurrenceSet("s-stream", "2026-12-24", "mark_paid")); advanceUntilIdle()
+        c.confirm(); advanceUntilIdle()
+        val o = ready(c.state.value.occurrences)
+        assertEquals("manual_paid", o.occurrences.single { it.sid == "s-stream" }.state)
+        assertEquals(o.occurrences.size, o.counts.values.sum())
+        c.stop()
+    }
+
+    @Test fun aStaleWritePreparesAgainAndAskedForConfirmationAgain() = runTest {
+        var writes = 0
+        val inner = FinanceDemoSource()
+        val src = object : FinanceSource {
+            override suspend fun fetch(path: String, query: Map<String, String>) = inner.fetch(path, query)
+            override suspend fun planCall(write: Boolean, operation: String, args: JsonObject): String {
+                if (write && writes++ == 0) throw FinanceException(FinanceFailure.SERVER, "finance.stale", "m", status = 409)
+                return inner.planCall(write, operation, args)
+            }
+        }
+        val c = CashflowController(FinanceRepository(src, "o", nowMs = { 0L }), this)
+        c.start(); advanceUntilIdle()
+        c.propose(CashflowEdit.RecurringSet("c-ins", "accept")); advanceUntilIdle()
+        c.confirm(); advanceUntilIdle()
+        assertEquals(EditFailure.Stale, c.state.value.failure)
+        assertTrue(c.state.value.pending != null)
+        assertEquals(0, c.state.value.saved)
+        c.confirm(); advanceUntilIdle()
+        assertEquals(1, c.state.value.saved)
+        assertEquals(true, ready(c.state.value.recurring).candidates.single { it.sid == "c-ins" }.accepted)
+        c.stop()
+    }
+
+    @Test fun theLayerAndWriteCapabilitiesComeFromTheStatus() {
+        fun st(vararg caps: String) = FinanceStatus(enabled = true, capabilities = caps.associateWith { true })
+        assertTrue(!st("bank_feed").cashflowLayerVisible())
+        assertTrue(st("cashflow").cashflowLayerVisible())
+        assertTrue(!st("cashflow").cashflowEditable())
+        assertTrue(st("cashflow", "app_writes").cashflowEditable())
+    }
+}

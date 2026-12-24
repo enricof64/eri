@@ -425,7 +425,8 @@ impl GuardedFileSystem<Ctx> for Bridge {
                     return Err(FsError::Forbidden);
                 }
                 let p = self.store.phys(&space, &rel).ok_or(FsError::NotFound)?;
-                let f = blk(|| std::fs::File::open(p)).map_err(|e| ioe(&e))?;
+                let f = blk(|| eri_files_core::fsops::open_under(&space.root, &p))
+                    .map_err(|e| ioe(&e))?;
                 return Ok(Box::new(ReadFile(f, M::of(&m))) as Box<dyn DavFile>);
             }
             let (space, rel) = self.target(ctx, path, true)?;

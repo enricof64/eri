@@ -17,6 +17,8 @@ export const NAV = [
 ];
 
 const SAFE = /^[\w.\-:]{1,80}$/;
+/** The tabs of «Budget e cassa» (the third, «Flussi», is the classic history view under `#/legacy`). */
+export const BUDGET_TABS = ['month', 'cash'];
 
 /** `parseRoute('#/accounts/c1')` → `{ name: 'accounts', id: 'c1' }`. Anything unknown is the overview (never a blank page). */
 export function parseRoute(hash) {
@@ -28,6 +30,7 @@ export function parseRoute(hash) {
     try { id = decodeURIComponent(rest[0]); } catch { id = ''; }
     if (!SAFE.test(id)) id = '';
   }
+  if (name === 'flows') return { name, id: BUDGET_TABS.includes(id) ? id : '' };
   return { name, id: name === 'accounts' || name === 'holdings' ? id : '' };
 }
 

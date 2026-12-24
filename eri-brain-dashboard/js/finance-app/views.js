@@ -10,12 +10,13 @@
 import { soonHtml } from './states.js';
 import { overview } from './view-overview.js';
 import { accounts, holdings } from './view-accounts.js';
+import { flows } from './view-budget.js';
 
 export const views = {
   overview,
   accounts,
   holdings,
-  flows: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'flows') },
+  flows,
   goals: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'goals') },
   analysis: { load: async () => null, render: (_d, { h }) => soonHtml(h, 'analysis') },
 };

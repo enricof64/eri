@@ -22,7 +22,7 @@ const fmt = (iso, opts) => d(M.parseIso(iso), { timeZone: 'UTC', ...opts });
  * the birthday and reminders), `isCurrent` tells whether the card is still the
  * one on screen when an answer arrives.
  */
-export async function mountHeat(host, { id, detail, user, isCurrent = () => true, today = new Date() }) {
+export async function mountHeat(host, { id, detail, user, isCurrent = () => true, today = new Date(), load: loadOverride = null }) {
   const now = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
   const st = {
     year: now.getUTCFullYear(), month: now.getUTCMonth(),
@@ -31,6 +31,7 @@ export async function mountHeat(host, { id, detail, user, isCurrent = () => true
   };
 
   async function load() {
+    if (loadOverride) return loadOverride(st.year, st.kinds);
     const q = new URLSearchParams({ year: String(st.year), user_id: user || '' });
     const kq = M.kindQuery(st.kinds);
     if (kq) q.set('kind', kq);

@@ -1,0 +1,49 @@
+/* ERI Finance, «Budget e cassa» (js/finance-app/view-budget.js, view-cash.js, view-roles.js). Prefix `fa-`. Colours only through the tokens of
+ * finance-app.css (`--fa-*`), so light, dark and high contrast work with no rule here. Nothing is told by colour alone: every state has a word and an icon. */
+
+.fa-tabrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.fa-tabrow .fa-tabs { margin-bottom: var(--fa-gap); max-width: 100%; overflow-x: auto; }
+.fa-asof { margin-bottom: var(--fa-gap); }
+.fa-mid { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.fa-sub-fig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.fa-hero-card { grid-column: auto; }
+.fa-lines, .fa-facts, .fa-notes, .fa-envs, .fa-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fa-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.fa-line:last-child { border-bottom: 0; }
+.fa-line > span:first-child { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.fa-lock { display: inline-flex; color: var(--t2); } .fa-lock .ms { font-size: 16px; }
+.fa-note { font-size: 12.5px; line-height: 1.5; color: var(--t2); text-wrap: pretty; }
+.fa-note b { color: var(--t1); font-weight: 500; }
+.fa-notes { gap: 4px; font-size: 12.5px; color: var(--t2); list-style: disc; padding-left: 18px; }
+.fa-split { display: flex; height: 10px; gap: 2px; border-radius: 5px; overflow: hidden; }
+.fa-split i { display: block; min-width: 3px; }
+.fa-seg-1 { background: var(--fa-c5); } .fa-seg-2 { background: var(--fa-c3); } .fa-seg-3 { background: var(--fa-c2); } .fa-seg-4 { background: var(--fa-c4); } .fa-seg-5 { background: var(--fa-c1); }
+.fa-seg-free { background: var(--fa-gold-fill); }
+.fa-chip-warn { color: var(--fa-dn); border-color: var(--fa-dn); }
+.fa-chip-ok { color: var(--fa-up); border-color: var(--fa-up); }
+.fa-chip .ms { font-size: 13px; vertical-align: -2px; margin-right: 4px; }
+.fa-banner { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-list); background: var(--s2); border: 1px solid var(--line2); font-size: 13px; line-height: 1.5; }
+.fa-banner .ms { font-size: 18px; flex: none; }
+.fa-banner-warn { border-color: var(--fa-dn); }
+.fa-banner-warn .ms { color: var(--fa-dn); }
+.fa-sumtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fa-sumtable th, .fa-sumtable td { padding: 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; text-align: left; }
+.fa-sumtable td { text-align: right; }
+.fa-sumtable .fa-total th, .fa-sumtable .fa-total td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--line2); }
+.fa-prog { display: flex; flex-direction: column; gap: 4px; }
+.fa-split-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.fa-envs { gap: 12px; }
+.fa-env { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.fa-env .fa-bar-track { grid-column: 1 / -1; grid-row: 2; }
+.fa-env-n { overflow-wrap: anywhere; }
+.fa-env-v { text-align: right; }
+.fa-bar-over .fa-bar-fill { background: var(--fa-dn); }
+.fa-facts { gap: 6px; font-size: 13px; }
+.fa-btn-s { padding: 4px 12px; min-height: 30px; font-size: 12.5px; }
+.fa-btn-primary { background: var(--fa-gold-fill); color: var(--fa-on-gold); border-color: transparent; }
+.fa-btn-primary:hover { background: var(--fa-gold-fill); filter: brightness(1.06); }
+.fa-btn[disabled] { opacity: .55; cursor: default; }
+.fa-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.fa-live-msg { min-height: 1.4em; font-size: 12.5px; color: var(--t2); }
+.fa-live-msg[data-kind="error"] { color: var(--fa-dn); }
+@media (max-width: 860px) { .fa-big { font-size: 34px; } }

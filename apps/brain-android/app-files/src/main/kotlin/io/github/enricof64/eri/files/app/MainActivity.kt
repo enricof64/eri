@@ -67,8 +67,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         share = intent.takeIf { it?.action == Intent.ACTION_SEND || it?.action == Intent.ACTION_SEND_MULTIPLE }
         invitations = isInvitationLink(intent)
-        // Android 13+: without it the upload progress is not shown (the upload itself does not need it). Asked once the app is opened.
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        // Android 13+: without it the upload progress is not shown (the upload itself does not need it). Asked once when the app is opened, not again after a rotation or a process restore.
+        if (savedInstanceState == null && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
