@@ -26,6 +26,7 @@ pub mod photos;
 pub mod profile;
 pub mod relations;
 pub mod sched;
+pub mod syncapi;
 
 pub use actorauth::{Actor, Verified};
 
@@ -119,6 +120,7 @@ pub fn router(app: App) -> Router {
         .merge(interactions::routes())
         .merge(photos::routes())
         .merge(sched::routes::routes())
+        .merge(syncapi::routes())
         .layer(axum::middleware::from_fn_with_state(app.clone(), verify));
     Router::new()
         .route("/health", get(health))

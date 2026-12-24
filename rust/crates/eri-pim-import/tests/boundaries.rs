@@ -119,6 +119,10 @@ fn the_transport_is_the_only_socket_and_names_no_verb_of_its_own() {
         .split("[lints]")
         .next()
         .unwrap()
+        // the test-only certificate generator is not part of the transport
+        .split("[dev-dependencies]")
+        .next()
+        .unwrap()
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -127,9 +131,11 @@ fn the_transport_is_the_only_socket_and_names_no_verb_of_its_own() {
         deps,
         vec![
             "eri-pim-import.workspace = true",
-            "eri-pim-sync.workspace = true"
+            "eri-pim-sync.workspace = true",
+            "rustls.workspace = true",
+            "webpki-roots.workspace = true",
         ],
-        "the transport depends on the two trait crates and the standard library only"
+        "the transport depends on the two trait crates, the standard library and the TLS stack (rustls, ring) only"
     );
 }
 

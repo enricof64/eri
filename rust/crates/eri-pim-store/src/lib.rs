@@ -20,6 +20,7 @@ pub mod people;
 pub mod photos;
 pub mod relations;
 pub mod sched;
+pub mod sync;
 
 use deadpool_postgres::Pool;
 
@@ -122,6 +123,18 @@ impl Store {
         if row.get::<_, i64>(0) == 0 {
             return Err(StoreError::Schema(
                 "migration 0033_pim_schema is not applied".into(),
+            ));
+        }
+        // the change journal columns of 0038_pim_sync: the calendar writers record who made each change
+        let col = c
+            .query_one(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'pim' AND table_name = 'change_log' AND column_name = 'origin'",
+                &[],
+            )
+            .await?;
+        if col.get::<_, i64>(0) == 0 {
+            return Err(StoreError::Schema(
+                "migration 0038_pim_sync is not applied".into(),
             ));
         }
         Ok(())

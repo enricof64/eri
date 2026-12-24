@@ -4,9 +4,9 @@
 //! * **Only what the traits allow.** The import transport takes its verb from `eri_pim_import::transport::Method` (GET, PROPFIND,
 //!   REPORT). The sync transport takes it from `eri_pim_sync::transport::Verb`, whose write verbs can be put in a request only
 //!   with a `WriteGrant` (a calendar enabled for write, the global flag on): this file never names a verb of its own.
-//! * **Plain `http://` only.** The sources of an import are reached on the internal network. An `https://` URL is refused with a
-//!   clear code (`tls_not_supported`): terminate TLS in front of the source on a trusted network, or follow up with a TLS
-//!   transport; nothing is silently downgraded.
+//! * **`http://` and `https://`.** An `https://` URL is reached over TLS (rustls with the `ring` provider, the Mozilla roots, plus the
+//!   certificates of `ca_pem` for a private authority); the certificate is always checked and nothing is silently downgraded to
+//!   plain text. Failures are the codes `tls` (the handshake or the certificate) and `bad_url`.
 //! * **No redirects followed**, no cookies, one request per connection, bounded response (64 MiB) and bounded time.
 //! * Errors are codes, never a URL, a header or a body.
 
@@ -14,6 +14,7 @@ use eri_pim_import::transport::{Request, Response, Transport, TransportError};
 use eri_pim_sync::transport::{SyncRequest, SyncResponse, SyncTransport, SyncTransportError};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::Arc;
 use std::time::Duration;
 
 const MAX_RESPONSE: usize = 64 << 20;
@@ -22,12 +23,15 @@ const MAX_HEADER: usize = 64 << 10;
 #[derive(Debug, Clone)]
 pub struct HttpTransport {
     pub timeout: Duration,
+    /// extra trust anchors (PEM) for an `https://` source behind a private authority; empty = the public roots only
+    pub ca_pem: Vec<u8>,
 }
 
 impl Default for HttpTransport {
     fn default() -> Self {
         HttpTransport {
             timeout: Duration::from_secs(60),
+            ca_pem: Vec::new(),
         }
     }
 }
@@ -36,12 +40,14 @@ fn err(code: &str) -> TransportError {
     TransportError(code.to_string())
 }
 
-/// `http://host[:port]/path?query` -> (host, port, path-and-query)
-fn split(url: &str) -> Result<(String, u16, String), TransportError> {
-    if url.starts_with("https://") {
-        return Err(err("tls_not_supported"));
-    }
-    let rest = url.strip_prefix("http://").ok_or_else(|| err("bad_url"))?;
+/// `http(s)://host[:port]/path?query` -> (secure, host, port, path-and-query)
+fn split(url: &str) -> Result<(bool, String, u16, String), TransportError> {
+    let (secure, rest) = match (url.strip_prefix("http://"), url.strip_prefix("https://")) {
+        (Some(r), _) => (false, r),
+        (_, Some(r)) => (true, r),
+        _ => return Err(err("bad_url")),
+    };
+    let default_port = if secure { 443 } else { 80 };
     let (hostport, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
@@ -53,14 +59,73 @@ fn split(url: &str) -> Result<(String, u16, String), TransportError> {
         Some((h, p)) if !h.ends_with(']') || h.starts_with('[') => {
             (h.to_string(), p.parse::<u16>().map_err(|_| err("bad_url"))?)
         }
-        _ => (hostport.to_string(), 80),
+        _ => (hostport.to_string(), default_port),
     };
-    Ok((host, port, path.to_string()))
+    Ok((secure, host, port, path.to_string()))
 }
 
 type Headers = Vec<(String, String)>;
 
+trait Wire: Read + Write {}
+impl<T: Read + Write> Wire for T {}
+
+/// A TLS failure (the handshake, the certificate) is `tls`; anything else keeps the code of the step.
+fn wire_err(e: &std::io::Error, step: &str) -> TransportError {
+    if e.get_ref()
+        .is_some_and(|i| i.is::<rustls::Error>() || i.to_string().contains("certificate"))
+    {
+        err("tls")
+    } else {
+        err(step)
+    }
+}
+
+/// The Mozilla roots plus the certificates of `ca_pem`.
+fn tls_config(ca_pem: &[u8]) -> Result<Arc<rustls::ClientConfig>, TransportError> {
+    let mut roots =
+        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    if !ca_pem.is_empty() {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
+        let mut n = 0;
+        for c in CertificateDer::pem_slice_iter(ca_pem) {
+            roots
+                .add(c.map_err(|_| err("tls"))?)
+                .map_err(|_| err("tls"))?;
+            n += 1;
+        }
+        if n == 0 {
+            return Err(err("tls"));
+        }
+    }
+    // deprecated only for "no post-quantum key exchange": a calendar client needs none, and `ring` is the provider this workspace allows
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| err("tls"))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(cfg))
+}
+
 impl HttpTransport {
+    /// A request to ERI's OWN internal API (the eri-pim service), with any method: the sync runner's way to the native calendar. It is
+    /// not a way to a remote calendar (those go through `SyncTransport`, whose write verbs need a grant) and it is never given a URL
+    /// that came from a remote.
+    pub fn call_internal(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(String, String)],
+        body: &[u8],
+    ) -> Result<(u16, Headers, Vec<u8>), TransportError> {
+        // the method comes from the caller (the runner names its own); the transport names none and only checks its shape
+        if method.is_empty() || !method.bytes().all(|b| b.is_ascii_uppercase()) {
+            return Err(err("bad_method"));
+        }
+        self.exchange(method, url, headers, body)
+    }
+
     /// One request on its own connection: (status, response headers, body).
     fn exchange(
         &self,
@@ -69,12 +134,12 @@ impl HttpTransport {
         headers: &[(String, String)],
         body: &[u8],
     ) -> Result<(u16, Headers, Vec<u8>), TransportError> {
-        let (host, port, path) = split(url)?;
+        let (secure, host, port, path) = split(url)?;
         let mut head = format!(
             "{} {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\n",
             method,
             path,
-            if port == 80 {
+            if port == if secure { 443 } else { 80 } {
                 host.clone()
             } else {
                 format!("{host}:{port}")
@@ -94,20 +159,35 @@ impl HttpTransport {
             head.push_str(&format!("Content-Length: {}\r\n", body.len()));
         }
         head.push_str("\r\n");
-        let addr = (host.as_str(), port)
+        // every address the name resolves to, in order: `localhost` is often `::1` first and the server only on IPv4
+        let addrs: Vec<_> = (host.as_str(), port)
             .to_socket_addrs()
             .map_err(|_| err("dns"))?
-            .next()
-            .ok_or_else(|| err("dns"))?;
-        let mut s = TcpStream::connect_timeout(&addr, self.timeout).map_err(|_| err("connect"))?;
+            .collect();
+        if addrs.is_empty() {
+            return Err(err("dns"));
+        }
+        let s = addrs
+            .iter()
+            .find_map(|a| TcpStream::connect_timeout(a, self.timeout).ok())
+            .ok_or_else(|| err("connect"))?;
         s.set_read_timeout(Some(self.timeout))
             .map_err(|_| err("socket"))?;
         s.set_write_timeout(Some(self.timeout))
             .map_err(|_| err("socket"))?;
+        let mut s: Box<dyn Wire> = if secure {
+            let name = rustls::pki_types::ServerName::try_from(host.clone())
+                .map_err(|_| err("bad_url"))?;
+            let conn = rustls::ClientConnection::new(tls_config(&self.ca_pem)?, name)
+                .map_err(|_| err("tls"))?;
+            Box::new(rustls::StreamOwned::new(conn, s))
+        } else {
+            Box::new(s)
+        };
         // one write: a server that answers before it has read the body must not reset the connection under us
         let mut out = head.into_bytes();
         out.extend_from_slice(body);
-        s.write_all(&out).map_err(|_| err("write"))?;
+        s.write_all(&out).map_err(|e| wire_err(&e, "write"))?;
         let mut buf = Vec::new();
         let mut chunk = [0u8; 16 * 1024];
         loop {
@@ -119,7 +199,16 @@ impl HttpTransport {
                         return Err(err("too_large"));
                     }
                 }
-                Err(_) => return Err(err("read")),
+                // a server that closes without a TLS close_notify has still said all it had to say: the length checks of
+                // `parse_response` catch a body that was cut short
+                Err(e)
+                    if secure
+                        && e.kind() == std::io::ErrorKind::UnexpectedEof
+                        && !buf.is_empty() =>
+                {
+                    break;
+                }
+                Err(e) => return Err(wire_err(&e, "read")),
             }
         }
         parse_response(&buf)

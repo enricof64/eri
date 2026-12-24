@@ -34,6 +34,22 @@ pub fn routes() -> Router<App> {
 
 type R<T> = Result<T, Response>;
 
+/// Who wrote, for the change journal (`eri_pim_store::sync::origin_of`): a person's own call is `api:`; an agent token, an
+/// impersonation or a service credential is `agent:`, which is never allowed to put guests on a remote calendar.
+fn who_tag(act: &Actor, scope: &str) -> String {
+    if act.service
+        || !act.impersonator.is_empty()
+        || matches!(
+            act.via.as_str(),
+            "mcp-token" | "impersonation" | "service-token"
+        )
+    {
+        format!("agent:{scope}")
+    } else {
+        format!("api:{scope}")
+    }
+}
+
 const BIRTHDAYS: &str = "Birthdays (from contacts)";
 
 fn coded(status: u16, msg: &str, code: &str) -> Response {
@@ -570,7 +586,7 @@ async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Byte
                 if_none_match_star: true,
                 ..Cond::default()
             },
-            &format!("api:{scope}"),
+            &who_tag(&act, &scope),
         )
         .await
     {
@@ -734,7 +750,7 @@ async fn update_inner(
                 if_match: Some(f.etag.clone()),
                 ..Cond::default()
             },
-            &format!("api:{scope}"),
+            &who_tag(&act, &scope),
         )
         .await
     {
@@ -795,7 +811,7 @@ async fn delete_event(
     let pre = app.sched.pre(f.cal.id, &f.href).await;
     match app
         .store
-        .delete_object(f.cal.id, &f.href, None, &format!("api:{scope}"))
+        .delete_object(f.cal.id, &f.href, None, &who_tag(&act, &scope))
         .await
     {
         Ok(_) => {

@@ -409,7 +409,7 @@ impl Store {
             )
             .await?
             .get(0);
-        tx.execute("INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by) VALUES ('calendar', $1, $2, $3, 'put', $4)", &[&cal, &seq, &href, &who]).await?;
+        tx.execute("INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by, origin, uid) VALUES ('calendar', $1, $2, $3, 'put', $4, $5, $6)", &[&cal, &seq, &href, &who, &crate::sync::origin_of(who), &ix.uid]).await?;
         crate::links::relink(&tx, cal, &ix.uid, &ix.linked_persons).await?;
         tx.commit().await?;
         Ok(if created {
@@ -462,7 +462,7 @@ impl Store {
             )
             .await?
             .get(0);
-        tx.execute("INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by) VALUES ('calendar', $1, $2, $3, 'delete', $4)", &[&cal, &seq, &href, &who]).await?;
+        tx.execute("INSERT INTO pim.change_log (collection_kind, collection_id, seq, href, op, changed_by, origin, uid) VALUES ('calendar', $1, $2, $3, 'delete', $4, $5, $6)", &[&cal, &seq, &href, &who, &crate::sync::origin_of(who), &gone_uid]).await?;
         crate::links::unlink(&tx, cal, &gone_uid).await?;
         tx.commit().await?;
         Ok(DeleteOutcome::Deleted)

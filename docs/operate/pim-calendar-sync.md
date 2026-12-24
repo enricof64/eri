@@ -4,7 +4,7 @@ Design and guarantees: [eri-pim-twoway-sync.md](../dev/eri-pim-twoway-sync.md). 
 (`dav.example.test`).
 
 **State of this release.** The engine, the CalDAV adapter and the Google Calendar API adapter are built and tested against a fake server (in memory, invented data).
-The runner that schedules the runs, the eri-pim side of the local change journal and a TLS transport are the next slice, and Microsoft Graph comes after: **nothing here is switched on or deployed, and no real calendar was touched.**
+The runner that schedules the runs, the change journal on the native side, the link routes and the TLS transport are built too; Microsoft Graph comes after, and the CalDAV connector credentials are not wired to the runner yet: **nothing here is switched on or deployed, and no real calendar was touched.**
 This page tells you what the switches mean so that the first real link is made carefully.
 
 ## What it does
@@ -26,6 +26,22 @@ Everything is **off by default**:
 
 Writing needs **all** of: the global flag on, the kill switch off, the link enabled with direction `write` or `both`, a first sync already
 done, and a real (not dry) run. Otherwise the run only reads and the report says why (`write_denied`).
+
+## Switches of the runner
+
+| Switch | Where | Default |
+|---|---|---|
+| `pim.sync` | Brain settings (eri-pim answers 404 while it is off) | off |
+| `ERI_PIM_SYNC_WRITE` | the runner's environment | off: links read, nothing is written |
+| `ERI_PIM_SYNC_KILL`, `ERI_PIM_SYNC_KILL_FILE` | the runner | off; a file at that path stops everything at once, no restart |
+| `ERI_PIM_SYNC_TICK` | the runner | 30 s between passes |
+| link `interval_secs` | per link | 900 s between runs of a link |
+| link `dry_run` | per link | on: a preview is computed and nothing is written; the first real write needs a preview to have run |
+
+The routes to link a calendar and see its state are in `/v1/pim/sync/links` (a person, for their own calendars): create with the kind
+(`google` or `caldav`) and the remote calendar's id, read `GET /v1/pim/sync/links/{id}` for the state, the last runs (counts only) and the
+conflict copies, confirm a held change with `POST .../confirm`. Apply migration `0038_pim_sync` before updating `eri-pim`; to undo it, stop
+the service and the runner and run `packages/brain_core/db/rollback/0038_pim_sync.sql`.
 
 ## Set up a link, safely
 

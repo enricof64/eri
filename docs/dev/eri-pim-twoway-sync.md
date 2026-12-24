@@ -1,9 +1,8 @@
 # ERI PIM: two-way calendar sync with external calendars
 
-State: **design, adapter interface, engine, CalDAV adapter and Google Calendar API adapter** (crate `rust/crates/eri-pim-sync`, pure; the socket side is
-`eri-connect-http`). Operator guide: [operate/pim-calendar-sync.md](../operate/pim-calendar-sync.md). Microsoft
-Graph comes next, on top of the interface. The runner and the eri-pim side of the local port are the last slice. Nothing is deployed,
-every flag defaults to "no writes".
+State: **design, adapter interface, engine, CalDAV adapter, Google Calendar API adapter, the change journal, the runner and the TLS transport**
+(crate `rust/crates/eri-pim-sync`, pure; the socket side is `eri-connect-http`; the runner is `rust/bins/eri-pim-sync-run`). Operator guide: [operate/pim-calendar-sync.md](../operate/pim-calendar-sync.md). Microsoft
+Graph comes next, on top of the interface. Nothing is deployed, every flag defaults to "no writes".
 
 ## Decision this implements
 
@@ -216,7 +215,9 @@ value from the runner; `Debug` never prints them and no error code carries one.
 2. **Done**: the engine, the CalDAV adapter, the grant-gated write request, `SyncTransport` for `eri-connect-http`, a fake CalDAV server with
    golden transcripts, and the operator runbook; the "no write verbs" guarantee text and its tests are updated.
 3. **Done**: the Google Calendar API adapter (`eri-pim-sync/src/google`), see "The Google adapter" below.
-4. The eri-pim side of the local port (a change journal with origin on the calendar tables), the runner, the TLS transport, Graph.
+4. **Done**: the eri-pim side of the local port (a change journal with origin on the calendar tables, links, state, audit), the runner, the TLS
+   transport. See "The runner and the native side" below.
+5. **Next**: the Microsoft Graph adapter; wiring the CalDAV connector credentials to the runner; the web screens for links (the routes exist).
 
 ## The Google adapter
 
@@ -252,6 +253,35 @@ listing cut by `timeMin` still returns `nextSyncToken` (the adapter falls back t
 a client-chosen id of that shape and whether a deleted id is reused with `409`; whether a cancelled exception keeps its `iCalUID` in a
 listing; the instance id form and the `originalStart` filter for all-day series; the size limits of private extended properties; whether
 a `patch` with identical values bumps the `etag`.
+
+## The runner and the native side
+
+* **Journal with origin.** Migration `0038_pim_sync` (additive, with a rollback) adds `origin` and `uid` to `pim.change_log`, which already records
+  every calendar change in the transaction that makes it. The origin comes from who wrote (`eri_pim_store::sync::origin_of`) and **fails
+  closed**: `api:` and `device:` are a person, `agent:` an agent (an agent token, an impersonation or a service credential calling the calendar
+  API), `sync:` and `conflict:` the engine, `rebuild:`; everything else, and every row that existed before the migration, is `import` and is
+  never pushed. A delete keeps its UID in the journal row. The store names no sync type: the origin is text.
+* **Links, state, audit** are `pim.sync_link`, `pim.sync_state`, `pim.sync_run`, `pim.sync_confirm`: ids, versions, hashes and counts, no event
+  text, no secret (`account_ref` only names the Google account link). A new link is disabled, `read`, `suppress`, `hold`, and in preview.
+* **Routes** (eri-pim, signed actor, all answer `404 pim.sync_disabled` while `pim.sync` of the Brain settings is off, which is how the
+  migration leaves it): `/v1/pim/sync/links...` are PERSON-only (not a service, an agent token or an impersonation; one person never sees
+  another's link); `/v1/pim/sync/runner/...` are SERVICE-only and are the `LocalCalendar` port: journal, object, apply (origin `sync`),
+  conflict copy (origin `conflict`), state, runs, confirmations. A link can be set to `write|both`, or out of preview, only after a preview
+  run exists (`pim.sync.dry_run_first`). Conflict copies are listed with the link's state; they are ordinary local events.
+* **The runner** `eri-pim-sync-run` holds both sides and no database: the native side only through those routes (`HttpPim`, signed as a
+  service actor), the remote through the adapters over `eri-connect-http`. Per link: schedule (`interval_secs`), the engine's backoff
+  (`not_before`), `read|write|both`, preview (a link in preview computes the plan and touches nothing; a `read` link in preview also records
+  what `both` would do), the global write flag `ERI_PIM_SYNC_WRITE`, the kill switch `ERI_PIM_SYNC_KILL` / `ERI_PIM_SYNC_KILL_FILE` (a file
+  stops it without a restart), per-link isolation. Google access tokens come from the Brain API
+  (`POST /v1/internal/google/calendar/{user}/{account}/token`, `use: read|write`: a write token only with the global Google write switch, the
+  person's consent and Google's grant); the runner never holds a refresh token. CalDAV links are stored and shown; the runner does not yet
+  have the connector credentials for them (`remote_kind_not_wired`).
+* **TLS.** `eri-connect-http` speaks `https://` (rustls, `ring`, the Mozilla roots plus `ERI_PIM_SYNC_CA_FILE` for a private authority); a
+  certificate that does not verify is the code `tls` and nothing is sent. Only the runner side reaches it: the crates that write the
+  database still cannot reach a client stack (tests pin it, and the runner's own test pins that no database driver or store is reachable
+  from it).
+* **Deploy order.** Apply migration `0038_pim_sync` before the new `eri-pim` (`check_schema` refuses to start without it), then the runner.
+  Nothing starts syncing: the `pim.sync` switch is off, and a link is off until a person turns it on.
 
 ## Known limits of this slice
 

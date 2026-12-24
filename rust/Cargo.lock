@@ -837,6 +837,9 @@ version = "0.1.0"
 dependencies = [
  "eri-pim-import",
  "eri-pim-sync",
+ "rcgen",
+ "rustls",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -1163,6 +1166,19 @@ dependencies = [
  "chrono-tz",
  "eri-pim-core",
  "quick-xml",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "eri-pim-sync-run"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "eri-actorsig",
+ "eri-config",
+ "eri-connect-http",
+ "eri-pim-sync",
  "serde_json",
  "sha2 0.10.9",
 ]
