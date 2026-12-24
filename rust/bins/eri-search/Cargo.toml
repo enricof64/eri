@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-search"
+description = "ERI Search: a small web-search gateway with a SearXNG-compatible endpoint that manages the free tiers of several providers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+name = "eri_search"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eri-search"
+path = "src/main.rs"
+
+[dependencies]
+eri-config.workspace = true
+eri-obs.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "sync", "signal", "macros"] }
+hyper = { workspace = true, features = ["client"] }
+hyper-util.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+percent-encoding.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+
+[lints]
+workspace = true

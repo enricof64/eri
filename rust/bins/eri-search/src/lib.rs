@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: MPL-2.0
+//! ERI Search: a web-search gateway. Consumers call one endpoint (SearXNG-compatible, or the typed `/v1/search`); the gateway picks a
+//! provider, keeps the free tiers inside their caps and answers repeated questions from a cache. No query text is ever logged.
+
+pub mod app;
+pub mod compat;
+pub mod config;
+pub mod engine;
+pub mod http;
+pub mod providers;
+pub mod routing;
+pub mod server;
+pub mod time;
