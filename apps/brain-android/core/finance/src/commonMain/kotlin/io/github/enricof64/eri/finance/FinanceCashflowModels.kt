@@ -282,11 +282,14 @@ data class RecurringCandidate(
     val sid: String = "",
     val label: String = "",
     val key: String = "",
+    /** The name the server shows for the merchant (the person's own name for it when they gave one). */
+    val display: String = "",
     val cadence: String = "",
     @SerialName("next_due") val nextDue: String? = null,
     val range: RecurringRange? = null,
     @SerialName("planned_cents") val plannedCents: Long = 0,
     @SerialName("annualised_cents") val annualisedCents: Long = 0,
+    @SerialName("yearly_cents") val yearlyCents: Long = 0,
     @SerialName("confidence_bp") val confidenceBp: Int = 0,
     val tier: String = "",
     val state: String = "",
@@ -294,7 +297,8 @@ data class RecurringCandidate(
     val accepted: Boolean = false,
     val reasons: List<String> = emptyList(),
 ) {
-    val title: String get() = label.ifBlank { key }
+    /** What to call it: the merchant's display name, else a label, else the merchant key; blank only when the server sent none (the screen then says «unnamed cost»). */
+    val title: String get() = display.ifBlank { label }.ifBlank { key }
 }
 
 @Serializable

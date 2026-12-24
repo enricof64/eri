@@ -21,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 enum class FinanceFailure { DISABLED, NOT_LINKED, NO_BANK_ACCOUNTS, NOT_FOUND, INVALID, AUTH, UNREACHABLE, TIMEOUT, SERVER }
 
 /** A failed read. [code] is the server's stable error code (`finance.view_disabled`, ...) or `network`; [message] never carries amounts. */
-class FinanceException(val failure: FinanceFailure, val code: String, message: String, cause: Throwable? = null, val status: Int = 0) : Exception(message, cause)
+class FinanceException(val failure: FinanceFailure, val code: String, message: String, cause: Throwable? = null, val status: Int = 0, val detail: String = "") : Exception(message, cause)
 
 /** Where the screens read from: the server ([FinanceApi]) or the invented demo numbers ([FinanceDemoSource]). Reads, and the person's own sharing switch. */
 interface FinanceSource {
@@ -110,7 +110,7 @@ class FinanceApi(
         val code = err?.code.orEmpty()
         // A 422 carries the validator's own words (field names, never a value): the edit screens show them. Every other message stays generic.
         val message = if (resp.status.value == 422 && !err?.message.isNullOrBlank()) err?.message.orEmpty().take(200) else "finance request failed (${resp.status.value})"
-        throw FinanceException(failureOf(resp.status.value, code), code.ifBlank { "http_${resp.status.value}" }, message, status = resp.status.value)
+        throw FinanceException(failureOf(resp.status.value, code), code.ifBlank { "http_${resp.status.value}" }, message, status = resp.status.value, detail = err?.message.orEmpty().take(200))
     }
 
     companion object {

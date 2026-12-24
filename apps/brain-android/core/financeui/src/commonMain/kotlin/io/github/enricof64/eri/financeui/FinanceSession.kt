@@ -24,8 +24,9 @@ class FinanceSession(val repo: FinanceRepository, scope: CoroutineScope, val dem
     val split = io.github.enricof64.eri.finance.SplitController(repo, scope)
     val beni = io.github.enricof64.eri.finance.BeniController(repo, scope)
     val envelopes = io.github.enricof64.eri.finance.EnvelopesController(repo, scope)
+    val cashflow = io.github.enricof64.eri.finance.CashflowController(repo, scope)
 
-    fun stop() { today.stop(); portfolio.stop(); household.stop(); budget.stop(); split.stop(); beni.stop(); envelopes.stop() }
+    fun stop() { today.stop(); portfolio.stop(); household.stop(); budget.stop(); split.stop(); beni.stop(); envelopes.stop(); cashflow.stop() }
 
     companion object {
         fun demo(scope: CoroutineScope, nowMs: () -> Long): FinanceSession =

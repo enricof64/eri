@@ -214,21 +214,60 @@ class FinanceCashflowTest {
         val edit = CashflowEdit.OccurrenceSet("s", "2026-12-24", "skip")
         fun repoFor(status: HttpStatusCode, body: String) = FinanceRepository(api(status, body), "o", nowMs = { 0L })
         val prepared = PlanPrepared("occurrence_set", edit.toArgs(), JsonPrimitive("r1"), "p")
-        assertEquals(EditResult.Failed(EditFailure.Stale), repoFor(HttpStatusCode.Conflict, """{"error":{"code":"finance.stale","message":"m"}}""").writeEdit(prepared))
-        assertEquals(EditResult.Failed(EditFailure.NeedsCard), repoFor(HttpStatusCode.Forbidden, """{"error":{"code":"finance.personal_only","message":"m"}}""").writeEdit(prepared))
-        assertEquals(EditResult.Failed(EditFailure.Off), repoFor(HttpStatusCode.NotFound, """{"error":{"code":"finance.writes_disabled","message":"m"}}""").writeEdit(prepared))
+        assertEquals(EditResult.Failed(EditFailure.Stale), repoFor(HttpStatusCode.Conflict, """{"error":{"code":"finance.stale","message":"m"}}""").writeEdit(edit, prepared))
+        // what the proxy really sends today: a stale write is a 502 with the service's words, a person who approves from the chat is a 409 finance.no_bank_accounts
+        assertEquals(EditResult.Failed(EditFailure.Stale), repoFor(HttpStatusCode.BadGateway, """{"error":{"code":"finance.provider_error","message":"the data changed since the request: rev"}}""").writeEdit(edit, prepared))
+        assertEquals(EditResult.Failed(EditFailure.NeedsCard), repoFor(HttpStatusCode.Conflict, """{"error":{"code":"finance.no_bank_accounts","message":"no bank account is enabled for you on this server"}}""").writeEdit(edit, prepared))
+        assertEquals(EditResult.Failed(EditFailure.NeedsCard), repoFor(HttpStatusCode.Forbidden, """{"error":{"code":"finance.forbidden","message":"m"}}""").writeEdit(edit, prepared))
+        assertEquals(EditResult.Failed(EditFailure.Off), repoFor(HttpStatusCode.Forbidden, """{"error":{"code":"finance.personal_only","message":"m"}}""").writeEdit(edit, prepared))
+        assertEquals(EditResult.Failed(EditFailure.Off), repoFor(HttpStatusCode.NotFound, """{"error":{"code":"finance.writes_disabled","message":"m"}}""").writeEdit(edit, prepared))
+        assertIs<EditResult.Failed>(repoFor(HttpStatusCode.TooManyRequests, """{"error":{"code":"finance.too_many","message":"m"}}""").writeEdit(edit, prepared))
         val bad = repoFor(HttpStatusCode.UnprocessableEntity, """{"error":{"code":"finance.invalid","message":"only mark_paid takes an amount or a date"}}""").prepareEdit(edit)
         assertEquals(EditResult.Failed(EditFailure.Invalid("only mark_paid takes an amount or a date")), bad)
-        assertIs<EditResult.Ok<PlanDone>>(repoFor(HttpStatusCode.OK, """{"ok":true,"message":"done"}""").writeEdit(prepared))
+        assertIs<EditResult.Ok<PlanDone>>(repoFor(HttpStatusCode.OK, """{"ok":true,"message":"done"}""").writeEdit(edit, prepared))
     }
 
-    @Test fun theWriteCarriesTheRevisionOfItsPrepare() = runTest {
+    @Test fun theWriteCarriesTheRevisionOfItsPrepareAndTheClientsOwnArguments() = runTest {
         val r = FinanceRepository(api(), "o", nowMs = { 0L })
-        val prep = PlanPrepared("reserve_set", CashflowEdit.ReserveSet("s", "set").toArgs(), JsonPrimitive("abc123"), "p")
-        r.writeEdit(prep)
+        val edit = CashflowEdit.ReserveSet("s", "set")
+        r.writeEdit(edit, PlanPrepared("reserve_set", edit.toArgs(), JsonPrimitive("abc123"), "p"))
         val args = bodyOf(seen.last())["args"]!!.jsonObject
         assertEquals(setOf("sid", "action", "rev"), args.keys)
         assertEquals("abc123", args["rev"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun aNewDebtIsWrittenWithItsOwnArgumentsNotTheCleanedOnesOfThePrepare() = runTest {
+        // the server's prepare answers a new debt with "id": "" and balance_cents null, which its own validator refuses on the way back; and a numeric revision
+        val edit = CashflowEdit.DebtTermsSet(label = "Car loan", kind = "loan", minPaymentCents = 10_000)
+        val cleaned = Json.parseToJsonElement("""{"action":"set","id":"","label":"Car loan","kind":"loan","apr_bp":0,"min_payment_cents":10000,"due_day":null,"balance_cents":null,"recurring_sid":""}""").jsonObject
+        val prepared = BrainJson.decodeFromString(PlanPrepared.serializer(), """{"operation":"debt_terms_set","args":$cleaned,"rev":12,"preview":"p"}""")
+        FinanceRepository(api(), "o", nowMs = { 0L }).writeEdit(edit, prepared)
+        val args = bodyOf(seen.last())["args"]!!.jsonObject
+        assertEquals(setOf("action", "label", "kind", "apr_bp", "min_payment_cents", "rev"), args.keys)
+        val rev = args["rev"] as JsonPrimitive
+        assertEquals("12", rev.content)
+        assertTrue(!rev.isString)
+        assertEquals("10000", (args["min_payment_cents"] as JsonPrimitive).content)
+    }
+
+    @Test fun aDetectedCostIsNamedByItsDisplayNameAndNeverBlankByAccident() {
+        val body = """{"capability":"cashflow","as_of":"2026-12-22","candidates":[{"sid":"c1","key":"acme insurance","display":"Acme Insurance","cadence":"annual","next_due":"2027-10-12","planned_cents":69300,"yearly_cents":69300,"confidence_bp":8800,"tier":"active","state":"candidate","accept_ready":true,"reasons":[]}],
+            "irregular":[{"sid":"c2","key":"garage","cadence":"irregular","annualised_cents":39600}],"regularity":[]}"""
+        val q = BrainJson.decodeFromString(RecurringQueue.serializer(), body)
+        assertEquals("Acme Insurance", q.candidates.single().title)
+        assertEquals(69_300, q.candidates.single().yearlyCents)
+        assertEquals("garage", q.irregular.single().title)
+        assertEquals("", RecurringCandidate(sid = "x").title)
+    }
+
+    @Test fun theCashTabIsBudgetOnlyWithTheLayerOnOrInTheDemoAndNeverInTheFamilyScope() {
+        fun st(vararg caps: String) = FinanceStatus(enabled = true, capabilities = caps.associateWith { true })
+        assertEquals(CashTabMode.FLOWS, cashTabMode(null, FinanceSection.HOME))
+        assertEquals(CashTabMode.FLOWS, cashTabMode(st("bank_feed"), FinanceSection.HOME))
+        assertEquals(CashTabMode.BUDGET, cashTabMode(st("bank_feed", "cashflow"), FinanceSection.HOME))
+        assertEquals(CashTabMode.BUDGET, cashTabMode(null, FinanceSection.HOME, demo = true))
+        assertEquals(CashTabMode.FLOWS, cashTabMode(st("cashflow"), FinanceSection.FAMILY))
+        assertEquals(CashTabMode.FLOWS, cashTabMode(st("cashflow"), FinanceSection.FAMILY, demo = true))
     }
 
     // ── the controller ──
@@ -282,6 +321,20 @@ class FinanceCashflowTest {
         c.stop()
     }
 
+    @Test fun anEditRefreshesInPlaceWithoutBlankingTheScreen() = runTest {
+        val seenStates = mutableListOf<CashflowUi>()
+        val c = CashflowController(repo, this)
+        c.start(); advanceUntilIdle()
+        c.propose(CashflowEdit.OccurrenceSet("s-stream", "2026-12-24", "skip")); advanceUntilIdle()
+        c.confirm()
+        // right after the write the old figures are still there: no spinner, no lost scroll position
+        advanceUntilIdle()
+        seenStates += c.state.value
+        assertIs<FinanceLoad.Ready<Occurrences>>(seenStates.single().occurrences)
+        assertEquals("skipped", ready(c.state.value.occurrences).occurrences.single { it.sid == "s-stream" }.state)
+        c.stop()
+    }
+
     @Test fun cancellingAPendingEditChangesNothing() = runTest {
         val c = CashflowController(repo, this)
         c.start(); advanceUntilIdle()
@@ -296,6 +349,7 @@ class FinanceCashflowTest {
         val c = CashflowController(repo, this)
         c.start(); advanceUntilIdle()
         c.propose(CashflowEdit.OccurrenceSet("s-stream", "2026-12-24", "mark_paid")); advanceUntilIdle()
+        val before = c.state.value
         c.confirm(); advanceUntilIdle()
         val o = ready(c.state.value.occurrences)
         assertEquals("manual_paid", o.occurrences.single { it.sid == "s-stream" }.state)

@@ -141,11 +141,14 @@ class FinanceRepository(
     /** Asks what [edit] would do (`plan/prepare`): nothing is written. The preview text is the server's, to show before the person confirms. */
     suspend fun prepareEdit(edit: CashflowEdit): EditResult<PlanPrepared> = editCall(false, edit.operation, edit.toArgs(), PlanPrepared.serializer())
 
-    /** Applies a prepared edit (`plan/write`) with the revision of its prepare; a 409 means the data moved and the screen prepares again. */
-    suspend fun writeEdit(prepared: PlanPrepared): EditResult<PlanDone> {
-        val rev = prepared.revText
-        val args = if (rev.isEmpty()) prepared.args else JsonObject(prepared.args + ("rev" to JsonPrimitive(rev)))
-        return editCall(true, prepared.operation, args, PlanDone.serializer())
+    /**
+     * Applies a prepared edit (`plan/write`). The body is the client's OWN arguments plus the revision of the prepare, passed through untouched (a string stays a
+     * string, a number a number): the server's cleaned-up `args` are not sent back, because they can carry values its own validator refuses (an empty `id`).
+     * A 409 means the data moved and the screen prepares again.
+     */
+    suspend fun writeEdit(edit: CashflowEdit, prepared: PlanPrepared): EditResult<PlanDone> {
+        val args = prepared.rev?.let { JsonObject(edit.toArgs() + ("rev" to it)) } ?: edit.toArgs()
+        return editCall(true, edit.operation, args, PlanDone.serializer())
     }
 
     private suspend fun <T> editCall(write: Boolean, operation: String, args: JsonObject, serializer: KSerializer<T>): EditResult<T> {
@@ -165,10 +168,15 @@ class FinanceRepository(
         }
     }
 
+    /**
+     * The proxy does not give every refusal of the finance service its own code: a stale write arrives as 502 `finance.provider_error` with the service's words
+     * («the data changed since the request»), and a person who approves plan changes from the chat arrives as 409 `finance.no_bank_accounts`. Both are read here
+     * from the status and the detail; a proxy that sends 409 or 403 with their own codes is understood too.
+     */
     private fun editFailure(e: FinanceException): EditFailure = when {
-        e.status == 409 -> EditFailure.Stale
-        e.status == 403 -> EditFailure.NeedsCard
-        e.status == 404 -> EditFailure.Off
+        e.detail.startsWith("the data changed") || e.code == "finance.stale" || (e.status == 409 && e.code != "finance.no_bank_accounts" && e.code != "finance.not_native") -> EditFailure.Stale
+        e.code == "finance.no_bank_accounts" || (e.status == 403 && e.code != "finance.personal_only") -> EditFailure.NeedsCard
+        e.code == "finance.personal_only" || e.status == 404 -> EditFailure.Off
         e.status == 422 -> EditFailure.Invalid(e.message.orEmpty())
         else -> EditFailure.Other(reasonOf(e.failure), e.code)
     }
