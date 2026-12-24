@@ -72,7 +72,14 @@ pub struct ServerState {
     pub would_notify: u32,
     pub puts: u32,
     pub deletes: u32,
+    /// discovery: answer `calendar-home-set` at the start path itself instead of going through `current-user-principal`
+    pub direct_home: bool,
+    /// discovery: the person's calendars as (path under /cal/, display name, resourcetype children, component, privileges)
+    pub extra_calendars: Vec<String>,
 }
+
+pub const PRINCIPAL: &str = "/principals/users/bob/";
+pub const HOME: &str = "/cal/";
 
 pub struct FakeDav(pub RefCell<ServerState>);
 
@@ -234,6 +241,70 @@ impl SyncTransport for FakeDav {
                 h.push(("Retry-After".to_string(), r.to_string()));
             }
             return Self::resp(status, vec![], h);
+        }
+        if req.verb().as_str() == "PROPFIND" && kind.contains("current-user-principal") {
+            let home =
+                format!("<c:calendar-home-set><d:href>{HOME}</d:href></c:calendar-home-set>");
+            let principal = format!(
+                "<d:current-user-principal><d:href>{PRINCIPAL}</d:href></d:current-user-principal>"
+            );
+            let prop = if path == PRINCIPAL || s.direct_home {
+                home
+            } else {
+                principal
+            };
+            let part = format!(
+                "<d:response><d:href>{path}</d:href><d:propstat><d:prop>{prop}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            );
+            return Self::resp(207, Self::multistatus(&[part], None), vec![]);
+        }
+        if req.verb().as_str() == "PROPFIND" && kind.contains("supported-calendar-component-set") {
+            // the person's home: this server's own calendar, a tasks-only list, a subscription, a read-only share, and any extras
+            let cal = |href: &str, name: &str, rt: &str, comps: &str, privs: &str| {
+                format!(
+                    "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>{rt}</d:resourcetype><d:displayname>{name}</d:displayname><c:supported-calendar-component-set>{comps}</c:supported-calendar-component-set><d:current-user-privilege-set>{privs}</d:current-user-privilege-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                )
+            };
+            let ev = "<c:comp name=\"VEVENT\"/>";
+            let rw = "<d:privilege><d:read/></d:privilege><d:privilege><d:write-content/></d:privilege><d:privilege><d:bind/></d:privilege>";
+            let mut parts = vec![format!(
+                "<d:response><d:href>{HOME}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            )];
+            parts.push(cal(COLL, "Work", "<c:calendar/>", ev, rw));
+            parts.push(cal(
+                &format!("{HOME}tasks/"),
+                "Tasks",
+                "<c:calendar/>",
+                "<c:comp name=\"VTODO\"/>",
+                rw,
+            ));
+            parts.push(cal(
+                &format!("{HOME}feed/"),
+                "A feed",
+                "<c:calendar/><cs:subscribed/>",
+                ev,
+                "<d:privilege><d:read/></d:privilege>",
+            ));
+            parts.push(cal(
+                &format!("{HOME}shared%20ro/"),
+                "Shared",
+                "<c:calendar/>",
+                ev,
+                "<d:privilege><d:read/></d:privilege>",
+            ));
+            parts.push(format!(
+                "<d:response><d:href>{HOME}inbox/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            ));
+            for extra in &s.extra_calendars {
+                parts.push(cal(
+                    &format!("{HOME}{extra}/"),
+                    extra,
+                    "<c:calendar/>",
+                    ev,
+                    rw,
+                ));
+            }
+            return Self::resp(207, Self::multistatus(&parts, None), vec![]);
         }
         match req.verb().as_str() {
             "PROPFIND" => {

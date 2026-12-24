@@ -51,7 +51,7 @@ from brain_api import (  # noqa: E402
     transformations, status, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token,
+    calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, caldav_sync_credentials,
     impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops, erase, export,
     capabilities, memory_queue, people_signals, pim_routes, people_photos,
 )
@@ -62,7 +62,7 @@ ROUTERS = (
     transformations, status, memory_review, proposals, lifecycle, history, factkey_restore, factkey_policies, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
+    calendar, today, feeds, google_connect, google_mail, google_mail_imap, google_drive, google_calendar_token, caldav_sync_credentials, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
     secret_connect, ops, erase, export, capabilities, memory_queue, people_signals, pim_routes, people_photos,
 )
 for _module in ROUTERS:

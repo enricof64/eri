@@ -18,47 +18,13 @@
 
 use eri_config::Env;
 use eri_connect_http::HttpTransport;
-use eri_pim_sync::Report;
-use eri_pim_sync::adapter::RemoteCalendar;
-use eri_pim_sync::google::GoogleAdapter;
-use eri_pim_sync::types::{Direction, GlobalFlags};
-use eri_pim_sync_run::api::{HttpPim, Link};
-use eri_pim_sync_run::runner::{Remotes, Runner};
-use eri_pim_sync_run::tokens::BrainTokens;
+use eri_pim_sync::types::GlobalFlags;
+use eri_pim_sync_run::api::HttpPim;
+use eri_pim_sync_run::caldav_creds::BrainCaldavCreds;
+use eri_pim_sync_run::remotes::{Live, Verified};
+use eri_pim_sync_run::runner::Runner;
 use std::process::ExitCode;
 use std::time::Duration;
-
-struct Live {
-    http: HttpTransport,
-    brain: String,
-    brain_token: String,
-}
-
-impl Remotes for Live {
-    fn with_remote(
-        &self,
-        link: &Link,
-        f: &mut dyn FnMut(&dyn RemoteCalendar) -> Report,
-    ) -> Result<Report, String> {
-        match link.kind.as_str() {
-            "google" => {
-                let writes = Direction::parse(&link.direction).is_some_and(Direction::writes);
-                let tokens = BrainTokens::new(
-                    self.http.clone(),
-                    &self.brain,
-                    &self.brain_token,
-                    &link.owner,
-                    &link.account_ref,
-                    writes,
-                );
-                let adapter = GoogleAdapter::new(&self.http, &tokens, &link.remote_ref);
-                Ok(f(&adapter))
-            }
-            // CalDAV links are stored and shown, but the credentials of a connector are not wired to the runner yet
-            _ => Err("remote_kind_not_wired".into()),
-        }
-    }
-}
 
 fn run() -> Result<(), String> {
     let once = std::env::args().any(|a| a == "--once");
@@ -78,9 +44,16 @@ fn run() -> Result<(), String> {
         &secret,
         HttpTransport::default(),
     );
+    let brain = eri_config::get_or(&Env, "ERI_BRAIN_API_URL", "http://eri-brain-api:8050");
     let live = Live {
+        caldav: BrainCaldavCreds {
+            http: http.clone(),
+            base: brain.clone(),
+            service_token: brain_token.clone(),
+        },
+        verified: Verified::default(),
         http,
-        brain: eri_config::get_or(&Env, "ERI_BRAIN_API_URL", "http://eri-brain-api:8050"),
+        brain,
         brain_token,
     };
     let tick: u64 =

@@ -3,9 +3,11 @@
 Design and guarantees: [eri-pim-twoway-sync.md](../dev/eri-pim-twoway-sync.md). Hosts, names and paths below are invented
 (`dav.example.test`).
 
-**State of this release.** The engine, the CalDAV adapter and the Google Calendar API adapter are built and tested against a fake server (in memory, invented data).
-The runner that schedules the runs, the change journal on the native side, the link routes and the TLS transport are built too; Microsoft Graph comes after, and the CalDAV connector credentials are not wired to the runner yet: **nothing here is switched on or deployed, and no real calendar was touched.**
-This page tells you what the switches mean so that the first real link is made carefully.
+**State of this release.** The engine, the CalDAV adapter, the Google Calendar API adapter and the runner (with its change journal and a TLS
+transport) are built and tested against fake servers (in memory, invented data). CalDAV links now run: the runner takes the credentials
+from the CalDAV connector and finds the person's calendars itself. The Microsoft Graph adapter and the web screens for links come after:
+**nothing here is switched on or deployed, and no real calendar was touched.** This page tells you what the switches mean so that the first
+real link is made carefully.
 
 ## What it does
 
@@ -85,18 +87,19 @@ in a report or a log.** The sync state keeps ids, versions and hashes, not text.
 
 ## Credentials
 
-No new secret store. A CalDAV link uses the credentials of the existing connector; a Google link uses the existing OAuth client and
-the sealed refresh token (the write scope is the second consent that the Google mirror already asks for). Nothing is put in a URL, a
-log or an error code.
+No new secret store. A CalDAV link uses the credentials of the existing CalDAV connector (`account_ref` = `caldav`; on Nextcloud, the
+connection it reuses): the runner asks the Brain API for them at each run and keeps them in memory only. A Google link uses the existing
+OAuth client and the sealed refresh token (the write scope is the second consent that the Google mirror already asks for). Nothing is put in
+a URL, a log or an error code.
 
-## Google calendars
+For a CalDAV link:
 
-* Google can be told not to notify guests, so a write of an event with guests is sent with `sendUpdates=none` and is not held; only a link
-  with `notify = remote_schedules` lets Google notify (`sendUpdates=all`), and only for a person's own edit.
-* A shared calendar the person can only read, and special events (birthdays, focus time, out of office), are never written.
-* Meeting links, reminders and the organizer of a Google event are left as Google has them: ERI changes only the fields it shows.
-* A series is one object: moving one occurrence or cancelling it is kept; undoing a moved occurrence from ERI is not possible through the
-  Google API, so that write stops with `exception_revert_unsupported`.
+* the link's address (`base_url`) must be on the **same origin as the connector's URL**; otherwise the run stops with `origin_mismatch` and
+  nothing is sent (the connector's password never goes to another host);
+* the calendar (`remote_ref`) must be one of the person's calendars as the server lists them under the calendar home; otherwise
+  `calendar_not_found` (tasks-only lists and subscriptions are not calendars for this purpose);
+* the shared scope that merely borrows another person's calendar cannot have a link (`caldav.borrowed_calendar`);
+* for a server behind a private authority set `ERI_PIM_SYNC_CA_FILE` (PEM) on the runner.
 
 ## Roll back
 

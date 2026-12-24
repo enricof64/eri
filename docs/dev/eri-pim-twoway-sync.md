@@ -204,7 +204,7 @@ value from the runner; `Debug` never prints them and no error code carries one.
 
 | Adapter | Cursor | Version | Notes |
 |---|---|---|---|
-| **CalDAV** (next slice) | sync-token (`sync-collection`) when the server has one, else ctag then an ETag listing | `ETag` | `If-None-Match: *` on create, `If-Match` on replace and delete; `PUT`/`DELETE` only through a grant. Cannot suppress notifications: attendee writes follow rule 6 |
+| **CalDAV** (done) | sync-token (`sync-collection`) when the server has one, else ctag then an ETag listing | `ETag` | `If-None-Match: *` on create, `If-Match` on replace and delete; `PUT`/`DELETE` only through a grant. Cannot suppress notifications: attendee writes follow rule 6 |
 | **Google Calendar API** (done) | `syncToken` (410 -> full read) | event `etag` | instances are separate events: group by `recurringEventId`; `sendUpdates=none` for `Suppress`; `If-Match` on update/patch; reuse the account's OAuth client and sealed tokens |
 | **Microsoft Graph** (after) | delta link | `@odata.etag` | same grouping; no suppression switch for organiser updates, so rule 6 applies unless the link opts in |
 
@@ -217,7 +217,8 @@ value from the runner; `Debug` never prints them and no error code carries one.
 3. **Done**: the Google Calendar API adapter (`eri-pim-sync/src/google`), see "The Google adapter" below.
 4. **Done**: the eri-pim side of the local port (a change journal with origin on the calendar tables, links, state, audit), the runner, the TLS
    transport. See "The runner and the native side" below.
-5. **Next**: the Microsoft Graph adapter; wiring the CalDAV connector credentials to the runner; the web screens for links (the routes exist).
+5. **Done**: the CalDAV connector credentials wired to the runner, with discovery (see "CalDAV in the runner").
+6. **Next**: the Microsoft Graph adapter; the web screens for links (the routes exist).
 
 ## The Google adapter
 
@@ -274,14 +275,32 @@ a `patch` with identical values bumps the `etag`.
   what `both` would do), the global write flag `ERI_PIM_SYNC_WRITE`, the kill switch `ERI_PIM_SYNC_KILL` / `ERI_PIM_SYNC_KILL_FILE` (a file
   stops it without a restart), per-link isolation. Google access tokens come from the Brain API
   (`POST /v1/internal/google/calendar/{user}/{account}/token`, `use: read|write`: a write token only with the global Google write switch, the
-  person's consent and Google's grant); the runner never holds a refresh token. CalDAV links are stored and shown; the runner does not yet
-  have the connector credentials for them (`remote_kind_not_wired`).
+  person's consent and Google's grant); the runner never holds a refresh token. CalDAV links: see "CalDAV in the runner" below.
 * **TLS.** `eri-connect-http` speaks `https://` (rustls, `ring`, the Mozilla roots plus `ERI_PIM_SYNC_CA_FILE` for a private authority); a
   certificate that does not verify is the code `tls` and nothing is sent. Only the runner side reaches it: the crates that write the
   database still cannot reach a client stack (tests pin it, and the runner's own test pins that no database driver or store is reachable
   from it).
 * **Deploy order.** Apply migration `0038_pim_sync` before the new `eri-pim` (`check_schema` refuses to start without it), then the runner.
   Nothing starts syncing: the `pim.sync` switch is off, and a link is off until a person turns it on.
+
+## CalDAV in the runner
+
+* **Credentials, no new store.** The connector that already holds them (`caldav`, with the Nextcloud connection it reuses; sealed, per
+  person) answers a service-only route of the Brain API, `POST /v1/internal/caldav/{user}/{account}/credentials` -> `{url, user, password}`,
+  resolved by the same rule as the ingest and `/v1/ask`. `account_ref` of a CalDAV link is `caldav` (empty means the same). The answer is
+  `no-store`, is held in memory for one run, and is in no log, report or error code (`Debug` is redacted; tests pin it). A scope that only
+  borrows another person's calendar (the shared scope) gets 403 `caldav.borrowed_calendar`: a link never writes with somebody else's password.
+  A refusal is the engine's `auth` (a 6 h pause, and a row in the audit).
+* **Origin binding.** The password is the connector's, so it goes only to the origin the person gave the connector. The origin of the link's
+  `base_url` must be that origin, else the run stops with `origin_mismatch` before any request is sent: a person who can create a link cannot
+  aim the connector's password at another host. (`eri-connect-http` has no address guard of its own; this binding, and the connector's own
+  validation of its URL, are what keep a link from reaching elsewhere.)
+* **Discovery** (`eri_pim_sync::discover`, read verbs only, a call of its own before the adapter exists, so the adapter's transcripts do not
+  change): from the connector's URL path, `calendar-home-set`, else `current-user-principal` then its home, then the home at depth 1. Only
+  collections that are calendars (not subscriptions) and accept events are listed; hrefs are kept as the server wrote them; every href goes
+  through `join`, so a home on another host is refused. The link's `remote_ref` must be one of those calendars (`calendar_not_found`), checked
+  once per process and link. The list is what a screen offers when a person adds a link (the screen is the next slice).
+* **TLS** is the runner's `HttpTransport` (rustls, `ERI_PIM_SYNC_CA_FILE` for a private authority), the same for CalDAV and Google.
 
 ## Known limits of this slice
 

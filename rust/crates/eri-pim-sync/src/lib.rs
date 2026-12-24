@@ -15,6 +15,7 @@
 
 pub mod adapter;
 pub mod caldav;
+pub mod discover;
 pub mod engine;
 pub mod google;
 pub mod grant;
