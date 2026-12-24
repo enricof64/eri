@@ -144,17 +144,30 @@ def test_validation_error_never_echoes_the_secret(client, world):
 
 
 def test_ssrf_through_the_api(client, world, monkeypatch):
-    """Production resolver and policy (no test double): local and private
-    targets are refused, no connection is made."""
+    """Production resolver and policy (no test double): local and private targets are refused when the mailbox is
+    SAVED or tested (one text for every refusal), and no connection is made."""
     i, s = mf.FakeIMAP("ok", True), mf.FakeSMTP("ok", True)
     monkeypatch.setenv("MAIL_EXTRA_IMAP_PORTS", str(i.port))
     monkeypatch.setenv("MAIL_EXTRA_SMTP_PORTS", str(s.port))
     for host in ("localhost", "127.0.0.1", "10.1.2.3", "169.254.169.254"):
         r = client.post(CHECK.format(u="bob"), headers=BOB,
                         json={"config": cfg(i, s, imap_host=host, smtp_host=host)})
-        assert r.status_code == 200 and r.json()["reason"] == "blocked" and r.json()["ok"] is False, host
+        assert r.status_code == 422 and r.text.count("nome host non ammesso") >= 1, host
+        r = client.patch(INST.format(u="bob", i="work"), headers=BOB,
+                         json={"config": cfg(i, s, imap_host=host, smtp_host=host)})
+        assert r.status_code == 422 and "nome host non ammesso" in r.text, host           # saving is refused too
     assert i.commands == [] and s.commands == []
     i.close(); s.close()
+
+
+def test_the_test_button_still_blocks_a_host_that_turned_private_after_the_save(monkeypatch):
+    """The second line of defence: `mail_check.run` pins and re-checks at connect time, whatever was saved."""
+    from brain_core import mail_check
+    r = {"address": "a@example.com", "login": "a@example.com", "password": "x", "auth": "app_password",
+         "imap_host": "mail.example", "imap_port": 993, "imap_security": "tls",
+         "smtp_host": "mail.example", "smtp_port": 465, "smtp_security": "tls"}
+    out = mail_check.run(r, resolver=lambda h, p: ["10.1.2.3"])
+    assert out["ok"] is False and out["reason"] == "blocked"
 
 
 def test_nothing_secret_in_logs(client, world, fakes, caplog):
