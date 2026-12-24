@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.enricof64.eri.files.BrowseNav
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -111,7 +116,10 @@ private enum class Tab { FILES, SEARCH, SHARED }
 @Composable
 fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = false) {
     // a tapped invitation notification opens the inbox on the Shared tab
-    var tab by remember { mutableStateOf(if (openInvitations) Tab.SHARED else Tab.FILES) }
+    // the tab, the open folder and the search text survive a rotation and the death of the process (saved as plain text and numbers)
+    var tabIndex by rememberSaveable { mutableStateOf(if (openInvitations) Tab.SHARED.ordinal else Tab.FILES.ordinal) }
+    val tab = Tab.entries[tabIndex.coerceIn(0, Tab.entries.size - 1)]
+    fun selectTab(t: Tab) { tabIndex = t.ordinal }
     var inbox by remember(env, openInvitations) { mutableStateOf(openInvitations) }
     var devices by remember(env) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
@@ -121,6 +129,15 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     var about by remember(env) { mutableStateOf(false) }
     var links by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
+    // the folder stack: restored once into the new controller, then kept up to date; the key keeps one profile's stack from opening in another
+    var savedStack by rememberSaveable { mutableStateOf("") }
+    val navKey = "${env.demo}|${env.account?.name}|${env.account?.detail}"
+    // not keyed by env: false again after a rotation or process death (a new composition), true while the same one switches profile
+    var restoreDone by remember { mutableStateOf(false) }
+    LaunchedEffect(ctl) {
+        if (!restoreDone) { restoreDone = true; ctl.restore(BrowseNav.decode(navKey, savedStack)) }
+        ctl.state.map { it.crumbs }.distinctUntilChanged().collect { savedStack = BrowseNav.encode(navKey, it) }
+    }
     // DEBUG SEAM (a host passes it only from a debug launch argument): "space/Folder/file.pdf" opens that file, "space/Folder" that folder
     LaunchedEffect(openAt) { if (openAt != null) openDevPath(env, ctl, openAt) { preview = it } }
     Box(Modifier.fillMaxSize()) {
@@ -128,9 +145,9 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar {
-                    NavigationBarItem(tab == Tab.FILES, { tab = Tab.FILES }, { Icon(Icons.Default.Folder, null) }, label = { Text(stringResource(Res.string.tab_files)) })
-                    NavigationBarItem(tab == Tab.SEARCH, { tab = Tab.SEARCH }, { Icon(Icons.Default.Search, null) }, label = { Text(stringResource(Res.string.tab_search)) })
-                    NavigationBarItem(tab == Tab.SHARED, { tab = Tab.SHARED }, { Icon(Icons.Default.People, null) }, label = { Text(stringResource(Res.string.tab_shared)) })
+                    NavigationBarItem(tab == Tab.FILES, { selectTab(Tab.FILES) }, { Icon(Icons.Default.Folder, null) }, label = { Text(stringResource(Res.string.tab_files)) })
+                    NavigationBarItem(tab == Tab.SEARCH, { selectTab(Tab.SEARCH) }, { Icon(Icons.Default.Search, null) }, label = { Text(stringResource(Res.string.tab_search)) })
+                    NavigationBarItem(tab == Tab.SHARED, { selectTab(Tab.SHARED) }, { Icon(Icons.Default.People, null) }, label = { Text(stringResource(Res.string.tab_shared)) })
                 }
             },
         ) { pad ->
@@ -139,7 +156,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
                 when (tab) {
                     Tab.FILES -> FilesTab(env, ctl, { server = true }, { settings = true }, { about = true }) { preview = it }
                     Tab.SEARCH -> SearchTab(env) { preview = it }
-                    Tab.SHARED -> SharedTab(env, { space -> tab = Tab.FILES; ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> tab = Tab.FILES; ctl.pendingShared = f }
+                    Tab.SHARED -> SharedTab(env, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
                 }
             }
         }
@@ -260,6 +277,8 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         }
         env.kickUploads?.invoke()
     } else null
+    // saved with the screen (a rotation)
+    val listState = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ scope.launch { if (!ctl.back()) ctl.closeAll() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
@@ -295,7 +314,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         if (!state.loading && state.error == null && state.entries.isEmpty()) {
             Text(stringResource(Res.string.folder_empty), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 16.dp)) {
             items(state.entries, key = { it.item.id }) { e ->
                 EntryRow(e, pinned = e.item.id in state.pinned, canWrite = may(FilesAction.RENAME) || may(FilesAction.TRASH_ITEM) || may(FilesAction.MOVE) || (e.item.isDir && may(FilesAction.SHARE_FOLDER)) || may(FilesAction.CREATE_EXTERNAL_LINK),
                     onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
