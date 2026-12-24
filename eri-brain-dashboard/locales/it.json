@@ -12374,6 +12374,19 @@
           "send_off": "L'invio è spento su questo server.",
           "rate": "Troppi messaggi in poco tempo: riprova più tardi."
         }
+      },
+      "ms": {
+        "title": "Outlook.com / Microsoft 365",
+        "intro": "Accedi con un codice breve: lo scrivi in una pagina di Microsoft, su qualsiasi dispositivo. ERI non vede mai la tua password.",
+        "start": "Collega Outlook.com o Microsoft 365",
+        "step": "Apri la pagina di Microsoft e scrivi questo codice:",
+        "open": "Apri la pagina di Microsoft",
+        "cancel": "Annulla",
+        "waiting": "In attesa che tu finisca nella pagina di Microsoft...",
+        "linked": "Collegato: {email}. La lettura parte tra un attimo.",
+        "work_note": "Account di lavoro o scuola? Se la tua organizzazione non ha ancora autorizzato ERI, Microsoft lo dirà e ERI ti dirà di chiedere all'amministratore di approvare l'app. Finché non lo fa non viene collegato nulla.",
+        "err_generic": "Non è stato possibile completare l'accesso: riprova.",
+        "open_by_name": "Apri microsoft.com/devicelogin su qualsiasi dispositivo."
       }
     }
   },

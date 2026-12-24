@@ -12254,6 +12254,19 @@
           "send_off": "Sending is switched off on this server.",
           "rate": "Too many messages in a short time: try again later."
         }
+      },
+      "ms": {
+        "title": "Outlook.com / Microsoft 365",
+        "intro": "Sign in with a short code: you type it on a Microsoft page, on any device. ERI never sees your password.",
+        "start": "Connect Outlook.com or Microsoft 365",
+        "step": "Open the Microsoft page and type this code:",
+        "open": "Open the Microsoft page",
+        "cancel": "Cancel",
+        "waiting": "Waiting for you to finish on the Microsoft page...",
+        "linked": "Connected: {email}. Reading starts in a moment.",
+        "work_note": "Work or school account? If your organisation has not allowed ERI yet, Microsoft will say so and ERI will tell you to ask your administrator to approve the app. Nothing is connected until then.",
+        "err_generic": "The sign-in could not be completed: try again.",
+        "open_by_name": "Open microsoft.com/devicelogin on any device."
       }
     }
   },

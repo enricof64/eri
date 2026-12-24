@@ -31,3 +31,52 @@ Microsoft Entra (Azure). There is no client id, secret or token in the repositor
 | `MICROSOFT_MAIL_OAUTH_TENANT` | `common` (default), `consumers`, `organizations` or a tenant id/domain. |
 
 The full list with defaults is in [`env/brain-api-and-core.md`](env/brain-api-and-core.md).
+
+## What a person sees (ERI Mail, Settings > Accounts)
+
+When `MICROSOFT_MAIL_ENABLED=1` and a client id is set, the Accounts page of the ERI Mail web client offers **Connect Outlook.com or
+Microsoft 365**. The person gets a short code and a link to Microsoft's own page; they open it on any device, type the code and
+approve. ERI polls until Microsoft says it is done, then the mailbox appears in the list and reading starts (IMAP, XOAUTH2, read
+only: sending from a Microsoft mailbox is a later slice and is never offered before it exists). A work or school account whose
+administrator has not approved the app gets the **administrator-approval message in words**, in English or Italian, and nothing is
+connected.
+
+IMAP is pinned to `outlook.office365.com:993` and SMTP to `smtp.office365.com:587` in code: a bearer token is never sent to a host
+read from a setting or a row.
+
+## Entra (Azure) app registration checklist
+
+Do this once, as the operator, in the Microsoft Entra admin centre (Identity > Applications > App registrations > New registration).
+
+1. **Name**: anything (people see it on Microsoft's consent page). **Supported account types**: *Accounts in any organizational
+   directory and personal Microsoft accounts* (multi-tenant + personal). Single-tenant works for one company only.
+2. **Authentication > Advanced settings > Allow public client flows: Yes.** The device code sign-in needs it (without it
+   the person sees «the operator must switch on Allow public client flows»).
+3. **Authentication > Add a platform > Web**, redirect URI = your `WEB_PUBLIC_URL` plus a trailing `/` (the exact value is shown to
+   administrators by `GET /v1/microsoft/setup`). Only needed for the browser sign-in; skip it if you use the code sign-in alone.
+4. **API permissions > Add a permission > APIs my organization uses > Office 365 Exchange Online > Delegated permissions**:
+   `IMAP.AccessAsUser.All` and `SMTP.Send` (the second one is only asked for later, and only on an account that already reads mail).
+   Under Microsoft Graph add the delegated `offline_access`, `openid`, `email` and `profile`. Do **not** add `User.Read`.
+   Optionally press **Grant admin consent** for your own tenant so your own users are not asked.
+5. **Certificates & secrets > New client secret** (browser sign-in only). Put the value in a file, give the file to the container
+   and set `MICROSOFT_MAIL_OAUTH_CLIENT_SECRET_FILE`. Note the expiry: an expired secret shows «the operator must renew it».
+6. Copy the **Application (client) ID** into `MICROSOFT_MAIL_OAUTH_CLIENT_ID`.
+7. **Tenant**: leave `MICROSOFT_MAIL_OAUTH_TENANT` as `common` for the browser sign-in. The device code sign-in asks for a specific
+   directory: set `consumers` for personal Outlook.com accounts, or the tenant id (or domain) for one company.
+8. Set `MICROSOFT_MAIL_ENABLED=1` and restart `eri-brain-api` and `brain-assist`.
+
+Things Microsoft decides, not ERI:
+
+- **A work tenant may refuse** until its administrator approves the app (admin consent) or allows it under conditional access. The
+  person is told in words; nothing is stored.
+- **IMAP must be on for the mailbox**, and for sending **SMTP AUTH must be allowed** for it (Exchange Online:
+  `Set-CASMailbox -SmtpClientAuthenticationDisabled $false`). Many tenants switch both off by default.
+- **Disconnecting** deletes ERI's sealed tokens; Microsoft offers no way for an app to revoke a person's grant, so the answer
+  links the page where the person removes it (`account.live.com/consent/Manage` or `myapps.microsoft.com`).
+
+## Checking it with no Microsoft account
+
+The conformance test (`brain-assist/tests/test_mail_microsoft_imap.py`) runs the whole read path against a fake IMAP server that only
+accepts `AUTHENTICATE XOAUTH2` with one token, and a fake Brain API standing in for the identity platform: token per use, refusal
+and retry with a fresh token, needs-reauth, and no password login ever. Nothing in it talks to Microsoft. A real Outlook.com account
+and a test work tenant are the owner's step: connect, wait for the first sync, and report what the Accounts page shows.
