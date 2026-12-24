@@ -17,7 +17,7 @@ MAX_BYTES = 262_144
 MAX_LINES = 4000
 MAX_ATTENDEES = 50
 METHODS = {"REQUEST", "PUBLISH", "CANCEL", "REPLY", "COUNTER", "DECLINECOUNTER", "REFRESH", "ADD"}
-_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f‪-‮⁦-⁩]")
+_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
 _ESC = re.compile(r"\\([nN,;\\])")
 
 

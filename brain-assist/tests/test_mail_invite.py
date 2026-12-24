@@ -74,16 +74,56 @@ def _inline_invite(subject="Invitation: Planning"):
     return m.as_bytes()
 
 
-def test_an_inline_calendar_part_is_kept_as_an_attachment_named_invite_ics():
-    _t, _h, atts, _i, _hd, parts = M.body_parts(_inline_invite())
-    assert [(a.name, a.mime) for a in atts] == [("invite.ics", "text/calendar")] and len(parts) == 1
-    # a plain mail is not changed: no new attachment, ids of real attachments stay p0, p1
+def _mixed(with_pdf=True):
+    """The shape real invitations have: multipart/mixed { multipart/alternative { text, html, calendar }, invite.ics, report.pdf }."""
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = "Ada <ada@example.org>", "Erin <erin@example.com>", "Invitation: Planning", "<inv3@example.org>"
+    m.set_content("You are invited.")
+    m.add_alternative("<p>You are invited.</p>", subtype="html")
+    m.add_alternative(ICS, subtype="calendar")
+    m.get_payload()[-1]                                           # the alternative part
+    m.make_mixed()
+    m.add_attachment(ICS.encode(), maintype="text", subtype="calendar", filename="invite.ics")
+    if with_pdf:
+        m.add_attachment(b"%PDF-1.4 x", maintype="application", subtype="pdf", filename="report.pdf")
+    return m.as_bytes()
+
+
+def test_an_inline_calendar_part_never_moves_an_attachment_id(monkeypatch):
+    raw = _mixed()
+    monkeypatch.delenv("MAIL_INVITES_ENABLED", raising=False)
+    off = [(a.id, a.name, a.mime) for a in M.body_parts(raw)[2]]
+    monkeypatch.setenv("MAIL_INVITES_ENABLED", "1")
+    on = [(a.id, a.name, a.mime) for a in M.body_parts(raw)[2]]
+    assert off == on == [("p0", "invite.ics", "text/calendar"), ("p1", "report.pdf", "application/pdf")]     # same ids, no duplicate row
+    # a plain mail is not changed either
     _t, _h, atts, *_ = M.body_parts(make_eml(atts=[("a.pdf", b"%PDF", "application/pdf")]))
     assert [a.id for a in atts] == ["p0"]
 
 
+def test_an_inline_only_calendar_part_is_added_last_and_only_with_the_flag(monkeypatch):
+    raw = _inline_invite()
+    monkeypatch.delenv("MAIL_INVITES_ENABLED", raising=False)
+    assert M.body_parts(raw)[2] == []                                                                         # off: byte for byte as before
+    monkeypatch.setenv("MAIL_INVITES_ENABLED", "1")
+    _t, _h, atts, _i, _hd, parts = M.body_parts(raw)
+    assert [(a.id, a.name, a.mime) for a in atts] == [("p0", "invite.ics", "text/calendar")] and len(parts) == 1
+    both = _inline_invite_and_pdf()
+    _t, _h, atts, *_ = M.body_parts(both)
+    assert [(a.id, a.name) for a in atts] == [("p0", "report.pdf"), ("p1", "invite.ics")]                      # appended after the real attachments
+
+
+def _inline_invite_and_pdf():
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = "Ada <ada@example.org>", "Erin <erin@example.com>", "x"
+    m.set_content("hi")
+    m.add_alternative(ICS, subtype="calendar")
+    m.add_attachment(b"%PDF-1.4 x", maintype="application", subtype="pdf", filename="report.pdf")
+    return m.as_bytes()
+
+
 @pytest.fixture
-def invites(env):
+def invites(env):  # noqa: F811
     env.gmail.add("i1", _inline_invite(), labels=("INBOX", "UNREAD"), thread="thi", ms=ms("2026-12-20 09:00:00"))
     env.gmail.add("i2", make_eml(subject="Invite file", text="see ics", msgid="<inv2@example.org>", date="2026-12-20 10:00:00",
                                  atts=[("meeting.ics", ICS.encode(), "text/calendar")]), labels=("INBOX",), thread="thj", ms=ms("2026-12-20 10:00:00"))
@@ -113,7 +153,7 @@ def test_the_invite_route_shows_the_event_of_an_ics_attachment_and_of_an_inline_
     assert get(client, "/features").json() == {"invites": True}
 
 
-def test_the_features_route_says_off_by_default_and_is_the_persons_own(client, env):
+def test_the_features_route_says_off_by_default_and_is_the_persons_own(client, env):  # noqa: F811
     assert get(client, "/features").json() == {"invites": False}
     assert get(client, "/features", "sbmcp_all").status_code == 403
 

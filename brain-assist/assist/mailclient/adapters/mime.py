@@ -2,6 +2,7 @@
 """MIME helpers shared by the adapters: headers and snippets from bytes, addresses, thread keys. Pure."""
 from __future__ import annotations
 
+import os
 import re
 from datetime import timezone
 from email import message_from_bytes, policy
@@ -61,6 +62,11 @@ def thread_root(message_id: str, in_reply_to: str, references: str, subject: str
     return ("m", root) if root else ("s", norm_subject(subject))
 
 
+def invites_on() -> bool:
+    """M9: keep an inline calendar part as the attachment `invite.ics` (last, so ids do not move). With the switch off, nothing changes."""
+    return (os.getenv("MAIL_INVITES_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def body_parts(raw: bytes, *, max_text: int = 2_000_000) -> Tuple[str, Optional[str], List[B.Attachment], Dict[str, Tuple[str, bytes]], Dict[str, str], List[EmailMessage]]:
     """(text, html, attachments, inline images by content-id, headers, the attachment parts in order) of a message.
     Attachment ids are `p<n>`: the position in part order, stable for a given message."""
@@ -70,6 +76,7 @@ def body_parts(raw: bytes, *, max_text: int = 2_000_000) -> Tuple[str, Optional[
     atts: List[B.Attachment] = []
     parts: List[EmailMessage] = []
     inline: Dict[str, Tuple[str, bytes]] = {}
+    inline_cal: List[EmailMessage] = []
     for part in msg.walk():
         if part.is_multipart():
             continue
@@ -89,8 +96,16 @@ def body_parts(raw: bytes, *, max_text: int = 2_000_000) -> Tuple[str, Optional[
             if payload and len(inline) < 12:
                 inline[cid.lower()] = (ctype, payload)
             continue
-        if fname or disp == "attachment" or not ctype.startswith("text/") or ctype == "text/calendar":
+        if ctype == "text/calendar" and not fname and disp != "attachment":
+            if invites_on() and len(inline_cal) < 1:
+                inline_cal.append(part)                  # M9: appended AFTER the walk, so no existing attachment id moves
+            continue
+        if fname or disp == "attachment" or not ctype.startswith("text/"):
             payload = part.get_payload(decode=True) or b""
-            atts.append(B.Attachment(id=f"p{len(atts)}", name=(fname or ("invite.ics" if ctype == "text/calendar" else "attachment"))[:120], size=len(payload), mime=ctype))
+            atts.append(B.Attachment(id=f"p{len(atts)}", name=(fname or "attachment")[:120], size=len(payload), mime=ctype))
             parts.append(part)
+    if inline_cal and not any((a.mime or "").lower() in ("text/calendar", "application/ics") or a.name.lower().endswith(".ics") for a in atts):
+        payload = inline_cal[0].get_payload(decode=True) or b""
+        atts.append(B.Attachment(id=f"p{len(atts)}", name="invite.ics", size=len(payload), mime="text/calendar"))
+        parts.append(inline_cal[0])
     return "\n".join(text).strip(), ("\n".join(html) if html else None), atts, inline, headers_of(raw), parts
