@@ -28,7 +28,8 @@ def demo():
 def test_own_project_and_an_internal_network(demo):
     assert demo["name"] == "eri_demo"
     assert demo["networks"]["default"]["internal"] is True, "no container may reach the Internet or the LAN"
-    assert demo["networks"]["default"]["name"] == "eri_demo_internal" and demo["networks"]["edge"]["name"] == "eri_demo_edge"
+    assert demo["networks"]["default"]["name"].startswith("${DEMO_NET_PREFIX:-eri_demo}_internal")
+    assert demo["networks"]["edge"]["name"] == "${DEMO_NET_PREFIX:-eri_demo}_edge"
     assert "internal" not in demo["networks"]["edge"]
 
 

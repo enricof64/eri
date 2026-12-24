@@ -71,7 +71,7 @@ services:
         condition: service_started
     networks:
       default:
-        ipv4_address: 172.29.250.10   # privacy-guard: allow (the demo network is private by design)
+        ipv4_address: ${DEMO_EDGE_IP:-172.29.250.10}   # privacy-guard: allow (the demo network is private by design)
       edge: {}
     ports:
       # The host's usual reverse proxy (TLS, the demo domain) forwards to these addresses. Never 0.0.0.0 without that proxy.
@@ -179,7 +179,7 @@ services:
       ASSIST_RATE_USER: ${DEMO_RATE_USER:-120}
       ASSIST_RATE_EXPENSIVE: ${DEMO_RATE_EXPENSIVE:-6}
       ASSIST_RATE_IP: ${DEMO_RATE_IP:-240}
-      ASSIST_TRUSTED_PROXIES: 172.29.250.10   # privacy-guard: allow
+      ASSIST_TRUSTED_PROXIES: ${DEMO_EDGE_IP:-172.29.250.10}   # privacy-guard: allow
       NOTES_QUOTA_MB: "20"
       TRASH_RETENTION_DAYS: "1"
 
@@ -198,13 +198,13 @@ volumes:
 
 networks:
   default:
-    name: eri_demo_internal
+    name: ${DEMO_NET_PREFIX:-eri_demo}_internal      # the smoke test sets its own prefix: it never meets a running demo
     internal: true
     ipam:
       config:
-        - subnet: 172.29.250.0/24   # privacy-guard: allow
+        - subnet: ${DEMO_SUBNET:-172.29.250.0/24}   # privacy-guard: allow
   edge:
-    name: eri_demo_edge
+    name: ${DEMO_NET_PREFIX:-eri_demo}_edge
     driver: bridge
 
 configs:
