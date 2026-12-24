@@ -116,3 +116,18 @@ test('live source: one call per mailbox, a provider failure or a 409 becomes an 
   assert.deepEqual(r.map(x => x.outcome), ['ok', 'reauth', 'error']);
   assert.ok(calls.every(([p, m]) => p.endsWith('/sync') && m === 'POST'));
 });
+
+test('selection toolbar: one row of named icon buttons, a «…» menu for narrow screens, writes off say why up front', async () => {
+  const { bulkHtml } = await import('../js/mail-app/list.js');
+  for (const lang of ['en', 'it']) {
+    const h = makeH(lang);
+    const on = bulkHtml(h, 3, '', { snooze: true });
+    assert.ok(on.includes('role="toolbar"') && on.includes('data-bulk="archive"') && on.includes('data-bulk="snooze"') && on.includes('data-bulk="more"') && on.includes('data-bulk="clear"'));
+    assert.ok(!on.includes('aria-disabled="true"') && !on.includes('ma-bulk-menu'));
+    assert.ok(!bulkHtml(h, 3, '').includes('data-bulk="snooze"'));
+    assert.ok((on.match(/<button[^>]*ma-icon-btn[^>]*aria-label="[^"]+"/g) || []).length >= 6, 'every icon button has a name');
+    const off = bulkHtml(h, 3, 'operator');
+    assert.ok(off.includes('aria-disabled="true"') && off.includes(lang === 'it' ? 'title="Le modifiche alla posta non sono attive."' : 'title="Changes to mail are not switched on."'));
+    assert.ok(bulkHtml(h, 3, '', { menu: true }).includes('ma-bulk-menu') && bulkHtml(h, 3, '', { menu: true }).includes('aria-expanded="true"'));
+  }
+});

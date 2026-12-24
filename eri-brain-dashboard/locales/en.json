@@ -11993,6 +11993,7 @@
       "views": "Smart views",
       "bulk": "Actions on the selection",
       "selected": "{n} selected",
+      "more_actions": "More actions",
       "clear": "Clear selection",
       "select_row": "Select this conversation",
       "unread": "Unread",
@@ -12278,7 +12279,7 @@
       },
       "off": {
         "unsupported": "This mailbox cannot be organised from here.",
-        "operator": "The server has not allowed changes to mail.",
+        "operator": "Changes to mail are not switched on.",
         "off": "Changes are switched off for this mailbox.",
         "soon": "Coming soon."
       },

@@ -12124,6 +12124,7 @@
       "views": "Viste intelligenti",
       "bulk": "Azioni sulla selezione",
       "selected": "{n} selezionate",
+      "more_actions": "Altre azioni",
       "clear": "Deseleziona",
       "select_row": "Seleziona questa conversazione",
       "unread": "Non letta",
@@ -12412,7 +12413,7 @@
       },
       "off": {
         "unsupported": "Questa casella non si può organizzare da qui.",
-        "operator": "Il server non ha consentito di modificare la posta.",
+        "operator": "Le modifiche alla posta non sono attive.",
         "off": "Le modifiche sono spente per questa casella.",
         "soon": "In arrivo."
       },

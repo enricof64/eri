@@ -58,7 +58,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   };
 
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
-    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, invites: {}, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', syncing: false, syncResult: null, query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
+    sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, invites: {}, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', syncing: false, syncResult: null, bulkMenu: false, query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
   let settingsCtl = null, agentsCtl = null, boxesCtl = null, filingCtl = null;
   S.explain = null;
@@ -174,7 +174,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       bannerHtml + accountBarHtml(h, S.accounts, S.account) + healthBarHtml(h, S.accounts, { hidden: hidden() }) +
       `<div id="ma-indexbar">${String(indexBannerHtml(h, syncTargets(S.accounts, S.account), lang))}</div>` + viewStripHtml(h, S.view, S.accounts) +
       `<div class="ma-listtools"><button type="button" class="ma-pill" data-act="unread" aria-pressed="${String(S.unread)}">${escHtml(t('mail.app.unread_only'))}</button></div>` +
-      (S.sel.keys.size ? bulkHtml(h, S.sel.keys.size, why) : '') + failedNote + `<div class="ma-listbody" aria-busy="${String(S.loading)}">${bodyHtml}</div>${moreHtml}`;
+      (S.sel.keys.size ? bulkHtml(h, S.sel.keys.size, why, { snooze: !!S.caps.snooze, menu: S.bulkMenu }) : '') + failedNote + `<div class="ma-listbody" aria-busy="${String(S.loading)}">${bodyHtml}</div>${moreHtml}`;
   }
 
   function paintList() {
@@ -546,7 +546,12 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (el.dataset.rowAct && key) { const r = S.rows.find(x => x.key === key); if (el.dataset.rowAct === 'snooze') toast(t('mail.app.soon.snooze.title')); else if (r) act(el.dataset.rowAct, [r]); return; }
     if (el.dataset.account !== undefined && el.matches('.ma-pill')) { S.account = el.dataset.account; reload(); return; }
     if (el.dataset.view) { if (el.getAttribute('aria-disabled') === 'true') { toast(t('mail.app.view_needs_index')); return; } S.view = el.dataset.view; S.active = ''; paintList(); return; }
-    if (el.dataset.bulk) { if (el.dataset.bulk === 'clear') { S.sel = emptySel(); paintList(); } else act(el.dataset.bulk, targetRows()); return; }
+    if (el.dataset.bulk) {
+      if (el.dataset.bulk === 'more') { S.bulkMenu = !S.bulkMenu; paintList(); return; }
+      S.bulkMenu = false;
+      if (el.dataset.bulk === 'clear') { S.sel = emptySel(); paintList(); } else act(el.dataset.bulk, targetRows());
+      return;
+    }
     if (el.dataset.pref) { setPref(el.dataset.pref, el.dataset.value); return; }
     const a = el.dataset.act;
     if (!a) return;
