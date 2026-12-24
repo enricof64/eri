@@ -80,7 +80,7 @@ ASK = {
     "classic": frozenset(CATEGORIES) - CLASSIC_FREE,
     # the high-impact subset
     "semi_auto": frozenset({PUSH_DEFAULT, FORCE_PUSH, MERGE_DEFAULT, HOST_DESTRUCTIVE, HOST_UNCHECKED, HOST_BOOT,
-                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_DATA, HOST_MOVE,
+                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_EXEC, HOST_DATA, HOST_MOVE,
                             HOST_NET_WRITE, HOST_FILE_WRITE, MCP_WRITE}),
     # nothing but data leaving towards an unknown host
     "full_auto": frozenset({EXFIL_UNKNOWN}),

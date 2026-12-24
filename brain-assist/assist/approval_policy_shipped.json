@@ -126,7 +126,7 @@
    "host_boot": "ask",
    "host_data": "ask",
    "host_destructive": "ask",
-   "host_exec": "allow",
+   "host_exec": "ask",
    "host_file_write": "ask",
    "host_move": "ask",
    "host_net_write": "ask",
@@ -166,6 +166,7 @@
   "full_auto:dependency": "deny"
  },
  "floor_non_admin": {
+  "host_exec": "ask",
   "host_unchecked": "ask"
  },
  "levels": [

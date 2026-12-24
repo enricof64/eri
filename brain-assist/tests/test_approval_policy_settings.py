@@ -32,7 +32,7 @@ def test_defaults_come_from_the_system_and_show_the_locks(client, world):
     assert v["effective"]["full_auto"]["push_default"] == "ask" and v["effective"]["full_auto"]["host_service"] == "ask"
     assert v["defaults"]["full_auto"]["push_default"] == "allow" and v["effective"]["full_auto"]["dependency"] == "deny"
     assert v["effective"]["semi_auto"]["mcp_write"] == "ask" and v["effective"]["semi_auto"]["net_read"] == "allow"
-    assert v["effective"]["semi_auto"]["host_service"] == "ask" and v["effective"]["semi_auto"]["host_exec"] == "allow"
+    assert v["effective"]["semi_auto"]["host_service"] == "ask" and v["effective"]["semi_auto"]["host_exec"] == "ask"
     assert "push_default" in v["floor"] and "host_exec" in v["admin_only"] and "net_read" in v["never_ask_in_auto"]
 
 
