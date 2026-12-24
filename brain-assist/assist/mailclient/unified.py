@@ -224,7 +224,7 @@ async def search(uid: str, q: str, *, accounts: Sequence[str] = (), sort: str = 
     terms = words + senders + subjects + to_terms
     ms = await mailboxes_of(uid, accounts)
     live = [m for m in ms if m.st is not None]
-    flt = dict(container=pq.container or container, labels=(), unread=unread or pq.unread, starred=starred or pq.starred,
+    flt = dict(container=None if pq.everywhere else (pq.container or container), labels=(), unread=unread or pq.unread, starred=starred or pq.starred,
                has_att=has_att or pq.has_attachment, after=pq.after or after, before=pq.before or before, important=pq.important,
                category=pq.category)
     key = "usearch|" + json.dumps([sorted(m.id for m in live), q, sort, sorted(flt.items(), key=lambda x: x[0])], default=str, separators=(",", ":"))

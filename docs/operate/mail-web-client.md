@@ -75,3 +75,7 @@ Open `mail.html?mail-demo=1` **on localhost**: the page serves invented messages
 
 The classic page is untouched. To go back to it inside the Brain, remove the `mail-app` branch of `eri-brain-dashboard/js/tabs/posta.js` (`init`): the `catch` already falls
 back to the classic page if the new client cannot start. `mail.html` is a separate page: remove its `COPY` line from the dashboard `Dockerfile` to stop serving it.
+
+## Two more search operators
+
+`has:invite` finds calendar invitations (a message with an `.ics` part, recognised by its name in the mailbox's own index; against a Gmail mailbox the same words go out as `filename:ics`). `in:all` (or `in:anywhere`) searches every folder, spam and trash included, instead of the folder you are looking at; a later `in:` or `label:` in the same search wins over it. Both can be negated in the box (`-has:invite`) like the other operators. Saved searches are not stored yet: the page shows them only when the server says it can keep them.
