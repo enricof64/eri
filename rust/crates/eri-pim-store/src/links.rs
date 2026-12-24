@@ -39,7 +39,8 @@ pub(crate) async fn relink(
         tx.execute(
             "INSERT INTO pim.event_person_link (calendar_id, uid, person_id)
              SELECT $1, $2, c.person_id FROM pim.card c JOIN pim.addressbook b ON b.id = c.book_id
-              WHERE c.uid = $3 AND c.person_id IS NOT NULL AND b.owner_scope = (SELECT owner_scope FROM pim.calendar WHERE id = $1)
+              WHERE (c.uid = $3 OR position('X-ERI-MERGED-UID:' || $3 || E'\r\n' in convert_from(c.raw, 'UTF8')) > 0)
+                AND c.person_id IS NOT NULL AND b.owner_scope = (SELECT owner_scope FROM pim.calendar WHERE id = $1)
              ON CONFLICT DO NOTHING",
             &[&cal, &uid, l],
         )
