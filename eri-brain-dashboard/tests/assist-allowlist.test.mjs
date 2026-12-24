@@ -150,6 +150,7 @@ const INDIRECT = {
   'js/finance/client.js': [['/v1/app/approvals/', 'assist']],      // SPEC §919: the approval the Data tab waits for
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
+  'js/people/source.js': [['/v1/pim', 'mem0'], ['/v1/people/', 'mem0']],   // the PIM pass-through and the photo routes of eri-brain-api
   'js/second-factor.js': [['/v1/auth/2fa', 'mem0']],       // the ERI-held second factor, eri-brain-api
   'js/chat/artifacts.js': [['/v1/artifacts/', 'samples']],
   'js/chat/automation.js': [['/v1/schedules', 'skip']],
