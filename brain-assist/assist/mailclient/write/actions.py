@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import backend as B
 from .. import settings as cfg
 from ... import instance as _inst
+from . import ledger as _ledger
 
 log = logging.getLogger("brain-assist.mailclient.write")
 MAX_IDS = 200
@@ -150,9 +151,17 @@ async def apply(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any]
                 if m not in items:
                     items[m] = await asyncio.to_thread(st.get, m)
                 before[m] = await asyncio.to_thread(st.containers_of, m)
+    led = _ledger.of(st) if st is not None else None
+    lrows: List[Tuple[int, str, str]] = []                      # (ledger row, op, mid): the pending row exists BEFORE the provider is asked
+    if led is not None:
+        flat = [(o, m) for o in ops for m in o["ids"]]
+        lids = await asyncio.to_thread(led.begin, [(o["op"], m, o["target"] or "", actor) for o, m in flat])
+        lrows = [(i, o["op"], m) for i, (o, m) in zip(lids, flat)]
     try:
         res = await writer.apply([{"op": o["op"], "ids": o["ids"], "target": o["target"]} for o in ops])
     except B.MailError as e:
+        if led is not None:
+            await asyncio.to_thread(led.settle, [(i, "failed", e.code) for i, _o, _m in lrows])
         if st is not None:
             await asyncio.to_thread(st.audit_actions, [(o["op"], m, o["target"] or "", actor, e.code) for o in ops for m in o["ids"]])
         raise WriteError({"mail.scope_needed": 409, "mail.needs_reauth": 409, "mail.rate_limited": 429}.get(e.code, 502), e.code,
@@ -164,6 +173,14 @@ async def apply(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any]
     inverse: List[Dict[str, Any]] = []
     audit: List[Tuple[str, str, str, str, str]] = []
     fcode = {f.get("id"): f.get("code", "mail.provider") for f in failed}
+    if led is not None:
+        done_by_op = [set(by_op[n]) if by_op is not None and n < len(by_op) else applied for n in range(len(ops))]
+        out_rows, k = [], 0
+        for n, o in enumerate(ops):
+            for m in o["ids"]:
+                out_rows.append((lrows[k][0], "done", "") if m in done_by_op[n] else (lrows[k][0], "failed", fcode.get(m, "mail.provider")))
+                k += 1
+        await asyncio.to_thread(led.settle, out_rows)
     for n, o in enumerate(ops):
         ok = [m for m in o["ids"] if m in (set(by_op[n]) if by_op is not None and n < len(by_op) else applied)]
         audit += [(o["op"], m, o["target"] or "", actor, "applied" if m in ok else fcode.get(m, "mail.provider")) for m in o["ids"]]
@@ -197,10 +214,29 @@ async def apply(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any]
 
 
 BULK_MAX = 2000
+MASS_DEFAULT = 500
+
+
+def mass_threshold() -> int:
+    """Above this many messages in ONE action (a bulk run, a rule applied to existing mail) the run stops and asks for a second, explicit
+    confirmation. `MAIL_CLIENT_MASS_THRESHOLD`: a number, `0` switches the brake off. A mailbox that was emptied by mistake, or a rule
+    that is far too wide, looks exactly like «tidy everything»: this is where it is caught."""
+    try:
+        return max(0, int((_inst.getenv("MAIL_CLIENT_MASS_THRESHOLD") or "").strip() or MASS_DEFAULT))
+    except ValueError:
+        return MASS_DEFAULT
+
+
+def brake(count: int, confirm_mass: bool) -> Optional[Dict[str, Any]]:
+    """None when the action may go ahead, else what the person is asked to confirm."""
+    t = mass_threshold()
+    if t and count > t and not confirm_mass:
+        return {"count": count, "threshold": t}
+    return None
 
 
 async def bulk(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any], op: str, ids: Any, target: Optional[str] = None, *,
-               confirm: bool = False, actor: str = "person") -> Dict[str, Any]:
+               confirm: bool = False, confirm_mass: bool = False, actor: str = "person") -> Dict[str, Any]:
     """ONE operation over up to BULK_MAX messages (ERI Mail M5, «bulk organise»), in chunks of MAX_IDS through `apply`, so each chunk
     has its own provider call, audit rows and undo record. The same three conditions as any organise (`gate`): an opt-in that is
     off refuses before anything is counted. Without `confirm` it only says how many messages and chunks it WOULD touch. A
@@ -213,8 +249,13 @@ async def bulk(user: str, mailbox: str, writer: Any, be: Any, st: Optional[Any],
         raise WriteError(422, "mail.too_many", f"at most {BULK_MAX} messages per bulk action")
     validate([{"op": op, "message_ids": uniq[:1], "target": target}])          # the operation and its target are checked once
     chunks = [uniq[i:i + MAX_IDS] for i in range(0, len(uniq), MAX_IDS)]
+    held = brake(len(uniq), confirm_mass)
     if not confirm:
-        return {"preview": True, "op": op, "count": len(uniq), "chunks": len(chunks)}
+        return {"preview": True, "op": op, "count": len(uniq), "chunks": len(chunks),
+                **({"needs_mass_confirm": True, "threshold": held["threshold"]} if held else {})}
+    if held:                                                   # over the threshold: nothing is touched until `confirm_mass`
+        raise WriteError(409, "mail.mass_confirm", f"this would touch {held['count']} messages: confirm it once more to run it",
+                         count=held["count"], threshold=held["threshold"])
     applied: List[str] = []
     failed: List[Dict[str, Any]] = []
     undo_ids: List[str] = []
