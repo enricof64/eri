@@ -10075,6 +10075,7 @@
   "mail.app.invite.invited": "Invitati",
   "mail.app.invite.invited_n_one": "{count} persona",
   "mail.app.invite.invited_n_other": "{count} persone",
+  "mail.app.invite.invited_n_many": "{count} di persone",
   "mail.app.invite.you": "La tua risposta",
   "mail.app.invite.you_accepted": "Accettato",
   "mail.app.invite.you_declined": "Rifiutato",

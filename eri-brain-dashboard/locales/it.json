@@ -12338,6 +12338,7 @@
         "invited": "Invitati",
         "invited_n_one": "{count} persona",
         "invited_n_other": "{count} persone",
+        "invited_n_many": "{count} di persone",
         "you": "La tua risposta",
         "you_accepted": "Accettato",
         "you_declined": "Rifiutato",
