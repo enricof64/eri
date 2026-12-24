@@ -7797,6 +7797,8 @@
   "tab.files.link_err_quota": "Ci sono troppi link attivi o troppi dati nei link. Revocane uno e riprova.",
   "tab.files.link_err_changed": "Un file è cambiato mentre il link veniva creato. Riprova.",
   "tab.files.link_err_blocked": "L'antivirus ha rifiutato un file, quindi il link non è stato creato.",
+  "tab.files.link_err_scan_unavailable": "L'antivirus non è disponibile, quindi il link non è stato creato. Riprova più tardi o chiedi all'amministratore del server.",
+  "tab.files.link_err_unscanned": "Un file è troppo grande per essere controllato dall'antivirus, quindi il link non è stato creato.",
   "tab.files.link_err_bad_name": "Il nome di un file o di una cartella non può stare in un link condiviso. Rinominalo e riprova.",
   "tab.files.link_err_too_big": "La selezione è troppo grande o ha troppi file per un solo link.",
   "tab.files.link_err_forbidden": "Solo chi gestisce questo spazio può creare un link pubblico.",
