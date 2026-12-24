@@ -13,6 +13,8 @@ goes back untouched.
 * **Auth exactly like `/v1/crm`:** the same `require_actor` dependency (the global REST middleware, `REST_AUTH_MODE`, runs
   first) and the same `_guard_service` for the `user_id` the call is about (empty = the caller). The resolved `user_id` is
   what the service gets, in the query and, if the body names one, in the body.
+* **Sync links:** `sync/links...` (a person's own links between a native calendar and an external one) is proxied; `sync/runner/...` is
+  the runner's service port and is not (404 here, 403 at the service for anything but a service credential).
 * **Only the documented surface:** the first segment must be one of `PREFIXES`. `export.zip` (a whole-mirror download for
   service callers) is not proxied; an unknown prefix is a 404 here and never reaches the service.
 """
@@ -31,7 +33,7 @@ from .identity import _guard_service as _guard_scope
 
 router = APIRouter()
 
-PREFIXES = frozenset({"people", "relations", "aliases", "interactions", "commitments", "sched"})
+PREFIXES = frozenset({"people", "relations", "aliases", "interactions", "commitments", "sched", "sync"})
 METHODS = ["GET", "POST", "PATCH", "DELETE"]
 
 
@@ -43,6 +45,9 @@ def enabled() -> bool:
 def _path(rest: str) -> str:
     parts = rest.split("/")
     if not parts[0] or parts[0] not in PREFIXES or any(p in ("", ".", "..") for p in parts):
+        raise HTTPException(404, "unknown pim route")
+    # `sync/runner/...` is the port of the sync runner (a service, with its own credential): never through a person's session
+    if parts[0] == "sync" and (len(parts) < 2 or parts[1] != "links"):
         raise HTTPException(404, "unknown pim route")
     return "/v1/pim/" + "/".join(_pim.seg(p) for p in parts)
 

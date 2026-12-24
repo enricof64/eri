@@ -11,7 +11,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import asklist, merging
+from . import approval_policy, asklist, merging
 from . import forges, forks, maps_auto, modes, shared, workspace
 from .paths import PathError
 from .session_common import (
@@ -182,6 +182,14 @@ class ForgeMixin:
             log.exception("merge log not written")
 
     async def _forge(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        """Under the person's own approval policy (`meta.approval_policy`), like `_decide` and `_host`."""
+        ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
+        try:
+            return await self._forge_inner(sess, ev)
+        finally:
+            approval_policy.restore(ptok)
+
+    async def _forge_inner(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         """The sandbox's pr_status / merge_pr tools. merge_pr follows the mode's
         ask list (SPEC §25.22): Classic asks every merge, Semi-auto a merge into
         the default branch, Full-auto none; the PR must be merge-ready (CI

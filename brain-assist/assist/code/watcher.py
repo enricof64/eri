@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import logging
 import time
 from typing import Any, Dict, List
@@ -256,6 +257,8 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     body = t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins)
     card_title = t("approval_tool_title", assistant=assistant(), reason=reason)
     payload: Dict[str, Any] = {"session_id": r["id"], "request_id": rid, "action": "tool"}
+    if re.fullmatch(r"[a-z_]{3,40}", str(ev.get("category") or "")):
+        payload["cat"] = str(ev["category"])          # the rate cap is per category of action (approval policy)
     if advisor_mid:
         model = advisor_view({"advisor_model": advisor_mid}).get("label") or advisor_mid
         body = t("approval_advisor_body", title=r.get("title") or "", model=model, mins=mins)

@@ -2,7 +2,7 @@
 //! The public gateway over real HTTP, with hand-made bundles (the producer's job is tested in eri-files-server): the password flow, the
 //! uniform answers, the brute-force limits, downloads and ZIP, and the adversarial cases (traversal, links, hostile names and types).
 
-use eri_share::app::{App, router};
+use eri_share::app::App;
 use eri_share::config::Config;
 use eri_share_core::manifest::{Entry, Manifest};
 use eri_share_core::{event, ids, names, pass};
@@ -16,6 +16,7 @@ const PW: &str = "correct horse battery";
 struct Gw {
     addr: SocketAddr,
     dir: PathBuf,
+    app: Arc<App>,
     _rt: tokio::runtime::Runtime,
 }
 impl Drop for Gw {
@@ -65,14 +66,16 @@ fn start(tweak: impl FnOnce(&mut Config)) -> Gw {
         .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
         .unwrap();
     let addr = l.local_addr().unwrap();
+    let app2 = app.clone();
     rt.spawn(async move {
-        let _ = axum::serve(
-            l,
-            router(app).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
+        let _ = eri_share::server::serve(l, app2).await;
     });
-    Gw { addr, dir, _rt: rt }
+    Gw {
+        addr,
+        dir,
+        app,
+        _rt: rt,
+    }
 }
 
 struct Resp {
@@ -1155,4 +1158,246 @@ fn an_unscanned_bundle_says_so() {
             .text()
             .contains("malware")
     );
+}
+
+// ---- the audit of 2026-12-24: what a hostile client or a hostile area can do ----------------------------------------------
+
+fn wait_until(secs: u64, mut f: impl FnMut() -> bool) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < end {
+        if f() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    f()
+}
+
+#[test]
+fn a_client_that_never_finishes_its_request_is_dropped() {
+    let g = start(|c| {
+        c.header_timeout_secs = 1;
+        c.body_timeout_secs = 1;
+    });
+    // half a request head, then silence
+    let mut s = TcpStream::connect(g.addr).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(6)))
+        .unwrap();
+    s.write_all(b"GET / HTTP/1.1\r\nHost: share.example\r\nX-A: b\r\n")
+        .unwrap();
+    let t0 = std::time::Instant::now();
+    let mut buf = [0_u8; 512];
+    let r = s.read(&mut buf);
+    // the server closes (EOF, a reset, or a 408 and then EOF): what it must NOT do is leave us waiting until our own timeout
+    assert!(
+        !matches!(&r, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut),
+        "the connection was held open: {r:?}"
+    );
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5));
+    // the one POST: a body that is promised and never comes
+    let id = standard(&g);
+    let mut s = TcpStream::connect(g.addr).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(6)))
+        .unwrap();
+    s.write_all(
+        format!(
+            "POST /files/{id}/unlock HTTP/1.1\r\nHost: x\r\nContent-Length: 40\r\n\r\npassword=ab"
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    assert!(
+        String::from_utf8_lossy(&out).starts_with("HTTP/1.1 408"),
+        "{}",
+        String::from_utf8_lossy(&out)
+    );
+}
+
+#[test]
+fn a_client_that_stops_reading_a_download_does_not_keep_its_slot() {
+    let g = start(|c| {
+        c.write_stall_secs = 1;
+        c.max_streams = 2;
+    });
+    let id = make(
+        &g.bundles(),
+        &[("big.bin", vec![7_u8; 48 * 1024 * 1024])],
+        &Opts::default(),
+    );
+    let c = session(&g, &id);
+    let mut s = TcpStream::connect(g.addr).unwrap();
+    s.write_all(
+        format!("GET /files/{id}/f/0 HTTP/1.1\r\nHost: x\r\nCookie: {c}\r\n\r\n").as_bytes(),
+    )
+    .unwrap();
+    // never read: the socket buffers fill, the write stalls
+    assert!(
+        wait_until(5, || g.app.streams.available_permits() < 2),
+        "the download never started"
+    );
+    assert!(
+        wait_until(10, || g.app.streams.available_permits() == 2),
+        "the stalled download still holds its slot"
+    );
+    drop(s);
+}
+
+#[test]
+fn one_ipv6_network_is_one_client() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let attempt = |ip: &str| unlock(&g, &id, "wrong password!", ip).0.status;
+    // three failures from three addresses of one /64: the fourth address is held back like the same one would be
+    for n in 1..=3 {
+        assert_eq!(attempt(&format!("2001:db8:1:2::{n:x}")), 401);
+    }
+    assert_eq!(
+        attempt("2001:db8:1:2:aaaa:bbbb:cccc:4"),
+        429,
+        "a new address in the same /64 is the same client"
+    );
+    assert_eq!(
+        attempt("2001:db8:1:3::1"),
+        401,
+        "another /64 is another client"
+    );
+    assert_eq!(attempt("198.51.100.77"), 401);
+}
+
+#[test]
+fn ids_that_are_not_ids_do_not_grow_the_limit_tables() {
+    let g = start(|_| {});
+    for i in 0..30 {
+        let junk = format!("{i:0>200}");
+        let r = req(
+            &g,
+            "POST",
+            &format!("/files/{junk}/unlock"),
+            &[
+                ("Content-Type", "application/x-www-form-urlencoded"),
+                ("X-Client-Ip", "198.51.100.9"),
+            ],
+            b"password=x",
+        );
+        assert!(r.status == 401 || r.status == 429, "{}", r.status);
+    }
+    assert!(
+        g.app.throttle.tracked() <= 6,
+        "{} entries after 30 junk ids",
+        g.app.throttle.tracked()
+    );
+}
+
+#[test]
+fn a_linked_blob_directory_a_hard_link_and_the_kill_switch() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        200
+    );
+    // a second name for the blob (a live view of whatever it is the same inode as)
+    let blob = g.bundles().join(&id).join("f/1");
+    std::fs::hard_link(&blob, g.dir.join("alias")).unwrap();
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        404
+    );
+    std::fs::remove_file(g.dir.join("alias")).unwrap();
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        200
+    );
+    // the directory of the blobs is a link to a directory outside
+    let real = g.dir.join("elsewhere");
+    std::fs::rename(g.bundles().join(&id).join("f"), &real).unwrap();
+    std::os::unix::fs::symlink(&real, g.bundles().join(&id).join("f")).unwrap();
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        404
+    );
+    std::fs::remove_file(g.bundles().join(&id).join("f")).unwrap();
+    std::fs::rename(&real, g.bundles().join(&id).join("f")).unwrap();
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        200
+    );
+    // the kill switch: everything answers as an unknown link, the password included; removing it restores service
+    std::fs::write(g.bundles().join(".disabled"), b"").unwrap();
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        401
+    );
+    assert_eq!(
+        get(&g, &format!("/files/{id}/zip"), Some(&c), &[]).status,
+        401
+    );
+    let (r, cookie) = unlock(&g, &id, PW, "198.51.100.20");
+    assert_eq!(r.status, 401);
+    assert!(cookie.is_none());
+    assert_eq!(get(&g, "/healthz", None, &[]).status, 200);
+    std::fs::remove_file(g.bundles().join(".disabled")).unwrap();
+    assert_eq!(
+        get(&g, &format!("/files/{id}/f/1"), Some(&c), &[]).status,
+        200
+    );
+}
+
+#[test]
+fn no_cross_origin_door_and_no_directory_listing() {
+    let g = start(|_| {});
+    let id = standard(&g);
+    let c = session(&g, &id);
+    for p in [
+        "/".to_owned(),
+        format!("/files/{id}"),
+        format!("/files/{id}/f/1"),
+        "/nothing/here".to_owned(),
+        "/assets/app.css".to_owned(),
+    ] {
+        let r = get(&g, &p, Some(&c), &[("Origin", "https://evil.example")]);
+        assert!(
+            r.headers
+                .iter()
+                .all(|(k, _)| !k.to_ascii_lowercase().starts_with("access-control-")),
+            "{p}: a CORS header"
+        );
+        assert_eq!(
+            r.h("cross-origin-resource-policy"),
+            Some("same-origin"),
+            "{p}"
+        );
+    }
+    let pre = req(
+        &g,
+        "OPTIONS",
+        &format!("/files/{id}/f/1"),
+        &[
+            ("Origin", "https://evil.example"),
+            ("Access-Control-Request-Method", "GET"),
+        ],
+        b"",
+    );
+    assert!(pre.status == 405 || pre.status == 404, "{}", pre.status);
+    assert!(pre.h("access-control-allow-origin").is_none());
+    // nothing lists a directory: not the area, not a bundle, not its blob folder
+    for p in [
+        "/files",
+        "/files/",
+        &format!("/files/{id}/f"),
+        &format!("/files/{id}/f/"),
+        &format!("/files/{id}/"),
+        "/files/../",
+    ] {
+        let r = get(&g, p, Some(&c), &[]);
+        let t = r.text();
+        assert!(
+            !t.contains("manifest.json") && !t.contains(&id) || r.status == 200,
+            "{p}"
+        );
+        assert!(!t.contains("Index of"), "{p}");
+    }
 }

@@ -16,7 +16,7 @@ import types as pytypes
 
 import pytest
 
-from code_runner import asklist, fullauto, hostd, hostops, pyreadonly, readonly
+from code_runner import approval_policy, asklist, fullauto, hostd, hostops, pyreadonly, readonly
 from code_runner.sessions import Manager
 
 from conftest import requires_git  # noqa: F401
@@ -107,7 +107,6 @@ BAD_PY = {
     "breakpoint": "breakpoint()",
     "compile": "compile('1', 'x', 'eval')",
     "open-write": "open('/tmp/x', 'w').write('1')",
-    "open-read": "print(open('/etc/hostname').read())",
     "open-with": "with open('/tmp/x', 'w') as f:\n    f.write('1')",
     "open-binary": "open('/tmp/x', 'wb')",
     "open-alias": "o = open\no('/tmp/x', 'w')",
@@ -443,7 +442,12 @@ def test_service_changes_ask_in_semi_auto(cmd):
     cat, why = fullauto.host_exec_class(cmd)
     assert cat == asklist.HOST_SERVICE and why, cmd
     assert asklist.verdict("semi_auto", cat) == "ask" and asklist.verdict("classic", cat) == "ask"
-    assert asklist.verdict("full_auto", cat) == "auto"                    # Full-auto asks for nothing but exfiltration
+    assert asklist.verdict("full_auto", cat) == "ask"                     # the floor binds Full-auto too, for everyone...
+    tok = approval_policy.use(approval_policy.Policy({}, True))            # ...except an administrator's explicit Full-auto, on `host_*`
+    try:
+        assert asklist.verdict("full_auto", cat) == "auto"
+    finally:
+        approval_policy.restore(tok)
 
 
 @pytest.mark.parametrize("cmd", [
@@ -589,7 +593,7 @@ def test_hostd_rechecks_the_new_categories(host_root):  # noqa: F811
     # the same session's scratch: the broker lets the runner's «auto» through
     r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
                       "meta": {"approval": "semiauto:a", "session": "s1"}})
-    assert "refused by code-hostd" not in str(r.get("error"))
+    assert "refused by code-hostd" in str(r.get("error"))      # option A: an unclassified command (the own scratch cleanup too) asks
     # and another session's is not
     r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
                       "meta": {"approval": "semiauto:a", "session": "s2"}})
@@ -673,15 +677,11 @@ def test_plain_reads_do_not_pad_the_risky_summary(env, host_root):  # noqa: F811
 
 
 def test_commands_with_an_effect_stay_in_the_risky_summary(env, host_root):  # noqa: F811
-    m = Manager()
-    ran = []
-    sess = _session_with(m, "semi_auto", [], ran)
-
-    async def go():
-        await m._host(sess, {"req": {"op": "exec", "command": "docker compose pull"}})
-        await m._host(sess, {"req": {"op": "exec", "command": "sed -i s/a/b/ /srv/app/conf.yml"}})
-    asyncio.run(go())
-    assert [r["what"].split()[0] for r in sess.meta["risky_run"]] == ["docker", "sed"]
+    # Option A (SPEC 998.2d): `docker compose pull` / `docker run` are unclassified commands, so Semi-auto no longer runs them by
+    # itself (they used to land in the risky summary); they ask.
+    for cmd in ("docker compose pull", "docker run --rm alpine true"):
+        cat, _ = fullauto.host_exec_class(cmd)
+        assert asklist.verdict("semi_auto", cat) == "ask", cmd
     assert fullauto.plain_read("sqlite3 -readonly db 'select 1'") and not fullauto.plain_read("docker run x")
     assert not fullauto.plain_read("sqlite3 db 'delete from t'") and not fullauto.plain_read("echo x > /tmp/y")
 

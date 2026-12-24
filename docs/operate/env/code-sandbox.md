@@ -16,6 +16,7 @@ The runner starts the coding sandboxes through the restricted Docker proxy and t
 | `CODE_SANDBOX_CPUS` | `6` | CPU limit of each coding sandbox (decimal, as accepted by `docker run --cpus`). Compose passes the same value to the runner and, as `DOCKER_PROXY_MAX_CPUS`, to the proxy, so the proxy never refuses what the runner asks for. Pairs with `CODE_SANDBOX_MEM`. |
 | `CODE_HOSTD_KEY` | unset: mutating host operations are refused | Shared signing key (hex, at least 32 bytes, for example the output of `openssl rand -hex 32`) used to sign the phone approval of host writes and host commands. Set the same value on `code-runner` and `code-hostd` and nowhere else. |
 | `CODE_HOSTD_KEY_FILE` | unset | Alternative to `CODE_HOSTD_KEY`: path of a file holding the key. Read only when `CODE_HOSTD_KEY` is empty. The file must be a regular file, not a symlink, with no group or other permissions (mode 600). Otherwise the key counts as missing. |
+| `CODE_HOST_OWNERS` | unset: only administrators and the full-access owner | Comma-separated list of people (case-insensitive) who may use the server's tools from ERI Code at all, whatever the project, grant or defaults say. Unset or empty does not mean everybody: only an administrator (decided by brain-assist from its own roles) or the full-access owner is allowed, and a session without a valid policy gets no server tools. Set it on `code-runner`. |
 | `ERI_PY_WORK` | `/work` | Inside the Python sandbox: the working folder that holds `inputs/`. The runner sets it to `/work` for each launch; do not change it. |
 | `ERI_PY_OUT` | `/tmp/eri-py` | Inside the Python sandbox: where generated figures and output files are written. Nothing in the runner sets it, so the default always applies; tests override it. |
 
@@ -53,3 +54,8 @@ Retention periods are set with `ATTACH_RETENTION_DAYS` and `ATTACH_AUDIT_RETENTI
 |---|---|---|
 | `CODE_PATH` | `second-brain` | Not read by the services. Used only by the manual script `code-runner/scripts/e2e_session.py` to pick the project folder name for a test session. |
 | `ASSIST_TOKEN_FILE` | none (required by the script) | Not read by the services. Used only by `code-runner/scripts/e2e_session.py`: path of a file holding a brain-assist app token. Treat that file as a secret and use a throwaway session, never production. |
+
+## Approval modes: what Semi-auto and Full-auto do with server commands
+
+- **Semi-auto** asks for a server command the classifier does not recognise as a read, as the session's own toolchain in its worktree, or as a snapshotted cleanup of that worktree. This holds for administrators too (spec 998.2d). Reads, own-worktree tests/builds/lint/git add-commit, snapshotted cleanups and a plain `curl` GET stay automatic.
+- **Full-auto** stays open to everyone, under the floor (push/merge to main, deletes outside the worktree, services, databases, secrets, data leaving). For a person who is not an administrator an unclassified server command (`host_exec`, `host_unchecked`) still asks, until the positive allowlist for non-admins lands. An administrator in explicit Full-auto is unchanged.

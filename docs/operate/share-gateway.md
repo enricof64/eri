@@ -42,6 +42,16 @@ one host rather than one per producer are in the design page, section 6.1.
 Make the area group-readable for the gateway: give `<volume>/.eri/shares` the gateway's group and the setgid bit
 (`chgrp 10003 shares && chmod 2750 shares`), so every bundle the Files server creates is readable by the gateway's uid and by nobody else.
 
+### Gateway settings (all optional)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ERI_SHARE_HEADER_TIMEOUT_SECS` | 10 | time a client has to send its request head; also the idle time of a kept-alive connection |
+| `ERI_SHARE_BODY_TIMEOUT_SECS` | 10 | time to receive the (at most 4 KiB) body of the password form |
+| `ERI_SHARE_WRITE_STALL_SECS` | 30 | a download that makes no progress for this long (the client stopped reading) is cut and its slot freed |
+| `ERI_SHARE_MAX_CONNS` | 512 | open connections, in all |
+| `ERI_SHARE_MAX_STREAMS`, `ERI_SHARE_MAX_ZIPS`, `ERI_SHARE_VERIFY_SLOTS` | 32, 4, 2 | concurrent downloads, archives and password checks |
+
 ## 3. Compose
 
 ```yaml
@@ -161,6 +171,11 @@ Nothing in this repository names the real hosts: the names above are the invente
 6. The owner's report (`GET /v1/share-links/<id>/report`) lists the visit.
 
 ## 8. Runbook
+
+* **Stop everything now, softly:** create an empty file `.disabled` in the bundle area on the host (`touch <volume>/.eri/shares/.disabled`).
+  The gateway then answers every link like an unknown one, sessions included, and keeps no bundle out of the area; remove the file to
+  resume. It is for a suspected leak. A gateway that is itself compromised ignores it: for that, stop the container or remove the edge
+  block.
 
 * **Suspected compromise of the gateway:** stop the container, delete `/state`, revoke the live links and re-issue them with new passwords.
   Nothing else needs rotating: the gateway held no secret.

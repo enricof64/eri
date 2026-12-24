@@ -109,7 +109,10 @@ async def request_publish(p: Principal, r: Dict[str, Any], finish: Dict[str, Any
 
 async def request_full_auto(p: Principal, r: Dict[str, Any]) -> Dict[str, Any]:
     """Request full_auto approval: first dry-run to check if available, then phone approval."""
-    from .. import spaces
+    from .. import approval_policy_settings, spaces
+    # open to everyone by default; an administrator may close it for a person (approval policy, `full_auto_allowed`)
+    if not approval_policy_settings.full_auto_allowed(str(spaces.person(p) or p.user_id)):
+        raise ApiError(403, "code.full_auto_not_allowed", "Full-auto is turned off for this person: ask an administrator")
     try:
         out = await runner_client.runner("POST", f"/sessions/{r['id']}/mode", {"code_mode": "full_auto", "dry_run": True})
     except RunnerError as e:

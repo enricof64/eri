@@ -24,10 +24,20 @@ class FinishMixin:
     """Direct exec, checks, forge access and finishing/deleting a session."""
 
     @staticmethod
-    def _mode_approval(mode: str) -> str:
+    def _mode_approval(mode: str, policy: bool = False) -> str:
         """The approval id of an action the mode approves by itself; code-hostd
         re-checks it against that mode's ask list (`hostd.handle`)."""
-        return f"{'fullauto' if mode == 'full_auto' else 'semiauto'}:{uuid.uuid4().hex[:16]}"
+        from . import approval_policy
+        # an administrator's Full-auto (explicit opt-in) is the one case the floor does not bind, on the server's own categories:
+        # code-hostd is told with a distinct signed prefix, every other `fullauto:` id is floored there
+        adm = approval_policy.current().admin
+        if policy:
+            # the person's own policy let it through: signed apart for an administrator (hostd refuses a member's `policy:` id on the
+            # server's own categories and on what cannot be classified)
+            pre = "policy-admin" if adm else "policy"
+        else:
+            pre = "semiauto" if mode != "full_auto" else ("fullauto-admin" if adm else "fullauto")
+        return f"{pre}:{uuid.uuid4().hex[:16]}"
 
     # ── `!<command>`: the owner's own keystroke skips the phone wait (SPEC §27.10) ──
     async def direct_exec(self, sid: str, command: str, by: str) -> Dict[str, Any]:

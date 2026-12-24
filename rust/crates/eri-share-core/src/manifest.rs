@@ -64,7 +64,9 @@ fn producer_ok(p: &str) -> bool {
 }
 
 fn text_ok(s: &str, max: usize) -> bool {
-    s.chars().count() <= max && !s.chars().any(|c| c.is_control() && c != '\n')
+    s.chars().count() <= max
+        && !s.chars().any(|c| c.is_control() && c != '\n')
+        && !names::has_bidi(s)
 }
 
 impl Manifest {
@@ -141,6 +143,22 @@ impl Manifest {
                 return bad("a kind that must not be shown inline is marked inline");
             }
             total = total.checked_add(e.size).ok_or("size overflow")?;
+        }
+        // a name that is a file AND the folder of another entry cannot be unpacked (the ZIP would hold both): refuse the bundle
+        let mut folders = std::collections::HashSet::new();
+        for e in &self.entries {
+            let mut p = e.path.as_str();
+            while let Some((up, _)) = p.rsplit_once('/') {
+                folders.insert(up);
+                p = up;
+            }
+        }
+        if self
+            .entries
+            .iter()
+            .any(|e| folders.contains(e.path.as_str()))
+        {
+            return bad("an entry is both a file and a folder");
         }
         Ok(())
     }
@@ -220,6 +238,18 @@ mod tests {
         assert!(!ok(&|m| m.note = "x".repeat(501)));
         assert!(!ok(&|m| m.producer = "Files!".into()));
         assert!(!ok(&|m| m.entries.push(m.entries[0].clone())));
+        assert!(!ok(&|m| m.title = "Report \u{202E}fdp.exe".into()));
+        assert!(!ok(&|m| m.note = "see \u{2067}this".into()));
+        assert!(!ok(&|m| m.entries[0].path = "x\u{202E}gpj.exe".into()));
+        assert!(
+            !ok(&|m| {
+                let mut e = m.entries[0].clone();
+                e.n = 1;
+                e.path = "a/b.png/c".into();
+                m.entries.push(e);
+            }),
+            "a/b.png is a file and a folder"
+        );
     }
 
     #[test]

@@ -210,25 +210,59 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: not a read-only command "
                                               "(it needs the owner's phone approval)"}
             approval = ""                 # never lifts the read denylist
-        elif approval.startswith(("semiauto:", "fullauto:")):
+        elif approval.startswith(("semiauto:", "fullauto:", "fullauto-admin:", "policy:", "policy-admin:")):
             # SPEC §25.22: an action the session's mode approved without the phone;
             # the mode's ask list is checked again here (defence in depth)
             from . import asklist
-            mode = "full_auto" if approval.startswith("fullauto:") else "semi_auto"
+            mode = "full_auto" if approval.startswith(("fullauto:", "fullauto-admin:")) else "semi_auto"
+            adm = approval.startswith("fullauto-admin:")
+            is_policy = approval.startswith(("policy:", "policy-admin:"))
+            policy_adm = approval.startswith("policy-admin:")       # the runner says the person is an administrator (signed)
             protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
                 or list(fullauto.DEFAULT_PROTECTED)
+            if op == "exec" and fullauto.harden_curl(str(req.get("command") or "")) != str(req.get("command") or ""):
+                return {"ok": False, "error": f"host_{op} refused by code-hostd: a curl that was not hardened by the runner "
+                                              "(it needs the owner's phone approval)"}
             if op == "exec":
                 cat, why = fullauto.host_exec_class(
                     str(req.get("command") or ""), protected, resolve=hostops.container_identity,
                     session=str(meta.get("session") or ""), real=lambda p: hostops._resolve(p, strict=False),
                     cwd=str(req.get("cwd") or ""))
+                if cat == asklist.HOST_EXEC and ":own:" in approval:
+                    # the runner judged it the session's own toolchain call (or a plain read) in its worktree; the broker re-judges with the
+                    # (signed) working directory as the only place it may touch. Anything else is an unclassified command: it asks.
+                    from . import autorules
+                    cwd = str(req.get("cwd") or "")
+                    if (cwd and autorules.host_own_exec(str(req.get("command") or ""), cwd, (cwd,))) \
+                            or fullauto.plain_read(str(req.get("command") or "")):
+                        cat = asklist.HOST_OWN
+                if cat == asklist.HOST_DESTRUCTIVE and ":ownrw:" in approval:
+                    # the runner took a snapshot of the session's worktree and judged this a cleanup inside it; the
+                    # broker re-judges with the (signed) working directory as the only place it may touch
+                    from . import autorules
+                    cwd = str(req.get("cwd") or "")
+                    if autorules.host_own_rewrite(str(req.get("command") or ""), cwd, (cwd,),
+                                                  real=lambda p: hostops._resolve(p, strict=False)):
+                        cat = asklist.HOST_OWN_REWRITE
             elif op == "write":
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
                 cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
             else:
                 cat, why = asklist.HOST_PROTECTED_READ, "a protected path"
-            if asklist.verdict(mode, cat) != "auto":
+            from . import approval_policy
+            # the floor binds EVERY automatic approval, unconditionally; only a signed administrator Full-auto id lifts it,
+            # and only for the server's own `host_*` categories (never `dependency`)
+            pmode = "classic" if is_policy else mode
+            lvl = approval_policy.effective_level(pmode, cat, {}, adm)
+            if is_policy:
+                # the person's own policy let it through where the mode's list would ask: allowed only above the floor, and
+                # only an administrator's policy (`policy-admin:`) may run the server's own categories or what cannot be classified
+                refused = (cat in approval_policy.FLOOR or cat == asklist.DEPENDENCY
+                           or (not policy_adm and (cat in approval_policy.ADMIN_ONLY or cat in approval_policy.FLOOR_NON_ADMIN)))
+            else:
+                refused = lvl != "allow"
+            if refused:
                 return {"ok": False, "error": f"host_{op} refused by code-hostd: {why or cat} "
                                               "(it needs the owner's phone approval)"}
             if op not in ("read", "ls"):
@@ -248,8 +282,15 @@ def audit(msg: Dict[str, Any], res: Dict[str, Any], ms: int, out=None) -> None:
            "op": _clip(op, 10), "session": _clip(meta.get("session"), 64),
            "project": _clip(meta.get("project"), 80), "approval": _clip(meta.get("approval"), 64),
            "ms": ms}
-    if op == "exec":
-        rec["command"] = _clip(req.get("command"))
+    if op == "exec" and msg.get("action") == "preview":
+        # a preview comes BEFORE the runner classified anything (a cleanup's operands may be personal or secret): what was run is in
+        # the `execute` line (category only for a snapshotted cleanup), what was only asked stays in the session's own record
+        rec["command"] = "(preview: command not logged)"
+        rec["cwd"] = _clip(req.get("cwd"), 200)
+    elif op == "exec":
+        # a cleanup the runner approved after a snapshot: nobody saw its operands (file names may be personal or secret): category only
+        rec["command"] = ("cleanup in the session worktree" if ":ownrw:" in str(meta.get("approval") or "")
+                          else _clip(req.get("command")))
         rec["cwd"] = _clip(req.get("cwd"), 200)
     elif req.get("path") is not None:
         rec["path"] = _clip(req.get("path"), 300)

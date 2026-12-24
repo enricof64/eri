@@ -99,9 +99,13 @@ PLAN_PERM_REASON = ("Plan mode: read-only. Explore and propose a plan; the owner
 PERM_NOTES = {
     "ask": "[Mode: Classic. You may change files in the workspace; actions outside it need the "
            "owner's approval.]",
-    "auto": "[Mode: Semi-auto. Most actions are approved automatically; a push to the default branch, a "
-            "force push, a merge into the default branch and destructive server commands still need the "
-            "owner's approval.]",
+    "auto": "[Mode: Semi-auto. Reading, searching and inspecting never needs approval, and neither does work that can be "
+            "undone inside your own worktree (edits, tests, builds, local git, removing files there: a snapshot is taken "
+            "first). It asks for what is serious or cannot be taken back: a push to the default branch, a force push, a "
+            "merge into the default branch, deleting or moving things outside your worktree, restarting or removing "
+            "services, databases, /boot, secrets files, sending data out (a POST, scp, a publish, a request to an unknown "
+            "host, a global install), and writes to personal data. Prefer a plain read command to a clever one: a "
+            "SQLite database is opened as file:/abs/path?mode=ro with uri=True (or `sqlite3 -readonly`).]",
     "plan": "[Mode: Plan (read-only). Explore with read-only tools and answer with a concrete "
             "plan: files, changes, commands. Do not edit files or run commands that change anything: they "
             "are refused. The owner switches the mode when the plan is approved.]",
