@@ -43,7 +43,7 @@ section 5), or the step of the hardening series that closes it.
 | The **bundles currently published**: files, names, sizes | public by definition; a snapshot, so no more than the owner chose | done |
 | Their **password hashes** (argon2id, per-share salt), so offline guessing | passwords are generated (about 90 bits) or at least 12 characters; short life of links | done |
 | The gateway's **state directory**: access history (time, kind, a truncated client prefix) and download counters | nothing secret by design; no full address, no password, no link | done |
-| Control of what the **public hostname serves** (phishing, malware to recipients, defacement) | cannot be prevented from inside; mitigated by short lives, the kill switch, and the recipient seeing a known page | kill switch: step 2 |
+| Control of what the **public hostname serves** (phishing, malware to recipients, defacement) | cannot be prevented from inside; mitigated by short lives, the kill switch, and the recipient seeing a known page | kill switch: done (section 6) |
 | The ability to **falsify the owner's access report** and counters | the report is advisory; the private side parses it as hostile input | done (bounded, strict parser) |
 | The gateway's **in-memory session key** and the live sessions | a session opens one bundle for two hours | done |
 | **Outgoing traffic from the container**, if the firewall is missing | this is the one thing ERI cannot enforce alone | host; `scripts/public-exposure-check.sh` (step 4) |
@@ -92,7 +92,7 @@ verified. Status: **done**, **host**, or the hardening step (S2 = code audit, S3
 | D2 | Its data is a **read-only snapshot copy of only what was published**: reflinks or full copies, **never a hard link, a symlink or a live path** into a space. Each blob is hashed on publish against the source and verified again before it is visible | producer tests | done; verification extended in S2 |
 | D3 | Every published unit has an **expiry** (short, with a hard maximum per producer) and can be **revoked**; both take effect on the next request without any signal, because the service re-reads the unit each time | tests | done |
 | D4 | The data area is mounted **read-only**; the service **refuses to start** if it can write there | self-check, tests | done |
-| D5 | A **kill switch** disables every public unit at once, without deleting anything | test | S2 |
+| D5 | A **kill switch** disables every public unit at once, without deleting anything | test | done |
 | D6 | The service **never opens an outbound connection** and links none of the private crates (no client for the Files index, no HTTP client) | `cargo tree`, review | done |
 
 ### 3.3 Hardened runtime
@@ -112,10 +112,10 @@ verified. Status: **done**, **host**, or the hardening step (S2 = code audit, S3
 |---|---|---|
 | W1 | **Unguessable ids** (128 random bits, one canonical spelling); **one uniform answer** for unknown, expired, revoked and wrong password (same page, same status, same work) | done |
 | W2 | **Constant-time** comparison of every secret (the session MAC; passwords go through argon2 with a dummy verification for an unknown id) | done |
-| W3 | **Rate limits** per link and per client address, **password back-off** (0, 0, 1, 2, 4... seconds, capped), all applied **before** the expensive step; per-client limits keyed on the address **prefix an attacker cannot rotate** (a whole `/64` for IPv6) | /64 key in S2 |
-| W4 | **Connection and request bounds**: header read timeout, body cap (4 KiB), write-stall timeout, a cap on connections, on concurrent downloads and on concurrent archives | S2 |
+| W3 | **Rate limits** per link and per client address, **password back-off** (0, 0, 1, 2, 4... seconds, capped), all applied **before** the expensive step; per-client limits keyed on the address **prefix an attacker cannot rotate** (a whole `/64` for IPv6) | done (a whole `/64` is one client; limit keys are built only from valid ids) |
+| W4 | **Connection and request bounds**: header read timeout, body cap (4 KiB), write-stall timeout, a cap on connections, on concurrent downloads and on concurrent archives | done (`ERI_SHARE_HEADER_TIMEOUT_SECS`, `_WRITE_STALL_SECS`, `_BODY_TIMEOUT_SECS`, `_MAX_CONNS`) |
 | W5 | Files are served as **attachments** with a fixed `application/octet-stream`; only a short list of image kinds is ever shown inline, decided from magic bytes by the producer, with a sandbox CSP; `nosniff`, `no-store`, `no-referrer`, `frame-ancestors 'none'`; no CORS header | done |
-| W6 | A **name from a bundle never decides** a path, a content type or a header: files are addressed by index; names are shown escaped and with bidirectional controls refused | bidi controls in S2 |
+| W6 | A **name from a bundle never decides** a path, a content type or a header: files are addressed by index; names are shown escaped and with bidirectional controls refused | done (bidirectional controls and a name that is both a file and a folder are refused by the manifest) |
 | W7 | **Logs without secrets**: JSON lines with a short hash of the link id, never the id, the password, a full path or a full address | done |
 | W8 | **Short sessions**: a cookie bound to one link and one password epoch, `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`, two hours | done |
 | W9 | An **access report the owner can see** (time, kind, a client prefix), so a leak shows | done |
@@ -135,7 +135,7 @@ The public service is only as safe as what lands in its area. The producer (toda
 * Publishes by **atomic rename** from a staging directory that the public service cannot see, and retires by rename out of its view.
 * Never writes anything into the area except complete bundles; the public service **also** refuses, on read, a symlinked bundle
   directory, a symlinked blob directory, a blob that is not a regular file, a blob with more than one link, or a size that differs from
-  the manifest.
+  the manifest. (The gateway side is done; the producer side of this list is the next step of the series.)
 
 ## 5. What ERI needs from the host (not done by ERI)
 

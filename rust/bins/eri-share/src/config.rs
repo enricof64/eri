@@ -24,6 +24,14 @@ pub struct Config {
     pub max_streams: usize,
     pub session_secs: i64,
     pub verify_slots: usize,
+    /// Seconds a client may take to send the request head (also the idle time of a kept-alive connection).
+    pub header_timeout_secs: u64,
+    /// Seconds a write may make no progress at all before the connection is dropped (a client that stopped reading).
+    pub write_stall_secs: u64,
+    /// Seconds to receive the (4 KiB at most) body of the one POST.
+    pub body_timeout_secs: u64,
+    /// Open connections, in all.
+    pub max_conns: usize,
     /// Start even if the bundle directory is writable (tests only).
     pub allow_writable_bundles: bool,
 }
@@ -60,6 +68,12 @@ impl Config {
             verify_slots: usize::try_from(num("ERI_SHARE_VERIFY_SLOTS", 2)?)
                 .unwrap_or(2)
                 .clamp(1, 8),
+            header_timeout_secs: num("ERI_SHARE_HEADER_TIMEOUT_SECS", 10)?.clamp(1, 120),
+            write_stall_secs: num("ERI_SHARE_WRITE_STALL_SECS", 30)?.clamp(1, 600),
+            body_timeout_secs: num("ERI_SHARE_BODY_TIMEOUT_SECS", 10)?.clamp(1, 120),
+            max_conns: usize::try_from(num("ERI_SHARE_MAX_CONNS", 512)?)
+                .unwrap_or(512)
+                .clamp(8, 65_536),
             allow_writable_bundles: flag(src, "ERI_SHARE_ALLOW_WRITABLE_BUNDLES"),
         })
     }

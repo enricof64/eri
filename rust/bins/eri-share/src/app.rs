@@ -260,13 +260,32 @@ async fn unlock(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Path((producer, id)): Path<(String, String)>,
-    body: Bytes,
+    body: Body,
 ) -> Response {
     let l = lang(&headers);
     let ip = client_ip(&app.cfg, peer.ip(), &headers);
     let t0 = Instant::now();
+    // The limits are keyed by the id only when it is a valid one: an attacker-chosen path segment (up to the size of the request head)
+    // must not become a key of a table that lives as long as the process.
+    let key = if ids::valid_id(&id) {
+        id.as_str()
+    } else {
+        DUMMY_ID
+    };
+    // the body is read here, not by an extractor, so that it has a deadline: a client that sends the 4 KiB one byte a minute would
+    // otherwise hold a connection for ever
+    let body = match tokio::time::timeout(
+        std::time::Duration::from_secs(app.cfg.body_timeout_secs),
+        axum::body::to_bytes(body, 4096),
+    )
+    .await
+    {
+        Ok(Ok(b)) => b,
+        Ok(Err(_)) => return (StatusCode::PAYLOAD_TOO_LARGE, "too large").into_response(),
+        Err(_) => return (StatusCode::REQUEST_TIMEOUT, "timeout").into_response(),
+    };
     // every limit BEFORE the hash
-    if let Err(wait) = app.throttle.check(ip, &id, t0) {
+    if let Err(wait) = app.throttle.check(ip, key, t0) {
         let mut r = pw_page(
             l,
             &producer,
@@ -304,7 +323,7 @@ async fn unlock(
     let now_s = now();
     match b {
         Some(b) if ok => {
-            app.throttle.ok(ip, &id);
+            app.throttle.ok(ip, key);
             let Ok(v) = app
                 .sessions
                 .issue(&id, b.m.epoch, now_s, app.cfg.session_secs)
@@ -336,7 +355,7 @@ async fn unlock(
             r
         }
         other => {
-            app.throttle.fail(ip, &id, Instant::now());
+            app.throttle.fail(ip, key, Instant::now());
             if other.is_some() {
                 app.events.log(&id, "unlock_fail", None, ip, now_s);
             }

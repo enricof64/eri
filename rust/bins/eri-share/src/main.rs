@@ -3,10 +3,9 @@
 //! health check (no shell, no curl in the image).
 
 use eri_config::Env;
-use eri_share::app::{App, router};
+use eri_share::app::App;
 use eri_share::config::Config;
 use std::io::{Read, Write};
-use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -65,11 +64,8 @@ fn serve() -> Result<(), String> {
             }
         });
         eri_obs::tracing::info!("eri-share listening");
-        axum::serve(
-            l,
-            router(app).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await
-        .map_err(|e| e.to_string())
+        eri_share::server::serve(l, app)
+            .await
+            .map_err(|e| e.to_string())
     })
 }

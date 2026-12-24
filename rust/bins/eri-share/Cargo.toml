@@ -22,6 +22,8 @@ eri-share-core.workspace = true
 axum.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "fs", "io-util", "net", "time", "sync"] }
 bytes.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 futures-util.workspace = true
 blake3.workspace = true
 rustix.workspace = true

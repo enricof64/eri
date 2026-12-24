@@ -55,9 +55,30 @@ pub fn delay_after(failures: u32) -> u64 {
     }
 }
 
+/// What a client is counted as: an IPv4 address as it is, an IPv6 address as its /64. A person (or an attacker) holding one IPv6
+/// network has billions of addresses in it; keyed on the full address, the per-client limits would never trigger.
+pub fn bucket(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(a) => {
+            let mut o = a.octets();
+            o[8..].fill(0);
+            IpAddr::V6(o.into())
+        }
+        v4 => v4,
+    }
+}
+
 impl Throttle {
+    /// How many entries the tables hold (for tests: it must not grow with attacker-chosen input).
+    pub fn tracked(&self) -> usize {
+        self.m.lock().map_or(0, |g| {
+            g.pairs.len() + g.clients.len() + g.shares.len() + g.good.len()
+        })
+    }
+
     /// `Err(retry_after_secs)` when this attempt must not even be tried.
     pub fn check(&self, ip: IpAddr, id: &str, now: Instant) -> Result<(), u64> {
+        let ip = bucket(ip);
         let Ok(g) = self.m.lock() else { return Err(30) };
         let secs = |t: Instant| t.saturating_duration_since(now).as_secs().max(1);
         if let Some(c) = g.clients.get(&ip)
@@ -89,6 +110,7 @@ impl Throttle {
     }
 
     pub fn fail(&self, ip: IpAddr, id: &str, now: Instant) {
+        let ip = bucket(ip);
         let Ok(mut g) = self.m.lock() else { return };
         if g.pairs.len() >= CAP || g.clients.len() >= CAP || g.shares.len() >= CAP {
             let old = now - Duration::from_secs(3600);
@@ -141,6 +163,7 @@ impl Throttle {
     }
 
     pub fn ok(&self, ip: IpAddr, id: &str) {
+        let ip = bucket(ip);
         if let Ok(mut g) = self.m.lock() {
             g.pairs.remove(&(ip, id.to_owned()));
             g.good.insert((ip, id.to_owned()), Instant::now());

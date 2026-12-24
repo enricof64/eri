@@ -336,6 +336,7 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `serde` (with `derive`: `serde_derive`, `syn`, `quote`, `proc-macro2`, `unicode-ident`) | MIT OR Apache-2.0 | `eri-sync-core`, `eri-sync-fs`: the client state types (a build-time derive, nothing at run time beyond the traits) |
 | `axum` (with `matchit`, `http`, `http-body`, `hyper`, `tower`, `serde_urlencoded`) | MIT (the others: MIT or Apache-2.0) | `eri-files-server`: HTTP server and router |
 | `bytes`, `futures-util` | MIT; MIT OR Apache-2.0 | `eri-files-server`: bodies and streams |
+| `hyper-util` (with `hyper`) | MIT | `eri-share`: the public gateway's own accept loop (header and write timeouts) |
 | `sha2` (with `digest`, `crypto-common`, `block-buffer`) | MIT OR Apache-2.0 | `eri-files-server`: SHA-256 of a Second Brain token before it is sent for verification |
 | `rayon` (with `rayon-core`, `crossbeam-deque`, `crossbeam-epoch`, `crossbeam-utils`, `either`) | MIT OR Apache-2.0 | `eri-finance-engine`: the Monte Carlo runs its paths on a thread pool (a default-on feature; without it there is no thread dependency); `eri-finance-engine-server`: sizes the pool |
 | `proptest` (with `rand`, `bit-set`, `regex-syntax`, ...; dev only) | MIT OR Apache-2.0 | property tests of names, hrefs and rules (not in the binary) |
