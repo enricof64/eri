@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import attachment_files as af
+from .. import attachment_files as af, mailboxes
 from .. import attachment_gate, mail_attachments, mail_card, share_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError

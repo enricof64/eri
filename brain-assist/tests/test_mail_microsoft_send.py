@@ -186,3 +186,15 @@ def test_the_generic_sender_never_takes_a_microsoft_mailbox(monkeypatch):
     from assist.mailclient.send.smtp import SmtpSender
     with pytest.raises(SendError):
         run(SmtpSender().send(ACC, msg(), authority=auth()))
+
+
+def test_the_mailbox_list_says_whether_sending_is_available(monkeypatch):
+    from assist.mailclient import routes, service as V, settings as cfg
+    from assist.mailclient.write import actions as W
+    monkeypatch.setattr(W, "operator_released", lambda: True)
+    monkeypatch.setattr(cfg, "get", lambda person, box: {"send_enabled": True, "write_enabled": False, "signature": "", "aliases": [], "undo_s": 10, "limits": {}})
+    mailboxes._M.update(at=9e18, users={"erin": [{"id": "acc1", "email": "owner@example.com", "can": []}]})
+    box = V.Box("erin", ACC, {})
+    assert routes._box_json(box)["send"]["available"] is False
+    mailboxes._M["users"]["erin"][0]["can"] = ["send"]
+    assert routes._box_json(box)["send"]["available"] is True
