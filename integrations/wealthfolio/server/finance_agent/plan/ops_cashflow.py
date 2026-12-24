@@ -12,12 +12,13 @@ import re
 from datetime import date
 from typing import Any, Dict, Optional
 
-from . import cashflow_match, cashflow_pairs, cashflow_recurring, ops_transfers as OT, registry, store_roles, store_subs, transfers as T  # noqa: F401  (register the `roles`, `subs` and `links` stores)
+from . import cashflow_match, cashflow_occurrence, cashflow_pairs, cashflow_recurring, ops_transfers as OT, registry, store_occ, store_roles, store_subs, transfers as T  # noqa: F401  (register the `roles`, `subs`, `occ` and `links` stores)
 from .cashflow_period import ROLES
 from .opsbase import Ctx, Op, OpError, Prepared, StaleRequest
 from .types import Link
 from .store_roles import RoleRow, Schedule
 from .store_subs import Item
+from .store_occ import Decision
 from .types import to_plan_txs
 
 _ID = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
@@ -297,6 +298,113 @@ async def e_recurring_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     await store.put_item(person, new)
     await _audit(ctx, person, f"recurring_set:{a['action']}")
     return {"accept": "Done: accepted.", "ignore": "Done: ignored.", "edit": "Done: accepted with your changes."}[a["action"]]
+
+
+# ── occurrences of recurring items: mark paid, skip, confirm or refuse a suggested payment (CF3, 8.3, 8.4) ──────────────
+
+OCCURRENCE_ACTIONS = ("mark_paid", "skip", "confirm", "reject", "undo")
+
+
+def _day(v: Any, what: str) -> str:
+    if isinstance(v, str) and len(v) == 10:
+        try:
+            return date.fromisoformat(v).isoformat()
+        except ValueError:
+            pass
+    raise OpError(f"{what} is a date like 2027-01-31")
+
+
+def v_occurrence_set(a):
+    a = _base(dict(a), ("sid", "due", "action", "tx", "amount_cents", "paid_on"))
+    out: Dict[str, Any] = {"sid": _stream(dict(a, stream=a.get("sid"))), "due": _day(a.get("due"), "due"), "action": a.get("action")}
+    if out["action"] not in OCCURRENCE_ACTIONS:
+        raise OpError("action is one of " + ", ".join(OCCURRENCE_ACTIONS))
+    if out["action"] in ("confirm", "reject"):
+        if not isinstance(a.get("tx"), str) or not _ID.match(a["tx"]):
+            raise OpError("give the movement")
+        out["tx"] = a["tx"]
+    elif "tx" in a:
+        raise OpError("only confirm and reject take a movement")
+    if out["action"] == "mark_paid":
+        if "amount_cents" in a:
+            if isinstance(a["amount_cents"], bool) or not isinstance(a["amount_cents"], int) or not 1 <= a["amount_cents"] <= 100_000_000:
+                raise OpError("amount_cents is a whole number from 1 to 100000000")
+            out["amount_cents"] = a["amount_cents"]
+        if "paid_on" in a:
+            out["paid_on"] = _day(a["paid_on"], "paid_on")
+    elif {"amount_cents", "paid_on"} & set(a):
+        raise OpError("only mark_paid takes an amount or a date")
+    return out
+
+
+async def _occ_view(ctx: Ctx, person: str, a: Dict[str, Any]):
+    items = await ctx.get("subs")
+    occ = await ctx.get("occ")
+    today = _today(ctx)
+    rows = to_plan_txs(await ctx.txs(person, cashflow_occurrence.HISTORY_DAYS))
+    got = await cashflow_occurrence.read(items, occ, person, rows, today)
+    row = next((r for r in got["occurrences"] if r["sid"] == a["sid"] and r["due"] == a["due"]), None)
+    if row is None:
+        raise OpError("that is not an expected payment of an active recurring item")
+    return occ, row, today
+
+
+def _what(row: Dict[str, Any]) -> str:
+    return f"{row['label'] or 'the payment'} due {row['due']} (about {row['expected']:.2f})"
+
+
+async def p_occurrence_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    occ, row, _ = await _occ_view(ctx, person, a)
+    due = date.fromisoformat(a["due"])
+    rev = cashflow_occurrence.decision_rev(await occ.decisions(person), a["sid"], due)
+    act = a["action"]
+    if act in ("confirm", "reject") and row.get("tx") != a["tx"]:
+        raise OpError("that movement is not the one proposed for this payment")
+    if act == "confirm":
+        msg = f"Confirm that the movement of {row['expected'] + row.get('delta', 0):.2f} is {_what(row)}: it counts as paid and the payment is not looked for again."
+    elif act == "reject":
+        msg = f"This movement is not {_what(row)}: it is not proposed again for this payment."
+    elif act == "mark_paid":
+        msg = (f"Mark {_what(row)} as paid by you: it stops being late. If the bank movement shows up it takes over automatically; with none after a week "
+               "the payment comes back as late. Nothing is paid or changed at the bank.")
+    elif act == "skip":
+        msg = f"Skip {_what(row)} this time only: it is not expected and the item itself is untouched."
+    else:
+        msg = f"Forget what you decided for {_what(row)}: it goes back to what the bank movements say."
+    return Prepared(rev, msg)
+
+
+async def e_occurrence_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    occ, row, today = await _occ_view(ctx, person, a)
+    due = date.fromisoformat(a["due"])
+    mine = [d for d in await occ.decisions(person) if (d.sid, d.due) == (a["sid"], due)]
+    if a.get("rev") and a["rev"] != cashflow_occurrence.decision_rev(mine, a["sid"], due):
+        raise StaleRequest("the payment changed")
+    act = a["action"]
+    by = OT._decider(ctx)
+    if act == "undo":
+        if not mine:
+            return "There was nothing to forget."
+        await occ.clear(person, a["sid"], due)
+        await _audit(ctx, person, "occurrence_set:undo")
+        return "Done: the payment goes back to what the bank movements say."
+    if act in ("confirm", "reject"):
+        if row.get("tx") != a["tx"]:
+            raise StaleRequest("the proposed movement changed")
+        dec = Decision(a["sid"], due, "confirmed" if act == "confirm" else "rejected", a["tx"], None, today, by)
+    elif act == "skip":
+        dec = Decision(a["sid"], due, "skipped", "", None, today, by)
+    else:
+        dec = Decision(a["sid"], due, "manual_paid", "", a.get("amount_cents"), date.fromisoformat(a["paid_on"]) if a.get("paid_on") else today, by)
+    if any((d.decision, d.tx_id, d.amount_cents, d.decided_on) == (dec.decision, dec.tx_id, dec.amount_cents, dec.decided_on) for d in mine):
+        return "It was already like that."
+    await occ.put(person, dec)
+    await _audit(ctx, person, f"occurrence_set:{act}")
+    return {"mark_paid": "Done: marked as paid by you.", "skip": "Done: skipped this time.", "confirm": "Done: the movement is the payment.",
+            "reject": "Done: that movement is not proposed again."}[act]
+
+
+registry.register_op(Op("occurrence_set", v_occurrence_set, p_occurrence_set, e_occurrence_set))
 
 
 # ── own-to-own transfers: confirm or refuse a proposed pair (CF1b, 24.1) ─────────────────────────────────────

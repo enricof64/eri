@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -428,9 +428,58 @@ def pair_cases() -> list[dict]:
     return out
 
 
+def expected_cases() -> list[dict]:
+    """Expected occurrences against the booked payments (docs/dev/eri-finance-cashflow.md 8.2-8.3, CF3): paid, changed, early, review, duplicate, suggested
+    (auto off), confirmed and rejected matches, late, missing (monthly and annual), skipped, manual paid (live and expired), a tie, a case where the exact
+    assignment beats the greedy one, an income occurrence, an anonymous standing order, and the internal-transfer decoys. Appended AFTER every other kind."""
+    def o(i, key, due, w=1, low=4000, exp=4200, high=4400, acc="cur", cad=30, **k):
+        dd = date.fromisoformat(due)
+        return {"id": i, "item": "it-" + i, "from": d(dd - timedelta(days=w)), "to": d(dd + timedelta(days=w)), "due": due, "low_cents": low, "expected_cents": exp,
+                "high_cents": high, "key": key, "account": acc, "cadence_days": cad, **k}
+
+    t = lambda i, day, c, desc="STREAMCO PARIS", acc="cur", **k: {"id": i, "date": day, "cents": c, "account": acc, "desc": desc, **k}   # noqa: E731
+    tdy = "2026-12-20"
+    sc: list[tuple[str, str, list[dict], list[dict], dict]] = [
+        ("paid-changed-early", tdy, [o("a", "STREAMCO", "2026-12-12"), o("b", "CLOUDBOX", "2026-12-14"), o("c", "GYMDEMO", "2026-12-18")],
+         [t("t1", "2026-12-12", -4200), t("t2", "2026-12-15", -4500, "CLOUDBOX 12"), t("t3", "2026-12-15", -4300, "GYMDEMO")], {"auto": True}),
+        ("suggested-when-auto-is-off", tdy, [o("a", "STREAMCO", "2026-12-12")], [t("t1", "2026-12-12", -4150)], {}),
+        ("review-band-and-out-of-reach", tdy, [o("a", "STREAMCO", "2026-12-12"), o("b", "CLOUDBOX", "2026-12-12"), o("c", "GYMDEMO", "2026-12-12")],
+         [t("t1", "2026-12-12", -6000), t("t2", "2026-12-12", -4200, "CLOUDBOX", pending=True), t("t3", "2026-12-12", +4200, "GYMDEMO")], {"auto": True}),
+        ("duplicate-charge", tdy, [o("a", "STREAMCO", "2026-12-12")], [t("t1", "2026-12-12", -4200), t("t2", "2026-12-13", -4200)], {"auto": True}),
+        ("late-missing-expected", "2027-02-10", [o("a", "STREAMCO", "2026-12-12"), o("b", "STREAMCO", "2027-01-12"), o("c", "STREAMCO", "2027-02-12"),
+                                                  o("d", "STREAMCO", "2027-03-12")], [], {}),
+        ("annual-missing-after-45-days", "2027-03-10", [o("a", "INSURANCEDEMO", "2027-01-20", w=10, low=60000, exp=61000, high=66000, cad=365),
+                                                         o("b", "INSURANCEDEMO", "2027-02-10", w=10, low=60000, exp=61000, high=66000, cad=365)], [], {}),
+        ("skipped-and-manual-paid", tdy, [o("a", "STREAMCO", "2026-12-01", decided="skipped"),
+                                          o("b", "CLOUDBOX", "2026-12-01", decided="manual_paid", decided_on="2026-12-10"),
+                                          o("c", "GYMDEMO", "2026-12-01", decided="manual_paid", decided_on="2026-12-02")], [], {}),
+        ("manual-paid-superseded-by-the-booked-payment", tdy, [o("a", "STREAMCO", "2026-12-12", decided="manual_paid", decided_on="2026-12-11")],
+         [t("t1", "2026-12-12", -4200)], {"auto": True}),
+        ("tie-goes-by-id", tdy, [o("a", "STREAMCO", "2026-12-12"), o("b", "STREAMCO", "2026-12-12")], [t("t1", "2026-12-12", -4200)], {"auto": True}),
+        ("the-exact-assignment-beats-the-greedy-one", tdy, [o("a", "STREAMCO", "2026-12-12", w=2), o("b", "STREAMCO", "2026-12-15", w=0)],
+         [t("t1", "2026-12-14", -4200), t("t2", "2026-12-10", -4150)], {"auto": True}),
+        ("confirmed-and-rejected", tdy, [o("a", "STREAMCO", "2026-12-12", confirmed_tx="t2"), o("b", "CLOUDBOX", "2026-12-12", rejected=["t3"])],
+         [t("t1", "2026-12-12", -4200), t("t2", "2026-12-14", -4900), t("t3", "2026-12-12", -4200, "CLOUDBOX"), t("t4", "2026-12-13", -4200, "CLOUDBOX")], {}),
+        ("income-occurrence", tdy, [o("a", "EXAMPLE EMPLOYER", "2026-12-05", direction="in", low=240000, exp=250000, high=260000)],
+         [t("t1", "2026-12-05", 250000, "VIR SEPA RECU /DE EXAMPLE EMPLOYER"), t("t2", "2026-12-05", -250000, "EXAMPLE EMPLOYER")], {"auto": True}),
+        ("anonymous-standing-order-by-account", tdy, [o("a", "", "2026-12-12", acc="cur"), o("b", "", "2026-12-12", acc="sav")],
+         [t("t1", "2026-12-12", -4200, "PRLV SEPA ABC", "cur"), t("t2", "2026-12-12", -4200, "PRLV SEPA ABC", "spend")], {"auto": True}),
+        ("internal-transfer-decoys-never-match", tdy, [o("a", "", "2026-12-12", acc="cur"), o("b", "", "2026-12-12", acc="sav"), o("c", "", "2026-12-12", acc="spend")],
+         [t("t1", "2026-12-12", -4200, "VIR TO OWN", "cur", tipo="trasferimento"), t("t2", "2026-12-12", -4200, "VIR TO OWN", "sav"),
+          t("t3", "2026-12-12", -4200, "VIR TO OWN", "spend", manual_spend=True)], {"auto": True, "linked": ["t2"]}),
+        ("grace-days-parameter", tdy, [o("a", "STREAMCO", "2026-12-12")], [t("t1", "2026-12-16", -4200)], {"auto": True, "grace_days": 5}),
+        ("grace-days-default-is-short", tdy, [o("a", "STREAMCO", "2026-12-12")], [t("t1", "2026-12-16", -4200)], {"auto": True}),
+    ]
+    out = []
+    for name, today, occs, rows, p in sc:
+        req = {"today": today, "occurrences": occs, "txs": rows, "params": p}
+        out.append({"kind": "expected_match", "name": name, "request": req, "expect": CE.expected_match({**req, "today": date.fromisoformat(today), "txs": _plan_txs(rows)})})
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

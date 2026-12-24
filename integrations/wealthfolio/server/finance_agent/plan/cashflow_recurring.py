@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-from . import cashflow_match
+from . import cashflow_match, cashflow_occurrence
 from .merchants import alias_matches
 from .store_subs import Item, SubsStore
 from .subscriptions import MerchantInfo
@@ -47,11 +47,19 @@ def ignored_still(item: Item, c: Mapping[str, Any]) -> bool:
 
 
 async def queue(store: SubsStore, person: str, txs: Sequence[PlanTx], today: date, *, params: Optional[Mapping[str, Any]] = None,
-                env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+                env: Optional[Mapping[str, str]] = None, transport: Any = None, occurrences: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """`occurrences` (CF3, the rows of `cashflow_occurrence.read`) adds what the dates cannot see to the regularity profiles (`states` and the counts);
+    without it the answer is exactly the CF2 one."""
     info = await merchant_info(store, person, txs)
     res = await cashflow_match.recurring(txs, today, info, {"irregular": True, **dict(params or {})}, env=env, transport=transport)
     items = {i.sid: i for i in await store.items(person)}
     reg = {r["sid"]: r for r in res["regularity"]}
+    if occurrences is not None:
+        cad = {i.sid: (i.cadence, i.last_seen) for i in items.values()}
+        cad.update({c["sid"]: (c["cadence"], c["last_seen"]) for c in res["streams"]})
+        for sid_, r in list(reg.items()):
+            if sid_ in cad and cad[sid_][0] in cashflow_occurrence._CAD and cad[sid_][1]:
+                reg[sid_] = cashflow_occurrence.states_into_regularity(r, cad[sid_][0], cad[sid_][1], [o for o in occurrences if o["sid"] == sid_])
 
     def row(c: Dict[str, Any]) -> Dict[str, Any]:
         it = items.get(c["sid"])
@@ -69,6 +77,6 @@ async def queue(store: SubsStore, person: str, txs: Sequence[PlanTx], today: dat
     cands = [row(c) for c in res["streams"] if not hidden(c)]
     irr = [row(c) for c in res["irregular"] if not hidden(c)]
     return {"as_of": today.isoformat(), "engine": res["engine"], "candidates": cands, "irregular": irr,
-            "regularity": [r for r in res["regularity"]],
+            "regularity": [reg[r["sid"]] for r in res["regularity"]],
             "basis": "Detected from the booked payments of your accounts over the last 36 months. A candidate is listed, never counted: nothing is reserved "
                      "or subtracted until you accept it."}

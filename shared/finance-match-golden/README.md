@@ -23,6 +23,7 @@ is invented (card noise, weekends, fees, price steps, trials).
 | `subs_drift` | a request in `annual_mode: drift` (three real recurring costs among decoys, a short history, a narrow band, a January date, a monthly item with a yearly fee, a falling price, one item per regularity class) and the `annual` block | exact (the spec-named floats within a thousandth) |
 
 | `own_pairs` | transfers between the person's own accounts (CF1b): a lone pair, two candidates, a 2x2 set, the window, the exclusions (same account, pending, already a transfer, real spend, another currency, linked, rejected), the pool class and the sweep kind from the roles | exact |
+| `expected_match` | expected occurrences against booked payments (CF3): paid, changed, early, review, suggested, duplicate, late, missing (monthly and annual), skipped, manual paid (live, expired, superseded), a tie, an assignment where greedy fails, confirmed and refused movements, an income occurrence, an anonymous standing order, the internal-transfer decoys, the grace parameter | exact |
 
 Who runs it:
 
