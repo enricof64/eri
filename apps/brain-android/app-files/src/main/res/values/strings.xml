@@ -24,6 +24,7 @@
     <string name="paste_bad_token">This is not an ERI Files token. It starts with erif_ and has only letters and digits.</string>
     <string name="paste_bad_address">This is not a server address.</string>
     <string name="paste_http_lan">Plain http is allowed only on your own network or VPN. Use https.</string>
+    <string name="paste_http_blocked">This server needs https: this app does not send plain http. Use the server\'s https address.</string>
     <string name="paste_rejected">The server did not accept this token.</string>
     <string name="paste_unreachable">The server did not answer.</string>
     <string name="paste_wrong_host">This address is not an ERI Files server.</string>

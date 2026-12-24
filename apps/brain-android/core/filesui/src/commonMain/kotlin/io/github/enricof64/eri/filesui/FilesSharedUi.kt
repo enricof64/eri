@@ -96,6 +96,7 @@ internal fun connectionText(r: ConnectionResult): String = when (r) {
     ConnectionResult.WrongHost -> stringResource(Res.string.server_wrong_host)
     ConnectionResult.TokenRejected -> stringResource(Res.string.server_token_rejected)
     ConnectionResult.Unreachable -> stringResource(Res.string.server_unreachable)
+    ConnectionResult.PlainHttpBlocked -> stringResource(Res.string.server_http_blocked)
     is ConnectionResult.ServerError -> stringResource(Res.string.server_error, r.status)
     ConnectionResult.NoAddress -> stringResource(Res.string.server_no_address)
 }

@@ -163,7 +163,7 @@
     <string name="onboarding_err_oidc_no_browser">Nessun browser per aprire la pagina di accesso.</string>
     <string name="onboarding_err_oidc_other">Accesso non riuscito: %1$s</string>
     <string name="onboarding_err_token_rejected">Il server ha rifiutato il token. Controlla che sia valido e non revocato.</string>
-    <string name="onboarding_err_cleartext">Questo server richiede https. L'app non invia http semplice (è ammesso solo nelle build di sviluppo su una rete privata). Usa l'indirizzo https del server.</string>
+    <string name="onboarding_err_cleartext">Questo server richiede https. L'app non invia http semplice. Usa l'indirizzo https del server.</string>
     <string name="onboarding_err_network">Server non raggiungibile. Sei in LAN o connesso alla VPN? (%1$s)</string>
     <string name="onboarding_err_pairing_invalid">Codice di collegamento scaduto o già usato: genera un QR nuovo dalla dashboard (vale 5 minuti, una volta sola).</string>
     <string name="onboarding_err_not_found">Il server non conosce questo indirizzo (404): forse non è ancora aggiornato.</string>

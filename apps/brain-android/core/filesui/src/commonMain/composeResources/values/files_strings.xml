@@ -152,6 +152,7 @@
     <string name="server_ok">Connected: this is an ERI Files server and it accepted your token (%1$d spaces).</string>
     <string name="server_wrong_host">Something answers here, but it is not an ERI Files server. Check the address.</string>
     <string name="server_token_rejected">This is an ERI Files server, but it did not accept your token.</string>
+    <string name="server_http_blocked">This server needs https. This app does not send plain http. Use the server's https address.</string>
     <string name="server_unreachable">No answer from this address. Check the network and the address.</string>
     <string name="server_error">The server answered with an error (%1$d).</string>
     <string name="server_no_address">There is no address to ask. Type one.</string>
