@@ -150,7 +150,7 @@ def test_a_proposal_changes_no_number_until_the_person_confirms():
 
 # ── the route ─────────────────────────────────────────────────────────────────────────────────────────────
 
-def test_the_candidates_route_is_gated_per_person_and_reads_nothing_of_anybody_else(tx):
+def test_the_candidates_route_is_gated_per_person_and_reads_nothing_of_anybody_else(tx):  # noqa: F811
     c, st, seen = tx
     body = {"tax_year": 2026, "tags": ["health"], "amount_cents": 12000, "paid_on": "2026-03-01", "source_ref": "tx_9"}
     assert c.post(P + "/cashflow/tax/candidates", json=body).status_code == 404
@@ -167,7 +167,7 @@ def test_the_candidates_route_is_gated_per_person_and_reads_nothing_of_anybody_e
     assert not [p for p in c.get("/openapi.json").json()["paths"] if "cashflow" in p]
 
 
-def test_the_whole_flow_by_card_then_screen_and_no_value_reaches_a_log_line(tx, caplog):
+def test_the_whole_flow_by_card_then_screen_and_no_value_reaches_a_log_line(tx, caplog):  # noqa: F811
     c, st, seen = tx
     ha = switch_on(c)
     with caplog.at_level(logging.DEBUG):
