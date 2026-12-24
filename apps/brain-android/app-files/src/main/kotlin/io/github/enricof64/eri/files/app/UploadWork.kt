@@ -115,7 +115,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             )
         }
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setSmallIcon(R.drawable.ic_stat_files)
             .setContentTitle(applicationContext.getString(R.string.upload_notif_title))
             .setContentText(applicationContext.getString(R.string.upload_notif_text, left))
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
