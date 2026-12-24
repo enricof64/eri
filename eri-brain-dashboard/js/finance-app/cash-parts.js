@@ -22,3 +22,16 @@ export function tabsHtml(h, current, asOf = '') {
     link('month', h.t('finance.cash.tab.month'), routeHref('flows', 'month')) + link('cash', h.t('finance.cash.tab.cash'), routeHref('flows', 'cash')) +
     link('flows', h.t('finance.cash.tab.flows'), routeHref('legacy')) + `</nav><span class="fa-tabrow-end">${String(when)}<a class="fa-link" href="${escHtml(routeHref('roles'))}">${escHtml(h.t('finance.app.nav.roles'))}</a></span></div>`;
 }
+
+/** The value of a named field of a form (`checkbox` → boolean), read through the form's own `querySelector` so a fake form drives it in the node tests. */
+export function field(form, name) {
+  const el = form && form.querySelector ? form.querySelector(`[name="${name}"]`) : null;
+  if (!el) return '';
+  return el.type === 'checkbox' ? !!el.checked : String(el.value == null ? '' : el.value);
+}
+
+/** «12,50» or «12.5» → 1250 cents; anything else (negative, text, more than two decimals) → null. */
+export function toCents(text) {
+  const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(String(text || '').trim());
+  return m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0') || 0) : null;
+}

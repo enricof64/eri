@@ -11476,103 +11476,25 @@
         "in_accounts": "Held in"
       }
     },
-    "roles": {
-      "back": "Back to Budget and cash",
-      "intro": "Every account has a job. The role decides which money enters the spendable amount, the projection and the alerts. An account can have several roles.",
-      "edit": "Edit roles",
-      "edit_for": "Edit the roles of {name}",
-      "save": "Save roles",
-      "clear": "Remove all roles",
-      "cancel": "Cancel",
-      "several": "With several roles the account counts in every pool of its roles, and the most cautious cash class wins.",
-      "pick_role": "Pick at least one role, or remove all roles.",
-      "role": {
-        "income": "Income",
-        "spending": "Spending",
-        "shared_household": "Shared home",
-        "side_activity": "Side activity",
-        "savings": "Savings",
-        "other": "Other"
-      },
-      "meaning": {
-        "income": "its credits define your pay period and it counts in your spendable cash",
-        "spending": "it counts in your spendable cash",
-        "shared_household": "only your share reaches your own numbers",
-        "side_activity": "it stays out of your spendable cash and has its own books",
-        "savings": "it counts as a reserve, not as spendable cash",
-        "other": "it stays out of your numbers unless you mark it spendable"
-      },
-      "accounts": {
-        "title": "Accounts and their roles",
-        "sub": "The roles you confirmed are shown as tags. A suggestion is not applied until you confirm it.",
-        "empty": "No accounts to set up yet.",
-        "confirmed": "chosen by you",
-        "suggested": "suggested, not applied",
-        "none": "no role yet",
-        "note": "Changing a role recalculates the derived numbers. It never rewrites a movement or a balance, and you can change it back."
-      },
-      "sug": {
-        "title": "Guided setup",
-        "count_one": "{count} suggestion",
-        "count_other": "{count} suggestions",
-        "count_many": "{count} suggestions",
-        "none": "No suggestions: every account either has its roles or has no clear signal.",
-        "conf": {
-          "high": "high confidence",
-          "medium": "medium confidence",
-          "low": "low confidence"
-        },
-        "why": "Why: {reasons}.",
-        "confirm": "Confirm",
-        "confirm_for": "Confirm the suggested roles of {name}",
-        "change": "Change",
-        "note": "Only local, generic signals: regular credits, a linked card, several holders. A side activity is one you point out yourself."
-      },
-      "period": {
-        "title": "Pay period",
-        "none": "There is no pay period yet: it needs the credits of an income account.",
-        "range": "From {start} to {end}",
-        "left_one": "{count} day left",
-        "left_other": "{count} days left",
-        "left_many": "{count} days left",
-        "basis": {
-          "schedule": "Derived from the regular credits of your income accounts.",
-          "fallback": "A fallback: no regular payday was found, so the period is a guess.",
-          "fixed": "A fixed rule that you chose."
-        },
-        "primary": "main",
-        "next": "next {date}"
-      },
-      "pairs": {
-        "title": "Transfers between your own accounts",
-        "sub": "When money leaves one of your accounts and arrives in another, it is neither spending nor income. ERI pairs the two movements when only one pairing is possible and asks you when several are.",
-        "empty": "No transfers between your own accounts to review.",
-        "account": "an account",
-        "queue_one": "{count} to decide",
-        "queue_other": "{count} to decide",
-        "queue_many": "{count} to decide",
-        "ambiguous": "several options",
-        "ambiguous_note_one": "{count} possible pairing. Nothing is paired for you.",
-        "ambiguous_note_other": "{count} possible pairings. Nothing is paired for you: choose the right one.",
-        "ambiguous_note_many": "{count} possible pairings. Nothing is paired for you: choose the right one.",
-        "truncated": "Only the first options are shown.",
-        "option": "Option {n}",
-        "days_one": "{count} day apart",
-        "days_other": "{count} days apart",
-        "days_many": "{count} days apart",
-        "confirm": "They are a pair",
-        "confirm_option": "Option {n}: these two movements are a pair",
-        "refuse": "Not a pair",
-        "auto_h": "Paired by ERI",
-        "auto": "paired",
-        "not_pair": "Not a pair",
-        "confirmed_h": "Confirmed by you",
-        "confirmed": "confirmed",
-        "undo": "Undo",
-        "note": "Both movements of a pair are left out of income, spending, spendable, budget, flows and reserves. A pair you refuse is not proposed again."
-      }
-    },
     "cash": {
+      "gd": {
+        "title": "Goals and debts in the plan",
+        "empty": "No goal has a standing contribution and no debt has a minimum payment in the plan.",
+        "goals": "Goals",
+        "goals_sub": "The amount you put toward a goal is taken out of the spendable amount before anything else. Use 0 to stop it.",
+        "goal": "A goal",
+        "debt": "A debt",
+        "this_period": "this period:",
+        "amount": "New standing amount",
+        "kind": "How often",
+        "per_month": "every month",
+        "per_payday": "every payday",
+        "save": "Set the amount",
+        "save_for": "Set the standing amount for {name}",
+        "debts": "Debts",
+        "due": "due {date}",
+        "debts_note": "The minimum payment of a debt is part of the debt's own record. ERI uses it here and never pays anything."
+      },
       "fc": {
         "title": "Projected cash",
         "horizon": "How far ahead",
@@ -11851,6 +11773,102 @@
         "missing_other": "{count} missed",
         "missing_many": "{count} missed",
         "note": "ERI shows facts. It never tells you to cancel anything."
+      }
+    },
+    "roles": {
+      "back": "Back to Budget and cash",
+      "intro": "Every account has a job. The role decides which money enters the spendable amount, the projection and the alerts. An account can have several roles.",
+      "edit": "Edit roles",
+      "edit_for": "Edit the roles of {name}",
+      "save": "Save roles",
+      "clear": "Remove all roles",
+      "cancel": "Cancel",
+      "several": "With several roles the account counts in every pool of its roles, and the most cautious cash class wins.",
+      "pick_role": "Pick at least one role, or remove all roles.",
+      "role": {
+        "income": "Income",
+        "spending": "Spending",
+        "shared_household": "Shared home",
+        "side_activity": "Side activity",
+        "savings": "Savings",
+        "other": "Other"
+      },
+      "meaning": {
+        "income": "its credits define your pay period and it counts in your spendable cash",
+        "spending": "it counts in your spendable cash",
+        "shared_household": "only your share reaches your own numbers",
+        "side_activity": "it stays out of your spendable cash and has its own books",
+        "savings": "it counts as a reserve, not as spendable cash",
+        "other": "it stays out of your numbers unless you mark it spendable"
+      },
+      "accounts": {
+        "title": "Accounts and their roles",
+        "sub": "The roles you confirmed are shown as tags. A suggestion is not applied until you confirm it.",
+        "empty": "No accounts to set up yet.",
+        "confirmed": "chosen by you",
+        "suggested": "suggested, not applied",
+        "none": "no role yet",
+        "note": "Changing a role recalculates the derived numbers. It never rewrites a movement or a balance, and you can change it back."
+      },
+      "sug": {
+        "title": "Guided setup",
+        "count_one": "{count} suggestion",
+        "count_other": "{count} suggestions",
+        "count_many": "{count} suggestions",
+        "none": "No suggestions: every account either has its roles or has no clear signal.",
+        "conf": {
+          "high": "high confidence",
+          "medium": "medium confidence",
+          "low": "low confidence"
+        },
+        "why": "Why: {reasons}.",
+        "confirm": "Confirm",
+        "confirm_for": "Confirm the suggested roles of {name}",
+        "change": "Change",
+        "note": "Only local, generic signals: regular credits, a linked card, several holders. A side activity is one you point out yourself."
+      },
+      "period": {
+        "title": "Pay period",
+        "none": "There is no pay period yet: it needs the credits of an income account.",
+        "range": "From {start} to {end}",
+        "left_one": "{count} day left",
+        "left_other": "{count} days left",
+        "left_many": "{count} days left",
+        "basis": {
+          "schedule": "Derived from the regular credits of your income accounts.",
+          "fallback": "A fallback: no regular payday was found, so the period is a guess.",
+          "fixed": "A fixed rule that you chose."
+        },
+        "primary": "main",
+        "next": "next {date}"
+      },
+      "pairs": {
+        "title": "Transfers between your own accounts",
+        "sub": "When money leaves one of your accounts and arrives in another, it is neither spending nor income. ERI pairs the two movements when only one pairing is possible and asks you when several are.",
+        "empty": "No transfers between your own accounts to review.",
+        "account": "an account",
+        "queue_one": "{count} to decide",
+        "queue_other": "{count} to decide",
+        "queue_many": "{count} to decide",
+        "ambiguous": "several options",
+        "ambiguous_note_one": "{count} possible pairing. Nothing is paired for you.",
+        "ambiguous_note_other": "{count} possible pairings. Nothing is paired for you: choose the right one.",
+        "ambiguous_note_many": "{count} possible pairings. Nothing is paired for you: choose the right one.",
+        "truncated": "Only the first options are shown.",
+        "option": "Option {n}",
+        "days_one": "{count} day apart",
+        "days_other": "{count} days apart",
+        "days_many": "{count} days apart",
+        "confirm": "They are a pair",
+        "confirm_option": "Option {n}: these two movements are a pair",
+        "refuse": "Not a pair",
+        "auto_h": "Paired by ERI",
+        "auto": "paired",
+        "not_pair": "Not a pair",
+        "confirmed_h": "Confirmed by you",
+        "confirmed": "confirmed",
+        "undo": "Undo",
+        "note": "Both movements of a pair are left out of income, spending, spendable, budget, flows and reserves. A pair you refuse is not proposed again."
       }
     }
   },
