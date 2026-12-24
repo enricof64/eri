@@ -56,7 +56,7 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
           "available": bool(W.operator_released() and box.supported and not box.is_agent)}
     send = {"operator": W.operator_released(), "enabled": sett["send_enabled"], "mode": _sw.mode(box.acc),
             "signature": sett["signature"], "aliases": sett["aliases"], "undo_s": sett["undo_s"],
-            "available": bool(box.acc.source not in ("google", "microsoft") or (box.acc.source == "google" and W.operator_released() and sett["send_enabled"])) and not box.is_agent and not box.is_file}
+            "available": bool(box.acc.source not in ("google", "microsoft") or (W.operator_released() and sett["send_enabled"] and (box.acc.source == "google" or "send" in mailboxes.microsoft_can(box.user, box.acc.ref)))) and not box.is_agent and not box.is_file}
     aud = box.audience
     out: Dict[str, Any] = {
         "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": "file" if box.is_file else box.kind,

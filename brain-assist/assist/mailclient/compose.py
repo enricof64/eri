@@ -73,8 +73,8 @@ async def _addressed_identity(person: str, box: V.Box, e: Any, m: Any) -> Tuple[
 async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *, prefill_body: str = "", prefill_subject: str = "") -> Dict[str, Any]:
     if mode not in MODES:
         raise ComposeError(422, "mail.bad_mode", "mode is new, reply, reply_all or forward")
-    if box.acc.source == "microsoft":
-        raise ComposeError(409, "mail.reply_not_enabled", "sending from a Microsoft mailbox is not available yet")
+    if box.acc.source == "microsoft" and not send_factory.microsoft_send_allowed(person, box.acc):
+        raise ComposeError(409, "mail.reply_not_enabled", "sending from this Microsoft mailbox is not enabled")
     if box.acc.source == "google" and not send_factory.gmail_send_allowed(person, box.acc):
         raise ComposeError(409, "mail.reply_not_enabled", "replying from a Gmail connected with the API is not enabled for this mailbox")
     if not box.supported or box.is_agent:
