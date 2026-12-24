@@ -122,3 +122,13 @@ def test_the_screens_read_the_plan_paths_and_nothing_else():
     for p in ("transfers", "envelopes", "daily-spend", "waterfall", "daily-spend/day", "affordability", "rules", "subscriptions", "native/plan/setting"):
         assert finance_view.PATH_RX.match(p), p
     assert not finance_view.PATH_RX.match("native/plan/write")
+
+
+def test_screens_may_edit_the_cashflow_layer_but_the_card_and_agent_lists_do_not_grow(svc, client):
+    seen, _ = svc
+    assert set(finance_writes.CASHFLOW_OPS).isdisjoint(set(finance_writes.PLAN_OPS))
+    r = client.post("/v1/finance/view/plan/prepare", headers=A, json={"operation": "role_set", "args": {"account": "a1", "roles": ["spending"]}})
+    assert r.status_code == 200 and seen[-1]["body"]["operation"] == "role_set" and seen[-1]["body"]["via"] == "screen"
+    r = client.post("/v1/finance/view/plan/write", headers=A, json={"operation": "occurrence_set", "args": {"sid": "x" * 12, "due": "2027-01-31", "action": "skip", "rev": "r1"}})
+    assert r.status_code == 200 and seen[-1]["body"]["via"] == "screen"
+    assert client.post("/v1/finance/view/plan/write", headers=A, json={"operation": "role_wipe", "args": {}}).status_code == 422
