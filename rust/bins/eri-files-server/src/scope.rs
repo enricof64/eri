@@ -63,7 +63,25 @@ pub fn scope_for(app: &App, pr: &Principal, name: &str) -> Result<Scope, ApiErr>
     })
 }
 
+/// A root-level `.eri-*` name is ERI's own control file (the filing policy, SPEC §999.2): only whoever MANAGES the space may create,
+/// replace, move or delete it, through any door (content PUT, ops, uploads, WebDAV). Reading it is open to every reader.
+pub fn reserved_blocked(manage: bool, rel: &[String]) -> bool {
+    !manage && rel.len() == 1 && eri_files_core::pipeline::is_reserved(&rel[0])
+}
+
 impl Scope {
+    /// Refuses (403) a write to a reserved root-level name unless the principal manages the space.
+    pub fn reserved_ok(&self, rel: &[String]) -> Result<(), ApiErr> {
+        if reserved_blocked(self.manage, rel) {
+            return Err(err(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "only the owner of the space changes its .eri- control files",
+            ));
+        }
+        Ok(())
+    }
+
     /// Nothing to check: the principal has the whole space.
     pub fn plain(&self) -> bool {
         self.base == (true, true)

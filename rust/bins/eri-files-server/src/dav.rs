@@ -321,7 +321,11 @@ impl Bridge {
                 if !pr.access(&self.store, &space).read {
                     return Err(FsError::NotFound);
                 }
-                if write && !pr.access(&self.store, &space).write {
+                let acc = pr.access(&self.store, &space);
+                if write && !acc.write {
+                    return Err(FsError::Forbidden);
+                }
+                if write && crate::scope::reserved_blocked(acc.manage, rel) {
                     return Err(FsError::Forbidden);
                 }
                 Ok(Res::Target {
@@ -358,6 +362,9 @@ impl Bridge {
                         return Err(FsError::Forbidden);
                     }
                     if write && (readonly || !acc.write) {
+                        return Err(FsError::Forbidden);
+                    }
+                    if write && crate::scope::reserved_blocked(acc.manage, &rel) {
                         return Err(FsError::Forbidden);
                     }
                     let sp = self.store.space(&space).ok_or(FsError::NotFound)?;

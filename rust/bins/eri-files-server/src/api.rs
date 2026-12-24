@@ -967,6 +967,7 @@ async fn path_put(
     let rel = sc.abs(&app.store, q.get("root").map(String::as_str), given)?;
     // a write lands in a folder the person may write to, or it is refused before a single byte is read
     sc.path_ok(&app.store, &rel, true)?;
+    sc.reserved_ok(&rel)?;
     let sp = sc.sp.clone();
     let declared = headers
         .get(header::CONTENT_LENGTH)
@@ -1058,6 +1059,10 @@ async fn ops(
                     "move" => (path("from")?, path("to")?),
                     _ => (Vec::new(), Vec::new()),
                 };
+                if matches!(op, "mkdir" | "delete" | "move") {
+                    sc.reserved_ok(&p1)?;
+                    sc.reserved_ok(&p2)?;
+                }
                 if !sc.plain() {
                     match op {
                         "mkdir" => sc.path_ok(&s, &p1, true)?,
@@ -1289,6 +1294,7 @@ fn upload_target(
 ) -> Result<Vec<String>, ApiErr> {
     let given = rel_of(doc["path"].as_str().unwrap_or(""));
     if sc.plain() {
+        sc.reserved_ok(&given)?;
         return Ok(given);
     }
     if doc["owner"].as_str().is_some_and(|o| o != pr.subject) {
@@ -1296,6 +1302,7 @@ fn upload_target(
     }
     let abs = sc.abs(store, doc["root"].as_str(), given)?;
     sc.path_ok(store, &abs, true)?;
+    sc.reserved_ok(&abs)?;
     Ok(abs)
 }
 
@@ -1376,7 +1383,8 @@ async fn upload_open(
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
     let (st, sp2, d2) = (app.store.clone(), sp.clone(), data.clone());
     let m2 = meta.clone();
-    if !sc.plain() {
+    {
+        // also for a person with the whole space: a reserved `.eri-*` name is refused when the upload is opened, not at its commit
         let probe = json!({"path": path, "root": b["root"], "owner": pr.subject});
         upload_target(&sc, &app.store, &pr, &probe)?;
     }
