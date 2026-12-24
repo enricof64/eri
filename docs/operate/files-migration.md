@@ -12,7 +12,7 @@ only requests the tool can build toward it are `PROPFIND`, `GET` and `HEAD`, and
 - Lists the source tree (`PROPFIND`, one folder at a time), reads each file (`GET`, continued with `Range` + `If-Range` after a
   cut), and writes it into an ERI Files **space** through the resumable upload API (`/v1/files/<space>/uploads`) with a device
   token (`erif_...`). The destination checks the size and the BLAKE3 hash at commit: a copy that differs is refused, not stored.
-- Keeps the **modification time** of each file (`mtime_ns` on the upload). Folders get the time of their creation.
+- Keeps the **modification time** of each file (`mtime_ns` on the upload). Folders get the time of their creation. This needs a server built from the #398 change or newer: an older server ignores the field and the files get the time of the upload, with no error. Check the server version before a real move.
 - Computes **SHA-256** of every file it copied and keeps it in the state file, for the verification step.
 - Is **resumable and idempotent**: the state file (JSON lines, mode 0600) records, per file, an operation id, the upload session,
   and the result. Stop it at any time (`Ctrl-C`, a reboot, a network cut) and start it again: finished files are skipped without
