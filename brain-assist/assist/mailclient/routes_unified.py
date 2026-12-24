@@ -41,9 +41,11 @@ async def inbox(account: List[str] = Query([], max_length=40), label: List[str] 
                 unread: bool = False, starred: bool = False, has_attachment: bool = False, after: Optional[str] = Query(None, max_length=10),
                 before: Optional[str] = Query(None, max_length=10), view: Optional[str] = Query(None, max_length=20),
                 snoozed: str = Query("hide", max_length=10), counts: bool = False, cursor: Optional[str] = Query(None, max_length=3000),
-                limit: int = Query(50, ge=1, le=100), p: Principal = Depends(require_principal)):
+                limit: int = Query(50, ge=1, le=100), by: str = Query("", max_length=10), p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "list", 120)
+    if by not in ("", "collector", "recipient"):
+        raise ApiError(400, "mail.bad_by", "by is collector or recipient")
     if view is not None and view not in S.VIEWS:
         raise ApiError(400, "mail.bad_view", "unknown view")
     if snoozed not in U.SNOOZED:
@@ -51,7 +53,7 @@ async def inbox(account: List[str] = Query([], max_length=40), label: List[str] 
     acc = await _accounts(uid, account)
     return await _guard(U.list_inbox(uid, accounts=acc, container=container or None, labels=label[:10], unread=unread, starred=starred,
                                      has_att=has_attachment, after=_date(after), before=_date(before), view=view, snoozed=snoozed,
-                                     cursor=cursor, limit=limit, counts=counts))
+                                     cursor=cursor, limit=limit, counts=counts, by_recipient=by == "recipient"))
 
 
 @router.get("/inbox/counts")

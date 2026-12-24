@@ -29,3 +29,14 @@ def test_a_message_that_names_no_identity_has_no_account():
 def test_the_reply_uses_the_identity_it_was_addressed_to_else_the_default():
     assert R.reply_identity({"To": "sales@corp.example"}, IDS, "home") == "work"
     assert R.reply_identity({"To": "x@example.net"}, IDS, "home") == "home"
+
+
+def test_match_recipient_says_which_address_matched_and_identity_map_skips_archives_and_agents():
+    from types import SimpleNamespace as NS
+    assert R.match_recipient({"To": "Sales <SALES@corp.example>"}, IDS) == ("work", "sales@corp.example")
+    assert R.match_recipient({"To": "x@example.net"}, IDS) is None
+    boxes = [NS(id="home", address="erin@example.com", is_agent=False, is_file=False, acc=NS(twin=NS(email="erin@mail.example.com"))),
+             NS(id="agent", address="bot@example.com", is_agent=True, is_file=False), NS(id="old", address="x@example.com", is_agent=False, is_file=True)]
+    m = R.identity_map(boxes, lambda b: ["Erin+a@example.com"] if b.id == "home" else ["z@example.com"])
+    assert m == {"home": ["erin@example.com", "erin@mail.example.com", "Erin+a@example.com"]}
+    assert R.headers_of(["a@x.example"], ["b@x.example"], {"Delivered-To": "d@x.example"}) == {"delivered-to": "d@x.example", "to": "a@x.example", "cc": "b@x.example"}

@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import re
 from email.utils import getaddresses
-from typing import Any, Dict, List, Optional
+from typing import Tuple, Any, Dict, List, Optional
 
 from .. import mail_card, mail_text
 from . import backend as B
 from . import service as V
+from . import recipient as RC
 from . import settings as cfg
 from .send import factory as send_factory
 
@@ -46,6 +47,29 @@ def _quote(text: str, who: str, when: str, forward: bool) -> str:
     return "\n\n" + head + "\n" + quoted
 
 
+def _can_send_from(person: str, b: V.Box) -> bool:
+    return bool(b.supported and not b.is_agent and not b.is_file and (b.acc.source != "google" or send_factory.gmail_send_allowed(person, b.acc)))
+
+
+async def _addressed_identity(person: str, box: V.Box, e: Any, m: Any) -> Tuple[V.Box, str, str]:
+    """(mailbox to send from, From address or '' for its own, why). The cascade of `recipient.py`: To, Cc, then the delivery headers. A
+    message addressed to an alias of THIS mailbox is answered from that alias; one addressed to another of the person's mailboxes (a
+    work alias forwarded here) is answered from that mailbox when it may send; anything else, or an identity that cannot send, keeps the
+    mailbox that holds the message."""
+    boxes = [b for b in await V.boxes_of(person)]
+    ids = RC.identity_map(boxes, lambda b: cfg.get(person, b.id)["aliases"])
+    hit = RC.match_recipient(RC.headers_of(e.to, e.cc, getattr(m, "headers", None) or {}), ids)
+    if hit is None:
+        return box, "", "mailbox"
+    acc_id, addr = hit
+    target = box if acc_id == box.id else next((b for b in boxes if b.id == acc_id), None)
+    if target is None or not _can_send_from(person, target):
+        return box, "", "mailbox"
+    own = {_addr(target.address)} | ({_addr(target.acc.twin.email)} if target.acc.twin is not None else set())
+    alias = addr if addr not in own and addr in cfg.get(person, target.id)["aliases"] else ""
+    return target, alias, "addressed_to" if (target is not box or alias) else "mailbox"
+
+
 async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *, prefill_body: str = "", prefill_subject: str = "") -> Dict[str, Any]:
     if mode not in MODES:
         raise ComposeError(422, "mail.bad_mode", "mode is new, reply, reply_all or forward")
@@ -56,6 +80,7 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
     to: List[str] = []
     cc: List[str] = []
     subject, body, irt, refs, thread = "", "", "", "", ""
+    from_addr, via = "", "mailbox"
     if mode != "new":
         if not message_id:
             raise ComposeError(422, "mail.bad_ids", "name the message to answer")
@@ -71,6 +96,11 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
         thread = str(getattr(m, "thread_id", "") or getattr(e, "thread_id", "") or "")[:64]
         refs = " ".join(x for x in (m.headers.get("references", ""), e.message_id) if x)[-600:]
         if mode in ("reply", "reply_all"):
+            held_by = box
+            box, from_addr, via = await _addressed_identity(person, box, e, m)       # the identity the message was addressed to
+            if box is not held_by:
+                thread = ""                                    # a provider thread id means nothing to another mailbox: the headers thread it
+            own = {_addr(box.address)} | ({_addr(box.acc.twin.email)} if box.acc.twin is not None else set())
             to = [m.headers.get("reply-to") or e.from_addr]
             to = [_addr(x) for x in to if _addr(x)]
             if mode == "reply_all":
@@ -87,5 +117,6 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
     if mine or sig:
         # the signature is part of the text the person reads and edits, above the quote: never added behind their back at send time
         body = (mine + ("\n\n-- \n" + sig if sig else "")) + body
-    card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc, thread_id=thread)
-    return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"}}
+    card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc, thread_id=thread, from_addr=from_addr)
+    return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
+            "from_identity": {"mailbox": box.id, "address": from_addr or box.address, "via": via}}
