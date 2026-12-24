@@ -117,6 +117,10 @@ function liveSource(client) {
       try { f.filing = (await client.filingState(opts)).available === true; } catch { f.filing = false; }
       return f;
     },
+    /** The M9 pieces the server has switched on (separate from `features`, which the AI screens own). Any failure means «none». */
+    async flags(opts) { try { return { invites: (await client.features(opts)).invites === true }; } catch { return { invites: false }; } },
+    /** The calendar invitation a message carries, for display (M9). `null` when there is none. */
+    async invite(mailbox, mid, opts) { const d = await client.invite(mailbox, mid, opts); return d && d.invite ? d.invite : null; },
     /** Attachment text in the search index, per mailbox (off by default on the server and for the person). */
     attText: {
       get: (mailbox, opts) => client.attText(mailbox, opts),
@@ -150,6 +154,10 @@ function liveSource(client) {
     },
   };
 }
+
+/** Invented: the invitation the demo's first message carries (M9). */
+const DEMO_INVITE = { method: 'REQUEST', uid: 'demo-1', sequence: 0, title: 'Plan review', start: '2026-12-30T10:00:00+01:00', end: '2026-12-30T11:00:00+01:00', all_day: false, tz: 'Europe/Paris', tz_unknown: false,
+  place: 'Room 4', recurring: false, cancelled: false, organizer: { name: 'Bob Studio', addr: 'bob@studio.example' }, attendees: [{ name: 'Ada Reyes', addr: 'ada@mail.example', partstat: 'NEEDS-ACTION', role: 'REQ-PARTICIPANT' }], me: 'NEEDS-ACTION' };
 
 function demoSource() {
   const now = Date.now();
@@ -186,6 +194,8 @@ function demoSource() {
     importer: demoImporter(wait),
     deleteArchive: async () => ({ deleted_messages: 0 }),
     async features() { return { agentsPage: true, explain: true, filing: true }; },
+    async flags() { return { invites: true }; },
+    async invite(_mailbox, mid) { await wait(20); return mid === 'm1' ? DEMO_INVITE : null; },
     attText: {
       get: async mailbox => { await wait(20); return { ...dAtt(mailbox) }; },
       set: async (mailbox, enabled) => { await wait(20); dAttOn[mailbox] = !!enabled; return { ...dAtt(mailbox) }; },

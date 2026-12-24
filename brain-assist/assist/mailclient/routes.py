@@ -145,6 +145,25 @@ async def message_html(mailbox: str, mid: str, p: Principal = Depends(require_pr
         "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Eri-Images-Blocked": str(d["images_blocked"])})
 
 
+@router.get("/features")
+async def features(p: Principal = Depends(require_principal)):
+    """Which of the M9 «complete client» pieces the server has switched on (each is off by default). The page asks once."""
+    uid = _person(p)
+    _rate(uid, "features", 60)
+    return {"invites": V.invites_enabled()}
+
+
+@router.get("/mailboxes/{mailbox}/messages/{mid}/invite")
+async def message_invite(mailbox: str, mid: str, p: Principal = Depends(require_principal)):
+    """The calendar invitation of a message, to show it (M9). Read-only: it answers nothing and saves nothing. OFF (404
+    `mail.invites_disabled`) unless `MAIL_INVITES_ENABLED` is on next to `MAIL_CLIENT_ENABLED`."""
+    uid = _person(p)
+    if not V.invites_enabled():
+        raise ApiError(404, "mail.invites_disabled", "calendar invitations in mail are not enabled on this server")
+    _rate(uid, "invite", 240)
+    return await _guard(V.invite_view(await _box(uid, mailbox), _check_ref(mid)))
+
+
 @router.get("/mailboxes/{mailbox}/messages/{mid}/source")
 async def message_source(mailbox: str, mid: str, p: Principal = Depends(require_principal)):
     uid = _person(p)

@@ -12198,6 +12198,25 @@
           "refresh": "Ricarica le cartelle",
           "saved": "Salvato"
         }
+      },
+      "invite": {
+        "title": "Invito al calendario",
+        "untitled": "(senza titolo)",
+        "when": "Quando",
+        "where": "Dove",
+        "organizer": "Organizzatore",
+        "invited": "Invitati",
+        "invited_n": "{n} persone",
+        "you": "La tua risposta",
+        "you_accepted": "Accettato",
+        "you_declined": "Rifiutato",
+        "you_tentative": "Forse",
+        "you_needs_action": "Non hai ancora risposto",
+        "cancelled": "L'organizzatore ha annullato questo evento.",
+        "tz_unknown": "Il fuso orario ({tz}) non è riconosciuto: l'ora è mostrata com'è scritta.",
+        "floating": "Non è indicato un fuso orario: l'ora è mostrata com'è scritta.",
+        "recurring": "Questo evento si ripete.",
+        "answer_soon": "Rispondere da qui non è ancora disponibile."
       }
     }
   }

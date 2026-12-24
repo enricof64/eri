@@ -903,6 +903,33 @@ async def thread_view(box: Box, tid: str, open_ids: List[str]) -> Dict[str, Any]
     return {"messages": msgs, "truncated": truncated, "stale": stale}
 
 
+INVITE_CAP = 262_144
+
+
+def invites_enabled() -> bool:
+    return (os.getenv("MAIL_INVITES_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+async def invite_view(box: Box, mid: str) -> Dict[str, Any]:
+    """The calendar invitation a message carries, for display only (M9 slice 1a): `{"invite": {...}}` or `{"invite": null}`.
+    Reads the message's own calendar part through the same attachment path; nothing is fetched, answered or saved."""
+    from . import invite as I
+    m = await _message(box, mid)
+    cands = [a for a in m.attachments if (a.mime or "").lower() in ("text/calendar", "application/ics") or (a.name or "").lower().endswith(".ics")]
+    mine = [box.address] if box.address else []
+    for a in cands[:2]:
+        try:
+            _att, data = await attachment_bytes(box, mid, a.id, INVITE_CAP)
+        except B.MailError as e:
+            if e.code == "mail.attachment_too_large":
+                continue
+            raise
+        got = I.parse(data, mine=mine)
+        if got:
+            return {"invite": got}
+    return {"invite": None}
+
+
 async def html_view(box: Box, mid: str) -> Optional[Dict[str, Any]]:
     from . import sanitize
     m = await _message(box, mid)

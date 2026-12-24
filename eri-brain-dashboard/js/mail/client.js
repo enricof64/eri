@@ -43,6 +43,8 @@ export function createClient({ transport } = {}) {
     messages: (id, params, opts) => call(`${box(id)}/messages${qs(params)}`, opts),
     thread: (id, tid, open = [], opts) => call(`${box(id)}/threads/${enc(tid)}${qs({ open: open.join(',') })}`, opts),
     /** `quotes: true` keeps the quoted chain the cleaner folds by default («show quoted text»). */
+    features: opts => call('/features', opts),
+    invite: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/invite`, opts),
     message: (id, mid, params, opts) => call(`${box(id)}/messages/${enc(mid)}${qs(params)}`, opts),
     source: (id, mid, opts) => call(`${box(id)}/messages/${enc(mid)}/source`, opts),
     sync: (id, opts) => call(`${box(id)}/sync`, { method: 'POST', body: { force: true }, ...opts }),

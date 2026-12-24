@@ -89,8 +89,8 @@ def body_parts(raw: bytes, *, max_text: int = 2_000_000) -> Tuple[str, Optional[
             if payload and len(inline) < 12:
                 inline[cid.lower()] = (ctype, payload)
             continue
-        if fname or disp == "attachment" or not ctype.startswith("text/"):
+        if fname or disp == "attachment" or not ctype.startswith("text/") or ctype == "text/calendar":
             payload = part.get_payload(decode=True) or b""
-            atts.append(B.Attachment(id=f"p{len(atts)}", name=(fname or "attachment")[:120], size=len(payload), mime=ctype))
+            atts.append(B.Attachment(id=f"p{len(atts)}", name=(fname or ("invite.ics" if ctype == "text/calendar" else "attachment"))[:120], size=len(payload), mime=ctype))
             parts.append(part)
     return "\n".join(text).strip(), ("\n".join(html) if html else None), atts, inline, headers_of(raw), parts
