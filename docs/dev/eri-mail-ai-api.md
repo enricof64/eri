@@ -146,3 +146,11 @@ the mail: an item without a verbatim quote is dropped). `GET` reads the cached o
 Only accepting creates anything: a date becomes an event in the person's calendar, a task a task in their task store, a commitment a CRM
 commitment of the sender's contact written as `proposed` (the CRM still asks the person to open it; `409 mail.no_contact` when the sender is
 no contact). The model is local only: a cloud alias is refused whatever the mailbox allows. No mail content is logged.
+
+### Semantic index (M6, opt in)
+
+Behind `MAIL_AI_SEMANTIC` (off) AND the mailbox setting `semantic_index` (off): a vector per message from its subject, sender name and snippet,
+embedded by a LOCAL model (`MAIL_AI_EMBED_MODEL`, default `jarvis-embed`; a cloud alias is refused) and sealed in the AI vault like the other
+mail-derived values. New mail is indexed after a sync (10 at a time); `POST .../ai/semantic/backfill` indexes the newest 50 without a vector.
+`GET .../ai/semantic?q=` answers message ids and scores only. `DELETE .../ai/semantic`, switching the setting off or forgetting the AI cache
+drops the vectors.

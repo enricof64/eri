@@ -157,6 +157,8 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_AI_REPLIES` | unset (off) | `1` switches on smart replies (2-3 one-line suggestions per message; suggestions with an invented figure are dropped). |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
 | `MAIL_AI_EXTRACT` | unset (off) | `1` switches on extraction proposals (dates, tasks, commitments); each one is created only when the person accepts it. Local model only. |
+| `MAIL_AI_SEMANTIC` | unset (off) | `1` allows the opt-in semantic index of a mailbox (also needs the mailbox's own setting). Local embeddings only. |
+| `MAIL_AI_EMBED_MODEL` | `jarvis-embed` | Local embedding alias of the semantic index; a cloud alias is refused. |
 | `MAIL_AI_BENCH_LIVE` | unset | Test only: `1` lets `brain-assist/scripts/mail_ai_bench/bench.py --live` run against the live model (a deliberate act, only when inference is idle). |
 | `CALLS_MAX_BYTES` | `157286400` (150 MB) | Largest call recording accepted; the upload is also refused by size before the form is read. |
 | `CALLS_MAX_DURATION_S` | `10800` (3 h) | Longest call recording that is decoded: checked on the declared duration and while decoding (a small file of low-bitrate audio can last for days). |

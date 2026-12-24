@@ -35,10 +35,15 @@ def extract() -> bool:
     return _on("MAIL_AI_EXTRACT")
 
 
+def semantic() -> bool:
+    """The opt-in semantic index (also needs the mailbox's own `semantic_index`)."""
+    return _on("MAIL_AI_SEMANTIC")
+
+
 def snapshot() -> dict:
-    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies(), "extract": extract()}
+    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies(), "extract": extract(), "semantic": semantic()}
 
 
 def require(name: str) -> None:
-    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract}[name]():
+    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract, "semantic": semantic}[name]():
         raise ApiError(404, "mail.feature_off", "this part of ERI Mail is not switched on on this server")
