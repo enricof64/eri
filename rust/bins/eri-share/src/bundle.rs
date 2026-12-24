@@ -5,7 +5,7 @@
 use eri_share_core::ids;
 use eri_share_core::manifest::{Entry, MAX_JSON, Manifest};
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 pub struct Bundle {
@@ -18,9 +18,16 @@ fn plain_dir(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())
 }
 
+/// The sentinel the operator (or the producer) creates in the bundle area to stop serving everything at once, without deleting anything.
+pub const KILL_SWITCH: &str = ".disabled";
+
+pub fn killed(root: &Path) -> bool {
+    std::fs::symlink_metadata(root.join(KILL_SWITCH)).is_ok()
+}
+
 /// `None` for an id that is malformed, unknown, expired, or whose bundle is not exactly what the contract says.
 pub fn load(root: &Path, producer: &str, id: &str, now: i64) -> Option<Bundle> {
-    if !ids::valid_id(id) {
+    if !ids::valid_id(id) || killed(root) {
         return None;
     }
     let dir = root.join(id);
@@ -61,10 +68,18 @@ impl Bundle {
 
     /// The blob of entry `n`: a regular file of exactly the size the manifest says.
     pub fn open_blob(&self, e: &Entry) -> std::io::Result<std::fs::File> {
-        let p = self.dir.join("f").join(e.n.to_string());
+        // O_NOFOLLOW protects the last component only: the blob directory must not be a link either
+        let fd = self.dir.join("f");
+        if !plain_dir(&fd) {
+            return Err(std::io::Error::other(
+                "the blob directory is not a directory",
+            ));
+        }
+        let p = fd.join(e.n.to_string());
         let f = open_nofollow(&p)?;
         let md = f.metadata()?;
-        if !md.is_file() || md.len() != e.size {
+        // one link: a second name for the same inode would be a live view of some other file (a snapshot never has one)
+        if !md.is_file() || md.len() != e.size || md.nlink() != 1 {
             return Err(std::io::Error::other("blob does not match the manifest"));
         }
         Ok(f)

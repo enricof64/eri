@@ -61,6 +61,9 @@ hmac = "=0.12.1"
 base64 = { version = "=0.22.1", default-features = false, features = ["std"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "query", "json"] }
 bytes = "=1.12.2"
+# the public gateway (eri-share) runs its own accept loop to set header/write timeouts: axum::serve cannot
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio", "server", "service", "http1"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["alloc"] }
 sha2 = "=0.10.9"
 # argon2id for the share passwords (MIT OR Apache-2.0); pure Rust, no rand_core feature: salts come from /dev/urandom

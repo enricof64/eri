@@ -5,10 +5,19 @@ pub const MAX_COMPONENT: usize = 255;
 pub const MAX_PATH: usize = 1024;
 pub const MAX_DEPTH: usize = 16;
 
+/// Characters that change the visual ORDER of text (bidirectional overrides, embeddings, isolates and marks): `evil\u{202E}gpj.exe`
+/// is shown as `evilexe.jpg`. They are not control characters, so `is_control` lets them through; a name, a title or a note that
+/// carries one is refused (an honest name never needs one: the direction of a script follows from its letters).
+pub fn has_bidi(s: &str) -> bool {
+    s.chars().any(|c| {
+        matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    })
+}
+
 /// A relative path of a bundle entry: components separated by `/`, none empty, `.` or `..`, no control character, no
 /// backslash, no NUL, bounded. `None` for anything else (the producer refuses the item, the gateway refuses the manifest).
 pub fn clean_rel_path(s: &str) -> Option<String> {
-    if s.is_empty() || s.len() > MAX_PATH {
+    if s.is_empty() || s.len() > MAX_PATH || has_bidi(s) {
         return None;
     }
     let mut depth = 0;
@@ -82,6 +91,18 @@ mod tests {
             assert!(clean_rel_path(bad).is_none(), "{bad:?}");
         }
         assert!(clean_rel_path(&"x".repeat(256)).is_none());
+        for spoof in [
+            "evil\u{202E}gpj.exe",
+            "a/\u{2066}b",
+            "a\u{200F}b",
+            "\u{061C}x",
+        ] {
+            assert!(clean_rel_path(spoof).is_none(), "{spoof:?}");
+        }
+        assert!(
+            clean_rel_path("\u{05E9}\u{05DC}\u{05D5}\u{05DD}.txt").is_some(),
+            "plain Hebrew is fine"
+        );
         let deep = vec!["d"; 17].join("/");
         assert!(clean_rel_path(&deep).is_none());
         assert!(clean_rel_path(&vec!["d"; 16].join("/")).is_some());
