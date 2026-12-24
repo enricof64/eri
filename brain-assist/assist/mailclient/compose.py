@@ -155,3 +155,11 @@ async def invite_answer(person: str, box: V.Box, message_id: str, response: str)
         return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
                 "answer": {"response": response, "to": ans["to"], "title": ans["title"]}}
     raise ComposeError(409 if last else 404, last.code if last else "mail.invite_none", str(last) if last else "this message has no invitation")
+
+
+async def unsubscribe_card(person: str, box: V.Box, message_id: str, to: str, subject: str) -> Dict[str, Any]:
+    """A DRAFT card to a list's own unsubscribe address (M9 4): the person reads it and sends it like any message. Nothing leaves here."""
+    if not _can_send_from(person, box) or box.is_file:
+        raise ComposeError(409, "mail.reply_not_enabled", "this mailbox cannot send from here")
+    card = mail_card.create(person, "", box.acc, [to], subject or "unsubscribe", "Please unsubscribe this address from your mailing list.\n")
+    return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"}}
