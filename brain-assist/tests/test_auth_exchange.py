@@ -392,7 +392,7 @@ def test_a_verified_strong_amr_is_passed_on_and_a_missing_claim_is_not(client, i
     assert exchange(client, sign(claims(amr=["pwd", "hwk"]))).status_code == 200
     assert seen[-1]["idp_strong"] is True
     auth_exchange.reset()
-    assert exchange(client, sign(claims(amr=["pwd"]))).status_code == 200
+    assert exchange(client, sign(claims(amr=["pwd"], acr="x"))).status_code == 200
     assert seen[-1]["idp_strong"] is False
 
 
@@ -402,7 +402,7 @@ def test_refused_when_enrolment_or_code_is_needed_and_nothing_is_minted(client, 
     assert r.status_code == 403 and r.json()["error"]["code"] == "auth.second_factor_enrol" and not mint
     auth_exchange.reset()
     _gate(fake, {"allowed": False, "reason": "code_required", "enrolled": True})
-    r = exchange(client, sign(claims()))
+    r = exchange(client, sign(claims(nonce="second-try")))
     assert r.status_code == 403 and r.json()["error"]["code"] == "auth.second_factor_required" and not mint
 
 
