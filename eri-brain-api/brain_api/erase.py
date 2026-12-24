@@ -393,6 +393,8 @@ def layers() -> List[Layer]:
             ("brain_google_conflicts", "account_id IN (SELECT id FROM brain_google_accounts WHERE user_id = ANY(%s))"),
             ("brain_google_drive_folders", _USER_KEYED), ("brain_google_calendars", _USER_KEYED), ("brain_google_oauth_states", _USER_KEYED),
             ("brain_google_accounts", _USER_KEYED)], kinds=("user",)),
+        _stmt_layer("microsoft", [("brain_microsoft_oauth_states", _USER_KEYED), ("brain_microsoft_accounts", _USER_KEYED)],
+                    kinds=("user",)),
         _stmt_layer("sync_identities", [("brain_sync_identities", _USER_KEYED)], kinds=("user",)),
         _space_content_layer(),
         _stmt_layer("settings", [("brain_settings", "split_part(key, ':', 2) = ANY(%s) AND key NOT LIKE 'erased:%%'")]),
