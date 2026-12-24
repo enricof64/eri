@@ -16,10 +16,11 @@ fn main() -> ExitCode {
     let r = match args.first().map(String::as_str).unwrap_or("serve") {
         "health" => load(&args).and_then(|c| health(&c)),
         "serve" => load(&args).and_then(serve),
+        "token" => load(&args).and_then(|c| token(&c, &args)),
         "check-config" => {
             load(&args).map(|c| println!("config ok: {} providers", c.providers.len()))
         }
-        _ => Err("usage: eri-search serve | health | check-config [--config PATH]".into()),
+        _ => Err("usage: eri-search serve | health | check-config | token add --name N [--rate PER_MIN] [--budget CALLS_PER_MONTH] | token revoke --name N | token list  [--config PATH]".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
@@ -42,6 +43,68 @@ fn load(args: &[String]) -> Result<Config, String> {
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("{path}: cannot read ({})", e.kind()))?;
     Config::from_toml(&text, &Env)
+}
+
+fn flag_value(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+/// `token add|revoke|list`: works on the service's own database, also while the service runs.
+fn token(cfg: &Config, args: &[String]) -> Result<(), String> {
+    use eri_search::clients;
+    let now = Clock::system().now();
+    let store = eri_search::store::Store::open(&format!(
+        "{}/eri-search.sqlite3",
+        cfg.data_dir.trim_end_matches('/')
+    ))?;
+    let number = |name: &str| -> Result<Option<u64>, String> {
+        flag_value(args, name)
+            .map(|v| {
+                v.parse::<u64>()
+                    .map_err(|_| format!("{name}: not a number"))
+            })
+            .transpose()
+    };
+    match args.get(1).map(String::as_str) {
+        Some("add") => {
+            let name = flag_value(args, "--name").ok_or("--name is required")?;
+            if !clients::valid_name(&name) {
+                return Err("--name: 2 to 40 characters, lowercase letters, digits, - and _".into());
+            }
+            let tok = clients::generate()?;
+            store.token_add(&name, &clients::hash(&tok), now, number("--rate")?, number("--budget")?)?;
+            println!("{tok}");
+            eprintln!("token for '{name}' created; it is shown once and cannot be recovered");
+            Ok(())
+        }
+        Some("revoke") => {
+            let name = flag_value(args, "--name").ok_or("--name is required")?;
+            if store.token_revoke(&name, now) {
+                eprintln!("token '{name}' revoked");
+                Ok(())
+            } else {
+                Err(format!("no active token named '{name}'"))
+            }
+        }
+        Some("list") => {
+            for t in store.token_list() {
+                println!(
+                    "{}\tcreated={}\t{}\trate_per_min={}\tmonthly_budget={}\tquota_calls_this_month={}",
+                    t.name,
+                    eri_search::time::day_key(t.created),
+                    if t.revoked.is_some() { "revoked" } else { "active" },
+                    t.rate_per_min.map_or("default".into(), |x| x.to_string()),
+                    t.monthly_budget.map_or("default".into(), |x| x.to_string()),
+                    store.client_used(&t.name, now),
+                );
+            }
+            Ok(())
+        }
+        _ => Err("usage: eri-search token add --name N [--rate PER_MIN] [--budget CALLS_PER_MONTH] | revoke --name N | list".into()),
+    }
 }
 
 fn health(cfg: &Config) -> Result<(), String> {

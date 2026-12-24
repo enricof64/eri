@@ -15,6 +15,7 @@ pub enum Refusal {
     CapDaily,
     CapMonthly,
     Budget,
+    ClientBudget,
 }
 
 impl Refusal {
@@ -23,6 +24,7 @@ impl Refusal {
             Refusal::CapDaily => "cap_daily",
             Refusal::CapMonthly => "cap_monthly",
             Refusal::Budget => "budget_reached",
+            Refusal::ClientBudget => "client_budget",
         }
     }
 }
@@ -39,7 +41,7 @@ pub struct Store {
 }
 
 /// The limits of one reservation (0 = none).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Limits {
     pub daily_cap: u64,
     pub monthly_cap: u64,
@@ -48,6 +50,8 @@ pub struct Limits {
     pub cost_micro: u64,
     /// monthly spend ceiling over all quota providers, 0 = none
     pub ceiling_micro: u64,
+    /// (client name, calls it may make this month) for a quota provider; counted in the same transaction
+    pub client: Option<(String, u64)>,
 }
 
 impl Store {
@@ -63,6 +67,8 @@ impl Store {
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
              CREATE TABLE IF NOT EXISTS usage(provider TEXT NOT NULL, period TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
                  micro INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(provider, period));
+             CREATE TABLE IF NOT EXISTS tokens(name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL,
+                 revoked INTEGER, rate_per_min INTEGER, monthly_budget INTEGER);
              CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, expires INTEGER NOT NULL, body TEXT NOT NULL);",
         )
         .map_err(|e| format!("state database: {e}"))?;
@@ -122,6 +128,13 @@ impl Store {
                 return Err(Refusal::CapMonthly);
             }
         }
+        let client_key = l.client.as_ref().map(|(n, _)| format!("client:{n}"));
+        if let (Some(k), Some((_, budget))) = (&client_key, &l.client)
+            && *budget > 0
+            && get(k, &mk).0 >= *budget
+        {
+            return Err(Refusal::ClientBudget);
+        }
         if l.cost_micro > 0 && l.ceiling_micro > 0 {
             let (_, spent) = get("_spend", &mk);
             if spent + l.cost_micro > l.ceiling_micro {
@@ -138,6 +151,9 @@ impl Store {
         let ok = bump(provider, &dk, l.cost_micro).is_ok()
             && bump(provider, &mk, l.cost_micro).is_ok()
             && (l.cost_micro == 0 || bump("_spend", &mk, l.cost_micro).is_ok())
+            && client_key
+                .as_deref()
+                .is_none_or(|k| bump(k, &mk, 0).is_ok())
             && tx.commit().is_ok();
         if ok {
             Ok(Used {
@@ -205,5 +221,88 @@ impl Store {
 
     pub fn cache_clear(&self) {
         let _ = self.conn().execute("DELETE FROM cache", []);
+    }
+}
+
+/// A client token row. The token itself is never stored, only its SHA-256.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TokenRow {
+    pub name: String,
+    pub hash: String,
+    pub created: i64,
+    pub revoked: Option<i64>,
+    pub rate_per_min: Option<u64>,
+    pub monthly_budget: Option<u64>,
+}
+
+impl Store {
+    pub fn token_add(
+        &self,
+        name: &str,
+        hash: &str,
+        now: i64,
+        rate: Option<u64>,
+        budget: Option<u64>,
+    ) -> Result<(), String> {
+        self.conn()
+            .execute(
+                "INSERT INTO tokens(name, hash, created, rate_per_min, monthly_budget) VALUES(?1, ?2, ?3, ?4, ?5)",
+                params![name, hash, now, rate.map(|x| x as i64), budget.map(|x| x as i64)],
+            )
+            .map(|_| ())
+            .map_err(|e| match e {
+                rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation => {
+                    "a token with this name exists".to_string()
+                }
+                _ => "the state database could not be written".to_string(),
+            })
+    }
+
+    pub fn token_revoke(&self, name: &str, now: i64) -> bool {
+        self.conn()
+            .execute(
+                "UPDATE tokens SET revoked=?2 WHERE name=?1 AND revoked IS NULL",
+                params![name, now],
+            )
+            .map(|n| n > 0)
+            .unwrap_or(false)
+    }
+
+    fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TokenRow> {
+        Ok(TokenRow {
+            name: r.get(0)?,
+            hash: r.get(1)?,
+            created: r.get(2)?,
+            revoked: r.get(3)?,
+            rate_per_min: r.get::<_, Option<i64>>(4)?.map(|x| x as u64),
+            monthly_budget: r.get::<_, Option<i64>>(5)?.map(|x| x as u64),
+        })
+    }
+
+    pub fn token_by_hash(&self, hash: &str) -> Option<TokenRow> {
+        self.conn()
+            .query_row(
+                "SELECT name, hash, created, revoked, rate_per_min, monthly_budget FROM tokens WHERE hash=?1",
+                params![hash],
+                Self::row,
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn token_list(&self) -> Vec<TokenRow> {
+        let db = self.conn();
+        let Ok(mut st) = db.prepare("SELECT name, hash, created, revoked, rate_per_min, monthly_budget FROM tokens ORDER BY name") else {
+            return vec![];
+        };
+        st.query_map([], Self::row)
+            .map(|r| r.flatten().collect())
+            .unwrap_or_default()
+    }
+
+    /// Quota calls a client has made this month.
+    pub fn client_used(&self, name: &str, now: i64) -> u64 {
+        self.used(&format!("client:{name}"), now).month
     }
 }

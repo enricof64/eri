@@ -11,6 +11,7 @@
 //! When nothing answers the error names every provider and why.
 
 use crate::cache::{self, Cache, Cached, Flights, Role};
+use crate::clients::{Caller, Clients};
 use crate::config::Config;
 use crate::http::Client;
 use crate::limits::{Breaker, Bucket};
@@ -49,12 +50,16 @@ pub struct Answered {
 #[derive(Clone, Debug)]
 pub struct Failure {
     pub attempts: Vec<Attempt>,
+    /// set when the gateway refused to look (a repeated query), not when providers failed
+    pub refused: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Served {
     pub answered: Answered,
     pub cached: bool,
+    /// how many times this consumer asked this same query in the loop-guard window (1 = the first time)
+    pub repeats: u32,
 }
 
 type Shared = Arc<Result<Answered, Failure>>;
@@ -79,8 +84,10 @@ pub struct Engine {
     pub breaker: Breaker,
     buckets: HashMap<&'static str, Bucket>,
     pub metrics: Metrics,
+    pub clients: Clients,
     pools: Mutex<HashMap<&'static str, Pool>>,
     alerted: Mutex<HashSet<String>>,
+    loops: Mutex<HashMap<String, std::collections::VecDeque<i64>>>,
 }
 
 impl Engine {
@@ -119,6 +126,12 @@ impl Engine {
                 );
             }
         }
+        let clients = Clients::new(
+            cfg.allow_cidrs.clone(),
+            cfg.internal_name.clone(),
+            cfg.default_rate_per_min,
+            cfg.default_monthly_budget,
+        );
         Ok(Engine {
             breaker: Breaker::new(cfg.breaker),
             cfg,
@@ -130,8 +143,10 @@ impl Engine {
             flights: Flights::default(),
             buckets,
             metrics: Metrics::default(),
+            clients,
             pools: Mutex::new(HashMap::new()),
             alerted: Mutex::new(HashSet::new()),
+            loops: Mutex::new(HashMap::new()),
         })
     }
 
@@ -151,20 +166,67 @@ impl Engine {
             .cloned()
     }
 
-    fn is_static(q: &Query, t: QType) -> bool {
-        q.freshness.is_none() && matches!(t, QType::General | QType::Code | QType::Encyclopedic)
+    /// Count this ask in the consumer's window; how many times it was asked, this one included.
+    fn note_loop(&self, consumer: &str, key: &str, now: i64) -> u32 {
+        let mut g = self.loops.lock().unwrap_or_else(|p| p.into_inner());
+        if g.len() > 20_000 {
+            g.clear();
+        }
+        let e = g.entry(format!("{consumer}|{key}")).or_default();
+        while e
+            .front()
+            .is_some_and(|t| *t <= now - self.cfg.loop_window_secs)
+        {
+            e.pop_front();
+        }
+        e.push_back(now);
+        e.len() as u32
     }
 
-    /// Cache, then single-flight, then the chain. `consumer` is only a metrics label.
-    pub async fn search(&self, q: &Query, consumer: &str) -> Result<Served, Failure> {
-        let now = self.clock.now();
+    /// The profile of a query: the one the caller named, or the one its kind of query gets by default.
+    fn profile_of(&self, q: &Query) -> (&crate::config::ProfileCfg, QType, &'static str) {
         let (qtype, rule) =
             self.cfg
                 .classifier
                 .classify(&q.text, q.categories.as_deref(), q.freshness);
+        if let Some(p) = q.profile.as_deref().and_then(|n| self.cfg.profiles.get(n)) {
+            return (p, p.qtype, "profile");
+        }
+        let name = match qtype {
+            QType::News => "news",
+            QType::Local => "local",
+            QType::Code => "code",
+            QType::Encyclopedic => "reference",
+            QType::General => "general",
+        };
+        (&self.cfg.profiles[name], qtype, rule)
+    }
+
+    /// Cache, then single-flight, then the chain. The caller's name is a metrics label; its budget limits quota-provider calls.
+    pub async fn search(&self, q: &Query, who: &Caller) -> Result<Served, Failure> {
+        let consumer = who.name.as_str();
+        let now = self.clock.now();
+        let (profile, qtype, rule) = self.profile_of(q);
         let fresh = q.freshness.map(|f| f.as_str()).unwrap_or("");
         let key = cache::key(&q.text, &q.language, q.count, q.page, fresh, &q.categories);
         let use_cache = self.cfg.cache.enabled;
+        let repeats = if self.cfg.loop_max_repeats > 0 {
+            self.note_loop(consumer, &key, now)
+        } else {
+            1
+        };
+        if repeats > self.cfg.loop_max_repeats && self.cfg.loop_max_repeats > 0 {
+            self.metrics
+                .inc("eri_search_loop_refused_total", &[("consumer", consumer)]);
+            return Err(Failure {
+                attempts: vec![],
+                refused: Some("repeated_query"),
+            });
+        }
+        if repeats > 1 {
+            self.metrics
+                .inc("eri_search_loop_flagged_total", &[("consumer", consumer)]);
+        }
         if use_cache {
             if let Some(c) = self.cache.get(&key, now)
                 && let Some(provider) = self.adapters.get(c.provider.as_str()).map(|a| a.name())
@@ -188,6 +250,7 @@ impl Engine {
                             attempts: vec![],
                         },
                         cached: true,
+                        repeats,
                     });
                 }
             }
@@ -201,10 +264,10 @@ impl Engine {
                     shared
                 }
                 // the leader went away: run on our own
-                Err(_) => Arc::new(self.chain(q, qtype, rule).await),
+                Err(_) => Arc::new(self.chain(q, profile, qtype, rule, who).await),
             },
             Role::Leader(guard) => {
-                let r: Shared = Arc::new(self.chain(q, qtype, rule).await);
+                let r: Shared = Arc::new(self.chain(q, profile, qtype, rule, who).await);
                 if use_cache
                     && let Ok(a) = r.as_ref()
                     && !a.degraded
@@ -212,11 +275,7 @@ impl Engine {
                 {
                     {
                         {
-                            let ttl = if Self::is_static(q, qtype) {
-                                self.cfg.cache.static_ttl_secs
-                            } else {
-                                self.cfg.cache.ttl_secs
-                            };
+                            let ttl = profile.ttl_secs;
                             let c = Cached {
                                 provider: a.provider.to_string(),
                                 out: a.out.clone(),
@@ -247,6 +306,7 @@ impl Engine {
                 Ok(Served {
                     answered: a.clone(),
                     cached: false,
+                    repeats,
                 })
             }
             Err(f) => {
@@ -264,8 +324,13 @@ impl Engine {
     }
 
     /// The order to try: the policy's order for the query type, with providers whose pool was seen thin moved to the end.
-    fn order(&self, qtype: QType, now: i64) -> Vec<&'static str> {
-        let base = self.cfg.chain_for(qtype);
+    fn order(
+        &self,
+        profile: &crate::config::ProfileCfg,
+        qtype: QType,
+        now: i64,
+    ) -> Vec<&'static str> {
+        let base = self.cfg.order_for(profile, qtype);
         let thin = |n: &str| self.pool(n).is_some_and(|p| p.thin_until > now);
         let mut out: Vec<&'static str> = base.iter().copied().filter(|n| !thin(n)).collect();
         out.extend(base.iter().copied().filter(|n| thin(n)));
@@ -335,13 +400,15 @@ impl Engine {
     async fn chain(
         &self,
         q: &Query,
+        profile: &crate::config::ProfileCfg,
         qtype: QType,
         rule: &'static str,
+        who: &Caller,
     ) -> Result<Answered, Failure> {
         let mut attempts = Vec::new();
         let mut degraded: Option<(&'static str, ProviderOut)> = None;
         let mut empty: Option<(&'static str, ProviderOut)> = None;
-        for name in self.order(qtype, self.clock.now()) {
+        for name in self.order(profile, qtype, self.clock.now()) {
             let (Some(pc), Some(ad)) = (self.cfg.provider(name), self.adapter(name)) else {
                 continue;
             };
@@ -393,6 +460,7 @@ impl Engine {
                 enforce_caps: !pc.allow_over_cap,
                 cost_micro,
                 ceiling_micro: (self.cfg.budget_ceiling * MICRO).round() as u64,
+                client: (quota && who.budget > 0).then(|| (who.name.clone(), who.budget)),
             };
             match self.store.reserve(name, now, &limits) {
                 Ok(used) => self.alert_check(name, now, used),
@@ -523,7 +591,10 @@ impl Engine {
                 attempts,
             });
         }
-        Err(Failure { attempts })
+        Err(Failure {
+            attempts,
+            refused: None,
+        })
     }
 
     /// A light health probe of the free providers that report their pool (SearXNG): one request, no cap taken, no cache. The
@@ -541,6 +612,7 @@ impl Engine {
                 page: 1,
                 freshness: None,
                 categories: None,
+                profile: None,
                 now: self.clock.now(),
             };
             if let Some(b) = self.buckets.get(pc.name)

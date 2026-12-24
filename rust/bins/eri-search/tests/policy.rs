@@ -225,7 +225,7 @@ async fn errors_and_empty_answers_are_never_cached() {
 async fn the_ttl_is_shorter_for_recent_topics_than_for_static_ones() {
     let r = rig().await;
     let gw = gateway(
-        &r.toml("[cache]\nttl_secs = 600\nstatic_ttl_secs = 7200\n"),
+        &r.toml("[profiles.news]\nttl_secs = 600\n[profiles.general]\nttl_secs = 7200\n"),
         KEYS,
     )
     .await;
@@ -284,7 +284,7 @@ async fn a_rate_limited_provider_is_set_aside_at_once() {
 async fn concurrent_identical_queries_share_one_provider_call() {
     let r = rig().await;
     r.brave.delay_ms.store(300, Ordering::SeqCst);
-    let gw = std::sync::Arc::new(gateway(&r.toml(""), KEYS).await);
+    let gw = std::sync::Arc::new(gateway(&r.toml("[loop_guard]\nmax_repeats = 0\n"), KEYS).await);
     let mut tasks = vec![];
     for _ in 0..6 {
         let g = gw.clone();
@@ -372,7 +372,7 @@ async fn metrics_carry_providers_and_consumers_but_never_a_query() {
     let m = gw.get_text("/metrics").await;
     assert!(
         m.contains(
-            "eri_search_requests_total{consumer=\"anonymous\",provider=\"brave\",cached=\"true\"} 1"
+            "eri_search_requests_total{consumer=\"internal\",provider=\"brave\",cached=\"true\"} 1"
         ),
         "{m}"
     );
@@ -470,13 +470,19 @@ async fn the_persisted_cache_survives_a_restart() {
         page: 1,
         freshness: None,
         categories: None,
+        profile: None,
         now: T0,
     };
+    let who = eri_search::clients::Caller {
+        name: "t".into(),
+        rate_per_min: 0,
+        budget: 0,
+    };
     let e1 = mk();
-    assert!(!e1.search(&query, "t").await.unwrap().cached);
+    assert!(!e1.search(&query, &who).await.unwrap().cached);
     drop(e1);
     let e2 = mk();
-    assert!(e2.search(&query, "t").await.unwrap().cached);
+    assert!(e2.search(&query, &who).await.unwrap().cached);
     assert_eq!(r.brave.count(), 1);
     // the usage counters were persisted too
     assert_eq!(e2.store.used("brave", T0).month, 1);
