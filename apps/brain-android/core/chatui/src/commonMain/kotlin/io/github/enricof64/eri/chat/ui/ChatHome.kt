@@ -1298,6 +1298,7 @@ fun ChatHome(
         } else {
             ModalNavigationDrawer(
                 drawerState = drawer,
+                gesturesEnabled = DrawerGestures.enabled(sideViewer, drawer.isOpen || drawer.isAnimationRunning),
                 drawerContent = {
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {
