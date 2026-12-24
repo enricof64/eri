@@ -501,6 +501,16 @@ impl Engine {
                 skip("no_key", &mut attempts);
                 continue;
             }
+            // A quota provider with no cap at all is unlimited, and the gateway cannot know the provider's free tier: it is not
+            // asked until the operator sets a cap, or lifts the rule on purpose with `allow_over_cap`.
+            if pc.class == Class::Quota
+                && pc.daily_cap == 0
+                && pc.monthly_cap == 0
+                && !pc.allow_over_cap
+            {
+                skip("no_cap", &mut attempts);
+                continue;
+            }
             if self.breaker.open_for(name, now) > 0 {
                 skip("circuit_open", &mut attempts);
                 continue;
@@ -748,6 +758,8 @@ impl Engine {
                 let capped = (p.daily_cap > 0 && used.day >= p.daily_cap) || (p.monthly_cap > 0 && used.month >= p.monthly_cap);
                 let state = if keyless {
                     "no_key"
+                } else if p.class == Class::Quota && p.daily_cap == 0 && p.monthly_cap == 0 && !p.allow_over_cap {
+                    "no_cap"
                 } else if capped && !p.allow_over_cap {
                     "capped"
                 } else if open > 0 {

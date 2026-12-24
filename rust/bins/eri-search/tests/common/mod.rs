@@ -260,8 +260,14 @@ pub fn toml_p(f: [&Fake; 4], px: [&str; 4], extra: &str) -> String {
     let names = ["searxng", "brave", "tavily", "exa"];
     let mut out = String::new();
     for i in 0..4 {
+        // a quota provider with no cap is not asked (the gateway cannot know the free tier): give the tests a generous default
+        let cap = if i > 0 && !px[i].contains("_cap") {
+            "monthly_cap = 1000000\n"
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "[providers.{}]\nbase_url = \"{}\"\n{}\n",
+            "[providers.{}]\nbase_url = \"{}\"\n{cap}{}\n",
             names[i],
             f[i].url(),
             px[i]

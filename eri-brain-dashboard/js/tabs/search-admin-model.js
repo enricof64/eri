@@ -135,7 +135,7 @@ export function formFromState(state) {
 
 /** Tone of a provider state, for the badge. */
 export function stateTone(s) {
-  return s === 'ok' ? 'ok' : (s === 'alert' || s === 'thin' || s === 'open') ? 'warn' : s === 'capped' || s === 'no_key' ? 'bad' : '';
+  return s === 'ok' ? 'ok' : (s === 'alert' || s === 'thin' || s === 'open') ? 'warn' : s === 'capped' || s === 'no_key' || s === 'no_cap' ? 'bad' : '';
 }
 
 /** `used / cap` or just `used` when there is no cap. */
