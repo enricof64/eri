@@ -237,3 +237,66 @@ export function alertsModel(setting) {
 }
 
 export const isHHMM = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/* ═════════ account roles and own-transfer pairs ═════════ */
+
+/** The roles an account may carry, in the server's order (an account may carry several: they are tags). */
+export const ROLES = ['income', 'spending', 'shared_household', 'side_activity', 'savings', 'other'];
+
+/**
+ * `cashflow/roles` (+ the `accounts` read for the names of accounts nobody has proposed anything for) → one row per account: the roles the person
+ * confirmed (tags), or ERI's suggestion with its reasons, or nothing yet. A suggestion is never applied here: it is a row the person confirms.
+ */
+export function rolesModel(roles, accounts) {
+  if (!roles || !Array.isArray(roles.roles)) return null;
+  const names = new Map(((accounts && accounts.accounts) || []).map(a => [a.id, a.name || a.id]));
+  const clean = list => (Array.isArray(list) ? list.filter(r => ROLES.includes(r)) : []);
+  const confirmed = roles.roles.map(r => ({ account: r.account, name: r.name || names.get(r.account) || r.account, roles: clean(r.roles).length ? clean(r.roles) : clean([r.role]), origin: r.origin || 'person', resolved: r.resolved || '' }));
+  const have = new Set(confirmed.map(r => r.account));
+  const suggestions = (roles.suggestions || []).filter(s => !have.has(s.account)).map(s => ({ account: s.account, name: s.name || names.get(s.account) || s.account,
+    roles: clean(s.roles).length ? clean(s.roles) : clean([s.role]), confidence: num(s.confidence), reasons: Array.isArray(s.reasons) ? s.reasons.map(String) : [] }));
+  const sug = new Set(suggestions.map(s => s.account));
+  const open = (roles.unassigned || []).filter(a => !have.has(a) && !sug.has(a)).map(a => ({ account: a, name: names.get(a) || a }));
+  const rows = [
+    ...confirmed.map(r => ({ ...r, kind: 'confirmed' })),
+    ...suggestions.map(s => ({ account: s.account, name: s.name, roles: [], suggested: s.roles, kind: 'suggested' })),
+    ...open.map(o => ({ account: o.account, name: o.name, roles: [], kind: 'open' })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  return { rows, confirmed, suggestions, open };
+}
+
+/** The strength of a suggestion in words (never colour alone): ≥ 0.85 high, ≥ 0.6 medium, else low. */
+export function confidenceWord(c) { return !isNum(c) ? 'low' : c >= 0.85 ? 'high' : c >= 0.6 ? 'medium' : 'low'; }
+
+/** The role set after ticking or unticking one role; the order is the server's, and an empty set is not a set (the caller clears instead). */
+export function toggleRole(current, role, on) {
+  const set = new Set((current || []).filter(r => ROLES.includes(r)));
+  if (!ROLES.includes(role)) return [...set].sort((a, b) => ROLES.indexOf(a) - ROLES.indexOf(b));
+  if (on) set.add(role); else set.delete(role);
+  return [...set].sort((a, b) => ROLES.indexOf(a) - ROLES.indexOf(b));
+}
+
+/**
+ * `cashflow/transfers` → what the person reviews: the pairs ERI made on its own (unambiguous, neutral from now on), the confirm queue (several possible legs: every
+ * option, none chosen) and the pairs the person already confirmed. Amounts in cents. Nothing is paired for the person when more than one movement could be the other leg.
+ */
+export function pairsModel(tr) {
+  if (!tr || typeof tr !== 'object') return null;
+  const pair = p => ({ out: p.out, in: p.in, outName: p.out_name || '', inName: p.in_name || '', amount: cents(p.amount) ?? num(p.amount_cents), outDay: p.out_day || '', inDay: p.in_day || '', days: num(p.days), kind: p.kind || 'internal' });
+  return {
+    auto: (tr.pairs || []).map(pair),
+    queue: (tr.queue || []).map(q => ({ amount: cents(q.amount) ?? num(q.amount_cents), truncated: !!q.truncated, options: (q.options || []).map(o => ({ out: o.out, in: o.in, days: num(o.days) })) })),
+    confirmed: (tr.confirmed || []).map(c => ({ out: c.out_tx, in: c.in_tx, outName: c.out_name || '', inName: c.in_name || '', amount: cents(c.amount), outDay: c.out_day || '', inDay: c.in_day || '', kind: c.kind || 'internal' })),
+    window: num(tr.window_days),
+  };
+}
+
+/** `cashflow/period` → the pay period and the income streams it came from. */
+export function periodModel(pr) {
+  if (!pr || !pr.period) return null;
+  const p = pr.period;
+  return {
+    start: p.start, end: p.end, daysLeft: num(p.days_left), daysTotal: num(p.days_total), basis: p.basis || '', confidence: num(p.confidence),
+    streams: (pr.streams || []).map(s => ({ id: s.id, label: s.label || '', rule: s.rule || '', next: s.next || '', last: s.last || '', typical: cents(s.typical), primary: !!s.primary, occurrences: num(s.occurrences), confidence: num(s.confidence) })),
+  };
+}
