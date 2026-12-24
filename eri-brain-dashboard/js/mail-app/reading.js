@@ -116,7 +116,7 @@ function messageHtml(h, m, open, ctx) {
   const attRowsHtml = (m.attachments || []).map(a => attachmentHtml(h, m, a, ctx)).join('');
   const slotHtml = (m.attachments || []).length && ctx.caps && ctx.caps.filing && !ctx.hidden ? filingSlotHtml({ id: m.id, mailbox: m.mailbox || ctx.mailbox }) : '';
   const attsHtml = (m.attachments || []).length ? `<ul class="ma-atts" aria-label="${escHtml(h.t('mail.app.read.attachments'))}">${attRowsHtml}</ul>${slotHtml}` : '';
-  const to = ctx.hidden ? '' : (m.to || []).join(', ');
+  const to = ctx.hidden ? '' : (m.to || []).map(cleanText).join(', ');
   const bannerHtml = remoteBannerHtml(h, m, ctx);
   const inviteCardHtml = ctx.hidden ? '' : inviteHtml(h, ctx.invites && ctx.invites[m.id], { ...ctx, mid: m.id, answer: ctx.answers && ctx.answers[m.id], answerOn: !!(ctx.caps && ctx.caps.inviteAnswers) });
   const cardHtml = ctx.hidden ? '' : senderCardHtml(h, ctx.cards && ctx.cards[keyOf(m.from && m.from.addr)]);
