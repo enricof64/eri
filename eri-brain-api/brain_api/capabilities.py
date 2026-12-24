@@ -84,7 +84,10 @@ def core_signals(assist: Optional[Dict[str, Any]]) -> Dict[str, Optional[bool]]:
     sig["finance"] = True if (wf or from_assist("finance")) else (False if reachable else None)
     wear = bool(_env("WEARABLES_URL")) or _saved_service("wearables")
     sig["health"] = True if (wear or from_assist("health")) else (False if reachable else None)
-    sig["crm"] = True if (_env("MONICA_URL") or _env("MONICA_TOKEN") or _saved_service("monica")) else False
+    # Contacts is on with the external CRM configured (as ever) or when the native address book serves it: `CRM_BACKEND=pim`
+    # with no external CRM is a complete install, and must not lose the tab and the app section.
+    sig["crm"] = True if (_env("MONICA_URL") or _env("MONICA_TOKEN") or _saved_service("monica")
+                          or _env("CRM_BACKEND").lower() == "pim") else False
     sig["map"] = True if (_env("DAWARICH_URL") or _saved_service("dawarich")) else None
     sig["wiki"] = True if (_modules.flag(_env("WIKI_ENABLED")) or _env("SIYUAN_URL") or _saved_service("siyuan")) else False
     # the three that were probed from the browser: hidden unless brain-assist says they are on
