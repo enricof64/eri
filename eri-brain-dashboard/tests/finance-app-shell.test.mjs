@@ -106,3 +106,11 @@ test('i18n: the Italian catalog has every finance.app key of the English one', (
   assert.ok(en.length > 40);
   assert.deepEqual(en.filter(k => !it.has(k)), []);
 });
+
+test('palette button on a phone: the label is hidden but the icon (span.ms) stays, so the button is not blank', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../css/finance-app.css', import.meta.url), 'utf8');
+  const mobile = css.slice(css.indexOf('@media (max-width: 860px)'));
+  assert.ok(/\.fa-pal-open span:not\(\.ms\)/.test(mobile));
+  assert.ok(!/\.fa-pal-open span,/.test(mobile));
+});
