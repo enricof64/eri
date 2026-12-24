@@ -123,10 +123,18 @@ function liveSource(client) {
       return f;
     },
     /** The M9 pieces the server has switched on (separate from `features`, which the AI screens own). Any failure means «none». */
-    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false }; } },
+    async flags(opts) { try { const f = await client.features(opts); return { invites: f.invites === true, inviteAnswers: f.invite_answers === true, contacts: f.contacts === true, unsubscribe: f.unsubscribe === true }; } catch { return { invites: false, inviteAnswers: false, contacts: false, unsubscribe: false }; } },
     /** Answering an invitation (M9 1b): `prepare` makes a draft card, `send` is the person's own click on it, `undo` stops it inside the window. */
     inviteAnswer: {
       prepare: (mailbox, mid, response, opts) => client.inviteAnswer(mailbox, mid, response, opts),
+      send: (card, opts) => client.cardSend(card.id, { nonce: card.nonce, mode: 'now', account: card.account, fields: { to: card.to, cc: card.cc || [], subject: card.subject, body: card.body } }, opts),
+      undo: (card, opts) => client.cardUndo(card.id, card.nonce, opts),
+      discard: (card, opts) => client.cardDiscard(card.id, card.nonce, opts),
+    },
+    /** The unsubscribe assistant (M9 4): `offer` only shows, `run` is the person's click on one method; a mailto draft is sent with the card route. */
+    unsubscribe: {
+      offer: (mailbox, mid, opts) => client.unsubOffer(mailbox, mid, opts),
+      run: (mailbox, mid, method, opts) => client.unsubRun(mailbox, mid, method, opts),
       send: (card, opts) => client.cardSend(card.id, { nonce: card.nonce, mode: 'now', account: card.account, fields: { to: card.to, cc: card.cc || [], subject: card.subject, body: card.body } }, opts),
       undo: (card, opts) => client.cardUndo(card.id, card.nonce, opts),
       discard: (card, opts) => client.cardDiscard(card.id, card.nonce, opts),
@@ -209,7 +217,14 @@ function demoSource() {
     importer: demoImporter(wait),
     deleteArchive: async () => ({ deleted_messages: 0 }),
     async features() { return { agentsPage: true, explain: true, filing: true }; },
-    async flags() { return { invites: true, inviteAnswers: true, contacts: true }; },
+    async flags() { return { invites: true, inviteAnswers: true, contacts: true, unsubscribe: true }; },
+    unsubscribe: {
+      offer: async () => { await wait(20); return { methods: [{ method: 'one_click', host: 'lists.example.net' }, { method: 'mailto', to: 'leave@lists.example.net' }], link_only: false, host: 'lists.example.net' }; },
+      run: async (_m, _mid, method) => { await wait(20); return method === 'mailto' ? { method, card_id: 'mc_u', nonce: 'demo-nonce-2', card: { id: 'mc_u', account: 'demo-gmail', state: 'draft', to: ['leave@lists.example.net'], subject: 'unsubscribe', body: '' } } : { method, host: 'lists.example.net', status: 'done' }; },
+      send: async card => { await wait(20); return { card: { ...card, state: 'sending' } }; },
+      undo: async () => { await wait(10); return {}; },
+      discard: async () => { await wait(10); return {}; },
+    },
     inviteAnswer: {
       prepare: async (_m, _mid, response) => { await wait(20); return { card_id: 'mc_demo', nonce: 'demo-nonce-1', card: { id: 'mc_demo', account: 'demo-gmail', state: 'draft', to: ['ada@example.org'], cc: [], subject: `${{ accept: 'Accepted', decline: 'Declined', tentative: 'Tentative' }[response]}: Planning Q1`, body: `${response}\n`, window_s: 10 } }; },
       send: async card => { await wait(20); return { card: { ...card, state: 'sending', window_s: 10 } }; },
