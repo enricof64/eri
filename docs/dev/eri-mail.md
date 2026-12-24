@@ -45,8 +45,8 @@ the commit, idempotent statements; a failure rolls back the added columns and th
 - It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
   `keys.json`; no backup, no migration.
 - **`auto_vacuum=INCREMENTAL`**: both writers (`Writer::create`, `MailStore`) set it before the first table of a brand-new `meta.db` and `fts.db`, so freed
-  pages CAN be given back (`PRAGMA incremental_vacuum`). Nothing calls it automatically yet: until a reclaim step is wired into the delete paths, the file
-  only shrinks when `maint vacuum <store-dir> --reclaim-only` is run. Existing stores are NOT converted by opening them: SQLite needs a full `VACUUM`
+  pages CAN be given back (`PRAGMA incremental_vacuum`). The Python store calls it, bounded, after a deletion when `MAIL_STORE_RECLAIM_PAGES` is set (off by default; `MailStore.reclaim`); the Rust writer does not yet. Otherwise the file
+  only shrinks when `maint vacuum <store-dir> --reclaim-only` is run. (Both need `executescript`: a plain `execute` of the pragma steps it once and frees ONE page.) Existing stores are NOT converted by opening them: SQLite needs a full `VACUUM`
   (about the file size again in free disk, exclusive lock). The opt-in command is `python -m assist.mailclient.maint vacuum <store-dir>` (dry run;
   `--yes` applies, `--reclaim-only` only frees pages of an already incremental store). Stop the service and take a backup first. The Rust library has
   `schema::enable_incremental_vacuum`, invented copies only like `migrate_store`.

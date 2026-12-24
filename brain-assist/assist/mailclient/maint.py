@@ -54,7 +54,7 @@ def vacuum_store(dir_: str, apply: bool = False, reclaim_only: bool = False) -> 
                     c.execute("PRAGMA auto_vacuum=INCREMENTAL")
                     c.execute("VACUUM")
                 else:
-                    c.execute("PRAGMA incremental_vacuum")
+                    c.executescript("PRAGMA incremental_vacuum;")        # `execute` steps it once: a single page
                 row["done"] = True
                 row["bytes_after"] = os.path.getsize(p)
             except sqlite3.Error as e:

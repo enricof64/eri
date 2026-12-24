@@ -368,6 +368,17 @@ class _StoreLookup:
             [subject_hash, ts - window_s, ts + window_s] + list(people))}
 
 
+RECLAIM_MAX = 20000
+
+
+def reclaim_pages() -> int:
+    """`MAIL_STORE_RECLAIM_PAGES`: free pages given back per deletion (0 = off, the default; at most 20000 = about 80 MB)."""
+    try:
+        return max(0, min(RECLAIM_MAX, int((os.environ.get("MAIL_STORE_RECLAIM_PAGES") or "0").strip() or 0)))
+    except ValueError:
+        return 0
+
+
 class MailStore:
     """One mailbox's store. Cheap to open; every method is synchronous (SQLite) and short: the routes call them
     through `asyncio.to_thread`."""
@@ -636,7 +647,33 @@ class MailStore:
         self.meta.commit()
         if self.fts is not None:
             self.fts.commit()
+        if n:
+            self.reclaim()
         return n
+
+    def reclaim(self) -> int:
+        """Gives a bounded number of free pages back to the disk after messages were deleted: `PRAGMA incremental_vacuum(N)` on `meta.db`
+        and `fts.db`, N = `MAIL_STORE_RECLAIM_PAGES` per call. **Off by default** (0, nothing runs). A no-op on a store that was not made
+        `auto_vacuum=INCREMENTAL` (convert it with `python -m assist.mailclient.maint`), inside `bulk()`, or when a database is busy: the
+        pages simply wait for the next deletion. Returns the pages freed."""
+        n = reclaim_pages()
+        if not n or self._bulk:
+            return 0
+        freed = 0
+        for conn in (self.meta, self.fts):
+            if conn is None:
+                continue
+            try:
+                if conn.execute("PRAGMA auto_vacuum").fetchone()[0] != 2:
+                    continue
+                before = conn.execute("PRAGMA freelist_count").fetchone()[0]
+                if before:
+                    conn.executescript(f"PRAGMA incremental_vacuum({int(n)});")     # `execute` would step it once: one page
+                    conn.commit()
+                    freed += before - conn.execute("PRAGMA freelist_count").fetchone()[0]
+            except sqlite3.Error:
+                continue
+        return freed
 
     def all_ids(self, since: Optional[str] = None) -> List[str]:
         """Every stored id, or those dated inside the window (`since` = an ISO date): what a full re-listing of the
