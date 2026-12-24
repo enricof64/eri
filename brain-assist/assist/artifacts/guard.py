@@ -13,10 +13,13 @@ What happens to a drop (`ARTIFACT_REGRESSION_GUARD`):
   SPEC §116) is saved anyway, with the drops recorded (so the model cannot loop and the user is never stuck);
 - `warn`: saved at once, drops recorded and reported to the model;
 - `off`: no check.
-Targeted `old_text`/`new_text` edits are never checked (they are explicit),
-nor an update with `allow_removals` + `removed_reason`. Items listed in the new
-content under a «Rimosso (da approvare)» / «Removed (pending approval)»
-section are accounted for.
+Targeted `old_text`/`new_text` edits are never checked for dropped items (they
+are explicit), nor an update with `allow_removals` + `removed_reason`.
+
+A removal is a removal: the removed text lives only in the previous version.
+A section that restates removed content («Rimosso…», «Removed…») is never
+accepted as a way to account for it, and an update that ADDS such a heading is
+refused (`graveyard`), whatever the mode.
 """
 from __future__ import annotations
 
@@ -27,7 +30,6 @@ import threading
 import time
 from typing import Dict, List, Optional, Set, Tuple
 
-REMOVED_TITLE = "Rimosso (da approvare)"
 _REMOVED_HEAD = re.compile(r"^(rimoss[oaie]|removed|eliminat[oaie]|tolt[oaie])\b", re.I)
 _TABLE_HEAD = "richieste coperte"            # SPEC §111 table: rewritten by the review
 _HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -75,8 +77,9 @@ def norm(s: str) -> str:
 
 
 def _md_items(content: str) -> Tuple[List[str], List[str]]:
-    """(items, items under a «Rimosso» section) of a markdown text, raw text.
-    Fenced code is skipped; the «Richieste coperte» table is skipped."""
+    """(items, []) of a markdown text, raw text. Fenced code is skipped; the
+    «Richieste coperte» table is skipped. (The second value is kept empty: a
+    «Rimosso» section is not a place where content may live, see `graveyard`.)"""
     items: List[str] = []
     removed: List[str] = []
     fence = False
@@ -93,12 +96,9 @@ def _md_items(content: str) -> Tuple[List[str], List[str]]:
             title = norm(h.group(2))
             lv = len(h.group(1))
             if section and lv > level:     # a sub-heading stays in the section
-                (removed if section == "removed" else []).append(h.group(2))
                 continue
             section, level = "", lv
-            if _REMOVED_HEAD.match(title):
-                section, level = "removed", lv
-            elif title.startswith(_TABLE_HEAD):
+            if title.startswith(_TABLE_HEAD):
                 section, level = "table", lv
             else:
                 items.append(h.group(2))
@@ -111,9 +111,7 @@ def _md_items(content: str) -> Tuple[List[str], List[str]]:
             text = line.strip().strip("|")
         if text is None:
             continue
-        if section == "removed":
-            removed.append(text)
-        elif section != "table":
+        if section != "table":
             items.append(text)
     return items, removed
 
@@ -169,13 +167,11 @@ def dropped(type_: str, old: str, new: str, thr: Optional[float] = None) -> List
         return []
     thr = threshold() if thr is None else thr
     old_items, _ = items_of(type_, old)
-    new_items, removed = items_of(type_, new)
+    new_items, _ = items_of(type_, new)
     if type_ == "code":
         have = set(new_items)
         return [n for n in dict.fromkeys(old_items) if n not in have]
-    cands = [norm(x) for x in new_items + removed]
-    # a «Rimosso» entry may be a short mention of the item: its words in the old item
-    gone = [w for w in (_words(norm(x)) for x in removed) if len(w) >= 2]
+    cands = [norm(x) for x in new_items]
     text = norm(new)
     out: List[str] = []
     seen: Set[str] = set()
@@ -185,8 +181,6 @@ def dropped(type_: str, old: str, new: str, thr: Optional[float] = None) -> List
             continue
         seen.add(o)
         ow = _words(o)
-        if any(len(w & ow) / len(w) >= 0.8 for w in gone):
-            continue
         if not _present(o, cands, text, thr):
             out.append(raw.strip())
     return out
@@ -202,16 +196,33 @@ SHRINK_MIN_CHARS = 1500
 
 def shrunk(type_: str, old: str, new: str) -> Optional[float]:
     """new/old length when a full rewrite lost a big part of the text (None =
-    not shrunk). A «Rimosso» section in the new text means the removal is
-    declared, so the length alone is not held against it."""
+    not shrunk)."""
     if not checked(type_) or len(old) < SHRINK_MIN_CHARS:
         return None
     ratio = len(new) / len(old)
     if ratio >= shrink_ratio():
         return None
-    if type_ == "markdown" and items_of(type_, new)[1]:
-        return None
     return round(ratio, 2)
+
+
+def graveyard(type_: str, old: str, new: str) -> List[str]:
+    """Headings of `new` like «Rimosso (da approvare)» / «Removed sections»
+    that `old` did not have: the pattern of a model that moves removed content
+    to the end of the document instead of removing it."""
+    if type_ != "markdown":
+        return []
+    def heads(text: str) -> List[str]:
+        out, fence = [], False
+        for line in text.splitlines():
+            if line.lstrip().startswith(("```", "~~~")):
+                fence = not fence
+                continue
+            h = None if fence else _HEADING.match(line)
+            if h and _REMOVED_HEAD.match(norm(h.group(2))):
+                out.append(norm(h.group(2)))
+        return out
+    have = set(heads(old))
+    return [h for h in heads(new) if h not in have]
 
 
 def outline(content: str, n: int = 12, chars: int = 400) -> str:
