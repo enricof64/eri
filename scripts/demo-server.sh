@@ -80,15 +80,21 @@ case "${1:-}" in
     ;;
   reset)
     # NIGHTLY. Order matters: the module rows first (their routes need the accounts), then the data, then seed again.
-    seed_stream reset
-    cat scripts/demo-reviewer.py | core python - wipe
-    seed_stream seed
+    # a module that fails to seed must not leave the demo empty: carry on, and report it in the exit code at the end
+    rc=0
+    seed_stream reset || rc=$?
+    cat scripts/demo-reviewer.py | core python - wipe || rc=$?
+    seed_stream seed || rc=$?
+    exit $rc
     ;;
   hard-reset)
     dc down -v --remove-orphans
     dc up -d --build --wait
-    seed_stream seed
-    "$0" reviewer rotate
+    rc=0
+    seed_stream seed || rc=$?
+    "$0" reviewer rotate || rc=$?
+    seed_stream seed || rc=$?      # again, now that the review account exists: it gets its twin of the data
+    exit $rc
     ;;
   status)
     dc ps
