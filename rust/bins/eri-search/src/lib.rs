@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod cache;
+pub mod clients;
 pub mod compat;
 pub mod config;
 pub mod engine;

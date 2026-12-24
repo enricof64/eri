@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The HTTP surface: `GET /search` (SearXNG-compatible), `POST /v1/search` (typed), `GET /health`.
 
+use crate::clients::{Caller, Denied};
 use crate::compat::searxng_json;
 use crate::engine::{Attempt, Engine, Outcome, Served};
 use crate::providers::{Freshness, Query};
 use crate::routing;
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, State};
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -13,12 +15,11 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 const MAX_BODY: usize = 16 * 1024;
-/// the metrics label of a caller until clients exist
-const CONSUMER: &str = "anonymous";
 
 pub struct App {
     pub engine: Engine,
@@ -73,6 +74,7 @@ struct Params {
     page: u32,
     freshness: Option<Freshness>,
     categories: Option<String>,
+    profile: Option<String>,
 }
 
 fn language(s: &str) -> Option<String> {
@@ -95,7 +97,53 @@ fn categories(s: &str) -> Option<String> {
     (!c.is_empty()).then(|| c.join(","))
 }
 
-async fn run(app: &Arc<App>, p: Params) -> Result<(Served, Query), Response> {
+/// Who is calling, and may they, now. The same 401 for no token, a wrong one, a revoked one and a stranger.
+fn authorize(app: &App, h: &HeaderMap, peer: SocketAddr) -> Result<Caller, Response> {
+    let bearer = h
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| {
+            v.strip_prefix("Bearer ")
+                .or_else(|| v.strip_prefix("bearer "))
+        })
+        .map(str::trim);
+    let e = &app.engine;
+    let who = e
+        .clients
+        .identify(&e.store, bearer, Some(peer.ip()))
+        .map_err(|_| {
+            e.metrics.inc("eri_search_auth_failures_total", &[]);
+            let mut r = err(
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "A valid bearer token is required.",
+            );
+            r.headers_mut()
+                .insert("www-authenticate", "Bearer".parse().expect("static header"));
+            r
+        })?;
+    e.clients.admit(&who).map_err(|d| {
+        let wait = match d {
+            Denied::RateLimited(w) => w,
+            Denied::Unauthorized => 1,
+        };
+        e.metrics.inc(
+            "eri_search_rate_limited_total",
+            &[("consumer", who.name.as_str())],
+        );
+        let mut r = err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "Too many requests: slow down.",
+        );
+        r.headers_mut()
+            .insert("retry-after", wait.to_string().parse().expect("digits"));
+        r
+    })?;
+    Ok(who)
+}
+
+async fn run(app: &Arc<App>, who: &Caller, p: Params) -> Result<(Served, Query), Response> {
     if app.killed() {
         return Err(err(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -119,23 +167,46 @@ async fn run(app: &Arc<App>, p: Params) -> Result<(Served, Query), Response> {
             "The query is empty.",
         ));
     }
+    let profile = match p.profile.as_deref() {
+        None | Some("") => None,
+        Some(n) if cfg.profiles.contains_key(n) => Some(n.to_string()),
+        Some(_) => {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+                "Unknown profile: use general, news, deep, academic, code, local or reference.",
+            ));
+        }
+    };
+    let default_count = profile
+        .as_deref()
+        .and_then(|n| cfg.profiles[n].count)
+        .unwrap_or(10);
     let q = Query {
         text,
         language: p.language,
-        count: p.count.unwrap_or(10).clamp(1, cfg.max_results),
+        count: p.count.unwrap_or(default_count).clamp(1, cfg.max_results),
         page: p.page.clamp(1, 50),
         freshness: p.freshness,
         categories: p.categories,
+        profile,
         now: app.engine.clock.now(),
     };
     let to = Duration::from_millis(cfg.request_timeout_ms);
-    match tokio::time::timeout(to, app.engine.search(&q, CONSUMER)).await {
+    match tokio::time::timeout(to, app.engine.search(&q, who)).await {
         Err(_) => Err(err(
             StatusCode::GATEWAY_TIMEOUT,
             "timeout",
             "The search took too long.",
         )),
-        Ok(Err(f)) => Err(failure(&f.attempts)),
+        Ok(Err(f)) => Err(match f.refused {
+            Some(_) => err(
+                StatusCode::TOO_MANY_REQUESTS,
+                "repeated_query",
+                "This exact query was asked again and again: it is answered from the cache, or not at all. Use the earlier answer, change the query, or stop.",
+            ),
+            None => failure(&f.attempts),
+        }),
         Ok(Ok(a)) => Ok((a, q)),
     }
 }
@@ -188,8 +259,14 @@ fn failure(attempts: &[Attempt]) -> Response {
 
 async fn searxng_search(
     State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
     axum::extract::Query(m): axum::extract::Query<HashMap<String, String>>,
 ) -> Response {
+    let who = match authorize(&app, &h, peer) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
     if m.get("format").map(String::as_str).unwrap_or("json") != "json" {
         return err(
             StatusCode::BAD_REQUEST,
@@ -204,8 +281,9 @@ async fn searxng_search(
         page: m.get("pageno").and_then(|p| p.parse().ok()).unwrap_or(1),
         freshness: m.get("time_range").and_then(|t| Freshness::parse(t)),
         categories: m.get("categories").and_then(|c| categories(c)),
+        profile: m.get("profile").cloned(),
     };
-    match run(&app, p).await {
+    match run(&app, &who, p).await {
         Ok((srv, q)) => {
             let a = srv.answered;
             let cat = if app
@@ -240,12 +318,20 @@ struct NativeReq {
     page: Option<u32>,
     #[serde(default)]
     categories: Option<String>,
+    #[serde(default)]
+    profile: Option<String>,
 }
 
 async fn native_search(
     State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
     body: Result<Json<NativeReq>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
+    let who = match authorize(&app, &h, peer) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
     let Ok(Json(r)) = body else {
         return err(
             StatusCode::BAD_REQUEST,
@@ -273,12 +359,14 @@ async fn native_search(
         page: r.page.unwrap_or(1),
         freshness,
         categories: r.categories.as_deref().and_then(categories),
+        profile: r.profile,
     };
-    match run(&app, p).await {
+    match run(&app, &who, p).await {
         Ok((srv, q)) => Json(json!({
             "query": q.text,
             "provider": srv.answered.provider,
             "cached": srv.cached,
+            "repeated": srv.repeats > 1,
             "degraded": srv.answered.degraded,
             "count": srv.answered.out.hits.len(),
             "results": srv.answered.out.hits.iter().map(|h| json!({"title": h.title, "url": h.url, "content": h.content})).collect::<Vec<_>>(),
@@ -289,11 +377,33 @@ async fn native_search(
     }
 }
 
-async fn usage(State(app): State<Arc<App>>) -> Json<Value> {
-    Json(app.engine.usage())
+async fn usage(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
+) -> Response {
+    let who = match authorize(&app, &h, peer) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let mut v = app.engine.usage();
+    v["client"] = json!({
+        "name": who.name,
+        "quota_calls_this_month": app.engine.store.client_used(&who.name, app.engine.clock.now()),
+        "monthly_budget": who.budget,
+        "rate_per_min": who.rate_per_min,
+    });
+    Json(v).into_response()
 }
 
-async fn metrics(State(app): State<Arc<App>>) -> Response {
+async fn metrics(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
+) -> Response {
+    if let Err(r) = authorize(&app, &h, peer) {
+        return r;
+    }
     let _ = app.engine.usage(); // refreshes the gauges
     (
         [("content-type", "text/plain; version=0.0.4")],

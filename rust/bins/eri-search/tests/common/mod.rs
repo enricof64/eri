@@ -159,11 +159,21 @@ pub struct Gw {
 
 pub const T0: i64 = 1_798_070_400 + 3600; // 2026-12-24 01:00 UTC
 
+/// The gateway with loopback in the allow-list: the tests of the chain do not need a token.
 pub async fn gateway(toml: &str, env: &[(&str, &str)]) -> Gw {
+    gateway_with(toml, env, true).await
+}
+
+pub async fn gateway_with(toml: &str, env: &[(&str, &str)], allow_loopback: bool) -> Gw {
     let toml = if toml.contains("[server]") {
         toml.replacen("[server]", "[server]\ndata_dir = \":memory:\"", 1)
     } else {
         format!("[server]\ndata_dir = \":memory:\"\n{toml}")
+    };
+    let toml = match (allow_loopback, toml.contains("[clients]")) {
+        (false, _) => toml,
+        (true, true) => toml.replacen("[clients]", "[clients]\nallow_cidrs = [\"127.0.0.0/8\"]", 1),
+        (true, false) => format!("[clients]\nallow_cidrs = [\"127.0.0.0/8\"]\n{toml}"),
     };
     let cfg = Config::from_toml(&toml, env).expect("config");
     let (clock, now) = Clock::fixed(T0);
@@ -207,11 +217,14 @@ impl Gw {
         .await
     }
     pub async fn get_text(&self, path: &str) -> String {
+        self.get_text_with(path, vec![]).await
+    }
+    pub async fn get_text_with(&self, path: &str, headers: Vec<(&'static str, String)>) -> String {
         let base = Base::parse(&format!("http://{}", self.addr)).unwrap();
         let req = HttpReq {
             method: "GET",
             path: path.into(),
-            headers: vec![],
+            headers,
             body: None,
         };
         let (_, b) = self

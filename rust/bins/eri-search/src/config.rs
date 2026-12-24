@@ -2,6 +2,7 @@
 //! Configuration: one TOML file for the shape, the environment (`NAME` or `NAME_FILE`) for the secrets. A wrong or unknown setting
 //! stops the service at start-up; the message names the setting, never a secret.
 
+use crate::clients::Cidr;
 use crate::http::Base;
 use crate::limits::BreakerCfg;
 use crate::providers::{self, Class};
@@ -37,6 +38,57 @@ struct RawConfig {
     breaker: RawBreaker,
     cache: RawCache,
     budget: RawBudget,
+    clients: RawClients,
+    profiles: BTreeMap<String, RawProfile>,
+    loop_guard: RawLoop,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RawProfile {
+    /// an explicit provider order for this profile; empty = the policy's order for its kind of query
+    order: Vec<String>,
+    ttl_secs: Option<i64>,
+    count: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawLoop {
+    /// the same query from one consumer more than this many times in the window is refused (0 = off)
+    max_repeats: u32,
+    window_secs: i64,
+}
+
+impl Default for RawLoop {
+    fn default() -> Self {
+        RawLoop {
+            max_repeats: 4,
+            window_secs: 60,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawClients {
+    /// networks whose peers need no token (the internal docker network); empty = every caller needs a token
+    allow_cidrs: Vec<String>,
+    internal_name: String,
+    default_rate_per_min: u64,
+    /// default monthly budget of quota-provider calls for a token without its own (0 = none)
+    default_monthly_budget: u64,
+}
+
+impl Default for RawClients {
+    fn default() -> Self {
+        RawClients {
+            allow_cidrs: vec![],
+            internal_name: "internal".into(),
+            default_rate_per_min: 60,
+            default_monthly_budget: 0,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -61,8 +113,6 @@ impl Default for RawBreaker {
 #[serde(deny_unknown_fields, default)]
 struct RawCache {
     enabled: bool,
-    ttl_secs: i64,
-    static_ttl_secs: i64,
     max_entries: usize,
     persist: bool,
 }
@@ -71,8 +121,6 @@ impl Default for RawCache {
     fn default() -> Self {
         RawCache {
             enabled: true,
-            ttl_secs: 900,
-            static_ttl_secs: 6 * 3600,
             max_entries: 2000,
             persist: false,
         }
@@ -240,11 +288,29 @@ pub struct ProviderCfg {
     pub throttle_wait_ms: u64,
 }
 
+/// A caller profile: which kind of query it is, how long its answers are cached, how many results it wants.
+#[derive(Clone, Debug)]
+pub struct ProfileCfg {
+    pub qtype: QType,
+    pub order: Option<Vec<&'static str>>,
+    pub ttl_secs: i64,
+    pub count: Option<usize>,
+}
+
+/// name, kind of query, default TTL, default result count. Fixed set; the config may change order, TTL and count.
+const PROFILES: &[(&str, QType, i64, Option<usize>)] = &[
+    ("general", QType::General, 3600, None),
+    ("news", QType::News, 1200, None),
+    ("deep", QType::General, 3600, Some(20)),
+    ("academic", QType::General, 86_400, None),
+    ("code", QType::Code, 86_400, None),
+    ("local", QType::Local, 1200, None),
+    ("reference", QType::Encyclopedic, 172_800, None),
+];
+
 #[derive(Clone, Debug)]
 pub struct CacheCfg {
     pub enabled: bool,
-    pub ttl_secs: i64,
-    pub static_ttl_secs: i64,
     pub max_entries: usize,
     pub persist: bool,
 }
@@ -274,6 +340,13 @@ pub struct Config {
     pub cache: CacheCfg,
     pub budget_ceiling: f64,
     pub alert_at: f64,
+    pub allow_cidrs: Vec<Cidr>,
+    pub internal_name: String,
+    pub default_rate_per_min: u64,
+    pub default_monthly_budget: u64,
+    pub profiles: BTreeMap<String, ProfileCfg>,
+    pub loop_max_repeats: u32,
+    pub loop_window_secs: i64,
 }
 
 impl Config {
@@ -404,6 +477,36 @@ impl Config {
                     .collect::<Result<Vec<_>, _>>()?,
             );
         }
+        for k in raw.profiles.keys() {
+            if !PROFILES.iter().any(|p| p.0 == k) {
+                return Err(format!(
+                    "profiles.{k}: unknown profile (general, news, deep, academic, code, local, reference)"
+                ));
+            }
+        }
+        let mut profiles = BTreeMap::new();
+        for (name, qtype, ttl, count) in PROFILES {
+            let d = RawProfile::default();
+            let p = raw.profiles.get(*name).unwrap_or(&d);
+            profiles.insert(
+                name.to_string(),
+                ProfileCfg {
+                    qtype: *qtype,
+                    order: if p.order.is_empty() {
+                        None
+                    } else {
+                        Some(
+                            p.order
+                                .iter()
+                                .map(|n| known(n))
+                                .collect::<Result<Vec<_>, _>>()?,
+                        )
+                    },
+                    ttl_secs: p.ttl_secs.unwrap_or(*ttl).clamp(1, 30 * 86_400),
+                    count: p.count.or(*count).map(|c| c.clamp(1, 50)),
+                },
+            );
+        }
         let policy = match raw.routing.policy.as_str() {
             "free_first" => Policy::FreeFirst,
             "api_first" => Policy::ApiFirst,
@@ -444,8 +547,6 @@ impl Config {
             },
             cache: CacheCfg {
                 enabled: raw.cache.enabled,
-                ttl_secs: raw.cache.ttl_secs.clamp(1, 7 * 86_400),
-                static_ttl_secs: raw.cache.static_ttl_secs.clamp(1, 30 * 86_400),
                 max_entries: raw.cache.max_entries.clamp(1, 100_000),
                 persist: raw.cache.persist,
             },
@@ -455,7 +556,31 @@ impl Config {
                 0.0
             },
             alert_at: raw.budget.alert_at.clamp(0.1, 1.0),
+            allow_cidrs: raw
+                .clients
+                .allow_cidrs
+                .iter()
+                .map(|c| Cidr::parse(c).map_err(|e| format!("clients.allow_cidrs: {e}")))
+                .collect::<Result<_, _>>()?,
+            internal_name: if crate::clients::valid_name(&raw.clients.internal_name) {
+                raw.clients.internal_name
+            } else {
+                return Err("clients.internal_name: lowercase letters, digits, - and _".into());
+            },
+            default_rate_per_min: raw.clients.default_rate_per_min,
+            default_monthly_budget: raw.clients.default_monthly_budget,
+            profiles,
+            loop_max_repeats: raw.loop_guard.max_repeats,
+            loop_window_secs: raw.loop_guard.window_secs.clamp(1, 3600),
         })
+    }
+
+    /// The order for a query: the profile's own order, else the policy's order for the type.
+    pub fn order_for(&self, profile: &ProfileCfg, qtype: QType) -> Vec<&'static str> {
+        match &profile.order {
+            Some(o) => o.clone(),
+            None => self.chain_for(qtype),
+        }
     }
 
     pub fn provider(&self, name: &str) -> Option<&ProviderCfg> {

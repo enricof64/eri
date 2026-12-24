@@ -101,6 +101,8 @@ pub struct Query {
     pub freshness: Option<Freshness>,
     /// `news` is the only category the hosted providers honour; SearXNG gets the raw list
     pub categories: Option<String>,
+    /// a caller profile (general, news, deep, academic, code, local, reference), or none: the classifier decides
+    pub profile: Option<String>,
     pub now: i64,
 }
 

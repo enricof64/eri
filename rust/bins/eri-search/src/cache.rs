@@ -16,7 +16,7 @@ pub struct Cached {
     pub out: ProviderOut,
 }
 
-/// `lowercase, single spaces` plus every parameter that changes the answer.
+/// The normalised query plus every parameter that changes the answer, hashed.
 pub fn key(
     text: &str,
     language: &Option<String>,
@@ -25,11 +25,7 @@ pub fn key(
     freshness: &str,
     categories: &Option<String>,
 ) -> String {
-    let norm = text
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase();
+    let norm = normalise(text);
     let raw = format!(
         "{norm}\x1f{}\x1f{count}\x1f{page}\x1f{freshness}\x1f{}",
         language.as_deref().unwrap_or(""),
@@ -37,6 +33,41 @@ pub fn key(
     );
     let h = Sha256::digest(raw.as_bytes());
     h.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Near-identical variants share a key: lowercase, single spaces, no punctuation around the words, and no tracking parameters
+/// (`utm_*`, `fbclid`, `gclid`, `ref`) in the URLs a query may contain.
+pub fn normalise(text: &str) -> String {
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(|w| {
+            let w = w.trim_matches(|c: char| {
+                matches!(
+                    c,
+                    '?' | '!' | '.' | ',' | ';' | ':' | '"' | '\'' | '(' | ')'
+                )
+            });
+            match w.split_once('?') {
+                Some((base, qs)) if base.contains("://") => {
+                    let keep: Vec<&str> = qs
+                        .split('&')
+                        .filter(|p| {
+                            let k = p.split('=').next().unwrap_or("");
+                            !(k.starts_with("utm_") || matches!(k, "fbclid" | "gclid" | "ref"))
+                        })
+                        .collect();
+                    if keep.is_empty() {
+                        base.to_string()
+                    } else {
+                        format!("{base}?{}", keep.join("&"))
+                    }
+                }
+                _ => w.to_string(),
+            }
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.join(" ").to_lowercase()
 }
 
 struct Entry {
@@ -188,5 +219,26 @@ impl<T: Clone> Drop for Guard<T> {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .remove(&self.key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn near_identical_queries_share_a_key() {
+        let k = |t: &str| key(t, &None, 10, 1, "", &None);
+        assert_eq!(k("Best  laptops 2026?"), k("best laptops 2026"));
+        assert_eq!(k("\"best laptops 2026\""), k("best laptops 2026."));
+        assert_eq!(
+            k("see https://example.org/a?utm_source=x&id=7"),
+            k("see https://example.org/a?id=7&utm_medium=y")
+        );
+        assert_ne!(k("best laptops 2026"), k("best laptops 2027"));
+        assert_ne!(
+            key("a", &None, 10, 1, "", &None),
+            key("a", &None, 5, 1, "", &None)
+        );
     }
 }
