@@ -31,35 +31,45 @@ export function createArtifactShare(o) {
     const draw = () => {
       const links = state.links.map(l => M.linkRow(l, Date.now() / 1000));
       const days = plural('tab.chat.artifacts.share_days', M.DEFAULT_DAYS);
-      box.innerHTML = `<h2>${escHtml(t('tab.chat.artifacts.share_title'))}</h2>
-        <p class="ef-note">${escHtml(a.title || '')} · ${escHtml(t('tab.chat.artifacts.version', { n: a.version }))}</p>`
+      box.innerHTML = '<h2>' + escHtml(t('tab.chat.artifacts.share_title')) + '</h2>'
+        + '<p class="ef-note">' + escHtml(a.title || '') + ' · ' + escHtml(t('tab.chat.artifacts.version', { n: a.version })) + '</p>'
         + (state.made ? madeHtml(state.made) : formHtml(days))
-        + (links.length ? `<h3>${escHtml(t('tab.chat.artifacts.share_existing'))}</h3><ul class="art-share-links">`
-          + links.map(l => `<li><code>${escHtml(l.url)}</code> <span class="ef-note">${escHtml(plural('tab.chat.artifacts.share_days_left', l.days))}${l.limit ? ' · ' + escHtml(t('tab.chat.artifacts.share_downloads', { n: l.downloads ?? 0, max: l.limit })) : ''}</span>
-            <button type="button" data-copy="${escHtml(l.url)}">${escHtml(t('common.copy'))}</button>
-            <button type="button" data-revoke="${escHtml(l.id)}">${escHtml(t('tab.chat.artifacts.share_revoke'))}</button></li>`).join('') + '</ul>' : '')
-        + `<p class="ef-err" role="alert"${state.error ? '' : ' hidden'}>${escHtml(state.error)}</p>
-        <div class="ef-dlg-act"><button type="button" data-close>${escHtml(t('common.close'))}</button></div>`;
+        + (links.length ? '<h3>' + escHtml(t('tab.chat.artifacts.share_existing')) + '</h3><ul class="art-share-links">'
+          + links.map(linkHtml).join('') + '</ul>' : '')
+        + '<p class="ef-err" role="alert"' + (state.error ? '' : ' hidden') + '>' + escHtml(state.error) + '</p>'
+        + '<div class="ef-dlg-act"><button type="button" data-close>' + escHtml(t('common.close')) + '</button></div>';
       wire();
     };
 
-    const formHtml = days => `<label for="as-days">${escHtml(t('tab.chat.artifacts.share_expires'))}: <output id="as-dv">${escHtml(days)}</output></label>
-      <input type="range" id="as-days" min="${M.MIN_DAYS}" max="${Math.min(M.MAX_DAYS, Number(cfg?.max_days) || M.MAX_DAYS)}" step="1" value="${M.DEFAULT_DAYS}">
-      <label class="ef-chk"><input type="checkbox" id="as-own"> ${escHtml(t('tab.chat.artifacts.share_password_own'))}</label>
-      <p class="ef-note" id="as-gen">${escHtml(t('tab.chat.artifacts.share_password_generated'))}</p>
-      <div id="as-pwrow" hidden><label for="as-pw">${escHtml(t('tab.chat.artifacts.share_password_label'))}</label>
-        <input type="text" id="as-pw" autocomplete="off" spellcheck="false"></div>
-      <label for="as-max">${escHtml(t('tab.chat.artifacts.share_limit'))}</label>
-      <input type="number" id="as-max" min="1" max="${M.MAX_DOWNLOADS}" inputmode="numeric">
-      <p class="ef-note">${escHtml(t('tab.chat.artifacts.share_saved_in', { folder: cfg?.folder || '' }))}</p>
-      <div class="ef-dlg-act"><button type="button" data-create${state.busy ? ' disabled' : ''}>${escHtml(t('tab.chat.artifacts.share_create'))}</button></div>`;
+    const linkHtml = l => '<li><code>' + escHtml(l.url) + '</code> <span class="ef-note">'
+      + escHtml(plural('tab.chat.artifacts.share_days_left', l.days)
+        + (l.limit ? ' · ' + t('tab.chat.artifacts.share_downloads', { n: l.downloads ?? 0, max: l.limit }) : '')) + '</span> '
+      + '<button type="button" data-copy="' + escHtml(l.url) + '">' + escHtml(t('common.copy')) + '</button> '
+      + '<button type="button" data-revoke="' + escHtml(l.id) + '">' + escHtml(t('tab.chat.artifacts.share_revoke')) + '</button></li>';
 
-    const madeHtml = m => `<h3>${escHtml(t('tab.chat.artifacts.share_ready'))}</h3>
-      <p><code>${escHtml(m.share.url)}</code></p><button type="button" data-copy="${escHtml(m.share.url)}">${escHtml(t('tab.chat.artifacts.share_copy_link'))}</button>
-      <p class="ef-note">${escHtml(t('tab.chat.artifacts.share_password_once'))}</p>
-      <p><code>${escHtml(m.password)}</code></p><button type="button" data-copy="${escHtml(m.password)}">${escHtml(t('tab.chat.artifacts.share_copy_password'))}</button>
-      <p class="ef-note">${escHtml(t('tab.chat.artifacts.share_saved_as', { path: (m.saved[0] || {}).path || '' }))}</p>`
-      + (m.extras && m.extras.includes('pdf_unavailable') ? `<p class="ef-note">${escHtml(t('tab.chat.artifacts.share_no_pdf'))}</p>` : '');
+    const formHtml = days => {
+      const top = Math.min(M.MAX_DAYS, Number(cfg?.max_days) || M.MAX_DAYS);
+      return '<label for="as-days">' + escHtml(t('tab.chat.artifacts.share_expires')) + ': <output id="as-dv">' + escHtml(days) + '</output></label>'
+        + '<input type="range" id="as-days" min="' + M.MIN_DAYS + '" max="' + top + '" step="1" value="' + M.DEFAULT_DAYS + '">'
+        + '<label class="ef-chk"><input type="checkbox" id="as-own"> ' + escHtml(t('tab.chat.artifacts.share_password_own')) + '</label>'
+        + '<p class="ef-note" id="as-gen">' + escHtml(t('tab.chat.artifacts.share_password_generated')) + '</p>'
+        + '<div id="as-pwrow" hidden><label for="as-pw">' + escHtml(t('tab.chat.artifacts.share_password_label')) + '</label>'
+        + '<input type="text" id="as-pw" autocomplete="off" spellcheck="false"></div>'
+        + '<label for="as-max">' + escHtml(t('tab.chat.artifacts.share_limit')) + '</label>'
+        + '<input type="number" id="as-max" min="1" max="' + M.MAX_DOWNLOADS + '" inputmode="numeric">'
+        + '<p class="ef-note">' + escHtml(t('tab.chat.artifacts.share_saved_in', { folder: cfg?.folder || '' })) + '</p>'
+        + '<div class="ef-dlg-act"><button type="button" data-create' + (state.busy ? ' disabled' : '') + '>'
+        + escHtml(t('tab.chat.artifacts.share_create')) + '</button></div>';
+    };
+
+    const madeHtml = m => '<h3>' + escHtml(t('tab.chat.artifacts.share_ready')) + '</h3>'
+      + '<p><code>' + escHtml(m.share.url) + '</code></p><button type="button" data-copy="' + escHtml(m.share.url) + '">'
+      + escHtml(t('tab.chat.artifacts.share_copy_link')) + '</button>'
+      + '<p class="ef-note">' + escHtml(t('tab.chat.artifacts.share_password_once')) + '</p>'
+      + '<p><code>' + escHtml(m.password) + '</code></p><button type="button" data-copy="' + escHtml(m.password) + '">'
+      + escHtml(t('tab.chat.artifacts.share_copy_password')) + '</button>'
+      + '<p class="ef-note">' + escHtml(t('tab.chat.artifacts.share_saved_as', { path: (m.saved[0] || {}).path || '' })) + '</p>'
+      + (m.extras && m.extras.includes('pdf_unavailable') ? '<p class="ef-note">' + escHtml(t('tab.chat.artifacts.share_no_pdf')) + '</p>' : '');
 
     function wire() {
       box.onclick = async e => {
@@ -91,7 +101,7 @@ export function createArtifactShare(o) {
       const req = { version: a.version, days: Number(box.querySelector('#as-days').value), ownPassword: own,
         password: own ? box.querySelector('#as-pw').value : '', maxDownloads: mx ? Number(mx) : null };
       const bad = M.problem(req, cfg || {});
-      if (bad) { state.error = t('tab.chat.artifacts.share_bad_' + bad); draw(); return; }
+      if (bad) { state.error = t(M.PROBLEM_KEYS[bad]); draw(); return; }
       state.busy = true; state.error = '';
       box.querySelector('[data-create]').disabled = true;
       try {

@@ -24,13 +24,25 @@ export function offered(cfg, artifact) {
   return !!cfg && cfg.enabled === true && !!artifact && !NOT_SHAREABLE.includes(artifact.type);
 }
 
+const HINTS = {
+  links_off: 'tab.chat.artifacts.share_off_links_off',
+  not_configured: 'tab.chat.artifacts.share_off_not_configured',
+};
+
 /** The settings hint when the action is hidden: an i18n key, or '' when there is nothing to say (the person is not allowed: no hint). */
 export function hintKey(cfg) {
   if (!cfg || cfg.enabled) return '';
-  return cfg.reason === 'links_off' || cfg.reason === 'not_configured' ? 'tab.chat.artifacts.share_off_' + cfg.reason : '';
+  return HINTS[cfg.reason] || '';
 }
 
-/** The first problem with what a person typed, as a code (`tab.chat.artifacts.share_bad_<code>`), or null. */
+/** The text of a problem found by `problem()`. */
+export const PROBLEM_KEYS = {
+  days: 'tab.chat.artifacts.share_bad_days',
+  password: 'tab.chat.artifacts.share_bad_password',
+  downloads: 'tab.chat.artifacts.share_bad_downloads',
+};
+
+/** The first problem with what a person typed, as a code (a key of PROBLEM_KEYS), or null. */
 export function problem({ days, ownPassword, password, maxDownloads }, cfg = {}) {
   const top = Math.min(MAX_DAYS, Number(cfg.max_days) || MAX_DAYS);
   if (!Number.isInteger(days) || days < MIN_DAYS || days > top) return 'days';
@@ -48,12 +60,28 @@ export function createBody({ version, days = DEFAULT_DAYS, ownPassword = false, 
   return b;
 }
 
-/** Share errors a person can act on: the server's stable code -> an i18n key. Anything else is the generic one. */
-const ERRORS = ['scan_unavailable', 'unscanned', 'blocked', 'quota', 'too_large', 'disabled', 'not_allowed', 'not_configured',
-  'days', 'password', 'ephemeral', 'not_shareable', 'no_space', 'no_space_of_yours', 'name_taken', 'files_unreachable', 'empty'];
+/** Share errors a person can act on: the server's stable code (`share.<code>`) -> an i18n key. Anything else is the generic one. */
+const ERRORS = {
+  'share.scan_unavailable': 'tab.chat.artifacts.share_err_scan_unavailable',
+  'share.unscanned': 'tab.chat.artifacts.share_err_unscanned',
+  'share.blocked': 'tab.chat.artifacts.share_err_blocked',
+  'share.quota': 'tab.chat.artifacts.share_err_quota',
+  'share.too_large': 'tab.chat.artifacts.share_err_too_large',
+  'share.disabled': 'tab.chat.artifacts.share_err_disabled',
+  'share.not_allowed': 'tab.chat.artifacts.share_err_not_allowed',
+  'share.not_configured': 'tab.chat.artifacts.share_err_not_configured',
+  'share.days': 'tab.chat.artifacts.share_err_days',
+  'share.password': 'tab.chat.artifacts.share_err_password',
+  'share.ephemeral': 'tab.chat.artifacts.share_err_ephemeral',
+  'share.not_shareable': 'tab.chat.artifacts.share_err_not_shareable',
+  'share.no_space': 'tab.chat.artifacts.share_err_no_space',
+  'share.no_space_of_yours': 'tab.chat.artifacts.share_err_no_space_of_yours',
+  'share.name_taken': 'tab.chat.artifacts.share_err_name_taken',
+  'share.files_unreachable': 'tab.chat.artifacts.share_err_files_unreachable',
+  'share.empty': 'tab.chat.artifacts.share_err_empty',
+};
 export function errorKey(code) {
-  const c = String(code || '');
-  return c.startsWith('share.') && ERRORS.includes(c.slice(6)) ? 'tab.chat.artifacts.share_err_' + c.slice(6) : 'tab.chat.artifacts.share_err_generic';
+  return ERRORS[String(code || '')] || 'tab.chat.artifacts.share_err_generic';
 }
 
 /** Whole days left, rounded up; 0 when over. */

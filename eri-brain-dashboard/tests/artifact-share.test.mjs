@@ -66,11 +66,11 @@ test('every key the sheet uses exists in English and Italian, with the Italian p
   const en = locale('en'), it = locale('it');
   const src = readFileSync(fileURLToPath(new URL('../js/chat/artifact-share.js', import.meta.url)), 'utf8')
     + readFileSync(fileURLToPath(new URL('../js/chat/artifacts-panel.js', import.meta.url)), 'utf8');
-  const keys = new Set([...src.matchAll(/'(tab\.chat\.artifacts\.share_[a-z_]+)'/g)].map(m => m[1]));
+  const model = readFileSync(fileURLToPath(new URL('../js/chat/artifact-share-model.js', import.meta.url)), 'utf8');
+  const keys = new Set([...(src + model).matchAll(/'(tab\.chat\.artifacts\.share_[a-z_]+)'/g)].map(m => m[1]));
   const plural = new Set(['share_days', 'share_days_left']);
   assert.ok(keys.size > 15);
   for (const k of keys) {
-    if (k.endsWith('_')) continue;           // a prefix completed at run time (share_bad_<code>): its endings are checked below
     const base = k.replace('tab.chat.artifacts.', '');
     const forms = plural.has(base) ? ['_one', '_other'] : [''];
     for (const f of forms) { assert.ok(en[k + f], 'en ' + k + f); assert.ok(it[k + f], 'it ' + k + f); }
