@@ -1,5 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MPL-2.0
 # Host break-glass for ERI. Usage (from the stack folder):  scripts/eri-admin 2fa-disable <user_id>
+#   scripts/eri-admin mint-token --preset brain|coding|combined   (value on stdout, once: redirect it under `umask 077`)
+#   scripts/eri-admin token-status | revoke-token <name>          (docs/operate/mcp-tokens.md)
 # Runs inside the eri-brain-api container; needs docker access on the host, which is the authority here.
 exec docker compose exec -T eri-brain-api python -m brain_api.admin_cli "$@"

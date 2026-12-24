@@ -18,6 +18,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-text.md](mail-text.md) | Readable mail text: links unwrapped, trackers and pixels removed, `MAIL_TEXT_CLEAN` switch and `raw` read. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
+| [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
 | [share-links.md](share-links.md) | Public download links on your own Pingvin Share X: service account, environment, security notes, check. |

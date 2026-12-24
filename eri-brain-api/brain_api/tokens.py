@@ -311,6 +311,11 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor), request:
     name = req.name.strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", name):
         raise HTTPException(422, "name: 2-64 chars, lowercase letters/digits/._-")
+    from brain_core.auth.actor import MCP_PRESET_NAMES
+    if name in MCP_PRESET_NAMES:
+        # docs/dev/mcp-token-scoping.md: the dedicated MCP credentials are created on the host only
+        raise HTTPException(422, "this name is reserved for the dedicated MCP credentials (scripts/eri-admin mint-token)",
+                            headers={"X-Error-Code": "token.reserved_name"})
     scope = (req.user_scope or "@me").strip().lower()
     issuer = act.user_id
     space_id = (req.space_id or "").strip() or (act.space.id if act.space is not None else "")

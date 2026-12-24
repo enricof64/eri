@@ -54,6 +54,11 @@ except ImportError:  # pragma: no cover
 
 #: Name of the read-only service token (eri-brain-api registers it from BRAIN_REST_TOKEN_RO: tokens.py).
 READ_ONLY_TOKEN_NAME = "internal-services-ro"
+#: docs/dev/mcp-token-scoping.md: the reserved names of the dedicated credentials of the two exposed MCP servers (two slots
+#: each, for rotation). Such a token, unbound and of scope `all`, resolves to the SAME Actor as the bare service token
+#: (so no MCP tool changes behaviour) and is narrowed to its routes at the REST front door, shared/rest_auth.py, which
+#: owns the allowlists; a test keeps the two lists equal. Only the host CLI (`eri-admin mint-token`) creates them.
+MCP_PRESET_NAMES = ("mcp-brain-a", "mcp-brain-b", "mcp-coding-a", "mcp-coding-b", "mcp-combined-a", "mcp-combined-b")
 
 VIA_OIDC = "oidc"
 VIA_ADMIN_TOKEN = "admin-token"
@@ -680,6 +685,11 @@ class ActorResolver:
         # SPEC §65: a space token may be narrowed to one project and to some
         # capabilities (absent = as before)
         project = str(data.get("project_id") or "").strip() if bound else ""
+        if (SCOPE_ALL in allowed and not bound and data.get("capabilities") is None
+                and str(data.get("name") or "").strip().lower() in MCP_PRESET_NAMES):
+            # a preset token (see MCP_PRESET_NAMES): the service token's identity, fewer routes
+            return Actor(user_id=primary or self.registry.primary or _DEFAULT_USER, is_admin=False,
+                         via=VIA_SERVICE_TOKEN, email="", scopes=[SCOPE_ALL], service=True)
         # (SPEC §810: an unbound token may carry `code.capture` only; the
         # minting route refuses anything else, and capabilities only narrow)
         caps = data.get("capabilities")

@@ -26,6 +26,8 @@ services:
     logging: *default-logging
     environment:
       MCP_ENDPOINTS: brain
+      # Dedicated credentials (docs/operate/mcp-tokens.md); unset = BRAIN_REST_TOKEN, as before.
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN_MCP_BRAIN:-${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}}
     volumes: !reset []
     ports: !override
       - "${SB_BRAIN_MCP_PORT:-${SB_MEM0_MCP_PORT:-127.0.0.1:8767}}:8766"  # compat:old-name
@@ -39,6 +41,7 @@ services:
     networks: !reset null
     environment:
       MCP_ENDPOINTS: coding
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN_MCP_CODING:-${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}}
     ports: !override
       - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8767"
       - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8777"
