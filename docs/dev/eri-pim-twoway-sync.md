@@ -324,7 +324,9 @@ adapter uses): the access token comes from whoever holds the sealed refresh toke
   `numbered`. `RRULE` maps to it and back for those. What the pattern cannot say (an `RDATE`, hourly rules, several weekdays in a monthly
   rule, a `BYSETPOS` outside "n-th weekday", a rule with both `COUNT` and `UNTIL`) is `recurrence_unmappable`: nothing is sent and the object
   stays as it is on both sides. Graph does not list cancelled occurrences, so the adapter expands the series' own rule over the window and
-  calls every occurrence Graph no longer has an `EXDATE`; beyond the window nothing is known and nothing is written. A cancelled occurrence
+  calls every occurrence Graph no longer has an `EXDATE`, in the zone the rule lives in (`recurrenceTimeZone`, else the zone the event was
+  written in; an occurrence keeps its wall time across a clock change). If that zone is not known (Graph's name for a custom zone does not
+  resolve) nothing is called cancelled, rather than every occurrence after the change; beyond the window nothing is known and nothing is written. A cancelled occurrence
   is written by deleting that instance; an exception is a `PATCH` of that instance. Turning an exception or a cancellation back into a plain
   occurrence cannot be done through the API: `exception_revert_unsupported` / `exdate_revert_unsupported`, nothing written.
 * **All-day and timed.** `isAllDay` events are dates (the end is the exclusive next day, as in iCalendar); timed ones are instants shown in

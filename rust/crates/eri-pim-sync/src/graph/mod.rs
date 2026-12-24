@@ -385,7 +385,11 @@ impl<'t> GraphAdapter<'t> {
         if master.get("recurrence").is_none_or(Value::is_null) {
             return Ok(vec![]);
         }
-        let cal = convert::bare_series(master).map_err(|c| AdapterError::Permanent(c.into()))?;
+        // a zone that is not known cannot be expanded: no occurrence is called cancelled
+        let Some(series) = convert::series_for_expansion(master) else {
+            return Ok(vec![]);
+        };
+        let cal = convert::bare_series(&series).map_err(|c| AdapterError::Permanent(c.into()))?;
         let expected =
             eri_pim_core::recur::instances(&cal, from, to, chrono_tz::UTC, MAX_OCCURRENCES)
                 .map_err(|_| AdapterError::Permanent("bad_recurrence".into()))?;

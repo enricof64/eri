@@ -666,6 +666,37 @@ pub(crate) fn render_group(
     Ok(cal.to_string_canonical().into_bytes())
 }
 
+/// The series as it must be expanded to find the occurrences Graph no longer lists: in the zone its rule lives in
+/// (`recurrenceTimeZone` of the range, else the zone the event was written in). An occurrence that crosses a clock change keeps its
+/// wall time in that zone, so expanding in another one (UTC, because the zone's name did not resolve) would call every occurrence after
+/// the change missing. `None` when the zone is not known: then nothing is called cancelled.
+pub(crate) fn series_for_expansion(master: &Value) -> Option<Value> {
+    let label = master
+        .pointer("/recurrence/range/recurrenceTimeZone")
+        .and_then(Value::as_str)
+        .filter(|z| !z.is_empty())
+        .map(str::to_string)
+        .or_else(|| zone_label(master));
+    let Some(label) = label else {
+        return Some(master.clone());
+    };
+    if label.eq_ignore_ascii_case("UTC") {
+        return Some(master.clone());
+    }
+    zone_of(&label)?;
+    let mut m = master.clone();
+    m["originalStartTimeZone"] = json!(label);
+    // the zone ERI wrote must not outrank the one of the rule
+    if let Some(a) = m
+        .get_mut("singleValueExtendedProperties")
+        .and_then(Value::as_array_mut)
+    {
+        let id = prop_id(EXT_TZ);
+        a.retain(|p| p.get("id").and_then(Value::as_str) != Some(id.as_str()));
+    }
+    Some(m)
+}
+
 /// The master of a group as a calendar of its own without exception dates and overrides: what the series would be if nobody had
 /// touched an occurrence. The adapter expands it to find the occurrences Graph no longer has.
 pub(crate) fn bare_series(master: &Value) -> Result<Calendar, &'static str> {

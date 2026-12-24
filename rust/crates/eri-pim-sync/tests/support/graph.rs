@@ -299,14 +299,28 @@ impl FakeGraph {
 
     // ------------------------------------------------------------------------------------------------ series
 
-    /// The nominal starts of a series inside `[from, to)`, cancelled ones left out.
+    /// The zone a series really lives in: a hidden `_zone` of the test (the truth, when the labels are not resolvable), else the range's
+    /// `recurrenceTimeZone`, else the zone the event was written in. Occurrences keep their wall time there across clock changes.
+    fn zone_of(m: &Value) -> chrono_tz::Tz {
+        m["_zone"]
+            .as_str()
+            .or_else(|| m["recurrence"]["range"]["recurrenceTimeZone"].as_str())
+            .or_else(|| m["originalStartTimeZone"].as_str())
+            .and_then(|z| z.parse().ok())
+            .unwrap_or(chrono_tz::UTC)
+    }
+
+    /// The nominal starts (UTC) of a series inside `[from, to)`, cancelled ones left out.
     fn nominal_starts(
         m: &Value,
         cancelled: &BTreeSet<String>,
         from: DateTime<Utc>,
         to: DateTime<Utc>,
     ) -> Vec<NaiveDateTime> {
-        let start = parse_dt(m["start"]["dateTime"].as_str().unwrap());
+        let tz = Self::zone_of(m);
+        let start = tz
+            .from_utc_datetime(&parse_dt(m["start"]["dateTime"].as_str().unwrap()))
+            .naive_local();
         let pat = &m["recurrence"]["pattern"];
         let rng = &m["recurrence"]["range"];
         let interval = pat["interval"].as_i64().unwrap_or(1).max(1);
@@ -328,7 +342,9 @@ impl FakeGraph {
         let first_monday =
             start.date() - Duration::days(i64::from(start.date().weekday().num_days_from_monday()));
         for _ in 0..4000 {
-            if until.is_some_and(|u| day > u) || day.and_hms_opt(0, 0, 0).unwrap().and_utc() >= to {
+            if until.is_some_and(|u| day > u)
+                || day.and_hms_opt(0, 0, 0).unwrap().and_utc() >= to + Duration::days(1)
+            {
                 break;
             }
             let hit = match pat["type"].as_str().unwrap() {
@@ -340,14 +356,19 @@ impl FakeGraph {
                 _ => false,
             };
             if hit {
-                let t = day.and_time(start.time());
                 count += 1;
                 if max.is_some_and(|m| count > m) {
                     break;
                 }
-                let u = t.and_utc();
-                if !cancelled.contains(&nominal(t)) && u >= from && u < to {
-                    out.push(t);
+                if let Some(t) = tz
+                    .from_local_datetime(&day.and_time(start.time()))
+                    .earliest()
+                    .map(|d| d.naive_utc())
+                {
+                    let u = t.and_utc();
+                    if !cancelled.contains(&nominal(t)) && u >= from && u < to {
+                        out.push(t);
+                    }
                 }
             }
             day += Duration::days(1);

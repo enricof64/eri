@@ -828,3 +828,63 @@ fn a_retried_create_lands_on_the_same_event() {
     assert_eq!(a.id, b.id, "the same transaction id: the same event");
     assert_eq!(r.g.ids().len(), 1);
 }
+
+/// A weekly series written in Paris, starting the Sunday before the clocks change: the occurrences keep 09:00 on the wall, so their UTC
+/// time moves by an hour. `labels` is what Graph says about the zone; `truth` is the zone the rule really lives in.
+fn paris_series(label: &str, recurrence_zone: Option<&str>, truth: &str) -> serde_json::Value {
+    let mut e = weekly("Weekly in Paris", 80, 8);
+    e["originalStartTimeZone"] = json!(label);
+    e["_zone"] = json!(truth);
+    if let Some(z) = recurrence_zone {
+        e["recurrence"]["range"]["recurrenceTimeZone"] = json!(z);
+    }
+    e["recurrence"]["range"]["numberOfOccurrences"] = json!(8);
+    e
+}
+
+#[test]
+fn a_series_that_crosses_a_clock_change_has_no_invented_cancelled_occurrences() {
+    // the zone is known: the rule is expanded where it lives
+    let mut r = Rig::new(Direction::Read);
+    r.g.remote_create(paris_series("Europe/Paris", None, "Europe/Paris"));
+    let rep = r.run();
+    assert!(rep.error.is_none(), "{rep:?}");
+    let t = r.local.text(&uid(1)).unwrap();
+    assert!(
+        t.contains("DTSTART;TZID=Europe/Paris:20270314T090000"),
+        "{t}"
+    );
+    assert!(!t.contains("EXDATE"), "nothing was cancelled: {t}");
+    // the name of the zone does not resolve (Graph says so for a custom zone) but the rule carries its own: used
+    let mut r = Rig::new(Direction::Read);
+    r.g.remote_create(paris_series(
+        "Customized Time Zone",
+        Some("Europe/Paris"),
+        "Europe/Paris",
+    ));
+    assert!(r.run().error.is_none());
+    assert!(!r.local.text(&uid(1)).unwrap().contains("EXDATE"));
+    // the zone is not known at all: nothing is called cancelled, rather than every occurrence after the change
+    let mut r = Rig::new(Direction::Read);
+    r.g.remote_create(paris_series("Customized Time Zone", None, "Europe/Paris"));
+    assert!(r.run().error.is_none());
+    let t = r.local.text(&uid(1)).unwrap();
+    assert!(!t.contains("EXDATE"), "{t}");
+    assert!(t.contains("RRULE:FREQ=WEEKLY"), "{t}");
+}
+
+#[test]
+fn an_occurrence_really_cancelled_in_a_zoned_series_is_still_found() {
+    let mut r = Rig::new(Direction::Read);
+    let s =
+        r.g.remote_create(paris_series("Europe/Paris", None, "Europe/Paris"));
+    // the 4th of April 2027 09:00 Paris is 07:00 UTC (summer time)
+    r.g.remote_cancel_occurrence(&s, "2027-04-04T07:00:00");
+    assert!(r.run().error.is_none());
+    let t = r.local.text(&uid(1)).unwrap();
+    assert_eq!(t.matches("EXDATE").count(), 1, "{t}");
+    assert!(
+        t.contains("EXDATE;TZID=Europe/Paris:20270404T090000"),
+        "{t}"
+    );
+}
