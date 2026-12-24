@@ -12,7 +12,7 @@ class FinanceMenuTest {
         assertEquals(listOf(FinanceMenuItem.SETTINGS, FinanceMenuItem.ABOUT, FinanceMenuItem.LEAVE_DEMO), FinanceMenu.items(demo = true))
 
     @Test fun initialsAreTheFirstLettersOfTheFirstTwoWords() {
-        assertEquals("EF", FinanceMenu.initials("Enrico Fam"))
+        assertEquals("AF", FinanceMenu.initials("Alex Fam"))
         assertEquals("D", FinanceMenu.initials("demo"))
         assertEquals("AB", FinanceMenu.initials("  alice   bob  carol"))
         assertEquals("?", FinanceMenu.initials("  "))

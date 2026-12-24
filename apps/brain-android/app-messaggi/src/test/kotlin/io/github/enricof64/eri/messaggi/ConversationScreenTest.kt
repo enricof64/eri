@@ -33,7 +33,7 @@ class ConversationScreenTest {
     @Test fun aPlainOneOnOneIsNotAGroup() {
         val messages = listOf(
             msg("@alice:example.org", mine = false, eventId = "\$1"),
-            msg("@enrico:example.org", mine = true, eventId = "\$2"),
+            msg("@alice:example.org", mine = true, eventId = "\$2"),
             msg("@alice:example.org", mine = false, eventId = "\$3"),
         )
         assertFalse(isGroupConversation(messages))
@@ -48,8 +48,8 @@ class ConversationScreenTest {
         // this would read as three distinct people instead of two.
         val messages = listOf(
             msg("@alice:example.org", mine = false, eventId = "\$1"),
-            msg("@enrico:example.org", mine = true, eventId = "\$2"),
-            msg("@enrico-ghost-123:example.org", mine = true, eventId = "\$3"),
+            msg("@alice:example.org", mine = true, eventId = "\$2"),
+            msg("@alice-ghost-123:example.org", mine = true, eventId = "\$3"),
             msg("@alice:example.org", mine = false, eventId = "\$4"),
         )
         assertFalse(isGroupConversation(messages))
@@ -67,7 +67,7 @@ class ConversationScreenTest {
         val messages = listOf(
             msg("@alice:example.org", mine = false, eventId = "\$1"),
             msg("@bob:example.org", mine = false, eventId = "\$2"),
-            msg("@enrico:example.org", mine = true, eventId = "\$3"),
+            msg("@alice:example.org", mine = true, eventId = "\$3"),
         )
         assertTrue(isGroupConversation(messages))
     }
@@ -196,7 +196,7 @@ class ConversationScreenTest {
         // The server's `ChatMessageIn.sender` is `min_length=1` and ignores it for a `from_me`
         // row anyway (`messaging.py`'s own `_render_transcript`): a blank/omitted sender there
         // would 422 the whole call for no benefit, so this always sends a real, non-blank value.
-        val row = buildChatAssistMessages(listOf(chatMsg("@enrico:example.org", "", "ci vediamo stasera?", mine = true))).single()
+        val row = buildChatAssistMessages(listOf(chatMsg("@alice:example.org", "", "ci vediamo stasera?", mine = true))).single()
         assertEquals("Me", row.sender)
         assertTrue(row.fromMe)
     }

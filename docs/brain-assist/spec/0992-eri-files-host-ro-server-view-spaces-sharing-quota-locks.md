@@ -11,7 +11,7 @@ the RAG index (stage 6 stays off) or touches a client.
 
 ### 992.1 Goal and non-goals (part A)
 
-The owner can open ERI Files, go to **Server** and see: the logical shares (`Enrico`, `appdata`, `media`...), where each
+The owner can open ERI Files, go to **Server** and see: the logical shares (`alex`, `appdata`, `media`...), where each
 one physically lives (cache pool, array disk N), the folders and files of any approved root, sizes **on request**, and a
 preview of a file **only where an explicit directory policy allows content**.
 

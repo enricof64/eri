@@ -204,7 +204,7 @@ async fn a_person_links_a_contact_to_a_person_of_the_photo_service_and_only_the_
         "POST",
         &PERSON,
         &links(w.gino),
-        Some(json!({"provider_person_id": PP, "provider_account": "chiara"})),
+        Some(json!({"provider_person_id": PP, "provider_account": "carol"})),
     )
     .await;
     assert_eq!(st, 200);
@@ -584,7 +584,7 @@ async fn the_plain_files_carry_the_links_and_a_rebuild_gives_the_same_answers() 
         "POST",
         &PERSON,
         &links(w.gino),
-        Some(json!({"provider_person_id": "gino-face", "provider_account": "chiara"})),
+        Some(json!({"provider_person_id": "gino-face", "provider_account": "carol"})),
     )
     .await;
     let (_, before) = call(&w, "GET", &PERSON, "/v1/pim/photo-links", None).await;

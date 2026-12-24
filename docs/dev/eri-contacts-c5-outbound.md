@@ -59,7 +59,7 @@ Throwing the kill switch also stops undo (it is an outbound call too) and any pe
 - Switching the feature on is the person's own act (opt-in), and so is switching it off: the kill switch and removing the opt-in both
   stop everything at once.
 
-## Manual verification checklist (for Enrico, before the wiring PR is merged and again before the first real message)
+## Manual verification checklist (for the owner, before the wiring PR is merged and again before the first real message)
 
 All with the bridge in **dry-run**, invented contacts, then one real message to yourself.
 

@@ -489,9 +489,9 @@ def test_the_cap_counts_the_servers_offered_to_eri_only_in_legacy_mode(client, f
 
 
 def test_the_real_container_name_passes_the_ssrf_guard(monkeypatch):
-    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "wealthfolio_enrico")
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "wealthfolio_alex")
     monkeypatch.setattr(netguard, "RESOLVER", lambda h, p: ["172.31.0.12"])
-    t = asyncio.run(netguard.vet("http://wealthfolio_enrico:8088/mcp"))              # an underscore in the host name
+    t = asyncio.run(netguard.vet("http://wealthfolio_alex:8088/mcp"))              # an underscore in the host name
     assert t.ip == "172.31.0.12"
 
 
