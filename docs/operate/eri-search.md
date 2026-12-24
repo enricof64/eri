@@ -240,7 +240,7 @@ provider, the cache flag, a profile, the page fetcher) uses `POST /v1/search` an
 
 ## An external service or chat
 
-1. `eri-search token add --name partner-chat --rate 30 --budget 200` on the host; give the token to the service.
+1. `docker exec eri-search /eri-search token add --name partner-chat --rate 30 --budget 200` (or the settings page); give the token to the service.
 2. Publish it under a dedicated hostname behind your reverse proxy (`search.example.org`), with TLS, and a proxy rule that passes
    only `/search`, `/v1/search`, `/v1/fetch` and `/health`. Do not add the proxy's address to `allow_cidrs`.
 3. The token is the identity: its rate and its monthly budget of quota calls bound what that service can spend, and `eri-search

@@ -65,3 +65,9 @@ def test_it_says_when_it_is_not_set_up_or_down(client, adm, monkeypatch):
     monkeypatch.delenv("SEARCH_ADMIN_URL")
     r = client.get("/v1/app/search-admin/usage", headers=A)
     assert r.status_code == 503 and r.json()["error"]["code"] == "not_configured"
+
+
+def test_a_refused_admin_token_is_not_a_session_problem(client, adm):
+    adm.routes["GET search-admin/admin/v1/state"] = lambda req: httpx.Response(401, json={"error": "unauthorized"})
+    r = client.get("/v1/app/search-admin/state", headers=A)
+    assert r.status_code == 502 and r.json()["error"]["code"] == "gateway_auth"

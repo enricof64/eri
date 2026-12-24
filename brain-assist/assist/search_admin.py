@@ -74,5 +74,11 @@ async def forward(path: str, request: Request, p: Principal = Depends(require_pr
             headers={"Authorization": f"Bearer {_token()}", "Content-Type": "application/json", "Accept": "application/json"})
     except Exception:  # noqa: BLE001 — never the error text: it could carry the address
         raise ApiError(502, "unreachable", "The web search gateway could not be reached.") from None
-    out: Any = r.content[:_MAX_BODY * 8]
+    # The gateway refusing OUR token is a set-up problem, not the person's session: a 401 here would make the browser think the
+    # login expired.
+    if r.status_code in (401, 403):
+        raise ApiError(502, "gateway_auth", "The web search gateway refused the admin token: check SEARCH_ADMIN_TOKEN.")
+    if len(r.content) > _MAX_BODY * 8:
+        raise ApiError(502, "too_large", "The web search gateway's answer is too large.")
+    out: Any = r.content
     return Response(content=out, status_code=r.status_code, media_type="application/json")
