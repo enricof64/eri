@@ -48,9 +48,9 @@ export function inviteHtml(h, inv, ctx = {}) {
     (inv.attendees || []).length ? [h.t('mail.app.invite.invited'), h.t('mail.app.invite.invited_n', { n: inv.attendees.length })] : null,
     inv.me && ME[inv.me] ? [h.t('mail.app.invite.you'), h.t(`mail.app.invite.you_${ME[inv.me]}`)] : null,
   ].filter(Boolean);
-  const dl = rows.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
-  const notes = note.map(n => `<p class="ma-muted">${escHtml(n)}</p>`).join('');
+  const dlHtml = rows.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('');
+  const notesHtml = note.map(n => `<p class="ma-muted">${escHtml(n)}</p>`).join('');
   return `<section class="ma-invite${cancelled ? ' ma-invite-off' : ''}" aria-label="${escHtml(h.t('mail.app.invite.title'))}">` +
     `<div class="ma-invite-head">${icon('event')}<div><span class="ma-muted">${escHtml(h.t('mail.app.invite.title'))}</span><h3>${escHtml(inv.title || h.t('mail.app.invite.untitled'))}</h3></div></div>` +
-    `<dl class="ma-invite-dl">${dl}</dl>${notes}<p class="ma-muted">${escHtml(h.t('mail.app.invite.answer_soon'))}</p></section>`;
+    `<dl class="ma-invite-dl">${dlHtml}</dl>${notesHtml}<p class="ma-muted">${escHtml(h.t('mail.app.invite.answer_soon'))}</p></section>`;
 }
