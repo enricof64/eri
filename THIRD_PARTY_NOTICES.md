@@ -360,6 +360,8 @@ GPL/AGPL and unknown licences fail. Crates come from crates.io only.
 | `aes-gcm` 0.10.3 (`aes`, `alloc`; with `aes`, `aead`, `cipher`, `ctr`, `ghash`, `polyval`, `universal-hash`, `inout`, `opaque-debug`) | Apache-2.0 OR MIT | `eri-mail-core`: AES-256-GCM seal of the rows of the per-mailbox store |
 | `hkdf` 0.12.4 | MIT OR Apache-2.0 | `eri-mail-core`: the wrap key and the per-purpose subkeys of the mail store |
 | `hmac` 0.12.1 | MIT OR Apache-2.0 | `eri-mail-core`: keyed hashes of senders, subjects and directory names of the mail store |
+| `toml` 1.2.3 (`std`, `serde`, `parse`; with `toml_parser`, `toml_datetime`, `serde_spanned`, `winnow`, `serde_core`) | MIT OR Apache-2.0 | `eri-search`: the configuration file |
+| `http-body-util` 0.1.5 | MIT | `eri-search`: reads the answer body of a provider with a size cap (the outgoing client is hyper's connection API over tokio-rustls) |
 
 ### 2.4 Android (the four APKs)
 
