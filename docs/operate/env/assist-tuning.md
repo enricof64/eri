@@ -151,4 +151,5 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_AI_SUMMARY_TOKENS` | `3000` | Output token cap of a thread summary, clamped to 500-12000. |
 | `MAIL_AI_AGENTS_PAGE` | unset (off) | `1` switches on the agents page of ERI Mail: triage suggestions, screening proposals, the person's decisions and their ids-only audit trail. |
 | `MAIL_AI_EXPLAIN` | unset (off) | `1` switches on «Explain» (why a message got its label, why a screening rule is proposed). Local models only; quotations are verified against the message. |
+| `MAIL_AI_TRIAGE_LIVE` | unset (off) | `1` is the operator's half of the live smart inbox: triage of NEW mail after each sync becomes proposals the person accepts (a local label and priority, never written to the provider). The mailbox's own `triage_live` setting is the other half; both must be on. Switching the setting off removes the labels. |
 | `MAIL_AI_BENCH_LIVE` | unset | Test only: `1` lets `brain-assist/scripts/mail_ai_bench/bench.py --live` run against the live model (a deliberate act, only when inference is idle). |

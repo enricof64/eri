@@ -30,7 +30,9 @@ CREATE INDEX IF NOT EXISTS ix_item_exp ON item(expires);
 CREATE TABLE IF NOT EXISTS pref (user TEXT NOT NULL, mailbox TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (user, mailbox));
 """
 DEFAULT_TTL_S = 30 * 86400
-PREFS_DEFAULT: Dict[str, Any] = {"enabled": True, "summaries": "auto", "triage": "on", "extraction": "on", "style_learning": False}
+PREFS_DEFAULT: Dict[str, Any] = {"enabled": True, "summaries": "auto", "triage": "on", "extraction": "on", "style_learning": False,
+                                 "triage_live": False}
+BOOLS = ("enabled", "style_learning", "triage_live")
 PREF_CHOICES = {"summaries": ("auto", "manual", "off"), "triage": ("on", "off"), "extraction": ("on", "off")}
 
 
@@ -175,7 +177,7 @@ def prefs(user: str, mailbox: str) -> Dict[str, Any]:
         d = {}
     out = dict(PREFS_DEFAULT)
     for k, v in (d if isinstance(d, dict) else {}).items():
-        if k in ("enabled", "style_learning") and isinstance(v, bool):
+        if k in BOOLS and isinstance(v, bool):
             out[k] = v
         elif k in PREF_CHOICES and v in PREF_CHOICES[k]:
             out[k] = v
@@ -185,7 +187,7 @@ def prefs(user: str, mailbox: str) -> Dict[str, Any]:
 def set_prefs(user: str, mailbox: str, changes: Dict[str, Any]) -> Dict[str, Any]:
     cur = prefs(user, mailbox)
     for k, v in changes.items():
-        if k in ("enabled", "style_learning") and isinstance(v, bool):
+        if k in BOOLS and isinstance(v, bool):
             cur[k] = v
         elif k in PREF_CHOICES and v in PREF_CHOICES[k]:
             cur[k] = v

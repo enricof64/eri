@@ -4,7 +4,7 @@
 
 The gateway (`eri-share`) serves **published bundles** (a snapshot of some files, with a password and an expiry) on a public hostname. It is
 a separate, tiny service: it has no credential of any other ERI service, no route to them, and sees only a read-only copy of the bundles.
-Design, threat model and the API contract: [`../dev/eri-files-share-links.md`](../dev/eri-files-share-links.md). This page is the
+Design, threat model and the API contract: [`../dev/eri-files-share-links.md`](../dev/eri-files-share-links.md). The profile every public ERI service must meet, and what a fully owned gateway is worth to an attacker: [`../dev/public-exposure.md`](../dev/public-exposure.md). This page is the
 setup. Hosts below are invented (`share.example`, `files.example`).
 
 Nothing here is on by default. `ERI_FILES_PUBLIC_LINKS` is off, so the Files server's `/v1/share-links` routes answer 404 until you turn

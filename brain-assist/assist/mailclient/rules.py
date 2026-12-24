@@ -26,13 +26,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 TARGETS = ("eri", "provider")
 FIELDS = ("sender", "sender_domain", "sender_name", "recipient", "list_id", "subject", "snippet", "size", "attachments",
-          "attachment_name", "age_days", "triage", "container", "read", "starred")
+          "attachment_name", "age_days", "triage", "ai_label", "container", "read", "starred")
 TEXT_FIELDS = {"sender", "sender_domain", "sender_name", "recipient", "list_id", "subject", "snippet", "attachment_name", "container"}
 TEXT_OPS = ("is", "contains", "starts", "glob")
 NUM_FIELDS = {"size", "age_days", "attachments"}
 NUM_OPS = ("gt", "lt", "is")
 BOOL_FIELDS = {"read", "starred"}
 TRIAGE = ("people", "transactional", "notification", "newsletter", "promo", "spam", "unknown")
+AI_LABELS = ("needs_reply", "important", "newsletter", "updates", "promotions", "fyi", "phishing_suspected")   # the M6 layer, ai/triage.py
 ACTIONS = ("label", "move", "archive", "mark_read", "star", "snooze")
 LOCAL_ACTIONS = ("label", "snooze")                     # what a rule may do at `connect` depth
 REFUSED = ("trash", "delete", "spam", "forward", "reply", "auto_reply", "notify", "route_to_agent", "forward_proposal", "skip_rag")
@@ -69,6 +70,10 @@ def _leaf(raw: Dict[str, Any]) -> Dict[str, Any]:
         return {"field": f, "op": op, "value": n, "not": raw.get("not") is True}
     if f in BOOL_FIELDS:
         return {"field": f, "op": "is", "value": bool(val), "not": False}
+    if f == "ai_label":                                                 # the verdict of the live smart inbox (the person's own opt-in), never the text
+        if val not in AI_LABELS:
+            raise RuleError("mail.rule_bad_condition", "ai_label: one of " + ", ".join(AI_LABELS))
+        return {"field": f, "op": "is", "value": val, "not": raw.get("not") is True}
     if val not in TRIAGE:                                               # triage
         raise RuleError("mail.rule_bad_condition", "triage: one of " + ", ".join(TRIAGE))
     return {"field": f, "op": "is", "value": val, "not": raw.get("not") is True}
@@ -196,6 +201,8 @@ def _values(item: Dict[str, Any], field: str, now: float) -> List[Any]:
             return [0]
     if field == "triage":
         return [str((item.get("triage") or {}).get("label") or "unknown")]
+    if field == "ai_label":
+        return [str((item.get("ai") or {}).get("label") or "")]
     if field == "container":
         return [str(c) for c in item.get("containers") or []]
     if field == "read":
@@ -212,7 +219,7 @@ def _hit(leaf: Dict[str, Any], item: Dict[str, Any], now: float) -> bool:
         r = any((v > want) if op == "gt" else (v < want) if op == "lt" else v == want for v in vals)
     elif leaf["field"] in BOOL_FIELDS:
         r = any(bool(v) == bool(want) for v in vals)
-    elif leaf["field"] == "triage":
+    elif leaf["field"] in ("triage", "ai_label"):
         r = any(v == want for v in vals)
     else:
         w = str(want).lower()

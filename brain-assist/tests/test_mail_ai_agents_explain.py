@@ -114,14 +114,14 @@ def refresh(world, ids=("n1", "n2", "n3", "r1")):
 
 
 def test_both_switches_are_off_by_default_and_every_route_says_so(world):
-    assert world.c.get("/v1/mail/ai/features").json() == {"agents_page": False, "explain": False}
+    assert world.c.get("/v1/mail/ai/features").json() == {"agents_page": False, "explain": False, "triage_live": False}
     for r in (world.c.get(f"{BASE}/proposals"), refresh(world), world.c.get(f"{BASE}/audit"),
               world.c.post(f"{BASE}/decisions", json={"kind": "screen", "target": "s1", "decision": "dismissed"}),
               world.c.post(f"{BASE}/explain", json={"kind": "message", "id": "r1"})):
         assert r.status_code == 404 and code(r) == "mail.feature_off"
     assert world.model.calls == []
     on(world, "MAIL_AI_EXPLAIN")
-    assert world.c.get("/v1/mail/ai/features").json() == {"agents_page": False, "explain": True}
+    assert world.c.get("/v1/mail/ai/features").json() == {"agents_page": False, "explain": True, "triage_live": False}
     assert code(world.c.get(f"{BASE}/proposals")) == "mail.feature_off"
 
 
@@ -248,4 +248,4 @@ def test_quote_and_fact_helpers():
     assert EX.verify_quote("the invoice of 120 eur is   due", t) and not EX.verify_quote("the invoice of 150 EUR", t) and not EX.verify_quote("due", t)
     fs = EX.facts_of(t)
     assert {f["value"] for f in fs} >= {"120 EUR", "2026-12-31", "09:15"} and all(f["quote"] in t for f in fs)
-    assert flags.snapshot() == {"agents_page": False, "explain": False}
+    assert flags.snapshot() == {"agents_page": False, "explain": False, "triage_live": False}

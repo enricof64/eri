@@ -73,13 +73,12 @@ fn scan_text(text: &str) -> Vec<String> {
     scan(text, true)
 }
 
-/// The Google adapter maps a guest's answer (`responseStatus`) to the iCalendar property and back, as DATA; it has no scheduling
-/// code and no transport of its own. That file, and only it, may name the property.
+/// The Google and Graph adapters map a guest's answer (`responseStatus`, `status.response`) to the iCalendar property and back, as
+/// DATA; they have no scheduling code and no transport of their own. Those two files, and only them, may name the property.
 fn data_only_names(path: &Path) -> &'static [&'static str] {
-    if path
-        .to_string_lossy()
-        .replace('\\', "/")
-        .ends_with("/eri-pim-sync/src/google/convert.rs")
+    let p = path.to_string_lossy().replace('\\', "/");
+    if p.ends_with("/eri-pim-sync/src/google/convert.rs")
+        || p.ends_with("/eri-pim-sync/src/graph/convert.rs")
     {
         &["partstat"]
     } else {

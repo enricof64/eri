@@ -19,6 +19,7 @@ pub mod discover;
 pub mod engine;
 pub mod google;
 pub mod grant;
+pub mod graph;
 pub mod local;
 pub mod merge;
 pub mod msxml;

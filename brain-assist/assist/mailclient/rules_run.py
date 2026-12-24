@@ -20,6 +20,12 @@ SCAN_CAP = 5000
 BATCH = 200
 
 
+def _ai(box: V.Box, items: List[Dict[str, Any]]) -> None:
+    """The verdicts of the live smart inbox, for the rule condition `ai_label` (nothing is added while it is off)."""
+    from .ai import smart
+    smart.annotate(box.user, box, items)
+
+
 async def _items(box: V.Box, st: Optional[Any], limit: int) -> List[Dict[str, Any]]:
     """Messages to test: the whole store (newest first), or, for a live mailbox, the newest provider page."""
     out: List[Dict[str, Any]] = []
@@ -30,6 +36,7 @@ async def _items(box: V.Box, st: Optional[Any], limit: int) -> List[Dict[str, An
             out += items
             if not cur or not items:
                 break
+        _ai(box, out)
         return out[:limit]
     page = await V.backend_for(box).list(B.Scope(container="INBOX"), None, min(limit, 100))
     return [V.env_json(e, box) for e in page.items]
@@ -130,6 +137,7 @@ async def run_new(box: V.Box, st: Any) -> int:
         return 0
     got = await asyncio.to_thread(lambda: [st.get(r["mid"]) for r in rows])
     items = [x for x in got if x]
+    _ai(box, items)
     out = await execute(box, st, _by_action(rules, items))
     await asyncio.to_thread(st.set_state, rules_row=str(rows[-1]["row"]))
     return sum(out["touched"].values())

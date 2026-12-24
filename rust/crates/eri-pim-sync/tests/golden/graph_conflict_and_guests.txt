@@ -1,0 +1,6 @@
+## a conflict (remote is later) and a guest event written because the link lets the remote notify
+GET /me/calendars/AAMkcal-work/calendarView/delta?$deltatoken=D1&endDateTime=2028-12-23T10:00:00Z&startDateTime=2026-11-24T10:00:00Z
+GET /me/events/AAMkev0001?$expand=ext
+GET /me/calendars/AAMkcal-work
+POST /me/calendars/AAMkcal-work/events grant=lnk-1
+GET /me/events/AAMkev0002?$expand=ext
