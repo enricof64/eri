@@ -32,6 +32,12 @@ def test_flags_off_by_default(monkeypatch):
     assert e.value.status_code == 404
 
 
+def test_flag_on_opens_the_route_guard(monkeypatch):
+    monkeypatch.setenv("MAIL_AI_REPLIES", "1")
+    flags.require("replies")
+    assert flags.snapshot()["replies"] is True
+
+
 def test_smart_replies_drop_invented_figures(world):
     f = Smart(["Yes, 19:30 works for me", "Sorry, I cannot make it", "Yes, see you at 20:15", "Can we move it to 21:00 instead?"])
     r = run(DR.smart("u1", box(), "t", chat=f))
