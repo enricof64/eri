@@ -81,14 +81,14 @@ verified. Status: **done**, **host**, or the hardening step (S2 = code audit, S3
 | P2 | **No route to `eri-bus`, `eri-ai` or any other ERI network**, and no published port of another service reachable from its subnet. The host firewall must cover **both** the FORWARD path (traffic to other containers and the LAN) **and** the INPUT path (traffic to the host's own addresses: the LAN address, the bridge gateway, services on the host network) | S4 script probes host:port pairs | host; script S4 |
 | P3 | **Egress deny-all**, except what the service strictly needs (for the gateway: replies to the proxy, nothing else; no DNS, no Internet) | S4 script | host; script S4 |
 | P4 | **One host port**, bound to the **edge address only**, never `0.0.0.0` | compose review | done (example) |
-| P5 | **No Docker socket**, no `/proc` or `/sys` writes, no privileged mode, no host network, no `host` PID/IPC | self-check refuses a visible socket | S3 |
+| P5 | **No Docker socket**, no `/proc` or `/sys` writes, no privileged mode, no host network, no `host` PID/IPC | self-check refuses a visible socket | done |
 | P6 | IPv6 either off on its network or covered by the same rules | S4 script probes an IPv6 target | host; script S4 |
 
 ### 3.2 No credentials, no live data
 
 | # | Requirement | Check | Status |
 |---|---|---|---|
-| D1 | **No credential of any other service** in the environment, mounts, image layers or build args | self-check lists foreign variable **names** (never values) and refuses | S3 |
+| D1 | **No credential of any other service** in the environment, mounts, image layers or build args | self-check lists foreign variable **names** (never values) and refuses | done |
 | D2 | Its data is a **read-only snapshot copy of only what was published**: reflinks or full copies, **never a hard link, a symlink or a live path** into a space. Each blob is hashed on publish against the source and verified again before it is visible | producer tests | done; verification extended in S2 |
 | D3 | Every published unit has an **expiry** (short, with a hard maximum per producer) and can be **revoked**; both take effect on the next request without any signal, because the service re-reads the unit each time | tests | done |
 | D4 | The data area is mounted **read-only**; the service **refuses to start** if it can write there | self-check, tests | done |
@@ -99,10 +99,10 @@ verified. Status: **done**, **host**, or the hardening step (S2 = code audit, S3
 
 | # | Requirement | Check | Status |
 |---|---|---|---|
-| R1 | **Non-root**, with its own uid (not the producer's uid) | self-check refuses uid 0 | image done; self-check S3 |
-| R2 | `read_only: true` root filesystem; the only writable places are a `tmpfs` (`noexec,nosuid,nodev`) and its own small state volume | compose review; self-check warns | S3 |
-| R3 | `cap_drop: [ALL]`, `no-new-privileges`, the **default seccomp profile** (never `unconfined`) | self-check reads `CapEff`, `NoNewPrivs`, `Seccomp` | S3 |
-| R4 | **Limits**: `pids_limit`, `mem_limit` (with `memswap_limit` equal), `cpus`, open-files `ulimit`, log rotation | compose review | S3 |
+| R1 | **Non-root**, with its own uid (not the producer's uid) | self-check refuses uid 0 | done (image sets the uid; the self-check refuses uid 0) |
+| R2 | `read_only: true` root filesystem; the only writable places are a `tmpfs` (`noexec,nosuid,nodev`) and its own small state volume | compose review; self-check warns | done |
+| R3 | `cap_drop: [ALL]`, `no-new-privileges`, the **default seccomp profile** (never `unconfined`) | self-check reads `CapEff`, `NoNewPrivs`, `Seccomp` | done |
+| R4 | **Limits**: `pids_limit`, `mem_limit` (with `memswap_limit` equal), `cpus`, open-files `ulimit`, log rotation | compose review | done |
 | R5 | Minimal image: static binary, no shell, no package manager, no compiler (`FROM scratch`) | Dockerfile review | done |
 | R6 | A health endpoint that **returns no data** (`ok`), and a health check that needs no shell | test | done |
 
@@ -162,15 +162,15 @@ ERI cannot enforce these alone; the operator does, and verifies with the script.
 
 ## 7. Verifying it
 
-* **At start**, the service checks itself (S3): bundle area writable, running as root, foreign credentials in the environment, a
+* **At start**, the service checks itself (`ERI_SHARE_SELF_CHECK`): bundle area writable, running as root, foreign credentials in the environment, a
   Docker socket visible, capabilities present, privileges not locked. It refuses to start on the first four and warns on the rest;
   both are configurable.
 * **From the host**, `scripts/public-exposure-check.sh` (S4) starts a throwaway container on the public service's network, with
   no mounts, and tries a list of host:port targets you give it (a LAN host, the bridge gateway, the host's own address, the services
   of the private bus, an IPv6 target). It prints PASS or FAIL for each, a positive control for the proxy upstream, and exits
   non-zero on any FAIL; if nothing is reachable at all, including the control, it says INCONCLUSIVE rather than PASS.
-* **In CI**, the image smoke test runs the gateway the way the profile says (read-only, non-root, no capabilities) so a change that
-  needs more fails before it ships.
+* **In CI**, the image smoke test runs the gateway the way the profile says (read-only root, a read-only bundle mount, no capabilities,
+  no-new-privileges, no test switch) so a change that needs more fails before it ships.
 
 ## 8. Checklist for adding a new public service
 

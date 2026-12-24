@@ -32,6 +32,8 @@ pub struct Config {
     pub body_timeout_secs: u64,
     /// Open connections, in all.
     pub max_conns: usize,
+    /// What to do when the sandbox is not the one the publication profile asks for (`enforce`, `warn`, `off`).
+    pub self_check: crate::selfcheck::Mode,
     /// Start even if the bundle directory is writable (tests only).
     pub allow_writable_bundles: bool,
 }
@@ -74,6 +76,7 @@ impl Config {
             max_conns: usize::try_from(num("ERI_SHARE_MAX_CONNS", 512)?)
                 .unwrap_or(512)
                 .clamp(8, 65_536),
+            self_check: crate::selfcheck::Mode::parse(get(src, "ERI_SHARE_SELF_CHECK").as_deref())?,
             allow_writable_bundles: flag(src, "ERI_SHARE_ALLOW_WRITABLE_BUNDLES"),
         })
     }

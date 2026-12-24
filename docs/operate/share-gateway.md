@@ -58,14 +58,21 @@ Make the area group-readable for the gateway: give `<volume>/.eri/shares` the ga
 services:
   eri-share:
     image: ghcr.io/example/eri/eri-share:sha-0000000        # pin by digest in production
+    pull_policy: always
     user: "10002:10003"                                        # its own uid; group = the area's group
     read_only: true
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    security_opt: ["no-new-privileges:true"]                   # and never `seccomp:unconfined`: the default profile stays on
+    privileged: false
     pids_limit: 128
     mem_limit: 256m
+    memswap_limit: 256m                                        # equal: no swap
+    cpus: "1.0"
+    ulimits: { nofile: { soft: 2048, hard: 2048 }, core: 0 }
     restart: unless-stopped
-    tmpfs: ["/tmp:size=16m"]
+    stop_grace_period: 10s
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
     environment:
       ERI_SHARE_LISTEN: "0.0.0.0:8800"
       ERI_SHARE_BUNDLES: /bundles
@@ -73,20 +80,28 @@ services:
       ERI_SHARE_TRUSTED_PROXY: "192.0.2.10"                    # the edge as the gateway sees it
       ERI_SHARE_CLIENT_IP_HEADER: "X-Real-Client-Ip"
       ERI_SHARE_CONTACT: "abuse@share.example"
+      # ERI_SHARE_SELF_CHECK: enforce                          # the default: see section 5
+    # No other variable: the gateway needs no credential, and the self-check refuses one that looks like another service's.
     volumes:
       - /srv/eri-files/.eri/shares:/bundles:ro                 # ONLY this directory, read-only
       - eri-share-state:/state                                 # a volume of fixed size
     ports: ["192.0.2.10:8800:8800"]                            # the edge's address only, never 0.0.0.0
     networks: [eri-share-net]
+    # no `volumes_from`, no Docker socket, no `network_mode: host`, no `extra_hosts`, no `depends_on` a private service
 networks:
   eri-share-net:
     driver: bridge
+    enable_ipv6: false                                         # or give it a subnet and cover it in the firewall rules below
     ipam: { config: [{ subnet: 172.29.40.0/29 }] }
 volumes:
   eri-share-state: {}
 ```
 
-The gateway refuses to start if it can write into `/bundles`.
+The gateway checks its own sandbox before it listens (`ERI_SHARE_SELF_CHECK`, default `enforce`) and **refuses to start** when it runs
+as root, when it can write into `/bundles`, when a container-runtime socket is visible, or when the environment holds a variable that
+looks like a credential of another service (only the *names* are printed, never the values). It only **warns** about a writable
+root file system, capabilities that are still present, a missing `no-new-privileges`, a disabled seccomp filter and other unexpected
+variables. `warn` reports everything and starts anyway; `off` skips the check. Leave it on `enforce`.
 
 ## 4. The public edge (Caddy)
 
