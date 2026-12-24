@@ -1268,3 +1268,154 @@ fn with_the_scan_switched_off_the_link_is_made_and_labelled() {
     let (st, j) = create(&s, &s.alice, &[docs], json!({}));
     assert_eq!((st, j["scan"].as_str()), (201, Some("unscanned")));
 }
+
+// ---- a file the scanner cannot take: published as "not scanned" (default) or refused; a scanner that is down stays fail closed ----
+
+fn scan_env<'a>(url: &'a str, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    let mut v = vec![
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "1"),
+        ("ERI_FILES_SHARE_SCAN_URL", url),
+    ];
+    v.extend_from_slice(extra);
+    v
+}
+
+#[test]
+fn a_file_over_the_scanners_limit_is_published_marked_not_scanned() {
+    // every way the gate says "I cannot take this one": 413, the gate's `too_large`, clamd's own limit
+    for (st, body) in [
+        (413, r#"{"detail":"too large"}"#),
+        (200, r#"{"verdict":"rejected","reason":"too_large"}"#),
+        (200, r#"{"verdict":"rejected","reason":"av_size_limit"}"#),
+    ] {
+        let url = gate(st, body);
+        let s = start(&scan_env(&url, &[]));
+        let (docs, _) = world(&s);
+        let (code, j) = create(&s, &s.alice, &[docs], json!({}));
+        assert_eq!(code, 201, "{st} {body}: {j}");
+        assert_eq!(j["scan"], "unscanned", "{body}");
+        let m = manifest_of(&s, j["id"].as_str().unwrap());
+        assert_eq!(m.scan, "unscanned");
+        assert!(
+            m.entries.iter().all(|e| e.unscanned),
+            "every file the gate could not take is marked"
+        );
+    }
+}
+
+#[test]
+fn the_files_the_scanner_took_are_not_marked() {
+    // the scanner's limit as the Files server knows it: the big file is not even sent, the small ones are scanned clean
+    let url = gate(200, r#"{"verdict":"delivered"}"#);
+    let s = start(&scan_env(&url, &[("ERI_FILES_SHARE_SCAN_MAX_MB", "1")]));
+    let (docs, _) = world(&s);
+    let big = put_file(&s, A, "big.bin", &vec![9_u8; 2 * 1024 * 1024]);
+    let (code, j) = create(&s, &s.alice, &[docs, big], json!({}));
+    assert_eq!(code, 201, "{j}");
+    assert_eq!(
+        j["scan"], "unscanned",
+        "one file is enough to label the link"
+    );
+    let m = manifest_of(&s, j["id"].as_str().unwrap());
+    let marked: Vec<_> = m
+        .entries
+        .iter()
+        .filter(|e| e.unscanned)
+        .map(|e| e.path.as_str())
+        .collect();
+    assert_eq!(marked, ["big.bin"]);
+    assert!(m.entries.len() > 1);
+    // nothing too big: clean, nothing marked
+    let s = start(&scan_env(&url, &[]));
+    let (docs, _) = world(&s);
+    let (_, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(j["scan"], "clean");
+    assert!(
+        manifest_of(&s, j["id"].as_str().unwrap())
+            .entries
+            .iter()
+            .all(|e| !e.unscanned)
+    );
+}
+
+#[test]
+fn over_limit_block_refuses_the_link() {
+    let url = gate(413, "{}");
+    let s = start(&scan_env(
+        &url,
+        &[("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "block")],
+    ));
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (422, Some("unscanned")));
+    assert!(
+        e["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned")
+    );
+    assert_eq!(
+        std::fs::read_dir(s.dir.join("vol/.eri/shares"))
+            .map(|d| d.count())
+            .unwrap_or(0),
+        0
+    );
+}
+
+#[test]
+fn a_scanner_that_is_down_stays_fail_closed_whatever_over_limit_says() {
+    for (name, url) in [
+        ("nothing listens", "http://127.0.0.1:1".to_owned()),
+        ("a gateway error", gate(502, "{}")),
+        (
+            "the gate is up and clamd is not",
+            gate(200, r#"{"verdict":"blocked","reason":"av_unavailable"}"#),
+        ),
+        ("no verdict", gate(200, "{}")),
+    ] {
+        let s = start(&scan_env(
+            &url,
+            &[("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "allow_unscanned")],
+        ));
+        let (docs, _) = world(&s);
+        let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+        assert_eq!(
+            (st, e["error"]["code"].as_str()),
+            (503, Some("scan_unavailable")),
+            "{name}"
+        );
+    }
+    // only the explicit switch publishes without a scan
+    let s = start(&[
+        ("ERI_FILES_PUBLIC_LINKS", "1"),
+        ("ERI_FILES_SHARE_SCAN", "0"),
+        ("ERI_FILES_SHARE_SCAN_URL", "http://127.0.0.1:1"),
+    ]);
+    let (docs, _) = world(&s);
+    let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, j["scan"].as_str()), (201, Some("unscanned")));
+}
+
+#[test]
+fn malware_is_refused_whatever_over_limit_says() {
+    let url = gate(200, r#"{"verdict":"blocked","reason":"malware"}"#);
+    let s = start(&scan_env(
+        &url,
+        &[("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "allow_unscanned")],
+    ));
+    let (docs, _) = world(&s);
+    let (st, e) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!((st, e["error"]["code"].as_str()), (422, Some("blocked")));
+}
+
+#[test]
+fn a_typo_in_over_limit_stops_the_server_rather_than_guess() {
+    let r = Config::from_source(
+        &[
+            ("ERI_FILES_VOLUMES", "main=/srv/x"),
+            ("ERI_FILES_SHARE_SCAN_OVER_LIMIT", "allow"),
+        ][..],
+    );
+    assert!(r.is_err());
+}

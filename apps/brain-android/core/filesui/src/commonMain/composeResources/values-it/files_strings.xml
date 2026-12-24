@@ -214,7 +214,7 @@
     <string name="link_base_invalid">Indirizzo non utilizzabile: serve https:// e un nome host, senza nulla dopo.</string>
     <string name="link_scan_clean">Controllato dall’antivirus: pulito</string>
     <string name="link_unscanned">Non controllato dall’antivirus</string>
-    <string name="link_unscanned_explain">Su questo server l’antivirus è disattivato, quindi il link è stato creato senza controllo. Anche chi apre il link vede questa etichetta.</string>
+    <string name="link_unscanned_explain">Almeno un file non è stato controllato dall’antivirus (è troppo grande per lo scanner, oppure il controllo è disattivato su questo server), quindi il link è stato creato senza un controllo completo. Chi apre il link vede quali file non sono stati controllati.</string>
     <string name="link_state_active">Attivo</string>
     <string name="link_state_expired">Scaduto</string>
     <string name="link_state_revoked">Revocato</string>

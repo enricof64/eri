@@ -225,9 +225,12 @@ and no longer related to the live tree.
 
 At creation, each file of the snapshot is sent to the attachment gate (`POST /v1/scan`, channel `share`); any verdict other than
 `delivered` refuses the share and names the file (422 `blocked`). The scan is required by default (`ERI_FILES_SHARE_SCAN`): a share whose
-files cannot be scanned (no gate configured, the gate does not answer, a file above 64 MB) is NOT created: 503 `scan_unavailable` or
-422 `unscanned`. Only with `ERI_FILES_SHARE_SCAN=0` is a share made without a scan, and the owner screen then says "not scanned". (The gate
-is the one that already holds ClamAV.)
+files cannot be scanned (no gate configured, the gate does not answer or times out, its antivirus is down) is NOT created: 503
+`scan_unavailable`. A file the scanner cannot TAKE (above the gate's limit, `ERI_FILES_SHARE_SCAN_MAX_MB`, or clamd's own limits: the
+gate says 413, or `rejected` with reason `too_large` / `av_size_limit`) is a different case, `ERI_FILES_SHARE_SCAN_OVER_LIMIT`: by
+default (`allow_unscanned`) the share is created and that entry has `unscanned: true` in the manifest (the page marks the file, the
+share's `scan` is `unscanned`); with `block` it is 422 `unscanned`. The file goes from disk to the gate in a stream, never into memory.
+Only with `ERI_FILES_SHARE_SCAN=0` is a share made without any scan (every file marked). (The gate is the one that already holds ClamAV.)
 
 ## 5. Behaviour
 
@@ -246,7 +249,7 @@ installation administrator. A creator who has lost the space no longer sees the 
 
 | Route | What |
 |---|---|
-| `POST /v1/share-links` | body `{"space","items":[uid...],"days":7,"password":null,"max_downloads":null,"note":"","mode":"download","title":""}` (`items`: 1 to 50 ids of the space, `days`: 1 to the longest life (90 by default; 7 when omitted), `password`: omitted to have one generated, otherwise at least 12 characters, `mode`: `download` or `view`). **201** `{"id","url_path":"/files/<id>","url","share_base","title","expires","entries","bytes","scan","password"}`: `password` only when it was generated, and only here. Errors (`{"error":{"code","message"}}`): 400 `bad_request`; 403 `forbidden` (a member of the space who does not manage it); 404 `not_found` (no such space or item, or a person who sees only a folder of the space, or the feature is off); 409 `quota` (only when the installation sets a limit on active links or bytes) and 409 `changed` (a file changed while it was copied: retry); 413 `too_large` and 413 `too_many_files`; 422 `bad_name` (a name that cannot go in a bundle) 422 `blocked` (the scan refused a file), 422 `unscanned` (a file too big to scan), 503 `scan_unavailable` (no scanner, or it does not answer); 507 `no_space` |
+| `POST /v1/share-links` | body `{"space","items":[uid...],"days":7,"password":null,"max_downloads":null,"note":"","mode":"download","title":""}` (`items`: 1 to 50 ids of the space, `days`: 1 to the longest life (90 by default; 7 when omitted), `password`: omitted to have one generated, otherwise at least 12 characters, `mode`: `download` or `view`). **201** `{"id","url_path":"/files/<id>","url","share_base","title","expires","entries","bytes","scan","password"}`: `password` only when it was generated, and only here. Errors (`{"error":{"code","message"}}`): 400 `bad_request`; 403 `forbidden` (a member of the space who does not manage it); 404 `not_found` (no such space or item, or a person who sees only a folder of the space, or the feature is off); 409 `quota` (only when the installation sets a limit on active links or bytes) and 409 `changed` (a file changed while it was copied: retry); 413 `too_large` and 413 `too_many_files`; 422 `bad_name` (a name that cannot go in a bundle) 422 `blocked` (the scan refused a file), 422 `unscanned` (a file the scanner cannot take, only with `ERI_FILES_SHARE_SCAN_OVER_LIMIT=block`), 503 `scan_unavailable` (no scanner, or it does not answer); 507 `no_space` |
 | `GET /v1/share-links` | `{"shares":[{"id","producer","title","state","created","expires","bytes","entries","max_downloads","mode","space","downloads","last_access","failed_attempts"}]}`: the caller's shares, and those of the spaces the caller manages (newest first, at most 100); an administrator may add `?all=1`. `state` is `active`, `expired` or `revoked` |
 | `GET /v1/share-links/{id}` | one row, as above; 404 when it is not visible to the caller |
 | `PATCH /v1/share-links/{id}` | any of `{"days","note","max_downloads"(a number or null),"password","regenerate_password":true}`. `days` (1 to the longest life) sets the expiry to now + n days, capped at `created + the longest life`. Returns the row, plus `password` when it was regenerated. A new password ends every open session. 409 `not_active` for an ended share; 400 for nothing to change |
@@ -395,5 +398,5 @@ service until it is done. The same applies to anything else that holds the servi
 1. **Who may create an external link**: recommended `manage` on the space (the owner). Alternative: any editor.
 2. **Default and maximum lifetime**: 7 days default, 90 days maximum (settable lower with `ERI_FILES_SHARE_MAX_LIFE_DAYS`). Decided 2026-12-24.
 3. **Notification on first access**: later, by push, from the Files server (the gateway cannot send it).
-4. **Scan**: refuse a share when the gate is down, or allow it marked "not scanned"? Decided 2026-12-24: refuse (fail closed), on by default; `ERI_FILES_SHARE_SCAN=0` allows it, marked. Size and count limits: none by default, all optional per instance and per person.
+4. **Scan**: refuse a share when the gate is down, or allow it marked "not scanned"? Decided 2026-12-24: refuse (fail closed), on by default; `ERI_FILES_SHARE_SCAN=0` allows it, marked. A file above what the scanner can take (no default size limits): published marked "not scanned" per file, `ERI_FILES_SHARE_SCAN_OVER_LIMIT=block` refuses it. Size and count limits: none by default, all optional per instance and per person.
 5. **Public hostname and the host firewall rule** for the gateway's subnet.

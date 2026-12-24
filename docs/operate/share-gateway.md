@@ -34,6 +34,8 @@ one host rather than one per producer are in the design page, section 6.1.
 | `ERI_FILES_SHARE_PUBLIC_URL` | unset | the gateway's public address (`https://share.example`): the Files server then returns the full `url` of every link, so clients need no setting of their own |
 | `ERI_FILES_SHARE_SCAN` | on | the virus scan of every file of a public link is **required**: see section 2.1. `0` turns it off |
 | `ERI_FILES_SHARE_SCAN_URL`, `ERI_FILES_SHARE_SCAN_TOKEN` | unset | the attachment gate (the `clamav` stack's `attachment-gate`); needed while the scan is on |
+| `ERI_FILES_SHARE_SCAN_OVER_LIMIT` | `allow_unscanned` | what to do with a file the scanner cannot take (above its limit): `allow_unscanned` creates the link and marks that file "not scanned"; `block` refuses the link (422 `unscanned`). A scanner that is down is not this case: it stays fail closed. Section 2.1 |
+| `ERI_FILES_SHARE_SCAN_MAX_MB` | 2048 | the gate's own limit (its `ATTACH_MAXSCAN_BYTES`): a bigger file is not even sent. Keep it equal to the gate's |
 | `ERI_FILES_SHARE_MAX_LIFE_DAYS` | 90 | total life of a link, creation plus extensions: 1 to 90. It can only be lowered. A link lasts 7 days unless the creator asks for another number |
 | `ERI_FILES_SHARE_MAX_MB` | 0 (no limit) | largest snapshot of one link, in MB |
 | `ERI_FILES_SHARE_MAX_ACTIVE` | 0 (no limit) | active links per person |
@@ -58,8 +60,8 @@ says. An unknown key or a wrong type stops the service at start.
 volume free: 507 `no_space`), 2000 files and 16 levels per link, the longest life of 90 days, and the gateway's own protection: ZIP
 archives are built in "stored" mode from the files of the manifest and the gateway never extracts anything, so a ZIP bomb cannot be
 inflated by it; time-outs on headers, body and stalled downloads; the bounds on connections, downloads, archives and password checks
-(table below). Files bigger than 64 MB cannot be scanned (the gate takes the file in memory): while the scan is on, a link with such a
-file is refused.
+(table below). Files are scanned in a stream, up to the gate's limit (2 GiB by default, section 9): a bigger file is published marked
+"not scanned" unless you ask for `block`.
 
 **The scan.** `ERI_FILES_SHARE_SCAN` is on unless you switch it off. A public link is created only when every file went through the gate
 (`ERI_FILES_SHARE_SCAN_URL`) and came back clean. A link whose files cannot be scanned **fails closed** and nothing is published:
@@ -68,11 +70,24 @@ file is refused.
 |---|---|
 | no scanner is configured | 503 `scan_unavailable`: the message names `ERI_FILES_SHARE_SCAN_URL` |
 | the scanner does not answer, or answers without a verdict | 503 `scan_unavailable`, "try again later" |
-| a file is bigger than 64 MB | 422 `unscanned`, with the file name |
-| the scanner refuses a file | 422 `blocked`, with the file name |
+| the scanner is up but its antivirus is not (`av_unavailable`) | 503 `scan_unavailable` |
+| a file is above what the scanner can take (the gate's limit, or clamd's own limits) | **the link is created** and that file is marked "not scanned" (`ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned`, the default). With `block`: 422 `unscanned`, with the file name |
+| the scanner refuses a file (malware, or a name it rejects) | 422 `blocked`, with the file name, always |
 
-With `ERI_FILES_SHARE_SCAN=0` the link is made without a scan (the gate, if configured, is still tried) and carries the label "not scanned"
-that the recipient sees too. Do that only on a server where the files are yours and trusted.
+**"Not scanned" is shown per file.** The public page marks every file that did not go through the scan and says so at the top; the
+owner's list (web and the Android app) shows the label on the link, with an explanation. The mark is the recipient's warning: tell
+them when you publish a file that could not be scanned.
+
+With `ERI_FILES_SHARE_SCAN=0` the link is made without any scan (the gate, if configured, is still tried) and every file is marked "not
+scanned". It is the only way to publish while the scanner is down. Do that only on a server where the files are yours and trusted.
+
+The Files server sends each file from disk (never into memory) and waits for the verdict up to 120 s plus the file's size at 1 MiB/s
+(a 2 GiB file: about 36 minutes), while it holds the writer lock of the shares, so other changes to links wait behind a long scan. Set
+`ERI_FILES_SHARE_SCAN_MAX_MB` to the gate's maxscan (`ATTACH_MAXSCAN_BYTES`) so that a file above it is not even sent. The gate and
+clamd settings for big files, and what they cost, are in section 9.
+
+**Upgrade order:** update the `eri-share` gateway before the Files server. A manifest that marks a file "not scanned" has a field the
+previous gateway does not know, and it refuses such a bundle (the page answers like an unknown link).
 
 Make the areas group-readable for the gateway. Give **both** `<volume>/.eri/shares` and `<volume>/.eri/shares-work` the gateway's group and
 the setgid bit (`chgrp 10003 shares shares-work && chmod 2750 shares shares-work`, owner = the Files uid). Both, because the Files server

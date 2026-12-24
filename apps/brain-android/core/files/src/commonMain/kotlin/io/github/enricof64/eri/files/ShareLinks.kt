@@ -45,7 +45,7 @@ data class ShareLink(
     val entries: Int = 0,
     @SerialName("max_downloads") val maxDownloads: Int? = null,
     val mode: String = "download",
-    /** `clean` or `unscanned` (only an installation with the virus scan switched off, `ERI_FILES_SHARE_SCAN=0`, makes one: otherwise the server refuses, 503 `scan_unavailable` / 422 `unscanned`). Older answers have none: treated as unknown. */
+    /** `clean` or `unscanned`: a link with at least one file that did not go through the virus scan, either because it is above what the scanner takes (the default, `ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned`; with `block` the server answers 422 `unscanned`) or because the scan is off (`ERI_FILES_SHARE_SCAN=0`). A scanner that is down is never `unscanned`: 503 `scan_unavailable`. Older answers have none: treated as unknown. */
     val scan: String = "",
     /** The NAME of the space the link came from. */
     val space: String? = null,

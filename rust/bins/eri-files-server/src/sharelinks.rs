@@ -13,6 +13,7 @@
 use crate::App;
 use crate::api::{ApiErr, err, from_core, uid_of};
 use crate::auth::Principal;
+use crate::config::OverLimit;
 use crate::scope::scope_for;
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -50,8 +51,6 @@ fn writer() -> std::sync::MutexGuard<'static, ()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-/// Files scanned by the gate are read into memory: bigger ones are not scanned (and the share says so).
-const SCAN_MAX: u64 = 64 * 1024 * 1024;
 const REPORT_TAIL: u64 = 1024 * 1024;
 
 pub fn routes() -> axum::Router<Arc<App>> {
@@ -316,13 +315,14 @@ struct ScanCfg {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Scan {
     Clean,
-    /// Bigger than `SCAN_MAX`: never sent to the gate (it is read into memory).
+    /// The scanner cannot take it: over the gate's size limit, or clamd stopped at one of its own limits (`av_size_limit`).
+    /// Not a malware verdict, and the scanner is not down: `ERI_FILES_SHARE_SCAN_OVER_LIMIT` decides.
     TooBig,
-    /// The copy could not be read, the gate did not answer, or it answered without a verdict.
+    /// The copy could not be read, the gate did not answer or timed out, or it answered without a verdict, or its antivirus is down.
     NoAnswer,
 }
 
-/// The refusal for a file that could not be scanned while the scan is required: the link is not created.
+/// The refusal for a file the scanner cannot take while `ERI_FILES_SHARE_SCAN_OVER_LIMIT=block`, or whose scan failed while the scan is required.
 fn unscannable(name: &str, why: Scan) -> ApiErr {
     let leaf = names::leaf(name);
     match why {
@@ -330,8 +330,7 @@ fn unscannable(name: &str, why: Scan) -> ApiErr {
             StatusCode::UNPROCESSABLE_ENTITY,
             "unscanned",
             &format!(
-                "`{leaf}` is too big to be scanned for viruses ({} MB at most), so no public link was created: send the file another way, or ask the administrator of this server to switch the public-link scan off",
-                SCAN_MAX / (1024 * 1024)
+                "`{leaf}` is too big to be scanned for viruses, so no public link was created: send the file another way, or ask the administrator of this server to allow links to files that are not scanned (ERI_FILES_SHARE_SCAN_OVER_LIMIT=allow_unscanned)"
             ),
         ),
         _ => err(
@@ -344,11 +343,50 @@ fn unscannable(name: &str, why: Scan) -> ApiErr {
     }
 }
 
-fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<Scan, ApiErr> {
-    if size > SCAN_MAX {
+/// How long the gate may take to answer for a file of `size` bytes: a base, plus the size at 1 MiB/s (the gate allows 2 MiB/s).
+fn scan_timeout(size: u64) -> Duration {
+    Duration::from_secs(120 + size / (1024 * 1024))
+}
+
+/// What the gate's answer to one file means. Pure, so it is tested without a gate.
+fn verdict_of(status: u16, body: &[u8], name: &str) -> Result<Scan, ApiErr> {
+    let refused = || {
+        err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "blocked",
+            &format!("the scan refused `{}`", names::leaf(name)),
+        )
+    };
+    match status {
+        200 => {
+            let v: Value = serde_json::from_slice(body).unwrap_or_default();
+            let reason = v["reason"].as_str().unwrap_or("");
+            match (v["verdict"].as_str(), reason) {
+                (Some("delivered"), _) => Ok(Scan::Clean),
+                // the scanner could not take it (the gate's cap, or clamd's own limits): not malware
+                (Some("rejected"), "too_large" | "av_size_limit") => Ok(Scan::TooBig),
+                // clamd is down or broke: that is "the scanner does not answer", never "clean" and never "infected"
+                (Some("blocked"), "av_unavailable") => Ok(Scan::NoAnswer),
+                (Some(_), _) => Err(refused()),
+                (None, _) => Ok(Scan::NoAnswer),
+            }
+        }
+        413 => Ok(Scan::TooBig),
+        _ => Ok(Scan::NoAnswer),
+    }
+}
+
+fn scan_one(
+    c: &ScanCfg,
+    name: &str,
+    path: &FsPath,
+    size: u64,
+    max_bytes: u64,
+) -> Result<Scan, ApiErr> {
+    if size > max_bytes {
         return Ok(Scan::TooBig);
     }
-    let Ok(body) = std::fs::read(path) else {
+    let Ok(mut file) = std::fs::File::open(path) else {
         return Ok(Scan::NoAnswer);
     };
     let enc = |s: &str| {
@@ -367,27 +405,17 @@ fn scan_one(c: &ScanCfg, name: &str, path: &FsPath, size: u64) -> Result<Scan, A
         h.push(("Authorization", a.as_str()));
     }
     let url = format!("{}/v1/scan", c.url.trim_end_matches('/'));
-    match eri_files_core::httpc::request(
+    // the file goes from disk to the socket in pieces: a 2 GiB file is never in this process's memory
+    match eri_files_core::httpc::request_reader(
         "POST",
         &url,
         &h,
-        &body,
-        Duration::from_secs(120),
+        (&mut file, size),
+        scan_timeout(size),
         1024 * 1024,
     ) {
-        Ok(r) if r.status == 200 => {
-            let v: Value = serde_json::from_slice(&r.body).unwrap_or_default();
-            match v["verdict"].as_str() {
-                Some("delivered") => Ok(Scan::Clean),
-                Some(_) => Err(err(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "blocked",
-                    &format!("the scan refused `{}`", names::leaf(name)),
-                )),
-                None => Ok(Scan::NoAnswer),
-            }
-        }
-        _ => Ok(Scan::NoAnswer),
+        Ok(r) => verdict_of(r.status, &r.body, name),
+        Err(_) => Ok(Scan::NoAnswer),
     }
 }
 
@@ -472,7 +500,7 @@ fn build(
             token: cfg.share_scan_token.clone(),
             owner: owner.to_owned(),
         });
-        let mut all_scanned = scan.is_some();
+        let mut all_scanned = true;
         let mut entries = Vec::with_capacity(files.len());
         for (n, f) in files.iter().enumerate() {
             // ONE open of the source, beneath the space root, with no link followed on the way; what is checked (a regular file of the
@@ -500,14 +528,22 @@ fn build(
                 .and_then(|mut x| x.read(&mut head))
                 .map_err(io_err)?;
             let kind = names::sniff(&head[..got]);
-            if let Some(sc) = &scan {
-                match scan_one(sc, &f.path, &dst, f.meta.size)? {
-                    Scan::Clean => {}
-                    // the scan is required (the default): a file that cannot be scanned fails the whole link, closed
-                    why if cfg.share_scan => return Err(unscannable(&f.path, why)),
-                    _ => all_scanned = false,
+            let outcome = match &scan {
+                Some(sc) => scan_one(sc, &f.path, &dst, f.meta.size, cfg.share_scan_max_bytes)?,
+                None => Scan::NoAnswer,
+            };
+            let unscanned = match outcome {
+                Scan::Clean => false,
+                // above what the scanner can take: published and marked "not scanned" (the default), or refused
+                Scan::TooBig if cfg.share_over_limit == OverLimit::AllowUnscanned => true,
+                Scan::TooBig => return Err(unscannable(&f.path, Scan::TooBig)),
+                // a scanner that is down or times out is fail closed while the scan is required; `ERI_FILES_SHARE_SCAN=0` publishes anyway
+                Scan::NoAnswer if cfg.share_scan => {
+                    return Err(unscannable(&f.path, Scan::NoAnswer));
                 }
-            }
+                Scan::NoAnswer => true,
+            };
+            all_scanned &= !unscanned;
             entries.push(Entry {
                 n: u32::try_from(n).unwrap_or(u32::MAX),
                 path: f.path.clone(),
@@ -515,6 +551,7 @@ fn build(
                 blake3: hash.iter().map(|b| format!("{b:02x}")).collect(),
                 kind: kind.to_owned(),
                 inline: names::inline_ok(kind),
+                unscanned,
             });
         }
         let expires = now + req.days * 86_400;
@@ -1167,6 +1204,7 @@ mod tests {
                 blake3: "0".repeat(64),
                 kind: "other".into(),
                 inline: false,
+                unscanned: false,
             });
         }
         m
