@@ -551,6 +551,14 @@ def forecast_cases() -> list[dict]:
                                                          {"id": "inside", "from": "income", "to": "income", "window": ["2027-01-12", "2027-01-12"], "expected_cents": 999},
                                                          {"id": "save", "from": "income", "to": "put-by", "window": ["2027-01-26", "2027-01-26"], "expected_cents": 20000}],
                                            "variable": {"daily_history_cents": hist, "dates_from": "2026-12-13", "pool": "income"}, "period_days": 20}),
+        ("two-personal-pools-and-a-standing-top-up", {**base, "pools": [{"id": "personal", "kind": "personal", "start_balance_cents": 40000, "buffer_cents": 20000},
+                                                                        {"id": "personal_income", "kind": "personal", "start_balance_cents": 150000, "buffer_cents": 0}],
+                                                      "items": [it("salary", "income", "2027-01-25", "2027-01-25", 300000, 300000, 300000, repeat={"every_months": 1}, pool="personal_income"),
+                                                                it("phone", "bill", "2027-01-15", "2027-01-15", 3000, 3000, 3000, pool="personal"),
+                                                                it("rent", "bill", "2027-01-31", "2027-01-31", 90000, 90000, 90000, pool="personal")],
+                                                      "transfers": [{"id": "top_up", "from": "personal_income", "to": "personal", "window": ["2027-01-12", "2027-01-12"], "expected_cents": 100000,
+                                                                     "repeat": {"every_months": 1}}],
+                                                      "variable": {"daily_history_cents": hist, "dates_from": "2026-12-13", "pool": "personal"}, "period_days": 20}),
         ("a-lonely-income-over-the-horizon-edge", {**base, "horizon_days": 5, "start_balance_cents": 0, "items": [it("edge", "income", "2027-01-15", "2027-01-15", 10, 10, 10), it("out", "income", "2027-01-16", "2027-01-16", 10, 10, 10)]}),
     ]
     bad = [

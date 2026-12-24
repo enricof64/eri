@@ -4,7 +4,7 @@
 schedules, goal contributions, debt minimums and standing own transfers)."""
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -56,7 +56,7 @@ async def forecast_for(request: Request, who: Caller, s, days: int, env=None, tr
                               schedules=await st.schedules(who.user), items_store=await runtime.store(request, "subs", registry.FACTORIES["subs"]),
                               occ_store=await runtime.store(request, "occ", registry.FACTORIES["occ"]), reserve_store=await runtime.store(request, "reserve", registry.FACTORIES["reserve"]),
                               goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]), pairs=pairs, buffer_cents=buffer, auto=bool(s.transfers_auto),
-                              holidays=flags.holidays(), stale_days=flags.stale_days(), env=env, transport=transport)
+                              holidays=flags.holidays(), stale_days=flags.stale_days(), split_personal=bool(s.split_personal), env=env, transport=transport)
     try:
         res = await cashflow_engine.forecast(built["params"], env=env, transport=transport)
     except ValueError as e:
@@ -65,11 +65,13 @@ async def forecast_for(request: Request, who: Caller, s, days: int, env=None, tr
 
 
 @router.get("/cashflow/forecast", dependencies=[Depends(_on)])
-async def forecast(request: Request, days: int = Query(90, ge=7, le=120), who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    """The projected cash of each of your pools for `days` days (7 to 120): `low`, `expected` and `high` are the 10th, 50th and 90th percentile of the simulated worlds
+async def forecast(request: Request, days: Optional[int] = Query(None, ge=7, le=120), who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The projected cash of each of your pools for `days` days (7 to 120; without it, your own horizon setting, 90 by default): `low`, `expected` and `high` are the 10th, 50th and 90th percentile of the simulated worlds
     (the three are equal when only the deterministic line is available: `bands: false`), the lowest day with its words, the first day under your buffer, what is earmarked
     (a reserve is a reminder, not an outflow) and the calendar of the same items by week. An estimate, read only; money is whole cents."""
     s = await _gate(request, who)
+    if days is None:                                                  # CF5b: the person's own horizon (CF0 column, default 90) when the caller gives none
+        days = max(7, min(120, int(s.forecast_horizon_days)))
     return {"capability": "cashflow", "unit": "cents", **await forecast_for(request, who, s, days),
             "basis": "Built from your bills, income, goal contributions, debt minimums and standing transfers between your own accounts, plus your usual variable spending of the "
                      "last 12 months. It is a projection with its assumptions, not a promise."}
