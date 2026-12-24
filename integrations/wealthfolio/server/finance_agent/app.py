@@ -214,7 +214,7 @@ def _conti(who: Caller) -> Tuple[scopes.Scopes, List[scopes.Conto]]:
     return sc, mine
 
 
-async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay: bool = True, pairs: bool = True) -> Tuple[List[Tx], Dict[str, int], Dict]:
+async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay: bool = True, pairs: bool = True, force_pairs: bool = False) -> Tuple[List[Tx], Dict[str, int], Dict]:
     sc, mine = _conti(who)
     conti = {c.id: c for c in mine}
     rows = await _source(request).transactions(list(conti), dal, al)
@@ -229,7 +229,9 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date, overlay:
             stats["trasferimenti_abbinati"] = sum(1 for t in txs if t.categoria == cashflow.TRANSFER_CAT) // 2
         except native_store_error:                      # the overlay store is down: fall back to the greedy pairing, never a broken screen
             txs, stats["trasferimenti_abbinati"] = cashflow.pair_transfers(txs)
-    if overlay and pairs and await plan_runtime.cashflow_on(request, who.user, "ROLES"):      # CF1b (cashflow 24.1): own-to-own transfers are neither spend nor income
+    # CF1b (cashflow 24.1): own-to-own transfers are neither spend nor income. `force_pairs` is for a cash-flow read route that is already gated (CF3 occurrences,
+    # CF4 reserves): it must leave internal transfers out of its totals even when only its own part of the layer is on, not the ROLES one.
+    if overlay and pairs and (force_pairs or await plan_runtime.cashflow_on(request, who.user, "ROLES")):
         txs = await _own_pairs_overlay(request, who, txs, dal, al, plan_on)
     if await plan_runtime.is_on(request, who.user, "RULES"):          # SPEC 943.6: own category > rules > merchant definition
         from .plan import category_overlay, ops_rules, registry

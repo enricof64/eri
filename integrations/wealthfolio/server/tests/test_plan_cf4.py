@@ -380,6 +380,98 @@ def test_the_route_end_to_end_one_person_never_sees_another_and_the_cap_comes_fr
     assert c.post(P + "/native/plan/write", json={"operation": "earmark_set", "args": {"sid": "ffffffffffff", "account": "sav", "amount_cents": 5}}).status_code == 422
 
 
+def test_an_edit_overrides_the_detector_in_the_ranges_the_reserve_and_the_columns(monkeypatch):
+    ctx, s, r = make_ctx([item(amount_low=51376, amount_high=64342, last_amount=584.93, flags={"planned_cents": 61418, "edit": {"amount_cents": 20000, "month": 7}}, season_month=4),
+                          item("bbbbbbbbbbbb", "irregular", key="GARAGEDE", annualised=60250, flags={"edit": {"amount_cents": 30000}}, reserve_mode="smoothed")])
+    got = CO.derive(run(s.items("alice")), [], date(2027, 7, 1))[0]
+    assert (got["due"], got["low_cents"], got["expected_cents"], got["high_cents"]) == ("2027-07-14", 17000, 20000, 23000)     # the edited month and +-15% around the EDITED amount
+    edited = item(flags={"edit": {"amount_cents": 20000}, "planned_cents": 61418}, amount_low=51376, amount_high=64342, next_due="2027-07-14")
+    assert by_state(edited, [tx("p1", "2027-07-14", -25000, "INSURANC PARIS")], date(2027, 7, 20)) == "changed"     # 250.00 is outside 170 to 230 (inside the detector's 513 to 643 it would be «paid»)
+    assert by_state(edited, [tx("p1", "2027-07-14", -22000, "INSURANC PARIS")], date(2027, 7, 20)) == "paid"
+    assert by_state(edited, [tx("p1", "2027-07-14", -58000, "INSURANC PARIS")], date(2027, 7, 20)) == "review"      # 580.00 is far off the person's 200.00: never a quiet payment
+    irr = read([i for i in run(s.items("alice")) if i.sid == "bbbbbbbbbbbb"])
+    assert irr["buckets"][0]["annualised"] == 300.0 and irr["buckets"][0]["per_month"] == 25.0               # the edited amount of an irregular cost is the yearly one
+    assert "300.00 a year" in run(OPS["reserve_set"].prepare(ctx, "alice", OPS["reserve_set"].validate({"sid": "bbbbbbbbbbbb", "action": "set"}))).preview
+
+
+def by_state(it, rows, today):
+    s = MemorySubsStore()
+    run(s.put_item("alice", it))
+    got = run(CO.read(s, __import__("finance_agent.plan.store_occ", fromlist=["MemoryOcc"]).MemoryOcc(), "alice", rows, today, auto=True))
+    return next(o["state"] for o in got["occurrences"] if o["due"] == "2027-07-14")
+
+
+def test_recurring_set_edit_writes_the_edited_values_into_the_columns(monkeypatch):
+    from finance_agent.plan.cashflow_annual import annual_block  # noqa: F401
+    cases = {c["name"]: c for c in map(json.loads, GOLDEN.read_text().splitlines()) if c["kind"] == "subs_drift"}
+    r = cases["real-and-decoys"]["request"]
+    rows = [PlanTx(t["id"], date.fromisoformat(t["date"]), t["cents"], t["account"], t["desc"], tipo=t.get("tipo", "")) for t in r["txs"]]
+    store = MemorySubsStore()
+    for k, v in r["merchants"].items():
+        pid = run(store.add_profile("alice", {"name": v.get("name", k), "kind": v.get("kind", "other"), "service_group": v.get("service_group", "")}))
+        run(store.add_alias("alice", k, {}, pid))
+
+    async def loader(person, days=400):
+        return [cashflow.Tx(t.day, t.cents / 100, t.account, t.desc, "src", cashflow.merchant(t.desc), "", "uscita" if t.cents < 0 else "entrata") for t in rows]
+    ctx = Ctx({"subs": store, "settings": MemorySettings()}, tx_loader=loader)
+    monkeypatch.setattr(ops_cashflow, "_today", lambda c: date.fromisoformat(r["today"]))
+    run(apply(ctx, "recurring_set", {"sid": S.sid_of("INSURANC", "cur", "out", "annual"), "action": "edit", "amount_cents": 20000, "month": 7, "day": 3}))
+    run(apply(ctx, "recurring_set", {"sid": S.sid_of("GARAGEDE", "cur", "out", "irregular"), "action": "edit", "amount_cents": 30000}))
+    run(apply(ctx, "recurring_set", {"sid": S.sid_of("INSURANC", "cur", "out", "annual"), "action": "accept"}))          # a later accept keeps what the person edited
+    by = {i.key: i for i in run(store.items("alice"))}
+    ins, g = by["INSURANC"], by["GARAGEDE"]
+    assert (ins.amount_low, ins.amount_high, ins.season_month, ins.season_day, ins.drift_bp) == (17000, 23000, 7, 3, 400)
+    assert (g.annualised, g.amount_low) == (30000, None)
+
+
+def test_with_only_the_reserves_part_on_internal_transfers_are_left_out_of_the_occurrences_and_the_reserves_base(client, monkeypatch):
+    """The pairing hook of `_load_txs` is the ROLES part's: the CF3 and CF4 routes must not depend on it. Everything real but the bank source."""
+    import types
+    from finance_agent.native.store import MemoryStore
+    from finance_agent.plan import loaders
+    from finance_agent.plan.store_links import MemoryLinks
+    from finance_agent.plan.store_occ import MemoryOcc
+    for k, v in ALL.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("FINANCE_PLAN_CASHFLOW_ROLES", raising=False)
+    st = appmod.app.state
+    st.native_store, st.plan_settings, st.plan_subs, st.plan_occ, st.plan_reserve, st.plan_roles, st.plan_links = (MemoryStore(), MemorySettings(), MemorySubsStore(), MemoryOcc(),
+                                                                                                                MemoryReserve(), MemoryRoles(), MemoryLinks())
+    for n in ("settings", "subs", "occ", "reserve", "roles", "links"):
+        setattr(st, f"plan_{n}_ready", True)
+    run(st.plan_subs.put_item("alice", item("aaaaaaaaaaaa", "monthly", key="", last_amount=42.0, flags={}, first_seen="2026-10-12", last_seen="2026-11-12", next_due="2026-12-12")))
+    run(st.plan_subs.put_item("alice", item("bbbbbbbbbbbb", "irregular", key="GARAGEDE", reserve_mode="smoothed", annualised=120000, flags={})))
+    raw = []
+    for m in (10, 11, 12):
+        raw += [cashflow.Tx(date(2026, m, 1), -1000.0, "spend", "SHOPDEMO PARIS", "src", "", "", "uscita"),
+                cashflow.Tx(date(2026, m, 20), -500.0, "cur", "VIR TO OWN", "src", "", "", "uscita"), cashflow.Tx(date(2026, m, 20), 500.0, "spend", "VIR FROM OWN", "src", "", "", "entrata")]
+    raw += [cashflow.Tx(date(2026, 12, 12), -42.0, "cur", "VIR TO OWN B", "src", "", "", "uscita"), cashflow.Tx(date(2026, 12, 12), 42.0, "spend", "VIR FROM OWN B", "src", "", "", "entrata")]
+    accts = {"cur": PlanAccount("cur", "Current"), "spend": PlanAccount("spend", "Everyday")}
+
+    async def accounts_of(request, person):
+        return dict(accts)
+
+    class Src:
+        async def transactions(self, ids, a, b):
+            return []
+    monkeypatch.setattr(loaders, "accounts_of", accounts_of)
+    monkeypatch.setattr(appmod, "oggi", lambda: TODAY, raising=False)
+    monkeypatch.setattr(appmod, "_conti", lambda who: (types.SimpleNamespace(nomi_di=lambda u: []), [types.SimpleNamespace(id="cur"), types.SimpleNamespace(id="spend")]))
+    monkeypatch.setattr(appmod, "_source", lambda request: Src())
+    monkeypatch.setattr(cashflow, "normalize", lambda rows, conti, rules, names, sec, pair=True: (list(raw), {}))
+    assert client.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True, "irregular_cap_bp": 500}).status_code == 200
+    occ = {o["due"]: o for o in client.get(P + "/cashflow/occurrences").json()["occurrences"]}
+    assert occ["2026-12-12"]["state"] == "late"                                    # without the pairing the own transfer on the standing order's account would have paid it
+    d = client.get(P + "/cashflow/reserves").json()
+    t = d["totals"]
+    assert t["discretionary_monthly"] == 1000.0                                    # the 500.00 top-ups of three months are not spending
+    assert (t["irregular_cap"], t["irregular_per_month"], t["over_cap"]) == (50.0, 0.0, True)   # 5% from the plan setting; the 100.00 bucket does not fit and is not reserved
+    assert d["buckets"][0]["reserved"] is False and d["buckets"][0]["reason"] == "over_cap"
+    for n in ("native_store", "plan_settings", "plan_subs", "plan_occ", "plan_reserve", "plan_roles", "plan_links"):
+        setattr(st, n, None)
+        setattr(st, f"{n}_ready" if n.startswith("plan_") else n, False if n.startswith("plan_") else None)
+
+
 def test_the_flag_text_names_the_new_pieces_and_nothing_new_is_read_from_the_environment():
     guide = (Path(__file__).resolve().parents[4] / "docs" / "operate" / "finance-plan.md").read_text()
     assert "reserve_set" in guide and "earmark_set" in guide and "schema_plan_cf4" in guide and flags.cashflow_part("RESERVES", {}) is False

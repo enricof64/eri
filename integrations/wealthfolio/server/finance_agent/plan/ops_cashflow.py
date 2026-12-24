@@ -297,6 +297,16 @@ async def e_recurring_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
         flags.pop("cf_ignored", None)
         if a["action"] == "edit":
             flags["edit"] = {k: a[k] for k in ("amount_cents", "month", "day") if k in a}
+        ed = flags.get("edit") or {}                            # the person's values override the detector's everywhere, the columns included (also after a later accept)
+        if ed.get("amount_cents"):
+            if c["cadence"] == "irregular":
+                cols["annualised"] = ed["amount_cents"]         # for an irregular cost the edited amount is the amount per YEAR
+            else:
+                cols["amount_low"], cols["amount_high"] = (ed["amount_cents"] * 85 + 50) // 100, (ed["amount_cents"] * 115 + 50) // 100
+        if ed.get("month"):
+            cols["season_month"] = ed["month"]
+        if ed.get("day"):
+            cols["season_day"] = ed["day"]
         new = replace(it, state="active", flags={**flags, **seen, "confirmed": True}, user_label=a.get("label", it.user_label), **cols)
     if cur is not None and (cur.state, cur.user_label, cur.flags) == (new.state, new.user_label, new.flags):
         return "It was already like that."
@@ -346,7 +356,7 @@ async def _occ_view(ctx: Ctx, person: str, a: Dict[str, Any]):
     items = await ctx.get("subs")
     occ = await ctx.get("occ")
     today = _today(ctx)
-    rows = to_plan_txs(await ctx.txs(person, cashflow_occurrence.HISTORY_DAYS))
+    rows = to_plan_txs(await ctx.txs(person, cashflow_occurrence.HISTORY_DAYS, force_pairs=True))
     got = await cashflow_occurrence.read(items, occ, person, rows, today)
     row = next((r for r in got["occurrences"] if r["sid"] == a["sid"] and r["due"] == a["due"]), None)
     if row is None:

@@ -89,6 +89,10 @@ def _planned(it: Item) -> int:
 
 
 def _bucket_cents(it: Item) -> int:
+    """The yearly weight of an irregular item: the person's edited amount (read as the amount per YEAR) wins, then the detector's annualised figure."""
+    edited = ((it.flags or {}).get("edit") or {}).get("amount_cents")
+    if isinstance(edited, int) and not isinstance(edited, bool) and edited > 0:
+        return edited
     if it.annualised:
         return int(it.annualised)
     planned = (it.flags or {}).get("planned_cents")

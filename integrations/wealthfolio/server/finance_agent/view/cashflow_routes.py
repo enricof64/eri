@@ -152,7 +152,7 @@ async def _recurring_facts(request: Request, who: Caller):
     from ..plan.types import to_plan_txs
     A = R._A()
     today = A.oggi()
-    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CR.HISTORY_DAYS), today)
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CR.HISTORY_DAYS), today, force_pairs=True)
     return today, to_plan_txs(rows)
 
 
@@ -190,7 +190,7 @@ async def _occurrence_facts(request: Request, who: Caller):
     from ..plan.types import to_plan_txs
     A = R._A()
     today = A.oggi()
-    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CO.HISTORY_DAYS), today)
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=CO.HISTORY_DAYS), today, force_pairs=True)
     return today, to_plan_txs(rows)
 
 
@@ -219,7 +219,7 @@ async def _reserve_facts(request: Request, who: Caller):
     from ..plan.types import to_plan_txs
     A = R._A()
     today = A.oggi()
-    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=400), today)
+    rows, _stats, _c = await A._load_txs(request, who, today - timedelta(days=400), today, force_pairs=True)
     txs = to_plan_txs(rows)
     from ..plan import loaders
     accounts = await loaders.accounts_of(request, who.user)
