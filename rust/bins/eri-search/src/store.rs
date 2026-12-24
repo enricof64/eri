@@ -69,6 +69,8 @@ impl Store {
                  micro INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(provider, period));
              CREATE TABLE IF NOT EXISTS tokens(name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL,
                  revoked INTEGER, rate_per_min INTEGER, monthly_budget INTEGER);
+             CREATE TABLE IF NOT EXISTS config_versions(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL,
+                 note TEXT NOT NULL, overlay TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, expires INTEGER NOT NULL, body TEXT NOT NULL);",
         )
         .map_err(|e| format!("state database: {e}"))?;
@@ -304,5 +306,85 @@ impl Store {
     /// Quota calls a client has made this month.
     pub fn client_used(&self, name: &str, now: i64) -> u64 {
         self.used(&format!("client:{name}"), now).month
+    }
+}
+
+/// One stored version of the overrides edited from the settings page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigVersion {
+    pub id: i64,
+    pub created: i64,
+    pub note: String,
+}
+
+impl Store {
+    /// The newest version and its overrides (a JSON object as text).
+    pub fn config_active(&self) -> Option<(i64, String)> {
+        self.conn()
+            .query_row(
+                "SELECT id, overlay FROM config_versions ORDER BY id DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn config_get(&self, id: i64) -> Option<String> {
+        self.conn()
+            .query_row(
+                "SELECT overlay FROM config_versions WHERE id=?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// Store a new version and keep the last 50. Returns its id.
+    pub fn config_put(&self, now: i64, note: &str, overlay: &str) -> Result<i64, String> {
+        let db = self.conn();
+        db.execute(
+            "INSERT INTO config_versions(created, note, overlay) VALUES(?1, ?2, ?3)",
+            params![now, note, overlay],
+        )
+        .map_err(|_| "the state database could not be written".to_string())?;
+        let id = db.last_insert_rowid();
+        let _ = db.execute(
+            "DELETE FROM config_versions WHERE id <= ?1 - 50",
+            params![id],
+        );
+        Ok(id)
+    }
+
+    pub fn config_versions(&self) -> Vec<ConfigVersion> {
+        let db = self.conn();
+        let Ok(mut st) =
+            db.prepare("SELECT id, created, note FROM config_versions ORDER BY id DESC LIMIT 50")
+        else {
+            return vec![];
+        };
+        st.query_map([], |r| {
+            Ok(ConfigVersion {
+                id: r.get(0)?,
+                created: r.get(1)?,
+                note: r.get(2)?,
+            })
+        })
+        .map(|r| r.flatten().collect())
+        .unwrap_or_default()
+    }
+
+    /// Change the limits of an existing, active token. False when there is no such token.
+    pub fn token_update(&self, name: &str, rate: Option<u64>, budget: Option<u64>) -> bool {
+        self.conn()
+            .execute(
+                "UPDATE tokens SET rate_per_min=?2, monthly_budget=?3 WHERE name=?1 AND revoked IS NULL",
+                params![name, rate.map(|x| x as i64), budget.map(|x| x as i64)],
+            )
+            .map(|n| n > 0)
+            .unwrap_or(false)
     }
 }

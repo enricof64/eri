@@ -94,12 +94,17 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Guarded<S> {
     }
 }
 
-async fn conn(app: Arc<App>, stream: TcpStream, peer: SocketAddr) {
+async fn conn(
+    app: Arc<App>,
+    stream: TcpStream,
+    peer: SocketAddr,
+    make: fn(Arc<App>) -> axum::Router,
+) {
     let _ = stream.set_nodelay(true);
-    let cfg = &app.engine.cfg;
+    let cfg = app.engine.cfg();
     let io = TokioIo::new(Guarded::new(stream, Duration::from_secs(30)));
     let head = Duration::from_secs(cfg.header_timeout_secs);
-    let svc = TowerToHyperService::new(router(app).layer(axum::Extension(ConnectInfo(peer))));
+    let svc = TowerToHyperService::new(make(app).layer(axum::Extension(ConnectInfo(peer))));
     let mut b = hyper::server::conn::http1::Builder::new();
     b.timer(TokioTimer::new())
         .header_read_timeout(head)
@@ -116,7 +121,27 @@ pub async fn serve(
     shutdown: impl Future<Output = ()>,
     drain: Duration,
 ) -> io::Result<()> {
-    let max = app.engine.cfg.max_conns;
+    serve_with(l, app, router, shutdown, drain).await
+}
+
+/// The admin listener: the same loop and the same limits, another router.
+pub async fn serve_admin(
+    l: TcpListener,
+    app: Arc<App>,
+    shutdown: impl Future<Output = ()>,
+    drain: Duration,
+) -> io::Result<()> {
+    serve_with(l, app, crate::admin::router, shutdown, drain).await
+}
+
+async fn serve_with(
+    l: TcpListener,
+    app: Arc<App>,
+    make: fn(Arc<App>) -> axum::Router,
+    shutdown: impl Future<Output = ()>,
+    drain: Duration,
+) -> io::Result<()> {
+    let max = app.engine.cfg().max_conns;
     let gate = Arc::new(Semaphore::new(max));
     tokio::pin!(shutdown);
     loop {
@@ -142,7 +167,7 @@ pub async fn serve(
         };
         let app = app.clone();
         tokio::spawn(async move {
-            conn(app, stream, peer).await;
+            conn(app, stream, peer, make).await;
             drop(permit);
         });
     }

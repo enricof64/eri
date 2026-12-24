@@ -279,3 +279,36 @@ Roll it out in two steps. First in **log mode**: a rule that logs (does not drop
 match none of the allowed rows, run for a few days of real use, and read the log for hosts you did not expect. Then in
 **enforce mode**: the same rule with `DROP`. Probe it afterwards from inside the container namespace with a throwaway, the way
 `scripts/public-exposure-check.sh` does for the public services: a provider host must connect, a LAN address must not.
+
+## The admin API (for the settings page)
+
+Everything above can be edited from a page instead of a file. The page talks to a small **admin API**, which is **off by
+default**: it has its own listen address and its own token, separate from the clients' tokens.
+
+```toml
+[admin]
+listen = "127.0.0.1:8812"           # empty (the default) = no admin API at all
+```
+
+and `ERI_SEARCH_ADMIN_TOKEN` (or `ERI_SEARCH_ADMIN_TOKEN_FILE`), at least 24 characters, from your secrets manager. The service
+refuses to start with an admin address and no such token. Keep the listener on the private side (the dashboard's server calls
+it; never publish it).
+
+What it does, under `/admin/v1/`: `GET state` (the settings in force, the stored overrides, the list of keys that can be
+changed, the version, a `config_error` when the stored overrides could not be applied), `PUT config` (new overrides, checked
+by the same parser as the file, stored as a new version, in force at once), `GET config/versions`, `POST config/rollback`
+(stores the old overrides as a new version, so the history stays whole; the last 50 are kept), `POST reload` (re-reads the
+overrides and the key files, after a key was replaced), `POST cache/purge`, `GET usage` (with the clients), and the clients'
+tokens: `GET`/`POST tokens`, `PUT`/`DELETE tokens/{name}`. A new token is in the answer of its creation and nowhere else.
+
+What it can change: the policy and the order, per-type orders, the classifier word lists, each provider's enabled flag, class,
+caps, cost, throttle and timeout, the profiles (order, TTL, result count), the spend ceiling and alert level, the breaker, the
+loop guard, the cache switch and the clients' default limits. What it **cannot**, however it is asked: a URL, a listen address,
+the data directory, the network allow-list, the fetcher, or a key. These stay in the settings file and need a restart. A key
+is never read or written through it: the state says `configured: true|false` and the **name** of the secret
+(`BRAVE_API_KEY`); the page lets the operator pick another name (`key_env`, an environment variable name and nothing else), and
+that secret must already be in the container's environment or files, put there by your secrets manager.
+
+The stored overrides are applied at start on top of the file; if they no longer validate (a provider removed from the file, a
+key name that went away), the file alone is used and `config_error` says why. Failed token guesses on the admin listener are
+slowed down on a shared bucket.

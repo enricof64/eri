@@ -23,20 +23,24 @@ struct Slot {
 /// One slot per provider. Open means "do not ask until `open_until`"; after that one request is let through as the probe, and a
 /// second failure backs off for twice as long (up to `max_secs`).
 pub struct Breaker {
-    cfg: BreakerCfg,
+    cfg: Mutex<BreakerCfg>,
     slots: Mutex<HashMap<&'static str, Slot>>,
 }
 
 impl Breaker {
     pub fn new(cfg: BreakerCfg) -> Self {
         Breaker {
-            cfg,
+            cfg: Mutex::new(cfg),
             slots: Mutex::new(HashMap::new()),
         }
     }
 
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<&'static str, Slot>> {
         self.slots.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn set_cfg(&self, cfg: BreakerCfg) {
+        *self.cfg.lock().unwrap_or_else(|p| p.into_inner()) = cfg;
     }
 
     /// Seconds until the provider may be asked again, or 0.
@@ -56,7 +60,7 @@ impl Breaker {
     }
 
     pub fn failure(&self, provider: &'static str, kind: ErrorKind, now: i64) {
-        let c = self.cfg;
+        let c = *self.cfg.lock().unwrap_or_else(|p| p.into_inner());
         let mut g = self.slots();
         let s = g.entry(provider).or_default();
         s.fails = s.fails.saturating_add(1);

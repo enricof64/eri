@@ -25,12 +25,14 @@ const MAX_BODY: usize = 16 * 1024;
 pub struct App {
     pub engine: Engine,
     pub fetcher: Fetcher,
+    /// SHA-256 of the admin token; none = the admin API answers nothing
+    pub admin_hash: Option<String>,
     kill_env: bool,
 }
 
 impl App {
     pub fn new(engine: Engine) -> Arc<App> {
-        let fetcher = Fetcher::new(engine.cfg.fetch.clone(), engine.clock.clone());
+        let fetcher = Fetcher::new(engine.cfg().fetch.clone(), engine.clock.clone());
         Self::with_fetcher(engine, fetcher)
     }
 
@@ -40,6 +42,18 @@ impl App {
         Arc::new(App {
             engine,
             fetcher,
+            admin_hash: None,
+            kill_env,
+        })
+    }
+
+    /// The full set: with the admin token (its hash is kept, never the token).
+    pub fn with_admin(engine: Engine, fetcher: Fetcher, admin_token: Option<&str>) -> Arc<App> {
+        let kill_env = eri_config::flag(&eri_config::Env, "ERI_SEARCH_KILL");
+        Arc::new(App {
+            engine,
+            fetcher,
+            admin_hash: admin_token.map(crate::clients::hash),
             kill_env,
         })
     }
@@ -49,7 +63,7 @@ impl App {
         self.kill_env
             || self
                 .engine
-                .cfg
+                .cfg()
                 .kill_switch_file
                 .as_deref()
                 .is_some_and(|p| std::path::Path::new(p).exists())
@@ -77,7 +91,7 @@ async fn health(State(app): State<Arc<App>>) -> Json<Value> {
     Json(json!({
         "status": "ok",
         "kill_switch": app.killed(),
-        "providers": app.engine.cfg.providers.iter().map(|p| p.name).collect::<Vec<_>>(),
+        "providers": app.engine.cfg().providers.iter().map(|p| p.name).collect::<Vec<_>>(),
     }))
 }
 
@@ -165,7 +179,7 @@ async fn run(app: &Arc<App>, who: &Caller, p: Params) -> Result<(Served, Query),
             "Web search is switched off by the operator.",
         ));
     }
-    let cfg = &app.engine.cfg;
+    let cfg = app.engine.cfg();
     let text: String = p
         .text
         .split_whitespace()
@@ -302,7 +316,7 @@ async fn searxng_search(
             let a = srv.answered;
             let cat = if app
                 .engine
-                .cfg
+                .cfg()
                 .classifier
                 .classify(&q.text, q.categories.as_deref(), q.freshness)
                 .0

@@ -6,6 +6,7 @@ use eri_config::Env;
 use eri_search::app::App;
 use eri_search::config::Config;
 use eri_search::engine::Engine;
+use eri_search::liveconfig::Base;
 use eri_search::time::Clock;
 use std::io::{Read, Write};
 use std::process::ExitCode;
@@ -19,7 +20,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         "health" => load(&args).and_then(|c| health(&c)),
-        "serve" => load(&args).and_then(serve),
+        "serve" => load_base(&args).and_then(serve),
         "token" => load(&args).and_then(|c| token(&c, &args)),
         "check-config" => {
             load(&args).map(|c| println!("config ok: {} providers", c.providers.len()))
@@ -47,6 +48,13 @@ fn load(args: &[String]) -> Result<Config, String> {
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("{path}: cannot read ({})", e.kind()))?;
     Config::from_toml(&text, &Env)
+}
+
+fn load_base(args: &[String]) -> Result<Base, String> {
+    let path = config_path(args);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("{path}: cannot read ({})", e.kind()))?;
+    Ok(Base::new(text, std::sync::Arc::new(Env)))
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
@@ -127,7 +135,7 @@ fn health(cfg: &Config) -> Result<(), String> {
     }
 }
 
-fn serve(cfg: Config) -> Result<(), String> {
+fn serve(base: Base) -> Result<(), String> {
     eri_obs::init("eri-search");
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -135,25 +143,55 @@ fn serve(cfg: Config) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     rt.block_on(async move {
-        let l = tokio::net::TcpListener::bind(&cfg.listen)
-            .await
-            .map_err(|e| format!("{}: {e}", cfg.listen))?;
-        let per_day = cfg.probe_per_day;
-        let app = App::new(Engine::new(cfg, Clock::system())?);
+        // the file alone decides the addresses; the stored overrides decide the rest
+        let file = Config::from_toml(&base.toml, &Env)?;
+        let l = tokio::net::TcpListener::bind(&file.listen).await.map_err(|e| format!("{}: {e}", file.listen))?;
+        let admin = match &file.admin_listen {
+            None => None,
+            Some(addr) => {
+                let tok = eri_config::secret(&Env, "ERI_SEARCH_ADMIN_TOKEN").map_err(|e| e.to_string())?;
+                let tok = tok.filter(|t| t.len() >= 24).ok_or("ERI_SEARCH_ADMIN_TOKEN: at least 24 characters, required when admin.listen is set")?;
+                let al = tokio::net::TcpListener::bind(addr).await.map_err(|e| format!("{addr}: {e}"))?;
+                Some((al, tok))
+            }
+        };
+        let engine = Engine::boot(base, Clock::system())?;
+        let per_day = engine.cfg().probe_per_day;
+        let fetcher = eri_search::fetch::Fetcher::new(engine.cfg().fetch.clone(), engine.clock.clone());
+        let app = App::with_admin(engine, fetcher, admin.as_ref().map(|(_, t)| t.as_str()));
         if per_day > 0 {
             let a = app.clone();
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(60)).await;
                 loop {
-                    a.engine.probe().await;
-                    tokio::time::sleep(Duration::from_secs(86_400 / u64::from(per_day))).await;
+                    // the number of probes a day may be changed from the settings page: read it each time
+                    let n = a.engine.cfg().probe_per_day;
+                    if n > 0 {
+                        a.engine.probe().await;
+                    }
+                    tokio::time::sleep(Duration::from_secs(86_400 / u64::from(n.max(1)))).await;
                 }
             });
         }
+        let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+        tokio::spawn(async move {
+            shutdown_signal().await;
+            let _ = stop_tx.send(true);
+        });
+        let wait = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
+            let _ = rx.wait_for(|v| *v).await;
+        };
+        let admin_task = admin.map(|(al, _)| {
+            eri_obs::tracing::info!("admin API listening");
+            let (a, rx) = (app.clone(), stop_rx.clone());
+            tokio::spawn(async move { eri_search::server::serve_admin(al, a, wait(rx), Duration::from_secs(5)).await })
+        });
         eri_obs::tracing::info!("eri-search listening");
-        eri_search::server::serve(l, app, shutdown_signal(), Duration::from_secs(10))
-            .await
-            .map_err(|e| e.to_string())
+        let r = eri_search::server::serve(l, app, wait(stop_rx), Duration::from_secs(10)).await.map_err(|e| e.to_string());
+        if let Some(t) = admin_task {
+            let _ = t.await;
+        }
+        r
     })
 }
 

@@ -115,8 +115,7 @@ pub enum Denied {
 pub struct Clients {
     pub allow: Vec<Cidr>,
     pub internal_name: String,
-    pub default_rate_per_min: u64,
-    pub default_budget: u64,
+    defaults: std::sync::RwLock<(u64, u64)>,
     buckets: Mutex<HashMap<String, (u64, Bucket)>>,
 }
 
@@ -130,10 +129,17 @@ impl Clients {
         Clients {
             allow,
             internal_name,
-            default_rate_per_min,
-            default_budget,
+            defaults: std::sync::RwLock::new((default_rate_per_min, default_budget)),
             buckets: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn update(&self, rate_per_min: u64, budget: u64) {
+        *self.defaults.write().unwrap_or_else(|p| p.into_inner()) = (rate_per_min, budget);
+    }
+
+    fn defaults(&self) -> (u64, u64) {
+        *self.defaults.read().unwrap_or_else(|p| p.into_inner())
     }
 
     /// The caller for a bearer token (if any) and the peer address.
@@ -152,14 +158,14 @@ impl Clients {
                 .ok_or(Denied::Unauthorized)?;
             return Ok(Caller {
                 name: row.name,
-                rate_per_min: row.rate_per_min.unwrap_or(self.default_rate_per_min),
-                budget: row.monthly_budget.unwrap_or(self.default_budget),
+                rate_per_min: row.rate_per_min.unwrap_or(self.defaults().0),
+                budget: row.monthly_budget.unwrap_or(self.defaults().1),
             });
         }
         if peer.is_some_and(|p| self.allow.iter().any(|c| c.contains(p))) {
             return Ok(Caller {
                 name: self.internal_name.clone(),
-                rate_per_min: self.default_rate_per_min,
+                rate_per_min: self.defaults().0,
                 budget: 0,
             });
         }

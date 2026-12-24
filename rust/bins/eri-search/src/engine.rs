@@ -15,13 +15,14 @@ use crate::clients::{Caller, Clients};
 use crate::config::Config;
 use crate::http::Client;
 use crate::limits::{Breaker, Bucket};
+use crate::liveconfig::Base;
 use crate::metrics::Metrics;
 use crate::providers::{Adapter, Class, ErrorKind, ProviderOut, Query, registry};
 use crate::routing::QType;
 use crate::store::{Limits, MICRO, Store};
 use crate::time::{Clock, day_key, month_key};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +75,9 @@ pub struct Pool {
 }
 
 pub struct Engine {
-    pub cfg: Config,
+    live: RwLock<Arc<Config>>,
+    /// the settings file as text and the environment: what a reload merges the stored overrides into
+    pub base: Base,
     adapters: BTreeMap<&'static str, Box<dyn Adapter>>,
     http: Client,
     pub clock: Clock,
@@ -82,16 +85,31 @@ pub struct Engine {
     pub cache: Cache,
     flights: Flights<Shared>,
     pub breaker: Breaker,
-    buckets: HashMap<&'static str, Bucket>,
+    buckets: RwLock<HashMap<&'static str, Bucket>>,
     pub metrics: Metrics,
     pub clients: Clients,
     pools: Mutex<HashMap<&'static str, Pool>>,
     alerted: Mutex<HashSet<String>>,
     loops: Mutex<HashMap<String, std::collections::VecDeque<i64>>>,
+    /// why the stored overrides were not applied at the last (re)load, if so
+    config_error: Mutex<Option<String>>,
+}
+
+fn make_buckets(cfg: &Config) -> HashMap<&'static str, Bucket> {
+    cfg.providers
+        .iter()
+        .filter(|p| p.rate_per_sec > 0.0)
+        .map(|p| (p.name, Bucket::new(p.rate_per_sec, p.burst)))
+        .collect()
 }
 
 impl Engine {
     pub fn new(cfg: Config, clock: Clock) -> Result<Engine, String> {
+        Self::with_base(cfg, clock, Base::empty())
+    }
+
+    /// With the settings file and environment the stored overrides are merged into on every reload.
+    pub fn with_base(cfg: Config, clock: Clock, base: Base) -> Result<Engine, String> {
         let adapters: BTreeMap<_, _> = registry().into_iter().map(|a| (a.name(), a)).collect();
         let path = if cfg.data_dir == ":memory:" {
             ":memory:".to_string()
@@ -112,12 +130,7 @@ impl Engine {
                 }
             }
         }
-        let buckets = cfg
-            .providers
-            .iter()
-            .filter(|p| p.rate_per_sec > 0.0)
-            .map(|p| (p.name, Bucket::new(p.rate_per_sec, p.burst)))
-            .collect();
+        let buckets = make_buckets(&cfg);
         for p in &cfg.providers {
             if p.class == Class::Quota && p.daily_cap == 0 && p.monthly_cap == 0 {
                 eri_obs::tracing::warn!(
@@ -134,20 +147,77 @@ impl Engine {
         );
         Ok(Engine {
             breaker: Breaker::new(cfg.breaker),
-            cfg,
+            live: RwLock::new(Arc::new(cfg)),
+            base,
             adapters,
             http: Client::new(),
             clock,
             store,
             cache,
             flights: Flights::default(),
-            buckets,
+            buckets: RwLock::new(buckets),
             metrics: Metrics::default(),
             clients,
             pools: Mutex::new(HashMap::new()),
             alerted: Mutex::new(HashSet::new()),
             loops: Mutex::new(HashMap::new()),
+            config_error: Mutex::new(None),
         })
+    }
+
+    /// Start from the settings file and the overrides stored by the settings page (if they no longer validate, the file alone is used
+    /// and `config_error` says why).
+    pub fn boot(base: Base, clock: Clock) -> Result<Engine, String> {
+        let cfg = Config::from_toml(&base.toml, &*base.env)?;
+        let e = Self::with_base(cfg, clock, base)?;
+        if let Err(m) = e.apply_stored() {
+            eri_obs::tracing::error!(error = m.as_str(), "stored configuration not applied");
+        }
+        Ok(e)
+    }
+
+    pub fn config_error(&self) -> Option<String> {
+        self.config_error
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
+    /// Re-read the active overrides and the secrets and put them in force. Returns the version applied (0 = none stored).
+    pub fn apply_stored(&self) -> Result<i64, String> {
+        let (id, overlay) = match self.store.config_active() {
+            Some((id, text)) => (
+                id,
+                serde_json::from_str(&text).unwrap_or(serde_json::Value::Null),
+            ),
+            None => (0, serde_json::Value::Null),
+        };
+        match self.base.build(&overlay) {
+            Ok(cfg) => {
+                self.reload(cfg);
+                *self.config_error.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                Ok(id)
+            }
+            Err(m) => {
+                *self.config_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(m.clone());
+                Err(m)
+            }
+        }
+    }
+
+    /// The settings in force. A call keeps the snapshot it started with, so a reload never changes a request half way.
+    pub fn cfg(&self) -> Arc<Config> {
+        self.live.read().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// Put new settings in force: the order, caps, profiles, limits and breaker are replaced; counters, cache and pools are kept.
+    /// Fixed at start (a restart changes them): listen address, data directory, provider URLs, the fetcher.
+    pub fn reload(&self, cfg: Config) {
+        *self.buckets.write().unwrap_or_else(|p| p.into_inner()) = make_buckets(&cfg);
+        self.breaker.set_cfg(cfg.breaker);
+        self.clients
+            .update(cfg.default_rate_per_min, cfg.default_monthly_budget);
+        *self.live.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(cfg);
     }
 
     pub fn client(&self) -> &Client {
@@ -167,16 +237,13 @@ impl Engine {
     }
 
     /// Count this ask in the consumer's window; how many times it was asked, this one included.
-    fn note_loop(&self, consumer: &str, key: &str, now: i64) -> u32 {
+    fn note_loop(&self, cfg: &Config, consumer: &str, key: &str, now: i64) -> u32 {
         let mut g = self.loops.lock().unwrap_or_else(|p| p.into_inner());
         if g.len() > 20_000 {
             g.clear();
         }
         let e = g.entry(format!("{consumer}|{key}")).or_default();
-        while e
-            .front()
-            .is_some_and(|t| *t <= now - self.cfg.loop_window_secs)
-        {
+        while e.front().is_some_and(|t| *t <= now - cfg.loop_window_secs) {
             e.pop_front();
         }
         e.push_back(now);
@@ -184,12 +251,15 @@ impl Engine {
     }
 
     /// The profile of a query: the one the caller named, or the one its kind of query gets by default.
-    fn profile_of(&self, q: &Query) -> (&crate::config::ProfileCfg, QType, &'static str) {
-        let (qtype, rule) =
-            self.cfg
-                .classifier
-                .classify(&q.text, q.categories.as_deref(), q.freshness);
-        if let Some(p) = q.profile.as_deref().and_then(|n| self.cfg.profiles.get(n)) {
+    fn profile_of<'c>(
+        &self,
+        cfg: &'c Config,
+        q: &Query,
+    ) -> (&'c crate::config::ProfileCfg, QType, &'static str) {
+        let (qtype, rule) = cfg
+            .classifier
+            .classify(&q.text, q.categories.as_deref(), q.freshness);
+        if let Some(p) = q.profile.as_deref().and_then(|n| cfg.profiles.get(n)) {
             return (p, p.qtype, "profile");
         }
         let name = match qtype {
@@ -199,23 +269,25 @@ impl Engine {
             QType::Encyclopedic => "reference",
             QType::General => "general",
         };
-        (&self.cfg.profiles[name], qtype, rule)
+        (&cfg.profiles[name], qtype, rule)
     }
 
     /// Cache, then single-flight, then the chain. The caller's name is a metrics label; its budget limits quota-provider calls.
     pub async fn search(&self, q: &Query, who: &Caller) -> Result<Served, Failure> {
+        let cfg = self.cfg();
+        let cfg = &*cfg;
         let consumer = who.name.as_str();
         let now = self.clock.now();
-        let (profile, qtype, rule) = self.profile_of(q);
+        let (profile, qtype, rule) = self.profile_of(cfg, q);
         let fresh = q.freshness.map(|f| f.as_str()).unwrap_or("");
         let key = cache::key(&q.text, &q.language, q.count, q.page, fresh, &q.categories);
-        let use_cache = self.cfg.cache.enabled;
-        let repeats = if self.cfg.loop_max_repeats > 0 {
-            self.note_loop(consumer, &key, now)
+        let use_cache = cfg.cache.enabled;
+        let repeats = if cfg.loop_max_repeats > 0 {
+            self.note_loop(cfg, consumer, &key, now)
         } else {
             1
         };
-        if repeats > self.cfg.loop_max_repeats && self.cfg.loop_max_repeats > 0 {
+        if repeats > cfg.loop_max_repeats && cfg.loop_max_repeats > 0 {
             self.metrics
                 .inc("eri_search_loop_refused_total", &[("consumer", consumer)]);
             return Err(Failure {
@@ -264,10 +336,10 @@ impl Engine {
                     shared
                 }
                 // the leader went away: run on our own
-                Err(_) => Arc::new(self.chain(q, profile, qtype, rule, who).await),
+                Err(_) => Arc::new(self.chain(cfg, q, profile, qtype, rule, who).await),
             },
             Role::Leader(guard) => {
-                let r: Shared = Arc::new(self.chain(q, profile, qtype, rule, who).await);
+                let r: Shared = Arc::new(self.chain(cfg, q, profile, qtype, rule, who).await);
                 if use_cache
                     && let Ok(a) = r.as_ref()
                     && !a.degraded
@@ -280,7 +352,7 @@ impl Engine {
                                 provider: a.provider.to_string(),
                                 out: a.out.clone(),
                             };
-                            if self.cfg.cache.persist
+                            if cfg.cache.persist
                                 && let Ok(body) = serde_json::to_string(&c)
                             {
                                 self.store.cache_put(&key, self.clock.now() + ttl, &body);
@@ -326,31 +398,28 @@ impl Engine {
     /// The order to try: the policy's order for the query type, with providers whose pool was seen thin moved to the end.
     fn order(
         &self,
+        cfg: &Config,
         profile: &crate::config::ProfileCfg,
         qtype: QType,
         now: i64,
     ) -> Vec<&'static str> {
-        let base = self.cfg.order_for(profile, qtype);
+        let base = cfg.order_for(profile, qtype);
         let thin = |n: &str| self.pool(n).is_some_and(|p| p.thin_until > now);
         let mut out: Vec<&'static str> = base.iter().copied().filter(|n| !thin(n)).collect();
         out.extend(base.iter().copied().filter(|n| thin(n)));
         out
     }
 
-    fn observe(&self, name: &'static str, out: &ProviderOut, now: i64) {
+    fn observe(&self, cfg: &Config, name: &'static str, out: &ProviderOut, now: i64) {
         let Some(n) = out.engines_ok else { return };
-        let thin = n < self.cfg.min_engines || (n == 0 && !out.unresponsive.is_empty());
+        let thin = n < cfg.min_engines || (n == 0 && !out.unresponsive.is_empty());
         self.pools.lock().unwrap_or_else(|p| p.into_inner()).insert(
             name,
             Pool {
                 engines_ok: n,
                 unresponsive: out.unresponsive.clone(),
                 at: now,
-                thin_until: if thin {
-                    now + self.cfg.thin_recheck_secs
-                } else {
-                    0
-                },
+                thin_until: if thin { now + cfg.thin_recheck_secs } else { 0 },
             },
         );
         self.metrics.set(
@@ -370,11 +439,11 @@ impl Engine {
         );
     }
 
-    fn alert_check(&self, name: &str, now: i64, used: crate::store::Used) {
-        let Some(pc) = self.cfg.provider(name) else {
+    fn alert_check(&self, cfg: &Config, name: &str, now: i64, used: crate::store::Used) {
+        let Some(pc) = cfg.provider(name) else {
             return;
         };
-        let at = self.cfg.alert_at;
+        let at = cfg.alert_at;
         let warn = |period: &str, key: String, used: u64, cap: u64| {
             if cap > 0 && (used as f64) >= (cap as f64) * at {
                 let first = self
@@ -399,6 +468,7 @@ impl Engine {
 
     async fn chain(
         &self,
+        cfg: &Config,
         q: &Query,
         profile: &crate::config::ProfileCfg,
         qtype: QType,
@@ -408,8 +478,8 @@ impl Engine {
         let mut attempts = Vec::new();
         let mut degraded: Option<(&'static str, ProviderOut)> = None;
         let mut empty: Option<(&'static str, ProviderOut)> = None;
-        for name in self.order(profile, qtype, self.clock.now()) {
-            let (Some(pc), Some(ad)) = (self.cfg.provider(name), self.adapter(name)) else {
+        for name in self.order(cfg, profile, qtype, self.clock.now()) {
+            let (Some(pc), Some(ad)) = (cfg.provider(name), self.adapter(name)) else {
                 continue;
             };
             let now = self.clock.now();
@@ -435,15 +505,25 @@ impl Engine {
                 skip("circuit_open", &mut attempts);
                 continue;
             }
-            if let Some(b) = self.buckets.get(name)
-                && let Err(wait) = b.take()
-            {
+            let first = self
+                .buckets
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .get(name)
+                .map(|b| b.take());
+            if let Some(Err(wait)) = first {
                 if wait * 1000.0 > pc.throttle_wait_ms as f64 {
                     skip("throttled", &mut attempts);
                     continue;
                 }
                 tokio::time::sleep(Duration::from_secs_f64(wait)).await;
-                if b.take().is_err() {
+                let again = self
+                    .buckets
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .get(name)
+                    .map(|b| b.take());
+                if matches!(again, Some(Err(_))) {
                     skip("throttled", &mut attempts);
                     continue;
                 }
@@ -459,11 +539,11 @@ impl Engine {
                 monthly_cap: pc.monthly_cap,
                 enforce_caps: !pc.allow_over_cap,
                 cost_micro,
-                ceiling_micro: (self.cfg.budget_ceiling * MICRO).round() as u64,
+                ceiling_micro: (cfg.budget_ceiling * MICRO).round() as u64,
                 client: (quota && who.budget > 0).then(|| (who.name.clone(), who.budget)),
             };
             match self.store.reserve(name, now, &limits) {
-                Ok(used) => self.alert_check(name, now, used),
+                Ok(used) => self.alert_check(cfg, name, now, used),
                 Err(why) => {
                     skip(why.as_str(), &mut attempts);
                     continue;
@@ -521,13 +601,13 @@ impl Engine {
                 }
                 Ok(out) => {
                     self.breaker.success(name);
-                    self.observe(name, &out, now);
+                    self.observe(cfg, name, &out, now);
                     let mut out = out;
                     for h in out.hits.iter_mut().filter(|h| h.url.starts_with('/')) {
                         h.url = format!("{}{}", pc.public_url, h.url);
                     }
                     // a thin SearXNG pool, or a local library with no good hit: a fallback of last resort
-                    let thin = out.engines_ok.is_some_and(|n| n < self.cfg.min_engines)
+                    let thin = out.engines_ok.is_some_and(|n| n < cfg.min_engines)
                         || out.confident == Some(false);
                     if out.hits.is_empty() {
                         attempts.push(Attempt {
@@ -600,13 +680,14 @@ impl Engine {
     /// A light health probe of the free providers that report their pool (SearXNG): one request, no cap taken, no cache. The
     /// scheduler (main) calls it at most `probe_per_day` times a day.
     pub async fn probe(&self) -> Vec<(&'static str, usize, usize)> {
+        let cfg = self.cfg();
         let mut seen = vec![];
-        for pc in self.cfg.providers.iter().filter(|p| p.class == Class::Free) {
+        for pc in cfg.providers.iter().filter(|p| p.class == Class::Free) {
             let Some(ad) = self.adapter(pc.name) else {
                 continue;
             };
             let q = Query {
-                text: self.cfg.probe_query.clone(),
+                text: cfg.probe_query.clone(),
                 language: Some("en".into()),
                 count: 5,
                 page: 1,
@@ -615,9 +696,13 @@ impl Engine {
                 profile: None,
                 now: self.clock.now(),
             };
-            if let Some(b) = self.buckets.get(pc.name)
-                && b.take().is_err()
-            {
+            let throttled = self
+                .buckets
+                .read()
+                .unwrap_or_else(|p| p.into_inner())
+                .get(pc.name)
+                .map(|b| b.take());
+            if matches!(throttled, Some(Err(_))) {
                 continue;
             }
             let t0 = Instant::now();
@@ -637,7 +722,7 @@ impl Engine {
                 "provider probe"
             );
             if let Some(out) = parsed {
-                self.observe(pc.name, &out, self.clock.now());
+                self.observe(&cfg, pc.name, &out, self.clock.now());
                 seen.push((pc.name, out.engines_ok.unwrap_or(0), out.unresponsive.len()));
             }
         }
@@ -646,11 +731,11 @@ impl Engine {
 
     /// Everything `/v1/usage` and `/metrics` say about providers: names and numbers only.
     pub fn usage(&self) -> serde_json::Value {
+        let cfg = self.cfg();
         use serde_json::json;
         let now = self.clock.now();
-        let at = self.cfg.alert_at;
-        let providers: Vec<_> = self
-            .cfg
+        let at = cfg.alert_at;
+        let providers: Vec<_> = cfg
             .providers
             .iter()
             .map(|p| {
@@ -700,14 +785,14 @@ impl Engine {
         let spent = self.store.spent(now);
         self.metrics.set("eri_search_budget_spent", &[], spent);
         self.metrics
-            .set("eri_search_budget_ceiling", &[], self.cfg.budget_ceiling);
+            .set("eri_search_budget_ceiling", &[], cfg.budget_ceiling);
         self.metrics
             .set("eri_search_cache_entries", &[], self.cache.len() as f64);
         json!({
             "providers": providers,
             "cache": {"entries": self.cache.len(), "hits": hits, "misses": misses,
                 "hit_rate": if hits + misses > 0.0 { hits / (hits + misses) } else { 0.0 }},
-            "budget": {"spent": spent, "ceiling": self.cfg.budget_ceiling},
+            "budget": {"spent": spent, "ceiling": cfg.budget_ceiling},
         })
     }
 }

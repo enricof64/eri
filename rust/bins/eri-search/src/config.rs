@@ -42,6 +42,7 @@ struct RawConfig {
     profiles: BTreeMap<String, RawProfile>,
     loop_guard: RawLoop,
     fetch: RawFetch,
+    admin: RawAdmin,
 }
 
 #[derive(Deserialize, Default)]
@@ -113,6 +114,13 @@ pub struct FetchCfg {
     pub per_consumer_per_min: u64,
     pub allow_hosts: Vec<String>,
     pub deny_hosts: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RawAdmin {
+    /// the admin API's own listen address; empty = the admin API is off (the default)
+    listen: String,
 }
 
 #[derive(Deserialize)]
@@ -339,6 +347,8 @@ pub struct ProviderCfg {
     pub content: String,
     pub class: Class,
     pub key: Option<Secret>,
+    /// the name of the variable the key is read from (never its value)
+    pub key_env: Option<String>,
     pub timeout_ms: u64,
     /// 0 = no cap
     pub daily_cap: u64,
@@ -411,6 +421,7 @@ pub struct Config {
     pub loop_max_repeats: u32,
     pub loop_window_secs: i64,
     pub fetch: FetchCfg,
+    pub admin_listen: Option<String>,
 }
 
 impl Config {
@@ -466,6 +477,7 @@ impl Config {
                     a.name()
                 ));
             }
+            let mut key_var = None;
             let key = match a.key_env() {
                 None => None,
                 Some(def) => {
@@ -474,6 +486,7 @@ impl Config {
                     } else {
                         &p.key_env
                     };
+                    key_var = Some(var.to_string());
                     eri_config::secret(env, var)
                         .map_err(|e| e.to_string())?
                         .map(Secret::new)
@@ -496,6 +509,7 @@ impl Config {
                 base,
                 class,
                 key,
+                key_env: key_var,
                 timeout_ms: p.timeout_ms.clamp(500, 60_000),
                 daily_cap: p.daily_cap,
                 monthly_cap: p.monthly_cap,
@@ -636,6 +650,13 @@ impl Config {
             profiles,
             loop_max_repeats: raw.loop_guard.max_repeats,
             loop_window_secs: raw.loop_guard.window_secs.clamp(1, 3600),
+            admin_listen: if raw.admin.listen.is_empty() {
+                None
+            } else if raw.admin.listen.parse::<std::net::SocketAddr>().is_ok() {
+                Some(raw.admin.listen)
+            } else {
+                return Err("admin.listen: not an address like 127.0.0.1:8812".into());
+            },
             fetch: {
                 let f = raw.fetch;
                 if f.user_agent.is_empty()

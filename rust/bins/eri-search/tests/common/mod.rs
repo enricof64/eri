@@ -509,3 +509,90 @@ pub async fn site() -> Site {
         heads: s.heads,
     }
 }
+
+pub const ADMIN: &str = "admin-token-for-tests-0123456789";
+
+/// The gateway booted the way main does (file + stored overrides), with the admin API on a second port.
+pub struct Adm {
+    pub gw: Gw,
+    pub admin: std::net::SocketAddr,
+    client: Client,
+}
+
+pub async fn gateway_admin(toml: &str, env: &[(&str, &str)]) -> Adm {
+    use eri_search::fetch::Fetcher;
+    use eri_search::liveconfig::Base;
+    let toml = format!(
+        "[clients]\nallow_cidrs = [\"127.0.0.0/8\"]\ndefault_rate_per_min = 0\n[server]\ndata_dir = \":memory:\"\n{toml}"
+    );
+    let envmap: std::collections::BTreeMap<String, String> = env
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let base = Base::new(toml, Arc::new(envmap));
+    let (clock, now) = Clock::fixed(T0);
+    let engine = Engine::boot(base, clock.clone()).expect("boot");
+    let fetcher = Fetcher::new(engine.cfg().fetch.clone(), clock);
+    let app = App::with_admin(engine, fetcher, Some(ADMIN));
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let al = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let admin = al.local_addr().unwrap();
+    let (a1, a2) = (app.clone(), app.clone());
+    tokio::spawn(async move {
+        let _ =
+            eri_search::server::serve(l, a1, std::future::pending(), Duration::from_secs(1)).await;
+    });
+    tokio::spawn(async move {
+        let _ =
+            eri_search::server::serve_admin(al, a2, std::future::pending(), Duration::from_secs(1))
+                .await;
+    });
+    Adm {
+        gw: Gw {
+            addr,
+            app,
+            now,
+            client: Client::new(),
+        },
+        admin,
+        client: Client::new(),
+    }
+}
+
+impl Adm {
+    pub async fn call(
+        &self,
+        method: &'static str,
+        path: &str,
+        body: Option<&str>,
+        token: Option<&str>,
+    ) -> (u16, Value) {
+        let base = Base::parse(&format!("http://{}", self.admin)).unwrap();
+        let mut headers = vec![("Content-Type", "application/json".to_string())];
+        if let Some(t) = token {
+            headers.push(("Authorization", format!("Bearer {t}")));
+        }
+        let req = HttpReq {
+            method,
+            path: path.into(),
+            headers,
+            body: body.map(|b| b.as_bytes().to_vec()),
+        };
+        let (s, b) = self
+            .client
+            .send(&base, req, Duration::from_secs(10))
+            .await
+            .expect("admin reachable");
+        (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+    pub async fn get(&self, path: &str) -> (u16, Value) {
+        self.call("GET", path, None, Some(ADMIN)).await
+    }
+    pub async fn put(&self, path: &str, body: &str) -> (u16, Value) {
+        self.call("PUT", path, Some(body), Some(ADMIN)).await
+    }
+    pub async fn post(&self, path: &str, body: &str) -> (u16, Value) {
+        self.call("POST", path, Some(body), Some(ADMIN)).await
+    }
+}
