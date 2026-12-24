@@ -10,6 +10,7 @@ import secrets
 import time
 import spaces as _spaces_api
 from brain_core.auth import tokens as _tokens
+from brain_core.auth import admin_gate as _admin_gate
 from brain_core.auth.deps import require_actor as any_actor
 from brain_core.scopes import ownership as _own
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -217,7 +218,10 @@ def widening_reauth_problem(act, headers, scope: str, now: float = None):
         return None
     via = getattr(act, "via", "")
     if via == "admin-token":
-        return None
+        # break-glass, except while a second-factor policy is on: then the bare secret proves nothing recent or strong
+        if _admin_gate.counts_as_fresh():
+            return None
+        return "admin_secret_not_fresh"
     if via != "oidc":
         return "person_only"
     raw = str((headers or {}).get(H_AUTH_TIME) or "").strip()
