@@ -966,3 +966,87 @@ fn the_creator_is_told_when_somebody_else_extends_a_link() {
             .any(|a| a.1 == "all" && a.3.starts_with("expiry"))
     );
 }
+
+#[test]
+fn a_link_in_the_tree_is_never_followed_into_a_snapshot() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let sp = s.store.space(A).unwrap();
+    // `Docs/sub` becomes a link to a folder OUTSIDE the space that holds a file of the same name and the same bytes: every check on
+    // sizes and hashes would pass, so only refusing the link itself keeps the snapshot a copy of the space's own file
+    let sub = s.store.phys(&sp, &rel("Docs/sub")).unwrap();
+    let outside = s.dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("c.txt"), b"deep c").unwrap();
+    std::fs::remove_dir_all(&sub).unwrap();
+    std::os::unix::fs::symlink(&outside, &sub).unwrap();
+    let (st, j) = create(&s, &s.alice, &[docs], json!({}));
+    assert_eq!(st, 409, "{j}");
+    assert_eq!(std::fs::read_dir(shares_dir(&s)).unwrap().count(), 0);
+    assert_eq!(
+        std::fs::read_dir(s.dir.join("vol/.eri/shares-work"))
+            .unwrap()
+            .count(),
+        0,
+        "no staging is left behind"
+    );
+}
+
+#[test]
+fn a_file_swapped_for_a_link_or_a_pipe_is_refused() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (_, solo) = world(&s);
+    let sp = s.store.space(A).unwrap();
+    let p = s.store.phys(&sp, &rel("solo.txt")).unwrap();
+    let secret = s.dir.join("secret");
+    std::fs::write(&secret, b"solo").unwrap();
+    std::fs::remove_file(&p).unwrap();
+    std::os::unix::fs::symlink(&secret, &p).unwrap();
+    assert_eq!(create(&s, &s.alice, &[solo], json!({})).0, 409);
+    // a pipe must neither hang the server nor be published
+    std::fs::remove_file(&p).unwrap();
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &p,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .unwrap();
+    assert_eq!(create(&s, &s.alice, &[solo], json!({})).0, 409);
+    assert_eq!(std::fs::read_dir(shares_dir(&s)).unwrap().count(), 0);
+}
+
+#[test]
+fn the_events_directory_turned_into_a_link_is_not_read() {
+    let s = start(&[("ERI_FILES_PUBLIC_LINKS", "1")]);
+    let (docs, _) = world(&s);
+    let id = create(&s, &s.alice, &[docs], json!({})).1["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let line = event::Event {
+        ts: 100,
+        kind: "view".into(),
+        n: None,
+        client: "203.0.113.0/24".into(),
+    }
+    .line();
+    std::fs::write(s.dir.join("events").join(event::file_name(&id)), &line).unwrap();
+    let report = |s: &Srv| {
+        call(
+            s,
+            &s.alice,
+            "GET",
+            &format!("/v1/share-links/{id}/report"),
+            &Value::Null,
+        )
+        .1
+    };
+    assert_eq!(report(&s)["events"].as_array().unwrap().len(), 1);
+    // the writer of the parent replaces the directory by a link to another folder that holds a file of the right name
+    let elsewhere = s.dir.join("elsewhere");
+    std::fs::rename(s.dir.join("events"), &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, s.dir.join("events")).unwrap();
+    assert_eq!(report(&s)["events"].as_array().unwrap().len(), 0);
+}

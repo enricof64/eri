@@ -228,7 +228,8 @@ fn parse_req(b: &Value) -> Result<Req, ApiErr> {
 struct Src {
     path: String,
     meta: Meta,
-    phys: PathBuf,
+    /// The path of the file inside its space: opened component by component, never through a link.
+    rel: Vec<String>,
 }
 
 /// The files of the chosen items, with their path inside the bundle. Folders are walked (bounded); a name the bundle cannot hold
@@ -282,13 +283,14 @@ fn collect(
                     "too many files in one share",
                 ));
             }
-            let phys = store
+            // the names are checked once here; the file is opened later by `open_regular_beneath`, which does not follow links
+            store
                 .phys(sp, &rel)
                 .ok_or_else(|| bad("an item cannot be shared"))?;
             out.push(Src {
                 path: bpath,
                 meta: cur,
-                phys,
+                rel,
             });
         }
     }
@@ -426,12 +428,20 @@ fn build(
         let mut all_scanned = scan.is_some();
         let mut entries = Vec::with_capacity(files.len());
         for (n, f) in files.iter().enumerate() {
-            let md = std::fs::symlink_metadata(&f.phys).map_err(|_| changed())?;
+            // ONE open of the source, beneath the space root, with no link followed on the way; what is checked (a regular file of the
+            // size the index says) and what is copied is that same descriptor, so nothing can be swapped in between
+            let src = fsops::open_regular_beneath(&sp.root, &f.rel).map_err(|_| changed())?;
+            let md = src.metadata().map_err(|_| changed())?;
             if !md.is_file() || md.len() != f.meta.size {
                 return Err(changed());
             }
             let dst = stage.join("f").join(n.to_string());
-            fsops::reflink_or_copy(&f.phys, &dst).map_err(io_err)?;
+            fsops::reflink_or_copy_file(&src, &dst).map_err(io_err)?;
+            // the source did not change under the copy
+            let after = src.metadata().map_err(|_| changed())?;
+            if after.len() != md.len() || after.modified().ok() != md.modified().ok() {
+                return Err(changed());
+            }
             let (hash, len) = eri_files_core::store::hash_file(&dst).map_err(io_err)?;
             if len != f.meta.size || f.meta.hash.as_ref().is_some_and(|h| *h != hash) {
                 return Err(changed());
@@ -483,6 +493,15 @@ fn build(
             .to_json()
             .map_err(|_| bad("the selection cannot be published"))?;
         write_manifest(&stage.join("manifest.json"), &json, true).map_err(io_err)?;
+        // what is about to become visible to the public gateway is exactly what the manifest says, and nothing else
+        verify_stage(&stage, &m).map_err(|why| {
+            eri_obs::tracing::error!("a snapshot did not pass its own check: {why}");
+            err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "internal error",
+            )
+        })?;
         fsops::fsync_dir(&stage.join("f")).map_err(io_err)?;
         fsops::fsync_dir(&stage).map_err(io_err)?;
         std::fs::set_permissions(&stage, std::fs::Permissions::from_mode(0o750)).map_err(io_err)?;
@@ -504,6 +523,46 @@ fn build(
         let _ = std::fs::remove_dir_all(&stage);
     }
     result
+}
+
+/// The staged tree before it is renamed into the gateway's view: only `manifest.json` and `f/`, in `f/` exactly the blobs `0..n`, each a
+/// regular file with ONE name (a second name would be a live view of another file), of the size the manifest says.
+pub fn verify_stage(stage: &FsPath, m: &Manifest) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let mut top: Vec<String> = std::fs::read_dir(stage)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    top.sort();
+    if top != ["f", "manifest.json"] {
+        return Err("unexpected entries in the bundle".into());
+    }
+    let plain = |p: &FsPath| std::fs::symlink_metadata(p).map_err(|e| e.to_string());
+    if !plain(&stage.join("f"))?.is_dir() || !plain(&stage.join("manifest.json"))?.is_file() {
+        return Err("the bundle is not made of a folder and a file".into());
+    }
+    let mut blobs: Vec<String> = std::fs::read_dir(stage.join("f"))
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    blobs.sort();
+    let mut want: Vec<String> = (0..m.entries.len()).map(|n| n.to_string()).collect();
+    want.sort();
+    if blobs != want {
+        return Err("the blobs are not exactly the entries".into());
+    }
+    for e in &m.entries {
+        let md = plain(&stage.join("f").join(e.n.to_string()))?;
+        if !md.is_file() || md.nlink() != 1 || md.len() != e.size {
+            return Err(format!(
+                "blob {} is not a lone regular file of its size",
+                e.n
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn changed() -> ApiErr {
@@ -712,6 +771,10 @@ fn summary(app: &App, id: &str) -> Summary {
     let Some(dir) = &app.cfg.share_events_dir else {
         return s;
     };
+    // the directory itself must not have been turned into a link by the (untrusted) writer of its parent
+    if !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+        return s;
+    }
     let path = dir.join(event::file_name(id));
     // the directory is the gateway's: open ONE file by its computed name, never following a link and never blocking on a pipe
     let Ok(mut f) = std::fs::OpenOptions::new()
@@ -1018,5 +1081,92 @@ pub fn sweep(app: &App, now: i64) {
                 let _ = remove_bundle(&dir, &work, &name);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eri_share_core::manifest::Entry;
+    use std::os::unix::fs::symlink;
+
+    fn manifest(sizes: &[u64]) -> Manifest {
+        let mut m = eri_share_core::manifest::Manifest {
+            v: 1,
+            id: "AAAAAAAAAAAAAAAAAAAAAA".into(),
+            producer: "files".into(),
+            created: 1_790_000_000,
+            expires: 1_790_086_400,
+            password: pass::hash_password("correct horse battery").unwrap(),
+            epoch: 1,
+            max_downloads: None,
+            mode: "download".into(),
+            note: String::new(),
+            title: "t".into(),
+            scan: "clean".into(),
+            entries: vec![],
+        };
+        for (n, size) in sizes.iter().enumerate() {
+            m.entries.push(Entry {
+                n: n as u32,
+                path: format!("f{n}.txt"),
+                size: *size,
+                blake3: "0".repeat(64),
+                kind: "other".into(),
+                inline: false,
+            });
+        }
+        m
+    }
+
+    fn stage(tag: &str, blobs: &[&[u8]]) -> (PathBuf, Manifest) {
+        let d = std::env::temp_dir().join(format!("erif-vs-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("f")).unwrap();
+        for (n, b) in blobs.iter().enumerate() {
+            std::fs::write(d.join("f").join(n.to_string()), b).unwrap();
+        }
+        let m = manifest(&blobs.iter().map(|b| b.len() as u64).collect::<Vec<_>>());
+        std::fs::write(d.join("manifest.json"), m.to_json().unwrap()).unwrap();
+        (d, m)
+    }
+
+    #[test]
+    fn a_staged_bundle_is_exactly_what_its_manifest_says() {
+        let (d, m) = stage("ok", &[b"one", b"three"]);
+        assert!(verify_stage(&d, &m).is_ok());
+        // an extra blob, an extra top-level file, a missing blob
+        std::fs::write(d.join("f/2"), b"x").unwrap();
+        assert!(verify_stage(&d, &m).is_err());
+        std::fs::remove_file(d.join("f/2")).unwrap();
+        std::fs::write(d.join("stowaway"), b"x").unwrap();
+        assert!(verify_stage(&d, &m).is_err());
+        std::fs::remove_file(d.join("stowaway")).unwrap();
+        std::fs::remove_file(d.join("f/1")).unwrap();
+        assert!(verify_stage(&d, &m).is_err());
+        // a second name for a blob: a hard link is a live view of another file
+        std::fs::write(d.join("f/1"), b"three").unwrap();
+        assert!(verify_stage(&d, &m).is_ok());
+        std::fs::hard_link(d.join("f/1"), d.join("alias")).unwrap();
+        assert!(verify_stage(&d, &m).is_err(), "the alias is an extra entry");
+        std::fs::remove_file(d.join("alias")).unwrap();
+        let other = std::env::temp_dir().join(format!("erif-vs-other-{}", std::process::id()));
+        std::fs::write(&other, b"three").unwrap();
+        std::fs::remove_file(d.join("f/1")).unwrap();
+        std::fs::hard_link(&other, d.join("f/1")).unwrap();
+        assert!(verify_stage(&d, &m).is_err(), "a blob with two names");
+        std::fs::remove_file(d.join("f/1")).unwrap();
+        // a link in place of a blob, a wrong size, a link in place of the folder
+        symlink(&other, d.join("f/1")).unwrap();
+        assert!(verify_stage(&d, &m).is_err());
+        std::fs::remove_file(d.join("f/1")).unwrap();
+        std::fs::write(d.join("f/1"), b"thr").unwrap();
+        assert!(verify_stage(&d, &m).is_err());
+        std::fs::write(d.join("f/1"), b"three").unwrap();
+        std::fs::rename(d.join("f"), d.join("g")).unwrap();
+        symlink(d.join("g"), d.join("f")).unwrap();
+        assert!(verify_stage(&d, &m).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_file(&other);
     }
 }
