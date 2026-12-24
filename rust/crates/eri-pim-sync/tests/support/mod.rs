@@ -3,6 +3,8 @@
 //! fake local calendar is a map plus a journal with origins. Every name, address and text here is invented (`example.test`).
 #![allow(dead_code)]
 
+pub mod google;
+
 use chrono::{DateTime, TimeZone, Utc};
 use eri_pim_sync::local::{
     LocalCalendar, LocalChange, LocalChangeKind, LocalError, LocalSeq, Origin,

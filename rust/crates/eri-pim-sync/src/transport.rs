@@ -2,7 +2,7 @@
 //! How a sync adapter reaches a remote: a request/response trait with NO socket in it. The real implementation lives on the socket
 //! side (`eri-connect-http`), tests use a recording fake server.
 //!
-//! The verbs split in two types on purpose. [`ReadVerb`] (GET, PROPFIND, REPORT) builds a request freely. A [`WriteVerb`] (PUT,
+//! The verbs split in two types on purpose. [`ReadVerb`] (GET, PROPFIND, REPORT) builds a request freely. A [`WriteVerb`] (PUT, POST, PATCH,
 //! DELETE) builds one only through [`SyncRequest::write`], which takes a `&WriteGrant`: without a grant issued for this link there
 //! is no value of a request that writes. This is the guarantee that replaces "no write verbs": *write verbs exist only behind a
 //! grant issued for a calendar explicitly enabled for write, with the global flag on.* The importers' `Method` is untouched.
@@ -21,6 +21,10 @@ pub enum ReadVerb {
 pub enum WriteVerb {
     Put,
     Delete,
+    /// create (the Google Calendar API's `events.insert`)
+    Post,
+    /// a partial update (the Google Calendar API's `events.patch`)
+    Patch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,6 +41,8 @@ impl Verb {
             Verb::Read(ReadVerb::Report) => "REPORT",
             Verb::Write(WriteVerb::Put) => "PUT",
             Verb::Write(WriteVerb::Delete) => "DELETE",
+            Verb::Write(WriteVerb::Post) => "POST",
+            Verb::Write(WriteVerb::Patch) => "PATCH",
         }
     }
     pub fn is_write(self) -> bool {

@@ -1,8 +1,8 @@
 # ERI PIM: two-way calendar sync with external calendars
 
-State: **design, adapter interface, engine and CalDAV adapter** (crate `rust/crates/eri-pim-sync`, pure; the socket side is
-`eri-connect-http`). Operator guide: [operate/pim-calendar-sync.md](../operate/pim-calendar-sync.md). The Google Calendar API and Microsoft
-Graph adapters come next, on top of the interface. The runner and the eri-pim side of the local port are the last slice. Nothing is deployed,
+State: **design, adapter interface, engine, CalDAV adapter and Google Calendar API adapter** (crate `rust/crates/eri-pim-sync`, pure; the socket side is
+`eri-connect-http`). Operator guide: [operate/pim-calendar-sync.md](../operate/pim-calendar-sync.md). Microsoft
+Graph comes next, on top of the interface. The runner and the eri-pim side of the local port are the last slice. Nothing is deployed,
 every flag defaults to "no writes".
 
 ## Decision this implements
@@ -206,7 +206,7 @@ value from the runner; `Debug` never prints them and no error code carries one.
 | Adapter | Cursor | Version | Notes |
 |---|---|---|---|
 | **CalDAV** (next slice) | sync-token (`sync-collection`) when the server has one, else ctag then an ETag listing | `ETag` | `If-None-Match: *` on create, `If-Match` on replace and delete; `PUT`/`DELETE` only through a grant. Cannot suppress notifications: attendee writes follow rule 6 |
-| **Google Calendar API** (after) | `syncToken` (410 -> full read) | event `etag` | instances are separate events: group by `recurringEventId`; `sendUpdates=none` for `Suppress`; `If-Match` on update/patch; reuse the account's OAuth client and sealed tokens |
+| **Google Calendar API** (done) | `syncToken` (410 -> full read) | event `etag` | instances are separate events: group by `recurringEventId`; `sendUpdates=none` for `Suppress`; `If-Match` on update/patch; reuse the account's OAuth client and sealed tokens |
 | **Microsoft Graph** (after) | delta link | `@odata.etag` | same grouping; no suppression switch for organiser updates, so rule 6 applies unless the link opts in |
 
 ## Slices
@@ -215,8 +215,43 @@ value from the runner; `Debug` never prints them and no error code carries one.
    tests, and the boundary tests.
 2. **Done**: the engine, the CalDAV adapter, the grant-gated write request, `SyncTransport` for `eri-connect-http`, a fake CalDAV server with
    golden transcripts, and the operator runbook; the "no write verbs" guarantee text and its tests are updated.
-3. **Google Calendar API adapter** (a second agent, on the interface of this PR).
+3. **Done**: the Google Calendar API adapter (`eri-pim-sync/src/google`), see "The Google adapter" below.
 4. The eri-pim side of the local port (a change journal with origin on the calendar tables), the runner, the TLS transport, Graph.
+
+## The Google adapter
+
+`GoogleAdapter` (REST v3, over `SyncTransport`, so it has no socket either) keeps the rules above:
+
+* **Unit and version.** `RemoteId` is the series master's event id. `RemoteVersion` is the sorted JSON of `id -> etag` for the master, its
+  exceptions and its cancelled instances, so a write can send each event its own `If-Match` and a change to any of them is a change of the
+  object. A group is read by the series' `iCalUID`. A cancelled instance is an `EXDATE`; a moved instance is a `RECURRENCE-ID` override.
+* **Cursor.** `sync:<nextSyncToken>`, or `upd:<time>` (`updatedMin`) when Google gives no token. A `410` on a listing is `SyncTokenInvalid`
+  (a full read); a `410` on a delete is `NotFound` (done). A full read asks `timeMin = now - 30 days`; an id that is known and not listed
+  is asked for with a `GET` (up to 100) before it is called removed, because an event that left the window is not deleted.
+* **Notifications.** Every `insert`, `patch` and `delete` carries `sendUpdates`: `none` for `Notify::Suppress`, `all` for
+  `Notify::RemoteSchedules`. Google can be told to stay quiet, so an invited event is not held for that reason; ERI never sends an
+  invitation itself and never makes Google send one unless the link says `remote_schedules`.
+* **What stays untouched.** Writes are `patch`. `conferenceData`, `reminders`, `organizer` are never in a body and `conferenceDataVersion`
+  is never sent. The conference link is shown as `X-GOOGLE-CONFERENCE` (read-only).
+* **Identity and echo.** A created event gets a deterministic id (`new_id`: `eri` + base32hex of a hash of the uid) and
+  `extendedProperties.private.eriUid` (the ERI uid) and `eriEcho` (a short hash of what ERI wrote). A retried insert gets `409`: if the id
+  belongs to a deleted event it is revived, if it is live the write is a precondition failure. After a write the adapter reads the group
+  back and returns its version, so the next delta is recognised as ours.
+* **What Google has no field for** (alarms, `X-ERI-LINKED-PERSON`, categories, ...) is carried in `extendedProperties.private` (8 pieces of
+  900 characters) and put back on a pull. More than that is not carried (none of it, not half).
+* **Replacing a group.** Only the components whose Google body differs are patched (the master, then each instance by `originalStart`);
+  an unchanged object writes nothing. An exception that Google has and the object no longer has cannot be turned back into a plain
+  instance through the API: the write stops before anything is sent (`exception_revert_unsupported`).
+* **Read-only.** A calendar whose `accessRole` is not `owner|writer` (`read_only_calendar`) and an event whose `eventType` is not `default`
+  (`read_only_event`) are never written. A time zone that is not IANA or Windows-mapped is `tz_unmapped`.
+* **Credentials.** A `TokenSource` gives short-lived access tokens; one `401` asks for a fresh one, a second is `Auth`. The refresh token
+  stays sealed where the Google account link keeps it.
+
+Not verified against Google (a fake server models them): which list parameters are refused together with `syncToken` and whether a
+listing cut by `timeMin` still returns `nextSyncToken` (the adapter falls back to `updatedMin` when it does not); whether `insert` accepts
+a client-chosen id of that shape and whether a deleted id is reused with `409`; whether a cancelled exception keeps its `iCalUID` in a
+listing; the instance id form and the `originalStart` filter for all-day series; the size limits of private extended properties; whether
+a `patch` with identical values bumps the `etag`.
 
 ## Known limits of this slice
 
