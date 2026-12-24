@@ -12844,6 +12844,8 @@
         "failed": "Non ha funzionato: la bozza potrebbe essere scaduta.",
         "can_not": "Solo il proprietario di questo agente può approvare o rifiutare.",
         "open_mailbox": "Apri la casella (sola lettura)",
+        "banner": "Stai guardando la casella dell'agente \"{name}\". È in sola lettura: da qui non si può spostare, eliminare o inviare nulla.",
+        "back": "Torna alle mie caselle",
         "more": "Mostra altro"
       },
       "explain": {

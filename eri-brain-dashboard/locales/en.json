@@ -12713,6 +12713,8 @@
         "failed": "That did not work: the draft may have expired.",
         "can_not": "Only the owner of this agent can approve or reject.",
         "open_mailbox": "Open the mailbox (read only)",
+        "banner": "You are looking at the agent mailbox \"{name}\". It is read only: nothing here can be moved, deleted or sent.",
+        "back": "Back to my mailboxes",
         "more": "Show more"
       },
       "explain": {

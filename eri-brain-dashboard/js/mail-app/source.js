@@ -307,7 +307,7 @@ function demoSource() {
       if (folder === 'starred') r = r.filter(x => x.flags.includes('flagged'));
       else if (folder === 'attachments') r = r.filter(x => x.has_att);
       else if (folder !== 'inbox') r = [];
-      if (account) r = r.filter(x => x.mailbox === account);
+      r = account ? r.filter(x => x.mailbox === account) : r.filter(x => x.mailbox !== 'demo-agent');       // like the server: an agent mailbox is looked at on purpose
       if (unread) r = r.filter(x => !x.flags.includes('seen'));
       return { items: r.map(x => ({ ...x })), next: null, failed: [] };
     },
@@ -323,7 +323,7 @@ function demoSource() {
       await wait(40);
       const p = parse(text);
       const inF = (p.ops.find(o => o.key === 'in') || {}).value;
-      let r = (inF && inF !== 'inbox' ? [] : rows.filter(x => !x.gone)).filter(x => (!scope || x.mailbox === scope) && matches(x, p));
+      let r = (inF && inF !== 'inbox' ? [] : rows.filter(x => !x.gone)).filter(x => (scope ? x.mailbox === scope : x.mailbox !== 'demo-agent') && matches(x, p));
       return { rows: toRows(r.map(x => ({ ...x }))), next: null, ms: Math.max(1, Date.now() - t0) };
     },
     async setMode(mailbox, mode) {
