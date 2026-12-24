@@ -16,10 +16,20 @@ class FinanceDemoSource : FinanceSource {
         return household()
     }
 
+    /** The «Budget» tab's demo: a small state machine, so a demo edit shows up on the next read. */
+    private val cashflow = FinanceDemoCashflow()
+
+    override suspend fun planCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String {
+        if (operation !in FinanceApi.CASHFLOW_OPS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not a cash-flow operation")
+        return cashflow.plan(write, operation, args)
+    }
+
     private fun household(): String = if (sharing) FinanceDemoHousehold.SHARING else FinanceDemoHousehold.NOT_SHARING
 
     override suspend fun fetch(path: String, query: Map<String, String>): String {
         if (path == "household") return household()
+        if (path.startsWith("cashflow/")) return cashflow.body(path.removePrefix("cashflow/"))
+            ?: throw FinanceException(FinanceFailure.NOT_FOUND, "finance.not_found", "no demo for this route")
         FinanceDemoBudgetJson.bodies[path]?.let { return it }
         val stem = when {
             path.startsWith("accounts/") && path.endsWith("/investment") -> "investment"
