@@ -93,9 +93,15 @@ and receives the pack as data in the request.
 - **Custom sets** (`origin: custom`, with an `owner`) are labelled
   «custom, unverified», cannot claim better, and have a flat-tax mode. A missing
   pack answers `no_pack`: the custom mode, never a guess.
-- **Which country or regime a person uses is configuration of the deployment**,
-  loaded at run time from outside the repository. The repository holds only the
-  mechanism and invented test packs (`tests/data/tax/`, country codes `XA`, `XB`).
+- **Shipped packs are public law as data** (`tax-packs/<COUNTRY>/<year>-v<n>.json`,
+  rules in [`tax-packs/README.md`](../../tax-packs/README.md)); CI loads every one.
+  **Which country, residence or regime a person uses is never in a pack**: it is
+  an input to an estimate, or a person's custom set kept outside the repository.
+  The mechanism is tested with invented packs (`tests/data/tax/`, country codes
+  `XA`, `XB`).
+- **`situation`** (optional, on the household table and the taper) lets a pack
+  keep one table per household situation; **`gaps`** lists what the vocabulary
+  could not express, which the estimate prints as «not modelled».
 
 ## 2. Performance (`performance`, `performance_series`)
 
