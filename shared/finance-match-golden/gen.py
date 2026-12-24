@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_coverage as CV, cashflow_distribute as CDI, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -766,9 +766,62 @@ def coverage_cases() -> list[dict]:
     return out
 
 
+def distribute_cases() -> list[dict]:
+    """The arithmetic of the Allocation (docs/dev/eri-finance-cashflow.md 12, CF8), Python only (10.1: the Rust crates do not read this kind): the proportional reduction of the
+    flexible targets by largest remainder, never below what is already spent, and the starting split scaled down to the pool. A hand-checkable cut, ties to the smaller id, a floor
+    that binds, floors that do not fit, a pool at zero and below, an exact fit, and the requests that must be refused. Appended AFTER the forecast cases."""
+    def r(i, target, spent=0):
+        return {"id": i, "target_cents": target, "spent_cents": spent}
+    red = [
+        ("fits-nothing-to-cut", 60000, [r("dining", 20000), r("gifts", 5000)]),
+        ("exact-fit", 25000, [r("dining", 20000), r("gifts", 5000)]),
+        ("a-hand-cut-in-proportion", 60000, [r("dining", 40000), r("gifts", 20000), r("fun", 10000)]),
+        ("one-cent-leftover-goes-to-the-largest-fraction", 100, [r("a", 40), r("b", 40), r("c", 30)]),
+        ("ties-go-to-the-smaller-id", 10, [r("b", 7), r("a", 7), r("c", 7)]),
+        ("a-floor-that-binds-the-others-give-more", 30000, [r("dining", 30000, 25000), r("gifts", 20000, 0), r("fun", 10000, 0)]),
+        ("spent-above-target-is-the-target", 5000, [r("dining", 3000, 9000), r("gifts", 4000, 0)]),
+        ("floors-do-not-fit", 10000, [r("dining", 30000, 25000), r("gifts", 20000, 15000)]),
+        ("a-pool-at-zero", 0, [r("dining", 3000, 1000), r("gifts", 2000, 0)]),
+        ("a-negative-pool", -5000, [r("dining", 3000, 1000), r("gifts", 2000, 0)]),
+        ("nothing-spent-everything-cut", 0, [r("dining", 3000), r("gifts", 2000)]),
+        ("one-envelope", 7777, [r("only", 10000, 2000)]),
+        ("no-envelopes", 1000, []),
+        ("a-zero-target-never-gives", 100, [r("zero", 0), r("some", 500)]),
+    ]
+    sug = [
+        ("suggestion-fits-as-it-is", 100000, [("dining", 30000), ("gifts", 5000)]),
+        ("suggestion-scaled-down-to-the-pool", 30000, [("dining", 30000), ("gifts", 20000), ("fun", 10000)]),
+        ("suggestion-ties-go-to-the-smaller-id", 10, [("b", 7), ("a", 7), ("c", 7)]),
+        ("suggestion-with-no-pool", 0, [("dining", 3000)]),
+        ("suggestion-with-a-negative-pool", -100, [("dining", 3000)]),
+        ("suggestion-of-nothing", 5000, [("dining", 0), ("gifts", 0)]),
+    ]
+    bad = [
+        ("refused-a-negative-target", "reduce", 100, [r("a", -1)]),
+        ("refused-two-envelopes-with-one-id", "reduce", 100, [r("a", 1), r("a", 2)]),
+        ("refused-a-float-pool", "reduce", 1.5, [r("a", 1)]),
+        ("refused-an-empty-id", "reduce", 100, [r("", 1)]),
+        ("refused-a-negative-median", "suggest", 100, [{"id": "a", "median_cents": -5}]),
+    ]
+    out = []
+    for name, pool, rows in red:
+        out.append({"kind": "cf_distribute", "name": name, "request": {"op": "reduce", "pool_cents": pool, "rows": rows}, "expect": CDI.reduce_proportionally(pool, rows)})
+    for name, pool, pairs in sug:
+        rows = [{"id": i, "median_cents": m} for i, m in pairs]
+        out.append({"kind": "cf_distribute", "name": name, "request": {"op": "suggest", "pool_cents": pool, "rows": rows}, "expect": CDI.suggest_split(pool, rows)})
+    for name, op, pool, rows in bad:
+        try:
+            (CDI.reduce_proportionally if op == "reduce" else CDI.suggest_split)(pool, rows)
+        except ValueError:
+            out.append({"kind": "cf_distribute", "name": name, "request": {"op": op, "pool_cents": pool, "rows": rows}, "expect": {"error": True}})
+        else:
+            raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases() + fx_transfer_cases() + coverage_cases() + distribute_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 
