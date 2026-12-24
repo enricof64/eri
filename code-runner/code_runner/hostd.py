@@ -228,6 +228,14 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                     str(req.get("command") or ""), protected, resolve=hostops.container_identity,
                     session=str(meta.get("session") or ""), real=lambda p: hostops._resolve(p, strict=False),
                     cwd=str(req.get("cwd") or ""))
+                if cat == asklist.HOST_EXEC and ":own:" in approval:
+                    # the runner judged it the session's own toolchain call (or a plain read) in its worktree; the broker re-judges with the
+                    # (signed) working directory as the only place it may touch. Anything else is an unclassified command: it asks.
+                    from . import autorules
+                    cwd = str(req.get("cwd") or "")
+                    if (cwd and autorules.host_own_exec(str(req.get("command") or ""), cwd, (cwd,))) \
+                            or fullauto.plain_read(str(req.get("command") or "")):
+                        cat = asklist.HOST_OWN
                 if cat == asklist.HOST_DESTRUCTIVE and ":ownrw:" in approval:
                     # the runner took a snapshot of the session's worktree and judged this a cleanup inside it; the
                     # broker re-judges with the (signed) working directory as the only place it may touch

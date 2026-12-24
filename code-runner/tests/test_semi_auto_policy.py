@@ -284,7 +284,7 @@ def test_hostd_accepts_a_cleanup_id_only_for_a_cleanup_in_the_cwd(monkeypatch, t
 
 # ── 6. what Semi-auto asks, in one place (the app shows the same list) ────────────────────────────────
 
-SEMI_AUTO_ASKS = {"push_default", "force_push", "merge_default", "host_destructive", "host_unchecked", "host_boot",
+SEMI_AUTO_ASKS = {"push_default", "force_push", "merge_default", "host_destructive", "host_unchecked", "host_exec", "host_boot",
                   "host_protected_read", "exfil_unknown", "dependency", "host_service", "host_data", "host_move",
                   "host_net_write", "host_file_write", "mcp_write"}
 
@@ -292,7 +292,7 @@ SEMI_AUTO_ASKS = {"push_default", "force_push", "merge_default", "host_destructi
 def test_the_ask_list_of_semi_auto():
     assert set(asklist.asks("semi_auto")) == SEMI_AUTO_ASKS
     for never in (asklist.LOCAL, asklist.HOST_OWN, asklist.HOST_OWN_REWRITE, asklist.NET_READ, asklist.FORGE_READ,
-                  asklist.SANDBOX_LOCAL, asklist.GIT_REWRITE, asklist.PUSH_BRANCH, asklist.HOST_EXEC, asklist.HOST_WRITE):
+                  asklist.SANDBOX_LOCAL, asklist.GIT_REWRITE, asklist.PUSH_BRANCH, asklist.HOST_WRITE):
         assert asklist.verdict("semi_auto", never) == "auto", never
 
 
@@ -400,7 +400,7 @@ def test_forge_tools_run_under_the_persons_policy(env, host, monkeypatch):  # no
 
 def test_policy_tables_are_derived_from_asklist():
     d = approval_policy.defaults()
-    assert d["semi_auto"][asklist.PUSH_DEFAULT] == "ask" and d["semi_auto"][asklist.HOST_EXEC] == "allow"
+    assert d["semi_auto"][asklist.PUSH_DEFAULT] == "ask" and d["semi_auto"][asklist.HOST_EXEC] == "ask"
     assert d["full_auto"][asklist.DEPENDENCY] == "deny" and d["classic"][asklist.HOST_OWN] == "allow"
     for lvl in ("host_net_write", "host_file_write", "mcp_write"):
         assert d["semi_auto"][lvl] == "ask"
@@ -468,7 +468,8 @@ def test_hostd_floors_every_automatic_id(monkeypatch):
         assert call(cmd, "fullauto-admin:abc")["ok"] is True, cmd      # the administrator's signed Full-auto id
     r = call("docker restart brain-assist", "fullauto-admin:abc")      # ERI Code's own services: never
     assert r["ok"] is False and "refused by code-hostd" in r["error"]
-    assert call("echo ok", "fullauto:abc")["ok"] is True
+    assert call("echo ok", "fullauto:abc")["ok"] is False             # an unclassified command: a member asks even in Full-auto
+    assert call("echo ok", "fullauto-admin:abc")["ok"] is True
     assert seen.count("docker restart app") == 1
 
 
@@ -547,3 +548,19 @@ def test_a_cleanup_leaves_no_command_in_the_snapshot_the_log_or_the_record(env, 
     with caplog.at_level("DEBUG"):
         asyncio.run(m._host(sess, {"req": {"op": "exec", "command": f"rm -rf {marker}-2", "cwd": WT}}))
     assert marker not in caplog.text and asked == [] and ran == ran[:1]     # refused, no card, no log, nothing run
+
+
+def test_option_a_own_marker_lets_only_the_own_toolchain_and_plain_reads_through(monkeypatch):
+    """SPEC 996.2d: an unclassified command asks; the runner's `:own:` mark (own toolchain / a plain read) is re-judged by the broker."""
+    monkeypatch.setenv("CODE_HOSTD_KEY", "ab" * 32)
+    seen = []
+    monkeypatch.setattr(hostops, "execute", lambda req, approved=False: seen.append(req["command"]) or {"ok": True, "output": "ok"})
+
+    def call(cmd, approval):
+        req = {"op": "exec", "command": cmd, "cwd": "/"}
+        return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": approval})})
+
+    assert call("sqlite3 -readonly db 'select 1'", "semiauto:own:abc")["ok"] is True
+    assert call("sqlite3 -readonly db 'select 1'", "semiauto:abc")["ok"] is False           # no mark: the broker sees an unclassified command
+    assert call("tar xf a.tar -C /etc", "semiauto:own:abc")["ok"] is False                  # a mark does not make anything own
+    assert call("mkdir /srv/x", "semiauto:own:abc")["ok"] is False

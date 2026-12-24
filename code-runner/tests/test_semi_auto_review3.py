@@ -171,7 +171,7 @@ def test_curl_is_hardened_before_it_is_signed_and_checked_again(monkeypatch):
     seen = []
     monkeypatch.setattr(hostops, "execute", lambda req, approved=False: seen.append(req["command"]) or {"ok": True, "output": "ok"})
 
-    def call(cmd, approval="fullauto:abc"):
+    def call(cmd, approval="fullauto-admin:abc"):
         req = {"op": "exec", "command": cmd, "cwd": "/"}
         return hostd.handle({"action": "execute", "req": req, "meta": hostd.sign(req, {"session": "s1", "approval": approval})})
 

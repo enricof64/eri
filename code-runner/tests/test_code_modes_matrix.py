@@ -196,7 +196,7 @@ def test_ask_lists():
     from code_runner import asklist as A
     assert A.asks("full_auto") == [A.EXFIL_UNKNOWN, A.DEPENDENCY]      # dependency = block
     assert set(A.asks("semi_auto")) == {A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE,
-                                        A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
+                                        A.HOST_UNCHECKED, A.HOST_EXEC, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
                                         A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE, A.HOST_NET_WRITE, A.HOST_FILE_WRITE, A.MCP_WRITE}
     # SPEC §855: Classic asks for what leaves the session's own sandbox/worktree or is hard to reverse, nothing else
     free = {A.LOCAL, A.SANDBOX_LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.GIT_REWRITE}
