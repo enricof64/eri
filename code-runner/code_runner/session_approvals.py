@@ -8,7 +8,7 @@ import time
 import uuid
 from typing import Any, Dict, Optional
 
-from . import approvalguard
+from . import approvalguard, asklist
 from .session_common import (
     KID_REFUSAL,
     _clip,
@@ -36,7 +36,8 @@ class ApprovalsMixin:
         await self.emit(sess, {"type": "step", "step": step})
 
     async def _ask_owner(self, sess: Any, tool: str, reason: str, args: str,
-                         remember_key: Optional[Dict[str, str]] = None, net_offer: bool = False) -> tuple:
+                         remember_key: Optional[Dict[str, str]] = None, net_offer: bool = False,
+                         category: str = "") -> tuple:
         """A phone approval through brain-assist (`approval_pending` →
         `approval_resolved`). Returns (approved, request id, reason).
         `remember_key`: the owner may approve this rule + path for the rest of
@@ -52,6 +53,8 @@ class ApprovalsMixin:
             return False, "", refused
         rid = uuid.uuid4().hex
         info = {"request_id": rid, "reason": reason, "tool": tool, "args": args}
+        if category in asklist.CATEGORIES:
+            info["category"] = category        # brain-assist counts the rate cap per category (approval policy)
         if remember_key is not None or net_offer:
             info["remember"] = True
         if net_offer:

@@ -52,6 +52,10 @@ DEPENDENCY = "dependency"              # stop/recreate/delete a container ERI Co
 HOST_SERVICE = "host_service"          # stop/restart/kill/up of a service that is not a dependency (SPEC §744)
 HOST_DATA = "host_data"                # a write to a database through its CLI (SPEC §744)
 HOST_MOVE = "host_move"                # mv/cp that moves or overwrites in a service folder (SPEC §744)
+HOST_NET_WRITE = "host_net_write"      # a server command that sends data out, publishes or installs machine-wide (curl -X POST, scp, npm publish, pip install, gh pr merge…)
+HOST_FILE_WRITE = "host_file_write"    # a server command that writes a file outside the session's worktree and /tmp (sed -i, tee, >, chmod…): no .bak, no undo
+MCP_CODE_WRITE = "mcp_code_write"      # a write through the coding MCP (tickets, session journal): the code world, not personal data
+HOST_OWN_REWRITE = "host_own_rewrite"  # rm / git reset --hard / checkout -- … confined to the session's OWN worktree: snapshotted first, undone from refs/eri/snapshots
 # SPEC §855: the work Classic no longer interrupts. All four are auto in every mode (they are not in any ask list).
 SANDBOX_LOCAL = "sandbox_local"        # a package install / one-shot runner / inline interpreter in the sandbox (no private read armed)
 NET_READ = "net_read"                  # a plain GET (curl/wget) to a host the owner knows, no body, no upload
@@ -61,7 +65,8 @@ HOST_OWN = "host_own"                  # a server command or write confined to t
 CATEGORIES = (LOCAL, SANDBOX, CHILD_AGENT, MCP_WRITE, DELETE_OUTSIDE, GIT_REWRITE, PUSH_BRANCH, PUSH_DEFAULT,
               FORCE_PUSH, MERGE_DEFAULT, MERGE_OTHER, HOST_WRITE, HOST_EXEC, HOST_DESTRUCTIVE, HOST_UNCHECKED,
               HOST_BOOT, HOST_PROTECTED_READ, EXFIL_KNOWN, EXFIL_UNKNOWN, DEPENDENCY,
-              HOST_SERVICE, HOST_DATA, HOST_MOVE, SANDBOX_LOCAL, NET_READ, FORGE_READ, HOST_OWN)
+              HOST_SERVICE, HOST_DATA, HOST_MOVE, HOST_NET_WRITE, HOST_FILE_WRITE, MCP_CODE_WRITE, HOST_OWN_REWRITE, SANDBOX_LOCAL, NET_READ, FORGE_READ,
+              HOST_OWN)
 # SPEC §855: what Classic does without asking. Reads, work inside the session's own sandbox/worktree, and a git history
 # rewrite (the worktree is snapshotted first, so it can be undone). Everything that leaves the worktree, changes a shared or
 # production system, publishes, merges, spends or is hard to reverse still asks.
@@ -75,7 +80,8 @@ ASK = {
     "classic": frozenset(CATEGORIES) - CLASSIC_FREE,
     # the high-impact subset
     "semi_auto": frozenset({PUSH_DEFAULT, FORCE_PUSH, MERGE_DEFAULT, HOST_DESTRUCTIVE, HOST_UNCHECKED, HOST_BOOT,
-                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_DATA, HOST_MOVE}),
+                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_EXEC, HOST_DATA, HOST_MOVE,
+                            HOST_NET_WRITE, HOST_FILE_WRITE, MCP_WRITE}),
     # nothing but data leaving towards an unknown host
     "full_auto": frozenset({EXFIL_UNKNOWN}),
 }
@@ -98,6 +104,24 @@ def relaxed() -> bool:
 
 
 def verdict(mode: str, category: str) -> str:
+    """auto | ask | block: the system default (`verdict_default`) under the person's own policy and ALWAYS under the floor
+    (`approval_policy`): a category on the floor never runs without a tap for anyone, in any mode, policy or no policy."""
+    from . import approval_policy
+    pol = approval_policy.current()
+    m = "classic" if mode == "plan" else mode          # Plan, once approved, asks like Classic
+    if pol.invalid:
+        # a policy that is in the session but not valid: no override, no admin; everything but a read asks (or stays blocked)
+        base = verdict_default(mode, category)
+        if base == "auto" and category not in approval_policy.NEVER_ASK_IN_AUTO and category not in CLASSIC_FREE:
+            return "ask"
+        return base
+    if m in approval_policy.MODES:
+        return {"allow": "auto", "ask": "ask", "deny": "block"}[
+            approval_policy.effective_level(m, category, pol.overrides, pol.admin)]
+    return verdict_default(mode, category)
+
+
+def verdict_default(mode: str, category: str) -> str:
     if category in BLOCK.get(mode, ()):
         return "block"
     if category in RELAXED and mode in ("classic", "plan") and not relaxed():
@@ -107,7 +131,7 @@ def verdict(mode: str, category: str) -> str:
 
 def asks(mode: str) -> List[str]:
     """The ask list of a mode, in a stable order (the clients show it)."""
-    return [c for c in CATEGORIES if verdict(mode, c) != "auto"]
+    return [c for c in CATEGORIES if verdict_default(mode, c) != "auto"]
 
 
 # ── push targets ───────────────────────────────────────────────────────────

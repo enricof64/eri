@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from . import asklist, autorules, classic_params, netguard
+from . import approval_policy, asklist, autorules, classic_params, netguard
 from . import engine as engines
 from . import modes, readonly, workspace
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision
@@ -32,9 +32,11 @@ class DecideMixin:
         """One permission decision, under the PERSON's params of this session (SPEC §856): `classic_params` is shared by the
         category rules, the known hosts and the guard's exceptions for the length of the call (and nothing else sees it)."""
         tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
+        ptok = approval_policy.use(approval_policy.from_meta(getattr(sess, "meta", None)))
         try:
             return await self._decide_inner(sess, q)
         finally:
+            approval_policy.restore(ptok)
             classic_params.restore(tok)
 
     async def _decide_inner(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
@@ -135,9 +137,9 @@ class DecideMixin:
             base = d.reason[:-len(": " + netguard.GUARD_WHY)] if d.reason.endswith(netguard.GUARD_WHY) else ""
             key = self._rule_key(tool, base, "") if tool == "bash" and base else None
             approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key,
-                                                        net_offer=True)
+                                                        net_offer=True, category=cat)
         else:
-            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key)
+            approved, _rid, why = await self._ask_owner(sess, tool, d.reason, summary, remember_key=key, category=cat)
         if approved:
             return await self._execute(sess, tool, args, d, summary, cat, target, cmd, how="approved")
         return {"allow": False, "reason": self.refused_text(why, netguard.refusal(d.reason, why, guard))}
@@ -248,7 +250,10 @@ class DecideMixin:
         if tool in ASK_TOOLS:
             return asklist.CHILD_AGENT, None
         if self.policy._is_mcp(tool):
-            return asklist.MCP_WRITE, None
+            # the code world (tickets, the coding journal) is not personal data: Semi-auto lets it through, memories,
+            # reminders, contacts and every other MCP server still ask
+            srv = self.policy._mcp_server(tool, args)
+            return (asklist.MCP_CODE_WRITE if srv == "eri-coding" else asklist.MCP_WRITE), None
         if d.scope == WORKSPACE_SCOPE:
             return asklist.LOCAL, None
         # SPEC §855: what a sandbox command actually does decides, not the word that matched
@@ -270,9 +275,9 @@ class DecideMixin:
         safety: Dict[str, Any] = {}
         if cat == asklist.GIT_REWRITE:
             try:
-                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, cmd[:120])
+                safety = await asyncio.to_thread(workspace.snapshot, sess.ws, "a history rewrite in the session worktree")
             except Exception as e:  # noqa: BLE001
-                log.warning("session %s: snapshot before %r failed: %s", sess.id, cmd[:80], e)
+                log.warning("session %s: snapshot before a history rewrite failed (%s)", sess.id, type(e).__name__)
                 if how == "auto":
                     return None
         if how == "auto":

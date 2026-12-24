@@ -122,7 +122,7 @@ def test_refusal_texts():
 # ── the runner ─────────────────────────────────────────────────────────────
 
 def _wire(m, calls, answer=False):
-    async def ask(sess, tool, reason, args, remember_key=None, net_offer=False):
+    async def ask(sess, tool, reason, args, remember_key=None, net_offer=False, **_kw):
         calls.append({"tool": tool, "reason": reason, "net": net_offer, "key": remember_key})
         return answer, "rid", "no answer in time"
 

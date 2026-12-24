@@ -222,7 +222,8 @@ def test_legacy_auto_session_mode_migrates_to_semi_auto(env):
 # ── host tools ─────────────────────────────────────────────────────────────
 def _server_sess(code_mode="classic"):
     """Create a test session with the given code_mode."""
-    return pytypes.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1", meta={},
+    return pytypes.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1",
+                                   meta={"approval_policy": {"overrides": {}, "admin": True}}, owner="alice",
                                    code_mode=code_mode, session_mode="classic",
                                    ws=pytypes.SimpleNamespace(path="/projects/server", repo=None, mode="direct"))
 

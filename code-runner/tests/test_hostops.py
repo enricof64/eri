@@ -495,6 +495,7 @@ def test_host_approval_shows_diff_and_pins_target(env, host):
 
     m.emit, m.set_status = emit, set_status
     sess = types.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1",
+                                 meta={"approval_policy": {"overrides": {}, "admin": True}}, owner="alice",
                                  ws=types.SimpleNamespace(path="/projects/server", repo=None))
 
     async def go(approve):
@@ -525,6 +526,7 @@ def test_host_approval_shows_diff_and_pins_target(env, host):
 def test_host_reads_are_instant(env, host):
     m = Manager()
     sess = types.SimpleNamespace(pending={}, pending_info={}, status="running", id="s1",
+                                 meta={"approval_policy": {"overrides": {}, "admin": True}}, owner="alice",
                                  ws=types.SimpleNamespace(path="/projects/server", repo=None))
     res = asyncio.run(m._host(sess, {"req": {"op": "read", "path": "/etc/hosts"}}))
     assert res["ok"] and not sess.pending

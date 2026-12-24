@@ -166,6 +166,8 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
             Text(stringResource(Res.string.code_plan_tasks_option), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     }
+    // Semi-auto: what it never asks and what it asks (display only: the server applies the policy)
+    if (f.codeMode == CodeMode.SEMI_AUTO) SemiAutoPolicyCard(Modifier.padding(top = Space.sm))
     // Semi-auto and Full-auto: show warning
     if (f.codeMode in CodeMode.AUTO) AutoWarning(Modifier.padding(top = Space.sm))
     // Full-auto: extra note about phone approval
@@ -190,6 +192,16 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
             Text(pluralStringResource(Res.plurals.code_openspec_uses, n, n), style = MaterialTheme.typography.bodySmall,
                 color = BrainColors.Lilac, modifier = Modifier.padding(top = Space.xs))
         }
+    }
+}
+
+/** What Semi-auto never asks and what it asks, in words (the same two lists as the PR: [SemiAutoPolicy] keeps the ids in step with the runner). */
+@Composable
+fun SemiAutoPolicyCard(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(BrainTheme.colors.s3).padding(Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text(stringResource(Res.string.code_semi_auto_never), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1)
+        Text(stringResource(Res.string.code_semi_auto_asks), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1)
     }
 }
 
@@ -558,7 +570,10 @@ private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, 
                 else -> Res.string.code_mode_classic_help
             })
             val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(Res.string.code_full_auto_switch_note)}" else ""
-            Text(baseText + fullAutoNote)
+            val semiNote = if (target == CodeMode.SEMI_AUTO) {
+                "\n\n${stringResource(Res.string.code_semi_auto_never)}\n\n${stringResource(Res.string.code_semi_auto_asks)}"
+            } else ""
+            Text(baseText + fullAutoNote + semiNote)
         },
         confirmButton = {
             TextButton(onClick = {
@@ -595,6 +610,13 @@ private fun riskyCategoryLabel(category: String): String = when (category) {
     "exfil_known" -> stringResource(Res.string.code_risky_cat_exfil_known)
     "exfil_unknown" -> stringResource(Res.string.code_risky_cat_exfil_unknown)
     "dependency" -> stringResource(Res.string.code_risky_cat_dependency)
+    "host_service" -> stringResource(Res.string.code_risky_cat_host_service)
+    "host_data" -> stringResource(Res.string.code_risky_cat_host_data)
+    "host_move" -> stringResource(Res.string.code_risky_cat_host_move)
+    "host_net_write" -> stringResource(Res.string.code_risky_cat_host_net_write)
+    "host_file_write" -> stringResource(Res.string.code_risky_cat_host_file_write)
+    "host_own_rewrite" -> stringResource(Res.string.code_risky_cat_host_own_rewrite)
+    "mcp_code_write" -> stringResource(Res.string.code_risky_cat_mcp_code_write)
     else -> category
 }
 

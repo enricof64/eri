@@ -619,6 +619,22 @@ object PaidModels {
  * - `permission_mode` (ask|auto|plan|bypass) maps to auto/full_auto + strictness
  * - The unified `code_mode` encompasses both dimensions
  */
+/**
+ * What Semi-auto asks, by the runner's risk category ids (`code-runner/asklist.py` `ASK["semi_auto"]`, the system default; the person's
+ * own policy can tighten it and relax what is not locked, `GET /v1/app/settings/approvals`). Kept in step by `SemiAutoPolicyTest`
+ * and by the runner's `test_the_ask_list_of_semi_auto`. Reading, searching and inspecting are never a category: they never ask.
+ */
+object SemiAutoPolicy {
+    val ASKS = setOf(
+        "push_default", "force_push", "merge_default", "host_destructive", "host_unchecked", "host_boot", "host_protected_read",
+        "exfil_unknown", "dependency", "host_service", "host_data", "host_move", "host_net_write", "host_file_write", "mcp_write",
+    )
+
+    /** Categories that never ask in Semi-auto: the session's own work and the reads on the network the owner knows. */
+    val NEVER = setOf("local", "host_own", "host_own_rewrite", "net_read", "forge_read", "sandbox_local", "git_rewrite", "push_branch",
+        "host_exec", "host_write", "mcp_code_write")
+}
+
 object CodeMode {
     const val CLASSIC = "classic"
     const val PLAN = "plan"
