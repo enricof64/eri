@@ -2,12 +2,13 @@
 """The estimate for one person and one income year: the stored inputs, the pack (shipped or the person's custom set), the call to the engine and the shaping of the
 answer for `/cashflow/tax` (docs/dev/eri-finance-cashflow.md 27.4, 27.5).
 
-Read only and informational: it computes through the engine, writes nothing and files nothing. Items that are not `confirmed` are sent as proposals and come back as
+Read only and informational: it computes through the engine, writes nothing and files nothing. `hypothetical` items are counted in THIS answer only («what would this
+change?»): they are sent to the engine and never stored. Items that are not `confirmed` are sent as proposals and come back as
 `proposals_ignored`: they never move a number. With no engine there is no figure (`state: unavailable`)."""
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from . import engine, packs
 from .model import FLAT_KEY, Item, owner_key
@@ -28,7 +29,8 @@ def _item_view(i: Item, kinds: List[str]) -> Dict[str, Any]:
             "has_evidence": bool(i.evidence_ref), "confirmed_on": i.confirmed_on.isoformat() if i.confirmed_on else None, "warnings": warnings}
 
 
-async def read(store: TaxStore, person: str, year: int, today: date, *, env: Optional[Mapping[str, str]] = None, transport: Any = None) -> Dict[str, Any]:
+async def read(store: TaxStore, person: str, year: int, today: date, *, env: Optional[Mapping[str, str]] = None, transport: Any = None,
+               hypothetical: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
     """`{state, estimate, disclaimer, ...}`. `state` is one of `needs_profile`, `ok`, `no_pack`, `refused`, `unavailable`. The answer carries no name and no document text."""
     base: Dict[str, Any] = {"tax_year": year, "estimate": True, "disclaimer": ESTIMATE_NOT_ADVICE, "informational": True}
     profile = await store.profile(person)
@@ -52,6 +54,7 @@ async def read(store: TaxStore, person: str, year: int, today: date, *, env: Opt
                     for i in await store.incomes(person, year)],
         "declared": [{"kind": i.kind, "base_cents": i.base_cents, "date": i.paid_on.isoformat(), "state": i.state} for i in items if i.state != "dismissed"],
         "payments": [{"date": p.paid_on.isoformat(), "kind": p.kind, "cents": p.cents} for p in await store.payments(person, year)]}
+    params["declared"] += [{"kind": h["kind"], "base_cents": h["base_cents"], "date": h["date"], "state": "confirmed"} for h in hypothetical]     # «what if»: sent to the engine only, never stored
     if custom is not None:
         params.update({"use_custom": True, "custom_owner": owner_key(person)})
     elif not shipped:

@@ -8,6 +8,7 @@ ERI Fiscale (an estimate of the income tax, with the reserve to set aside and a 
 tax-packs/
   IT/ README.md  2026-v1.json
   FR/ README.md  2025-v1.json  2026-v1.json
+  agents/        the tax agents' catalogues (see agents/README.md): what a tax agent may PROPOSE
 ```
 
 * The file is `<tax_year>-v<version>.json` and lives in the directory of its two-letter `country`.
