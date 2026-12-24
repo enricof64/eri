@@ -59,4 +59,14 @@ mailbox), and the remaining resync paths for JMAP (`cannotCalculateChanges`).
   guard learned two fetch forms (`(UID FLAGS) (CHANGEDSINCE n [VANISHED])`), `HIGHESTMODSEQ` in STATUS, `ENABLE` of
   CONDSTORE/QRESYNC only, and IDLE/DONE; the source scan for write verbs still passes. The fake server has "sync knobs"
   (`caps_extra`, `change_flags`, `expunge_msg`, `idle_events`, `idle_drop`), all off by default.
-- Slices 2, 3, 4: not yet.
+- **Slice 2 built.** `gmail_api.UnitBudget`: a token bucket per `(user, account)` at module level (every client of one account
+  in a process shares it; the worker and the chat process are two processes, so the default `GMAIL_UNITS_PER_MIN=3000` keeps each
+  under half of the 6 000 a user gets; `0` turns the budget off, the test suite does). Every request is charged before it is sent
+  (`list` 5, `get` 20, `get` full or raw 60, `attachment` 5, `thread` 10, `history` 2, `labels` and `profile` 1); an empty
+  budget waits for the refill up to `GMAIL_UNIT_WAIT_S` (30), longer than that is a `RateLimited` (`mail.rate_limited`) with
+  nothing sent, counted as `budget`/`unit_budget` in `last_errors`. A stale history id (404) is a reset that no longer re-reads
+  the window: `GmailAdapter.list_ids` lists ids only, `_reconcile` reads the metadata of the ids the store lacks, and the unread
+  and starred state of the ones it holds comes from two more id listings. Labels other than those two, on a message the store
+  already holds, are refreshed the next time that message changes (a deliberate saving: 20 units each). Gmail over IMAP keeps
+  its own reset path (`GmailImapOrRest` has no `list_ids`).
+- Slices 3 and 4: not yet.

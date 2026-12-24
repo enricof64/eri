@@ -9,7 +9,7 @@ Ids: message `g:<gmail id>`, thread `<gmail threadId>`. Labels are `Folder(kind=
 from __future__ import annotations
 
 import re
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from .. import backend as B
 from .. import query as Q
@@ -124,6 +124,33 @@ class GmailAdapter:
         labels = [scope.container] if scope.container else []
         return await self._page(" ".join(parts), labels, cursor, limit, scope.key(),
                                 spam_trash=scope.container in ("SPAM", "TRASH"))
+
+    async def list_ids(self, scope: B.Scope, limit: int, also_label: str = "") -> Tuple[List[str], bool]:
+        """Ids only (store-style `g:<id>`), newest first, at most `limit`: 5 units per 100 instead of 20 per message. The bool is
+        «the listing reached the end of the scope», so a caller may treat what is missing as gone. Used to reconcile after
+        Google dropped the history a cursor pointed at (SPEC §941.2.1): nothing is read that the store already holds."""
+        parts = []
+        if scope.since:
+            parts.append("after:" + scope.since.replace("-", "/"))
+        if scope.until:
+            parts.append("before:" + scope.until.replace("-", "/"))
+        if scope.unread_only:
+            parts.append("is:unread")
+        labels = ([scope.container] if scope.container else []) + ([also_label] if also_label else [])
+        out: List[str] = []
+        token = ""
+        try:
+            while len(out) < limit:
+                d = await self.be.c.messages_list(q=" ".join(parts), label_ids=labels, page_token=token,
+                                                  max_results=max(1, min(limit - len(out), 500)),
+                                                  include_spam_trash=scope.container in ("SPAM", "TRASH"))
+                out += ["g:" + str(m["id"]) for m in d.get("messages") or [] if m.get("id")]
+                token = str(d.get("nextPageToken") or "")
+                if not token or not d.get("messages"):
+                    break
+        except gmail_errors.GmailError as e:
+            raise _wrap(e) from None
+        return out[:limit], not token
 
     async def search(self, q: Any, cursor: Optional[str], limit: int) -> B.Page:
         q = q if isinstance(q, Q.Query) else Q.parse(str(q))

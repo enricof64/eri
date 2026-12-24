@@ -178,6 +178,72 @@ class Gaps:
         return out
 
 
+# ── the unit budget (ERI Mail M3) ────────────────────────────────────────────
+# Google counts quota in units: 6 000 per minute per user (the roadmap's sources table). A mailbox that shares that quota with the
+# person's phone and other apps must not be able to spend all of it, so every read is charged BEFORE it is sent, per (user,
+# account), at module level (every client of one account in this process shares one budget; the worker and the chat process are
+# two processes and each keeps its own, so the default leaves each well under half).
+UNIT_COST = {"list": 5, "get": 20, "get_full": 60, "attachment": 5, "thread": 10, "history": 2, "labels": 1, "profile": 1}
+UNITS_PER_MIN = 0 if (os.getenv("GMAIL_UNITS_PER_MIN") or "").strip() == "0" else _env_int("GMAIL_UNITS_PER_MIN", 3000, 60, 6000)   # 0 = no budget
+UNIT_WAIT_S = _env_int("GMAIL_UNIT_WAIT_S", 30, 1, 600)        # longest a single read waits for budget before it gives up
+
+
+def unit_cost(op: str, params: Optional[List[Tuple[str, Any]]]) -> int:
+    if op == "get" and any(k == "format" and v in ("full", "raw") for k, v in (params or [])):
+        return UNIT_COST["get_full"]
+    return UNIT_COST.get(op, 5)
+
+
+class UnitBudget:
+    """A token bucket of Gmail quota units: `per_min` units refill every minute, a burst of up to half a minute of them is
+    allowed. `take` waits (up to `max_wait` seconds) for the units and says False when they would not come in time, so the
+    caller reports a quota pause instead of sending a request that Google would answer with 429 (which also costs)."""
+
+    def __init__(self, per_min: int, clock=time.monotonic):
+        self.per_min = float(per_min)                    # 0 = unlimited: it only counts
+        self.cap = max(60.0, self.per_min / 2)
+        self._clock = clock
+        self._level = self.cap
+        self._stamp = clock()
+        self.spent = 0                                   # units charged since this budget was made (for the status view)
+        self.waited = 0.0
+
+    def _refill(self) -> None:
+        if not self.per_min:
+            return
+        now = self._clock()
+        self._level = min(self.cap, self._level + (now - self._stamp) * self.per_min / 60.0)
+        self._stamp = now
+
+    def wait_for(self, units: int) -> float:
+        """Seconds until `units` are available (0 = now)."""
+        if not self.per_min:
+            return 0.0
+        self._refill()
+        return 0.0 if self._level >= units else (units - self._level) * 60.0 / self.per_min
+
+    def charge(self, units: int) -> None:
+        self._refill()
+        self._level -= units                             # may go negative: the next caller waits for the debt
+        self.spent += units
+
+    def state(self) -> Dict[str, Any]:
+        self._refill()
+        return {"units_per_min": int(self.per_min), "available": int(self._level), "spent": self.spent}
+
+
+_BUDGETS: Dict[Tuple[str, str], UnitBudget] = {}
+
+
+def budget_for(user: str, account_id: str) -> UnitBudget:
+    key = (user, account_id)
+    if key not in _BUDGETS:
+        if len(_BUDGETS) > 256:
+            _BUDGETS.clear()
+        _BUDGETS[key] = UnitBudget(UNITS_PER_MIN)
+    return _BUDGETS[key]
+
+
 # ── the thin, read-only client ───────────────────────────────────────────────
 
 class GmailReadClient:
@@ -187,9 +253,21 @@ class GmailReadClient:
         self.user, self.account_id = user, account_id
         self.stats: Counter = Counter()     # (operation, HTTP status, reason) -> failed answers, for the status view
         self._cool_until = 0.0              # monotonic time before which nobody sends: Google said slow down
+        self.budget = budget_for(user, account_id)
 
     def _cool(self, wait: float) -> None:
         self._cool_until = max(self._cool_until, time.monotonic() + wait)
+
+    async def _pay(self, units: int) -> None:
+        """Charge the account's unit budget before a request goes out; wait for it if it is empty, up to `UNIT_WAIT_S`."""
+        wait = self.budget.wait_for(units)
+        if wait > UNIT_WAIT_S:
+            _noted(self.stats, "budget", 0, "unit_budget")
+            raise RateLimited("the Gmail quota budget of this account is used up for now: try again in a minute")
+        if wait > 0:
+            self.budget.waited += wait
+            await _sleep(wait)
+        self.budget.charge(units)
 
     async def _get(self, path: str, params: Optional[List[Tuple[str, Any]]] = None) -> Dict[str, Any]:
         # an action name (`send`, `trash`...) where an id would be is never an id: check the id segments, not only the last
@@ -200,6 +278,7 @@ class GmailReadClient:
         for i in range(MAX_ATTEMPTS):
             if i == 0 and self._cool_until > time.monotonic():
                 await _sleep(self._cool_until - time.monotonic())
+            await self._pay(unit_cost(op, params))
             tok = await gmail_token.fetch_token(self.user, self.account_id, fresh=refreshed)
             try:
                 async with http_client() as cl:

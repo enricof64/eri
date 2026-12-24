@@ -404,10 +404,13 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore, retried: Optional[List
     ch = await be.changes(cursor)
     changed += await _retry_gaps(box, be, st, keep, retried if retried is not None else [])
     if ch.reset:                                                   # a stale cursor: list the window again, drop what is not there
-        seen, whole = await _fill(box, be, st, "INBOX", first_fill(), collect=True)
-        if sent:
-            more, whole_sent = await _fill(box, be, st, sent, SENT_FILL, collect=True)
-            seen, whole = seen + more, whole and whole_sent
+        if hasattr(be, "list_ids") and "meta_by_id" in be.caps:    # Gmail API: ids first, read only what the store lacks
+            seen, whole = await _reconcile(box, be, st, keep, sent)
+        else:
+            seen, whole = await _fill(box, be, st, "INBOX", first_fill(), collect=True)
+            if sent:
+                more, whole_sent = await _fill(box, be, st, sent, SENT_FILL, collect=True)
+                seen, whole = seen + more, whole and whole_sent
         if whole:                                                  # only when the whole window was listed again
             # Only what lives in a container this sync watches (Inbox, Sent) can be judged by that listing. Everything else
             # the store holds (archived mail, labels, older years brought by a backfill) is NOT «missing», it is outside the
@@ -496,6 +499,37 @@ async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set
         else:
             n += await asyncio.to_thread(st.remove, [i])
     return n
+
+
+async def _reconcile(box: Box, be: Any, st: S.MailStore, keep: set, sent: Optional[str]) -> Tuple[List[str], bool]:
+    """A reset on a provider that can list ids cheaply (Gmail: the history a cursor pointed at is gone, a 404): list the window
+    by id (5 units per 100), read the metadata of ONLY the ids the store does not hold (20 units each), and bring the unread and
+    starred flags of the ones it does hold in step from two more id listings. A stale cursor therefore costs about what the new
+    mail costs, not what the whole window costs. Returns `(ids listed, whether every listing reached its end)`, the same shape
+    as `_fill(collect=True)`, so the caller forgets only what a whole listing proves gone."""
+    seen: List[str] = []
+    whole = True
+    for c, limit in (("INBOX", first_fill()), (sent, SENT_FILL)):
+        if not c:
+            continue
+        scope = B.Scope(container=c, since=_since(box))
+        ids, done = await be.list_ids(scope, limit)
+        seen += ids
+        whole = whole and done
+        known = await asyncio.to_thread(st.known, ids)
+        fresh = [i for i in ids if i not in known]
+        for k in range(0, len(fresh), MAX_BY_ID):
+            await _refresh(box, be, st, fresh[k:k + MAX_BY_ID], keep)
+        if c == "INBOX":
+            st.set_state(window_filled="1" if done else "0")
+            if known:
+                unread, _ = await be.list_ids(B.Scope(container=c, since=scope.since, unread_only=True), limit)
+                starred, _ = await be.list_ids(scope, limit, also_label="STARRED")
+                unread_set, starred_set = set(unread), set(starred)
+                for i in ids:
+                    if i in known:
+                        await asyncio.to_thread(st.set_flags, i, seen=i not in unread_set, flagged=i in starred_set)
+    return seen, whole
 
 
 async def _prune(box: Box, be: Any, st: S.MailStore, container: str) -> int:

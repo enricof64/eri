@@ -39,6 +39,7 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 # The finance module mounts only behind FINANCE_VIEW_ENABLED or ERI_MODULES (assist/modules.py). The suite exercises the whole
 # HTTP surface (route snapshot, finance routers, tools), so it declares finance; tests of the table itself pass their own env.
 os.environ.setdefault("ERI_MODULES", "finance")
+os.environ.setdefault("GMAIL_UNITS_PER_MIN", "0")     # the Gmail unit budget is off in tests; its own tests build one
 
 # CI's Italian sanity step runs the whole process on `it`, import-time constants included
 # (e.g. `assist.prompt.LANGUAGE`); every other run leaves the language unset = the product default, English.
