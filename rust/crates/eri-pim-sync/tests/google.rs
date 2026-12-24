@@ -489,6 +489,34 @@ fn a_moved_instance_and_an_edited_series_merge_by_component() {
 }
 
 #[test]
+fn a_free_busy_flip_and_a_changed_rule_reach_google_as_patches() {
+    let mut r = Rig::with(
+        Direction::Both,
+        vec![gev("e1", "A", 2), gseries("s1", "Weekly")],
+    );
+    // `PATCH /v1/calendar/events/{uid}` with `transparent` and with `rrule` (scope all)
+    r.edit_local(
+        &uid("e1"),
+        "SUMMARY:A",
+        "SUMMARY:A\r\nTRANSP:TRANSPARENT",
+        "20261224T101000Z",
+    );
+    r.edit_local(&uid("s1"), "COUNT=5", "COUNT=8", "20261224T101000Z");
+    r.g.clear_lines();
+    r.at = t(11);
+    let rep = r.run();
+    assert_eq!(rep.updated, 2, "{rep:?}");
+    assert_eq!(r.g.event("e1").unwrap()["transparency"], "transparent");
+    assert_eq!(
+        r.g.event("s1").unwrap()["recurrence"],
+        json!(["RRULE:FREQ=WEEKLY;COUNT=8"])
+    );
+    for l in r.g.writes() {
+        assert!(l.contains("sendUpdates=none"), "{l}");
+    }
+}
+
+#[test]
 fn a_local_edit_of_one_instance_patches_that_instance_only() {
     let mut r = Rig::with(Direction::Both, vec![gseries("s1", "Weekly")]);
     // a new exception made locally: the third week moves two hours later

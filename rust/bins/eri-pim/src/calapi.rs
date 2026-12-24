@@ -162,7 +162,11 @@ async fn list_calendars(
     if has_birthdays(&app, &scope).await {
         out.push(json!({"name": BIRTHDAYS, "owner": scope, "writable": false, "read_only_reason": "derived"}));
     }
-    ok(json!({"calendars": out}))
+    // what this service can do beyond the first contract: a client enables a feature only when it reads it here
+    ok(
+        json!({"calendars": out, "capabilities": {"guests": true, "series_scopes": ["all", "this"], "occurrence_edit": true,
+        "update_fields": ["transparent", "rrule"]}}),
+    )
 }
 
 // ── bounds and time ──────────────────────────────────────────────────────────────
@@ -233,10 +237,36 @@ async fn events_in(
             } else {
                 linked_json(app, &c.owner, &lk).await
             };
+            let rule = master_of(&cal)
+                .and_then(|m| m.prop("RRULE"))
+                .map(|l| l.value.clone());
+            let recurs = rule.is_some()
+                || master_of(&cal).is_some_and(|m| m.prop("RDATE").is_some())
+                || cal
+                    .items()
+                    .iter()
+                    .any(|x| x.prop("RECURRENCE-ID").is_some());
             for i in recur::instances(&cal, from, to, app.local_tz, 5000).unwrap_or_default() {
                 let mut e = event_json(&i, &c.display_name, &c.owner, app.local_tz);
                 e["attendees"] = json!(att);
                 e["linked_people"] = json!(people);
+                if let Some(r) = &rule {
+                    e["recurring"] = json!(true);
+                    e["rrule"] = json!(r);
+                    e["recurrence_id"] = json!(rid_text(
+                        &i.start,
+                        i.overridden_from.unwrap_or(i.start_utc),
+                        app.local_tz
+                    ));
+                } else if recurs {
+                    // a series whose rule is gone (only overrides) or an RDATE list
+                    e["recurring"] = json!(true);
+                    e["recurrence_id"] = json!(rid_text(
+                        &i.start,
+                        i.overridden_from.unwrap_or(i.start_utc),
+                        app.local_tz
+                    ));
+                }
                 out.push(e);
             }
         }
@@ -474,6 +504,189 @@ async fn full_json(app: &App, cal: &Calendar, c: &CalInfo) -> Value {
     v
 }
 
+// ── series: the rule, one occurrence, the scope of an edit ─────────────────────────
+
+/// The rule the routes accept (the editor's own grammar): `FREQ` first, then any of `INTERVAL` (1-99), `BYDAY` (weekly), `COUNT`
+/// (1-999) or `UNTIL` (a date), each once, never both `COUNT` and `UNTIL`.
+fn valid_rrule(r: &str) -> bool {
+    let mut it = r.split(';');
+    let freq = it.next().and_then(|p| p.strip_prefix("FREQ="));
+    let Some(freq @ ("DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY")) = freq else {
+        return false;
+    };
+    let mut seen: Vec<&str> = Vec::new();
+    for p in it {
+        let Some((k, v)) = p.split_once('=') else {
+            return false;
+        };
+        if seen.contains(&k) {
+            return false;
+        }
+        let ok = match k {
+            "INTERVAL" => v.parse::<u32>().is_ok_and(|n| (1..=99).contains(&n)) && v.len() <= 2,
+            "COUNT" => v.parse::<u32>().is_ok_and(|n| (1..=999).contains(&n)) && v.len() <= 3,
+            "UNTIL" => v.len() == 8 && NaiveDate::parse_from_str(v, "%Y%m%d").is_ok(),
+            "BYDAY" => {
+                freq == "WEEKLY"
+                    && v.split(',').count() <= 7
+                    && v.split(',')
+                        .all(|d| matches!(d, "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU"))
+            }
+            _ => false,
+        };
+        if !ok {
+            return false;
+        }
+        seen.push(k);
+    }
+    !(seen.contains(&"COUNT") && seen.contains(&"UNTIL"))
+}
+
+/// The edit of one occurrence is `scope: "this"` with the `recurrence_id` the list printed; `all` (the default) edits the series.
+/// `this_and_following` is not offered: it would split the series in two, and nothing here does that yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Scope {
+    All,
+    This(String),
+}
+
+fn scope_of(m: &Map<String, Value>) -> R<Scope> {
+    match s(m, "scope").as_deref() {
+        None | Some("" | "all") => Ok(Scope::All),
+        Some("this") => match s(m, "recurrence_id").filter(|v| !v.is_empty()) {
+            Some(r) => Ok(Scope::This(r)),
+            None => Err(coded(
+                422,
+                "scope \"this\" needs the recurrence_id of the occurrence",
+                "calendar.recurrence_id_required",
+            )),
+        },
+        Some("this_and_following") => Err(coded(
+            422,
+            "editing this and the following occurrences is not supported: edit one occurrence or the whole series",
+            "calendar.scope_unsupported",
+        )),
+        Some(_) => Err(coded(
+            422,
+            "scope must be all or this",
+            "calendar.bad_scope",
+        )),
+    }
+}
+
+/// An occurrence's identity as the routes print it and read it back: an instant in UTC, or a date for an all-day event.
+fn rid_text(start: &When, at: DateTime<Utc>, local: chrono_tz::Tz) -> String {
+    if start.zone == Zone::Date {
+        at.with_timezone(&local).format("%Y-%m-%d").to_string()
+    } else {
+        at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    }
+}
+
+/// A time as a property in the zone form of `like` (the series' own `DTSTART`): the `RECURRENCE-ID` of an override must be written
+/// the way the series writes its start, or the occurrence would appear twice.
+fn when_like(name: &str, w: &When, like: &Line) -> Line {
+    let mut l = Line::new(name, "");
+    match w.zone {
+        Zone::Date => {
+            l.value = w.naive.format("%Y%m%d").to_string();
+            l.params.push(("VALUE".into(), vec!["DATE".into()]));
+        }
+        Zone::Utc => l.value = w.naive.format("%Y%m%dT%H%M%SZ").to_string(),
+        _ => {
+            l.value = w.naive.format("%Y%m%dT%H%M%S").to_string();
+            l.params = like
+                .params
+                .iter()
+                .filter(|(n, _)| n.eq_ignore_ascii_case("TZID"))
+                .cloned()
+                .collect();
+        }
+    }
+    l
+}
+
+/// The index of the component that holds ONE occurrence of a series: the override that already exists, or a new one made from the
+/// series (its times, text and alarms; never its rule, its guests or its links). 404 when the occurrence does not exist.
+fn occurrence_component(cal: &mut Calendar, rid: &str, local: chrono_tz::Tz) -> R<usize> {
+    let Some((at, _)) = bound(rid, local) else {
+        return Err(coded(
+            422,
+            "recurrence_id is not a date",
+            "calendar.bad_recurrence_id",
+        ));
+    };
+    let zs = eri_pim_core::vtz::Zones::of(cal);
+    let kids = &cal.root.children;
+    if let Some(i) = kids.iter().position(|c| {
+        c.name == "VEVENT"
+            && recur::when_of(c, "RECURRENCE-ID", &zs).is_some_and(|w| w.instant(local) == at)
+    }) {
+        return Ok(i);
+    }
+    let Some(mi) = kids
+        .iter()
+        .position(|c| c.name == "VEVENT" && c.prop("RECURRENCE-ID").is_none())
+    else {
+        return Err(detail(422, "this object has no event"));
+    };
+    let master = &kids[mi];
+    if master.prop("RRULE").is_none() && master.prop("RDATE").is_none() {
+        return Err(coded(
+            422,
+            "this event does not repeat",
+            "calendar.not_recurring",
+        ));
+    }
+    let hit = recur::instances(
+        cal,
+        at - Duration::days(1),
+        at + Duration::days(1),
+        local,
+        200,
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .find(|i| i.start_utc == at && i.overridden_from.is_none());
+    let Some(inst) = hit else {
+        return Err(coded(
+            404,
+            "the series has no such occurrence",
+            "calendar.occurrence_not_found",
+        ));
+    };
+    let Some(like) = master.prop("DTSTART").cloned() else {
+        return Err(detail(422, "this object has no start"));
+    };
+    let mut o = master.clone();
+    o.props.retain(|l| {
+        !matches!(
+            l.name.as_str(),
+            "RRULE"
+                | "RDATE"
+                | "EXDATE"
+                | "EXRULE"
+                | "ATTENDEE"
+                | "ORGANIZER"
+                | "X-ERI-LINKED-PERSON"
+                | "RECURRENCE-ID"
+                | "DTSTART"
+                | "DTEND"
+                | "DURATION"
+                | "DTSTAMP"
+        )
+    });
+    o.props.push(Line::new(
+        "DTSTAMP",
+        &Utc::now().format("%Y%m%dT%H%M%SZ").to_string(),
+    ));
+    o.props.push(when_like("RECURRENCE-ID", &inst.start, &like));
+    o.props.push(when_like("DTSTART", &inst.start, &like));
+    o.props.push(when_like("DTEND", &inst.end, &like));
+    cal.root.children.push(o);
+    Ok(cal.root.children.len() - 1)
+}
+
 // ── one event ────────────────────────────────────────────────────────────────────
 
 /// The master component as the route prints it (an event is shown by its own first component, not expanded).
@@ -505,7 +718,8 @@ fn master_json(cal: &Calendar, c: &CalInfo, local: chrono_tz::Tz) -> Value {
     json!({"uid": txt("UID"), "calendar": c.display_name, "summary": txt("SUMMARY"),
            "start": start.map(|w| w.iso(local)).unwrap_or_default(), "end": when("DTEND").map(|w| w.iso(local)).unwrap_or_default(),
            "all_day": start.is_some_and(|w| w.zone == Zone::Date), "location": txt("LOCATION"), "description": txt("DESCRIPTION"),
-           "transparent": m.prop("TRANSP").is_some_and(|l| l.value.trim().eq_ignore_ascii_case("TRANSPARENT")), "owner": c.owner})
+           "transparent": m.prop("TRANSP").is_some_and(|l| l.value.trim().eq_ignore_ascii_case("TRANSPARENT")), "owner": c.owner,
+           "recurring": m.prop("RRULE").is_some() || m.prop("RDATE").is_some(), "rrule": m.prop("RRULE").map(|l| l.value.clone()).unwrap_or_default()})
 }
 
 struct Found {
@@ -684,6 +898,13 @@ async fn create_event(State(app): State<App>, h: Extension<Verified>, body: Byte
         ev.props.push(Line::new("TRANSP", "TRANSPARENT"));
     }
     if let Some(r) = s(&m, "rrule").filter(|v| !v.is_empty()) {
+        if !valid_rrule(&r) {
+            return coded(
+                422,
+                "the repeat rule is not one this calendar writes",
+                "calendar.bad_rrule",
+            );
+        }
         ev.props.push(Line::new("RRULE", &r));
     }
     if let Some(mins) = m.get("alarm_minutes").and_then(|v| v.as_i64()) {
@@ -835,6 +1056,40 @@ async fn update_inner(
             "calendar.read_only",
         );
     }
+    let edit_scope = match scope_of(&m) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    // `rrule`: a rule replaces the series' rule, "" removes it; `transparent`: free (true) or busy (false)
+    let new_rule: Option<Option<String>> = match m.get("rrule") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(v)) if v.is_empty() => Some(None),
+        Some(Value::String(v)) if valid_rrule(v) => Some(Some(v.clone())),
+        Some(_) => {
+            return coded(
+                422,
+                "the repeat rule is not one this calendar writes",
+                "calendar.bad_rrule",
+            );
+        }
+    };
+    let transp: Option<bool> = match m.get("transparent") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        Some(_) => return detail(422, "transparent must be true or false"),
+    };
+    if matches!(edit_scope, Scope::This(_))
+        && ["rrule", "attendees", "linked_people", "organizer"]
+            .iter()
+            .any(|k| m.get(*k).is_some_and(|v| !v.is_null()))
+    {
+        return coded(
+            422,
+            "one occurrence has no repeat rule, guests or links of its own: edit the series",
+            "calendar.scope_field",
+        );
+    }
     let want = match wants(&m) {
         Ok(w) => w,
         Err(r) => return r,
@@ -873,7 +1128,26 @@ async fn update_inner(
     let zs = eri_pim_core::vtz::Zones::of(&f.parsed);
     let old_cal = f.parsed.clone();
     let pre = app.sched.pre(f.cal.id, &f.href).await;
-    let comp = &mut f.parsed.root.children[idx];
+    let has_overrides = f
+        .parsed
+        .items()
+        .iter()
+        .any(|c| c.prop("RECURRENCE-ID").is_some());
+    let target = match &edit_scope {
+        Scope::All => idx,
+        Scope::This(rid) => match occurrence_component(&mut f.parsed, rid, local) {
+            Ok(i) => i,
+            Err(r) => return r,
+        },
+    };
+    if edit_scope == Scope::All && new_rule == Some(None) && has_overrides {
+        return coded(
+            409,
+            "this series has edited occurrences: removing its rule would orphan them",
+            "calendar.series_has_overrides",
+        );
+    }
+    let comp = &mut f.parsed.root.children[target];
     let cur_all_day = comp.prop("DTSTART").is_some_and(|l| {
         l.has_param_value("VALUE", "DATE") || (l.value.len() == 8 && !l.value.contains('T'))
     });
@@ -893,6 +1167,19 @@ async fn update_inner(
                 (!v.is_empty()).then(|| Line::new(key, &escape_text(v))),
             );
         }
+    }
+    if let Some(t) = transp {
+        set_prop(
+            comp,
+            "TRANSP",
+            Some(Line::new(
+                "TRANSP",
+                if t { "TRANSPARENT" } else { "OPAQUE" },
+            )),
+        );
+    }
+    if let Some(r) = &new_rule {
+        set_prop(comp, "RRULE", r.as_deref().map(|v| Line::new("RRULE", v)));
     }
     let cur_iso = |c: &Component, k: &str| {
         c.prop(k)

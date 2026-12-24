@@ -443,6 +443,24 @@ fn both_sides_edit_the_same_event_the_later_writer_wins_and_the_other_is_kept() 
 }
 
 #[test]
+fn a_free_busy_flip_reaches_graph_as_show_as() {
+    let mut r = Rig::with(Direction::Both, vec![weekly("Weekly", 3, 9)]);
+    let local = r.local.text(&uid(1)).unwrap();
+    assert!(local.contains("SUMMARY:Weekly"), "{local}");
+    r.edit_local(
+        &uid(1),
+        "SUMMARY:Weekly",
+        "SUMMARY:Weekly\r\nTRANSP:TRANSPARENT",
+        "20261224T101000Z",
+    );
+    r.g.clear_lines();
+    r.at = t(11);
+    let rep = r.run();
+    assert_eq!(rep.updated, 1, "{rep:?}");
+    assert_eq!(r.g.event(&rid(1)).unwrap()["showAs"], "free");
+}
+
+#[test]
 fn a_local_edit_of_one_occurrence_makes_that_occurrence_an_exception_and_nothing_else() {
     let mut r = Rig::with(Direction::Both, vec![weekly("Weekly", 3, 9)]);
     let before = r.g.ids();

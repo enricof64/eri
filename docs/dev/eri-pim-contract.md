@@ -103,6 +103,26 @@ whatever ERI does. Imports, restores, rebuilds, replays and the first sync never
 On the suite-server backend (`CALENDAR_BACKEND=external`) the Brain refuses all four fields (`422 calendar.guests_need_native`) instead of
 dropping them: that server schedules by itself.
 
+#### Free/busy, the repeat rule and editing one occurrence (`PATCH /events/{uid}`, native calendar only)
+
+| Field | Meaning |
+|---|---|
+| `transparent: bool` | free (`true`) or busy (`false`, written as `TRANSP:OPAQUE`); absent leaves it alone |
+| `rrule: string` | replaces the series' rule; `""` removes it (`409 calendar.series_has_overrides` while edited occurrences exist: they would be orphaned). The grammar is the editor's own: `FREQ=DAILY\|WEEKLY\|MONTHLY\|YEARLY`, then `INTERVAL` (1-99), `BYDAY` (weekly only), `COUNT` (1-999) or `UNTIL` (a date), each once, never `COUNT` and `UNTIL` together; anything else is `422 calendar.bad_rrule` (create is held to the same grammar) |
+| `scope` | `all` (default): the whole series, the edited occurrences are kept. `this`: ONE occurrence, named by `recurrence_id`. `this_and_following` is `422 calendar.scope_unsupported` (it would split the series). Anything else `422 calendar.bad_scope` |
+| `recurrence_id` | the identity of the occurrence, **as the list prints it**: an instant in UTC (`2027-03-08T09:00:00Z`), or a date for an all-day event. It is the *original* start: an occurrence that was moved keeps it. Required with `scope: "this"` (`422 calendar.recurrence_id_required`); no such occurrence is `404 calendar.occurrence_not_found`; a single event is `422 calendar.not_recurring` |
+
+`scope: "this"` writes (or edits) an **override**: a component with the same `UID` and a `RECURRENCE-ID` written the way the series writes its start
+(UTC, `TZID` or `VALUE=DATE`, so the occurrence never appears twice), made from the series' times, text and alarms and never its rule, guests or
+links; edits to the same occurrence edit the same override. An occurrence has no rule, guests or links of its own (`422 calendar.scope_field`).
+The series is not touched: a three-way sync treats the object as one unit and merges by component, so a phone that moves one occurrence
+and a remote that edits the series do not clash (Google: the instance is patched by `originalStart`; Graph: the occurrence becomes an exception; CalDAV: the bytes go as they are).
+
+Events (list and single) carry `recurring`, `rrule` (when the series has one) and, for every occurrence of a repeating event, `recurrence_id`.
+`GET /calendars` carries `capabilities`: `{guests, series_scopes: ["all", "this"], occurrence_edit, update_fields}`. A client enables dragging one
+occurrence only when it reads `occurrence_edit: true` there; the suite-server backend never sends it (it refuses these fields,
+`422 calendar.series_edit_needs_native`).
+
 Range bounds: a naive value (a date, or a date-time without offset) is read in the **container zone**; a value with an offset
 or `Z` keeps it. `start`/`end` in answers are ISO 8601 with the offset the event carries (all-day: a bare date).
 
