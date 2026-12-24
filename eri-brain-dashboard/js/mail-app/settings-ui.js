@@ -7,17 +7,19 @@ import { settingsPageHtml } from './settings.js';
 import { blankRule, formToRule, ruleToForm } from '../mail/rules-model.js';
 import { errorKind } from './states.js';
 import { createImporter } from './import-ui.js';
+import { blankTemplates, createTemplates } from './templates-ui.js';
 import { blankMs, applyStatus, applyStart, applyPoll, applyFailure } from './microsoft-connect.js';
 
 const cssEsc = s => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(s) : String(s).replace(/[^\w-]/g, '\\$&'));
 
 export function createSettings(host, d) {
   const { source, h, win } = d;
-  const st = { section: 'accounts', ms: blankMs(), jobs: {}, loading: false, error: '', att: { loading: false, boxes: {}, filing: { loading: false, supported: true, error: '', rules: [], tree: [] } },
+  const st = { section: 'accounts', templates: blankTemplates(), ms: blankMs(), jobs: {}, loading: false, error: '', att: { loading: false, boxes: {}, filing: { loading: false, supported: true, error: '', rules: [], tree: [] } },
     rules: { mailbox: '', rules: [], loading: false, error: '', supported: true, previews: {}, form: null, accounts: [], hidden: false } };
   let alive = true;
   const accounts = () => d.accounts();
   const imp = createImporter({ st, source, paint: () => paint(), h, win, accounts, reloadAccounts: () => d.reloadAccounts(), hidden: () => d.hidden() });
+  const tpl = createTemplates({ st, source, paint: () => paint(), confirm: m => win.confirm(m), h });
   let probed = false;
   const paint = () => {
     if (!alive) return;
@@ -88,10 +90,12 @@ export function createSettings(host, d) {
   async function show(section) {
     st.section = section; st.error = '';
     if (!probed && source.importer) { probed = true; imp.probe().then(() => paint()); }
+    if (section !== 'templates' && source.templates && !st.templates.enabled) tpl.load().then(() => paint());          // the nav entry shows only when the server has templates on
     if (section === 'accounts') { st.loading = true; paint(); try { await d.reloadAccounts(); await loadJobs(); await loadMs(); } catch (e) { st.error = errorKind(e); } st.loading = false; paint(); }
     else if (section === 'rules') await loadRules();
     else if (section === 'import') await imp.load();
     else if (section === 'attachments') await loadAttachments();
+    else if (section === 'templates') { st.templates.loading = true; paint(); await tpl.load(); st.templates.loading = false; paint(); }
     else paint();
   }
 
@@ -109,6 +113,7 @@ export function createSettings(host, d) {
     const el = e.target.closest('button, a, input');
     if (!el) return;
     if (imp.click(el)) return;
+    if (tpl.click(el)) return;
     if (el.dataset.ms) { if (el.dataset.ms === 'start') msStart(); else { msStop(); st.ms.phase = 'idle'; st.ms.flow = ''; st.ms.user_code = ''; paint(); } return; }
     if (el.dataset.fileDelete) {
       const a = accounts().find(x => x.id === el.dataset.fileDelete);
@@ -161,6 +166,7 @@ export function createSettings(host, d) {
   });
 
   host.addEventListener('submit', e => {
+    if (e.target.matches('[data-tpl-form]')) { e.preventDefault(); tpl.submit(e.target); return; }
     if (!e.target.matches('[data-rule-form]')) return;
     e.preventDefault();
     readForm(e.target);

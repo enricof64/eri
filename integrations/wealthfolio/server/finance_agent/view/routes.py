@@ -489,6 +489,8 @@ def install(app: Any) -> None:
     app.include_router(cashflow_routes.router)
     from . import cashflow_forecast_routes      # CF6: the projected cash, hidden behind FINANCE_PLAN_CASHFLOW_FORECAST
     app.include_router(cashflow_forecast_routes.router)
+    from . import cashflow_appendix_routes      # CF13: the goal and debt what-ifs, hidden behind FINANCE_PLAN_CASHFLOW_APPENDIX
+    app.include_router(cashflow_appendix_routes.router)
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)

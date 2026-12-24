@@ -700,6 +700,7 @@ async fn versions(
 
 /// Serve a file with `Range` support (one range), as a stream.
 async fn serve_file(
+    root: std::path::PathBuf,
     path: std::path::PathBuf,
     size: u64,
     etag: &str,
@@ -741,9 +742,13 @@ async fn serve_file(
             "unsatisfiable range",
         ));
     }
-    let mut f = tokio::fs::File::open(&path)
-        .await
-        .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))?;
+    // opened component by component without following a link: a file swapped for a symlink is "missing", never served
+    let mut f = tokio::fs::File::from_std(
+        tokio::task::spawn_blocking(move || eri_files_core::fsops::open_under(&root, &path))
+            .await
+            .map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "open"))?
+            .map_err(|_| err(StatusCode::NOT_FOUND, "not_found", "content missing"))?,
+    );
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
     f.seek(std::io::SeekFrom::Start(start))
         .await
@@ -800,6 +805,7 @@ async fn item_content(
 ) -> R {
     let sc = scope_for(&app, &pr, &space)?;
     let u = uid_of(&uid).ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
+    let root = sc.sp.root.clone();
     let (path, m) = blocking!(app, |s| {
         let m = s
             .get_uid(&u)
@@ -813,7 +819,7 @@ async fn item_content(
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
         Ok::<_, ApiErr>((p, m))
     })?;
-    serve_file(path, m.size, &m.etag(), &headers, &m.name).await
+    serve_file(root, path, m.size, &m.etag(), &headers, &m.name).await
 }
 
 async fn path_content(
@@ -829,6 +835,7 @@ async fn path_content(
         q.get("root").map(String::as_str),
         rel_of(q.get("path").map_or("", String::as_str)),
     )?;
+    let root = sc.sp.root.clone();
     let (path, m) = blocking!(app, |s| {
         let m = s
             .lookup(sc.sp.id, &rel)
@@ -841,7 +848,7 @@ async fn path_content(
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "invalid_name", "bad path"))?;
         Ok::<_, ApiErr>((p, m))
     })?;
-    serve_file(path, m.size, &m.etag(), &headers, &m.name).await
+    serve_file(root, path, m.size, &m.etag(), &headers, &m.name).await
 }
 
 // ---- writing -------------------------------------------------------------------------------

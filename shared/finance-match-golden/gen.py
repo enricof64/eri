@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "integrations" / "wealthfolio" / "server"))
 from finance_agent import cashflow  # noqa: E402
-from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
+from finance_agent.plan import cashflow_annual as CA, cashflow_expected as CE, cashflow_forecast as CF, cashflow_reserve as CR, cashflow_period as CP, cashflow_appendix as AP, merchants, rules as R, subscriptions as S, transfers as T  # noqa: E402
 from finance_agent.plan.types import PlanAccount, PlanTx  # noqa: E402
 
 OUT = HERE / "cases.jsonl"
@@ -577,9 +577,91 @@ def forecast_cases() -> list[dict]:
     return out
 
 
+def appendix_cases() -> list[dict]:
+    """The goal ETA and the debt payoff of the cash-flow appendix (docs/dev/eri-finance-cashflow.md A.1, A.2, CF13): integer cents, no floating point on either side.
+    Goals: a hand-checkable zero-rate plan and its what-ifs, a rate (daily compounding on actual days), a target already reached, one not reached in the list, paydays in
+    the past or repeated or today, a target date with and without a rate, an empty list; debts: the three reference debts under snowball, avalanche, custom and
+    no rolling, a minimum below the interest (never amortises), a balance of zero, equal rates (ties by id), a short horizon, a minimum capped at the balance, an extra
+    larger than everything (the cascade), a start in December, and the requests both sides must refuse. Appended AFTER every other kind."""
+    monthly = [f"2027-{m:02d}-25" for m in range(1, 13)]
+    g = {"today": "2027-01-10", "target_cents": 100000, "current_cents": 10000, "contribution_cents": 20000, "paydays": monthly}
+    goals = [
+        ("goal-by-hand-zero-rate", {**g, "what_if": [{"extra_cents": 0}, {"extra_cents": 10000}, {"extra_cents": 80000}]}),
+        ("goal-with-a-rate", {**g, "annual_rate_bp": 300, "contribution_cents": 15000, "what_if": [{"extra_cents": 5000}]}),
+        ("goal-a-high-rate-and-a-year", {**g, "annual_rate_bp": 1200, "contribution_cents": 5000, "target_cents": 400000, "what_if": [{"extra_cents": 20000}]}),
+        ("goal-already-reached", {**g, "current_cents": 100000, "what_if": [{"extra_cents": 100}]}),
+        ("goal-not-reached-in-the-list", {**g, "contribution_cents": 1000, "what_if": [{"extra_cents": 2000}, {"extra_cents": 50000}]}),
+        ("goal-past-and-repeated-paydays", {**g, "paydays": ["2026-12-25", "2027-01-25", "2027-01-25", "2027-02-25", "2027-03-25", "2027-04-25", "2027-05-25", "2027-06-25"]}),
+        ("goal-a-payday-today", {**g, "paydays": ["2027-01-10", "2027-02-10", "2027-03-10", "2027-04-10", "2027-05-10"], "contribution_cents": 25000}),
+        ("goal-no-paydays", {**g, "paydays": [], "what_if": [{"extra_cents": 5}]}),
+        ("goal-target-date-zero-rate", {**g, "target_date": "2027-04-30", "what_if": [{"extra_cents": 5000}]}),
+        ("goal-target-date-with-a-rate", {**g, "annual_rate_bp": 500, "target_date": "2027-06-30", "contribution_cents": 0}),
+        ("goal-target-date-before-any-payday", {**g, "target_date": "2027-01-20"}),
+        ("goal-target-date-already-reached", {**g, "current_cents": 100001, "target_date": "2027-05-01"}),
+        ("goal-an-irregular-pay-calendar", {**g, "paydays": ["2027-01-12", "2027-01-31", "2027-03-02", "2027-03-03", "2027-07-15"], "contribution_cents": 30000, "target_date": "2027-03-03"}),
+    ]
+    bad_goals = [
+        ("goal-refused-a-bad-date", {**g, "today": "2027-13-01"}),
+        ("goal-refused-an-alternative-iso-form", {**g, "today": "20270110"}),
+        ("goal-refused-a-zero-target", {**g, "target_cents": 0}),
+        ("goal-refused-a-negative-current", {**g, "current_cents": -1}),
+        ("goal-refused-a-float-amount", {**g, "contribution_cents": 10.5}),
+        ("goal-refused-a-rate-above-the-cap", {**g, "annual_rate_bp": 10001}),
+        ("goal-refused-a-negative-extra", {**g, "what_if": [{"extra_cents": -1}]}),
+        ("goal-refused-an-unknown-field", {**g, "currency": "EUR"}),
+        ("goal-refused-too-far", {**g, "paydays": ["2050-01-01"]}),
+    ]
+    three = [{"id": "card", "balance_cents": 250000, "apr_bp": 2200, "min_payment_cents": 6000}, {"id": "loan", "balance_cents": 600000, "apr_bp": 400, "min_payment_cents": 12000},
+             {"id": "shop", "balance_cents": 80000, "apr_bp": 600, "min_payment_cents": 2500}]
+    d = {"start": "2027-01", "debts": three}
+    debts = [
+        ("debt-reference-minimums-only", {**d, "strategy": "avalanche"}),
+        ("debt-reference-snowball-extra-100", {**d, "strategy": "snowball", "extra_cents": 10000}),
+        ("debt-reference-avalanche-extra-100", {**d, "strategy": "avalanche", "extra_cents": 10000}),
+        ("debt-reference-custom-order", {**d, "strategy": "custom", "order": ["loan", "shop"], "extra_cents": 10000}),
+        ("debt-reference-no-rolling", {**d, "strategy": "avalanche", "extra_cents": 10000, "roll_freed_minimums": False}),
+        ("debt-minimum-below-interest", {"start": "2027-03", "strategy": "snowball", "extra_cents": 0, "debts": [{"id": "a", "balance_cents": 1000000, "apr_bp": 2400, "min_payment_cents": 15000}, {"id": "b", "balance_cents": 50000, "apr_bp": 0, "min_payment_cents": 10000}]}),
+        ("debt-never-amortises-without-rolling", {"start": "2027-03", "strategy": "snowball", "extra_cents": 0, "roll_freed_minimums": False, "max_months": 60, "debts": [{"id": "a", "balance_cents": 1000000, "apr_bp": 2400, "min_payment_cents": 15000}, {"id": "b", "balance_cents": 50000, "apr_bp": 0, "min_payment_cents": 10000}]}),
+        ("debt-extra-rescues-a-low-minimum", {"start": "2027-03", "strategy": "avalanche", "extra_cents": 30000, "debts": [{"id": "a", "balance_cents": 1000000, "apr_bp": 2400, "min_payment_cents": 15000}, {"id": "b", "balance_cents": 50000, "apr_bp": 0, "min_payment_cents": 10000}]}),
+        ("debt-a-zero-balance-and-zero-rate", {"start": "2027-06", "strategy": "snowball", "extra_cents": 2500, "debts": [{"id": "gone", "balance_cents": 0, "apr_bp": 900, "min_payment_cents": 5000}, {"id": "free", "balance_cents": 30000, "apr_bp": 0, "min_payment_cents": 5000}]}),
+        ("debt-equal-rates-ties-by-id", {"start": "2027-01", "strategy": "avalanche", "extra_cents": 5000, "debts": [{"id": "b", "balance_cents": 90000, "apr_bp": 1000, "min_payment_cents": 4000}, {"id": "a", "balance_cents": 90000, "apr_bp": 1000, "min_payment_cents": 4000}]}),
+        ("debt-a-short-horizon", {**d, "strategy": "snowball", "extra_cents": 10000, "max_months": 12}),
+        ("debt-minimum-capped-at-the-balance", {"start": "2027-01", "strategy": "snowball", "debts": [{"id": "x", "balance_cents": 3000, "apr_bp": 1800, "min_payment_cents": 9000}]}),
+        ("debt-an-extra-larger-than-everything", {**d, "strategy": "avalanche", "extra_cents": 5000000}),
+        ("debt-start-in-december", {"start": "2027-12", "strategy": "avalanche", "extra_cents": 2000, "debts": [{"id": "z", "balance_cents": 25000, "apr_bp": 1500, "min_payment_cents": 5000, "due_day": 5}]}),
+        ("debt-a-long-schedule-is-capped", {"start": "2027-01", "strategy": "avalanche", "max_months": 1200, "debts": [{"id": "z", "balance_cents": 100000000, "apr_bp": 100, "min_payment_cents": 90000}]}),
+    ]
+    bad_debts = [
+        ("debt-refused-a-bad-start", {**d, "start": "2027-1"}),
+        ("debt-refused-an-unknown-strategy", {**d, "strategy": "random"}),
+        ("debt-refused-no-debts", {**d, "debts": []}),
+        ("debt-refused-two-debts-with-one-id", {**d, "debts": [three[0], three[0]]}),
+        ("debt-refused-a-custom-order-with-a-stranger", {**d, "strategy": "custom", "order": ["nobody"]}),
+        ("debt-refused-an-order-without-custom", {**d, "strategy": "snowball", "order": ["card"]}),
+        ("debt-refused-a-negative-balance", {**d, "debts": [{**three[0], "balance_cents": -1}]}),
+        ("debt-refused-a-due-day-of-32", {**d, "debts": [{**three[0], "due_day": 32}]}),
+        ("debt-refused-max-months-above-the-cap", {**d, "max_months": 1201}),
+        ("debt-refused-an-unknown-field", {**d, "currency": "EUR"}),
+    ]
+    out = []
+    for name, p in goals:
+        out.append({"kind": "cf_goal_eta", "name": name, "request": {"params": p}, "expect": AP.goal_eta(p)})
+    for name, p in debts:
+        out.append({"kind": "cf_debt_payoff", "name": name, "request": {"params": p}, "expect": AP.debt_payoff(p)})
+    for kind, fn, rows in (("cf_goal_eta", AP.goal_eta, bad_goals), ("cf_debt_payoff", AP.debt_payoff, bad_debts)):
+        for name, p in rows:
+            try:
+                fn(p)
+            except ValueError:
+                out.append({"kind": kind, "name": name, "request": {"params": p}, "expect": {"error": True}})
+            else:
+                raise SystemExit(f"{name} should be refused")
+    return out
+
+
 def build() -> str:
     rng = random.Random(SEED)
-    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases()
+    rows = merchant_cases() + transfer_cases(rng) + sub_cases(rng) + rule_cases(rng) + cashflow_cases() + drift_cases() + pair_cases() + expected_cases() + reserve_cases() + forecast_cases() + appendix_cases()
     return "".join(json.dumps(r, sort_keys=True, ensure_ascii=False) + "\n" for r in rows)
 
 

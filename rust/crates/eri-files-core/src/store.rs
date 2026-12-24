@@ -841,9 +841,12 @@ pub fn dev_ino(md: &std::fs::Metadata) -> (i64, i64) {
 }
 
 pub fn hash_file(p: &Path) -> std::io::Result<(Vec<u8>, u64)> {
-    use std::io::Read;
+    hash_reader(&mut std::fs::File::open(p)?)
+}
+
+/// BLAKE3 and length of everything `f` yields.
+pub fn hash_reader(f: &mut impl std::io::Read) -> std::io::Result<(Vec<u8>, u64)> {
     let mut h = blake3::Hasher::new();
-    let mut f = std::fs::File::open(p)?;
     let mut buf = vec![0_u8; 256 * 1024];
     let mut n = 0_u64;
     loop {

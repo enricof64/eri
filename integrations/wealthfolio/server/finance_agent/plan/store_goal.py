@@ -45,6 +45,15 @@ class DebtTerm:
     state: str = "active"
 
 
+@dataclass(frozen=True)
+class DebtPlan:
+    """The person's saved debt-payoff what-if (A.2.2). Never an input of `D`: the extra is the person's own and is shown, not subtracted."""
+    strategy: str = "avalanche"
+    extra_cents: int = 0
+    roll_freed_minimums: bool = True
+    order: tuple = ()                    # ids, for `custom`
+
+
 class GoalStore(abc.ABC):
     @abc.abstractmethod
     async def ensure_schema(self) -> None: ...
@@ -70,6 +79,14 @@ class GoalStore(abc.ABC):
     @abc.abstractmethod
     async def close_debt(self, person: str, debt_id: str) -> bool: ...
 
+    @abc.abstractmethod
+    async def debt_plan(self, person: str) -> Optional[DebtPlan]:
+        """The saved debt-payoff plan (CF13, A.2.2), None when there is none."""
+
+    @abc.abstractmethod
+    async def put_debt_plan(self, person: str, plan: Optional[DebtPlan]) -> None:
+        """Saves the plan, or forgets it (None)."""
+
 
 class MemoryGoals(GoalStore):
     def __init__(self) -> None:
@@ -78,9 +95,19 @@ class MemoryGoals(GoalStore):
         self.d: Dict[str, Dict[str, DebtTerm]] = {}
         self.liabilities: Dict[str, List[DebtTerm]] = {}
         self._n = 0
+        self.plans: Dict[str, DebtPlan] = {}
 
     async def ensure_schema(self) -> None:
         return None
+
+    async def debt_plan(self, person):
+        return self.plans.get(person)
+
+    async def put_debt_plan(self, person, plan):
+        if plan is None:
+            self.plans.pop(person, None)
+        else:
+            self.plans[person] = plan
 
     async def goals(self, person):
         return sorted((g for g in self.known.get(person, {}).values() if g.contribution_cents > 0), key=lambda g: g.goal_id)
@@ -131,6 +158,11 @@ SQL_PUT_DEBT = stmt("INSERT INTO finance.debt_terms (person, label, kind, apr_bp
 SQL_UPD_DEBT = stmt("UPDATE finance.debt_terms SET label = %(label)s, kind = %(kind)s, apr_bp = %(apr)s, min_payment_cents = %(min)s, due_day = %(due_day)s, "
                     "balance_cents = %(balance)s, liability_id = %(liability)s, recurring_sid = %(sid)s, state = 'active', updated_at = now() "
                     "WHERE id = %(id)s AND person = %(person)s RETURNING id")
+SQL_PLAN = stmt("SELECT strategy, extra_cents, roll_freed_minimums, custom_order FROM finance.debt_plan WHERE person = %(person)s")
+SQL_PLAN_PUT = stmt("INSERT INTO finance.debt_plan (person, strategy, extra_cents, roll_freed_minimums, custom_order) VALUES (%(person)s, %(strategy)s, %(extra)s, %(roll)s, %(order)s) "
+                    "ON CONFLICT (person) DO UPDATE SET strategy = EXCLUDED.strategy, extra_cents = EXCLUDED.extra_cents, roll_freed_minimums = EXCLUDED.roll_freed_minimums, "
+                    "custom_order = EXCLUDED.custom_order, updated_at = now()")
+SQL_PLAN_DEL = stmt("DELETE FROM finance.debt_plan WHERE person = %(person)s")
 SQL_CLOSE_DEBT = stmt("UPDATE finance.debt_terms SET state = 'closed', updated_at = now() WHERE id = %(id)s AND person = %(person)s RETURNING id")
 
 
@@ -139,7 +171,7 @@ def _cents(v) -> int:
 
 
 class PgGoals(PgBase, GoalStore):
-    schema_files = ("schema_plan_cf5.sql",)
+    schema_files = ("schema_plan_cf5.sql", "schema_plan_cf13.sql")
 
     async def goals(self, person):
         return [GoalTerm(r["id"], r["name"], int(r["contribution_cents"]), r["contribution_kind"] or "per_month", r["recurring_sid"] or "", bool(r["achieved"]), r["target_date"])
@@ -184,6 +216,20 @@ class PgGoals(PgBase, GoalStore):
         if not debt_id.isdigit():
             return False
         return bool(await self._run([(SQL_CLOSE_DEBT, {"person": person, "id": int(debt_id)})], fetch=True))
+
+
+    async def debt_plan(self, person):
+        rows = await self._run([(SQL_PLAN, {"person": person})], fetch=True)
+        if not rows:
+            return None
+        r = rows[0]
+        return DebtPlan(r["strategy"], int(r["extra_cents"]), bool(r["roll_freed_minimums"]), tuple(x for x in (r["custom_order"] or "").split(",") if x))
+
+    async def put_debt_plan(self, person, plan):
+        if plan is None:
+            await self._run([(SQL_PLAN_DEL, {"person": person})])
+        else:
+            await self._run([(SQL_PLAN_PUT, {"person": person, "strategy": plan.strategy, "extra": plan.extra_cents, "roll": plan.roll_freed_minimums, "order": ",".join(plan.order)})])
 
 
 registry.register_store("goalsrc", PgGoals)

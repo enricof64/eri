@@ -78,4 +78,9 @@
     <string name="voice_play_notif_pause">Pause</string>
     <string name="voice_play_notif_play">Play</string>
     <string name="voice_play_notif_close">Close</string>
+    <string name="perm_allow">Allow</string>
+    <string name="perm_not_now">Not now</string>
+    <string name="perm_why_contacts">To show the names of the people you write to, ERI Messaggi can read your contacts.</string>
+    <string name="perm_why_sim">To offer sending an SMS from this phone, ERI Messaggi needs to see which SIM cards are installed.</string>
+    <string name="perm_why_notifications">To tell you about new messages, ERI Messaggi can show notifications.</string>
 </resources>

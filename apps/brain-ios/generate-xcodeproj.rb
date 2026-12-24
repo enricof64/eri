@@ -63,7 +63,7 @@ APPS = [
     push: false, strings: %w[InfoPlist.strings] },
   # ERI Finance (docs/dev/eri-finance-app.md): no microphone, no push (balances never go through a notification or an APNs
   # payload; `push: false` leaves aps-environment and the Notification Service Extension out), no share extension, no widget.
-  # No NSFaceIDUsageDescription yet: the app lock is a hook (AppLock) that is not wired; add the key together with LocalAuthentication.
+  # NSFaceIDUsageDescription lives in ERIFinance/Info.plist: the app lock (IosAppLock, LocalAuthentication) is wired.
   { name: 'ERIFinance', display: 'ERI Finance', bundle: 'io.github.enricof64.eri.finance.ios', module: 'app-ios-finance',
     framework: 'ERIFinanceShared', mic: nil, camera: 'ERI Finance scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
     push: false, strings: %w[InfoPlist.strings] },

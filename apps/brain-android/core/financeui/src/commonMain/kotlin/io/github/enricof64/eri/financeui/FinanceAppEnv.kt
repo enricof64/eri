@@ -22,4 +22,6 @@ class FinanceAppEnv(
     val devPrepare: suspend () -> Unit = {},
     /** Start in the demo (a launch argument for screenshots and the App Review build); the person can leave it. */
     val startInDemo: Boolean = false,
+    /** The app version for the About dialog (the host's build; blank shows a dash). */
+    val version: String = "",
 )
