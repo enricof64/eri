@@ -41,6 +41,7 @@ export function healthLineHtml(h, a, opts = {}) {
 
 /** The banner block above the list: one line per mailbox of the person that is not healthy (agent mailboxes are not theirs to fix). */
 export function healthBarHtml(h, accounts, opts = {}) {
-  const linesHtml = accounts.filter(a => a.owner_kind !== 'agent').map(a => healthLineHtml(h, a, { ...opts, link: true })).filter(Boolean);
-  return linesHtml.length ? `<div class="ma-healthbar">${linesHtml.join('')}</div>` : '';
+  const lines = accounts.filter(a => a.owner_kind !== 'agent').map(a => healthLineHtml(h, a, { ...opts, link: true })).filter(Boolean);
+  const barHtml = lines.join('');
+  return lines.length ? `<div class="ma-healthbar">${barHtml}</div>` : '';
 }
