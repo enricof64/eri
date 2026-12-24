@@ -4,6 +4,8 @@ package io.github.enricof64.eri.finance
 import io.github.enricof64.eri.shared.model.BrainJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The last good payload of one screen, as the server sent it. */
 data class CachedPayload(val json: String, val savedAtMs: Long)
@@ -121,6 +123,54 @@ class FinanceRepository(
         FinanceFailure.UNREACHABLE -> FinanceReason.UNREACHABLE
         FinanceFailure.TIMEOUT -> FinanceReason.TIMEOUT
         FinanceFailure.SERVER -> FinanceReason.SERVER
+    }
+
+    // ── the cash-flow layer behind the «Budget» tab (FinanceCashflowModels.kt) ──
+
+    suspend fun cashflowStatus() = load("cashflow/status", emptyMap(), CashflowStatus.serializer())
+    suspend fun spendable() = load("cashflow/spendable", emptyMap(), Spendable.serializer())
+
+    /** The projected cash for [days] days (7 to 120). */
+    suspend fun forecast(days: Int = 90) = load("cashflow/forecast", mapOf("days" to days.coerceIn(7, 120).toString()), Forecast.serializer())
+    suspend fun cashReserves() = load("cashflow/reserves", emptyMap(), Reserves.serializer())
+    suspend fun recurringQueue() = load("cashflow/recurring", emptyMap(), RecurringQueue.serializer())
+    suspend fun occurrences() = load("cashflow/occurrences", emptyMap(), Occurrences.serializer())
+    suspend fun cashflowRoles() = load("cashflow/roles", emptyMap(), CashflowRoles.serializer())
+    suspend fun cashflowTransfers() = load("cashflow/transfers", emptyMap(), CashflowTransfers.serializer())
+
+    /** Asks what [edit] would do (`plan/prepare`): nothing is written. The preview text is the server's, to show before the person confirms. */
+    suspend fun prepareEdit(edit: CashflowEdit): EditResult<PlanPrepared> = editCall(false, edit.operation, edit.toArgs(), PlanPrepared.serializer())
+
+    /** Applies a prepared edit (`plan/write`) with the revision of its prepare; a 409 means the data moved and the screen prepares again. */
+    suspend fun writeEdit(prepared: PlanPrepared): EditResult<PlanDone> {
+        val rev = prepared.revText
+        val args = if (rev.isEmpty()) prepared.args else JsonObject(prepared.args + ("rev" to JsonPrimitive(rev)))
+        return editCall(true, prepared.operation, args, PlanDone.serializer())
+    }
+
+    private suspend fun <T> editCall(write: Boolean, operation: String, args: JsonObject, serializer: KSerializer<T>): EditResult<T> {
+        val text = try {
+            source.planCall(write, operation, args)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FinanceException) {
+            return EditResult.Failed(editFailure(e))
+        } catch (e: Exception) {
+            return EditResult.Failed(EditFailure.Other(FinanceReason.UNREACHABLE, "network"))
+        }
+        return try {
+            EditResult.Ok(BrainJson.decodeFromString(serializer, text))
+        } catch (e: Exception) {
+            EditResult.Failed(EditFailure.Other(FinanceReason.DECODE, "decode"))
+        }
+    }
+
+    private fun editFailure(e: FinanceException): EditFailure = when {
+        e.status == 409 -> EditFailure.Stale
+        e.status == 403 -> EditFailure.NeedsCard
+        e.status == 404 -> EditFailure.Off
+        e.status == 422 -> EditFailure.Invalid(e.message.orEmpty())
+        else -> EditFailure.Other(reasonOf(e.failure), e.code)
     }
 
     /** Forget every payload of this owner (sign-out, profile switch). */
