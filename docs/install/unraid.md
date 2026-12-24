@@ -47,7 +47,7 @@ Set `ERI_HOST_PLATFORM=unraid` on `code-runner`, `code-hostd` and
 `code-docker-proxy`. On top of the core rules it adds (full table in
 [Install by platform](README.md#host-platform-profile-eri_host_platform)):
 
-- `/boot/config/ssh`, `/boot/config/ssl` and `/etc/ssh` (the host's SSH and TLS keys)
+- `/boot/config/ssh`, `/boot/config/ssl`, `/boot/config/wireguard`, `/boot/config/plugins/dynamix.my.servers` and `/etc/ssh` (the host's SSH and TLS keys, WireGuard keys, the Unraid connect API key)
   are never read without approval;
 - a host-wide `find` / `du` / `grep -r` starting from `/mnt`, the user share,
   a disk, the cache or a pool asks for approval;

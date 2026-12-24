@@ -39,7 +39,7 @@ only changes the wording of the host tools. The core stack ignores it.
 
 | Rule | Core | `generic` adds | `unraid` adds |
 |---|---|---|---|
-| Trees `host_ls` / `host_read` never read without approval (plus the name-based secrets denylist) | `/proc`, `/sys`, `/dev` | `/etc/ssh`, `/etc/ssl/private`, `/var/lib/docker` | `/boot/config/ssh`, `/boot/config/ssl` |
+| Trees `host_ls` / `host_read` never read without approval (plus the name-based secrets denylist) | `/proc`, `/sys`, `/dev` | `/etc/ssh`, `/etc/ssl/private`, `/var/lib/docker` | `/boot/config/ssh`, `/boot/config/ssl`, `/boot/config/wireguard`, `/boot/config/plugins/dynamix.my.servers` |
 | Roots a host-wide `find` / `du` / `grep -r` may not start from without approval | `/` | — | `/mnt`, `/mnt/user`, `/mnt/user0`, `/mnt/diskN`, `/mnt/cache`, `/mnt/<name>pool` |
 | Workspace roots refused (`CODE_ROOT`, `CODE_FORKS_EXTRA_REPOS`) | `/` | — | `/mnt/user` |
 | Host paths `code-docker-proxy` never bind-mounts | `/boot`, `/etc`, `/proc`, `/sys`, `/dev`, `/run`, `/var/run`, `/var/lib/docker`, `/root`, `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, any `*.sock` | — | `/mnt/user` |
