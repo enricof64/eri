@@ -58,6 +58,7 @@ pages assume you have read it.
 | [eri-finance-plan.md](eri-finance-plan.md) | ERI Finance: what is built, decisions taken, remaining slices with acceptance criteria, open questions |
 | [eri-finance-cashflow.md](eri-finance-cashflow.md) | ERI Finance cash flow (design, nothing built): spendable, reserves for annual costs, forecast with bands, year view and trend alerts, inside the Budget zone |
 | [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
+| [share-sources.md](share-sources.md) | Sharing with a link things that are not in ERI Files (an artifact, a Brain document, later mail, photos, exports): copy into the person's Files, then share; the adapter contract |
 | [public-exposure.md](public-exposure.md) | put any ERI service on the Internet safely: the threat model, the publication profile every public service must meet, the blast-radius table and the checklist for a new one |
 | [gradle-dependency-verification.md](gradle-dependency-verification.md) | sha256 of every Gradle/Android/iOS dependency, how to regenerate it, what it does not cover |
 

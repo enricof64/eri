@@ -61,6 +61,7 @@ from .onboarding.import_routes import router as onboarding_export_router
 from .feedback import logring as feedback_logring, service as feedback_svc
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
+from .artifact_share import router as artifact_share_router
 from .maptiles import router as maptiles_router
 from .map_basemap import router as map_basemap_router
 from .project_folders_routes import router as project_folders_router
@@ -421,6 +422,7 @@ app.include_router(agent_hooks_router)  # an agent's triggers: webhook, event, m
 app.include_router(agent_webhook_router)  # POST /v1/hooks/agent/{id}: HMAC-signed, LAN/VPN only, NOT in the edge allowlist (SPEC §426)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
 app.include_router(artifacts_router)    # artifacts (SPEC §18)
+app.include_router(artifact_share_router)  # share an artifact with a link (docs/dev/share-sources.md)
 app.include_router(maptiles_router)     # map tiles proxy for map artifacts (SPEC §102)
 app.include_router(map_basemap_router)  # basemap of the dashboard Map tab: self-hosted or external provider (SPEC §825)
 app.include_router(timers.router)       # in-chat timers (SPEC §33)
