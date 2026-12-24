@@ -131,9 +131,9 @@ def stores(goal=True, debt=True):
     return s, o, r, g
 
 
-def assemble(s, o, r, g, roles=ROLES, pairs=(), schedules=None, days=60, **k):
+def assemble(s, o, r, g, roles=ROLES, pairs=(), schedules=None, days=60, accts=None, **k):
     sch = [Schedule("s1", "cur", "day_of_month", {"day": 25}, 1, 9500, True)] if schedules is None else schedules
-    return run(FR.assemble(person="alice", today=TODAY, days=days, paths=2000, pay=PAY, txs=history(), accounts=accounts(), balances=BAL, last_booked=LAST, roles=roles, schedules=sch,
+    return run(FR.assemble(person="alice", today=TODAY, days=days, paths=2000, pay=PAY, txs=history(), accounts=accts or accounts(), balances=BAL, last_booked=LAST, roles=roles, schedules=sch,
                            items_store=s, occ_store=o, reserve_store=r, goal_store=g, pairs=list(pairs), buffer_cents=60000, **k))
 
 
@@ -144,14 +144,13 @@ def by_id(params):
 def test_roles_are_pools_and_every_bill_is_paid_from_the_pool_of_its_account():
     b = assemble(*stores())
     p = b["params"]
-    assert [(x["id"], x["start_balance_cents"], x["buffer_cents"]) for x in p["pools"]] == [("personal", 200000, 60000), ("household", 80000, 0), ("savings", 500000, 0)] \
+    assert [(x["id"], x["start_balance_cents"], x["buffer_cents"]) for x in p["pools"]] == [("personal", 200000, 60000), ("household", 80000, 0), ("activity", 30000, 0), ("savings", 500000, 0)] \
         and p["horizon_days"] == 60 and p["paths"] == 2000 and p["period_days"] == 15
     items = by_id(p)
     phone = items["cccccccccccc:2027-01-15"]
     assert (phone["kind"], phone["pool"], phone["expected_cents"], phone["window"]) == ("bill", "personal", 3000, ["2027-01-13", "2027-01-17"])
     rent = items["eeeeeeeeeeee:2027-02-01"]
     assert rent["pool"] == "household" and rent["expected_cents"] == 90000                                             # the shared account's own bill: from the household pool
-    assert not any("activity" in x["id"] for x in p["pools"])                                                          # the rental account has no pool of its own here
     assert items["income:s1:0"]["window"] == ["2027-01-24", "2027-01-26"] and items["income:s1:0"]["kind"] == "income" and items["income:s1:0"]["p"] == 0.95 and items["income:s1:1"]["expected_cents"] == 240000
 
 
@@ -183,14 +182,14 @@ def test_standing_transfers_goals_debts_and_the_household():
     assert share["id"] == "household" and share["window"] == ["2027-02-01"] * 2 and share["expected_cents"] == 45000                    # no contribution seen: the assumed share, from the 1st
     done = assemble(*stores(), pairs=pairs + [{"out_account": "cur", "in_account": "hh", "amount_cents": 40000, "out_day": "2027-01-05"}])
     assert done["params"]["transfers"][0]["window"] == ["2027-02-20"] * 2                                              # this month's contribution already left: the next one
-    nosav = assemble(*stores(), roles=[r for r in ROLES if r[0] != "sav"])
+    nosav = assemble(*stores(), roles=[r for r in ROLES if r[0] != "sav"], accts={a: v for a, v in accounts().items() if a != "sav"})
     assert "goal:g1:0" in {i["id"] for i in nosav["params"]["items"]}                                                  # no savings pool: the contribution leaves the cash as a bill
 
 
 def test_a_per_payday_goal_follows_every_payday_a_linked_item_is_not_counted_twice_and_a_dateless_debt_is_said():
     s, o, r, g = stores()
     g.known["alice"] = {"g1": GoalTerm("g1", "Weekly", 2000, "per_payday")}
-    b = assemble(s, o, r, g, days=70)
+    b = assemble(s, o, r, g, days=80)
     ids = [t["id"] for t in b["params"]["transfers"] if t["id"].startswith("goal:")]
     assert len(ids) == 3 and all("repeat" not in t for t in b["params"]["transfers"] if t["id"].startswith("goal:"))      # 25 Jan, 25 Feb, 25 Mar
     s2, o2, r2, g2 = stores()
@@ -309,11 +308,13 @@ def test_the_route_is_hidden_until_the_forecast_part_the_person_and_the_switch_a
 
 
 def test_the_route_end_to_end_without_an_engine_is_the_labelled_line(cf):
-    c, _ = cf
-    c.put(P + "/native/plan/setting", json={"enabled": True, "cashflow_enabled": True, "buffer_mode": "amount", "buffer_value": 600})
-    got = c.get(P + "/cashflow/forecast?days=60").json()
+    c, st = cf
+    run(st.plan_settings.put("alice", {"enabled": True, "cashflow_enabled": True, "buffer_mode": "amount", "buffer_value": 600}))
+    r = c.get(P + "/cashflow/forecast?days=60")
+    assert r.status_code == 200, r.text
+    got = r.json()
     assert got["capability"] == "cashflow" and got["unit"] == "cents" and got["estimate"] is True and (got["engine"], got["bands"]) == ("python", False)
-    assert got["assumptions"]["paths"] == 0 and got["assumptions"]["horizon_days"] == 60 and [p["id"] for p in got["pools"]] == ["personal", "household", "savings"]
+    assert got["assumptions"]["paths"] == 0 and got["assumptions"]["horizon_days"] == 60 and [p["id"] for p in got["pools"]] == ["personal", "household", "activity", "savings"]
     personal = got["pools"][0]
     assert len(personal["series"]) == 61 and personal["series"][0] == {"date": "2027-01-10", "low_cents": 200000, "expected_cents": 200000, "high_cents": 200000}
     assert all(r["low_cents"] == r["expected_cents"] == r["high_cents"] for r in personal["series"])
