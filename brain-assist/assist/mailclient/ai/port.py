@@ -37,7 +37,8 @@ class PythonCore:
         return []                                  # not wired in-process: the core contract will provide the sent folder
 
     async def context(self, uid: str, box: Any, thread: Dict[str, Any]) -> List[Dict[str, Any]]:
-        return []                                  # CRM, calendar, memories and documents come from the Brain; wired with the core contract
+        from . import context
+        return await context.gather(uid, box, thread)      # CRM, calendar and memories from the Brain, read-only, off unless MAIL_AI_REPLY_CONTEXT
 
 
 class MemoryCore:

@@ -123,3 +123,16 @@ filter. A rule is created disabled and enabled only after its current text was p
 
 Gate: `python scripts/mail_ai_bench/bench.py --fake --gate` runs the invented corpus through this path and exits 1 when a threshold of `evalset.GATE`
 fails (accuracy, phishing recall and precision, no injected promotion, no `prio:high` for a message that deserves none, attention recall).
+
+### Smart replies and the reply context (M6)
+
+`POST /v1/mail/mailboxes/{mailbox}/threads/{tid}/ai/smart-replies` (behind `MAIL_AI_REPLIES`, off): 2-3 one-line suggestions for the last message of
+the thread. A suggestion that contains a time, date, amount, number or address that is not in the thread is dropped (the drafting guard), so
+nothing invented reaches the screen. Nothing is sent. If the last message is the person's own, the answer is `skipped`.
+
+With `MAIL_AI_REPLY_CONTEXT` on (off by default) the server builds the context strip for reply drafting before the model is asked: the CRM contact
+of each outside sender, the person's busy times for the next 14 days (times only: no titles, no attendees) and up to three memories close to the
+subject. The model has no tools. `used` in the draft answer lists what it was given.
+
+A cloud model writes replies only when the mailbox allows one (`audience.ai_cloud`) AND the person enabled it for this feature
+(`reply_cloud`, in `PUT .../ai`, default `false`). Local by default.
