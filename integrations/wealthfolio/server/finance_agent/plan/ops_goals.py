@@ -12,7 +12,7 @@ from typing import Any, Dict
 
 from . import registry, store_goal
 from .opsbase import Ctx, Op, OpError, Prepared, StaleRequest
-from .store_goal import DebtTerm, KINDS
+from .store_goal import DebtPlan, DebtTerm, KINDS
 
 _ID = re.compile(r"^[A-Za-z0-9_.:\-]{1,64}$")
 _SID = re.compile(r"^[0-9a-f]{12}$")
@@ -170,6 +170,67 @@ async def e_debt_terms_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     return "Done: the debt is saved."
 
 
+# ── debt_plan_set (CF13, A.2.2) ────────────────────────────────────────────────────────────────────────────
+
+STRATEGIES = ("snowball", "avalanche", "custom")
+
+
+def v_debt_plan_set(a):
+    a = _base(dict(a), ("action", "strategy", "extra_cents", "roll_freed_minimums", "order"))
+    action = a.get("action", "set")
+    if action not in ("set", "clear"):
+        raise OpError("action is set or clear")
+    if action == "clear":
+        return {"action": "clear"}
+    strategy = a.get("strategy", "avalanche")
+    if strategy not in STRATEGIES:
+        raise OpError("strategy is snowball, avalanche or custom")
+    roll = a.get("roll_freed_minimums", True)
+    if not isinstance(roll, bool):
+        raise OpError("roll_freed_minimums is true or false")
+    order = a.get("order", [])
+    if strategy == "custom":
+        if not isinstance(order, list) or len(order) > 50 or len(set(order)) != len(order) or any(not isinstance(o, str) or not _ID.match(o) for o in order):
+            raise OpError("order is a list of distinct debt ids")
+    elif order not in ([], None):
+        raise OpError("order is only for the custom strategy")
+    return {"action": "set", "strategy": strategy, "extra_cents": _cents(a.get("extra_cents", 0), "extra_cents"), "roll_freed_minimums": roll, "order": list(order or [])}
+
+
+def _plan_rev(cur: Any) -> str:
+    return _rev(None if cur is None else (cur.strategy, cur.extra_cents, cur.roll_freed_minimums, list(cur.order)))
+
+
+async def p_debt_plan_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    cur = await (await ctx.get("goalsrc")).debt_plan(person)
+    if a["action"] == "clear":
+        return Prepared(_plan_rev(cur), "Forget the saved debt payoff plan. Your debts and their minimums are untouched. Nothing is moved.")
+    extra = f"an extra {_money(a['extra_cents'])} a month" if a["extra_cents"] else "no extra payment"
+    return Prepared(_plan_rev(cur), f"Save the debt payoff plan: {a['strategy']}, {extra}"
+                    f"{'' if a['roll_freed_minimums'] else ', freed minimums not rolled'}. It changes no number of the spendable amount: only the minimums are held back there. "
+                    "ERI pays nothing: to pay more, set a standing payment at your bank and enter it as a goal contribution.")
+
+
+async def e_debt_plan_set(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    st = await ctx.get("goalsrc")
+    cur = await st.debt_plan(person)
+    if a.get("rev") and a["rev"] != _plan_rev(cur):
+        raise StaleRequest("the saved plan changed")
+    if a["action"] == "clear":
+        if cur is None:
+            return "It was already like that."
+        await st.put_debt_plan(person, None)
+        await _audit(ctx, person, "debt_plan_clear")
+        return "Done: the plan is forgotten."
+    new = DebtPlan(a["strategy"], a["extra_cents"], a["roll_freed_minimums"], tuple(a["order"]))
+    if cur == new:
+        return "It was already like that."
+    await st.put_debt_plan(person, new)
+    await _audit(ctx, person, "debt_plan_set")
+    return "Done: the plan is saved."
+
+
 for _op in (Op("goal_contribution_set", v_goal_contribution_set, p_goal_contribution_set, e_goal_contribution_set),
-            Op("debt_terms_set", v_debt_terms_set, p_debt_terms_set, e_debt_terms_set)):
+            Op("debt_terms_set", v_debt_terms_set, p_debt_terms_set, e_debt_terms_set),
+            Op("debt_plan_set", v_debt_plan_set, p_debt_plan_set, e_debt_plan_set)):
     registry.register_op(_op)

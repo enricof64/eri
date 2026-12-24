@@ -58,6 +58,13 @@ FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELO
 PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
+OP_PART = {"debt_plan_set": "APPENDIX"}             # CF13: the debt what-if is its own part; it needs the person's switch and does not change `D`
+
+
+def _part(operation: str) -> str:
+    return OP_PART.get(operation) or PART_OF.get(operation.split("_", 1)[0], "ROLES")
+
+
 def _op(body: OpIn):
     op = registry.OPS.get(body.operation)
     if op is None:
@@ -88,7 +95,7 @@ def _split_rev(args: Dict[str, Any]):
 @router.post("/native/plan/prepare", dependencies=[Depends(_on)])
 async def plan_prepare(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     op, feature = _op(body)
-    await _gate(request, who.user, feature, PART_OF.get(body.operation.split("_", 1)[0], "ROLES"))
+    await _gate(request, who.user, feature, _part(body.operation))
     ctx = Ctx(request=request, actor="agent_card" if body.via == "card" else "person")
     try:
         args, _ = _split_rev(body.args)
@@ -104,7 +111,7 @@ async def plan_prepare(body: OpIn, request: Request, who: Caller = Depends(_call
 @router.post("/native/plan/write", dependencies=[Depends(_on)])
 async def plan_write(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     op, feature = _op(body)
-    setting = await _gate(request, who.user, feature, PART_OF.get(body.operation.split("_", 1)[0], "ROLES"))
+    setting = await _gate(request, who.user, feature, _part(body.operation))
     if body.via == "screen" and setting.require_cards:
         raise HTTPException(403, "this person requires a phone approval for every plan change")
     ctx = Ctx(request=request, actor="agent_card" if body.via == "card" else "person")
