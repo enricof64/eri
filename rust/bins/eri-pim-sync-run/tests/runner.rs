@@ -12,7 +12,11 @@ use eri_pim_sync::types::{
     GlobalFlags, RemoteCursor, RemoteDelta, RemoteId, RemoteObject, RemoteVersion,
 };
 use eri_pim_sync_run::api::{Link, Pim};
+use eri_pim_sync_run::caldav_creds::{CaldavCreds, CaldavSecret};
+use eri_pim_sync_run::remotes::{Verified, run_caldav};
 use eri_pim_sync_run::runner::{Outcome, Remotes, Runner};
+#[path = "../../../crates/eri-pim-sync/tests/support/mod.rs"]
+mod support;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -501,4 +505,264 @@ fn the_state_survives_between_passes_and_holds_no_event_text() {
     let o = r.tick(t0() + Duration::hours(1));
     assert!(ran(&o, "a"));
     assert_eq!(r.pim.runs("a").last().unwrap().1["pulled_new"], 0);
+}
+
+// ------------------------------------------------------------------------------------------------- CalDAV: credentials and guards
+//
+// The real fake server of the engine's tests (in memory, invented data) behind the same `run_caldav` the binary uses, with credentials
+// from a fake connector. Nothing here touches a network.
+
+const PW: &str = "invented-pw-77c1";
+
+struct FakeCreds {
+    answer: RefCell<Result<CaldavSecret, AdapterError>>,
+    asked: RefCell<u32>,
+}
+
+impl FakeCreds {
+    fn ok() -> FakeCreds {
+        FakeCreds {
+            answer: RefCell::new(Ok(CaldavSecret {
+                url: format!("{}/dav", support::BASE),
+                user: "bob@example.test".into(),
+                password: PW.into(),
+            })),
+            asked: RefCell::new(0),
+        }
+    }
+}
+
+impl CaldavCreds for FakeCreds {
+    fn credentials(&self, _: &Link) -> Result<CaldavSecret, AdapterError> {
+        *self.asked.borrow_mut() += 1;
+        self.answer.borrow().clone()
+    }
+}
+
+struct DavRemotes {
+    dav: support::FakeDav,
+    creds: FakeCreds,
+    verified: Verified,
+}
+
+impl Remotes for DavRemotes {
+    fn with_remote(
+        &self,
+        link: &Link,
+        f: &mut dyn FnMut(&dyn RemoteCalendar) -> Report,
+    ) -> Result<Report, String> {
+        Ok(run_caldav(&self.dav, &self.creds, &self.verified, link, f))
+    }
+}
+
+fn dav_link(id: &str, direction: &str) -> Link {
+    Link {
+        kind: "caldav".into(),
+        remote_ref: support::COLL.into(),
+        account_ref: "caldav".into(),
+        base_url: support::BASE.into(),
+        interval_secs: 60,
+        ..link(id, direction, false)
+    }
+}
+
+struct DavRig {
+    pim: FakePim,
+    remotes: DavRemotes,
+    flags: GlobalFlags,
+}
+
+impl DavRig {
+    fn new(l: Link) -> DavRig {
+        let pim = FakePim(RefCell::new(Native::default()));
+        pim.0.borrow_mut().links = vec![l];
+        DavRig {
+            pim,
+            remotes: DavRemotes {
+                dav: support::FakeDav::new(),
+                creds: FakeCreds::ok(),
+                verified: Verified::default(),
+            },
+            flags: GlobalFlags {
+                write_enabled: true,
+                kill_switch: false,
+            },
+        }
+    }
+
+    fn tick(&self, at: DateTime<Utc>) -> Vec<(String, Outcome)> {
+        Runner {
+            pim: &self.pim,
+            remotes: &self.remotes,
+            flags: self.flags,
+        }
+        .tick(at)
+    }
+
+    fn error_of(&self, link: &str) -> Option<String> {
+        self.pim
+            .runs(link)
+            .last()
+            .and_then(|(_, r)| r["error"].as_str().map(String::from))
+    }
+}
+
+#[test]
+fn a_caldav_link_discovers_once_then_reads_and_writes_with_the_connector_credentials() {
+    let r = DavRig::new(dav_link("c", "both"));
+    r.remotes.dav.remote_put(
+        "a.ics",
+        &support::ev("a@example.test", "Standup", 2, "20261201T080000Z", ""),
+    );
+    let mut log = String::new();
+    let mut step = |title: &str, at: DateTime<Utc>| {
+        r.remotes.dav.clear_lines();
+        let o = r.tick(at);
+        assert!(ran(&o, "c"), "{o:?}");
+        assert_eq!(r.error_of("c"), None, "{title}");
+        log.push_str(&format!("## {title}\n"));
+        for l in r.remotes.dav.lines() {
+            log.push_str(&format!("{l}\n"));
+        }
+    };
+    step("first run: finds the calendar home, then reads", t0());
+    assert!(
+        r.pim.text("c", "a@example.test").is_some(),
+        "the remote event was pulled"
+    );
+    r.pim.person_put(
+        "c",
+        "b@example.test",
+        &support::ev("b@example.test", "Dentist", 3, "20261224T090000Z", ""),
+    );
+    step(
+        "a local create: written under a grant, no new discovery",
+        t0() + Duration::seconds(61),
+    );
+    step("quiet", t0() + Duration::seconds(122));
+    assert_eq!(r.remotes.dav.puts(), 1);
+    assert_eq!(
+        *r.remotes.creds.asked.borrow(),
+        3,
+        "asked for on every run, never kept"
+    );
+    let discoveries = log
+        .lines()
+        .filter(|l| {
+            l.starts_with("PROPFIND /dav depth=0") || l.starts_with("PROPFIND /cal/ depth=1")
+        })
+        .count();
+    assert_eq!(discoveries, 2, "once, on the first run only:\n{log}");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/caldav_runner_session.txt");
+    if std::env::var("UPDATE_GOLDEN").is_ok() {
+        std::fs::write(&path, &log).unwrap();
+        return;
+    }
+    assert_eq!(
+        log,
+        std::fs::read_to_string(&path).expect("missing golden"),
+        "UPDATE_GOLDEN=1 to accept"
+    );
+}
+
+#[test]
+fn a_link_naming_another_host_never_gets_the_connector_password() {
+    let mut l = dav_link("c", "both");
+    l.base_url = "http://evil.example.test".into();
+    let r = DavRig::new(l);
+    let o = r.tick(t0());
+    assert!(ran(&o, "c"), "{o:?}");
+    assert_eq!(r.error_of("c").as_deref(), Some("origin_mismatch"));
+    assert!(
+        r.remotes.dav.lines().is_empty(),
+        "not one request was sent: {:?}",
+        r.remotes.dav.lines()
+    );
+    assert_eq!(
+        skipped(&r.tick(t0() + Duration::seconds(20)), "c"),
+        Some("backoff")
+    );
+}
+
+#[test]
+fn only_a_calendar_of_the_persons_home_can_be_linked() {
+    for bad in [
+        "/cal/tasks/",
+        "/cal/feed/",
+        "/etc/",
+        "/cal/",
+        "http://evil.example.test/cal/work/",
+    ] {
+        let mut l = dav_link("c", "both");
+        l.remote_ref = bad.into();
+        let r = DavRig::new(l);
+        r.tick(t0());
+        assert_eq!(
+            r.error_of("c").as_deref(),
+            Some(if bad.starts_with("http://") {
+                "off_origin"
+            } else {
+                "calendar_not_found"
+            }),
+            "{bad}"
+        );
+        assert_eq!(r.remotes.dav.writes(), 0);
+        assert!(
+            r.remotes
+                .dav
+                .lines()
+                .iter()
+                .all(|l| l.starts_with("PROPFIND")),
+            "discovery only: {:?}",
+            r.remotes.dav.lines()
+        );
+    }
+}
+
+#[test]
+fn a_refused_connector_pauses_the_link_for_hours_and_is_audited() {
+    let r = DavRig::new(dav_link("c", "both"));
+    *r.remotes.creds.answer.borrow_mut() = Err(AdapterError::Auth);
+    r.tick(t0());
+    assert_eq!(r.error_of("c").as_deref(), Some("auth"));
+    assert_eq!(r.pim.runs("c").len(), 1, "the failed run is in the audit");
+    assert!(r.remotes.dav.lines().is_empty());
+    // not asked again before the pause is over
+    assert_eq!(
+        skipped(&r.tick(t0() + Duration::hours(5)), "c"),
+        Some("backoff")
+    );
+    assert_eq!(*r.remotes.creds.asked.borrow(), 1);
+    // reconnected: the link resumes by itself
+    *r.remotes.creds.answer.borrow_mut() = FakeCreds::ok().answer.into_inner();
+    let o = r.tick(t0() + Duration::hours(7));
+    assert!(ran(&o, "c") && r.error_of("c").is_none(), "{o:?}");
+}
+
+#[test]
+fn the_password_and_the_user_are_in_no_request_report_or_debug_text() {
+    let r = DavRig::new(dav_link("c", "both"));
+    r.remotes.dav.remote_put(
+        "a.ics",
+        &support::ev("a@example.test", "Standup", 2, "20261201T080000Z", ""),
+    );
+    let o = r.tick(t0());
+    r.pim.person_put(
+        "c",
+        "b@example.test",
+        &support::ev("b@example.test", "Dentist", 3, "20261224T090000Z", ""),
+    );
+    let o2 = r.tick(t0() + Duration::seconds(61));
+    let mut seen = format!("{o:?} {o2:?} {:?}", r.remotes.dav.lines());
+    for (_, run) in r.pim.runs("c") {
+        seen.push_str(&run.to_string());
+    }
+    seen.push_str(&format!(
+        "{:?}",
+        FakeCreds::ok().credentials(&dav_link("c", "both")).unwrap()
+    ));
+    for needle in [PW, "bob@example.test", "Basic "] {
+        assert!(!seen.contains(needle), "{needle} leaked");
+    }
 }

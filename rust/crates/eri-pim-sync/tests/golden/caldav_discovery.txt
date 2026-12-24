@@ -1,0 +1,3 @@
+PROPFIND /dav/ depth=0
+PROPFIND /principals/users/bob/ depth=0
+PROPFIND /cal/ depth=1
