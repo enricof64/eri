@@ -487,6 +487,8 @@ def install(app: Any) -> None:
     plan_env_routes.install_visible(app)
     from . import cashflow_routes               # docs/dev/eri-finance-cashflow.md CF0: status of the cash-flow layer (hidden, off by default)
     app.include_router(cashflow_routes.router)
+    from . import tax_routes                    # docs/dev/eri-finance-cashflow.md 27: ERI Fiscale (hidden, FINANCE_PLAN_CASHFLOW_TAX, off by default)
+    app.include_router(tax_routes.router)
     from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
     app.include_router(plan_rules_routes.router)
     plan_rules_routes.install_visible(app)
