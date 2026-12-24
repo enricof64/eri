@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: MPL-2.0
 """ERI Mail M3, Gmail: a stale history id is reconciled by ids (only what the store lacks is read) and every read is charged to a
 per-account unit budget. A fake Gmail over an httpx MockTransport; invented mail only."""
-import asyncio
+import base64
+import os
+import secrets
 
 import httpx
 import pytest
 
 from assist import gmail_api, gmail_errors
-from assist.mailclient import backend as B, service as V
+from assist.mailclient import backend as B, service as V, store as S
 from assist.mailclient.adapters.gmail import GmailAdapter
 from test_gmail_api import gmsg
-from test_mail_gmail_403 import PerMsg, _adapter, _box, _fill, run, st  # noqa: F401 - their fixtures and helpers
+from test_mail_gmail_403 import PerMsg, _adapter, _box, _fill, run  # their helpers
 
 
 class Unread(PerMsg):
@@ -27,6 +29,20 @@ class Unread(PerMsg):
                 ids = [i for i in ids if "INBOX" in self.msgs[i]["labelIds"]]
             return httpx.Response(200, json={"messages": [{"id": i, "threadId": self.msgs[i]["threadId"]} for i in ids]})
         return super().answer(req, q)
+
+
+@pytest.fixture
+def st(tmp_path, monkeypatch):
+    kf = tmp_path / "key"
+    kf.write_text(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode() + "\n")
+    os.chmod(kf, 0o600)
+    monkeypatch.setenv("MAIL_STORE_ALLOW_ROOTFS", "1")
+    monkeypatch.setenv("MAIL_STORE_MIN_FREE_GB", "0")
+    monkeypatch.setenv("MAIL_STORE_KEY_FILE", str(kf))
+    monkeypatch.setenv("MAIL_STORE_DIR", str(tmp_path / "store"))
+    s = S.MailStore("erin", "box", own=["owner@example.test"])
+    yield s
+    s.close()
 
 
 @pytest.fixture
