@@ -151,13 +151,23 @@ administration, the credential and connector routes, erase and export, minting, 
 that is not code-session or work-space reading. Narrowing by person needs stage 3 of service-token-narrowing.md. A leak is
 now also **separately revocable and expiring**, and the usage of each MCP is visible in `mcp_tokens.last_used_at`.
 
-## Plan
+## Implemented
 
-1. This note.
-2. Implementation: the preset table and its front-door check in `shared/rest_auth.py`, the Actor rule for the reserved names
-   in `brain_core.auth.actor`, `scripts/eri-admin mint-token --preset ...`, a drift test that reads the MCP sources and fails
-   when a tool calls a route that is not on its preset, tests of the happy paths and the 403s, the compose variables
-   (`BRAIN_REST_TOKEN_MCP_BRAIN`, `BRAIN_REST_TOKEN_MCP_CODING`, falling back to `BRAIN_REST_TOKEN`: unset means unchanged),
-   and `docs/operate/mcp-tokens.md` (mint, put in the environment, rotate, roll back to the old variable).
-3. Not done here: the Rust `eri-authz` front-door mirror does not know the presets (it serves none of these routes yet); the
-   vectors in `shared/authz-golden/` are unchanged on purpose.
+* `shared/rest_auth.py`: the preset table (`PRESET_RULES`, `preset_of`, `preset_allows`) and the check after the token lookup
+  (403 `token.preset`; a preset learned from an earlier lookup is still held when the lookup fails in `log` mode). The lookup
+  also returns the row's `name` (an original column, no new rung in the schema fallback).
+* `brain_core.auth.actor`: `MCP_PRESET_NAMES`, and the rule that an unbound, scope-`all`, capability-free token with such a
+  name resolves to the service token's Actor. The verdict, the golden vectors and the Rust mirror are untouched.
+* `brain_api/preset_tokens.py` and `scripts/eri-admin mint-token | revoke-token | token-status`; the public minting route
+  refuses the reserved names.
+* Compose: `BRAIN_REST_TOKEN_MCP_BRAIN` / `_CODING` in `docker-compose.mcp-split.yml` and `BRAIN_REST_TOKEN_MCP_COMBINED` in
+  `docker-compose.core-mcp.yml`, each falling back to `BRAIN_REST_TOKEN` (unset = unchanged). The base `docker-compose.yml`
+  `eri-mcp` is left alone on purpose: the core overlay replaces it with `eri-core` and a test keeps their variables identical,
+  and inside `eri-core` the MCP shares the API's process, so a dedicated token there protects nothing.
+* Tests: the routes of each tool, a forbidden set per preset, the exactness of the allowlist, cache and `log`-mode behaviour,
+  the real app with the real resolver (same answers as the bare service token on the allowed routes, 403 elsewhere), the CLI
+  (value once, hash only, slots, 0600), and a drift guard that reads the MCP sources.
+* Runbook: [`../operate/mcp-tokens.md`](../operate/mcp-tokens.md).
+
+Not done: the Rust `eri-authz` front-door mirror does not know the presets (it serves none of these routes yet); the vectors
+in `shared/authz-golden/` are unchanged on purpose.
