@@ -430,3 +430,20 @@ def test_a_sync_refills_a_dropped_index_a_step_at_a_time(st, monkeypatch):
     monkeypatch.setattr(service, "REINDEX_PER_SYNC", 10)
     assert [service._reindex_step(st) for _ in range(4)] == [10, 10, 10, 0]
     assert st.index_state()["state"] == "ready"
+
+
+def test_reindex_never_doubles_a_row_indexed_meanwhile(st):
+    seed(st, 20)
+    st.fts.execute("DELETE FROM fts WHERE rowid <= 10")
+    st.fts.commit()
+    orig = st._open
+    calls = {"n": 0}
+
+    def racing(mid, blob):                                       # a sync indexes row 1 while the refill is mid-batch
+        if calls["n"] == 0:
+            calls["n"] = 1
+            st.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (1,'x','x','x','','')")
+        return orig(mid, blob)
+    st._open = racing
+    assert st.reindex(batch=5) == 10
+    assert st.archive_status()["fts_missing"] == 0 and st.archive_status()["fts_rows"] == 20

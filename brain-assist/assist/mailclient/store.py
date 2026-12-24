@@ -1046,6 +1046,7 @@ class MailStore:
                         continue
                     e = self._open(r["mid"], r["enc"])
                     names = " ".join(a.get("n", "") for a in e.get("at", []))
+                    self.fts.execute("DELETE FROM fts WHERE rowid=?", (int(r["row"]),))     # as `_index` does: a row indexed meanwhile is replaced, never doubled
                     self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
                                      (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
                                       " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
