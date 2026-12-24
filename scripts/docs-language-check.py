@@ -20,7 +20,7 @@ Four checks; the first two and the fourth use a baseline that may only shrink (a
 Allow-list (never flagged): the data manuals
 ``integrations/*/server/*/data/manuale`` (content for the assistant, kept in
 Italian); the historical Italian SPEC sections 0000-0016 (they carry a banner);
-``docs/store/`` (store listings are product localisations).
+``docs/store/`` and ``docs/release/app-review/metadata/`` (store listings are product localisations).
 Standard library only. ``--update`` rewrites the baseline (use it only to
 shrink it).
 """
@@ -74,7 +74,7 @@ def tracked(*patterns: str) -> list[str]:
 
 
 def md_allowed(path: str) -> bool:
-    if "/node_modules/" in path or path.startswith("LICENSES/") or path.startswith("docs/store/"):
+    if "/node_modules/" in path or path.startswith("LICENSES/") or path.startswith("docs/store/") or path.startswith("docs/release/app-review/metadata/"):
         return True
     if re.search(r"(^|/)data/manuale/", path):
         return True

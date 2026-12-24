@@ -104,7 +104,7 @@ group; builds are available a few minutes after processing. A second tester gets
 Builds expire after 90 days. This is the recommended path.
 
 **(b) External testers: Beta App Review** (first build of each version; guideline 2.1 "App completeness" asks for a working demo account). ERI needs a
-server that the reviewer can reach: a private LAN/VPN server is unreachable from Apple, and the app has no demo mode (the dev fixtures only show onboarding).
+server that the reviewer can reach: a private LAN/VPN server is unreachable from Apple. ERI Files and ERI Finance have a built-in demo ("Try the demo" on the first screen); the other apps need the reviewer server of [demo-server.md](demo-server.md) (see [the App Review checklist](../release/app-review/ios-submission-checklist.md)).
 What it would take: a public HTTPS endpoint (a cloudflared tunnel, as done for other public APIs) with a sandbox ERI account holding invented data, its
 pairing invitation or credentials in the "Review notes" and "Sign-in required" fields, and a short description of the first run. Risk: rejection if the server is
 down or the sandbox account is rejected; and a public endpoint to harden. A privacy-policy URL and test contact are also required for external testing.
