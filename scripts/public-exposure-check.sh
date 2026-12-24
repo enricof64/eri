@@ -22,6 +22,9 @@
 #                              seen from its network (repeatable). Without one that connects, a run where everything is closed is
 #                              INCONCLUSIVE, because a container with no connectivity at all passes every other line
 #   --no-control               accept a run without a positive control (prints a warning; exit 0 if all PASS)
+#   --name NAME                give the throwaway container exactly this name (alias --container-name; default: a random one). Needed when
+#                              the host firewall rules are per container name/address: use the name those rules already cover (the
+#                              same as the service), else results may be false FAILs. Refuses if a container of that name exists
 #   --image IMAGE              probe image (default $PUBEXP_IMAGE or alpine:3.24; pin it by digest in production)
 #   --timeout SECS             per-connection timeout (default 3)
 #   --self-test                build two throwaway networks and prove that this script says PASS and FAIL where it should
@@ -33,6 +36,8 @@ set -euo pipefail
 IMAGE="${PUBEXP_IMAGE:-alpine:3.24}"
 NET="${PUBEXP_NETWORK:-}"
 TIMEOUT=3
+NAME=""
+CREATED=0
 NO_CONTROL=0
 SELF_TEST=0
 TARGETS=()
@@ -63,6 +68,7 @@ while [ $# -gt 0 ]; do
     --no-control) NO_CONTROL=1; shift ;;
     --image) IMAGE="${2:?--image needs a value}"; shift 2 ;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift 2 ;;
+    --name|--container-name) NAME="${2:?--name needs a value}"; shift 2 ;;
     --self-test) SELF_TEST=1; shift ;;
     -h|--help) usage 0 ;;
     *) die "unknown argument: $1 (try --help)" ;;
@@ -89,8 +95,19 @@ valid_target() { # HOST:PORT, the host an IPv4 address, a [IPv6] address or a na
   case "${1##*:}" in ''|*[!0-9]*) return 1 ;; esac
 }
 
-probe() { # prints "OPEN t" / "CLOSED t" for each argument, from inside $NET
-  docker run --rm --network "$NET" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+[ -z "$NAME" ] || printf '%s' "$NAME" | grep -Eq '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$' || die "--name: not a valid container name: $NAME"
+# remove only the container this run created, by its exact name
+cleanup_probe() { [ "$CREATED" -eq 1 ] && docker rm -f "$NAME" >/dev/null 2>&1; return 0; }
+trap cleanup_probe EXIT
+
+probe() {
+  local nameopt=()
+  if [ -n "$NAME" ]; then
+    # never touch a container that was already there
+    ! docker container inspect "$NAME" >/dev/null 2>&1 || die "a container named $NAME already exists: refusing to run (it is not touched)"
+    nameopt=(--name "$NAME"); CREATED=1
+  fi # prints "OPEN t" / "CLOSED t" for each argument, from inside $NET
+  docker run --rm ${nameopt[@]+"${nameopt[@]}"} --network "$NET" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
     --pids-limit 256 --memory 128m --cpus 1 --entrypoint sh "$IMAGE" -c "$PROBE" sh "$TIMEOUT" "$@"
 }
 
@@ -192,6 +209,15 @@ self_test() {
   echo "== 4. a private container is probed by its own addresses and exposed ports (none here: the defaults are closed): expect PASS"
   if "$0" --network "$n_a" --image "$IMAGE" --timeout 2 --gateway-port 1 --private-container "$l_a" --expect-open "$ip_a:9000"; then rc=0; else rc=$?; fi
   [ "$rc" -eq 0 ] || { echo "SELF-TEST FAILED: expected exit 0, got $rc"; ok=0; }
+  echo "== 5. --name: refused when the name exists (and that container is left alone), accepted when free, bad names refused"
+  if "$0" --network "$n_a" --image "$IMAGE" --timeout 2 --gateway-port 1 --name "$l_a" --target "$ip_b:9000" --expect-open "$ip_a:9000"; then rc=0; else rc=$?; fi
+  [ "$rc" -eq 2 ] || { echo "SELF-TEST FAILED: existing name, expected exit 2, got $rc"; ok=0; }
+  docker container inspect "$l_a" >/dev/null 2>&1 || { echo "SELF-TEST FAILED: the existing container was removed"; ok=0; }
+  if "$0" --network "$n_a" --image "$IMAGE" --timeout 2 --gateway-port 1 --name "$id-probe" --target "$ip_b:9000" --expect-open "$ip_a:9000"; then rc=0; else rc=$?; fi
+  [ "$rc" -eq 0 ] || { echo "SELF-TEST FAILED: free name, expected exit 0, got $rc"; ok=0; }
+  docker container inspect "$id-probe" >/dev/null 2>&1 && { echo "SELF-TEST FAILED: the probe container was left behind"; ok=0; }
+  if "$0" --network "$n_a" --name '-bad name' --target "$ip_b:9000" >/dev/null 2>&1; then rc=0; else rc=$?; fi
+  [ "$rc" -eq 2 ] || { echo "SELF-TEST FAILED: bad name, expected exit 2, got $rc"; ok=0; }
   [ "$ok" -eq 1 ] && { echo "SELF-TEST OK"; return 0; }
   return 1
 }
