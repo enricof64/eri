@@ -113,3 +113,17 @@ def test_a_segment_is_encoded_and_a_down_service_says_502(client, pim):
         raise httpx.ConnectError("no")
     pim.reply = down
     assert client.get("/v1/pim/commitments", headers=CALLERS["bob-token"]).status_code == 502
+
+
+def test_a_persons_sync_links_go_through_and_the_runner_port_does_not(client, pim):
+    pim.reply = lambda req: httpx.Response(200, json={"links": []})
+    r = client.get("/v1/pim/sync/links", headers=CALLERS["bob-token"])
+    assert r.status_code == 200 and r.json() == {"links": []}
+    (s,) = pim.seen
+    assert (s["method"], s["path"], s["query"]) == ("GET", "/v1/pim/sync/links", {"user_id": "bob"})
+    r = client.patch("/v1/pim/sync/links/lnk-1", headers=CALLERS["bob-token"], json={"direction": "read"})
+    assert r.status_code == 200 and pim.seen[-1]["body"] == {"direction": "read"}
+    n = len(pim.seen)
+    for path in ("/v1/pim/sync/runner/links", "/v1/pim/sync/runner/lnk-1/state", "/v1/pim/sync", "/v1/pim/sync/state"):
+        assert client.get(path, headers=CALLERS["bob-token"]).status_code == 404, path
+    assert len(pim.seen) == n, "a runner path never leaves the process"
