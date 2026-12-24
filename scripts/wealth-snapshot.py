@@ -22,7 +22,7 @@ Trasporto verso Wealthfolio (il container a volte perde la porta host):
 La password non è nel codice: env WEALTHFOLIO_PASSWORD, poi il file di
 segreti kuzu/.wealthfolio-password, poi l'env del container wealthfolio-mcp.
 """
-import argparse, calendar, hashlib, hmac, json, os, re, subprocess
+import argparse, calendar, ipaddress, hashlib, hmac, json, os, re, subprocess
 import urllib.request, urllib.error
 from datetime import date, datetime, timedelta
 
@@ -138,6 +138,21 @@ class ExecTransport:
         return status, headers, rbody
 
 
+def container_ip(name):
+    """First valid IPv4 of the container, on any of its networks ("" if none).
+    Addresses are space-separated in the template: without a separator several
+    networks concatenate ("172.25.0.5172.31.0.18")."""
+    out = _docker(["inspect", name, "--format",
+                   "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"])
+    for tok in (out or "").split():
+        try:
+            ipaddress.IPv4Address(tok)
+            return tok
+        except ValueError:
+            continue
+    return ""
+
+
 class WFClient:
     def __init__(self):
         self.pw = wf_password()
@@ -150,8 +165,7 @@ class WFClient:
         candidates = []
         if os.getenv("WEALTHFOLIO_URL"):
             candidates.append(HttpTransport(os.getenv("WEALTHFOLIO_URL")))
-        ip = _docker(["inspect", WF_CONTAINER, "--format",
-                      "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"])
+        ip = container_ip(WF_CONTAINER)
         if ip:
             candidates.append(HttpTransport(f"http://{ip}:8088"))
         for t in candidates:

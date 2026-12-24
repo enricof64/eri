@@ -229,6 +229,24 @@ def test_wealth_snapshot_pushes_through_brain_assist_not_hermes(host, monkeypatc
     assert b"snapshot" in seen[0].data
 
 
+@pytest.mark.parametrize("out,want", [
+    ("172.25.0.5 172.31.0.18 ", "172.25.0.5"),      # several networks: the first one
+    (" 172.31.0.18 ", "172.31.0.18"),
+    ("172.25.0.5172.31.0.18", ""),                  # the old concatenation is not an address
+    ("  fe80::1 999.1.1.1 10.0.0.7", "10.0.0.7"),   # skips empty/invalid/non-IPv4
+    ("", ""),
+])
+def test_wealth_snapshot_container_ip_multi_network(host, monkeypatch, out, want):
+    cfg = _write_config(host)
+    monkeypatch.setenv("SB_HOST_ENV", str(cfg))
+    monkeypatch.delitem(sys.modules, "_secrets", raising=False)
+    mod = _load("wealth-snapshot.py", "t_wealth_ip")
+    seen = []
+    monkeypatch.setattr(mod, "_docker", lambda args: seen.append(args) or out)
+    assert mod.container_ip("wf") == want
+    assert seen[0][-1].endswith("{{.IPAddress}} {{end}}")
+
+
 def test_wealth_snapshot_default_push_is_brain_assist(host, monkeypatch):
     (host / "compose.env").write_text("ERI_PUSH_SECRET=fake-push-secret\n")
     mod = _load("wealth-snapshot.py", "t_wealth2")
