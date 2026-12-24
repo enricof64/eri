@@ -32,8 +32,10 @@ def pim_sync_caldav_calendars(user_id: str = "") -> Dict[str, Any]:
         return {"base_url": "", "calendars": []}
     creds = (url, user, password)
     try:
-        cals = _cal._caldav_calendars(creds)
-        access = _cal._caldav_access(creds)
+        # own calendar only (a borrowing scope returned above): the allowlist filter is None, and passed all the same
+        only = _cal._cal_only(u)
+        cals = _cal._caldav_calendars(creds, only=only)
+        access = _cal._caldav_access(creds, only=only)
     except Exception:  # the server did not answer: the same as no list, never a stack or a URL
         raise HTTPException(502, "caldav.unreachable") from None
     base = ""
