@@ -9988,5 +9988,15 @@
   "secondfactor.err_required": "Your administrator requires a second factor: it cannot be turned off.",
   "secondfactor.err_enrolled": "Already set up.",
   "secondfactor.err_pending": "Start the setup again.",
-  "secondfactor.err_generic": "Something went wrong. Reload and try again."
+  "secondfactor.err_generic": "Something went wrong. Reload and try again.",
+  "mail.app.ms.title": "Outlook.com / Microsoft 365",
+  "mail.app.ms.intro": "Sign in with a short code: you type it on a Microsoft page, on any device. ERI never sees your password.",
+  "mail.app.ms.start": "Connect Outlook.com or Microsoft 365",
+  "mail.app.ms.step": "Open the Microsoft page and type this code:",
+  "mail.app.ms.open": "Open the Microsoft page",
+  "mail.app.ms.cancel": "Cancel",
+  "mail.app.ms.waiting": "Waiting for you to finish on the Microsoft page...",
+  "mail.app.ms.linked": "Connected: {email}. Reading starts in a moment.",
+  "mail.app.ms.work_note": "Work or school account? If your organisation has not allowed ERI yet, Microsoft will say so and ERI will tell you to ask your administrator to approve the app. Nothing is connected until then.",
+  "mail.app.ms.err_generic": "The sign-in could not be completed: try again."
 }

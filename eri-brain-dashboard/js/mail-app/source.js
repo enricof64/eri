@@ -40,6 +40,11 @@ function liveSource(client) {
   }
   return {
     mode: 'live',
+    /** Microsoft sign-in with the device code: the person's own routes of the Brain API, never a token in the browser. */
+    microsoft: (() => {
+      const call = async (suffix, opts) => { const { api } = await import('../api.js'); const { getMe } = await import('../settings/core.js'); const me = await getMe(); return api(`/v1/users/${encodeURIComponent(me.user_id)}/microsoft${suffix}`, { space: false, ...opts }); };
+      return { status: () => call(''), start: () => call('/device/start', { body: { features: ['mail_imap'] } }), poll: flow => call('/device/poll', { body: { flow } }) };
+    })(),
     htmlUrl: (mailbox, mid) => htmlUrl(mailbox, mid),
     capabilities: () => ({ unified: false, snooze: false, remoteProxy: false, savedSearches: false, compose: false, ai: false }),
     async accounts(opts) {
