@@ -248,10 +248,13 @@ case "$SVC" in
       -e ERI_FILES_VOLUMES=smoke=/data -e ERI_FILES_RESERVE_MB=1
     ;;
   eri-share)
-    # The public gateway (scratch image: no shell). Read-only root, no capability, its two directories on tmpfs; the writable-area
-    # refusal is switched off only here, because a tmpfs is writable. It must start and pass its own HEALTHCHECK.
-    start --read-only --cap-drop ALL --tmpfs /bundles:uid=10002,gid=10003,mode=0750 --tmpfs /state:uid=10002,gid=10003,mode=0750 \
-      -e ERI_SHARE_ALLOW_WRITABLE_BUNDLES=1
+    # The public gateway (scratch image: no shell), run the way the publication profile says (docs/dev/public-exposure.md): read-only
+    # root, no capability, no-new-privileges, the bundle area a READ-ONLY bind mount (so the start-up self-check passes for real, with no
+    # test switch), state on tmpfs. It must start, pass its own self-check and its own HEALTHCHECK.
+    ES_BUNDLES="$(mktemp -d)"; chmod 755 "$ES_BUNDLES"
+    trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$ES_BUNDLES"' EXIT
+    start --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$ES_BUNDLES:/bundles:ro" \
+      --tmpfs /state:uid=10002,gid=10003,mode=0750 -e ERI_SHARE_SELF_CHECK=enforce
     ;;
   eri-finance-engine)
     # Scratch image, pure compute: it must start with no network (the loopback

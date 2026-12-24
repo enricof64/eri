@@ -46,6 +46,7 @@ fn health() -> Result<(), String> {
 fn serve() -> Result<(), String> {
     eri_obs::init("eri-share");
     let cfg = Config::from_source(&Env)?;
+    eri_share::selfcheck::run(&cfg)?;
     let app = Arc::new(App::new(cfg.clone())?);
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
