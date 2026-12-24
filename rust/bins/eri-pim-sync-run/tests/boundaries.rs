@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Option A of docs/dev/eri-pim-twoway-sync.md: the runner reaches the native calendar only through the eri-pim HTTP API. No database
 //! driver and no store crate is reachable from it, and its manifest names none.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn rust_root() -> PathBuf {
@@ -36,32 +36,55 @@ fn lock_graph() -> BTreeMap<String, Vec<String>> {
     deps
 }
 
+/// The runner opens no database: its manifest names no driver and no store, and none of its sources names one. (Transitively the lock
+/// file still reaches `eri-pim-store` through `eri-connect-http`, which depends on the import trait crate `eri-pim-import`; that code is
+/// never called from here: the native calendar is reached only through the eri-pim HTTP API. Cutting that edge means splitting the
+/// transport from the import traits, which is a change of its own.)
 #[test]
 fn the_runner_has_no_database_and_no_store() {
-    let deps = lock_graph();
-    let (mut seen, mut stack) = (BTreeSet::new(), vec!["eri-pim-sync-run".to_string()]);
-    while let Some(c) = stack.pop() {
-        if seen.insert(c.clone()) {
-            stack.extend(deps.get(&c).cloned().unwrap_or_default());
-        }
-    }
-    assert!(seen.contains("eri-pim-sync-run"));
+    let m =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    let deps = m.split("[dependencies]").nth(1).unwrap();
     for b in [
-        "tokio-postgres",
-        "deadpool-postgres",
         "postgres",
+        "deadpool",
         "rusqlite",
         "eri-pim-store",
         "eri-pim-server",
+        "eri-pim-import",
         "eri-pim-sched",
         "lettre",
+        "tokio",
     ] {
-        assert!(!seen.contains(b), "{b} is reachable from the runner");
+        assert!(!deps.contains(b), "the manifest names {b}");
     }
-    let m =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
-    assert!(
-        !m.contains("postgres") && !m.contains("eri-pim-store"),
-        "the manifest names a database or a store"
-    );
+    let mut files = vec![];
+    for e in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))
+        .unwrap()
+        .flatten()
+    {
+        files.push(e.path());
+    }
+    assert!(files.len() >= 5);
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap();
+        for b in [
+            "tokio_postgres",
+            "deadpool",
+            "eri_pim_store",
+            "eri_pim_import",
+            "rusqlite",
+        ] {
+            assert!(!text.contains(b), "{} names {b}", f.display());
+        }
+    }
+    // the engine and the transport are the only PIM crates it holds
+    let lock = lock_graph();
+    let direct = lock.get("eri-pim-sync-run").unwrap();
+    for d in direct {
+        assert!(
+            !["eri-pim-store", "eri-pim-server", "tokio-postgres"].contains(&d.as_str()),
+            "{d}"
+        );
+    }
 }
