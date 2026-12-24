@@ -136,7 +136,29 @@ async def _afford(request, who, amount: str, day: str, category: str, with_incom
 
 @router.get("/envelopes", dependencies=[Depends(_gate("ENVELOPES"))])
 async def envelopes(request: Request, month: str = Query("", pattern=f"^({_MONTH[1:-1]})?$"), who: Caller = Depends(_caller)):
-    return await _status(request, who, _month(month))
+    out = await _status(request, who, _month(month))
+    sp = await _spendable_block(request, who, out)
+    if sp is not None:                      # CF5: ONLY with the cash-flow plan part on; with it off the answer is byte-identical to before
+        out = {**out, "spendable": sp}
+    return out
+
+
+async def _spendable_block(request: Request, who: Caller, status: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The budget consumes the spendable month (docs/dev/eri-finance-cashflow.md 0.1, 12): the pool, what the flexible limits already hold and the remainder. It is the
+    pool of `cashflow/spendable`, never recomputed here. Only for the current month, and only with the cash-flow PLAN part on for this person; any failure leaves the status as it was."""
+    if status.get("month") != R._A().oggi().strftime("%Y-%m") or not await runtime.cashflow_on(request, who.user, "PLAN"):
+        return None
+    try:
+        from . import cashflow_routes as CF
+        got = (await CF.spendable_for(request, who, await runtime.person_setting(request, who.user))).get("month")
+    except Exception as e:  # noqa: BLE001 - the envelope screen never breaks because of the cash-flow layer
+        log.warning("spendable block unavailable (%s)", type(e).__name__)
+        return None
+    if not got:
+        return None
+    held = sum(cents(e["target"] or 0) for e in status["envelopes"] if e["kind"] == "flexible")
+    pool = got["spendable_month_cents"]
+    return {"spendable_month_cents": pool, "allocated_flexible_cents": held, "remainder_cents": pool - held, "source": "cashflow/spendable", "estimate": True}
 
 
 @router.get("/daily-spend", dependencies=[Depends(_gate("CHARTS"))])
