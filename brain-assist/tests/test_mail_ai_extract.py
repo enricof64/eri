@@ -7,8 +7,11 @@ import logging
 import pytest
 
 from assist.errors import ApiError
-from assist.mailclient.ai import core, extract as EX, flags, port, vault
-from test_mail_ai_draft import Fake, box, m, run, world  # noqa: F401
+from assist.mailclient.ai import core, extract as EX, flags, vault
+import test_mail_ai_draft as _D
+from test_mail_ai_draft import Fake, box, m, run
+
+world = _D.world
 
 TEXT = "Hi, can we meet on 2026-12-28 at 15:00 at the office? Also please send me the signed contract by 2026-12-30. Alice"
 
