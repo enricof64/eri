@@ -496,6 +496,8 @@ def install(app: Any) -> None:
     plan_rules_routes.install_visible(app)
     from . import books_routes                   # docs/dev/eri-finance-settings.md: the person's own settings and workflows (flag FINANCE_BOOKS_ENABLED)
     app.include_router(books_routes.router)
+    from . import tax_routes                    # docs/dev/eri-finance-cashflow.md 27: ERI Fiscale (hidden, FINANCE_PLAN_CASHFLOW_TAX, off by default)
+    app.include_router(tax_routes.router)
 
     from . import audit_routes                  # G5: the person's own read audit (hidden); the records come from readaudit's middleware
     app.include_router(audit_routes.router)
