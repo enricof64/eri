@@ -40,7 +40,7 @@ the commit, idempotent statements; a failure rolls back the added columns and th
 - `eri-mail serve` and `ReadStore` never migrate and refuse a store below v2.
 - `migrate_store` is a library function only (no CLI, no serve path) and **refuses any store without an `INVENTED-COPY` marker file**,
   which only fixtures and tests create. A real store never has it, so real stores cannot be migrated by this code until that guard is
-  removed in a reviewed change, after Enrico's go.
+  removed in a reviewed change, after the owner's go.
 - `Writer::create` does not bypass it: an existing store below the latest schema (or without a data key for the mailbox) is refused, only a brand-new database is created at v2. The fixture builder is behind the `fixtures` feature, enabled only from the server's dev-dependencies.
 - It takes a backup first with `VACUUM INTO` (a WAL database copied as a plain file would miss the `-wal` content) and copies
   `keys.json`; no backup, no migration.
