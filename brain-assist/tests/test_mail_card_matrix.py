@@ -65,6 +65,9 @@ def test_no_other_path_talks_smtp_or_runs_message_send():
             if not f.endswith(".py") or rel == "himalaya.py":
                 continue
             src = open(os.path.join(dp, f), encoding="utf-8").read()
+            if rel == os.path.join("mailclient", "send", "microsoft.py"):    # the ONE other door: pinned host, and it asks for the person's proof first
+                assert "himalaya.authority_valid(acc, authority)" in src and 'smtplib.SMTP("' not in src.replace("smtplib.SMTP(HOST", "")
+                continue
             assert "smtplib" not in src and "aiosmtplib" not in src, rel
             assert '"message", "send"' not in src and '"message", "save"' not in src, rel
 

@@ -341,10 +341,10 @@ def _pick_from(person: str, acc: himalaya.Account, want: Any) -> str:
 async def person_boxes(person: str) -> List[himalaya.Account]:
     """The person's OWN mailboxes that can send: the assistant's own mailbox is never one, and a Gmail
     connected through «Connect Google» sends only when the operator released writes and the person switched SENDING on for
-    that mailbox (ERI Mail M5, `mailclient/send/factory.py`)."""
+    that mailbox (ERI Mail M5, `mailclient/send/factory.py`); a Microsoft one likewise, and only when Microsoft granted the send permission."""
     from .mailclient.send import factory as _snd
-    boxes = [a for a in await mailboxes.for_user(person, twins=True)
-             if not himalaya.is_autoreply(a) and (a.source != "google" or _snd.gmail_send_allowed(person, a))]
+    boxes = [a for a in await mailboxes.for_user(person, twins=True, microsoft=True)
+             if not himalaya.is_autoreply(a) and _snd.may_send_from(person, a)]
     # ONE Gmail address sends through ONE door: when its Gmail-API mailbox may send, the IMAP twin of the same address is not
     # offered next to it (the person turned «send» on for the API one; two From entries would make the choice invisible)
     api = {mailboxes.address_key(a.email) for a in boxes if a.source == "google" and a.email}
@@ -645,6 +645,8 @@ async def _save_draft(person: str, r: sqlite3.Row, acc: himalaya.Account, f: Dic
                     acc, msg, authority=himalaya.mint_authority(person, acc.name, "card"), draft_id=draft_id,
                     thread_id=r["thread_id"])
                 rev += 1
+            elif acc.source == "microsoft":
+                raise ApiError(409, "mail.draft", "saving to Drafts is not available for a Microsoft mailbox yet")
             else:
                 await himalaya.save_draft(acc, msg, himalaya.mint_authority(person, acc.name, "card"))
             idempotency.settle(key, idempotency.DONE)
