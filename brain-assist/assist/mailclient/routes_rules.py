@@ -132,7 +132,7 @@ async def import_rules(mailbox: str, req: ImportIn, p: Principal = Depends(requi
 
 
 @router.post("/mailboxes/{mailbox}/rules/{rid}/{action}")
-async def rule_action(mailbox: str, rid: str, action: str, p: Principal = Depends(require_principal)):
+async def rule_action(mailbox: str, rid: str, action: str, confirm_mass: bool = False, p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "rules", 60)
     if action not in ("enable", "disable", "preview", "apply"):
@@ -149,7 +149,7 @@ async def rule_action(mailbox: str, rid: str, action: str, p: Principal = Depend
     try:
         if action == "preview":
             return await _guard(rules_run.preview(box, st, rule))
-        return await _guard(rules_run.apply_one(box, st, rule))
+        return await _guard(rules_run.apply_one(box, st, rule, confirm_mass=confirm_mass))
     except R.RuleError as e:
         raise ApiError(409, e.code, str(e)) from None
 

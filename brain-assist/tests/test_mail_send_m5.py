@@ -816,3 +816,142 @@ def test_a_message_that_cannot_be_built_is_a_definite_not_sent(client, gm, monke
     _send(client, card)
     v = _wait(client, card, "failed")
     assert "Not sent" in v["result"] and gm.log == []
+
+
+# ── ledger of own writes and the mass brake (hardening A7/B10) ───────────────
+
+def _led_store(tmp_path):
+    class _St:
+        dir = str(tmp_path)
+
+        def audit_actions(self, rows):
+            pass
+
+        def set_containers(self, *a):
+            pass
+
+        def set_flags(self, *a, **k):
+            pass
+
+        def get(self, m):
+            return None
+
+        def containers_of(self, m):
+            return []
+
+        def get_state(self, k, d=""):
+            return d
+
+        def set_state(self, **kw):
+            pass
+
+        def audit(self, e, n=0):
+            pass
+
+        def remove(self, ids):
+            return 0
+
+        def tag(self, *a):
+            pass
+
+        class meta:
+            @staticmethod
+            def execute(*a):
+                class _R:
+                    def fetchone(self):
+                        return None
+                return _R()
+
+            @staticmethod
+            def commit():
+                pass
+    return _St()
+
+
+def test_the_pending_row_exists_before_the_provider_is_asked_and_is_settled_after(monkeypatch, tmp_path):
+    from assist.mailclient.write import ledger as L
+    monkeypatch.setenv("MAIL_CLIENT_WRITES", "1")
+    monkeypatch.setattr(cfg, "get", lambda u, m: {"write_enabled": True})
+    st = _led_store(tmp_path)
+    seen = {}
+
+    class _W(_Writer):
+        async def apply(self, ops):
+            seen["during"] = [r["state"] for r in L.of(st).tail()]
+            if seen.get("boom"):
+                from assist.mailclient import backend as B
+                raise B.MailError("mail.rate_limited", "slow")
+            self.calls.append(ops)
+            return {"applied": ["g:a"], "failed": [{"id": "g:b", "code": "mail.provider"}], "moved": {}}
+    w = _W()
+    run(W.apply("erin", "m", w, _Be(), st, [{"op": "archive", "message_ids": ["g:a", "g:b"]}]))
+    assert seen["during"] == ["pending", "pending"]
+    tail = {r["mid"]: (r["state"], r["code"]) for r in L.of(st).tail()}
+    assert tail == {"g:a": ("done", ""), "g:b": ("failed", "mail.provider")}
+    assert L.of(st).echo(["g:a", "g:z"]) == {"g:a"}                      # our own change is recognised, a stranger is not
+    seen["boom"] = True                                                   # the provider refuses the whole call: the batch is `failed`
+    with pytest.raises(W.WriteError):
+        run(W.apply("erin", "m", w, _Be(), st, [{"op": "star", "message_ids": ["g:c"]}]))
+    assert {r["mid"]: r["state"] for r in L.of(st).tail()}["g:c"] == "failed"
+
+
+def test_a_crash_between_the_request_and_its_answer_leaves_unknown_not_a_second_call(tmp_path):
+    from assist.mailclient.write import ledger as L
+    led = L.Ledger(str(tmp_path))
+    led.begin([("archive", "g:x", "", "person")])
+    assert led.recover(older_than_s=-1) == 1
+    assert led.tail()[0]["state"] == "unknown" and led.echo(["g:x"]) == {"g:x"}
+    assert led.conn.execute("PRAGMA synchronous").fetchone()[0] == 2     # FULL
+
+
+def test_the_sync_tells_the_echo_of_our_own_writes_from_removals_elsewhere(tmp_path):
+    from assist.mailclient import service as V
+    from assist.mailclient.write import ledger as L
+    st = _led_store(tmp_path)
+    audits = []
+    st.audit = lambda e, n=0: audits.append((e, n))
+    L.of(st).begin([("trash", "g:own", "", "person")])
+    V._note_removed(st, ["g:own", "g:theirs", "g:theirs2"])
+    assert audits == [("removed.own_write", 1), ("removed.elsewhere", 2)]
+
+
+def test_the_mass_brake_stops_a_big_bulk_until_it_is_confirmed_twice(monkeypatch):
+    monkeypatch.setenv("MAIL_CLIENT_WRITES", "1")
+    monkeypatch.setenv("MAIL_CLIENT_MASS_THRESHOLD", "300")
+    monkeypatch.setattr(cfg, "get", lambda u, m: {"write_enabled": True})
+    w = _Writer()
+    p = run(W.bulk("erin", "m", w, _Be(), None, "trash", _bulk_ids(450)))
+    assert p["needs_mass_confirm"] is True and p["threshold"] == 300
+    with pytest.raises(W.WriteError) as e:
+        run(W.bulk("erin", "m", w, _Be(), None, "trash", _bulk_ids(450), confirm=True))
+    assert e.value.code == "mail.mass_confirm" and e.value.extra["count"] == 450 and w.calls == []
+    out = run(W.bulk("erin", "m", w, _Be(), None, "trash", _bulk_ids(450), confirm=True, confirm_mass=True))
+    assert len(out["applied"]) == 450
+    monkeypatch.setenv("MAIL_CLIENT_MASS_THRESHOLD", "0")                # 0 = off
+    assert W.brake(2000, False) is None
+
+
+def test_a_rule_over_more_messages_than_the_threshold_is_held_until_confirmed(monkeypatch, tmp_path):
+    from types import SimpleNamespace as NS
+    from assist.mailclient import rules as R, rules_run, service as V
+    monkeypatch.setenv("MAIL_CLIENT_WRITES", "1")
+    monkeypatch.setenv("MAIL_CLIENT_MASS_THRESHOLD", "300")
+    monkeypatch.setattr(cfg, "get", lambda u, m: {"write_enabled": True})
+    w = _Writer()
+    monkeypatch.setattr(V, "writer_for", lambda box: w)
+    monkeypatch.setattr(V, "backend_for", lambda box: _Be())
+    monkeypatch.setattr(R, "bump", lambda st, rid, n: None)
+    audits = []
+    st = _led_store(tmp_path)
+    st.audit = lambda e, n=0: audits.append((e, n))
+    box = NS(user="erin", id="m")
+    plans = {m: [("r1", {"action": "archive", "target": None}), ("r2", {"action": "mark_read", "target": None})] for m in _bulk_ids(250)}
+    out = run(rules_run.execute(box, st, plans))
+    assert "needs_mass_confirm" not in out and out["provider_written"] == 500        # 250 messages are under the threshold, whatever the actions
+    big = {m: [("r1", {"action": "archive", "target": None})] for m in _bulk_ids(350)}
+    w.calls.clear()
+    held = run(rules_run.execute(box, st, big))
+    assert held["needs_mass_confirm"] is True and held["provider_written"] == 0 and held["needs_organise"] == 350 and w.calls == []
+    assert audits[-1] == ("rules.held", 350)
+    go = run(rules_run.execute(box, st, big, confirm_mass=True))
+    assert go["provider_written"] == 350 and "needs_mass_confirm" not in go

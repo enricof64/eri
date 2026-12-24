@@ -28,6 +28,7 @@ from .adapters.gmail import GmailAdapter
 from .adapters import gmail_imap
 from .adapters.imap import ImapAdapter, ImapConfig
 from .adapters.jmap import JmapAdapter, JmapConfig
+from .write import ledger as _ledger
 
 log = logging.getLogger("brain-assist.mailclient")
 
@@ -420,6 +421,7 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore, retried: Optional[List
         st.set_state(cursor=ch.cursor, version=str(int(st.get_state("version", "0") or 0) + 1))
         return
     if ch.removed:
+        await asyncio.to_thread(_note_removed, st, ch.removed)
         changed += await asyncio.to_thread(st.remove, ch.removed)
     todo = list(dict.fromkeys(ch.added + ch.updated))
     if todo and "meta_by_id" in be.caps and len(todo) <= MAX_BY_ID:
@@ -434,6 +436,17 @@ async def _sync_inbox(box: Box, be: Any, st: S.MailStore, retried: Optional[List
     st.set_state(cursor=ch.cursor)
     if changed:
         st.set_state(version=str(int(st.get_state("version", "0") or 0) + 1))
+
+
+def _note_removed(st: S.MailStore, removed: List[str]) -> None:
+    """Counts what left at the provider: the part that is the echo of OUR OWN writes (the ledger of `write/ledger.py`) is told apart
+    from the rest, so a message we trashed is never reported as something the person deleted elsewhere. Counts only, no ids."""
+    led = _ledger.of(st)
+    own = led.echo(removed) if led is not None else set()
+    if own:
+        st.audit("removed.own_write", len(own))
+    if len(removed) - len(own):
+        st.audit("removed.elsewhere", len(removed) - len(own))
 
 
 def _archive_wanted(st: S.MailStore) -> bool:

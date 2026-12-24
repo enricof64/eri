@@ -101,6 +101,7 @@ class BulkIn(BaseModel):
     message_ids: List[str] = Field(..., min_length=1, max_length=W.BULK_MAX)
     target: Optional[str] = Field(None, max_length=300)
     confirm: bool = False                                  # false: only the count, nothing is touched
+    confirm_mass: bool = False                             # above `MAIL_CLIENT_MASS_THRESHOLD` the run needs this too
 
 
 @router.post("/mailboxes/{mailbox}/bulk")
@@ -117,7 +118,7 @@ async def bulk(mailbox: str, req: BulkIn, p: Principal = Depends(require_princip
         return prior
     st = await asyncio.to_thread(V._open_store, box)
     try:
-        out = await W.bulk(uid, mailbox, V.writer_for(box), V.backend_for(box), st, req.op, req.message_ids, req.target, confirm=req.confirm)
+        out = await W.bulk(uid, mailbox, V.writer_for(box), V.backend_for(box), st, req.op, req.message_ids, req.target, confirm=req.confirm, confirm_mass=req.confirm_mass)
     except W.WriteError as e:
         return _werr(e)
     except crypto.StoreUnavailable:
