@@ -119,4 +119,4 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
         body = (mine + ("\n\n-- \n" + sig if sig else "")) + body
     card = mail_card.create(person, "", box.acc, to, subject, body[:mail_card.MAX_BODY], in_reply_to=irt, refs=refs, cc=cc, thread_id=thread, from_addr=from_addr)
     return {"card_id": card.get("id"), "nonce": card.get("nonce"), "card": {k: v for k, v in card.items() if k != "nonce"},
-            "from_identity": {"mailbox": box.id, "address": from_addr or box.address, "via": via}}
+            "from_identity": {"mailbox": box.id, "address": from_addr or box.acc.email, "via": via}}

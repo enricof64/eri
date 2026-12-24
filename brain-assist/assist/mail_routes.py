@@ -28,7 +28,7 @@ class Fields(BaseModel):
     body: str = Field("", max_length=60000)
     # SPEC §865: the positions of the attachments that stay ticked; absent = unchanged
     attachments: Optional[List[int]] = Field(None, max_length=60)
-    from_: str = Field("", max_length=320, alias="from")     # a send-as address the person listed for the mailbox (§941.7)
+    from_: Optional[str] = Field(None, max_length=320, alias="from")     # a send-as address the person listed for the mailbox (§941.7); absent = keep the one the card has
     rev: Optional[int] = Field(None, ge=0)                   # draft autosave: the revision the client last saw (contract §3b)
 
     model_config = {"populate_by_name": True}
@@ -69,8 +69,10 @@ class PolicyIn(BaseModel):
 
 
 def _fields(f: Fields) -> Dict[str, Any]:
-    return {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body, "attachments": f.attachments,
-            "from": f.from_, "rev": f.rev}
+    d = {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body, "attachments": f.attachments, "rev": f.rev}
+    if f.from_ is not None:                  # a client that does not name one leaves the identity the compose pre-filled
+        d["from"] = f.from_
+    return d
 
 
 @router.get("/cards/{card_id}")
