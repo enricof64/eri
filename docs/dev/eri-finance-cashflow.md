@@ -846,6 +846,8 @@ Each tax year a **tooling step** drafts the new parameter set **and** the agent 
 
 Tax parameter packs are **public law**, while payslip-layout packs (25.9) and custom sets are personal; 27.8 and 25.9 therefore differ on purpose. **Decided yes:** the tax parameter packs **ship in the public repository as data**, **one directory per country** (for example `tax/IT`, `tax/FR`, and so on), each with its **sources** and a **JSON Schema checked in CI**. Every installation can **adjust the values manually** through a custom/override layer (which also serves any country without a shipped pack). **Payslip-layout packs and custom sets stay private.**
 
+**Shipped (2026-12-24):** [`tax-packs/`](../../tax-packs/README.md) holds the first packs (IT 2026, FR 2025 and 2026) and the rules for updating them ([CONTRIBUTING](../../tax-packs/CONTRIBUTING.md)); CI loads every file through the loader and checks it against the schema. The loader gained two small things while the first packs were encoded (27.2: «extended when the first two packs are encoded»): an optional household `situation` on the household table and on the taper, and a `gaps` list where a pack says what the vocabulary could not express.
+
 ## Appendix A: goal and debt what-ifs (small, low priority)
 
 The ideas of «save more per payday, reach the goal sooner» and «pay more, be debt free sooner». They are **not** part of the first release, live in Plans (not in Budget and cash), and never write. `goal.contribution_cents` and the source of debt minimums are created in **CF5** because `G` and `D` of the spendable need them; the what-if operations are CF13.

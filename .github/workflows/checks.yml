@@ -182,6 +182,7 @@ jobs:
           percorsi: |
             rust
             shared/*-golden
+            tax-packs
             .github/workflows/tests.yml
 
       - name: eri-desktop (Rust) - changed? already green on the PR?

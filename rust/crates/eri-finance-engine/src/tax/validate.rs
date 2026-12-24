@@ -220,10 +220,32 @@ pub(super) fn check(p: &Pack) -> Result<()> {
         }
     }
 
+    // gaps: named, explained, and pointing at a source the pack lists
+    let mut gap_ids = BTreeSet::new();
+    for (i, g) in p.gaps.iter().enumerate() {
+        let at = format!("gaps[{i}]");
+        ident(&format!("{at}.id"), &g.id)?;
+        if !gap_ids.insert(g.id.as_str()) {
+            return bad(format!("{at}.id"), "duplicate gap id");
+        }
+        if g.note.trim().is_empty() || g.note.len() > 2000 {
+            return bad(format!("{at}.note"), "1-2000 characters");
+        }
+        if let Some(s) = &g.source
+            && !source_ids.contains(s.as_str())
+        {
+            return bad(
+                format!("{at}.source"),
+                "names a source the pack does not list",
+            );
+        }
+    }
+
     // per-primitive checks, then cross references
     let mut groups_declared = BTreeSet::new();
     let mut groups_used = BTreeSet::new();
     let mut regimes = BTreeSet::new();
+    let mut divisor_situations: BTreeSet<Option<&str>> = BTreeSet::new();
     let mut reliefs: BTreeMap<&str, Option<&str>> = BTreeMap::new();
     for (i, r) in p.rules.iter().enumerate() {
         let at = format!("rules[{i}].rule");
@@ -287,10 +309,20 @@ pub(super) fn check(p: &Pack) -> Result<()> {
             }
             Primitive::HouseholdDivisor {
                 base,
+                situation,
                 parts,
                 benefit_cap_per_part_cents,
             } => {
                 ident(&format!("{at}.base"), base)?;
+                if let Some(s) = situation {
+                    ident(&format!("{at}.situation"), s)?;
+                }
+                if !divisor_situations.insert(situation.as_deref()) {
+                    return bad(
+                        format!("{at}.situation"),
+                        "a second household table for the same situation",
+                    );
+                }
                 if parts.is_empty() || parts.len() > 32 {
                     return bad(format!("{at}.parts"), "1 to 32 household sizes");
                 }
@@ -324,8 +356,12 @@ pub(super) fn check(p: &Pack) -> Result<()> {
                 max_cents,
                 floor_cents,
                 applies_to,
+                situation,
             } => {
                 ident(&format!("{at}.income_base"), income_base)?;
+                if let Some(s) = situation {
+                    ident(&format!("{at}.situation"), s)?;
+                }
                 cents(&format!("{at}.full_until_cents"), *full_until_cents)?;
                 cents(&format!("{at}.zero_from_cents"), *zero_from_cents)?;
                 cents(&format!("{at}.max_cents"), *max_cents)?;
