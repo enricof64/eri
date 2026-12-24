@@ -252,7 +252,7 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
 
 
 # slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
-from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_filing, routes_import, routes_rules, routes_unified, routes_write  # noqa: E402
+from . import routes_agents, routes_ai, routes_ai_agents, routes_atext, routes_copy, routes_events, routes_filing, routes_import, routes_rules, routes_unified, routes_write  # noqa: E402
 
 router.include_router(routes_copy.router)
 router.include_router(routes_filing.router)      # attachments into ERI Files: proposals the person approves (SPEC §941.3.8)
@@ -263,4 +263,5 @@ router.include_router(routes_import.router)       # mail from a file: upload, ch
 router.include_router(routes_rules.router)
 router.include_router(routes_ai.router)         # M6: proposals only (docs/dev/eri-mail-ai-api.md)
 router.include_router(routes_ai_agents.router)  # M6: the agents page and Explain, both behind switches that are off by default
+router.include_router(routes_events.router)      # M3: the person's event stream (SSE), off unless MAIL_EVENTS_ENABLED
 router.include_router(routes_agents.router)      # SPEC §941.5F: read-only, three GETs

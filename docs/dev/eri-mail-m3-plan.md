@@ -69,4 +69,13 @@ mailbox), and the remaining resync paths for JMAP (`cannotCalculateChanges`).
   and starred state of the ones it holds comes from two more id listings. Labels other than those two, on a message the store
   already holds, are refreshed the next time that message changes (a deliberate saving: 20 units each). Gmail over IMAP keeps
   its own reset path (`GmailImapOrRest` has no `list_ids`).
-- Slices 3 and 4: not yet.
+- **Slice 3 built.** `mailclient/events.py`: a counts-only `event` table in each mailbox's `meta.db` (cut to the newest 200 rows),
+  written by the sync (`new_mail`, `changed` when the store's version moved, `needs_reauth` once per transition), tailed by
+  `GET /v1/mail/events` (`routes_events.py`: person-only, 404 unless `MAIL_EVENTS_ENABLED`, `Last-Event-ID` carries one cursor per
+  mailbox, a heartbeat comment every 15 s, `X-Accel-Buffering: no`). The stream is a plain async generator with injectable sleep
+  and clock, so tests bound it. `new_mail` counts only unread, not-own, recent Inbox messages of an INCREMENTAL pass, so a first
+  fill, a reset re-listing or a backfill never pushes. The push goes through `notify()` (category `message`, dedupe key per event,
+  no subject or sender), held in the person's quiet hours (read from the digest settings; `notify_policy` itself is untouched) and
+  sent as one summary afterwards. `mailclient/watch.py`: one task per synced mailbox in the worker, IDLE where offered, polling
+  otherwise, jittered backoff, at least 2 s between two syncs of one mailbox; `MAIL_WATCH_ENABLED`.
+- Slice 4: not yet.
