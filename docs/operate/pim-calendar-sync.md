@@ -5,7 +5,7 @@ Design and guarantees: [eri-pim-twoway-sync.md](../dev/eri-pim-twoway-sync.md). 
 
 **State of this release.** The engine, the CalDAV adapter, the Google Calendar API adapter and the runner (with its change journal and a TLS
 transport) are built and tested against fake servers (in memory, invented data). CalDAV links now run: the runner takes the credentials
-from the CalDAV connector and finds the person's calendars itself. The Microsoft Graph adapter is built (its link kind is not selectable yet: it waits for the Microsoft account route); the web screens for links come after:
+from the CalDAV connector and finds the person's calendars itself. The Microsoft Graph adapter is built (its link kind is not selectable yet: it waits for the Microsoft account route). A person manages their links on a web screen (Settings > My connections > Calendar sync), which stays hidden while the feature is off:
 **nothing here is switched on or deployed, and no real calendar was touched.** This page tells you what the switches mean so that the first
 real link is made carefully.
 
@@ -44,6 +44,14 @@ The routes to link a calendar and see its state are in `/v1/pim/sync/links` (a p
 (`google` or `caldav`) and the remote calendar's id, read `GET /v1/pim/sync/links/{id}` for the state, the last runs (counts only) and the
 conflict copies, confirm a held change with `POST .../confirm`. Apply migration `0038_pim_sync` before updating `eri-pim`; to undo it, stop
 the service and the runner and run `packages/brain_core/db/rollback/0038_pim_sync.sql`.
+
+## The web screen
+
+Settings > My connections > Calendar sync (hidden while `PIM_API` or the `pim.sync` setting is off, which is the default). A person adds a link,
+sets it to read, send or two-way, runs a preview, reads "would create N, update N, delete N", and only then turns it on for real; the
+server refuses to write before a preview has run. It shows the last reason a run did not write, the conflict copies, and a warning when a
+link that is on has not run for a while. That warning is all it can say about the **kill switch**: while it is set the runner records
+nothing, so the screen cannot tell the kill switch from a stopped service. Held invitations are not confirmed from this screen yet.
 
 ## Set up a link, safely
 

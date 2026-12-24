@@ -219,7 +219,8 @@ value from the runner; `Debug` never prints them and no error code carries one.
    transport. See "The runner and the native side" below.
 5. **Done**: the CalDAV connector credentials wired to the runner, with discovery (see "CalDAV in the runner").
 6. **Done**: the Microsoft Graph adapter (`eri-pim-sync/src/graph`), see "The Graph adapter" below.
-7. **Next**: the web screens for links (the routes exist); wiring the Graph adapter into the runner once the Microsoft token route is merged (a link kind and a `TokenSource` over it).
+7. **Done**: the web screens for links (Settings > My connections > Calendar sync), see "The web screens" below.
+8. **Next**: wiring the Graph adapter into the runner once the Microsoft token route is merged (a link kind and a `TokenSource` over it).
 
 ## The Google adapter
 
@@ -351,6 +352,33 @@ adapter uses): the access token comes from whoever holds the sealed refresh toke
 * **Not verified against the real service.** Which of `409`/`412` Graph answers for a failed `If-Match`, whether `$expand` of an extended
   property is honoured on every read, the real shape of `originalStart` on exceptions and the exact limits are modelled by the fake server
   in the tests, not observed. The first real link is the test (dry run, a throwaway calendar).
+
+## The web screens
+
+A "Calendar sync" card in Settings > My connections (`eri-brain-dashboard/js/tabs/calendar-sync*.js`). It is the person's own: it never shows
+another person's links, an assistant or a service cannot use the routes behind it, and no credential or event text ever reaches the browser
+(a run's report carries counts and opaque ids).
+
+* **Flag off by default.** The card calls `GET /v1/pim/sync/links`; while `PIM_API` (Brain API) or the `pim.sync` switch (eri-pim) is off that
+  answers 404 and the card draws nothing at all.
+* **Routes.** The Brain API passes `/v1/pim/sync/links...` through to eri-pim with the person's signed actor (a test pins that the
+  dashboard's own session arrives as `oidc`, not as a service or an agent token, which eri-pim refuses for these routes); `/v1/pim/sync/runner/...`
+  is not reachable from here. A new route, `GET /v1/pim-sync/caldav/calendars`, lists the person's OWN CalDAV calendars (the origin a link
+  stores, each calendar's path and whether the server lets them write) from the existing connector; a scope that only borrows another person's
+  calendar gets an empty list. Google calendars come from the Google card's own account list.
+* **What a person can do.** List links; add one (a CalDAV calendar or a calendar of a Google account, and the ERI calendar it is linked to; a
+  new link is off and read only); switch it on; choose the direction `read`, `write` or `both`; **run a preview** that says "would create N,
+  update N, delete N" (and what waits for the person: guests, a large deletion) and "conflicts: N"; turn a link set to send or two-way on for
+  real, only after a preview exists (the server refuses otherwise, `pim.sync.dry_run_first`); go back to preview; remove a link (nothing is
+  deleted on either calendar). **Conflict copies** are counted, and the card says how to find them ("Conflict copy:" in the calendar).
+* **What "preview" means, exactly.** A `read` link brings the other calendar's events into ERI and sends nothing, and also records the plan
+  of what two-way would do. A link set to `write` or `both` that is still in preview computes the plan and touches nothing on either side.
+  Nothing is sent to the other calendar until the link is turned on for real.
+* **Kill switch.** The global switches (`ERI_PIM_SYNC_KILL`, `ERI_PIM_SYNC_WRITE`) belong to the runner, not to a person, and while the kill
+  switch is set the runner records nothing. The card therefore shows the last reason a run did not write (`write_denied`) and, when a link that
+  is on has not run for three intervals, says that the sync may be switched off by the administrator or its service stopped. It cannot say which.
+* **Not here yet.** Confirming a held invitation (the runner's report holds opaque ids only, so the confirmation needs the event, which the
+  card does not show), and a Microsoft link (the adapter is not wired into the runner yet).
 
 ## Known limits of this slice
 
