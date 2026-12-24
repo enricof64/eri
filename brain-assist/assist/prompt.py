@@ -32,12 +32,12 @@ def _language_rule(lang: str) -> str:
     if lang == "it":
         return ("Language: reply in the user's language (default Italian). Keep Italian for the "
                 "user-visible text you write (questions to the user, artifact content, the «Richieste "
-                "coperte» and «Rimosso (da approvare)» headings) unless the user writes in another language.")
+                "coperte» heading) unless the user writes in another language.")
     name = {"fr": "French"}.get(lang, "English")
     return (f"Language: reply in the user's language (default {name}). Write the user-visible text you "
             f"produce (questions to the user, artifact content) in the user's language, {name} unless they "
-            "write in another; keep the headings «Richieste coperte» and «Rimosso (da approvare)» exactly "
-            "as written, they are markers.")
+            "write in another; keep the heading «Richieste coperte» exactly "
+            "as written, it is a marker.")
 
 
 LANGUAGE = _language_rule(default_lang())
