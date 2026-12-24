@@ -48,7 +48,7 @@ def _quote(text: str, who: str, when: str, forward: bool) -> str:
 
 
 def _can_send_from(person: str, b: V.Box) -> bool:
-    return bool(b.supported and not b.is_agent and not b.is_file and (b.acc.source != "google" or send_factory.gmail_send_allowed(person, b.acc)))
+    return bool(b.supported and not b.is_agent and not b.is_file and send_factory.may_send_from(person, b.acc))
 
 
 async def _addressed_identity(person: str, box: V.Box, e: Any, m: Any) -> Tuple[V.Box, str, str]:
@@ -73,6 +73,8 @@ async def _addressed_identity(person: str, box: V.Box, e: Any, m: Any) -> Tuple[
 async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *, prefill_body: str = "", prefill_subject: str = "") -> Dict[str, Any]:
     if mode not in MODES:
         raise ComposeError(422, "mail.bad_mode", "mode is new, reply, reply_all or forward")
+    if box.acc.source == "microsoft":
+        raise ComposeError(409, "mail.reply_not_enabled", "sending from a Microsoft mailbox is not available yet")
     if box.acc.source == "google" and not send_factory.gmail_send_allowed(person, box.acc):
         raise ComposeError(409, "mail.reply_not_enabled", "replying from a Gmail connected with the API is not enabled for this mailbox")
     if not box.supported or box.is_agent:

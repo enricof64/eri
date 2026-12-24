@@ -15,6 +15,8 @@ class SmtpSender:
     kind = "smtp"
 
     async def send(self, acc: himalaya.Account, msg: EmailMessage, *, authority: Any, thread_id: str = "") -> SendResult:
+        if acc.source == "microsoft":                 # the CLI has no way into it: its own sender is the next slice, never this one
+            raise SendError("mail.not_enabled", "sending from a Microsoft mailbox is not available yet", outcome="not_sent")
         try:
             await himalaya.send_raw(acc, msg, authority=authority)
         except himalaya.SentButNotSaved:
