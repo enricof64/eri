@@ -11410,6 +11410,13 @@
         "title": "Sync",
         "reauth": "sign in again"
       },
+      "health": {
+        "reauth": "{name}: the provider no longer accepts the saved access. Reconnect the account.",
+        "login_failed": "{name}: sign-in was refused. The password may have changed: reconnect the account.",
+        "stale": "{name}: no successful sync for {hours} hours. ERI keeps trying.",
+        "gaps": "{name}: {n} messages could not be read yet. ERI will try them again.",
+        "other": "{name}: the last sync did not go through. ERI keeps trying."
+      },
       "mode": {
         "live": "live",
         "index": "indexed",

@@ -11530,6 +11530,13 @@
         "title": "Sincronizzazione",
         "reauth": "accedi di nuovo"
       },
+      "health": {
+        "reauth": "{name}: il provider non accetta più l'accesso salvato. Ricollega l'account.",
+        "login_failed": "{name}: l'accesso è stato rifiutato. La password potrebbe essere cambiata: ricollega l'account.",
+        "stale": "{name}: nessuna sincronizzazione riuscita da {hours} ore. ERI continua a provare.",
+        "gaps": "{name}: {n} messaggi non si sono ancora potuti leggere. ERI riprova.",
+        "other": "{name}: l'ultima sincronizzazione non è andata a buon fine. ERI continua a provare."
+      },
       "mode": {
         "live": "in diretta",
         "index": "indicizzata",
