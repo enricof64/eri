@@ -6,7 +6,7 @@ A demo server lets the App Store and Google Play reviewers sign in to every ERI 
 holding **invented data only**. This page is the runbook. The checklist it implements is
 [../dev/demo-server.md](../dev/demo-server.md); the threat model it follows is
 [../dev/public-exposure.md](../dev/public-exposure.md) (the publication profile and the blast radius).
-The review notes and the privacy statements for the stores are in the App Review pack, `docs/release/app-review/`.
+The review notes and the privacy statements for the stores are in the [App Review pack](../release/app-review/README.md).
 
 **Where to host it is the owner's decision.** The recommendation: a **separate small VPS in the EU**, behind the usual
 TLS reverse proxy, with nothing else on it. Never on the machine that holds real data: the design allows it (own
@@ -73,7 +73,7 @@ updates, SSH by key only.
 7. **The review account.** `scripts/demo-server.sh reviewer create` (the next page). Copy the file's content into the
    store review notes and delete the file.
 8. **Check from outside.** `scripts/demo-smoke.sh` (section 5), then a phone: the server address, the review
-   credentials, the five-minute path of each app in the review pack (`docs/release/app-review/`). No real name,
+   credentials, the five-minute path of each app in [the review pack](../release/app-review/README.md). No real name,
    address, number or photo appears anywhere; the `Settings` pages of connectors are empty.
 
 ## 3. The review account
@@ -81,7 +81,7 @@ updates, SSH by key only.
 `scripts/demo-reviewer.py` creates a person `demo-reviewer`, a member of `demo-family` (the shared demo scope), and
 mints **device tokens**. The apps accept a pasted token with the server address (the pairing QR code is single-use and
 lives five minutes, which does not suit a review that starts days later; OIDC is not needed). Details, rotation and
-what it refuses to do: the header of the script and the review pack (`docs/release/app-review/`).
+what it refuses to do: the header of the script and [the review pack](../release/app-review/README.md).
 
 - The administrator of the demo is a different account (`demo-admin`, set by `BRAIN_PRIMARY_USER`), reachable only
   through the SSH tunnel to the dashboard. Reviewers never get it.
