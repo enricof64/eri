@@ -35,7 +35,7 @@
     <string name="account_logout_body_generic">Dovrai accedere di nuovo per usare questa app. Sul telefono non resta nient'altro.</string>
     <string name="account_logout">Esci</string>
     <string name="account_logout_title">Uscire da «%1$s»?</string>
-    <string name="account_logout_server_note">Il token viene cancellato da questo telefono. Sul server resta valido finché non lo revochi (dashboard → Impostazioni → Accessi).</string>
+    <string name="account_logout_server_note">Il token viene cancellato da questo telefono e al server viene chiesto di revocarlo. Se il server non è raggiungibile, lì resta valido finché non lo revochi (dashboard → Impostazioni → Accessi).</string>
     <plurals name="account_unsynced">
         <item quantity="one">%1$d modifica non è ancora sul server.</item>
         <item quantity="other">%1$d modifiche non sono ancora sul server.</item>
@@ -134,7 +134,7 @@
     <string name="onboarding_profile_name">Nome del profilo</string>
     <string name="onboarding_profile_name_example">es. Anna</string>
     <string name="onboarding_server">Server</string>
-    <string name="onboarding_server_hint">Solo LAN o VPN</string>
+    <string name="onboarding_server_hint">Indirizzo del tuo server ERI</string>
     <string name="onboarding_token">Token</string>
     <string name="onboarding_paste">Incolla</string>
     <string name="onboarding_show_hide">Mostra o nascondi il token</string>
@@ -171,4 +171,6 @@
     <string name="onboarding_err_paste_token">Incolla il token del profilo (sbmcp_…).</string>
     <string name="onboarding_err_http_lan">L'indirizzo del server deve usare https://, oppure essere in LAN o via VPN per http://.</string>
     <string name="onboarding_err_bad_url">L'indirizzo del server non è valido.</string>
+    <string name="legal_privacy_policy">Informativa sulla privacy</string>
+    <string name="legal_support">Assistenza</string>
 </resources>

@@ -17,6 +17,7 @@ import io.github.enricof64.eri.files.SqlFilesCache
 import io.github.enricof64.eri.files.SqlPinStore
 import io.github.enricof64.eri.files.SqlUploadStore
 import io.github.enricof64.eri.files.UploadManager
+import io.github.enricof64.eri.filesui.FilesAccount
 import io.github.enricof64.eri.filesui.FilesEnv
 import io.github.enricof64.eri.filesui.IosLocalFileHost
 import io.github.enricof64.eri.shared.BrainRepository
@@ -28,6 +29,11 @@ import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
 import io.github.enricof64.eri.store.SqlDb
 import io.github.enricof64.eri.store.openIosSqlDb
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
@@ -61,11 +67,30 @@ fun MainViewController(): UIViewController {
     class Session(val key: String, val env: FilesEnv)
     val sessions = HashMap<String, Session>()
 
-    fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, host: IosLocalFileHost): FilesEnv =
+    fun build(backend: FilesBackend, owner: String, demo: Boolean, uploads: UploadManager?, host: IosLocalFileHost, account: FilesAccount? = null, onExitDemo: (() -> Unit)? = null): FilesEnv =
         FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = if (demo) "demo" else "native", now = ::nowMs),
             SqlPinStore(db, owner), host, ::nowMs, demo, uploads, null, names = IosNameNormalizer,
+            account = account, onExitDemo = onExitDemo,
         )
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Sign out (App Review 5.1.1(v)): the server is asked to revoke THIS device's token (best effort, 5 s), the cached listing is dropped, the profile and its token leave the Keychain. The files on the server are not touched. */
+    suspend fun signOut(p: Profile) {
+        val token = runCatching { profiles.token(p.id) }.getOrNull()
+        if (!token.isNullOrBlank()) runCatching { withTimeoutOrNull(5_000) { repository.authApi().logout(p.serverUrl, token) } }
+        sessions.remove(p.id)
+        runCatching { SqlFilesCache(db).clear() }
+        profiles.remove(p.id)
+    }
+
+    fun accountFor(p: Profile) = FilesAccount(
+        name = p.displayName?.takeIf(String::isNotBlank) ?: p.name,
+        detail = p.serverUrl.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+        initials = p.initials.ifBlank { "E" },
+        onSignOut = { scope.launch { signOut(p) } },
+    )
 
     fun hostFor(owner: String) = IosLocalFileHost(LocalFileIndex(db, owner, SqlPinStore(db, owner)), ::nowMs)
 
@@ -79,18 +104,18 @@ fun MainViewController(): UIViewController {
                     val backend: FilesBackend = GatedBackend(NativeBackend(base, { profiles.token(p.id).orEmpty() }, http))
                     val host = hostFor(p.id)
                     val uploads = UploadManager(backend, SqlUploadStore(db, p.id), host.uploadSource(), ::nowMs, names = IosNameNormalizer).also { it.start() }
-                    build(backend, p.id, false, uploads, host).also { sessions[p.id] = Session(key, it) }
+                    build(backend, p.id, false, uploads, host, accountFor(p)).also { sessions[p.id] = Session(key, it) }
                 }
             }
         },
-        demoEnv = {
+        demoEnv = { exitDemo ->
             val fake = FakeBackend(
                 capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER),
                 names = IosNameNormalizer,
             )
             seedDemoFiles(fake)
             // the demo has its own cache key space ("demo"), so its answers never reach a real profile
-            build(GatedBackend(fake), "demo", true, null, hostFor("demo"))
+            build(GatedBackend(fake), "demo", true, null, hostFor("demo"), onExitDemo = exitDemo)
         },
         devPrepare = { dev?.seed(profiles) },
         devDemo = dev?.fixture == true,

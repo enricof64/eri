@@ -113,7 +113,14 @@ internal fun AboutDialog(env: FilesEnv, close: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
         title = { Text(stringResource(Res.string.settings_about)) },
-        text = { Text(stringResource(Res.string.about_version, v.ifBlank { "-" })) },
+        text = {
+            val uri = androidx.compose.ui.platform.LocalUriHandler.current
+            Column {
+                Text(stringResource(Res.string.about_version, v.ifBlank { "-" }))
+                TextButton({ runCatching { uri.openUri(io.github.enricof64.eri.ui.components.LegalLinks.PRIVACY_POLICY_URL) } }) { Text(stringResource(Res.string.about_privacy_policy)) }
+                TextButton({ runCatching { uri.openUri(io.github.enricof64.eri.ui.components.LegalLinks.SUPPORT_URL) } }) { Text(stringResource(Res.string.about_support)) }
+            }
+        },
         confirmButton = { TextButton(close) { Text(stringResource(Res.string.close)) } },
     )
 }

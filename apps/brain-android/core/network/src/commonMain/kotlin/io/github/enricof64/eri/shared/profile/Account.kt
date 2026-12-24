@@ -104,6 +104,11 @@ class AccountManager(
     val watch: SessionWatch? = null,
     /** Runs BEFORE the profile and its token are removed on [logout] (unregister the push token while the server still accepts it). */
     private val beforeLogout: suspend (Profile) -> Unit = {},
+    /**
+     * Asks the server to revoke THIS device's token (`POST /v1/auth/logout`), after [beforeLogout] and before the token leaves the phone.
+     * Best effort and time-bounded: false or an exception (server unreachable) never holds the logout back; null = the app does not revoke.
+     */
+    private val revokeToken: (suspend (server: String, token: String) -> Boolean)? = null,
     /** One-time QR code → token (`POST /v1/app/pair`); null = this app cannot redeem codes. Last on purpose: the apps pass it as a trailing lambda. */
     private val redeemPairing: (suspend (server: String, code: String) -> String)? = null,
 ) {
@@ -192,6 +197,17 @@ class AccountManager(
             throw e
         } catch (_: Exception) {
             // best effort: a logout is never held back by a server that does not answer
+        }
+        val revoke = revokeToken
+        if (revoke != null) {
+            try {
+                val token = profiles.token(profileId)
+                if (!token.isNullOrBlank()) kotlinx.coroutines.withTimeoutOrNull(5_000) { revoke(profile.serverUrl, token) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // same rule: an unreachable server leaves the token valid there; the person can revoke it from the web list
+            }
         }
         profiles.remove(profileId)
         watch?.forget(profileId)

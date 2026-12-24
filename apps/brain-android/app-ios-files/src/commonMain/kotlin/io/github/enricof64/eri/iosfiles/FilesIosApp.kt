@@ -43,7 +43,7 @@ class FilesAppEnv(
     /** The screens' environment for a profile; null when its files server address cannot be worked out. */
     val envFor: (Profile) -> FilesEnv?,
     /** Invented files for a first look: nothing is stored or sent. */
-    val demoEnv: () -> FilesEnv,
+    val demoEnv: (exitDemo: () -> Unit) -> FilesEnv,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
     /** DEBUG SEAM: start in the demo. */
@@ -82,7 +82,7 @@ fun FilesIosApp(env: FilesAppEnv) {
         val active = profiles.active
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             when {
-                demo -> FilesRoot(remember { env.demoEnv() }, env.devOpen)
+                demo -> FilesRoot(remember { env.demoEnv { demo = false } }, env.devOpen)
                 active == null -> Pairing(env) { demo = true }
                 FilesEndpoint.resolve(active) == null -> Message(env.text.notConfigured, env.text.useDemo) { demo = true }
                 else -> FilesRoot(remember(active.id, active.serverUrl, active.filesUrl) { env.envFor(active)!! }, env.devOpen)

@@ -179,6 +179,8 @@ fun AccountSection(vm: AccountViewModel, online: Boolean, modifier: Modifier = M
                     }
                 }
             }
+            HorizontalDivider(Modifier.padding(vertical = Space.sm), color = MaterialTheme.colorScheme.outlineVariant)
+            LegalLinksRow()
         }
     }
 }
