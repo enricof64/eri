@@ -21,7 +21,7 @@ from .. import mail_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import assist as AI, backend as B, compose as C, crypto, service as V
-from .routes_common import _box, _guard, _person, _rate, with_extra
+from .routes_common import _box, _check_ref, _guard, _person, _rate, with_extra
 from .write import actions as W
 from .write import propose as _propose  # noqa: F401  (registers the executor of an approved agent proposal)
 
@@ -163,6 +163,24 @@ async def compose(mailbox: str, req: ComposeIn, p: Principal = Depends(require_p
         raise ApiError(409, "mail.file_readonly", "an archive from a file has no address to write from")
     try:
         return await _guard(C.build(uid, box, req.mode, req.message_id, prefill_body=req.body, prefill_subject=req.subject))
+    except C.ComposeError as e:
+        raise ApiError(e.status, e.code, str(e)) from None
+
+
+class InviteAnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    response: str = Field(..., max_length=10)               # accept | decline | tentative
+
+
+@router.post("/mailboxes/{mailbox}/messages/{mid}/invite/answer")
+async def invite_answer(mailbox: str, mid: str, req: InviteAnswerIn, p: Principal = Depends(require_principal)):
+    """A draft card that answers a calendar invitation (M9 1b). It sends nothing: the person reviews and sends the card with the card's
+    own route. OFF (404 `mail.invites_disabled`) unless `MAIL_INVITE_ANSWERS_ENABLED` is on next to `MAIL_INVITES_ENABLED`."""
+    uid = _person(p)
+    _rate(uid, "compose", 30)
+    box = await _box(uid, mailbox)
+    try:
+        return await _guard(C.invite_answer(uid, box, _check_ref(mid), req.response))
     except C.ComposeError as e:
         raise ApiError(e.status, e.code, str(e)) from None
 

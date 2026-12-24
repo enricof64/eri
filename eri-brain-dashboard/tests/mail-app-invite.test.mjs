@@ -65,3 +65,70 @@ test('the live source asks the server for the invitation, and reads the features
   const none = createSource({ demo: false, client: createClient({ transport: async () => ({ invite: null }) }) });
   assert.equal(await none.invite('gmail-a1', 'g:m2'), null);
 });
+
+// ── M9 1b: answering ────────────────────────────────────────────────────────────────────────────────────────
+
+import { answerBlockHtml } from '../js/mail-app/invite.js';
+import { createAnswers, failText } from '../js/mail-app/invite-answer.js';
+
+test('answer controls: only when the server has them, never for a cancelled event, review shows the recipient and says nothing is sent yet', () => {
+  const h = makeH();
+  const ctx = { lang: 'en', tz: 'UTC', mid: 'm1', answerOn: true };
+  const html = inviteHtml(h, INV, ctx);
+  assert.ok(['accept', 'tentative', 'decline'].every(r => html.includes(`data-resp="${r}"`)) && !html.includes('not available yet'));
+  assert.ok(!inviteHtml(h, INV, { ...ctx, answerOn: false }).includes('data-resp') && inviteHtml(h, INV, { ...ctx, answerOn: false }).includes('not available yet'));
+  assert.equal(answerBlockHtml(h, { ...INV, cancelled: true }, ctx), '');
+  const card = { id: 'mc_1', to: ['ada@example.org'], subject: 'Accepted: Planning' };
+  const rev = answerBlockHtml(h, INV, { ...ctx, answer: { phase: 'review', response: 'accept', card } });
+  assert.ok(rev.includes('ada@example.org') && rev.includes('Nothing is sent until you press Send') && rev.includes('data-inv="send"') && rev.includes('data-inv="cancel"'));
+  assert.ok(answerBlockHtml(h, INV, { ...ctx, answer: { phase: 'sent', card } }).includes('data-inv="undo"'));
+  assert.ok(answerBlockHtml(h, INV, { ...ctx, answer: { phase: 'error', error: 'mail.invite_not_invited' } }).includes('forwarded'));
+  const it = answerBlockHtml(makeH('it'), INV, { ...ctx, answer: { phase: 'error', error: 'mail.invite_occurrence' } });
+  assert.ok(it.includes('calendario'));
+  assert.equal(failText(h, 'no.such'), h.t('mail.app.invite.err.generic'));
+});
+
+test('the flow: prepare makes a draft, nothing is sent until Send, cancel discards, undo stops a sent one', async () => {
+  const calls = [];
+  const source = { inviteAnswer: {
+    prepare: async (b, m, r) => { calls.push(['prepare', b, m, r]); return { card_id: 'mc_1', nonce: 'n1', card: { id: 'mc_1', account: 'a', to: ['ada@example.org'], subject: 'Accepted: P', body: 'x' } }; },
+    send: async c => { calls.push(['send', c.id, c.nonce]); return { card: { state: 'sending', window_s: 10 } }; },
+    undo: async c => { calls.push(['undo', c.id]); return {}; },
+    discard: async c => { calls.push(['discard', c.id]); return {}; } } };
+  let paints = 0; const toasts = [];
+  const a = createAnswers({ source, repaint: () => { paints++; }, toast: x => toasts.push(x), t: k => k, win: {} });
+  const btn = (inv, extra = {}) => ({ dataset: { inv, mid: 'm1', ...extra } });
+  assert.equal(a.click({ dataset: {} }, null), false);
+  a.click(btn('answer', { resp: 'accept' }), { mailbox: 'box1' });
+  await new Promise(r => setImmediate(r));
+  assert.equal(a.state.m1.phase, 'review'); assert.deepEqual(calls, [['prepare', 'box1', 'm1', 'accept']]);       // a draft only
+  a.click(btn('cancel'), null);
+  await new Promise(r => setImmediate(r));
+  assert.equal(a.state.m1, undefined); assert.deepEqual(calls.at(-1), ['discard', 'mc_1']);
+  a.click(btn('answer', { resp: 'decline' }), { mailbox: 'box1' }); await new Promise(r => setImmediate(r));
+  a.click(btn('send'), null); await new Promise(r => setImmediate(r));
+  assert.equal(a.state.m1.phase, 'sent'); assert.deepEqual(calls.at(-1), ['send', 'mc_1', 'n1']);
+  a.click(btn('undo'), null); await new Promise(r => setImmediate(r));
+  assert.equal(a.state.m1, undefined); assert.deepEqual(calls.at(-1), ['undo', 'mc_1']); assert.equal(toasts.length, 1);
+});
+
+test('a refusal from the server shows in words and leaves the buttons to try again', async () => {
+  const source = { inviteAnswer: { prepare: async () => { throw Object.assign(new Error('x'), { code: 'mail.invite_cancelled' }); } } };
+  const a = createAnswers({ source, repaint() {}, toast() {}, t: k => k, win: {} });
+  a.click({ dataset: { inv: 'answer', mid: 'm1', resp: 'accept' } }, { mailbox: 'b' });
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([a.state.m1.phase, a.state.m1.error], ['error', 'mail.invite_cancelled']);
+  assert.ok(answerBlockHtml(makeH(), INV, { mid: 'm1', answerOn: true, answer: a.state.m1 }).includes('data-resp="accept"'));
+});
+
+test('the source: flags carry the answer switch and the send is the card route with its nonce', async () => {
+  const seen = [];
+  const client = createClient({ transport: async (path, o) => { seen.push([path, o && o.method, o && o.body]); if (path === '/v1/mail/features') return { invites: true, invite_answers: true }; return { card: {} }; } });
+  const src = createSource({ demo: false, client });
+  assert.deepEqual(await src.flags(), { invites: true, inviteAnswers: true });
+  await src.inviteAnswer.prepare('box1', 'g:m1', 'accept');
+  await src.inviteAnswer.send({ id: 'mc_1', nonce: 'n1', account: 'box1', to: ['a@example.org'], subject: 's', body: 'b' });
+  assert.deepEqual(seen[1], ['/v1/mail/mailboxes/box1/messages/g%3Am1/invite/answer', 'POST', { response: 'accept' }]);
+  assert.equal(seen[2][0], '/v1/mail/cards/mc_1/send');
+  assert.deepEqual(seen[2][2], { nonce: 'n1', mode: 'now', account: 'box1', fields: { to: ['a@example.org'], cc: [], subject: 's', body: 'b' } });
+});

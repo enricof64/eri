@@ -159,3 +159,98 @@ def parse(data: bytes, *, mine: Optional[List[str]] = None) -> Optional[Dict[str
         "place": _text(ev.get("LOCATION", ("", {}))[0], 200), "recurring": "RRULE" in ev,
         "cancelled": method == "CANCEL" or status == "CANCELLED", "organizer": org, "attendees": attendees, "me": me,
     }
+
+
+# ── the answer (M9 slice 1b) ────────────────────────────────────────────────
+
+RESPONSES = {"accept": ("ACCEPTED", "Accepted"), "decline": ("DECLINED", "Declined"), "tentative": ("TENTATIVE", "Tentative")}
+
+
+class ReplyRefused(ValueError):
+    """Why an invitation cannot be answered from here. `code` is stable (`mail.invite_*`), `str(e)` is plain."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _esc(v: str) -> str:
+    return _CTRL.sub("", v).replace("\\", "\\\\").replace(";", "\;").replace(",", "\\,").replace("\n", "\\n")[:200]
+
+
+def _param(v: str) -> str:
+    return _CTRL.sub("", v).replace('"', "'").replace(":", " ").replace(";", " ").replace(",", " ")[:120].strip()
+
+
+def _fold(line: str) -> str:
+    out, b = [], line.encode("utf-8")
+    while len(b) > 74:
+        cut = 74
+        while cut > 0 and (b[cut] & 0xC0) == 0x80:
+            cut -= 1
+        out.append(b[:cut].decode("utf-8"))
+        b = b[cut:]
+        b = b" " + b
+    out.append(b.decode("utf-8"))
+    return "\r\n".join(out)
+
+
+def reply(data: bytes, response: str, mine: List[str], *, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """The answer to one invitation as `{ical, to, subject, body, uid, title}`, or `ReplyRefused`. Only what iTIP (RFC 5546) asks of a
+    REPLY goes out: the event's UID, SEQUENCE, start/end as the organiser wrote them, the title, the organiser, and ONE attendee, the
+    person's own address, with the answer. The free text, the other attendees and any link of the original never leave. An invitation
+    that is not a plain REQUEST, is cancelled, is one occurrence of a series (RECURRENCE-ID), names no organiser, or does not list
+    the person among its attendees (a forward, a Bcc) is refused: answering it would say something the person did not mean."""
+    if response not in RESPONSES:
+        raise ReplyRefused("mail.invite_bad_response", "answer with accept, decline or tentative")
+    inv = parse(data, mine=mine)
+    if inv is None:
+        raise ReplyRefused("mail.invite_none", "this message has no usable invitation")
+    if inv["method"] != "REQUEST":
+        raise ReplyRefused("mail.invite_not_request", "only an invitation that asks for an answer can be answered")
+    if inv["cancelled"]:
+        raise ReplyRefused("mail.invite_cancelled", "this event was cancelled")
+    org = inv["organizer"]
+    if not org or not re.fullmatch(r"[^\s@<>\",;:]{1,64}@[^\s@<>\",;:]{1,190}", org["addr"] or ""):
+        raise ReplyRefused("mail.invite_no_organizer", "the invitation names no one to answer to")
+    own = {a.lower() for a in mine if a}
+    me = next((a for a in inv["attendees"] if a["addr"] in own), None)
+    if me is None:
+        raise ReplyRefused("mail.invite_not_invited", "this mailbox is not on the list of guests: it may have been forwarded to you")
+    raw: Dict[str, Tuple[str, Dict[str, str]]] = {}
+    in_ev, tz = False, 0
+    for ln in _unfold(data):
+        rec = _line(ln)
+        if rec is None:
+            continue
+        name, params, value = rec
+        v = value.strip().upper()
+        if name == "BEGIN":
+            tz += v == "VTIMEZONE"
+            in_ev = in_ev or (v == "VEVENT" and not tz)
+        elif name == "END":
+            tz -= v == "VTIMEZONE" and tz > 0
+            if v == "VEVENT" and in_ev:
+                break
+        elif in_ev and not tz and name in ("DTSTART", "DTEND", "RECURRENCE-ID") and name not in raw:
+            raw[name] = (value, params)
+    if "RECURRENCE-ID" in raw:
+        raise ReplyRefused("mail.invite_occurrence", "this answer would apply to one occurrence of a series: answer it in your calendar")
+    when = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    def stamp(k: str) -> str:
+        value, params = raw[k]
+        if not re.fullmatch(r"\d{8}(T\d{6}Z?)?", value.strip()):
+            raise ReplyRefused("mail.invite_none", "this message has no usable invitation")
+        ps = "".join(f";{p}={_param(params[p])}" for p in ("VALUE", "TZID") if params.get(p))
+        return f"{k}{ps}:{value.strip()}"
+    partstat, word = RESPONSES[response]
+    lines = ["BEGIN:VCALENDAR", "PRODID:-//ERI Mail//EN", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:REPLY", "BEGIN:VEVENT",
+             f"UID:{_esc(inv['uid'])}", f"SEQUENCE:{inv['sequence']}", f"DTSTAMP:{when}"]
+    lines += [stamp(k) for k in ("DTSTART", "DTEND") if k in raw]
+    cn = f";CN={_param(org['name'])}" if org["name"] and _param(org["name"]) else ""
+    mn = f";CN={_param(me['name'])}" if me["name"] and _param(me["name"]) else ""
+    lines += [f"SUMMARY:{_esc(inv['title'])}", f"ORGANIZER{cn}:mailto:{org['addr']}", f"ATTENDEE{mn};PARTSTAT={partstat}:mailto:{me['addr']}",
+              "END:VEVENT", "END:VCALENDAR"]
+    title = inv["title"] or "event"
+    return {"ical": "\r\n".join(_fold(x) for x in lines) + "\r\n", "to": org["addr"], "uid": inv["uid"], "title": title, "partstat": partstat,
+            "subject": f"{word}: {title}"[:200], "body": f"{word.lower()}: {title}\n"}

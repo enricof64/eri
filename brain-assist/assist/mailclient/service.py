@@ -915,13 +915,16 @@ def invites_enabled() -> bool:
     return (os.getenv("MAIL_INVITES_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-async def invite_view(box: Box, mid: str) -> Dict[str, Any]:
-    """The calendar invitation a message carries, for display only (M9 slice 1a): `{"invite": {...}}` or `{"invite": null}`.
-    Reads the message's own calendar part through the same attachment path; nothing is fetched, answered or saved."""
-    from . import invite as I
+def invite_answers_enabled() -> bool:
+    """Answering an invitation (M9 1b) is a second flag, next to `MAIL_INVITES_ENABLED`: it makes a draft that a person then sends."""
+    return invites_enabled() and (os.getenv("MAIL_INVITE_ANSWERS_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+async def _invite_parts(box: Box, mid: str) -> Tuple[Any, List[bytes]]:
+    """(the message, the bytes of its calendar parts that fit the cap, at most two): the same attachment path for the view and the answer."""
     m = await _message(box, mid)
     cands = [a for a in m.attachments if (a.mime or "").lower() in ("text/calendar", "application/ics") or (a.name or "").lower().endswith(".ics")]
-    mine = [box.address] if box.address else []
+    out: List[bytes] = []
     for a in cands[:2]:
         try:
             _att, data = await attachment_bytes(box, mid, a.id, INVITE_CAP)
@@ -929,6 +932,17 @@ async def invite_view(box: Box, mid: str) -> Dict[str, Any]:
             if e.code == "mail.attachment_too_large":
                 continue
             raise
+        out.append(data)
+    return m, out
+
+
+async def invite_view(box: Box, mid: str) -> Dict[str, Any]:
+    """The calendar invitation a message carries, for display only (M9 slice 1a): `{"invite": {...}}` or `{"invite": null}`.
+    Reads the message's own calendar part through the same attachment path; nothing is fetched, answered or saved."""
+    from . import invite as I
+    _m, parts = await _invite_parts(box, mid)
+    mine = [box.address] if box.address else []
+    for data in parts:
         got = I.parse(data, mine=mine)
         if got:
             return {"invite": got}

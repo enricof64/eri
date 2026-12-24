@@ -114,7 +114,7 @@ function messageHtml(h, m, open, ctx) {
   const attsHtml = (m.attachments || []).length ? `<ul class="ma-atts" aria-label="${escHtml(h.t('mail.app.read.attachments'))}">${attRowsHtml}</ul>${slotHtml}` : '';
   const to = ctx.hidden ? '' : (m.to || []).join(', ');
   const bannerHtml = remoteBannerHtml(h, m, ctx);
-  const inviteCardHtml = ctx.hidden ? '' : inviteHtml(h, ctx.invites && ctx.invites[m.id], ctx);
+  const inviteCardHtml = ctx.hidden ? '' : inviteHtml(h, ctx.invites && ctx.invites[m.id], { ...ctx, mid: m.id, answer: ctx.answers && ctx.answers[m.id], answerOn: !!(ctx.caps && ctx.caps.inviteAnswers) });
   const verifyHtml = verifiedHtml(h, m);
   const recv = receivedNote(h, m, ctx);
   const recvHtml = recv ? `<span class="ma-muted" data-received>${escHtml(recv)}</span>` : '';
