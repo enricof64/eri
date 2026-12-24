@@ -3,7 +3,7 @@
 ERI Finance is a standalone mobile app (Kotlin Multiplatform, Android and iOS) for the Finance view of the ERI server. This
 page is the architecture of the scaffold and the roadmap of the slices that grow it. It follows the pattern of the other
 single-purpose apps (ERI Task, ERI Note) and of the ERI Files app (`docs/dev/eri-files-app.md`): a contract module, a shared UI
-module, an Android host, an iOS host, a catalog entry with **release off**. All figures in this page and in the demo are invented.
+module, an Android host, an iOS host, a catalog entry released as a dev pre-release (`finance-vX.Y.Z`, Obtainium `^eri-finance-`). All figures in this page and in the demo are invented.
 
 The scaffold is deliberately small: it reuses what the server contract and the ERI Brain Finance section already have, and adds
 only what a standalone app needs. The product plan and the server slices (R4, C8-a, R7, ...) are in
@@ -204,7 +204,7 @@ listing and release.
 
 ## Roadmap: slices of the app, tied to the server slices
 
-Server slice names are those of `docs/dev/eri-finance-plan.md` (PR #187). Each app slice is one branch, one PR, release stays off until the owner decides.
+Server slice names are those of `docs/dev/eri-finance-plan.md` (PR #187). Each app slice is one branch, one PR, the Android app is released as a dev pre-release through the normal flow (docs/dev/android.md).
 
 | Slice | App | Needs from the server | Acceptance |
 |---|---|---|---|

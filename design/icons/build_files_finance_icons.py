@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Icon kits for ERI Files and ERI Finance (same family as Chat/Brain/Note/Task).
+"""Icon kits for ERI Files, ERI Finance and ERI Mail (same family as Chat/Brain/Note/Task).
 
     python design/icons/build_files_finance_icons.py --repo . [--previews DIR]
 
-Source : design/icons/options/svg/B-orb-{files,finance}-dark.svg  (1024 tile: the ERI orb v2, identical palette and
-         geometry to the other four; Files = page with a folded corner, Finance = rising line + end dot inside the Brain ring).
-Output, per app, in design/icons/<kit>/ (kit = eri-files | eri-finance):
+Source : design/icons/options/svg/B-orb-{files,finance,mail}-dark.svg  (1024 tile: the ERI orb v2, identical palette and
+         geometry to the other four; Files = page with a folded corner, Finance = rising line + end dot inside the ring, emerald; Mail = envelope, rose).
+Output, per app, in design/icons/<kit>/ (kit = eri-files | eri-finance | eri-mail):
   playstore-512.png, ic_launcher-512.png         Play Store icon (full tile) and its rounded variant
   ios-marketing-1024.png                         App Store icon: 1024 RGB, NO alpha, square corners (iOS rounds it)
   android/res/                                   adaptive icon: background / foreground / monochrome VectorDrawables
@@ -31,11 +31,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_launcher_icons as bl  # noqa: E402
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
-KITS = {"files": "eri-files", "finance": "eri-finance"}
-BASE = {"files": (0x5F, 0xA8, 0xFF), "finance": (0xB3, 0xA6, 0xFF)}  # Files: sky blue (own hue); Finance: ERI orb lilac
-TITLE = {"files": "ERI Files", "finance": "ERI Finance"}
+KITS = {"files": "eri-files", "finance": "eri-finance", "mail": "eri-mail"}
+BASE = {"files": (0x5F, 0xA8, 0xFF), "finance": (0x3D, 0xDC, 0x97), "mail": (0xFF, 0x7A, 0x8A)}  # own hue each: Files sky blue, Finance emerald, Mail rose
+TITLE = {"files": "ERI Files", "finance": "ERI Finance", "mail": "ERI Mail"}
 TAGLINE = {"files": ("Every document,", "right where you left it."),
-           "finance": ("Your money,", "calmly in focus.")}
+           "finance": ("Your money,", "calmly in focus."),
+           "mail": ("Your inbox,", "calm and private.")}
 FONT_DIR = "apps/brain-android/core/designsystem/src/androidMain/res/font"
 CANVAS, BODY, SQUIRCLE_N, SS = 1024, 824, 5.0, 4
 ICNS = [(b"icp4", 16), (b"icp5", 32), (b"icp6", 64), (b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024),
@@ -129,7 +130,7 @@ def feature_graphic(repo, glyph, tile):
 
 # ------------------------------------------------------------------------------------ preview sheet
 def preview_sheet(repo, out):
-    apps = [("Chat", "chat"), ("Brain", "brain"), ("Note", "note"), ("Task", "task"), ("Messaggi", "messaggi"), ("Files", "files"), ("Finance", "finance")]
+    apps = [("Chat", "chat"), ("Brain", "brain"), ("Note", "note"), ("Task", "task"), ("Messaggi", "messaggi"), ("Files", "files"), ("Finance", "finance"), ("Mail", "mail")]
     tiles = [(n, Image.open(f"{repo}/design/icons/options/png/B-orb-{g}-dark.png").convert("RGB")) for n, g in apps]  
     fd = os.path.join(repo, FONT_DIR)
     lab, head = ImageFont.truetype(f"{fd}/geist_medium.ttf", 22), ImageFont.truetype(f"{fd}/geist_bold.ttf", 26)

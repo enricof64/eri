@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // :app-finance — "ERI Finance": the Android host of the finance app (docs/dev/eri-finance-app.md). The screens, the demo and the gate are
 // :core:financeui, the HTTP client, the state holders and the cache schema are :core:finance; this module only wires the platform:
-// the profile store (Keystore), the SQLite cache kept out of backups, FLAG_SECURE, the back button. Release is OFF in the catalog
-// (.github/android-apps.json) until the owner decides the store listing.
+// the profile store (Keystore), the SQLite cache kept out of backups, FLAG_SECURE, the back button. Released like the other apps (dev pre-release first,
+// `finance-vX.Y.Z`, APK `eri-finance-<versionName>.apk`: .github/android-apps.json, docs/guide/obtainium.md).
 //
 // SDK levels, versioning, signing and R8: `brain.android.application` (build-logic/), the same as the other apps of the family.
 plugins {

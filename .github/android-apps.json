@@ -374,8 +374,7 @@
         "integrations/wealthfolio/contract/finance-read-v1"
       ]
     },
-    "release": false,
-    "github_release": false,
+    "release": true,
     "paths": [
       "apps/brain-android",
       "integrations/wealthfolio/contract/finance-read-v1",
@@ -391,7 +390,9 @@
       ":(exclude)apps/brain-android/core/wiki",
       ":(exclude)apps/brain-android/core/today",
       ":(exclude)apps/brain-android/core/kanban",
-      ":(exclude)apps/brain-android/app-auto"
+      ":(exclude)apps/brain-android/app-auto",
+      ":(exclude)apps/brain-android/app-mail",
+      ":(exclude)apps/brain-android/core/mailui"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -419,8 +420,7 @@
     "module": "app-mail",
     "artifact": "eri-mail-debug",
     "workflow": "android-apk.yml",
-    "release": false,
-    "github_release": false,
+    "release": true,
     "paths": [
       "apps/brain-android",
       ":(exclude)apps/brain-android/androidApp",

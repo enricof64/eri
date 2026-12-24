@@ -36,6 +36,9 @@ installation source, Allow insecure HTTP requests, Expected signing certificate 
 | ERI Task | `^eri-task-` |
 | ERI Telefono | `^eri-phone-` |
 | ERI Message | `^eri-messaggi-` |
+| ERI Files | `^eri-files-` |
+| ERI Finance | `^eri-finance-` |
+| ERI Mail | `^eri-mail-` |
 
 Quick copy:
 
@@ -46,6 +49,9 @@ Quick copy:
 ^eri-task-
 ^eri-phone-
 ^eri-messaggi-
+^eri-files-
+^eri-finance-
+^eri-mail-
 \d+\.\d+\.\d+
 ```
 
@@ -72,7 +78,7 @@ data is lost unless the server holds it).
 
 ## Verify a download
 
-Each release has `SHA256SUMS`: compare it with `sha256sum eri-chat-<version>.apk`. All six apps are signed with the
+Each release has `SHA256SUMS`: compare it with `sha256sum eri-chat-<version>.apk`. All nine apps are signed with the
 same release certificate; `apksigner verify --print-certs <apk>` must show the same SHA-256 certificate digest for
 each. The release workflow can pin that digest in the repository, but this repository does not publish the value:
 trust the one you saw on your first install and treat a change as a reason to stop.

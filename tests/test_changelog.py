@@ -18,6 +18,8 @@ spec.loader.exec_module(cl)
     ("chat-v1.1.24", ("app", "chat", (1, 1, 24))),
     ("brain-v1.1.9", ("app", "brain", (1, 1, 9))),
     ("messaggi-v1.1.22", ("app", "messaggi", (1, 1, 22))),
+    ("finance-v0.1.0", ("app", "finance", (0, 1, 0))),
+    ("mail-v0.1.0", ("app", "mail", (0, 1, 0))),
     ("desktop-v0.3.2", ("desktop", "", (0, 3, 2))),
     ("ios-chat-v1.0.3", ("ios", "chat", (1, 0, 3))),
     ("install-v1.2.0", ("install", "", (1, 2, 0))),

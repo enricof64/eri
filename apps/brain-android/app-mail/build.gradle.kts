@@ -2,7 +2,8 @@
 // :app-mail — "ERI Mail": the Android host of the phone mail app (docs/dev/eri-mail-app.md). The screens, the demo and the gate are
 // :core:mailui, the HTTP client, the encrypted cache, the outbox and the controllers are :core:mail; this module only wires the platform:
 // the profile store (Keystore), the sealed SQLite cache kept out of backups, the BiometricPrompt lock, FLAG_SECURE, the back button and
-// the network signal that sends the outbox. Release is OFF in the catalog (.github/android-apps.json) until the owner says so.
+// the network signal that sends the outbox. Released like the other apps (dev pre-release first,
+// `mail-vX.Y.Z`, APK `eri-mail-<versionName>.apk`: .github/android-apps.json, docs/guide/obtainium.md).
 //
 // SDK levels, versioning, signing and R8: `brain.android.application` (build-logic/), the same as the other apps of the family.
 plugins {

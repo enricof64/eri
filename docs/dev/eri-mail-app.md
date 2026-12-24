@@ -2,7 +2,7 @@
 
 ERI Mail is a phone app for the mail that the ERI server already holds. This page is the architecture of the first phone slice
 (roadmap `docs/design/2026-12-eri-mail-roadmap.md`, row M4, part **a**: read and triage, Android first). It follows ERI Files and ERI Finance:
-a contract module, a shared UI module, an Android host, a catalog entry with **release off**. Every name, address and message in the
+a contract module, a shared UI module, an Android host, a catalog entry released as a dev pre-release (`mail-vX.Y.Z`, Obtainium `^eri-mail-`). Every name, address and message in the
 tests, the demo and the screenshots is invented (`alice`, `bob`, `example.org`).
 
 **State.** Android: built and tested against a fake backend. iOS: `:core:mail` and `:core:mailui` compile for `iosArm64` and

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Fail when an app listed in OWN_ICON shares its launcher icon with another Android app (ERI Files was wired to ERI Note's).
+"""Fail when an app listed in OWN_ICON shares its launcher icon with another Android app (ERI Files was wired to ERI Note's, Finance to Task's, Mail to Task's orb).
 
 Compares the adaptive-icon layers (foreground, background, monochrome) of every apps/brain-android/app-*/ module
 that has them, ignoring the generator header comment. Standard library only.
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OWN_ICON = {"app-files"}  # apps already given their own artwork; add more as the others get theirs
+OWN_ICON = {"app-files", "app-finance", "app-mail"}  # apps with their own artwork: none may share layers with any other app (Auto still uses Chat's)
 LAYERS = ("ic_launcher_foreground.xml", "ic_launcher_background.xml", "ic_launcher_monochrome.xml")
 
 

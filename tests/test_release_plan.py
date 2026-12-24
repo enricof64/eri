@@ -195,10 +195,18 @@ def test_ios_scheme_and_paths(repo):
     assert released(p) == {"chat": "0.4.1", "note": "0.4.1"}
 
 
-def test_current_catalog_has_seven_apps_and_no_auto():
+def test_current_catalog_has_nine_apps_and_no_auto():
     cat = json.loads((REPO / ".github/android-apps.json").read_text())
     names = [e["prefix"] for e in rp.entries_for("android", cat)]
-    assert names == ["brain", "chat", "note", "task", "phone", "messaggi", "files"]
+    assert names == ["brain", "chat", "note", "task", "phone", "messaggi", "files", "finance", "mail"]
+
+
+def test_finance_and_mail_first_release_with_forced_version(repo):
+    cat = json.loads((REPO / ".github/android-apps.json").read_text())
+    p = rp.plan("android", cat, "finance,mail", root=repo, tag_override="v0.1.0")
+    assert [(b["public"], b["module"], b["title"], b["tag"]) for b in p["build"]] == [
+        ("eri-finance", "app-finance", "ERI Finance", "finance-v0.1.0"),
+        ("eri-mail", "app-mail", "ERI Mail", "mail-v0.1.0")]
 
 
 def test_cli_prints_json_and_summary(repo, tmp_path_factory, capsys):
