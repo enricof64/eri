@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "eri-files-migrate"
+description = "ERI Files import: copies a WebDAV tree into ERI Files spaces (read-only on the source, resumable, verified, dry-run by default)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+name = "eri_files_migrate"
+path = "src/lib.rs"
+
+[[bin]]
+name = "eri-files-migrate"
+path = "src/main.rs"
+
+# A client of two HTTP APIs: the source (PROPFIND, GET, HEAD only: see src/source.rs) and the Files server (the `/v1/files`
+# API with a device token). It links neither the Files core nor the Files server (those are dev-dependencies for the tests).
+[dependencies]
+eri-config.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+blake3.workspace = true
+unicode-normalization.workspace = true
+percent-encoding.workspace = true
+uuid.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+quick-xml.workspace = true
+base64.workspace = true
+chrono.workspace = true
+
+[lints]
+workspace = true
