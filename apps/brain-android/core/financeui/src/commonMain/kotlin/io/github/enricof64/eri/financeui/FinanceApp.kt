@@ -111,7 +111,7 @@ private fun LockScreen(lock: AppLockController, reason: LockReason) {
 
 /** Settings: the lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */
 @Composable
-private fun PrivacySettings(lock: AppLockController) {
+internal fun PrivacySettings(lock: AppLockController) {
     val config by lock.config.collectAsState()
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
         Text(stringResource(Res.string.privacy_title), style = BrainType.label, color = BrainTheme.colors.t2)
@@ -199,11 +199,17 @@ private fun SessionHost(env: FinanceAppEnv, profileId: String, demo: Boolean, on
         } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp) }
         return
     }
-    Shell(env, s, onLeave = leave)
+    val profiles by env.repository.profiles.state.collectAsState()
+    val demoName = stringResource(Res.string.demo_profile_name)
+    val account = if (demo) FinanceAccount(demoName, stringResource(Res.string.demo_profile_detail))
+        else profiles.profiles.firstOrNull { it.id == profileId }.let { FinanceAccount((it?.displayName ?: it?.name).orEmpty().ifBlank { stringResource(Res.string.app_title) }, it?.serverUrl.orEmpty()) }
+    Shell(env, s, account, onLeave = leave)
 }
 
 @Composable
-private fun Shell(env: FinanceAppEnv, session: FinanceSession, onLeave: () -> Unit) {
+private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceAccount, onLeave: () -> Unit) {
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var about by rememberSaveable { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     val status by produceState<FinanceLoad<FinanceStatus>>(FinanceLoad.Loading, session, reload) {
         value = FinanceLoad.Loading
@@ -211,15 +217,20 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, onLeave: () -> Un
     }
     val detail by session.portfolio.state.collectAsState()
     val open = detail.detail
-    env.backHandler(open != null) { session.portfolio.close() }
+    env.backHandler(settings) { settings = false }
+    env.backHandler(open != null && !settings) { session.portfolio.close() }
     val loaded = status
     // an unlinked / switched-off server shows its reason full screen; the demo has its own data and never asks the server
     val sections = visibleSections((loaded as? FinanceLoad.Ready)?.data, demo = session.demo)
     var scopeSel by rememberSaveable { mutableStateOf(FinanceSection.HOME.name) }
     val current = FinanceSection.entries.firstOrNull { it.name == scopeSel }?.takeIf { it in sections } ?: FinanceSection.HOME
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.sm)) {
-            Text(stringResource(Res.string.app_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.app_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+                FinanceProfileButton(account, session.demo, { settings = true }, { about = true }, onLeave)
+            }
             if (session.demo) Text(stringResource(Res.string.demo_banner), style = BrainType.meta, color = BrainTheme.colors.amber, modifier = Modifier.padding(top = Space.xs))
             if (sections.size > 1 && open == null) {
                 Segmented(sections, current, { if (it == FinanceSection.HOME) stringResource(Res.string.scope_personal) else stringResource(Res.string.scope_family) }, { scopeSel = it.name }, Modifier.fillMaxWidth().padding(top = Space.sm))
@@ -235,13 +246,9 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, onLeave: () -> Un
                 open != null -> DetailScreen(session, open)
                 else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, session.portfolio::open)
             }
-            if (open == null) {
-                TextButton(onClick = onLeave, modifier = Modifier.padding(top = Space.md)) {
-                    Text(stringResource(if (session.demo) Res.string.demo_exit else Res.string.sign_out), style = BrainType.label, color = BrainTheme.colors.t2)
-                }
-                if (!session.demo) Text(stringResource(Res.string.sign_out_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
-                PrivacySettings(env.appLock)
-            }
         }
+    }
+    if (settings) FinanceSettingsScreen(env.appLock) { settings = false }
+    if (about) FinanceAboutDialog(env.version) { about = false }
     }
 }

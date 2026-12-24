@@ -86,6 +86,14 @@
     <string name="privacy_idle_15m">15 min</string>
     <string name="privacy_idle_hint">Quanto l'app può restare in background prima di bloccarsi di nuovo.</string>
     <string name="sign_out">Esci</string>
+    <string name="profile_menu">Profilo e impostazioni</string>
+    <string name="settings_title">Impostazioni</string>
+    <string name="about_title">Informazioni</string>
+    <string name="about_version">Versione %1$s</string>
+    <string name="close">Chiudi</string>
+    <string name="dialog_cancel">Annulla</string>
+    <string name="demo_profile_name">Dati demo</string>
+    <string name="demo_profile_detail">Cifre inventate</string>
     <string name="sign_out_hint">Toglie da questo telefono il server e le cifre salvate.</string>
 
     <string name="fmt_thousands">.</string>
