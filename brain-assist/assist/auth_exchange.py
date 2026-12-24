@@ -30,8 +30,6 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from brain_core.auth import second_factor as _sf
-
 from . import auth, auth_providers, brain, clientip
 from .errors import ApiError
 
@@ -107,12 +105,20 @@ async def list_providers():
                         headers={"Cache-Control": "public, max-age=300"})
 
 
+# `amr` values (RFC 8176) that name a second factor or a phishing-resistant method; the same list as
+# brain_core.auth.second_factor.DEFAULT_TRUSTED_AMR (that package is not part of this image)
+DEFAULT_TRUSTED_AMR = frozenset({"mfa", "otp", "hwk", "fido", "pop", "sc"})
+
+
 def idp_second_factor(claims: Dict) -> str:
     """`strong` when the VERIFIED id_token proves a second factor (amr / acr), else `unknown`. A missing claim is never a pass.
     ERI_2FA_TRUSTED_AMR / ERI_2FA_TRUSTED_ACR (comma separated) override the defaults."""
-    amr = [x.strip() for x in (os.getenv("ERI_2FA_TRUSTED_AMR") or "").split(",") if x.strip()] or _sf.DEFAULT_TRUSTED_AMR
-    acr = [x.strip() for x in (os.getenv("ERI_2FA_TRUSTED_ACR") or "").split(",") if x.strip()]
-    return _sf.idp_factor(claims, time.time(), amr, acr)
+    amr_ok = {x.strip() for x in (os.getenv("ERI_2FA_TRUSTED_AMR") or "").split(",") if x.strip()} or DEFAULT_TRUSTED_AMR
+    acr_ok = {x.strip() for x in (os.getenv("ERI_2FA_TRUSTED_ACR") or "").split(",") if x.strip()}
+    amr = claims.get("amr")
+    amr = [amr] if isinstance(amr, str) else (amr if isinstance(amr, list) else [])
+    acr = str(claims.get("acr") or "")
+    return "strong" if (set(map(str, amr)) & amr_ok) or (acr and acr in acr_ok) else "unknown"
 
 
 async def _second_factor_gate(uid: str, claims: Dict, code: Optional[str], provider: str, tag: str) -> None:
