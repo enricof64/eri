@@ -63,6 +63,18 @@ pub fn month_key(t: i64) -> String {
     format!("{y:04}-{m:02}")
 }
 
+/// `2026-12-24T01:02:03Z`
+pub fn iso(t: i64) -> String {
+    let (y, m, d) = civil(t);
+    let s = t.rem_euclid(86_400);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        (s / 60) % 60,
+        s % 60
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +88,6 @@ mod tests {
         assert_eq!(month_key(1_798_761_599), "2026-12");
         assert_eq!(month_key(1_798_761_600), "2027-01");
         assert_eq!(day_key(951_782_400), "2000-02-29");
+        assert_eq!(iso(1_798_070_400 + 3723), "2026-12-24T01:02:03Z");
     }
 }
