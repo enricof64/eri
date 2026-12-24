@@ -111,7 +111,9 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     tmp.innerHTML = shellHtml(h, S.route, prefs, { themeChoice, demo, embed, counts });
     $('ma-nav').innerHTML = tmp.querySelector('#ma-nav').innerHTML;
     const bar = root.querySelector('.ma-tabbar'), barNew = tmp.querySelector('.ma-tabbar');
-    if (bar && barNew) bar.innerHTML = barNew.innerHTML;
+    if (bar && barNew) { const keep = doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.act === 'folders'; bar.innerHTML = barNew.innerHTML; if (keep) { const b = bar.querySelector('[data-act="folders"]'); if (b) b.focus(); } }
+    const sheetNav = $('ma-folders-nav'), sheetNew = tmp.querySelector('#ma-folders-nav');
+    if (sheetNav && sheetNew) sheetNav.innerHTML = sheetNew.innerHTML;
     const sync = $('ma-sync');
     if (sync) sync.innerHTML = `<h2>${escHtml(t('mail.app.sync.title'))}</h2><ul>` + S.accounts.map(a =>
       `<li class="${a.state === 'ok' ? '' : 'ma-warn'}"><span>${escHtml(a.label)}</span><small>${escHtml(a.state === 'ok' ? t(`mail.app.mode.${a.mode}`) : t('mail.app.sync.reauth'))}</small></li>`).join('') + `</ul>`;
@@ -430,6 +432,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
 
   async function reload() { S.sel = emptySel(); S.listSig = ''; S.rows = []; await show({ focus: false }); }
 
+  function openFolders() { const m = $('ma-folders'); if (!m) return; m._opener = doc.activeElement; m.hidden = false; m.querySelector('[role=dialog]').focus(); }
+  function closeFolders() { const m = $('ma-folders'); if (!m || m.hidden) return false; m.hidden = true; if (m._opener && m._opener.isConnected && m._opener.focus) m._opener.focus(); return true; }
   function openHelp() { const m = $('ma-help'); m._opener = doc.activeElement; m.hidden = false; m.querySelector('[role=dialog]').focus(); }
   function closeHelp() { const m = $('ma-help'); if (m.hidden) return false; m.hidden = true; if (m._opener && m._opener.focus) m._opener.focus(); return true; }
 
@@ -500,6 +504,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (!a) return;
     if (a === 'hide') command('act:hide'); else if (a === 'theme') command('act:theme'); else if (a === 'palette') palette.open();
     else if (a === 'help') openHelp(); else if (a === 'help-close') closeHelp();
+    else if (a === 'folders') openFolders(); else if (a === 'folders-close') closeFolders();
     else if (a === 'undo') undo(); else if (a === 'retry') reload();
     else if (a === 'more') loadList({ append: true, signal: abort.signal }).then(paintList);
     else if (a === 'search-more') runSearch({ append: true });
@@ -511,6 +516,11 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   });
   on($('ma-linkpop'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeLinkPop(); } });
   on($('ma-linkpop'), 'mousedown', e => { if (e.target === $('ma-linkpop')) closeLinkPop(); });
+  if ($('ma-folders')) {
+    on($('ma-folders'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeFolders(); } });
+    on($('ma-folders'), 'mousedown', e => { if (e.target === $('ma-folders')) closeFolders(); });
+    on($('ma-folders'), 'click', e => { if (e.target.closest('a[href]')) { const m = $('ma-folders'); m._opener = null; closeFolders(); } });
+  }
   on($('ma-help'), 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeHelp(); } });
   on(root, 'change', e => {
     if (e.target.matches('[data-pref-keys]')) setPref('keys', e.target.checked);
@@ -538,6 +548,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (!action) return;
     if (action === 'palette') { e.preventDefault(); palette.isOpen() ? palette.close() : palette.open(); return; }
     if (palette.isOpen() || !$('ma-linkpop').hidden) return;
+    if ($('ma-folders') && !$('ma-folders').hidden) return;
     if (!$('ma-help').hidden) { if (action === 'back' || action === 'help') { e.preventDefault(); closeHelp(); } return; }
     const rows = visible();
     const ord = rows.map(r => r.key);

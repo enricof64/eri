@@ -8,6 +8,7 @@ import { escHtml } from '../finance/esc.js';
 import { icon } from '../icons.js';
 import { SMART, letterOf, viewAvailable } from './model.js';
 import { dateLabel, senderLabel, sizeLabel } from '../mail/model.js';
+import { cleanText } from '../mail/safe-text.js';
 
 const MASK = '••••••';
 
@@ -40,7 +41,7 @@ function actionBtn(h, act, ic, labelKey, why) {
 
 export function rowHtml(h, r, { account, active, open, selected, hidden, why, lang, now }) {
   const from = hidden ? MASK : (senderLabel(r) || h.t('mail.app.no_sender'));
-  const subject = hidden ? MASK : (r.subject || h.t('mail.app.no_subject'));
+  const subject = hidden ? MASK : (cleanText(r.subject) || h.t('mail.app.no_subject'));
   const snippet = hidden ? '' : (r.snippet || '');
   const lbl = r.triage && r.triage.label && !['unknown', 'people'].includes(r.triage.label) ? r.triage.label : '';
   const triage = lbl ? `<span class="ma-tag">${escHtml(h.t(`mail.app.triage.${lbl}`))}</span>` : '';

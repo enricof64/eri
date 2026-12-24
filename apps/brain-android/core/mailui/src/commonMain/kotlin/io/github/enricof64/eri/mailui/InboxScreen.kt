@@ -52,6 +52,7 @@ import io.github.enricof64.eri.mail.InboxFilter
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
 import io.github.enricof64.eri.mail.MailOp
+import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.SnoozePreset
 import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.ui.components.BrainChip
@@ -164,7 +165,7 @@ internal fun ConversationRow(item: ConversationItem, env: MailAppEnv, showAccoun
                 if (item.hasAtt) Icon(Icons.Rounded.AttachFile, stringResource(Res.string.attachment_label), tint = colors.t3, modifier = Modifier.size(14.dp))
                 Text(time, style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(start = Space.xs))
             }
-            Text(item.subject.ifBlank { noSubject }, style = BrainType.bodySmall.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.bodySmall.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.snippet, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (showAccount) Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1)
         }
@@ -205,7 +206,7 @@ private fun SnoozedDialog(c: MailController, env: MailAppEnv, onClose: () -> Uni
                 left.forEach { (item, s) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(item.subject.ifBlank { unknown }, style = BrainType.bodySmall, color = BrainTheme.colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(MailText.clean(item.subject).ifBlank { unknown }, style = BrainType.bodySmall, color = BrainTheme.colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(stringResource(Res.string.snoozed_until, whenText(io.github.enricof64.eri.mail.MailDates.iso(s.untilMs), env.nowMs(), env.utcOffsetMinutes())), style = BrainType.meta, color = BrainTheme.colors.t3)
                         }
                         TextButton(onClick = { c.unsnooze(item); left = left.filter { it.first.key != item.key } }) { Text(stringResource(Res.string.snoozed_bring_back)) }
