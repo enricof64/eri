@@ -1,6 +1,6 @@
 ## 941. ERI Mail: a native web mail client over any provider (2026-12-15, branch `docs/eri-mail-client-spec`)
 
-Design and plan. **Slice 1 (read only) is implemented behind `MAIL_CLIENT_ENABLED`** (see §941.9 «As built»); **slices 2, 3 and 5 are implemented against fake providers on branch `feat/mail-slices-2-5`** (§941.9 «Slices 2-5, as built»: built / verified / not verified per slice); slice 4 (mobile) and the optional `host` and JMAP parts are not. Every statement about existing code was read on `origin/main` (and, for §940, on the open branch
+Design and plan. **Slice 1 (read only) is implemented behind `MAIL_CLIENT_ENABLED`** (see §941.9 «As built»); **slices 2, 3 and 5 are implemented against fake providers and are on `main`** (§941.9 «Slices 2-5, as built»: built / verified / not verified per slice); slice 4 (mobile) has an Android app tested against a fake backend (`docs/dev/eri-mail-app.md`), JMAP is read only, and the optional `host` depth is not built. Nothing is verified against a real provider. Every statement about existing code was read on `origin/main` (and, for §940, on the open branch
 `feat/mail-text-clean`) on 2026-12-15. Builds on §820.5 (the path to a mail client), §824 (Gmail through «Connect Google»), §263/§281 (the e-mail card),
 §844 (attachment sandbox), §32/§311 (per-person mailboxes), §784 (standard providers), §925 (the raw-ledger pattern), §938/§939 (in-app previews).
 Operator guide (stub): `docs/operate/mail-client.md`.
