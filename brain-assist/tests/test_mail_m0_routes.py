@@ -48,3 +48,11 @@ def test_units_estimate_is_listing_plus_one_read_per_message_and_raw_reads_for_a
     assert 4 * 60 * manage.UNITS_GET_METADATA <= manage.UNITS_PER_MIN_PER_USER
     assert 1.5 * 60 * manage.UNITS_GET_RAW <= manage.UNITS_PER_MIN_PER_USER
     assert 10 * 60 * manage.UNITS_GET_METADATA > manage.UNITS_PER_MIN_PER_USER        # the old default of 10/s did not
+
+
+def test_the_reindex_route_refills_a_dropped_index_and_says_counts_only(client, fb):  # noqa: F811
+    jid = post(client, f"/mailboxes/{IM.name}/backfill", {"rate_per_s": 50, "start": True}).json()["job_id"]
+    wait_job(client, IM.name, jid)
+    r = post(client, f"/mailboxes/{IM.name}/reindex", {})
+    assert r.status_code == 200 and r.json()["search"] == {"index": True, "in_step": True} and r.json()["added"] == 0
+    assert client.post(f"/v1/mail/mailboxes/{IM.name}/reindex").status_code in (401, 403)

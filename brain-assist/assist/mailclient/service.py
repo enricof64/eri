@@ -292,6 +292,7 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
             st.set_state(state="idle", error="", last_sync=str(int(time.time())), last_ok=str(int(time.time())))
             if events.enabled() and st.get_state("version", "0") != version0:
                 await asyncio.to_thread(events.record, st, "changed", int(st.get_state("version", "0") or 0))
+            await asyncio.to_thread(_reindex_step, st)             # a search index the code dropped or fell behind on: refilled, bounded per sync
             from .ai import smart                                  # the live smart inbox: triage of the new mail, BEFORE the rules so `ai_label` sees it
             await smart.scan_new(box, st)                          # (off unless both switches are on; never raises; at most 10 messages per sync)
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
@@ -378,6 +379,26 @@ async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
             for e in envs:
                 st.upsert(e, verdict_of(e, box))
     await asyncio.to_thread(go)
+
+
+REINDEX_PER_SYNC = 5000
+
+
+def _reindex_step(st: S.MailStore) -> int:
+    """Refill up to `REINDEX_PER_SYNC` missing search rows (a schema change drops the index and nothing else refills it; the
+    status says `rebuilding`/`behind` until it is done). Never raises: search falling behind must not break a sync."""
+    try:
+        if st.fts is None:
+            return 0
+        ix = st.index_state(detail=True)
+        if ix["state"] == "ready" and not ix.get("missing"):
+            return 0
+        n = st.reindex(limit=REINDEX_PER_SYNC)
+        log.info("mail client: search index refilled %d rows", n)
+        return n
+    except Exception as e:  # noqa: BLE001
+        log.warning("mail client: search index refill failed (%s)", type(e).__name__)
+        return 0
 
 
 SENT_FILL = 100

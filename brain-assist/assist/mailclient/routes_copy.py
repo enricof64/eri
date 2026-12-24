@@ -130,6 +130,28 @@ async def get_archive(mailbox: str, p: Principal = Depends(require_principal)):
     return await _run(manage.archive_view(await _box(uid, mailbox)))
 
 
+@router.post("/mailboxes/{mailbox}/reindex")
+async def reindex_search(mailbox: str, p: Principal = Depends(require_principal)):
+    """Refill the search rows a mailbox's index lacks (derived data: no message changes, nothing is asked of the provider).
+    Idempotent; counts only: `{added, search:{index, in_step}}`. The sync does the same in steps of 5,000; this is the whole run."""
+    uid = _person(p)
+    _rate(uid, "backfill", 20)
+    box = await _box(uid, mailbox)
+    if box.is_file:
+        raise ApiError(409, "mail.file_readonly", "an archive from a file keeps its index as imported")
+    try:
+        st = await asyncio.to_thread(V._open_store, box)
+        if st is None:
+            raise ApiError(409, "mail.no_store", "this mailbox keeps no stored copy")
+        if st.fts is None:
+            raise ApiError(409, "mail.no_index", "this mailbox has no search index")
+        added = await asyncio.to_thread(st.reindex)
+        a = await asyncio.to_thread(st.archive_status)
+    except crypto.StoreUnavailable:
+        raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
+    return {"added": added, "search": {"index": a["fts_rows"] is not None, "in_step": a["fts_missing"] == 0 if a["fts_missing"] is not None else None}}
+
+
 @router.get("/mailboxes/{mailbox}/jobs")
 async def latest_job(mailbox: str, p: Principal = Depends(require_principal)):
     uid = _person(p)
