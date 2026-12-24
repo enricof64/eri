@@ -301,7 +301,7 @@ class PlanIn(BaseModel):
 @router.post("/plan/prepare")
 async def plan_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
     """The person's own screen asks what a plan change would do (validation, current revision, a safe preview). Writes nothing."""
-    if body.operation not in PLAN_OPS and body.operation != "transfer_reject":
+    if body.operation not in SCREEN_PLAN_OPS and body.operation != "transfer_reject":
         raise ApiError(422, "finance.invalid", "unknown operation")
     return await finance_view._call(p, "native/plan/prepare", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
 
@@ -310,7 +310,7 @@ async def plan_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
 async def plan_write(body: PlanIn, p: Principal = Depends(require_principal)):
     """A DIRECT edit of the person's own plan data from their own screen (SPEC 943.11): audited and undoable by the domain, not a card.
     The agent never uses this route (it asks a card); a person who requires cards for every change is refused by the service (403)."""
-    if body.operation not in PLAN_OPS and body.operation != "transfer_reject":
+    if body.operation not in SCREEN_PLAN_OPS and body.operation != "transfer_reject":
         raise ApiError(422, "finance.invalid", "unknown operation")
     _gate(p)
     return await finance_view._call(p, "native/plan/write", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
@@ -397,6 +397,12 @@ PLAN_WRITE_OPS = ("limit_set", "limit_archive", "rollover_set", "limits_apply_su
 RULE_OPS = ("rule_add", "rule_update", "rule_delete", "category_set", "category_apply_batch", "merchant_define", "merchant_alias_delete",
             "subscription_set")
 PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
+# docs/dev/eri-finance-cashflow.md: the person's OWN edits of the cash-flow layer from the screens (account roles, own-transfer pairs, occurrences, recurring
+# items, reserves, earmarks, goal contribution, debt terms). Screens only for now: the agent has no tool for them, so they are not in PLAN_OPS (the card
+# executor and the agent tools keep their list). The finance service validates each one again and gates it on the cash-flow flags and the person's switch.
+CASHFLOW_OPS = ("role_set", "role_clear", "income_confirm", "income_clear", "pair_confirm", "pair_clear", "occurrence_set", "recurring_set", "reserve_set",
+                "earmark_set", "goal_contribution_set", "debt_terms_set")
+SCREEN_PLAN_OPS = PLAN_OPS + CASHFLOW_OPS
 # SPEC 922.8: the approved writes of the assets («Beni») layer, `native/assets/{prepare,write}` on the finance service. The agent proposes the
 # first six (`finance_asset_write`); the screens may use all of them for the person's own direct edits.
 ASSET_AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
