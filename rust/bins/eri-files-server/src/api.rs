@@ -1296,6 +1296,29 @@ async fn upload_open(
             "path is required",
         ));
     }
+    // optional: the modification time the committed file keeps (an import preserves the source's), nanoseconds since the epoch
+    let mtime_ns = match b.get("mtime_ns") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let horizon = i64::try_from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_nanos()),
+            )
+            .unwrap_or(i64::MAX)
+            .saturating_add(86_400_000_000_000);
+            match v.as_i64() {
+                Some(n) if (0..=horizon).contains(&n) => Some(n),
+                _ => {
+                    return Err(err(
+                        StatusCode::BAD_REQUEST,
+                        "bad_request",
+                        "mtime_ns must be nanoseconds since the epoch, not in the future",
+                    ));
+                }
+            }
+        }
+    };
     let id = uuid_str(&eri_files_core::store::new_uid());
     let (data, meta) = upload_paths(&app, &sp, &id)
         .ok_or_else(|| err(StatusCode::INTERNAL_SERVER_ERROR, "internal", "path"))?;
@@ -1305,7 +1328,7 @@ async fn upload_open(
         let probe = json!({"path": path, "root": b["root"], "owner": pr.subject});
         upload_target(&sc, &app.store, &pr, &probe)?;
     }
-    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"]});
+    let doc = json!({"path": path, "root": b["root"], "owner": pr.subject, "size": size, "hash": b["hash"], "base_content_rev": b["base_content_rev"], "base_place_rev": b["base_place_rev"], "create_only": b["create_only"], "op_id": b["op_id"], "mtime_ns": mtime_ns});
     // the declared size is checked NOW (quota and free space), not at the end of a long transfer
     tokio::task::spawn_blocking(move || -> Result<(), Error> {
         st.quota_check(&sp2, 0, size)?;
@@ -1454,12 +1477,19 @@ async fn upload_commit(
             hash.as_deref().map(hex).unwrap_or_default()
         ),
     )?;
+    let mtime_ns = doc["mtime_ns"].as_i64();
     let m = blocking!(app, |s| {
         let a = Actor::new("api");
         let mut o = Put::new(&base, &a);
         o.expected_size = Some(size);
         o.expected_hash = hash.as_deref();
         o.op = op.as_ref();
+        if let Some(ns) = mtime_ns.and_then(|n| u64::try_from(n).ok()) {
+            // the staged file carries the time into the tree (the commit renames it); a failure leaves the commit time
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&data) {
+                let _ = f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(ns));
+            }
+        }
         let r = s
             .commit_put(&sp, &rel, &data, &o)
             .map_err(|e| sc.err(e, &s))

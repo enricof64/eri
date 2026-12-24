@@ -73,6 +73,30 @@ def default_level(mode: str, category: str) -> str:
     return {"auto": "allow", "ask": "ask", "block": "deny"}[v]
 
 
+# ── the presets (SPEC §998.5): named starting points the person picks; their own overrides sit on top ───────────────────────
+# `quiet` (the default, for everyone): the system defaults. In Semi-auto an administrator is asked for the floor, for a command no
+# form of the allowlist recognises (`host_exec`, `host_unchecked`), and for four categories that are NOT on the floor but are the
+# owner's call: `host_move` (an overwrite in a service folder = production data), `host_file_write` (a write outside the worktree
+# with no `.bak`: authorized_keys, sudoers, sshd_config), `mcp_write` (personal data). Making them allow is one cell each in
+# `QUIET_OVERRIDES`; it is a decision for the owner, not a default.
+# `strict`: Semi-auto and Full-auto ask like Classic for everything that is not a read or the session's own work.
+PRESETS = ("quiet", "strict")
+STRICT_KEEPS_FREE = frozenset({A.HOST_OWN_REWRITE, A.MCP_CODE_WRITE, A.CHILD_AGENT})     # the session's own work, snapshotted or internal
+PRESET_DEFAULT = "quiet"
+QUIET_OVERRIDES: Dict[str, Dict[str, str]] = {}
+
+
+def preset_overrides(name: str) -> Dict[str, Dict[str, str]]:
+    """The overrides a preset stands for (data, derived from the system tables: nothing is written twice)."""
+    if name == "quiet":
+        return {m: dict(t) for m, t in QUIET_OVERRIDES.items()}
+    if name == "strict":
+        return {m: {c: "ask" for c in A.CATEGORIES
+                    if default_level("classic", c) == "ask" and default_level(m, c) == "allow" and c not in NEVER_ASK_IN_AUTO and c not in STRICT_KEEPS_FREE}
+                for m in ("semi_auto", "full_auto")}
+    raise ValueError(f"approval policy: unknown preset {str(name)[:30]!r}")
+
+
 def categories() -> List[str]:
     return list(A.CATEGORIES)
 
@@ -156,7 +180,8 @@ def shipped() -> Dict[str, Any]:
             "non_admin_may_auto": sorted(NON_ADMIN_MAY_AUTO), "non_admin_auto_modes": list(NON_ADMIN_AUTO_MODES),
             "allowlist_version": allowlist.VERSION, "floor_mode": {f"{m}:{c}": v for (m, c), v in FLOOR_MODE.items()},
             "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
-            "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FLOOR_CATEGORIES)}}
+            "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FLOOR_CATEGORIES)},
+            "presets": {n: preset_overrides(n) for n in PRESETS}, "preset_default": PRESET_DEFAULT}
 
 
 @dataclass(frozen=True)

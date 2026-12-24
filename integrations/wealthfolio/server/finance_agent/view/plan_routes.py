@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..identity import Caller
 from ..native.store import StoreError
 from ..plan import loaders, read_transfers, registry, runtime, transfer_service as S
-from ..plan import ops_cashflow, ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
+from ..plan import ops_cashflow, ops_goals, ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
 from ..plan.opsbase import Ctx, OpError, StaleRequest
 from . import routes as R
 
@@ -54,8 +54,8 @@ class OpIn(BaseModel):
 
 
 FEATURE_OF = {"transfer": "TRANSFERS", "limit": "ENVELOPES", "rollover": "ENVELOPES", "plan": "ENVELOPES", "rule": "RULES",
-              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW"}
-PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
+              "category": "RULES", "merchant": "SUBSCRIPTIONS", "subscription": "SUBSCRIPTIONS", "role": "CASHFLOW", "income": "CASHFLOW", "recurring": "CASHFLOW", "occurrence": "CASHFLOW", "reserve": "CASHFLOW", "earmark": "CASHFLOW", "pair": "CASHFLOW", "goal": "CASHFLOW", "debt": "CASHFLOW"}
+PART_OF = {"recurring": "RESERVES", "occurrence": "RESERVES", "reserve": "RESERVES", "earmark": "RESERVES", "goal": "PLAN", "debt": "PLAN"}              # the cash-flow part an op needs besides the layer itself (default ROLES)
 
 
 def _op(body: OpIn):

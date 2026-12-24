@@ -46,6 +46,8 @@ NON_ADMIN_AUTO_MODES = tuple(SHIPPED["non_admin_auto_modes"])
 FLOOR_NON_ADMIN: Dict[str, str] = dict(SHIPPED["floor_non_admin"])  # on top of FLOOR for everyone who is not an administrator
 ADMIN_ONLY = frozenset(SHIPPED["admin_only"])
 NEVER_ASK_IN_AUTO = frozenset(SHIPPED["never_ask_in_auto"])
+PRESETS: Dict[str, Dict[str, Dict[str, str]]] = {n: {m: dict(t) for m, t in v.items()} for n, v in SHIPPED["presets"].items()}
+PRESET_DEFAULT: str = SHIPPED["preset_default"]
 RATE_STEPS = tuple(SHIPPED["rate"]["steps"])
 RATE_DEFAULT = tuple(SHIPPED["rate"]["default"])
 RATE_FIXED = frozenset(SHIPPED["rate"]["fixed_for"])
@@ -89,7 +91,14 @@ def effective_level(mode: str, category: str, overrides: Mapping[str, Mapping[st
     return _floored(mode, category, lvl, admin)
 
 
-def validate_overrides(raw: Any, admin: bool) -> Dict[str, Dict[str, str]]:
+def preset_level(preset: str, mode: str, category: str) -> str:
+    """What a preset says for a cell (the system default where it says nothing)."""
+    return (PRESETS.get(preset, {}).get(mode) or {}).get(category) or default_level(mode, category)
+
+
+def validate_overrides(raw: Any, admin: bool, preset: str = "") -> Dict[str, Dict[str, str]]:
+    """`preset`: the person's overrides are stored as what differs from THE PRESET (so «ask» over Quiet's «allow» is a choice that is
+    kept); the locks (floor, administrator-only) are always judged against the system default."""
     if raw is None:
         return {}
     if not isinstance(raw, Mapping):
@@ -106,8 +115,8 @@ def validate_overrides(raw: Any, admin: bool) -> Dict[str, Dict[str, str]]:
             if lvl not in LEVELS:
                 raise ApiError(422, "approvals.level", "a level is allow, ask or deny")
             base = default_level(mode, cat)
-            if lvl == base:
-                continue                                    # the default: nothing to store
+            if lvl == (preset_level(preset, mode, cat) if preset else base):
+                continue                                    # the default (of the preset): nothing to store
             if cat in NEVER_ASK_IN_AUTO and mode in ("semi_auto", "full_auto"):
                 raise ApiError(422, "approvals.reads_never_ask", f"{cat} never asks in {mode}: it is not a choice")
             if RANK[lvl] < RANK[base]:
@@ -162,7 +171,7 @@ def _load() -> Dict[str, Any]:
 
 
 _ROLE_DROPS = frozenset({"approvals.floor", "approvals.admin_only", "approvals.reads_never_ask"})
-_RECORD_KEYS = frozenset({"overrides", "rate", "full_auto_allowed", "audit"})
+_RECORD_KEYS = frozenset({"overrides", "rate", "full_auto_allowed", "audit", "preset"})
 
 
 def _check_record(rec: Any) -> Dict[str, Any]:
@@ -174,6 +183,8 @@ def _check_record(rec: Any) -> Dict[str, Any]:
         raise _unavailable()
     ov, rate, fa, audit = rec.get("overrides", {}), rec.get("rate", {}), rec.get("full_auto_allowed", True), rec.get("audit", [])
     if not isinstance(fa, bool) or not isinstance(audit, list) or not all(isinstance(a, dict) for a in audit):
+        raise _unavailable()
+    if "preset" in rec and rec["preset"] not in PRESETS:
         raise _unavailable()
     if not isinstance(ov, dict) or not isinstance(rate, dict):
         raise _unavailable()
@@ -216,24 +227,34 @@ def record_of(user: str) -> Dict[str, Any]:
 
 def stored(user: str, admin: bool) -> Dict[str, Any]:
     """The person's stored policy, validated again with the CURRENT role: a record that is no longer valid (or whose person lost
-    the administrator role) loses the parts that are not allowed, never the whole."""
+    the administrator role) loses the parts that are not allowed, never the whole. `overrides`: the person's own choices;
+    `merged`: the preset's cells (clamped for the role) with the person's on top, which is what the runner gets."""
     rec = record_of(user)                       # structurally invalid = 503 here, before anything is applied
+    preset = rec.get("preset") or PRESET_DEFAULT
     ov: Dict[str, Dict[str, str]] = {}
     for mode, tab in rec.get("overrides", {}).items():
         for cat, lvl in tab.items():
             try:
-                ov = _merge(ov, validate_overrides({mode: {cat: lvl}}, admin))
+                ov = _merge(ov, validate_overrides({mode: {cat: lvl}}, admin, preset))
             except ApiError as e:
                 if e.code in _ROLE_DROPS:       # the role (or a newer default) no longer allows it: dropped; only ever stricter
                     continue
                 raise _unavailable() from None
+    pov: Dict[str, Dict[str, str]] = {}
+    for mode, tab in PRESETS[preset].items():
+        for cat, lvl in tab.items():
+            try:
+                pov = _merge(pov, validate_overrides({mode: {cat: lvl}}, admin))
+            except ApiError as e:
+                if e.code not in _ROLE_DROPS:
+                    raise _unavailable() from None
     try:
         rate = validate_rate(rec.get("rate"))
     except ApiError as e:
         if e.code not in _ROLE_DROPS:
             raise _unavailable() from None
         rate = {}
-    return {"overrides": ov, "rate": rate}
+    return {"overrides": ov, "merged": _merge(pov, ov), "rate": rate, "preset": preset}
 
 
 def _merge(a: Dict[str, Dict[str, str]], b: Dict[str, Dict[str, str]]) -> Dict[str, Dict[str, str]]:
@@ -246,7 +267,7 @@ def _merge(a: Dict[str, Dict[str, str]], b: Dict[str, Dict[str, str]]) -> Dict[s
 def runner_policy(user: str, admin: bool) -> Dict[str, Any]:
     """What a new ERI Code session carries (`meta.approval_policy`): the validated overrides and whether the person is an
     administrator (the runner clamps again)."""
-    return {"overrides": stored(user, admin)["overrides"], "admin": bool(admin)}
+    return {"overrides": stored(user, admin)["merged"], "admin": bool(admin)}
 
 
 def rate_cap(user: str, category: str) -> int:
@@ -263,8 +284,9 @@ def rate_cap(user: str, category: str) -> int:
 def view(user: str, admin: bool) -> Dict[str, Any]:
     st = stored(user, admin)
     rec = record_of(user)
-    eff = {m: {c: effective_level(m, c, st["overrides"], admin) for c in CATEGORIES} for m in MODES}
-    return {"overrides": st["overrides"], "effective": eff, "defaults": SHIPPED["defaults"], "modes": list(MODES),
+    eff = {m: {c: effective_level(m, c, st["merged"], admin) for c in CATEGORIES} for m in MODES}
+    return {"preset": st["preset"], "presets": PRESETS, "preset_default": PRESET_DEFAULT,
+            "overrides": st["overrides"], "effective": eff, "defaults": SHIPPED["defaults"], "modes": list(MODES),
             "levels": list(LEVELS), "categories": list(CATEGORIES), "floor": FLOOR, "floor_mode": FLOOR_MODE,
             "admin_only": sorted(ADMIN_ONLY), "never_ask_in_auto": sorted(NEVER_ASK_IN_AUTO),
             "rate": {"default": list(RATE_DEFAULT), "steps": list(RATE_STEPS), "fixed_for": sorted(RATE_FIXED), "caps": st["rate"]},
@@ -274,7 +296,7 @@ def view(user: str, admin: bool) -> Dict[str, Any]:
 
 async def put(user: str, body: Mapping[str, Any], admin: bool, by: str) -> Dict[str, Any]:
     for k in body:
-        if k not in ("overrides", "rate", "full_auto_allowed", "user"):
+        if k not in ("overrides", "rate", "full_auto_allowed", "user", "preset"):
             raise ApiError(422, "approvals.unknown", f"unknown field: {str(k)[:40]}")
     if "full_auto_allowed" in body or "user" in body:
         if not admin:
@@ -301,8 +323,18 @@ async def put(user: str, body: Mapping[str, Any], admin: bool, by: str) -> Dict[
         data = _load()
         rec = data.setdefault(str(user), {})
         changes: List[Dict[str, str]] = []
-        if "overrides" in body:
-            new = validate_overrides(body["overrides"], admin)
+        new_preset = before["preset"]
+        if "preset" in body:
+            if body["preset"] not in PRESETS:
+                raise ApiError(422, "approvals.preset", f"preset: one of {', '.join(PRESETS)}")
+            new_preset = body["preset"]
+            if new_preset != before["preset"]:
+                changes.append({"mode": "*", "category": "*", "level": f"preset:{new_preset}"})
+            rec["preset"] = new_preset
+        if "overrides" in body or "preset" in body:
+            # the person's own cells are kept (they are choices) unless the new body replaces them; they are stored against the preset
+            raw = body["overrides"] if "overrides" in body else before["overrides"]
+            new = validate_overrides(raw, admin, new_preset)
             for m in MODES:
                 for c in CATEGORIES:
                     a, b = (before["overrides"].get(m) or {}).get(c), (new.get(m) or {}).get(c)

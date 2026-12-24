@@ -237,12 +237,22 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                     session=str(meta.get("session") or ""), real=lambda p: hostops._resolve(p, strict=False),
                     cwd=str(req.get("cwd") or ""))
                 member = not (adm or approval.startswith("policy-admin:"))
+                if not member and cat in (asklist.HOST_EXEC, asklist.HOST_FILE_WRITE, asklist.HOST_DESTRUCTIVE, asklist.HOST_NET_WRITE):
+                    # SPEC §998.5: an administrator's command that a form of the positive allowlist recognises is not asked for
+                    # either; the same function as the runner, with the root the runner signed (no root: no worktree form)
+                    c2, _f = allowlist.member_exec_category(
+                        cat, str(req.get("command") or ""), str(req.get("cwd") or ""),
+                        allowlist.own_roots(str(req.get("_own_root") or ""), str(meta.get("session") or "")),
+                        real=lambda p: hostops._resolve(p, strict=False), cleanup_snapshotted=":ownrw:" in approval)
+                    if c2 in (asklist.HOST_OWN, asklist.HOST_OWN_REWRITE, asklist.NET_READ):
+                        cat = c2
                 if member:
                     # everyone who is not an administrator: the positive allowlist (SPEC §998.4), the same function the runner
                     # called, with the worktree root the runner signed. No form = `host_unchecked` = refused here.
                     root = str(req.get("_own_root") or "")
                     cat, _form = allowlist.member_exec_category(
-                        cat, str(req.get("command") or ""), str(req.get("cwd") or ""), (root,) if root else (),
+                        cat, str(req.get("command") or ""), str(req.get("cwd") or ""),
+                        allowlist.own_roots(root, str(meta.get("session") or "")),
                         real=lambda p: hostops._resolve(p, strict=False), cleanup_snapshotted=":ownrw:" in approval)
                 elif cat == asklist.HOST_EXEC and ":own:" in approval:
                     # the runner judged it the session's own toolchain call (or a plain read) in its worktree; the broker re-judges with the

@@ -45,18 +45,19 @@ def _drive(env, host, monkeypatch, mode, cmds, admin=False, snapshot=True):  # n
 
 @pytest.mark.parametrize("mode", ["semi_auto", "full_auto"])
 def test_a_member_runs_the_known_forms_and_is_asked_for_the_rest(env, host, monkeypatch, mode):  # noqa: F811
-    known = ["pytest -q tests", "make test", "npm test", "touch notes.txt", "echo ok > out.txt", "rm -rf build"]
-    other = ["python3 -c 'import os;os.remove(\"x\")'", "bash -c 'rm -rf /'", "make deploy", "cp a b", "pytest -q; id", "rm -rf /srv/x"]
+    known = ["pytest -q tests", "make test", "npm test", "touch notes.txt", "echo ok > out.txt", "rm -rf build", "cp a b", "npm ci", "git fetch origin"]
+    other = ["python3 -c 'import os;os.remove(\"x\")'", "bash -c 'rm -rf /'", "make deploy", "cp a /srv/x", "pytest -q; id", "rm -rf /srv/x",
+             "npm install left-pad", "git fetch https://x.example.com/y"]
     asked, seen, snaps = _drive(env, host, monkeypatch, mode, known + other)
     assert [s[0] for s in seen] == known, seen
     assert asked == other
     assert all(s[1].startswith("semiauto:") or s[1].startswith("fullauto:") for s in seen)
     assert all(s[2] == WT for s in seen)                         # the worktree root travels in the signed request
-    assert len(snaps) == 1                                       # the one cleanup
+    assert len(snaps) == 2                                       # the one cleanup and the one copy (an overwrite must be undoable)
 
 
 def test_the_same_commands_run_by_themselves_for_an_administrator(env, host, monkeypatch):  # noqa: F811
-    cmds = ["touch /srv/x", "pytest -q tests", "python3 -c 'import os;os.remove(\"x\")'", "cp a b"]
+    cmds = ["touch /srv/x", "pytest -q tests", "python3 -c 'import os;os.remove(\"x\")'", "cp a /srv/b"]
     asked, seen, _ = _drive(env, host, monkeypatch, "full_auto", cmds, admin=True)
     assert asked == [] and [s[0] for s in seen] == cmds
     assert all(s[1].startswith("fullauto-admin:") for s in seen)

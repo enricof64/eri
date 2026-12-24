@@ -69,6 +69,7 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 
 ## One-off maintenance and migrations (dry-run unless `--apply`)
 
+- `eri-files-migrate`: copy a WebDAV tree into ERI Files spaces (read-only on the source, resumable, verified, dry run unless `--apply`); runbook in `docs/operate/files-migration.md`.
 - `backfill-categories.py`, `backfill-fact-keys.py`, `backfill-rag-categories.py`: fill a missing category, fact key or RAG tag on old data.
 - `memory-chain-flatten.py`, `memory-factkey-restore.py`, `memory-doc-classify-dryrun.py`: repair or inspect memory supersession chains and classification.
 - `migrate-agent-owner.py`, `migrate-projects-to-spaces.py`, `reconcile-connections.py`, `relabel-ownership.py`: move data to a newer ownership or project model.

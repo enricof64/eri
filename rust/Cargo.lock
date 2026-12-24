@@ -880,6 +880,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "eri-files-migrate"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake3",
+ "chrono",
+ "eri-config",
+ "percent-encoding",
+ "quick-xml",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "unicode-normalization",
+ "uuid",
+ "webpki-roots",
+]
+
+[[package]]
 name = "eri-files-server"
 version = "0.1.0"
 dependencies = [
