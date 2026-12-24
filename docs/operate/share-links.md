@@ -91,3 +91,14 @@ Switching providers does not move links. The ones made by the external service s
 
 Ask ERI to share a small file from Nextcloud for one day with a password. You should see the preview card, then the link and the password after you
 approve; open the link in a private window, enter the password, download; then ask ERI to revoke it and reload the link (it must answer not found).
+
+## Sharing a chat artifact or a Brain document (ERI Share)
+
+With `SHARE_PROVIDER=eri` an artifact of ERI Chat (a document, code, a page) can be shared with a link from the artifact's toolbar («Condividi con link»)
+or by asking the assistant. It is first **saved into the person's own ERI Files** (folder `Condivisi dalla chat` of their personal space, created when
+missing, never overwriting: `name (2).ext`; set another with `SHARE_SOURCE_FOLDER`), then shared from there: expiry 1 to 90 days (default 7), a password
+(generated and shown once, or chosen, 12+ characters) and an optional download limit. A Markdown document also gets a PDF when the converter is set up
+(`CONVERT_URL`); without it the link carries the Markdown only. Needs `ERI_FILES_PUBLIC_LINKS=1` on the Files server, the person in `SHARE_OWNERS` and
+the share gateway; when any is missing the action is hidden and the app points here. Links of one artifact can be listed and revoked from the same sheet.
+`SHARE_SOURCE_MAX_MB` (default 50) caps one file, `SHARE_SOURCES_STORE` is the ledger of copies and links (no passwords). Design for other sources:
+[`../dev/share-sources.md`](../dev/share-sources.md).

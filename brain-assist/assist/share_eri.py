@@ -116,8 +116,9 @@ class Client:
 
     async def req(self, method: str, path: str, **kw: Any) -> httpx.Response:
         try:
+            extra = kw.pop("headers", None) or {}
             return await http.client().request(method, self.base + path, timeout=kw.pop("timeout", 60.0),
-                                               headers={"Authorization": f"Bearer {self.token}"}, **kw)
+                                               headers={**extra, "Authorization": f"Bearer {self.token}"}, **kw)
         except httpx.TimeoutException:
             raise ShareError("The Files server did not answer in time.") from None
         except httpx.HTTPError as e:
