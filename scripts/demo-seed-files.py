@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: MPL-2.0
 """demo-seed-files: the invented household's documents and images, as a plain folder tree for ERI Files.
 
-    python3 scripts/demo-seed-files.py OUTDIR [--anchor YYYY-MM-DD]
+    python3 scripts/demo-seed-files.py OUTDIR [--anchor YYYY-MM-DD] [--with-reviewer]
 
 ERI Files keeps plain files in plain folders, so the seed is a folder: `OUTDIR/<space>/<path>`. Put it under the spaces
 of the demo volume and let the server index it:
 
-    eri-files space-add --name demo-alice --kind personal --scope demo-alice      # once per space (demo-alice, demo-bob, demo-family)
+    eri-files space-add --name demo-alice --kind personal --scope demo-alice      # once per space (demo-alice, demo-bob, demo-family, demo-reviewer)
     cp -a OUTDIR/demo-alice/. <volume>/spaces/demo-alice/
     eri-files scan --space demo-alice
 
@@ -25,9 +25,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from demo_world import build_world  # noqa: E402
 
 
-def write_tree(out, anchor):
+def write_tree(out, anchor, reviewer=False):
     base = os.path.abspath(out)
-    world = build_world(anchor)["files"]
+    world = build_world(anchor, with_reviewer=reviewer)["files"]
     n = changed = 0
     for space, files in world["spaces"].items():
         for rel, data in files.items():
@@ -54,7 +54,7 @@ def main(argv):
         print(__doc__)
         return 2
     anchor = datetime.date.fromisoformat(argv[argv.index("--anchor") + 1]) if "--anchor" in argv else datetime.date.today()
-    n, changed = write_tree(argv[0], anchor)
+    n, changed = write_tree(argv[0], anchor, "--with-reviewer" in argv)
     print(f"files: {n} files in {argv[0]} ({changed} written)")
     return 0
 

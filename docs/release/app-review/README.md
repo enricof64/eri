@@ -39,8 +39,7 @@ Account        : demo-reviewer             (a fictional person; not an administr
 Token          : <REVIEW_TOKEN>            (valid until <DATE>)
 ```
 
-How to sign in, in every app: on the first screen choose *Connect with a token* (or *Paste a token*), type the **server
-address**, paste the **token**, continue. There is no username and password: the token is the credential (the same kind
+How to sign in, in every app: open *New profile* on the first screen, fill *Profile name* (anything), *Server* (the **address**, which must start with `https://`) and *Token*, tap *Connect*. There is no username and password: the token is the credential (the same kind
 a phone gets from the server's *Connect an app* page, which is a single-use QR code that expires in five minutes, which
 is why the review uses a pasted token instead). The ERI Files app asks for the same address for the account and, if it
 shows a second field, the *Files address* (`<DEMO_FILES_ADDRESS>`, given in its page).
@@ -62,7 +61,7 @@ and updates the notes: a review in progress loses its sign-in when the token is 
 
 The demo seeds every module whose backend the stack runs, and says plainly when it does not ([runbook, section 6](../../operate/demo-server.md)).
 Before pasting a page into a form, run `scripts/demo-smoke.sh` and **delete the lines of the five-minute paths whose module it reports as skipped**
-(contacts, calendar, Files, Finance, the Matrix chat of ERI Message). A reviewer who finds a screen empty on the demo asks about it;
+(tasks, contacts, calendar, Files, Finance, the Matrix chat of ERI Message: on a fresh demo only the Brain, notes, chat and mail answer with data). A reviewer who finds a screen empty on the demo asks about it;
 a path that never promised it does not. The person in the data is a fictional household whose first member is called Alice: the review
 account is her twin, so memories and documents mention that name.
 

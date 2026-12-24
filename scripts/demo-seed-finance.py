@@ -25,7 +25,7 @@ def _say(msg):
     print("    " + msg)
 
 
-async def _run(cmd, anchor):
+async def _run(cmd, anchor, reviewer):
     from finance_agent.native import service
     from finance_agent.native.store import PgStore, dsn_from_env
     dsn = dsn_from_env()
@@ -34,7 +34,7 @@ async def _run(cmd, anchor):
         return 2
     store = PgStore(dsn)
     await store.ensure_schema()
-    world = build_world(anchor)["finance"]            # noqa: F821 - put in front by the caller
+    world = build_world(anchor, with_reviewer=reviewer)["finance"]            # noqa: F821 - put in front by the caller
     made = rows = 0
     for acc in world["accounts"]:
         if not acc["person"].startswith("demo-"):
@@ -61,12 +61,12 @@ async def _run(cmd, anchor):
 def main(argv):
     cmd = argv[0] if argv else "status"
     if cmd not in ("seed", "status"):
-        _say("usage: seed | status  [--anchor YYYY-MM-DD]   (reset: wipe the finance schema of the demo stack, see docs/operate/demo-server.md)")
+        _say("usage: seed | status  [--anchor YYYY-MM-DD] [--reviewer]   (reset: wipe the finance schema of the demo stack, see docs/operate/demo-server.md)")
         return 2
     anchor = datetime.date.today()
     if "--anchor" in argv:
         anchor = datetime.date.fromisoformat(argv[argv.index("--anchor") + 1])
-    return asyncio.run(_run(cmd, anchor))
+    return asyncio.run(_run(cmd, anchor, "--reviewer" in argv))
 
 
 if __name__ == "__main__":

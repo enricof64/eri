@@ -187,6 +187,7 @@ The isolated stack for store review ([../demo-server.md](../demo-server.md)). Al
 | `DEMO_ADMIN_PORT` | `18769` | Loopback port of the dashboard for the operator (SSH tunnel). |
 | `DEMO_CORE_MEM`, `DEMO_ASSIST_MEM`, `DEMO_PG_MEM`, `DEMO_FILES_MEM` | `2g`, `768m`, `768m`, `384m` | Memory limit of eri-core, brain-assist, postgres and the Files server in the demo stack. |
 | `DEMO_RATE_USER`, `DEMO_RATE_EXPENSIVE`, `DEMO_RATE_IP` | `120`, `6`, `240` | Requests per minute per person, per person on the expensive routes, and per client address (they feed `ASSIST_RATE_USER`, `ASSIST_RATE_EXPENSIVE`, `ASSIST_RATE_IP`). |
+| `DEMO_NET_PREFIX`, `DEMO_SUBNET`, `DEMO_EDGE_IP` | `eri_demo`, a private /24, the `.10` address of that /24 (see the compose file) | Prefix of the two network names, the subnet of the internal network and the fixed address of the door on it (the brain-assist trusted proxy). Only `scripts/demo-smoke.sh` changes them, so a smoke boot never meets a running demo. |
 | `DEMO_FINANCE` | `0` | `1` turns the Finance screens on in the demo (needs the `finance` profile and its native store). |
 | `DEMO_LLM_KEY` | none: the stub refuses to start | Key the model stub requires; the compose file passes `LLM_API_KEY`. 16 characters or more. |
 | `DEMO_LLM_CHAT_MODEL`, `DEMO_LLM_EMBED_MODEL` | `demo-chat`, `demo-embed` | Names the stub answers to (the compose file passes `LLM_MODEL` and `EMBED_MODEL`). |
