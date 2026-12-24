@@ -1024,25 +1024,35 @@ class MailStore:
                 "threads": int(c.execute("SELECT COUNT(DISTINCT thread) FROM message WHERE thread<>''").fetchone()[0]),
                 "containers": {r[0]: r[1] for r in c.execute("SELECT container, COUNT(*) FROM membership GROUP BY container")}}
 
-    def reindex(self, batch: int = 500) -> int:
-        """Rebuild the search rows of messages that have none (a crash between the two commits, or an index file that
-        was lost). Returns how many were added. The index is derived data: this never changes a message."""
+    def reindex(self, batch: int = 500, limit: Optional[int] = None) -> int:
+        """Rebuild the search rows of messages that have none (a crash between the two commits, an index file that was lost,
+        or one dropped by a schema change). Returns how many were added. The index is derived data: this never changes a
+        message. It commits every `batch` rows (so a 40,000-message archive never holds the store's lock for the whole run and a
+        stop loses at most one batch) and, with `limit`, stops after that many: call it again to continue. `fts_rcpt` is set to
+        `1` only once no message is left without a row, so the status keeps saying `rebuilding` until then."""
         if self.fts is None:
             return 0
-        have = {int(r[0]) for r in self.fts.execute("SELECT id FROM fts_docsize")}
-        todo = [r for r in self.meta.execute("SELECT row, mid, enc FROM message") if int(r["row"]) not in have]
+        with self.lock:
+            have = {int(r[0]) for r in self.fts.execute("SELECT id FROM fts_docsize")}
+            todo = [int(r[0]) for r in self.meta.execute("SELECT row FROM message ORDER BY row") if int(r[0]) not in have]
+        if limit is not None:
+            todo = todo[:max(0, limit)]
         done = 0
-        with self.bulk():
-            for r in todo:
-                e = self._open(r["mid"], r["enc"])
-                names = " ".join(a.get("n", "") for a in e.get("at", []))
-                self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
-                                 (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
-                                  " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
-                done += 1
-        self.set_state(fts_rcpt="1", fts_schema=str(FTS_SCHEMA))
+        for i in range(0, len(todo), max(1, batch)):
+            with self.bulk():
+                for rid in todo[i:i + batch]:
+                    r = self.meta.execute("SELECT row, mid, enc FROM message WHERE row=?", (rid,)).fetchone()
+                    if r is None:
+                        continue
+                    e = self._open(r["mid"], r["enc"])
+                    names = " ".join(a.get("n", "") for a in e.get("at", []))
+                    self.fts.execute("INSERT INTO fts(rowid, subject, sender, snippet, atts, rcpt) VALUES (?,?,?,?,?,?)",
+                                     (int(r["row"]), e.get("s", ""), f'{e.get("fn", "")} {e.get("fa", "")}', e.get("sn", ""), names,
+                                      " ".join(list(e.get("to", [])) + list(e.get("cc", [])))))
+                    done += 1
+        if self.index_state(detail=True).get("missing") == 0:
+            self.set_state(fts_rcpt="1", fts_schema=str(FTS_SCHEMA))
         return done
-
 
     # ── conversations (ERI Mail M2a): one row per conversation, newest first ──────────────────────────
     def index_state(self, detail: bool = False) -> Dict[str, Any]:
