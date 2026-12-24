@@ -268,18 +268,27 @@ html[data-theme="light"] .ma-body, html[data-theme="light"] .ma-embed-host {
   #ma-main, #ma-main[data-split] { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   #ma-main[data-reading="1"] > .ma-list, #ma-main:not([data-reading="1"]) > .ma-read { display: none; }
   .ma-list { border: 0; } .ma-read { padding: 14px 16px 40px; } .ma-back { display: inline-flex; }
-  .ma-seg, .ma-pal-open span:not(.ms), .ma-pal-open kbd { display: none; }
+  .ma-seg, .ma-pal-open kbd { display: none; }
+  .ma-pal-open { min-height: 40px; white-space: nowrap; }
   .ma-row { grid-template-columns: 20px 24px minmax(0, 1fr); } .ma-row .ma-check { display: none; }
   .ma-hover { display: none !important; }
   #ma-main[data-density="compact"] .ma-row-main { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "from meta" "subject subject"; }
   .ma-keys { grid-template-columns: 1fr; }
   .ma-tabbar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--glass); backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-  .ma-tabbar ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ma-tabbar ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ma-tabbar button.ma-tab-link { background: none; border: 0; width: 100%; font: inherit; font-size: 11px; cursor: pointer; }
   .ma-tab-link { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; min-height: 52px; color: var(--t2); text-decoration: none; font-size: 11px; text-align: center; }
   .ma-tab-link[aria-current="page"] { color: var(--t1); box-shadow: inset 0 2px 0 var(--ma-lav); }
   .ma-toast { bottom: 72px; max-width: calc(100vw - 32px); }
   .ma-page { padding: 16px; }
 }
+/* The folders sheet (narrow screens only): the destinations the tab bar has no room for, bottom-anchored. */
+.ma-sheet { align-items: flex-end; padding: 0; }
+.ma-sheet-box { width: 100%; max-height: 78vh; border-radius: var(--r-card) var(--r-card) 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+.ma-sheet .ma-nav-link { min-height: 44px; }
+@media (min-width: 901px) { .ma-sheet { display: none !important; } }
+/* Names (subject, sender): each is its own direction run, so a right-to-left name never reorders its neighbours. */
+.ma-from, .ma-subject, .ma-mfrom, #ma-read-title { unicode-bidi: isolate; }
 @media (prefers-reduced-motion: reduce) { .ma-sk-row { animation: none; } }
 @media (prefers-contrast: more) { .ma-row, .ma-msg, .ma-msg-item { border-color: var(--t2); } }
 @media (forced-colors: active) { .ma-row.ma-active, .ma-nav-link[aria-current="page"], .ma-pal-box li[aria-selected="true"], .ma-seg button[aria-pressed="true"] { outline: 2px solid Highlight; } }

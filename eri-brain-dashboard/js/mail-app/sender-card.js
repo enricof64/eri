@@ -6,6 +6,7 @@
  */
 import { escHtml } from '../finance/esc.js';
 import { icon } from '../icons.js';
+import { cleanText } from '../mail/safe-text.js';
 
 export const keyOf = addr => String(addr || '').trim().toLowerCase();
 
@@ -16,7 +17,7 @@ export function senderCardHtml(h, card) {
   const bits = [c.job, c.company].filter(Boolean).join(', ');
   const facts = [bits, c.last_interaction ? h.t('mail.app.sender.last', { date: c.last_interaction }) : '', c.notes ? h.t('mail.app.sender.notes', { n: c.notes }) : ''].filter(Boolean);
   const factsHtml = facts.length ? `<span class="ma-muted"> · ${escHtml(facts.join(' · '))}</span>` : '';
-  return `<p class="ma-sendercard" data-sender-card="known">${icon('person')}<span><b>${escHtml(c.name || card.address)}</b>${factsHtml}</span></p>`;
+  return `<p class="ma-sendercard" data-sender-card="known">${icon('person')}<span><b>${escHtml(cleanText(c.name || card.address))}</b>${factsHtml}</span></p>`;
 }
 
 export function createCards({ source, repaint }) {

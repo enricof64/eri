@@ -15,6 +15,7 @@ import { inviteHtml } from './invite.js';
 import { unsubHtml } from './unsub-ui.js';
 import { senderCardHtml, keyOf } from './sender-card.js';
 import { signalsHtml } from './signals.js';
+import { cleanText } from '../mail/safe-text.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -105,7 +106,7 @@ export function receivedNote(h, m, ctx) {
 
 function messageHtml(h, m, open, ctx) {
   const from = ctx.hidden ? MASK : (senderLabel(m) || h.t('mail.app.no_sender'));
-  const addr = ctx.hidden ? '' : ((m.from && m.from.addr) || '');
+  const addr = ctx.hidden ? '' : cleanText((m.from && m.from.addr) || '');
   const headHtml = `<button type="button" class="ma-mhead" data-expand="${escHtml(m.id)}" aria-expanded="${String(open)}"><span class="ma-mfrom">${escHtml(from)}</span><time datetime="${escHtml(m.date)}">${escHtml(dateLabel(m.date, ctx.now, ctx.lang))}</time>${open ? '' : `<span class="ma-msnip">${escHtml(ctx.hidden ? '' : (m.snippet || ''))}</span>`}</button>`;
   if (!open) return `<article class="ma-msg-item" data-mid="${escHtml(m.id)}">${headHtml}</article>`;
   const orig = ctx.viewMode[m.id] === 'original' && m.has_html;
@@ -148,7 +149,7 @@ function toolbarHtml(h, ctx) {
 export function readingHtml(h, thread, ctx) {
   const msgs = thread.messages || [];
   const last = msgs.length - 1;
-  const subject = ctx.hidden ? MASK : (thread.subject || h.t('mail.app.no_subject'));
+  const subject = ctx.hidden ? MASK : (cleanText(thread.subject) || h.t('mail.app.no_subject'));
   const msgsHtml = msgs.map((m, i) => messageHtml(h, { ...m, mailbox: m.mailbox || thread.mailbox }, i === last || ctx.open.has(m.id), { ...ctx, mailbox: thread.mailbox })).join('');
   return `<div class="ma-read-head"><button type="button" class="ma-icon-btn ma-back" data-act="back" aria-label="${escHtml(h.t('mail.app.back'))}">${icon('arrow_back')}</button><h2 id="ma-read-title">${escHtml(subject)}</h2>${msgs.length > 1 ? `<span class="ma-count-chip">${escHtml(h.t('mail.app.read.messages', { n: msgs.length }))}</span>` : ''}</div>` +
     toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);

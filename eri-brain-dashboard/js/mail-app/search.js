@@ -10,6 +10,7 @@ import { dateLabel, senderLabel } from '../mail/model.js';
 import { OPERATORS, operatorValues, parse, highlightTerms } from './query.js';
 import { chipHtml } from './list.js';
 import { skeletonHtml, messageHtml } from './states.js';
+import { cleanText } from '../mail/safe-text.js';
 
 const MASK = '••••••';
 
@@ -26,7 +27,7 @@ export function highlightHtml(text, terms) {
 
 export function resultRowHtml(h, r, ctx) {
   const from = ctx.hidden ? MASK : (senderLabel(r) || h.t('mail.app.no_sender'));
-  const subject = ctx.hidden ? MASK : highlightHtml(r.subject || h.t('mail.app.no_subject'), ctx.terms);
+  const subject = ctx.hidden ? MASK : highlightHtml(cleanText(r.subject) || h.t('mail.app.no_subject'), ctx.terms);
   const snippetHtml = ctx.hidden ? '' : highlightHtml(r.snippet || '', ctx.terms);
   const fromHtml = ctx.hidden ? escHtml(from) : highlightHtml(from, ctx.terms);
   const chipAccHtml = chipHtml(h, ctx.account);

@@ -9554,6 +9554,7 @@
   "mail.app.nav.archive": "Archive",
   "mail.app.nav.spam": "Spam",
   "mail.app.nav.trash": "Trash",
+  "mail.app.nav.folders": "Folders",
   "mail.app.nav.search": "Search",
   "mail.app.nav.settings": "Settings",
   "mail.app.nav.agents": "Agent mailboxes",
