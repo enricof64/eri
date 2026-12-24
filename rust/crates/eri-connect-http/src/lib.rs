@@ -119,7 +119,8 @@ impl HttpTransport {
         headers: &[(String, String)],
         body: &[u8],
     ) -> Result<(u16, Headers, Vec<u8>), TransportError> {
-        if !matches!(method, "GET" | "PUT" | "POST" | "PATCH" | "DELETE") {
+        // the method comes from the caller (the runner names its own); the transport names none and only checks its shape
+        if method.is_empty() || !method.bytes().all(|b| b.is_ascii_uppercase()) {
             return Err(err("bad_method"));
         }
         self.exchange(method, url, headers, body)
