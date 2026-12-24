@@ -163,3 +163,4 @@ Guide: [docs/dev/eri-export.md](../../dev/eri-export.md). Nothing here is a secr
 | `ERI_EXPORT_OUT` | set by the script | Folder a `command` exporter writes its files into. |
 | `ERI_EXPORT_MODULE_DIR` | set by the script | Folder of the module in the verified generation, given to a restore hook. |
 | `ERI_EXPORT_APPLY` | set by the script | `0` = the restore hook must only describe what it would do; `1` = it applies. |
+| `AGE_BIN` | unset | Tests only (`tests/test_eri_export_modules.py`): path of the `age` binary for the encryption tests; they are skipped when it is not set and `age` is not on the PATH. |
