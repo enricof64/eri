@@ -136,7 +136,7 @@ def test_one_person_does_not_see_that_another_was_proposed_the_same_expense():
 
 # ── no personal value reaches a log line or an error body ─────────────────────────────────────────────────
 
-def test_a_marker_planted_in_every_free_field_never_reaches_a_log_or_an_error_body(tx, caplog):
+def test_a_marker_planted_in_every_free_field_never_reaches_a_log_or_an_error_body(tx, caplog):  # noqa: F811
     c, st, _ = tx
     ha = switch_on(c)
     bodies = []
