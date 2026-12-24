@@ -138,24 +138,38 @@ share.example {
 
 ## 5. Isolation of the container (mandatory)
 
-A published port needs a normal bridge network, so "no way out" is a **host firewall rule**, not a property of Docker. Drop everything
-that leaves the gateway's subnet except the replies to the edge:
+A published port needs a normal bridge network, so "no way out" is a **host firewall rule**, not a property of Docker. There are two
+paths to close, and the second is the one that is forgotten: traffic to **other containers and the LAN** goes through the *forwarding*
+chain (`DOCKER-USER`), but traffic to **the host's own addresses** (its LAN address, the bridge gateway, a service on the host network)
+goes through the *input* chain. Drop everything that leaves the gateway's subnet in both, except the replies to the edge:
 
 ```sh
-# DOCKER-USER runs before Docker's own rules; adapt the subnet and the edge address
+# adapt the subnet and the edge address
 iptables  -I DOCKER-USER -s 172.29.40.0/29 -d 192.0.2.10 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 iptables  -I DOCKER-USER 2 -s 172.29.40.0/29 -j DROP
-ip6tables -I DOCKER-USER -s fd00:40::/64 -j DROP        # if the network has IPv6 at all
+iptables  -I INPUT -s 172.29.40.0/29 -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+iptables  -I INPUT 2 -s 172.29.40.0/29 -j DROP            # the host's own addresses, from inside the subnet
+ip6tables -I DOCKER-USER -s fd00:40::/64 -j DROP           # if the network has IPv6 at all (the example network has not)
+ip6tables -I INPUT -s fd00:40::/64 -j DROP
 ```
 
-Verify it from inside the container (no shell in the image: run a throwaway container on the same network):
+Verify it from inside the network with the operator script. It starts one throwaway container on the gateway's network (no mounts, read-only,
+no capability), tries a TCP connection to each target you name and prints PASS or FAIL per target; the first run after any change to the
+firewall, the network or the compose file should be this one:
 
 ```sh
-docker run --rm --network eri-share-net alpine sh -c '
-  for t in "$HOST_ADDR" "$PRIVATE_ADDR" 1.1.1.1; do wget -T3 -qO- http://$t >/dev/null && echo "REACHABLE $t" || echo "blocked $t"; done'
+scripts/public-exposure-check.sh --network eri-share-net \
+  --target 192.0.2.50:22 --target 192.0.2.50:8080 \          # a LAN host, and the host's own address
+  --private-container eri-files --private-container eri-brain-api \   # the services of the private bus (their addresses and exposed ports)
+  --expect-open 192.0.2.10:8800                              # the positive control: what the gateway MUST reach (its edge)
 ```
 
-(`HOST_ADDR` is the address of the host, `PRIVATE_ADDR` an address of a private network of yours.) Every line must say `blocked` (the host, a private network, the Internet). A container shares the host kernel: if you need the gateway to stay
+The script also tries the network's own gateway address (the host as the container sees it) on ports 22, 80, 443 and 8080, takes
+`--internet HOST:PORT` for an address that must be unreachable, and exits 0 only when every target is closed **and** the control is
+open; with every target closed but no control connecting it says INCONCLUSIVE, because a container with no connectivity at all would pass
+the same way. `scripts/public-exposure-check.sh --self-test` proves on your host that it reports PASS and FAIL where it should.
+
+A container shares the host kernel: if you need the gateway to stay
 out of reach even after a kernel-level escape, run it on a separate machine; nothing in the design changes, it only needs a read-only
 copy of the bundles.
 

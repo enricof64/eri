@@ -71,25 +71,25 @@ moment). Nothing else of the server.
 ## 3. The publication profile
 
 Every public ERI service must meet all of it, or say in its own doc which line it does not meet and why. "Check" is how it is
-verified. Status: **done**, **host**, or the hardening step (S2 = code audit, S3 = self-check and examples, S4 = operator script).
+verified. Status: **done**, **host**, or the hardening step (the series: code audit, self-check and examples, operator script; all three are in).
 
 ### 3.1 Isolation
 
 | # | Requirement | Check | Status (eri-share) |
 |---|---|---|---|
-| P1 | Its **own container** and its **own Docker network**, shared with nothing but the reverse proxy that fronts it | compose review; S4 script | done (example), host |
-| P2 | **No route to `eri-bus`, `eri-ai` or any other ERI network**, and no published port of another service reachable from its subnet. The host firewall must cover **both** the FORWARD path (traffic to other containers and the LAN) **and** the INPUT path (traffic to the host's own addresses: the LAN address, the bridge gateway, services on the host network) | S4 script probes host:port pairs | host; script S4 |
-| P3 | **Egress deny-all**, except what the service strictly needs (for the gateway: replies to the proxy, nothing else; no DNS, no Internet) | S4 script | host; script S4 |
+| P1 | Its **own container** and its **own Docker network**, shared with nothing but the reverse proxy that fronts it | compose review; `scripts/public-exposure-check.sh` | done (example), host |
+| P2 | **No route to `eri-bus`, `eri-ai` or any other ERI network**, and no published port of another service reachable from its subnet. The host firewall must cover **both** the FORWARD path (traffic to other containers and the LAN) **and** the INPUT path (traffic to the host's own addresses: the LAN address, the bridge gateway, services on the host network) | script probes host:port pairs | host; script done |
+| P3 | **Egress deny-all**, except what the service strictly needs (for the gateway: replies to the proxy, nothing else; no DNS, no Internet) | `scripts/public-exposure-check.sh` | host; script done |
 | P4 | **One host port**, bound to the **edge address only**, never `0.0.0.0` | compose review | done (example) |
 | P5 | **No Docker socket**, no `/proc` or `/sys` writes, no privileged mode, no host network, no `host` PID/IPC | self-check refuses a visible socket | done |
-| P6 | IPv6 either off on its network or covered by the same rules | S4 script probes an IPv6 target | host; script S4 |
+| P6 | IPv6 either off on its network or covered by the same rules | script probes an IPv6 target | host; script done |
 
 ### 3.2 No credentials, no live data
 
 | # | Requirement | Check | Status |
 |---|---|---|---|
 | D1 | **No credential of any other service** in the environment, mounts, image layers or build args | self-check lists foreign variable **names** (never values) and refuses | done |
-| D2 | Its data is a **read-only snapshot copy of only what was published**: reflinks or full copies, **never a hard link, a symlink or a live path** into a space. Each blob is hashed on publish against the source and verified again before it is visible | producer tests | done; verification extended in S2 |
+| D2 | Its data is a **read-only snapshot copy of only what was published**: reflinks or full copies, **never a hard link, a symlink or a live path** into a space. Each blob is hashed on publish against the source and verified again before it is visible | producer tests | done |
 | D3 | Every published unit has an **expiry** (short, with a hard maximum per producer) and can be **revoked**; both take effect on the next request without any signal, because the service re-reads the unit each time | tests | done |
 | D4 | The data area is mounted **read-only**; the service **refuses to start** if it can write there | self-check, tests | done |
 | D5 | A **kill switch** disables every public unit at once, without deleting anything | test | done |
@@ -135,7 +135,7 @@ The public service is only as safe as what lands in its area. The producer (toda
 * Publishes by **atomic rename** from a staging directory that the public service cannot see, and retires by rename out of its view.
 * Never writes anything into the area except complete bundles; the public service **also** refuses, on read, a symlinked bundle
   directory, a symlinked blob directory, a blob that is not a regular file, a blob with more than one link, or a size that differs from
-  the manifest. (The gateway side is done; the producer side of this list is the next step of the series.)
+  the manifest. 
 
 ## 5. What ERI needs from the host (not done by ERI)
 
@@ -165,7 +165,7 @@ ERI cannot enforce these alone; the operator does, and verifies with the script.
 * **At start**, the service checks itself (`ERI_SHARE_SELF_CHECK`): bundle area writable, running as root, foreign credentials in the environment, a
   Docker socket visible, capabilities present, privileges not locked. It refuses to start on the first four and warns on the rest;
   both are configurable.
-* **From the host**, `scripts/public-exposure-check.sh` (S4) starts a throwaway container on the public service's network, with
+* **From the host**, `scripts/public-exposure-check.sh` starts a throwaway container on the public service's network, with
   no mounts, and tries a list of host:port targets you give it (a LAN host, the bridge gateway, the host's own address, the services
   of the private bus, an IPv6 target). It prints PASS or FAIL for each, a positive control for the proxy upstream, and exits
   non-zero on any FAIL; if nothing is reachable at all, including the control, it says INCONCLUSIVE rather than PASS.
