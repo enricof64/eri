@@ -36,12 +36,16 @@
  * in which this name appears» would be a bigger promise than the data.
  * When nothing remains, the empty state says so.
  */
-import { api } from '../api.js';
+import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { splitNotes, filterFacts, parseTags, auditLeft } from './crm-facts-model.js';
+import { createSource, demoAllowed } from '../people/source.js';
+import { mountPanels, loadFlags, mergeChoice } from '../people/panels.js';
+import * as PM from '../people/model.js';
+import * as PV from '../people/views.js';
 import { mountHeat } from './crm-heat.js';
 
 let root;
@@ -58,6 +62,15 @@ let currentDetail = null;
  * Monica responds, and without this the slow response of the previous contact
  * would overwrite that of the contact just chosen. */
 let detailToken = 0;
+
+/* ── the native PIM side (relations, timeline, commitments, list tools) ────────
+ * Off until `/v1/pim` answers (the server has PIM_API=on); on localhost `?people-demo=1` serves invented people instead. */
+let pimSrc = null;
+let pimOn = false;
+let pimPanels = null;
+let pimFlags = { open: new Set(), confirm: new Set() };
+const pimFilter = { company: '', only: '', sort: 'name' };
+const pimH = () => ({ t, d, n, err: errMessage });
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 function crmInitials(c) {
@@ -112,6 +125,7 @@ export async function init(el) {
             aria-label="${escHtml(t('tab.crm.refresh'))}">${icon('refresh', { size: 18 })}</button>
           <button type="button" class="cr-new" id="crm-new">${icon('person_add', { size: 18 })}${escHtml(t('tab.crm.new_short'))}</button>
         </div>
+        <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
       </div>
       <div id="crm-detail" class="cr-detail"></div>
@@ -120,12 +134,30 @@ export async function init(el) {
   root.addEventListener('click', handleClick);
   // No debounce: the filter is in memory on the names already loaded, so
   // there is no request to save and a delay would only be felt.
+  root.querySelector('#crm-pim-filters').addEventListener('change', e => {
+    const sel = e.target.closest('[data-pim-select]');
+    if (!sel) return;
+    pimFilter[sel.dataset.pimSelect] = sel.value;
+    renderList();
+    root.querySelector(`#crm-pim-filters [data-pim-select="${sel.dataset.pimSelect}"]`)?.focus();
+  });
   root.querySelector('#crm-search').addEventListener('input', e => {
     crmQuery = e.target.value;
     renderList();
   });
 
+  await startPim();
   await loadContacts();
+}
+
+/** Decides once whether the PIM side is on, and prepares the list tools. A failed probe leaves the tab exactly as it was. */
+async function startPim() {
+  const demo = demoAllowed();
+  pimSrc = createSource({ demo, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user });
+  try { pimOn = await pimSrc.available(); } catch { pimOn = false; }
+  if (pimOn) {
+    try { pimFlags = await loadFlags(pimSrc); } catch { /* the filters just have nothing to count */ }
+  }
 }
 
 export async function refresh() {
@@ -145,7 +177,7 @@ async function loadContacts() {
   if (!crmAll) {
     list.innerHTML = spinner();
     try {
-      const r = await fetch(`/api/v1/crm/contacts?user_id=${encodeURIComponent(state.user)}`);
+      const r = pimSrc && pimSrc.mode === 'demo' ? demoResponse(await pimSrc.contacts()) : await fetch(`/api/v1/crm/contacts?user_id=${encodeURIComponent(state.user)}`);
       if (r.status === 503) {
         // 503 is not an error to show as such: it means «this profile
         // has no Monica account», which is a configuration, not a failure.
@@ -174,15 +206,29 @@ async function loadContacts() {
   renderDetail();
 }
 
+/** The demo source answers like `fetch` does, so the two paths below stay one. */
+function demoResponse(body) { return { ok: true, status: 200, json: async () => body }; }
+
+function renderPimFilters() {
+  const el = root.querySelector('#crm-pim-filters');
+  if (!el) return;
+  if (!pimOn || !crmAll) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = PV.filtersHtml(pimH(), { companies: PM.companiesOf(crmAll), ...pimFilter, dupes: PM.duplicateGroups(crmAll).length });
+}
+
 function renderList() {
   const list = root.querySelector('#crm-list');
   if (!list || !crmAll) return;
+  renderPimFilters();
   const needle = crmQuery.trim().toLowerCase();
-  const shown = needle
-    ? crmAll.filter(c =>
-        String(c.name || '').toLowerCase().includes(needle) ||
-        crmSubtitle(c).toLowerCase().includes(needle))
-    : crmAll;
+  const shown = pimOn
+    ? PM.filterPeople(crmAll, { query: crmQuery, ...pimFilter }, pimFlags)
+    : needle
+      ? crmAll.filter(c =>
+          String(c.name || '').toLowerCase().includes(needle) ||
+          crmSubtitle(c).toLowerCase().includes(needle))
+      : crmAll;
 
   if (!shown.length) {
     list.innerHTML = `<div class="empty">${escHtml(t('tab.crm.empty'))}</div>`;
@@ -198,7 +244,7 @@ function renderList() {
   for (const c of shown) {
     const L = (String(c.name || '#').trim().charAt(0) || '#').toUpperCase();
     const cur = /[\p{L}]/u.test(L) ? L : '#';
-    if (cur !== letter) {
+    if (cur !== letter && pimFilter.sort === 'name') {
       letter = cur;
       html += `<div class="cr-letter">${escHtml(letter)}</div>`;
     }
@@ -244,18 +290,27 @@ async function openContact(id) {
   if (window.matchMedia('(max-width: 899.98px)').matches) window.scrollTo(0, 0);
 
   try {
-    const r = await fetch(`/api/v1/crm/contacts/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.user)}`);
+    const r = pimSrc && pimSrc.mode === 'demo' ? demoResponse(await pimSrc.contact(id)) : await fetch(`/api/v1/crm/contacts/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.user)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json();
     if (token !== detailToken) return;         // a more recent click won
     renderContact(id, data);
     // The memories arrive later: they are a second call and the rest of the
     // card must not wait for it.
-    loadBrainFacts(id, data.contact || {}, token);
-    loadFactCards(id, token);
+    if (!(pimSrc && pimSrc.mode === 'demo')) {          // the demo has no memories to search
+      loadBrainFacts(id, data.contact || {}, token);
+      loadFactCards(id, token);
+    }
     // Heatmap + micro calendar (CRM C2): stays hidden unless /v1/pim answers (flag pim.interactions).
     const heat = el.querySelector('#crm-heat');
-    if (heat) mountHeat(heat, { id, detail: data, user: state.user, isCurrent: () => token === detailToken });
+    if (heat) mountHeat(heat, { id, detail: data, user: state.user, isCurrent: () => token === detailToken,
+      load: pimSrc && pimSrc.mode === 'demo' ? (year, kinds) => pimSrc.heat(id, year, [...kinds]) : null });
+    if (pimPanels) { pimPanels.destroy(); pimPanels = null; }
+    const pim = el.querySelector('#crm-pim');
+    if (pim && pimOn) {
+      pimPanels = mountPanels(pim, { source: pimSrc, id, detail: data, people: crmAll || [], h: pimH(), isCurrent: () => token === detailToken,
+        open: (pid) => openContact(pid), onChange: async () => { try { pimFlags = await loadFlags(pimSrc); } catch { /* keep the old counts */ } renderPimFilters(); } });
+    }
   } catch (e) {
     if (token !== detailToken) return;
     el.innerHTML = empty(t('tab.crm.error', { message: e.message }));
@@ -381,6 +436,7 @@ function renderContact(id, data) {
     </section>
 
     ${factsHtml ? `<div class="cr-facts">${factsHtml}</div>` : ''}
+    <div class="cr-pim-wrap" id="crm-pim"></div>
     <section class="cr-heat" id="crm-heat" aria-labelledby="cr-heat-h" hidden></section>
     <section class="cr-block cr-factcards" id="crm-facts" hidden></section>
     <div class="cr-cards">${cardsHtml}</div>`;
@@ -548,6 +604,7 @@ function handleClick(e) {
 
   const row = e.target.closest('[data-action="open-contact"]');
   if (row) { openContact(row.dataset.id); return; }
+  if (e.target.closest('#crm-pim-filters [data-pim="dupes"]')) { openMerge(); return; }
 
   if (!selectedId) return;
   if (e.target.closest('[data-action="back"]')) { selectedId = null; renderList(); renderDetail(); return; }
@@ -716,5 +773,29 @@ function openContactForm(c = null) {
       await loadContacts();
       if (isEdit) openContact(c.id);
     } catch (err) { toast(t('tab.crm.error', { message: err.message })); }
+  });
+}
+
+// ── possible duplicates and merge ────────────────────────────────────────────
+/** A merge is never one click: the person picks which card stays, and sees what moves before it happens. */
+function openMerge() {
+  if (!crmAll) return;
+  const groups = PM.duplicateGroups(crmAll);
+  const supported = !!(pimSrc && pimSrc.capabilities && pimSrc.capabilities.merge);
+  const draw = (error) => { bk.querySelector('.modal').innerHTML = PV.mergeHtml(pimH(), { groups, supported, error: error || '' }); };
+  const bk = modal('');
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-merge-title');
+  draw();
+  bk.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-pim="merge-close"]')) { bk.remove(); return; }
+    if (!e.target.closest('[data-pim="merge-go"]') || !supported) return;
+    const picks = mergeChoice(groups, bk);
+    if (!picks.length) { draw(t('tab.crm.pim_merge_pick_first')); return; }
+    try {
+      for (const p of picks) for (const x of p.drop) await pimSrc.merge(p.keep.id, x.id);
+      bk.remove();
+      toast(t('tab.crm.pim_merged'));
+      crmAll = null; selectedId = null; await loadContacts();
+    } catch (err) { draw(errMessage(err)); }
   });
 }
