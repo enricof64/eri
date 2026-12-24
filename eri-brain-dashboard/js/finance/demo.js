@@ -12,6 +12,8 @@
  * That is deliberate: the screens must show «not available with this provider», never a zero or an empty card.
  */
 
+import { cfGet, cfPlan, cfSettingPut } from './demo-cashflow.js';
+
 export const TODAY = '2026-12-11';
 
 const SRC = [{ id: 'demo', label: 'Demo', kind: 'provider', as_of: TODAY }];
@@ -19,7 +21,7 @@ const CAPS = {
   net_worth: true, history: true, allocation: true, accounts: true, positions: true, performance: true,
   movements: true, dividends: true, movers: true, goals: true, bank_feed: true,
   lots: false, envelopes: false, movers_period: false, household: true,
-  statement_import: true, bank_link: true, app_writes: true,
+  statement_import: true, bank_link: true, app_writes: true, cashflow: true,
 };
 
 function meta(extra = {}) {
@@ -342,6 +344,7 @@ function household() {
 
 /** The contract's one write, as the server would answer it (the demo keeps the switch in memory). */
 export function demoPut(name, body) {
+  if (name === 'plan/setting') return cfSettingPut(body);
   if (name !== 'household/consent' || !body || typeof body.include !== 'boolean') {
     const e = new Error('demo: no such write ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
   }
@@ -423,6 +426,7 @@ const APPROVALS = new Map();
 
 /** What the server answers to a write: `202 approval_pending`. The demo's approval turns executed on the first poll. */
 export function demoPost(name, body, params = {}) {
+  if (name === 'plan/prepare' || name === 'plan/write') return cfPlan(name.slice(5), body && body.operation, body && body.args);
   const ok = ['statement', 'accounts', 'link/start', 'link/complete'];
   if (!ok.includes(name)) { const e = new Error('demo: no such write ' + name); e.status = 404; e.code = 'finance.not_found'; throw e; }
   const id = (APPROVALS.size + 1).toString(16).padStart(32, '0');
@@ -473,6 +477,8 @@ export function demoGet(name, params = {}) {
     case 'household/split': return householdSplit();
     case 'native/institutions': return { provider: 'demo', country: String(params.country || 'FR').toUpperCase(), institutions: INSTITUTIONS };
     default: {
+      const cf = cfGet(name, params);
+      if (cf) return cf;
       const e = new Error('demo: no such path ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
     }
   }

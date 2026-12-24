@@ -39,6 +39,17 @@ const ALLOWED = {
   'daily-spend/day': ['day'],     // the movements behind one heatmap cell
   waterfall: ['month'],
   affordability: ['amount', 'date', 'category', 'with_income'],
+  // docs/dev/eri-finance-cashflow.md: the cash-flow layer (hidden behind flags; each answers 404 while its part is off), and the person's own switches
+  'cashflow/status': [],
+  'cashflow/spendable': [],
+  'cashflow/forecast': ['days'],
+  'cashflow/reserves': [],
+  'cashflow/recurring': [],
+  'cashflow/occurrences': [],
+  'cashflow/roles': [],
+  'cashflow/transfers': [],
+  'cashflow/period': [],
+  'native/plan/setting': [],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
 export const WRITES = { 'household/consent': [], 'plan/setting': [] };   // plan/setting: the person's own auto-link switch (SPEC 943.5.7)

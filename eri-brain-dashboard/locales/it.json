@@ -11371,10 +11371,11 @@
         "overview": "Panoramica",
         "accounts": "Conti e titoli",
         "holdings": "Titoli",
-        "flows": "Flussi e budget",
+        "flows": "Budget e cassa",
         "goals": "Obiettivi e previsioni",
         "analysis": "Analisi",
-        "legacy": "Viste classiche"
+        "legacy": "Viste classiche",
+        "flows_short": "Budget"
       },
       "person": {
         "label": "Di chi sono le finanze",
@@ -11436,6 +11437,10 @@
         "next": {
           "title": "Questa schermata arriva nel passo successivo",
           "body": "La nuova panoramica, i conti e i titoli sono in costruzione sulle rotte che esistono oggi. Nel frattempo le viste classiche hanno tutto."
+        },
+        "cash": {
+          "title": "Cassa e anno arriva nel passo successivo",
+          "body": "La cassa prevista, le riserve, i costi ricorrenti e la vista dell'anno sono in costruzione. Nel frattempo le viste classiche hanno lo storico."
         }
       },
       "open_new": "Prova la nuova pagina Finanza",
@@ -11525,6 +11530,114 @@
         "conc": "Concentrazione: {name} è il {top1} del portafoglio, i primi tre il {top3}.",
         "back": "Torna ai titoli",
         "in_accounts": "Detenuto in"
+      }
+    },
+    "cash": {
+      "tabs_label": "Sezioni di Budget e cassa",
+      "tab": {
+        "month": "Questo mese",
+        "cash": "Cassa e anno",
+        "flows": "Flussi"
+      },
+      "as_of": "Aggiornato il {date}",
+      "estimate": "stima",
+      "part_off": "Questa parte non è ancora attiva per te.",
+      "part_error": "Non è stato possibile caricare questa parte. Non è stato cambiato nulla.",
+      "off": {
+        "title": "Budget e cassa non è attivo qui",
+        "body": "Questo server non ha attivo per te il livello dei flussi di cassa. Le viste classiche mostrano ancora il budget e i flussi."
+      },
+      "family": {
+        "title": "Budget e cassa è personale",
+        "body": "Spendibile, cassa prevista e riserve sono calcolati per una sola persona. Torna a «Io» per vederli."
+      },
+      "stale": "Non aggiornato: {what}",
+      "month": {
+        "title": "Spendibile nel mese",
+        "chip": "Piano del mese, basato sul reddito",
+        "formula": "Reddito atteso meno ciò che è già impegnato. Non dipende dal saldo di oggi.",
+        "bar": "Come si divide il reddito atteso: righe già impegnate e ciò che resta da spendere",
+        "missing": "Non c'è ancora un piano basato sul reddito: servono una paga rilevata e un conto di reddito.",
+        "locked": "Già tolto dallo spendibile",
+        "locked_note": "Le righe con il lucchetto sono già tolte dallo spendibile: non sono buste da cui prelevare.",
+        "line": {
+          "income": "Reddito atteso",
+          "fixed_recurring": "Spese fisse e ricorrenti",
+          "household_contribution": "Quota della casa condivisa",
+          "reserve_set_aside": "Riserve, da mettere da parte ogni mese",
+          "goals": "Obiettivi",
+          "debt_minimums": "Debiti, rate minime"
+        }
+      },
+      "until": {
+        "title": "Disponibile fino alla paga",
+        "missing": "Non c'è ancora un dato di cassa: serve il saldo dei tuoi conti personali.",
+        "per_day_one": "al giorno, resta {count} giorno",
+        "per_day_other": "al giorno, restano {count} giorni",
+        "per_day_many": "al giorno, restano {count} giorni",
+        "period_used": "{pct} del periodo di paga è trascorso",
+        "shortfall": "Manca denaro: ciò che è già deciso supera la cassa che hai fino alla paga.",
+        "table": "Come si ricava il disponibile dal saldo di oggi",
+        "balance": "Saldo dei conti spendibili",
+        "result": "Disponibile",
+        "term": {
+          "R": "In arrivo fino alla paga (bollette)",
+          "S": "Accantonato finora (riserve)",
+          "G": "Obiettivi di questo periodo",
+          "D": "Debiti di questo periodo",
+          "E": "Buste già assegnate",
+          "C": "Pagamenti con carta ancora in sospeso",
+          "P": "Pagato da te, non ancora in banca"
+        },
+        "set_aside": "Da mettere da parte a questa paga: {amount}",
+        "pace": "La tua spesa variabile abituale fino alla paga è {usual}. Resta o manca rispetto a questa: {diff}."
+      },
+      "why": {
+        "q": "Perché due numeri?",
+        "a": "«Spendibile nel mese» è il piano (reddito meno impegni). «Disponibile fino alla paga» guarda il saldo vero e quanto hai già speso. Il cuscinetto non è sottratto: lo trovi nella cassa prevista."
+      },
+      "split": {
+        "title": "Ripartizione del mese",
+        "empty": "Non ci sono ancora buste. Impostale nella vista classica del Budget e compaiono qui.",
+        "assigned": "Assegnato {amount}",
+        "over": "{amount} oltre lo spendibile",
+        "under": "{amount} ancora da assegnare",
+        "over_note": "La ripartizione supera lo spendibile. Riserve, obiettivi e debiti non si toccano: scegli dove tagliare.",
+        "over_limit": "oltre il limite",
+        "table": "La ripartizione come tabella",
+        "caption": "Limite mensile, speso e residuo, per busta",
+        "col": {
+          "env": "Busta",
+          "limit": "Limite",
+          "spent": "Speso",
+          "left": "Residuo"
+        },
+        "note": "Gli importi del mese si impostano in un solo punto, la vista classica del Budget.",
+        "open": "Apri le viste classiche"
+      },
+      "reg": {
+        "title": "Regolarità dei costi ricorrenti",
+        "sub_one": "{count} voce attiva, ultimi 12 mesi",
+        "sub_other": "{count} voci attive, ultimi 12 mesi",
+        "sub_many": "{count} voci attive, ultimi 12 mesi",
+        "none": "Non ci sono ancora voci ricorrenti da valutare.",
+        "unnamed": "Una voce",
+        "class": {
+          "regular": "Regolari",
+          "drifting": "In deriva",
+          "irregular_timing": "Date irregolari",
+          "at_risk": "A rischio",
+          "new": "Nuove",
+          "stopped": "Interrotte"
+        },
+        "drift": "{pct} l'anno",
+        "late_one": "in ritardo {count} volta",
+        "late_other": "in ritardo {count} volte",
+        "late_many": "in ritardo {count} volte",
+        "missing_one": "{count} saltato",
+        "missing_other": "{count} saltati",
+        "missing_many": "{count} saltati",
+        "note": "ERI mostra i fatti. Non ti dice mai di disdire nulla."
       }
     }
   },
