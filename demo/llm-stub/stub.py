@@ -100,10 +100,14 @@ class H(BaseHTTPRequestHandler):
                          "usage": {"prompt_tokens": 1, "completion_tokens": len(ANSWER.split()), "total_tokens": 1 + len(ANSWER.split())}})
 
 
+def serve(host="0.0.0.0", port=8000):
+    return ThreadingHTTPServer((host, port), H)
+
+
 def main():
     if len(KEY) < 16:
         sys.exit("demo-llm: set DEMO_LLM_KEY (16 characters or more)")
-    ThreadingHTTPServer(("0.0.0.0", 8000), H).serve_forever()
+    serve().serve_forever()
 
 
 if __name__ == "__main__":

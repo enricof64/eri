@@ -98,3 +98,51 @@ def test_server_script_refuses_a_foreign_project(tmp_path):
 
 def test_script_syntax():
     assert subprocess.run(["sh", "-n", str(ROOT / "scripts" / "demo-server.sh")]).returncode == 0
+
+
+# ── the model stub, run for real on a loopback port ─────────────────────────
+
+def test_stub_answers_chat_stream_and_embeddings_and_needs_the_key(monkeypatch):
+    import importlib.util
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    monkeypatch.setenv("DEMO_LLM_KEY", "k" * 20)
+    sp = importlib.util.spec_from_file_location("demo_llm_stub", ROOT / "demo" / "llm-stub" / "stub.py")
+    stub = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(stub)
+    srv = stub.serve("127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def post(path, body, key="k" * 20):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        return urllib.request.urlopen(req, timeout=10)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as e:
+            post("/v1/chat/completions", {"messages": []}, key="wrong")
+        assert e.value.code == 401
+        out = json.loads(post("/v1/chat/completions", {"messages": [{"role": "user", "content": "hi"}]}).read())
+        assert "demo server" in out["choices"][0]["message"]["content"]
+        raw = post("/v1/chat/completions", {"stream": True, "messages": []}).read().decode()
+        frames = [l[6:] for l in raw.splitlines() if l.startswith("data: ")]
+        assert frames[-1] == "[DONE]"
+        text = "".join(json.loads(f)["choices"][0]["delta"].get("content", "") for f in frames[:-1])
+        assert text.strip() == stub.ANSWER
+        emb = json.loads(post("/v1/embeddings", {"input": ["boiler", "boiler"]}).read())["data"]
+        assert len(emb[0]["embedding"]) == 1024 and emb[0]["embedding"] == emb[1]["embedding"]
+        assert urllib.request.urlopen(base + "/health", timeout=10).status == 200
+    finally:
+        srv.shutdown()
+
+
+def test_stub_refuses_to_start_without_a_key(monkeypatch):
+    import importlib.util
+    monkeypatch.delenv("DEMO_LLM_KEY", raising=False)
+    sp = importlib.util.spec_from_file_location("demo_llm_stub2", ROOT / "demo" / "llm-stub" / "stub.py")
+    stub = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(stub)
+    with pytest.raises(SystemExit):
+        stub.main()
