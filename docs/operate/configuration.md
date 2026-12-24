@@ -634,7 +634,8 @@ How to build a pack with your own voice, in any language, and put it on the serv
 | `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Per-person on/off store (default off) |
 | `SEARXNG_URL` | no | (empty) | Search endpoint for `web_search` and deep research. **Unset/empty = web search is off** and the web tools are not offered. `http://searxng:8080` with the `search` profile (`./install.sh --with-search`) |
 | `WEB_SEARCH_FALLBACK` | no | (empty) | Comma-separated providers (`searxng`, `brave`, `tavily`, `exa`) tried **in order** when the primary returns nothing or fails (unavailable, rate limited, quota). Empty = no fallback. Needs a primary: a fallback alone never turns web search on. See [Web search fallback](#web-search-fallback) |
-| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Most calls **per fallback provider** per calendar month (UTC); `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
+| `WEB_SEARCH_CAPS` | no | (empty) | Most calls per calendar month (UTC) **per provider**, `brave:1000,tavily:900,exa:900`. Counts the primary too; `searxng` is never capped; a provider with no entry falls back to `WEB_SEARCH_FALLBACK_MONTHLY_CAP` (fallbacks only). When a provider reaches its cap it is skipped and logged once. Counts are in `GET /health/deep` (`web_search`, names and numbers only). Check your provider dashboard for what your plan allows |
+| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | no | `0` | Default most calls **per fallback provider** per calendar month (UTC), for providers with no entry in `WEB_SEARCH_CAPS`; `0` = no cap. Counted in a small file, `WEB_SEARCH_FALLBACK_STORE` (default `/data/web_search_fallback.json`) |
 | `FIRECRAWL_URL` | no | (empty) | Web reader for research; empty = the built-in public reader |
 | `CRAWL4AI_URL` | no | (empty) | Base URL of a Crawl4AI server (e.g. `http://crawl4ai:11235`), an alternative web reader for research (SPEC §929). Empty = off |
 | `CRAWL4AI_API_TOKEN` | no | (empty) | Bearer token, sent only when set. Crawl4AI 0.9+ refuses to listen without a token on its side, so set the same value on both |
@@ -875,7 +876,7 @@ network and privacy.
 
 ### Web search fallback
 
-Example: SearXNG as the primary, Tavily (free tier, about 1000 credits a month) as the safety net:
+Example: SearXNG as the primary, Tavily as the safety net:
 
 ```
 SEARXNG_URL=http://searxng:8080
@@ -889,7 +890,7 @@ The fallback is tried only when the primary answers with no results or fails wit
 `web_search` tool and deep research. Unknown names, the primary itself and providers without their key are ignored (one
 warning in the log). A fallback that failed is not asked again for 60 seconds, and one user turn spends at most three fallback
 calls. The cap is counted separately for each fallback: with Tavily at its cap, Exa is still tried (logged once per provider and month).
-Hosted tiers are small (Tavily free credits; Exa trial credits, then pay per use): set the cap below your quota.
+Hosted tiers are limited and change: check your provider dashboard and set the cap below your quota. Use `WEB_SEARCH_CAPS=tavily:900,exa:900` to give each provider its own cap and to count the primary as well.
 
 **Privacy.** A hosted fallback receives the search query (and nothing else: no history, no memory, no URL). Queries leave your
 server only when the primary returned nothing and a fallback is configured. Leave `WEB_SEARCH_FALLBACK` empty to keep every

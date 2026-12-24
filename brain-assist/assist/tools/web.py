@@ -63,7 +63,7 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         # anything else is "the service does not answer" and is not asked again for a minute.
         report(err=e.kind)
         if e.kind in websearch.MESSAGES:
-            if e.kind != websearch.NO_KEY:
+            if e.kind not in (websearch.NO_KEY, websearch.CAP):
                 _down_until = time.monotonic() + _DOWN_FOR_S
             log.warning("web_search %s: %s", e.provider, e.kind)
             return websearch.MESSAGES[e.kind]
