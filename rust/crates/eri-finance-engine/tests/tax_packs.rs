@@ -480,3 +480,53 @@ fn the_schema_file_matches_the_loader() {
         let _: &Primitive = &r.rule;
     }
 }
+
+// ── household situation and gaps (added with the first real packs) ───────────────
+
+#[test]
+fn a_household_table_and_a_taper_can_be_for_one_situation() {
+    let mut v = v1();
+    v["rules"][7]["rule"]["situation"] = json!("couple");
+    let mut second = v["rules"][7].clone();
+    second["id"] = json!("family_parts_single");
+    second["rule"]["situation"] = json!("single");
+    v["rules"].as_array_mut().unwrap().push(second);
+    let p = load(&v).expect("one table per situation is allowed");
+    assert_eq!(p.rules.len(), 18);
+    // the same situation twice is a second table for the same people
+    let mut dup = v.clone();
+    let mut third = dup["rules"][7].clone();
+    third["id"] = json!("family_parts_again");
+    dup["rules"].as_array_mut().unwrap().push(third);
+    refused(&dup, "invalid_input", "rules[18].rule.situation");
+    // an untagged table and a tagged one do not clash, two untagged ones do
+    let mut none2 = v1();
+    let mut again = none2["rules"][7].clone();
+    again["id"] = json!("family_parts_again");
+    none2["rules"].as_array_mut().unwrap().push(again);
+    refused(&none2, "invalid_input", "rules[17].rule.situation");
+    // a taper for a situation
+    let mut t = v1();
+    t["rules"][8]["rule"]["situation"] = json!("single");
+    assert!(load(&t).is_ok());
+    t["rules"][8]["rule"]["situation"] = json!("Not Valid");
+    refused(&t, "invalid_input", "rules[8].rule.situation");
+}
+
+#[test]
+fn gaps_are_named_explained_and_cite_a_listed_source() {
+    let mut v = v1();
+    v["gaps"] = json!([{"id": "family_dependants", "note": "a rule the vocabulary cannot say", "source": "law"}]);
+    let p = load(&v).unwrap();
+    assert_eq!(p.gaps.len(), 1);
+    assert_eq!(load_pack(&p.to_json()).unwrap(), p);
+    let mut bad = v.clone();
+    bad["gaps"][0]["source"] = json!("nowhere");
+    refused(&bad, "invalid_input", "gaps[0].source");
+    let mut empty = v.clone();
+    empty["gaps"][0]["note"] = json!("  ");
+    refused(&empty, "invalid_input", "gaps[0].note");
+    let mut dup = v.clone();
+    dup["gaps"] = json!([{"id": "a", "note": "x"}, {"id": "a", "note": "y"}]);
+    refused(&dup, "invalid_input", "gaps[1].id");
+}

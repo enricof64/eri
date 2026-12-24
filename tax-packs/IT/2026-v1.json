@@ -1,0 +1,477 @@
+{
+  "schema": "eri.fiscale.pack/1",
+  "country": "IT",
+  "tax_year": 2026,
+  "version": 1,
+  "as_of": "2026-12-23",
+  "origin": "pack",
+  "currency": "EUR",
+  "sources": [
+    {
+      "id": "camera_dossier_lb2026",
+      "url": "https://documenti.camera.it/leg19/dossier/pdf/ID0014evol1.pdf",
+      "title": "Camera dei deputati, dossier on the 2026 budget law (Law 199/2025)"
+    },
+    {
+      "id": "camera_dossier_lb2027",
+      "url": "https://documenti.camera.it/leg19/dossier/testi/ID0016d.htm",
+      "title": "Camera dei deputati, dossier on the 2027 budget bill (provisional edition of 2026-12-20)"
+    },
+    {
+      "id": "ade_allegato_c_730_2026",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/20143/9772565/Allegato+C+-+Circolare+di+liquidazione+mod+730+2026.pdf",
+      "title": "Agenzia delle Entrate, Annex C, form 730/2026 liquidation circular"
+    },
+    {
+      "id": "ade_730_istruzioni_2026",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/730_-istruzioni_2026",
+      "title": "Agenzia delle Entrate, form 730/2026 instructions"
+    },
+    {
+      "id": "ade_circ_2e_2026",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/circolare-n-2-del-24-febbraio-2026",
+      "title": "Agenzia delle Entrate, circular 2/E of 2026-02-24"
+    },
+    {
+      "id": "ade_elenco_addcom_2026",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/bozza-elenco-annuale-addizionale-comunale-modulistica-2026-del-24_03_2026",
+      "title": "Agenzia delle Entrate, DRAFT annual list of municipal surcharges 2026 (of 2026-03-24)"
+    },
+    {
+      "id": "finanze_addreg",
+      "url": "https://www1.finanze.gov.it/finanze2/dipartimentopolitichefiscali/fiscalitalocale/addregirpef/addregirpef.php",
+      "title": "Ministero dell'Economia e delle Finanze, regional income-tax surcharge by region and year"
+    },
+    {
+      "id": "ade_info_calendario",
+      "url": "https://www.agenziaentrate.gov.it/portale/info-assistenza-e-calendario3",
+      "title": "Agenzia delle Entrate, tax calendar"
+    },
+    {
+      "id": "ade_pagamenti_rimborsi",
+      "url": "https://infoprecompilata.agenziaentrate.gov.it/portale/pagamenti-e-rimborsi",
+      "title": "Agenzia delle Entrate, payments and refunds"
+    },
+    {
+      "id": "tuir_new",
+      "url": "https://www.finanzaefisco.com/pubblicato-testo-unico-imposte-redditi-dlgs-117-2026/",
+      "title": "Secondary report on the new income-tax code (Legislative Decree 117/2026, effective 2027-01-01)"
+    }
+  ],
+  "mode": "rules",
+  "rules": [
+    {
+      "id": "irpef_brackets",
+      "confidence": "verified",
+      "source": "camera_dossier_lb2026",
+      "rule": {
+        "primitive": "bracket_schedule",
+        "base": "taxable_income",
+        "brackets": [
+          {
+            "up_to_cents": 2800000,
+            "rate_bp": 2300
+          },
+          {
+            "up_to_cents": 5000000,
+            "rate_bp": 3300
+          },
+          {
+            "rate_bp": 4300
+          }
+        ]
+      }
+    },
+    {
+      "id": "rental_ordinary",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "regime_flat_abatement",
+        "regime": "rental_ordinary",
+        "abatement_bp": 500
+      }
+    },
+    {
+      "id": "rental_cedolare_secca",
+      "confidence": "secondary",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "regime_flat_tax",
+        "regime": "cedolare_secca",
+        "rate_bp": 2100
+      }
+    },
+    {
+      "id": "rental_cedolare_concordato",
+      "confidence": "secondary",
+      "source": "camera_dossier_lb2027",
+      "rule": {
+        "primitive": "regime_flat_tax",
+        "regime": "cedolare_concordato",
+        "rate_bp": 1000
+      }
+    },
+    {
+      "id": "rental_cedolare_short_second_unit",
+      "confidence": "verified",
+      "source": "camera_dossier_lb2026",
+      "rule": {
+        "primitive": "regime_flat_tax",
+        "regime": "cedolare_short_second_unit",
+        "rate_bp": 2600
+      }
+    },
+    {
+      "id": "crypto_gains_levy",
+      "confidence": "verified",
+      "source": "camera_dossier_lb2026",
+      "rule": {
+        "primitive": "flat_rate",
+        "base": "crypto_gains",
+        "rate_bp": 3300
+      }
+    },
+    {
+      "id": "municipal_surcharge",
+      "confidence": "secondary",
+      "source": "ade_elenco_addcom_2026",
+      "rule": {
+        "primitive": "surcharge_table",
+        "level": "municipality",
+        "base": "taxable_income",
+        "entries": [
+          {
+            "code": "H501",
+            "rate_bp": 90,
+            "exemption_cents": 1400000
+          },
+          {
+            "code": "F205",
+            "rate_bp": 80,
+            "exemption_cents": 2300000
+          },
+          {
+            "code": "F839",
+            "rate_bp": 100,
+            "exemption_cents": 1200000
+          }
+        ]
+      }
+    },
+    {
+      "id": "deduct_mandatory_contributions",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "deduction_from_base",
+        "base": "mandatory_contributions",
+        "rate_bp": 10000
+      }
+    },
+    {
+      "id": "deduct_supplementary_pension",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "deduction_from_base",
+        "base": "pension_contributions",
+        "rate_bp": 10000,
+        "ceiling_cents": 516457
+      }
+    },
+    {
+      "id": "relief_health_expenses",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "health_expenses",
+        "rate_bp": 1900,
+        "floor_cents": 12911
+      }
+    },
+    {
+      "id": "relief_mortgage_interest",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "mortgage_interest",
+        "rate_bp": 1900,
+        "ceiling_cents": 400000
+      }
+    },
+    {
+      "id": "relief_funeral_expenses",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "funeral_expenses",
+        "rate_bp": 1900,
+        "ceiling_cents": 155000
+      }
+    },
+    {
+      "id": "relief_school_expenses",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "school_expenses",
+        "rate_bp": 1900,
+        "ceiling_cents": 100000
+      }
+    },
+    {
+      "id": "relief_property_agent_fees",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "property_agent_fees",
+        "rate_bp": 1900,
+        "ceiling_cents": 100000
+      }
+    },
+    {
+      "id": "relief_student_rent",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "student_rent",
+        "rate_bp": 1900,
+        "ceiling_cents": 263300
+      }
+    },
+    {
+      "id": "relief_life_accident_insurance",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "life_accident_insurance",
+        "rate_bp": 1900,
+        "ceiling_cents": 53000
+      }
+    },
+    {
+      "id": "relief_vet_expenses",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "vet_expenses",
+        "rate_bp": 1900,
+        "ceiling_cents": 55000,
+        "floor_cents": 12911
+      }
+    },
+    {
+      "id": "relief_transit_pass",
+      "confidence": "unknown",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "transit_pass",
+        "rate_bp": 1900,
+        "ceiling_cents": 25000
+      }
+    },
+    {
+      "id": "relief_donation_third_sector",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donation_third_sector",
+        "rate_bp": 3000,
+        "ceiling_cents": 3000000
+      }
+    },
+    {
+      "id": "relief_donation_volunteer_org",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donation_volunteer_org",
+        "rate_bp": 3500,
+        "ceiling_cents": 3000000
+      }
+    },
+    {
+      "id": "relief_donation_humanitarian_abroad",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donation_humanitarian_abroad",
+        "rate_bp": 2600,
+        "ceiling_cents": 3000000
+      }
+    },
+    {
+      "id": "relief_donation_amateur_sport",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donation_amateur_sport",
+        "rate_bp": 1900,
+        "ceiling_cents": 3000000
+      }
+    },
+    {
+      "id": "relief_donation_political_party",
+      "confidence": "verified",
+      "source": "ade_730_istruzioni_2026",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donation_political_party",
+        "rate_bp": 2600,
+        "ceiling_cents": 3000000
+      }
+    },
+    {
+      "id": "tax_calendar",
+      "confidence": "secondary",
+      "source": "ade_info_calendario",
+      "pending_law": {
+        "note": "The dates for income year 2026 are inferred from the 2026 calendar (secondary sources); the official 2027 calendar is not published."
+      },
+      "rule": {
+        "primitive": "calendar",
+        "events": [
+          {
+            "kind": "instalment",
+            "from": "06-30",
+            "to": "06-30",
+            "estimated": true
+          },
+          {
+            "kind": "instalment",
+            "from": "11-30",
+            "to": "11-30",
+            "estimated": true
+          },
+          {
+            "kind": "balance",
+            "from": "06-30",
+            "to": "06-30",
+            "year_offset": 1,
+            "estimated": true
+          },
+          {
+            "kind": "declaration",
+            "from": "04-30",
+            "to": "09-30",
+            "year_offset": 1,
+            "estimated": true
+          }
+        ]
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "employee_work_deduction",
+      "note": "The employee work deduction (a piecewise formula by income band, prorated to days worked, with a fixed minimum) is not expressible with the current vocabulary: an estimate for an employee is overstated by that deduction. Needs a piecewise primitive.",
+      "source": "ade_allegato_c_730_2026"
+    },
+    {
+      "id": "payroll_wedge_relief",
+      "note": "The payroll 'wedge' relief (an untaxed payroll sum below an income ceiling, a further deduction between two ceilings) and the integration treatment (a cash credit) are not modelled: both are zero below or above an income band, which a single taper cannot say.",
+      "source": "ade_allegato_c_730_2026"
+    },
+    {
+      "id": "family_dependants",
+      "note": "Dependent children aged 21-29, a dependent spouse and cohabiting ascendants (income-dependent deductions with day or month proration) are not modelled. Children under 21 give no deduction (a separate universal allowance, outside income tax).",
+      "source": "ade_allegato_c_730_2026"
+    },
+    {
+      "id": "high_income_recapture",
+      "note": "The 440 euro reduction of certain deductions above 200000 euro of total income, the phase-out of the 19% deductions above 120000 and the cap on deductible expenses above 75000 (which counts substitute-taxed income) are not modelled.",
+      "source": "ade_allegato_c_730_2026"
+    },
+    {
+      "id": "regional_surcharge",
+      "note": "The regional surcharge is tiered by income band (and one region applies a single rate to the whole base up to a threshold): a flat per-code rate cannot say it. Not modelled; full tables are on the finance ministry page.",
+      "source": "finanze_addreg"
+    },
+    {
+      "id": "municipal_surcharge_coverage",
+      "note": "Only three municipalities are listed as examples from a DRAFT official list, with their flat rate and exemption threshold (a cliff: below it nothing, above it the whole base). About 7900 municipalities exist and some have tiered rates; any code not listed gets no surcharge and a warning, never a guess.",
+      "source": "ade_elenco_addcom_2026"
+    },
+    {
+      "id": "employee_substitute_taxes",
+      "note": "Reduced flat taxes on productivity bonuses, contract renewals, night and holiday work and the tourism sector, the meal-voucher exemptions and the fringe-benefit threshold are not modelled.",
+      "source": "ade_circ_2e_2026"
+    },
+    {
+      "id": "building_bonuses",
+      "note": "Renovation, energy and furniture deductions are spread over ten annual instalments (50% or 36% by case, 96000 euro cap per unit): the vocabulary has no instalment primitive. Not modelled.",
+      "source": "camera_dossier_lb2026"
+    },
+    {
+      "id": "tenant_deductions",
+      "note": "Tenant deductions (fixed amounts by income band and contract type) are not modelled.",
+      "source": "ade_730_istruzioni_2026"
+    },
+    {
+      "id": "deduction_details",
+      "note": "Ceilings that apply per person (school expenses and children's sport per student), income limits on some deductions, the health-expense instalment rule above 15493.71 euro, the minimum amount of party donations, the alternative treatment of third-sector donations (deduction instead of deduction from tax) and the carry-over rules are not modelled; ceilings are applied to the sum of the declared items of a kind.",
+      "source": "ade_730_istruzioni_2026"
+    },
+    {
+      "id": "foreign_assets",
+      "note": "Foreign-asset wealth taxes, the foreign tax credit and the foreign account stamp duty are not modelled."
+    },
+    {
+      "id": "severance_pay",
+      "note": "Severance pay (separate taxation at the average rate of the previous five years) is not modelled."
+    },
+    {
+      "id": "social_contributions",
+      "note": "Employee social-insurance contributions are taken from the payslip: the estimate expects the taxable gross after mandatory contributions, as printed on the annual statement, and does not compute them."
+    },
+    {
+      "id": "law_2027_pending",
+      "note": "The 2027 budget bill (higher second-bracket ceiling, a reduced flat tax on agreed rents, other changes) is not law at the as-of date: no pack for income year 2027 yet, and none of its content is in this pack.",
+      "source": "camera_dossier_lb2027"
+    },
+    {
+      "id": "code_renumbering",
+      "note": "A new income-tax code (Legislative Decree 117/2026) renumbers the articles from 2027; the substance of the rules used here is unchanged, only the legal references move.",
+      "source": "tuir_new"
+    },
+    {
+      "id": "declaration_without_730",
+      "note": "The paper-style income return (for people who do not file the simplified form 730) is due about 2027-11-02, inferred from the 2026 pattern: not in the calendar, which lists the 730 window.",
+      "source": "ade_info_calendario"
+    },
+    {
+      "id": "refund_timing",
+      "note": "Refund and balance timing through the payroll (from July) or by bank transfer is not published as a fixed window: no refund event is in the calendar.",
+      "source": "ade_pagamenti_rimborsi"
+    }
+  ]
+}

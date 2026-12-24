@@ -23,7 +23,8 @@
       "required": ["rate_bp"],
       "properties": {"rate_bp": {"$ref": "#/$defs/bp"}, "allowance_cents": {"type": "integer", "minimum": 0}}
     },
-    "rules": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/rule"}}
+    "rules": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/rule"}},
+    "gaps": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/gap"}}
   },
   "$defs": {
     "bp": {"type": "integer", "minimum": 0, "maximum": 10000},
@@ -35,6 +36,16 @@
         "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
         "url": {"type": "string", "pattern": "^https://"},
         "title": {"type": "string"}
+      }
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "note"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "note": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "source": {"type": "string"}
       }
     },
     "rule": {

@@ -215,6 +215,10 @@ pub enum Primitive {
     /// tax divided by household parts, with a cap on the benefit of each extra part
     HouseholdDivisor {
         base: String,
+        /// the household situation this table is for (`single`, `couple`...): data, never a branch of code. A pack may carry one
+        /// divisor per situation (the shares of a lone parent and of a couple differ); none = the table for everyone
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        situation: Option<String>,
         parts: Vec<HouseholdPart>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         benefit_cap_per_part_cents: Option<i64>,
@@ -230,6 +234,9 @@ pub enum Primitive {
         floor_cents: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         applies_to: Option<String>,
+        /// the household situation it is for; none = everyone (see `HouseholdDivisor`)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        situation: Option<String>,
     },
     /// a regional or municipal surcharge looked up by a code (27.2a.7)
     SurchargeTable {
@@ -321,6 +328,18 @@ impl Rule {
     }
 }
 
+/// A rule of the law the vocabulary cannot express (yet), or a value left out on purpose. The pack says so openly: the estimate
+/// prints these as «not modelled», so a missing relief is never mistaken for «no relief».
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gap {
+    pub id: String,
+    pub note: String,
+    /// the `id` of one of the pack's sources
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pack {
@@ -343,6 +362,9 @@ pub struct Pack {
     pub flat_tax: Option<FlatTax>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<Rule>,
+    /// what the pack does not model (see [`Gap`])
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<Gap>,
 }
 
 impl Pack {

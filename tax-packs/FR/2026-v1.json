@@ -1,0 +1,548 @@
+{
+  "schema": "eri.fiscale.pack/1",
+  "country": "FR",
+  "tax_year": 2026,
+  "version": 1,
+  "as_of": "2026-12-23",
+  "origin": "pack",
+  "currency": "EUR",
+  "sources": [
+    {
+      "id": "service_public_f1419",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1419",
+      "title": "service-public.gouv.fr, income tax scale"
+    },
+    {
+      "id": "service_public_f1989",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1989",
+      "title": "service-public.gouv.fr, 10% allowance for professional expenses"
+    },
+    {
+      "id": "service_public_f2329",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2329",
+      "title": "service-public.gouv.fr, social levies on property and investment income"
+    },
+    {
+      "id": "service_public_f426",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F426",
+      "title": "service-public.gouv.fr, tax reduction for donations"
+    },
+    {
+      "id": "service_public_f12",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F12",
+      "title": "service-public.gouv.fr, tax credit for home employment"
+    },
+    {
+      "id": "service_public_f31179",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F31179",
+      "title": "service-public.gouv.fr, overall ceiling on tax advantages"
+    },
+    {
+      "id": "service_public_f32744",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F32744",
+      "title": "service-public.gouv.fr, furnished rental micro regime"
+    },
+    {
+      "id": "simulateur_ir_2027",
+      "url": "https://simulateur-ir-ifi.impots.gouv.fr/calcul_impot/2027/aides/reductions_s.htm",
+      "title": "impots.gouv.fr tax simulator, reductions and credits"
+    },
+    {
+      "id": "impots_declaration",
+      "url": "https://www.impots.gouv.fr/",
+      "title": "impots.gouv.fr, page 'Les modalites de la declaration de revenus en 2026' (exact page URL to be added at review)"
+    },
+    {
+      "id": "an_texte_413",
+      "url": "https://www.assemblee-nationale.fr/dyn/17/textes/l17t0413_texte-adopte-provisoire.pdf",
+      "title": "Assemblee nationale, adopted text no. 413 (2027 finance bill), provisional"
+    }
+  ],
+  "mode": "rules",
+  "rules": [
+    {
+      "id": "ir_brackets",
+      "confidence": "verified",
+      "source": "an_texte_413",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      },
+      "rule": {
+        "primitive": "bracket_schedule",
+        "base": "taxable_income",
+        "brackets": [
+          {
+            "up_to_cents": 1185500,
+            "rate_bp": 0
+          },
+          {
+            "up_to_cents": 3023000,
+            "rate_bp": 1100
+          },
+          {
+            "up_to_cents": 8643800,
+            "rate_bp": 3000
+          },
+          {
+            "up_to_cents": 18591900,
+            "rate_bp": 4100
+          },
+          {
+            "rate_bp": 4500
+          }
+        ]
+      }
+    },
+    {
+      "id": "household_parts_couple",
+      "confidence": "verified",
+      "source": "an_texte_413",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      },
+      "rule": {
+        "primitive": "household_divisor",
+        "base": "taxable_income",
+        "situation": "couple",
+        "parts": [
+          {
+            "members": 2,
+            "parts_x100": 200
+          },
+          {
+            "members": 3,
+            "parts_x100": 250
+          },
+          {
+            "members": 4,
+            "parts_x100": 300
+          },
+          {
+            "members": 5,
+            "parts_x100": 400
+          },
+          {
+            "members": 6,
+            "parts_x100": 500
+          },
+          {
+            "members": 7,
+            "parts_x100": 600
+          },
+          {
+            "members": 8,
+            "parts_x100": 700
+          }
+        ],
+        "benefit_cap_per_part_cents": 369400
+      }
+    },
+    {
+      "id": "household_parts_single",
+      "confidence": "verified",
+      "source": "an_texte_413",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      },
+      "rule": {
+        "primitive": "household_divisor",
+        "base": "taxable_income",
+        "situation": "single",
+        "parts": [
+          {
+            "members": 1,
+            "parts_x100": 100
+          },
+          {
+            "members": 2,
+            "parts_x100": 150
+          },
+          {
+            "members": 3,
+            "parts_x100": 200
+          },
+          {
+            "members": 4,
+            "parts_x100": 300
+          },
+          {
+            "members": 5,
+            "parts_x100": 400
+          },
+          {
+            "members": 6,
+            "parts_x100": 500
+          },
+          {
+            "members": 7,
+            "parts_x100": 600
+          }
+        ],
+        "benefit_cap_per_part_cents": 369400
+      }
+    },
+    {
+      "id": "decote_single",
+      "confidence": "secondary",
+      "source": "an_texte_413",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      },
+      "rule": {
+        "primitive": "taper",
+        "income_base": "gross_tax",
+        "full_until_cents": 0,
+        "zero_from_cents": 202210,
+        "max_cents": 91500,
+        "floor_cents": 0,
+        "applies_to": "ir_brackets",
+        "situation": "single"
+      }
+    },
+    {
+      "id": "decote_couple",
+      "confidence": "secondary",
+      "source": "an_texte_413",
+      "pending_law": {
+        "note": "Adopted by the National Assembly on 2026-12-18 by the use of article 49.3; not promulgated at the as-of date: the Constitutional Council decision is pending."
+      },
+      "rule": {
+        "primitive": "taper",
+        "income_base": "gross_tax",
+        "full_until_cents": 0,
+        "zero_from_cents": 334365,
+        "max_cents": 151300,
+        "floor_cents": 0,
+        "applies_to": "ir_brackets",
+        "situation": "couple"
+      }
+    },
+    {
+      "id": "employment_expenses_allowance",
+      "confidence": "secondary",
+      "source": "service_public_f1989",
+      "rule": {
+        "primitive": "relief",
+        "relief": "deduction_from_base",
+        "base": "employment",
+        "rate_bp": 1000,
+        "ceiling_cents": 1455500
+      }
+    },
+    {
+      "id": "property_income_social_levy",
+      "confidence": "verified",
+      "source": "service_public_f2329",
+      "rule": {
+        "primitive": "flat_rate",
+        "base": "rental_unfurnished",
+        "rate_bp": 1720
+      }
+    },
+    {
+      "id": "furnished_rental_social_levy",
+      "confidence": "verified",
+      "source": "service_public_f2329",
+      "rule": {
+        "primitive": "flat_rate",
+        "base": "rental_furnished",
+        "rate_bp": 1860
+      }
+    },
+    {
+      "id": "capital_income_social_levy",
+      "confidence": "verified",
+      "source": "service_public_f2329",
+      "rule": {
+        "primitive": "flat_rate",
+        "base": "capital_income",
+        "rate_bp": 1860
+      }
+    },
+    {
+      "id": "capital_income_flat_tax",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "flat_rate",
+        "base": "capital_income",
+        "rate_bp": 1280
+      }
+    },
+    {
+      "id": "micro_foncier",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "regime_flat_abatement",
+        "regime": "micro_foncier",
+        "abatement_bp": 3000
+      }
+    },
+    {
+      "id": "reel_foncier",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "regime_actual_costs",
+        "regime": "reel_foncier"
+      }
+    },
+    {
+      "id": "pick_foncier",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "regime_selection",
+        "income_base": "rental_unfurnished",
+        "threshold_cents": 1500000,
+        "below": "micro_foncier",
+        "above": "reel_foncier"
+      }
+    },
+    {
+      "id": "micro_bic",
+      "confidence": "verified",
+      "source": "service_public_f32744",
+      "rule": {
+        "primitive": "regime_flat_abatement",
+        "regime": "micro_bic",
+        "abatement_bp": 5000
+      }
+    },
+    {
+      "id": "reel_bic",
+      "confidence": "verified",
+      "source": "service_public_f32744",
+      "rule": {
+        "primitive": "regime_actual_costs",
+        "regime": "reel_bic"
+      }
+    },
+    {
+      "id": "pick_bic",
+      "confidence": "verified",
+      "source": "service_public_f32744",
+      "rule": {
+        "primitive": "regime_selection",
+        "income_base": "rental_furnished",
+        "threshold_cents": 8360000,
+        "below": "micro_bic",
+        "above": "reel_bic"
+      }
+    },
+    {
+      "id": "donation_aid_people",
+      "confidence": "verified",
+      "source": "service_public_f426",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donations_aid_people",
+        "rate_bp": 7500,
+        "ceiling_cents": [
+          {
+            "from": "2026-01-01",
+            "value": 200000
+          }
+        ],
+        "overflow_to": "donation_general"
+      }
+    },
+    {
+      "id": "donation_general",
+      "confidence": "verified",
+      "source": "service_public_f426",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donations",
+        "rate_bp": 6600,
+        "carry_forward_years": 5
+      }
+    },
+    {
+      "id": "donation_political",
+      "confidence": "verified",
+      "source": "service_public_f426",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "donations_political",
+        "rate_bp": 6600,
+        "ceiling_cents": 1500000
+      }
+    },
+    {
+      "id": "home_employment_credit",
+      "confidence": "verified",
+      "source": "service_public_f12",
+      "rule": {
+        "primitive": "relief",
+        "relief": "refundable_credit",
+        "base": "home_employment_expenses",
+        "rate_bp": 5000,
+        "ceiling_cents": 1200000,
+        "group": "niche_cap"
+      }
+    },
+    {
+      "id": "childcare_credit",
+      "confidence": "verified",
+      "source": "simulateur_ir_2027",
+      "rule": {
+        "primitive": "relief",
+        "relief": "refundable_credit",
+        "base": "childcare_under6_expenses",
+        "rate_bp": 5000,
+        "ceiling_cents": 350000,
+        "group": "niche_cap"
+      }
+    },
+    {
+      "id": "niche_cap",
+      "confidence": "verified",
+      "source": "service_public_f31179",
+      "rule": {
+        "primitive": "group_ceiling",
+        "group": "niche_cap",
+        "ceiling_cents": 1000000
+      }
+    },
+    {
+      "id": "compensatory_allowance",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "compensatory_allowance_paid",
+        "rate_bp": 2500,
+        "ceiling_cents": 3050000
+      }
+    },
+    {
+      "id": "dependant_housing",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "relief",
+        "relief": "tax_reduction",
+        "base": "dependant_housing_paid",
+        "rate_bp": 2500,
+        "ceiling_cents": 1000000
+      }
+    },
+    {
+      "id": "adult_child_support",
+      "confidence": "unverified",
+      "rule": {
+        "primitive": "relief",
+        "relief": "deduction_from_base",
+        "base": "child_support_paid",
+        "rate_bp": 10000,
+        "ceiling_cents": 700600
+      }
+    },
+    {
+      "id": "tax_calendar",
+      "confidence": "unverified",
+      "source": "impots_declaration",
+      "pending_law": {
+        "note": "The official calendar for income year 2026 is not published: every date is shifted from the 2026 pattern by the same weekday, and estimated."
+      },
+      "rule": {
+        "primitive": "calendar",
+        "events": [
+          {
+            "kind": "declaration",
+            "from": "04-08",
+            "to": "05-20",
+            "year_offset": 1,
+            "zone": "zone1",
+            "estimated": true
+          },
+          {
+            "kind": "declaration",
+            "from": "04-08",
+            "to": "05-27",
+            "year_offset": 1,
+            "zone": "zone2",
+            "estimated": true
+          },
+          {
+            "kind": "declaration",
+            "from": "04-08",
+            "to": "06-03",
+            "year_offset": 1,
+            "zone": "zone3",
+            "estimated": true
+          },
+          {
+            "kind": "balance",
+            "from": "09-25",
+            "to": "12-28",
+            "year_offset": 1,
+            "estimated": true
+          }
+        ]
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "zones",
+      "note": "Calendar zones: zone1 = departments 01 to 19 and non-residents, zone2 = departments 20 to 54, zone3 = departments 55 to 974 and 976 (the online deadline differs by zone)."
+    },
+    {
+      "id": "household_details",
+      "note": "The household table counts members: couples 2 parts plus half a part per child for the first two and a whole part from the third; a lone parent 1 part plus the same. The higher benefit cap for the first child of a lone parent, the complementary reductions per half part, the allowances for a widowed parent, a disabled member and an attached person, shared custody and the single-person-who-raised-a-child case are not modelled.",
+      "source": "service_public_f1419"
+    },
+    {
+      "id": "employment_allowance_minimum",
+      "note": "The 10% allowance has a minimum per person (509 euro for income 2025) and can be replaced by documented actual costs: neither is modelled; the allowance is capped at the maximum.",
+      "source": "service_public_f1989"
+    },
+    {
+      "id": "payroll_social_levies",
+      "note": "Social levies on salaries are withheld by the employer and shown on the payslip: the estimate expects the net taxable salary, not the gross, and does not compute them."
+    },
+    {
+      "id": "donation_income_cap",
+      "note": "Donations are limited to 20% of taxable income (the excess is carried forward five years): the percentage ceiling cannot be written with an amount ceiling and is not modelled; the carry-forward years are recorded but not applied.",
+      "source": "service_public_f426"
+    },
+    {
+      "id": "home_employment_details",
+      "note": "The home-employment base grows with each child or person over 65, has a higher first-year figure, a disability figure and sub-ceilings for odd jobs; the 60% advance in January is not modelled. Only the general 12000 euro base is.",
+      "source": "service_public_f12"
+    },
+    {
+      "id": "flat_amount_credits",
+      "note": "School-fee reductions (a fixed amount per child by level), the union-dues credit (a percentage of salary as ceiling) and the retirement-savings deduction (the ceiling is on the tax notice) are not modelled.",
+      "source": "service_public_f31179"
+    },
+    {
+      "id": "overseas_extra_cap",
+      "note": "The overall ceiling of 10000 euro is raised by 8000 euro for overseas investments: not modelled.",
+      "source": "service_public_f31179"
+    },
+    {
+      "id": "rental_details",
+      "note": "Unclassified tourist furnished rentals (a lower threshold and abatement), the land-income deficit rules (deficit against global income up to a ceiling, carry-forward ten years), the professional-lessor threshold, local taxes and VAT are not modelled."
+    },
+    {
+      "id": "capital_gains_wealth",
+      "note": "Property capital gains, the real-estate wealth tax and the choice between the flat tax and the progressive scale for investment income are not modelled; the flat tax on capital income is applied as a separate levy."
+    },
+    {
+      "id": "advance_payments",
+      "note": "Withholding at source rates and the January advance of credits are an input (taken from the payslips), not a pack rule."
+    },
+    {
+      "id": "law_2027_pending",
+      "note": "All values for this year come from the finance bill adopted on 2026-12-18 and not yet promulgated: contested articles (a cap on the amortisation of furnished rentals, the pension abatement, a cap on exemptions of termination pay) can change or fall. The furnished-rental amortisation cap applies from accounting periods closing in 2027 and has no effect on income year 2026.",
+      "source": "an_texte_413"
+    },
+    {
+      "id": "commuting_exemption",
+      "note": "A new exemption for employer contributions to commuting costs (fuel cap 1000 euro, electric-vehicle cap 600 euro) is in the adopted text and not modelled.",
+      "source": "an_texte_413"
+    }
+  ]
+}
