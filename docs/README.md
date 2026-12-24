@@ -16,6 +16,7 @@ answers it.
 | Understand how the parts fit together | [Architecture](ARCHITECTURE.md), [memory layer through MCP](how-it-works/memory-via-mcp.md), [the full stack](how-it-works/full-stack.md), [Architecture for developers](dev/architecture.md) |
 | Upgrade, fix a problem, change a setting | [Upgrade](operate/upgrade.md), [Troubleshooting](operate/troubleshooting.md), [Configuration](operate/configuration.md) |
 | Put it on the internet or on my LAN | [Deployment and exposure](deploy/README.md) |
+| Run a demo server for store review | [Demo server](operate/demo-server.md), [App Review pack](release/app-review/README.md) |
 | Back up and restore my data | [Backup and restore](deploy/backup-restore.md) |
 | Contribute code or documentation | [CONTRIBUTING](../CONTRIBUTING.md), [Developer guides](dev/README.md), [AGENTS](../AGENTS.md) |
 | Report a vulnerability or read the security model | [SECURITY](../SECURITY.md), [Security for developers](dev/security.md) |
