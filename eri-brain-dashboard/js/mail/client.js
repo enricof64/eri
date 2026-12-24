@@ -130,7 +130,7 @@ export function createClient({ transport } = {}) {
   };
 }
 
-/** The URL of a finished export (a download for the same session, kept 24 hours). */
+/** The URL of a finished export (a download for the same session, kept an hour, removed after the download). */
 export function exportUrl(mailbox, exportId, { base = '/assist' } = {}) {
   return `${base}${PREFIX}/mailboxes/${enc(mailbox)}/exports/${enc(exportId)}`;
 }

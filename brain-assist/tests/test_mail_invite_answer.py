@@ -138,3 +138,26 @@ def test_the_answer_route_is_the_persons_own_session(client, invited, monkeypatc
     for tok in ("sbmcp_all", "sbmcp_lan", "sbmcp_x_pi", "sbmcp_bot"):
         r = post(client, f"/mailboxes/{IM.name}/messages/{mid}/invite/answer", {"response": "accept"}, tok)
         assert r.status_code == 403 and r.json()["error"]["code"] == "mail.person_only", tok
+
+
+# ── the organiser must be who sent the message (or the person confirms) ─────
+
+def test_an_organiser_who_is_not_the_sender_is_refused_until_confirmed():
+    data = ics(org="mailto:victim@example.net").encode()
+    with pytest.raises(I.ReplyRefused) as e:
+        I.reply(data, "accept", [ME], senders=["ada@example.org"])
+    assert e.value.code == "mail.invite_organizer_differs" and "victim@example.net" in str(e.value)
+    assert I.reply(data, "accept", [ME], senders=["ada@example.org"], organizer_confirmed=True)["to"] == "victim@example.net"
+    assert I.reply(data, "accept", [ME], senders=["VICTIM@example.net"])["to"] == "victim@example.net"      # same address, any case
+    assert I.reply(data, "accept", [ME])["to"] == "victim@example.net"                                       # no sender given: the pure function as before
+
+
+def test_over_http_the_other_organiser_asks_and_a_confirmation_goes_through(client, invited, monkeypatch):
+    monkeypatch.setenv("MAIL_INVITE_ANSWERS_ENABLED", "1")
+    invited.imap.add("INBOX", 61, _invite_mail(subject="Invitation: Other", body=ics(org="mailto:third@example.net")), flags=())
+    mid = next(i["id"] for i in get(client, f"/mailboxes/{IM.name}/messages").json()["items"] if i["subject"] == "Invitation: Other")
+    url = f"/mailboxes/{IM.name}/messages/{mid}/invite/answer"
+    r = post(client, url, {"response": "accept"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "mail.invite_organizer_differs"
+    r = post(client, url, {"response": "accept", "organizer_confirmed": True})
+    assert r.status_code == 200 and r.json()["card"]["to"] == ["third@example.net"]

@@ -7297,7 +7297,7 @@
   "tab.posta.copy.save_limits": "Salva i limiti",
   "tab.posta.copy.saved": "Salvato.",
   "tab.posta.copy.export": "La tua copia come file",
-  "tab.posta.copy.export_hint": "Un file solo per te, conservato 24 ore. La copia completa si esporta in mbox; l'indice esporta l'elenco in NDJSON.",
+  "tab.posta.copy.export_hint": "Un file solo per te, conservato un'ora e cancellato dopo che lo hai scaricato. La copia completa si esporta in mbox; l'indice esporta l'elenco in NDJSON.",
   "tab.posta.copy.export_format": "Formato",
   "tab.posta.copy.fmt.mbox": "mbox (messaggi)",
   "tab.posta.copy.fmt.ndjson": "NDJSON (l'elenco)",

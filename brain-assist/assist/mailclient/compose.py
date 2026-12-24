@@ -124,7 +124,7 @@ async def build(person: str, box: V.Box, mode: str, message_id: Optional[str], *
             "from_identity": {"mailbox": box.id, "address": from_addr or box.acc.email, "via": via}}
 
 
-async def invite_answer(person: str, box: V.Box, message_id: str, response: str) -> Dict[str, Any]:
+async def invite_answer(person: str, box: V.Box, message_id: str, response: str, *, organizer_confirmed: bool = False) -> Dict[str, Any]:
     """A DRAFT card that answers the calendar invitation of one message (M9 1b): accept, decline or tentative. Nothing leaves here:
     the person reads the card (to the organiser, a one-line text, the calendar answer riding on it) and sends it with the same click
     as any message, `/v1/mail/cards/<id>/send`. The answer is built from the message's own calendar part; the free text of the event
@@ -142,7 +142,9 @@ async def invite_answer(person: str, box: V.Box, message_id: str, response: str)
     last: Optional[I.ReplyRefused] = None
     for data in parts:
         try:
-            ans = I.reply(data, response, mine)
+            ans = I.reply(data, response, mine, organizer_confirmed=organizer_confirmed, senders=[
+                _addr(m.envelope.from_addr), *(_addr(x) for x in re.findall(r"[^\s<>,;\"]+@[^\s<>,;\"]+", " ".join(
+                    m.headers.get(h, "") for h in ("reply-to", "sender"))))])
         except I.ReplyRefused as e:
             last = e
             continue

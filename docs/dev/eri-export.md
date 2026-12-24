@@ -137,7 +137,7 @@ Things to know before scheduling the mail module:
   LAN break-glass). A plain bearer token is answered 403 and the module says so. An unattended run therefore needs a decision:
   run it from the person's own session, or add a narrowly scoped export credential on the server.
 - The export route allows 3 exports a minute per person; the module waits out a 429 (`rate_wait_s`, `rate_retries`).
-- Each real export leaves a plaintext copy in the person's mail store on the server for 24 hours (no delete route). `dry_run` does not.
+- Each real export leaves a plaintext copy in the person's mail store on the server for an hour at most (removed after the download or by the worker sweep). `dry_run` does not.
 - Only `finance.py` offers `age_recipients_file`: the others write potentially huge files and would need a streaming encryptor.
 
 Every one of them is tested on invented data and fake local services in `tests/test_eri_export_modules.py`. The Files

@@ -8484,7 +8484,7 @@
         "save_limits": "Save the limits",
         "saved": "Saved.",
         "export": "Your own copy as a file",
-        "export_hint": "A file for you only, kept for 24 hours. A full copy exports as mbox; the index exports its list as NDJSON.",
+        "export_hint": "A file for you only, kept for an hour and deleted once you have downloaded it. A full copy exports as mbox; the index exports its list as NDJSON.",
         "export_format": "Format",
         "fmt": {
           "mbox": "mbox (messages)",

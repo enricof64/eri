@@ -8600,7 +8600,7 @@
         "save_limits": "Salva i limiti",
         "saved": "Salvato.",
         "export": "La tua copia come file",
-        "export_hint": "Un file solo per te, conservato 24 ore. La copia completa si esporta in mbox; l'indice esporta l'elenco in NDJSON.",
+        "export_hint": "Un file solo per te, conservato un'ora e cancellato dopo che lo hai scaricato. La copia completa si esporta in mbox; l'indice esporta l'elenco in NDJSON.",
         "export_format": "Formato",
         "fmt": {
           "mbox": "mbox (messaggi)",

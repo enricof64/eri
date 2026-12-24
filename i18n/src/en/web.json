@@ -7181,7 +7181,7 @@
   "tab.posta.copy.save_limits": "Save the limits",
   "tab.posta.copy.saved": "Saved.",
   "tab.posta.copy.export": "Your own copy as a file",
-  "tab.posta.copy.export_hint": "A file for you only, kept for 24 hours. A full copy exports as mbox; the index exports its list as NDJSON.",
+  "tab.posta.copy.export_hint": "A file for you only, kept for an hour and deleted once you have downloaded it. A full copy exports as mbox; the index exports its list as NDJSON.",
   "tab.posta.copy.export_format": "Format",
   "tab.posta.copy.fmt.mbox": "mbox (messages)",
   "tab.posta.copy.fmt.ndjson": "NDJSON (the list)",

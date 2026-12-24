@@ -195,7 +195,8 @@ def _fold(line: str) -> str:
     return "\r\n".join(out)
 
 
-def reply(data: bytes, response: str, mine: List[str], *, now: Optional[datetime] = None) -> Dict[str, Any]:
+def reply(data: bytes, response: str, mine: List[str], *, now: Optional[datetime] = None,
+          senders: Optional[List[str]] = None, organizer_confirmed: bool = False) -> Dict[str, Any]:
     """The answer to one invitation as `{ical, to, subject, body, uid, title}`, or `ReplyRefused`. Only what iTIP (RFC 5546) asks of a
     REPLY goes out: the event's UID, SEQUENCE, start/end as the organiser wrote them, the title, the organiser, and ONE attendee, the
     person's own address, with the answer. The free text, the other attendees and any link of the original never leave. An invitation
@@ -213,6 +214,10 @@ def reply(data: bytes, response: str, mine: List[str], *, now: Optional[datetime
     org = inv["organizer"]
     if not org or not re.fullmatch(r"[^\s@<>\",;:]{1,64}@[^\s@<>\",;:]{1,190}", org["addr"] or ""):
         raise ReplyRefused("mail.invite_no_organizer", "the invitation names no one to answer to")
+    if senders is not None and not organizer_confirmed and org["addr"].lower() not in {a.lower() for a in senders if a}:
+        # the calendar part names an organiser who did not send this message: the answer would go to a third party the
+        # message merely mentions (confirms a live address, reflects mail). The person may still confirm it.
+        raise ReplyRefused("mail.invite_organizer_differs", f"the organiser ({org['addr']}) is not who sent this message: confirm to answer them")
     own = {a.lower() for a in mine if a}
     me = next((a for a in inv["attendees"] if a["addr"] in own), None)
     if me is None:
