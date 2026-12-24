@@ -93,7 +93,7 @@ if [ -n "${GRAPHIFY_IMAGE:-}" ]; then
   IMMAGINE="$GRAPHIFY_IMAGE"
 else
   IMMAGINE=""
-  for c in ${GRAPHIFY_IMAGE_CONTAINERS:-eri-mcp eri-coding-mcp}; do
+  for c in ${GRAPHIFY_IMAGE_CONTAINERS:-eri-mcp-coding eri-mcp eri-coding-mcp}; do
     IMMAGINE=$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null) && [ -n "$IMMAGINE" ] && break
     IMMAGINE=""
   done
