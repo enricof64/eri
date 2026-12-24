@@ -22,7 +22,7 @@ on:
         description: Which app's release to move.
         required: true
         type: choice
-        options: [brain, chat, note, task, phone, messaggi, files]
+        options: [brain, chat, note, task, phone, messaggi, files, finance, mail]
       version:
         description: "Version of that release, e.g. 1.1.25 (tag <app>-v<version>)."
         required: true

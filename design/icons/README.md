@@ -9,12 +9,13 @@
 | ERI Note | `app-notes` | orb with three text lines |
 | ERI Task | `app-tasks` | orb with a check mark |
 | ERI Messaggi | `app-messaggi` | orb with an outlined message bubble |
-| ERI Files | (module not created yet) | orb with a folder, sky-blue hue |
-| ERI Finance | (module not created yet) | orb with a rising line and end dot, inside the Brain ring |
+| ERI Files | `app-files` | orb with a folder, sky-blue hue |
+| ERI Finance | `app-finance` | orb with a rising line and end dot, inside a ring, emerald hue |
+| ERI Mail | `app-mail` | orb with an outlined envelope, rose hue |
 
-ERI Files and ERI Finance (kits in `eri-files/`, `eri-finance/`) use exactly the ERI orb v2 of the other four (same tile, glow, lavender `#B3A6FF` orb, amber/teal highlights, ring
-gradient) and only change the glyph (and the ring, as Brain does). They are **not wired into any app module**: the adaptive-icon layers are staged
-in `eri-<app>/android/res/` (copy into the module's `src/main/res` when it exists), the iOS marketing icon is
+ERI Files, ERI Finance and ERI Mail (kits in `eri-files/`, `eri-finance/`, `eri-mail/`) use the ERI orb v2 of the other four (same tile, glow and geometry) and change the glyph and the hue (Files sky blue, Finance emerald with a gold
+highlight, Mail rose; the others keep the lavender `#B3A6FF`), so no two apps share an icon (`scripts/launcher-icons-check.py`). The adaptive-icon layers are staged
+in `eri-<app>/android/res/` and copied into the module's `src/main/res`, the iOS marketing icon is
 `ios-marketing-1024.png` (opaque, square: Apple rounds it) and `options/png/B-orb-<app>-dark.png` is what the iOS generator
 reads. Each kit also has the Play icon (`playstore-512.png`), a 1024x500 Play feature graphic, PNG layers and macOS
 squircle/`.icns`/`.ico` files for a future desktop app. Regenerate everything (same docker dependencies as below; Geist is

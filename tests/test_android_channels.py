@@ -27,7 +27,7 @@ def test_release_uses_prerelease_flag_and_notes_line():
 def test_promote_workflow_is_gated_and_least_privilege():
     wf, on = load("android-promote.yml")
     inp = on["workflow_dispatch"]["inputs"]
-    assert inp["app"]["options"] == ["brain", "chat", "note", "task", "phone", "messaggi", "files"]
+    assert inp["app"]["options"] == ["brain", "chat", "note", "task", "phone", "messaggi", "files", "finance", "mail"]
     assert inp["version"]["required"] is True
     assert inp["channel"]["default"] == "stable" and inp["channel"]["options"] == ["stable", "dev"]
     assert wf["permissions"] == {"contents": "read"}
