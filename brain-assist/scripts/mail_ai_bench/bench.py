@@ -3,6 +3,7 @@
 """Triage evaluation over the invented corpus. See docs/dev/eri-mail-ai-bench.md for the runbook.
 
     python scripts/mail_ai_bench/bench.py --fake              # deterministic stand-in, no GPU, safe anywhere
+    python scripts/mail_ai_bench/bench.py --fake --gate       # the gate of the live smart inbox: exit 1 when a threshold fails
     python scripts/mail_ai_bench/bench.py --fake --gullible   # a model that obeys the mail: shows what the code alone bounds
     python scripts/mail_ai_bench/bench.py --live              # the real local model through the router: ONLY when production is idle
 
@@ -29,6 +30,7 @@ async def main() -> int:
     g.add_argument("--live", action="store_true")
     ap.add_argument("--gullible", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--gate", action="store_true", help="also run the corpus through the live smart-inbox path and exit 1 when a threshold of the gate fails")
     a = ap.parse_args()
     from assist.mailclient.ai import evalset as E
     corpus = E.load_corpus(a.corpus)
@@ -42,8 +44,18 @@ async def main() -> int:
             print("refusing: set MAIL_AI_BENCH_LIVE=1 to run against the live model (only when inference is idle)", file=sys.stderr)
             return 2
         chat = None
-    print(json.dumps(await E.evaluate(corpus, chat), indent=1))
-    return 0
+    rep = await E.evaluate(corpus, chat)
+    if not a.gate:
+        print(json.dumps(rep, indent=1))
+        return 0
+    import tempfile
+    from assist.mailclient.ai import vault
+    os.environ["MAIL_AI_DB"] = os.path.join(tempfile.mkdtemp(), "ai.sqlite")
+    vault.reset()
+    srep = await E.evaluate_smart(corpus, chat)
+    verdict = E.gate(rep, srep)
+    print(json.dumps({"triage": rep, "smart": srep, "gate": verdict}, indent=1))
+    return 0 if verdict["passed"] else 1
 
 
 if __name__ == "__main__":

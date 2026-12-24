@@ -40,6 +40,7 @@ class PrefsIn(BaseModel):
     triage: Optional[str] = Field(None, max_length=4)
     extraction: Optional[str] = Field(None, max_length=4)
     style_learning: Optional[bool] = None
+    triage_live: Optional[bool] = None
 
 
 @router.put("/mailboxes/{mailbox}/ai")
@@ -52,8 +53,23 @@ async def ai_prefs(mailbox: str, req: PrefsIn, p: Principal = Depends(require_pr
     for k, ok in vault.PREF_CHOICES.items():
         if k in ch and ch[k] not in ok:
             raise ApiError(422, "mail.ai_pref", f"{k} is one of " + ", ".join(ok))
+    if ch.get("triage_live") is not None:
+        from .ai import flags, smart
+        before = vault.prefs(uid, box.id)["triage_live"]
+        if ch["triage_live"] and not before:
+            flags.require("triage_live")                       # the operator's switch first: a server that has not switched it on says so
+        elif before and not ch["triage_live"]:
+            await _guard(_smart_off(uid, box))                 # switching off takes the labels away: the rollback is part of the switch
     vault.set_prefs(uid, box.id, ch)
     return _state(uid, box)
+
+
+async def _smart_off(uid: str, box: Any):
+    import asyncio
+    from . import service as V
+    from .ai import smart
+    st = await asyncio.to_thread(V._open_store, box)
+    return smart.disable(uid, box, st)
 
 
 @router.delete("/mailboxes/{mailbox}/ai/cache")
@@ -63,6 +79,9 @@ async def ai_forget(mailbox: str, p: Principal = Depends(require_principal)):
     _rate(uid, "ai", 10)
     box = await _box(uid, mailbox)
     prefs = vault.prefs(uid, box.id)
+    if prefs["triage_live"]:
+        await _guard(_smart_off(uid, box))                     # the ledger of labels goes with the cache: take the labels away first
+        prefs = dict(prefs, triage_live=False)
     n = vault.forget_mailbox(uid, box.id)
     vault.set_prefs(uid, box.id, prefs)
     return {"forgotten": n}
@@ -184,3 +203,51 @@ async def delete_style(mailbox: str, p: Principal = Depends(require_principal)):
     _rate(uid, "ai", 10)
     box = await _box(uid, mailbox)
     return {"forgotten": STY.forget(uid, box)}
+
+
+# ── the live smart inbox (behind MAIL_AI_TRIAGE_LIVE and the mailbox's own `triage_live`) ─────────────────────────────────────────
+
+async def _smart_store(box: Any):
+    import asyncio
+    from . import service as V
+    return await asyncio.to_thread(V._open_store, box)
+
+
+@router.get("/mailboxes/{mailbox}/ai/smart")
+async def get_smart(mailbox: str, p: Principal = Depends(require_principal)):
+    """What the triage proposes for this mailbox: the label and priority each verdict would add. Reads the vault only; nothing is applied."""
+    from .ai import flags, smart
+    flags.require("triage_live")
+    uid = _person(p)
+    _rate(uid, "ai", 120)
+    return smart.proposals(uid, await _box(uid, mailbox))
+
+
+class SmartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    accept: list = Field(default_factory=list, max_length=100)
+    dismiss: list = Field(default_factory=list, max_length=100)
+
+
+@router.post("/mailboxes/{mailbox}/ai/smart")
+async def post_smart(mailbox: str, req: SmartIn, p: Principal = Depends(require_principal)):
+    """The person accepts or dismisses proposals. Accepting adds a local label and priority (never written to the provider)."""
+    from .ai import flags, smart
+    flags.require("triage_live")
+    uid = _person(p)
+    _rate(uid, "ai", 30)
+    box = await _box(uid, mailbox)
+    if not smart.live(uid, box):
+        raise ApiError(409, "mail.smart_off", "the smart inbox is not switched on for this mailbox")
+    return smart.accept(uid, box, await _smart_store(box), [str(i)[:300] for i in req.accept], [str(i)[:300] for i in req.dismiss])
+
+
+@router.post("/mailboxes/{mailbox}/ai/smart/rollback")
+async def post_smart_rollback(mailbox: str, p: Principal = Depends(require_principal)):
+    """Take away every label and priority the smart inbox added. The person's own labels are never touched."""
+    from .ai import flags, smart
+    flags.require("triage_live")
+    uid = _person(p)
+    _rate(uid, "ai", 10)
+    box = await _box(uid, mailbox)
+    return smart.rollback(uid, box, await _smart_store(box))

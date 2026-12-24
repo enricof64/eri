@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The two switches of the agents page and Explain (M6). Both are OFF unless the operator sets them: a route behind a switch that is off
+"""The switches of the agents page, Explain and the live smart inbox (M6). Both are OFF unless the operator sets them: a route behind a switch that is off
 answers 404 `mail.feature_off`, and the screens keep their «coming soon» state (they ask `GET /v1/mail/ai/features` first)."""
 from __future__ import annotations
 
@@ -20,10 +20,15 @@ def explain() -> bool:
     return _on("MAIL_AI_EXPLAIN")
 
 
+def triage_live() -> bool:
+    """The operator's half of the smart inbox: triage verdicts become local labels and priorities. The person's half is the mailbox's own `triage_live` setting."""
+    return _on("MAIL_AI_TRIAGE_LIVE")
+
+
 def snapshot() -> dict:
-    return {"agents_page": agents_page(), "explain": explain()}
+    return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live()}
 
 
 def require(name: str) -> None:
-    if not (agents_page() if name == "agents_page" else explain()):
+    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live}[name]():
         raise ApiError(404, "mail.feature_off", "this part of ERI Mail is not switched on on this server")

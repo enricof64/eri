@@ -289,6 +289,8 @@ async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
             st.set_state(state="idle", error="", last_sync=str(int(time.time())), last_ok=str(int(time.time())))
             if events.enabled() and st.get_state("version", "0") != version0:
                 await asyncio.to_thread(events.record, st, "changed", int(st.get_state("version", "0") or 0))
+            from .ai import smart                                  # the live smart inbox: triage of the new mail, BEFORE the rules so `ai_label` sees it
+            await smart.scan_new(box, st)                          # (off unless both switches are on; never raises; at most 10 messages per sync)
             try:                                                   # ERI-side rules over what arrived (SPEC §941.5B)
                 from . import rules_run
                 await rules_run.run_new(box, st)
